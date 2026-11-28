@@ -108,7 +108,7 @@ assert 'TEXT("ANCESTRY & PASSIVES")' in hud
 assert 'const float StatPanelWidth = PanelWidth - 30.f;' in hud
 assert 'if (RowY+StatsRowHeight > StatsBottom) break;' in hud
 assert 'if (RowY+RaceRowHeight > Top+PanelHeight-65.f) break;' in hud
-assert 'const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 12 || Row == 16;' in hud
+assert 'const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;' in hud
 assert 'const bool bSection = Row==0 || Row==2 || Row==5 || Row==7 || Row==10 || Row==12;' in hud
 assert 'TEXT("STATS & GEAR")' in hud and 'TEXT("STATS+GEAR")' in hud
 assert 'Select STATS & GEAR to view your equipment and attributes' in hud
