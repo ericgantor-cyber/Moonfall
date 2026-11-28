@@ -302,6 +302,8 @@ public:
  // Derived primary attributes, no additional persistent save schema.
  MoonfallAttributes::FPrimary GetPrimaryAttributes() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") float GetSpeedBonus() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") float GetLeechBonus() const;
+ void ApplyConfirmedLeech(float Damage);
  float GetEffectiveWalkSpeed() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") int32 GetMight() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") int32 GetInsight() const;
