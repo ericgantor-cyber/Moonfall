@@ -4723,14 +4723,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         )[1].split("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()", 1)[0]
         for contract in ("InventoryItemCodes.IsValidIndex(InventoryIndex)",
                          "ReadOwnedEquipmentLoadout(*this)",
-                         "MoonfallEquipmentLayout::Improvement(InventoryItemCodes[InventoryIndex], EquippedCodes,"):
+                         "MoonfallEquipmentLayout::CandidateImprovement(InventoryItemCodes[InventoryIndex], EquippedCodes,"):
             self.assertIn(contract, score)
         for preview in (score, recommendation):
             self.assertIn("MoonfallEquipmentLayout::FLoadout EquippedCodes", preview)
             self.assertIn("MoonfallEquipmentLayout::ActiveSlotCount", preview)
             self.assertNotIn("Health <=", preview)
             self.assertNotIn("IsFinite(Health)", preview)
-        self.assertIn("MoonfallEquipmentLayout::Improvement(InventoryItemCodes[Index], EquippedCodes,", recommendation)
+        self.assertIn("MoonfallEquipmentLayout::CandidateImprovement(InventoryItemCodes[Index], EquippedCodes,", recommendation)
         self.assertLess(recommendation.index("ReadOwnedEquipmentLoadout(*this)"), recommendation.index("for (int32 Index"))
         self.assertNotIn("GetEquipmentUpgradeScore(Index)", recommendation)
         self.assertNotIn("InventoryItemCodes.Contains(", recommendation)
