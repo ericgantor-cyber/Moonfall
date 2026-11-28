@@ -95,6 +95,15 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        static_assert(MeleeHasteRate(-1.f)==1.f&&MeleeHasteRate(0.f)==1.f);
+        static_assert(MeleeHasteRate(1.f)==1.2f);
+        static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
+        static_assert(CriticalMultiplier(true,true)==1.65f);
+        static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
+        static_assert(GearMasteryRating(80)>0.11999f&&GearMasteryRating(80)<0.12001f);
+        static_assert(GearMasteryRating(250)>0.13999f&&GearMasteryRating(250)<0.14001f);
+        static_assert(GearMasteryRating(2147483647)==GearMasteryRating(250));
+        for(int I=1;I<=250;++I)assert(GearMasteryRating(I)>GearMasteryRating(I-1));
         static_assert(MeleeHitDamage(-1.f)==0.f&&MeleeHitDamage(0.f)==0.f);
         static_assert(MeleeHitDamage(0.5f)==1.f&&MeleeHitDamage(250.f)==250.f);
         static_assert(MeleeHitDamage(251.f)==250.5f&&MeleeHitDamage(350.f)==300.f);
