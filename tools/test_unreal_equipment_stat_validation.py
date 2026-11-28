@@ -56,6 +56,12 @@ class EquipmentStatSafety(unittest.TestCase):
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
+    def test_stamina_uses_existing_health_progression(self):
+        self.assertIn("MoonfallAttributes::LevelHealthGain(1)", self.source)
+        self.assertEqual(self.source.count("MoonfallAttributes::LevelHealthGain(Reward.LevelsGained)"), 2)
+        self.assertIn("MoonfallAttributes::ArmorHealthDelta(PreviousTier,Tier)", self.source)
+        self.assertIn("MoonfallAttributes::ArmorHealthDelta(ArmorTier,DefeatedEquipmentSelection[1] % 1000)", self.source)
+
     def test_primary_preview_uses_validated_equipment(self):
         hero = self.source.split("AMoonfallHeroPawn::GetPrimaryAttributes() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("GetValidatedEquipmentCodes(Codes)", hero)
@@ -64,7 +70,7 @@ class EquipmentStatSafety(unittest.TestCase):
             self.assertIn(f"ValidEquippedTier(Codes[{slot}],{slot})", hero)
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("Hero->GetPrimaryAttributes()", hud)
-        self.assertIn("Str %d  Agi %d  Int %d | Preview Sta %d", hud)
+        self.assertIn("Str %d  Agi %d  Int %d  Sta %d", hud)
         self.assertIn("Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina", hud)
 
     def test_decoder_guards_corrupt_codes(self):
