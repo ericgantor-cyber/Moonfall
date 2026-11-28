@@ -6162,6 +6162,10 @@ int32 AMoonfallHeroPawn::GetTalentRank(int32 NodeIndex) const {
 }
 
 bool AMoonfallHeroPawn::CommitTalentAllocation(const MoonfallTalents::Ranks& Candidate) {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (bTalentAllocationInProgress) return false;
  TGuardValue<bool> TalentGuard(bTalentAllocationInProgress, true);
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
@@ -7028,6 +7032,10 @@ const FMoonfallRaceProfile& RaceProfile(int32 Id) {
 }
 }
 bool AMoonfallHeroPawn::ChooseRace(int32 NewRaceId) {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  // Character creation is a single deliberate choice, not an unlimited respec.
  if (bRaceChosen || NewRaceId < 0 || NewRaceId > 11 || Health <= 0.f) return false;
  const int32 OldId = RaceId;
@@ -7112,10 +7120,18 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
  return FMath::Max(0.f, RacePowerActiveUntil - GetWorld()->GetTimeSeconds());
 }
 bool AMoonfallHeroPawn::ActivateRacePower() {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (bTalentWebOpen) return false;
  if (!bRaceChosen || !GetWorld() || Health <= 0.f || bInventoryOpen || bOptionsOpen) return false;
  const float Now = GetWorld()->GetTimeSeconds();
- if (!FMath::IsFinite(Now) || Now < RacePowerReadyAt) return false;
+ if (!FMath::IsFinite(Now) || !FMath::IsFinite(RacePowerReadyAt)
+     || !FMath::IsFinite(RacePowerActiveUntil) || Now < RacePowerReadyAt
+     || !FMath::IsFinite(Mana) || !FMath::IsFinite(Stamina)
+     || !FMath::IsFinite(MaxMana) || !FMath::IsFinite(MaxStamina)
+     || !FMath::IsFinite(MaxHealth) || MaxMana < 0.f || MaxStamina < 0.f || MaxHealth < 1.f) return false;
  // Preserve state so a failed disk save never consumes a one-time power.
  const float PreviousHealth = Health;
  const float PreviousMana = Mana;
