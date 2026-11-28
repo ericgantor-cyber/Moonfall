@@ -11,6 +11,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include <limits>
 #include <cassert>
 int main() {
@@ -287,6 +288,20 @@ int main() {
     assert(MoonfallMoney::EnemyReward(1,false,false)==100);
     assert(MoonfallMoney::EnemyReward(1,true,false)>100&&MoonfallMoney::EnemyReward(1,true,true)>350);
     assert(MoonfallMoney::EnemyReward(101,false,false)==0);
+    static_assert(MoonfallMoney::EnemyReward(100,false,false)==1585);
+    static_assert(MoonfallMoney::EnemyReward(100,true,false)==2330);
+    static_assert(MoonfallMoney::EnemyReward(100,true,true)==3675);
+    static_assert(MoonfallQuestXP::EnemyReward(1,false,false)==25);
+    static_assert(MoonfallQuestXP::EnemyReward(41,false,false)==43);
+    static_assert(MoonfallQuestXP::EnemyReward(100,false,false)==58);
+    static_assert(MoonfallQuestXP::EnemyReward(100,true,false)==116);
+    static_assert(MoonfallQuestXP::EnemyReward(100,true,true)==289);
+    static_assert(MoonfallQuestXP::EnemyReward(0,false,false)==0);
+    for(int L=2;L<=100;++L) {
+      assert(MoonfallQuestXP::EnemyReward(L,false,false)>=MoonfallQuestXP::EnemyReward(L-1,false,false));
+      assert(MoonfallMoney::EnemyReward(L,true,true)>MoonfallMoney::EnemyReward(L,true,false));
+      assert(MoonfallMoney::EnemyReward(L,true,false)>MoonfallMoney::EnemyReward(L,false,false));
+    }
     assert(MoonfallMoney::GearSalePrice(1,0,0)==40);
     assert(MoonfallMoney::GearSalePrice(25,5,3)==2430);
     assert(MoonfallMoney::GearSalePrice(26,5,3)==0);
