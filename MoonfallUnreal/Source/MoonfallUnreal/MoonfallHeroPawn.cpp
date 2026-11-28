@@ -8419,6 +8419,10 @@ int32 AMoonfallHeroPawn::GetFactionReputation(FName Faction) const {
  return 0;
 }
 bool AMoonfallHeroPawn::ChangeFactionReputation(FName Faction, int32 Delta) {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsMoonfallFaction(Faction) || Delta == 0 || Health <= 0.f) return false;
  const int32 OldValue = GetFactionReputation(Faction);
  const int32 NewValue = static_cast<int32>(FMath::Clamp(
@@ -8539,6 +8543,10 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
  return true;
 }
 bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next){
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  // Explicit party changes require a live hero; vitals synchronization is separate.
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
      ||!MoonfallWorldPolicy::ValidCompanionParty(!Next.ResidentId.IsNone(),Next.Stance,Next.Health,Next.AbilityReadyUtc)
@@ -8561,6 +8569,10 @@ uint32 AMoonfallHeroPawn::GetCompanionProfile(FName ResidentId) const {
      ?static_cast<uint32>(*Profile):0u;
 }
 bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsNamedMoonfallResident(ResidentId)
      ||!MoonfallWorldPolicy::ValidCompanionProfile(Profile))return false;
  const uint32 Previous=GetCompanionProfile(ResidentId);
@@ -8575,6 +8587,10 @@ bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){
  return true;
 }
 bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Delta == 0 || Health <= 0.f) return false;
  const int32 Previous = GetResidentBond(ResidentId);
  const int32 Next = static_cast<int32>(FMath::Clamp(
@@ -8599,6 +8615,10 @@ int32 AMoonfallHeroPawn::GetResidentQuestState(FName ResidentId) const {
 }
 bool AMoonfallHeroPawn::AcceptResidentQuest(FName ResidentId) {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Health <= 0.f
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen || GetResidentQuestState(ResidentId) != 0) return false;
@@ -8617,6 +8637,10 @@ bool AMoonfallHeroPawn::AcceptResidentQuest(FName ResidentId) {
  return true;
 }
 bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
+     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized
      || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked) return false;
  if (!FMath::IsFinite(Health) || Health <= 0.f || !FMath::IsFinite(MaxHealth)
