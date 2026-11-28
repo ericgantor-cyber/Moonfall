@@ -562,6 +562,7 @@ float AMoonfallHeroPawn::GetHasteBonus() const
 {
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
  return MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
+   + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + (HasLegendaryPerk(2) ? 0.025f : 0.f)
    + GetNativeRingBonuses().HasteBps * 0.0001f,
    0.f, 0.20f);
@@ -585,6 +586,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
  }
  const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
  return MoonfallAttributes::SecondaryRating(GearMastery + (GetSetPieceCount(1) >= 3 ? 0.04f : 0.f)
+   + MoonfallAttributes::FourPieceSetBps(1,GetSetPieceCount(1))*0.0001f
    + GetNativeRingBonuses().MasteryBps * 0.0001f,
    0.f, 0.16f);
 }
@@ -593,6 +595,7 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
 {
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
  return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
+   + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
 }
