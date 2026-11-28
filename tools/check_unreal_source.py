@@ -1756,6 +1756,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DRMark(SheetHaste,0.f,0.20f)", hud)
         self.assertIn("DRMark(SheetMastery,0.f,0.16f)", hud)
         self.assertIn("DRMark(SheetVers,0.f,0.12f)", hud)
+        self.assertNotIn("PRIMARY ATTRIBUTES | SOFT CAP 200", hud)
+        for stat in ("Strength", "Agility", "Intellect"):
+            self.assertIn(f"PrimaryDRMark(Primary.{stat})", hud)
+        self.assertNotIn("PrimaryDRMark(Primary.Stamina)", hud)
+        for stat, threshold in (("Speed", "0.10f"), ("Leech", "0.05f"), ("Luck", "0.05f")):
+            self.assertIn(f"TertiaryDRMark(Sheet{stat},{threshold})", hud)
         self.assertIn("EQUIPMENT SET BONUSES | %s | %s", hud)
         self.assertIn("MULTIPLE PATHS", hud)
         self.assertIn("Row==14 || Row==19", hud)
