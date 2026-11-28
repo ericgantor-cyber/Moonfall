@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -7,6 +8,17 @@
 #endif
 namespace G = MoonfallGearAdvisor;
 int main() {
+ // All 24 legal tier-25 slots contribute, with diminishing marginal value.
+ using MoonfallAttributes::GearMasteryRating;
+ static_assert(GearMasteryRating(-1)==0.f);
+ static_assert(GearMasteryRating(600)==GearMasteryRating(601));
+ static_assert(GearMasteryRating(600)>GearMasteryRating(350));
+ assert(GearMasteryRating(350)>0.14599f&&GearMasteryRating(350)<0.14601f);
+ assert(GearMasteryRating(600)>0.15349f&&GearMasteryRating(600)<0.15351f);
+ for(int Tier=1;Tier<=600;++Tier){
+  assert(GearMasteryRating(Tier)>GearMasteryRating(Tier-1));
+ }
+ assert(GearMasteryRating(351)-GearMasteryRating(350)<GearMasteryRating(350)-GearMasteryRating(349));
  const G::FEquipped Empty = {0,0,0};
  assert(G::Improvement(1, Empty) == 1000);
  assert(G::Improvement(0, Empty) == 0);
