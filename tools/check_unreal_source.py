@@ -2373,9 +2373,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_randomized_loot_rarity_is_bounded_with_boss_guarantees(self):
         loot = self.hero_cpp.split("int32 AMoonfallHeroPawn::RollEquipmentCode(", 1)[1].split(
             "void AMoonfallHeroPawn::AwardEquipmentDrop(", 1)[0]
-        self.assertIn("const int32 LootRoll = FMath::RandRange(0, 99);", loot)
+        self.assertIn("const int32 LootRoll = FMath::RandRange(0, 9999);", loot)
         self.assertIn("LastLootSlot = MoonfallEquipmentLayout::FullLootCategorySlot(", loot)
-        self.assertIn("MoonfallAttributes::LootRarity(Level,bEliteEnemy,bBossEnemy,LootRoll,", loot)
+        self.assertIn("MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,", loot)
         self.assertIn("GetNativeRingBonuses().LuckBps", loot)
         self.assertIn("L>=60&&R<12+Luck?5", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("L>=30&&R<40+Luck?4", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
