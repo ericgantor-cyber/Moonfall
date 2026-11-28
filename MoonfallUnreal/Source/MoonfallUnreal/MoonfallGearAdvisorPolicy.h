@@ -847,7 +847,8 @@ struct FRingBonuses {
  int EquippedCount=0;
 };
 inline constexpr int RingCritCapBps=300,RingHasteCapBps=250,
- RingVersatilityCapBps=200,RingMasteryCapBps=300,RingLuckCapBps=500;
+ RingVersatilityCapBps=200,RingMasteryCapBps=300,RingLuckSoftBps=500;
+constexpr int RingLuckEffectiveBps(int Raw) {return Raw<=0?0:Raw<=RingLuckSoftBps?Raw:RingLuckSoftBps+(Raw-RingLuckSoftBps)/2;}
 constexpr int RingCapped(int Value,int Cap){return Value<Cap?Value:Cap;}
 // Force = crit, Ward = versatility, Focus = haste, untraited = luck.
 // Every ring contributes a smaller mastery amount. Legendary perks are
@@ -884,7 +885,7 @@ inline FRingBonuses BuildRingBonusesValidated(const FFullLoadout& Worn,int Activ
  Out.HasteBps=RingCapped(Out.HasteBps,RingHasteCapBps);
  Out.VersatilityBps=RingCapped(Out.VersatilityBps,RingVersatilityCapBps);
  Out.MasteryBps=RingCapped(Out.MasteryBps,RingMasteryCapBps);
- Out.LuckBps=RingCapped(Out.LuckBps,RingLuckCapBps);
+ Out.LuckBps=RingLuckEffectiveBps(Out.LuckBps);
  return Out;
 }
 template<class Bag>
