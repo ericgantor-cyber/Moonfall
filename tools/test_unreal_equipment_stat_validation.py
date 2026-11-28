@@ -26,6 +26,15 @@ class EquipmentStatSafety(unittest.TestCase):
                       "SET PREVIEW: bonuses unchanged"):
             self.assertIn(token, preview)
 
+    def test_set_preview_does_not_report_losses_for_invalid_ring_loadout(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("FString SetChanges;", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
+        self.assertIn("Hero->MatchesValidatedEquipmentSnapshot(WornCodes)", preview)
+        self.assertIn("if(bValidDetail&&bSetLoadoutValid)", preview)
+        self.assertIn('TEXT("SET PREVIEW: invalid loadout")', preview)
+        getter = self.source.split("int32 AMoonfallHeroPawn::GetProjectedSetPieceCount(", 1)[1].split("bool AMoonfallHeroPawn::HasLegendaryPerk(", 1)[0]
+        self.assertIn("if(GetRawEquipmentSlotCode(I)!=ValidatedCodes[I])return GetSetPieceCount(Affix);", getter)
+
     def test_ring_preview_rejects_invalid_worn_references(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         preview = hud.split("const bool bRingLoadoutValid=", 1)[1].split("const FString PowerCompareLine", 1)[0]
@@ -36,6 +45,15 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("Codes.Num()!=MoonfallEquipmentLayout::FullSlotCount", guard)
         self.assertIn("GetRawEquipmentSlotCode(Slot)!=Codes[Slot]", guard)
         self.assertNotIn("SaveWorldProgress(", guard)
+
+    def test_ring_comparison_identifies_actual_finger_and_swap_type(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        comparison = hud.split("const int32 PreviewFinger=", 1)[1].split("FString DirectStatDelta;", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1", comparison)
+        self.assertIn('CompareCode>0?TEXT("replace"):TEXT("empty")', comparison)
+        self.assertIn("best eligible finger %d (%s)", comparison)
+        self.assertIn("R%d %s", comparison)
+        self.assertEqual(comparison.count("!bHasDestination?FString(CompareWord)"), 2)
 
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
@@ -252,6 +270,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint()", 1)[0]
         self.assertIn("CachedValidatedInventoryRevision==EquipmentInventoryRevision", snapshot)
         self.assertIn("CachedValidatedLoadoutFingerprint==Fingerprint", snapshot)
+        self.assertIn("mutable int32 CachedValidatedBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedValidatedBagCount==InventoryItemCodes.Num()", snapshot)
+        self.assertEqual(snapshot.count("CachedValidatedBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("OutCodes=CachedValidatedEquipmentCodes", snapshot)
         dirty = self.source.split("void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()", 1)[1].split(
             "void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[0]
@@ -503,6 +524,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("CachedRingBonusInventoryRevision==EquipmentInventoryRevision", rings)
         self.assertIn("CachedRingBonusLoadoutFingerprint==Fingerprint", rings)
+        self.assertIn("mutable int32 CachedRingBonusBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedRingBonusBagCount==InventoryItemCodes.Num()", rings)
+        self.assertEqual(rings.count("CachedRingBonusBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("return CachedNativeRingBonuses;", rings)
         self.assertIn("CachedNativeRingBonuses=MoonfallEquipmentLayout::BuildRingBonusesValidated(", rings)
         self.assertIn("GetEquipmentLoadoutFingerprint()", rings)
