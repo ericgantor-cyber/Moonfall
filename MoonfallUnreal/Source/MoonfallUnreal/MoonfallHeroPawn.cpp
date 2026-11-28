@@ -2992,7 +2992,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 ResolvedSwordAngle = CurrentSwordAngle;
  const FVector ResolvedSwordImpact = Hit.ImpactPoint;
  // Shared enemy health, posture, phase and loot resolution. No mana used.
- Enemy->TakeMeleeDamage(FMath::Clamp(Damage, 1.f, 250.f));
+ Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) {
   ResetMeleeHitCombo();
