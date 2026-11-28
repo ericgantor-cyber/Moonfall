@@ -789,6 +789,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hit = self.hero_cpp.split("int32 AMoonfallHeroPawn::HitTestInventoryRow() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("!bInventoryOpen || bCharacterStatsOpen || bOptionsOpen", hit)
         self.assertIn("PC->GetMousePosition(MouseX, MouseY)", hit)
+        self.assertLess(hit.index("Rows <= 0 || InventoryItemCodes.IsEmpty()"), hit.index("/ Rows"))
+        self.assertLess(hit.index("MouseY >= FirstY + Rows * Spacing"), hit.index("GetInventoryDisplayOrder()"))
+        self.assertGreater(hit.index("MouseY >= FirstY + (End - Start) * Spacing"), hit.index("GetInventoryDisplayOrder()"))
         self.assertIn("const int32 Start = FMath::Clamp(InventoryViewStart", hit)
         self.assertIn("const int32 End = FMath::Min(Count, Start + Rows);", hit)
         self.assertIn("InventoryItemCodes.IsValidIndex(Order[DisplayPosition])", hit)
@@ -995,6 +998,113 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_world_discovery_rejects_overlapping_transactions(self):
+        for method, mutation in (("DiscoverShrine", "DiscoveredShrineIds.Add("),
+                                 ("MarkDungeonBossDefeated", "DefeatedDungeonBossMask |="),
+                                 ("DiscoverDungeonEntrance", "DiscoveredDungeonMask |="),
+                                 ("GetOrCreateDungeonTreasureCode", "DungeonTreasureStates.SetNumZeroed(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
+                          "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+        boss = self.hero_cpp.split("AMoonfallHeroPawn::MarkDungeonBossDefeated(", 1)[1].split("\n}", 1)[0]
+        callbacks = boss.split("OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);", 1)[1]
+        self.assertEqual(callbacks.count("if (IsActorBeingDestroyed() || !GetWorld()) return true;"), 2)
+
+    def test_character_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChooseRace", "RaceId = NewRaceId"),
+                                 ("ActivateRacePower", "switch (RaceId)"),
+                                 ("CommitTalentAllocation", "TalentRanks = Candidate")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
+                          "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+        power = self.hero_cpp.split("AMoonfallHeroPawn::ActivateRacePower(", 1)[1].split("\n}", 1)[0]
+        for resource in ("RacePowerReadyAt", "RacePowerActiveUntil", "Mana", "Stamina", "MaxHealth"):
+            self.assertLess(power.index("!FMath::IsFinite(" + resource + ")"), power.index("switch (RaceId)"))
+
+    def test_social_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChangeFactionReputation", "FactionReputation.Add("),
+                                 ("ChangeResidentBond", "ResidentBonds.Add("),
+                                 ("AcceptResidentQuest", "ResidentQuestStates.Add("),
+                                 ("CompleteResidentQuest", "Salvage -= Cost"),
+                                 ("CommitCompanionParty", "CompanionParty=Next"),
+                                 ("CommitCompanionProfile", "CompanionProfiles.Remove(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress",
+                          "bMerchantSaleInProgress", "bEquipmentCraftInProgress", "bEquipBestInProgress",
+                          "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+            self.assertIn("SaveWorldProgress()", body)
+
+    def test_save_load_authority_and_reentry_guards(self):
+        save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("\n}", 1)[0]
+        load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("bool bWorldProgressSaveInProgress = false;", self.hero_h)
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress", save)
+        self.assertLess(save.index("SaveGuard(bWorldProgressSaveInProgress,true)"), save.index("SaveGameToSlot"))
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress", load)
+        self.assertLess(load.index("bWorldProgressSaveInProgress"), load.index("LoadGameFromSlot"))
+        self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
+        self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
+
+    def test_loot_transactions_reject_overlap_before_mutation(self):
+        for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
+                                 ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
+                                 ("CollectPersistedGroundEquipmentCode", "PendingWorldLoot.RemoveAt("),
+                                 ("RegisterPersistentEquipmentDrops", "PendingWorldLoot.Append(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bMerchantSaleInProgress", "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+            if method != "CollectPersistedGroundEquipmentCode":
+                self.assertLess(body.index("TransactionGuard(bMerchantSaleInProgress,true)"), body.index(mutation))
+            else:
+                self.assertNotIn("TransactionGuard", body)
+                self.assertIn("PendingWorldLoot.Insert(Previous, Index)", body)
+
+    def test_equipment_entry_points_reject_overlapping_inventory_transactions(self):
+        for method in ("EquipInventoryItemWithPreviousTier", "EquipBestInventoryUpgrades", "CanEditEquippedRings"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("HasAuthority()", "bWorldProgressInitialized", "bMerchantSaleInProgress"):
+                self.assertIn(guard, body)
+        equip = self.hero_cpp.split("AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(equip.index("bMerchantSaleInProgress"), equip.index("InventoryItemCodes[InventoryIndex]"))
+        self.assertIn("Health < 0.f", equip)
+
+    def test_forge_entry_points_reject_overlapping_transactions(self):
+        for method in ("UpgradeInventoryItem", "ReforgeInventoryItemAffix", "AscendInventoryItemRarity"):
+            body = self.hero_cpp.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            guard = body.split("const int32 Code = InventoryItemCodes[InventoryIndex];", 1)[0]
+            for condition in ("!HasAuthority()", "!bWorldProgressInitialized", "bWorldProgressLoadInProgress", "bMerchantSaleInProgress", "bEquipBestInProgress", "bEquipmentCraftInProgress"):
+                self.assertIn(condition, guard)
+            self.assertIn("TGuardValue<bool> CraftGuard(bEquipmentCraftInProgress, true)", body)
+
+    def test_salvage_commits_item_and_reward_before_reconciling_selection(self):
+        body = self.hero_cpp.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split("\n}", 1)[0]
+        for guard in ("!HasAuthority()", "!bWorldProgressInitialized", "bEquipBestInProgress", "bMerchantSaleInProgress"):
+            self.assertIn(guard, body)
+        self.assertLess(body.index("CanRemoveFullCopy"), body.index("InventoryItemCodes.RemoveAt"))
+        self.assertLess(body.index("InventoryItemCodes.RemoveAt"), body.index("SaveWorldProgress()"))
+        rollback = body.split("if (!SaveWorldProgress()) {", 1)[1].split("return false;", 1)[0]
+        self.assertIn("InventoryItemCodes.Insert(Code,InventoryIndex)", rollback)
+        self.assertIn("Salvage=PreviousSalvage", rollback)
+        self.assertIn("MarkEquipmentInventoryDirty()", rollback)
+        self.assertLess(body.index("SaveWorldProgress()"), body.index("ReconcileRemovedInventorySelection"))
+
+    def test_companion_trade_reserves_worn_copies_before_bag_scan(self):
+        trade = self.hero_cpp.split("bool AMoonfallHeroPawn::TradeCompanionGear(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)", trade)
+        self.assertIn("CheckedCodes.Contains(Code)", trade)
+        self.assertIn("CanRemoveFullCopy(Code,Worn,", trade)
+        self.assertIn("ProtectedCodes.Contains(Code)", trade)
+        self.assertIn("||bMerchantSaleInProgress)return false;", trade)
+        self.assertLess(trade.index("TransactionGuard(bMerchantSaleInProgress,true)"), trade.index("InventoryItemCodes.RemoveAt"))
+        self.assertLess(trade.index("CanRemoveFullCopy"), trade.index("I<InventoryItemCodes.Num()"))
+        self.assertNotIn("CanRemoveFullCopy", trade.split("I<InventoryItemCodes.Num()", 1)[1])
+        self.assertIn("if(Score>BestScore)", trade)
+        self.assertIn("InventoryItemCodes=PreviousBag", trade)
+        self.assertIn("MarkEquipmentInventoryDirty();", trade)
+
     def test_crafting_reconciles_filters_without_selecting_unrelated_item(self):
         hero = self.hero_cpp
         reconcile = hero.split("void AMoonfallHeroPawn::ReconcileCraftedInventorySelection()", 1)[1].split("\n}", 1)[0]
@@ -1062,7 +1172,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hud = self.hud
         self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes", hud)
         self.assertIn('TEXT("RING 10")', hud)
-        self.assertIn("UE_ARRAY_COUNT(Slots)==MoonfallEquipmentLayout::FullSlotCount", hud)
+        self.assertIn("UE_ARRAY_COUNT(SlotNames)==MoonfallEquipmentLayout::FullSlotCount", hud)
         self.assertIn("UE_ARRAY_COUNT(InventorySlotNames)==MoonfallEquipmentLayout::FullSlotCount", hud)
         self.assertIn("GridColumns=bExpandedGear?", hud.replace(" ","").replace("\n",""))
         self.assertIn("ActiveSlotCount>MoonfallEquipmentLayout::SlotCount?4:3", hud.replace(" ","").replace("\n",""))
@@ -1101,11 +1211,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("Hero->EquippedWeaponCode", block)
         self.assertNotIn("Hero->EquippedArmorCode", block)
         self.assertNotIn("Hero->EquippedAccessoryCode", block)
-        self.assertIn("const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;", block)
+        self.assertIn("const int32 PowerDelta=bValidSelection&&bHasDestination", block)
+        self.assertIn("Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode)", block)
+        self.assertIn("WornCodes.IsValidIndex(RingPreview.Target)?WornCodes[RingPreview.Target]:0", block)
         self.assertIn("bValidSelection&&!bAlreadyEquipped&&PowerDelta>0", block)
-        self.assertIn("bValidSelection&&EquippedCode>0&&PowerDelta<0", block)
+        self.assertIn("bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0", block)
+        self.assertIn("MoonfallEquipmentLayout::PreviewRingBonuses(PreviewWorn", block)
+        self.assertIn("RingPreview.Target!=INDEX_NONE", block)
+        for stat in ("Crit", "Haste", "Versatility", "Mastery", "Luck"):
+            self.assertIn(f"RingPreview.{stat}Bps", block)
+        self.assertIn('FString(TEXT(" Ring"))+DirectStatDelta', block)
+        self.assertIn('TEXT("RING DOWNGRADE")', block)
+        self.assertIn('TEXT("SPARE DOWNGRADE")', block)
+        self.assertIn('TEXT("NO FREE DESTINATION")', block)
+        self.assertEqual(block.count("!bHasDestination?FString(CompareWord)"), 2)
+        self.assertIn('TEXT(" Speed%+.2f%%")', block)
+        self.assertIn('TEXT(" Leech%+.2f%%")', block)
         self.assertIn('FString::Printf(TEXT("  |  %+d gear power"),PowerDelta)', block)
-        self.assertEqual(block.count("GetItemPowerDelta(SelectedCode)"), 1)
+        self.assertNotIn("GetItemPowerDelta(SelectedCode)", block)
         self.assertNotIn("TierDelta", block)
         self.assertNotIn("RarityDelta", block)
         self.assertIn("TEXT(\"UPGRADE\")", block)
@@ -1120,7 +1243,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('!bValidSelection?TEXT("INVALID GEAR")', block)
         self.assertIn("const FString PowerCompareLine = !bValidSelection ? CompareLine", block)
         self.assertIn('FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta)', block)
-        self.assertIn("DrawText(PanelWidth < 550.f ? CompactPowerCompareLine : PowerCompareLine,", block)
+        self.assertIn("DrawText(StatCompareLine,", block)
         self.assertIn("FMath::Clamp(SelectedRarity, 0, 5)", block)
         self.assertIn("FMath::Clamp(SelectedAffix, 0, 3)", block)
         self.assertIn("Top + PanelHeight - 110.f", block)
@@ -1158,8 +1281,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PanelHeight >= 500.f", hud)
         self.assertIn("bValidDetail", hud)
         self.assertIn("InventoryRarityColors[SelectedRarity]", hud)
-        self.assertIn("Hero->GetSetPieceCount(SelectedAffix)", hud)
-        self.assertIn("EQUIPPED SET:", hud)
+        self.assertIn("Hero->GetSetPieceCount(Trait)", hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", hud)
+        self.assertIn("for(int32 Threshold=2;Threshold<=4;++Threshold)", hud)
+        self.assertIn("SET PREVIEW:", hud)
         self.assertIn("Top + PanelHeight - 230.f", hud)
         self.assertIn("Top + PanelHeight - 207.f", hud)
         for forbidden in ("EquipInventoryItem(", "SaveWorldProgress(", "InventoryItemCodes.RemoveAt("):
@@ -1193,6 +1318,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("float(Width) - PanelWidth - 12.f", block)
         self.assertIn("Count <= Rows", scrollbar)
         self.assertIn("TrackX - 8.f", scrollbar)
+        self.assertLess(scrollbar.index("MouseX < TrackX - 8.f"), scrollbar.index("GetInventoryDisplayOrder().Num()"))
+        self.assertLess(scrollbar.index("Count <= Rows"), scrollbar.index("bInventoryScrollbarDragging = true;"))
+        self.assertIn("if (!PC || !PC->bShowMouseCursor) {\n  bInventoryScrollbarDragging = false;", scrollbar)
         self.assertIn("bInventoryScrollbarDragging = true;", scrollbar)
         self.assertIn("TrackHeight = RowSpacing * Rows;", scrollbar)
         self.assertIn("ThumbHeight * 0.5f", scrollbar)
@@ -1652,7 +1780,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("SECONDARY STATS", hud)
         self.assertIn("EQUIPMENT SET BONUSES", hud)
         self.assertIn("C / D-pad Left/Right: stats & gear / ancestry / rep", hud)
-        self.assertIn('TEXT("EQUIPPED GEAR")', hud)
+        self.assertIn('TEXT("EQUIPPED GEAR | %d SLOTS")', hud)
         # The HUD now advertises both Escape and controller B.
         self.assertIn("Esc/Pad B: back", hud)
         options = self.hero_cpp.split("void AMoonfallHeroPawn::OpenOptions()", 1)[1].split("\n}", 1)[0]
@@ -1730,12 +1858,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(melee.index("if (!bLivingTarget"), melee.index("FMath::FRand() < GetCriticalChance()"))
         self.assertIn("TalentMeleeMultiplier * CriticalScale", melee)
         self.assertIn("MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal)", self.hero_cpp)
+        self.assertIn("BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", self.hero_cpp)
+        self.assertIn("Tier(3),Tier(4),Tier(6)", self.hero_cpp)
         extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
         self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
         self.assertIn("IsRingSlot(Slot)", extra)
         self.assertIn("if(Item.Rarity==5)++LegendaryPieces", extra)
         self.assertIn("LegendaryAffixBps(LegendaryPieces)", extra)
-        self.assertIn("EXTRA ARMOR +0.5% TRAIT (1.5% CAP)", self.hud)
+        self.assertIn("EXTRA ARMOR TRAIT DR AFTER 3 PIECES", self.hud)
         self.assertIn("LEGENDARY TRAIT", self.hud)
         for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
@@ -1754,6 +1884,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DRMark(SheetHaste,0.f,0.20f)", hud)
         self.assertIn("DRMark(SheetMastery,0.f,0.16f)", hud)
         self.assertIn("DRMark(SheetVers,0.f,0.12f)", hud)
+        self.assertNotIn("PRIMARY ATTRIBUTES | SOFT CAP 200", hud)
+        for stat in ("Strength", "Agility", "Intellect"):
+            self.assertIn(f"PrimaryDRMark(Primary.{stat})", hud)
+        self.assertNotIn("PrimaryDRMark(Primary.Stamina)", hud)
+        for stat, threshold in (("Speed", "0.10f"), ("Leech", "0.05f"), ("Luck", "0.05f")):
+            self.assertIn(f"TertiaryDRMark(Sheet{stat},{threshold})", hud)
         self.assertIn("EQUIPMENT SET BONUSES | %s | %s", hud)
         self.assertIn("MULTIPLE PATHS", hud)
         self.assertIn("Row==14 || Row==19", hud)
@@ -2398,6 +2534,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("LastLootSlot = MoonfallEquipmentLayout::FullLootCategorySlot(", loot)
         self.assertIn("MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,", loot)
         self.assertIn("GetNativeRingBonuses().LuckBps", loot)
+        ring_policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
+        for stat in ("Crit", "Haste", "Versatility", "Mastery"):
+            self.assertIn(f"RingEffectiveBps(Out.{stat}Bps,Ring{stat}SoftBps)", ring_policy)
         self.assertIn("GearSpeedBps(Feet.Tier,Feet.Rarity)", self.hero_cpp)
         self.assertIn("GearLeechBps(Wrists.Tier,Wrists.Rarity,Hands.Tier,Hands.Rarity)", self.hero_cpp)
         self.assertIn("GearSpeedBps(SelectedTier,SelectedRarity)", self.hud)
@@ -4514,7 +4653,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertTrue(damage.split("OnEnemyDefeated(bLastHitWasShatter);", 1)[1].lstrip().startswith(guard))
         for callback, next_operation in (
             ("Hero->RegisterFinisherKill(", "const bool bSanctuaryPracticeReward"),
-            ("Hero->AwardExperience(FMath::RoundToInt(", "Hero->SpawnGroundEquipmentDrop("),
+            ("Hero->AwardExperience(MoonfallQuestXP::EnemyReward(", "Hero->AwardEnemyCoins("),
         ):
             section = damage.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn("!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()", section)
@@ -4758,7 +4897,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_inventory_advisor_is_read_only_and_scans_selected_row_only(self):
         bag = self.hud.split("if (Hero->bInventoryOpen)", 1)[1].split(
             "// Nearest living boss", 1)[0]
-        self.assertIn("CachedAdvisorScore = Count > 0 ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
+        self.assertIn("const bool bAdvisorHasSelection = Hero->InventoryItemCodes.IsValidIndex(Selected);", bag)
+        self.assertIn("CachedAdvisorScore = bAdvisorHasSelection ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
         self.assertIn("if (bRefreshAdvisor) {", bag)
         self.assertIn("const double AdvisorNow = FPlatformTime::Seconds();", bag)
         self.assertIn("FMath::IsFinite(AdvisorNow) && AdvisorNow >= 0.0", bag)
@@ -4896,7 +5036,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->GetClearedDungeonZoneCount()", page)
         self.assertIn("Hero->GetTotalDiscoveredDungeons()", page)
         self.assertIn("const float StatsRowHeight = FMath::Clamp(", page)
-        self.assertIn('TEXT("EQUIPPED GEAR")', page)
+        self.assertIn('TEXT("EQUIPPED GEAR | %d SLOTS")', page)
         self.assertIn("const float StartY = Top + 123.f;", page)
         self.assertIn("Equipment power: %d", page)
 
@@ -6098,8 +6238,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("0, MoonfallEquipmentLayout::ActiveSlotCount", projected)
         self.assertNotIn("EquippedWeaponCode", projected)
         self.assertIn("CandidateRarity >= 1", projected)
-        self.assertIn("Hero->GetItemPowerDelta(SelectedCode)", self.hud)
-        self.assertIn("Hero->GetProjectedSetPieceCount(SelectedAffix, SelectedCode)", self.hud)
+        self.assertIn("Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode)", self.hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", self.hud)
         self.assertIn("SET PREVIEW:", self.hud)
         self.assertIn("PowerCompareLine", self.hud)
 
