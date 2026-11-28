@@ -13,13 +13,22 @@ namespace MoonfallAttributes {
           Base+Clamp(ArmorTier,0,25)};
  }
  // Strength, Agility and Intellect affect hostile damage. Stamina tracks existing health progression.
- constexpr int PhysicalBonusBps(int Strength) {return Clamp(Strength,0,250)*8;}
- constexpr int FinesseBonusBps(int Agility) {return Clamp(Agility,0,250)*4;}
+ // The maximum attainable primary offense rating is 258, not 250.
+ // Keep the existing effect ceilings while preserving a positive return
+ // for every attainable point, including the last endgame gear upgrade.
+ constexpr int PrimaryOffenseBps(int Rating,int CapBps) {
+  const int Points=Clamp(Rating,0,258);
+  const int Early=Clamp(Points,0,200);
+  const int Late=Clamp(Points-200,0,58);
+  return Early*(CapBps/250)+Late*(CapBps-CapBps/250*200)/58;
+ }
+ constexpr int PhysicalBonusBps(int Strength) {return PrimaryOffenseBps(Strength,2000);}
+ constexpr int FinesseBonusBps(int Agility) {return PrimaryOffenseBps(Agility,1000);}
  // Combine additive physical bonuses before multiplying existing damage.
  constexpr int MeleeBonusBps(FPrimary Stats) {
   return PhysicalBonusBps(Stats.Strength)+FinesseBonusBps(Stats.Agility);
  }
- constexpr int SpellBonusBps(int Intellect) {return Clamp(Intellect,0,250)*8;}
+ constexpr int SpellBonusBps(int Intellect) {return PrimaryOffenseBps(Intellect,2000);}
  // Only earned points above the baseline contribute to existing permanent health.
  constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
