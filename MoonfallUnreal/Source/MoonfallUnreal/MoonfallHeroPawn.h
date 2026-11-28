@@ -291,6 +291,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") int32 GetEquipmentPower() const;
  // Shared one-pass snapshot for HUD, previews and ring-stat consumers.
  void GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const;
+ bool MatchesValidatedEquipmentSnapshot(const TArray<int32>& Codes) const;
  uint64 GetEquipmentLoadoutFingerprint() const;
  // Read-only mutation token for presentation caches; no inventory access.
  uint32 GetEquipmentInventoryRevision() const { return EquipmentInventoryRevision; }
