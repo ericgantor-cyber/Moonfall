@@ -40,7 +40,7 @@ assert '* (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale'
 for stat in ("Health", "Mana", "Stamina", "MeleeDamage", "RangedDamage", "MagicDamage"):
     assert f"case MoonfallTalents::Stat::{stat}:" in hud, stat
 for label in ("HEALTH", "MANA", "STAMINA", "MELEE DAMAGE",
-              "RANGED DAMAGE", "MAGIC DAMAGE"):
+              "RANGED SPELL", "MAGIC DAMAGE"):
     assert f'TEXT("{label}")' in hud, label
 assert "Selected.AmountPerRank*(Selected.IsPercent?100.0:1.0)" in hud
 assert "Selected.IsPercent?TEXT(\"%\"):TEXT(\"\")" in hud
