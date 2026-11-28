@@ -46,6 +46,15 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("GetRawEquipmentSlotCode(Slot)!=Codes[Slot]", guard)
         self.assertNotIn("SaveWorldProgress(", guard)
 
+    def test_ring_comparison_identifies_actual_finger_and_swap_type(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        comparison = hud.split("const int32 PreviewFinger=", 1)[1].split("FString DirectStatDelta;", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1", comparison)
+        self.assertIn('CompareCode>0?TEXT("replace"):TEXT("empty")', comparison)
+        self.assertIn("best eligible finger %d (%s)", comparison)
+        self.assertIn("R%d %s", comparison)
+        self.assertEqual(comparison.count("!bHasDestination?FString(CompareWord)"), 2)
+
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(StatCompareLine,", 1)[0]
