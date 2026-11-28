@@ -1733,6 +1733,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
         self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
         self.assertIn("IsRingSlot(Slot)", extra)
+        self.assertIn("if(Item.Rarity==5)++LegendaryPieces", extra)
+        self.assertIn("LegendaryAffixBps(LegendaryPieces)", extra)
+        self.assertIn("EXTRA ARMOR +0.5% TRAIT (1.5% CAP)", self.hud)
+        self.assertIn("LEGENDARY TRAIT", self.hud)
         for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
