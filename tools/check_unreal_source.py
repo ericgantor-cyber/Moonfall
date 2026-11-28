@@ -5853,6 +5853,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "Serialized V20 future schema rejected"):
             self.assertIn(token, source)
         self.assertIn("Moonfall.Dungeons.EquipmentSaveRoundTrip", runner)
+        self.assertIn("CheckUpgrade(AllCodes,17)||!CheckUpgrade(Middle,18)", source)
+        self.assertIn("RoundTrip(NewSlots,19,true)", source)
+        self.assertIn("Migrated loadout remains fully owned in V19", source)
 
     def test_v10_dungeon_completion_rewards_are_exactly_once_and_atomic(self):
         header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
