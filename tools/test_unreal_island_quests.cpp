@@ -26,6 +26,8 @@ int main() {
         static_assert(Max.Strength==258&&Max.Stamina==258);
         static_assert(PhysicalBonusBps(-1)==0&&PhysicalBonusBps(999)==2000);
         static_assert(FinesseBonusBps(999)==1000&&SpellBonusBps(999)==2000);
+        static_assert(MeleeBonusBps(Start)==120&&MeleeBonusBps(Gear)==232);
+        static_assert(MeleeBonusBps(Max)==3000&&MeleeBonusBps({-1,-1,0,0})==0);
         static_assert(HealthBonus(-1)==0&&HealthBonus(999)==500);
     }
     using namespace MoonfallIslandQuest;
