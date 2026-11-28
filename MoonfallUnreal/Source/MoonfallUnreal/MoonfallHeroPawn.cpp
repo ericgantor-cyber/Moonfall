@@ -513,7 +513,7 @@ float AMoonfallHeroPawn::GetRingLuckBonus() const
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
- return FMath::Clamp(0.05f + TraitCrit + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
    + GetNativeRingBonuses().CritBps * 0.0001f,
    0.05f, 0.25f);
 }
@@ -548,7 +548,7 @@ void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwi
 float AMoonfallHeroPawn::GetHasteBonus() const
 {
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
- return FMath::Clamp(TraitHaste + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
+ return MoonfallAttributes::SecondaryRating(TraitHaste + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
    + (HasLegendaryPerk(2) ? 0.025f : 0.f)
    + GetNativeRingBonuses().HasteBps * 0.0001f,
    0.f, 0.20f);
@@ -571,7 +571,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
   PrimaryTierTotal=GetValidatedEquippedTier(0)+GetValidatedEquippedTier(1)+GetValidatedEquippedTier(2);
  }
  const float GearMastery=FMath::Clamp((PrimaryTierTotal+ExtraTierTotal)*0.0015f,0.f,0.12f);
- return FMath::Clamp(GearMastery + (GetSetPieceCount(1) >= 3 ? 0.04f : 0.f)
+ return MoonfallAttributes::SecondaryRating(GearMastery + (GetSetPieceCount(1) >= 3 ? 0.04f : 0.f)
    + GetNativeRingBonuses().MasteryBps * 0.0001f,
    0.f, 0.16f);
 }
@@ -579,7 +579,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
 float AMoonfallHeroPawn::GetVersatilityBonus() const
 {
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
- return FMath::Clamp(TraitVersatility + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::SecondaryRating(TraitVersatility + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
 }
