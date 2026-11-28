@@ -2834,7 +2834,22 @@ void AMoonfallCombatHUD::DrawHUD()
           ? FString::Printf(TEXT("%s | T%+d Q%+d P%+d"),CompareWord,
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
           : FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta);
-    DrawText(PanelWidth < 550.f ? CompactPowerCompareLine : PowerCompareLine,
+    FString DirectStatDelta;
+    if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
+     const auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     if(Delta.Strength||Delta.Agility||Delta.Intellect||Delta.Stamina||Delta.SpeedBps||Delta.LeechBps){
+      if(Delta.Strength)DirectStatDelta+=FString::Printf(TEXT(" Str%+d"),Delta.Strength);
+      if(Delta.Agility)DirectStatDelta+=FString::Printf(TEXT(" Agi%+d"),Delta.Agility);
+      if(Delta.Intellect)DirectStatDelta+=FString::Printf(TEXT(" Int%+d"),Delta.Intellect);
+      if(Delta.Stamina)DirectStatDelta+=FString::Printf(TEXT(" Sta%+d"),Delta.Stamina);
+      if(Delta.SpeedBps)DirectStatDelta+=FString::Printf(TEXT(" Speed%+.1f%%"),Delta.SpeedBps*0.01f);
+      if(Delta.LeechBps)DirectStatDelta+=FString::Printf(TEXT(" Leech%+.1f%%"),Delta.LeechBps*0.01f);
+     }
+    }
+    const FString StatCompareLine=DirectStatDelta.IsEmpty()
+      ?(PanelWidth<550.f?CompactPowerCompareLine:PowerCompareLine)
+      :CompactPowerCompareLine+TEXT(" |")+DirectStatDelta;
+    DrawText(StatCompareLine,
       bIsUpgrade ? FLinearColor(0.42f,0.96f,0.62f)
         : bIsLower ? FLinearColor(0.96f,0.62f,0.42f)
         : FLinearColor(0.78f,0.86f,1.f),
