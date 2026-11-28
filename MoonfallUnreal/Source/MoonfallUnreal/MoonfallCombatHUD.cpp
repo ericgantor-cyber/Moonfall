@@ -671,7 +671,10 @@ void AMoonfallCombatHUD::DrawHUD()
          UTF8_TO_TCHAR(Selected.Title),EffectName,DisplayPerRank,
          Selected.IsPercent?TEXT("%"):TEXT(""),CurrentRank,Selected.MaxRank,
          Selected.MinLevel);
-  DrawText(Detail,FLinearColor(0.91f,0.83f,0.63f),
+  const FString BalancedDetail=Selected.AffectedStat==MoonfallTalents::Stat::RangedDamage
+     ? FString::Printf(TEXT("%s | RANGED DAMAGE (inactive in current combat)"),UTF8_TO_TCHAR(Selected.Title))
+     : Selected.IsPercent?Detail+TEXT(" | RAW"):Detail;
+  DrawText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
      L+20.f,T+H-117.f,nullptr,0.79f);
   DrawText(TEXT("Page keys: row  Home or End: tier  D-pad: move  Wheel: pan"),
      FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-91.f,nullptr,
