@@ -81,12 +81,12 @@ spell = hero[spell_start:spell_end]
 melee_start = hero.index("void AMoonfallHeroPawn::MeleeAttack()")
 melee_end = hero.index("Enemy->TakeMeleeDamage(", melee_start) + len("Enemy->TakeMeleeDamage(")
 melee = hero[melee_start:melee_end]
-assert "MoonfallTalents::DamageMultiplier(Level, TalentRanks, MoonfallTalents::Stat::MagicDamage)" in spell
+assert "MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm)" in spell
 assert "MoonfallTalents::DamageMultiplier(Level, TalentRanks, MoonfallTalents::Stat::MeleeDamage)" in melee
-assert spell.index("if (School != 3) {") < spell.index("TalentMagicMultiplier") < spell.index("Enemy->TakeSpellDamage(SpellDamage)")
-assert "* MightMultiplier * TalentMagicMultiplier;" in spell
+assert spell.index("if (School != 3) {") < spell.index("TalentMagicMultiplier") < spell.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier))")
+assert "* MightMultiplier * TalentMagicMultiplier" in spell
 assert melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed()") < melee.index("TalentMeleeMultiplier")
-assert "* (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier;" in melee
+assert "* (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale" in melee
 assert melee.index("TalentMeleeMultiplier") < melee.index("Enemy->TakeMeleeDamage(")
 assert "DamageMultiplier(int Level,const Ranks& Allocated,Stat Kind)" in rules
 assert "if (Evaluate(Level,Allocated,Summary)!=Result::Ok)return 1.0;" in rules

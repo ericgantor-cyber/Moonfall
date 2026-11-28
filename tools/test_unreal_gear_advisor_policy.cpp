@@ -833,9 +833,9 @@ int main() {
   Set[3]=L::EncodeFullItem(3,2,2,5);
   Set[4]=L::EncodeFullItem(4,2,2,5);
   const int Fourth=L::EncodeFullItem(3,1,2,5);
-  L::FPlanner P(Set);P.Add(Fourth,0);
+  L::FPlanner FourthPiecePlanner(Set);FourthPiecePlanner.Add(Fourth,0);
   const int Gain=L::CandidateImprovement(Fourth,Set);
-  assert(Gain==240&&P.Finish().Gain==Gain);
+  assert(Gain==240&&FourthPiecePlanner.Finish().Gain==Gain);
   Set[3]=Fourth;
   const int Fifth=L::EncodeFullItem(4,1,2,5);
   assert(L::CandidateImprovement(Fifth,Set)==0);
