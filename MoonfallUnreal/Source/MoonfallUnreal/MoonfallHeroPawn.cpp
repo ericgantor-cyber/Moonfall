@@ -435,14 +435,18 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
 
 float AMoonfallHeroPawn::GetSpeedBonus() const
 {
- return MoonfallAttributes::SpeedBonusBps(GetValidatedEquippedTier(
-   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Feet)))*0.0001f;
+ const auto Feet=MoonfallEquipmentLayout::DecodeFullItem(GetEquipmentSlotCode(
+   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Feet)));
+ return MoonfallAttributes::GearSpeedBps(Feet.Tier,Feet.Rarity)*0.0001f;
 }
 
 float AMoonfallHeroPawn::GetLeechBonus() const
 {
- return MoonfallAttributes::LeechBonusBps(GetValidatedEquippedTier(
-   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Wrists)))*0.0001f;
+ const auto Wrists=MoonfallEquipmentLayout::DecodeFullItem(GetEquipmentSlotCode(
+   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Wrists)));
+ const auto Hands=MoonfallEquipmentLayout::DecodeFullItem(GetEquipmentSlotCode(
+   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Hands)));
+ return MoonfallAttributes::GearLeechBps(Wrists.Tier,Wrists.Rarity,Hands.Tier,Hands.Rarity)*0.0001f;
 }
 
 void AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)
