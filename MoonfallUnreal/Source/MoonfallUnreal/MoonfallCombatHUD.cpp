@@ -659,7 +659,7 @@ void AMoonfallCombatHUD::DrawHUD()
    case MoonfallTalents::Stat::Mana: EffectName=TEXT("MANA"); break;
    case MoonfallTalents::Stat::Stamina: EffectName=TEXT("STAMINA"); break;
    case MoonfallTalents::Stat::MeleeDamage: EffectName=TEXT("MELEE DAMAGE"); break;
-   case MoonfallTalents::Stat::RangedDamage: EffectName=TEXT("RANGED DAMAGE"); break;
+   case MoonfallTalents::Stat::RangedDamage: EffectName=TEXT("RANGED SPELL"); break;
    case MoonfallTalents::Stat::MagicDamage: EffectName=TEXT("MAGIC DAMAGE"); break;
    default: break;
   }
@@ -672,7 +672,8 @@ void AMoonfallCombatHUD::DrawHUD()
          Selected.IsPercent?TEXT("%"):TEXT(""),CurrentRank,Selected.MaxRank,
          Selected.MinLevel);
   const FString BalancedDetail=Selected.AffectedStat==MoonfallTalents::Stat::RangedDamage
-     ? FString::Printf(TEXT("%s | RANGED DAMAGE (inactive in current combat)"),UTF8_TO_TCHAR(Selected.Title))
+     ? FString::Printf(TEXT("%s | +%.1f%%/RANK at 9m+ | RANK %d/%d"),
+         UTF8_TO_TCHAR(Selected.Title),DisplayPerRank*0.5,CurrentRank,Selected.MaxRank)
      : Selected.IsPercent?Detail+TEXT(" | RAW"):Detail;
   DrawText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
      L+20.f,T+H-117.f,nullptr,0.79f);
