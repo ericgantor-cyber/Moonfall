@@ -60,6 +60,9 @@ namespace MoonfallAttributes {
  // Non-core, non-ring gear contributes small raw secondary ratings.
  // One point of rarity grants 10 basis points; total per family capped at 2%.
  constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20);}
+ // Legendary non-core gear grants an extra raw 0.5% per trait piece,
+ // capped at 1.5% per family before the shared secondary rating curve.
+ constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3);}
  // Haste accelerates melee recovery using the same rate convention as spells.
  constexpr float MeleeHasteRate(float Haste) {
   return 1.f+(!(Haste>0.f)?0.f:Haste>0.20f?0.20f:Haste);
