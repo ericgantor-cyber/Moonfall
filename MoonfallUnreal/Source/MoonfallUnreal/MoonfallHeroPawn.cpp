@@ -8464,13 +8464,26 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
  const FMoonfallCompanionGearRecord Previous=Prior?*Prior:FMoonfallCompanionGearRecord{};
  const int32 Old=Previous.Get(Slot);
  if(Old!=0&&!MoonfallGearAdvisor::Valid(Old,Slot))return false;
- const int32 Worn[]={EquippedWeaponCode,EquippedArmorCode,EquippedAccessoryCode};
- // Automatic exchange must never downgrade or repeatedly swap equal-value gear.
+ // Reserve every raw equipped reference, but allow genuinely spare copies.
+ // Evaluate ownership only once per distinct worn candidate, never per bag row.
  int32 Index=INDEX_NONE,BestScore=GetItemPower(Old);
  if(!bReturn){
+  MoonfallEquipmentLayout::FFullLoadout Worn{};
+  for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I)
+   Worn[I]=GetRawEquipmentSlotCode(I);
+  TSet<int32> ProtectedCodes,CheckedCodes;
+  for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I){
+   const int32 Code=Worn[I];
+   if(!MoonfallGearAdvisor::Valid(Code,Slot)||CheckedCodes.Contains(Code))continue;
+   CheckedCodes.Add(Code);
+   if(!MoonfallEquipmentLayout::CanRemoveFullCopy(Code,Worn,
+       MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes))
+    ProtectedCodes.Add(Code);
+  }
+  // Automatic exchange must never downgrade or repeatedly swap equal-value gear.
   for(int32 I=0;I<InventoryItemCodes.Num();++I){
    const int32 Code=InventoryItemCodes[I];
-   if(!MoonfallGearAdvisor::Valid(Code,Slot)||Code==Worn[Slot])continue;
+   if(!MoonfallGearAdvisor::Valid(Code,Slot)||ProtectedCodes.Contains(Code))continue;
    const int32 Score=GetItemPower(Code);
    if(Score>BestScore){Index=I;BestScore=Score;}
   }
