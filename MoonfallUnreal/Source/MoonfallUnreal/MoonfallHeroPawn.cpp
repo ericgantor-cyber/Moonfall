@@ -189,6 +189,7 @@ void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) cons
 {
  const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
  if(CachedValidatedInventoryRevision==EquipmentInventoryRevision
+     &&CachedValidatedBagCount==InventoryItemCodes.Num()
      &&CachedValidatedLoadoutFingerprint==Fingerprint
      &&CachedValidatedEquipmentCodes.Num()==MoonfallEquipmentLayout::FullSlotCount){
   OutCodes=CachedValidatedEquipmentCodes;
@@ -199,6 +200,7 @@ void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) cons
   CachedValidatedEquipmentCodes=OutCodes;
   CachedValidatedInventoryRevision=EquipmentInventoryRevision;
   CachedValidatedLoadoutFingerprint=Fingerprint;
+  CachedValidatedBagCount=InventoryItemCodes.Num();
   return;
  }
  // Count the bag once, then validate all 24 raw references and duplicate
@@ -227,6 +229,7 @@ void AMoonfallHeroPawn::GetValidatedEquipmentCodes(TArray<int32>& OutCodes) cons
  CachedValidatedEquipmentCodes=OutCodes;
  CachedValidatedInventoryRevision=EquipmentInventoryRevision;
  CachedValidatedLoadoutFingerprint=Fingerprint;
+  CachedValidatedBagCount=InventoryItemCodes.Num();
 }
 
 uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint() const
@@ -498,6 +501,7 @@ MoonfallEquipmentLayout::FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses() 
  if(MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount)return {};
  const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
  if(CachedRingBonusInventoryRevision==EquipmentInventoryRevision
+     &&CachedRingBonusBagCount==InventoryItemCodes.Num()
      &&CachedRingBonusLoadoutFingerprint==Fingerprint)return CachedNativeRingBonuses;
  TArray<int32> ValidatedCodes;GetValidatedEquipmentCodes(ValidatedCodes);
  MoonfallEquipmentLayout::FFullLoadout Worn{};
@@ -507,6 +511,7 @@ MoonfallEquipmentLayout::FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses() 
    CachedNativeRingBonuses={};
    CachedRingBonusInventoryRevision=EquipmentInventoryRevision;
    CachedRingBonusLoadoutFingerprint=Fingerprint;
+  CachedRingBonusBagCount=InventoryItemCodes.Num();
    return CachedNativeRingBonuses;
   }
  }
@@ -514,6 +519,7 @@ MoonfallEquipmentLayout::FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses() 
      Worn,MoonfallEquipmentLayout::ActiveSlotCount);
  CachedRingBonusInventoryRevision=EquipmentInventoryRevision;
  CachedRingBonusLoadoutFingerprint=Fingerprint;
+  CachedRingBonusBagCount=InventoryItemCodes.Num();
  return CachedNativeRingBonuses;
 }
 
