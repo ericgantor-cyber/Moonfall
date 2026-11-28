@@ -744,9 +744,11 @@ private:
  mutable TArray<int32> CachedInventoryOrderSource;
  mutable uint32 CachedValidatedInventoryRevision=0;
  mutable uint64 CachedValidatedLoadoutFingerprint=0;
+ mutable int32 CachedValidatedBagCount=INDEX_NONE;
  mutable TArray<int32> CachedValidatedEquipmentCodes;
  mutable uint32 CachedRingBonusInventoryRevision=0;
  mutable uint64 CachedRingBonusLoadoutFingerprint=0;
+ mutable int32 CachedRingBonusBagCount=INDEX_NONE;
  mutable MoonfallEquipmentLayout::FRingBonuses CachedNativeRingBonuses{};
  int32 EquipBestExpandedLoadout();
  MoonfallEquipmentLayout::FRingBonuses GetNativeRingBonuses() const;
