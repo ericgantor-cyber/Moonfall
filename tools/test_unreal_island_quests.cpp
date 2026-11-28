@@ -38,6 +38,15 @@ int main() {
         static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
         static_assert(LeechBonusBps(-1)==0&&LeechBonusBps(0)==0);
         static_assert(LeechBonusBps(5)==100&&LeechBonusBps(999)==500);
+        constexpr auto Weapon=GearDelta(0,2,5);
+        static_assert(Weapon.Strength==6&&Weapon.Agility==3);
+        constexpr auto Armor=GearDelta(1,5,2);
+        static_assert(Armor.Stamina==-3&&Armor.Agility==-3);
+        static_assert(GearDelta(2,0,5).Intellect==10);
+        static_assert(GearDelta(7,0,25).SpeedBps==1000);
+        static_assert(GearDelta(11,25,0).LeechBps==-500);
+        static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
+        static_assert(GearDelta(0,5,5).Strength==0);
     }
     using namespace MoonfallIslandQuest;
     FJournal J;
