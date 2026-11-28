@@ -11,6 +11,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include <limits>
 #include <cassert>
@@ -109,14 +110,14 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
-        static_assert(SecondaryCapState(0.05f,0.05f,0.25f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.16f,0.05f,0.25f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.18f,0.05f,0.25f)==ESecondaryCapState::Diminishing);
-        static_assert(SecondaryCapState(0.25f,0.05f,0.25f)==ESecondaryCapState::Capped);
-        static_assert(SecondaryCapState(0.11f,0.f,0.20f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.13f,0.f,0.20f)==ESecondaryCapState::Diminishing);
-        static_assert(SecondaryCapState(0.20f,0.f,0.20f)==ESecondaryCapState::Capped);
-        static_assert(SecondaryCapState(0.5f,0.2f,0.1f)==ESecondaryCapState::Linear);
+        static_assert(!SecondaryInDiminishingReturns(0.16f,0.05f,0.25f));
+        static_assert(SecondaryInDiminishingReturns(0.18f,0.05f,0.25f));
+        static_assert(SecondaryInDiminishingReturns(0.5f,0.f,0.2f));
+        static_assert(!SecondaryInDiminishingReturns(0.5f,0.2f,0.1f));
+        float AboveOldHasteWait=0.f;
+        assert(MoonfallSpellBook::TryCooldownRemaining(1.f,0.f,0.f,0.5f,AboveOldHasteWait));
+        assert(AboveOldHasteWait>0.666f&&AboveOldHasteWait<0.667f);
+        assert(!MoonfallSpellBook::TryCooldownRemaining(1.f,0.f,0.f,1.01f,AboveOldHasteWait));
         constexpr auto Open=SetBuildProfile(0,0,0);
         static_assert(Open.ActiveFamilies==0&&Open.NextTrait==0&&Open.PiecesNeeded==0);
         constexpr auto ForceBuild=SetBuildProfile(3,0,0);
@@ -144,7 +145,7 @@ int main() {
         const auto SingleBonus=MoonfallEquipmentLayout::BuildRingBonusesValidated(SingleRing,9);
         assert(SingleBonus.Valid&&SingleBonus.EquippedCount==1&&SingleBonus.CritBps==125&&SingleBonus.MasteryBps==37);
         static_assert(MeleeHasteRate(-1.f)==1.f&&MeleeHasteRate(0.f)==1.f);
-        static_assert(MeleeHasteRate(1.f)==1.2f);
+        static_assert(MeleeHasteRate(1.f)==2.f&&MeleeHasteRate(2.f)==2.f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
         static_assert(CriticalMultiplier(true,true)==1.65f);
         static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
@@ -176,13 +177,14 @@ int main() {
         static_assert(SecondaryRating(0.05f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.1f,0.f,0.2f)==0.1f);
         static_assert(SecondaryRating(0.2f,0.f,0.2f)<0.2f);
-        static_assert(SecondaryRating(1.f,0.f,0.2f)==0.2f);
+        static_assert(SecondaryRating(1.f,0.f,0.2f)>0.7f);
         static_assert(SecondaryRating(-1.f,0.f,0.2f)==0.f);
         for(int I=1;I<=1000;++I) {
             const float Raw=I*0.001f;
             const float Effective=SecondaryRating(Raw,0.f,0.2f);
             assert(Effective>=SecondaryRating((I-1)*0.001f,0.f,0.2f));
-            assert(Effective<=0.2f && Effective<=Raw+0.000001f);
+            assert(Effective<=Raw+0.000001f);
+            if(I>1)assert(Effective>SecondaryRating((I-1)*0.001f,0.f,0.2f));
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
         static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
