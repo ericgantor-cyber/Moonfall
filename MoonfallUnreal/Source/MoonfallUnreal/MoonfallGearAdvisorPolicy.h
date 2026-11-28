@@ -837,19 +837,20 @@ FFullPlan PlanFlexibleRings(const FFullLoadout& Worn,int ActiveSlots,bool InComb
  }
  return Best;
 }
-// Ring stat budgets use integer basis points, with aggregate caps independent
-// of item encoding and finger assignment. This is a proposed combat policy;
-// native consumers must combine it with their existing global stat caps.
+// Ring stats use integer basis points and soft thresholds independent
+// of finger assignment. Native consumers apply the shared secondary curve.
 struct FRingBonuses {
  bool Valid=false;
  int CritBps=0,HasteBps=0,VersatilityBps=0,MasteryBps=0,LuckBps=0;
  unsigned LegendaryMask=0;
  int EquippedCount=0;
 };
-inline constexpr int RingCritCapBps=300,RingHasteCapBps=250,
- RingVersatilityCapBps=200,RingMasteryCapBps=300,RingLuckSoftBps=500;
-constexpr int RingLuckEffectiveBps(int Raw) {return Raw<=0?0:Raw<=RingLuckSoftBps?Raw:RingLuckSoftBps+(Raw-RingLuckSoftBps)/2;}
-constexpr int RingCapped(int Value,int Cap){return Value<Cap?Value:Cap;}
+inline constexpr int RingCritSoftBps=300,RingHasteSoftBps=250,
+ RingVersatilitySoftBps=200,RingMasterySoftBps=300,RingLuckSoftBps=500;
+constexpr int RingEffectiveBps(int Raw,int Threshold) {
+ return Raw<=0?0:Raw<=Threshold?Raw:Threshold+(Raw-Threshold)/2;
+}
+constexpr int RingLuckEffectiveBps(int Raw) {return RingEffectiveBps(Raw,RingLuckSoftBps);}
 // Force = crit, Ward = versatility, Focus = haste, untraited = luck.
 // Every ring contributes a smaller mastery amount. Legendary perks are
 // keyed by trait family, not the historical ring-position digit or tier.
@@ -881,10 +882,10 @@ inline FRingBonuses BuildRingBonusesValidated(const FFullLoadout& Worn,int Activ
  if(Out.LegendaryMask&2u)Out.CritBps+=50;
  if(Out.LegendaryMask&4u)Out.VersatilityBps+=50;
  if(Out.LegendaryMask&8u)Out.HasteBps+=50;
- Out.CritBps=RingCapped(Out.CritBps,RingCritCapBps);
- Out.HasteBps=RingCapped(Out.HasteBps,RingHasteCapBps);
- Out.VersatilityBps=RingCapped(Out.VersatilityBps,RingVersatilityCapBps);
- Out.MasteryBps=RingCapped(Out.MasteryBps,RingMasteryCapBps);
+ Out.CritBps=RingEffectiveBps(Out.CritBps,RingCritSoftBps);
+ Out.HasteBps=RingEffectiveBps(Out.HasteBps,RingHasteSoftBps);
+ Out.VersatilityBps=RingEffectiveBps(Out.VersatilityBps,RingVersatilitySoftBps);
+ Out.MasteryBps=RingEffectiveBps(Out.MasteryBps,RingMasterySoftBps);
  Out.LuckBps=RingLuckEffectiveBps(Out.LuckBps);
  return Out;
 }
