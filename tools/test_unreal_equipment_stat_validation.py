@@ -56,6 +56,17 @@ class EquipmentStatSafety(unittest.TestCase):
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
+    def test_leech_uses_confirmed_damage_and_living_health(self):
+        getter = self.source.split("AMoonfallHeroPawn::GetLeechBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetValidatedEquippedTier(", getter)
+        self.assertIn("EFullSlot::Wrists", getter)
+        heal = self.source.split("AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)", 1)[1].split("\n}", 1)[0]
+        for token in ("!FMath::IsFinite(Damage)", "Damage <= 0.f", "Health <= 0.f", "Health >= MaxHealth", "FMath::Min(MaxHealth-Health, Damage*GetLeechBonus())"):
+            self.assertIn(token, heal)
+        self.assertIn("ConfirmedLeechDamage = ActualSpellDamage;", self.source)
+        self.assertIn("if (School != 3) ApplyConfirmedLeech(ConfirmedLeechDamage);", self.source)
+        self.assertIn("if (bConnected) ApplyConfirmedLeech(Dealt);", self.source)
+
     def test_speed_uses_owned_boots_and_ground_movement(self):
         getter = self.source.split("AMoonfallHeroPawn::GetSpeedBonus() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("GetValidatedEquippedTier(", getter)
