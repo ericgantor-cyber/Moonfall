@@ -529,9 +529,9 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
- return MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
    + GetNativeRingBonuses().CritBps * 0.0001f,
-   0.05f, 0.25f);
+   0.05f, 0.25f));
 }
 
 void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwim) const
@@ -564,11 +564,11 @@ void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwi
 float AMoonfallHeroPawn::GetHasteBonus() const
 {
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
- return MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
+ return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + (HasLegendaryPerk(2) ? 0.025f : 0.f)
    + GetNativeRingBonuses().HasteBps * 0.0001f,
-   0.f, 0.20f);
+   0.f, 0.20f));
 }
 
 float AMoonfallHeroPawn::GetMasteryBonus() const
