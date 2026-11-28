@@ -894,6 +894,23 @@ FRingBonuses BuildRingBonuses(const FFullLoadout& Worn,int ActiveSlots,const Bag
  if(!IsFullLoadoutOwned(Worn,ActiveSlots,Inventory))return {};
  return BuildRingBonusesValidated(Worn,ActiveSlots);
 }
+// Read-only projection of the ring subsystem, before shared secondary DR.
+// The caller supplies an ownership-validated loadout and owned candidate count.
+struct FRingPreview {
+ int Target=-1,CritBps=0,HasteBps=0,VersatilityBps=0,MasteryBps=0,LuckBps=0;
+};
+inline FRingPreview PreviewRingBonuses(const FFullLoadout& Worn,int ActiveSlots,int Code,int OwnedCopies) {
+ const auto Before=BuildRingBonusesValidated(Worn,ActiveSlots);
+ if(!Before.Valid)return {};
+ const int Target=FullRingQuickEquipTarget(Code,Worn,ActiveSlots,OwnedCopies);
+ if(Target<0)return {};
+ auto Projected=Worn;Projected[Target]=Code;
+ const auto After=BuildRingBonusesValidated(Projected,ActiveSlots);
+ if(!After.Valid)return {};
+ return {Target,After.CritBps-Before.CritBps,After.HasteBps-Before.HasteBps,
+    After.VersatilityBps-Before.VersatilityBps,After.MasteryBps-Before.MasteryBps,
+    After.LuckBps-Before.LuckBps};
+}
 // Generate one interchangeable ring loot category instead of ten finger
 // categories. Old encoded ring variants remain valid owned items. Select
 // categories uniformly using the caller's seeded RNG; rarity and tier
