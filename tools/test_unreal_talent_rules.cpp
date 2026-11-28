@@ -95,6 +95,24 @@ int main() {
  for(int I=1;I<=1500;++I) {
   assert(EffectiveDamageBonus(I/1000.0)>=EffectiveDamageBonus((I-1)/1000.0));
  }
+ // Ranged talent contributions ramp smoothly and share the magic cap.
+ assert(RangedSpellWeight(400.0)==0.0);
+ assert(RangedSpellWeight(650.0)==0.25);
+ assert(RangedSpellWeight(900.0)==0.5);
+ assert(RangedSpellWeight(1800.0)==0.5);
+ assert(RangedSpellWeight(std::numeric_limits<double>::quiet_NaN())==0.0);
+ Ranks Ranged{};
+ assert(Spend(5,Ranged,FindNode("swift_step"))==Result::Ok);
+ assert(Spend(5,Ranged,FindNode("hawk_eye"))==Result::Ok);
+ assert(HostileSpellDamageMultiplier(5,Ranged,400.0)==1.0);
+ assert(std::abs(HostileSpellDamageMultiplier(5,Ranged,650.0)-1.01)<1e-10);
+ assert(std::abs(HostileSpellDamageMultiplier(5,Ranged,900.0)-1.02)<1e-10);
+ assert(Spend(5,Ranged,FindNode("spirit_well"))==Result::Ok);
+ assert(Spend(5,Ranged,FindNode("spell_focus"))==Result::Ok);
+ assert(std::abs(HostileSpellDamageMultiplier(5,Ranged,900.0)-1.06)<1e-10);
+ assert(HostileSpellDamageMultiplier(0,Ranged,900.0)==1.0);
+ Ranged[FindNode("swift_step")]=0;
+ assert(HostileSpellDamageMultiplier(5,Ranged,900.0)==1.0);
  // Real sword/spell talent scaling, with strictly validated ranks.
  Ranks MeleeAlloc{};
  assert(Spend(5,MeleeAlloc,FindNode("iron_will"))==Result::Ok);
