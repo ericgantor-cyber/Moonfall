@@ -43,6 +43,17 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
+ // so leveling does not turn every routine encounter into a health sponge.
+ constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 10000+(bEliteOrBoss?350:300)*Clamp(Earned,0,30)
+      +(bEliteOrBoss?180:130)*Clamp(Earned-30,0,69);
+ }
+ constexpr int EnemyDamageScaleBps(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 10000+120*Clamp(Earned,0,30)+60*Clamp(Earned-30,0,69);
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
