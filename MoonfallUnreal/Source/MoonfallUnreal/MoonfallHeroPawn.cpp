@@ -433,6 +433,17 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
    Codes.IsValidIndex(2)?ValidEquippedTier(Codes[2],2):0);
 }
 
+float AMoonfallHeroPawn::GetSpeedBonus() const
+{
+ return MoonfallAttributes::SpeedBonusBps(GetValidatedEquippedTier(
+   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Feet)))*0.0001f;
+}
+
+float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const
+{
+ return NormalWalkSpeed*(1.f+GetSpeedBonus());
+}
+
 int32 AMoonfallHeroPawn::GetMight() const
 {
  return FMath::Clamp(10 + FMath::Max(0, Level - 1) / 2
@@ -1229,21 +1240,22 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    BreakGuard();
  }
  if (GetCharacterMovement()) {
+  const float WalkSpeed = GetEffectiveWalkSpeed();
   // Ramp into sprint without allowing boosted speed during guard, dodges,
   // menus, death, exhaustion or a released sprint key.
   if (bSprinting) {
-   const float TargetSpeed = NormalWalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
+   const float TargetSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
    GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpTo(
-       FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, NormalWalkSpeed, TargetSpeed),
+       FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed),
        TargetSpeed, StaminaDelta, FMath::Clamp(SprintAccelerationRate, 1.f, 20.f));
   } else if (bGuarding && !bOptionsOpen && Health > 0.f) {
    // Guarding is deliberate, not a full-speed retreat. Invalid tuning uses
    // normal speed instead of passing nonfinite values to CharacterMovement.
    const float GuardMultiplier = FMath::IsFinite(GuardMoveSpeedMultiplier)
        ? FMath::Clamp(GuardMoveSpeedMultiplier, 0.2f, 1.f) : 1.f;
-   GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed * GuardMultiplier;
+   GetCharacterMovement()->MaxWalkSpeed = WalkSpeed * GuardMultiplier;
   } else {
-   GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;
+   GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
   }
  }
  // Stamina powers dodges independently of spell mana and regenerates after exertion.
@@ -3081,7 +3093,7 @@ void AMoonfallHeroPawn::BeginGuard()
  if (GetCharacterMovement()) {
   const float GuardMultiplier = FMath::IsFinite(GuardMoveSpeedMultiplier)
       ? FMath::Clamp(GuardMoveSpeedMultiplier, 0.2f, 1.f) : 1.f;
-  GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed * GuardMultiplier;
+  GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed() * GuardMultiplier;
  }
  const float Now = GetWorld()->GetTimeSeconds();
  // Holding guard cannot repeatedly open parry windows.
@@ -3100,7 +3112,7 @@ void AMoonfallHeroPawn::EndGuard()
  bGuarding = false;
  ParryWindowEndsAt = -1.f;
  if (bWasGuarding && GetCharacterMovement())
-  GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;
+  GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed();
  // Guard stance cannot refill stamina for free; preserve longer dodge/impact delays.
  if (bWasGuarding && GetWorld())
   StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : GetWorld()->GetTimeSeconds(), GetWorld()->GetTimeSeconds() + 0.4f);
@@ -3124,7 +3136,7 @@ void AMoonfallHeroPawn::BeginSprint() {
 void AMoonfallHeroPawn::EndSprint() {
  bSprintHeld = false;
  bSprintExhausted = false;
- if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;
+ if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed();
 }
 
 void AMoonfallHeroPawn::Dodge()
