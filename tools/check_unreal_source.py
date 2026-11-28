@@ -998,6 +998,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_equipment_entry_points_reject_overlapping_inventory_transactions(self):
+        for method in ("EquipInventoryItemWithPreviousTier", "EquipBestInventoryUpgrades", "CanEditEquippedRings"):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("HasAuthority()", "bWorldProgressInitialized", "bMerchantSaleInProgress"):
+                self.assertIn(guard, body)
+        equip = self.hero_cpp.split("AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(equip.index("bMerchantSaleInProgress"), equip.index("InventoryItemCodes[InventoryIndex]"))
+        self.assertIn("Health < 0.f", equip)
+
     def test_forge_entry_points_reject_overlapping_transactions(self):
         for method in ("UpgradeInventoryItem", "ReforgeInventoryItemAffix", "AscendInventoryItemRarity"):
             body = self.hero_cpp.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
