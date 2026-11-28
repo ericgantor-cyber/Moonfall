@@ -8463,7 +8463,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
  if(!GetWorld()||IsActorBeingDestroyed()||!HasAuthority()
     ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
     ||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked
-    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return false;
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress||bMerchantSaleInProgress)return false;
  if(!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
     ||!Resident->CanHeroInteract(this)||IsRecentlyInCombatForAmbientAI()
     ||Slot<0||Slot>2||!IsNamedMoonfallResident(Resident->ResidentId))return false;
@@ -8499,6 +8499,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
   }
   if(Index==INDEX_NONE)return false;
  }else if(Old==0||!HasBagRoom())return false;
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const TArray<int32> PreviousBag=InventoryItemCodes;
  FMoonfallCompanionGearRecord Next=Previous;
  const int32 NewCode=bReturn?0:InventoryItemCodes[Index];
