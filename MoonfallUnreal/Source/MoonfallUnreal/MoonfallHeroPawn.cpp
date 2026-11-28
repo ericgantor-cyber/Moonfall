@@ -482,8 +482,8 @@ int32 AMoonfallHeroPawn::GetResolve() const
 
 MoonfallEquipmentLayout::FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses() const
 {
- // Keep all nine-slot balance unchanged until the full ring layout activates.
- if(MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount)return {};
+ // Ring bonuses apply to every supported active layout, including one ring.
+ if(MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount)return {};
  const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
  if(CachedRingBonusInventoryRevision==EquipmentInventoryRevision
      &&CachedRingBonusLoadoutFingerprint==Fingerprint)return CachedNativeRingBonuses;
@@ -510,10 +510,23 @@ float AMoonfallHeroPawn::GetRingLuckBonus() const
  return GetNativeRingBonuses().LuckBps * 0.0001f;
 }
 
+float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
+{
+ if(Trait<1||Trait>3)return 0.f;
+ TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
+ int32 RaritySum=0;
+ for(int32 Slot=MoonfallEquipmentLayout::LegacySlotCount;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  if(MoonfallEquipmentLayout::IsRingSlot(Slot))continue;
+  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]);
+  if(Item.IsValid()&&Item.Trait==Trait)RaritySum+=Item.Rarity;
+ }
+ return MoonfallAttributes::ExtraAffixBps(RaritySum)*0.0001f;
+}
+
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
- return MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
    + GetNativeRingBonuses().CritBps * 0.0001f,
    0.05f, 0.25f);
 }
@@ -548,7 +561,7 @@ void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwi
 float AMoonfallHeroPawn::GetHasteBonus() const
 {
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
- return MoonfallAttributes::SecondaryRating(TraitHaste + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
+ return MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
    + (HasLegendaryPerk(2) ? 0.025f : 0.f)
    + GetNativeRingBonuses().HasteBps * 0.0001f,
    0.f, 0.20f);
@@ -579,7 +592,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
 float AMoonfallHeroPawn::GetVersatilityBonus() const
 {
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
- return MoonfallAttributes::SecondaryRating(TraitVersatility + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
 }
