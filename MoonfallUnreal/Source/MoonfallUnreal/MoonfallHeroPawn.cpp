@@ -6230,6 +6230,8 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
 }
 
 bool AMoonfallHeroPawn::SaveWorldProgress() {
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
+ TGuardValue<bool> SaveGuard(bWorldProgressSaveInProgress,true);
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))
   return false;
@@ -6422,6 +6424,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot, 0);
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
+ if (!HasAuthority() || bWorldProgressSaveInProgress) return false;
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))
   return false;
