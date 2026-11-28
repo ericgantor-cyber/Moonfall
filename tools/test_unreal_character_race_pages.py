@@ -108,18 +108,19 @@ assert 'TEXT("ANCESTRY & PASSIVES")' in hud
 assert 'const float StatPanelWidth = PanelWidth - 30.f;' in hud
 assert 'if (RowY+StatsRowHeight > StatsBottom) break;' in hud
 assert 'if (RowY+RaceRowHeight > Top+PanelHeight-65.f) break;' in hud
-assert 'const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 12 || Row == 16;' in hud
+assert 'const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;' in hud
 assert 'const bool bSection = Row==0 || Row==2 || Row==5 || Row==7 || Row==10 || Row==12;' in hud
 assert 'TEXT("STATS & GEAR")' in hud and 'TEXT("STATS+GEAR")' in hud
 assert 'Select STATS & GEAR to view your equipment and attributes' in hud
 assert 'C / D-pad Left/Right: stats & gear / ancestry / rep' in hud
-assert 'TEXT("EQUIPPED GEAR")' in hud
+assert 'TEXT("EQUIPPED GEAR | %d SLOTS")' in hud
 assert 'bCharacterGearPageOpen' not in hud
 assert 'DrawLiveMenuHitCue();' in hud
-stats_gear_ui = section(hud,"const FString CharacterLines[] = {",
+stats_gear_ui = section(hud,"const auto Primary=Hero->GetPrimaryAttributes();",
                         'DrawText(PageCount==4?TEXT("C / D-pad Left/Right: switch page")')
 for token in ("Hero->GetMight()", "Hero->GetInsight()", "Hero->GetResolve()",
-              "Hero->GetCriticalChance() * 100.f", "Hero->GetHasteBonus() * 100.f",
+              "SheetCrit=Hero->GetCriticalChance()", "SheetHaste=Hero->GetHasteBonus()",
+              "SheetCrit*100.f", "SheetHaste*100.f",
               "Hero->GetSetPieceCount(1)", "Hero->GetSetPieceCount(2)",
               "Hero->GetSetPieceCount(3)", "Hero->HasLegendaryPerk(0)",
               "Hero->GetEquipmentSlotCode(0)", "Hero->GetEquipmentSlotCode(1)",
@@ -129,7 +130,7 @@ for token in ("Hero->GetMight()", "Hero->GetInsight()", "Hero->GetResolve()",
               "Hero->GetItemPower(Codes[Slot])", "Hero->GetEquipmentPower()",
               "Hero->HasLegendaryPerk(Slot)", "RarityNames", "RarityColors",
               "Hero->Health", "Hero->Mana", "Hero->Stamina",
-              "const bool bCompactStats = PanelHeight < 570.f;",
+              "const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;",
               "if (Y+CardHeight>GearBottom-ResourceReserve+1.f) break;"):
     assert token in stats_gear_ui, token
 for forbidden in ("SaveWorldProgress()", "EquipInventoryItem(",
