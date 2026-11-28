@@ -355,6 +355,16 @@ int main() {
  const std::array<int,5> BudgetBag{{ForceLegend,ForceLegendOther,WardLegend,FocusLegend,LuckLegend}};
  auto Bonuses=L::BuildRingBonuses(BudgetLoadout,24,BudgetBag);
  const auto ValidatedBonuses=L::BuildRingBonusesValidated(BudgetLoadout,24);
+ const auto RingPreview=L::PreviewRingBonuses(BudgetLoadout,24,WardLegend,1);
+ assert(RingPreview.Target>=0&&BudgetLoadout[RingPreview.Target]==0);
+ assert(RingPreview.VersatilityBps==125&&RingPreview.MasteryBps==37&&RingPreview.CritBps==0);
+ assert(L::PreviewRingBonuses(BudgetLoadout,24,ForceLegend,1).Target==-1);
+ assert(L::PreviewRingBonuses(BudgetLoadout,23,WardLegend,1).Target==-1);
+ assert(L::PreviewRingBonuses(BudgetLoadout,24,ForceLegend,2).CritBps==75);
+ L::FFullLoadout FullPreview{};
+ for(int R=0;R<10;++R)FullPreview[L::RingSlot(R)]=ForceLegend;
+ const auto SwapPreview=L::PreviewRingBonuses(FullPreview,24,WardLegend,1);
+ assert(SwapPreview.Target>=0&&SwapPreview.CritBps<0&&SwapPreview.VersatilityBps==125&&SwapPreview.MasteryBps==0);
  assert(ValidatedBonuses.Valid==Bonuses.Valid
     &&ValidatedBonuses.CritBps==Bonuses.CritBps
     &&ValidatedBonuses.MasteryBps==Bonuses.MasteryBps
