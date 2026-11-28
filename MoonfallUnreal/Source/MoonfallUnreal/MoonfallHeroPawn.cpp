@@ -5711,6 +5711,8 @@ bool AMoonfallHeroPawn::IsCurrentRespawnLocation(const FVector& Location) const 
      && FVector::DistSquared(RespawnCheckpointLocation, Location) <= FMath::Square(10.f);
 }
 bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  const bool bPreviewOnlyShrine = bPersistentSaveWritesBlocked && GetWorld()
      && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass());
@@ -5827,6 +5829,9 @@ int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
   if (DungeonTreasureStates[Key] != 0)
    return ValidMoonfallItemCode(DungeonTreasureStates[Key]) ? DungeonTreasureStates[Key] : 0;
  }
+ // Existing treasure remains readable; creating a new record requires a safe transaction.
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bTalentAllocationInProgress) return 0;
  // Use a deterministic seed, independent of framerate and visit order.
  FRandomStream Stream(LayoutSeed ^ (Key * 15427 + 0x6C31));
  const int32 Slot = MoonfallEquipmentLayout::FullLootCategorySlot(
@@ -5880,6 +5885,8 @@ int32 AMoonfallHeroPawn::GetClearedDungeonZoneCount() const
 
 bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
 {
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || Salvage < 0 || Salvage > 100000000) return false;
  // A raw dungeon ID is not proof of victory. The actual dead, tagged boss
@@ -5925,7 +5932,9 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
   return false;
  }
  OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);
+ if (IsActorBeingDestroyed() || !GetWorld()) return true;
  if (bCompletesZone) OnDungeonZoneCleared(Zone);
+ if (IsActorBeingDestroyed() || !GetWorld()) return true;
  if (bCompletesWorld) OnAllDungeonsCleared();
  return true;
 }
@@ -5962,6 +5971,8 @@ int32 AMoonfallHeroPawn::GetTotalDiscoveredDungeons() const
 
 bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
 {
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (IsActorBeingDestroyed()) return false;
  if (Zone < 0 || Zone >= 6 || Dungeon < 0 || Dungeon >= 5
      || Health <= 0.f || !FMath::IsFinite(Health)
