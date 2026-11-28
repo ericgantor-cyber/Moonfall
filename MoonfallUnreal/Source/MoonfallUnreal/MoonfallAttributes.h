@@ -116,10 +116,11 @@ namespace MoonfallAttributes {
   return Critical?(Legendary?1.65f:1.5f):1.f;
  }
  // Keep the first 80 equipped tier points unchanged; later equipment still
- // contributes to mastery at a slower rate, including expanded layouts.
+ // contributes to mastery at a slower rate, including all 24 slots (600 tier points).
  constexpr float GearMasteryRating(int TotalTier) {
   const int Early=Clamp(TotalTier,0,80), Late=Clamp(Clamp(TotalTier,0,250)-80,0,170);
-  return Early*0.0015f+Late*(0.02f/170.f)+Clamp(Clamp(TotalTier,0,350)-250,0,100)*0.00006f;
+  return Early*0.0015f+Late*(0.02f/170.f)+Clamp(Clamp(TotalTier,0,350)-250,0,100)*0.00006f
+      +Clamp(Clamp(TotalTier,0,600)-350,0,250)*0.00003f;
  }
  // Preserve ordinary hits up to 250; higher damage retains half its
  // marginal value until the absolute 400-point pre-posture safety cap.
