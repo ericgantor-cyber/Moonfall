@@ -50,7 +50,15 @@ int main() {
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
         static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
         static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
+        static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
+        static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
+        static_assert(EnemyHealthScaleBps(100,false)==27970&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyDamageScaleBps(1)==10000&&EnemyDamageScaleBps(100)==17740);
+        static_assert(EnemyHealthScaleBps(-1,false)==10000&&EnemyHealthScaleBps(999,true)==32920);
         for(int L=2;L<=100;++L) {
+            assert(EnemyHealthScaleBps(L,false)>EnemyHealthScaleBps(L-1,false));
+            assert(EnemyHealthScaleBps(L,false)<=EnemyHealthScaleBps(L,true));
+            assert(EnemyDamageScaleBps(L)>EnemyDamageScaleBps(L-1));
             const int Step=MeleeLevelBonusBps(L)-MeleeLevelBonusBps(L-1);
             assert(Step==(L<=31?80:40));
         }
