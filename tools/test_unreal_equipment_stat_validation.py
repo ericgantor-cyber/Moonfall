@@ -493,6 +493,7 @@ class EquipmentStatSafety(unittest.TestCase):
             body = source.split(f"float AMoonfallHeroPawn::{method}() const", 1)[1].split("\n}", 1)[0]
             self.assertIn(f"GetNativeRingBonuses().{field} * 0.0001f", body)
             self.assertIn(cap, body)
+            self.assertIn("MoonfallAttributes::SecondaryRating(", body)
         mastery = source.split("float AMoonfallHeroPawn::GetMasteryBonus() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("MoonfallEquipmentLayout::IsRingSlot(Slot)", mastery)
         self.assertIn("GetNativeRingBonuses().LuckBps / 100", source)
