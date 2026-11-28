@@ -24,6 +24,8 @@ namespace MoonfallAttributes {
  constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
+ // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
+ constexpr int LeechBonusBps(int WristTier) {return 20*Clamp(WristTier,0,25);}
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
