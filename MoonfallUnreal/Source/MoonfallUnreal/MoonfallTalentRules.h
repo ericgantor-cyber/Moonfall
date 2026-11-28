@@ -219,6 +219,12 @@ inline Result Spend(int Level,Ranks& Allocated,int NodeIndex) {
  if (Next==Result::Ok) Allocated=Candidate;
  return Next;
 }
+// Preserve early build strength and reduce late additive damage stacking.
+inline double EffectiveDamageBonus(double Raw) {
+ if (!std::isfinite(Raw) || Raw<=0.0) return 0.0;
+ const double Effective=Raw<=0.5?Raw:0.5+(Raw-0.5)*0.75;
+ return std::min(1.0,Effective);
+}
 // Read combat bonuses from the authoritative, validated allocation.
 // Called only for attacks, never on Tick or by the render loop.
 // An invalid rank ledger must never grant free damage.
@@ -229,7 +235,7 @@ inline double DamageMultiplier(int Level,const Ranks& Allocated,Stat Kind) {
  if (Evaluate(Level,Allocated,Summary)!=Result::Ok)return 1.0;
  const double Bonus=Summary.Percent[static_cast<int>(Kind)];
  if (!std::isfinite(Bonus))return 1.0;
- return 1.0+std::clamp(Bonus,0.0,1.0);
+ return 1.0+EffectiveDamageBonus(Bonus);
 }
 
 // Reconcile the *difference* between old and new valid allocations, so
