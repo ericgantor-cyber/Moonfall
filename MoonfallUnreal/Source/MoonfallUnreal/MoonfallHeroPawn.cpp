@@ -3827,9 +3827,10 @@ void AMoonfallHeroPawn::InventorySalvage() {
 }
 bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
 {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return false;
  if (bEquipmentCraftInProgress) return false;
+ if (bEquipBestInProgress || bMerchantSaleInProgress) return false;
  // Enforce the inventory owner's modal restrictions for direct C++/Blueprint calls.
  if (bTalentWebOpen || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen
@@ -3851,10 +3852,19 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  // adding to avoid overflow and never erase a legitimate saved balance.
  constexpr int32 MaxSalvage = 100000000;
  const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;
+ // Salvage is irreversible only after both the bag and reward are saved.
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ const int32 PreviousSalvage=Salvage;
  const int32 SafeBalance = FMath::Clamp(Salvage, 0, MaxSalvage);
  Salvage = SafeBalance + FMath::Min(SalvageReward, MaxSalvage - SafeBalance);
  InventoryItemCodes.RemoveAt(InventoryIndex);
  MarkEquipmentInventoryDirty();
+ if (!SaveWorldProgress()) {
+  InventoryItemCodes.Insert(Code,InventoryIndex);
+  Salvage=PreviousSalvage;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
  ReconcileRemovedInventorySelection(InventoryIndex);
  return true;
 }
