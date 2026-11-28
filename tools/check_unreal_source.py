@@ -1084,7 +1084,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("CachedAdvisorLoadoutHash != AdvisorLoadoutHash", hud)
         self.assertIn("CachedAdvisorLoadoutHash = AdvisorLoadoutHash", hud)
         self.assertIn("uint64 CachedAdvisorLoadoutHash = 0;", (ROOT / "MoonfallCombatHUD.h").read_text(encoding="utf-8"))
-        self.assertIn("DecodeFullItem(CodeA)", self.hero_cpp)
+        sort_order = self.hero_cpp.split("AMoonfallHeroPawn::GetInventoryDisplayOrder() const", 1)[1].split("bool AMoonfallHeroPawn::ScrollInventoryToMouseTrack()", 1)[0]
+        self.assertIn("DecodeFullItem(InventoryItemCodes[Index])", sort_order)
+        self.assertIn("FullInventorySortSlot(Decoded", sort_order)
+        self.assertIn("const FSortKey& KA=Keys[A]", sort_order)
+        self.assertIn("const FSortKey& KB=Keys[B]", sort_order)
+        self.assertNotIn("DecodeFullItem(", sort_order.split("Order.Sort(", 1)[1])
+        self.assertIn("return A < B;", sort_order)
         self.assertIn("GetEquipmentLoadoutFingerprint()", hud)
 
     def test_selected_gear_comparison_is_read_only_and_slot_specific(self):
