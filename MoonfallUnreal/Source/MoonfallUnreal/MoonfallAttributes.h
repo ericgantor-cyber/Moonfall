@@ -12,7 +12,7 @@ namespace MoonfallAttributes {
           Base+2*Clamp(AccessoryTier,0,25),
           Base+2*Clamp(ArmorTier,0,25)};
  }
- // Proposed balance coefficients, not applied to live combat yet.
+ // Strength and Intellect affect hostile damage; Agility and Stamina effects remain proposed.
  constexpr int PhysicalBonusBps(int Strength) {return Clamp(Strength,0,250)*8;}
  constexpr int FinesseBonusBps(int Agility) {return Clamp(Agility,0,250)*4;}
  constexpr int SpellBonusBps(int Intellect) {return Clamp(Intellect,0,250)*8;}
