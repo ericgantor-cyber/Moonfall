@@ -1979,15 +1979,19 @@ int32 AMoonfallHeroPawn::HitTestInventoryRow() const
  const float Left = float(Width) - PanelWidth - 12.f;
  const float Top = (float(Height) - PanelHeight) * 0.5f;
  const int32 Rows = GetInventoryVisibleRows();
+ if (Rows <= 0 || InventoryItemCodes.IsEmpty()) return INDEX_NONE;
+ const float Spacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
+ const float FirstY = Top + 145.f;
+ // Reject the entire non-row area before copying the filtered/sorted order.
+ // Actual occupied-row bounds still apply after resolving the current page.
+ if (MouseX < Left + 12.f || MouseX >= Left + PanelWidth - 16.f ||
+     MouseY < FirstY || MouseY >= FirstY + Rows * Spacing)
+  return INDEX_NONE;
  const TArray<int32> Order = GetInventoryDisplayOrder();
  const int32 Count = Order.Num();
  const int32 Start = FMath::Clamp(InventoryViewStart, 0, FMath::Max(0, Count - Rows));
  const int32 End = FMath::Min(Count, Start + Rows);
- const float Spacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
- const float FirstY = Top + 145.f;
- if (MouseX < Left + 12.f || MouseX >= Left + PanelWidth - 16.f ||
-     MouseY < FirstY || MouseY >= FirstY + (End - Start) * Spacing)
-  return INDEX_NONE;
+ if (MouseY >= FirstY + (End - Start) * Spacing) return INDEX_NONE;
  const int32 RelativeRow = FMath::FloorToInt((MouseY - FirstY) / Spacing);
  const int32 DisplayPosition = Start + RelativeRow;
  if (DisplayPosition < Start || DisplayPosition >= End) return INDEX_NONE;
