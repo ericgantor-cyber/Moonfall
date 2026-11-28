@@ -784,6 +784,25 @@ int main() {
  static_assert(MoonfallEquipmentScoring::SetMarginalScore(3)==330);
  static_assert(MoonfallEquipmentScoring::SetMarginalScore(4)==10);
  static_assert(MoonfallEquipmentScoring::SetMarginalScore(23)==10);
+ // One candidate completing a four-piece set earns the same marginal
+ // score as the full planner; a fifth piece adds no further set incentive.
+ {
+  L::FLoadout Set{};
+  for(int S=0;S<3;++S)Set[S]=L::EncodeFullItem(S,1,2,5);
+  Set[3]=L::EncodeFullItem(3,2,2,5);
+  Set[4]=L::EncodeFullItem(4,2,2,5);
+  const int Fourth=L::EncodeFullItem(3,1,2,5);
+  L::FPlanner P(Set);P.Add(Fourth,0);
+  const int Gain=L::CandidateImprovement(Fourth,Set);
+  assert(Gain==240&&P.Finish().Gain==Gain);
+  Set[3]=Fourth;
+  const int Fifth=L::EncodeFullItem(4,1,2,5);
+  assert(L::CandidateImprovement(Fifth,Set)==0);
+  assert(L::CandidateImprovement(L::EncodeFullItem(3,1,1,5),Set)==0);
+  assert(L::CandidateImprovement(Fourth,Set)==0);
+  assert(L::CandidateImprovement(Fifth,Set,L::LegacySlotCount)==0);
+  assert(L::CandidateImprovement(-1,Set)==0);
+ }
  for(int Trial=0;Trial<24;++Trial){
   L::FLoadout Worn{};
   std::array<std::array<int,3>,9> Options{};
