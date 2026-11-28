@@ -2082,7 +2082,7 @@ void AMoonfallCombatHUD::DrawHUD()
      FString::Printf(TEXT("Mastery: %.1f%%  |  Versatility: %.1f%%"),
        Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
      FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
-     TEXT("LEGENDARY EQUIPMENT PERKS"),
+     TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR +0.5% TRAIT (1.5% CAP)"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
@@ -2700,13 +2700,16 @@ void AMoonfallCombatHUD::DrawHUD()
    if (PanelHeight >= 500.f) {
     const bool bValidDetail=MoonfallEquipmentLayout::CanOperateFull(SelectedCode,
       MoonfallEquipmentLayout::ActiveSlotCount,MoonfallEquipmentLayout::EInventoryOperation::Equip);
-    const FString ItemName = bValidDetail
+    FString ItemName = bValidDetail
       ? FString::Printf(TEXT("SELECTED  |  %s  |  %s  |  Tier %d  |  %s"),
           MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount
               &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot],
           InventoryRarityNames[SelectedRarity], SelectedTier,
           InventoryTraitNames[SelectedAffix])
       : TEXT("SELECTED  |  Invalid equipment data");
+    if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
+        &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
+     ItemName+=TEXT(" | LEGENDARY TRAIT");
     DrawText(ItemName,
       bValidDetail ? InventoryRarityColors[SelectedRarity] : FLinearColor(1.f,0.48f,0.46f),
       Left + 18.f, Top + PanelHeight - 230.f, nullptr, PanelWidth < 550.f ? 0.61f : 0.78f);
