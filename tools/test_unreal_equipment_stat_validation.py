@@ -53,6 +53,8 @@ class EquipmentStatSafety(unittest.TestCase):
         melee = self.source.split("const float Damage = (18.f + Tier", 1)[1].split("Enemy->TakeMeleeDamage", 1)[0]
         self.assertIn("SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f", spell)
         self.assertIn("MeleeBonusBps(Primary)*0.0001f", melee)
+        self.assertIn("MeleeLevelBonusBps(Level)*0.0001f", melee)
+        self.assertEqual(self.source.count("MeleeLevelBonusBps(Level)"), 1)
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
