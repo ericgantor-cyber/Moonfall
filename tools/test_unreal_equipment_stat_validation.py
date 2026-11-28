@@ -48,11 +48,11 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_primary_offense_uses_bounded_attribute_policy(self):
         self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 1)
-        self.assertEqual(self.source.count("MoonfallAttributes::PhysicalBonusBps(GetPrimaryAttributes().Strength)"), 1)
+        self.assertEqual(self.source.count("MoonfallAttributes::MeleeBonusBps(Primary)"), 1)
         spell = self.source.split("const float SpellDamage =", 1)[1].split("Enemy->TakeSpellDamage", 1)[0]
         melee = self.source.split("const float Damage = (18.f + Tier", 1)[1].split("Enemy->TakeMeleeDamage", 1)[0]
         self.assertIn("SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f", spell)
-        self.assertIn("PhysicalBonusBps(GetPrimaryAttributes().Strength)*0.0001f", melee)
+        self.assertIn("MeleeBonusBps(Primary)*0.0001f", melee)
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
@@ -64,8 +64,8 @@ class EquipmentStatSafety(unittest.TestCase):
             self.assertIn(f"ValidEquippedTier(Codes[{slot}],{slot})", hero)
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("Hero->GetPrimaryAttributes()", hud)
-        self.assertIn("Str %d  Int %d | Preview Agi %d Sta %d", hud)
-        self.assertIn("Primary.Strength,Primary.Intellect,Primary.Agility,Primary.Stamina", hud)
+        self.assertIn("Str %d  Agi %d  Int %d | Preview Sta %d", hud)
+        self.assertIn("Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina", hud)
 
     def test_decoder_guards_corrupt_codes(self):
         body = self.source.split("bool DecodeEquippedItem(", 1)[1].split("int32 ValidEquippedTier(", 1)[0]
