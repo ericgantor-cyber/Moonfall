@@ -2077,6 +2077,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetCriticalChance() * 100.f, Hero->GetHasteBonus() * 100.f),
      FString::Printf(TEXT("Mastery: %.1f%%  |  Versatility: %.1f%%"),
        Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
+     FString::Printf(TEXT("Speed: +%.1f%% ground movement (boots)"),Hero->GetSpeedBonus()*100.f),
      TEXT("LEGENDARY EQUIPMENT PERKS"),
      FString::Printf(TEXT("Weapon: %s  |  critical spell damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
@@ -2101,14 +2102,14 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bCompactStats = PanelHeight < 570.f;
    const float StatsBottom = Top + PanelHeight - (bCompactStats ? 130.f : 144.f);
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StartY)/(bCompactStats ? 9.f : 19.f),9.f,24.f);
+     (StatsBottom-StartY)/(bCompactStats ? 10.f : 20.f),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 6 || Row == 9 || Row == 13 || Row == 17;
+    const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
     if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
-      || Row==7 || Row==8 || Row==14 || Row==18)) continue;
+      || Row==7 || Row==8 || Row==9 || Row==15 || Row==19)) continue;
     const float RowY = StartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
