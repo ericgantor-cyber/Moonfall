@@ -162,8 +162,8 @@ int main() {
         static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
         static_assert(GearMasteryRating(80)>0.11999f&&GearMasteryRating(80)<0.12001f);
         static_assert(GearMasteryRating(250)>0.13999f&&GearMasteryRating(250)<0.14001f);
-        static_assert(GearMasteryRating(2147483647)==GearMasteryRating(350));
-        for(int I=1;I<=350;++I)assert(GearMasteryRating(I)>GearMasteryRating(I-1));
+        static_assert(GearMasteryRating(2147483647)==GearMasteryRating(600));
+        for(int I=1;I<=600;++I)assert(GearMasteryRating(I)>GearMasteryRating(I-1));
         for(int P=259;P<=283;++P){assert(PhysicalBonusBps(P)>PhysicalBonusBps(P-1));assert(FinesseBonusBps(P)>FinesseBonusBps(P-1));}
         static_assert(MeleeHitDamage(-1.f)==0.f&&MeleeHitDamage(0.f)==0.f);
         static_assert(MeleeHitDamage(0.5f)==1.f&&MeleeHitDamage(250.f)==250.f);
