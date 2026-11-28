@@ -2857,7 +2857,18 @@ void AMoonfallCombatHUD::DrawHUD()
           : FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta);
     FString DirectStatDelta;
     if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
-     const auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
+        -MoonfallAttributes::GearSpeedBps(EquippedTier,EquippedRarity);
+     if(SelectedSlot==5||SelectedSlot==11){
+      const int32 OtherSlot=SelectedSlot==5?11:5;
+      const auto Other=MoonfallEquipmentLayout::DecodeFullItem(WornCodes.IsValidIndex(OtherSlot)?WornCodes[OtherSlot]:0);
+      const auto LeechFor=[&](int32 Tier,int32 Rarity){
+       return SelectedSlot==5?MoonfallAttributes::GearLeechBps(Other.Tier,Other.Rarity,Tier,Rarity)
+         :MoonfallAttributes::GearLeechBps(Tier,Rarity,Other.Tier,Other.Rarity);
+      };
+      Delta.LeechBps=LeechFor(SelectedTier,SelectedRarity)-LeechFor(EquippedTier,EquippedRarity);
+     }
      if(Delta.Strength||Delta.Agility||Delta.Intellect||Delta.Stamina||Delta.SpeedBps||Delta.LeechBps){
       if(Delta.Strength)DirectStatDelta+=FString::Printf(TEXT(" Str%+d"),Delta.Strength);
       if(Delta.Agility)DirectStatDelta+=FString::Printf(TEXT(" Agi%+d"),Delta.Agility);
