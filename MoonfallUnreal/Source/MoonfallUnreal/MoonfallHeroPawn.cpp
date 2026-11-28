@@ -427,10 +427,9 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
 {
  TArray<int32> Codes;
  GetValidatedEquipmentCodes(Codes);
- return MoonfallAttributes::BuildPrimary(Level,
-   Codes.IsValidIndex(0)?ValidEquippedTier(Codes[0],0):0,
-   Codes.IsValidIndex(1)?ValidEquippedTier(Codes[1],1):0,
-   Codes.IsValidIndex(2)?ValidEquippedTier(Codes[2],2):0);
+ const auto Tier=[this,&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;};
+ return MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
+   Tier(3),Tier(4),Tier(6));
 }
 
 float AMoonfallHeroPawn::GetSpeedBonus() const
