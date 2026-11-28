@@ -28,7 +28,7 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(PanelWidth < 550.f", 1)[0]
+        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(StatCompareLine,", 1)[0]
         self.assertIn("SelectedTier-EquippedTier", comparison)
         self.assertIn("SelectedRarity-EquippedRarity", comparison)
         self.assertIn("InventoryTraitNames[EquippedAffix],InventoryTraitNames[SelectedAffix]", comparison)
@@ -55,6 +55,13 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("MeleeBonusBps(Primary)*0.0001f", melee)
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
+
+    def test_direct_gear_stat_preview(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier)", hud)
+        self.assertIn("bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped", hud)
+        self.assertIn("CompactPowerCompareLine+TEXT(\" |\")+DirectStatDelta", hud)
+        self.assertIn("DrawText(StatCompareLine,", hud)
 
     def test_leech_uses_confirmed_damage_and_living_health(self):
         getter = self.source.split("AMoonfallHeroPawn::GetLeechBonus() const", 1)[1].split("\n}", 1)[0]
