@@ -77,6 +77,14 @@ namespace MoonfallAttributes {
     First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
   return Value>=Span?HardCap:Base+Value;
  }
+ // Preserve early equipment progression. Endgame elites and bosses can
+ // drop higher tiers, while ordinary loot and vendor tiers stay unchanged.
+ constexpr int LootTier(int Level,bool Elite,bool Boss) {
+  if(Level<1||Level>100)return 0;
+  const int Premium=Boss?2+Clamp(Level-55,0,45)/15:
+      Elite?1+Clamp(Level-60,0,40)/20:0;
+  return Clamp(Level/5+Premium,1,25);
+ }
  // One deterministic percentile roll; Luck cannot bypass rarity level gates.
  constexpr int LootRarity(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,99);
