@@ -439,6 +439,24 @@ float AMoonfallHeroPawn::GetSpeedBonus() const
    static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Feet)))*0.0001f;
 }
 
+float AMoonfallHeroPawn::GetLeechBonus() const
+{
+ return MoonfallAttributes::LeechBonusBps(GetValidatedEquippedTier(
+   static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Wrists)))*0.0001f;
+}
+
+void AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)
+{
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
+     || !FMath::IsFinite(Damage) || Damage <= 0.f
+     || !FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth)
+     || Health <= 0.f || Health >= MaxHealth) return;
+ const float Heal = FMath::Min(MaxHealth-Health, Damage*GetLeechBonus());
+ if (!FMath::IsFinite(Heal) || Heal <= 0.f) return;
+ Health = FMath::Min(MaxHealth, Health+Heal);
+ OnHealthChanged(Health, MaxHealth);
+}
+
 float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const
 {
  return NormalWalkSpeed*(1.f+GetSpeedBonus());
@@ -2375,6 +2393,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  FVector ResolvedImpactPoint = FVector::ZeroVector;
  FVector ResolvedImpactOrigin = FVector::ZeroVector;
  float ResolvedImpactDamage = 0.f;
+ float ConfirmedLeechDamage = 0.f;
  int32 ResolvedComboStage = 0;
  bool bResolvedCritical = false;
  bool bResolvedKill = false;
@@ -2458,6 +2477,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   ConfirmedLeechDamage = ActualSpellDamage;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
     ResolvedImpactPoint = Hit.ImpactPoint;
     ResolvedImpactOrigin = Origin;
@@ -2517,6 +2537,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  Mana -= Costs[School] * Multiplier;
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
+ if (School != 3) ApplyConfirmedLeech(ConfirmedLeechDamage);
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
  if (School == 3) {
   Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier);
   OnHealthChanged(Health, MaxHealth);
@@ -3028,6 +3050,8 @@ void AMoonfallHeroPawn::MeleeAttack()
   // Fully absorbed strikes cannot retain a powered combo.
   ResetMeleeHitCombo();
  }
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+ if (bConnected) ApplyConfirmedLeech(Dealt);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
  OnMeleeSwing(CurrentSwordAngle, bConnected);
  if (bEmitSwordImpact && IsValid(this) && !IsActorBeingDestroyed() && GetWorld())
