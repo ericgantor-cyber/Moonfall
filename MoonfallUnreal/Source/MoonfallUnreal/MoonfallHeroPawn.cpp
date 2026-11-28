@@ -5308,7 +5308,7 @@ int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(int32 InventoryIndex) const
       MoonfallEquipmentLayout::ActiveSlotCount,OwnedCopies);
  }
  const MoonfallEquipmentLayout::FLoadout EquippedCodes = ReadOwnedEquipmentLoadout(*this);
- return MoonfallEquipmentLayout::Improvement(InventoryItemCodes[InventoryIndex], EquippedCodes,
+ return MoonfallEquipmentLayout::CandidateImprovement(InventoryItemCodes[InventoryIndex], EquippedCodes,
      MoonfallEquipmentLayout::ActiveSlotCount);
 }
 
@@ -5345,7 +5345,7 @@ int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex() const
  int32 BestIndex = INDEX_NONE;
  int32 BestImprovement = 0;
  for (int32 Index = 0; Index < InventoryItemCodes.Num(); ++Index) {
-  const int32 Improvement = MoonfallEquipmentLayout::Improvement(InventoryItemCodes[Index], EquippedCodes,
+  const int32 Improvement = MoonfallEquipmentLayout::CandidateImprovement(InventoryItemCodes[Index], EquippedCodes,
       MoonfallEquipmentLayout::ActiveSlotCount);
   if (Improvement > BestImprovement) {
    BestImprovement = Improvement;
