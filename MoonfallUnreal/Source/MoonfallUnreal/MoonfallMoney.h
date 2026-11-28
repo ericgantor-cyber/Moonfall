@@ -135,6 +135,7 @@ namespace MoonfallMoney {
   return ValidBagCapacity(Capacity)&&Capacity<BagMax?1000+1500*((Capacity-BagStart)/BagStep):0;
  }
  constexpr Coins EnemyReward(int Level,bool Elite,bool Boss) {
-  return Level<1||Level>100?0:(Boss?1200:Elite?350:100)+Coins(Level-1)*15;
+  // Preserve ordinary income; scale the premium for harder encounters.
+  return Level<1||Level>100?0:(Boss?1200:Elite?350:100)+Coins(Level-1)*(Boss?25:Elite?20:15);
  }
 }
