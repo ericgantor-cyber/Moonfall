@@ -2102,9 +2102,12 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetClearedDungeonZoneCount(), Hero->GetTotalDiscoveredDungeons())
    };
    // Stats and owned equipped gear share a single WoW-style character page.
-   // Reserve visible room for the three real slots at every supported height.
-   const bool bCompactStats = PanelHeight < 570.f;
-   const float StatsBottom = Top + PanelHeight - (bCompactStats ? 130.f : 144.f);
+   // Reserve room for every active gear row before allocating stat rows.
+   const int32 GearColumns=MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount?4:3;
+   const int32 GearRows=(MoonfallEquipmentLayout::ActiveSlotCount+GearColumns-1)/GearColumns;
+   const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
+   const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
+   const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
    const float StatsRowHeight = FMath::Clamp(
      (StatsBottom-StartY)/(bCompactStats ? 10.f : 20.f),9.f,24.f);
    int32 ShownStatsRows = 0;
@@ -2139,7 +2142,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearTop=StartY+ShownStatsRows*StatsRowHeight+6.f;
    const float GearBottom=Top+PanelHeight-65.f;
    if (GearBottom-GearTop >= 17.f) {
-    DrawText(TEXT("EQUIPPED GEAR"),FLinearColor(1.f,0.79f,0.42f),
+    DrawText(FString::Printf(TEXT("EQUIPPED GEAR | %d SLOTS"),MoonfallEquipmentLayout::ActiveSlotCount),FLinearColor(1.f,0.79f,0.42f),
       Left+23.f,GearTop,nullptr,PanelWidth<440.f?0.57f:0.78f);
     const float CardsTop=GearTop+16.f;
     const float CardsAvailable=GearBottom-CardsTop;
@@ -2170,7 +2173,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const float GridGaps=FMath::Max(0,GridRows-1)*3.f;
      const float CardHeight=FMath::Clamp(
        (CardsAvailable-ResourceReserve-GridGaps)/FMath::Max(1,GridRows),10.f,46.f);
-     const float GridWidth=(PanelWidth-36.f)/GridColumns;
+     const float GridWidth=(PanelWidth-30.f-3.f*(GridColumns-1))/GridColumns;
      for (int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) {
       if(!Codes.IsValidIndex(Slot))continue;
       const auto Decoded=MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]);
