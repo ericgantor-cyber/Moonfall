@@ -2973,7 +2973,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && Health > 0.f", tick)
         self.assertIn("GetLastMovementInputVector().SizeSquared2D() > 0.01f", tick)
         self.assertIn("GetTimeSeconds() >= DamageImmunityUntil", tick)
-        self.assertIn("if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;", self.hero_cpp)
+        self.assertIn("if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed();", self.hero_cpp)
         self.assertIn("GetVelocity().SizeSquared2D()", tick)
         self.assertIn("Stamina = FMath::Max(0.f, Stamina - FMath::Clamp(SprintStaminaDrainPerSecond, 0.f, 250.f)", tick)
         self.assertIn("bSprintExhausted = true;", tick)
@@ -2982,15 +2982,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost", tick)
         self.assertIn("FMath::IsFinite(SprintSpeedMultiplier)", tick)
         self.assertIn("float SprintAccelerationRate = 9.f;", self.hero_h)
-        self.assertIn("NormalWalkSpeed * FMath::Clamp(SprintSpeedMultiplier", tick)
+        self.assertIn("WalkSpeed * FMath::Clamp(SprintSpeedMultiplier", tick)
         self.assertIn("FMath::FInterpTo(", tick)
         self.assertIn("FMath::Clamp(SprintAccelerationRate, 1.f, 20.f)", tick)
-        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;", tick)
+        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;", tick)
         self.assertLess(tick.index("if (bSprinting) {"), tick.index("} else if (bGuarding && !bOptionsOpen && Health > 0.f) {"))
         self.assertIn("float GuardMoveSpeedMultiplier = 0.65f;", self.hero_h)
         self.assertIn("FMath::IsFinite(GuardMoveSpeedMultiplier)", tick)
-        self.assertIn("NormalWalkSpeed * GuardMultiplier", tick)
-        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;", tick)
+        self.assertIn("WalkSpeed * GuardMultiplier", tick)
+        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;", tick)
         dodge = self.hero_cpp.split("void AMoonfallHeroPawn::Dodge()", 1)[1].split(
             "void AMoonfallHeroPawn::RewardPerfectDodge()", 1)[0]
         self.assertIn("bSprintExhausted = true;", dodge)
@@ -3715,9 +3715,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         end = self.hero_cpp.split("void AMoonfallHeroPawn::EndGuard()", 1)[1].split(
             "void AMoonfallHeroPawn::BeginSprint()", 1)[0]
         self.assertIn("FMath::Clamp(GuardMoveSpeedMultiplier, 0.2f, 1.f)", start)
-        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed * GuardMultiplier;", start)
+        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed() * GuardMultiplier;", start)
         self.assertIn("if (bWasGuarding && GetCharacterMovement())", end)
-        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;", end)
+        self.assertIn("GetCharacterMovement()->MaxWalkSpeed = GetEffectiveWalkSpeed();", end)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_perfect_parry_avoids_impact_stamina_cost(self):
