@@ -2093,7 +2093,7 @@ void AMoonfallCombatHUD::DrawHUD()
      FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
        SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
      FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
-     TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR +0.5% TRAIT (1.5% CAP)"),
+     TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
