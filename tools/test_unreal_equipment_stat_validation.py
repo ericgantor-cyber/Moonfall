@@ -46,6 +46,15 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("GetRawEquipmentSlotCode(Slot)!=Codes[Slot]", guard)
         self.assertNotIn("SaveWorldProgress(", guard)
 
+    def test_ring_comparison_identifies_actual_finger_and_swap_type(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        comparison = hud.split("const int32 PreviewFinger=", 1)[1].split("FString DirectStatDelta;", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1", comparison)
+        self.assertIn('CompareCode>0?TEXT("replace"):TEXT("empty")', comparison)
+        self.assertIn("best eligible finger %d (%s)", comparison)
+        self.assertIn("R%d %s", comparison)
+        self.assertEqual(comparison.count("!bHasDestination?FString(CompareWord)"), 2)
+
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(StatCompareLine,", 1)[0]
@@ -261,6 +270,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint()", 1)[0]
         self.assertIn("CachedValidatedInventoryRevision==EquipmentInventoryRevision", snapshot)
         self.assertIn("CachedValidatedLoadoutFingerprint==Fingerprint", snapshot)
+        self.assertIn("mutable int32 CachedValidatedBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedValidatedBagCount==InventoryItemCodes.Num()", snapshot)
+        self.assertEqual(snapshot.count("CachedValidatedBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("OutCodes=CachedValidatedEquipmentCodes", snapshot)
         dirty = self.source.split("void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()", 1)[1].split(
             "void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[0]
@@ -512,6 +524,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("CachedRingBonusInventoryRevision==EquipmentInventoryRevision", rings)
         self.assertIn("CachedRingBonusLoadoutFingerprint==Fingerprint", rings)
+        self.assertIn("mutable int32 CachedRingBonusBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedRingBonusBagCount==InventoryItemCodes.Num()", rings)
+        self.assertEqual(rings.count("CachedRingBonusBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("return CachedNativeRingBonuses;", rings)
         self.assertIn("CachedNativeRingBonuses=MoonfallEquipmentLayout::BuildRingBonusesValidated(", rings)
         self.assertIn("GetEquipmentLoadoutFingerprint()", rings)
