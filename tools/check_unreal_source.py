@@ -1742,7 +1742,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetSetPieceCount(2)", hud)
         self.assertIn("GetSetPieceCount(3)", hud)
         self.assertIn("Crit %.1f%%   Haste %.1f%%   Mastery %.1f%%   Versatility %.1f%%", hud)
-        self.assertIn("2pc + 3pc unlock bonuses", hud)
+        self.assertIn("2/3/4pc bonuses", hud)
+        self.assertIn("Threshold<=4;++Threshold", hud)
+        self.assertIn("BonusNames[3][3]", hud)
+        for trait in (1,2,3): self.assertIn(f"FourPieceSetBps({trait},GetSetPieceCount({trait}))", self.hero_cpp)
         self.assertIn("Top + 145.f + (DisplayPosition - PageStart) * RowSpacing", hud)
 
     def test_live_combat_never_uses_unverified_equipment_fields(self):
