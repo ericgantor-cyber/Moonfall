@@ -1016,6 +1016,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("CheckedCodes.Contains(Code)", trade)
         self.assertIn("CanRemoveFullCopy(Code,Worn,", trade)
         self.assertIn("ProtectedCodes.Contains(Code)", trade)
+        self.assertIn("||bMerchantSaleInProgress)return false;", trade)
+        self.assertLess(trade.index("TransactionGuard(bMerchantSaleInProgress,true)"), trade.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(trade.index("CanRemoveFullCopy"), trade.index("I<InventoryItemCodes.Num()"))
         self.assertNotIn("CanRemoveFullCopy", trade.split("I<InventoryItemCodes.Num()", 1)[1])
         self.assertIn("if(Score>BestScore)", trade)
