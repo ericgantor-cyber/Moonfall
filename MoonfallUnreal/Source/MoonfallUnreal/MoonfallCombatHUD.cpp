@@ -2064,7 +2064,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
      TEXT("PRIMARY ATTRIBUTES"),
-     FString::Printf(TEXT("Str %d  Agi %d  Int %d | Preview Sta %d"),
+     FString::Printf(TEXT("Str %d  Agi %d  Int %d  Sta %d"),
        Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
