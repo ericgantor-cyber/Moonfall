@@ -95,6 +95,14 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        static_assert(MeleeHitDamage(-1.f)==0.f&&MeleeHitDamage(0.f)==0.f);
+        static_assert(MeleeHitDamage(0.5f)==1.f&&MeleeHitDamage(250.f)==250.f);
+        static_assert(MeleeHitDamage(251.f)==250.5f&&MeleeHitDamage(350.f)==300.f);
+        static_assert(MeleeHitDamage(550.f)==400.f&&MeleeHitDamage(99999.f)==400.f);
+        for(int D=2;D<=1000;++D) {
+            assert(MeleeHitDamage(float(D))>=MeleeHitDamage(float(D-1)));
+            assert(MeleeHitDamage(float(D))<=400.f&&MeleeHitDamage(float(D))<=float(D));
+        }
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
         static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
         static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
