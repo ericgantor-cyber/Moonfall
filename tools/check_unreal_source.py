@@ -1652,7 +1652,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("SECONDARY STATS", hud)
         self.assertIn("EQUIPMENT SET BONUSES", hud)
         self.assertIn("C / D-pad Left/Right: stats & gear / ancestry / rep", hud)
-        self.assertIn('TEXT("EQUIPPED GEAR")', hud)
+        self.assertIn('TEXT("EQUIPPED GEAR | %d SLOTS")', hud)
         # The HUD now advertises both Escape and controller B.
         self.assertIn("Esc/Pad B: back", hud)
         options = self.hero_cpp.split("void AMoonfallHeroPawn::OpenOptions()", 1)[1].split("\n}", 1)[0]
@@ -1730,12 +1730,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(melee.index("if (!bLivingTarget"), melee.index("FMath::FRand() < GetCriticalChance()"))
         self.assertIn("TalentMeleeMultiplier * CriticalScale", melee)
         self.assertIn("MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal)", self.hero_cpp)
+        self.assertIn("BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", self.hero_cpp)
+        self.assertIn("Tier(3),Tier(4),Tier(6)", self.hero_cpp)
         extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
         self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
         self.assertIn("IsRingSlot(Slot)", extra)
         self.assertIn("if(Item.Rarity==5)++LegendaryPieces", extra)
         self.assertIn("LegendaryAffixBps(LegendaryPieces)", extra)
-        self.assertIn("EXTRA ARMOR +0.5% TRAIT (1.5% CAP)", self.hud)
+        self.assertIn("EXTRA ARMOR TRAIT DR AFTER 3 PIECES", self.hud)
         self.assertIn("LEGENDARY TRAIT", self.hud)
         for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
