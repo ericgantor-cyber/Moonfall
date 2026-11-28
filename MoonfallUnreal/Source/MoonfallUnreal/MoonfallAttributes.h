@@ -133,6 +133,14 @@ namespace MoonfallAttributes {
     First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
   return Value>=Span?HardCap:Base+Value;
  }
+ // Effective values cross the first diminishing-return boundary at 60%
+ // of earned headroom. Exact hard caps get a separate display state.
+ enum class ESecondaryCapState { Linear, Diminishing, Capped };
+ constexpr ESecondaryCapState SecondaryCapState(float Effective,float Base,float HardCap) {
+  if(!(HardCap>Base)||!(Effective>Base))return ESecondaryCapState::Linear;
+  if(Effective>=HardCap)return ESecondaryCapState::Capped;
+  return Effective>Base+(HardCap-Base)*0.6f?ESecondaryCapState::Diminishing:ESecondaryCapState::Linear;
+ }
  // Preserve early equipment progression. Endgame elites and bosses can
  // drop higher tiers, while ordinary loot and vendor tiers stay unchanged.
  constexpr int LootTier(int Level,bool Elite,bool Boss) {
