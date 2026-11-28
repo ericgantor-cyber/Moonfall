@@ -12,9 +12,13 @@ namespace MoonfallAttributes {
           Base+2*Clamp(AccessoryTier,0,25),
           Base+2*Clamp(ArmorTier,0,25)};
  }
- // Strength and Intellect affect hostile damage; Agility and Stamina effects remain proposed.
+ // Strength, Agility and Intellect affect hostile damage; Stamina remains proposed.
  constexpr int PhysicalBonusBps(int Strength) {return Clamp(Strength,0,250)*8;}
  constexpr int FinesseBonusBps(int Agility) {return Clamp(Agility,0,250)*4;}
+ // Combine additive physical bonuses before multiplying existing damage.
+ constexpr int MeleeBonusBps(FPrimary Stats) {
+  return PhysicalBonusBps(Stats.Strength)+FinesseBonusBps(Stats.Agility);
+ }
  constexpr int SpellBonusBps(int Intellect) {return Clamp(Intellect,0,250)*8;}
  constexpr int HealthBonus(int Stamina) {return Clamp(Stamina,0,250)*2;}
 }
