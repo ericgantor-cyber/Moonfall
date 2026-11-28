@@ -500,7 +500,8 @@ class EquipmentStatSafety(unittest.TestCase):
             self.assertIn("MoonfallAttributes::SecondaryRating(", body)
         mastery = source.split("float AMoonfallHeroPawn::GetMasteryBonus() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("MoonfallEquipmentLayout::IsRingSlot(Slot)", mastery)
-        self.assertIn("GetNativeRingBonuses().LuckBps / 100", source)
+        self.assertIn("GetNativeRingBonuses().LuckBps);", source)
+        self.assertIn("MoonfallAttributes::LootRarity(Level,bEliteEnemy,bBossEnemy,LootRoll,", source)
         self.assertIn("GetNativeRingBonuses().LuckBps * 0.0001f", source)
     def test_expanded_equip_best_preserves_callback_ring_changes_and_health_guard(self):
         body = self.source.split("int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()", 1)[1].split(
