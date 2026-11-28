@@ -378,7 +378,7 @@ int32 AMoonfallHeroPawn::GetProjectedSetPieceCount(int32 Affix, int32 CandidateC
   MoonfallEquipmentLayout::FFullLoadout Worn{};
   for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I){
    Worn[I]=ValidatedCodes[I];
-   if(GetRawEquipmentSlotCode(I)!=ValidatedCodes[I])return 0;
+   if(GetRawEquipmentSlotCode(I)!=ValidatedCodes[I])return GetSetPieceCount(Affix);
   }
   int32 CurrentPieces=0;
   for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I){
