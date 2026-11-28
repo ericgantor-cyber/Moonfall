@@ -998,6 +998,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_social_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChangeFactionReputation", "FactionReputation.Add("),
+                                 ("ChangeResidentBond", "ResidentBonds.Add("),
+                                 ("AcceptResidentQuest", "ResidentQuestStates.Add("),
+                                 ("CompleteResidentQuest", "Salvage -= Cost"),
+                                 ("CommitCompanionParty", "CompanionParty=Next"),
+                                 ("CommitCompanionProfile", "CompanionProfiles.Remove(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress",
+                          "bMerchantSaleInProgress", "bEquipmentCraftInProgress", "bEquipBestInProgress",
+                          "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+            self.assertIn("SaveWorldProgress()", body)
+
     def test_save_load_authority_and_reentry_guards(self):
         save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("\n}", 1)[0]
         load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}", 1)[0]
