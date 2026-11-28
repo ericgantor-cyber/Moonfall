@@ -332,7 +332,7 @@ int main() {
  assert(L::PlanFlexibleRings(RingStart,24,false,std::array<int,2>{FixedChest,CommonRing}).Codes==RingStart);
  assert(L::PlanFlexibleRings(RingStart,23,false,FlexibleBag).Codes==RingStart);
  // Ring combat budgets: no unowned bonuses, no duplicate legendary
- // family stacking, capped maximums, and unchanged values across finger moves.
+ // family stacking, soft scaling, and unchanged values across finger moves.
  const int ForceLegend=L::EncodeFullItem(8,1,5,25);
  const int ForceLegendOther=L::EncodeFullItem(23,1,5,25);
  const int WardLegend=L::EncodeFullItem(13,2,5,25);
@@ -365,11 +365,20 @@ int main() {
   for(int R=0;R<10;++R)MaxBudget[L::RingSlot(R)]=MaxRing;
   const auto Caps=L::BuildRingBonuses(MaxBudget,24,MaxBag);
   assert(Caps.Valid&&Caps.EquippedCount==10&&Caps.LegendaryMask==(1u<<Trait));
-  assert(Caps.MasteryBps==L::RingMasteryCapBps);
-  assert(Caps.CritBps==(Trait==1?L::RingCritCapBps:0));
-  assert(Caps.HasteBps==(Trait==3?L::RingHasteCapBps:0));
-  assert(Caps.VersatilityBps==(Trait==2?L::RingVersatilityCapBps:0));
+  assert(Caps.MasteryBps==335);
+  assert(Caps.CritBps==(Trait==1?550:0));
+  assert(Caps.HasteBps==(Trait==3?525:0));
+  assert(Caps.VersatilityBps==(Trait==2?500:0));
   assert(Caps.LuckBps==(Trait==0?650:0));
+ }
+ static_assert(L::RingEffectiveBps(299,300)==299);
+ static_assert(L::RingEffectiveBps(300,300)==300);
+ static_assert(L::RingEffectiveBps(302,300)==301);
+ for(int Threshold:{200,250,300,500}){
+  for(int Raw=2;Raw<=800;Raw+=2){
+   assert(L::RingEffectiveBps(Raw,Threshold)>L::RingEffectiveBps(Raw-2,Threshold));
+   assert(L::RingEffectiveBps(Raw,Threshold)<=Raw);
+  }
  }
  static_assert(L::RingLuckEffectiveBps(500)==500);
  static_assert(L::RingLuckEffectiveBps(600)==550);
