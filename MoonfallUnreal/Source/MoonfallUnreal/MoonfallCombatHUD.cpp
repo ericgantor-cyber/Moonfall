@@ -2077,7 +2077,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetCriticalChance() * 100.f, Hero->GetHasteBonus() * 100.f),
      FString::Printf(TEXT("Mastery: %.1f%%  |  Versatility: %.1f%%"),
        Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
-     FString::Printf(TEXT("Speed: +%.1f%% ground movement (boots)"),Hero->GetSpeedBonus()*100.f),
+     FString::Printf(TEXT("Speed: +%.1f%%  |  Leech: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f),
      TEXT("LEGENDARY EQUIPMENT PERKS"),
      FString::Printf(TEXT("Weapon: %s  |  critical spell damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
