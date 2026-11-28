@@ -58,6 +58,12 @@ class EquipmentStatSafety(unittest.TestCase):
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
+    def test_ranged_talents_use_hostile_spell_path(self):
+        cast = self.source.split("AMoonfallHeroPawn::TryCast(", 1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact", 1)[0]
+        self.assertIn("FVector::Dist(GetActorLocation(),Enemy->GetActorLocation())", cast)
+        self.assertIn("HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm)", cast)
+        self.assertLess(cast.index("if (School != 3) {"), cast.index("HostileSpellDamageMultiplier("))
+
     def test_primary_soft_cap_label(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("PRIMARY ATTRIBUTES | SOFT CAP 200", hud)
