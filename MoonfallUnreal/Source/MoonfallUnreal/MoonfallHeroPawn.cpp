@@ -4659,7 +4659,7 @@ int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
  // Roll randomized item stats once at death; pickup is handled separately.
  // Keep boss/elite rewards meaningful: guaranteed epic for bosses, at least rare
  // for elites. Regular enemies use weighted chances with a modest level bias.
- const int32 NewTier = FMath::Clamp(Level / 5 + (bBossEnemy ? 2 : (bEliteEnemy ? 1 : 0)), 1, 25);
+ const int32 NewTier = MoonfallAttributes::LootTier(Level,bEliteEnemy,bBossEnemy);
  const int32 LootRoll = FMath::RandRange(0, 99);
  // Rarity uses the same owned-ring Luck budget across encounter ranks.
  LastLootRarity = MoonfallAttributes::LootRarity(Level,bEliteEnemy,bBossEnemy,LootRoll,
