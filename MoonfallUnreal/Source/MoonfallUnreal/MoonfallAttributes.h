@@ -52,6 +52,9 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Non-core, non-ring gear contributes small raw secondary ratings.
+ // One point of rarity grants 10 basis points; total per family capped at 2%.
+ constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20);}
  // Haste accelerates melee recovery using the same rate convention as spells.
  constexpr float MeleeHasteRate(float Haste) {
   return 1.f+(!(Haste>0.f)?0.f:Haste>0.20f?0.20f:Haste);
