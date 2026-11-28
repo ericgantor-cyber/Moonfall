@@ -18,6 +18,25 @@ int main() {
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
+        static_assert(LootRarity(60,false,true,11,0)==5);
+        static_assert(LootRarity(60,false,true,16,500)==5);
+        static_assert(LootRarity(60,false,true,17,500)==4);
+        static_assert(LootRarity(59,false,true,0,500)==4);
+        static_assert(LootRarity(50,true,false,4,500)==5);
+        static_assert(LootRarity(60,false,false,1,500)==5);
+        for(int L=1;L<=100;++L) {
+            for(int Rank=0;Rank<3;++Rank) {
+                for(int R=0;R<100;++R) {
+                    int Previous=LootRarity(L,Rank==1,Rank==2,R,0);
+                    assert(Previous>= (Rank==2?3:Rank==1?2:0));
+                    for(int Luck=100;Luck<=500;Luck+=100) {
+                        const int Next=LootRarity(L,Rank==1,Rank==2,R,Luck);
+                        assert(Next>=Previous && Next<=5);
+                        Previous=Next;
+                    }
+                }
+            }
+        }
         static_assert(Start.Strength==10&&Start.Agility==10&&Start.Intellect==10&&Start.Stamina==10);
         constexpr auto Gear=BuildPrimary(1,5,3,7);
         static_assert(Gear.Strength==20&&Gear.Agility==18&&Gear.Intellect==24&&Gear.Stamina==13);
