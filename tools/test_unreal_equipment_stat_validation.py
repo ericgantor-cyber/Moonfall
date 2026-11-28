@@ -56,6 +56,15 @@ class EquipmentStatSafety(unittest.TestCase):
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
+    def test_speed_uses_owned_boots_and_ground_movement(self):
+        getter = self.source.split("AMoonfallHeroPawn::GetSpeedBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetValidatedEquippedTier(", getter)
+        self.assertIn("EFullSlot::Feet", getter)
+        self.assertIn("SpeedBonusBps(", getter)
+        self.assertIn("const float WalkSpeed = GetEffectiveWalkSpeed();", self.source)
+        self.assertIn("WalkSpeed * FMath::Clamp(SprintSpeedMultiplier", self.source)
+        self.assertIn("NormalWalkSpeed * MoonfallWaterRules::SurfaceSpeedScale", self.source)
+
     def test_stamina_uses_existing_health_progression(self):
         self.assertIn("MoonfallAttributes::LevelHealthGain(1)", self.source)
         self.assertEqual(self.source.count("MoonfallAttributes::LevelHealthGain(Reward.LevelsGained)"), 2)
