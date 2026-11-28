@@ -998,6 +998,56 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_world_discovery_rejects_overlapping_transactions(self):
+        for method, mutation in (("DiscoverShrine", "DiscoveredShrineIds.Add("),
+                                 ("MarkDungeonBossDefeated", "DefeatedDungeonBossMask |="),
+                                 ("DiscoverDungeonEntrance", "DiscoveredDungeonMask |="),
+                                 ("GetOrCreateDungeonTreasureCode", "DungeonTreasureStates.SetNumZeroed(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
+                          "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+        boss = self.hero_cpp.split("AMoonfallHeroPawn::MarkDungeonBossDefeated(", 1)[1].split("\n}", 1)[0]
+        callbacks = boss.split("OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);", 1)[1]
+        self.assertEqual(callbacks.count("if (IsActorBeingDestroyed() || !GetWorld()) return true;"), 2)
+
+    def test_character_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChooseRace", "RaceId = NewRaceId"),
+                                 ("ActivateRacePower", "switch (RaceId)"),
+                                 ("CommitTalentAllocation", "TalentRanks = Candidate")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
+                          "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+        power = self.hero_cpp.split("AMoonfallHeroPawn::ActivateRacePower(", 1)[1].split("\n}", 1)[0]
+        for resource in ("RacePowerReadyAt", "RacePowerActiveUntil", "Mana", "Stamina", "MaxHealth"):
+            self.assertLess(power.index("!FMath::IsFinite(" + resource + ")"), power.index("switch (RaceId)"))
+
+    def test_social_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChangeFactionReputation", "FactionReputation.Add("),
+                                 ("ChangeResidentBond", "ResidentBonds.Add("),
+                                 ("AcceptResidentQuest", "ResidentQuestStates.Add("),
+                                 ("CompleteResidentQuest", "Salvage -= Cost"),
+                                 ("CommitCompanionParty", "CompanionParty=Next"),
+                                 ("CommitCompanionProfile", "CompanionProfiles.Remove(")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress",
+                          "bMerchantSaleInProgress", "bEquipmentCraftInProgress", "bEquipBestInProgress",
+                          "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+            self.assertIn("SaveWorldProgress()", body)
+
+    def test_save_load_authority_and_reentry_guards(self):
+        save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("\n}", 1)[0]
+        load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("bool bWorldProgressSaveInProgress = false;", self.hero_h)
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress", save)
+        self.assertLess(save.index("SaveGuard(bWorldProgressSaveInProgress,true)"), save.index("SaveGameToSlot"))
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress", load)
+        self.assertLess(load.index("bWorldProgressSaveInProgress"), load.index("LoadGameFromSlot"))
+        self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
+        self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
+
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
                                  ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
