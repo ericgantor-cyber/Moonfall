@@ -28,6 +28,16 @@ int main() {
         static_assert(FinesseBonusBps(999)==1000&&SpellBonusBps(999)==2000);
         static_assert(MeleeBonusBps(Start)==120&&MeleeBonusBps(Gear)==232);
         static_assert(MeleeBonusBps(Max)==3000&&MeleeBonusBps({-1,-1,0,0})==0);
+        static_assert(PhysicalBonusBps(200)==1600&&FinesseBonusBps(200)==800);
+        static_assert(PhysicalBonusBps(250)<2000&&SpellBonusBps(250)<2000);
+        static_assert(FinesseBonusBps(250)<1000);
+        static_assert(PhysicalBonusBps(258)==2000&&FinesseBonusBps(258)==1000);
+        static_assert(SpellBonusBps(258)==2000);
+        for(int P=1;P<=258;++P) {
+            assert(PhysicalBonusBps(P)>PhysicalBonusBps(P-1));
+            assert(FinesseBonusBps(P)>FinesseBonusBps(P-1));
+            assert(SpellBonusBps(P)>SpellBonusBps(P-1));
+        }
         static_assert(HealthBonus(-1)==0&&HealthBonus(999)==446);
         static_assert(HealthBonus(Start.Stamina)==0);
         static_assert(HealthBonus(Gear.Stamina)==ArmorHealthDelta(0,3));
