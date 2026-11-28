@@ -36,6 +36,22 @@ namespace MoonfallAttributes {
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
  // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
  constexpr int LeechBonusBps(int WristTier) {return 20*Clamp(WristTier,0,25);}
+ // Tertiary ratings retain base tier progression and gain extra
+ // equipment value at reduced effectiveness above their former ceilings.
+ constexpr int SoftTertiaryBps(int Raw,int Threshold) {
+  return Raw<=Threshold?Raw:Threshold+(Raw-Threshold)/2;
+ }
+ constexpr int EquippedRarityBps(int Tier,int Rarity,int PerPoint) {
+  return Tier>0?Clamp(Rarity,0,5)*PerPoint:0;
+ }
+ constexpr int GearSpeedBps(int Tier,int Rarity) {
+  return SoftTertiaryBps(SpeedBonusBps(Tier)+EquippedRarityBps(Tier,Rarity,60),1000);
+ }
+ constexpr int GearLeechBps(int WristTier,int WristRarity,int HandTier,int HandRarity) {
+  const int Raw=LeechBonusBps(WristTier)+EquippedRarityBps(WristTier,WristRarity,30)
+    +10*Clamp(HandTier,0,25)+EquippedRarityBps(HandTier,HandRarity,20);
+  return SoftTertiaryBps(Raw,500);
+ }
  // Direct stat changes for a same-slot replacement; other gear effects are separate.
  struct FGearDelta {int Strength=0,Agility=0,Intellect=0,Stamina=0,SpeedBps=0,LeechBps=0;};
  constexpr FGearDelta GearDelta(int Slot,int Before,int After) {
@@ -159,7 +175,7 @@ namespace MoonfallAttributes {
  // Basis-point roll preserves zero and maximum Luck distributions.
  constexpr int LootRarityPrecise(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,9999);
-  const int Luck=Clamp(LuckBps,0,500), Bias=Clamp(L/5,0,12);
+  const int Luck=Clamp(LuckBps,0,800), Bias=Clamp(L/5,0,12);
   if(Boss)return L>=60&&R<1200+Luck?5:L>=30&&R<4000+Luck?4:3;
   if(Elite)return L>=50&&R<300+Luck*2/5?5:L>=20&&R<1200+Luck?4:R<2700+Luck?3:2;
   const int Rare=100*(3+Bias/3)+Luck*((Bias+5)/3-Bias/3)/5;
