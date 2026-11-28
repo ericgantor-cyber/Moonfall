@@ -34,6 +34,8 @@ int main() {
         static_assert(HealthBonus(Max.Stamina)==LevelHealthGain(99)+ArmorHealthDelta(0,25));
         static_assert(ArmorHealthDelta(25,0)==-50&&ArmorHealthDelta(-1,999)==50);
         static_assert(LevelHealthGain(-1)==0&&LevelHealthGain(999)==396);
+        static_assert(SpeedBonusBps(-1)==0&&SpeedBonusBps(0)==0);
+        static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
     }
     using namespace MoonfallIslandQuest;
     FJournal J;
