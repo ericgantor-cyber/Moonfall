@@ -2740,7 +2740,10 @@ void AMoonfallCombatHUD::DrawHUD()
       ||SetNow<SetPreviewUpdatedAt||SetNow-SetPreviewUpdatedAt>=0.25;
     if(bRefreshSet){
     FString SetChanges;
-    if(bValidDetail){
+    const bool bSetLoadoutValid=MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount
+      ||!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)
+      ||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    if(bValidDetail&&bSetLoadoutValid){
      const TCHAR* BonusNames[3][3]={{TEXT("Crit"),TEXT("Mastery"),TEXT("4pc Mastery")},
         {TEXT("Versatility"),TEXT("Protection"),TEXT("4pc Versatility")},{TEXT("Haste"),TEXT("Mana regen"),TEXT("4pc Haste")}};
      for(int32 Trait=1;Trait<=3;++Trait){
@@ -2755,6 +2758,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
+      :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
       :FString(TEXT("SET PREVIEW: "))+SetChanges;
     CachedSetPreviewLine=SetLine;
@@ -2828,8 +2832,6 @@ void AMoonfallCombatHUD::DrawHUD()
       &&SelectedOwnedCopies>SelectedWornCopies;
     if(bFlexibleRingCandidate)
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
-    // The power delta for a flexible ring compares against its best eligible finger.
-    const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
     const bool bRingLoadoutValid=!bFlexibleRingCandidate||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
     MoonfallEquipmentLayout::FRingPreview RingPreview{};
     if(bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid){
@@ -2841,6 +2843,14 @@ void AMoonfallCombatHUD::DrawHUD()
        MoonfallEquipmentLayout::ActiveSlotCount,SelectedCode,FMath::Max(1,SelectedOwnedCopies));
     }
     const bool bHasDestination=!bFlexibleRingCandidate||RingPreview.Target!=INDEX_NONE;
+    // SelectedCode is from a checked bag index; WornCodes is the validated
+    // snapshot. Reuse the exact preview target rather than searching the bag
+    // again every frame through GetItemPowerDelta.
+    const int32 CompareCode=bFlexibleRingCandidate
+      ?(WornCodes.IsValidIndex(RingPreview.Target)?WornCodes[RingPreview.Target]:0)
+      :EquippedCode;
+    const int32 PowerDelta=bValidSelection&&bHasDestination
+      ?Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode):0;
     const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0&&bHasDestination;
     const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
       &&(bFlexibleRingCandidate||EquippedCode>0);
@@ -2859,9 +2869,13 @@ void AMoonfallCombatHUD::DrawHUD()
         InventoryTraitNames[FMath::Clamp(SelectedAffix, 0, 3)],
         EquippedTier, InventoryRarityNames[FMath::Clamp(EquippedRarity, 0, 5)],
         InventoryTraitNames[FMath::Clamp(EquippedAffix, 0, 3)]);
+    // Display the actual destination chosen by the shared quick-equip policy.
+    // Finger numbers follow the visible ring grid, not encoded equipment slots.
+    const int32 PreviewFinger=MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1;
+    const TCHAR* RingAction=CompareCode>0?TEXT("replace"):TEXT("empty");
     const FString PowerCompareLine = !bValidSelection ? CompareLine
       : bFlexibleRingCandidate
-        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger | %+d gear power"),CompareWord,PowerDelta))
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger %d (%s) | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | Tier %+d | Quality %+d | Power %+d | %s -> %s"),
               CompareWord,SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta,
@@ -2869,7 +2883,7 @@ void AMoonfallCombatHUD::DrawHUD()
           : CompareLine+FString::Printf(TEXT("  |  %+d gear power"),PowerDelta);
     const FString CompactPowerCompareLine = !bValidSelection ? FString(TEXT("INVALID GEAR"))
       : bFlexibleRingCandidate
-        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | BEST FINGER | %+d power"),CompareWord,PowerDelta))
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | R%d %s | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | T%+d Q%+d P%+d"),CompareWord,
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
