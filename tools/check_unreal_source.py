@@ -998,6 +998,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_character_progression_rejects_partial_transactions(self):
+        for method, mutation in (("ChooseRace", "RaceId = NewRaceId"),
+                                 ("ActivateRacePower", "switch (RaceId)"),
+                                 ("CommitTalentAllocation", "TalentRanks = Candidate")):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
+                          "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
+                self.assertLess(body.index(guard), body.index(mutation))
+        power = self.hero_cpp.split("AMoonfallHeroPawn::ActivateRacePower(", 1)[1].split("\n}", 1)[0]
+        for resource in ("RacePowerReadyAt", "RacePowerActiveUntil", "Mana", "Stamina", "MaxHealth"):
+            self.assertLess(power.index("!FMath::IsFinite(" + resource + ")"), power.index("switch (RaceId)"))
+
     def test_social_progression_rejects_partial_transactions(self):
         for method, mutation in (("ChangeFactionReputation", "FactionReputation.Add("),
                                  ("ChangeResidentBond", "ResidentBonds.Add("),
