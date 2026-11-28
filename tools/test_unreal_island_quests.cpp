@@ -95,6 +95,13 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        static_assert(ExtraAffixBps(-1)==0&&ExtraAffixBps(0)==0);
+        static_assert(ExtraAffixBps(5)==50&&ExtraAffixBps(20)==200&&ExtraAffixBps(999)==200);
+        for(int I=1;I<=20;++I)assert(ExtraAffixBps(I)-ExtraAffixBps(I-1)==10);
+        MoonfallEquipmentLayout::FFullLoadout SingleRing{};
+        SingleRing[8]=MoonfallEquipmentLayout::EncodeFullItem(8,1,5,25);
+        const auto SingleBonus=MoonfallEquipmentLayout::BuildRingBonusesValidated(SingleRing,9);
+        assert(SingleBonus.Valid&&SingleBonus.EquippedCount==1&&SingleBonus.CritBps==125&&SingleBonus.MasteryBps==37);
         static_assert(MeleeHasteRate(-1.f)==1.f&&MeleeHasteRate(0.f)==1.f);
         static_assert(MeleeHasteRate(1.f)==1.2f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
