@@ -1104,7 +1104,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;", block)
         self.assertIn("bValidSelection&&!bAlreadyEquipped&&PowerDelta>0", block)
         self.assertIn("bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0", block)
-        self.assertIn("MoonfallEquipmentLayout::FullRingQuickEquipTarget(SelectedCode,PreviewWorn", block)
+        self.assertIn("MoonfallEquipmentLayout::PreviewRingBonuses(PreviewWorn", block)
+        self.assertIn("RingPreview.Target!=INDEX_NONE", block)
+        for stat in ("Crit", "Haste", "Versatility", "Mastery", "Luck"):
+            self.assertIn(f"RingPreview.{stat}Bps", block)
+        self.assertIn('FString(TEXT(" Ring"))+DirectStatDelta', block)
         self.assertIn('TEXT("RING DOWNGRADE")', block)
         self.assertIn('TEXT("SPARE DOWNGRADE")', block)
         self.assertIn('TEXT("NO FREE DESTINATION")', block)
