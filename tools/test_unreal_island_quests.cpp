@@ -36,6 +36,20 @@ int main() {
                 assert(Boss==Clamp(L/5+2,1,25));
             }
         }
+        static_assert(LootRarityPrecise(60,false,true,1224,25)==5);
+        static_assert(LootRarityPrecise(60,false,true,1225,25)==4);
+        static_assert(LootRarityPrecise(60,false,false,109,50)==5);
+        static_assert(LootRarityPrecise(60,false,false,110,50)<5);
+        for(int L=1;L<=100;++L)for(int Rank=0;Rank<3;++Rank)
+          for(int R=0;R<10000;++R) {
+            const bool Elite=Rank==1,Boss=Rank==2;
+            const int Low=LootRarityPrecise(L,Elite,Boss,R,0);
+            const int High=LootRarityPrecise(L,Elite,Boss,R,500);
+            assert(Low==LootRarity(L,Elite,Boss,R/100,0));
+            assert(High==LootRarity(L,Elite,Boss,R/100,500));
+            assert(Low<=LootRarityPrecise(L,Elite,Boss,R,50));
+            assert(LootRarityPrecise(L,Elite,Boss,R,50)<=High);
+          }
         static_assert(LootRarity(60,false,true,11,0)==5);
         static_assert(LootRarity(60,false,true,16,500)==5);
         static_assert(LootRarity(60,false,true,17,500)==4);
