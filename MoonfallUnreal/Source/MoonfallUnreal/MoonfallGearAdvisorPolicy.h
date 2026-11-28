@@ -227,6 +227,15 @@ constexpr int TotalScore(const FLoadout& Codes) {
  }
  return Score;
 }
+// Single-candidate advisor follows the exact whole-loadout objective and
+// the same non-downgrade rule as Equip Best, without changing old power labels.
+constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int ActiveSlots=SlotCount) {
+ if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
+ const int Slot=(Candidate/10000)%10;
+ if(Candidate==Worn[Slot]||MoonfallGearAdvisor::Rank(Candidate)<MoonfallGearAdvisor::Rank(Worn[Slot]))return 0;
+ auto Next=Worn;Next[Slot]=Candidate;
+ return TotalScore(Next)-TotalScore(Worn);
+}
 class FPlanner {
  using FChoice=MoonfallGearAdvisor::FChoice;
  FLoadout Worn{};
