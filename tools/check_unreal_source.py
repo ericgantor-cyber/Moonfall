@@ -2400,6 +2400,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("LastLootSlot = MoonfallEquipmentLayout::FullLootCategorySlot(", loot)
         self.assertIn("MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,", loot)
         self.assertIn("GetNativeRingBonuses().LuckBps", loot)
+        ring_policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
+        for stat in ("Crit", "Haste", "Versatility", "Mastery"):
+            self.assertIn(f"RingEffectiveBps(Out.{stat}Bps,Ring{stat}SoftBps)", ring_policy)
         self.assertIn("GearSpeedBps(Feet.Tier,Feet.Rarity)", self.hero_cpp)
         self.assertIn("GearLeechBps(Wrists.Tier,Wrists.Rarity,Hands.Tier,Hands.Rarity)", self.hero_cpp)
         self.assertIn("GearSpeedBps(SelectedTier,SelectedRarity)", self.hud)
