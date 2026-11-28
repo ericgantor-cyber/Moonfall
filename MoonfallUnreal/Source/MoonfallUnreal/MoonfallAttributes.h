@@ -26,6 +26,17 @@ namespace MoonfallAttributes {
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
  // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
  constexpr int LeechBonusBps(int WristTier) {return 20*Clamp(WristTier,0,25);}
+ // Direct stat changes for a same-slot replacement; other gear effects are separate.
+ struct FGearDelta {int Strength=0,Agility=0,Intellect=0,Stamina=0,SpeedBps=0,LeechBps=0;};
+ constexpr FGearDelta GearDelta(int Slot,int Before,int After) {
+  const int D=Clamp(After,0,25)-Clamp(Before,0,25);
+  return Slot==0?FGearDelta{2*D,D,0,0,0,0}
+    :Slot==1?FGearDelta{0,D,0,D,0,0}
+    :Slot==2?FGearDelta{0,0,2*D,0,0,0}
+    :Slot==7?FGearDelta{0,0,0,0,SpeedBonusBps(After)-SpeedBonusBps(Before),0}
+    :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
+    :FGearDelta{};
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
