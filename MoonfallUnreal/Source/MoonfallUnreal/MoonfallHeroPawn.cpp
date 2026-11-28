@@ -514,13 +514,16 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
 {
  if(Trait<1||Trait>3)return 0.f;
  TArray<int32> Codes;GetValidatedEquipmentCodes(Codes);
- int32 RaritySum=0;
+ int32 RaritySum=0, LegendaryPieces=0;
  for(int32 Slot=MoonfallEquipmentLayout::LegacySlotCount;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
   if(MoonfallEquipmentLayout::IsRingSlot(Slot))continue;
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]);
-  if(Item.IsValid()&&Item.Trait==Trait)RaritySum+=Item.Rarity;
+  if(Item.IsValid()&&Item.Trait==Trait){
+   RaritySum+=Item.Rarity;
+   if(Item.Rarity==5)++LegendaryPieces;
+  }
  }
- return MoonfallAttributes::ExtraAffixBps(RaritySum)*0.0001f;
+ return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces))*0.0001f;
 }
 
 float AMoonfallHeroPawn::GetCriticalChance() const
