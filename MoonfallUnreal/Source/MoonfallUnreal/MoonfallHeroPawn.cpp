@@ -4604,7 +4604,7 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
   Experience -= ExperienceToNextLevel;
   ++Level;
   ExperienceToNextLevel = 100 + (Level - 1) * 55;
-  MaxHealth += 4.f;
+  MaxHealth += MoonfallAttributes::LevelHealthGain(1);
   SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
   Health = FMath::Min(MaxHealth, Health + 12.f);
   Mana = FMath::Min(MaxMana, Mana + 10.f);
@@ -5560,7 +5560,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  if (SlotIndex == 0 && !bEquipmentCraftInProgress) ReadyRightHandWeapon();
  if (SlotIndex == 1 && PreviousTier != Tier) {
   // Equipping lower-tier armor cannot grant free health, or reduce it below 1.
-  const float HealthDelta = 2.f * (Tier - PreviousTier);
+  const float HealthDelta = MoonfallAttributes::ArmorHealthDelta(PreviousTier,Tier);
   MaxHealth = FMath::Max(1.f, MaxHealth + HealthDelta);
   if (Health > 0.f) Health = FMath::Clamp(Health + HealthDelta, 1.f, MaxHealth);
   else Health = 0.f;
@@ -5891,7 +5891,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
   Experience = Reward.RemainingXP;
   ExperienceToNextLevel = 100 + (Level - 1) * 55;
   if (Reward.LevelsGained > 0) {
-   MaxHealth += 4.f * Reward.LevelsGained;
+   MaxHealth += MoonfallAttributes::LevelHealthGain(Reward.LevelsGained);
    Health = FMath::Min(MaxHealth, Health + 12.f * Reward.LevelsGained);
    Mana = FMath::Min(MaxMana, Mana + 10.f * Reward.LevelsGained);
    SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
@@ -6753,7 +6753,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   RestoreGear(DefeatedEquipmentSelection[0], 0, EquippedWeaponCode, WeaponTier, WeaponAffix);
  if (DefeatedEquipmentSelection[1] && MoonfallGearAdvisor::Valid(DefeatedEquipmentSelection[1], 1)
      && InventoryItemCodes.Contains(DefeatedEquipmentSelection[1])) {
-  const float NewCap = FMath::Max(1.f, MaxHealth + 2.f * ((DefeatedEquipmentSelection[1] % 1000) - ArmorTier));
+  const float NewCap = FMath::Max(1.f, MaxHealth + MoonfallAttributes::ArmorHealthDelta(ArmorTier,DefeatedEquipmentSelection[1] % 1000));
   if (FMath::IsFinite(NewCap) && NewCap <= 100000.f) {
    RestoreGear(DefeatedEquipmentSelection[1], 1, EquippedArmorCode, ArmorTier, ArmorAffix);
    MaxHealth = NewCap;
@@ -8545,7 +8545,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   // Match AwardExperience, including its nonzero threshold at max level.
   ExperienceToNextLevel = Level >= 100 ? 100 + (Level - 1) * 55 : Reward.NextLevelXP;
   if (Reward.LevelsGained > 0) {
-   MaxHealth += 4.f * Reward.LevelsGained;
+   MaxHealth += MoonfallAttributes::LevelHealthGain(Reward.LevelsGained);
    Health = FMath::Min(MaxHealth, Health + 12.f * Reward.LevelsGained);
    Mana = FMath::Min(MaxMana, Mana + 10.f * Reward.LevelsGained);
    SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
