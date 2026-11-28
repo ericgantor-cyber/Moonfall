@@ -19,16 +19,21 @@ int main() {
         constexpr auto Start=BuildPrimary(1,0,0,0);
         static_assert(Start.Strength==10&&Start.Agility==10&&Start.Intellect==10&&Start.Stamina==10);
         constexpr auto Gear=BuildPrimary(1,5,3,7);
-        static_assert(Gear.Strength==20&&Gear.Agility==18&&Gear.Intellect==24&&Gear.Stamina==16);
+        static_assert(Gear.Strength==20&&Gear.Agility==18&&Gear.Intellect==24&&Gear.Stamina==13);
         constexpr auto Bad=BuildPrimary(-100,-1,-1,-1);
         static_assert(Bad.Strength==10&&Bad.Stamina==10);
         constexpr auto Max=BuildPrimary(2147483647,2147483647,2147483647,2147483647);
-        static_assert(Max.Strength==258&&Max.Stamina==258);
+        static_assert(Max.Strength==258&&Max.Stamina==233);
         static_assert(PhysicalBonusBps(-1)==0&&PhysicalBonusBps(999)==2000);
         static_assert(FinesseBonusBps(999)==1000&&SpellBonusBps(999)==2000);
         static_assert(MeleeBonusBps(Start)==120&&MeleeBonusBps(Gear)==232);
         static_assert(MeleeBonusBps(Max)==3000&&MeleeBonusBps({-1,-1,0,0})==0);
-        static_assert(HealthBonus(-1)==0&&HealthBonus(999)==500);
+        static_assert(HealthBonus(-1)==0&&HealthBonus(999)==446);
+        static_assert(HealthBonus(Start.Stamina)==0);
+        static_assert(HealthBonus(Gear.Stamina)==ArmorHealthDelta(0,3));
+        static_assert(HealthBonus(Max.Stamina)==LevelHealthGain(99)+ArmorHealthDelta(0,25));
+        static_assert(ArmorHealthDelta(25,0)==-50&&ArmorHealthDelta(-1,999)==50);
+        static_assert(LevelHealthGain(-1)==0&&LevelHealthGain(999)==396);
     }
     using namespace MoonfallIslandQuest;
     FJournal J;
