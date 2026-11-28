@@ -13,15 +13,23 @@ namespace MoonfallAttributes {
           Base+2*Clamp(AccessoryTier,0,25),
           Base+Clamp(ArmorTier,0,25)};
  }
+ // Core gear remains unchanged. Additional armor contributes offense
+ // without introducing new health/save accounting.
+ constexpr FPrimary BuildArmorPrimary(FPrimary Core,int Head,int Shoulders,int Legs) {
+  Core.Intellect+=Clamp(Head,0,25);
+  Core.Strength+=Clamp(Shoulders,0,25);
+  Core.Agility+=Clamp(Legs,0,25);
+  return Core;
+ }
  // Strength, Agility and Intellect affect hostile damage. Stamina tracks existing health progression.
- // The maximum attainable primary offense rating is 258, not 250.
- // Keep the existing effect ceilings while preserving a positive return
- // for every attainable point, including the last endgame gear upgrade.
+ // Preserve the original curve through 258; additional legal armor points
+ // retain half the original linear rate. Bound input to attainable gear.
  constexpr int PrimaryOffenseBps(int Rating,int CapBps) {
-  const int Points=Clamp(Rating,0,258);
+  const int Points=Clamp(Rating,0,283);
   const int Early=Clamp(Points,0,200);
   const int Late=Clamp(Points-200,0,58);
-  return Early*(CapBps/250)+Late*(CapBps-CapBps/250*200)/58;
+  return Early*(CapBps/250)+Late*(CapBps-CapBps/250*200)/58
+      +Clamp(Points-258,0,25)*(CapBps/500);
  }
  constexpr int PhysicalBonusBps(int Strength) {return PrimaryOffenseBps(Strength,2000);}
  constexpr int FinesseBonusBps(int Agility) {return PrimaryOffenseBps(Agility,1000);}
@@ -59,6 +67,9 @@ namespace MoonfallAttributes {
   return Slot==0?FGearDelta{2*D,D,0,0,0,0}
     :Slot==1?FGearDelta{0,D,0,D,0,0}
     :Slot==2?FGearDelta{0,0,2*D,0,0,0}
+    :Slot==3?FGearDelta{0,0,D,0,0,0}
+    :Slot==4?FGearDelta{D,0,0,0,0,0}
+    :Slot==6?FGearDelta{0,D,0,0,0,0}
     :Slot==7?FGearDelta{0,0,0,0,SpeedBonusBps(After)-SpeedBonusBps(Before),0}
     :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
     :FGearDelta{};
@@ -91,11 +102,11 @@ namespace MoonfallAttributes {
   return Pieces<4?0:Trait==1?200:Trait==2?150:Trait==3?200:0;
  }
  // Non-core, non-ring gear contributes small raw secondary ratings.
- // One point of rarity grants 10 basis points; total per family capped at 2%.
- constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20);}
+ // First 20 rarity points grant 10 bps each, later legal points grant 5.
+ constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20)+5*Clamp(Clamp(RaritySum,0,55)-20,0,35);}
  // Legendary non-core gear grants an extra raw 0.5% per trait piece,
- // capped at 1.5% per family before the shared secondary rating curve.
- constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3);}
+ // First three grant 50 bps each; later pieces grant 25 before shared DR.
+ constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3)+25*Clamp(Clamp(Pieces,0,11)-3,0,8);}
  // Haste accelerates melee recovery using the same rate convention as spells.
  inline constexpr float MaxCombatHaste=1.f;
  constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
@@ -105,10 +116,10 @@ namespace MoonfallAttributes {
   return Critical?(Legendary?1.65f:1.5f):1.f;
  }
  // Keep the first 80 equipped tier points unchanged; later equipment still
- // contributes to mastery at a slower rate before the shared 16% cap.
+ // contributes to mastery at a slower rate, including expanded layouts.
  constexpr float GearMasteryRating(int TotalTier) {
   const int Early=Clamp(TotalTier,0,80), Late=Clamp(Clamp(TotalTier,0,250)-80,0,170);
-  return Early*0.0015f+Late*(0.02f/170.f);
+  return Early*0.0015f+Late*(0.02f/170.f)+Clamp(Clamp(TotalTier,0,350)-250,0,100)*0.00006f;
  }
  // Preserve ordinary hits up to 250; higher damage retains half its
  // marginal value until the absolute 400-point pre-posture safety cap.
