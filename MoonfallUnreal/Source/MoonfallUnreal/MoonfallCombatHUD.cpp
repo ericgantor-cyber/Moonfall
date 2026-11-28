@@ -2070,10 +2070,8 @@ void AMoonfallCombatHUD::DrawHUD()
      :Build.PiecesNeeded?FString(TEXT("MULTIPLE PATHS")):Build.CompleteFamilies?FString(TEXT("4PC ACTIVE")):FString(TEXT("START A 2PC SET"));
    const float SheetCrit=Hero->GetCriticalChance(),SheetHaste=Hero->GetHasteBonus();
    const float SheetMastery=Hero->GetMasteryBonus(),SheetVers=Hero->GetVersatilityBonus();
-   const auto CapMark=[](float Value,float Base,float Cap)->const TCHAR* {
-    const auto State=MoonfallAttributes::SecondaryCapState(Value,Base,Cap);
-    return State==MoonfallAttributes::ESecondaryCapState::Capped?TEXT(" MAX"):
-      State==MoonfallAttributes::ESecondaryCapState::Diminishing?TEXT("*"):TEXT("");
+   const auto DRMark=[](float Value,float Base,float Reference)->const TCHAR* {
+    return MoonfallAttributes::SecondaryInDiminishingReturns(Value,Base,Reference)?TEXT("*"):TEXT("");
    };
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
@@ -2089,18 +2087,18 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetInsight(), FMath::Min(Hero->GetInsight() * 0.2f, 20.f)),
      FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
        Hero->GetResolve(), FMath::Min(Hero->GetResolve() * 0.3f, 30.f)),
-     TEXT("SECONDARY STATS | VALUE/CAP | * DR"),
-     FString::Printf(TEXT("Crit %.1f/25%%%s | Haste %.1f/20%%%s"),
-       SheetCrit*100.f,CapMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,CapMark(SheetHaste,0.f,0.20f)),
-     FString::Printf(TEXT("Mastery %.1f/16%%%s | Vers %.1f/12%%%s"),
-       SheetMastery*100.f,CapMark(SheetMastery,0.f,0.16f),SheetVers*100.f,CapMark(SheetVers,0.f,0.12f)),
+     TEXT("SECONDARY STATS | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Crit %.1f%%%s | Haste %.1f%%%s"),
+       SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
+     FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
+       SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
      FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR +0.5% TRAIT (1.5% CAP)"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
        Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste (20%% cap)"),
+     FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
      FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3/4pc +4/2%% mastery"),
