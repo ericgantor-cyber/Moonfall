@@ -211,7 +211,7 @@ bool TryRestoreMirroredLoadout(const int* Legacy,int LegacyCount,
 }
 
 // Exact set-aware optimization by affix counts rather than enumerating 4^9
-// loadouts. A matching pair contributes 80 total (40 per equipped item).
+// loadouts. Marginal set incentives use the shared four-piece threshold.
 struct FPlan {
  FLoadout Codes{};
  std::array<int,SlotCount> Indices{};
@@ -570,8 +570,8 @@ constexpr int FullRank(int Code) {
  const auto D=DecodeFullItem(Code);
  return D.IsValid()?D.Tier*10+D.Rarity:0;
 }
-// Planner value only, not combat stat modifiers. Preserve previous rank
-// and pair weights; the actual combat bonus thresholds remain separate.
+// Planner value only, not combat stat modifiers. Preserve rank weights
+// and use the same bounded set incentives as the nine-slot planner.
 constexpr int FullTotalScore(const FFullLoadout& Codes,int ActiveSlots=FullSlotCount) {
  if(!ValidFullActiveCount(ActiveSlots))return 0;
  int Score=0,Counts[4]{};
@@ -724,7 +724,7 @@ public:
      const int Weight=Weights[Trait];
      const int Matching=Trait?(Key/Weight)%Base:0;
      const int Dest=Key+Weight;
-     const FState New{Prior.Score+FullRank(Choice.Code)*100+(Trait?10+80*Matching:0),
+     const FState New{Prior.Score+FullRank(Choice.Code)*100+(Trait?MoonfallEquipmentScoring::SetMarginalScore(Matching):0),
        Prior.Changes+(Choice.Code!=Worn[Slot]),(Prior.Path<<2)|static_cast<std::uint64_t>(Trait)};
      if(Better(New,Next[Dest]))Next[Dest]=New;
     }
