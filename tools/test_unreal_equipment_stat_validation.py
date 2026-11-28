@@ -58,6 +58,10 @@ class EquipmentStatSafety(unittest.TestCase):
         for body in (spell, melee):
             self.assertIn("FMath::IsFinite(", body)
 
+    def test_primary_soft_cap_label(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("PRIMARY ATTRIBUTES | SOFT CAP 200", hud)
+
     def test_direct_gear_stat_preview(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier)", hud)
