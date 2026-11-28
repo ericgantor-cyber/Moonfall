@@ -2063,7 +2063,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
-     TEXT("PRIMARY ATTRIBUTES"),
+     TEXT("PRIMARY ATTRIBUTES | SOFT CAP 200"),
      FString::Printf(TEXT("Str %d  Agi %d  Int %d  Sta %d"),
        Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
