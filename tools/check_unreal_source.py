@@ -4705,7 +4705,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_inventory_advisor_is_read_only_and_scans_selected_row_only(self):
         bag = self.hud.split("if (Hero->bInventoryOpen)", 1)[1].split(
             "// Nearest living boss", 1)[0]
-        self.assertIn("CachedAdvisorScore = Count > 0 ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
+        self.assertIn("const bool bAdvisorHasSelection = Hero->InventoryItemCodes.IsValidIndex(Selected);", bag)
+        self.assertIn("CachedAdvisorScore = bAdvisorHasSelection ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
         self.assertIn("if (bRefreshAdvisor) {", bag)
         self.assertIn("const double AdvisorNow = FPlatformTime::Seconds();", bag)
         self.assertIn("FMath::IsFinite(AdvisorNow) && AdvisorNow >= 0.0", bag)
