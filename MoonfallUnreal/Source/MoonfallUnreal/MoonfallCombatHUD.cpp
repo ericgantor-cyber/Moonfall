@@ -2073,14 +2073,18 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto DRMark=[](float Value,float Base,float Reference)->const TCHAR* {
     return MoonfallAttributes::SecondaryInDiminishingReturns(Value,Base,Reference)?TEXT("*"):TEXT("");
    };
+   const auto PrimaryDRMark=[](int32 Value)->const TCHAR* {return Value>200?TEXT("*"):TEXT("");};
+   const auto TertiaryDRMark=[](float Value,float Threshold)->const TCHAR* {return Value>Threshold+0.00001f?TEXT("*"):TEXT("");};
+   const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
-     TEXT("PRIMARY ATTRIBUTES | SOFT CAP 200"),
-     FString::Printf(TEXT("Str %d  Agi %d  Int %d  Sta %d"),
-       Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina),
+     TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Str %d%s  Agi %d%s  Int %d%s  Sta %d"),
+       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility),
+       Primary.Intellect,PrimaryDRMark(Primary.Intellect),Primary.Stamina),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
      FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
@@ -2092,7 +2096,9 @@ void AMoonfallCombatHUD::DrawHUD()
        SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
      FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
        SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
-     FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
+     FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
+       SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
+       SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
