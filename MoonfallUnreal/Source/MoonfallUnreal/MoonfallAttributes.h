@@ -77,6 +77,16 @@ namespace MoonfallAttributes {
     First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
   return Value>=Span?HardCap:Base+Value;
  }
+ // One deterministic percentile roll; Luck cannot bypass rarity level gates.
+ constexpr int LootRarity(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
+  const int L=Clamp(Level,1,100), R=Clamp(Roll,0,99);
+  const int Luck=Clamp(LuckBps,0,500)/100;
+  const int Bias=Clamp(L/5,0,12)+Luck;
+  if(Boss) return L>=60&&R<12+Luck?5:L>=30&&R<40+Luck?4:3;
+  if(Elite) return L>=50&&R<3+Luck/2?5:L>=20&&R<12+Luck?4:R<27+Luck?3:2;
+  return L>=60&&R<1+Luck/3?5:L>=40&&R<3+Luck/2?4:
+      R<3+Bias/3?3:R<18+Bias?2:R<53+Bias?1:0;
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
