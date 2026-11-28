@@ -998,6 +998,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_save_load_authority_and_reentry_guards(self):
+        save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split("\n}", 1)[0]
+        load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("bool bWorldProgressSaveInProgress = false;", self.hero_h)
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress", save)
+        self.assertLess(save.index("SaveGuard(bWorldProgressSaveInProgress,true)"), save.index("SaveGameToSlot"))
+        self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress", load)
+        self.assertLess(load.index("bWorldProgressSaveInProgress"), load.index("LoadGameFromSlot"))
+        self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
+        self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
+
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
                                  ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
