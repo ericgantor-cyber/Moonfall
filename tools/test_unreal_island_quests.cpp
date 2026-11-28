@@ -109,6 +109,17 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        constexpr auto Open=SetBuildProfile(0,0,0);
+        static_assert(Open.ActiveFamilies==0&&Open.NextTrait==0&&Open.PiecesNeeded==0);
+        constexpr auto ForceBuild=SetBuildProfile(3,0,0);
+        static_assert(ForceBuild.ActiveFamilies==1&&ForceBuild.NextTrait==1&&ForceBuild.PiecesNeeded==1);
+        constexpr auto Mixed=SetBuildProfile(4,2,0);
+        static_assert(Mixed.ActiveFamilies==2&&Mixed.CompleteFamilies==1&&Mixed.NextTrait==2);
+        constexpr auto Tie=SetBuildProfile(1,3,0);
+        static_assert(Tie.NextTrait==0&&Tie.PiecesNeeded==1);
+        constexpr auto Complete=SetBuildProfile(4,4,4);
+        static_assert(Complete.CompleteFamilies==3&&Complete.PiecesNeeded==0);
+        static_assert(SetBuildProfile(-1,0,999).CompleteFamilies==1);
         static_assert(FourPieceSetBps(1,3)==0&&FourPieceSetBps(1,4)==200);
         static_assert(FourPieceSetBps(2,4)==150&&FourPieceSetBps(3,4)==200);
         static_assert(FourPieceSetBps(0,4)==0&&FourPieceSetBps(4,24)==0);
