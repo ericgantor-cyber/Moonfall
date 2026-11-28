@@ -102,6 +102,12 @@ int main() {
         static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
         static_assert(LeechBonusBps(-1)==0&&LeechBonusBps(0)==0);
         static_assert(LeechBonusBps(5)==100&&LeechBonusBps(999)==500);
+        static_assert(GearSpeedBps(25,5)==1150&&GearSpeedBps(0,5)==0);
+        static_assert(GearLeechBps(0,0,25,5)==350);
+        static_assert(GearLeechBps(25,5,25,5)==750);
+        static_assert(GearLeechBps(0,5,0,5)==0);
+        static_assert(LootRarityPrecise(60,false,true,1850,650)==4);
+        static_assert(LootRarityPrecise(60,false,true,1849,650)==5);
         constexpr auto Weapon=GearDelta(0,2,5);
         static_assert(Weapon.Strength==6&&Weapon.Agility==3);
         constexpr auto Armor=GearDelta(1,5,2);
