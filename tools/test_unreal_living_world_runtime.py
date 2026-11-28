@@ -681,7 +681,7 @@ int main(){
         trade=hero.split("bool AMoonfallHeroPawn::TradeCompanionGear(",1)[1].split(
             "uint32 AMoonfallHeroPawn::GetCompanionProfile(",1)[0]
         for guard in ("HasAuthority()","CanHeroInteract(this)","IsRecentlyInCombatForAmbientAI()",
-                      "Mode->GetLocalCompanion()!=Resident","Code==Worn[Slot]","!HasBagRoom()"):
+                      "Mode->GetLocalCompanion()!=Resident","CanRemoveFullCopy(Code,Worn,","ProtectedCodes.Contains(Code)","!HasBagRoom()"):
             self.assertIn(guard,trade)
         self.assertIn("InventoryItemCodes.RemoveAt(Index)",trade)
         self.assertIn("InventoryItemCodes.Add(Old)",trade)
@@ -841,7 +841,10 @@ int main(){
         self.assertIn("BestScore=GetItemPower(Old)",trade)
         self.assertIn("Score=GetItemPower(Code)",trade)
         self.assertIn("if(Score>BestScore)",trade)
-        self.assertIn("Code==Worn[Slot]",trade)
+        self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)",trade)
+        self.assertIn("CanRemoveFullCopy(Code,Worn,",trade)
+        self.assertIn("ProtectedCodes.Contains(Code)",trade)
+        self.assertLess(trade.index("CanRemoveFullCopy"),trade.index("InventoryItemCodes.RemoveAt(Index)"))
         self.assertIn("if(!bFreshThreat&&!Hero->IsRecentlyInCombatForAmbientAI())",mode)
         self.assertIn("||Hero->bResidentContextOpen){FollowerSeparatedAt=-1.f;return;}",mode)
         self.assertIn("!FMath::IsFinite(Scout->CompanionHealth)",mode)
