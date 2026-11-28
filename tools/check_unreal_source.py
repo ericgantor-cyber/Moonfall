@@ -2368,7 +2368,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("R<3+Bias/3?3", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("R<18+Bias?2", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("R<53+Bias?1:0", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
-        self.assertIn("FMath::Clamp(Level / 5", loot)
+        self.assertIn("MoonfallAttributes::LootTier(Level,bEliteEnemy,bBossEnemy)", loot)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertIn("MoonfallEquipmentLayout::EncodeFullItem(LastLootSlot,LastLootAffix,LastLootRarity,NewTier)", loot)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
