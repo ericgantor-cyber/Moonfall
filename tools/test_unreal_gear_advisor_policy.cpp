@@ -537,10 +537,13 @@ int main() {
  }
  const auto AllPlan=AllSlots.Finish();
  assert(AllPlan.Changes==24&&AllPlan.Gain==L::FullTotalScore(AllPlan.Codes));
- // All same-affix plans have equal score: deterministic path picks trait 1.
+ // The bounded objective rewards all three four-piece families. The
+ // lexicographically smallest optimal path fills extra slots with trait 1.
+ assert(AllPlan.Gain==24*25500+24*10+3*(80+160+320));
  for(int Slot=0;Slot<24;++Slot){
-  assert(AllPlan.Codes[Slot]==L::EncodeFullItem(Slot,1,5,25));
-  assert(AllPlan.Indices[Slot]==Slot*4+1);
+  const int Trait=Slot<16?1:Slot<20?2:3;
+  assert(AllPlan.Codes[Slot]==L::EncodeFullItem(Slot,Trait,5,25));
+  assert(AllPlan.Indices[Slot]==Slot*4+Trait);
  }
  L::FFullPlanner Locked(AllPlan.Codes,true);
  Locked.Add(L::EncodeFullItem(23,3,5,25),0);
@@ -830,9 +833,9 @@ int main() {
   Set[3]=L::EncodeFullItem(3,2,2,5);
   Set[4]=L::EncodeFullItem(4,2,2,5);
   const int Fourth=L::EncodeFullItem(3,1,2,5);
-  L::FPlanner P(Set);P.Add(Fourth,0);
+  L::FPlanner FourthPiecePlanner(Set);FourthPiecePlanner.Add(Fourth,0);
   const int Gain=L::CandidateImprovement(Fourth,Set);
-  assert(Gain==240&&P.Finish().Gain==Gain);
+  assert(Gain==240&&FourthPiecePlanner.Finish().Gain==Gain);
   Set[3]=Fourth;
   const int Fifth=L::EncodeFullItem(4,1,2,5);
   assert(L::CandidateImprovement(Fifth,Set)==0);
