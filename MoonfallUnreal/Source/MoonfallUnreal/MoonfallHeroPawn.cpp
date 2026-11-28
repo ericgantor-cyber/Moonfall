@@ -330,6 +330,15 @@ int32 AMoonfallHeroPawn::GetEquipmentPower() const
  return Total;
 }
 
+bool AMoonfallHeroPawn::MatchesValidatedEquipmentSnapshot(const TArray<int32>& Codes) const
+{
+ if(Codes.Num()!=MoonfallEquipmentLayout::FullSlotCount
+     ||!MoonfallEquipmentLayout::ValidFullActiveCount(MoonfallEquipmentLayout::ActiveSlotCount))return false;
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+  if(GetRawEquipmentSlotCode(Slot)!=Codes[Slot])return false;
+ return true;
+}
+
 int32 AMoonfallHeroPawn::GetItemPowerDelta(int32 ItemCode) const
 {
  if (!InventoryItemCodes.Contains(ItemCode)) return 0;
