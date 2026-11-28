@@ -127,6 +127,16 @@ namespace MoonfallAttributes {
   return L>=60&&R<1+Luck/3?5:L>=40&&R<3+Luck/2?4:
       R<3+Bias/3?3:R<18+Bias?2:R<53+Bias?1:0;
  }
+ // Basis-point roll preserves zero and maximum Luck distributions.
+ constexpr int LootRarityPrecise(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
+  const int L=Clamp(Level,1,100), R=Clamp(Roll,0,9999);
+  const int Luck=Clamp(LuckBps,0,500), Bias=Clamp(L/5,0,12);
+  if(Boss)return L>=60&&R<1200+Luck?5:L>=30&&R<4000+Luck?4:3;
+  if(Elite)return L>=50&&R<300+Luck*2/5?5:L>=20&&R<1200+Luck?4:R<2700+Luck?3:2;
+  const int Rare=100*(3+Bias/3)+Luck*((Bias+5)/3-Bias/3)/5;
+  return L>=60&&R<100+Luck/5?5:L>=40&&R<300+Luck*2/5?4:
+      R<Rare?3:R<100*(18+Bias)+Luck?2:R<100*(53+Bias)+Luck?1:0;
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
