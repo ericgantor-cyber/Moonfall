@@ -4740,12 +4740,15 @@ int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
 // instead spawn a ground actor, so equipment is not auto-collected on kills.
 void AMoonfallHeroPawn::AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy)
 {
+ if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return;
  if (!FMath::IsFinite(Health) || Health <= 0.f || !GetWorld() || IsActorBeingDestroyed()
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked) return;
  // Scripted rewards must honor the same persistent inventory capacity as
  // ground pickups. Do not roll or mutate last-loot UI when the bag is full.
  if (InventoryItemCodes.Num() >= 10000) return;
  if (!HasBagRoom()) return;
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 OldLootAffix = LastLootAffix;
  const int32 OldLootSlot = LastLootSlot;
  const int32 OldLootRarity = LastLootRarity;
@@ -4792,6 +4795,8 @@ bool AMoonfallHeroPawn::CollectDungeonTreasureCode(
 
 bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode(int32 ItemCode, const FGuid& DropId)
 {
+ if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!DropId.IsValid() || bPersistentSaveWritesBlocked) return false;
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress) return false;
@@ -4810,6 +4815,8 @@ bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode(int32 ItemCode, cons
 
 bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey)
 {
+ if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (Health <= 0.f || ItemCode <= 0) return false;
  // The shared transaction is also reached by direct Blueprint/C++ callers.
  if (!FMath::IsFinite(Health) || !GetWorld() || IsActorBeingDestroyed()
@@ -4828,6 +4835,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  // all last-loot UI values untouched, even when this code already exists.
  if (InventoryItemCodes.Num() >= 10000) return false;
  if (!HasBagRoom()) return false;
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 OldLootAffix = LastLootAffix;
  const int32 OldLootSlot = LastLootSlot;
  const int32 OldLootRarity = LastLootRarity;
@@ -4873,6 +4881,8 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
 
 bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops)
 {
+ if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
      || Drops.IsEmpty() || Drops.Num() > 3 || PendingWorldLoot.Num() + Drops.Num() > 512) return false;
@@ -4887,9 +4897,12 @@ bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallW
          { return Existing.DropId == Record.DropId; })) return false;
   Batch.Add(Record.DropId);
  }
- const int32 Before = PendingWorldLoot.Num();
- PendingWorldLoot.Append(Drops);
- if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before); return false; }
+ {
+  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+  const int32 Before = PendingWorldLoot.Num();
+  PendingWorldLoot.Append(Drops);
+  if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before); return false; }
+ }
  for (const FMoonfallWorldLootRecord& Record : Drops) {
   FActorSpawnParameters Params;
   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
