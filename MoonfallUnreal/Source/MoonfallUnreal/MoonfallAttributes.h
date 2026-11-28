@@ -1,4 +1,5 @@
 #pragma once
+#include <limits>
 namespace MoonfallAttributes {
  constexpr int Clamp(int Value,int Low,int High) {
   return Value<Low?Low:Value>High?High:Value;
@@ -80,9 +81,9 @@ namespace MoonfallAttributes {
  // capped at 1.5% per family before the shared secondary rating curve.
  constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3);}
  // Haste accelerates melee recovery using the same rate convention as spells.
- constexpr float MeleeHasteRate(float Haste) {
-  return 1.f+(!(Haste>0.f)?0.f:Haste>0.20f?0.20f:Haste);
- }
+ inline constexpr float MaxCombatHaste=1.f;
+ constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
+ constexpr float MeleeHasteRate(float Haste) {return 1.f+UnitRating(Haste); }
  // Critical strike has the same base and legendary multipliers for both attack families.
  constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
   return Critical?(Legendary?1.65f:1.5f):1.f;
@@ -121,25 +122,21 @@ namespace MoonfallAttributes {
  }
  // WoW-inspired diminishing returns, tuned to Moonfall's existing stat limits.
  // The innate baseline is exempt; bonuses above 60%, 80%, and 100% of
- // available headroom earn 90%, 80%, and 70% of their previous linear value.
- constexpr float SecondaryRating(float Raw,float Base,float HardCap) {
-  const float Span=HardCap-Base;
-  if (!(Span>0.f) || !(Raw>Base)) return Base;
+ // reference headroom earn 90%, 80%, and 70% of their previous linear value.
+ constexpr float SecondaryRating(float Raw,float Base,float Reference) {
+  const float Span=Reference-Base;
+  if (!(Span>0.f) || !(Raw>Base) || !(Raw<=std::numeric_limits<float>::max())) return Base;
   const float Bonus=Raw-Base;
   const float First=Span*0.6f, Second=Span*0.8f;
   const float Value=Bonus<=First?Bonus:
     Bonus<=Second?First+(Bonus-First)*0.9f:
     Bonus<=Span?First+(Second-First)*0.9f+(Bonus-Second)*0.8f:
     First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
-  return Value>=Span?HardCap:Base+Value;
+  return Base+Value;
  }
- // Effective values cross the first diminishing-return boundary at 60%
- // of earned headroom. Exact hard caps get a separate display state.
- enum class ESecondaryCapState { Linear, Diminishing, Capped };
- constexpr ESecondaryCapState SecondaryCapState(float Effective,float Base,float HardCap) {
-  if(!(HardCap>Base)||!(Effective>Base))return ESecondaryCapState::Linear;
-  if(Effective>=HardCap)return ESecondaryCapState::Capped;
-  return Effective>Base+(HardCap-Base)*0.6f?ESecondaryCapState::Diminishing:ESecondaryCapState::Linear;
+ // Reference is a soft scaling anchor, not a ceiling.
+ constexpr bool SecondaryInDiminishingReturns(float Effective,float Base,float Reference) {
+  return Reference>Base&&Effective>Base+(Reference-Base)*0.6f;
  }
  // Preserve early equipment progression. Endgame elites and bosses can
  // drop higher tiers, while ordinary loot and vendor tiers stay unchanged.
