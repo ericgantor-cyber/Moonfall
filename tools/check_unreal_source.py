@@ -789,6 +789,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hit = self.hero_cpp.split("int32 AMoonfallHeroPawn::HitTestInventoryRow() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("!bInventoryOpen || bCharacterStatsOpen || bOptionsOpen", hit)
         self.assertIn("PC->GetMousePosition(MouseX, MouseY)", hit)
+        self.assertLess(hit.index("Rows <= 0 || InventoryItemCodes.IsEmpty()"), hit.index("/ Rows"))
+        self.assertLess(hit.index("MouseY >= FirstY + Rows * Spacing"), hit.index("GetInventoryDisplayOrder()"))
+        self.assertGreater(hit.index("MouseY >= FirstY + (End - Start) * Spacing"), hit.index("GetInventoryDisplayOrder()"))
         self.assertIn("const int32 Start = FMath::Clamp(InventoryViewStart", hit)
         self.assertIn("const int32 End = FMath::Min(Count, Start + Rows);", hit)
         self.assertIn("InventoryItemCodes.IsValidIndex(Order[DisplayPosition])", hit)
