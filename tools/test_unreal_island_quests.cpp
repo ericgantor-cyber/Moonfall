@@ -36,6 +36,8 @@ int main() {
         static_assert(LevelHealthGain(-1)==0&&LevelHealthGain(999)==396);
         static_assert(SpeedBonusBps(-1)==0&&SpeedBonusBps(0)==0);
         static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
+        static_assert(LeechBonusBps(-1)==0&&LeechBonusBps(0)==0);
+        static_assert(LeechBonusBps(5)==100&&LeechBonusBps(999)==500);
     }
     using namespace MoonfallIslandQuest;
     FJournal J;
