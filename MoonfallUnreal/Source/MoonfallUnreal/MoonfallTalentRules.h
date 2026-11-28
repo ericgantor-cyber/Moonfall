@@ -238,6 +238,21 @@ inline double DamageMultiplier(int Level,const Ranks& Allocated,Stat Kind) {
  return 1.0+EffectiveDamageBonus(Bonus);
 }
 
+// Ranged talents support the existing ranged spell attacks, not a new weapon.
+// Scale from zero at 4m to half the raw ranged bonus at 9m. Arcana and
+// Agility share one damage ceiling, rather than multiplying two full bonuses.
+inline double RangedSpellWeight(double DistanceCm) {
+ if (!std::isfinite(DistanceCm)) return 0.0;
+ return 0.5*std::clamp((DistanceCm-400.0)/500.0,0.0,1.0);
+}
+inline double HostileSpellDamageMultiplier(int Level,const Ranks& Allocated,double DistanceCm) {
+ Snapshot Summary;
+ if (Evaluate(Level,Allocated,Summary)!=Result::Ok)return 1.0;
+ const double Raw=Summary.Percent[static_cast<int>(Stat::MagicDamage)]
+     +Summary.Percent[static_cast<int>(Stat::RangedDamage)]*RangedSpellWeight(DistanceCm);
+ return 1.0+EffectiveDamageBonus(Raw);
+}
+
 // Reconcile the *difference* between old and new valid allocations, so
 // spending, respec and repeat loads never stack temporary resource caps.
 struct Resources {
