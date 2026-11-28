@@ -47,6 +47,13 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
+        static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
+        static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
+        for(int L=2;L<=100;++L) {
+            const int Step=MeleeLevelBonusBps(L)-MeleeLevelBonusBps(L-1);
+            assert(Step==(L<=31?80:40));
+        }
     }
     using namespace MoonfallIslandQuest;
     FJournal J;
