@@ -325,7 +325,10 @@ int main() {
     assert(MoonfallMoney::EnemyReward(1,false,false)==100);
     assert(MoonfallMoney::EnemyReward(1,true,false)>100&&MoonfallMoney::EnemyReward(1,true,true)>350);
     assert(MoonfallMoney::EnemyReward(101,false,false)==0);
-    static_assert(MoonfallMoney::EnemyReward(100,false,false)==1585);
+    static_assert(MoonfallMoney::EnemyReward(40,false,false)==685);
+    static_assert(MoonfallMoney::EnemyReward(41,false,false)==693);
+    static_assert(MoonfallMoney::EnemyReward(100,false,false)==1165);
+    static_assert(MoonfallMoney::EnemyReward(0,true,true)==0);
     static_assert(MoonfallMoney::EnemyReward(100,true,false)==2330);
     static_assert(MoonfallMoney::EnemyReward(100,true,true)==3675);
     static_assert(MoonfallQuestXP::EnemyReward(1,false,false)==25);
@@ -336,6 +339,9 @@ int main() {
     static_assert(MoonfallQuestXP::EnemyReward(0,false,false)==0);
     for(int L=2;L<=100;++L) {
       assert(MoonfallQuestXP::EnemyReward(L,false,false)>=MoonfallQuestXP::EnemyReward(L-1,false,false));
+      assert(MoonfallMoney::EnemyReward(L,false,false)-MoonfallMoney::EnemyReward(L-1,false,false)==(L<=40?15:8));
+      assert(MoonfallMoney::EnemyReward(L,true,true)==1200+25*(L-1));
+      assert(MoonfallMoney::EnemyReward(L,true,false)==350+20*(L-1));
       assert(MoonfallMoney::EnemyReward(L,true,true)>MoonfallMoney::EnemyReward(L,true,false));
       assert(MoonfallMoney::EnemyReward(L,true,false)>MoonfallMoney::EnemyReward(L,false,false));
     }
