@@ -1062,7 +1062,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hud = self.hud
         self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes", hud)
         self.assertIn('TEXT("RING 10")', hud)
-        self.assertIn("UE_ARRAY_COUNT(Slots)==MoonfallEquipmentLayout::FullSlotCount", hud)
+        self.assertIn("UE_ARRAY_COUNT(SlotNames)==MoonfallEquipmentLayout::FullSlotCount", hud)
         self.assertIn("UE_ARRAY_COUNT(InventorySlotNames)==MoonfallEquipmentLayout::FullSlotCount", hud)
         self.assertIn("GridColumns=bExpandedGear?", hud.replace(" ","").replace("\n",""))
         self.assertIn("ActiveSlotCount>MoonfallEquipmentLayout::SlotCount?4:3", hud.replace(" ","").replace("\n",""))
@@ -1169,8 +1169,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PanelHeight >= 500.f", hud)
         self.assertIn("bValidDetail", hud)
         self.assertIn("InventoryRarityColors[SelectedRarity]", hud)
-        self.assertIn("Hero->GetSetPieceCount(SelectedAffix)", hud)
-        self.assertIn("EQUIPPED SET:", hud)
+        self.assertIn("Hero->GetSetPieceCount(Trait)", hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", hud)
+        self.assertIn("for(int32 Threshold=2;Threshold<=4;++Threshold)", hud)
+        self.assertIn("SET PREVIEW:", hud)
         self.assertIn("Top + PanelHeight - 230.f", hud)
         self.assertIn("Top + PanelHeight - 207.f", hud)
         for forbidden in ("EquipInventoryItem(", "SaveWorldProgress(", "InventoryItemCodes.RemoveAt("):
@@ -4536,7 +4538,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertTrue(damage.split("OnEnemyDefeated(bLastHitWasShatter);", 1)[1].lstrip().startswith(guard))
         for callback, next_operation in (
             ("Hero->RegisterFinisherKill(", "const bool bSanctuaryPracticeReward"),
-            ("Hero->AwardExperience(FMath::RoundToInt(", "Hero->SpawnGroundEquipmentDrop("),
+            ("Hero->AwardExperience(MoonfallQuestXP::EnemyReward(", "Hero->AwardEnemyCoins("),
         ):
             section = damage.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn("!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()", section)
@@ -4780,7 +4782,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_inventory_advisor_is_read_only_and_scans_selected_row_only(self):
         bag = self.hud.split("if (Hero->bInventoryOpen)", 1)[1].split(
             "// Nearest living boss", 1)[0]
-        self.assertIn("CachedAdvisorScore = Count > 0 ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
+        self.assertIn("const bool bAdvisorHasSelection = Hero->InventoryItemCodes.IsValidIndex(Selected);", bag)
+        self.assertIn("CachedAdvisorScore = bAdvisorHasSelection ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
         self.assertIn("if (bRefreshAdvisor) {", bag)
         self.assertIn("const double AdvisorNow = FPlatformTime::Seconds();", bag)
         self.assertIn("FMath::IsFinite(AdvisorNow) && AdvisorNow >= 0.0", bag)
@@ -4918,7 +4921,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->GetClearedDungeonZoneCount()", page)
         self.assertIn("Hero->GetTotalDiscoveredDungeons()", page)
         self.assertIn("const float StatsRowHeight = FMath::Clamp(", page)
-        self.assertIn('TEXT("EQUIPPED GEAR")', page)
+        self.assertIn('TEXT("EQUIPPED GEAR | %d SLOTS")', page)
         self.assertIn("const float StartY = Top + 123.f;", page)
         self.assertIn("Equipment power: %d", page)
 
@@ -6121,7 +6124,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("EquippedWeaponCode", projected)
         self.assertIn("CandidateRarity >= 1", projected)
         self.assertIn("Hero->GetItemPowerDelta(SelectedCode)", self.hud)
-        self.assertIn("Hero->GetProjectedSetPieceCount(SelectedAffix, SelectedCode)", self.hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", self.hud)
         self.assertIn("SET PREVIEW:", self.hud)
         self.assertIn("PowerCompareLine", self.hud)
 
