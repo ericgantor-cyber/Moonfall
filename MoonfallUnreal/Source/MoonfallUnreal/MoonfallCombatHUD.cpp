@@ -2830,16 +2830,16 @@ void AMoonfallCombatHUD::DrawHUD()
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
     // The power delta for a flexible ring compares against its best eligible finger.
     const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
-    int32 RingTarget=INDEX_NONE;
+    MoonfallEquipmentLayout::FRingPreview RingPreview{};
     if(bFlexibleRingCandidate&&!bAlreadyEquipped){
      MoonfallEquipmentLayout::FFullLoadout PreviewWorn{};
      for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
       PreviewWorn[Slot]=WornCodes.IsValidIndex(Slot)?WornCodes[Slot]:0;
      // The selected bag row supplies one owned copy even if this code is not worn.
-     RingTarget=MoonfallEquipmentLayout::FullRingQuickEquipTarget(SelectedCode,PreviewWorn,
-       MoonfallEquipmentLayout::ActiveSlotCount,FMath::Max(1,SelectedOwnedCopies));
+     RingPreview=MoonfallEquipmentLayout::PreviewRingBonuses(PreviewWorn,
+       MoonfallEquipmentLayout::ActiveSlotCount,SelectedCode,FMath::Max(1,SelectedOwnedCopies));
     }
-    const bool bHasDestination=!bFlexibleRingCandidate||RingTarget!=INDEX_NONE;
+    const bool bHasDestination=!bFlexibleRingCandidate||RingPreview.Target!=INDEX_NONE;
     const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0&&bHasDestination;
     const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
       &&(bFlexibleRingCandidate||EquippedCode>0);
@@ -2874,6 +2874,18 @@ void AMoonfallCombatHUD::DrawHUD()
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
           : FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta);
     FString DirectStatDelta;
+    if(bFlexibleRingCandidate&&bHasDestination&&!bAlreadyEquipped&&PanelWidth>=550.f){
+     // Ring contribution only; shared combat DR and set effects are separate.
+     const auto AddRingDelta=[&](const TCHAR* Name,int32 Bps){
+      if(Bps)DirectStatDelta+=FString::Printf(TEXT(" %s%+.2f%%"),Name,Bps*0.01f);
+     };
+     AddRingDelta(TEXT("Cr"),RingPreview.CritBps);
+     AddRingDelta(TEXT("Ha"),RingPreview.HasteBps);
+     AddRingDelta(TEXT("Ve"),RingPreview.VersatilityBps);
+     AddRingDelta(TEXT("Ma"),RingPreview.MasteryBps);
+     AddRingDelta(TEXT("Lu"),RingPreview.LuckBps);
+     if(!DirectStatDelta.IsEmpty())DirectStatDelta=FString(TEXT(" Ring"))+DirectStatDelta;
+    }
     if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
      auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
      if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
