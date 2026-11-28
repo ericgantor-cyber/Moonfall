@@ -2062,6 +2062,12 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    } else {
    const auto Primary=Hero->GetPrimaryAttributes();
+   const int32 BuildForce=Hero->GetSetPieceCount(1),BuildWard=Hero->GetSetPieceCount(2),BuildFocus=Hero->GetSetPieceCount(3);
+   const auto Build=MoonfallAttributes::SetBuildProfile(BuildForce,BuildWard,BuildFocus);
+   const TCHAR* Families[]={TEXT(""),TEXT("FORCE"),TEXT("WARD"),TEXT("FOCUS")};
+   const TCHAR* BuildStyle=Build.ActiveFamilies>=2?TEXT("MIXED"):Build.CompleteFamilies?TEXT("SPECIALIZED"):Build.ActiveFamilies?TEXT("DEVELOPING"):TEXT("OPEN");
+   const FString BuildNext=Build.NextTrait?FString::Printf(TEXT("%s +1 PIECE"),Families[Build.NextTrait])
+     :Build.PiecesNeeded?FString(TEXT("MULTIPLE PATHS")):Build.CompleteFamilies?FString(TEXT("4PC ACTIVE")):FString(TEXT("START A 2PC SET"));
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
@@ -2089,13 +2095,13 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste (20%% cap)"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     TEXT("EQUIPMENT SET BONUSES"),
+     FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
      FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3/4pc +4/2%% mastery"),
-       Hero->GetSetPieceCount(1)),
+       BuildForce),
      FString::Printf(TEXT("Ward %d pieces: 2/4pc +3/1.5%% vers; 3pc +2.5%% prot"),
-       Hero->GetSetPieceCount(2)),
+       BuildWard),
      FString::Printf(TEXT("Focus %d pieces: 2/4pc +4/2%% haste; 3pc +6%% mana regen"),
-       Hero->GetSetPieceCount(3)),
+       BuildFocus),
      TEXT("DUNGEON CAMPAIGN"),
      FString::Printf(TEXT("Bosses %d / 30  |  Zones cleared %d / 6  |  Entries %d / 30"),
        Hero->GetTotalDefeatedDungeonBosses(),
@@ -2116,7 +2122,7 @@ void AMoonfallCombatHUD::DrawHUD()
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
     const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
     if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
-      || Row==7 || Row==8 || Row==9 || Row==15 || Row==19)) continue;
+      || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
     const float RowY = StartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
