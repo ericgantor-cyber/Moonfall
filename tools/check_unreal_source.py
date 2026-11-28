@@ -998,6 +998,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_companion_trade_reserves_worn_copies_before_bag_scan(self):
+        trade = self.hero_cpp.split("bool AMoonfallHeroPawn::TradeCompanionGear(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)", trade)
+        self.assertIn("CheckedCodes.Contains(Code)", trade)
+        self.assertIn("CanRemoveFullCopy(Code,Worn,", trade)
+        self.assertIn("ProtectedCodes.Contains(Code)", trade)
+        self.assertLess(trade.index("CanRemoveFullCopy"), trade.index("I<InventoryItemCodes.Num()"))
+        self.assertNotIn("CanRemoveFullCopy", trade.split("I<InventoryItemCodes.Num()", 1)[1])
+        self.assertIn("if(Score>BestScore)", trade)
+        self.assertIn("InventoryItemCodes=PreviousBag", trade)
+        self.assertIn("MarkEquipmentInventoryDirty();", trade)
+
     def test_crafting_reconciles_filters_without_selecting_unrelated_item(self):
         hero = self.hero_cpp
         reconcile = hero.split("void AMoonfallHeroPawn::ReconcileCraftedInventorySelection()", 1)[1].split("\n}", 1)[0]
