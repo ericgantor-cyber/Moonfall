@@ -52,6 +52,11 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Four-piece specialization extends existing two/three-piece bonuses.
+ // Force: mastery, Ward: versatility, Focus: haste. All are raw ratings.
+ constexpr int FourPieceSetBps(int Trait,int Pieces) {
+  return Pieces<4?0:Trait==1?200:Trait==2?150:Trait==3?200:0;
+ }
  // Non-core, non-ring gear contributes small raw secondary ratings.
  // One point of rarity grants 10 basis points; total per family capped at 2%.
  constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20);}
