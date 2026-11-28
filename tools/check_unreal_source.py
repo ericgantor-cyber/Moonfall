@@ -1726,6 +1726,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(melee.index("if (!bLivingTarget"), melee.index("FMath::FRand() < GetCriticalChance()"))
         self.assertIn("TalentMeleeMultiplier * CriticalScale", melee)
         self.assertIn("MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal)", self.hero_cpp)
+        extra = self.hero_cpp.split("float AMoonfallHeroPawn::GetExtraAffixBonus(", 1)[1].split("float AMoonfallHeroPawn::GetCriticalChance()", 1)[0]
+        self.assertIn("GetValidatedEquipmentCodes(Codes)", extra)
+        self.assertIn("IsRingSlot(Slot)", extra)
+        for trait in (1,2,3): self.assertIn(f"GetExtraAffixBonus({trait})", self.hero_cpp)
+        rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
+        self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
+        self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
         self.assertIn("GetVersatilityBonus() * 0.5f", self.hero_cpp)
         self.assertIn("GetSetPieceCount(1)", hud)
         self.assertIn("GetSetPieceCount(2)", hud)
