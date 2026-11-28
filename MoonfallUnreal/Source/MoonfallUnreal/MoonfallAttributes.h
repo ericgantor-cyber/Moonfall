@@ -52,6 +52,22 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Read-only build guidance. A tie deliberately leaves the next family open.
+ struct FSetBuildProfile {int ActiveFamilies=0,CompleteFamilies=0,NextTrait=0,PiecesNeeded=0;};
+ constexpr FSetBuildProfile SetBuildProfile(int Force,int Ward,int Focus) {
+  FSetBuildProfile Out{};
+  const int Counts[]={Force,Ward,Focus};
+  for(int I=0;I<3;++I){
+   const int N=Clamp(Counts[I],0,24);
+   if(N>=2)++Out.ActiveFamilies;
+   if(N>=4){++Out.CompleteFamilies;continue;}
+   if(N==0)continue;
+   // One more piece reaches the next existing 2/3/4 threshold.
+   if(Out.PiecesNeeded==0){Out.NextTrait=I+1;Out.PiecesNeeded=1;}
+   else Out.NextTrait=0;
+  }
+  return Out;
+ }
  // Four-piece specialization extends existing two/three-piece bonuses.
  // Force: mastery, Ward: versatility, Focus: haste. All are raw ratings.
  constexpr int FourPieceSetBps(int Trait,int Pieces) {
