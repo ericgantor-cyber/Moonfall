@@ -2463,7 +2463,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   const float HealthBeforeSpell = Enemy->Health;
-  Enemy->TakeSpellDamage(SpellDamage);
+  Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
   // Damage callbacks may destroy the target or replace its resource state.
   const auto TargetUsable = [Enemy]() {
