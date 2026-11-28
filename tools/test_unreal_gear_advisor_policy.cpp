@@ -321,13 +321,17 @@ int main() {
    ++Filled;RankSum+=L::FullRank(FlexibleBag[I+1]);
   }
   if(Filled<2||Filled>10||RankSum<2*L::FullRank(CommonRing))continue;
-  int ReferenceScore=0;
+  int ReferenceScore=0,FamilyCounts[4]{};
   for(int S=0;S<24;++S){
    const auto RItem=L::DecodeFullItem(RingTrial[S]);
    if(!RItem.IsValid())continue;
-   ReferenceScore+=RItem.Tier*1000+RItem.Rarity*100+(RItem.Trait?10:0);
-   for(int Other=S+1;Other<24;++Other)
-    if(RItem.Trait&&L::DecodeFullItem(RingTrial[Other]).Trait==RItem.Trait)ReferenceScore+=80;
+   ReferenceScore+=RItem.Tier*1000+RItem.Rarity*100;
+   if(RItem.Trait)++FamilyCounts[RItem.Trait];
+  }
+  // Independent closed-form reference for the bounded four-piece objective.
+  for(int Trait=1;Trait<=3;++Trait){
+   const int N=FamilyCounts[Trait];
+   ReferenceScore+=10*N+(N>=2?80:0)+(N>=3?160:0)+(N>=4?320:0);
   }
   if(ReferenceScore>FlexibleBest)FlexibleBest=ReferenceScore;
  }
