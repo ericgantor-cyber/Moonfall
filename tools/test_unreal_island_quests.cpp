@@ -113,6 +113,10 @@ int main() {
         static_assert(FourPieceSetBps(2,4)==150&&FourPieceSetBps(3,4)==200);
         static_assert(FourPieceSetBps(0,4)==0&&FourPieceSetBps(4,24)==0);
         static_assert(FourPieceSetBps(1,24)==FourPieceSetBps(1,4));
+        static_assert(LegendaryAffixBps(-1)==0&&LegendaryAffixBps(0)==0);
+        static_assert(LegendaryAffixBps(1)==50&&LegendaryAffixBps(2)==100);
+        static_assert(LegendaryAffixBps(3)==150&&LegendaryAffixBps(24)==150);
+        static_assert(ExtraAffixBps(999)+LegendaryAffixBps(24)==350);
         static_assert(ExtraAffixBps(-1)==0&&ExtraAffixBps(0)==0);
         static_assert(ExtraAffixBps(5)==50&&ExtraAffixBps(20)==200&&ExtraAffixBps(999)==200);
         for(int I=1;I<=20;++I)assert(ExtraAffixBps(I)-ExtraAffixBps(I-1)==10);
