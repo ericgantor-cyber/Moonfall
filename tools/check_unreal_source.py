@@ -2058,7 +2058,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("const int32 PreviousTier = *EquippedTier;", equip)
         self.assertLess(equip.index("const int32 PreviousTier = PreviousTierOverride >= 0"),
                         equip.index("*EquippedCode = Code;"))
-        self.assertIn("const float HealthDelta = 2.f * (Tier - PreviousTier);", equip)
+        self.assertIn("const float HealthDelta = MoonfallAttributes::ArmorHealthDelta(PreviousTier,Tier);", equip)
         self.assertIn("MaxHealth = FMath::Max(1.f, MaxHealth + HealthDelta);", equip)
 
     def test_scripted_rewards_use_validated_equip_and_health_delta(self):
