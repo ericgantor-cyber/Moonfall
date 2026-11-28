@@ -2068,6 +2068,13 @@ void AMoonfallCombatHUD::DrawHUD()
    const TCHAR* BuildStyle=Build.ActiveFamilies>=2?TEXT("MIXED"):Build.CompleteFamilies?TEXT("SPECIALIZED"):Build.ActiveFamilies?TEXT("DEVELOPING"):TEXT("OPEN");
    const FString BuildNext=Build.NextTrait?FString::Printf(TEXT("%s +1 PIECE"),Families[Build.NextTrait])
      :Build.PiecesNeeded?FString(TEXT("MULTIPLE PATHS")):Build.CompleteFamilies?FString(TEXT("4PC ACTIVE")):FString(TEXT("START A 2PC SET"));
+   const float SheetCrit=Hero->GetCriticalChance(),SheetHaste=Hero->GetHasteBonus();
+   const float SheetMastery=Hero->GetMasteryBonus(),SheetVers=Hero->GetVersatilityBonus();
+   const auto CapMark=[](float Value,float Base,float Cap)->const TCHAR* {
+    const auto State=MoonfallAttributes::SecondaryCapState(Value,Base,Cap);
+    return State==MoonfallAttributes::ESecondaryCapState::Capped?TEXT(" MAX"):
+      State==MoonfallAttributes::ESecondaryCapState::Diminishing?TEXT("*"):TEXT("");
+   };
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
@@ -2082,11 +2089,11 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetInsight(), FMath::Min(Hero->GetInsight() * 0.2f, 20.f)),
      FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
        Hero->GetResolve(), FMath::Min(Hero->GetResolve() * 0.3f, 30.f)),
-     TEXT("SECONDARY STATS | DIMINISHING RETURNS"),
-     FString::Printf(TEXT("Critical Strike: %.1f%%  |  Haste: %.1f%%"),
-       Hero->GetCriticalChance() * 100.f, Hero->GetHasteBonus() * 100.f),
-     FString::Printf(TEXT("Mastery: %.1f%%  |  Versatility: %.1f%%"),
-       Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
+     TEXT("SECONDARY STATS | VALUE/CAP | * DR"),
+     FString::Printf(TEXT("Crit %.1f/25%%%s | Haste %.1f/20%%%s"),
+       SheetCrit*100.f,CapMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,CapMark(SheetHaste,0.f,0.20f)),
+     FString::Printf(TEXT("Mastery %.1f/16%%%s | Vers %.1f/12%%%s"),
+       SheetMastery*100.f,CapMark(SheetMastery,0.f,0.16f),SheetVers*100.f,CapMark(SheetVers,0.f,0.12f)),
      FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR +0.5% TRAIT (1.5% CAP)"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
@@ -2115,14 +2122,14 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StartY)/(bCompactStats ? 10.f : 20.f),9.f,24.f);
+     (StatsBottom-StartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
     const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
     if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
-      || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
+      || Row==6 || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
     const float RowY = StartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
