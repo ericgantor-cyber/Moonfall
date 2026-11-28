@@ -2737,7 +2737,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_valid_hostile_cast_sets_combat_without_free_combo(self):
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::", 1)[0]
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"),
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"),
                         cast.index("CombatRecoveryEndsAt = FMath::Max("))
         self.assertLess(cast.index("CombatRecoveryEndsAt = FMath::Max("),
                         cast.index("if (ActualSpellDamage > 0.f) {"))
@@ -3797,8 +3797,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Anim->Montage_Play(Montage, 1.f);", cast)
         self.assertIn("Enemy->Health > 0.f && !bReduceMotion", cast)
         self.assertLess(cast.index("const float HealthBeforeSpell = Enemy->Health;"),
-                        cast.index("Enemy->TakeSpellDamage(SpellDamage);"))
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"),
+                        cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"))
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"),
                         cast.index("if (TargetUsable() && Enemy->Health > 0.f && !bReduceMotion"))
         self.assertLess(cast.index("if (ActualSpellDamage > 0.f) {"),
                         cast.index("Anim->Montage_Play(Montage, 1.f);"))
@@ -4426,12 +4426,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         self.assertIn("Time <= ParryCounterUntil", cast)
         self.assertIn("FMath::Clamp(ParryCounterDamageMultiplier, 1.f, 2.f)", cast)
-        self.assertIn("Enemy->TakeSpellDamage(SpellDamage);", cast)
+        self.assertIn("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));", cast)
         self.assertIn("* CounterMultiplier * MomentumBonus * HitComboMultiplier", cast)
         self.assertIn("(1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus())", cast)
         self.assertIn("if (bCounterReady && ActualSpellDamage > 0.f)", cast)
         self.assertIn("ParryCounterUntil = -1.f;", cast)
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"),
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"),
                         cast.index("if (bCounterReady && ActualSpellDamage > 0.f)"))
         self.assertLess(cast.index("if (!IsValid(Enemy) || Enemy->Health <= 0.f) return false;"),
                         cast.index("const bool bCounterReady"))
@@ -4449,7 +4449,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Clamp(OffensiveSpellPostureMultiplier, 0.f, 3.f)", cast)
         self.assertIn("FMath::IsFinite(ExtraPosture) && ExtraPosture > 0.f", cast)
         self.assertIn("Enemy->ApplyPostureDamage(FMath::Min(ExtraPosture, 100.f));", cast)
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"),
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"),
                         cast.index("const float ActualSpellDamage ="))
         self.assertLess(cast.index("const float ActualSpellDamage ="),
                         cast.index("Enemy->ApplyPostureDamage(FMath::Min(ExtraPosture, 100.f));"))
@@ -4494,7 +4494,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_spell_callbacks_revalidate_destroyed_targets_before_followups(self):
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("\n}", 1)[0]
-        damage = cast.index("Enemy->TakeSpellDamage(SpellDamage);")
+        damage = cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));")
         valid = cast.index("const auto TargetUsable = [Enemy]()")
         self.assertLess(damage, valid)
         self.assertIn("IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && FMath::IsFinite(Enemy->Health)", cast)
@@ -4505,7 +4505,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                           "TargetUsable() && Enemy->Health > 0.f && FMath::IsFinite(ParryCounterPostureDamage)"):
             self.assertLess(valid, cast.index(condition))
         self.assertIn("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;", cast)
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"),
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"),
                         cast.index("Mana -= Costs[School] * Multiplier;"))
 
     def test_counterspell_posture_pressure_requires_real_spell_damage(self):
@@ -4515,13 +4515,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float SpellDamage =", cast)
         self.assertIn("!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f", cast)
         self.assertIn("const float HealthBeforeSpell = Enemy->Health;", cast)
-        self.assertIn("Enemy->TakeSpellDamage(SpellDamage);", cast)
+        self.assertIn("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));", cast)
         self.assertIn("if (bCounterReady && ActualSpellDamage > 0.f)", cast)
         self.assertIn("Enemy->Health > 0.f && FMath::IsFinite(ParryCounterPostureDamage)", cast)
         self.assertIn("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", cast)
         self.assertIn("ParryCounterUntil = -1.f;", cast)
-        self.assertLess(cast.index("!FMath::IsFinite(SpellDamage)"), cast.index("Enemy->TakeSpellDamage(SpellDamage);"))
-        self.assertLess(cast.index("Enemy->TakeSpellDamage(SpellDamage);"), cast.index("if (bCounterReady && ActualSpellDamage > 0.f)"))
+        self.assertLess(cast.index("!FMath::IsFinite(SpellDamage)"), cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"))
+        self.assertLess(cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"), cast.index("if (bCounterReady && ActualSpellDamage > 0.f)"))
         self.assertLess(cast.index("Enemy->ApplyPostureDamage("), cast.index("ParryCounterUntil = -1.f;"))
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
@@ -4638,7 +4638,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!FMath::IsFinite(Enemy->GetMaxHealthAtSpawn())", cast)
         self.assertIn("Enemy->GetMaxHealthAtSpawn() <= 0.f", cast)
         self.assertLess(cast.index("!FMath::IsFinite(Enemy->Health)"),
-                        cast.index("Enemy->TakeSpellDamage(SpellDamage);"))
+                        cast.index("Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));"))
         self.assertLess(cast.index("!FMath::IsFinite(Enemy->Health)"),
                         cast.index("Mana -= Costs[School] * Multiplier;"))
         self.assertLess(cast.index("!FMath::IsFinite(Enemy->Health)"),
