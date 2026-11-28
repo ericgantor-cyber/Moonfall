@@ -2941,11 +2941,12 @@ void AMoonfallHeroPawn::MeleeAttack()
      ? FMath::Clamp(HitComboDamagePerStage, 0.f, 0.12f) : 0.f;
  const float HitComboMultiplier = 1.f + ComboStep
      * FMath::Clamp(EffectiveIncomingStage, 0, 3);
+ const auto Primary = GetPrimaryAttributes();
  const float Damage = (18.f + Tier * 1.15f
      + FMath::Clamp(FMath::IsFinite(Might) ? Might : 0.f, 0.f, 200.f) * 0.12f)
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier
-      * (1.f + MoonfallAttributes::PhysicalBonusBps(GetPrimaryAttributes().Strength)*0.0001f);
+      * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f);
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);
