@@ -2828,8 +2828,6 @@ void AMoonfallCombatHUD::DrawHUD()
       &&SelectedOwnedCopies>SelectedWornCopies;
     if(bFlexibleRingCandidate)
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
-    // The power delta for a flexible ring compares against its best eligible finger.
-    const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
     const bool bRingLoadoutValid=!bFlexibleRingCandidate||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
     MoonfallEquipmentLayout::FRingPreview RingPreview{};
     if(bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid){
@@ -2841,6 +2839,14 @@ void AMoonfallCombatHUD::DrawHUD()
        MoonfallEquipmentLayout::ActiveSlotCount,SelectedCode,FMath::Max(1,SelectedOwnedCopies));
     }
     const bool bHasDestination=!bFlexibleRingCandidate||RingPreview.Target!=INDEX_NONE;
+    // SelectedCode is from a checked bag index; WornCodes is the validated
+    // snapshot. Reuse the exact preview target rather than searching the bag
+    // again every frame through GetItemPowerDelta.
+    const int32 CompareCode=bFlexibleRingCandidate
+      ?(WornCodes.IsValidIndex(RingPreview.Target)?WornCodes[RingPreview.Target]:0)
+      :EquippedCode;
+    const int32 PowerDelta=bValidSelection&&bHasDestination
+      ?Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode):0;
     const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0&&bHasDestination;
     const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
       &&(bFlexibleRingCandidate||EquippedCode>0);
