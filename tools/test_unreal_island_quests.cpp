@@ -109,6 +109,14 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
+        static_assert(SecondaryCapState(0.05f,0.05f,0.25f)==ESecondaryCapState::Linear);
+        static_assert(SecondaryCapState(0.16f,0.05f,0.25f)==ESecondaryCapState::Linear);
+        static_assert(SecondaryCapState(0.18f,0.05f,0.25f)==ESecondaryCapState::Diminishing);
+        static_assert(SecondaryCapState(0.25f,0.05f,0.25f)==ESecondaryCapState::Capped);
+        static_assert(SecondaryCapState(0.11f,0.f,0.20f)==ESecondaryCapState::Linear);
+        static_assert(SecondaryCapState(0.13f,0.f,0.20f)==ESecondaryCapState::Diminishing);
+        static_assert(SecondaryCapState(0.20f,0.f,0.20f)==ESecondaryCapState::Capped);
+        static_assert(SecondaryCapState(0.5f,0.2f,0.1f)==ESecondaryCapState::Linear);
         constexpr auto Open=SetBuildProfile(0,0,0);
         static_assert(Open.ActiveFamilies==0&&Open.NextTrait==0&&Open.PiecesNeeded==0);
         constexpr auto ForceBuild=SetBuildProfile(3,0,0);
