@@ -5387,7 +5387,8 @@ int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex() const
 
 int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
 {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (!HasAuthority() || !bWorldProgressInitialized || bMerchantSaleInProgress
+     || !GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return 0;
  if (bEquipmentCraftInProgress || bEquipBestInProgress || bWorldProgressLoadInProgress) return 0;
  // Only a deliberate input while viewing inventory can change worn equipment.
@@ -5523,6 +5524,7 @@ bool AMoonfallHeroPawn::EquipInventoryRing(int32 InventoryIndex,int32 RingSlotIn
 bool AMoonfallHeroPawn::CanEditEquippedRings() const
 {
  return MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount
+     &&HasAuthority()&&bWorldProgressInitialized&&!bMerchantSaleInProgress
      &&GetWorld()&&!IsActorBeingDestroyed()&&bInventoryOpen&&!bCharacterStatsOpen
      &&!bOptionsOpen&&!bSpellBookOpen&&!bTalentWebOpen&&!bAtlasOpen
      &&!bResidentContextOpen&&!FocusedResident.IsValid()
@@ -5563,7 +5565,8 @@ bool AMoonfallHeroPawn::UnequipRing(int32 RingSlotIndex)
 
 bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex, int32 PreviousTierOverride, int32 TargetSlot)
 {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (!HasAuthority() || !bWorldProgressInitialized || bMerchantSaleInProgress
+     || !GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return false;
  // Direct callers must honor the same inventory-only modal boundary as UI actions.
  if (bTalentWebOpen || FocusedResident.IsValid()) return false;
