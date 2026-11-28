@@ -52,6 +52,20 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Haste accelerates melee recovery using the same rate convention as spells.
+ constexpr float MeleeHasteRate(float Haste) {
+  return 1.f+(!(Haste>0.f)?0.f:Haste>0.20f?0.20f:Haste);
+ }
+ // Critical strike has the same base and legendary multipliers for both attack families.
+ constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
+  return Critical?(Legendary?1.65f:1.5f):1.f;
+ }
+ // Keep the first 80 equipped tier points unchanged; later equipment still
+ // contributes to mastery at a slower rate before the shared 16% cap.
+ constexpr float GearMasteryRating(int TotalTier) {
+  const int Early=Clamp(TotalTier,0,80), Late=Clamp(Clamp(TotalTier,0,250)-80,0,170);
+  return Early*0.0015f+Late*(0.02f/170.f);
+ }
  // Preserve ordinary hits up to 250; higher damage retains half its
  // marginal value until the absolute 400-point pre-posture safety cap.
  constexpr float MeleeHitDamage(float Raw) {
