@@ -116,7 +116,7 @@ assert 'C / D-pad Left/Right: stats & gear / ancestry / rep' in hud
 assert 'TEXT("EQUIPPED GEAR | %d SLOTS")' in hud
 assert 'bCharacterGearPageOpen' not in hud
 assert 'DrawLiveMenuHitCue();' in hud
-stats_gear_ui = section(hud,"const int32 BuildForce=Hero->GetSetPieceCount(1)",
+stats_gear_ui = section(hud,"const auto Primary=Hero->GetPrimaryAttributes();",
                         'DrawText(PageCount==4?TEXT("C / D-pad Left/Right: switch page")')
 for token in ("Hero->GetMight()", "Hero->GetInsight()", "Hero->GetResolve()",
               "SheetCrit=Hero->GetCriticalChance()", "SheetHaste=Hero->GetHasteBonus()",
