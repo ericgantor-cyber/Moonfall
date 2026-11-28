@@ -58,6 +58,15 @@ namespace MoonfallAttributes {
   if (!(Raw>0.f)) return 0.f;
   return Raw<1.f?1.f:Raw<=250.f?Raw:Raw>=550.f?400.f:250.f+(Raw-250.f)*0.5f;
  }
+ // Bound hostile spell bursts without penalizing a dual cast twice.
+ // Thresholds scale with the existing validated cast multiplier; healing is separate.
+ constexpr float SpellHitDamage(float Raw,float CastMultiplier) {
+  if (!(Raw>0.f) || !(CastMultiplier>0.f) || CastMultiplier>2.f) return 0.f;
+  const float Soft=400.f*CastMultiplier, Hard=650.f*CastMultiplier;
+  if(Raw<=Soft)return Raw;
+  const float Effective=Soft+(Raw-Soft)*0.5f;
+  return Effective<Hard?Effective:Hard;
+ }
  // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
  // so leveling does not turn every routine encounter into a health sponge.
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
