@@ -2090,11 +2090,11 @@ void AMoonfallCombatHUD::DrawHUD()
      FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste (20%% cap)"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      TEXT("EQUIPMENT SET BONUSES"),
-     FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3pc +4%% mastery"),
+     FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3/4pc +4/2%% mastery"),
        Hero->GetSetPieceCount(1)),
-     FString::Printf(TEXT("Ward %d pieces: 2pc +3%% vers; 3pc +2.5%% protection"),
+     FString::Printf(TEXT("Ward %d pieces: 2/4pc +3/1.5%% vers; 3pc +2.5%% prot"),
        Hero->GetSetPieceCount(2)),
-     FString::Printf(TEXT("Focus %d pieces: 2pc +4%% haste; 3pc +6%% mana regen"),
+     FString::Printf(TEXT("Focus %d pieces: 2/4pc +4/2%% haste; 3pc +6%% mana regen"),
        Hero->GetSetPieceCount(3)),
      TEXT("DUNGEON CAMPAIGN"),
      FString::Printf(TEXT("Bosses %d / 30  |  Zones cleared %d / 6  |  Entries %d / 30"),
@@ -2599,7 +2599,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const int32 ForcePieces = Hero->GetSetPieceCount(1);
   const int32 WardPieces = Hero->GetSetPieceCount(2);
   const int32 FocusPieces = Hero->GetSetPieceCount(3);
-  DrawText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2pc + 3pc unlock bonuses"),
+  DrawText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2/3/4pc bonuses"),
     ForcePieces, WardPieces, FocusPieces), FLinearColor(0.59f,0.95f,0.77f),
     Left + 18.f, Top + 113.f, nullptr, Canvas->SizeX < 900.f ? 0.61f : 0.72f);
   // Give mouse help its own rows rather than painting over advisor/crafting text.
@@ -2721,12 +2721,12 @@ void AMoonfallCombatHUD::DrawHUD()
     if(bRefreshSet){
     FString SetChanges;
     if(bValidDetail){
-     const TCHAR* BonusNames[3][2]={{TEXT("Crit"),TEXT("Mastery")},
-        {TEXT("Versatility"),TEXT("Protection")},{TEXT("Haste"),TEXT("Mana regen")}};
+     const TCHAR* BonusNames[3][3]={{TEXT("Crit"),TEXT("Mastery"),TEXT("4pc Mastery")},
+        {TEXT("Versatility"),TEXT("Protection"),TEXT("4pc Versatility")},{TEXT("Haste"),TEXT("Mana regen"),TEXT("4pc Haste")}};
      for(int32 Trait=1;Trait<=3;++Trait){
       const int32 Current=Hero->GetSetPieceCount(Trait);
       const int32 Projected=Hero->GetProjectedSetPieceCount(Trait,SelectedCode);
-      for(int32 Threshold=2;Threshold<=3;++Threshold){
+      for(int32 Threshold=2;Threshold<=4;++Threshold){
        if((Current>=Threshold)==(Projected>=Threshold))continue;
        if(!SetChanges.IsEmpty())SetChanges+=TEXT(" | ");
        SetChanges+=FString::Printf(TEXT("%s%s"),Projected>=Threshold?TEXT("+"):TEXT("-"),
