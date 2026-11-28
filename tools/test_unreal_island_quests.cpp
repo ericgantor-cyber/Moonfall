@@ -18,6 +18,24 @@ int main() {
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
+        static_assert(LootTier(1,false,false)==1&&LootTier(1,false,true)==2);
+        static_assert(LootTier(60,false,false)==12&&LootTier(60,true,false)==13&&LootTier(60,false,true)==14);
+        static_assert(LootTier(100,false,false)==20&&LootTier(100,true,false)==23&&LootTier(100,false,true)==25);
+        static_assert(LootTier(0,false,true)==0&&LootTier(101,false,true)==0);
+        for(int L=1;L<=100;++L) {
+            const int Normal=LootTier(L,false,false), Elite=LootTier(L,true,false), Boss=LootTier(L,false,true);
+            assert(Normal>=1&&Elite>=Normal&&Boss>=Elite&&Boss<=25);
+            if(L>1) {
+                assert(Normal>=LootTier(L-1,false,false));
+                assert(Elite>=LootTier(L-1,true,false));
+                assert(Boss>=LootTier(L-1,false,true));
+            }
+            if(L<=60) {
+                assert(Normal==Clamp(L/5,1,25));
+                assert(Elite==Clamp(L/5+1,1,25));
+                assert(Boss==Clamp(L/5+2,1,25));
+            }
+        }
         static_assert(LootRarity(60,false,true,11,0)==5);
         static_assert(LootRarity(60,false,true,16,500)==5);
         static_assert(LootRarity(60,false,true,17,500)==4);
