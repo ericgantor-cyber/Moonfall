@@ -37,6 +37,12 @@ namespace MoonfallAttributes {
     :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
     :FGearDelta{};
  }
+ // Modest intrinsic melee growth for level-scaled encounters. No new save state.
+ // Slower than mana-limited spell scaling, with a soft slope after level 31.
+ constexpr int MeleeLevelBonusBps(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
