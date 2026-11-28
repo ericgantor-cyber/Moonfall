@@ -369,8 +369,11 @@ int main() {
   assert(Caps.CritBps==(Trait==1?L::RingCritCapBps:0));
   assert(Caps.HasteBps==(Trait==3?L::RingHasteCapBps:0));
   assert(Caps.VersatilityBps==(Trait==2?L::RingVersatilityCapBps:0));
-  assert(Caps.LuckBps==(Trait==0?L::RingLuckCapBps:0));
+  assert(Caps.LuckBps==(Trait==0?650:0));
  }
+ static_assert(L::RingLuckEffectiveBps(500)==500);
+ static_assert(L::RingLuckEffectiveBps(600)==550);
+ static_assert(L::RingLuckEffectiveBps(800)==650);
  const auto EmptyBudget=L::BuildRingBonuses(L::FFullLoadout{},24,std::array<int,0>{});
  assert(EmptyBudget.Valid&&EmptyBudget.EquippedCount==0&&EmptyBudget.LegendaryMask==0);
  assert(!L::BuildRingBonuses(BudgetLoadout,23,BudgetBag).Valid);
