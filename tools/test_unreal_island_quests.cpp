@@ -50,6 +50,18 @@ int main() {
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
         static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
         static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
+        static_assert(SecondaryRating(0.f,0.05f,0.25f)==0.05f);
+        static_assert(SecondaryRating(0.05f,0.05f,0.25f)==0.05f);
+        static_assert(SecondaryRating(0.1f,0.f,0.2f)==0.1f);
+        static_assert(SecondaryRating(0.2f,0.f,0.2f)<0.2f);
+        static_assert(SecondaryRating(1.f,0.f,0.2f)==0.2f);
+        static_assert(SecondaryRating(-1.f,0.f,0.2f)==0.f);
+        for(int I=1;I<=1000;++I) {
+            const float Raw=I*0.001f;
+            const float Effective=SecondaryRating(Raw,0.f,0.2f);
+            assert(Effective>=SecondaryRating((I-1)*0.001f,0.f,0.2f));
+            assert(Effective<=0.2f && Effective<=Raw+0.000001f);
+        }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
         static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
         static_assert(EnemyHealthScaleBps(100,false)==27970&&EnemyHealthScaleBps(100,true)==32920);
