@@ -57,7 +57,7 @@ namespace MoonfallAttributes {
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
   const int Earned=Clamp(Level,1,100)-1;
   return 10000+(bEliteOrBoss?350:300)*Clamp(Earned,0,30)
-      +(bEliteOrBoss?180:130)*Clamp(Earned-30,0,69);
+      +(bEliteOrBoss?180:100)*Clamp(Earned-30,0,69);
  }
  constexpr int EnemyDamageScaleBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
