@@ -103,6 +103,15 @@ int main() {
             assert(MeleeHitDamage(float(D))>=MeleeHitDamage(float(D-1)));
             assert(MeleeHitDamage(float(D))<=400.f&&MeleeHitDamage(float(D))<=float(D));
         }
+        static_assert(SpellHitDamage(0.f,1.f)==0.f&&SpellHitDamage(100.f,0.f)==0.f);
+        static_assert(SpellHitDamage(100.f,3.f)==0.f&&SpellHitDamage(400.f,1.f)==400.f);
+        static_assert(SpellHitDamage(500.f,1.f)==450.f&&SpellHitDamage(900.f,1.f)==650.f);
+        static_assert(SpellHitDamage(1000.f,2.f)==900.f&&SpellHitDamage(1800.f,2.f)==1300.f);
+        for(int D=1;D<=2000;++D) {
+            assert(SpellHitDamage(float(D),1.f)>=SpellHitDamage(float(D-1),1.f));
+            assert(SpellHitDamage(float(D),1.f)<=650.f&&SpellHitDamage(float(D),1.f)<=float(D));
+            assert(SpellHitDamage(float(D*2),2.f)==2.f*SpellHitDamage(float(D),1.f));
+        }
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
         static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
         static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
