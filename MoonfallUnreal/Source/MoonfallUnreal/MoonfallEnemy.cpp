@@ -1,5 +1,6 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallAttributes.h"
+#include "MoonfallQuestXP.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallAquaticProfiles.h"
@@ -559,8 +560,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      // regular-monster equipment drop on every level reload.
      Hero->AwardExperience(5);
     } else {
-     const float RewardScale = 1.f + 0.018f * FMath::Min(SpawnBalanceLevel - 1, 40);
-     Hero->AwardExperience(FMath::RoundToInt((bBoss ? 125.f : (bElite ? 50.f : 25.f)) * RewardScale));
+     Hero->AwardExperience(MoonfallQuestXP::EnemyReward(SpawnBalanceLevel,bElite,bBoss));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
