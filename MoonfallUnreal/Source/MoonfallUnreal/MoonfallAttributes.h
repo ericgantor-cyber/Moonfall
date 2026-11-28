@@ -52,6 +52,12 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
  }
+ // Preserve ordinary hits up to 250; higher damage retains half its
+ // marginal value until the absolute 400-point pre-posture safety cap.
+ constexpr float MeleeHitDamage(float Raw) {
+  if (!(Raw>0.f)) return 0.f;
+  return Raw<1.f?1.f:Raw<=250.f?Raw:Raw>=550.f?400.f:250.f+(Raw-250.f)*0.5f;
+ }
  // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
  // so leveling does not turn every routine encounter into a health sponge.
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
