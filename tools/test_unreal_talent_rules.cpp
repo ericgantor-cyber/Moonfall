@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <limits>
 using namespace MoonfallTalents;
 
 int main() {
@@ -83,6 +84,17 @@ int main() {
  const Resources OverflowBefore=Overflow;
  assert(!ApplyResourceDelta(Overflow,EmptySummary,BoostedSummary));
  assert(Overflow.MaxHealth==OverflowBefore.MaxHealth && Overflow.Mana==OverflowBefore.Mana);
+ // Soft cap applies only to validated damage effects, not allocation or resources.
+ assert(EffectiveDamageBonus(-1.0)==0.0);
+ assert(EffectiveDamageBonus(std::numeric_limits<double>::infinity())==0.0);
+ assert(EffectiveDamageBonus(std::numeric_limits<double>::quiet_NaN())==0.0);
+ assert(EffectiveDamageBonus(0.5)==0.5);
+ assert(std::abs(EffectiveDamageBonus(0.8)-0.725)<1e-10);
+ assert(EffectiveDamageBonus(1.0)==0.875);
+ assert(EffectiveDamageBonus(2.0)==1.0);
+ for(int I=1;I<=1500;++I) {
+  assert(EffectiveDamageBonus(I/1000.0)>=EffectiveDamageBonus((I-1)/1000.0));
+ }
  // Real sword/spell talent scaling, with strictly validated ranks.
  Ranks MeleeAlloc{};
  assert(Spend(5,MeleeAlloc,FindNode("iron_will"))==Result::Ok);
