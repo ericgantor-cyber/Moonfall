@@ -112,11 +112,13 @@ int main() {
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
         static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
-        static_assert(EnemyHealthScaleBps(100,false)==27970&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyHealthScaleBps(100,false)==25900&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyHealthScaleBps(32,false)==19100&&EnemyHealthScaleBps(32,true)==20680);
         static_assert(EnemyDamageScaleBps(1)==10000&&EnemyDamageScaleBps(100)==17740);
         static_assert(EnemyHealthScaleBps(-1,false)==10000&&EnemyHealthScaleBps(999,true)==32920);
         for(int L=2;L<=100;++L) {
-            assert(EnemyHealthScaleBps(L,false)>EnemyHealthScaleBps(L-1,false));
+            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?300:100));
+            assert(EnemyHealthScaleBps(L,true)-EnemyHealthScaleBps(L-1,true)==(L<=31?350:180));
             assert(EnemyHealthScaleBps(L,false)<=EnemyHealthScaleBps(L,true));
             assert(EnemyDamageScaleBps(L)>EnemyDamageScaleBps(L-1));
             const int Step=MeleeLevelBonusBps(L)-MeleeLevelBonusBps(L-1);
