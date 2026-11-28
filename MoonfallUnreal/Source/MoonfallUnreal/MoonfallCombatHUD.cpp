@@ -2830,8 +2830,9 @@ void AMoonfallCombatHUD::DrawHUD()
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
     // The power delta for a flexible ring compares against its best eligible finger.
     const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
+    const bool bRingLoadoutValid=!bFlexibleRingCandidate||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
     MoonfallEquipmentLayout::FRingPreview RingPreview{};
-    if(bFlexibleRingCandidate&&!bAlreadyEquipped){
+    if(bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid){
      MoonfallEquipmentLayout::FFullLoadout PreviewWorn{};
      for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
       PreviewWorn[Slot]=WornCodes.IsValidIndex(Slot)?WornCodes[Slot]:0;
@@ -2844,7 +2845,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
       &&(bFlexibleRingCandidate||EquippedCode>0);
     const TCHAR* CompareWord=!bValidSelection?TEXT("INVALID GEAR")
-       :bFlexibleRingCandidate?(bAlreadyEquipped?TEXT("EQUIPPED")
+       :bFlexibleRingCandidate?(!bRingLoadoutValid?TEXT("INVALID LOADOUT"):bAlreadyEquipped?TEXT("EQUIPPED")
         :!bHasDestination?TEXT("NO FREE DESTINATION")
         :bSpareRing?(bIsUpgrade?TEXT("SPARE UPGRADE"):bIsLower?TEXT("SPARE DOWNGRADE"):TEXT("SPARE RING"))
         :(bIsUpgrade?TEXT("RING UPGRADE"):bIsLower?TEXT("RING DOWNGRADE"):TEXT("RING COMPARISON")))
