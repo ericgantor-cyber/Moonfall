@@ -291,6 +291,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Stats") int32 GetEquipmentPower() const;
  // Shared one-pass snapshot for HUD, previews and ring-stat consumers.
  void GetValidatedEquipmentCodes(TArray<int32>& OutCodes) const;
+ bool MatchesValidatedEquipmentSnapshot(const TArray<int32>& Codes) const;
  uint64 GetEquipmentLoadoutFingerprint() const;
  // Read-only mutation token for presentation caches; no inventory access.
  uint32 GetEquipmentInventoryRevision() const { return EquipmentInventoryRevision; }
@@ -743,9 +744,11 @@ private:
  mutable TArray<int32> CachedInventoryOrderSource;
  mutable uint32 CachedValidatedInventoryRevision=0;
  mutable uint64 CachedValidatedLoadoutFingerprint=0;
+ mutable int32 CachedValidatedBagCount=INDEX_NONE;
  mutable TArray<int32> CachedValidatedEquipmentCodes;
  mutable uint32 CachedRingBonusInventoryRevision=0;
  mutable uint64 CachedRingBonusLoadoutFingerprint=0;
+ mutable int32 CachedRingBonusBagCount=INDEX_NONE;
  mutable MoonfallEquipmentLayout::FRingBonuses CachedNativeRingBonuses{};
  int32 EquipBestExpandedLoadout();
  MoonfallEquipmentLayout::FRingBonuses GetNativeRingBonuses() const;
@@ -782,6 +785,7 @@ private:
  // Collision-aware teleport during load can fire shrine overlaps before all
  // progress has been restored. Never allow nested discovery saves in this phase.
  bool bWorldProgressLoadInProgress = false;
+ bool bWorldProgressSaveInProgress = false;
  // Protect an existing unsupported or unreadable slot from routine autosaves.
  // Cleared only after a supported save has been loaded successfully.
  bool bPersistentSaveWritesBlocked = false;
