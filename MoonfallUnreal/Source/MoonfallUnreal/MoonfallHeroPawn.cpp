@@ -2980,7 +2980,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      + FMath::Clamp(FMath::IsFinite(Might) ? Might : 0.f, 0.f, 200.f) * 0.12f)
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier
-      * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f);
+      * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
+      * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f);
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);
