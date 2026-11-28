@@ -1154,8 +1154,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PanelHeight >= 500.f", hud)
         self.assertIn("bValidDetail", hud)
         self.assertIn("DetailColors[SelectedRarity]", hud)
-        self.assertIn("Hero->GetSetPieceCount(SelectedAffix)", hud)
-        self.assertIn("EQUIPPED SET:", hud)
+        self.assertIn("for(int32 Trait=1;Trait<=3;++Trait)", hud)
+        self.assertIn("Hero->GetSetPieceCount(Trait)", hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", hud)
+        self.assertIn("if((Current>=Threshold)==(Projected>=Threshold))continue;", hud)
+        self.assertIn("SET PREVIEW:", hud)
         self.assertIn("Top + PanelHeight - 230.f", hud)
         self.assertIn("Top + PanelHeight - 207.f", hud)
         for forbidden in ("EquipInventoryItem(", "SaveWorldProgress(", "InventoryItemCodes.RemoveAt("):
@@ -4717,7 +4720,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_inventory_advisor_is_read_only_and_scans_selected_row_only(self):
         bag = self.hud.split("if (Hero->bInventoryOpen)", 1)[1].split(
             "// Nearest living boss", 1)[0]
-        self.assertIn("CachedAdvisorScore = Count > 0 ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
+        self.assertIn("const bool bAdvisorHasSelection = Hero->InventoryItemCodes.IsValidIndex(Selected);", bag)
+        self.assertIn("CachedAdvisorScore = bAdvisorHasSelection ? Hero->GetEquipmentUpgradeScore(Selected) : 0", bag)
         self.assertIn("if (bRefreshAdvisor) {", bag)
         self.assertIn("const double AdvisorNow = FPlatformTime::Seconds();", bag)
         self.assertIn("FMath::IsFinite(AdvisorNow) && AdvisorNow >= 0.0", bag)
@@ -6055,7 +6059,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("EquippedWeaponCode", projected)
         self.assertIn("CandidateRarity >= 1", projected)
         self.assertIn("Hero->GetItemPowerDelta(SelectedCode)", self.hud)
-        self.assertIn("Hero->GetProjectedSetPieceCount(SelectedAffix, SelectedCode)", self.hud)
+        self.assertIn("Hero->GetProjectedSetPieceCount(Trait,SelectedCode)", self.hud)
+        self.assertIn("CachedSetPreviewRevision!=SetRevision", self.hud)
+        self.assertIn("CachedSetPreviewLoadout!=SetLoadout", self.hud)
         self.assertIn("SET PREVIEW:", self.hud)
         self.assertIn("PowerCompareLine", self.hud)
 
