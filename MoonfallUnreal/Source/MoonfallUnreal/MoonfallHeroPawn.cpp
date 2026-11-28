@@ -570,7 +570,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
    ExtraTierTotal+=GetValidatedEquippedTier(Slot);
   PrimaryTierTotal=GetValidatedEquippedTier(0)+GetValidatedEquippedTier(1)+GetValidatedEquippedTier(2);
  }
- const float GearMastery=FMath::Clamp((PrimaryTierTotal+ExtraTierTotal)*0.0015f,0.f,0.12f);
+ const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
  return MoonfallAttributes::SecondaryRating(GearMastery + (GetSetPieceCount(1) >= 3 ? 0.04f : 0.f)
    + GetNativeRingBonuses().MasteryBps * 0.0001f,
    0.f, 0.16f);
@@ -2900,7 +2900,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle);
  SwordFlowStep = SwordFlow.Step;
  const auto& Attack = MoonfallOmniattack::Profile(CurrentSwordAngle);
- NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale, 0.1f, 1.5f);
+ const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
+ NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
@@ -2949,7 +2950,7 @@ void AMoonfallHeroPawn::MeleeAttack()
    Montage = ComboMontages[NextSwingStage - 1].Get();
   if (Montage) {
    if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
-    Anim->Montage_Play(Montage, 1.f);
+    Anim->Montage_Play(Montage, MeleeRate);
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
@@ -2976,11 +2977,14 @@ void AMoonfallHeroPawn::MeleeAttack()
      ? FMath::Clamp(HitComboDamagePerStage, 0.f, 0.12f) : 0.f;
  const float HitComboMultiplier = 1.f + ComboStep
      * FMath::Clamp(EffectiveIncomingStage, 0, 3);
+ // Roll only for a valid connected target, never for an empty swing.
+ const bool bCriticalMelee = FMath::FRand() < GetCriticalChance();
+ const float CriticalScale = MoonfallAttributes::CriticalMultiplier(bCriticalMelee,HasLegendaryPerk(0));
  const auto Primary = GetPrimaryAttributes();
  const float Damage = (18.f + Tier * 1.15f
      + FMath::Clamp(FMath::IsFinite(Might) ? Might : 0.f, 0.f, 200.f) * 0.12f)
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
-     * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier
+     * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
       * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f);
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
