@@ -998,6 +998,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
 
+    def test_salvage_commits_item_and_reward_before_reconciling_selection(self):
+        body = self.hero_cpp.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split("\n}", 1)[0]
+        for guard in ("!HasAuthority()", "!bWorldProgressInitialized", "bEquipBestInProgress", "bMerchantSaleInProgress"):
+            self.assertIn(guard, body)
+        self.assertLess(body.index("CanRemoveFullCopy"), body.index("InventoryItemCodes.RemoveAt"))
+        self.assertLess(body.index("InventoryItemCodes.RemoveAt"), body.index("SaveWorldProgress()"))
+        rollback = body.split("if (!SaveWorldProgress()) {", 1)[1].split("return false;", 1)[0]
+        self.assertIn("InventoryItemCodes.Insert(Code,InventoryIndex)", rollback)
+        self.assertIn("Salvage=PreviousSalvage", rollback)
+        self.assertIn("MarkEquipmentInventoryDirty()", rollback)
+        self.assertLess(body.index("SaveWorldProgress()"), body.index("ReconcileRemovedInventorySelection"))
+
     def test_companion_trade_reserves_worn_copies_before_bag_scan(self):
         trade = self.hero_cpp.split("bool AMoonfallHeroPawn::TradeCompanionGear(", 1)[1].split("\n}", 1)[0]
         self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)", trade)
