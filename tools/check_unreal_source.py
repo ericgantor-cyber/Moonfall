@@ -1719,6 +1719,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const bool bCriticalSpell = FMath::FRand() < GetCriticalChance();", cast)
         self.assertIn("bCriticalSpell ? (HasLegendaryPerk(0) ? 1.65f : 1.5f) : 1.f", cast)
         self.assertIn("(1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus())", cast)
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("MoonfallAttributes::MeleeHasteRate(GetHasteBonus())", melee)
+        self.assertIn("Attack.RecoveryScale / MeleeRate", melee)
+        self.assertIn("Anim->Montage_Play(Montage, MeleeRate);", melee)
+        self.assertLess(melee.index("if (!bLivingTarget"), melee.index("FMath::FRand() < GetCriticalChance()"))
+        self.assertIn("TalentMeleeMultiplier * CriticalScale", melee)
+        self.assertIn("MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal)", self.hero_cpp)
         self.assertIn("GetVersatilityBonus() * 0.5f", self.hero_cpp)
         self.assertIn("GetSetPieceCount(1)", hud)
         self.assertIn("GetSetPieceCount(2)", hud)
