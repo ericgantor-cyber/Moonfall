@@ -54,6 +54,20 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 10000+120*Clamp(Earned,0,30)+60*Clamp(Earned-30,0,69);
  }
+ // WoW-inspired diminishing returns, tuned to Moonfall's existing stat limits.
+ // The innate baseline is exempt; bonuses above 60%, 80%, and 100% of
+ // available headroom earn 90%, 80%, and 70% of their previous linear value.
+ constexpr float SecondaryRating(float Raw,float Base,float HardCap) {
+  const float Span=HardCap-Base;
+  if (!(Span>0.f) || !(Raw>Base)) return Base;
+  const float Bonus=Raw-Base;
+  const float First=Span*0.6f, Second=Span*0.8f;
+  const float Value=Bonus<=First?Bonus:
+    Bonus<=Second?First+(Bonus-First)*0.9f:
+    Bonus<=Span?First+(Second-First)*0.9f+(Bonus-Second)*0.8f:
+    First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
+  return Value>=Span?HardCap:Base+Value;
+ }
  constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
  constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
