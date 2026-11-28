@@ -2073,14 +2073,18 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto DRMark=[](float Value,float Base,float Reference)->const TCHAR* {
     return MoonfallAttributes::SecondaryInDiminishingReturns(Value,Base,Reference)?TEXT("*"):TEXT("");
    };
+   const auto PrimaryDRMark=[](int32 Value)->const TCHAR* {return Value>200?TEXT("*"):TEXT("");};
+   const auto TertiaryDRMark=[](float Value,float Threshold)->const TCHAR* {return Value>Threshold+0.00001f?TEXT("*"):TEXT("");};
+   const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
-     TEXT("PRIMARY ATTRIBUTES | SOFT CAP 200"),
-     FString::Printf(TEXT("Str %d  Agi %d  Int %d  Sta %d"),
-       Primary.Strength,Primary.Agility,Primary.Intellect,Primary.Stamina),
+     TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Str %d%s  Agi %d%s  Int %d%s  Sta %d"),
+       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility),
+       Primary.Intellect,PrimaryDRMark(Primary.Intellect),Primary.Stamina),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
      FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
@@ -2092,7 +2096,9 @@ void AMoonfallCombatHUD::DrawHUD()
        SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
      FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
        SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
-     FString::Printf(TEXT("Speed: +%.1f%% | Leech: %.1f%% | Luck: %.1f%%"),Hero->GetSpeedBonus()*100.f,Hero->GetLeechBonus()*100.f,Hero->GetRingLuckBonus()*100.f),
+     FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
+       SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
+       SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
@@ -2734,7 +2740,10 @@ void AMoonfallCombatHUD::DrawHUD()
       ||SetNow<SetPreviewUpdatedAt||SetNow-SetPreviewUpdatedAt>=0.25;
     if(bRefreshSet){
     FString SetChanges;
-    if(bValidDetail){
+    const bool bSetLoadoutValid=MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount
+      ||!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)
+      ||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    if(bValidDetail&&bSetLoadoutValid){
      const TCHAR* BonusNames[3][3]={{TEXT("Crit"),TEXT("Mastery"),TEXT("4pc Mastery")},
         {TEXT("Versatility"),TEXT("Protection"),TEXT("4pc Versatility")},{TEXT("Haste"),TEXT("Mana regen"),TEXT("4pc Haste")}};
      for(int32 Trait=1;Trait<=3;++Trait){
@@ -2749,6 +2758,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
+      :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
       :FString(TEXT("SET PREVIEW: "))+SetChanges;
     CachedSetPreviewLine=SetLine;
@@ -2822,14 +2832,33 @@ void AMoonfallCombatHUD::DrawHUD()
       &&SelectedOwnedCopies>SelectedWornCopies;
     if(bFlexibleRingCandidate)
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
-    // The power delta for a flexible ring compares against its best eligible finger.
-    const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
-    const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0;
-    const bool bIsLower=!bFlexibleRingCandidate&&bValidSelection&&EquippedCode>0&&PowerDelta<0;
+    const bool bRingLoadoutValid=!bFlexibleRingCandidate||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    MoonfallEquipmentLayout::FRingPreview RingPreview{};
+    if(bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid){
+     MoonfallEquipmentLayout::FFullLoadout PreviewWorn{};
+     for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+      PreviewWorn[Slot]=WornCodes.IsValidIndex(Slot)?WornCodes[Slot]:0;
+     // The selected bag row supplies one owned copy even if this code is not worn.
+     RingPreview=MoonfallEquipmentLayout::PreviewRingBonuses(PreviewWorn,
+       MoonfallEquipmentLayout::ActiveSlotCount,SelectedCode,FMath::Max(1,SelectedOwnedCopies));
+    }
+    const bool bHasDestination=!bFlexibleRingCandidate||RingPreview.Target!=INDEX_NONE;
+    // SelectedCode is from a checked bag index; WornCodes is the validated
+    // snapshot. Reuse the exact preview target rather than searching the bag
+    // again every frame through GetItemPowerDelta.
+    const int32 CompareCode=bFlexibleRingCandidate
+      ?(WornCodes.IsValidIndex(RingPreview.Target)?WornCodes[RingPreview.Target]:0)
+      :EquippedCode;
+    const int32 PowerDelta=bValidSelection&&bHasDestination
+      ?Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode):0;
+    const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0&&bHasDestination;
+    const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
+      &&(bFlexibleRingCandidate||EquippedCode>0);
     const TCHAR* CompareWord=!bValidSelection?TEXT("INVALID GEAR")
-      :bFlexibleRingCandidate?(bAlreadyEquipped?TEXT("EQUIPPED")
-        :bSpareRing?(bIsUpgrade?TEXT("SPARE UPGRADE"):TEXT("SPARE RING"))
-        :(bIsUpgrade?TEXT("RING UPGRADE"):TEXT("RING COMPARISON")))
+       :bFlexibleRingCandidate?(!bRingLoadoutValid?TEXT("INVALID LOADOUT"):bAlreadyEquipped?TEXT("EQUIPPED")
+        :!bHasDestination?TEXT("NO FREE DESTINATION")
+        :bSpareRing?(bIsUpgrade?TEXT("SPARE UPGRADE"):bIsLower?TEXT("SPARE DOWNGRADE"):TEXT("SPARE RING"))
+        :(bIsUpgrade?TEXT("RING UPGRADE"):bIsLower?TEXT("RING DOWNGRADE"):TEXT("RING COMPARISON")))
       :bAlreadyEquipped?TEXT("EQUIPPED"):EquippedCode<=0?TEXT("EMPTY SLOT")
       :bIsUpgrade?TEXT("UPGRADE"):bIsLower?TEXT("LOWER"):TEXT("SIDEGRADE");
     const FString CompareLine = !bValidSelection ? FString(TEXT("Compare: INVALID GEAR"))
@@ -2840,9 +2869,13 @@ void AMoonfallCombatHUD::DrawHUD()
         InventoryTraitNames[FMath::Clamp(SelectedAffix, 0, 3)],
         EquippedTier, InventoryRarityNames[FMath::Clamp(EquippedRarity, 0, 5)],
         InventoryTraitNames[FMath::Clamp(EquippedAffix, 0, 3)]);
+    // Display the actual destination chosen by the shared quick-equip policy.
+    // Finger numbers follow the visible ring grid, not encoded equipment slots.
+    const int32 PreviewFinger=MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1;
+    const TCHAR* RingAction=CompareCode>0?TEXT("replace"):TEXT("empty");
     const FString PowerCompareLine = !bValidSelection ? CompareLine
       : bFlexibleRingCandidate
-        ? FString::Printf(TEXT("Compare: %s | best eligible finger | %+d gear power"),CompareWord,PowerDelta)
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger %d (%s) | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | Tier %+d | Quality %+d | Power %+d | %s -> %s"),
               CompareWord,SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta,
@@ -2850,12 +2883,24 @@ void AMoonfallCombatHUD::DrawHUD()
           : CompareLine+FString::Printf(TEXT("  |  %+d gear power"),PowerDelta);
     const FString CompactPowerCompareLine = !bValidSelection ? FString(TEXT("INVALID GEAR"))
       : bFlexibleRingCandidate
-        ? FString::Printf(TEXT("%s | BEST FINGER | %+d power"),CompareWord,PowerDelta)
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | R%d %s | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | T%+d Q%+d P%+d"),CompareWord,
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
           : FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta);
     FString DirectStatDelta;
+    if(bFlexibleRingCandidate&&bHasDestination&&!bAlreadyEquipped&&PanelWidth>=550.f){
+     // Ring contribution only; shared combat DR and set effects are separate.
+     const auto AddRingDelta=[&](const TCHAR* Name,int32 Bps){
+      if(Bps)DirectStatDelta+=FString::Printf(TEXT(" %s%+.2f%%"),Name,Bps*0.01f);
+     };
+     AddRingDelta(TEXT("Cr"),RingPreview.CritBps);
+     AddRingDelta(TEXT("Ha"),RingPreview.HasteBps);
+     AddRingDelta(TEXT("Ve"),RingPreview.VersatilityBps);
+     AddRingDelta(TEXT("Ma"),RingPreview.MasteryBps);
+     AddRingDelta(TEXT("Lu"),RingPreview.LuckBps);
+     if(!DirectStatDelta.IsEmpty())DirectStatDelta=FString(TEXT(" Ring"))+DirectStatDelta;
+    }
     if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
      auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
      if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
@@ -2874,8 +2919,8 @@ void AMoonfallCombatHUD::DrawHUD()
       if(Delta.Agility)DirectStatDelta+=FString::Printf(TEXT(" Agi%+d"),Delta.Agility);
       if(Delta.Intellect)DirectStatDelta+=FString::Printf(TEXT(" Int%+d"),Delta.Intellect);
       if(Delta.Stamina)DirectStatDelta+=FString::Printf(TEXT(" Sta%+d"),Delta.Stamina);
-      if(Delta.SpeedBps)DirectStatDelta+=FString::Printf(TEXT(" Speed%+.1f%%"),Delta.SpeedBps*0.01f);
-      if(Delta.LeechBps)DirectStatDelta+=FString::Printf(TEXT(" Leech%+.1f%%"),Delta.LeechBps*0.01f);
+      if(Delta.SpeedBps)DirectStatDelta+=FString::Printf(TEXT(" Speed%+.2f%%"),Delta.SpeedBps*0.01f);
+      if(Delta.LeechBps)DirectStatDelta+=FString::Printf(TEXT(" Leech%+.2f%%"),Delta.LeechBps*0.01f);
      }
     }
     const FString StatCompareLine=DirectStatDelta.IsEmpty()
