@@ -514,15 +514,16 @@ int main() {
  // bank boundaries and the final ring. Other slots remain fixed.
  const std::array<int,7> Varied{{0,8,9,13,15,16,23}};
  const auto IndependentTotal=[](const L::FFullLoadout& Gear){
-  int Score=0;
+  int Score=0,Counts[4]{};
   for(int S=0;S<24;++S){
    const auto D=L::DecodeFullItem(Gear[S]);
    if(D.Slot!=S)continue;
    Score+=D.Tier*1000+D.Rarity*100+(D.Trait?10:0);
-   for(int Other=S+1;Other<24;++Other){
-    const auto E=L::DecodeFullItem(Gear[Other]);
-    if(D.Trait&&E.Slot==Other&&E.Trait==D.Trait)Score+=80;
-   }
+   if(D.Trait)++Counts[D.Trait];
+  }
+  for(int T=1;T<=3;++T){
+   const int N=std::min(Counts[T],4);
+   Score+=40*N*(N-1)+(N==4?80:0);
   }
   return Score;
  };
@@ -764,11 +765,25 @@ int main() {
   assert(Output==(ExpectedRestore?RestoredExpected:Full));
  }
  // Differential planner tests: brute force only in CI, not in game runtime.
- const auto RefTotal=[&RefScore](const L::FLoadout& Worn){
-  int Score=0;
-  for(int S=0;S<9;++S)Score+=RefScore(Worn[S],S,Worn,9);
+ const auto RefTotal=[&RefValid](const L::FLoadout& Worn){
+  int Score=0,Counts[4]{};
+  for(int S=0;S<9;++S)if(RefValid(Worn[S],S)){
+   const int Code=Worn[S],Trait=Code/100000;
+   Score+=(Code%1000)*1000+((Code/1000)%10)*100+(Trait?10:0);
+   if(Trait)++Counts[Trait];
+  }
+  for(int T=1;T<=3;++T){
+   const int N=std::min(Counts[T],4);
+   Score+=40*N*(N-1)+(N==4?80:0);
+  }
   return Score;
  };
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(0)==10);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(1)==90);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(2)==170);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(3)==330);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(4)==10);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(23)==10);
  for(int Trial=0;Trial<24;++Trial){
   L::FLoadout Worn{};
   std::array<std::array<int,3>,9> Options{};
