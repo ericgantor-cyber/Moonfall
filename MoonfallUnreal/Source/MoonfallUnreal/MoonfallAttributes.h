@@ -10,9 +10,9 @@ namespace MoonfallAttributes {
   return {Base+2*Clamp(WeaponTier,0,25),
           Base+Clamp(WeaponTier,0,25)+Clamp(ArmorTier,0,25),
           Base+2*Clamp(AccessoryTier,0,25),
-          Base+2*Clamp(ArmorTier,0,25)};
+          Base+Clamp(ArmorTier,0,25)};
  }
- // Strength, Agility and Intellect affect hostile damage; Stamina remains proposed.
+ // Strength, Agility and Intellect affect hostile damage. Stamina tracks existing health progression.
  constexpr int PhysicalBonusBps(int Strength) {return Clamp(Strength,0,250)*8;}
  constexpr int FinesseBonusBps(int Agility) {return Clamp(Agility,0,250)*4;}
  // Combine additive physical bonuses before multiplying existing damage.
@@ -20,5 +20,8 @@ namespace MoonfallAttributes {
   return PhysicalBonusBps(Stats.Strength)+FinesseBonusBps(Stats.Agility);
  }
  constexpr int SpellBonusBps(int Intellect) {return Clamp(Intellect,0,250)*8;}
- constexpr int HealthBonus(int Stamina) {return Clamp(Stamina,0,250)*2;}
+ // Only earned points above the baseline contribute to existing permanent health.
+ constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
+ constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
+ constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
 }
