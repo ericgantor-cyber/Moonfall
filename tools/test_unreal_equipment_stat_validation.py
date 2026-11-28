@@ -26,6 +26,15 @@ class EquipmentStatSafety(unittest.TestCase):
                       "SET PREVIEW: bonuses unchanged"):
             self.assertIn(token, preview)
 
+    def test_set_preview_does_not_report_losses_for_invalid_ring_loadout(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("FString SetChanges;", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
+        self.assertIn("Hero->MatchesValidatedEquipmentSnapshot(WornCodes)", preview)
+        self.assertIn("if(bValidDetail&&bSetLoadoutValid)", preview)
+        self.assertIn('TEXT("SET PREVIEW: invalid loadout")', preview)
+        getter = self.source.split("int32 AMoonfallHeroPawn::GetProjectedSetPieceCount(", 1)[1].split("bool AMoonfallHeroPawn::HasLegendaryPerk(", 1)[0]
+        self.assertIn("if(GetRawEquipmentSlotCode(I)!=ValidatedCodes[I])return GetSetPieceCount(Affix);", getter)
+
     def test_ring_preview_rejects_invalid_worn_references(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         preview = hud.split("const bool bRingLoadoutValid=", 1)[1].split("const FString PowerCompareLine", 1)[0]
