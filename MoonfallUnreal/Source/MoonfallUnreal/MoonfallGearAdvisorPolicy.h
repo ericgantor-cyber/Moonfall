@@ -4,6 +4,12 @@
 #include <cstdint>
 #include <vector>
 namespace MoonfallEquipmentScoring {
+// Whole-loadout set incentives stop at the final four-piece threshold.
+// Keep the original first three weights, reward the fourth, and retain
+// the small individual affix value on later pieces without pair inflation.
+constexpr int SetMarginalScore(int Matching) {
+ return 10+(Matching<0?0:Matching<3?80*Matching:Matching==3?320:0);
+}
 // Both legacy and expanded comparisons use identical rank and set weights.
 // Callers supply only validated owned equipped codes (or zero).
 template<class Loadout,class Validator>
@@ -216,7 +222,7 @@ constexpr int TotalScore(const FLoadout& Codes) {
  int Score=0, Counts[4]{};
  for(int Slot=0;Slot<SlotCount;++Slot) if(Valid(Codes[Slot],Slot)){
   const int Affix=Codes[Slot]/100000;
-  Score+=MoonfallGearAdvisor::Rank(Codes[Slot])*100+(Affix?10+80*Counts[Affix]:0);
+  Score+=MoonfallGearAdvisor::Rank(Codes[Slot])*100+(Affix?MoonfallEquipmentScoring::SetMarginalScore(Counts[Affix]):0);
   if(Affix)++Counts[Affix];
  }
  return Score;
@@ -265,7 +271,7 @@ public:
      const int Weight=Weights[Affix];
      const int Matching=Affix?(Key/Weight)%10:0;
      const int Dest=Key+Weight;
-     FState New{Prior.Score+MoonfallGearAdvisor::Rank(C.Code)*100+(Affix?10+80*Matching:0),
+     FState New{Prior.Score+MoonfallGearAdvisor::Rank(C.Code)*100+(Affix?MoonfallEquipmentScoring::SetMarginalScore(Matching):0),
          Prior.Changes+(C.Code!=Worn[Slot]),(Prior.Path<<2)|static_cast<unsigned>(Affix)};
      if(Better(New,Next[Dest]))Next[Dest]=New;
     }
@@ -572,7 +578,7 @@ constexpr int FullTotalScore(const FFullLoadout& Codes,int ActiveSlots=FullSlotC
  for(int Slot=0;Slot<ActiveSlots;++Slot){
   const auto D=DecodeFullItem(Codes[Slot]);
   if(!CanWearFullItem(Codes[Slot],Slot,ActiveSlots))continue;
-  Score+=FullRank(Codes[Slot])*100+(D.Trait?10+80*Counts[D.Trait]:0);
+  Score+=FullRank(Codes[Slot])*100+(D.Trait?MoonfallEquipmentScoring::SetMarginalScore(Counts[D.Trait]):0);
   if(D.Trait)++Counts[D.Trait];
  }
  return Score;
