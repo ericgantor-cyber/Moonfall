@@ -2740,7 +2740,10 @@ void AMoonfallCombatHUD::DrawHUD()
       ||SetNow<SetPreviewUpdatedAt||SetNow-SetPreviewUpdatedAt>=0.25;
     if(bRefreshSet){
     FString SetChanges;
-    if(bValidDetail){
+    const bool bSetLoadoutValid=MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount
+      ||!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)
+      ||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    if(bValidDetail&&bSetLoadoutValid){
      const TCHAR* BonusNames[3][3]={{TEXT("Crit"),TEXT("Mastery"),TEXT("4pc Mastery")},
         {TEXT("Versatility"),TEXT("Protection"),TEXT("4pc Versatility")},{TEXT("Haste"),TEXT("Mana regen"),TEXT("4pc Haste")}};
      for(int32 Trait=1;Trait<=3;++Trait){
@@ -2755,6 +2758,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
+      :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
       :FString(TEXT("SET PREVIEW: "))+SetChanges;
     CachedSetPreviewLine=SetLine;
