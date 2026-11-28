@@ -2869,9 +2869,13 @@ void AMoonfallCombatHUD::DrawHUD()
         InventoryTraitNames[FMath::Clamp(SelectedAffix, 0, 3)],
         EquippedTier, InventoryRarityNames[FMath::Clamp(EquippedRarity, 0, 5)],
         InventoryTraitNames[FMath::Clamp(EquippedAffix, 0, 3)]);
+    // Display the actual destination chosen by the shared quick-equip policy.
+    // Finger numbers follow the visible ring grid, not encoded equipment slots.
+    const int32 PreviewFinger=MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1;
+    const TCHAR* RingAction=CompareCode>0?TEXT("replace"):TEXT("empty");
     const FString PowerCompareLine = !bValidSelection ? CompareLine
       : bFlexibleRingCandidate
-        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger | %+d gear power"),CompareWord,PowerDelta))
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger %d (%s) | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | Tier %+d | Quality %+d | Power %+d | %s -> %s"),
               CompareWord,SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta,
@@ -2879,7 +2883,7 @@ void AMoonfallCombatHUD::DrawHUD()
           : CompareLine+FString::Printf(TEXT("  |  %+d gear power"),PowerDelta);
     const FString CompactPowerCompareLine = !bValidSelection ? FString(TEXT("INVALID GEAR"))
       : bFlexibleRingCandidate
-        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | BEST FINGER | %+d power"),CompareWord,PowerDelta))
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | R%d %s | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | T%+d Q%+d P%+d"),CompareWord,
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
