@@ -93,6 +93,18 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool PlayPresentationCue(FName CueId, float PlayRate = 1.f);
 
+ // Per-character expression aliases resolve only to existing, authored
+ // morph targets. Empty maps leave the character's appearance untouched.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Presentation")
+ TMap<FName, FName> ExpressionMorphs;
+
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
+ bool SetRigExpression(FName ExpressionId, float Weight);
+
+ // Only clears this expression; never resets unrelated facial morphs.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
+ bool ClearRigExpression(FName ExpressionId);
+
  // Stop only the requested montage, never unrelated hero/NPC animations.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);
