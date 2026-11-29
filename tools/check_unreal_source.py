@@ -1062,8 +1062,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hud = self.hud
         self.assertIn("const TArray<int32>& Codes=CachedValidatedEquipmentCodes", hud)
         self.assertIn('TEXT("RING 10")', hud)
-        self.assertIn("UE_ARRAY_COUNT(Slots)==MoonfallEquipmentLayout::FullSlotCount", hud)
         self.assertIn("UE_ARRAY_COUNT(InventorySlotNames)==MoonfallEquipmentLayout::FullSlotCount", hud)
+        self.assertIn("InventorySlotNames[SelectedSlot]", hud)
         self.assertIn("GridColumns=bExpandedGear?", hud.replace(" ","").replace("\n",""))
         self.assertIn("ActiveSlotCount>MoonfallEquipmentLayout::SlotCount?4:3", hud.replace(" ","").replace("\n",""))
         self.assertIn("GridRows=(MoonfallEquipmentLayout::ActiveSlotCount+GridColumns-1)/GridColumns", hud.replace(" ","").replace("\n",""))
