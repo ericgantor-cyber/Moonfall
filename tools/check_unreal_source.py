@@ -550,6 +550,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(stop_cosmetic.index("FindCompatiblePresentationCue(CueId, Mesh)"),
                         stop_cosmetic.index("Anim->Montage_Stop(BlendOutSeconds, Montage)"))
         self.assertIn("GetCurrentRig()", stop_cosmetic)
+        for name in ("PlayPresentationCue", "SetRigExpression", "SetRigMaterialScalar", "SetRigClothSuspended"):
+            cosmetic = rig.split("bool UMoonfallActorRigComponent::" + name + "(", 1)[1].split("\n}\n", 1)[0]
+            self.assertLess(cosmetic.index("Owner->GetNetMode() == NM_DedicatedServer"),
+                            cosmetic.index("ResolveCurrentRig()"))
         self.assertNotIn("ResolveCurrentRig()", stop_cosmetic)
         refresh_rig = rig.split("void UMoonfallActorRigComponent::RefreshRig()", 1)[1].split(
             "bool UMoonfallActorRigComponent::HasRigCue(", 1)[0]
