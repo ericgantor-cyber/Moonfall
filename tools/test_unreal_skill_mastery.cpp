@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCharacterPresentation.h"
 #include <cassert>
 #include <limits>
 #ifdef NDEBUG
@@ -6,6 +7,25 @@
 #endif
 namespace M=MoonfallSkillMastery;
 int main(){
+ namespace C=MoonfallCharacterPresentation;
+ for(int W=280;W<=3840;W+=8)for(int H=280;H<=2160;H+=16)
+  for(int Flags=0;Flags<4;++Flags){
+   const auto L=C::Resolve(float(W),float(H),(Flags&1)!=0,(Flags&2)!=0);
+   if(L.MainWidth==0){assert(W<304||H<304);continue;}
+   assert(L.Left>=12.f&&L.Left+L.MainWidth<=W-12.f+.001f);
+   if(L.MasteryWidth>0){
+    assert(L.MasteryX>=12.f&&L.MasteryX+L.MasteryWidth<=L.Left-12.f+.001f);
+    assert(L.MasteryHeight<=L.MainHeight);
+   }
+   if(L.PortraitWidth>0){
+    assert(L.PortraitX>=0.f&&L.PortraitHeight<=L.MainHeight);
+    assert(L.PortraitX+L.PortraitWidth<=(L.MasteryWidth>0?L.MasteryX:L.Left)-12.f+.001f);
+   }
+  }
+ assert(C::Resolve(1920,1080,true,true).PortraitWidth>0);
+ assert(C::Resolve(1366,768,true,true).MasteryWidth>0);
+ assert(C::Resolve(800,600,true,true).PortraitWidth==0);
+ assert(C::Resolve(std::numeric_limits<float>::quiet_NaN(),600,true,true).MainWidth==0);
  M::State S{},Out{};
  assert(M::Valid(S)&&M::RankFor(S,M::Skill::Agility)==0);
  assert(M::Rank(-1)==-1&&M::Rank(M::MaxXP+1)==-1);
