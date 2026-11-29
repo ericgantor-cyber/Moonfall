@@ -931,6 +931,21 @@ bool AMoonfallHeroPawn::RefitEquipmentVisual(UStaticMeshComponent* Visual)
  return true;
 }
 
+bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled)
+{
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual))
+  return false;
+ auto* Entry = EquipmentVisualEntries.FindByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Candidate) { return Candidate.Component.Get() == Visual; });
+ if (!Entry || !MatchesEquipmentVisualFit(*Entry)) return false;
+ if (Entry->bAppearanceEnabled == bEnabled) return true;
+ Entry->bAppearanceEnabled = bEnabled;
+ // Hiding is immediate. Showing must wait for validated equipment and layers.
+ if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false);
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
 void AMoonfallHeroPawn::RefreshEquipmentVisuals()
 {
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -944,7 +959,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  FMoonfallWardrobeLayerPolicy Layers;
  for (const auto& Entry : EquipmentVisualEntries)
  {
-  if (Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
+  if (!Entry.bAppearanceEnabled || Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
       || !Codes.IsValidIndex(Entry.Slot) || !MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])) continue;
   Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
  }
@@ -956,7 +971,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
   if (!IsOwnedEquipmentVisual(Visual) || Entry.FittedPiece.Get() != Visual->GetStaticMesh()
       || Entry.FittedSocket != Visual->GetAttachSocketName()) continue;
   const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot]);
-  const bool bVisible = Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
+  const bool bVisible = Entry.bAppearanceEnabled && Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
   if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
 }
