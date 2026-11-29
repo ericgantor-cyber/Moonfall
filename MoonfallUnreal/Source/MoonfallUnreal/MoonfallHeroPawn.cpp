@@ -826,14 +826,21 @@ bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual
 
 bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode)
 {
+ return RegisterLayeredEquipmentVisual(Visual, Slot, ItemCode, NAME_None, 0);
+}
+
+bool AMoonfallHeroPawn::RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority)
+{
  if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
      || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
+     || LayerPriority < 0 || LayerPriority > 255 || (CoverageGroup.IsNone() && LayerPriority != 0)
      || !MoonfallEquipmentLayout::CanWearFullItem(ItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
   return false;
  EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
  for (const auto& Entry : EquipmentVisualEntries)
   if (Entry.Component.Get() == Visual)
-   return Entry.Slot == Slot && Entry.ItemCode == ItemCode;
+   return Entry.Slot == Slot && Entry.ItemCode == ItemCode
+       && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority;
  // Hard cap keeps wardrobe work bounded, even with many accessory variants.
  if (EquipmentVisualEntries.Num() >= 64) return false;
  FMoonfallEquipmentVisualEntry Entry;
@@ -841,6 +848,8 @@ bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, in
  Entry.Slot = Slot;
  Entry.ItemCode = ItemCode;
  Entry.bOriginalVisibility = Visual->IsVisible();
+ Entry.CoverageGroup = CoverageGroup;
+ Entry.LayerPriority = LayerPriority;
  EquipmentVisualEntries.Add(Entry);
  // Avoid displaying a piece before the committed loadout is available.
  Visual->SetVisibility(false, false);
@@ -856,6 +865,7 @@ bool AMoonfallHeroPawn::UnregisterEquipmentVisual(UStaticMeshComponent* Visual)
  if (Index == INDEX_NONE) return false;
  const bool bOriginal = EquipmentVisualEntries[Index].bOriginalVisibility;
  EquipmentVisualEntries.RemoveAtSwap(Index);
+ NextEquipmentVisualRefreshAt = 0.0;
  if (IsSafeEquipmentVisual(Visual) && Visual->IsVisible() != bOriginal)
   Visual->SetVisibility(bOriginal, false);
  return true;
@@ -869,13 +879,25 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  TArray<int32> Codes;
  GetValidatedEquipmentCodes(Codes);
  EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
+ // Only equipped, still-safe components can suppress a lower layer.
+ // Equal priorities coexist so multipart armor never hides itself.
+ TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  if (Entry.CoverageGroup.IsNone() || !IsSafeEquipmentVisual(Entry.Component.Get())
+      || !Codes.IsValidIndex(Entry.Slot) || Codes[Entry.Slot] != Entry.ItemCode) continue;
+  int32& Priority = HighestLayer.FindOrAdd(Entry.CoverageGroup);
+  Priority = FMath::Max(Priority, Entry.LayerPriority);
+ }
  for (const auto& Entry : EquipmentVisualEntries)
  {
   UStaticMeshComponent* Visual = Entry.Component.Get();
   // A component repurposed by another system is no longer safe to modify.
   if (!IsSafeEquipmentVisual(Visual)) continue;
   const bool bWorn = Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
-  if (Visual->IsVisible() != bWorn) Visual->SetVisibility(bWorn, false);
+  const int32* Highest = HighestLayer.Find(Entry.CoverageGroup);
+  const bool bVisible = bWorn && (Entry.CoverageGroup.IsNone() || (Highest && Entry.LayerPriority == *Highest));
+  if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
 }
 
