@@ -94,6 +94,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool UnregisterEquipmentVisual(UStaticMeshComponent* Visual);
 
+ // Explicitly approve an existing piece/socket for the current body after
+ // authoring verifies its fit. Does not alter item, layer or geometry.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RefitEquipmentVisual(UStaticMeshComponent* Visual);
+
 private:
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
  double NextEquipmentVisualRefreshAt = 0.0;
