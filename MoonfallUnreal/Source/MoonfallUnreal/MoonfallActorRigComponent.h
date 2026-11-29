@@ -8,6 +8,7 @@ class USkeletalMeshComponent;
 class UAnimMontage;
 class UPrimitiveComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 
 // Read-only locomotion input for authored animation blueprints. Unreal units
 // are cm/s; the local frame follows actor yaw, not a camera or mesh offset.
@@ -196,6 +197,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
  bool SetRigMaterialScalar(FName ControlId, float Value);
 
+ // Releases only a material slot still owned by this adapter. Restores
+ // its original material, including all authored default parameters.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
+ bool RestoreRigMaterialSlot(int32 MaterialSlot);
+
  // Optional visual-only equipment (armor, weapons, accessories) authored on
  // the same actor. Never spawns or replaces artwork or changes collision.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
@@ -219,6 +225,7 @@ private:
  USkeletalMeshComponent* ResolveCurrentRig();
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
+ TMap<int32, TWeakObjectPtr<UMaterialInterface>> OriginalMaterials;
  // Detect a changed skeletal mesh on the next requested cue, without Tick.
  TWeakObjectPtr<UObject> ObservedRigAsset;
  TWeakObjectPtr<USkeletalMeshComponent> ObservedPreferredRigMesh;
