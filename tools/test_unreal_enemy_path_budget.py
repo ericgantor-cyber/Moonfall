@@ -258,24 +258,32 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertIn("CachedHero = Hero;", tick)
         self.assertIn("const AMoonfallHeroPawn* Viewer = bBoss ? Hero : nullptr;", tick)
 
-    def test_character_and_resident_panels_cancel_enemy_windups(self):
+    def test_menus_keep_enemy_windups_live_but_defeat_cancels(self):
         tick = self.source.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        menu_guard = tick.split("// Pause hostile behavior during any gameplay modal, including Atlas, and", 1)[1].split(
+        target_guard = tick.split("// The hostile world stays live while any player menu is open:", 1)[1].split(
             "// A corrupt nonfinite windup", 1
         )[0]
-        self.assertIn("Hero->bOptionsOpen || Hero->bInventoryOpen", menu_guard)
-        self.assertIn("Hero->bAtlasOpen", menu_guard)
-        self.assertIn("Hero->bCharacterStatsOpen || Hero->bResidentContextOpen", menu_guard)
-        self.assertIn("CancelDivineSignature();", menu_guard)
-        self.assertIn("WindupEndsAt = -1.f;", menu_guard)
-        self.assertIn("bComboSecondHitPending = false;", menu_guard)
-        self.assertIn("NextAttackAt = FMath::Max(", menu_guard)
+        self.assertIn("!IsValid(Hero) || !Hero->IsPlayerControlled()", target_guard)
+        self.assertIn("!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f", target_guard)
+        for flag in ("bOptionsOpen", "bInventoryOpen", "bAtlasOpen",
+                     "bCharacterStatsOpen", "bResidentContextOpen",
+                     "FocusedResident.IsValid()", "bTalentWebOpen"):
+            self.assertNotIn("Hero->" + flag, target_guard)
+        # Expired or defeated targets still cancel the full chain once.
+        for reset in ("CancelDivineSignature();", "WindupEndsAt = -1.f;",
+                      "BossWarningEndTime = -1.f;",
+                      "bComboSecondHitPending = false;",
+                      "bComboSecondHitActive = false;",
+                      "NextAttackAt = FMath::Max("):
+            self.assertIn(reset, target_guard)
+        self.assertLess(tick.index("!Hero->IsPlayerControlled()"),
+                        tick.index("!FMath::IsFinite(Hero->Health)"))
 
     def test_unpossessed_old_pawn_is_not_retained_as_target(self):
         tick = self.source.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("if (!IsValid(Hero) || !Hero->IsPlayerControlled())", tick)
         self.assertLess(tick.index("!Hero->IsPlayerControlled()"),
-                        tick.index("Hero->bOptionsOpen || Hero->bInventoryOpen"))
+                        tick.index("!FMath::IsFinite(Hero->Health)"))
 
     def test_hero_cache_refreshes_after_possession_switch(self):
         header = (SOURCE.parent / "MoonfallEnemy.h").read_text(encoding="utf-8")
@@ -330,24 +338,35 @@ class EnemyPathBudgetTests(unittest.TestCase):
         )[0]
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", chase)
         self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", chase)
-        self.assertIn("AddActorWorldOffset(Direction.GetSafeNormal() * ChaseStep, true, &Hit)", chase)
+        self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", chase)
         self.assertLess(chase.index("const float ChaseStep"), chase.index("AddActorWorldOffset("))
         # This is purely movement budgeting; no second collision sweep or solve.
         self.assertEqual(chase.count("AddActorWorldOffset("), 1)
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertEqual(self.source.count("Nav->ProjectPointToNavigation("), 1)
 
+    def test_stationary_or_invalid_chase_does_not_issue_collision_sweeps(self):
+        chase = self.source.split("FVector Direction = Target - GetActorLocation();", 1)[1].split(
+            "// Collision can trap packs at tight doorways.", 1)[0]
+        for guard in ("if (Direction.ContainsNaN()) return;",
+                      "if (!FMath::IsFinite(ChaseStep) || ChaseStep <= 0.f) return;",
+                      "if (ChaseDirection.ContainsNaN() || ChaseDirection.IsZero()) return;"):
+            self.assertLess(chase.index(guard), chase.index("AddActorWorldOffset("))
+        self.assertNotIn("NextPathRefreshAt =", chase)
+        self.assertNotIn("FindPathToLocationSynchronously(", chase)
+
     def test_combat_safety_and_existing_sweep_remain(self):
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", self.source)
         self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", self.source)
-        self.assertIn("AddActorWorldOffset(Direction.GetSafeNormal() * ChaseStep, true, &Hit)", self.source)
+        self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", self.source)
         self.assertIn("const bool bInCombatArea = Distance < 2200.f;", self.source)
         self.assertIn("bWithinAttackArc && Distance <= AttackRange * CurrentAttackRangeMultiplier", self.source)
         self.assertNotIn("bWithinAttackArc && Difference.Size() <=", self.source)
         self.assertIn("if (!bBoss && !bCanSeeHero", self.source)
 
     def test_idle_mesh_updates_skip_identical_scale(self):
-        self.assertIn("const FVector DesiredScale(", self.source)
+        self.assertIn("const FVector DesiredScale = ActorHasTag", self.source)
+        self.assertIn("MoonfallAquatic::Profile(AquaticProfileId).Scale", self.source)
         self.assertIn("Body->GetRelativeScale3D().Equals(DesiredScale, KINDA_SMALL_NUMBER)", self.source)
         self.assertIn("Body->SetRelativeScale3D(DesiredScale);", self.source)
 

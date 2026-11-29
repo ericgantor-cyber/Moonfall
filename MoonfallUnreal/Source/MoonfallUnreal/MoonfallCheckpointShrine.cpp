@@ -3,10 +3,12 @@
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/PointLightComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/PackageName.h"
 #include "Kismet/GameplayStatics.h"
 
 AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
@@ -23,16 +25,55 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
  if (Cylinder.Succeeded()) ShrineBase->SetStaticMesh(Cylinder.Object);
  if (Sphere.Succeeded()) ShrineBeacon->SetStaticMesh(Sphere.Object);
+ // Original eight-pillar lunar reliquary: one noncolliding instanced batch.
+ ShrineCrownArt = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ShrineCrownArt"));
+ ShrineCrownArt->SetupAttachment(SceneRoot);
+ ShrineCrownArt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ ShrineCrownArt->SetGenerateOverlapEvents(false);
+ ShrineCrownArt->SetCastShadow(false);
+ ShrineCrownArt->SetCanEverAffectNavigation(false);
+ ShrineCrownArt->SetCullDistances(8000,12000);
+ if (Cylinder.Succeeded()) {
+  ShrineCrownArt->SetStaticMesh(Cylinder.Object);
+  for (int32 I=0;I<8;++I) {
+   const float A=2.f*PI*float(I)/8.f;
+   const FVector P(37.f*FMath::Cos(A),37.f*FMath::Sin(A),0.f);
+   ShrineCrownArt->AddInstance(FTransform(FRotator::ZeroRotator,P+FVector(0,0,24),FVector(.085f,.085f,.48f)));
+   ShrineCrownArt->AddInstance(FTransform(FRotator::ZeroRotator,P+FVector(0,0,50),FVector(.14f,.14f,.08f)));
+  }
+ }
  ShrineBase->SetRelativeScale3D(FVector(0.65f, 0.65f, 0.25f));
  ShrineBeacon->SetRelativeLocation(FVector(0.f, 0.f, 65.f));
  ShrineBeacon->SetRelativeScale3D(FVector(0.22f, 0.22f, 0.22f));
  ShrineBase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  ShrineBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ // The imported reliquary replaces the primitive display only if present
+ // and usable. Discovery volume, respawn height, label and light stay fixed.
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_LunarReliquary"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Reliquary(
+      TEXT("/Game/MoonfallProduction/Meshes/SM_MF_LunarReliquary.SM_MF_LunarReliquary"));
+  if (UStaticMesh* Imported=Reliquary.Get()) {
+   const FBox Bounds=Imported->GetBoundingBox();
+   const FVector Size=Bounds.GetSize();
+   const float Span=static_cast<float>(Size.GetMax());
+   if (Bounds.IsValid && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+       && FMath::IsFinite(Span) && Span>0.1f && Span<100000.f
+       && ShrineBase->SetStaticMesh(Imported)) {
+    const float Scale=80.f/Span;
+    const FVector Center=Bounds.GetCenter();
+    ShrineBase->SetRelativeScale3D(FVector(Scale));
+    ShrineBase->SetRelativeLocation(FVector(-Center.X*Scale,-Center.Y*Scale,-12.5f-Bounds.Min.Z*Scale));
+    ShrineBeacon->SetVisibility(false);
+   }
+  }
+ }
  ShrineBase->SetGenerateOverlapEvents(false);
  ShrineBeacon->SetGenerateOverlapEvents(false);
+ ShrineBase->SetCanEverAffectNavigation(false);
+ ShrineBeacon->SetCanEverAffectNavigation(false);
 
  // Dark-fantasy beacon lighting without Tick, dynamic shadow casting,
- // imported assets, or changes to Z and Nyra's original artwork.
+ // extra animated effects, or changes to Z and Nyra's original artwork.
  ShrineLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("ShrineLight"));
  ShrineLight->SetupAttachment(SceneRoot);
  ShrineLight->SetRelativeLocation(FVector(0.f, 0.f, 90.f));
@@ -46,6 +87,9 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  ShrineLabel->SetWorldSize(26.f);
  ShrineLabel->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
  ShrineLabel->SetText(FText::FromString(TEXT("UNDISCOVERED SHRINE")));
+ ShrineLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ ShrineLabel->SetGenerateOverlapEvents(false);
+ ShrineLabel->SetCanEverAffectNavigation(false);
 
  DiscoveryRange = CreateDefaultSubobject<USphereComponent>(TEXT("DiscoveryRange"));
  DiscoveryRange->SetupAttachment(SceneRoot);
@@ -107,7 +151,8 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
 
 void AMoonfallCheckpointShrine::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero)
 {
- if (!IsValid(Hero) || Hero->GetWorld() != GetWorld() || ShrineId.IsNone())
+ if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Hero)
+     || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld() || ShrineId.IsNone())
   return;
  // A shrine can begin play before the hero restores its saved checkpoint.
  // The subsequent one-time hero scan must handle that ordering, without
@@ -124,27 +169,37 @@ void AMoonfallCheckpointShrine::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero)
 
 void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
 {
- if (!IsValid(Hero) || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()) return;
+ if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Hero)
+     || Hero->IsActorBeingDestroyed() || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()) return;
+ if (!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) return;
  if (Hero->HasDiscoveredShrine(ShrineId))
  {
   RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
+  Hero->RestAtDiscoveredPreviewShrine(this);
   return;
  }
  if (Hero->DiscoverShrine(this))
  {
-  RefreshShrineDisplay(Hero);
+  // The discovery event may synchronously destroy either actor.
+  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
+  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) Hero->RestAtDiscoveredPreviewShrine(this);
   return;
  }
  // If an entry occurs mid-fall or while a transient save cannot complete,
  // an overlap event will not fire again until the hero leaves. Retry at most
  // eight times while nearby, with no per-frame Actor Tick.
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
+     || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
  const FVector Location = Hero->GetActorLocation();
- if (Hero->Health <= 0.f || Location.ContainsNaN() ||
-     FVector::DistSquared(Location, GetActorLocation()) > FMath::Square(220.f)) return;
+ if (!FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f || Location.ContainsNaN()
+     || GetActorLocation().ContainsNaN()
+     || FVector::DistSquared(Location, GetActorLocation()) > FMath::Square(220.f)) return;
  if (!GetWorldTimerManager().IsTimerActive(DiscoveryRetryTimer))
  {
   DiscoveryRetryAttempts = 0;
@@ -157,8 +212,10 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
 void AMoonfallCheckpointShrine::RetryPendingDiscovery()
 {
  AMoonfallHeroPawn* Hero = PendingDiscoveryHero.Get();
- if (!IsValid(Hero) || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()
-     || Hero->Health <= 0.f || Hero->GetActorLocation().ContainsNaN()
+ if (!GetWorld() || IsActorBeingDestroyed()) return;
+ if (!IsValid(Hero) || Hero->IsActorBeingDestroyed() || ShrineId.IsNone() || Hero->GetWorld() != GetWorld()
+     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()
      || FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) > FMath::Square(220.f)
      || ++DiscoveryRetryAttempts > 8)
  {

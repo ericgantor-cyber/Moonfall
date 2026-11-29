@@ -12,12 +12,52 @@ struct FMoonfallWorldLootRecord {
  UPROPERTY() FName LevelId = NAME_None;
 };
 // One persistent character, not a disposable match/run. Version before changing layout.
+USTRUCT()
+struct FMoonfallCompanionGearRecord {
+ GENERATED_BODY()
+ UPROPERTY() int32 Weapon=0;
+ UPROPERTY() int32 Armor=0;
+ UPROPERTY() int32 Accessory=0;
+ int32 Get(int32 Slot) const {return Slot==0?Weapon:Slot==1?Armor:Slot==2?Accessory:0;}
+ void Set(int32 Slot,int32 Code){if(Slot==0)Weapon=Code;else if(Slot==1)Armor=Code;else if(Slot==2)Accessory=Code;}
+};
+USTRUCT()
+struct FMoonfallCompanionPartyRecord {
+ GENERATED_BODY()
+ UPROPERTY() FName ResidentId=NAME_None;
+ UPROPERTY() int32 Stance=2;
+ UPROPERTY() float Health=100.f;
+ // Global cooldown remains even when the follower is dismissed.
+ UPROPERTY() int64 AbilityReadyUtc=0;
+};
+USTRUCT()
+struct FMoonfallBuybackEntry {
+ GENERATED_BODY()
+ UPROPERTY() int32 Code=0;
+ UPROPERTY() int64 Price=0;
+ // Missing in early tagged records defaults to the original sale formula.
+ UPROPERTY() int32 PriceVersion=1;
+};
+USTRUCT()
+struct FMoonfallBuybackRecord {
+ GENERATED_BODY()
+ UPROPERTY() TArray<FMoonfallBuybackEntry> Entries;
+};
 UCLASS()
 class MOONFALLUNREAL_API UMoonfallPersistentSave : public USaveGame {
  GENERATED_BODY()
 public:
- // V12: geographic Atlas exploration. Older V1-V11 saves remain readable.
- UPROPERTY() int32 Version = 12;
+ // V13: persistent classless talent ranks. Older V1-V12 saves load with zero ranks.
+ // V14: companion profiles keyed by stable resident ID; old saves default to none.
+ // V15 adds companion equipment owned separately from the hero's bag.
+ // V16 restores the recruited follower by stable resident ID, never by actor pointer.
+ // V17 stores all nine equipment IDs with legacy mirrors for slots 0–2.
+ UPROPERTY() int32 Version = 17;
+ UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
+ UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
+ UPROPERTY() TMap<FName,int32> CompanionProfiles;
+ // Exactly 141 ranks; validated against level, budgets and prerequisites before load.
+ UPROPERTY() TArray<int32> TalentRanks;
  // 6 zones x 8 columns x 7 rows, one safe 56-bit mask per zone.
  UPROPERTY() TArray<int64> ExploredZoneFogMasks;
  // V11 stores uncollected enemy loot in the same world-save transaction.
@@ -42,11 +82,19 @@ public:
  UPROPERTY() int32 Level = 1;
  UPROPERTY() int32 Experience = 0;
  UPROPERTY() int32 Salvage = 0;
+ // Additive, tagged economy field; missing in older saves defaults to zero.
+ UPROPERTY() int64 WalletCopper = 0;
+ // Shared faction specialty cooldowns; old tagged saves default to ready.
+ UPROPERTY() TArray<int64> MerchantRestockUtc={0,0,0,0};
+ UPROPERTY() TMap<FName,FMoonfallBuybackRecord> MerchantBuybackRecords;
  UPROPERTY() float MaxHealth = 100.f;
  UPROPERTY() TArray<int32> InventoryItemCodes;
+ UPROPERTY() int32 BagCapacity=100;
+ UPROPERTY() TArray<int32> VaultItemCodes;
  UPROPERTY() int32 EquippedWeaponCode = 0;
  UPROPERTY() int32 EquippedArmorCode = 0;
  UPROPERTY() int32 EquippedAccessoryCode = 0;
+ UPROPERTY() TArray<int32> EquippedSlotCodes = {0,0,0,0,0,0,0,0,0};
  UPROPERTY() int32 LeftSpell = 0;
  UPROPERTY() int32 RightSpell = 1;
 };

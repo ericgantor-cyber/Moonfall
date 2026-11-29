@@ -6,7 +6,13 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/PointLightComponent.h"
+#include "MoonfallSanctuaryArchitecture.h"
+#include "MoonfallLivingSimulation.h"
+#include "MoonfallRoadLandmarks.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Misc/PackageName.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/ConstructorHelpers.h"
@@ -15,13 +21,39 @@ AMoonfallArena::AMoonfallArena() {
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
  DungeonRoad = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonRoad"));
  DungeonRoad->SetupAttachment(GetRootComponent());
+ RegionalWaystationFloors = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalWaystationFloors"));
+ RegionalWaystationFloors->SetupAttachment(GetRootComponent());
+ RegionalWaystationFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ RegionalWaystationFloors->SetCollisionResponseToAllChannels(ECR_Block);
+ RegionalWaystationFloors->SetCullDistances(16000, 26000);
+ RegionalWaystationRuins = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalWaystationRuins"));
+ RegionalWaystationRuins->SetupAttachment(GetRootComponent());
+ RegionalWaystationRuins->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ RegionalWaystationRuins->SetGenerateOverlapEvents(false);
+ RegionalWaystationRuins->SetCastShadow(false);
+ RegionalWaystationRuins->SetCanEverAffectNavigation(false);
+ RegionalWaystationRuins->SetCullDistances(7000, 13000);
  DungeonRoad->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  DungeonRoad->SetCollisionResponseToAllChannels(ECR_Block);
  // Cull distant road tiles visually while their physical collision and
  // NavMesh geometry remain intact for uninterrupted travel across zones.
  DungeonRoad->SetCullDistances(24000, 34000);
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
- if (Cube.Succeeded()) DungeonRoad->SetStaticMesh(Cube.Object);
+ if (Cube.Succeeded()) {
+  DungeonRoad->SetStaticMesh(Cube.Object);
+  RegionalWaystationFloors->SetStaticMesh(Cube.Object);
+  RegionalWaystationRuins->SetStaticMesh(Cube.Object);
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_GothicColumn"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Column(
+     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_GothicColumn.SM_MF_GothicColumn"));
+  ProductionColumn=Column.Get();
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Shield(
+     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield.SM_MF_FirstlightShield"));
+  ProductionShield=Shield.Get();
+ }
 }
 void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
  // Reuse the mesh already loaded for the instanced dungeon road rather
@@ -45,6 +77,259 @@ void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
 }
 FVector AMoonfallArena::GetStartingSanctuaryLocation() const {
  return GetActorTransform().TransformPosition(FVector(0.f, 3500.f, 120.f));
+}
+void AMoonfallArena::CreateSanctuaryAtmosphere() {
+ if (!bEnableStartingSanctuary || !bEnableSanctuaryAtmosphere || !DungeonRoad) return;
+ UStaticMesh* StoneMesh = DungeonRoad->GetStaticMesh();
+ if (!StoneMesh) return;
+ // Both catalogs are fixed C++17 layouts and share the existing cube mesh.
+ // Batch all transforms before registration: two instancing components
+ // instead of dozens of ticking scene actors or per-block draw components.
+ using MoonfallSanctuaryArchitecture::FPiece;
+ // Substitute only the tall sanctuary pillars. The physical arena, road,
+ // relics and horizontal arch spans retain their original geometry.
+ UInstancedStaticMeshComponent* ImportedColumns=nullptr;
+ FBox ColumnBounds(ForceInit);
+ if (IsValid(ProductionColumn)) {
+  ColumnBounds=ProductionColumn->GetBoundingBox();
+  const FVector Size=ColumnBounds.GetSize();
+  if (ColumnBounds.IsValid && !ColumnBounds.Min.ContainsNaN() && !ColumnBounds.Max.ContainsNaN()
+      && !Size.ContainsNaN() && Size.GetMin()>0.1f && Size.GetMax()<100000.f) {
+   ImportedColumns=NewObject<UInstancedStaticMeshComponent>(this,TEXT("SanctuaryImportedColumns"));
+   if (IsValid(ImportedColumns)) {
+    ImportedColumns->SetupAttachment(GetRootComponent());
+    ImportedColumns->SetStaticMesh(ProductionColumn);
+    ImportedColumns->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ImportedColumns->SetCollisionResponseToAllChannels(ECR_Ignore);
+    ImportedColumns->SetGenerateOverlapEvents(false);
+    ImportedColumns->SetCastShadow(false);
+    ImportedColumns->SetCanEverAffectNavigation(false);
+    ImportedColumns->SetCullDistances(14000,22000);
+   }
+  }
+ }
+ const auto BuildDetails = [&](const TCHAR* Name, const FPiece* Pieces,
+                               int32 Count) -> UInstancedStaticMeshComponent* {
+  UInstancedStaticMeshComponent* Details =
+      NewObject<UInstancedStaticMeshComponent>(this, FName(Name));
+  if (!IsValid(Details)) return nullptr;
+  Details->SetupAttachment(GetRootComponent());
+  Details->SetStaticMesh(StoneMesh);
+  Details->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Details->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Details->SetGenerateOverlapEvents(false);
+  Details->SetCastShadow(false);
+  Details->SetCanEverAffectNavigation(false);
+  Details->SetCullDistances(14000, 22000);
+  Details->PreAllocateInstancesMemory(Count);
+  for (int32 Index = 0; Index < Count; ++Index) {
+   const FPiece& Piece = Pieces[Index];
+   if (IsValid(ImportedColumns) && Pieces==MoonfallSanctuaryArchitecture::GothicStone
+       && Piece.ScaleZ>=4.9f && Piece.ScaleX<=1.f && Piece.ScaleY<=1.f
+       && Piece.YawDegrees==0.f) {
+    const FVector Size=ColumnBounds.GetSize();
+    const FVector Scale(100.f*Piece.ScaleX/Size.X,100.f*Piece.ScaleY/Size.Y,100.f*Piece.ScaleZ/Size.Z);
+    const FVector Location=FVector(Piece.X,Piece.Y,Piece.Z)-ColumnBounds.GetCenter()*Scale;
+    if (ImportedColumns->AddInstance(FTransform(FRotator::ZeroRotator,Location,Scale))!=INDEX_NONE)
+     continue;
+   }
+   Details->AddInstance(FTransform(
+       FRotator(0.f, Piece.YawDegrees, 0.f),
+       FVector(Piece.X, Piece.Y, Piece.Z),
+       FVector(Piece.ScaleX, Piece.ScaleY, Piece.ScaleZ)));
+  }
+  AddInstanceComponent(Details);
+  Details->RegisterComponent();
+  return Details;
+ };
+ SanctuaryGothicDetails = BuildDetails(TEXT("SanctuaryGothicDetails"),
+     MoonfallSanctuaryArchitecture::GothicStone,
+     static_cast<int32>(MoonfallSanctuaryArchitecture::GothicCount));
+ if (IsValid(ImportedColumns)) {
+  AddInstanceComponent(ImportedColumns);
+  ImportedColumns->RegisterComponent();
+ }
+ SanctuaryMoonstoneDetails = BuildDetails(TEXT("SanctuaryMoonstoneDetails"),
+     MoonfallSanctuaryArchitecture::MoonstoneRelics,
+     static_cast<int32>(MoonfallSanctuaryArchitecture::RelicCount));
+
+ // Imported heraldry is display-only, mounted on the existing outer pillars.
+ // No shield equipment, guard mechanics, collision or navigation changes.
+ if (IsValid(ProductionShield)) {
+  const FBox Bounds=ProductionShield->GetBoundingBox();
+  const FVector Size=Bounds.GetSize();
+  const double Span=Size.GetMax();
+  if (Bounds.IsValid && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+      && !Size.ContainsNaN() && Size.GetMin()>0.1f && Span<100000.f) {
+   UInstancedStaticMeshComponent* Shields=NewObject<UInstancedStaticMeshComponent>(this,TEXT("SanctuaryShieldHeraldry"));
+   if (IsValid(Shields)) {
+    Shields->SetupAttachment(GetRootComponent());
+    Shields->SetStaticMesh(ProductionShield);
+    Shields->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Shields->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Shields->SetGenerateOverlapEvents(false);
+    Shields->SetCastShadow(false);
+    Shields->SetCanEverAffectNavigation(false);
+    Shields->SetCullDistances(8000,12000);
+    Shields->PreAllocateInstancesMemory(8);
+    const float Scale=60.f/static_cast<float>(Span);
+    const FRotator Rotation(90.f,0.f,0.f);
+    const FVector Offset=Rotation.RotateVector(Bounds.GetCenter()*Scale);
+    for (float X : {-760.f,760.f})
+     for (float Y : {2670.f,3170.f,3870.f,4370.f})
+      Shields->AddInstance(FTransform(Rotation,FVector(X+50.f,Y,210.f)-Offset,FVector(Scale)));
+    AddInstanceComponent(Shields);
+    Shields->RegisterComponent();
+   }
+  }
+ }
+ // Four soft moon-blue beacons. No shadow casters, extra ticking or FX systems.
+ // Lights and all stonework inherit the arena transform if a map is rotated.
+ const FVector Lanterns[] = {
+  FVector(-465.f, 3480.f, 260.f), FVector(465.f, 3480.f, 260.f),
+  FVector(-760.f, 4160.f, 310.f), FVector(760.f, 4160.f, 310.f)
+ };
+ for (const FVector& Position : Lanterns) {
+  UPointLightComponent* MoonLight = NewObject<UPointLightComponent>(this);
+  if (!IsValid(MoonLight)) continue;
+  MoonLight->SetupAttachment(GetRootComponent());
+  MoonLight->SetRelativeLocation(Position);
+  MoonLight->SetLightColor(FLinearColor(0.32f, 0.56f, 0.92f));
+  MoonLight->SetIntensity(550.f);
+  MoonLight->SetAttenuationRadius(660.f);
+  MoonLight->SetCastShadows(false);
+  AddInstanceComponent(MoonLight);
+  MoonLight->RegisterComponent();
+  SanctuaryMoonLights.Add(MoonLight);
+ }
+
+ // Optional lore is readable in the world, never a forced blocking tutorial.
+ struct FStoryPlaque { const TCHAR* Id; const TCHAR* Caption; FVector At; };
+ const FStoryPlaque Plaques[] = {
+  {TEXT("FirstlightOath"), TEXT("THE FIRSTLIGHT OATH\nTHE SIX ROADS HOLD DIFFERENT TRUTHS"),
+      FVector(560.f, 3850.f, 180.f)},
+  {TEXT("FirstlightWarden"), TEXT("A BROKEN GATE, AN OPEN ROAD\nFOLLOW THE SOUTHERN PASS"),
+      FVector(-560.f, 2940.f, 165.f)},
+  {TEXT("FirstlightMoon"), TEXT("THE MOON IS SHATTERED\nLET THE WITNESSES SPEAK"),
+      FVector(570.f, 4430.f, 165.f)}
+ };
+ for (const FStoryPlaque& Plaque : Plaques) {
+  UTextRenderComponent* LoreMarker =
+      NewObject<UTextRenderComponent>(this, FName(Plaque.Id));
+  if (!IsValid(LoreMarker)) continue;
+  LoreMarker->SetupAttachment(GetRootComponent());
+  LoreMarker->SetText(FText::FromString(Plaque.Caption));
+  LoreMarker->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+  LoreMarker->SetWorldSize(29.f);
+  LoreMarker->SetTextRenderColor(FColor(172, 215, 246));
+  LoreMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  LoreMarker->SetGenerateOverlapEvents(false);
+  LoreMarker->SetCanEverAffectNavigation(false);
+  LoreMarker->SetRelativeLocation(Plaque.At);
+  LoreMarker->RegisterComponent();
+  SanctuaryGuideSigns.Add(LoreMarker);
+ }
+}
+
+void AMoonfallArena::CreateRegionalLandmarks() {
+ if (!bEnableRegionalLandmarks || !IsValid(DungeonRoad)) return;
+ UStaticMesh* Cube=DungeonRoad->GetStaticMesh();
+ if (!Cube) return;
+ // One mesh batch for six region-specific skylines. Every piece is beyond
+ // the road's walkable Y strip, so combat lines and all 30 entrances remain.
+ UInstancedStaticMeshComponent* Details=
+   NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionLandmarkDetails"));
+ if (!IsValid(Details)) return;
+ Details->SetupAttachment(GetRootComponent());
+ Details->SetStaticMesh(Cube);
+ Details->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Details->SetCollisionResponseToAllChannels(ECR_Ignore);
+ Details->SetGenerateOverlapEvents(false);
+ Details->SetCastShadow(false);
+ Details->SetCanEverAffectNavigation(false);
+ Details->SetCullDistances(18000,28000);
+ Details->PreAllocateInstancesMemory(6 * 3 * UE_ARRAY_COUNT(MoonfallRoadLandmarks::Placements));
+ for (int32 Zone=0;Zone<6;++Zone) {
+  const float CenterX=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
+  // Forest spires, foundry stacks, frost monoliths, fractured ash towers:
+  // authored silhouettes, not procedural collision terrain.
+  const float Height=Zone==1?5.2f:(Zone==3?3.6f:(Zone==4?4.8f:2.7f));
+  const float Width=Zone==2?2.7f:(Zone==5?1.1f:1.5f);
+  // Every instance sits in an authored side gap between dungeon lanes.
+  // Compile-time guards forbid future offsets from entering any chamber.
+  for (const MoonfallRoadLandmarks::FPlacement& Spec:
+       MoonfallRoadLandmarks::Placements) {
+   const float H=FMath::Clamp(Height*Spec.Height,1.f,7.f);
+   Details->AddInstance(FTransform(FRotator::ZeroRotator,
+      FVector(CenterX+Spec.X,Spec.Y,H*50.f),
+      FVector(Width,Width,H)));
+   // Two sculpted crown tiers per landmark; no new actors, lights or mesh batch.
+   const auto& Art=MoonfallRoadLandmarks::ArtProfiles[Zone];
+   const float Top=H*100.f;
+   Details->AddInstance(FTransform(FRotator(0.f,Art.CrownYaw,0.f),
+      FVector(CenterX+Spec.X,Spec.Y,Top+Art.CrownHeight*50.f),
+      FVector(Art.CrownWidth,Art.CrownWidth,Art.CrownHeight)));
+   Details->AddInstance(FTransform(FRotator::ZeroRotator,
+      FVector(CenterX+Spec.X,Spec.Y,Top+Art.CrownHeight*100.f+Art.TipHeight*50.f),
+      FVector(Art.TipWidth,Art.TipWidth,Art.TipHeight)));
+  }
+ }
+ AddInstanceComponent(Details);
+ Details->RegisterComponent();
+ RegionLandmarkDetails=Details;
+ // Six bounded, shadow-free weather lights (one per connected region).
+ // Preserve zone identity even if creation of an earlier light fails.
+ RegionWeatherLights.SetNum(6);
+ LastRegionWeatherPhase=-1;
+ for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;
+ for (int32 Zone=0;Zone<6;++Zone) {
+  UPointLightComponent* Light=NewObject<UPointLightComponent>(this);
+  if (!IsValid(Light)) continue;
+  Light->SetupAttachment(GetRootComponent());
+  Light->SetRelativeLocation(FVector(
+      (static_cast<float>(Zone*5+2)-14.5f)*1350.f,-2500.f,420.f));
+  Light->SetAttenuationRadius(3000.f);
+  Light->SetCastShadows(false);
+  Light->SetIntensity(300.f);
+  AddInstanceComponent(Light);
+  Light->RegisterComponent();
+  RegionWeatherLights[Zone]=Light;
+ }
+ UpdateRegionWeather(0.f);
+}
+void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
+ if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
+ const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
+ if (LastRegionWeatherPhase==Phase) return;
+ LastRegionWeatherPhase=Phase;
+ for (int32 Zone=0;Zone<RegionWeatherLights.Num() && Zone<6;++Zone) {
+  UPointLightComponent* Light=RegionWeatherLights[Zone];
+  if (!IsValid(Light)) continue;
+  const auto Weather=MoonfallLivingSimulation::WeatherFor(Zone,Phase);
+  const int32 WeatherId=static_cast<int32>(Weather);
+  // Adjacent phases often share the same weather. Avoid redundant render
+  // state updates without changing the authored lighting or phase schedule.
+  if (AppliedRegionWeather[Zone]==WeatherId) continue;
+  FLinearColor Tint(0.66f,0.78f,0.89f);
+  float Intensity=300.f;
+  switch (Weather) {
+   case MoonfallLivingSimulation::EWeather::Ash:
+    Tint=FLinearColor(0.94f,0.36f,0.18f);Intensity=420.f;break;
+   case MoonfallLivingSimulation::EWeather::Storm:
+    Tint=FLinearColor(0.33f,0.43f,0.78f);Intensity=260.f;break;
+   case MoonfallLivingSimulation::EWeather::Snow:
+    Tint=FLinearColor(0.63f,0.85f,1.f);Intensity=440.f;break;
+   case MoonfallLivingSimulation::EWeather::Fog:
+    Tint=FLinearColor(0.58f,0.72f,0.78f);Intensity=210.f;break;
+   case MoonfallLivingSimulation::EWeather::Rain:
+    Tint=FLinearColor(0.42f,0.65f,0.93f);Intensity=310.f;break;
+   case MoonfallLivingSimulation::EWeather::Clear:
+    Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
+  }
+  Light->SetLightColor(Tint);
+  Light->SetIntensity(Intensity);
+  AppliedRegionWeather[Zone]=WeatherId;
+ }
 }
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();
@@ -71,6 +356,7 @@ void AMoonfallArena::BeginPlay() {
   CreateBlock(FVector(900,3850,60),FVector(1.3f,1.3f,2.4f));
   CreateBlock(FVector(-900,2800,60),FVector(1.3f,1.3f,2.4f));
   CreateBlock(FVector(900,2800,60),FVector(1.3f,1.3f,2.4f));
+  CreateSanctuaryAtmosphere();
  } else {
   // Avoid an exit into empty world space when the sanctuary is disabled.
   CreateBlock(FVector(0,1500,200),FVector(30,1,5));
@@ -86,11 +372,14 @@ void AMoonfallArena::BeginPlay() {
  // the road by 200 units; the south arena bridge joins it at the center.
  // Only 30 mesh instances, not 30 extra actors or dynamic pathfinding ticks.
  DungeonRoad->ClearInstances();
+ DungeonRoad->PreAllocateInstancesMemory(30);
  for (int32 Slot = 0; Slot < 30; ++Slot) {
   const float X = (static_cast<float>(Slot) - 14.5f) * 1350.f;
   DungeonRoad->AddInstance(FTransform(FRotator::ZeroRotator,
     FVector(X, -2500.f, -20.f), FVector(13.5f, 9.f, 0.4f)));
  }
+ // Bounded silhouette landmarks and nonshadow weather lights, outside the road.
+ CreateRegionalLandmarks();
  // One readable sign for each five-dungeon zone. UI/map code can also obtain
  // exact entrance positions from the game mode without scanning actors.
  // Noncolliding components cost no Tick and do not obstruct the road.
@@ -100,6 +389,8 @@ void AMoonfallArena::BeginPlay() {
   if (!IsValid(Sign)) continue;
   Sign->SetupAttachment(GetRootComponent());
   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Sign->SetGenerateOverlapEvents(false);
+  Sign->SetCanEverAffectNavigation(false);
   static const TCHAR* RegionNames[6] = {TEXT("ASHEN WILDS"), TEXT("MOONVEIL FOREST"), TEXT("HOLLOW DEPTHS"), TEXT("IRON FOUNDRY"), TEXT("FROSTBOUND REACH"), TEXT("ECLIPSE WASTES")};
   Sign->SetText(FText::FromString(FString::Printf(TEXT("%s | DUNGEONS %d-%d"), RegionNames[Zone], Zone * 5 + 1, Zone * 5 + 5)));
   Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
@@ -110,6 +401,157 @@ void AMoonfallArena::BeginPlay() {
   // Initialize before registration to avoid a post-register transform update.
   Sign->RegisterComponent();
   DungeonZoneSigns.Add(Sign);
+ }
+ // Six optional regional waystations share the dungeon road instead of
+ // creating isolated maps, fast-travel loading screens or per-frame ticks.
+ // Platform north edge stays safely away from the southern dungeon entrances;
+ // its south edge overlaps the road by 230 units at the same floor height.
+ if (bEnableRegionalWaystations && GetWorld() && RegionalWaystationFloors
+     && RegionalWaystationRuins && RegionalWaystationFloors->GetStaticMesh()) {
+  struct FWaystationSite {
+   const TCHAR* Name;
+   const TCHAR* ShrineId;
+   const TCHAR* ShrineTitle;
+   const TCHAR* ScoutId;
+   const TCHAR* ScoutName;
+   const TCHAR* CompanionId;
+   const TCHAR* CompanionName;
+   const TCHAR* Faction;
+   const TCHAR* CompanionRole;
+   const TCHAR* ScoutGreeting;
+   const TCHAR* CompanionGreeting;
+   int32 ScoutRace;
+   int32 CompanionRace;
+  };
+  // Stable IDs deliberately differ from the four pre-existing shrines and
+  // from the twelve Crossroads residents. Their existing persisted quest
+  // and bond maps can store these residents without a new save version.
+  static const FWaystationSite Sites[6] = {
+   {TEXT("EMBERWATCH CAMP"), TEXT("waystation_ashen"), TEXT("Emberwatch Shrine"),
+    TEXT("waystation_ashen_scout"), TEXT("Cinder Runner"),
+    TEXT("waystation_ashen_artisan"), TEXT("Ashforge Keeper"),
+    TEXT("AshenClans"), TEXT("Merchant"),
+    TEXT("Ashen paths are unsafe beyond the third dungeon. Stay near the beacons."),
+    TEXT("Trade salvage here before the ash storms return."), 5, 3},
+   {TEXT("SILVERLEAF REFUGE"), TEXT("waystation_moonveil"), TEXT("Silverleaf Shrine"),
+    TEXT("waystation_moonveil_scout"), TEXT("Mira Fernstep"),
+    TEXT("waystation_moonveil_scholar"), TEXT("Selune Whisper"),
+    TEXT("VerdantCircle"), TEXT("Scholar"),
+    TEXT("The forest remembers each traveler who leaves the road."),
+    TEXT("I study the old moon-runes hidden in these groves."), 2, 1},
+   {TEXT("DEEPSTONE HAVEN"), TEXT("waystation_hollows"), TEXT("Deepstone Shrine"),
+    TEXT("waystation_hollows_scout"), TEXT("Nox Tunnelwatch"),
+    TEXT("waystation_hollows_tinker"), TEXT("Dara Flint"),
+    TEXT("StoneHearth"), TEXT("Tinker"),
+    TEXT("Deep tunnels shift. Return here before the lanterns fade."),
+    TEXT("I can repair your kit when my workshop opens."), 3, 6},
+   {TEXT("SPARKFALL RELAY"), TEXT("waystation_foundry"), TEXT("Sparkfall Shrine"),
+    TEXT("waystation_foundry_scout"), TEXT("Kora Spark"),
+    TEXT("waystation_foundry_tinker"), TEXT("Mek Ironhand"),
+    TEXT("StoneHearth"), TEXT("Tinker"),
+    TEXT("The foundry roars again. Mind the broken machinery."),
+    TEXT("Bring me salvage from the ironworks when you return."), 6, 3},
+   {TEXT("WINTERGLASS LODGE"), TEXT("waystation_frost"), TEXT("Winterglass Shrine"),
+    TEXT("waystation_frost_scout"), TEXT("Eira Froststep"),
+    TEXT("waystation_frost_scholar"), TEXT("Orin Snowbind"),
+    TEXT("MoonCoven"), TEXT("Scholar"),
+    TEXT("The frozen trail is safe only near these lights."),
+    TEXT("The ice preserves stories older than our shrines."), 10, 1},
+   {TEXT("DUSKWATCH REFUGE"), TEXT("waystation_eclipse"), TEXT("Duskwatch Shrine"),
+    TEXT("waystation_eclipse_scout"), TEXT("Sable Nightroad"),
+    TEXT("waystation_eclipse_elder"), TEXT("Vesper Rune"),
+    TEXT("MoonCoven"), TEXT("Elder"),
+    TEXT("The eclipse frontier begins beyond this last refuge."),
+    TEXT("Return from the wastes and tell me what survived."), 9, 11}
+  };
+  RegionalWaystationFloors->ClearInstances();
+  RegionalWaystationRuins->ClearInstances();
+  for (int32 Zone = 0; Zone < 6; ++Zone) {
+   const FWaystationSite& Site = Sites[Zone];
+   // The third of each five-dungeon region is the center of its road segment.
+   const float ZoneCenterX = (static_cast<float>(Zone * 5 + 2) - 14.5f) * 1350.f;
+   RegionalWaystationFloors->AddInstance(FTransform(FRotator::ZeroRotator,
+     FVector(ZoneCenterX, -1800.f, -20.f), FVector(7.4f, 9.6f, 0.4f)));
+   // Four non-colliding pillars per camp, instanced in a single mesh draw.
+   // Do not obstruct the 400-unit center walking route to the shrine.
+   for (int32 Side = -1; Side <= 1; Side += 2) {
+    for (int32 End = -1; End <= 1; End += 2) {
+     const float Height = 2.3f + 0.14f * Zone + (End == 1 ? 0.35f : 0.f);
+     RegionalWaystationRuins->AddInstance(FTransform(FRotator::ZeroRotator,
+       FVector(ZoneCenterX + 300.f * Side, -1800.f + 290.f * End,
+         Height * 50.f), FVector(0.8f, 0.8f, Height)));
+    }
+   }
+   UTextRenderComponent* Sign = NewObject<UTextRenderComponent>(
+     this, FName(*FString::Printf(TEXT("RegionalWaystationSign_%d"), Zone)));
+   if (IsValid(Sign)) {
+    Sign->SetupAttachment(GetRootComponent());
+    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Sign->SetGenerateOverlapEvents(false);
+    Sign->SetCanEverAffectNavigation(false);
+    Sign->SetText(FText::FromString(FString::Printf(
+      TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS"), Site.Name)));
+    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    Sign->SetWorldSize(44.f);
+    Sign->SetTextRenderColor(FColor(180, 225, 245));
+    Sign->SetRelativeLocation(FVector(ZoneCenterX, -1590.f, 155.f));
+    Sign->RegisterComponent();
+    RegionalWaystationSigns.Add(Sign);
+   }
+   // A separate road-facing cue is visible before the player turns north.
+   // It never blocks movement or relies on a colored map pin.
+   UTextRenderComponent* RoadGuide = NewObject<UTextRenderComponent>(
+     this, FName(*FString::Printf(TEXT("RegionalRoadGuideSign_%d"), Zone)));
+   if (IsValid(RoadGuide)) {
+    RoadGuide->SetupAttachment(GetRootComponent());
+    RoadGuide->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RoadGuide->SetGenerateOverlapEvents(false);
+    RoadGuide->SetCanEverAffectNavigation(false);
+    RoadGuide->SetText(FText::FromString(FString::Printf(
+      TEXT("NORTH: %s\nSHRINE + CONTRACTS"), Site.Name)));
+    RoadGuide->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    RoadGuide->SetWorldSize(32.f);
+    RoadGuide->SetTextRenderColor(FColor(255, 216, 148));
+    RoadGuide->SetRelativeLocation(FVector(ZoneCenterX, -2150.f, 170.f));
+    RoadGuide->RegisterComponent();
+    RegionalWaystationSigns.Add(RoadGuide);
+   }
+   const FVector ShrineLocation = GetActorTransform().TransformPosition(
+     FVector(ZoneCenterX, -1500.f, 0.f));
+   const FTransform ShrineTransform(FRotator::ZeroRotator, ShrineLocation);
+   AMoonfallCheckpointShrine* Shrine =
+     GetWorld()->SpawnActorDeferred<AMoonfallCheckpointShrine>(
+       AMoonfallCheckpointShrine::StaticClass(), ShrineTransform, this, nullptr,
+       ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+   if (IsValid(Shrine)) {
+    Shrine->ShrineId = FName(Site.ShrineId);
+    Shrine->MapDisplayName = FText::FromString(Site.ShrineTitle);
+    Shrine->FinishSpawning(ShrineTransform);
+   }
+   // These NPCs use the existing mouse/controller conversation, reputation,
+   // one-time salvage contract, resident-bond and save pathways.
+   for (int32 Resident = 0; Resident < 2; ++Resident) {
+    const FVector Local(ZoneCenterX + (Resident == 0 ? -180.f : 180.f),
+                        -1890.f, 60.f);
+    const FTransform NpcTransform(FRotator::ZeroRotator,
+      GetActorTransform().TransformPosition(Local));
+    AMoonfallWorldNPC* Person = GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(
+      AMoonfallWorldNPC::StaticClass(), NpcTransform, this, nullptr,
+      ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!IsValid(Person)) continue;
+    Person->ResidentId = FName(Resident == 0 ? Site.ScoutId : Site.CompanionId);
+    Person->DisplayName = FText::FromString(
+      Resident == 0 ? Site.ScoutName : Site.CompanionName);
+    Person->Greeting = FText::FromString(
+      Resident == 0 ? Site.ScoutGreeting : Site.CompanionGreeting);
+    Person->RaceId = Resident == 0 ? Site.ScoutRace : Site.CompanionRace;
+    Person->FactionId = FName(Site.Faction);
+    Person->SettlementId = FName(Site.ShrineId);
+    Person->SocialRole = FName(Resident == 0 ? TEXT("Scout") : Site.CompanionRole);
+    Person->InteractRange = 300.f;
+    Person->FinishSpawning(NpcTransform);
+   }
+  }
  }
  if (bEnableStartingSanctuary) {
   // Clear, readable world-space directions instead of forced modal tutorials.
@@ -153,6 +595,7 @@ void AMoonfallArena::BeginPlay() {
    Sign->SetupAttachment(GetRootComponent());
    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Sign->SetGenerateOverlapEvents(false);
+   Sign->SetCanEverAffectNavigation(false);
    Sign->SetText(FText::FromString(Entry.Message));
    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
    Sign->SetWorldSize(36.f);
@@ -218,6 +661,35 @@ void AMoonfallArena::BeginPlay() {
   Guide->SocialRole = FName(TEXT("Guide"));
   Guide->DisplayName = FText::FromString(TEXT("Wandering Guide"));
   Guide->Greeting = FText::FromString(TEXT("The Sanctuary is safe. Follow the southern gate to the Crossroads, then the road to all six regions."));
+ }
+ // Two stable, no-Tick sanctuary residents add role-based conversations
+ // and use the existing resident contract/bond system without new save fields.
+ if (bEnableStartingSanctuary) {
+  struct FSanctuaryResident {
+   const TCHAR* Id; const TCHAR* Name; const TCHAR* Role;
+   const TCHAR* Faction; const TCHAR* Greeting; int32 Race; FVector Position;
+  };
+  const FSanctuaryResident People[] = {
+   {TEXT("FirstlightArchivist"), TEXT("Archivist Veyra"), TEXT("Scholar"),
+    TEXT("MoonCoven"), TEXT("Every road remembers a different fragment of the broken oath."),
+    1, FVector(510.f, 4040.f, 60.f)},
+   {TEXT("FirstlightWatchkeeper"), TEXT("Warden Cael"), TEXT("Guard"),
+    TEXT("The northern sentries are for practice. The southern gate leads to the Crossroads."),
+    0, FVector(-515.f, 3220.f, 60.f)}
+  };
+  for (const FSanctuaryResident& Entry : People) {
+   const FVector WorldPosition = GetActorTransform().TransformPosition(Entry.Position);
+   if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
+       AMoonfallWorldNPC::StaticClass(), WorldPosition, GetActorRotation())) {
+    Person->ResidentId = FName(Entry.Id);
+    Person->DisplayName = FText::FromString(Entry.Name);
+    Person->SocialRole = FName(Entry.Role);
+    Person->FactionId = FName(Entry.Faction);
+    Person->SettlementId = FName(TEXT("Firstlight"));
+    Person->RaceId = Entry.Race;
+    Person->Greeting = FText::FromString(Entry.Greeting);
+   }
+  }
  }
  // Twelve fixed representatives from every playable ancestry, coexisting
  // in one Crossroads settlement. No NPC tick, random spawn or new game mode.
