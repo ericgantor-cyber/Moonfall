@@ -44,6 +44,40 @@ FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
  return Sample;
 }
 
+FMoonfallRigLookSample FMoonfallRigLookSample::FromDirection(const FVector& Direction, double ActorYaw, float MaxYaw, float MaxPitch)
+{
+ FMoonfallRigLookSample Sample;
+ if (Direction.ContainsNaN() || !FMath::IsFinite(ActorYaw)
+     || !FMath::IsFinite(MaxYaw) || !FMath::IsFinite(MaxPitch)
+     || MaxYaw < 0.f || MaxYaw > 90.f || MaxPitch < 0.f || MaxPitch > 90.f)
+  return Sample;
+ const double LengthSquared = Direction.SizeSquared();
+ if (!FMath::IsFinite(LengthSquared) || LengthSquared < UE_SMALL_NUMBER)
+  return Sample;
+ const FVector Local = FRotator(0.0, FRotator::NormalizeAxis(ActorYaw), 0.0)
+     .UnrotateVector(Direction / FMath::Sqrt(LengthSquared));
+ if (Local.ContainsNaN()) return Sample;
+ const double Horizontal = Local.Size2D();
+ const double YawDegrees = Horizontal > UE_SMALL_NUMBER
+     ? FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X)) : 0.0;
+ const double PitchDegrees = FMath::RadiansToDegrees(FMath::Atan2(Local.Z, Horizontal));
+ Sample.bValid = true;
+ Sample.bWithinLimits = FMath::Abs(YawDegrees) <= MaxYaw && FMath::Abs(PitchDegrees) <= MaxPitch;
+ Sample.Yaw = static_cast<float>(FMath::Clamp(YawDegrees, -static_cast<double>(MaxYaw), static_cast<double>(MaxYaw)));
+ Sample.Pitch = static_cast<float>(FMath::Clamp(PitchDegrees, -static_cast<double>(MaxPitch), static_cast<double>(MaxPitch)));
+ return Sample;
+}
+
+FMoonfallRigLookSample UMoonfallActorRigComponent::GetRigLookSample(const FVector& WorldTarget, float MaxYaw, float MaxPitch) const
+{
+ const AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || WorldTarget.ContainsNaN()) return FMoonfallRigLookSample();
+ FVector EyeLocation;
+ FRotator EyeRotation;
+ Owner->GetActorEyesViewPoint(EyeLocation, EyeRotation);
+ return FMoonfallRigLookSample::FromDirection(WorldTarget - EyeLocation, Owner->GetActorRotation().Yaw, MaxYaw, MaxPitch);
+}
+
 UMoonfallActorRigComponent::UMoonfallActorRigComponent()
 {
  PrimaryComponentTick.bCanEverTick = false;
