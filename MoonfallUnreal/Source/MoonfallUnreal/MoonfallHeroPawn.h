@@ -169,6 +169,8 @@ public:
  bool ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const;
  // Call when the custom body mesh is assigned or replaced.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
+ // Only an explicitly tagged player body may receive a reviewed compatible mesh.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
