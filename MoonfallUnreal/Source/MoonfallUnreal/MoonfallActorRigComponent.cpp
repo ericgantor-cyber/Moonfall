@@ -28,6 +28,7 @@ FMoonfallRigMotionSample FMoonfallRigMotionSample::FromVelocity(const FVector& W
 
 FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
 {
+ if (!IsInGameThread()) return FMoonfallRigMotionSample();
  const AActor* Owner = GetOwner();
  if (!IsValid(Owner)) return FMoonfallRigMotionSample();
  FMoonfallRigMotionSample Sample = FMoonfallRigMotionSample::FromVelocity(Owner->GetVelocity(), Owner->GetActorRotation().Yaw);
@@ -70,6 +71,7 @@ FMoonfallRigLookSample FMoonfallRigLookSample::FromDirection(const FVector& Dire
 
 FMoonfallRigLookSample UMoonfallActorRigComponent::GetRigLookSample(const FVector& WorldTarget, float MaxYaw, float MaxPitch) const
 {
+ if (!IsInGameThread()) return FMoonfallRigLookSample();
  const AActor* Owner = GetOwner();
  if (!IsValid(Owner) || WorldTarget.ContainsNaN()) return FMoonfallRigLookSample();
  FVector EyeLocation;
@@ -235,7 +237,7 @@ bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
 bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate)
 {
  // Bound visual playback; malformed rates must not freeze or reverse a rig.
- if (!FMath::IsFinite(PlayRate) || PlayRate < 0.25f || PlayRate > 2.f)
+ if (!IsInGameThread() || CueId.IsNone() || !FMath::IsFinite(PlayRate) || PlayRate < 0.25f || PlayRate > 2.f)
   return false;
  AActor* Owner = GetOwner();
  if (!IsValid(Owner)) return false;
@@ -243,17 +245,23 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
      || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
      || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
   RefreshRig();
- if (!HasRigCue(CueId) || !RigMesh->IsRegistered()) return false;
- const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
- UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
- UAnimInstance* Anim = RigMesh->GetAnimInstance();
- if (!IsValid(Montage) || !IsValid(Anim) || Montage->HasRootMotion())
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset()))
   return false;
+ const TObjectPtr<UAnimMontage>* Entry = PresentationCues.Find(CueId);
+ UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
+ UAnimInstance* Anim = Mesh->GetAnimInstance();
+ if (!IsValid(Montage) || !IsValid(Anim) || Montage->HasRootMotion()
+     || !IsValid(Montage->GetSkeleton()) || Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton())
+  return false;
+ // Reject shared gameplay assets even when accidentally added to the allowlist.
+ for (const auto& Pair : MontageCues)
+  if (Pair.Value.Get() == Montage) return false;
  // Repeated requests should not restart a gesture or idle variation.
  if (Anim->Montage_IsPlaying(Montage)) return true;
  // Preserve currently active montages, including those in the same slot
  // group. Cosmetic requests must yield to gameplay animation.
- if (Anim->IsAnyMontagePlaying()) return false;
+ if (Anim->IsAnyMontagePlaying() || Anim->GetCurrentActiveMontage() != nullptr) return false;
  const float Duration = Anim->Montage_Play(Montage, PlayRate,
      EMontagePlayReturnType::MontageLength, 0.f, false);
  return FMath::IsFinite(Duration) && Duration > 0.f;
@@ -262,10 +270,13 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
 bool UMoonfallActorRigComponent::SetRigExpression(FName ExpressionId, float Weight)
 {
  // Explicit authoring only. Do not guess morph names or synthesize geometry.
- if (ExpressionId.IsNone() || !FMath::IsFinite(Weight) || Weight < 0.f || Weight > 1.f)
+ if (!IsInGameThread() || ExpressionId.IsNone() || !FMath::IsFinite(Weight) || Weight < 0.f || Weight > 1.f)
   return false;
  const FName* MorphName = ExpressionMorphs.Find(ExpressionId);
  if (!MorphName || MorphName->IsNone()) return false;
+ // Two expression aliases must not silently overwrite or clear one target.
+ for (const auto& Pair : ExpressionMorphs)
+  if (Pair.Key != ExpressionId && Pair.Value == *MorphName) return false;
  AActor* Owner = GetOwner();
  if (!IsValid(Owner)) return false;
  if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
@@ -316,6 +327,7 @@ bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
 
 bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic, FName SocketName)
 {
+ if (!IsInGameThread()) return false;
  AActor* Owner = GetOwner();
  if (!IsValid(Owner) || !IsValid(Cosmetic) || Cosmetic->GetOwner() != Owner
      || Cosmetic == Owner->GetRootComponent() || SocketName.IsNone()
@@ -328,7 +340,8 @@ bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic
   RefreshRig();
  USkeletalMeshComponent* Mesh = RigMesh.Get();
  if (!IsValid(Mesh) || Mesh == Cosmetic || !IsValid(Mesh->GetSkeletalMeshAsset())
-     || !Mesh->DoesSocketExist(SocketName) || !Mesh->IsRegistered() || !Cosmetic->IsRegistered())
+     || !Mesh->DoesSocketExist(SocketName) || !Mesh->IsRegistered() || !Cosmetic->IsRegistered()
+     || Mesh->IsAttachedTo(Cosmetic))
   return false;
  // No gameplay transforms, collision settings, mesh assets or materials are modified.
  return Cosmetic->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
@@ -336,6 +349,7 @@ bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic
 
 bool UMoonfallActorRigComponent::SetRigClothSuspended(bool bSuspended)
 {
+ if (!IsInGameThread()) return false;
  AActor* Owner = GetOwner();
  if (!IsValid(Owner)) return false;
  if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
