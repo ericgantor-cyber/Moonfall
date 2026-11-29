@@ -51,3 +51,7 @@ An explicit valid same-owner PreferredRigMesh always takes precedence. Without o
 ### Resident environmental gestures
 
 Optional presentation cue IDs `Environment.Alarmed`, `Environment.Vigilant`, and `Environment.Storm` are requested on eligible state transitions using the existing living-world pulse. Danger takes precedence over weather; conversation, downed or held companions, minimal-tier actors and dedicated servers suppress requests. Leaving those conditions permits a new reaction on re-entry. Missing or blocked cues are not retried every pulse. Author cosmetic-only, non-root-motion montages for the existing rig; no assets, AI decisions or movement rules are changed. Native verification remains required.
+
+### Boss phase material presentation
+
+Optional authored scalar `Combat.BossPhase` receives 0, 0.5 or 1 for phases 1, 2 and 3. The existing AI update synchronizes valid boss rigs and retries after asset swaps. Missing bindings and minimal-tier or dedicated-server actors skip the update. The material adapter retains per-instance ownership and suppresses unchanged writes. No combat animation, collision, damage, warning, phase timing or base artwork is changed. Author an appropriate material parameter before use; native visual verification remains required.
