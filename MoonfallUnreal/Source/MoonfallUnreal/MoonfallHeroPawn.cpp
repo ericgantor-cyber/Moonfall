@@ -297,6 +297,8 @@ int32 AMoonfallHeroPawn::GetLootComparisonTier(int32 Slot) const
 
 void AMoonfallHeroPawn::RefreshEquipmentTier()
 {
+ // Apply only to opted-in custom armor when loadout changes.
+ if(HasCustomPlayerPhysique())RefreshPlayerPhysique();
  EquipmentTier = 0;
  if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
   // Validate and copy the expanded loadout once, not once per slot.
@@ -3216,35 +3218,49 @@ FString AMoonfallHeroPawn::GetPlayerPhysiqueSummary() const {
      MoonfallPhysique::StageName(PlayerMuscle),MoonfallPhysique::Percent(PlayerUpperBody),
      MoonfallPhysique::Percent(PlayerCore),MoonfallPhysique::Percent(PlayerLegs),MoonfallPhysique::Percent(PlayerConditioning));
 }
+bool AMoonfallHeroPawn::HasPlayerPhysiqueVisuals() const {
+ if(!HasCustomPlayerPhysique())return false;
+ const USkeletalMesh* Asset=GetMesh()->GetSkeletalMeshAsset();
+ return IsValid(Asset)&&(Asset->FindMorphTarget(FName(TEXT("MF_PlayerMuscle")))
+    ||(Asset->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))
+    &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
+    &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))));
+}
+void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const {
+ if(!IsValid(Component))return;
+ const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
+ if(!IsValid(Asset))return;
+ const FName Whole(TEXT("MF_PlayerMuscle")),Upper(TEXT("MF_PlayerUpperBody")),
+     Core(TEXT("MF_PlayerCore")),Legs(TEXT("MF_PlayerLegs")),
+     Conditioning(TEXT("MF_PlayerConditioning"));
+ const bool bRegional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
+ const auto Apply=[&](FName Name,float Weight){
+  if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
+ };
+ Apply(Whole,bRegional?0.f:PlayerMuscle);
+ Apply(Upper,bRegional?PlayerUpperBody:0.f);
+ Apply(Core,bRegional?PlayerCore:0.f);
+ Apply(Legs,bRegional?PlayerLegs:0.f);
+ Apply(Conditioning,PlayerConditioning);
+}
+bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
+ if(!HasCustomPlayerPhysique()||!IsValid(Preview)||Preview==GetMesh()
+     ||!Preview->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))
+     ||!IsValid(Preview->GetSkeletalMeshAsset())
+     ||Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset())return false;
+ ApplyPhysiqueMorphs(Preview);
+ return true;
+}
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
- if (!HasCustomPlayerPhysique()) return;
+ if(!HasCustomPlayerPhysique())return;
  USkeletalMeshComponent* Body=GetMesh();
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
- const FName Whole(TEXT("MF_PlayerMuscle")), Upper(TEXT("MF_PlayerUpperBody")),
-     Core(TEXT("MF_PlayerCore")), Legs(TEXT("MF_PlayerLegs")),
-     Conditioning(TEXT("MF_PlayerConditioning"));
- // Only explicitly tagged custom armor components may receive these weights.
- // No mesh scaling or edits to original hero assets.
- const auto ApplyMesh=[&](USkeletalMeshComponent* Component){
-  if(!IsValid(Component))return;
-  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
-  if(!IsValid(Asset))return;
-  const bool bRegional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
-  const auto Apply=[&](FName Name,float Weight){
-   if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
-  };
-  Apply(Whole,bRegional?0.f:PlayerMuscle);
-  Apply(Upper,bRegional?PlayerUpperBody:0.f);
-  Apply(Core,bRegional?PlayerCore:0.f);
-  Apply(Legs,bRegional?PlayerLegs:0.f);
-  Apply(Conditioning,PlayerConditioning);
- };
- ApplyMesh(Body);
+ ApplyPhysiqueMorphs(Body);
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
   if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))
-   ApplyMesh(Component);
+   ApplyPhysiqueMorphs(Component);
  LastPhysiqueBody=Body;
  LastPhysiqueAsset=Body->GetSkeletalMeshAsset();
  LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning);
@@ -3262,13 +3278,20 @@ void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,flo
  if(LastPhysiqueVisualStep!=MoonfallPhysique::VisualKey(U,C,L,E))RefreshPlayerPhysique();
 }
 void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(float Now,bool bHeavy) {
- if(!CanTrainPlayerPhysique()||!FMath::IsFinite(Now)||Now<NextPhysiqueHitAt)return;
+ if(!CanTrainPlayerPhysique()||!FMath::IsFinite(Now))return;
+ // Recover safely from time resets and invalid transient cooldowns.
+ if(!FMath::IsFinite(NextPhysiqueHitAt)||NextPhysiqueHitAt>Now+0.75f)NextPhysiqueHitAt=Now;
+ if(Now<NextPhysiqueHitAt)return;
  NextPhysiqueHitAt=Now+0.75f;
  const auto Gain=MoonfallPhysique::Melee(bHeavy);
  AdvancePlayerPhysique(Gain.Upper,Gain.Core,Gain.Legs,Gain.Conditioning);
 }
 void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
- if(!HasCustomPlayerPhysique())return;
+ if(!HasCustomPlayerPhysique()){
+  PlayerMovementTrainingMode=0;PlayerMovementTrainingSeconds=0.f;
+  LastPhysiqueBody.Reset();LastPhysiqueAsset.Reset();LastPhysiqueVisualStep=-1;
+  return;
+ }
  // Late possession/mesh assignment must restore cosmetics even while idle.
  if(LastPhysiqueBody.Get()!=GetMesh()||LastPhysiqueAsset.Get()!=GetMesh()->GetSkeletalMeshAsset()
      ||LastPhysiqueVisualStep<0)RefreshPlayerPhysique();
@@ -6937,6 +6960,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
  PlayerMovementTrainingSeconds=0.f;
  PlayerMovementTrainingMode=0;
+ NextPhysiqueHitAt=0.f;
  LastPhysiqueVisualStep=-1;
  LastPhysiqueBody.Reset();
  LastPhysiqueAsset.Reset();
