@@ -146,7 +146,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       MoonfallLivingSimulation::Phase(Now,360.f));
  // Existing regional weather is a cosmetic input, not proof of outdoor
  // exposure. An authored material may combine it with shelter state.
- if (IsValid(CharacterRig) && CharacterRig->bRigAvailable
+ if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
      && CharacterRig->VisualTier != EMoonfallRigVisualTier::Minimal)
  {
   static const FName WeatherControl(TEXT("WeatherWetness"));
@@ -166,6 +166,17 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bSheltering=(MoonfallLivingSimulation::Severe(Weather) && !bGuard)
       || Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter;
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
+ // Material state follows the existing routine; this is not a new AI decision.
+ if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
+     && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName AlertControl(TEXT("Environment.Alert"));
+  static const FName ShelterControl(TEXT("Environment.SeekingShelter"));
+  if (CharacterRig->MaterialScalars.Contains(AlertControl))
+   CharacterRig->SetRigMaterialScalar(AlertControl,Alert==MoonfallLivingSimulation::EAlertReaction::Normal?0.f:1.f);
+  if (CharacterRig->MaterialScalars.Contains(ShelterControl))
+   CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
+ }
  // Optional one-shot reactions on changes in danger or regional storm state.
  // Do not repeat a montage every world pulse or interrupt dialogue/companions.
  if (!bInConversation && !bCompanionDowned && !bHoldCompanion
