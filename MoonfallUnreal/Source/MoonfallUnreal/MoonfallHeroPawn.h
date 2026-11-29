@@ -732,11 +732,17 @@ private:
  float PlayerMovementTrainingSeconds[3]={0.f,0.f,0.f};
  float NextPhysiqueHitAt=0.f;
  float NextPhysiqueArmorRefreshAt=0.f;
+ // Presentation only. The four earned values remain the save authority.
+ float DisplayedPhysique[4]={0.f,0.f,0.f,0.f};
+ float PhysiqueVisualSeconds=0.f;
+ bool bPhysiquePresentationInitialized=false;
+ TArray<TWeakObjectPtr<USkeletalMeshComponent>> PhysiqueArmorCache;
  int32 LastPhysiqueVisualStep=-1;
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
  TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
  void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
  void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const;
+ void TickPhysiquePresentation(float DeltaSeconds);
  void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;
  void AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain);
