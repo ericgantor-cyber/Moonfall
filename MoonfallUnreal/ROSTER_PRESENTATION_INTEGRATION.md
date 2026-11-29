@@ -40,3 +40,6 @@ Registration records the exact body skeletal asset, equipment static asset and a
 
 ### Optional appearance customization
 `SetEquipmentAppearanceEnabled` toggles a registered, currently fitted cosmetic piece. Disabling hides it immediately and excludes it from coverage selection so eligible lower layers can return. Enabling schedules a normal validated wardrobe refresh; it never displays an unequipped item. This preference is runtime-only and defaults to enabled for new registrations; it is not a saved player customization setting or a finished UI. Native testing and authored components remain required.
+
+### Equipment interface binding
+`GetEquipmentSlotAppearanceState(Slot)` reports Unavailable, Enabled, Disabled or Mixed for the currently worn, validated item and its fitted registered pieces. `SetEquipmentSlotAppearanceEnabled(Slot, Enabled)` updates those pieces together and refreshes all coverage groups immediately, including while the equipment menu is paused. Local control and committed equipment state are required. These are UI binding APIs only; no native HUD controls or persistent preferences are added yet. Native positive-path verification remains required.
