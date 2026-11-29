@@ -727,8 +727,7 @@ private:
  float PlayerCore=0.f;
  float PlayerLegs=0.f;
  float PlayerConditioning=0.f;
- float PlayerMovementTrainingSeconds=0.f;
- int32 PlayerMovementTrainingMode=0;
+ float PlayerMovementTrainingSeconds[3]={0.f,0.f,0.f};
  float NextPhysiqueHitAt=0.f;
  int32 LastPhysiqueVisualStep=-1;
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
