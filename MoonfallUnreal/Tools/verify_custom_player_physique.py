@@ -14,12 +14,28 @@ REPORT = FBX.with_name("roundtrip-report.json")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
 
 def inspect():
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
-    rigs = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
-    print("Scene objects:", [(o.name, o.type, o.parent.name if o.parent else None) for o in bpy.context.scene.objects], flush=True)
-    print("Mesh count:", len(meshes), "Armature count:", len(rigs), flush=True)
-    if len(meshes) != 1 or len(rigs) != 1:
-        raise RuntimeError("Expected one mesh and one rig.")
+    objects = list(bpy.context.scene.objects)
+    rigs = [o for o in objects if o.type == "ARMATURE"]
+    if len(rigs) != 1:
+        raise RuntimeError("Expected exactly one armature.")
+    rig = rigs[0]
+    # Blender's glTF importer can create a mesh used solely as a pose-bone
+    # display shape. Exclude only actual referenced display helpers, never
+    # ignore extra body geometry by name or weaken the skin/morph checks.
+    display_shapes = {bone.custom_shape for bone in rig.pose.bones if bone.custom_shape}
+    meshes = []
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        is_skinned = any(m.type == "ARMATURE" for m in obj.modifiers)
+        if obj in display_shapes and not is_skinned and obj.data.shape_keys is None:
+            print("Excluded pose-bone display helper:", obj.name, flush=True)
+            continue
+        meshes.append(obj)
+    print("Scene objects:", [(o.name, o.type, o.parent.name if o.parent else None) for o in objects], flush=True)
+    print("Body mesh count:", len(meshes), "Armature count:", len(rigs), flush=True)
+    if len(meshes) != 1:
+        raise RuntimeError("Expected exactly one body mesh after excluding verified bone display helpers.")
     mesh, rig = meshes[0], rigs[0]
     bones = sorted(b.name for b in rig.data.bones)
     if len(bones) != 18 or not any(m.type == "ARMATURE" and m.object == rig for m in mesh.modifiers):
