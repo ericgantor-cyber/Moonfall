@@ -76,6 +76,16 @@ struct MOONFALLUNREAL_API FMoonfallRigMaterialBinding
  FName Parameter = NAME_None;
 };
 
+// Optional cosmetic budget. Gameplay animations, collision and visibility
+// are never changed by these tiers.
+UENUM(BlueprintType)
+enum class EMoonfallRigVisualTier : uint8
+{
+ Full,
+ Reduced,
+ Minimal
+};
+
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
 // it never replaces an imported mesh, skeleton, material or animation asset.
 UCLASS(ClassGroup=(Moonfall), meta=(BlueprintSpawnableComponent))
@@ -156,6 +166,19 @@ public:
  // Stop only the requested montage, never unrelated hero/NPC animations.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);
+
+ // Caller-driven distance budget, with hysteresis to avoid tier flicker.
+ // Distances are centimeters. Important characters always retain Full.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ static EMoonfallRigVisualTier ChooseVisualTier(float DistanceCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter = false);
+
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Presentation")
+ EMoonfallRigVisualTier VisualTier = EMoonfallRigVisualTier::Full;
+
+ // Minimal suppresses new cosmetic cues only. Existing animations are
+ // never interrupted. No automatic distance polling is introduced.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
+ bool SetRigVisualTier(EMoonfallRigVisualTier NewTier);
 
  // Explicit per-character visual controls; empty by default.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Cosmetics")
