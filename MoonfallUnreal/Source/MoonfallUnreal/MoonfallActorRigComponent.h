@@ -39,6 +39,28 @@ struct MOONFALLUNREAL_API FMoonfallRigMotionSample
  static FMoonfallRigMotionSample FromVelocity(const FVector& WorldVelocity, double ActorYaw);
 };
 
+// Cosmetic look-at angles in the actor's yaw-relative frame. The caller
+// chooses an attention target; this never rotates the actor or controller.
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallRigLookSample
+{
+ GENERATED_BODY()
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bValid = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bWithinLimits = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ float Yaw = 0.f;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ float Pitch = 0.f;
+
+ static FMoonfallRigLookSample FromDirection(const FVector& Direction, double ActorYaw, float MaxYaw, float MaxPitch);
+};
+
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
 // it never replaces an imported mesh, skeleton, material or animation asset.
 UCLASS(ClassGroup=(Moonfall), meta=(BlueprintSpawnableComponent))
@@ -87,6 +109,11 @@ public:
  // Does not modify movement, mesh, animation mode, or gameplay.
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  FMoonfallRigMotionSample GetRigMotionSample() const;
+
+ // Read on the game thread; authored animation graphs may blend these
+ // angles into head/neck motion. No automatic target acquisition.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ FMoonfallRigLookSample GetRigLookSample(const FVector& WorldTarget, float MaxYaw = 65.f, float MaxPitch = 35.f) const;
 
  // Cosmetic cues (gestures, idle variations, facial montages) must not
  // introduce root motion or interrupt unrelated montage groups.
