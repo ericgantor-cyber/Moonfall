@@ -24,4 +24,24 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Excessive playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 3.f));
  return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallActorRigMotionSampleTest,
+ "Moonfall.Characters.RigMotionSample",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallActorRigMotionSampleTest::RunTest(const FString& Parameters)
+{
+ const FMoonfallRigMotionSample Idle = FMoonfallRigMotionSample::FromVelocity(FVector::ZeroVector, 0.0);
+ TestTrue(TEXT("Idle input valid"), Idle.bValid);
+ TestFalse(TEXT("Idle is stationary"), Idle.bMoving);
+ const FMoonfallRigMotionSample Forward = FMoonfallRigMotionSample::FromVelocity(FVector(0, 120, 25), 90.0);
+ TestTrue(TEXT("Rotated forward motion valid"), Forward.bValid && Forward.bMoving);
+ TestTrue(TEXT("Yaw-relative forward"), Forward.LocalVelocity.Equals(FVector(120, 0, 25), 0.01));
+ TestEqual(TEXT("Planar speed excludes vertical motion"), Forward.GroundSpeed, 120.f);
+ const FMoonfallRigMotionSample Vertical = FMoonfallRigMotionSample::FromVelocity(FVector(0, 0, -200), 0.0);
+ TestFalse(TEXT("Vertical-only motion is not planar locomotion"), Vertical.bMoving);
+ TestFalse(TEXT("Tiny motion below deadzone"), FMoonfallRigMotionSample::FromVelocity(FVector(2, 0, 0), 0.0).bMoving);
+ UMoonfallActorRigComponent* Rig = NewObject<UMoonfallActorRigComponent>();
+ TestFalse(TEXT("Ownerless motion sample invalid"), Rig->GetRigMotionSample().bValid);
+ return true;
+}
 #endif
