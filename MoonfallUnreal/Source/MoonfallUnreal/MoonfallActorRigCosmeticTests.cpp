@@ -217,4 +217,33 @@ bool FMoonfallWardrobeLayerPolicyTest::RunTest(const FString& Parameters)
  return true;
 }
 
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallWardrobeProgressionTest,
+ "Moonfall.Characters.WardrobeProgression",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallWardrobeProgressionTest::RunTest(const FString& Parameters)
+{
+ const int32 First = MoonfallEquipmentLayout::EncodeFullItem(1, 0, 0, 1);
+ const int32 Middle = MoonfallEquipmentLayout::EncodeFullItem(1, 0, 0, 2);
+ const int32 Last = MoonfallEquipmentLayout::EncodeFullItem(1, 0, 0, 3);
+ const int32 Later = MoonfallEquipmentLayout::EncodeFullItem(1, 0, 0, 4);
+ const int32 OtherTrait = MoonfallEquipmentLayout::EncodeFullItem(1, 1, 0, 2);
+ const int32 OtherRarity = MoonfallEquipmentLayout::EncodeFullItem(1, 0, 1, 2);
+ auto Matches = &AMoonfallHeroPawn::MatchesEquipmentVisualCode;
+ TestTrue(TEXT("Range includes first tier"), Matches(1, First, Last, First));
+ TestTrue(TEXT("Range includes intermediate tier"), Matches(1, First, Last, Middle));
+ TestTrue(TEXT("Range includes final tier"), Matches(1, First, Last, Last));
+ TestFalse(TEXT("Later tier excluded"), Matches(1, First, Last, Later));
+ TestFalse(TEXT("Other trait excluded"), Matches(1, First, Last, OtherTrait));
+ TestFalse(TEXT("Other rarity excluded"), Matches(1, First, Last, OtherRarity));
+ TestFalse(TEXT("Reversed endpoints rejected"), Matches(1, Last, First, Middle));
+ TestFalse(TEXT("Mixed family endpoints rejected"), Matches(1, First, OtherRarity, Middle));
+ TestFalse(TEXT("Empty equipped slot excluded"), Matches(1, First, Last, 0));
+ TestFalse(TEXT("Wrong slot rejected"), Matches(0, First, Last, Middle));
+ TestTrue(TEXT("Exact registration still matches"), Matches(1, First, First, First));
+ TestFalse(TEXT("Exact registration excludes upgrades"), Matches(1, First, First, Middle));
+ return true;
+}
+
 #endif
