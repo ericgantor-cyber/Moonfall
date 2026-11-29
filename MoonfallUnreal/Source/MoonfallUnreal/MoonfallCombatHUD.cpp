@@ -1833,10 +1833,11 @@ void AMoonfallCombatHUD::DrawHUD()
      const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
      if (Appearance==State::Unavailable) continue;
      const bool bHide=Appearance==State::Enabled;
-     DrawRect(FLinearColor(0.12f,0.25f,0.29f,0.98f),Bounds.Min.X,Bounds.Min.Y,106.f,28.f);
-     DrawHoverFrame(Bounds.Min.X,Bounds.Min.Y,106.f,28.f);
+     const float ButtonWidth=Bounds.Max.X-Bounds.Min.X;
+     DrawRect(FLinearColor(0.12f,0.25f,0.29f,0.98f),Bounds.Min.X,Bounds.Min.Y,ButtonWidth,28.f);
+     DrawHoverFrame(Bounds.Min.X,Bounds.Min.Y,ButtonWidth,28.f);
      DrawText(FString::Printf(TEXT("%s: %s"),Slot==3?TEXT("HEAD"):TEXT("BACK"),bHide?TEXT("HIDE"):TEXT("SHOW")),
-       FLinearColor::White,Bounds.Min.X+7.f,Bounds.Min.Y+7.f,nullptr,0.72f);
+       FLinearColor::White,Bounds.Min.X+7.f,Bounds.Min.Y+7.f,nullptr,PanelWidth<600.f?0.58f:0.72f);
     }
    }
    const TCHAR* TabLabels[] = {TEXT("STATS & GEAR"), TEXT("ANCESTRY & PASSIVES"), TEXT("REPUTATION"), TEXT("PROFESSIONS")};
