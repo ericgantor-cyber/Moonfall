@@ -1855,6 +1855,9 @@ void AMoonfallCombatHUD::DrawHUD()
         ?FString::Printf(TEXT("%d total XP | %s"),P.XP,R.Source)
         :FString::Printf(TEXT("%d XP to next | %s"),P.RequiredXP-P.RankXP,R.Source);
        DrawText(Detail,FLinearColor(0.70f,0.77f,0.85f),MX+15,Y+57,nullptr,0.65f);
+      }else{
+       DrawText(P.Rank==M::MaxRank?FString(TEXT("MAX RANK")):FString::Printf(TEXT("%d XP to next"),P.RequiredXP-P.RankXP),
+        FLinearColor(0.70f,0.77f,0.85f),MX+15,Y+49,nullptr,0.54f);
       }
      }
      int32 Orbs=0,Trails=0,Provinces=0;
