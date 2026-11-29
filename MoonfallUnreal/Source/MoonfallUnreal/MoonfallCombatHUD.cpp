@@ -2304,7 +2304,11 @@ void AMoonfallCombatHUD::DrawHUD()
    }
 
    }
-   DrawText(PageCount==4?TEXT("C / D-pad Left/Right: switch page"):TEXT("C / D-pad Left/Right: stats & gear / ancestry / rep"),FLinearColor(0.69f,0.89f,0.75f),
+   const bool bAppearanceShortcut=ActivePage==0 &&
+     (Hero->GetEquipmentSlotAppearanceState(3)!=EMoonfallEquipmentAppearanceState::Unavailable
+      || Hero->GetEquipmentSlotAppearanceState(10)!=EMoonfallEquipmentAppearanceState::Unavailable);
+   DrawText(bAppearanceShortcut?TEXT("LB: head  RB: back  |  C / D-pad L/R: pages"):
+      PageCount==4?TEXT("C / D-pad Left/Right: switch page"):TEXT("C / D-pad Left/Right: stats & gear / ancestry / rep"),FLinearColor(0.69f,0.89f,0.75f),
       Left+18.f,Top+PanelHeight-53.f,nullptr,PanelWidth<460.f?0.62f:0.8f);
    DrawText(TEXT("A/K: talents   J/R3: atlas   Esc/Pad B: back   Select: close"),
      FLinearColor(0.81f,0.83f,0.97f), Left + 18.f, Top + PanelHeight - 29.f,
