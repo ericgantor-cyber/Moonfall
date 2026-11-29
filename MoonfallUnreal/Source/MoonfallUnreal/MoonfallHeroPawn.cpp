@@ -944,10 +944,7 @@ void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipment
   if (!OutStates.IsValidIndex(Slot) || !Codes.IsValidIndex(Slot) || Codes[Slot] <= 0
       || !MatchesEquipmentVisualFit(Entry)
       || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
-  const State Piece = Entry.bAppearanceEnabled ? State::Enabled : State::Disabled;
-  State& Current = OutStates[Slot];
-  if (Current == State::Unavailable) Current = Piece;
-  else if (Current != Piece) Current = State::Mixed;
+  OutStates[Slot] = AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled);
  }
 }
 
@@ -969,16 +966,15 @@ EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceS
  TArray<int32> Codes;
  GetValidatedEquipmentCodes(Codes);
  if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return State::Unavailable;
- bool bEnabled = false, bDisabled = false;
+ State Current = State::Unavailable;
  for (const auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
       || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
-  bEnabled |= Entry.bAppearanceEnabled;
-  bDisabled |= !Entry.bAppearanceEnabled;
+  Current = AccumulateAppearanceState(Current, Entry.bAppearanceEnabled);
+  if (Current == State::Mixed) break;
  }
- if (bEnabled && bDisabled) return State::Mixed;
- return bEnabled ? State::Enabled : (bDisabled ? State::Disabled : State::Unavailable);
+ return Current;
 }
 
 bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled)
