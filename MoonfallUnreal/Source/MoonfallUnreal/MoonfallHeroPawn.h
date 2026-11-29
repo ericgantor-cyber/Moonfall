@@ -42,6 +42,7 @@ struct FMoonfallEquipmentVisualEntry
  FName FittedSocket = NAME_None;
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
+ int32 LastItemCode = 0;
  bool bOriginalVisibility = true;
  FName CoverageGroup = NAME_None;
  int32 LayerPriority = 0;
@@ -89,6 +90,13 @@ public:
  // shown. Equal priority pieces coexist; NAME_None remains independent.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority);
+
+ // Optional inclusive tier range within one canonical item family.
+ // Both endpoints must be real valid codes for the same slot/trait/rarity.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 FirstItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority);
+
+ static bool MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode);
 
  // Release management; restore the original visibility when still safe.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
