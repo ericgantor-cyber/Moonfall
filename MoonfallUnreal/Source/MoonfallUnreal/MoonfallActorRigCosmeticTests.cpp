@@ -223,6 +223,31 @@ bool FMoonfallWardrobeLayerPolicyTest::RunTest(const FString& Parameters)
 }
 
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallAppearanceHeaderLayoutTest,
+ "Moonfall.Characters.AppearanceHeaderLayout",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallAppearanceHeaderLayoutTest::RunTest(const FString& Parameters)
+{
+ FBox2D Head(ForceInit), Back(ForceInit);
+ TestFalse(TEXT("Narrow panel hides header controls"),
+  AMoonfallHeroPawn::GetAppearanceHeaderButton(0.f, 0.f, 359.f, 3, Head));
+ TestFalse(TEXT("Unsupported slot has no header control"),
+  AMoonfallHeroPawn::GetAppearanceHeaderButton(0.f, 0.f, 720.f, 0, Head));
+ for (const float Width : {360.f, 480.f, 599.f, 600.f, 720.f})
+ {
+  if (!TestTrue(TEXT("Head button exists"), AMoonfallHeroPawn::GetAppearanceHeaderButton(20.f, 30.f, Width, 3, Head))
+      || !TestTrue(TEXT("Back button exists"), AMoonfallHeroPawn::GetAppearanceHeaderButton(20.f, 30.f, Width, 10, Back)))
+   continue;
+  TestTrue(TEXT("Head clears title"), Head.Min.X >= 150.f);
+  TestTrue(TEXT("Buttons are disjoint"), Head.Max.X < Back.Min.X);
+  TestTrue(TEXT("Back clears close button"), Back.Max.X < 20.f + Width - 42.f);
+  TestTrue(TEXT("Header height is stable"), Head.Min.Y == 44.f && Head.Max.Y == 72.f);
+  TestTrue(TEXT("Responsive width"), Head.Max.X - Head.Min.X == (Width < 600.f ? 80.f : 106.f));
+ }
+ return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallWardrobeProgressionTest,
  "Moonfall.Characters.WardrobeProgression",
  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
