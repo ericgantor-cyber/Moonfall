@@ -497,7 +497,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         stop_cosmetic.index("Anim->Montage_Stop(BlendOutSeconds, Montage)"))
         self.assertIn("GetCurrentRig()", stop_cosmetic)
         self.assertNotIn("ResolveCurrentRig()", stop_cosmetic)
-        self.assertIn("if (PreviousMesh != RigMesh) PrivateMaterialInstances.Reset();", rig)
+        refresh_rig = rig.split("void UMoonfallActorRigComponent::RefreshRig()", 1)[1].split(
+            "bool UMoonfallActorRigComponent::HasRigCue(", 1)[0]
+        self.assertIn("if (PreviousMesh != RigMesh)", refresh_rig)
+        self.assertIn("PrivateMaterialInstances.Reset();", refresh_rig)
+        self.assertIn("OriginalMaterials.Reset();", refresh_rig)
+        restore = rig.split("bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
+        self.assertIn("GetCurrentRig()", restore)
+        self.assertNotIn("ResolveCurrentRig()", restore)
+        self.assertLess(restore.index("Mesh->GetMaterial(MaterialSlot) != Instance"),
+                        restore.index("Mesh->SetMaterial(MaterialSlot, Original)"))
         material = rig.split("bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[1].split(
             "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
         self.assertIn("GetScalarParameterValue", material)
