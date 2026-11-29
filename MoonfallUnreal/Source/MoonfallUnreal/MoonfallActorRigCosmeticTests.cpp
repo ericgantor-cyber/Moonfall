@@ -177,6 +177,8 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  UStaticMeshComponent* Unowned = NewObject<UStaticMeshComponent>();
  TestFalse(TEXT("Null wardrobe component rejected"), Hero->RegisterEquipmentVisual(nullptr, 0, 1));
  TestFalse(TEXT("Unowned wardrobe component rejected"), Hero->RegisterEquipmentVisual(Unowned, 0, 1));
+ TestFalse(TEXT("Unowned layered wardrobe rejected"), Hero->RegisterLayeredEquipmentVisual(Unowned, 0, 1, FName(TEXT("Torso")), 20));
+ TestFalse(TEXT("Null layered wardrobe rejected"), Hero->RegisterLayeredEquipmentVisual(nullptr, 0, 1, NAME_None, 0));
  TestFalse(TEXT("Null wardrobe release rejected"), Hero->UnregisterEquipmentVisual(nullptr));
  TestFalse(TEXT("Unowned wardrobe release rejected"), Hero->UnregisterEquipmentVisual(Unowned));
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
