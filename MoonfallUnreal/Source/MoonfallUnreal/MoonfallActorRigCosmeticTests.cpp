@@ -183,6 +183,8 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Unowned wardrobe release rejected"), Hero->UnregisterEquipmentVisual(Unowned));
  TestFalse(TEXT("Null wardrobe refit rejected"), Hero->RefitEquipmentVisual(nullptr));
  TestFalse(TEXT("Unowned wardrobe refit rejected"), Hero->RefitEquipmentVisual(Unowned));
+ TestFalse(TEXT("Null appearance toggle rejected"), Hero->SetEquipmentAppearanceEnabled(nullptr, false));
+ TestFalse(TEXT("Unowned appearance toggle rejected"), Hero->SetEquipmentAppearanceEnabled(Unowned, true));
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
  return true;
 }
