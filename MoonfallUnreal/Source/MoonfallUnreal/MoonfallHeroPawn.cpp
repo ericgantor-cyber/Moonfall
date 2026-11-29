@@ -3610,6 +3610,16 @@ bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Pre
  ApplyPhysiqueMorphs(Preview);
  return true;
 }
+// Only explicitly authored modular pieces sharing the player's rig are eligible.
+static bool IsCompatiblePhysiqueArmor(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Armor)
+{
+ if(!IsValid(Body)||!IsValid(Armor)||Armor==Body||Armor->GetOwner()!=Body->GetOwner()
+     ||!Armor->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))return false;
+ const USkeletalMesh* BodyAsset=Body->GetSkeletalMeshAsset();
+ const USkeletalMesh* ArmorAsset=Armor->GetSkeletalMeshAsset();
+ return IsValid(BodyAsset)&&IsValid(ArmorAsset)&&IsValid(BodyAsset->GetSkeleton())
+     &&BodyAsset->GetSkeleton()==ArmorAsset->GetSkeleton();
+}
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if(!HasCustomPlayerPhysique())return;
  USkeletalMeshComponent* Body=GetMesh();
@@ -3634,7 +3644,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
-  if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+  if(IsCompatiblePhysiqueArmor(Body,Component)){
    PhysiqueArmorCache.Add(Component);
    ApplyPhysiqueMorphs(Component);
   }
@@ -3664,7 +3674,7 @@ void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
  ApplyPhysiqueMorphs(GetMesh());
  for(int32 I=PhysiqueArmorCache.Num()-1;I>=0;--I){
   USkeletalMeshComponent* Armor=PhysiqueArmorCache[I].Get();
-  if(!IsValid(Armor)||Armor->GetOwner()!=this||!Armor->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+  if(!IsCompatiblePhysiqueArmor(GetMesh(),Armor)){
    PhysiqueArmorCache.RemoveAtSwap(I);continue;
   }
   ApplyPhysiqueMorphs(Armor);
