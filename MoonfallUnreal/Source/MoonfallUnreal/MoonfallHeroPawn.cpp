@@ -16,6 +16,7 @@
 #include "MoonfallPersistentSave.h"
 #include "MoonfallPhysiqueRules.h"
 #include "Engine/SkeletalMesh.h"
+#include "Animation/Skeleton.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Misc/DateTime.h"
@@ -3221,7 +3222,8 @@ FString AMoonfallHeroPawn::GetPlayerPhysiqueSummary() const {
 bool AMoonfallHeroPawn::HasPlayerPhysiqueVisuals() const {
  if(!HasCustomPlayerPhysique())return false;
  const USkeletalMesh* Asset=GetMesh()->GetSkeletalMeshAsset();
- return IsValid(Asset)&&(Asset->FindMorphTarget(FName(TEXT("MF_PlayerMuscle")))
+ return IsValid(Asset)&&Asset->FindMorphTarget(FName(TEXT("MF_PlayerConditioning")))
+    &&(Asset->FindMorphTarget(FName(TEXT("MF_PlayerMuscle")))
     ||(Asset->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))));
@@ -3240,6 +3242,8 @@ bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
  if(IsValid(Previous)&&Previous->GetSkeleton()!=NewBody->GetSkeleton())return false;
  if(!IsValid(Previous)&&Body->GetAnimInstance())return false;
  if(Previous!=NewBody)Body->SetSkeletalMesh(NewBody,true);
+ if(IsActorBeingDestroyed()||!HasCustomPlayerPhysique()||GetMesh()!=Body
+     ||Body->GetSkeletalMeshAsset()!=NewBody)return false;
  RefreshPlayerPhysique();
  return true;
 }
@@ -3272,6 +3276,13 @@ bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Pre
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if(!HasCustomPlayerPhysique())return;
  USkeletalMeshComponent* Body=GetMesh();
+ // Record even the missing-asset state. A later mesh assignment invalidates
+ // the cache, while an absent mesh must not cause a per-frame component scan.
+ LastPhysiqueBody=Body;
+ LastPhysiqueAsset=Body->GetSkeletalMeshAsset();
+ LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning);
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
+ NextPhysiqueArmorRefreshAt=MoonfallPhysique::NextVisualRefresh(Now);
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
  ApplyPhysiqueMorphs(Body);
  TInlineComponentArray<USkeletalMeshComponent*> Components;
@@ -3279,9 +3290,6 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  for(USkeletalMeshComponent* Component:Components)
   if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))
    ApplyPhysiqueMorphs(Component);
- LastPhysiqueBody=Body;
- LastPhysiqueAsset=Body->GetSkeletalMeshAsset();
- LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning);
 }
 void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain) {
  if (!CanTrainPlayerPhysique()) return;
@@ -3308,11 +3316,15 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  if(!HasCustomPlayerPhysique()){
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
   LastPhysiqueBody.Reset();LastPhysiqueAsset.Reset();LastPhysiqueVisualStep=-1;
+  NextPhysiqueArmorRefreshAt=0.f;
   return;
  }
  // Late possession/mesh assignment must restore cosmetics even while idle.
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
  if(LastPhysiqueBody.Get()!=GetMesh()||LastPhysiqueAsset.Get()!=GetMesh()->GetSkeletalMeshAsset()
-     ||LastPhysiqueVisualStep<0)RefreshPlayerPhysique();
+     ||LastPhysiqueVisualStep<0
+     ||(IsValid(GetMesh()->GetSkeletalMeshAsset())
+        &&MoonfallPhysique::VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)))RefreshPlayerPhysique();
  if(!CanTrainPlayerPhysique()||!GetCharacterMovement()){
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;return;
  }
@@ -6973,6 +6985,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
+ NextPhysiqueArmorRefreshAt=0.f;
  LastPhysiqueVisualStep=-1;
  LastPhysiqueBody.Reset();
  LastPhysiqueAsset.Reset();
