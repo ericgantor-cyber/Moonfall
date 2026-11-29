@@ -1012,6 +1012,9 @@ bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visu
  Entry->bAppearanceEnabled = bEnabled;
  // Hiding is immediate. Showing must wait for validated equipment and layers.
  if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false);
+ // Re-evaluate coverage while a local character menu is paused, but only
+ // against a committed loadout. Otherwise the bounded refresh will retry.
+ if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();
  NextEquipmentVisualRefreshAt = 0.0;
  return true;
 }
