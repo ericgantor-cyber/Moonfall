@@ -32,6 +32,17 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless expression clear rejected"), Rig->ClearRigExpression(Expression));
  Rig->ExpressionMorphs.Add(FName(TEXT("Surprise")), FName(TEXT("BrowRaise")));
  TestFalse(TEXT("Ambiguous facial expression rejected"), Rig->SetRigExpression(Expression, 0.5f));
+ const FName Wetness(TEXT("Wetness"));
+ TestFalse(TEXT("Unmapped material control rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
+ FMoonfallRigMaterialBinding Binding;
+ Binding.Parameter = Wetness;
+ Rig->MaterialScalars.Add(Wetness, Binding);
+ TestFalse(TEXT("Invalid material slot rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
+ Binding.MaterialSlot = 0;
+ Rig->MaterialScalars.Add(Wetness, Binding);
+ TestFalse(TEXT("Ownerless material control rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
+ TestFalse(TEXT("Negative scalar rejected"), Rig->SetRigMaterialScalar(Wetness, -0.1f));
+ TestFalse(TEXT("Excess scalar rejected"), Rig->SetRigMaterialScalar(Wetness, 1.1f));
  return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallActorRigMotionSampleTest,
