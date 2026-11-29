@@ -7,9 +7,9 @@ using MoonfallQuestXP::Reward;
 static_assert(Reward(10,1) == 42, "Intro contract must award XP.");
 static_assert(Reward(25,1) == 72, "Harder contract grants more XP.");
 static_assert(Reward(10,25) == 90, "Higher-level character gains more XP.");
-static_assert(Reward(25,50) == 170, "Both axes affect XP.");
-static_assert(Reward(25,99) == 268, "Late-game XP stays bounded.");
-static_assert(Reward(30,99) == 278, "No out-of-range reward.");
+static_assert(Reward(25,50) == 190, "Both axes affect XP.");
+static_assert(Reward(25,99) == 386, "Late-game XP stays bounded.");
+static_assert(Reward(30,99) == 396, "No out-of-range reward.");
 static_assert(Reward(10,100) == 0, "Maximum-level characters do not gain XP.");
 static_assert(Reward(0,10) == 0, "Invalid cost cannot earn XP.");
 static_assert(Reward(31,10) == 0, "Invalid cost cannot earn XP.");
@@ -45,12 +45,22 @@ static_assert(MoonfallQuestXP::PreviewDungeonDiscovery(2,0,155).RemainingXP == 1
 static_assert(MoonfallQuestXP::PreviewDungeonDiscovery(99,5480,5490).FinalLevel == 100);
 static_assert(MoonfallQuestXP::PreviewDungeonDiscovery(99,5480,5490).RemainingXP == 0);
 static_assert(MoonfallQuestXP::PreviewDungeonDiscovery(100,0,5545).RewardXP == 0);
+static_assert(Reward(25,40)==150&&Reward(25,41)==154);
+static_assert(MoonfallQuestXP::DiscoveryReward(20)==100);
+static_assert(MoonfallQuestXP::DiscoveryReward(21)==102);
+static_assert(MoonfallQuestXP::DiscoveryReward(99)==258);
+static_assert(MoonfallQuestXP::DiscoveryReward(100)==0);
 int main() {
+ for(int L=1;L<100;++L) {
+  const int XP=MoonfallQuestXP::DiscoveryReward(L);
+  assert(XP>=100&&XP<=258);
+  if(L>1)assert(XP>=MoonfallQuestXP::DiscoveryReward(L-1));
+ }
  assert(MoonfallQuestXP::Preview(10,1,std::numeric_limits<int>::max(),100).FinalLevel==100);
  for (int level=1;level<100;++level) {
   for (int cost=1;cost<=30;++cost) {
    const int xp=Reward(cost,level);
-   assert(xp>0 && xp<=300);
+   assert(xp>0 && xp<=400);
    if(cost>1)assert(xp>Reward(cost-1,level));
    if(level>1)assert(xp>Reward(cost,level-1));
    const int next = 100 + (level-1)*55;

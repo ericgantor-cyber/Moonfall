@@ -135,6 +135,13 @@ namespace MoonfallMoney {
   return ValidBagCapacity(Capacity)&&Capacity<BagMax?1000+1500*((Capacity-BagStart)/BagStep):0;
  }
  constexpr Coins EnemyReward(int Level,bool Elite,bool Boss) {
-  return Level<1||Level>100?0:(Boss?1200:Elite?350:100)+Coins(Level-1)*15;
+  // Preserve early income and elite/boss premiums. Taper routine late-game
+  // farming so vendor purchases and harder encounters retain value.
+  if(Level<1||Level>100)return 0;
+  const int Earned=Level-1;
+  if(Boss)return 1200+Coins(Earned)*25;
+  if(Elite)return 350+Coins(Earned)*20;
+  const int Early=Earned<39?Earned:39;
+  return 100+Coins(Early)*15+Coins(Earned-Early)*8;
  }
 }

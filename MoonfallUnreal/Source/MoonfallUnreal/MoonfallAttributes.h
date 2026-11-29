@@ -1,0 +1,199 @@
+#pragma once
+#include <limits>
+namespace MoonfallAttributes {
+ constexpr int Clamp(int Value,int Low,int High) {
+  return Value<Low?Low:Value>High?High:Value;
+ }
+ // Derived points only. No new persistent fields or random rolls.
+ struct FPrimary {int Strength=0,Agility=0,Intellect=0,Stamina=0;};
+ constexpr FPrimary BuildPrimary(int Level,int WeaponTier,int ArmorTier,int AccessoryTier) {
+  const int Base=10+2*(Clamp(Level,1,100)-1);
+  return {Base+2*Clamp(WeaponTier,0,25),
+          Base+Clamp(WeaponTier,0,25)+Clamp(ArmorTier,0,25),
+          Base+2*Clamp(AccessoryTier,0,25),
+          Base+Clamp(ArmorTier,0,25)};
+ }
+ // Core gear remains unchanged. Additional armor contributes offense
+ // without introducing new health/save accounting.
+ constexpr FPrimary BuildArmorPrimary(FPrimary Core,int Head,int Shoulders,int Legs) {
+  Core.Intellect+=Clamp(Head,0,25);
+  Core.Strength+=Clamp(Shoulders,0,25);
+  Core.Agility+=Clamp(Legs,0,25);
+  return Core;
+ }
+ // Strength, Agility and Intellect affect hostile damage. Stamina tracks existing health progression.
+ // Preserve the original curve through 258; additional legal armor points
+ // retain half the original linear rate. Bound input to attainable gear.
+ constexpr int PrimaryOffenseBps(int Rating,int CapBps) {
+  const int Points=Clamp(Rating,0,283);
+  const int Early=Clamp(Points,0,200);
+  const int Late=Clamp(Points-200,0,58);
+  return Early*(CapBps/250)+Late*(CapBps-CapBps/250*200)/58
+      +Clamp(Points-258,0,25)*(CapBps/500);
+ }
+ constexpr int PhysicalBonusBps(int Strength) {return PrimaryOffenseBps(Strength,2000);}
+ constexpr int FinesseBonusBps(int Agility) {return PrimaryOffenseBps(Agility,1000);}
+ // Combine additive physical bonuses before multiplying existing damage.
+ constexpr int MeleeBonusBps(FPrimary Stats) {
+  return PhysicalBonusBps(Stats.Strength)+FinesseBonusBps(Stats.Agility);
+ }
+ constexpr int SpellBonusBps(int Intellect) {return PrimaryOffenseBps(Intellect,2000);}
+ // Only earned points above the baseline contribute to existing permanent health.
+ constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
+ // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
+ constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
+ // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
+ constexpr int LeechBonusBps(int WristTier) {return 20*Clamp(WristTier,0,25);}
+ // Tertiary ratings retain base tier progression and gain extra
+ // equipment value at reduced effectiveness above their former ceilings.
+ constexpr int SoftTertiaryBps(int Raw,int Threshold) {
+  return Raw<=Threshold?Raw:Threshold+(Raw-Threshold)/2;
+ }
+ constexpr int EquippedRarityBps(int Tier,int Rarity,int PerPoint) {
+  return Tier>0?Clamp(Rarity,0,5)*PerPoint:0;
+ }
+ constexpr int GearSpeedBps(int Tier,int Rarity) {
+  return SoftTertiaryBps(SpeedBonusBps(Tier)+EquippedRarityBps(Tier,Rarity,60),1000);
+ }
+ constexpr int GearLeechBps(int WristTier,int WristRarity,int HandTier,int HandRarity) {
+  const int Raw=LeechBonusBps(WristTier)+EquippedRarityBps(WristTier,WristRarity,30)
+    +10*Clamp(HandTier,0,25)+EquippedRarityBps(HandTier,HandRarity,20);
+  return SoftTertiaryBps(Raw,500);
+ }
+ // Direct stat changes for a same-slot replacement; other gear effects are separate.
+ struct FGearDelta {int Strength=0,Agility=0,Intellect=0,Stamina=0,SpeedBps=0,LeechBps=0;};
+ constexpr FGearDelta GearDelta(int Slot,int Before,int After) {
+  const int D=Clamp(After,0,25)-Clamp(Before,0,25);
+  return Slot==0?FGearDelta{2*D,D,0,0,0,0}
+    :Slot==1?FGearDelta{0,D,0,D,0,0}
+    :Slot==2?FGearDelta{0,0,2*D,0,0,0}
+    :Slot==3?FGearDelta{0,0,D,0,0,0}
+    :Slot==4?FGearDelta{D,0,0,0,0,0}
+    :Slot==6?FGearDelta{0,D,0,0,0,0}
+    :Slot==7?FGearDelta{0,0,0,0,SpeedBonusBps(After)-SpeedBonusBps(Before),0}
+    :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
+    :FGearDelta{};
+ }
+ // Modest intrinsic melee growth for level-scaled encounters. No new save state.
+ // Slower than mana-limited spell scaling, with a soft slope after level 31.
+ constexpr int MeleeLevelBonusBps(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
+ }
+ // Read-only build guidance. A tie deliberately leaves the next family open.
+ struct FSetBuildProfile {int ActiveFamilies=0,CompleteFamilies=0,NextTrait=0,PiecesNeeded=0;};
+ constexpr FSetBuildProfile SetBuildProfile(int Force,int Ward,int Focus) {
+  FSetBuildProfile Out{};
+  const int Counts[]={Force,Ward,Focus};
+  for(int I=0;I<3;++I){
+   const int N=Clamp(Counts[I],0,24);
+   if(N>=2)++Out.ActiveFamilies;
+   if(N>=4){++Out.CompleteFamilies;continue;}
+   if(N==0)continue;
+   // One more piece reaches the next existing 2/3/4 threshold.
+   if(Out.PiecesNeeded==0){Out.NextTrait=I+1;Out.PiecesNeeded=1;}
+   else Out.NextTrait=0;
+  }
+  return Out;
+ }
+ // Four-piece specialization extends existing two/three-piece bonuses.
+ // Force: mastery, Ward: versatility, Focus: haste. All are raw ratings.
+ constexpr int FourPieceSetBps(int Trait,int Pieces) {
+  return Pieces<4?0:Trait==1?200:Trait==2?150:Trait==3?200:0;
+ }
+ // Non-core, non-ring gear contributes small raw secondary ratings.
+ // First 20 rarity points grant 10 bps each, later legal points grant 5.
+ constexpr int ExtraAffixBps(int RaritySum) {return 10*Clamp(RaritySum,0,20)+5*Clamp(Clamp(RaritySum,0,55)-20,0,35);}
+ // Legendary non-core gear grants an extra raw 0.5% per trait piece,
+ // First three grant 50 bps each; later pieces grant 25 before shared DR.
+ constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3)+25*Clamp(Clamp(Pieces,0,11)-3,0,8);}
+ // Haste accelerates melee recovery using the same rate convention as spells.
+ inline constexpr float MaxCombatHaste=1.f;
+ constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
+ constexpr float MeleeHasteRate(float Haste) {return 1.f+UnitRating(Haste); }
+ // Critical strike has the same base and legendary multipliers for both attack families.
+ constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
+  return Critical?(Legendary?1.65f:1.5f):1.f;
+ }
+ // Keep the first 80 equipped tier points unchanged; later equipment still
+ // contributes to mastery at a slower rate, including all 24 slots (600 tier points).
+ constexpr float GearMasteryRating(int TotalTier) {
+  const int Early=Clamp(TotalTier,0,80), Late=Clamp(Clamp(TotalTier,0,250)-80,0,170);
+  return Early*0.0015f+Late*(0.02f/170.f)+Clamp(Clamp(TotalTier,0,350)-250,0,100)*0.00006f
+      +Clamp(Clamp(TotalTier,0,600)-350,0,250)*0.00003f;
+ }
+ // Preserve ordinary hits up to 250; higher damage retains half its
+ // marginal value until the absolute 400-point pre-posture safety cap.
+ constexpr float MeleeHitDamage(float Raw) {
+  if (!(Raw>0.f)) return 0.f;
+  return Raw<1.f?1.f:Raw<=250.f?Raw:Raw>=550.f?400.f:250.f+(Raw-250.f)*0.5f;
+ }
+ // Bound hostile spell bursts without penalizing a dual cast twice.
+ // Thresholds scale with the existing validated cast multiplier; healing is separate.
+ constexpr float SpellHitDamage(float Raw,float CastMultiplier) {
+  if (!(Raw>0.f) || !(CastMultiplier>0.f) || CastMultiplier>2.f) return 0.f;
+  const float Soft=400.f*CastMultiplier, Hard=650.f*CastMultiplier;
+  if(Raw<=Soft)return Raw;
+  const float Effective=Soft+(Raw-Soft)*0.5f;
+  return Effective<Hard?Effective:Hard;
+ }
+ // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
+ // so leveling does not turn every routine encounter into a health sponge.
+ constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 10000+(bEliteOrBoss?350:300)*Clamp(Earned,0,30)
+      +(bEliteOrBoss?180:100)*Clamp(Earned-30,0,69);
+ }
+ constexpr int EnemyDamageScaleBps(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 10000+120*Clamp(Earned,0,30)+60*Clamp(Earned-30,0,69);
+ }
+ // WoW-inspired diminishing returns, tuned to Moonfall's existing stat limits.
+ // The innate baseline is exempt; bonuses above 60%, 80%, and 100% of
+ // reference headroom earn 90%, 80%, and 70% of their previous linear value.
+ constexpr float SecondaryRating(float Raw,float Base,float Reference) {
+  const float Span=Reference-Base;
+  if (!(Span>0.f) || !(Raw>Base) || !(Raw<=std::numeric_limits<float>::max())) return Base;
+  const float Bonus=Raw-Base;
+  const float First=Span*0.6f, Second=Span*0.8f;
+  const float Value=Bonus<=First?Bonus:
+    Bonus<=Second?First+(Bonus-First)*0.9f:
+    Bonus<=Span?First+(Second-First)*0.9f+(Bonus-Second)*0.8f:
+    First+(Second-First)*0.9f+(Span-Second)*0.8f+(Bonus-Span)*0.7f;
+  return Base+Value;
+ }
+ // Reference is a soft scaling anchor, not a ceiling.
+ constexpr bool SecondaryInDiminishingReturns(float Effective,float Base,float Reference) {
+  return Reference>Base&&Effective>Base+(Reference-Base)*0.6f;
+ }
+ // Preserve early equipment progression. Endgame elites and bosses can
+ // drop higher tiers, while ordinary loot and vendor tiers stay unchanged.
+ constexpr int LootTier(int Level,bool Elite,bool Boss) {
+  if(Level<1||Level>100)return 0;
+  const int Premium=Boss?2+Clamp(Level-55,0,45)/15:
+      Elite?1+Clamp(Level-60,0,40)/20:0;
+  return Clamp(Level/5+Premium,1,25);
+ }
+ // One deterministic percentile roll; Luck cannot bypass rarity level gates.
+ constexpr int LootRarity(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
+  const int L=Clamp(Level,1,100), R=Clamp(Roll,0,99);
+  const int Luck=Clamp(LuckBps,0,500)/100;
+  const int Bias=Clamp(L/5,0,12)+Luck;
+  if(Boss) return L>=60&&R<12+Luck?5:L>=30&&R<40+Luck?4:3;
+  if(Elite) return L>=50&&R<3+Luck/2?5:L>=20&&R<12+Luck?4:R<27+Luck?3:2;
+  return L>=60&&R<1+Luck/3?5:L>=40&&R<3+Luck/2?4:
+      R<3+Bias/3?3:R<18+Bias?2:R<53+Bias?1:0;
+ }
+ // Basis-point roll preserves zero and maximum Luck distributions.
+ constexpr int LootRarityPrecise(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
+  const int L=Clamp(Level,1,100), R=Clamp(Roll,0,9999);
+  const int Luck=Clamp(LuckBps,0,800), Bias=Clamp(L/5,0,12);
+  if(Boss)return L>=60&&R<1200+Luck?5:L>=30&&R<4000+Luck?4:3;
+  if(Elite)return L>=50&&R<300+Luck*2/5?5:L>=20&&R<1200+Luck?4:R<2700+Luck?3:2;
+  const int Rare=100*(3+Bias/3)+Luck*((Bias+5)/3-Bias/3)/5;
+  return L>=60&&R<100+Luck/5?5:L>=40&&R<300+Luck*2/5?4:
+      R<Rare?3:R<100*(18+Bias)+Luck?2:R<100*(53+Bias)+Luck?1:0;
+ }
+ constexpr int LevelHealthGain(int Levels) {return 4*Clamp(Levels,0,99);}
+ constexpr int ArmorHealthDelta(int Before,int After) {return 2*(Clamp(After,0,25)-Clamp(Before,0,25));}
+}

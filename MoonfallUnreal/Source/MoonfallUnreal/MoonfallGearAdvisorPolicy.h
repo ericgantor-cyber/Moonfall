@@ -4,6 +4,12 @@
 #include <cstdint>
 #include <vector>
 namespace MoonfallEquipmentScoring {
+// Whole-loadout set incentives stop at the final four-piece threshold.
+// Keep the original first three weights, reward the fourth, and retain
+// the small individual affix value on later pieces without pair inflation.
+constexpr int SetMarginalScore(int Matching) {
+ return 10+(Matching<0?0:Matching<3?80*Matching:Matching==3?320:0);
+}
 // Both legacy and expanded comparisons use identical rank and set weights.
 // Callers supply only validated owned equipped codes (or zero).
 template<class Loadout,class Validator>
@@ -133,17 +139,18 @@ constexpr bool CanOperate(int Code,int ActiveSlots,EInventoryOperation Operation
 }
 // The caller has already validated the selected bag index. Keep raw worn
 // references (even inconsistent ones) protected until the save is repaired.
-// Unworn items require no bag scan; worn items stop at the second copy.
+// Unworn items require no bag scan; worn items require one spare beyond
+// every raw reference, including inconsistent duplicate references.
 template<class Bag>
 bool CanRemoveSelectedCopy(int Code,const FLoadout& Worn,int ActiveSlots,const Bag& Inventory) {
  if(!CanOperate(Code,ActiveSlots,EInventoryOperation::Salvage))return false;
- bool Referenced=false;
+ int References=0;
  for(int Slot=0;Slot<ActiveSlots;++Slot)
-  if(Worn[Slot]==Code){Referenced=true;break;}
- if(!Referenced)return true;
+  if(Worn[Slot]==Code)++References;
+ if(!References)return true;
  int Copies=0;
  for(const int Candidate:Inventory)
-  if(Candidate==Code&&++Copies>=2)return true;
+  if(Candidate==Code&&++Copies>References)return true;
  return false;
 }
 // Individual item comparisons preserve the legacy per-piece score semantics.
@@ -205,7 +212,7 @@ bool TryRestoreMirroredLoadout(const int* Legacy,int LegacyCount,
 }
 
 // Exact set-aware optimization by affix counts rather than enumerating 4^9
-// loadouts. A matching pair contributes 80 total (40 per equipped item).
+// loadouts. Marginal set incentives use the shared four-piece threshold.
 struct FPlan {
  FLoadout Codes{};
  std::array<int,SlotCount> Indices{};
@@ -216,10 +223,23 @@ constexpr int TotalScore(const FLoadout& Codes) {
  int Score=0, Counts[4]{};
  for(int Slot=0;Slot<SlotCount;++Slot) if(Valid(Codes[Slot],Slot)){
   const int Affix=Codes[Slot]/100000;
-  Score+=MoonfallGearAdvisor::Rank(Codes[Slot])*100+(Affix?10+80*Counts[Affix]:0);
+  Score+=MoonfallGearAdvisor::Rank(Codes[Slot])*100+(Affix?MoonfallEquipmentScoring::SetMarginalScore(Counts[Affix]):0);
   if(Affix)++Counts[Affix];
  }
  return Score;
+}
+// Single-candidate advisor follows the exact whole-loadout objective and
+// the same non-downgrade rule as Equip Best, without changing old power labels.
+constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int ActiveSlots=SlotCount) {
+ if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
+ const int Slot=(Candidate/10000)%10;
+ // Match the planner's normalization even for stale or inactive slot data.
+ FLoadout Baseline{};
+ for(int Index=0;Index<ActiveSlots;++Index)
+  if(Valid(Worn[Index],Index))Baseline[Index]=Worn[Index];
+ if(Candidate==Baseline[Slot]||MoonfallGearAdvisor::Rank(Candidate)<MoonfallGearAdvisor::Rank(Baseline[Slot]))return 0;
+ auto Next=Baseline;Next[Slot]=Candidate;
+ return TotalScore(Next)-TotalScore(Baseline);
 }
 class FPlanner {
  using FChoice=MoonfallGearAdvisor::FChoice;
@@ -237,7 +257,7 @@ class FPlanner {
  }
 public:
  explicit FPlanner(const FLoadout& Equipped,bool bWeaponsOnly=false,int EnabledSlots=SlotCount)
-     :WeaponsOnly(bWeaponsOnly),ActiveSlots(EnabledSlots==SlotCount?SlotCount:LegacySlotCount){
+     :WeaponsOnly(bWeaponsOnly),ActiveSlots(EnabledSlots==SlotCount||EnabledSlots==LegacySlotCount?EnabledSlots:0){
   for(int Slot=0;Slot<SlotCount;++Slot){
    Worn[Slot]=Slot<ActiveSlots&&Valid(Equipped[Slot],Slot)?Equipped[Slot]:0;
    Candidates[Slot][Worn[Slot]/100000]={Worn[Slot],-1};
@@ -252,6 +272,7 @@ public:
   if(!C.Code||MoonfallGearAdvisor::Rank(Code)>MoonfallGearAdvisor::Rank(C.Code))C={Code,Index};
  }
  FPlan Finish()const{
+  if(!ActiveSlots)return {};
   std::array<FState,States> Current{},Next{};
   Current[0].Score=0;
   for(int Slot=0;Slot<ActiveSlots;++Slot){
@@ -265,7 +286,7 @@ public:
      const int Weight=Weights[Affix];
      const int Matching=Affix?(Key/Weight)%10:0;
      const int Dest=Key+Weight;
-     FState New{Prior.Score+MoonfallGearAdvisor::Rank(C.Code)*100+(Affix?10+80*Matching:0),
+     FState New{Prior.Score+MoonfallGearAdvisor::Rank(C.Code)*100+(Affix?MoonfallEquipmentScoring::SetMarginalScore(Matching):0),
          Prior.Changes+(C.Code!=Worn[Slot]),(Prior.Path<<2)|static_cast<unsigned>(Affix)};
      if(Better(New,Next[Dest]))Next[Dest]=New;
     }
@@ -564,15 +585,15 @@ constexpr int FullRank(int Code) {
  const auto D=DecodeFullItem(Code);
  return D.IsValid()?D.Tier*10+D.Rarity:0;
 }
-// Planner value only, not combat stat modifiers. Preserve previous rank
-// and pair weights; the actual combat bonus thresholds remain separate.
+// Planner value only, not combat stat modifiers. Preserve rank weights
+// and use the same bounded set incentives as the nine-slot planner.
 constexpr int FullTotalScore(const FFullLoadout& Codes,int ActiveSlots=FullSlotCount) {
  if(!ValidFullActiveCount(ActiveSlots))return 0;
  int Score=0,Counts[4]{};
  for(int Slot=0;Slot<ActiveSlots;++Slot){
   const auto D=DecodeFullItem(Codes[Slot]);
   if(!CanWearFullItem(Codes[Slot],Slot,ActiveSlots))continue;
-  Score+=FullRank(Codes[Slot])*100+(D.Trait?10+80*Counts[D.Trait]:0);
+  Score+=FullRank(Codes[Slot])*100+(D.Trait?MoonfallEquipmentScoring::SetMarginalScore(Counts[D.Trait]):0);
   if(D.Trait)++Counts[D.Trait];
  }
  return Score;
@@ -594,21 +615,27 @@ constexpr int FullCandidateImprovement(int Candidate,const FFullLoadout& Worn,
  const int Required=FullWornCopies(Candidate,Worn,ActiveSlots)+1;
  if(OwnedCopies<Required)return 0;
  const auto D=DecodeFullItem(Candidate);
- const int Baseline=FullTotalScore(Worn,ActiveSlots);
+ // Normalize the read-only score/rank baseline exactly as FFullPlanner does.
+ // Keep the raw worn-copy requirement above, so malformed references cannot
+ // manufacture a spare physical item.
+ FFullLoadout ValidWorn{};
+ for(int Slot=0;Slot<ActiveSlots;++Slot)
+  if(CanWearFullItem(Worn[Slot],Slot,ActiveSlots))ValidWorn[Slot]=Worn[Slot];
+ const int Baseline=FullTotalScore(ValidWorn,ActiveSlots);
  if(IsRingSlot(D.Slot)){
   int Best=0;
   for(int Target:RingSlots){
    if(Target>=ActiveSlots)break;
-   if(Worn[Target]==Candidate||FullRank(Candidate)<FullRank(Worn[Target]))continue;
-   auto Next=Worn;Next[Target]=Candidate;
+   if(ValidWorn[Target]==Candidate||FullRank(Candidate)<FullRank(ValidWorn[Target]))continue;
+   auto Next=ValidWorn;Next[Target]=Candidate;
    Best=std::max(Best,FullTotalScore(Next,ActiveSlots)-Baseline);
   }
   return Best;
  }
  const int Target=D.Slot;
- if(Target<0||Target>=ActiveSlots||Worn[Target]==Candidate
-     ||FullRank(Candidate)<FullRank(Worn[Target]))return 0;
- auto Next=Worn;Next[Target]=Candidate;
+ if(Target<0||Target>=ActiveSlots||ValidWorn[Target]==Candidate
+     ||FullRank(Candidate)<FullRank(ValidWorn[Target]))return 0;
+ auto Next=ValidWorn;Next[Target]=Candidate;
  return FullTotalScore(Next,ActiveSlots)-Baseline;
 }
 // Tier-only loot preview (not a set score or an equip recommendation).
@@ -718,7 +745,7 @@ public:
      const int Weight=Weights[Trait];
      const int Matching=Trait?(Key/Weight)%Base:0;
      const int Dest=Key+Weight;
-     const FState New{Prior.Score+FullRank(Choice.Code)*100+(Trait?10+80*Matching:0),
+     const FState New{Prior.Score+FullRank(Choice.Code)*100+(Trait?MoonfallEquipmentScoring::SetMarginalScore(Matching):0),
        Prior.Changes+(Choice.Code!=Worn[Slot]),(Prior.Path<<2)|static_cast<std::uint64_t>(Trait)};
      if(Better(New,Next[Dest]))Next[Dest]=New;
     }
@@ -822,18 +849,20 @@ FFullPlan PlanFlexibleRings(const FFullLoadout& Worn,int ActiveSlots,bool InComb
  }
  return Best;
 }
-// Ring stat budgets use integer basis points, with aggregate caps independent
-// of item encoding and finger assignment. This is a proposed combat policy;
-// native consumers must combine it with their existing global stat caps.
+// Ring stats use integer basis points and soft thresholds independent
+// of finger assignment. Native consumers apply the shared secondary curve.
 struct FRingBonuses {
  bool Valid=false;
  int CritBps=0,HasteBps=0,VersatilityBps=0,MasteryBps=0,LuckBps=0;
  unsigned LegendaryMask=0;
  int EquippedCount=0;
 };
-inline constexpr int RingCritCapBps=300,RingHasteCapBps=250,
- RingVersatilityCapBps=200,RingMasteryCapBps=300,RingLuckCapBps=500;
-constexpr int RingCapped(int Value,int Cap){return Value<Cap?Value:Cap;}
+inline constexpr int RingCritSoftBps=300,RingHasteSoftBps=250,
+ RingVersatilitySoftBps=200,RingMasterySoftBps=300,RingLuckSoftBps=500;
+constexpr int RingEffectiveBps(int Raw,int Threshold) {
+ return Raw<=0?0:Raw<=Threshold?Raw:Threshold+(Raw-Threshold)/2;
+}
+constexpr int RingLuckEffectiveBps(int Raw) {return RingEffectiveBps(Raw,RingLuckSoftBps);}
 // Force = crit, Ward = versatility, Focus = haste, untraited = luck.
 // Every ring contributes a smaller mastery amount. Legendary perks are
 // keyed by trait family, not the historical ring-position digit or tier.
@@ -865,17 +894,34 @@ inline FRingBonuses BuildRingBonusesValidated(const FFullLoadout& Worn,int Activ
  if(Out.LegendaryMask&2u)Out.CritBps+=50;
  if(Out.LegendaryMask&4u)Out.VersatilityBps+=50;
  if(Out.LegendaryMask&8u)Out.HasteBps+=50;
- Out.CritBps=RingCapped(Out.CritBps,RingCritCapBps);
- Out.HasteBps=RingCapped(Out.HasteBps,RingHasteCapBps);
- Out.VersatilityBps=RingCapped(Out.VersatilityBps,RingVersatilityCapBps);
- Out.MasteryBps=RingCapped(Out.MasteryBps,RingMasteryCapBps);
- Out.LuckBps=RingCapped(Out.LuckBps,RingLuckCapBps);
+ Out.CritBps=RingEffectiveBps(Out.CritBps,RingCritSoftBps);
+ Out.HasteBps=RingEffectiveBps(Out.HasteBps,RingHasteSoftBps);
+ Out.VersatilityBps=RingEffectiveBps(Out.VersatilityBps,RingVersatilitySoftBps);
+ Out.MasteryBps=RingEffectiveBps(Out.MasteryBps,RingMasterySoftBps);
+ Out.LuckBps=RingLuckEffectiveBps(Out.LuckBps);
  return Out;
 }
 template<class Bag>
 FRingBonuses BuildRingBonuses(const FFullLoadout& Worn,int ActiveSlots,const Bag& Inventory) {
  if(!IsFullLoadoutOwned(Worn,ActiveSlots,Inventory))return {};
  return BuildRingBonusesValidated(Worn,ActiveSlots);
+}
+// Read-only projection of the ring subsystem, before shared secondary DR.
+// The caller supplies an ownership-validated loadout and owned candidate count.
+struct FRingPreview {
+ int Target=-1,CritBps=0,HasteBps=0,VersatilityBps=0,MasteryBps=0,LuckBps=0;
+};
+inline FRingPreview PreviewRingBonuses(const FFullLoadout& Worn,int ActiveSlots,int Code,int OwnedCopies) {
+ const auto Before=BuildRingBonusesValidated(Worn,ActiveSlots);
+ if(!Before.Valid)return {};
+ const int Target=FullRingQuickEquipTarget(Code,Worn,ActiveSlots,OwnedCopies);
+ if(Target<0)return {};
+ auto Projected=Worn;Projected[Target]=Code;
+ const auto After=BuildRingBonusesValidated(Projected,ActiveSlots);
+ if(!After.Valid)return {};
+ return {Target,After.CritBps-Before.CritBps,After.HasteBps-Before.HasteBps,
+    After.VersatilityBps-Before.VersatilityBps,After.MasteryBps-Before.MasteryBps,
+    After.LuckBps-Before.LuckBps};
 }
 // Generate one interchangeable ring loot category instead of ten finger
 // categories. Old encoded ring variants remain valid owned items. Select

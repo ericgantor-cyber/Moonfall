@@ -3,14 +3,25 @@
 // Keep independent of Unreal types and gameplay RNG so every case can be
 // tested without native engine compilation.
 namespace MoonfallQuestXP {
+// Keep the existing early reward curve, then continue at a gentler slope
+// rather than freezing enemy XP at level 41. Encounter level, not hero level.
+constexpr int EnemyReward(int Level,bool Elite,bool Boss) {
+ if(Level<1||Level>100)return 0;
+ const int Earned=Level-1;
+ const int Early=Earned<40?Earned:40;
+ const int Late=Earned>40?Earned-40:0;
+ const int Scale=1000+18*Early+10*Late;
+ return ((Boss?125:Elite?50:25)*Scale+500)/1000;
+}
 constexpr int Reward(int SalvageCost, int PlayerLevel) {
  // Only validated contracts and living, levelable characters may earn XP.
  if (SalvageCost < 1 || SalvageCost > 30
      || PlayerLevel < 1 || PlayerLevel >= 100) return 0;
  // Cost measures contract difficulty. Player level offsets increasing XP
  // thresholds so NPC quests stay worth completing while progressing.
- const int RewardXP = 20 + SalvageCost * 2 + PlayerLevel * 2;
- return RewardXP > 300 ? 300 : RewardXP;
+ const int LateLevels = PlayerLevel > 40 ? PlayerLevel - 40 : 0;
+ const int RewardXP = 20 + SalvageCost * 2 + PlayerLevel * 2 + LateLevels * 2;
+ return RewardXP > 400 ? 400 : RewardXP;
 }
 // Player-facing contract rank is derived from the existing validated
 // salvage price, never an additional random roll or persisted quest field.
@@ -51,7 +62,10 @@ constexpr FProjection Preview(int SalvageCost, int PlayerLevel,
                               int CurrentXP, int CurrentNextLevelXP) {
  return PreviewGain(Reward(SalvageCost, PlayerLevel), PlayerLevel, CurrentXP, CurrentNextLevelXP);
 }
+constexpr int DiscoveryReward(int Level) {
+ return Level<1||Level>=100?0:100+2*(Level>20?Level-20:0);
+}
 constexpr FProjection PreviewDungeonDiscovery(int PlayerLevel, int CurrentXP, int CurrentNextLevelXP) {
- return PreviewGain(100, PlayerLevel, CurrentXP, CurrentNextLevelXP);
+ return PreviewGain(DiscoveryReward(PlayerLevel), PlayerLevel, CurrentXP, CurrentNextLevelXP);
 }
 } // namespace MoonfallQuestXP

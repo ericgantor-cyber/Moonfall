@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -7,6 +8,17 @@
 #endif
 namespace G = MoonfallGearAdvisor;
 int main() {
+ // All 24 legal tier-25 slots contribute, with diminishing marginal value.
+ using MoonfallAttributes::GearMasteryRating;
+ static_assert(GearMasteryRating(-1)==0.f);
+ static_assert(GearMasteryRating(600)==GearMasteryRating(601));
+ static_assert(GearMasteryRating(600)>GearMasteryRating(350));
+ assert(GearMasteryRating(350)>0.14599f&&GearMasteryRating(350)<0.14601f);
+ assert(GearMasteryRating(600)>0.15349f&&GearMasteryRating(600)<0.15351f);
+ for(int Tier=1;Tier<=600;++Tier){
+  assert(GearMasteryRating(Tier)>GearMasteryRating(Tier-1));
+ }
+ assert(GearMasteryRating(351)-GearMasteryRating(350)<GearMasteryRating(350)-GearMasteryRating(349));
  const G::FEquipped Empty = {0,0,0};
  assert(G::Improvement(1, Empty) == 1000);
  assert(G::Improvement(0, Empty) == 0);
@@ -235,6 +247,20 @@ int main() {
  }
  assert(L::IsFullLoadoutOwned(Dense,24,Large));
  assert(Large.Traversals==1);
+ // Activation prerequisite: migrate a fully occupied V19 record containing
+ // ten identical ring references with ten physical bag copies.
+ const std::vector<int> DenseOwned(Dense.begin(),Dense.end());
+ L::FFullLoadout DenseRestored{};
+ assert(L::TryRestoreFlexibleFullLoadout(Dense.data(),3,Dense.data(),24,19,DenseOwned,DenseRestored));
+ assert(DenseRestored==Dense);
+ assert(L::FullWornCopies(CommonRing,DenseRestored,24)==L::RingSlotCount);
+ assert(L::BuildRingBonuses(DenseRestored,24,DenseOwned).EquippedCount==L::RingSlotCount);
+ auto DenseMissing=DenseOwned;
+ DenseMissing.pop_back();
+ assert(!L::TryRestoreFlexibleFullLoadout(Dense.data(),3,Dense.data(),24,19,DenseMissing,DenseRestored));
+ assert(DenseRestored==Dense);
+ assert(!L::BuildRingBonuses(DenseRestored,24,DenseMissing).Valid);
+
  Large.Items.pop_back();
  Large.Traversals=0;
  assert(!L::IsFullLoadoutOwned(Dense,24,Large));
@@ -281,6 +307,23 @@ int main() {
  for(int R=0;R<10;++R){FullHighRings[L::RingSlot(R)]=HighCopy;FullHighBag[R]=HighCopy;}
  const int LowerCopy=L::EncodeFullItem(13,0,0,1);FullHighBag[10]=LowerCopy;
  assert(L::FullCandidateImprovement(LowerCopy,FullHighRings,24,1)==0);
+ // A valid item encoded for the wrong slot must not impose a rank floor.
+ L::FFullLoadout MisplacedFull{};
+ const int ValidWeapon=L::EncodeFullItem(0,0,0,1);
+ MisplacedFull[0]=HighCopy;
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1)==L::FullRank(ValidWeapon)*100);
+ L::FFullPlanner NormalizedFull(MisplacedFull);
+ NormalizedFull.Add(ValidWeapon,0);
+ assert(NormalizedFull.Finish().Gain==L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1));
+ // Invalid raw references still consume copy availability for a preview.
+ MisplacedFull[1]=ValidWeapon;
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1)==0);
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,2)>0);
+ // A corrupted finger must not hide a legitimate weaker ring upgrade.
+ auto MisplacedRing=FullHighRings;
+ MisplacedRing[L::RingSlot(0)]=L::EncodeFullItem(0,3,5,25);
+ assert(L::FullCandidateImprovement(LowerCopy,MisplacedRing,24,1)>0);
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,10,2)==0);
  L::FFullPlanner PreserveFlexible(Flexible);
  PreserveFlexible.Add(L::EncodeFullItem(23,3,5,25),0);
  assert(PreserveFlexible.Finish().Codes==Flexible&&PreserveFlexible.Finish().Changes==0);
@@ -309,13 +352,17 @@ int main() {
    ++Filled;RankSum+=L::FullRank(FlexibleBag[I+1]);
   }
   if(Filled<2||Filled>10||RankSum<2*L::FullRank(CommonRing))continue;
-  int ReferenceScore=0;
+  int ReferenceScore=0,FamilyCounts[4]{};
   for(int S=0;S<24;++S){
    const auto RItem=L::DecodeFullItem(RingTrial[S]);
    if(!RItem.IsValid())continue;
-   ReferenceScore+=RItem.Tier*1000+RItem.Rarity*100+(RItem.Trait?10:0);
-   for(int Other=S+1;Other<24;++Other)
-    if(RItem.Trait&&L::DecodeFullItem(RingTrial[Other]).Trait==RItem.Trait)ReferenceScore+=80;
+   ReferenceScore+=RItem.Tier*1000+RItem.Rarity*100;
+   if(RItem.Trait)++FamilyCounts[RItem.Trait];
+  }
+  // Independent closed-form reference for the bounded four-piece objective.
+  for(int Trait=1;Trait<=3;++Trait){
+   const int N=FamilyCounts[Trait];
+   ReferenceScore+=10*N+(N>=2?80:0)+(N>=3?160:0)+(N>=4?320:0);
   }
   if(ReferenceScore>FlexibleBest)FlexibleBest=ReferenceScore;
  }
@@ -332,7 +379,7 @@ int main() {
  assert(L::PlanFlexibleRings(RingStart,24,false,std::array<int,2>{FixedChest,CommonRing}).Codes==RingStart);
  assert(L::PlanFlexibleRings(RingStart,23,false,FlexibleBag).Codes==RingStart);
  // Ring combat budgets: no unowned bonuses, no duplicate legendary
- // family stacking, capped maximums, and unchanged values across finger moves.
+ // family stacking, soft scaling, and unchanged values across finger moves.
  const int ForceLegend=L::EncodeFullItem(8,1,5,25);
  const int ForceLegendOther=L::EncodeFullItem(23,1,5,25);
  const int WardLegend=L::EncodeFullItem(13,2,5,25);
@@ -343,6 +390,16 @@ int main() {
  const std::array<int,5> BudgetBag{{ForceLegend,ForceLegendOther,WardLegend,FocusLegend,LuckLegend}};
  auto Bonuses=L::BuildRingBonuses(BudgetLoadout,24,BudgetBag);
  const auto ValidatedBonuses=L::BuildRingBonusesValidated(BudgetLoadout,24);
+ const auto RingPreview=L::PreviewRingBonuses(BudgetLoadout,24,WardLegend,1);
+ assert(RingPreview.Target>=0&&BudgetLoadout[RingPreview.Target]==0);
+ assert(RingPreview.VersatilityBps==125&&RingPreview.MasteryBps==37&&RingPreview.CritBps==0);
+ assert(L::PreviewRingBonuses(BudgetLoadout,24,ForceLegend,1).Target==-1);
+ assert(L::PreviewRingBonuses(BudgetLoadout,23,WardLegend,1).Target==-1);
+ assert(L::PreviewRingBonuses(BudgetLoadout,24,ForceLegend,2).CritBps==75);
+ L::FFullLoadout FullPreview{};
+ for(int R=0;R<10;++R)FullPreview[L::RingSlot(R)]=ForceLegend;
+ const auto SwapPreview=L::PreviewRingBonuses(FullPreview,24,WardLegend,1);
+ assert(SwapPreview.Target>=0&&SwapPreview.CritBps<0&&SwapPreview.VersatilityBps==125&&SwapPreview.MasteryBps==0);
  assert(ValidatedBonuses.Valid==Bonuses.Valid
     &&ValidatedBonuses.CritBps==Bonuses.CritBps
     &&ValidatedBonuses.MasteryBps==Bonuses.MasteryBps
@@ -365,12 +422,24 @@ int main() {
   for(int R=0;R<10;++R)MaxBudget[L::RingSlot(R)]=MaxRing;
   const auto Caps=L::BuildRingBonuses(MaxBudget,24,MaxBag);
   assert(Caps.Valid&&Caps.EquippedCount==10&&Caps.LegendaryMask==(1u<<Trait));
-  assert(Caps.MasteryBps==L::RingMasteryCapBps);
-  assert(Caps.CritBps==(Trait==1?L::RingCritCapBps:0));
-  assert(Caps.HasteBps==(Trait==3?L::RingHasteCapBps:0));
-  assert(Caps.VersatilityBps==(Trait==2?L::RingVersatilityCapBps:0));
-  assert(Caps.LuckBps==(Trait==0?L::RingLuckCapBps:0));
+  assert(Caps.MasteryBps==335);
+  assert(Caps.CritBps==(Trait==1?550:0));
+  assert(Caps.HasteBps==(Trait==3?525:0));
+  assert(Caps.VersatilityBps==(Trait==2?500:0));
+  assert(Caps.LuckBps==(Trait==0?650:0));
  }
+ static_assert(L::RingEffectiveBps(299,300)==299);
+ static_assert(L::RingEffectiveBps(300,300)==300);
+ static_assert(L::RingEffectiveBps(302,300)==301);
+ for(int Threshold:{200,250,300,500}){
+  for(int Raw=2;Raw<=800;Raw+=2){
+   assert(L::RingEffectiveBps(Raw,Threshold)>L::RingEffectiveBps(Raw-2,Threshold));
+   assert(L::RingEffectiveBps(Raw,Threshold)<=Raw);
+  }
+ }
+ static_assert(L::RingLuckEffectiveBps(500)==500);
+ static_assert(L::RingLuckEffectiveBps(600)==550);
+ static_assert(L::RingLuckEffectiveBps(800)==650);
  const auto EmptyBudget=L::BuildRingBonuses(L::FFullLoadout{},24,std::array<int,0>{});
  assert(EmptyBudget.Valid&&EmptyBudget.EquippedCount==0&&EmptyBudget.LegendaryMask==0);
  assert(!L::BuildRingBonuses(BudgetLoadout,23,BudgetBag).Valid);
@@ -499,10 +568,13 @@ int main() {
  }
  const auto AllPlan=AllSlots.Finish();
  assert(AllPlan.Changes==24&&AllPlan.Gain==L::FullTotalScore(AllPlan.Codes));
- // All same-affix plans have equal score: deterministic path picks trait 1.
+ // The bounded objective rewards all three four-piece families. The
+ // lexicographically smallest optimal path fills extra slots with trait 1.
+ assert(AllPlan.Gain==24*25500+24*10+3*(80+160+320));
  for(int Slot=0;Slot<24;++Slot){
-  assert(AllPlan.Codes[Slot]==L::EncodeFullItem(Slot,1,5,25));
-  assert(AllPlan.Indices[Slot]==Slot*4+1);
+  const int Trait=Slot<16?1:Slot<20?2:3;
+  assert(AllPlan.Codes[Slot]==L::EncodeFullItem(Slot,Trait,5,25));
+  assert(AllPlan.Indices[Slot]==Slot*4+Trait);
  }
  L::FFullPlanner Locked(AllPlan.Codes,true);
  Locked.Add(L::EncodeFullItem(23,3,5,25),0);
@@ -514,15 +586,16 @@ int main() {
  // bank boundaries and the final ring. Other slots remain fixed.
  const std::array<int,7> Varied{{0,8,9,13,15,16,23}};
  const auto IndependentTotal=[](const L::FFullLoadout& Gear){
-  int Score=0;
+  int Score=0,Counts[4]{};
   for(int S=0;S<24;++S){
    const auto D=L::DecodeFullItem(Gear[S]);
    if(D.Slot!=S)continue;
    Score+=D.Tier*1000+D.Rarity*100+(D.Trait?10:0);
-   for(int Other=S+1;Other<24;++Other){
-    const auto E=L::DecodeFullItem(Gear[Other]);
-    if(D.Trait&&E.Slot==Other&&E.Trait==D.Trait)Score+=80;
-   }
+   if(D.Trait)++Counts[D.Trait];
+  }
+  for(int T=1;T<=3;++T){
+   const int N=std::min(Counts[T],4);
+   Score+=40*N*(N-1)+(N==4?80:0);
   }
   return Score;
  };
@@ -624,6 +697,21 @@ int main() {
  assert(!L::CanRemoveSelectedCopy(111005,WrongWorn,L::SlotCount,std::array<int,1>{111005}));
  assert(!L::CanRemoveSelectedCopy(0,Full,L::SlotCount,std::array<int,2>{0,0}));
  assert(!L::CanRemoveSelectedCopy(101005,Full,4,std::array<int,2>{101005,101005}));
+ // Two raw references must reserve two owned copies, even if one is misplaced.
+ L::FLoadout DuplicateWorn{};
+ DuplicateWorn[0]=101005;DuplicateWorn[1]=101005;
+ assert(!L::CanRemoveSelectedCopy(101005,DuplicateWorn,9,std::array<int,2>{101005,101005}));
+ assert(L::CanRemoveSelectedCopy(101005,DuplicateWorn,9,std::array<int,3>{101005,101005,101005}));
+ assert(!L::CanRemoveSelectedCopy(101005,DuplicateWorn,3,std::array<int,2>{101005,101005}));
+ // The planner and preview both reject invalid active-slot counts.
+ for(int InvalidPlannerSlotCount:{-1,0,4,10,24}){
+  L::FPlanner DisabledPlanner(DuplicateWorn,false,InvalidPlannerSlotCount);
+  DisabledPlanner.Add(101025,0);
+  const auto DisabledPlan=DisabledPlanner.Finish();
+  assert(DisabledPlan.Gain==0&&DisabledPlan.Changes==0);
+  assert(DisabledPlan.Codes==L::FLoadout{});
+  assert(L::CandidateImprovement(101025,DuplicateWorn,InvalidPlannerSlotCount)==0);
+ }
  // Cross-check exact optimization against all 4^9 combinations in tests only.
  L::FLoadout NineWorn{};
  int Choices[L::SlotCount][4]{};
@@ -764,11 +852,55 @@ int main() {
   assert(Output==(ExpectedRestore?RestoredExpected:Full));
  }
  // Differential planner tests: brute force only in CI, not in game runtime.
- const auto RefTotal=[&RefScore](const L::FLoadout& Worn){
-  int Score=0;
-  for(int S=0;S<9;++S)Score+=RefScore(Worn[S],S,Worn,9);
+ const auto RefTotal=[&RefValid](const L::FLoadout& Worn){
+  int Score=0,Counts[4]{};
+  for(int S=0;S<9;++S)if(RefValid(Worn[S],S)){
+   const int Code=Worn[S],Trait=Code/100000;
+   Score+=(Code%1000)*1000+((Code/1000)%10)*100+(Trait?10:0);
+   if(Trait)++Counts[Trait];
+  }
+  for(int T=1;T<=3;++T){
+   const int N=std::min(Counts[T],4);
+   Score+=40*N*(N-1)+(N==4?80:0);
+  }
   return Score;
  };
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(0)==10);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(1)==90);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(2)==170);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(3)==330);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(4)==10);
+ static_assert(MoonfallEquipmentScoring::SetMarginalScore(23)==10);
+ // One candidate completing a four-piece set earns the same marginal
+ // score as the full planner; a fifth piece adds no further set incentive.
+ {
+  L::FLoadout Set{};
+  for(int S=0;S<3;++S)Set[S]=L::EncodeFullItem(S,1,2,5);
+  Set[3]=L::EncodeFullItem(3,2,2,5);
+  Set[4]=L::EncodeFullItem(4,2,2,5);
+  const int Fourth=L::EncodeFullItem(3,1,2,5);
+  L::FPlanner FourthPiecePlanner(Set);FourthPiecePlanner.Add(Fourth,0);
+  const int Gain=L::CandidateImprovement(Fourth,Set);
+  assert(Gain==240&&FourthPiecePlanner.Finish().Gain==Gain);
+  Set[3]=Fourth;
+  const int Fifth=L::EncodeFullItem(4,1,2,5);
+  assert(L::CandidateImprovement(Fifth,Set)==0);
+  assert(L::CandidateImprovement(L::EncodeFullItem(3,1,1,5),Set)==0);
+  assert(L::CandidateImprovement(Fourth,Set)==0);
+  assert(L::CandidateImprovement(Fifth,Set,L::LegacySlotCount)==0);
+  assert(L::CandidateImprovement(-1,Set)==0);
+  // Inactive or malformed worn entries cannot bias the read-only advisor.
+  L::FLoadout Dirty{};
+  Dirty[3]=L::EncodeFullItem(3,1,2,5);
+  const int Weapon=L::EncodeFullItem(0,1,2,5);
+  L::FPlanner LegacyPlanner(Dirty,false,L::LegacySlotCount);LegacyPlanner.Add(Weapon,0);
+  assert(L::CandidateImprovement(Weapon,Dirty,L::LegacySlotCount)==LegacyPlanner.Finish().Gain);
+  Dirty[0]=L::EncodeFullItem(1,1,5,25);
+  L::FPlanner InvalidPlanner(Dirty);InvalidPlanner.Add(Weapon,0);
+  assert(L::CandidateImprovement(Weapon,Dirty)==InvalidPlanner.Finish().Gain);
+  assert(InvalidPlanner.Finish().Gain>0);
+  assert(L::CandidateImprovement(Weapon,Dirty,4)==0);
+ }
  for(int Trial=0;Trial<24;++Trial){
   L::FLoadout Worn{};
   std::array<std::array<int,3>,9> Options{};

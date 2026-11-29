@@ -34,6 +34,21 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Math/RotationMatrix.h"
+namespace {
+   const TCHAR* const InventorySlotNames[] = {TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory"),
+     TEXT("Head"),TEXT("Shoulders"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),
+     TEXT("Ring 1"),TEXT("Neck"),TEXT("Back"),TEXT("Wrists"),TEXT("Waist"),
+     TEXT("Ring 2"),TEXT("Trinket 2"),TEXT("Off-hand"),TEXT("Ring 3"),
+     TEXT("Ring 4"),TEXT("Ring 5"),TEXT("Ring 6"),TEXT("Ring 7"),
+     TEXT("Ring 8"),TEXT("Ring 9"),TEXT("Ring 10")};
+   static_assert(UE_ARRAY_COUNT(InventorySlotNames)==MoonfallEquipmentLayout::FullSlotCount,"Inventory slot labels must match the full layout");
+   const TCHAR* const InventoryRarityNames[] = {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"), TEXT("Epic"), TEXT("Emerald"), TEXT("Legendary")};
+   const TCHAR* const InventoryTraitNames[] = {TEXT("None"), TEXT("Force"), TEXT("Ward"), TEXT("Focus")};
+   const FLinearColor InventoryRarityColors[] = {FLinearColor(0.90f,0.90f,0.90f),
+     FLinearColor(0.25f,0.69f,1.f), FLinearColor(0.96f,0.79f,0.25f),
+     FLinearColor(0.72f,0.35f,0.96f), FLinearColor(0.23f,0.84f,0.42f),
+     FLinearColor(1.f,0.52f,0.12f)};
+}
 void AMoonfallCombatHUD::DrawHUD()
 {
  Super::DrawHUD();
@@ -644,7 +659,7 @@ void AMoonfallCombatHUD::DrawHUD()
    case MoonfallTalents::Stat::Mana: EffectName=TEXT("MANA"); break;
    case MoonfallTalents::Stat::Stamina: EffectName=TEXT("STAMINA"); break;
    case MoonfallTalents::Stat::MeleeDamage: EffectName=TEXT("MELEE DAMAGE"); break;
-   case MoonfallTalents::Stat::RangedDamage: EffectName=TEXT("RANGED DAMAGE"); break;
+   case MoonfallTalents::Stat::RangedDamage: EffectName=TEXT("RANGED SPELL"); break;
    case MoonfallTalents::Stat::MagicDamage: EffectName=TEXT("MAGIC DAMAGE"); break;
    default: break;
   }
@@ -656,7 +671,11 @@ void AMoonfallCombatHUD::DrawHUD()
          UTF8_TO_TCHAR(Selected.Title),EffectName,DisplayPerRank,
          Selected.IsPercent?TEXT("%"):TEXT(""),CurrentRank,Selected.MaxRank,
          Selected.MinLevel);
-  DrawText(Detail,FLinearColor(0.91f,0.83f,0.63f),
+  const FString BalancedDetail=Selected.AffectedStat==MoonfallTalents::Stat::RangedDamage
+     ? FString::Printf(TEXT("%s | +%.1f%%/RANK at 9m+ | RANK %d/%d"),
+         UTF8_TO_TCHAR(Selected.Title),DisplayPerRank*0.5,CurrentRank,Selected.MaxRank)
+     : Selected.IsPercent?Detail+TEXT(" | RAW"):Detail;
+  DrawText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
      L+20.f,T+H-117.f,nullptr,0.79f);
   DrawText(TEXT("Page keys: row  Home or End: tier  D-pad: move  Wheel: pan"),
      FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-91.f,nullptr,
@@ -2042,55 +2061,79 @@ void AMoonfallCombatHUD::DrawHUD()
           Left+25.f,DetailY+122.f,nullptr,PanelWidth<440.f?0.49f:0.70f);
     }
    } else {
+   const auto Primary=Hero->GetPrimaryAttributes();
+   const int32 BuildForce=Hero->GetSetPieceCount(1),BuildWard=Hero->GetSetPieceCount(2),BuildFocus=Hero->GetSetPieceCount(3);
+   const auto Build=MoonfallAttributes::SetBuildProfile(BuildForce,BuildWard,BuildFocus);
+   const TCHAR* Families[]={TEXT(""),TEXT("FORCE"),TEXT("WARD"),TEXT("FOCUS")};
+   const TCHAR* BuildStyle=Build.ActiveFamilies>=2?TEXT("MIXED"):Build.CompleteFamilies?TEXT("SPECIALIZED"):Build.ActiveFamilies?TEXT("DEVELOPING"):TEXT("OPEN");
+   const FString BuildNext=Build.NextTrait?FString::Printf(TEXT("%s +1 PIECE"),Families[Build.NextTrait])
+     :Build.PiecesNeeded?FString(TEXT("MULTIPLE PATHS")):Build.CompleteFamilies?FString(TEXT("4PC ACTIVE")):FString(TEXT("START A 2PC SET"));
+   const float SheetCrit=Hero->GetCriticalChance(),SheetHaste=Hero->GetHasteBonus();
+   const float SheetMastery=Hero->GetMasteryBonus(),SheetVers=Hero->GetVersatilityBonus();
+   const auto DRMark=[](float Value,float Base,float Reference)->const TCHAR* {
+    return MoonfallAttributes::SecondaryInDiminishingReturns(Value,Base,Reference)?TEXT("*"):TEXT("");
+   };
+   const auto PrimaryDRMark=[](int32 Value)->const TCHAR* {return Value>200?TEXT("*"):TEXT("");};
+   const auto TertiaryDRMark=[](float Value,float Threshold)->const TCHAR* {return Value>Threshold+0.00001f?TEXT("*"):TEXT("");};
+   const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
-     TEXT("PRIMARY ATTRIBUTES"),
+     TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Str %d%s  Agi %d%s  Int %d%s  Sta %d"),
+       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility),
+       Primary.Intellect,PrimaryDRMark(Primary.Intellect),Primary.Stamina),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
      FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
        Hero->GetInsight(), FMath::Min(Hero->GetInsight() * 0.2f, 20.f)),
      FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
        Hero->GetResolve(), FMath::Min(Hero->GetResolve() * 0.3f, 30.f)),
-     TEXT("SECONDARY STATS"),
-     FString::Printf(TEXT("Critical Strike: %.1f%%  |  Haste: %.1f%%"),
-       Hero->GetCriticalChance() * 100.f, Hero->GetHasteBonus() * 100.f),
-     FString::Printf(TEXT("Mastery: %.1f%%  |  Versatility: %.1f%%"),
-       Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
-     TEXT("LEGENDARY EQUIPMENT PERKS"),
-     FString::Printf(TEXT("Weapon: %s  |  critical spell damage x1.65"),
+     TEXT("SECONDARY STATS | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Crit %.1f%%%s | Haste %.1f%%%s"),
+       SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
+     FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
+       SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
+     FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
+       SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
+       SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
+     TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
+     FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
        Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Accessory: %s  |  +2.5%% haste (20%% cap)"),
+     FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     TEXT("EQUIPMENT SET BONUSES"),
-     FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3pc +4%% mastery"),
-       Hero->GetSetPieceCount(1)),
-     FString::Printf(TEXT("Ward %d pieces: 2pc +3%% vers; 3pc +2.5%% protection"),
-       Hero->GetSetPieceCount(2)),
-     FString::Printf(TEXT("Focus %d pieces: 2pc +4%% haste; 3pc +6%% mana regen"),
-       Hero->GetSetPieceCount(3)),
+     FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
+     FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3/4pc +4/2%% mastery"),
+       BuildForce),
+     FString::Printf(TEXT("Ward %d pieces: 2/4pc +3/1.5%% vers; 3pc +2.5%% prot"),
+       BuildWard),
+     FString::Printf(TEXT("Focus %d pieces: 2/4pc +4/2%% haste; 3pc +6%% mana regen"),
+       BuildFocus),
      TEXT("DUNGEON CAMPAIGN"),
      FString::Printf(TEXT("Bosses %d / 30  |  Zones cleared %d / 6  |  Entries %d / 30"),
        Hero->GetTotalDefeatedDungeonBosses(),
        Hero->GetClearedDungeonZoneCount(), Hero->GetTotalDiscoveredDungeons())
    };
    // Stats and owned equipped gear share a single WoW-style character page.
-   // Reserve visible room for the three real slots at every supported height.
-   const bool bCompactStats = PanelHeight < 570.f;
-   const float StatsBottom = Top + PanelHeight - (bCompactStats ? 130.f : 144.f);
+   // Reserve room for every active gear row before allocating stat rows.
+   const int32 GearColumns=MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount?4:3;
+   const int32 GearRows=(MoonfallEquipmentLayout::ActiveSlotCount+GearColumns-1)/GearColumns;
+   const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
+   const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
+   const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StartY)/(bCompactStats ? 8.f : 18.f),9.f,24.f);
+     (StatsBottom-StartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 12 || Row == 16;
-    if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4
-      || Row==6 || Row==7 || Row==13 || Row==17)) continue;
+    const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
+    if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
+      || Row==6 || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
     const float RowY = StartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
@@ -2116,7 +2159,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearTop=StartY+ShownStatsRows*StatsRowHeight+6.f;
    const float GearBottom=Top+PanelHeight-65.f;
    if (GearBottom-GearTop >= 17.f) {
-    DrawText(TEXT("EQUIPPED GEAR"),FLinearColor(1.f,0.79f,0.42f),
+    DrawText(FString::Printf(TEXT("EQUIPPED GEAR | %d SLOTS"),MoonfallEquipmentLayout::ActiveSlotCount),FLinearColor(1.f,0.79f,0.42f),
       Left+23.f,GearTop,nullptr,PanelWidth<440.f?0.57f:0.78f);
     const float CardsTop=GearTop+16.f;
     const float CardsAvailable=GearBottom-CardsTop;
@@ -2147,7 +2190,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const float GridGaps=FMath::Max(0,GridRows-1)*3.f;
      const float CardHeight=FMath::Clamp(
        (CardsAvailable-ResourceReserve-GridGaps)/FMath::Max(1,GridRows),10.f,46.f);
-     const float GridWidth=(PanelWidth-36.f)/GridColumns;
+     const float GridWidth=(PanelWidth-30.f-3.f*(GridColumns-1))/GridColumns;
      for (int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) {
       if(!Codes.IsValidIndex(Slot))continue;
       const auto Decoded=MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]);
@@ -2439,7 +2482,15 @@ void AMoonfallCombatHUD::DrawHUD()
   const TArray<int32>& WornCodes=CachedValidatedEquipmentCodes;
   // Identical rings are fungible codes, not individually tracked bag instances.
   // Report aggregate copies instead of marking every duplicate as equipped.
-  TMap<int32,int32> WornRingCopies,OwnedRingCopies;
+  TMap<int32,int32>& WornRingCopies=CachedWornRingCopies;
+  TMap<int32,int32>& OwnedRingCopies=CachedOwnedRingCopies;
+  if(CachedRingCopiesHero.Get()!=Hero||CachedRingCopiesSource!=Hero->InventoryItemCodes
+     ||CachedRingCopiesLoadout!=WornCodes){
+   WornRingCopies.Reset();
+   OwnedRingCopies.Reset();
+   CachedRingCopiesHero=Hero;
+   CachedRingCopiesSource=Hero->InventoryItemCodes;
+   CachedRingCopiesLoadout=WornCodes;
   if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
    for(int32 Ring:MoonfallEquipmentLayout::RingSlots){
     if(WornCodes.IsValidIndex(Ring)&&WornCodes[Ring]>0)
@@ -2449,6 +2500,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(!OwnedRingCopies.IsEmpty())
     for(int32 Item:Hero->InventoryItemCodes)
      if(int32* Copies=OwnedRingCopies.Find(Item))++*Copies;
+  }
   }
   // Reserve height for a real equipment-stat line and three controls rows.
   const int32 PerPage = Hero->GetInventoryVisibleRows();
@@ -2481,15 +2533,6 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 Slot=Decoded.Slot;
    const int32 Rarity=Decoded.Rarity;
    const int32 Tier=Decoded.Tier;
-   const TCHAR* Slots[] = {TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory"),
-     TEXT("Head"),TEXT("Shoulders"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),
-     TEXT("Ring 1"),TEXT("Neck"),TEXT("Back"),TEXT("Wrists"),TEXT("Waist"),
-     TEXT("Ring 2"),TEXT("Trinket 2"),TEXT("Off-hand"),TEXT("Ring 3"),
-     TEXT("Ring 4"),TEXT("Ring 5"),TEXT("Ring 6"),TEXT("Ring 7"),
-     TEXT("Ring 8"),TEXT("Ring 9"),TEXT("Ring 10")};
-   static_assert(UE_ARRAY_COUNT(Slots)==MoonfallEquipmentLayout::FullSlotCount,"Inventory slot labels must match the full layout");
-   const TCHAR* Rarities[] = {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"), TEXT("Epic"), TEXT("Emerald"), TEXT("Legendary")};
-   const TCHAR* Traits[] = {TEXT("None"), TEXT("Force"), TEXT("Ward"), TEXT("Focus")};
    const bool bValid = Decoded.IsValid()
      && MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
         MoonfallEquipmentLayout::EInventoryOperation::Equip);
@@ -2510,18 +2553,14 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawSelectionRail(Left+12.f,Y-3.f,FMath::Max(3.f,RowSpacing-3.f));
    DrawHoverFrame(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);
    const FString Row = bValid ? FString::Printf(TEXT("%02d  %s  T%d  %s  %s%s"),
-      DisplayPosition + 1, bFlexibleRing?TEXT("Ring"):Slots[Slot], Tier, Rarities[Rarity], Traits[Affix], *WornLabel)
+      DisplayPosition + 1, bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
     : FString::Printf(TEXT("%02d  Invalid item"), DisplayPosition + 1);
    // Item names retain a clear text label plus a distinct quality color.
-   const FLinearColor RarityColors[] = {FLinearColor(0.90f,0.90f,0.90f),
-     FLinearColor(0.25f,0.69f,1.f), FLinearColor(0.96f,0.79f,0.25f),
-     FLinearColor(0.72f,0.35f,0.96f), FLinearColor(0.23f,0.84f,0.42f),
-     FLinearColor(1.f,0.52f,0.12f)};
    if (bValid && PanelWidth>=440.f && RowSpacing>=23.f)
     DrawGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f),
-      9.f,Slot,RarityColors[Rarity]);
+      9.f,Slot,InventoryRarityColors[Rarity]);
    DrawText(Row, Index == Selected ? FLinearColor::Yellow
-     : (bValid ? RarityColors[Rarity] : FLinearColor::White),
+     : (bValid ? InventoryRarityColors[Rarity] : FLinearColor::White),
      Left + 20.f, Y, nullptr, Canvas->SizeX < 900.f ? 0.75f : 0.9f);
   }
   // Proportional scroll indicator. Clicking its track jumps the visible
@@ -2577,7 +2616,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const int32 ForcePieces = Hero->GetSetPieceCount(1);
   const int32 WardPieces = Hero->GetSetPieceCount(2);
   const int32 FocusPieces = Hero->GetSetPieceCount(3);
-  DrawText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2pc + 3pc unlock bonuses"),
+  DrawText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2/3/4pc bonuses"),
     ForcePieces, WardPieces, FocusPieces), FLinearColor(0.59f,0.95f,0.77f),
     Left + 18.f, Top + 113.f, nullptr, Canvas->SizeX < 900.f ? 0.61f : 0.72f);
   // Give mouse help its own rows rather than painting over advisor/crafting text.
@@ -2676,31 +2715,20 @@ void AMoonfallCombatHUD::DrawHUD()
    // A dedicated, read-only selected-item summary above crafting and comparison.
    // Keep this area hidden on very short viewports to avoid covering bag rows.
    if (PanelHeight >= 500.f) {
-    const TCHAR* DetailSlots[] = {
-      TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory"),TEXT("Head"),TEXT("Shoulders"),
-      TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),TEXT("Ring 1"),TEXT("Neck"),
-      TEXT("Back"),TEXT("Wrists"),TEXT("Waist"),TEXT("Ring 2"),TEXT("Trinket 2"),
-      TEXT("Off-hand"),TEXT("Ring 3"),TEXT("Ring 4"),TEXT("Ring 5"),TEXT("Ring 6"),
-      TEXT("Ring 7"),TEXT("Ring 8"),TEXT("Ring 9"),TEXT("Ring 10")};
-    static_assert(UE_ARRAY_COUNT(DetailSlots)==MoonfallEquipmentLayout::FullSlotCount,"Detail labels must match the full layout");
-    const TCHAR* DetailRarities[] = {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"),
-      TEXT("Epic"), TEXT("Emerald"), TEXT("Legendary")};
-    const TCHAR* DetailTraits[] = {TEXT("None"), TEXT("Force"), TEXT("Ward"), TEXT("Focus")};
     const bool bValidDetail=MoonfallEquipmentLayout::CanOperateFull(SelectedCode,
       MoonfallEquipmentLayout::ActiveSlotCount,MoonfallEquipmentLayout::EInventoryOperation::Equip);
-    const FLinearColor DetailColors[] = {FLinearColor(0.90f,0.90f,0.90f),
-      FLinearColor(0.25f,0.69f,1.f), FLinearColor(0.96f,0.79f,0.25f),
-      FLinearColor(0.72f,0.35f,0.96f), FLinearColor(0.23f,0.84f,0.42f),
-      FLinearColor(1.f,0.52f,0.12f)};
-    const FString ItemName = bValidDetail
+    FString ItemName = bValidDetail
       ? FString::Printf(TEXT("SELECTED  |  %s  |  %s  |  Tier %d  |  %s"),
           MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount
-              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):DetailSlots[SelectedSlot],
-          DetailRarities[SelectedRarity], SelectedTier,
-          DetailTraits[SelectedAffix])
+              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot],
+          InventoryRarityNames[SelectedRarity], SelectedTier,
+          InventoryTraitNames[SelectedAffix])
       : TEXT("SELECTED  |  Invalid equipment data");
+    if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
+        &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
+     ItemName+=TEXT(" | LEGENDARY TRAIT");
     DrawText(ItemName,
-      bValidDetail ? DetailColors[SelectedRarity] : FLinearColor(1.f,0.48f,0.46f),
+      bValidDetail ? InventoryRarityColors[SelectedRarity] : FLinearColor(1.f,0.48f,0.46f),
       Left + 18.f, Top + PanelHeight - 230.f, nullptr, PanelWidth < 550.f ? 0.61f : 0.78f);
     // Preview both gained and lost set thresholds; use the existing equip-target policy.
     const uint64 SetLoadout=Hero->GetEquipmentLoadoutFingerprint();
@@ -2712,13 +2740,16 @@ void AMoonfallCombatHUD::DrawHUD()
       ||SetNow<SetPreviewUpdatedAt||SetNow-SetPreviewUpdatedAt>=0.25;
     if(bRefreshSet){
     FString SetChanges;
-    if(bValidDetail){
-     const TCHAR* BonusNames[3][2]={{TEXT("Crit"),TEXT("Mastery")},
-        {TEXT("Versatility"),TEXT("Protection")},{TEXT("Haste"),TEXT("Mana regen")}};
+    const bool bSetLoadoutValid=MoonfallEquipmentLayout::ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount
+      ||!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)
+      ||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    if(bValidDetail&&bSetLoadoutValid){
+     const TCHAR* BonusNames[3][3]={{TEXT("Crit"),TEXT("Mastery"),TEXT("4pc Mastery")},
+        {TEXT("Versatility"),TEXT("Protection"),TEXT("4pc Versatility")},{TEXT("Haste"),TEXT("Mana regen"),TEXT("4pc Haste")}};
      for(int32 Trait=1;Trait<=3;++Trait){
       const int32 Current=Hero->GetSetPieceCount(Trait);
       const int32 Projected=Hero->GetProjectedSetPieceCount(Trait,SelectedCode);
-      for(int32 Threshold=2;Threshold<=3;++Threshold){
+      for(int32 Threshold=2;Threshold<=4;++Threshold){
        if((Current>=Threshold)==(Projected>=Threshold))continue;
        if(!SetChanges.IsEmpty())SetChanges+=TEXT(" | ");
        SetChanges+=FString::Printf(TEXT("%s%s"),Projected>=Threshold?TEXT("+"):TEXT("-"),
@@ -2727,6 +2758,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
     const FString SetLine=!bValidDetail?TEXT("SET PREVIEW: invalid gear")
+      :!bSetLoadoutValid?TEXT("SET PREVIEW: invalid loadout")
       :SetChanges.IsEmpty()?TEXT("SET PREVIEW: bonuses unchanged")
       :FString(TEXT("SET PREVIEW: "))+SetChanges;
     CachedSetPreviewLine=SetLine;
@@ -2800,43 +2832,101 @@ void AMoonfallCombatHUD::DrawHUD()
       &&SelectedOwnedCopies>SelectedWornCopies;
     if(bFlexibleRingCandidate)
      bAlreadyEquipped=SelectedWornCopies>0&&!bSpareRing;
-    // The power delta for a flexible ring compares against its best eligible finger.
-    const int32 PowerDelta=bValidSelection?Hero->GetItemPowerDelta(SelectedCode):0;
-    const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0;
-    const bool bIsLower=!bFlexibleRingCandidate&&bValidSelection&&EquippedCode>0&&PowerDelta<0;
+    const bool bRingLoadoutValid=!bFlexibleRingCandidate||Hero->MatchesValidatedEquipmentSnapshot(WornCodes);
+    MoonfallEquipmentLayout::FRingPreview RingPreview{};
+    if(bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid){
+     MoonfallEquipmentLayout::FFullLoadout PreviewWorn{};
+     for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+      PreviewWorn[Slot]=WornCodes.IsValidIndex(Slot)?WornCodes[Slot]:0;
+     // The selected bag row supplies one owned copy even if this code is not worn.
+     RingPreview=MoonfallEquipmentLayout::PreviewRingBonuses(PreviewWorn,
+       MoonfallEquipmentLayout::ActiveSlotCount,SelectedCode,FMath::Max(1,SelectedOwnedCopies));
+    }
+    const bool bHasDestination=!bFlexibleRingCandidate||RingPreview.Target!=INDEX_NONE;
+    // SelectedCode is from a checked bag index; WornCodes is the validated
+    // snapshot. Reuse the exact preview target rather than searching the bag
+    // again every frame through GetItemPowerDelta.
+    const int32 CompareCode=bFlexibleRingCandidate
+      ?(WornCodes.IsValidIndex(RingPreview.Target)?WornCodes[RingPreview.Target]:0)
+      :EquippedCode;
+    const int32 PowerDelta=bValidSelection&&bHasDestination
+      ?Hero->GetItemPower(SelectedCode)-Hero->GetItemPower(CompareCode):0;
+    const bool bIsUpgrade=bValidSelection&&!bAlreadyEquipped&&PowerDelta>0&&bHasDestination;
+    const bool bIsLower=bValidSelection&&!bAlreadyEquipped&&bHasDestination&&PowerDelta<0
+      &&(bFlexibleRingCandidate||EquippedCode>0);
     const TCHAR* CompareWord=!bValidSelection?TEXT("INVALID GEAR")
-      :bFlexibleRingCandidate?(bAlreadyEquipped?TEXT("EQUIPPED")
-        :bSpareRing?(bIsUpgrade?TEXT("SPARE UPGRADE"):TEXT("SPARE RING"))
-        :(bIsUpgrade?TEXT("RING UPGRADE"):TEXT("RING COMPARISON")))
+       :bFlexibleRingCandidate?(!bRingLoadoutValid?TEXT("INVALID LOADOUT"):bAlreadyEquipped?TEXT("EQUIPPED")
+        :!bHasDestination?TEXT("NO FREE DESTINATION")
+        :bSpareRing?(bIsUpgrade?TEXT("SPARE UPGRADE"):bIsLower?TEXT("SPARE DOWNGRADE"):TEXT("SPARE RING"))
+        :(bIsUpgrade?TEXT("RING UPGRADE"):bIsLower?TEXT("RING DOWNGRADE"):TEXT("RING COMPARISON")))
       :bAlreadyEquipped?TEXT("EQUIPPED"):EquippedCode<=0?TEXT("EMPTY SLOT")
       :bIsUpgrade?TEXT("UPGRADE"):bIsLower?TEXT("LOWER"):TEXT("SIDEGRADE");
-    const TCHAR* CompareRarities[] = {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"),
-      TEXT("Epic"), TEXT("Emerald"), TEXT("Legendary")};
-    const TCHAR* CompareTraits[] = {TEXT("None"), TEXT("Force"), TEXT("Ward"), TEXT("Focus")};
     const FString CompareLine = !bValidSelection ? FString(TEXT("Compare: INVALID GEAR"))
       : EquippedCode <= 0
       ? FString::Printf(TEXT("Compare: %s  |  equipped slot is empty"), CompareWord)
       : FString::Printf(TEXT("Compare: %s  |  T%d / %s / %s  vs  T%d / %s / %s"),
-        CompareWord, SelectedTier, CompareRarities[FMath::Clamp(SelectedRarity, 0, 5)],
-        CompareTraits[FMath::Clamp(SelectedAffix, 0, 3)],
-        EquippedTier, CompareRarities[FMath::Clamp(EquippedRarity, 0, 5)],
-        CompareTraits[FMath::Clamp(EquippedAffix, 0, 3)]);
+        CompareWord, SelectedTier, InventoryRarityNames[FMath::Clamp(SelectedRarity, 0, 5)],
+        InventoryTraitNames[FMath::Clamp(SelectedAffix, 0, 3)],
+        EquippedTier, InventoryRarityNames[FMath::Clamp(EquippedRarity, 0, 5)],
+        InventoryTraitNames[FMath::Clamp(EquippedAffix, 0, 3)]);
+    // Display the actual destination chosen by the shared quick-equip policy.
+    // Finger numbers follow the visible ring grid, not encoded equipment slots.
+    const int32 PreviewFinger=MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1;
+    const TCHAR* RingAction=CompareCode>0?TEXT("replace"):TEXT("empty");
     const FString PowerCompareLine = !bValidSelection ? CompareLine
       : bFlexibleRingCandidate
-        ? FString::Printf(TEXT("Compare: %s | best eligible finger | %+d gear power"),CompareWord,PowerDelta)
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("Compare: %s | best eligible finger %d (%s) | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | Tier %+d | Quality %+d | Power %+d | %s -> %s"),
               CompareWord,SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta,
-              CompareTraits[EquippedAffix],CompareTraits[SelectedAffix])
+              InventoryTraitNames[EquippedAffix],InventoryTraitNames[SelectedAffix])
           : CompareLine+FString::Printf(TEXT("  |  %+d gear power"),PowerDelta);
     const FString CompactPowerCompareLine = !bValidSelection ? FString(TEXT("INVALID GEAR"))
       : bFlexibleRingCandidate
-        ? FString::Printf(TEXT("%s | BEST FINGER | %+d power"),CompareWord,PowerDelta)
+        ? (!bHasDestination?FString(CompareWord):FString::Printf(TEXT("%s | R%d %s | %+d power"),CompareWord,PreviewFinger,RingAction,PowerDelta))
         : EquippedCode>0
           ? FString::Printf(TEXT("%s | T%+d Q%+d P%+d"),CompareWord,
               SelectedTier-EquippedTier,SelectedRarity-EquippedRarity,PowerDelta)
           : FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta);
-    DrawText(PanelWidth < 550.f ? CompactPowerCompareLine : PowerCompareLine,
+    FString DirectStatDelta;
+    if(bFlexibleRingCandidate&&bHasDestination&&!bAlreadyEquipped&&PanelWidth>=550.f){
+     // Ring contribution only; shared combat DR and set effects are separate.
+     const auto AddRingDelta=[&](const TCHAR* Name,int32 Bps){
+      if(Bps)DirectStatDelta+=FString::Printf(TEXT(" %s%+.2f%%"),Name,Bps*0.01f);
+     };
+     AddRingDelta(TEXT("Cr"),RingPreview.CritBps);
+     AddRingDelta(TEXT("Ha"),RingPreview.HasteBps);
+     AddRingDelta(TEXT("Ve"),RingPreview.VersatilityBps);
+     AddRingDelta(TEXT("Ma"),RingPreview.MasteryBps);
+     AddRingDelta(TEXT("Lu"),RingPreview.LuckBps);
+     if(!DirectStatDelta.IsEmpty())DirectStatDelta=FString(TEXT(" Ring"))+DirectStatDelta;
+    }
+    if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
+     auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
+        -MoonfallAttributes::GearSpeedBps(EquippedTier,EquippedRarity);
+     if(SelectedSlot==5||SelectedSlot==11){
+      const int32 OtherSlot=SelectedSlot==5?11:5;
+      const auto Other=MoonfallEquipmentLayout::DecodeFullItem(WornCodes.IsValidIndex(OtherSlot)?WornCodes[OtherSlot]:0);
+      const auto LeechFor=[&](int32 Tier,int32 Rarity){
+       return SelectedSlot==5?MoonfallAttributes::GearLeechBps(Other.Tier,Other.Rarity,Tier,Rarity)
+         :MoonfallAttributes::GearLeechBps(Tier,Rarity,Other.Tier,Other.Rarity);
+      };
+      Delta.LeechBps=LeechFor(SelectedTier,SelectedRarity)-LeechFor(EquippedTier,EquippedRarity);
+     }
+     if(Delta.Strength||Delta.Agility||Delta.Intellect||Delta.Stamina||Delta.SpeedBps||Delta.LeechBps){
+      if(Delta.Strength)DirectStatDelta+=FString::Printf(TEXT(" Str%+d"),Delta.Strength);
+      if(Delta.Agility)DirectStatDelta+=FString::Printf(TEXT(" Agi%+d"),Delta.Agility);
+      if(Delta.Intellect)DirectStatDelta+=FString::Printf(TEXT(" Int%+d"),Delta.Intellect);
+      if(Delta.Stamina)DirectStatDelta+=FString::Printf(TEXT(" Sta%+d"),Delta.Stamina);
+      if(Delta.SpeedBps)DirectStatDelta+=FString::Printf(TEXT(" Speed%+.2f%%"),Delta.SpeedBps*0.01f);
+      if(Delta.LeechBps)DirectStatDelta+=FString::Printf(TEXT(" Leech%+.2f%%"),Delta.LeechBps*0.01f);
+     }
+    }
+    const FString StatCompareLine=DirectStatDelta.IsEmpty()
+      ?(PanelWidth<550.f?CompactPowerCompareLine:PowerCompareLine)
+      :CompactPowerCompareLine+TEXT(" |")+DirectStatDelta;
+    DrawText(StatCompareLine,
       bIsUpgrade ? FLinearColor(0.42f,0.96f,0.62f)
         : bIsLower ? FLinearColor(0.96f,0.62f,0.42f)
         : FLinearColor(0.78f,0.86f,1.f),

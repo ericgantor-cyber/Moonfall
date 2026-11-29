@@ -1,4 +1,6 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallAttributes.h"
+#include "MoonfallQuestXP.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallAquaticProfiles.h"
@@ -219,14 +221,13 @@ void AMoonfallEnemy::BeginPlay() {
  NextHeroCacheRefreshAt = GetWorld()->GetTimeSeconds() + 1.f
    + 0.05f * static_cast<float>(GetUniqueID() % 7u);
  // Practice sentries stay predictable for every character level, while
- // all ordinary dungeon mobs and bosses retain the existing level scaling.
+ // other enemies use the bounded encounter curve.
  const bool bSanctuaryPracticeAtSpawn = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
  SpawnBalanceLevel = bSanctuaryPracticeAtSpawn ? 1
    : (EncounterLevelOverride > 0 ? FMath::Clamp(EncounterLevelOverride, 1, 100)
    : (IsValid(Player) ? FMath::Clamp(Player->Level, 1, 100) : 1));
- const float Levels = static_cast<float>(SpawnBalanceLevel - 1);
- const float HPScale = 1.f + 0.035f * FMath::Min(Levels, 30.f) + 0.018f * FMath::Max(0.f, Levels - 30.f);
- const float DamageScale = 1.f + 0.012f * FMath::Min(Levels, 30.f) + 0.006f * FMath::Max(0.f, Levels - 30.f);
+ const float HPScale = MoonfallAttributes::EnemyHealthScaleBps(SpawnBalanceLevel,bElite||bBoss)*0.0001f;
+ const float DamageScale = MoonfallAttributes::EnemyDamageScaleBps(SpawnBalanceLevel)*0.0001f;
  // Blueprint tuning must not overflow enemy vitality or damage at spawn.
  const float BaseHealth = FMath::IsFinite(Health) && Health > 0.f ? Health : 1.f;
  const float BaseDamage = FMath::IsFinite(AttackDamage) && AttackDamage > 0.f ? AttackDamage : 1.f;
@@ -559,8 +560,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      // regular-monster equipment drop on every level reload.
      Hero->AwardExperience(5);
     } else {
-     const float RewardScale = 1.f + 0.018f * FMath::Min(SpawnBalanceLevel - 1, 40);
-     Hero->AwardExperience(FMath::RoundToInt((bBoss ? 125.f : (bElite ? 50.f : 25.f)) * RewardScale));
+     Hero->AwardExperience(MoonfallQuestXP::EnemyReward(SpawnBalanceLevel,bElite,bBoss));
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);

@@ -19,19 +19,48 @@ class EquipmentStatSafety(unittest.TestCase):
     def test_set_preview_reports_gains_and_losses(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         preview = hud.split("FString SetChanges;", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
-        for token in ("Trait<=3", "Threshold<=3", "GetSetPieceCount(Trait)",
+        for token in ("Trait<=3", "Threshold<=4", "GetSetPieceCount(Trait)",
                       "GetProjectedSetPieceCount(Trait,SelectedCode)",
                       "(Current>=Threshold)==(Projected>=Threshold)",
                       'Projected>=Threshold?TEXT("+"):TEXT("-")',
                       "SET PREVIEW: bonuses unchanged"):
             self.assertIn(token, preview)
 
+    def test_set_preview_does_not_report_losses_for_invalid_ring_loadout(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("FString SetChanges;", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
+        self.assertIn("Hero->MatchesValidatedEquipmentSnapshot(WornCodes)", preview)
+        self.assertIn("if(bValidDetail&&bSetLoadoutValid)", preview)
+        self.assertIn('TEXT("SET PREVIEW: invalid loadout")', preview)
+        getter = self.source.split("int32 AMoonfallHeroPawn::GetProjectedSetPieceCount(", 1)[1].split("bool AMoonfallHeroPawn::HasLegendaryPerk(", 1)[0]
+        self.assertIn("if(GetRawEquipmentSlotCode(I)!=ValidatedCodes[I])return GetSetPieceCount(Affix);", getter)
+
+    def test_ring_preview_rejects_invalid_worn_references(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("const bool bRingLoadoutValid=", 1)[1].split("const FString PowerCompareLine", 1)[0]
+        self.assertIn("Hero->MatchesValidatedEquipmentSnapshot(WornCodes)", preview)
+        self.assertIn("bFlexibleRingCandidate&&!bAlreadyEquipped&&bRingLoadoutValid", preview)
+        self.assertIn('TEXT("INVALID LOADOUT")', preview)
+        guard = self.source.split("bool AMoonfallHeroPawn::MatchesValidatedEquipmentSnapshot(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Codes.Num()!=MoonfallEquipmentLayout::FullSlotCount", guard)
+        self.assertIn("GetRawEquipmentSlotCode(Slot)!=Codes[Slot]", guard)
+        self.assertNotIn("SaveWorldProgress(", guard)
+
+    def test_ring_comparison_identifies_actual_finger_and_swap_type(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        comparison = hud.split("const int32 PreviewFinger=", 1)[1].split("FString DirectStatDelta;", 1)[0]
+        self.assertIn("MoonfallEquipmentLayout::RingIndex(RingPreview.Target)+1", comparison)
+        self.assertIn('CompareCode>0?TEXT("replace"):TEXT("empty")', comparison)
+        self.assertIn("best eligible finger %d (%s)", comparison)
+        self.assertIn("R%d %s", comparison)
+        self.assertEqual(comparison.count("!bHasDestination?FString(CompareWord)"), 2)
+
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(PanelWidth < 550.f", 1)[0]
+        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(StatCompareLine,", 1)[0]
         self.assertIn("SelectedTier-EquippedTier", comparison)
         self.assertIn("SelectedRarity-EquippedRarity", comparison)
-        self.assertIn("CompareTraits[EquippedAffix],CompareTraits[SelectedAffix]", comparison)
+        self.assertIn("InventoryTraitNames[EquippedAffix],InventoryTraitNames[SelectedAffix]", comparison)
         self.assertIn("T%+d Q%+d P%+d", comparison)
         self.assertIn("best eligible finger", comparison)
         self.assertIn("EquippedCode>0", comparison)
@@ -45,6 +74,81 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("GEAR ADVISOR: no matching gear", advisor)
         self.assertIn("GEAR ADVISOR: select gear to compare", advisor)
         self.assertNotIn("Count > 0 ? Hero->InventoryItemCodes[Selected]", advisor)
+
+    def test_primary_offense_uses_bounded_attribute_policy(self):
+        self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 1)
+        self.assertEqual(self.source.count("MoonfallAttributes::MeleeBonusBps(Primary)"), 1)
+        spell = self.source.split("const float SpellDamage =", 1)[1].split("Enemy->TakeSpellDamage", 1)[0]
+        melee = self.source.split("const float Damage = (18.f + Tier", 1)[1].split("Enemy->TakeMeleeDamage", 1)[0]
+        self.assertIn("SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f", spell)
+        self.assertIn("MeleeBonusBps(Primary)*0.0001f", melee)
+        self.assertIn("MeleeLevelBonusBps(Level)*0.0001f", melee)
+        self.assertEqual(self.source.count("MeleeLevelBonusBps(Level)"), 1)
+        for body in (spell, melee):
+            self.assertIn("FMath::IsFinite(", body)
+
+    def test_ranged_talents_use_hostile_spell_path(self):
+        cast = self.source.split("AMoonfallHeroPawn::TryCast(", 1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact", 1)[0]
+        self.assertIn("FVector::Dist(GetActorLocation(),Enemy->GetActorLocation())", cast)
+        self.assertIn("HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm)", cast)
+        self.assertLess(cast.index("if (School != 3) {"), cast.index("HostileSpellDamageMultiplier("))
+
+    def test_primary_soft_cap_label(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS", hud)
+        for stat in ("Strength", "Agility", "Intellect"):
+            self.assertIn(f"PrimaryDRMark(Primary.{stat})", hud)
+        self.assertNotIn("PrimaryDRMark(Primary.Stamina)", hud)
+
+    def test_direct_gear_stat_preview(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier)", hud)
+        self.assertIn("bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped", hud)
+        self.assertIn("CompactPowerCompareLine+TEXT(\" |\")+DirectStatDelta", hud)
+        self.assertIn("DrawText(StatCompareLine,", hud)
+
+    def test_leech_uses_confirmed_damage_and_living_health(self):
+        getter = self.source.split("AMoonfallHeroPawn::GetLeechBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("DecodeFullItem(GetEquipmentSlotCode(", getter)
+        self.assertIn("EFullSlot::Wrists", getter)
+        self.assertIn("EFullSlot::Hands", getter)
+        self.assertIn("GearLeechBps(Wrists.Tier,Wrists.Rarity,Hands.Tier,Hands.Rarity)", getter)
+        heal = self.source.split("AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)", 1)[1].split("\n}", 1)[0]
+        for token in ("!FMath::IsFinite(Damage)", "Damage <= 0.f", "Health <= 0.f", "Health >= MaxHealth", "FMath::Min(MaxHealth-Health, Damage*GetLeechBonus())"):
+            self.assertIn(token, heal)
+        self.assertIn("ConfirmedLeechDamage = ActualSpellDamage;", self.source)
+        self.assertIn("if (School != 3) ApplyConfirmedLeech(ConfirmedLeechDamage);", self.source)
+        self.assertIn("if (bConnected) ApplyConfirmedLeech(Dealt);", self.source)
+
+    def test_speed_uses_owned_boots_and_ground_movement(self):
+        getter = self.source.split("AMoonfallHeroPawn::GetSpeedBonus() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("DecodeFullItem(GetEquipmentSlotCode(", getter)
+        self.assertIn("EFullSlot::Feet", getter)
+        self.assertIn("GearSpeedBps(Feet.Tier,Feet.Rarity)", getter)
+        validated = self.source.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", validated)
+        self.assertIn("const float WalkSpeed = GetEffectiveWalkSpeed();", self.source)
+        self.assertIn("WalkSpeed * FMath::Clamp(SprintSpeedMultiplier", self.source)
+        self.assertIn("NormalWalkSpeed * MoonfallWaterRules::SurfaceSpeedScale", self.source)
+
+    def test_stamina_uses_existing_health_progression(self):
+        self.assertIn("MoonfallAttributes::LevelHealthGain(1)", self.source)
+        self.assertEqual(self.source.count("MoonfallAttributes::LevelHealthGain(Reward.LevelsGained)"), 2)
+        self.assertIn("MoonfallAttributes::ArmorHealthDelta(PreviousTier,Tier)", self.source)
+        self.assertIn("MoonfallAttributes::ArmorHealthDelta(ArmorTier,DefeatedEquipmentSelection[1] % 1000)", self.source)
+
+    def test_primary_preview_uses_validated_equipment(self):
+        hero = self.source.split("AMoonfallHeroPawn::GetPrimaryAttributes() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetValidatedEquipmentCodes(Codes)", hero)
+        self.assertIn("MoonfallAttributes::BuildPrimary(Level", hero)
+        self.assertIn("Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0", hero)
+        self.assertIn("BuildPrimary(Level,Tier(0),Tier(1),Tier(2))", hero)
+        self.assertIn("Tier(3),Tier(4),Tier(6)", hero)
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("Hero->GetPrimaryAttributes()", hud)
+        self.assertIn("Str %d%s  Agi %d%s  Int %d%s  Sta %d", hud)
+        for stat in ("Strength", "Agility", "Intellect", "Stamina"):
+            self.assertIn(f"Primary.{stat}", hud)
 
     def test_decoder_guards_corrupt_codes(self):
         body = self.source.split("bool DecodeEquippedItem(", 1)[1].split("int32 ValidEquippedTier(", 1)[0]
@@ -166,6 +270,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "uint64 AMoonfallHeroPawn::GetEquipmentLoadoutFingerprint()", 1)[0]
         self.assertIn("CachedValidatedInventoryRevision==EquipmentInventoryRevision", snapshot)
         self.assertIn("CachedValidatedLoadoutFingerprint==Fingerprint", snapshot)
+        self.assertIn("mutable int32 CachedValidatedBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedValidatedBagCount==InventoryItemCodes.Num()", snapshot)
+        self.assertEqual(snapshot.count("CachedValidatedBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("OutCodes=CachedValidatedEquipmentCodes", snapshot)
         dirty = self.source.split("void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()", 1)[1].split(
             "void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[0]
@@ -417,6 +524,9 @@ class EquipmentStatSafety(unittest.TestCase):
             "float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("CachedRingBonusInventoryRevision==EquipmentInventoryRevision", rings)
         self.assertIn("CachedRingBonusLoadoutFingerprint==Fingerprint", rings)
+        self.assertIn("mutable int32 CachedRingBonusBagCount=INDEX_NONE;", header)
+        self.assertIn("CachedRingBonusBagCount==InventoryItemCodes.Num()", rings)
+        self.assertEqual(rings.count("CachedRingBonusBagCount=InventoryItemCodes.Num();"), 2)
         self.assertIn("return CachedNativeRingBonuses;", rings)
         self.assertIn("CachedNativeRingBonuses=MoonfallEquipmentLayout::BuildRingBonusesValidated(", rings)
         self.assertIn("GetEquipmentLoadoutFingerprint()", rings)
@@ -425,7 +535,7 @@ class EquipmentStatSafety(unittest.TestCase):
         source = self.source
         rings = source.split("FRingBonuses AMoonfallHeroPawn::GetNativeRingBonuses()", 1)[1].split(
             "float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
-        self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::SlotCount", rings)
+        self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
         self.assertIn("GetRawEquipmentSlotCode(Slot)", rings)
         self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
         self.assertIn("BuildRingBonusesValidated(", rings)
@@ -437,9 +547,11 @@ class EquipmentStatSafety(unittest.TestCase):
             body = source.split(f"float AMoonfallHeroPawn::{method}() const", 1)[1].split("\n}", 1)[0]
             self.assertIn(f"GetNativeRingBonuses().{field} * 0.0001f", body)
             self.assertIn(cap, body)
+            self.assertIn("MoonfallAttributes::SecondaryRating(", body)
         mastery = source.split("float AMoonfallHeroPawn::GetMasteryBonus() const", 1)[1].split("\n}", 1)[0]
         self.assertIn("MoonfallEquipmentLayout::IsRingSlot(Slot)", mastery)
-        self.assertIn("GetNativeRingBonuses().LuckBps / 100", source)
+        self.assertIn("GetNativeRingBonuses().LuckBps);", source)
+        self.assertIn("MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,", source)
         self.assertIn("GetNativeRingBonuses().LuckBps * 0.0001f", source)
     def test_expanded_equip_best_preserves_callback_ring_changes_and_health_guard(self):
         body = self.source.split("int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()", 1)[1].split(

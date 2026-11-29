@@ -328,6 +328,31 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  Original->EquippedArmorCode=Middle[1];
  Original->EquippedAccessoryCode=Middle[2];
  if(!RoundTrip(Middle,18,true))return false;
+ // Exercise an actual schema upgrade chain using only memory fixtures.
+ // Keep all existing item IDs and leave newly introduced positions empty.
+ const auto CheckUpgrade = [&](const TArray<int32>& OldSlots,int32 OldVersion)->bool {
+  Original->InventoryItemCodes=OldSlots;
+  Original->EquippedWeaponCode=OldSlots[0];
+  Original->EquippedArmorCode=OldSlots[1];
+  Original->EquippedAccessoryCode=OldSlots[2];
+  if(!RoundTrip(OldSlots,OldVersion,true))return false;
+  const int32 OldMirrors[]={OldSlots[0],OldSlots[1],OldSlots[2]};
+  MoonfallEquipmentLayout::FFullLoadout Expanded{};
+  if(!TestTrue(TEXT("Older schema migrates to expanded layout"),
+    MoonfallEquipmentLayout::TryRestoreFlexibleFullLoadout(OldMirrors,3,
+     OldSlots.GetData(),OldSlots.Num(),OldVersion,Original->InventoryItemCodes,Expanded)))return false;
+  TArray<int32> NewSlots;
+  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::FullSlotCount;++Slot){
+   const int32 Expected=OldSlots.IsValidIndex(Slot)?OldSlots[Slot]:0;
+   TestEqual(TEXT("Upgrade preserves old IDs and empty new slots"),Expanded[Slot],Expected);
+   NewSlots.Add(Expanded[Slot]);
+  }
+  if(!TestTrue(TEXT("Migrated loadout remains fully owned in V19"),
+    MoonfallEquipmentLayout::IsFullLoadoutOwned(Expanded,MoonfallEquipmentLayout::FullSlotCount,Original->InventoryItemCodes)))return false;
+  if(!RoundTrip(NewSlots,19,true))return false;
+  return true;
+ };
+ if(!CheckUpgrade(AllCodes,17)||!CheckUpgrade(Middle,18))return false;
  // Synthetic future V19 fixture: prove 24 entries and repeated ring codes
  // survive native memory serialization. The live V17 loader stays gated.
  TArray<int32> Future;
@@ -451,6 +476,17 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  if(!RejectSerialized(TEXT("Serialized V19 truncated record rejected"),19,ShortV19,Future))return false;
  if(!RejectSerialized(TEXT("Serialized V19 oversized record rejected"),19,LongV19,Future))return false;
  if(!RejectSerialized(TEXT("Serialized V20 future schema rejected"),20,Future,Future))return false;
+ // All ten fingers may reference identical codes only when ten physical
+ // copies exist. Validate the complete serialized loadout before activation.
+ TArray<int32> TenRings=Future;
+ const int32 SharedRing=Future[8];
+ for(const int32 Slot:MoonfallEquipmentLayout::RingSlots)TenRings[Slot]=SharedRing;
+ Original->InventoryItemCodes=TenRings;
+ if(!RoundTrip(TenRings,19,true))return false;
+ TArray<int32> NineCopies=TenRings;
+ NineCopies.RemoveAt(MoonfallEquipmentLayout::RingSlots.back());
+ if(!RejectSerialized(TEXT("Serialized ten-ring loadout with nine copies rejected"),19,TenRings,NineCopies))return false;
+
  return !HasAnyErrors();
 }
 
