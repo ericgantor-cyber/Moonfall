@@ -935,6 +935,7 @@ bool AMoonfallHeroPawn::CanAccessEquipmentAppearance() const
 {
  return IsInGameThread() && !IsTemplate() && !IsActorBeingDestroyed()
      && GetNetMode() != NM_DedicatedServer && IsLocallyControlled()
+     && FMath::IsFinite(Health) && Health > 0.f && !EquipmentVisualEntries.IsEmpty()
      && bWorldProgressInitialized && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
      && !bEquipmentCraftInProgress && !bEquipBestInProgress && !bMerchantSaleInProgress
      && !bTalentAllocationInProgress;
