@@ -6404,7 +6404,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
 
     def test_character_cosmetic_header_buttons_share_geometry_and_guard_input(self):
-        self.assertIn("PanelWidth < 600.f || (Slot != 3 && Slot != 10)", self.hero_h)
+        self.assertIn("PanelWidth < 360.f || (Slot != 3 && Slot != 10)", self.hero_h)
+        self.assertIn("PanelWidth < 600.f ? 80.f : 106.f", self.hero_h)
+        self.assertIn("Bounds.Max.X-Bounds.Min.X", self.hud)
         self.assertIn("GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)", self.hud)
         self.assertIn("if (Appearance==State::Unavailable) continue;", self.hud)
         self.assertIn("if (ActivePage==0)", self.hud)
