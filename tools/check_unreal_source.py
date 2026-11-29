@@ -1114,7 +1114,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("CharacterCapture->DestroyComponent()", hud)
         self.assertIn("Authored model unavailable", hud)
         self.assertIn("GetEquipmentLoadoutFingerprint()", body)
-        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged", body)
+        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged&&!bPortraitViewDirty", body)
+        self.assertIn("HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH)", self.hero_cpp)
+        self.assertIn("MoonfallCharacterPresentation::ViewButton(Profile,I)", hud)
         self.assertIn("B.BoxExtent.ContainsNaN()", body)
 
     def test_mastery_profile_uses_read_only_projection(self):

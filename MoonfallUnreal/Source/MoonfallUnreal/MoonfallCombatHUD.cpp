@@ -76,10 +76,23 @@ void AMoonfallCombatHUD::ReleaseCharacterPreview(){
  PreviewMesh.Reset();
  PreviewAsset.Reset();
  NextCharacterCaptureAt=-1.0;
+ PortraitView={};bPortraitViewDirty=false;
 }
 void AMoonfallCombatHUD::EndPlay(const EEndPlayReason::Type EndPlayReason){
  ReleaseCharacterPreview();
  Super::EndPlay(EndPlayReason);
+}
+bool AMoonfallCombatHUD::HandleCharacterPreviewPointer(const AMoonfallHeroPawn* Hero,float X,float Y,int32 Width,int32 Height){
+ if(!CharacterPresentationPreviewEnabled()||!IsValid(Hero)||!Hero->IsLocallyControlled()
+    ||!Hero->bInventoryOpen||!Hero->bCharacterStatsOpen||Hero->bCharacterRacePageOpen
+    ||Hero->bCharacterRepPageOpen||Hero->bCharacterProfessionsPageOpen||Hero->bTalentWebOpen
+    ||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||Hero->bSpellBookOpen||Hero->bQuestLogOpen)
+  return false;
+ namespace C=MoonfallCharacterPresentation;
+ const auto L=C::Resolve(float(Width),float(Height),Hero->GetSkillMasteryXP(0)>=0,true);
+ const auto Action=C::HitView(L,X,Y);
+ if(Action==C::ViewAction::None)return false;
+ PortraitView=C::Apply(PortraitView,Action);bPortraitViewDirty=true;return true;
 }
 bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
  if(!CharacterPresentationPreviewEnabled()||!IsValid(Hero)||!GetWorld()
@@ -127,17 +140,19 @@ bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
  const uint64 Loadout=Hero->GetEquipmentLoadoutFingerprint();
  const bool bLoadoutChanged=Loadout!=PreviewLoadoutHash;
  if(NextCharacterCaptureAt>=0.0&&Now<NextCharacterCaptureAt)return true;
- if(NextCharacterCaptureAt>=0.0&&Hero->bReduceMotion&&!bLoadoutChanged)return true;
- const FVector Direction=(Hero->GetActorForwardVector()+Hero->GetActorRightVector()*0.32f).GetSafeNormal();
+ if(NextCharacterCaptureAt>=0.0&&Hero->bReduceMotion&&!bLoadoutChanged&&!bPortraitViewDirty)return true;
+ const FVector Direction=(Hero->GetActorForwardVector()+Hero->GetActorRightVector()*0.32f).GetSafeNormal()
+     .RotateAngleAxis(PortraitView.Angle*30.f,FVector::UpVector);
  if(Direction.ContainsNaN()||Direction.IsNearlyZero())return false;
  // Fit the complete bounding sphere inside the narrow portrait's horizontal
  // field of view. Use the smaller axis even if engine aspect policy differs.
  const float HalfFov=FMath::DegreesToRadians(16.f);
  const double Distance=FMath::Clamp(B.SphereRadius*1.10/FMath::Sin(FMath::Atan(FMath::Tan(HalfFov)*2.f/3.f)),30.0,65000.0);
- const FVector CameraLocation=B.Origin+Direction*Distance+FVector(0,0,B.SphereRadius*0.06f);
+ const FVector CameraLocation=B.Origin+Direction*(Distance*MoonfallCharacterPresentation::DistanceScale(PortraitView))+FVector(0,0,B.SphereRadius*0.06f);
  CharacterCapture->SetWorldLocationAndRotation(CameraLocation,(B.Origin-CameraLocation).Rotation());
  CharacterCapture->CaptureScene();
  PreviewLoadoutHash=Loadout;
+ bPortraitViewDirty=false;
  NextCharacterCaptureAt=Now+0.25;
  return true;
 }
@@ -1911,7 +1926,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawRect(FLinearColor(0.035f,0.04f,0.065f,0.97f),PX,PY,PW,PH);
     DrawModalChrome(PX,PY,PW,PH,Gold);
     DrawText(TEXT("HERO PROFILE"),FLinearColor::White,PX+14.f,PY+14.f,nullptr,0.91f);
-    const float ImageH=FMath::Min(PH-177.f,(PW-24.f)*1.5f),ImageW=ImageH/1.5f;
+    const float ImageH=FMath::Min(PH-205.f,(PW-24.f)*1.5f),ImageW=ImageH/1.5f;
     const float ImageX=PX+(PW-ImageW)*0.5f,ImageY=PY+47.f;
     DrawRect(FLinearColor(0.09f,0.10f,0.14f),ImageX,ImageY,ImageW,ImageH);
     if(UpdateCharacterPreview(Hero))
@@ -1919,6 +1934,13 @@ void AMoonfallCombatHUD::DrawHUD()
     else{
      DrawMoonfallSigil(PX+PW*0.5f,ImageY+ImageH*0.44f,25.f,Gold,2);
      DrawText(TEXT("Authored model unavailable"),Gold,PX+14.f,ImageY+ImageH*0.64f,nullptr,0.65f);
+    }
+    const TCHAR* ViewLabels[]={TEXT("<"),TEXT(">"),TEXT("-"),TEXT("+"),TEXT("Reset")};
+    for(int I=0;I<5;++I){
+     const auto B=MoonfallCharacterPresentation::ViewButton(Profile,I);
+     DrawRect(FLinearColor(0.16f,0.20f,0.26f),B.X,B.Y,B.W,B.H);
+     DrawHoverFrame(B.X,B.Y,B.W,B.H);
+     DrawText(ViewLabels[I],Gold,B.X+5.f,B.Y+3.f,nullptr,0.61f);
     }
     const float DetailY=PY+PH-122.f;
     DrawText(FString::Printf(TEXT("Level %d | %s"),Hero->Level,*Hero->GetRaceName()),FLinearColor::White,PX+14.f,DetailY,nullptr,0.84f);
