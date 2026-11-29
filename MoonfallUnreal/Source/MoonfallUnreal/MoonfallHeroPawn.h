@@ -31,6 +31,14 @@ class UNiagaraSystem;
 class UNiagaraComponent;
 class SWidget;
 class UGameViewportClient;
+// Runtime-only, explicitly registered visual equipment. Never owns item stats.
+struct FMoonfallEquipmentVisualEntry
+{
+ TWeakObjectPtr<UStaticMeshComponent> Component;
+ int32 Slot = INDEX_NONE;
+ int32 ItemCode = 0;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
@@ -40,6 +48,19 @@ public:
  // Optional cosmetic-only rig; native collision and combat are unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
+
+ // Register a pre-authored, noncolliding static mesh already attached to the
+ // character mesh. Multiple pieces may represent one item.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode);
+
+private:
+ TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
+ double NextEquipmentVisualRefreshAt = 0.0;
+ bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
+ void RefreshEquipmentVisuals();
+
+public:
  // Runtime navigation generated near the player, not over the full 30-dungeon
  // world at startup. Requires Dynamic Recast and level NavMeshBoundsVolumes.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Navigation")
