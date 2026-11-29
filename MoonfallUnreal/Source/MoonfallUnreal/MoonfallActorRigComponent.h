@@ -52,6 +52,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool PlayRigCue(FName CueId);
 
+ // Cosmetic cues (gestures, idle variations, facial montages) must not
+ // introduce root motion or interrupt unrelated montage groups.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
+ bool PlayPresentationCue(FName CueId, float PlayRate = 1.f);
+
  // Stop only the requested montage, never unrelated hero/NPC animations.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);
