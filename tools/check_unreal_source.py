@@ -1108,6 +1108,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for forbidden in ("SetSkeletalMesh", "SetMaterial(", "SetActorLocation", "SetActorRotation", "SpawnActor"):
             self.assertNotIn(forbidden, body)
         self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
+        self.assertIn("MoonfallCharacterPresentation::Resolve", hud)
+        self.assertIn("Profile.MasteryX", hud)
+        self.assertIn("Profile.PortraitX", hud)
         self.assertIn("CharacterCapture->DestroyComponent()", hud)
         self.assertIn("Authored model unavailable", hud)
         self.assertIn("GetEquipmentLoadoutFingerprint()", body)

@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldPolicy.h"
@@ -150,12 +151,9 @@ void AMoonfallCombatHUD::DrawHUD()
     &&!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen&&!Hero->bCharacterProfessionsPageOpen
     &&!Hero->bTalentWebOpen&&!Hero->bOptionsOpen&&!Hero->bAtlasOpen&&!Hero->bResidentContextOpen
     &&!Hero->bSpellBookOpen&&!Hero->bQuestLogOpen&&CharacterPresentationPreviewEnabled();
- const float ProfilePanelW=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(Canvas->SizeX-24.f,Canvas->SizeX*0.48f)));
- const float ProfileLeft=Canvas->SizeX-ProfilePanelW-12.f;
- const bool bMasteryVisible=bProfilePage&&Hero->GetSkillMasteryXP(0)>=0&&ProfileLeft>=356.f&&Canvas->SizeY>=494.f;
- const float MasteryReserve=bMasteryVisible?(ProfileLeft>=620.f?FMath::Min(420.f,ProfileLeft-270.f):FMath::Min(420.f,ProfileLeft-24.f))+12.f:0.f;
- const float PortraitAvailable=ProfileLeft-MasteryReserve-12.f;
- const bool bPortraitSpace=bProfilePage&&PortraitAvailable>=236.f&&Canvas->SizeY>=430.f;
+ const auto Profile=MoonfallCharacterPresentation::Resolve(Canvas->SizeX,Canvas->SizeY,
+    bProfilePage&&Hero->GetSkillMasteryXP(0)>=0,bProfilePage);
+ const bool bPortraitSpace=Profile.PortraitWidth>0.f;
  if(!bPortraitSpace)ReleaseCharacterPreview();
  if(Hero->bInventoryOpen||Hero->bCharacterStatsOpen)
   Hero->GetValidatedEquipmentCodes(CachedValidatedEquipmentCodes);
@@ -1907,8 +1905,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
   if (Hero->bCharacterStatsOpen) {
    if(bPortraitSpace){
-    const float PW=FMath::Min(350.f,PortraitAvailable),PH=FMath::Min(PanelHeight,680.f);
-    const float PX=ProfileLeft-MasteryReserve-PW-12.f,PY=Top;
+    const float PW=Profile.PortraitWidth,PH=Profile.PortraitHeight;
+    const float PX=Profile.PortraitX,PY=Profile.Top;
     const FLinearColor Gold(0.79f,0.65f,0.40f);
     DrawRect(FLinearColor(0.035f,0.04f,0.065f,0.97f),PX,PY,PW,PH);
     DrawModalChrome(PX,PY,PW,PH,Gold);
@@ -1942,11 +1940,10 @@ void AMoonfallCombatHUD::DrawHUD()
    if(!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen
       &&!Hero->bCharacterProfessionsPageOpen&&Hero->GetSkillMasteryXP(0)>=0){
     namespace M=MoonfallSkillMastery;
-    if(Left>=356.f&&PanelHeight>=470.f){
-     const float MW=Left>=620.f?FMath::Min(420.f,Left-270.f):FMath::Min(420.f,Left-24.f);
-     const float MX=Left-MW-12.f,MY=Top;
-     const bool bDetailed=PanelHeight>=580.f;
-     const float RowH=bDetailed?83.f:64.f,MH=120.f+5.f*RowH;
+    if(Profile.MasteryWidth>0.f){
+     const float MW=Profile.MasteryWidth,MX=Profile.MasteryX,MY=Profile.Top;
+     const bool bDetailed=Profile.Detailed;
+     const float RowH=bDetailed?83.f:64.f,MH=Profile.MasteryHeight;
      DrawRect(FLinearColor(0.04f,0.035f,0.10f,0.96f),MX,MY,MW,MH);
      DrawModalChrome(MX,MY,MW,MH,FLinearColor(0.46f,0.61f,0.58f,1.f));
      DrawText(TEXT("CHARACTER MASTERY"),FLinearColor::White,MX+14,MY+13,nullptr,0.92f);
