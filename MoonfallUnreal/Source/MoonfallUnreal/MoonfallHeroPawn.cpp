@@ -798,6 +798,21 @@ void AMoonfallHeroPawn::BeginPlay() {
    if (IsValid(*It)) It->CheckHeroAtSpawn(this);
  }
 }
+void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
+{
+ if (IsActorBeingDestroyed() || GetNetMode() == NM_DedicatedServer || !IsValid(CharacterRig))
+  return;
+ static const FName ImmersionControl(TEXT("WaterImmersion"));
+ if (!CharacterRig->MaterialScalars.Contains(ImmersionControl)) return;
+ const double Now = FPlatformTime::Seconds();
+ if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
+ NextImmersionVisualRefreshAt = Now + 0.25;
+ // Re-resolve changed rigs and retry authored parameters even without a
+ // swim-state transition. Identical scalar writes are already suppressed.
+ CharacterRig->SetRigMaterialScalar(ImmersionControl,
+     bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
+}
+
 bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
 {
  return IsValid(Visual) && Visual->GetOwner() == this && Visual->IsRegistered()
@@ -1033,15 +1048,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  RefreshAirPocketGuide();
  RefreshSwimPose();
+ RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
-  // Optional authored material inputs reflect immersion only. No breathing,
-  // movement, save or weather state is changed by this visual request.
-  if (IsValid(CharacterRig))
-  {
-   static const FName ImmersionControl(TEXT("WaterImmersion"));
-   if (CharacterRig->MaterialScalars.Contains(ImmersionControl))
-    CharacterRig->SetRigMaterialScalar(ImmersionControl, bWaterSubmerged ? 1.f : (bWaterSwimming ? 0.5f : 0.f));
-  }
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
  }
@@ -7070,6 +7078,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bWaterSubmerged = false;
  WaterBreathingDepth=0.f;
  RefreshSwimPose();
+ RefreshImmersionVisual(true);
  bInsideAirPocket = false;
  NearbyAirPocketCandidates.Reset();
  LastAirPocketQueryTime=-1.0;
