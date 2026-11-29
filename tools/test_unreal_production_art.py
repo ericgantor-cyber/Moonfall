@@ -587,11 +587,17 @@ class ProductionArtTests(unittest.TestCase):
         assign = pawn.split("bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[1].split(
             "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
         for token in ("!HasCustomPlayerPhysique()", "!HasAuthority()",
-                      "Previous->GetSkeleton()!=NewBody->GetSkeleton()",
-                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs",
-                      "MF_PlayerConditioning", "Body->SetSkeletalMesh(NewBody,true)",
-                      "RefreshPlayerPhysique();"):
+                      "IsCompatibleCustomPlayerPhysiqueBody(Previous,NewBody,Body->GetAnimInstance()!=nullptr)",
+                      "Body->SetSkeletalMesh(NewBody,true)", "RefreshPlayerPhysique();"):
             self.assertIn(token, assign)
+        compatibility = pawn.split("bool AMoonfallHeroPawn::IsCompatibleCustomPlayerPhysiqueBody(", 1)[1].split(
+            "bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[0]
+        for token in ("Previous->GetSkeleton()!=NewBody->GetSkeleton()",
+                      "!IsValid(Previous)&&bHasAnimationInstance",
+                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning"):
+            self.assertIn(token, compatibility)
+        self.assertLess(assign.index("IsCompatibleCustomPlayerPhysiqueBody("),
+                        assign.index("Body->SetSkeletalMesh("))
         self.assertIn("Body->GetSkeletalMeshAsset()!=NewBody", assign)
         refresh = pawn.split("void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[1].split(
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]

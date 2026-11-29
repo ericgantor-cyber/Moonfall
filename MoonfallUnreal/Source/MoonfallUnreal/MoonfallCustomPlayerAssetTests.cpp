@@ -1,6 +1,7 @@
 // Native opt-in asset test; never creates or overwrites asset packages.
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
+#include "MoonfallHeroPawn.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/SkeletalMesh.h"
@@ -27,12 +28,22 @@ bool FMoonfallCustomPlayerImportedAssetTest::RunTest(const FString& Parameters)
   "/Game/MoonfallProduction/CustomPlayerPilot/SK_MF_CustomPlayerPhysiquePilot.SK_MF_CustomPlayerPhysiquePilot"));
  if(!TestNotNull(TEXT("Imported custom player skeletal mesh"),Mesh))return false;
  if(!TestNotNull(TEXT("Imported custom player skeleton"),Mesh->GetSkeleton()))return false;
+ // Exercise the same preflight used by live assignment without changing a pawn or save.
+ using Hero=AMoonfallHeroPawn;
+ TestTrue(TEXT("Empty unanimated body accepts reviewed pilot"),Hero::IsCompatibleCustomPlayerPhysiqueBody(nullptr,Mesh,false));
+ TestFalse(TEXT("Empty animated body rejects automatic assignment"),Hero::IsCompatibleCustomPlayerPhysiqueBody(nullptr,Mesh,true));
+ TestTrue(TEXT("Existing same-rig body accepts reviewed pilot"),Hero::IsCompatibleCustomPlayerPhysiqueBody(Mesh,Mesh,true));
+ TestFalse(TEXT("Missing candidate rejected"),Hero::IsCompatibleCustomPlayerPhysiqueBody(Mesh,nullptr,false));
+ USkeletalMesh* Unrigged=NewObject<USkeletalMesh>(GetTransientPackage());
+ if(!TestNotNull(TEXT("Transient unrigged test mesh"),Unrigged))return false;
+ TestFalse(TEXT("Unrigged candidate rejected"),Hero::IsCompatibleCustomPlayerPhysiqueBody(nullptr,Unrigged,false));
+ TestFalse(TEXT("Existing incompatible rig preserved"),Hero::IsCompatibleCustomPlayerPhysiqueBody(Unrigged,Mesh,true));
  const FReferenceSkeleton& Ref=Mesh->GetRefSkeleton();
  const TCHAR* Bones[]={TEXT("root"),TEXT("pelvis"),TEXT("spine"),TEXT("chest"),TEXT("neck"),
   TEXT("head"),TEXT("upper_arm_l"),TEXT("forearm_l"),TEXT("hand_l"),
   TEXT("upper_arm_r"),TEXT("forearm_r"),TEXT("hand_r"),TEXT("thigh_l"),
   TEXT("calf_l"),TEXT("foot_l"),TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r")};
- bool bOK=true;
+ bool bOK=!HasAnyErrors();
  for(const TCHAR* Bone:Bones)
   bOK=TestTrue(FString::Printf(TEXT("Preserved bone: %s"),Bone),Ref.FindBoneIndex(FName(Bone))!=INDEX_NONE)&&bOK;
  const FName Names[]={FName(TEXT("MF_PlayerUpperBody")),FName(TEXT("MF_PlayerCore")),
