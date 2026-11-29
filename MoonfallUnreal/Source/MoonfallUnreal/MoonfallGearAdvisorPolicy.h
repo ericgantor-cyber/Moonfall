@@ -613,21 +613,27 @@ constexpr int FullCandidateImprovement(int Candidate,const FFullLoadout& Worn,
  const int Required=FullWornCopies(Candidate,Worn,ActiveSlots)+1;
  if(OwnedCopies<Required)return 0;
  const auto D=DecodeFullItem(Candidate);
- const int Baseline=FullTotalScore(Worn,ActiveSlots);
+ // Normalize the read-only score/rank baseline exactly as FFullPlanner does.
+ // Keep the raw worn-copy requirement above, so malformed references cannot
+ // manufacture a spare physical item.
+ FFullLoadout ValidWorn{};
+ for(int Slot=0;Slot<ActiveSlots;++Slot)
+  if(CanWearFullItem(Worn[Slot],Slot,ActiveSlots))ValidWorn[Slot]=Worn[Slot];
+ const int Baseline=FullTotalScore(ValidWorn,ActiveSlots);
  if(IsRingSlot(D.Slot)){
   int Best=0;
   for(int Target:RingSlots){
    if(Target>=ActiveSlots)break;
-   if(Worn[Target]==Candidate||FullRank(Candidate)<FullRank(Worn[Target]))continue;
-   auto Next=Worn;Next[Target]=Candidate;
+   if(ValidWorn[Target]==Candidate||FullRank(Candidate)<FullRank(ValidWorn[Target]))continue;
+   auto Next=ValidWorn;Next[Target]=Candidate;
    Best=std::max(Best,FullTotalScore(Next,ActiveSlots)-Baseline);
   }
   return Best;
  }
  const int Target=D.Slot;
- if(Target<0||Target>=ActiveSlots||Worn[Target]==Candidate
-     ||FullRank(Candidate)<FullRank(Worn[Target]))return 0;
- auto Next=Worn;Next[Target]=Candidate;
+ if(Target<0||Target>=ActiveSlots||ValidWorn[Target]==Candidate
+     ||FullRank(Candidate)<FullRank(ValidWorn[Target]))return 0;
+ auto Next=ValidWorn;Next[Target]=Candidate;
  return FullTotalScore(Next,ActiveSlots)-Baseline;
 }
 // Tier-only loot preview (not a set score or an equip recommendation).

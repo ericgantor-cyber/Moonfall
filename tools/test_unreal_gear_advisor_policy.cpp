@@ -307,6 +307,23 @@ int main() {
  for(int R=0;R<10;++R){FullHighRings[L::RingSlot(R)]=HighCopy;FullHighBag[R]=HighCopy;}
  const int LowerCopy=L::EncodeFullItem(13,0,0,1);FullHighBag[10]=LowerCopy;
  assert(L::FullCandidateImprovement(LowerCopy,FullHighRings,24,1)==0);
+ // A valid item encoded for the wrong slot must not impose a rank floor.
+ L::FFullLoadout MisplacedFull{};
+ const int ValidWeapon=L::EncodeFullItem(0,0,0,1);
+ MisplacedFull[0]=HighCopy;
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1)==L::FullRank(ValidWeapon)*100);
+ L::FFullPlanner NormalizedFull(MisplacedFull);
+ NormalizedFull.Add(ValidWeapon,0);
+ assert(NormalizedFull.Finish().Gain==L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1));
+ // Invalid raw references still consume copy availability for a preview.
+ MisplacedFull[1]=ValidWeapon;
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,1)==0);
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,24,2)>0);
+ // A corrupted finger must not hide a legitimate weaker ring upgrade.
+ auto MisplacedRing=FullHighRings;
+ MisplacedRing[L::RingSlot(0)]=L::EncodeFullItem(0,3,5,25);
+ assert(L::FullCandidateImprovement(LowerCopy,MisplacedRing,24,1)>0);
+ assert(L::FullCandidateImprovement(ValidWeapon,MisplacedFull,10,2)==0);
  L::FFullPlanner PreserveFlexible(Flexible);
  PreserveFlexible.Add(L::EncodeFullItem(23,3,5,25),0);
  assert(PreserveFlexible.Finish().Codes==Flexible&&PreserveFlexible.Finish().Changes==0);
