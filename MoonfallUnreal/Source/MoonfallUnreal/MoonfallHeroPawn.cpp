@@ -985,14 +985,17 @@ bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnab
  GetValidatedEquipmentCodes(Codes);
  if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return false;
  bool bMatched = false;
+ bool bChanged = false;
  for (auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
       || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
-  Entry.bAppearanceEnabled = bEnabled;
   bMatched = true;
+  if (Entry.bAppearanceEnabled == bEnabled) continue;
+  Entry.bAppearanceEnabled = bEnabled;
+  bChanged = true;
  }
- if (bMatched)
+ if (bChanged)
  {
   // Re-evaluate all coverage groups even if the equipment menu is paused.
   RefreshEquipmentVisuals();
