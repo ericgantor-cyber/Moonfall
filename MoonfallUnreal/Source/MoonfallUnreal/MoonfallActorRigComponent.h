@@ -199,6 +199,16 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Cosmetics")
  TMap<FName, FMoonfallRigMaterialBinding> MaterialScalars;
 
+ // Shared bounded visual signal. Invalid input leaves the output untouched.
+ static bool TryQuantizeResourceVisual(float Current, float Maximum, bool bInvert, float& OutValue)
+ {
+  if (!FMath::IsFinite(Current) || !FMath::IsFinite(Maximum) || Maximum < 1.f) return false;
+  const float Fraction = FMath::Clamp(Current, 0.f, Maximum) / Maximum;
+  const float Signal = bInvert ? 1.f - Fraction : Fraction;
+  OutValue = float(FMath::RoundToInt(Signal * 10.f)) / 10.f;
+  return true;
+ }
+
  // Sets a normalized existing material scalar on a private runtime instance.
  // Does not change texture assets, global materials or gameplay state.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
