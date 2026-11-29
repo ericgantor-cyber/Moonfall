@@ -225,6 +225,34 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
  return FMath::IsFinite(Duration) && Duration > 0.f;
 }
 
+bool UMoonfallActorRigComponent::SetRigExpression(FName ExpressionId, float Weight)
+{
+ // Explicit authoring only. Do not guess morph names or synthesize geometry.
+ if (ExpressionId.IsNone() || !FMath::IsFinite(Weight) || Weight < 0.f || Weight > 1.f)
+  return false;
+ const FName* MorphName = ExpressionMorphs.Find(ExpressionId);
+ if (!MorphName || MorphName->IsNone()) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return false;
+ if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  RefreshRig();
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || !Mesh->GetSkeletalMeshAsset()->FindMorphTarget(*MorphName))
+  return false;
+ // This changes a runtime instance only. An authored animation curve
+ // may also drive the target; the animation blueprint owns that policy.
+ Mesh->SetMorphTarget(*MorphName, Weight, true);
+ return true;
+}
+
+bool UMoonfallActorRigComponent::ClearRigExpression(FName ExpressionId)
+{
+ return SetRigExpression(ExpressionId, 0.f);
+}
+
 bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
 {
  // Do not stop unrelated montages if a cue is missing or the rig changed.
