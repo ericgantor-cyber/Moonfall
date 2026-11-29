@@ -514,6 +514,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
         self.assertIn("PrivateMaterialInstances.GetKeys(Slots)", release)
         self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", release)
+        self.assertLess(release.index("Mesh->GetSkeletalMeshAsset() == ObservedRigAsset.Get()"),
+                        release.index("Mesh->SetMaterial(Slot, nullptr)"))
+        self.assertLess(release.index("Mesh->GetMaterial(Slot) == Instance"),
+                        release.index("Mesh->SetMaterial(Slot, nullptr)"))
+        prepare = rig.split("bool UMoonfallActorRigComponent::PrepareRigForAssetChange()", 1)[1].split(
+            "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
+        self.assertIn("GetCurrentRig()", prepare)
+        self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", prepare)
+        self.assertIn("return bAllRestored;", prepare)
+        self.assertNotIn("ResolveCurrentRig()", prepare)
         self.assertIn("PrivateMaterialInstances.Reset();", release)
         self.assertIn("OriginalMaterials.Reset();", release)
         teardown = rig.split("void UMoonfallActorRigComponent::EndPlay(", 1)[1].split(
