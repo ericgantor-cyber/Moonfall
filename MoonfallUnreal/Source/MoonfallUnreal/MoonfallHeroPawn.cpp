@@ -8278,6 +8278,19 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));
      const float PanelL=float(ViewW)-PanelW-12.f;
      const float PanelT=(float(ViewH)-PanelH)*0.5f;
+     // Only the visible Stats & Gear header may toggle authored appearance.
+     if (!bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+      for (const int32 Slot : {3, 10}) {
+       FBox2D Bounds(ForceInit);
+       if (!GetAppearanceHeaderButton(PanelL,PanelT,PanelW,Slot,Bounds)) continue;
+       if (!Bounds.IsInside(FVector2D(MouseX,MouseY))) continue;
+       using State=EMoonfallEquipmentAppearanceState;
+       const auto Appearance=GetEquipmentSlotAppearanceState(Slot);
+       if (Appearance!=State::Unavailable)
+        SetEquipmentSlotAppearanceEnabled(Slot,Appearance!=State::Enabled);
+       return;
+      }
+     }
      // Match all three HUD tabs. Clicks cannot equip, salvage or change standing.
      const int32 TabCount=HasWaterProfessionsPage()?4:3;
      const float TabW=TabCount==3?(PanelW-60.f)/3.f:(PanelW-68.f)/4.f;
