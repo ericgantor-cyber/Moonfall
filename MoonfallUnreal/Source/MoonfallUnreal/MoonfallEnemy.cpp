@@ -695,6 +695,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CharacterRig->SetRigMaterialScalar(WearControl, Wear);
    }
   }
+  // Optional defensive-state material controls: read existing values only.
+  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+  {
+   static const FName PostureControl(TEXT("Combat.PosturePressure"));
+   static const FName BrokenControl(TEXT("Combat.PostureBroken"));
+   if (CharacterRig->MaterialScalars.Contains(PostureControl) &&
+       FMath::IsFinite(Posture) && FMath::IsFinite(MaxPosture) && MaxPosture>=1.f)
+   {
+    const float Fraction=FMath::Clamp(Posture/MaxPosture,0.f,1.f);
+    CharacterRig->SetRigMaterialScalar(PostureControl,float(FMath::RoundToInt(Fraction*10.f))/10.f);
+   }
+   if (CharacterRig->MaterialScalars.Contains(BrokenControl) && FMath::IsFinite(PostureBrokenUntil))
+    CharacterRig->SetRigMaterialScalar(BrokenControl,Now<PostureBrokenUntil?1.f:0.f);
+  }
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
