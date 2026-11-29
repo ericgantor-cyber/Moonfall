@@ -7179,10 +7179,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         preview = hero.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
             "void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[0]
-        self.assertIn("!HasCustomPlayerPhysique()", preview)
+        self.assertIn("!HasPlayerPhysiqueVisuals()", preview)
+        readiness = hero.split("bool AMoonfallHeroPawn::HasPlayerPhysiqueVisuals()", 1)[1].split(
+            "bool AMoonfallHeroPawn::IsCompatibleCustomPlayerPhysiqueBody(", 1)[0]
+        self.assertIn("!HasCustomPlayerPhysique()", readiness)
+        self.assertIn("MF_PlayerConditioning", readiness)
         self.assertIn('Moonfall.CustomPlayerPreview', preview)
+        self.assertIn("Preview==GetMesh()", preview)
         self.assertIn("Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset()", preview)
-        self.assertIn("ApplyPhysiqueMorphs(Preview);", preview)
+        self.assertIn("ApplyPhysiqueMorphs(Preview,true);", preview)
         self.assertNotIn("single-switch", header.lower() + code.lower())
         self.assertNotIn("SaveGame", code)
         self.assertNotIn("SpawnActor", code)
