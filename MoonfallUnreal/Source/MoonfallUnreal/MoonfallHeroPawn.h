@@ -25,6 +25,7 @@ class AMoonfallEnemy;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
+class UMoonfallActorRigComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
@@ -36,6 +37,9 @@ class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Optional cosmetic-only rig; native collision and combat are unchanged.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")
+ TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
  // Runtime navigation generated near the player, not over the full 30-dungeon
  // world at startup. Requires Dynamic Recast and level NavMeshBoundsVolumes.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Navigation")
