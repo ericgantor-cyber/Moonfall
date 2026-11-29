@@ -540,7 +540,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("downloadCancellation != cancellation", update)
         self.assertIn("pendingInstaller = null; // Setup now owns", update)
         self.assertIn("File.Delete(pendingInstaller)", update)
-        self.assertIn("if (!e.Cancel) downloadCancellation?.Cancel();", launcher)
+        closing = launcher.split("protected override void OnFormClosing", 1)[1].split("protected override void OnPaintBackground", 1)[0]
+        self.assertIn("e.Cancel = true;", closing)
+        self.assertIn("closeAfterDownload = true;", closing)
+        self.assertIn("downloadCancellation.Cancel();", closing)
+        self.assertLess(update.index("File.Delete(pendingInstaller)"), update.index("if (closeAfterDownload) Close();"))
 
     def test_manual_windows_release_smoke_tests_before_installer(self):
         workflow = (ROOT.parents[2] / ".github" / "workflows" /

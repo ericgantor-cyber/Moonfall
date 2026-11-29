@@ -29,6 +29,7 @@ internal sealed class LaunchWindow : Form
     private CancellationTokenSource? downloadCancellation;
     private bool updateCheckRunning;
     private bool launchInProgress;
+    private bool closeAfterDownload;
     private readonly string gamePath = Path.Combine(AppContext.BaseDirectory, "MoonfallUnreal.exe");
     internal LaunchWindow()
     {
@@ -137,7 +138,13 @@ internal sealed class LaunchWindow : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (!e.Cancel) downloadCancellation?.Cancel();
+        if (!e.Cancel && downloadCancellation is not null)
+        {
+            // Keep the UI message loop alive until the canceled download cleans up.
+            e.Cancel = true;
+            closeAfterDownload = true;
+            downloadCancellation.Cancel();
+        }
     }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
@@ -285,6 +292,7 @@ internal sealed class LaunchWindow : Form
                 downloadProgress.Visible = false;
                 rendererChoice.Enabled = !launchInProgress;
                 play.Enabled = !launchInProgress && HasGameFiles(AppContext.BaseDirectory);
+                if (closeAfterDownload) Close();
             }
         }
     }

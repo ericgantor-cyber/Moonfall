@@ -32,8 +32,19 @@ finally {
     if ($null -ne $process) {
         $process.Refresh()
         if (-not $process.HasExited) {
-            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            # Wait for the exact process to exit before another renderer is tested.
+            try {
+                $process.Kill()
+            }
+            catch {
+                $process.Refresh()
+                if (-not $process.HasExited) { throw }
+            }
+            if (-not $process.WaitForExit(10000)) {
+                throw 'Packaged smoke-test process did not exit; refusing the next launch.'
+            }
             Write-Host 'Stopped only the game process started by this test.'
         }
+        $process.Dispose()
     }
 }
