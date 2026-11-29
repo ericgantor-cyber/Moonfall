@@ -609,7 +609,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         slot_access = hero.split("bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[1].split(
             "EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState", 1)[0]
         for guard in ("IsLocallyControlled()", "NM_DedicatedServer", "bWorldProgressInitialized",
-                      "!bWorldProgressSaveInProgress", "!bEquipmentCraftInProgress"):
+                      "!bWorldProgressSaveInProgress", "!bEquipmentCraftInProgress",
+                      "FMath::IsFinite(Health) && Health > 0.f", "!EquipmentVisualEntries.IsEmpty()"):
             self.assertIn(guard, slot_access)
         slot_query = hero.split("EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState(", 1)[1].split(
             "bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(", 1)[0]
