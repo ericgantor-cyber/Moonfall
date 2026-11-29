@@ -92,6 +92,21 @@ constexpr int PassiveBonusBps(const State& S,Skill K) {
   default:return 0;
  }
 }
+// Read-only profile projection. No new state, allocations or reward mutations.
+struct ProfileProgress {
+ int Rank=-1, XP=0, RankXP=0, RequiredXP=0, CurrentBps=0, NextBps=0;
+};
+constexpr ProfileProgress ProfileFor(Skill K,int XP) {
+ const int I=static_cast<int>(K),R=Rank(XP);
+ if(I<0||I>=SkillCount||R<0)return {};
+ State Current{};
+ Current.XP[static_cast<std::size_t>(I)]=XP;
+ const int Start=RankThresholds[static_cast<std::size_t>(R)];
+ const int End=R==MaxRank?Start:RankThresholds[static_cast<std::size_t>(R+1)];
+ State Next=Current;
+ Next.XP[static_cast<std::size_t>(I)]=End;
+ return {R,XP,XP-Start,End-Start,PassiveBonusBps(Current,K),PassiveBonusBps(Next,K)};
+}
 enum class Challenge : int { Standard, Elite, Boss };
 constexpr int VictoryMultiplier(Challenge C) {
  switch(C){
