@@ -1097,6 +1097,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertGreaterEqual(start, 0)
             self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
 
+    def test_character_presentation_preview_is_bounded_and_read_only(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        body = hud.split("AMoonfallCombatHUD::UpdateCharacterPreview(", 1)[1].split("\n}", 1)[0]
+        for token in ("GetSkeletalMeshAsset()", "ShowOnlyComponent(Mesh)", "PRM_UseShowOnlyList",
+                      "bCaptureEveryFrame=false", "bCaptureOnMovement=false", "Now+0.25",
+                      "384,576", "bReduceMotion", "NM_Standalone"):
+            self.assertIn(token, body)
+        for forbidden in ("SetSkeletalMesh", "SetMaterial(", "SetActorLocation", "SetActorRotation", "SpawnActor"):
+            self.assertNotIn(forbidden, body)
+        self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
+        self.assertIn("CharacterCapture->DestroyComponent()", hud)
+        self.assertIn("Authored model unavailable", hud)
+
     def test_mastery_profile_uses_read_only_projection(self):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
