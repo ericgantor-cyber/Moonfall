@@ -2210,8 +2210,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Tier >= 1 && Tier <= 25", policy)
         self.assertIn("Slot>=ActiveSlots||!Valid(Code,Slot)", policy)
         self.assertIn("CanOperate(Code,ActiveSlots,EInventoryOperation::Salvage)", policy)
-        self.assertIn("Worn[Slot]==Code", policy)
-        self.assertIn("Candidate==Code&&++Copies>=2", policy)
+        removal = policy.split("bool CanRemoveSelectedCopy(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("if(Worn[Slot]==Code)++References;", removal)
+        self.assertIn("Candidate==Code&&++Copies>References", removal)
+        full_removal = policy.split("bool CanRemoveFullCopy(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("FullWornCopies(Code,Worn,ActiveSlots)+1", full_removal)
+        self.assertIn("FullOwnedCopies(Code,Inventory,Required)>=Required", full_removal)
         self.assertIn("const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;", salvage)
         self.assertIn("constexpr int32 MaxSalvage = 100000000;", salvage)
         self.assertIn("const int32 SafeBalance = FMath::Clamp(Salvage, 0, MaxSalvage);", salvage)
