@@ -2333,6 +2333,13 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(-1); return; }
  if (bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) { TalentPreviousBranch(); return; }
+ if (bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+  const auto Appearance=GetEquipmentSlotAppearanceState(3);
+  if (Appearance!=EMoonfallEquipmentAppearanceState::Unavailable)
+   SetEquipmentSlotAppearanceEnabled(3,Appearance!=EMoonfallEquipmentAppearanceState::Enabled);
+  return;
+ }
  if (bInventoryOpen) { ReforgeSelectedInventoryItem(); return; }
  CastLeft();
 }
@@ -2346,6 +2353,13 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(1); return; }
  if (bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) { TalentNextBranch(); return; }
+ if (bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+  const auto Appearance=GetEquipmentSlotAppearanceState(10);
+  if (Appearance!=EMoonfallEquipmentAppearanceState::Unavailable)
+   SetEquipmentSlotAppearanceEnabled(10,Appearance!=EMoonfallEquipmentAppearanceState::Enabled);
+  return;
+ }
  if (bInventoryOpen) { ForgeFiveSelectedInventoryItem(); return; }
  CastRight();
 }
