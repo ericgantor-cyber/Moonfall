@@ -236,6 +236,43 @@ bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
  return bPlayed;
 }
 
+EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTier(float DistanceCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter)
+{
+ // Unknown distances retain full fidelity instead of suppressing cues.
+ if (bImportantCharacter || !FMath::IsFinite(DistanceCm) || DistanceCm < 0.f)
+  return EMoonfallRigVisualTier::Full;
+ // 20/50 m nominal thresholds with a 3/5 m hysteresis band.
+ switch (PreviousTier)
+ {
+ case EMoonfallRigVisualTier::Full:
+  if (DistanceCm >= 5500.f) return EMoonfallRigVisualTier::Minimal;
+  return DistanceCm >= 2300.f ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Full;
+ case EMoonfallRigVisualTier::Reduced:
+  if (DistanceCm <= 1700.f) return EMoonfallRigVisualTier::Full;
+  return DistanceCm >= 5500.f ? EMoonfallRigVisualTier::Minimal : EMoonfallRigVisualTier::Reduced;
+ case EMoonfallRigVisualTier::Minimal:
+  if (DistanceCm <= 1700.f) return EMoonfallRigVisualTier::Full;
+  return DistanceCm <= 4500.f ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Minimal;
+ default:
+  return EMoonfallRigVisualTier::Full;
+ }
+}
+
+bool UMoonfallActorRigComponent::SetRigVisualTier(EMoonfallRigVisualTier NewTier)
+{
+ if (!IsInGameThread() || !IsValid(GetOwner())) return false;
+ switch (NewTier)
+ {
+ case EMoonfallRigVisualTier::Full:
+ case EMoonfallRigVisualTier::Reduced:
+ case EMoonfallRigVisualTier::Minimal:
+  VisualTier = NewTier;
+  return true;
+ default:
+  return false;
+ }
+}
+
 bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate)
 {
  // Bound visual playback; malformed rates must not freeze or reverse a rig.
@@ -261,6 +298,8 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
   if (Pair.Value.Get() == Montage) return false;
  // Repeated requests should not restart a gesture or idle variation.
  if (Anim->Montage_IsPlaying(Montage)) return true;
+ // Distant actors can skip new optional cues, but never stop active ones.
+ if (VisualTier == EMoonfallRigVisualTier::Minimal) return false;
  // Preserve currently active montages, including those in the same slot
  // group. Cosmetic requests must yield to gameplay animation.
  if (Anim->IsAnyMontagePlaying() || Anim->GetCurrentActiveMontage() != nullptr) return false;
