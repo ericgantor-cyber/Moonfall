@@ -394,7 +394,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Cast<ACharacter>(Owner)", refresh)
         self.assertIn("Character->GetMesh()", refresh)
         self.assertIn("MainMesh->GetOwner() == Owner", refresh)
-        self.assertIn("if (!RigMesh.IsValid())", refresh)
+        self.assertNotIn("if (!RigMesh.IsValid())", refresh)
+        self.assertIn("else\n   {\n    TArray<USkeletalMeshComponent*> Candidates;", refresh)
+        self.assertIn("if (RigMesh.IsValid())\n      {\n       RigMesh.Reset();", refresh)
         self.assertIn("Mesh->GetOwner() == Owner", refresh)
         self.assertLess(refresh.index("Character->GetMesh()"),
                         refresh.index("Owner->GetComponents<USkeletalMeshComponent>(Candidates)"))
