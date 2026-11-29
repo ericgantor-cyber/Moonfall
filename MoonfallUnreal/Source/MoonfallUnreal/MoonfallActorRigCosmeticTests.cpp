@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "MoonfallWorldNPC.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -105,6 +106,22 @@ bool FMoonfallRigVisualTierTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Invalid distance retains full"), Choose(-1.f, Tier::Minimal, false) == Tier::Full);
  UMoonfallActorRigComponent* Rig = NewObject<UMoonfallActorRigComponent>();
  TestFalse(TEXT("Ownerless tier mutation rejected"), Rig->SetRigVisualTier(Tier::Minimal));
+ return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallResidentRigIntegrationTest,
+ "Moonfall.Characters.ResidentRigIntegration",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallResidentRigIntegrationTest::RunTest(const FString& Parameters)
+{
+ const AMoonfallWorldNPC* NPC = GetDefault<AMoonfallWorldNPC>();
+ if (!TestNotNull(TEXT("Resident class defaults"), NPC)) return false;
+ const UMoonfallActorRigComponent* Rig = NPC->CharacterRig.Get();
+ if (!TestNotNull(TEXT("Resident has presentation rig"), Rig)) return false;
+ TestFalse(TEXT("Resident rig never ticks"), Rig->PrimaryComponentTick.bCanEverTick);
+ TestTrue(TEXT("Native defaults do not assign arbitrary animations"), Rig->PresentationCues.IsEmpty());
+ TestTrue(TEXT("Default visual budget is full"), Rig->VisualTier == EMoonfallRigVisualTier::Full);
+ TestTrue(TEXT("Existing body remains root"), NPC->GetRootComponent() == NPC->Body);
  return true;
 }
 #endif
