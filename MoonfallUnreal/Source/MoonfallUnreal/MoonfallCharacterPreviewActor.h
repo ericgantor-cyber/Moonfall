@@ -39,6 +39,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  bool RefreshCustomPlayerPhysique(AMoonfallHeroPawn* Hero);
 
+ // Explicit opt-in: a tagged empty custom preview may adopt the live custom
+ // player's mesh. Never replace a pre-existing preview or original art.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool BindEmptyCustomPlayerBody(AMoonfallHeroPawn* Hero);
+
 protected:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character Preview")
  TObjectPtr<USceneComponent> StageRoot;
