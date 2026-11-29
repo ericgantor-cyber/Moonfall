@@ -589,7 +589,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset()", register)
         self.assertIn("bRestore && IsSafeEquipmentVisual(Visual)", unregister)
         refit = hero.split("bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[1].split(
-            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+            "bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[0]
         for guard in ("IsSafeEquipmentVisual(Visual)", "Entry->FittedPiece.Get() != Visual->GetStaticMesh()",
                       "Entry->FittedSocket != Visual->GetAttachSocketName()"):
             self.assertLess(refit.index(guard), refit.index("Entry->FittedBody ="))
@@ -598,6 +598,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("Entry->ItemCode =", refit)
         self.assertLess(refresh.index("!MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
+        self.assertLess(refresh.index("!Entry.bAppearanceEnabled"), refresh.index("Layers.Offer"))
+        self.assertIn("Entry.bAppearanceEnabled && Layers.Shows", refresh)
+        appearance = hero.split("bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        self.assertLess(appearance.index("MatchesEquipmentVisualFit(*Entry)"), appearance.index("Entry->bAppearanceEnabled = bEnabled"))
+        self.assertIn("if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false)", appearance)
+        self.assertNotIn("SetVisibility(true", appearance)
+        self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", appearance)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
         layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
         self.assertIn("!bWorn || Group.IsNone() || Priority < 0 || Priority > 255", layer_policy)
