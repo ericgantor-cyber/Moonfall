@@ -180,6 +180,13 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  static EMoonfallRigVisualTier ChooseVisualTier(float DistanceCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter = false);
 
+ // Native callers can avoid a square root and duplicate distance policy.
+ static EMoonfallRigVisualTier ChooseVisualTierSquared(double DistanceSquaredCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter);
+
+ // Update only an already registered rig, using an existing actor update.
+ // Does not discover meshes or add a timer.
+ void UpdateVisualTierFromObserver(const FVector& ObserverLocation, bool bImportantCharacter);
+
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Presentation")
  EMoonfallRigVisualTier VisualTier = EMoonfallRigVisualTier::Full;
 
