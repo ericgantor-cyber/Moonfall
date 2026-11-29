@@ -63,3 +63,7 @@ Optional scalar `Combat.DamageWear` maps current health relative to validated sp
 ### Expanded roster material reactions
 
 The existing hero presentation refresh (0.25 seconds) now supports independently authored `Combat.DamageWear` and `Combat.Fatigue` controls based on validated health and stamina, quantized in 0.1 steps. No bindings means no work beyond the binding checks. Enemies expose `Combat.PosturePressure` and `Combat.PostureBroken` via the existing AI update; residents expose `Environment.Alert` and `Environment.SeekingShelter` via the existing living routine. These are opt-in cosmetic signals, not new gameplay rules or physical evidence of shelter. Dedicated servers skip visual work; distant NPCs and enemies retain their minimal-tier budget. No original art, textures or models have been edited. Native material authoring and visual testing remain required.
+
+### Continuous enemy material budget
+
+Damage wear and posture pressure are sampled at most every 0.25 seconds during a stable visual tier, with immediate resampling on tier changes. Boss phase and broken-posture flags are still evaluated on each existing AI update. No new Tick, timer or combat timing changes; native profiling remains required.
