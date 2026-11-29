@@ -627,6 +627,18 @@ class ProductionArtTests(unittest.TestCase):
         runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
         self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
+        self.assertIn("Moonfall.Character.CustomPlayerOptInDefaults", runner)
+        custom_pawn = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
+        self.assertIn('Tags.AddUnique(FName(TEXT("Moonfall.CustomPlayer")))', custom_pawn)
+        self.assertIn('ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerBody")))', custom_pawn)
+        self.assertIn("Super::PossessedBy(NewController);", custom_pawn)
+        self.assertLess(custom_pawn.index("if(IsValid(Body->GetSkeletalMeshAsset()))"),
+                        custom_pawn.index("AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody)"))
+        self.assertIn("if(!IsValid(ConfiguredCustomBody)||Body->GetAnimInstance())return;", custom_pawn)
+        self.assertNotIn("SetSkeletalMesh(", custom_pawn)
+        mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("DefaultPawnClass = AMoonfallHeroPawn::StaticClass();", mode)
+        self.assertNotIn("AMoonfallCustomPlayerPawn::StaticClass()", mode)
 
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
