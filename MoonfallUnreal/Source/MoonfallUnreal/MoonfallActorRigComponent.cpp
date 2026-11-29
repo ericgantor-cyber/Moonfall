@@ -6,6 +6,43 @@
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+FMoonfallRigMotionSample FMoonfallRigMotionSample::FromVelocity(const FVector& WorldVelocity, double ActorYaw)
+{
+ FMoonfallRigMotionSample Sample;
+ if (WorldVelocity.ContainsNaN() || !FMath::IsFinite(ActorYaw))
+  return Sample;
+ const double Speed = WorldVelocity.Size2D();
+ // Reject invalid or unrepresentable animation inputs.
+ if (!FMath::IsFinite(Speed) || Speed > static_cast<double>(TNumericLimits<float>::Max()))
+  return Sample;
+ const FVector Local = FRotator(0.0, FRotator::NormalizeAxis(ActorYaw), 0.0).UnrotateVector(WorldVelocity);
+ if (Local.ContainsNaN()) return Sample;
+ Sample.bValid = true;
+ Sample.LocalVelocity = Local;
+ Sample.GroundSpeed = static_cast<float>(Speed);
+ Sample.bMoving = Speed > 3.0;
+ return Sample;
+}
+
+FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
+{
+ const AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return FMoonfallRigMotionSample();
+ FMoonfallRigMotionSample Sample = FMoonfallRigMotionSample::FromVelocity(Owner->GetVelocity(), Owner->GetActorRotation().Yaw);
+ if (!Sample.bValid) return Sample;
+ if (const ACharacter* Character = Cast<ACharacter>(Owner))
+ {
+  if (const UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+  {
+   Sample.bFalling = Movement->IsFalling();
+   Sample.bSwimming = Movement->IsSwimming();
+   Sample.bCrouching = Movement->IsCrouching();
+  }
+ }
+ return Sample;
+}
 
 UMoonfallActorRigComponent::UMoonfallActorRigComponent()
 {
