@@ -42,6 +42,29 @@ struct FMoonfallEquipmentVisualEntry
  int32 LayerPriority = 0;
 };
 
+// Pure visibility policy shared by the wardrobe refresh and native tests.
+// Only valid worn pieces contribute; independent pieces never compete.
+struct FMoonfallWardrobeLayerPolicy
+{
+ void Offer(FName Group, int32 Priority, bool bWorn)
+ {
+  if (!bWorn || Group.IsNone() || Priority < 0 || Priority > 255) return;
+  int32& Highest = HighestLayer.FindOrAdd(Group);
+  Highest = FMath::Max(Highest, Priority);
+ }
+
+ bool Shows(FName Group, int32 Priority, bool bWorn) const
+ {
+  if (!bWorn || Priority < 0 || Priority > 255) return false;
+  if (Group.IsNone()) return Priority == 0;
+  const int32* Highest = HighestLayer.Find(Group);
+  return Highest && Priority == *Highest;
+ }
+
+private:
+ TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
