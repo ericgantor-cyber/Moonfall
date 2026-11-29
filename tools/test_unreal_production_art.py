@@ -505,6 +505,15 @@ class ProductionArtTests(unittest.TestCase):
                       "MF_PlayerConditioning", "Body->SetSkeletalMesh(NewBody,true)",
                       "RefreshPlayerPhysique();"):
             self.assertIn(token, assign)
+        self.assertIn("Body->GetSkeletalMeshAsset()!=NewBody", assign)
+        refresh = pawn.split("void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[1].split(
+            "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
+        self.assertLess(refresh.index("LastPhysiqueVisualStep="),
+                        refresh.index("if(!IsValid(Body->GetSkeletalMeshAsset()))return;"))
+        tick = pawn.split("void AMoonfallHeroPawn::TickPlayerPhysique(", 1)[1].split(
+            "void AMoonfallHeroPawn::BeginSprint()", 1)[0]
+        self.assertIn("VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)", tick)
+        self.assertIn("IsValid(GetMesh()->GetSkeletalMeshAsset())", tick)
 
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
