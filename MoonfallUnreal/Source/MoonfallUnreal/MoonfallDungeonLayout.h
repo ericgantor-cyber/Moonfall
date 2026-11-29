@@ -70,6 +70,8 @@ public:
  bool bRandomizeChambers = true;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Rooms")
  int32 GetEffectiveLayoutSeed() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Randomizer")
+ int32 GetRandomizedHazardChamber(int32 HazardIndex) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Rooms")
  int32 GetChamberType(int32 ChamberIndex) const;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon|Rooms")
@@ -78,6 +80,11 @@ public:
  TArray<TObjectPtr<UBoxComponent>> ChamberTriggers;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Rooms")
  UInstancedStaticMeshComponent* HazardPlates;
+ // Optional visual-only wall crowns, separate from collision and hazard plates.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* WallCrownArt;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Art")
+ bool bEnableWallCrownArt = true;
 
  // Spawn only upon entering combat chambers, never in startup waves.
  // Up to six regular enemies per combat room; elite encounters remain special.
@@ -89,6 +96,16 @@ public:
    int32 SpawnedCount, bool bEliteEncounter);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon|Treasure")
  void OnDungeonTreasureSpawned(AMoonfallHeroPawn* Hero, int32 ChamberIndex, int32 ItemCode);
+ // Shrine rooms restore a percentage of live maximum health and mana once
+ // per dungeon actor lifetime. A value of 35 restores 35% of that resource.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Rewards",
+   meta=(ClampMin="0.0", ClampMax="100.0", DisplayName="Shrine Mana Restore (%)"))
+ float ShrineManaRestore = 35.f;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Rewards",
+   meta=(ClampMin="0.0", ClampMax="100.0", DisplayName="Shrine Health Restore (%)"))
+ float ShrineHealthRestore = 35.f;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon|Rewards")
+ void OnShrineActivated(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  // Three pawn-only side-alcove traps. The 360-unit center route stays safe.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Hazards")
  UBoxComponent* HazardTriggerA;
@@ -133,6 +150,7 @@ private:
  int32 SpawnedEncounterCount = 0;
  TWeakObjectPtr<AMoonfallGroundLoot> SpawnedTreasure[ChamberCount];
  bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
+ bool RestoreChamberVitals(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartCombatChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartFinalBossChamber(AMoonfallHeroPawn* Hero);
  bool bFinalChamberNotified = false;

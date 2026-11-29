@@ -1,84 +1,31 @@
-# Moonfall UE5: AAA combat-feel pass 1
+# Moonfall UE5 combat feedback: implementation and QA
 
-## Confirmed-hit camera response
+## Current source contract
 
-This pass reuses the existing spring-arm camera impulse, previously used only
-when the hero took damage. Successful **enemy HP-damaging spells** now create
-a small, short-lived, bounded camera response that builds with actual damage,
-combo stage and important strike milestones. Bosses and lethal finishes have
-slightly more weight. Misses, blocked/no-HP-damage hits and menu interactions
-never create offensive camera feedback.
+Confirmed HP-damaging sword and spell hits share the existing spring-arm camera response. No offensive impulse is earned for a miss, absorbed hit, invalid damage or invalid combo stage. The portable MoonfallImpactFeedback policy caps each addition at 10 camera-arm units, caps the accumulated offset at 24, and enforces a 90 ms minimum interval. Combo milestones 4, 8 and 12, boss hits and killing blows affect weight, not damage. Invalid clocks and offsets are handled without adding actors or per-frame scans.
 
-- **Safe feedback, not a combat buff:** no change to actual damage, combo
-  rewards, enemy reactions, movement speeds, global time dilation, save fields,
-  target acquisition or camera zoom controls.
-- **Accessibility first:** the existing Reduce Motion setting completely
-  suppresses the new impulse. It remains selectable through Esc settings.
-  The system never creates warning text, character-attached damage numbers,
-  additional camera actors or repeated dynamic Niagara components.
-- **Bounded CPU/GPU cost:** constant-time scalar calculations, no allocations,
-  additional Ticks or new rendering loops. Hits within 90ms cannot stack a new
-  impulse. The offensive impulse is clamped to 24 units, matching the existing
-  spring-arm interpolation limit. The response decays through the current
-  frame-rate-independent spring-arm interpolation.
-- **Combat-readability:** combo stages 4/8/12 have a small distinct impulse.
-  Boss and kill cues are additive but a single hit contributes at most
-  10 camera-arm units. The player retains control during the entire response.
-- **Robustness:** invalid timestamps, damage values and camera state are
-  rejected/sanitized; backwards world clock changes cannot permanently
-  disable new impact response.
+Reduce Motion suppresses camera feedback. The shared call also gates offensive feedback on the options, inventory, Atlas, talent, resident, spellbook and character panels, focused resident, and invalid or defeated hero. Existing camera interpolation handles decay and zoom. Defeat and respawn reset transient state.
 
-## Spell impact presentation, ready for authored effects
+## Spell presentation
 
-The five offensive spell schools (of six total, including healing) now
-expose a **BlueprintImplementableEvent**
-`OnSpellImpact(School, bLeftHand, ImpactPoint, AppliedDamage, bCritical,
-bKillingBlow)` on `AMoonfallHeroPawn`. It only fires for actual hostile HP
-damage with a valid impact position. The event fires **after** C++ damage,
-combo, posture and parry processing. The killing-blow result is captured at
-hit resolution, not recomputed after Blueprint callbacks. The original
-`OnSpellCast` event is unchanged; healing, misses and invulnerable/fully
-absorbed impacts do not produce a false success cue.
+Five hostile schools and one healing school use the existing cast authority. A real hostile HP hit captures its original impact point, origin, damage, critical flag and killing-blow flag. Spell mana and applicable hand cooldowns commit before the combo notification and optional impact presentation. Healing, misses and absorbed hits do not generate a hostile impact cue.
 
-The previous `DrawDebugSphere` and `DrawDebugLine` spell-trace artifacts
-have been removed from runtime casting. A derived hero Blueprint can now
-author the appropriate VFX and audio by school, including different critical
-and finishing hit variants, without changing C++ damage math or source
-artwork.
+Optional Niagara systems are selected by school. The native presentation path limits active effects to four per caster and removes a looping component after two seconds; dedicated servers and Reduce Motion skip the authored and debug fallback visuals. When an authored effect is unavailable, the existing brief debug sphere and trace can provide a fallback. The Blueprint OnSpellImpact event receives captured hit data; Blueprint authors must also respect accessibility settings when implementing their own effects. OnSpellCast is separate and dual casts can notify both hands.
 
-**Important:** This is an authoring API, not a claim that an existing
-Niagara or sound asset has been connected. An unimplemented Blueprint
-event deliberately draws no effect. Hook real authored assets to the
-event in the UE5 Editor and test all six offensive schools before release.
-No combat text, countdown, unrequested camera actors or global time
-dilation has been added.
+These are source-level contracts, not confirmation that production Niagara or audio assets have been connected or that the game runs on Windows.
 
 ## Verification
 
-Automated GitHub regression:
-- C++17 policy tests compile with `-Wall -Wextra -Werror -pedantic`.
-- Checks include misses, zero/nonfinite damage, repeated dual casts, capped
-  sustained hits, combo milestones, boss lethal hits, reduced motion, modal
-  menus, clock resets and invalid current camera state.
-- Python source integration ensures the call site is under confirmed HP damage
-  and the preexisting camera decay, Reduce Motion and combo notification remain.
+Existing portable C++ tests: tools/test_unreal_impact_feedback.cpp. Existing source integration checks: tools/check_unreal_source.py, including shared sword/spell feedback, committed spell impact presentation, and camera reset/clamp contracts. Do not duplicate these suites or restore obsolete assertions requiring effects before mana commits.
 
-**Native UE5 Windows compilation and actual gameplay testing are outstanding.**
-Before merging, use a UE5 Windows 10/11 development build and verify:
-1. Normal hits versus misses and invulnerable enemies, then multiple dual casts.
-2. 4th, 8th and 12th hit chain milestones, lethal kills and bosses.
-3. Camera smoothing at 30, 60 and 120+ FPS with mouse wheel zoom.
-4. Reduced Motion toggled during a hit and while finishing an animation.
-5. Inventory, atlas, character and Esc settings during combat.
-6. No motion sickness symptoms, clipping, FOV changes, gameplay stun,
-   above-hero damage numbers or combat countdown text.
-7. Z and Nyra's existing art and all original assets remain unchanged.
-8. Implement and visually test `OnSpellImpact` in derived hero Blueprints:
-   confirm school colors, left/right hand, critical and killing-blow variants,
-   no world-space debug spheres/lines, no false cues for misses, healing,
-   absorbed hits or corrupted impact positions.
+Outstanding native UE5.4 Windows checks:
+1. Compare real HP hits, misses, absorbed hits, healing and dual casts.
+2. Exercise combo stages 4/8/12, bosses and lethal hits.
+3. Check 30/60/120 FPS camera smoothing and mouse-wheel zoom.
+4. Toggle Reduce Motion mid-combat; inspect Blueprint-authored effects separately.
+5. Open each gameplay panel, test defeat and respawn, and verify input responsiveness.
+6. Exercise missing or looping Niagara effects, the four-component budget, dedicated-server suppression and the brief fallback.
+7. Confirm existing Z and Nyra artwork, save compatibility and original damage behavior remain unchanged.
+8. Measure performance and accessibility in an actual packaged Windows build.
 
-This is one concrete polish improvement, **not** a claim that the overall
-Moonfall game has reached full AAA content or production quality. Full AAA
-readiness also requires native build QA, visual assets, animation direction,
-audio, level design, accessibility playtests, performance and packaging.
+Native compilation and packaged gameplay remain unverified. This guide does not establish AAA production quality or release readiness.

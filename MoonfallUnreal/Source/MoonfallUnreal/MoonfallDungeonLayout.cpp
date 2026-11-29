@@ -1,4 +1,5 @@
 #include "MoonfallDungeonLayout.h"
+#include "MoonfallRoadLandmarks.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallGroundLoot.h"
@@ -23,6 +24,16 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  HazardPlates = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonHazardPlates"));
  HazardPlates->SetupAttachment(Root);
  HazardPlates->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ HazardPlates->SetGenerateOverlapEvents(false);
+ HazardPlates->SetCanEverAffectNavigation(false);
+ WallCrownArt = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonWallCrownArt"));
+ WallCrownArt->SetupAttachment(Root);
+ WallCrownArt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ WallCrownArt->SetCollisionResponseToAllChannels(ECR_Ignore);
+ WallCrownArt->SetGenerateOverlapEvents(false);
+ WallCrownArt->SetCastShadow(false);
+ WallCrownArt->SetCanEverAffectNavigation(false);
+ WallCrownArt->SetCullDistances(8000, 12000);
  // Visual-only instanced-mesh distance fade. Distant chambers do not need
  // rendering from the arena or neighboring zones. Keep collision intact:
  // actors, traps, loot and world traversal are never disabled by culling.
@@ -34,6 +45,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Floors->SetStaticMesh(Cube.Object);
   Walls->SetStaticMesh(Cube.Object);
   HazardPlates->SetStaticMesh(Cube.Object);
+  WallCrownArt->SetStaticMesh(Cube.Object);
  }
  // Instanced geometry supports physical collision without one actor per tile.
  Floors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -52,6 +64,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Trigger->SetCollisionResponseToAllChannels(ECR_Ignore);
   Trigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
   Trigger->SetGenerateOverlapEvents(true);
+  Trigger->SetCanEverAffectNavigation(false);
  }
 
  EntranceTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EntranceTrigger"));
@@ -62,6 +75,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  EntranceTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
  EntranceTrigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
  EntranceTrigger->SetGenerateOverlapEvents(true);
+ EntranceTrigger->SetCanEverAffectNavigation(false);
 
  FinalChamberTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("FinalChamberTrigger"));
  FinalChamberTrigger->SetupAttachment(Root);
@@ -72,6 +86,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  FinalChamberTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
  FinalChamberTrigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
  FinalChamberTrigger->SetGenerateOverlapEvents(true);
+ FinalChamberTrigger->SetCanEverAffectNavigation(false);
  // Twelve interior room triggers, never entrance or final boss. Component
  // indices correspond to chamber 1..12 and do not Tick.
  for (int32 Chamber = 1; Chamber < ChamberCount - 1; ++Chamber) {
@@ -84,6 +99,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Trigger->SetCollisionResponseToAllChannels(ECR_Ignore);
   Trigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
   Trigger->SetGenerateOverlapEvents(true);
+  Trigger->SetCanEverAffectNavigation(false);
   ChamberTriggers.Add(Trigger);
  }
 }
@@ -127,12 +143,27 @@ int32 AMoonfallDungeonLayout::GetChamberType(int32 ChamberIndex) const
  return RoomRandom.RandRange(1, 4);
 }
 
+int32 AMoonfallDungeonLayout::GetRandomizedHazardChamber(int32 HazardIndex) const
+{
+ if (HazardIndex < 0 || HazardIndex >= 3) return INDEX_NONE;
+ int32 Chambers[3];
+ BuildHazardChambers(Chambers);
+ return Chambers[HazardIndex];
+}
+
 void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
 {
  Super::OnConstruction(Transform);
  Floors->ClearInstances();
  Walls->ClearInstances();
  HazardPlates->ClearInstances();
+ WallCrownArt->ClearInstances();
+ // Reserve exactly the authored instance counts before building geometry.
+ Floors->PreAllocateInstancesMemory(ChamberCount);
+ Walls->PreAllocateInstancesMemory(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
+ HazardPlates->PreAllocateInstancesMemory(3);
+ if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh() && ZoneIndex>=0 && ZoneIndex<6)
+  WallCrownArt->PreAllocateInstancesMemory(2 * ChamberCount);
  int32 HazardChambers[3];
  BuildHazardChambers(HazardChambers);
  FRandomStream LayoutRandom(GetEffectiveLayoutSeed() ^ 0x5A17);
@@ -154,12 +185,24 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
     FVector(X, 0.f, -20.f),
     FVector(ChamberLength / 100.f, ChamberWidth / 100.f, 0.4f)));
   for (const float Side : {-1.f, 1.f}) {
+   // Two small regional ornaments per chamber, on top of the outer wall.
+   // Never change room RNG, collision, hazard readability or central routes.
+   if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh()
+       && ZoneIndex>=0 && ZoneIndex<6) {
+    const auto& Art=MoonfallRoadLandmarks::ArtProfiles[ZoneIndex];
+    const float CrownScale=Art.CrownWidth*0.24f;
+    WallCrownArt->AddInstance(FTransform(FRotator(0.f,Art.CrownYaw,0.f),
+      FVector(X,Side*ChamberWidth*0.5f,300.f+Art.CrownHeight*50.f),
+      FVector(CrownScale,CrownScale,Art.CrownHeight)));
+   }
    Walls->AddInstance(FTransform(FRotator::ZeroRotator,
      FVector(X, Side * ChamberWidth * 0.5f, 150.f),
      FVector(ChamberLength / 100.f, 0.4f, 3.f)));
+   // Seeded variation affects only wall-side pillars, never the center route.
+   const float OffsetJitter = bRandomizeChambers ? LayoutRandom.FRandRange(-55.f, 55.f) : 0.f;
    for (const float Offset : {-420.f, 420.f})
     Walls->AddInstance(FTransform(FRotator::ZeroRotator,
-      FVector(X + Offset, Side * 335.f, 150.f), FVector(0.7f, 0.7f, 3.f)));
+      FVector(X + Offset + OffsetJitter, Side * 335.f, 150.f), FVector(0.7f, 0.7f, 3.f)));
   }
  }
  // Dividers leave a 360-unit center path without teleporting between rooms.
@@ -233,7 +276,7 @@ void AMoonfallDungeonLayout::PlanBonusEncounter()
   // generation and reward RNG, and prefer non-combat rooms before combat.
   FRandomStream PlacementRandom(GetEffectiveLayoutSeed() ^ 0x6D92F1);
   for (const int32 PreferredType : {4, 3, 2, 1}) {
-   TArray<int32> Candidates;
+   TArray<int32, TInlineAllocator<ChamberCount - 2>> Candidates;
    for (int32 Chamber = 1; Chamber < ChamberCount - 1; ++Chamber)
     if (GetChamberType(Chamber) == PreferredType) Candidates.Add(Chamber);
    for (int32 Index = 0; Index < Candidates.Num(); ++Index) {
@@ -263,7 +306,7 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
  if (!bBonusEncounterActive || !GetWorld() || !IsValid(Hero)
      || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health)
      || Hero->Health <= 0.f || Hero->bOptionsOpen || Hero->bInventoryOpen
-     || Hero->bAtlasOpen || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen)
+     || Hero->bAtlasOpen || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen)
   return false;
  int32 Group = INDEX_NONE;
  for (int32 Candidate = 0; Candidate < 3; ++Candidate) {
@@ -290,8 +333,8 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
       && FMath::IsFinite(It->Health) && It->Health > 0.f)
    return false;
  }
- TArray<AMoonfallEnemy*> GroupActors;
- GroupActors.Reserve(GroupSize);
+ // All legal bonus groups fit inline; no temporary heap allocation.
+ TArray<AMoonfallEnemy*, TInlineAllocator<11>> GroupActors;
  FCollisionQueryParams CollisionParams(SCENE_QUERY_STAT(MoonfallDungeonBonusSpawn), false);
  // Keep dungeon walls and floors in collision checks, not ignored.
  bool bAllSpawned = true;
@@ -347,6 +390,15 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    break;
   }
  }
+ // A later member's Blueprint initialization may invalidate an earlier
+ // member. Revalidate the entire group before consuming its one-shot token.
+ for (const AMoonfallEnemy* Member : GroupActors) {
+  if (!IsValid(Member) || Member->IsActorBeingDestroyed() || Member->GetOwner() != this
+      || !FMath::IsFinite(Member->Health) || Member->Health <= 0.f) {
+   bAllSpawned = false;
+   break;
+  }
+ }
  if (!bAllSpawned || GroupActors.Num() != GroupSize) {
   // A rejected member must never leave a partial 5..11 pack or consume
   // the one-shot token; re-entering this room can retry once space clears.
@@ -379,7 +431,8 @@ void AMoonfallDungeonLayout::HandleEntrance(
  AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(OtherActor);
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
-     || Hero->bAtlasOpen) return;
+     || Hero->bAtlasOpen || Hero->bTalentWebOpen || Hero->bOptionsOpen
+     || Hero->bInventoryOpen || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen) return;
  // First visit saves through the V8 ledger; later visits are already known.
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
@@ -395,7 +448,7 @@ void AMoonfallDungeonLayout::HandleFinalChamber(
  if (bFinalChamberNotified || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen) return;
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return;
  // Invalid/uninitialized save state does not permit a final-room event.
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
@@ -406,6 +459,32 @@ void AMoonfallDungeonLayout::HandleFinalChamber(
  bFinalChamberNotified = true;
  FinalChamberTrigger->SetGenerateOverlapEvents(false);
  OnFinalChamberEntered(Hero);
+}
+
+bool AMoonfallDungeonLayout::RestoreChamberVitals(AMoonfallHeroPawn* Hero, int32 ChamberIndex)
+{
+ if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Hero)
+     || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()
+     || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
+     || ChamberIndex <= 0 || ChamberIndex >= ChamberCount - 1
+     || GetChamberType(ChamberIndex) != 3
+     || !FMath::IsFinite(ShrineManaRestore) || ShrineManaRestore < 0.f
+     || !FMath::IsFinite(ShrineHealthRestore) || ShrineHealthRestore < 0.f
+     || !FMath::IsFinite(Hero->MaxHealth) || Hero->MaxHealth < Hero->Health
+     || !FMath::IsFinite(Hero->Mana) || !FMath::IsFinite(Hero->MaxMana)
+     || Hero->MaxMana <= 0.f || Hero->Mana < 0.f || Hero->Mana > Hero->MaxMana) return false;
+ // Use the live caps, including equipped gear, level and allocated talents.
+ const double ManaGain = static_cast<double>(Hero->MaxMana)
+     * (static_cast<double>(FMath::Clamp(ShrineManaRestore, 0.f, 100.f)) / 100.0);
+ const double HealthGain = static_cast<double>(Hero->MaxHealth)
+     * (static_cast<double>(FMath::Clamp(ShrineHealthRestore, 0.f, 100.f)) / 100.0);
+ const double RestoredMana = static_cast<double>(Hero->Mana) + ManaGain;
+ const double RestoredHealth = static_cast<double>(Hero->Health) + HealthGain;
+ Hero->Mana = static_cast<float>(FMath::Clamp(RestoredMana, 0.0, static_cast<double>(Hero->MaxMana)));
+ Hero->Health = static_cast<float>(FMath::Clamp(RestoredHealth, 0.0, static_cast<double>(Hero->MaxHealth)));
+ return true;
 }
 
 void AMoonfallDungeonLayout::HandleChamberOverlap(
@@ -419,7 +498,7 @@ void AMoonfallDungeonLayout::HandleChamberOverlap(
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen) return;
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return;
  // Require a durable entrance discovery before announcing room events.
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
@@ -438,8 +517,21 @@ void AMoonfallDungeonLayout::HandleChamberOverlap(
   // Failed primary spawns remain retryable with no bonus mob interference.
   if (ChamberType == 1 && !StartCombatChamber(Hero, ChamberIndex)) return;
   if (ChamberType == 2 && !SpawnTreasureChamber(Hero, ChamberIndex)) return;
+  if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
+      || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
+  if (ChamberType == 3 && !RestoreChamberVitals(Hero, ChamberIndex)) return;
   EnteredChambersMask |= Bit;
+  if (ChamberType == 3) {
+   Hero->OnHealthChanged(Hero->Health, Hero->MaxHealth);
+   if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
+       || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
+   OnShrineActivated(Hero, ChamberIndex);
+  }
+  if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
+      || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
   OnChamberEntered(Hero, ChamberIndex, ChamberType);
+  if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
+      || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
   TrySpawnBonusGroup(Hero, ChamberIndex);
   return;
  }
@@ -457,7 +549,7 @@ void AMoonfallDungeonLayout::HandleHazardOverlap(
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || !GetWorld() || !FMath::IsFinite(HazardDamage) || HazardDamage <= 0.f
      || !FMath::IsFinite(HazardCooldownSeconds)) return;
  // Never damage a player before their dungeon discovery is durably saved.
@@ -483,7 +575,7 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  if (!GetWorld() || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || ChamberIndex <= 0 || ChamberIndex >= ChamberCount - 1
      || GetChamberType(ChamberIndex) != 1) return false;
 
@@ -506,8 +598,8 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  const int32 Count = Requested;
  const int32 EncounterLevel = GetOrLockEncounterLevel(Hero);
  if (EncounterLevel <= 0) return false;
- TArray<AMoonfallEnemy*> SpawnedActors;
- SpawnedActors.Reserve(Count);
+ // The authored chamber limit is six, so rollback bookkeeping fits inline.
+ TArray<AMoonfallEnemy*, TInlineAllocator<6>> SpawnedActors;
  int32 Spawned = 0;
  for (int32 Index = 0; Index < Count; ++Index) {
   // Two lanes of three enemies, spaced to fit within the chamber floor.
@@ -556,7 +648,15 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  }
  // Commit the chamber only when every requested actor survived spawning.
  // A blocked slot must not permanently turn a 5-6-mob room into a partial room.
- if (Spawned != Count) {
+ bool bAllSurvived = Spawned == Count;
+ for (const AMoonfallEnemy* Enemy : SpawnedActors) {
+  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || Enemy->GetOwner() != this
+      || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {
+   bAllSurvived = false;
+   break;
+  }
+ }
+ if (!bAllSurvived) {
   for (AMoonfallEnemy* Enemy : SpawnedActors)
    if (IsValid(Enemy)) Enemy->Destroy();
   return false;
@@ -571,6 +671,8 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
 {
  if (!GetWorld() || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || ZoneIndex < 0 || ZoneIndex >= 6 || DungeonIndex < 0 || DungeonIndex >= 5
      || ChamberIndex <= 0 || ChamberIndex >= ChamberCount - 1
      || GetChamberType(ChamberIndex) != 2) return false;
@@ -614,7 +716,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
      || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health)
      || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || ZoneIndex < 0 || ZoneIndex >= 6
      || DungeonIndex < 0 || DungeonIndex >= 5) return false;
  // Existing saves must not respawn permanently defeated bosses.
