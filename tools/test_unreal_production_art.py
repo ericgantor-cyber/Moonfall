@@ -471,6 +471,34 @@ class ProductionArtTests(unittest.TestCase):
                 if positions[i+1] >= 1.55:
                     self.assertEqual(delta[i:i+3], (0.0, 0.0, 0.0))
 
+    def test_custom_player_pilot_import_is_isolated(self):
+        import ast
+        exporter = (ROOT / "Tools/export_custom_player_physique.py").read_text()
+        importer = (ROOT / "Content/Python/import_custom_player_physique.py").read_text()
+        ast.parse(exporter)
+        ast.parse(importer)
+        for token in ("bpy.app.background", "DEST.exists()", "use_empty=True",
+                      "use_selection=True", "use_mesh_modifiers=False",
+                      "add_leaf_bones=False", "len(rig.data.bones) != 18"):
+            self.assertIn(token, exporter)
+        for token in ('/Game/MoonfallProduction/CustomPlayerPilot',
+                      '"replace_existing", False', '"save", False',
+                      '"import_morph_targets", True', '"create_physics_asset", False',
+                      '"import_animations", False', "isinstance(mesh, unreal.SkeletalMesh)",
+                      "list_assets(DEST, recursive=True"):
+            self.assertIn(token, importer)
+        for token in ("delete_asset(", "save_asset(", "replace_existing\", True"):
+            self.assertNotIn(token, importer)
+        pawn = (ROOT / "Source/MoonfallUnreal/MoonfallHeroPawn.cpp").read_text()
+        assign = pawn.split("bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
+        for token in ("!HasCustomPlayerPhysique()", "!HasAuthority()",
+                      "Previous->GetSkeleton()!=NewBody->GetSkeleton()",
+                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs",
+                      "MF_PlayerConditioning", "Body->SetSkeletalMesh(NewBody,true)",
+                      "RefreshPlayerPhysique();"):
+            self.assertIn(token, assign)
+
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
         for token in ('"replace_existing", False','"auto_generate_collision", False','/Game/MoonfallProduction/Meshes','does_asset_exist(target)','isinstance(mesh, unreal.StaticMesh)'):
