@@ -494,6 +494,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (Next != VisualTier)", tier_update)
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
+        phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("bBoss", "NM_DedicatedServer", "BossPhase>=1 && BossPhase<=3",
+                      "VisualTier!=EMoonfallRigVisualTier::Minimal", "MaterialScalars.Contains(PhaseControl)"):
+            self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
+        self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
+        self.assertNotIn("PlayPresentationCue", phase_visual)
+        self.assertNotIn("NextAttackAt =", phase_visual)
+        self.assertNotIn("WindupEndsAt =", phase_visual)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
         reaction = npc.split("// Optional one-shot reactions on changes", 1)[1].split("const bool bNearHero", 1)[0]
         for guard in ("!bInConversation", "!bCompanionDowned", "!bHoldCompanion",
