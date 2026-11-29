@@ -72,6 +72,16 @@ private:
  TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
 };
 
+// Preference state, not actual visibility (which also depends on layering).
+UENUM(BlueprintType)
+enum class EMoonfallEquipmentAppearanceState : uint8
+{
+ Unavailable,
+ Enabled,
+ Disabled,
+ Mixed
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
@@ -113,12 +123,20 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled);
 
+ // UI controls operate on the currently validated worn item in a slot.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
+ EMoonfallEquipmentAppearanceState GetEquipmentSlotAppearanceState(int32 Slot) const;
+
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled);
+
 private:
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
  double NextEquipmentVisualRefreshAt = 0.0;
  bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const;
+ bool CanAccessEquipmentAppearance() const;
  void RefreshEquipmentVisuals();
  // Optional material synchronization retries after mesh swaps and respawns.
  double NextImmersionVisualRefreshAt = 0.0;
