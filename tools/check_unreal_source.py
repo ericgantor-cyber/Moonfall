@@ -502,6 +502,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("PlayPresentationCue", phase_visual)
         self.assertNotIn("NextAttackAt =", phase_visual)
         self.assertNotIn("WindupEndsAt =", phase_visual)
+        wear_visual = enemy.split("// Authored wear/damage appearance", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("NM_DedicatedServer", "VisualTier!=EMoonfallRigVisualTier::Minimal",
+                      "FMath::IsFinite(MaxHealthAtSpawn)", "MaxHealthAtSpawn>=1.f",
+                      "MaterialScalars.Contains(WearControl)", "FMath::Clamp(Health/MaxHealthAtSpawn, 0.f, 1.f)",
+                      "FMath::RoundToInt((1.f-HealthFraction)*10.f)"):
+            self.assertLess(wear_visual.index(guard), wear_visual.index("SetRigMaterialScalar(WearControl"))
+        self.assertNotIn("Health =", wear_visual)
+        self.assertNotIn("PlayPresentationCue", wear_visual)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
         reaction = npc.split("// Optional one-shot reactions on changes", 1)[1].split("const bool bNearHero", 1)[0]
         for guard in ("!bInConversation", "!bCompanionDowned", "!bHoldCompanion",
