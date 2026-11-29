@@ -23,6 +23,15 @@ inline const TCHAR* StageName(float Value){
  const float V=Sanitize(Value);
  return V>=0.8f?TEXT("Highly defined"):V>=0.6f?TEXT("Muscular"):V>=0.3f?TEXT("Developed"):V>=0.1f?TEXT("Conditioned"):TEXT("Starting physique");
 }
+inline bool UseWholeBody(bool bCompleteRegional,bool bHasWhole){return !bCompleteRegional&&bHasWhole;}
+inline bool AccumulateMovement(float& Seconds,float Delta){
+ if(!FMath::IsFinite(Seconds)||Seconds<0.f||Seconds>=1.f)Seconds=0.f;
+ if(!FMath::IsFinite(Delta)||Delta<=0.f)return false;
+ Seconds+=FMath::Min(Delta,0.25f);
+ if(Seconds<1.f)return false;
+ Seconds-=1.f;
+ return true;
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(int32 Mode){
