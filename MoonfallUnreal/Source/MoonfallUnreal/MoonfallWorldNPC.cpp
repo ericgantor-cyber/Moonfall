@@ -149,6 +149,19 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,
       MoonfallLivingSimulation::Phase(Now,360.f));
+ // Existing regional weather is a cosmetic input, not proof of outdoor
+ // exposure. An authored material may combine it with shelter state.
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable
+     && CharacterRig->VisualTier != EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName WeatherControl(TEXT("WeatherWetness"));
+  if (CharacterRig->MaterialScalars.Contains(WeatherControl))
+  {
+   using WeatherType = MoonfallLivingSimulation::EWeather;
+   const float Wetness = Weather == WeatherType::Storm ? 1.f : (Weather == WeatherType::Rain ? 0.6f : 0.f);
+   CharacterRig->SetRigMaterialScalar(WeatherControl, Wetness);
+  }
+ }
  const bool bGuard=SocialRole==FName(TEXT("Guard"));
  const auto Alert=MoonfallLivingSimulation::ReactionFor(
       bGuard?MoonfallLivingSimulation::ERole::Guard
