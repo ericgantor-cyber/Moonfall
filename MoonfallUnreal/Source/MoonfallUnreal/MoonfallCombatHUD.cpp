@@ -1824,13 +1824,19 @@ void AMoonfallCombatHUD::DrawHUD()
    const float PageTabTop = Top + 77.f;
    const int32 ActivePage = bProfessions?3:Hero->bCharacterRepPageOpen ? 2
       : (Hero->bCharacterRacePageOpen ? 1 : 0);
+   using AppearanceState=EMoonfallEquipmentAppearanceState;
+   TArray<AppearanceState> AppearanceStates;
+   if (ActivePage==0) Hero->GetEquipmentAppearanceSnapshot(AppearanceStates);
+   const auto AppearanceForSlot=[&AppearanceStates](int32 Slot) {
+    return AppearanceStates.IsValidIndex(Slot)?AppearanceStates[Slot]:AppearanceState::Unavailable;
+   };
    // Optional appearance-only controls, not equipment mutations.
    if (ActivePage==0) {
     for (const int32 Slot : {3, 10}) {
      FBox2D Bounds(ForceInit);
      if (!AMoonfallHeroPawn::GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)) continue;
      using State=EMoonfallEquipmentAppearanceState;
-     const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+     const auto Appearance=AppearanceForSlot(Slot);
      if (Appearance==State::Unavailable) continue;
      const bool bHide=Appearance==State::Enabled;
      const float ButtonWidth=Bounds.Max.X-Bounds.Min.X;
@@ -2231,7 +2237,7 @@ void AMoonfallCombatHUD::DrawHUD()
        if (CardHeight>=27.f) {
         FString Detail=bValid?FString::Printf(TEXT("%s P%d"),RarityNames[Rarity],Hero->GetItemPower(Codes[Slot])):FString(TEXT("Empty slot"));
         if (bValid && GridWidth>=155.f) {
-         const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+         const auto Appearance=AppearanceForSlot(Slot);
          using State=EMoonfallEquipmentAppearanceState;
          if (Appearance==State::Enabled) Detail+=TEXT(" | ON");
          else if (Appearance==State::Disabled) Detail+=TEXT(" | OFF");
@@ -2260,7 +2266,7 @@ void AMoonfallCombatHUD::DrawHUD()
        FString Detail=bValid && Hero->HasLegendaryPerk(Slot)
          ? TEXT("LEGENDARY PERK ACTIVE") : TEXT("Equip upgrades in Inventory");
        if (bValid && PanelWidth>=550.f) {
-        const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+        const auto Appearance=AppearanceForSlot(Slot);
         using State=EMoonfallEquipmentAppearanceState;
         if (Appearance==State::Enabled) Detail+=TEXT(" | Appearance ON");
         else if (Appearance==State::Disabled) Detail+=TEXT(" | Appearance OFF");
@@ -2305,8 +2311,8 @@ void AMoonfallCombatHUD::DrawHUD()
 
    }
    const bool bAppearanceShortcut=ActivePage==0 &&
-     (Hero->GetEquipmentSlotAppearanceState(3)!=EMoonfallEquipmentAppearanceState::Unavailable
-      || Hero->GetEquipmentSlotAppearanceState(10)!=EMoonfallEquipmentAppearanceState::Unavailable);
+     (AppearanceForSlot(3)!=EMoonfallEquipmentAppearanceState::Unavailable
+      || AppearanceForSlot(10)!=EMoonfallEquipmentAppearanceState::Unavailable);
    DrawText(bAppearanceShortcut?TEXT("LB: head  RB: back  |  C / D-pad L/R: pages"):
       PageCount==4?TEXT("C / D-pad Left/Right: switch page"):TEXT("C / D-pad Left/Right: stats & gear / ancestry / rep"),FLinearColor(0.69f,0.89f,0.75f),
       Left+18.f,Top+PanelHeight-53.f,nullptr,PanelWidth<460.f?0.62f:0.8f);
