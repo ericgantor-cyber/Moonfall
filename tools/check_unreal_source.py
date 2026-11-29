@@ -567,9 +567,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
         self.assertIn("Codes[Entry.Slot] == Entry.ItemCode", refresh)
         self.assertIn("if (!IsSafeEquipmentVisual(Visual)) continue;", refresh)
-        self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("HighestLayer.FindOrAdd"))
-        self.assertIn("FMath::Max(Priority, Entry.LayerPriority)", refresh)
-        self.assertIn("Entry.CoverageGroup.IsNone() || (Highest && Entry.LayerPriority == *Highest)", refresh)
+        self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("Layers.Offer"))
+        self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
+        hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
+        self.assertIn("!bWorn || Group.IsNone() || Priority < 0 || Priority > 255", layer_policy)
+        self.assertIn("Highest = FMath::Max(Highest, Priority)", layer_policy)
+        self.assertIn("if (Group.IsNone()) return Priority == 0;", layer_policy)
+        self.assertIn("return Highest && Priority == *Highest;", layer_policy)
         self.assertIn("Visual->SetVisibility(bVisible, false)", refresh)
         self.assertIn("NextEquipmentVisualRefreshAt = VisualNow + 0.25;", hero)
         immersion = hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(", 1)[1].split(
