@@ -7,6 +7,7 @@
 class USkeletalMeshComponent;
 class UAnimMontage;
 class UPrimitiveComponent;
+class UMaterialInstanceDynamic;
 
 // Read-only locomotion input for authored animation blueprints. Unreal units
 // are cm/s; the local frame follows actor yaw, not a camera or mesh offset.
@@ -59,6 +60,20 @@ struct MOONFALLUNREAL_API FMoonfallRigLookSample
  float Pitch = 0.f;
 
  static FMoonfallRigLookSample FromDirection(const FVector& Direction, double ActorYaw, float MaxYaw, float MaxPitch);
+};
+
+// Explicit material binding. Only existing normalized scalar parameters
+// authored for this actor may be changed (e.g. wetness or surface dirt).
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallRigMaterialBinding
+{
+ GENERATED_BODY()
+
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig")
+ int32 MaterialSlot = INDEX_NONE;
+
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig")
+ FName Parameter = NAME_None;
 };
 
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
@@ -142,6 +157,15 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);
 
+ // Explicit per-character visual controls; empty by default.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Cosmetics")
+ TMap<FName, FMoonfallRigMaterialBinding> MaterialScalars;
+
+ // Sets a normalized existing material scalar on a private runtime instance.
+ // Does not change texture assets, global materials or gameplay state.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
+ bool SetRigMaterialScalar(FName ControlId, float Value);
+
  // Optional visual-only equipment (armor, weapons, accessories) authored on
  // the same actor. Never spawns or replaces artwork or changes collision.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
@@ -160,6 +184,7 @@ protected:
 
 private:
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
+ TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
  // Detect a changed skeletal mesh on the next requested cue, without Tick.
  TWeakObjectPtr<UObject> ObservedRigAsset;
  TWeakObjectPtr<USkeletalMeshComponent> ObservedPreferredRigMesh;
