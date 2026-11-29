@@ -25,6 +25,7 @@ class AMoonfallEnemy;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
@@ -161,13 +162,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerUpperBody() const {return PlayerUpperBody;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerCore() const {return PlayerCore;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
- // Types: 0 upper body, 1 core, 2 legs, 3 endurance, 4 full-body strength.
- UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool BeginPlayerWorkout(AActor* Station,int32 WorkoutType);
- UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void CancelPlayerWorkout();
- UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerWorkoutProgress() const;
- UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool IsPlayerWorkoutActive() const {return ActivePlayerWorkout>=0;}
- // Compatibility entry point; cannot award an instant or mismatched workout.
- UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool CompletePlayerWorkout(bool bStrengthWorkout);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") FString GetPlayerPhysiqueSummary() const;
  // Call when the custom body mesh is assigned or replaced.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
@@ -728,14 +723,13 @@ private:
  float PlayerCore=0.f;
  float PlayerLegs=0.f;
  float PlayerConditioning=0.f;
- int32 ActivePlayerWorkout=-1;
- float PlayerWorkoutSeconds=0.f;
- TWeakObjectPtr<AActor> PlayerWorkoutStation;
- bool CanContinuePlayerWorkout() const;
- void TickPlayerWorkout(float DeltaSeconds);
- bool FinishPlayerWorkout();
- float PlayerSprintTrainingSeconds=0.f;
- float NextPlayerWorkoutAt=0.f;
+ float PlayerMovementTrainingSeconds=0.f;
+ int32 PlayerMovementTrainingMode=0;
+ float NextPhysiqueHitAt=0.f;
+ int32 LastPhysiqueVisualStep=-1;
+ TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
+ void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
+ void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;
  void AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain);
  // Raw worn references are for validation and ownership protection only.
