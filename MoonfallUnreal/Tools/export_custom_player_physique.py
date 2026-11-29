@@ -24,6 +24,8 @@ def run():
         raise RuntimeError("glTF import failed.")
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     rigs = [obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE"]
+    print("Scene objects:", [(o.name, o.type, o.parent.name if o.parent else None) for o in bpy.context.scene.objects], flush=True)
+    print("Mesh count:", len(meshes), "Armature count:", len(rigs), flush=True)
     if len(meshes) != 1 or len(rigs) != 1:
         raise RuntimeError("Expected one custom mesh and one armature.")
     mesh, rig = meshes[0], rigs[0]
