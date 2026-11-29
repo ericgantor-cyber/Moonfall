@@ -43,3 +43,7 @@ Registration records the exact body skeletal asset, equipment static asset and a
 
 ### Equipment interface binding
 `GetEquipmentSlotAppearanceState(Slot)` reports Unavailable, Enabled, Disabled or Mixed for the currently worn, validated item and its fitted registered pieces. `SetEquipmentSlotAppearanceEnabled(Slot, Enabled)` updates those pieces together and refreshes all coverage groups immediately, including while the equipment menu is paused. Local control and committed equipment state are required. The existing Stats & Gear page shows optional head/back buttons on panels at least 360 pixels wide and exposes LB/RB shortcuts for supported slots. Gear cards report the preference state when space permits. Mixed means some fitted pieces are enabled; toggling mixed enables all matching pieces. Preferences belong to individual registered pieces, not every future item in a slot, and are not persisted. Native positive-path and controller verification remain required.
+
+### Rig selection safety
+
+An explicit valid same-owner PreferredRigMesh always takes precedence. Without one, ACharacter uses only its canonical body mesh; non-Character actors auto-select only when exactly one valid skeletal mesh exists. Multi-mesh NPCs, enemies and bosses must explicitly select their authored body rather than risk animating hair, armor or accessories. No assets are changed.
