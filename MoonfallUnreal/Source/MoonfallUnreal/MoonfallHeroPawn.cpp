@@ -804,14 +804,31 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
  if (IsActorBeingDestroyed() || GetNetMode() == NM_DedicatedServer || !IsValid(CharacterRig))
   return;
  static const FName ImmersionControl(TEXT("WaterImmersion"));
- if (!CharacterRig->MaterialScalars.Contains(ImmersionControl)) return;
+ static const FName WearControl(TEXT("Combat.DamageWear"));
+ static const FName FatigueControl(TEXT("Combat.Fatigue"));
+ const bool bImmersion=CharacterRig->MaterialScalars.Contains(ImmersionControl);
+ const bool bWear=CharacterRig->MaterialScalars.Contains(WearControl);
+ const bool bFatigue=CharacterRig->MaterialScalars.Contains(FatigueControl);
+ if (!bImmersion && !bWear && !bFatigue) return;
  const double Now = FPlatformTime::Seconds();
  if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
  NextImmersionVisualRefreshAt = Now + 0.25;
  // Re-resolve changed rigs and retry authored parameters even without a
  // swim-state transition. Identical scalar writes are already suppressed.
- CharacterRig->SetRigMaterialScalar(ImmersionControl,
-     bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
+ if (bImmersion)
+  CharacterRig->SetRigMaterialScalar(ImmersionControl,
+      bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
+ // Authored overlays only; never change original hero geometry or textures.
+ if (bWear && FMath::IsFinite(Health) && FMath::IsFinite(MaxHealth) && MaxHealth>=1.f)
+ {
+  const float Fraction=FMath::Clamp(Health/MaxHealth,0.f,1.f);
+  CharacterRig->SetRigMaterialScalar(WearControl,float(FMath::RoundToInt((1.f-Fraction)*10.f))/10.f);
+ }
+ if (bFatigue && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina>=1.f)
+ {
+  const float Fraction=FMath::Clamp(Stamina/MaxStamina,0.f,1.f);
+  CharacterRig->SetRigMaterialScalar(FatigueControl,float(FMath::RoundToInt((1.f-Fraction)*10.f))/10.f);
+ }
 }
 
 bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const
