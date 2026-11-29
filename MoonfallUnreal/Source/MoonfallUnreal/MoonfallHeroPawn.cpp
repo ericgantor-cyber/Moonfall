@@ -881,13 +881,12 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
  // Only equipped, still-safe components can suppress a lower layer.
  // Equal priorities coexist so multipart armor never hides itself.
- TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
+ FMoonfallWardrobeLayerPolicy Layers;
  for (const auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.CoverageGroup.IsNone() || !IsSafeEquipmentVisual(Entry.Component.Get())
       || !Codes.IsValidIndex(Entry.Slot) || Codes[Entry.Slot] != Entry.ItemCode) continue;
-  int32& Priority = HighestLayer.FindOrAdd(Entry.CoverageGroup);
-  Priority = FMath::Max(Priority, Entry.LayerPriority);
+  Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
  }
  for (const auto& Entry : EquipmentVisualEntries)
  {
@@ -895,8 +894,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
   // A component repurposed by another system is no longer safe to modify.
   if (!IsSafeEquipmentVisual(Visual)) continue;
   const bool bWorn = Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
-  const int32* Highest = HighestLayer.Find(Entry.CoverageGroup);
-  const bool bVisible = bWorn && (Entry.CoverageGroup.IsNone() || (Highest && Entry.LayerPriority == *Highest));
+  const bool bVisible = Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
   if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
 }
