@@ -7,6 +7,45 @@ class EquipmentStatSafety(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+    def test_set_preview_cache_tracks_selection_and_loadout(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("const uint64 SetLoadout", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
+        for token in ("CachedSetPreviewHero.Get()!=Hero", "CachedSetPreviewLoadout!=SetLoadout",
+                      "CachedSetPreviewRevision!=SetRevision", "CachedSetPreviewCode!=SelectedCode",
+                      "SetNow-SetPreviewUpdatedAt>=0.25", "if(bRefreshSet)",
+                      "CachedSetPreviewLine=SetLine"):
+            self.assertIn(token, preview)
+
+    def test_set_preview_reports_gains_and_losses(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        preview = hud.split("FString SetChanges;", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
+        for token in ("Trait<=3", "Threshold<=3", "GetSetPieceCount(Trait)",
+                      "GetProjectedSetPieceCount(Trait,SelectedCode)",
+                      "(Current>=Threshold)==(Projected>=Threshold)",
+                      'Projected>=Threshold?TEXT("+"):TEXT("-")',
+                      "SET PREVIEW: bonuses unchanged"):
+            self.assertIn(token, preview)
+
+    def test_comparison_displays_signed_tier_and_quality_deltas(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(PanelWidth < 550.f", 1)[0]
+        self.assertIn("SelectedTier-EquippedTier", comparison)
+        self.assertIn("SelectedRarity-EquippedRarity", comparison)
+        self.assertIn("CompareTraits[EquippedAffix],CompareTraits[SelectedAffix]", comparison)
+        self.assertIn("T%+d Q%+d P%+d", comparison)
+        self.assertIn("best eligible finger", comparison)
+        self.assertIn("EquippedCode>0", comparison)
+
+    def test_advisor_handles_filtered_or_missing_selection(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        advisor = hud.split("const uint64 AdvisorLoadoutHash", 1)[1].split("DrawText(AdvisorLine,", 1)[0]
+        self.assertIn("bAdvisorHasSelection = Hero->InventoryItemCodes.IsValidIndex(Selected)", advisor)
+        self.assertIn("bAdvisorHasSelection ? Hero->InventoryItemCodes[Selected] : 0", advisor)
+        self.assertIn("bAdvisorHasSelection ? Hero->GetEquipmentUpgradeScore(Selected) : 0", advisor)
+        self.assertIn("GEAR ADVISOR: no matching gear", advisor)
+        self.assertIn("GEAR ADVISOR: select gear to compare", advisor)
+        self.assertNotIn("Count > 0 ? Hero->InventoryItemCodes[Selected]", advisor)
+
     def test_decoder_guards_corrupt_codes(self):
         body = self.source.split("bool DecodeEquippedItem(", 1)[1].split("int32 ValidEquippedTier(", 1)[0]
         self.assertIn("ExpectedSlot >= MoonfallEquipmentLayout::ActiveSlotCount", body)
@@ -188,7 +227,7 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_ring_navigation_focus_consumes_existing_menu_actions(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("CurrentRow<=0&&CanFocusRingNavigation()", self.source)
+        self.assertIn("(CurrentRow==0||DisplayOrder.IsEmpty())&&CanFocusRingNavigation()", self.source)
         self.assertIn("RingNavigationIndex=0;", self.source)
         self.assertIn("if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}", self.source)
         self.assertIn("if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}", self.source)
@@ -207,7 +246,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("if(bValid&&Source!=RingNavigationIndex)MoveEquippedRing(Source,RingNavigationIndex);", swap)
         self.assertIn("return; // Never fall through", swap)
         self.assertIn("Index==DragSource||Index==SwapSource", hud)
-        self.assertIn("if(CanEditEquippedRings())EquipInventoryRing(InventorySelection,RingNavigationIndex);", self.source)
+        self.assertIn("if(CanEditEquippedRings()&&IsInventorySelectionVisible())EquipInventoryRing(InventorySelection,RingNavigationIndex);", self.source)
         self.assertIn("if(Index==FocusedRing)DrawSelectionRail", hud)
         self.assertIn("A/ENTER equip | UP pick up | X/DEL remove", hud)
         self.assertIn("A/ENTER confirm | UP cancel", hud)
@@ -255,7 +294,10 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("!HasVisibleInventoryPointerSurface(Controller)", row)
         self.assertIn("bSpellBookOpen || bTalentWebOpen || bAtlasOpen", row)
         self.assertIn("MouseX >= Left + PanelWidth - 16.f", row)
-        self.assertLess(row.index("if (DisplayPosition < Start || DisplayPosition >= End)"), row.index("GetInventoryDisplayOrder()"))
+        self.assertEqual(row.count("GetInventoryDisplayOrder()"), 1)
+        self.assertLess(row.index("!FMath::IsFinite(MouseY)"), row.index("GetInventoryDisplayOrder()"))
+        self.assertLess(row.index("if (DisplayPosition < Start || DisplayPosition >= End)"), row.index("Order[DisplayPosition]"))
+        self.assertLess(row.index("Order.IsValidIndex(DisplayPosition)"), row.index("Order[DisplayPosition]"))
 
     def test_controller_buttons_cancel_inventory_pointer_gestures(self):
         for name in ("ControllerConfirm", "ControllerBack", "ControllerLootOrSalvage",

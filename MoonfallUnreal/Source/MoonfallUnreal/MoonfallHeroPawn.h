@@ -11,11 +11,15 @@
 #include "MoonfallBugBreadcrumbs.h"
 #include "MoonfallQuestJournal.h"
 #include "MoonfallGearAdvisorPolicy.h"
+#include "MoonfallFishing.h"
+#include "MoonfallMoney.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
+class USceneComponent;
 class UNavigationInvokerComponent;
 class UAnimMontage;
+class USoundBase;
 class AMoonfallEnemy;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
@@ -23,6 +27,8 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
+class SWidget;
+class UGameViewportClient;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
@@ -37,6 +43,100 @@ public:
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  virtual void Tick(float DeltaSeconds) override;
+ // Runtime water state; never serialized to character or checkpoint saves.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float Oxygen = 100.f;
+ // Runtime-derived from validated equipment; shared with the HUD.
+ float WaterBreathScale = 1.f;
+ float WaterTonicRemaining = 0.f;
+ float WaterSwimScale = 1.f;
+ MoonfallFishing::FSession Fishing;
+ FVector FishingOrigin=FVector::ZeroVector;
+ FVector FishingBobber=FVector::ZeroVector;
+ TWeakObjectPtr<class APhysicsVolume> FishingWaterVolume;
+ bool IsFishingWaterValid(bool bCheckSight) const;
+ float FishingNoticeUntil=0.f;
+ bool bFishingCaught=false;
+ MoonfallFishing::EEndNotice FishingEndNotice=MoonfallFishing::EEndNotice::None;
+ void CancelFishingWithFeedback();
+ // Optional authored audio assets. No implicit playback or asset load.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Fishing") USoundBase* FishingCastSound=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Fishing") USoundBase* FishingBiteSound=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Fishing") USoundBase* FishingReelSound=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Fishing") USoundBase* FishingCatchSound=nullptr;
+ UPROPERTY(BlueprintReadOnly, Transient, Category="Moonfall|Fishing") int32 FishingVisualStage=0;
+ void SyncFishingPresentation(bool bCaught=false);
+ int32 FishingSchoolId=-1;
+ int32 FishingProvince=-1;
+ int32 RegionalWaypoint=-1;
+ FVector RegionalWaypointLocation=FVector::ZeroVector;
+ uint32 RegionalWaypointAvailable=0;
+ void RefreshRegionalWaypoints();
+ void SelectRegionalWaypoint(int32 Id);
+ void StepRegionalWaypoint(int32 Direction);
+ bool HasRegionalWaypoint() const;
+ bool bCharacterProfessionsPageOpen=false;
+ int32 ProfessionScroll=0;
+ void StepProfessionScroll(int32 Direction);
+ bool HasWaterProfessionsPage() const;
+ void StepCharacterPage(int32 Direction);
+ TArray<FVector> NearbyFishingSchools;
+ float NextFishingSchoolScan=0.f;
+ void RefreshFishingSchools(float Now);
+ bool CanContinueFishing() const;
+ bool TryFishingAction();
+ bool TryMouseFishingAction();
+ void FishingAction();
+ TWeakObjectPtr<class APlayerController> FishingPointerOwner;
+ void ReleaseFishingPointer();
+ void GetWaterTraversalBonuses(float& OutBreath, float& OutSwim) const;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ bool bWaterSwimming = false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ bool bWaterSubmerged = false;
+ // Camera depth drives presentation independently of the hero's breathing.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float WaterCameraDepth = 0.f;
+ // Eye depth for readable navigation, independent of camera placement.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float WaterBreathingDepth = 0.f;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float WaterStrokeSpeed = 0.f;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float WaterVerticalSpeed = 0.f;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ float WaterCurrentStrength = 0.f;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Water")
+ void OnSwimmingStateChanged(bool bSwimming, bool bSubmerged);
+ // Optional presentation pivot for authored underwater effects. Never reparent
+ // the original hero mesh or use this transform for hit detection.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Water")
+ USceneComponent* SwimPoseAnchor=nullptr;
+ void RefreshSwimPose();
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
+ bool bInsideAirPocket = false;
+ TArray<TWeakObjectPtr<class AMoonfallAirPocket>> NearbyAirPocketCandidates;
+ FVector LastAirPocketQueryEye=FVector::ZeroVector;
+ double LastAirPocketQueryTime=-1.0;
+ // Advisory only; never grants breathing or moves the hero.
+ TWeakObjectPtr<class AMoonfallAirPocket> GuidedAirPocket;
+ double LastAirGuideTime=-1.0;
+ void RefreshAirPocketGuide();
+ bool GetAirPocketGuide(FVector& Direction,float& DistanceMeters) const;
+ // Tap-to-toggle vertical swimming; no sustained key hold required.
+ int32 WaterVerticalIntent = 0;
+ bool CanSteerSwimming() const;
+ // Preview-only shoreline recovery. The anchor is transient and captured
+ // from a recent grounded position, never from a saved checkpoint.
+ FVector WaterRecoveryShore=FVector::ZeroVector;
+ double WaterRecoveryShoreAt=-1.0;
+ TWeakObjectPtr<class APhysicsVolume> WaterRecoveryVolume;
+ bool CanRequestEmergencySurface() const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Water")
+ bool TryEmergencySurface();
+ void EmergencySurfaceAction() { TryEmergencySurface(); }
+ float DrowningExposureSeconds = 0.f;
+ bool bApplyingDrowningDamage = false;
  // One-shot, save-safe placement for arenas spawned after hero BeginPlay.
  void TryPlaceNewCharacterAtSanctuary();
  bool bStartingSanctuaryPlaced = false;
@@ -85,14 +185,54 @@ public:
  UPROPERTY(Transient) TWeakObjectPtr<AMoonfallWorldNPC> FocusedResident;
  bool bResidentContextOpen = false;
  bool bResidentCompanionMenu=false;
+ bool bResidentMerchantMenu=false;
+ bool bMerchantSaleInProgress=false;
+ int32 MerchantSellIndex=0;
+ int32 MerchantSellCode=0;
+ bool CanOpenCoinMerchant() const;
+ void SelectMerchantSaleItem(int32 Direction);
+ int64 GetMerchantSaleQuote() const;
+ FString GetMerchantSaleItemText() const;
+ bool SellMerchantItem();
+ int32 MerchantTradeMode=0,MerchantStockIndex=0,MerchantStockLevel=1,MerchantBuybackIndex=0;
+ TMap<FName,MoonfallMoney::FBuybackHistory> MerchantBuybackRecords;
+ const MoonfallMoney::FBuybackHistory& GetMerchantBuybackHistory() const;
+ int32 GetMerchantBuybackCode() const;
+ int32 MerchantStockFaction=0,MerchantStockStanding=0;
+ TArray<int64> MerchantRestockUtc={0,0,0,0};
+ bool IsMerchantSpecialtySelected() const;
+ int64 GetMerchantSpecialtyWait() const;
+ int32 GetMerchantStockCount() const;
+ FString GetMerchantStandingText() const;
+ int32 GetMerchantStockCode() const;
+ int64 GetMerchantTradeQuote() const;
+ FString GetMerchantTradeItemText() const;
+ FString GetMerchantTradeQuoteText() const;
+ bool BuyMerchantItem();
+ bool bMerchantConfirmPending=false;
+ int32 MerchantConfirmMode=-1,MerchantConfirmCode=0,MerchantConfirmIndex=-1;
+ int64 MerchantConfirmPrice=0;
+ int64 MerchantConfirmWallet=-1;
+ FName MerchantConfirmResident=NAME_None;
+ uint32 MerchantConfirmRevision=0;
+ double MerchantConfirmAfter=0.0;
+ uint64 MerchantConfirmLoadout=0;
+ void ClearMerchantConfirmation();
+ bool IsMerchantConfirmationCurrent() const;
+ FString GetMerchantTradeStatusText() const;
  bool bResidentCompanionTalents=false;
  bool bResidentCompanionTraining=false;
  bool bResidentCompanionGear=false;
  int32 GetResidentContextRowCount() const;
  float GetResidentContextPanelHeight(float ViewportHeight) const;
  float GetResidentContextRowPitch(float PanelHeight) const;
+ int32 GetResidentContextVisualRowCount() const;
+ bool NavigateResidentContextHorizontal(int32 Direction);
+ FBox2D GetResidentContextActionBounds(int32 Row,float PanelWidth,float PanelHeight) const;
  bool HasResidentContextPointerSurface(float ViewportWidth, float ViewportHeight) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") int32 ResidentContextSelection = 0;
+ // -1 merchant, -2 recipe list, 0-2 recipe detail.
+ int32 OceanRecipePage = -1;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") bool bResidentTurnInPending = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") float ResidentTurnInConfirmUntil = 0.f;
  float ResidentTurnInConfirmAfter = 0.f;
@@ -376,9 +516,13 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void PickupNearestGroundLoot();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void SetAutoLootEnabled(bool bEnabled);
  float AutoLootElapsed = 0.f;
+ bool bAutoLootDispatch = false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Loot") bool bAutoLootEnabled = true;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 EquipmentTier = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 Salvage = 0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Economy") int64 WalletCopper=0;
+ bool AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss);
+ FString GetWalletText() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootRarity = 0;
  // Trait codes: 0 none, 1 force, 2 ward, 3 focus.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootAffix = 0;
@@ -389,6 +533,26 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootSlot = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootUpgrade = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
+ bool HasBagRoom() const {return MoonfallMoney::BagHasRoom(InventoryItemCodes.Num(),BagCapacity);}
+ int32 PendingBagUpgradeCapacity=0;
+ double BagUpgradeConfirmAfter=0.0;
+ int64 PendingBagUpgradeWallet=-1;
+ FString GetBagUpgradeText() const;
+ bool IsBagUpgradeConfirmationCurrent() const;
+ bool ConfirmBagUpgrade();
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> VaultItemCodes;
+ bool bResidentVaultMenu=false,bVaultWithdraw=false;
+ int32 VaultSelection=0,PendingVaultCode=0,PendingVaultIndex=-1;
+ uint32 PendingVaultRevision=0;
+ uint64 PendingVaultLoadout=0;
+ double VaultConfirmAfter=0.0;
+ bool bPendingVaultWithdraw=false;
+ bool CanTransferVaultItem() const;
+ FString GetVaultTransferStatusText() const;
+ bool IsVaultConfirmationCurrent() const;
+ FString GetVaultSelectionText() const;
+ bool ChooseVaultAction(int32 Choice);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") bool bAtlasOpen = false;
  // Transient atlas navigation, never written into save data.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") int32 AtlasSelectedRegion = 0;
@@ -442,6 +606,24 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") int32 InventoryViewStart = 0;
  // Transient display mode: original order, rarity, then equipment slot.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") int32 InventorySortMode = 0;
+ int32 InventoryRarityFilter=-1;
+ FString InventorySearchText;
+ void OpenInventorySearch();
+ void ControllerSprintOrSearch();
+ bool bInventorySearchControllerEntry=false;
+ void CloseInventorySearch();
+ void SetInventorySearchText(const FString& Text);
+ bool CanOpenInventorySearch() const;
+ bool HitTestInventorySearchButton() const;
+ TSharedPtr<SWidget> InventorySearchOverlay;
+ TWeakObjectPtr<UGameViewportClient> InventorySearchViewport;
+ TWeakObjectPtr<APlayerController> InventorySearchController;
+ bool MatchesInventoryFilter(int32 Index) const;
+ bool IsInventorySelectionVisible() const;
+ void CycleInventoryRarityFilter();
+ void SetInventoryRarityFilter(int32 Rarity);
+ void ResetInventoryFilters();
+ FString GetInventoryFilterLabel() const;
  TArray<int32> GetInventoryDisplayOrder() const;
  bool HitTestInventorySortButton() const;
  bool HitTestInventoryEquipButton() const;
@@ -463,6 +645,8 @@ public:
  // Matches the Canvas inventory row capacity on the active viewport.
  int32 GetInventoryVisibleRows() const;
  void KeepInventorySelectionVisible();
+ void ReconcileCraftedInventorySelection();
+ void ReconcileRemovedInventorySelection(int32 RemovedIndex);
  // Read-only pointer hit test sharing the inventory Canvas row geometry.
  int32 HitTestInventoryRow() const;
  bool HitTestInventoryBagDropSurface() const;
@@ -543,6 +727,10 @@ private:
  uint32 EquipmentInventoryRevision=1;
  mutable uint32 CachedInventoryOrderRevision=0;
  mutable int32 CachedInventoryOrderMode=-1;
+ mutable int32 CachedInventoryFilter=-2;
+ mutable FString CachedInventorySearchText;
+ mutable FString ParsedInventorySearchText;
+ mutable TArray<FString> ParsedInventorySearchTerms;
  mutable TArray<int32> CachedInventoryOrder;
  mutable TArray<int32> CachedInventoryOrderSource;
  mutable uint32 CachedValidatedInventoryRevision=0;
