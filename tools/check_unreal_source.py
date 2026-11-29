@@ -6408,6 +6408,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PanelWidth < 360.f || (Slot != 3 && Slot != 10)", self.hero_h)
         self.assertIn("PanelWidth < 600.f ? 80.f : 106.f", self.hero_h)
         self.assertIn("Bounds.Max.X-Bounds.Min.X", self.hud)
+        self.assertIn("Hero->GetEquipmentAppearanceSnapshot(AppearanceStates)", self.hud)
+        snapshot = self.hero_cpp.split("void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(", 1)[1].split(
+            "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
+        for guard in ("CanAccessEquipmentAppearance()", "GetValidatedEquipmentCodes(Codes)",
+                      "OutStates.IsValidIndex(Slot)", "MatchesEquipmentVisualFit(Entry)",
+                      "MatchesEquipmentVisualCode", "Current = State::Mixed"):
+            self.assertIn(guard, snapshot)
+        self.assertEqual(snapshot.count("GetValidatedEquipmentCodes(Codes)"), 1)
+        self.assertNotIn("SetVisibility", snapshot)
         self.assertIn("GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)", self.hud)
         self.assertIn("if (Appearance==State::Unavailable) continue;", self.hud)
         self.assertIn("if (ActivePage==0)", self.hud)
