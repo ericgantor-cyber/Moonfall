@@ -2212,9 +2212,17 @@ void AMoonfallCombatHUD::DrawHUD()
          ? FString::Printf(TEXT("%s T%d"),SlotNames[Slot],Tier)
          : FString::Printf(TEXT("%s EMPTY"),SlotNames[Slot]);
        DrawText(CompactLabel,Ink,X+6.f,Y+1.f,nullptr,GridWidth<125.f?0.43f:0.60f);
-       if (CardHeight>=27.f)
-        DrawText(bValid?FString::Printf(TEXT("%s P%d"),RarityNames[Rarity],Hero->GetItemPower(Codes[Slot])):FString(TEXT("Empty slot")),
-          Ink,X+6.f,Y+14.f,nullptr,GridWidth<125.f?0.42f:0.53f);
+       if (CardHeight>=27.f) {
+        FString Detail=bValid?FString::Printf(TEXT("%s P%d"),RarityNames[Rarity],Hero->GetItemPower(Codes[Slot])):FString(TEXT("Empty slot"));
+        if (bValid && GridWidth>=155.f) {
+         const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+         using State=EMoonfallEquipmentAppearanceState;
+         if (Appearance==State::Enabled) Detail+=TEXT(" | ON");
+         else if (Appearance==State::Disabled) Detail+=TEXT(" | OFF");
+         else if (Appearance==State::Mixed) Detail+=TEXT(" | MIXED");
+        }
+        DrawText(Detail,Ink,X+6.f,Y+14.f,nullptr,GridWidth<125.f?0.42f:0.53f);
+       }
        continue;
       }
       DrawRect(FLinearColor(0.08f,0.11f,0.16f,0.95f),
@@ -2232,12 +2240,19 @@ void AMoonfallCombatHUD::DrawHUD()
       DrawText(Label,bValid ? RarityColors[Rarity]
         : FLinearColor(0.75f,0.78f,0.83f),
         Left+24.f,Y+1.f,nullptr,PanelWidth<440.f?0.48f:0.69f);
-      if (CardHeight>=32.f)
-       DrawText(bValid && Hero->HasLegendaryPerk(Slot)
-         ? TEXT("LEGENDARY PERK ACTIVE")
-         : TEXT("Equip upgrades in Inventory"),
-         FLinearColor(0.78f,0.86f,0.92f),Left+24.f,Y+22.f,
+      if (CardHeight>=32.f) {
+       FString Detail=bValid && Hero->HasLegendaryPerk(Slot)
+         ? TEXT("LEGENDARY PERK ACTIVE") : TEXT("Equip upgrades in Inventory");
+       if (bValid && PanelWidth>=550.f) {
+        const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+        using State=EMoonfallEquipmentAppearanceState;
+        if (Appearance==State::Enabled) Detail+=TEXT(" | Appearance ON");
+        else if (Appearance==State::Disabled) Detail+=TEXT(" | Appearance OFF");
+        else if (Appearance==State::Mixed) Detail+=TEXT(" | Appearance MIXED");
+       }
+       DrawText(Detail,FLinearColor(0.78f,0.86f,0.92f),Left+24.f,Y+22.f,
          nullptr,PanelWidth<440.f?0.47f:0.60f);
+      }
      }
      if (PanelHeight>=760.f) {
       // Retain the live HP/mana/stamina view from the former gear page.
