@@ -28,6 +28,7 @@ internal sealed class LaunchWindow : Form
     private readonly Button cancelDownload;
     private CancellationTokenSource? downloadCancellation;
     private bool updateCheckRunning;
+    private bool launchInProgress;
     private readonly string gamePath = Path.Combine(AppContext.BaseDirectory, "MoonfallUnreal.exe");
     internal LaunchWindow()
     {
@@ -64,7 +65,7 @@ internal sealed class LaunchWindow : Form
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
             BackColor = Color.FromArgb(49, 35, 68),
             ForeColor = Color.WhiteSmoke,
-            TabIndex = 8,
+            TabIndex = 1,
             AccessibleName = "Moonfall graphics renderer",
             AccessibleDescription = "Choose DirectX 12 or DirectX 11 before launching."
         };
@@ -73,7 +74,7 @@ internal sealed class LaunchWindow : Form
         status = new Label { Bounds = new Rectangle(125, 515, 610, 25), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(198, 196, 222) };
         var exit = new Button { Text = "Exit", Bounds = new Rectangle(745, 562, 95, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-            FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro, BackColor = BackColor, TabIndex = 1 };
+            FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro, BackColor = BackColor, TabIndex = 8 };
         exit.Click += (_, _) => Close();
         var folder = new Button { Text = "GAME FOLDER", Bounds = new Rectangle(22, 562, 160, 28),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left, FlatStyle = FlatStyle.Flat,
@@ -119,6 +120,7 @@ internal sealed class LaunchWindow : Form
             AccessibleName = "Cancel Moonfall update download", TabIndex = 7 };
         cancelDownload.Click += (_, _) => downloadCancellation?.Cancel();
         Controls.AddRange([title, subtitle, play, rendererLabel, rendererChoice, status, exit, folder, retry, help, logs, updates, downloadProgress, cancelDownload]);
+        rendererChoice.SelectedIndexChanged += (_, _) => UpdateStatus();
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { UpdateStatus(); e.Handled = true; } };
         AcceptButton = play;
@@ -131,6 +133,11 @@ internal sealed class LaunchWindow : Form
         base.OnShown(e);
         play.Focus();
         _ = CheckUpdatesAsync(true);
+    }
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (!e.Cancel) downloadCancellation?.Cancel();
     }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
@@ -199,13 +206,14 @@ internal sealed class LaunchWindow : Form
 
     private async Task CheckUpdatesAsync(bool automatic)
     {
-        if (IsDisposed || updateCheckRunning) return;
+        if (IsDisposed || Disposing || updateCheckRunning || launchInProgress) return;
         updateCheckRunning = true;
         updates.Enabled = false;
+        string? pendingInstaller = null;
         try
         {
             var available = await MoonfallUpdates.CheckAsync();
-            if (IsDisposed) return;
+            if (IsDisposed || Disposing || launchInProgress) return;
             if (available is null)
             {
                 if (!automatic) MessageBox.Show(this,
@@ -217,7 +225,11 @@ internal sealed class LaunchWindow : Form
                 $"Moonfall {available.Version} is available. Download its SHA-256 verified Windows installer?",
                 "Moonfall Update Available", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (choice != DialogResult.Yes) return;
-            downloadCancellation = new CancellationTokenSource();
+            if (IsDisposed || Disposing || launchInProgress) return;
+            using var cancellation = new CancellationTokenSource();
+            downloadCancellation = cancellation;
+            play.Enabled = false;
+            rendererChoice.Enabled = false;
             updates.Text = "DOWNLOADING";
             downloadProgress.Value = 0;
             downloadProgress.Visible = true;
@@ -225,35 +237,25 @@ internal sealed class LaunchWindow : Form
             status.Text = "Downloading update...";
             var progress = new Progress<long>(bytes =>
             {
-                if (IsDisposed || downloadCancellation?.IsCancellationRequested == true) return;
+                if (IsDisposed || Disposing || downloadCancellation != cancellation || cancellation.IsCancellationRequested) return;
                 var percentage = (int)Math.Clamp(bytes * 100.0 / Math.Max(1, available.Size), 0, 100);
                 downloadProgress.Value = percentage;
                 status.Text = $"Downloading update: {percentage}% ({bytes / (1024.0 * 1024.0):F1} MiB)";
             });
-            var installer = await MoonfallUpdates.DownloadVerifiedAsync(available, progress, downloadCancellation.Token);
-            downloadCancellation.Token.ThrowIfCancellationRequested();
+            pendingInstaller = await MoonfallUpdates.DownloadVerifiedAsync(available, progress, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
             if (!IsDisposed) status.Text = "Update verified. Ready to install.";
-            if (IsDisposed) { File.Delete(installer); return; }
+            if (IsDisposed || Disposing) return;
             var install = MessageBox.Show(this,
                 "Update downloaded and SHA-256 verified. Close Moonfall before running setup. Start the installer now?",
                 "Install Moonfall Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (install != DialogResult.Yes)
-            {
-                File.Delete(installer);
-                return;
-            }
-            downloadCancellation.Token.ThrowIfCancellationRequested();
-            try
-            {
-                var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
-                if (process is null) throw new InvalidOperationException("Windows did not start setup.");
-                Close();
-            }
-            catch
-            {
-                File.Delete(installer);
-                throw;
-            }
+            if (install != DialogResult.Yes || IsDisposed || Disposing) return;
+            cancellation.Token.ThrowIfCancellationRequested();
+            using var process = Process.Start(new ProcessStartInfo(pendingInstaller) { UseShellExecute = true });
+            if (process is null) throw new InvalidOperationException("Windows did not start setup.");
+            pendingInstaller = null; // Setup now owns the verified installer.
+            downloadCancellation = null;
+            Close();
         }
         catch (OperationCanceledException)
         {
@@ -267,19 +269,35 @@ internal sealed class LaunchWindow : Form
         }
         finally
         {
-            downloadCancellation?.Dispose();
             downloadCancellation = null;
+            if (pendingInstaller is not null)
+            {
+                try { File.Delete(pendingInstaller); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
             updateCheckRunning = false;
-            if (!IsDisposed) { updates.Enabled = true; updates.Text = "UPDATES"; cancelDownload.Visible = false; downloadProgress.Visible = false; }
+            if (!IsDisposed && !Disposing)
+            {
+                updates.Enabled = !launchInProgress;
+                updates.Text = "UPDATES";
+                cancelDownload.Visible = false;
+                downloadProgress.Visible = false;
+                rendererChoice.Enabled = !launchInProgress;
+                play.Enabled = !launchInProgress && HasGameFiles(AppContext.BaseDirectory);
+            }
         }
     }
 
     private void UpdateStatus()
     {
         bool ready = HasGameFiles(AppContext.BaseDirectory);
-        play.Enabled = ready;
+        bool busy = launchInProgress || downloadCancellation is not null;
+        play.Enabled = ready && !busy;
+        rendererChoice.Enabled = !busy;
+        if (busy) return; // F5 must not overwrite download/launch state.
         play.AccessibleDescription = ready ? "Launch Moonfall" : "Unavailable until all required game files are present";
-        status.Text = ready ? "Game files found. Ready to launch." :
+        status.Text = ready ? (rendererChoice.SelectedIndex == 1 ? "Ready: DirectX 11 compatibility mode." : "Ready: DirectX 12 (recommended).") :
             !File.Exists(gamePath) ? "Game executable missing. Reinstall the complete package." :
             !Directory.Exists(Path.Combine(AppContext.BaseDirectory, "Engine")) ? "Unreal runtime folder missing. Reinstall Moonfall." :
             "Cooked game content missing. Reinstall the complete package.";
@@ -306,10 +324,14 @@ internal sealed class LaunchWindow : Form
     private void LaunchGame()
     {
         UpdateStatus();
-        if (!play.Enabled) return;
+        if (!play.Enabled || launchInProgress || downloadCancellation is not null) return;
+        launchInProgress = true;
+        play.Enabled = false;
+        rendererChoice.Enabled = false;
+        updates.Enabled = false;
         try
         {
-            var process = Process.Start(new ProcessStartInfo(gamePath) {
+            using var process = Process.Start(new ProcessStartInfo(gamePath) {
                 WorkingDirectory = AppContext.BaseDirectory,
                 Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12",
                 UseShellExecute = true
@@ -321,6 +343,15 @@ internal sealed class LaunchWindow : Form
         {
             MessageBox.Show(this, "Could not start Moonfall:\n" + ex.Message,
                 "Launch failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            launchInProgress = false;
+            if (!IsDisposed && !Disposing)
+            {
+                updates.Enabled = !updateCheckRunning;
+                UpdateStatus();
+            }
         }
     }
 }

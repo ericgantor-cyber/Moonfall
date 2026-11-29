@@ -526,6 +526,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             namespace["updated_map_config"](original + original)
 
 
+    def test_launcher_renderer_and_update_interlock(self):
+        launcher = (ROOT.parents[1] / "Launcher" / "Program.cs").read_text(encoding="utf-8")
+        launch = launcher.split("private void LaunchGame()", 1)[1]
+        update = launcher.split("private async Task CheckUpdatesAsync", 1)[1].split("private void UpdateStatus()", 1)[0]
+        status = launcher.split("private void UpdateStatus()", 1)[1].split("private void OpenLogs()", 1)[0]
+        self.assertIn('Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12"', launch)
+        self.assertIn("launchInProgress || downloadCancellation is not null", launch)
+        self.assertLess(launch.index("launchInProgress = true;"), launch.index("Process.Start("))
+        self.assertIn("play.Enabled = ready && !busy;", status)
+        self.assertIn("if (busy) return;", status)
+        self.assertLess(update.index("play.Enabled = false;"), update.index("DownloadVerifiedAsync("))
+        self.assertIn("downloadCancellation != cancellation", update)
+        self.assertIn("pendingInstaller = null; // Setup now owns", update)
+        self.assertIn("File.Delete(pendingInstaller)", update)
+        self.assertIn("if (!e.Cancel) downloadCancellation?.Cancel();", launcher)
+
     def test_manual_windows_release_smoke_tests_before_installer(self):
         workflow = (ROOT.parents[2] / ".github" / "workflows" /
                     "unreal-windows-build.yml").read_text(encoding="utf-8")
