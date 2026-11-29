@@ -504,15 +504,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("WindupEndsAt =", phase_visual)
         wear_visual = enemy.split("// Authored wear/damage appearance", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
         for guard in ("NM_DedicatedServer", "VisualTier!=EMoonfallRigVisualTier::Minimal",
-                      "FMath::IsFinite(MaxHealthAtSpawn)", "MaxHealthAtSpawn>=1.f",
-                      "MaterialScalars.Contains(WearControl)", "FMath::Clamp(Health/MaxHealthAtSpawn, 0.f, 1.f)",
-                      "FMath::RoundToInt((1.f-HealthFraction)*10.f)"):
+                      "MaterialScalars.Contains(WearControl)",
+                      "TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear)"):
             self.assertLess(wear_visual.index(guard), wear_visual.index("SetRigMaterialScalar(WearControl"))
         self.assertNotIn("Health =", wear_visual)
         self.assertNotIn("PlayPresentationCue", wear_visual)
         defense_visual = enemy.split("// Optional defensive-state material controls", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
         for guard in ("NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal",
-                      "FMath::IsFinite(Posture)", "FMath::IsFinite(MaxPosture)", "MaxPosture>=1.f"):
+                      "TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure)"):
             self.assertLess(defense_visual.index(guard), defense_visual.index("SetRigMaterialScalar(PostureControl"))
         self.assertIn("Now<PostureBrokenUntil?1.f:0.f", defense_visual)
         self.assertNotIn("Posture =", defense_visual)
@@ -688,9 +687,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;", immersion)
         for control in ("Combat.DamageWear", "Combat.Fatigue"):
             self.assertIn(control, immersion)
-        for guard in ("FMath::IsFinite(Health)", "FMath::IsFinite(MaxHealth)", "MaxHealth>=1.f",
-                      "FMath::IsFinite(Stamina)", "FMath::IsFinite(MaxStamina)", "MaxStamina>=1.f"):
+        for guard in ("TryQuantizeResourceVisual(Health,MaxHealth,true,Signal)",
+                      "TryQuantizeResourceVisual(Stamina,MaxStamina,true,Signal)"):
             self.assertIn(guard, immersion)
+        visual_policy = (ROOT / "MoonfallActorRigComponent.h").read_text(encoding="utf-8").split(
+            "static bool TryQuantizeResourceVisual(", 1)[1].split("return true;", 1)[0]
+        for guard in ("FMath::IsFinite(Current)", "FMath::IsFinite(Maximum)", "Maximum < 1.f",
+                      "FMath::Clamp(Current, 0.f, Maximum)", "FMath::RoundToInt(Signal * 10.f)"):
+            self.assertIn(guard, visual_policy)
+        self.assertLess(visual_policy.index("return false;"), visual_policy.index("OutValue ="))
         self.assertIn("!bImmersion && !bWear && !bFatigue", immersion)
         self.assertNotIn("Health =", immersion)
         self.assertNotIn("Stamina =", immersion)
