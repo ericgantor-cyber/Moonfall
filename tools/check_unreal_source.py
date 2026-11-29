@@ -484,6 +484,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool UMoonfallActorRigComponent::SetRigExpression(", 1)[0]
         compatible = rig.split("UMoonfallActorRigComponent::FindCompatiblePresentationCue(", 1)[1].split(
             "bool UMoonfallActorRigComponent::HasPresentationCue(", 1)[0]
+        tier_update = rig.split("void UMoonfallActorRigComponent::UpdateVisualTierFromObserver(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::SetRigVisualTier(", 1)[0]
+        self.assertIn("GetCurrentRig()", tier_update)
+        self.assertIn("NM_DedicatedServer", tier_update)
+        self.assertIn("FVector::DistSquared", tier_update)
+        self.assertIn("if (Next != VisualTier)", tier_update)
+        self.assertNotIn("ResolveCurrentRig()", tier_update)
+        self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
+        self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
         self.assertIn("PresentationCues.Find(CueId)", compatible)
         for guard in ("Montage->HasRootMotion()", "Pair.Value.Get() == Montage",
                       "Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton()"):
