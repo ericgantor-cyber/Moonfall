@@ -495,31 +495,31 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("bBoss", "NM_DedicatedServer", "BossPhase>=1 && BossPhase<=3",
-                      "VisualTier!=EMoonfallRigVisualTier::Minimal", "MaterialScalars.Contains(PhaseControl)"):
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=3",
+                      "MaterialScalars.Contains(PhaseControl)"):
             self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
         self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
         self.assertNotIn("PlayPresentationCue", phase_visual)
         self.assertNotIn("NextAttackAt =", phase_visual)
         self.assertNotIn("WindupEndsAt =", phase_visual)
         wear_visual = enemy.split("// Authored wear/damage appearance", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("NM_DedicatedServer", "VisualTier!=EMoonfallRigVisualTier::Minimal",
-                      "MaterialScalars.Contains(WearControl)",
+        for guard in ("if (bRefreshResources)", "MaterialScalars.Contains(WearControl)",
                       "TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear)"):
             self.assertLess(wear_visual.index(guard), wear_visual.index("SetRigMaterialScalar(WearControl"))
         self.assertNotIn("Health =", wear_visual)
         self.assertNotIn("PlayPresentationCue", wear_visual)
         defense_visual = enemy.split("// Optional defensive-state material controls", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal",
-                      "TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure)"):
+        for guard in ("if (bVisualEligible)", "TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure)"):
             self.assertLess(defense_visual.index(guard), defense_visual.index("SetRigMaterialScalar(PostureControl"))
         self.assertIn("Now<PostureBrokenUntil?1.f:0.f", defense_visual)
         budget = enemy.split("// Stagger continuous material reads", 1)[1].split("// Optional authored boss material", 1)[0]
-        for guard in ("!CharacterRig->MaterialScalars.IsEmpty()", "FMath::IsFinite(VisualNow)",
+        for guard in ("!CharacterRig->MaterialScalars.IsEmpty()", "NM_DedicatedServer",
+                      "VisualTier!=EMoonfallRigVisualTier::Minimal", "bVisualEligible?FPlatformTime::Seconds():0.0",
+                      "FMath::IsFinite(VisualNow)",
                       "VisualNow>=NextResourceVisualRefreshAt", "PreviousVisualTier!=CharacterRig->VisualTier",
                       "NextResourceVisualRefreshAt=VisualNow+0.25"):
             self.assertIn(guard, budget)
-        self.assertIn("bRefreshResources && CharacterRig->MaterialScalars.Contains(WearControl)", wear_visual)
+        self.assertIn("if (bRefreshResources)", wear_visual)
         self.assertIn("bRefreshResources && CharacterRig->MaterialScalars.Contains(PostureControl)", defense_visual)
         self.assertIn("if (CharacterRig->MaterialScalars.Contains(BrokenControl)", defense_visual)
         self.assertNotIn("bRefreshResources", phase_visual.split("// Authored wear/damage appearance", 1)[0])
