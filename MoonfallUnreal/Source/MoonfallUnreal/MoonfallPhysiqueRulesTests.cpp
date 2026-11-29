@@ -24,6 +24,16 @@ bool FMoonfallPhysiqueRulesTest::RunTest(const FString& Parameters) {
  TestEqual(TEXT("Subpercent changes share visual key"),VisualKey(0.001f,0.f,0.f,0.f),VisualKey(0.009f,0.f,0.f,0.f));
  TestTrue(TEXT("Independent regional key"),VisualKey(0.1f,0.f,0.f,0.f)!=VisualKey(0.f,0.1f,0.f,0.f));
  TestEqual(TEXT("Max key"),VisualKey(1.f,1.f,1.f,1.f),104060400);
+ TestTrue(TEXT("Whole body fallback with incomplete regions"),UseWholeBody(false,true));
+ TestFalse(TEXT("Full region set overrides whole"),UseWholeBody(true,true));
+ TestFalse(TEXT("Partial regions work without whole target"),UseWholeBody(false,false));
+ float Seconds=0.f;
+ TestFalse(TEXT("Hitch cannot grant full second"),AccumulateMovement(Seconds,10.f));
+ TestFalse(TEXT("Invalid delta no reward"),AccumulateMovement(Seconds,std::numeric_limits<float>::quiet_NaN()));
+ TestFalse(TEXT("Half second"),AccumulateMovement(Seconds,0.25f));
+ TestFalse(TEXT("Three quarters"),AccumulateMovement(Seconds,0.25f));
+ TestTrue(TEXT("One active second"),AccumulateMovement(Seconds,0.25f));
+ TestEqual(TEXT("No residual time after full second"),Seconds,0.f);
  return true;
 }
 #endif
