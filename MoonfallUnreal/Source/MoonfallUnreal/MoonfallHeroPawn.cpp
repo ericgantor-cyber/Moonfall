@@ -1,5 +1,6 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallActorRigComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "MoonfallMoney.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallRegionalFishing.h"
@@ -813,15 +814,29 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
      bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
 }
 
-bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
+bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const
 {
  return IsValid(Visual) && Visual->GetOwner() == this && Visual->IsRegistered()
      && IsValid(GetMesh()) && Visual->GetAttachParent() == GetMesh()
      && Visual->GetAttachChildren().IsEmpty() && IsValid(Visual->GetStaticMesh())
      && Visual->GetCollisionEnabled() == ECollisionEnabled::NoCollision
-     && !Visual->GetGenerateOverlapEvents() && !Visual->IsSimulatingPhysics()
+     && !Visual->GetGenerateOverlapEvents() && !Visual->IsSimulatingPhysics();
+}
+
+bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
+{
+ return IsOwnedEquipmentVisual(Visual) && IsValid(GetMesh()->GetSkeletalMeshAsset())
      && Visual->GetAttachSocketName() != NAME_None
      && GetMesh()->DoesSocketExist(Visual->GetAttachSocketName());
+}
+
+bool AMoonfallHeroPawn::MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const
+{
+ const UStaticMeshComponent* Visual = Entry.Component.Get();
+ return IsSafeEquipmentVisual(Visual) && Entry.FittedBody.IsValid()
+     && Entry.FittedBody.Get() == GetMesh()->GetSkeletalMeshAsset()
+     && Entry.FittedPiece.Get() == Visual->GetStaticMesh()
+     && Entry.FittedSocket == Visual->GetAttachSocketName();
 }
 
 bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode)
@@ -840,11 +855,15 @@ bool AMoonfallHeroPawn::RegisterLayeredEquipmentVisual(UStaticMeshComponent* Vis
  for (const auto& Entry : EquipmentVisualEntries)
   if (Entry.Component.Get() == Visual)
    return Entry.Slot == Slot && Entry.ItemCode == ItemCode
-       && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority;
+       && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority
+       && MatchesEquipmentVisualFit(Entry);
  // Hard cap keeps wardrobe work bounded, even with many accessory variants.
  if (EquipmentVisualEntries.Num() >= 64) return false;
  FMoonfallEquipmentVisualEntry Entry;
  Entry.Component = Visual;
+ Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset();
+ Entry.FittedPiece = Visual->GetStaticMesh();
+ Entry.FittedSocket = Visual->GetAttachSocketName();
  Entry.Slot = Slot;
  Entry.ItemCode = ItemCode;
  Entry.bOriginalVisibility = Visual->IsVisible();
@@ -864,9 +883,10 @@ bool AMoonfallHeroPawn::UnregisterEquipmentVisual(UStaticMeshComponent* Visual)
      [Visual](const FMoonfallEquipmentVisualEntry& Entry) { return Entry.Component.Get() == Visual; });
  if (Index == INDEX_NONE) return false;
  const bool bOriginal = EquipmentVisualEntries[Index].bOriginalVisibility;
+ const bool bRestore = MatchesEquipmentVisualFit(EquipmentVisualEntries[Index]);
  EquipmentVisualEntries.RemoveAtSwap(Index);
  NextEquipmentVisualRefreshAt = 0.0;
- if (IsSafeEquipmentVisual(Visual) && Visual->IsVisible() != bOriginal)
+ if (bRestore && IsSafeEquipmentVisual(Visual) && Visual->IsVisible() != bOriginal)
   Visual->SetVisibility(bOriginal, false);
  return true;
 }
@@ -884,16 +904,18 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  FMoonfallWardrobeLayerPolicy Layers;
  for (const auto& Entry : EquipmentVisualEntries)
  {
-  if (Entry.CoverageGroup.IsNone() || !IsSafeEquipmentVisual(Entry.Component.Get())
+  if (Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
       || !Codes.IsValidIndex(Entry.Slot) || Codes[Entry.Slot] != Entry.ItemCode) continue;
   Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
  }
  for (const auto& Entry : EquipmentVisualEntries)
  {
   UStaticMeshComponent* Visual = Entry.Component.Get();
-  // A component repurposed by another system is no longer safe to modify.
-  if (!IsSafeEquipmentVisual(Visual)) continue;
-  const bool bWorn = Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
+  // A repurposed component is no longer ours to modify. An unchanged
+  // attachment on a different body must stay hidden until refitted.
+  if (!IsOwnedEquipmentVisual(Visual) || Entry.FittedPiece.Get() != Visual->GetStaticMesh()
+      || Entry.FittedSocket != Visual->GetAttachSocketName()) continue;
+  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
   const bool bVisible = Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
   if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
