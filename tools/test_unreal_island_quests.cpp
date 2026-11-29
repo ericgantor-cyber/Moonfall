@@ -11,6 +11,8 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include <limits>
 #include <cassert>
@@ -76,8 +78,8 @@ int main() {
         static_assert(Bad.Strength==10&&Bad.Stamina==10);
         constexpr auto Max=BuildPrimary(2147483647,2147483647,2147483647,2147483647);
         static_assert(Max.Strength==258&&Max.Stamina==233);
-        static_assert(PhysicalBonusBps(-1)==0&&PhysicalBonusBps(999)==2000);
-        static_assert(FinesseBonusBps(999)==1000&&SpellBonusBps(999)==2000);
+        static_assert(PhysicalBonusBps(-1)==0&&PhysicalBonusBps(999)==2100);
+        static_assert(FinesseBonusBps(999)==1050&&SpellBonusBps(999)==2100);
         static_assert(MeleeBonusBps(Start)==120&&MeleeBonusBps(Gear)==232);
         static_assert(MeleeBonusBps(Max)==3000&&MeleeBonusBps({-1,-1,0,0})==0);
         static_assert(PhysicalBonusBps(200)==1600&&FinesseBonusBps(200)==800);
@@ -100,6 +102,16 @@ int main() {
         static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
         static_assert(LeechBonusBps(-1)==0&&LeechBonusBps(0)==0);
         static_assert(LeechBonusBps(5)==100&&LeechBonusBps(999)==500);
+        static_assert(GearSpeedBps(25,5)==1150&&GearSpeedBps(0,5)==0);
+        static_assert(GearLeechBps(0,0,25,5)==350);
+        static_assert(GearLeechBps(25,5,25,5)==750);
+        static_assert(GearLeechBps(0,5,0,5)==0);
+        static_assert(LootRarityPrecise(60,false,true,1850,650)==4);
+        static_assert(LootRarityPrecise(60,false,true,1849,650)==5);
+        constexpr auto ExpandedPrimary=BuildArmorPrimary(Max,25,25,25);
+        static_assert(ExpandedPrimary.Strength==283&&ExpandedPrimary.Agility==283&&ExpandedPrimary.Intellect==283);
+        static_assert(ExpandedPrimary.Stamina==Max.Stamina&&MeleeBonusBps(ExpandedPrimary)==3150);
+        static_assert(GearDelta(3,5,6).Intellect==1&&GearDelta(4,5,6).Strength==1&&GearDelta(6,5,6).Agility==1);
         constexpr auto Weapon=GearDelta(0,2,5);
         static_assert(Weapon.Strength==6&&Weapon.Agility==3);
         constexpr auto Armor=GearDelta(1,5,2);
@@ -109,14 +121,14 @@ int main() {
         static_assert(GearDelta(11,25,0).LeechBps==-500);
         static_assert(GearDelta(8,0,25).Strength==0&&GearDelta(8,0,25).SpeedBps==0);
         static_assert(GearDelta(0,5,5).Strength==0);
-        static_assert(SecondaryCapState(0.05f,0.05f,0.25f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.16f,0.05f,0.25f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.18f,0.05f,0.25f)==ESecondaryCapState::Diminishing);
-        static_assert(SecondaryCapState(0.25f,0.05f,0.25f)==ESecondaryCapState::Capped);
-        static_assert(SecondaryCapState(0.11f,0.f,0.20f)==ESecondaryCapState::Linear);
-        static_assert(SecondaryCapState(0.13f,0.f,0.20f)==ESecondaryCapState::Diminishing);
-        static_assert(SecondaryCapState(0.20f,0.f,0.20f)==ESecondaryCapState::Capped);
-        static_assert(SecondaryCapState(0.5f,0.2f,0.1f)==ESecondaryCapState::Linear);
+        static_assert(!SecondaryInDiminishingReturns(0.16f,0.05f,0.25f));
+        static_assert(SecondaryInDiminishingReturns(0.18f,0.05f,0.25f));
+        static_assert(SecondaryInDiminishingReturns(0.5f,0.f,0.2f));
+        static_assert(!SecondaryInDiminishingReturns(0.5f,0.2f,0.1f));
+        float AboveOldHasteWait=0.f;
+        assert(MoonfallSpellBook::TryCooldownRemaining(1.f,0.f,0.f,0.5f,AboveOldHasteWait));
+        assert(AboveOldHasteWait>0.666f&&AboveOldHasteWait<0.667f);
+        assert(!MoonfallSpellBook::TryCooldownRemaining(1.f,0.f,0.f,1.01f,AboveOldHasteWait));
         constexpr auto Open=SetBuildProfile(0,0,0);
         static_assert(Open.ActiveFamilies==0&&Open.NextTrait==0&&Open.PiecesNeeded==0);
         constexpr auto ForceBuild=SetBuildProfile(3,0,0);
@@ -134,24 +146,25 @@ int main() {
         static_assert(FourPieceSetBps(1,24)==FourPieceSetBps(1,4));
         static_assert(LegendaryAffixBps(-1)==0&&LegendaryAffixBps(0)==0);
         static_assert(LegendaryAffixBps(1)==50&&LegendaryAffixBps(2)==100);
-        static_assert(LegendaryAffixBps(3)==150&&LegendaryAffixBps(24)==150);
-        static_assert(ExtraAffixBps(999)+LegendaryAffixBps(24)==350);
+        static_assert(LegendaryAffixBps(3)==150&&LegendaryAffixBps(24)==350);
+        static_assert(ExtraAffixBps(999)+LegendaryAffixBps(24)==725);
         static_assert(ExtraAffixBps(-1)==0&&ExtraAffixBps(0)==0);
-        static_assert(ExtraAffixBps(5)==50&&ExtraAffixBps(20)==200&&ExtraAffixBps(999)==200);
+        static_assert(ExtraAffixBps(5)==50&&ExtraAffixBps(20)==200&&ExtraAffixBps(999)==375);
         for(int I=1;I<=20;++I)assert(ExtraAffixBps(I)-ExtraAffixBps(I-1)==10);
         MoonfallEquipmentLayout::FFullLoadout SingleRing{};
         SingleRing[8]=MoonfallEquipmentLayout::EncodeFullItem(8,1,5,25);
         const auto SingleBonus=MoonfallEquipmentLayout::BuildRingBonusesValidated(SingleRing,9);
         assert(SingleBonus.Valid&&SingleBonus.EquippedCount==1&&SingleBonus.CritBps==125&&SingleBonus.MasteryBps==37);
         static_assert(MeleeHasteRate(-1.f)==1.f&&MeleeHasteRate(0.f)==1.f);
-        static_assert(MeleeHasteRate(1.f)==1.2f);
+        static_assert(MeleeHasteRate(1.f)==2.f&&MeleeHasteRate(2.f)==2.f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
         static_assert(CriticalMultiplier(true,true)==1.65f);
         static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
         static_assert(GearMasteryRating(80)>0.11999f&&GearMasteryRating(80)<0.12001f);
         static_assert(GearMasteryRating(250)>0.13999f&&GearMasteryRating(250)<0.14001f);
-        static_assert(GearMasteryRating(2147483647)==GearMasteryRating(250));
-        for(int I=1;I<=250;++I)assert(GearMasteryRating(I)>GearMasteryRating(I-1));
+        static_assert(GearMasteryRating(2147483647)==GearMasteryRating(600));
+        for(int I=1;I<=600;++I)assert(GearMasteryRating(I)>GearMasteryRating(I-1));
+        for(int P=259;P<=283;++P){assert(PhysicalBonusBps(P)>PhysicalBonusBps(P-1));assert(FinesseBonusBps(P)>FinesseBonusBps(P-1));}
         static_assert(MeleeHitDamage(-1.f)==0.f&&MeleeHitDamage(0.f)==0.f);
         static_assert(MeleeHitDamage(0.5f)==1.f&&MeleeHitDamage(250.f)==250.f);
         static_assert(MeleeHitDamage(251.f)==250.5f&&MeleeHitDamage(350.f)==300.f);
@@ -176,13 +189,14 @@ int main() {
         static_assert(SecondaryRating(0.05f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.1f,0.f,0.2f)==0.1f);
         static_assert(SecondaryRating(0.2f,0.f,0.2f)<0.2f);
-        static_assert(SecondaryRating(1.f,0.f,0.2f)==0.2f);
+        static_assert(SecondaryRating(1.f,0.f,0.2f)>0.7f);
         static_assert(SecondaryRating(-1.f,0.f,0.2f)==0.f);
         for(int I=1;I<=1000;++I) {
             const float Raw=I*0.001f;
             const float Effective=SecondaryRating(Raw,0.f,0.2f);
             assert(Effective>=SecondaryRating((I-1)*0.001f,0.f,0.2f));
-            assert(Effective<=0.2f && Effective<=Raw+0.000001f);
+            assert(Effective<=Raw+0.000001f);
+            if(I>1)assert(Effective>SecondaryRating((I-1)*0.001f,0.f,0.2f));
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
         static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
@@ -475,12 +489,12 @@ int main() {
     assert(!MoonfallMoney::ValidHistoricalSale(2,1,0,0,40));
     assert(!MoonfallMoney::ValidHistoricalSale(1,0,0,0,0));
     for(int InvalidCount : {-1,13,2147483647}) {
-      MoonfallMoney::FBuybackHistory Invalid;
-      Invalid.Count=InvalidCount;
-      assert(Invalid.Get(0).Code==0 && Invalid.Get(12).Code==0);
-      assert(!Invalid.Remove(0) && !Invalid.Push(1,50));
-      assert(Invalid.Browse(0,1)==0 && Invalid.Browse(0,-1)==0);
-      assert(Invalid.Count==InvalidCount);
+      MoonfallMoney::FBuybackHistory InvalidHistory;
+      InvalidHistory.Count=InvalidCount;
+      assert(InvalidHistory.Get(0).Code==0 && InvalidHistory.Get(12).Code==0);
+      assert(!InvalidHistory.Remove(0) && !InvalidHistory.Push(1,50));
+      assert(InvalidHistory.Browse(0,1)==0 && InvalidHistory.Browse(0,-1)==0);
+      assert(InvalidHistory.Count==InvalidCount);
     }
     MoonfallMoney::FBuybackHistory History;
     assert(!History.Push(0,50)&&!History.Push(1,-1)&&!History.Push(1,40,2));
