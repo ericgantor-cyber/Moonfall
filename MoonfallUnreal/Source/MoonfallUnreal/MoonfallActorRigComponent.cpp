@@ -450,6 +450,17 @@ bool UMoonfallActorRigComponent::PrepareRigForAssetChange()
  bool bAllRestored = true;
  for (int32 Slot : Slots)
  {
+  const auto* Recorded = PrivateMaterialInstances.Find(Slot);
+  UMaterialInstanceDynamic* Instance = Recorded ? Recorded->Get() : nullptr;
+  // A replaced or removed slot is no longer ours to restore. Discard
+  // stale bookkeeping rather than blocking every future asset change.
+  if (!IsValid(Instance) || Slot < 0 || Slot >= Mesh->GetNumMaterials()
+      || Mesh->GetMaterial(Slot) != Instance)
+  {
+   PrivateMaterialInstances.Remove(Slot);
+   OriginalMaterials.Remove(Slot);
+   continue;
+  }
   if (!RestoreOwnedMaterialSlot(Mesh, Slot))
    bAllRestored = false;
  }
