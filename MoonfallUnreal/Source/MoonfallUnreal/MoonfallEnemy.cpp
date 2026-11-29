@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallUnrealGameMode.h"
@@ -31,6 +32,7 @@
 AMoonfallEnemy::AMoonfallEnemy() {
   Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
   SetRootComponent(Body);
+  CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
   static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
   if (Sphere.Succeeded()) Body->SetStaticMesh(Sphere.Object);
   Body->SetCollisionProfileName(TEXT("BlockAll"));
@@ -663,6 +665,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LockedAttackDirection = FVector::ZeroVector;
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
+ }
+ // Reuse the existing AI update and cached player. Cosmetic tiers do
+ // not change attack tells, collision, gameplay timing or boss fidelity.
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
+ {
+  const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
+  const double Distance = FVector::Dist(Hero->GetActorLocation(), GetActorLocation());
+  const auto Tier = UMoonfallActorRigComponent::ChooseVisualTier(
+      static_cast<float>(Distance), CharacterRig->VisualTier, bPriority);
+  if (Tier != CharacterRig->VisualTier) CharacterRig->SetRigVisualTier(Tier);
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
