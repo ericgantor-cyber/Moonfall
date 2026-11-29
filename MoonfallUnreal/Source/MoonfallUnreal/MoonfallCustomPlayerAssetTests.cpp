@@ -4,6 +4,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/SkeletalMesh.h"
+#include "Animation/Skeleton.h"
+#include "ReferenceSkeleton.h"
 #include "Animation/MorphTarget.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "UObject/Package.h"
