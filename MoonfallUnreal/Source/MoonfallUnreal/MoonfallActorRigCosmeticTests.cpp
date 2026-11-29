@@ -24,6 +24,10 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Rejected cosmetic was not attached"), Cosmetic->GetAttachParent() != nullptr);
  TestFalse(TEXT("Ownerless rig cannot play presentation cue"), Rig->PlayPresentationCue(FName(TEXT("idle"))));
  TestFalse(TEXT("Missing presentation cue ID rejected"), Rig->PlayPresentationCue(NAME_None));
+ TestFalse(TEXT("Missing cosmetic cue query rejected"), Rig->HasPresentationCue(NAME_None));
+ TestFalse(TEXT("Ownerless cosmetic cue query rejected"), Rig->HasPresentationCue(FName(TEXT("idle"))));
+ TestFalse(TEXT("Ownerless cosmetic stop rejected"), Rig->StopPresentationCue(FName(TEXT("idle"))));
+ TestFalse(TEXT("Negative blend rejected"), Rig->StopPresentationCue(FName(TEXT("idle")), -1.f));
  TestFalse(TEXT("Zero playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 0.f));
  TestFalse(TEXT("Excessive playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 3.f));
  const FName Expression(TEXT("Concern"));
