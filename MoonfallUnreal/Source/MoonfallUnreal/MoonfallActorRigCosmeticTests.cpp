@@ -184,4 +184,35 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
  return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallWardrobeLayerPolicyTest,
+ "Moonfall.Characters.WardrobeLayerPolicy",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallWardrobeLayerPolicyTest::RunTest(const FString& Parameters)
+{
+ const FName Torso(TEXT("Torso"));
+ const FName Hands(TEXT("Hands"));
+ FMoonfallWardrobeLayerPolicy Equipped;
+ Equipped.Offer(Torso, 20, true);
+ Equipped.Offer(Torso, 10, true);
+ Equipped.Offer(Torso, 20, true);
+ Equipped.Offer(Torso, 255, false);
+ Equipped.Offer(Torso, 256, true);
+ Equipped.Offer(Hands, 5, true);
+ TestFalse(TEXT("Covered underlayer hidden"), Equipped.Shows(Torso, 10, true));
+ TestTrue(TEXT("Outer and equal-priority pieces coexist"), Equipped.Shows(Torso, 20, true));
+ TestTrue(TEXT("Independent coverage group visible"), Equipped.Shows(Hands, 5, true));
+ TestTrue(TEXT("Ungrouped worn piece visible"), Equipped.Shows(NAME_None, 0, true));
+ TestFalse(TEXT("Unequipped piece hidden"), Equipped.Shows(Torso, 20, false));
+ TestFalse(TEXT("Invalid priority rejected"), Equipped.Shows(Torso, 256, true));
+ TestFalse(TEXT("Unknown coverage group hidden"), Equipped.Shows(FName(TEXT("Feet")), 0, true));
+ FMoonfallWardrobeLayerPolicy Removed;
+ Removed.Offer(Torso, 10, true);
+ Removed.Offer(Torso, 20, false);
+ TestTrue(TEXT("Underlayer reappears after outer layer removal"), Removed.Shows(Torso, 10, true));
+ TestFalse(TEXT("Removed outer layer remains hidden"), Removed.Shows(Torso, 20, false));
+ return true;
+}
+
 #endif
