@@ -151,6 +151,13 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool PlayPresentationCue(FName CueId, float PlayRate = 1.f);
 
+ // Read-only discovery and targeted cancellation for authored cosmetic cues.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ bool HasPresentationCue(FName CueId) const;
+
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
+ bool StopPresentationCue(FName CueId, float BlendOutSeconds = 0.2f);
+
  // Per-character expression aliases resolve only to existing, authored
  // morph targets. Empty maps leave the character's appearance untouched.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Presentation")
@@ -208,6 +215,7 @@ protected:
 private:
  // Pure reads never refresh; mutations use one shared validation path.
  USkeletalMeshComponent* GetCurrentRig() const;
+ UAnimMontage* FindCompatiblePresentationCue(FName CueId, const USkeletalMeshComponent* Mesh) const;
  USkeletalMeshComponent* ResolveCurrentRig();
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
