@@ -46,6 +46,10 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless material control rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
  TestFalse(TEXT("Negative scalar rejected"), Rig->SetRigMaterialScalar(Wetness, -0.1f));
  TestFalse(TEXT("Excess scalar rejected"), Rig->SetRigMaterialScalar(Wetness, 1.1f));
+ Rig->MaterialScalars.Add(FName(TEXT("DuplicateWetness")), Binding);
+ TestFalse(TEXT("Ambiguous material target rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
+ TestFalse(TEXT("Ownerless combat cue query rejected"), Rig->HasRigCue(FName(TEXT("Attack"))));
+ TestFalse(TEXT("Ownerless combat stop rejected"), Rig->StopRigCue(FName(TEXT("Attack"))));
  return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallActorRigMotionSampleTest,
@@ -156,6 +160,8 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  UStaticMeshComponent* Unowned = NewObject<UStaticMeshComponent>();
  TestFalse(TEXT("Null wardrobe component rejected"), Hero->RegisterEquipmentVisual(nullptr, 0, 1));
  TestFalse(TEXT("Unowned wardrobe component rejected"), Hero->RegisterEquipmentVisual(Unowned, 0, 1));
+ TestFalse(TEXT("Null wardrobe release rejected"), Hero->UnregisterEquipmentVisual(nullptr));
+ TestFalse(TEXT("Unowned wardrobe release rejected"), Hero->UnregisterEquipmentVisual(Unowned));
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
  return true;
 }
