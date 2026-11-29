@@ -538,6 +538,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (busy) return;", status)
         self.assertLess(update.index("play.Enabled = false;"), update.index("DownloadVerifiedAsync("))
         self.assertIn("downloadCancellation != cancellation", update)
+        self.assertIn("!acceptProgress ||", update)
+        self.assertIn("!automatic || userAcceptedUpdate", update)
+        self.assertLess(update.index("acceptProgress = false;", update.index("DownloadVerifiedAsync(")), update.index("Update verified. Ready to install."))
         self.assertIn("pendingInstaller = null; // Setup now owns", update)
         self.assertIn("File.Delete(pendingInstaller)", update)
         closing = launcher.split("protected override void OnFormClosing", 1)[1].split("protected override void OnPaintBackground", 1)[0]

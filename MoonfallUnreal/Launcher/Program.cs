@@ -217,6 +217,8 @@ internal sealed class LaunchWindow : Form
         updateCheckRunning = true;
         updates.Enabled = false;
         string? pendingInstaller = null;
+        bool userAcceptedUpdate = false;
+        bool acceptProgress = false;
         try
         {
             var available = await MoonfallUpdates.CheckAsync();
@@ -233,6 +235,7 @@ internal sealed class LaunchWindow : Form
                 "Moonfall Update Available", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (choice != DialogResult.Yes) return;
             if (IsDisposed || Disposing || launchInProgress) return;
+            userAcceptedUpdate = true;
             using var cancellation = new CancellationTokenSource();
             downloadCancellation = cancellation;
             play.Enabled = false;
@@ -242,14 +245,16 @@ internal sealed class LaunchWindow : Form
             downloadProgress.Visible = true;
             cancelDownload.Visible = true;
             status.Text = "Downloading update...";
+            acceptProgress = true;
             var progress = new Progress<long>(bytes =>
             {
-                if (IsDisposed || Disposing || downloadCancellation != cancellation || cancellation.IsCancellationRequested) return;
+                if (!acceptProgress || IsDisposed || Disposing || downloadCancellation != cancellation || cancellation.IsCancellationRequested) return;
                 var percentage = (int)Math.Clamp(bytes * 100.0 / Math.Max(1, available.Size), 0, 100);
                 downloadProgress.Value = percentage;
                 status.Text = $"Downloading update: {percentage}% ({bytes / (1024.0 * 1024.0):F1} MiB)";
             });
             pendingInstaller = await MoonfallUpdates.DownloadVerifiedAsync(available, progress, cancellation.Token);
+            acceptProgress = false;
             cancellation.Token.ThrowIfCancellationRequested();
             if (!IsDisposed) status.Text = "Update verified. Ready to install.";
             if (IsDisposed || Disposing) return;
@@ -270,12 +275,13 @@ internal sealed class LaunchWindow : Form
         }
         catch (Exception ex)
         {
-            if (!automatic && !IsDisposed)
+            if ((!automatic || userAcceptedUpdate) && !IsDisposed && !Disposing)
                 MessageBox.Show(this, "Unable to check or download updates: " + ex.Message,
                     "Moonfall Updates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
+            acceptProgress = false;
             downloadCancellation = null;
             if (pendingInstaller is not null)
             {
