@@ -25,6 +25,8 @@ class AMoonfallEnemy;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
+class USkeletalMesh;
+class UStaticMesh;
 class UMoonfallActorRigComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
@@ -35,6 +37,9 @@ class UGameViewportClient;
 struct FMoonfallEquipmentVisualEntry
 {
  TWeakObjectPtr<UStaticMeshComponent> Component;
+ TWeakObjectPtr<USkeletalMesh> FittedBody;
+ TWeakObjectPtr<UStaticMesh> FittedPiece;
+ FName FittedSocket = NAME_None;
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
  bool bOriginalVisibility = true;
@@ -92,7 +97,9 @@ public:
 private:
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
  double NextEquipmentVisualRefreshAt = 0.0;
+ bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
+ bool MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const;
  void RefreshEquipmentVisuals();
  // Optional material synchronization retries after mesh swaps and respawns.
  double NextImmersionVisualRefreshAt = 0.0;
