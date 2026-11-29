@@ -697,6 +697,21 @@ int main() {
  assert(!L::CanRemoveSelectedCopy(111005,WrongWorn,L::SlotCount,std::array<int,1>{111005}));
  assert(!L::CanRemoveSelectedCopy(0,Full,L::SlotCount,std::array<int,2>{0,0}));
  assert(!L::CanRemoveSelectedCopy(101005,Full,4,std::array<int,2>{101005,101005}));
+ // Two raw references must reserve two owned copies, even if one is misplaced.
+ L::FLoadout DuplicateWorn{};
+ DuplicateWorn[0]=101005;DuplicateWorn[1]=101005;
+ assert(!L::CanRemoveSelectedCopy(101005,DuplicateWorn,9,std::array<int,2>{101005,101005}));
+ assert(L::CanRemoveSelectedCopy(101005,DuplicateWorn,9,std::array<int,3>{101005,101005,101005}));
+ assert(!L::CanRemoveSelectedCopy(101005,DuplicateWorn,3,std::array<int,2>{101005,101005}));
+ // The planner and preview both reject invalid active-slot counts.
+ for(int InvalidCount:{-1,0,4,10,24}){
+  L::FPlanner DisabledPlanner(DuplicateWorn,false,InvalidCount);
+  DisabledPlanner.Add(101025,0);
+  const auto DisabledPlan=DisabledPlanner.Finish();
+  assert(DisabledPlan.Gain==0&&DisabledPlan.Changes==0);
+  assert(DisabledPlan.Codes==L::FLoadout{});
+  assert(L::CandidateImprovement(101025,DuplicateWorn,InvalidCount)==0);
+ }
  // Cross-check exact optimization against all 4^9 combinations in tests only.
  L::FLoadout NineWorn{};
  int Choices[L::SlotCount][4]{};

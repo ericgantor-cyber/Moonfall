@@ -139,17 +139,18 @@ constexpr bool CanOperate(int Code,int ActiveSlots,EInventoryOperation Operation
 }
 // The caller has already validated the selected bag index. Keep raw worn
 // references (even inconsistent ones) protected until the save is repaired.
-// Unworn items require no bag scan; worn items stop at the second copy.
+// Unworn items require no bag scan; worn items require one spare beyond
+// every raw reference, including inconsistent duplicate references.
 template<class Bag>
 bool CanRemoveSelectedCopy(int Code,const FLoadout& Worn,int ActiveSlots,const Bag& Inventory) {
  if(!CanOperate(Code,ActiveSlots,EInventoryOperation::Salvage))return false;
- bool Referenced=false;
+ int References=0;
  for(int Slot=0;Slot<ActiveSlots;++Slot)
-  if(Worn[Slot]==Code){Referenced=true;break;}
- if(!Referenced)return true;
+  if(Worn[Slot]==Code)++References;
+ if(!References)return true;
  int Copies=0;
  for(const int Candidate:Inventory)
-  if(Candidate==Code&&++Copies>=2)return true;
+  if(Candidate==Code&&++Copies>References)return true;
  return false;
 }
 // Individual item comparisons preserve the legacy per-piece score semantics.
@@ -256,7 +257,7 @@ class FPlanner {
  }
 public:
  explicit FPlanner(const FLoadout& Equipped,bool bWeaponsOnly=false,int EnabledSlots=SlotCount)
-     :WeaponsOnly(bWeaponsOnly),ActiveSlots(EnabledSlots==SlotCount?SlotCount:LegacySlotCount){
+     :WeaponsOnly(bWeaponsOnly),ActiveSlots(EnabledSlots==SlotCount||EnabledSlots==LegacySlotCount?EnabledSlots:0){
   for(int Slot=0;Slot<SlotCount;++Slot){
    Worn[Slot]=Slot<ActiveSlots&&Valid(Equipped[Slot],Slot)?Equipped[Slot]:0;
    Candidates[Slot][Worn[Slot]/100000]={Worn[Slot],-1};
@@ -271,6 +272,7 @@ public:
   if(!C.Code||MoonfallGearAdvisor::Rank(Code)>MoonfallGearAdvisor::Rank(C.Code))C={Code,Index};
  }
  FPlan Finish()const{
+  if(!ActiveSlots)return {};
   std::array<FState,States> Current{},Next{};
   Current[0].Score=0;
   for(int Slot=0;Slot<ActiveSlots;++Slot){
