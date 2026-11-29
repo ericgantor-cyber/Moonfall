@@ -526,12 +526,37 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             namespace["updated_map_config"](original + original)
 
 
+    def test_launcher_renderer_and_update_interlock(self):
+        launcher = (ROOT.parents[1] / "Launcher" / "Program.cs").read_text(encoding="utf-8")
+        launch = launcher.split("private void LaunchGame()", 1)[1]
+        update = launcher.split("private async Task CheckUpdatesAsync", 1)[1].split("private void UpdateStatus()", 1)[0]
+        status = launcher.split("private void UpdateStatus()", 1)[1].split("private void OpenLogs()", 1)[0]
+        self.assertIn('Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12"', launch)
+        self.assertIn("launchInProgress || downloadCancellation is not null", launch)
+        self.assertLess(launch.index("launchInProgress = true;"), launch.index("Process.Start("))
+        self.assertIn("play.Enabled = ready && !busy;", status)
+        self.assertIn("if (busy) return;", status)
+        self.assertLess(update.index("play.Enabled = false;"), update.index("DownloadVerifiedAsync("))
+        self.assertIn("downloadCancellation != cancellation", update)
+        self.assertIn("!acceptProgress ||", update)
+        self.assertIn("!automatic || userAcceptedUpdate", update)
+        self.assertLess(update.index("acceptProgress = false;", update.index("DownloadVerifiedAsync(")), update.index("Update verified. Ready to install."))
+        self.assertIn("pendingInstaller = null; // Setup now owns", update)
+        self.assertIn("File.Delete(pendingInstaller)", update)
+        closing = launcher.split("protected override void OnFormClosing", 1)[1].split("protected override void OnPaintBackground", 1)[0]
+        self.assertIn("e.Cancel = true;", closing)
+        self.assertIn("closeAfterDownload = true;", closing)
+        self.assertIn("downloadCancellation.Cancel();", closing)
+        self.assertLess(update.index("File.Delete(pendingInstaller)"), update.index("if (closeAfterDownload) Close();"))
+
     def test_manual_windows_release_smoke_tests_before_installer(self):
         workflow = (ROOT.parents[2] / ".github" / "workflows" /
                     "unreal-windows-build.yml").read_text(encoding="utf-8")
         self.assertIn("Smoke-test packaged Unreal game launch", workflow)
         self.assertIn("Test-PackagedGame.ps1", workflow)
         self.assertIn("-ObservationSeconds 8", workflow)
+        self.assertIn("foreach ($renderer in @('DX12','DX11'))", workflow)
+        self.assertIn("-GraphicsRHI $renderer", workflow)
         self.assertLess(workflow.index("Smoke-test packaged Unreal game launch"),
                         workflow.index("Upload packaged Windows build"))
         self.assertLess(workflow.index("Smoke-test packaged Unreal game launch"),

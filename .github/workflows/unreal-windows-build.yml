@@ -111,9 +111,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = & .\MoonfallUnreal\Build\Find-PackagedGame.ps1 -PackageDirectory 'MoonfallUnrealPackaged'
-          & .\MoonfallUnreal\Build\Test-PackagedGame.ps1 -GameExecutable $exe.FullName -ObservationSeconds 8
-          if (-not $?) { throw 'Packaged Moonfall game launch smoke test failed.' }
-          "Packaged game remained running for the eight-second smoke test. Graphics and gameplay are not verified." >> $env:GITHUB_STEP_SUMMARY
+          foreach ($renderer in @('DX12','DX11')) {
+            & .\MoonfallUnreal\Build\Test-PackagedGame.ps1 -GameExecutable $exe.FullName -ObservationSeconds 8 -GraphicsRHI $renderer
+            if (-not $?) { throw "Packaged Moonfall $renderer launch smoke test failed." }
+            "Packaged game remained running for the eight-second $renderer smoke test. Graphics and gameplay are not verified." >> $env:GITHUB_STEP_SUMMARY
+          }
       - name: Publish self-contained Windows launcher
         shell: pwsh
         run: |
