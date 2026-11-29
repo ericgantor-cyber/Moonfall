@@ -554,6 +554,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool AMoonfallHeroPawn::UnregisterEquipmentVisual(", 1)[0]
         self.assertIn("IsTemplate()", register)
         self.assertIn("CanWearFullItem", register)
+        code_match = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualCode(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(", 1)[0]
+        for field in ("Slot", "Trait", "Rarity"):
+            self.assertIn("First." + field + " == Last." + field, code_match)
+            self.assertIn("Worn." + field + " == First." + field, code_match)
+        self.assertIn("First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier", code_match)
+        for code in ("FirstItemCode", "LastItemCode", "WornCode"):
+            self.assertIn("CanWearFullItem(" + code + ", Slot", code_match)
+        self.assertIn("RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode", register)
+        self.assertIn("Entry.LastItemCode = LastItemCode", register)
+        self.assertIn("!MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode)", register)
         self.assertIn("Entry.bOriginalVisibility = Visual->IsVisible()", register)
         self.assertIn("RegisterLayeredEquipmentVisual(Visual, Slot, ItemCode, NAME_None, 0)", register)
         self.assertIn("LayerPriority < 0 || LayerPriority > 255", register)
@@ -565,7 +576,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         refresh = hero.split("void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[1].split(
             "void AMoonfallHeroPawn::Tick(", 1)[0]
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
-        self.assertIn("Codes[Entry.Slot] == Entry.ItemCode", refresh)
+        self.assertIn("MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])", refresh)
         self.assertIn("!IsOwnedEquipmentVisual(Visual)", refresh)
         self.assertIn("Entry.FittedPiece.Get() != Visual->GetStaticMesh()", refresh)
         self.assertIn("Entry.FittedSocket != Visual->GetAttachSocketName()", refresh)
@@ -585,7 +596,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", refit)
         self.assertNotIn("Entry->bOriginalVisibility =", refit)
         self.assertNotIn("Entry->ItemCode =", refit)
-        self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("Layers.Offer"))
+        self.assertLess(refresh.index("!MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
         layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
