@@ -22,6 +22,13 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless rig cannot play presentation cue"), Rig->PlayPresentationCue(FName(TEXT("idle"))));
  TestFalse(TEXT("Zero playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 0.f));
  TestFalse(TEXT("Excessive playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 3.f));
+ const FName Expression(TEXT("Concern"));
+ TestFalse(TEXT("Unmapped expression rejected"), Rig->SetRigExpression(Expression, 0.5f));
+ Rig->ExpressionMorphs.Add(Expression, FName(TEXT("BrowRaise")));
+ TestFalse(TEXT("Mapped expression cannot target ownerless rig"), Rig->SetRigExpression(Expression, 0.5f));
+ TestFalse(TEXT("Negative expression weight rejected"), Rig->SetRigExpression(Expression, -0.1f));
+ TestFalse(TEXT("Expression weight above one rejected"), Rig->SetRigExpression(Expression, 1.1f));
+ TestFalse(TEXT("Ownerless expression clear rejected"), Rig->ClearRigExpression(Expression));
  return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallActorRigMotionSampleTest,
