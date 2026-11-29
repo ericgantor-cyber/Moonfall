@@ -1824,6 +1824,21 @@ void AMoonfallCombatHUD::DrawHUD()
    const float PageTabTop = Top + 77.f;
    const int32 ActivePage = bProfessions?3:Hero->bCharacterRepPageOpen ? 2
       : (Hero->bCharacterRacePageOpen ? 1 : 0);
+   // Optional appearance-only controls, not equipment mutations.
+   if (ActivePage==0) {
+    for (const int32 Slot : {3, 10}) {
+     FBox2D Bounds(ForceInit);
+     if (!AMoonfallHeroPawn::GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)) continue;
+     using State=EMoonfallEquipmentAppearanceState;
+     const auto Appearance=Hero->GetEquipmentSlotAppearanceState(Slot);
+     if (Appearance==State::Unavailable) continue;
+     const bool bHide=Appearance==State::Enabled;
+     DrawRect(FLinearColor(0.12f,0.25f,0.29f,0.98f),Bounds.Min.X,Bounds.Min.Y,106.f,28.f);
+     DrawHoverFrame(Bounds.Min.X,Bounds.Min.Y,106.f,28.f);
+     DrawText(FString::Printf(TEXT("%s: %s"),Slot==3?TEXT("HEAD"):TEXT("BACK"),bHide?TEXT("HIDE"):TEXT("SHOW")),
+       FLinearColor::White,Bounds.Min.X+7.f,Bounds.Min.Y+7.f,nullptr,0.72f);
+    }
+   }
    const TCHAR* TabLabels[] = {TEXT("STATS & GEAR"), TEXT("ANCESTRY & PASSIVES"), TEXT("REPUTATION"), TEXT("PROFESSIONS")};
    const TCHAR* CompactTabLabels[] = {TEXT("STATS+GEAR"), TEXT("RACE"), TEXT("REP"), TEXT("JOBS")};
    for (int32 Tab = 0; Tab < PageCount; ++Tab) {
