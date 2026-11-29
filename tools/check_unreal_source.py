@@ -558,7 +558,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(immersion.index(guard), immersion.index("SetRigMaterialScalar"))
         self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;", immersion)
         self.assertIn("RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);", hero)
-        self.assertIn("bWaterSubmerged = false;\\n WaterBreathingDepth=0.f;\\n RefreshSwimPose();\\n RefreshImmersionVisual(true);", hero)
+        self.assertIn("bWaterSubmerged = false;\n WaterBreathingDepth=0.f;\n RefreshSwimPose();\n RefreshImmersionVisual(true);", hero)
 
 
     def test_unreal_startup_level_generator_is_safe_and_parseable(self):
