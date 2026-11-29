@@ -551,6 +551,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Codes[Entry.Slot] == Entry.ItemCode", refresh)
         self.assertIn("if (!IsSafeEquipmentVisual(Visual)) continue;", refresh)
         self.assertIn("NextEquipmentVisualRefreshAt = VisualNow + 0.25;", hero)
+        immersion = hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(", 1)[1].split(
+            "bool AMoonfallHeroPawn::IsSafeEquipmentVisual(", 1)[0]
+        for guard in ("NM_DedicatedServer", "MaterialScalars.Contains(ImmersionControl)",
+                      "NextImmersionVisualRefreshAt", "FMath::IsFinite(Now)"):
+            self.assertLess(immersion.index(guard), immersion.index("SetRigMaterialScalar"))
+        self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;", immersion)
+        self.assertIn("RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);", hero)
+        self.assertIn("bWaterSubmerged = false;\\n WaterBreathingDepth=0.f;\\n RefreshSwimPose();\\n RefreshImmersionVisual(true);", hero)
 
 
     def test_unreal_startup_level_generator_is_safe_and_parseable(self):
