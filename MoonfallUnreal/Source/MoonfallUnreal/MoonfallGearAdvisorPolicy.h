@@ -232,9 +232,13 @@ constexpr int TotalScore(const FLoadout& Codes) {
 constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int ActiveSlots=SlotCount) {
  if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
  const int Slot=(Candidate/10000)%10;
- if(Candidate==Worn[Slot]||MoonfallGearAdvisor::Rank(Candidate)<MoonfallGearAdvisor::Rank(Worn[Slot]))return 0;
- auto Next=Worn;Next[Slot]=Candidate;
- return TotalScore(Next)-TotalScore(Worn);
+ // Match the planner's normalization even for stale or inactive slot data.
+ FLoadout Baseline{};
+ for(int Index=0;Index<ActiveSlots;++Index)
+  if(Valid(Worn[Index],Index))Baseline[Index]=Worn[Index];
+ if(Candidate==Baseline[Slot]||MoonfallGearAdvisor::Rank(Candidate)<MoonfallGearAdvisor::Rank(Baseline[Slot]))return 0;
+ auto Next=Baseline;Next[Slot]=Candidate;
+ return TotalScore(Next)-TotalScore(Baseline);
 }
 class FPlanner {
  using FChoice=MoonfallGearAdvisor::FChoice;
