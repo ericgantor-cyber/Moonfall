@@ -158,7 +158,15 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasCustomPlayerPhysique() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerMuscle() const {return PlayerMuscle;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerConditioning() const {return PlayerConditioning;}
- // Call after a real, completed workout interaction (not on button press).
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerUpperBody() const {return PlayerUpperBody;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerCore() const {return PlayerCore;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
+ // Types: 0 upper body, 1 core, 2 legs, 3 endurance, 4 full-body strength.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool BeginPlayerWorkout(AActor* Station,int32 WorkoutType);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void CancelPlayerWorkout();
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerWorkoutProgress() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool IsPlayerWorkoutActive() const {return ActivePlayerWorkout>=0;}
+ // Compatibility entry point; cannot award an instant or mismatched workout.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool CompletePlayerWorkout(bool bStrengthWorkout);
  // Call when the custom body mesh is assigned or replaced.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
@@ -716,11 +724,20 @@ public:
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
  float PlayerMuscle=0.f;
+ float PlayerUpperBody=0.f;
+ float PlayerCore=0.f;
+ float PlayerLegs=0.f;
  float PlayerConditioning=0.f;
+ int32 ActivePlayerWorkout=-1;
+ float PlayerWorkoutSeconds=0.f;
+ TWeakObjectPtr<AActor> PlayerWorkoutStation;
+ bool CanContinuePlayerWorkout() const;
+ void TickPlayerWorkout(float DeltaSeconds);
+ bool FinishPlayerWorkout();
  float PlayerSprintTrainingSeconds=0.f;
  float NextPlayerWorkoutAt=0.f;
  bool CanTrainPlayerPhysique() const;
- void AdvancePlayerPhysique(float MuscleGain,float ConditioningGain);
+ void AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain);
  // Raw worn references are for validation and ownership protection only.
  int32 GetRawEquipmentSlotCode(int32 Slot) const;
  int32 GetCraftEquipmentSlot(int32 Code) const;
