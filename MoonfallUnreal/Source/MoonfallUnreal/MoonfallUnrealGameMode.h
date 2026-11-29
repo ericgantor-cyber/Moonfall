@@ -7,6 +7,7 @@ class AMoonfallArena;
 class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
+#include "MoonfallSkillMastery.h"
 #include "MoonfallUnrealGameMode.generated.h"
 
 UENUM(BlueprintType)
@@ -22,6 +23,9 @@ class MOONFALLUNREAL_API AMoonfallUnrealGameMode : public AGameModeBase
  GENERATED_BODY()
 public:
  AMoonfallUnrealGameMode();
+ // World-local preview ledger; never shared across PIE worlds or campaigns.
+ MoonfallSkillMastery::State MasterySessionLedger{};
+ bool bMasteryLedgerRestored=false;
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
