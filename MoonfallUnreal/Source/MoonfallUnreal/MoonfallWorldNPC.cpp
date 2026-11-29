@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
 #include "MoonfallHeroPawn.h"
@@ -20,6 +21,7 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
  Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
  SetRootComponent(Body);
+ CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
  if (Mesh.Succeeded()) Body->SetStaticMesh(Mesh.Object);
  Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -132,6 +134,15 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
   return;
+ // Reuse the existing world pulse for authored rig budgets. Static-mesh
+ // placeholder residents have no rig and require no presentation work.
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
+ {
+  const double Distance = FVector::Dist(HeroLocation, GetActorLocation());
+  const auto Tier = UMoonfallActorRigComponent::ChooseVisualTier(
+      static_cast<float>(Distance), CharacterRig->VisualTier, bInConversation || bHoldCompanion);
+  if (Tier != CharacterRig->VisualTier) CharacterRig->SetRigVisualTier(Tier);
+ }
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
      + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
@@ -478,7 +489,20 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   }
  }
  LastSpokenLine = Reaction;
+ // The established dialogue callback stays authoritative. Optional mood
+ // montages are attempted only afterward, if the NPC and rig still exist.
+ const TWeakObjectPtr<AMoonfallWorldNPC> Self(this);
  OnDialogueStarted(Hero, Reaction);
+ if (Self.IsValid() && !Self->IsActorBeingDestroyed() && IsValid(Self->CharacterRig))
+ {
+  const auto* MoodEnum = StaticEnum<EMoonfallNpcMood>();
+  const FName MoodCue(*FString::Printf(TEXT("Dialogue.%s"), *MoodEnum->GetNameStringByValue(static_cast<int64>(Self->LastConversationMood))));
+  if (Self->CharacterRig->PresentationCues.Contains(MoodCue))
+  {
+   Self->CharacterRig->SetRigVisualTier(EMoonfallRigVisualTier::Full);
+   Self->CharacterRig->PlayPresentationCue(MoodCue);
+  }
+ }
  return true;
 }
 
