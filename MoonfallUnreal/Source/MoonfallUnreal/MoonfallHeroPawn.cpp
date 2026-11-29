@@ -1,5 +1,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCombatHUD.h"
+#include "MoonfallActorRigComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "MoonfallMoney.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallRegionalFishing.h"
@@ -646,6 +648,7 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
 
 AMoonfallHeroPawn::AMoonfallHeroPawn()
 {
+ CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  PrimaryActorTick.bCanEverTick = true;
  DungeonNavigationInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(
    TEXT("DungeonNavigationInvoker"));
@@ -823,6 +826,271 @@ void AMoonfallHeroPawn::BeginPlay() {
    if (IsValid(*It)) It->CheckHeroAtSpawn(this);
  }
 }
+void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
+{
+ if (IsActorBeingDestroyed() || GetNetMode() == NM_DedicatedServer || !IsValid(CharacterRig))
+  return;
+ static const FName ImmersionControl(TEXT("WaterImmersion"));
+ static const FName WearControl(TEXT("Combat.DamageWear"));
+ static const FName FatigueControl(TEXT("Combat.Fatigue"));
+ const bool bImmersion=CharacterRig->MaterialScalars.Contains(ImmersionControl);
+ const bool bWear=CharacterRig->MaterialScalars.Contains(WearControl);
+ const bool bFatigue=CharacterRig->MaterialScalars.Contains(FatigueControl);
+ if (!bImmersion && !bWear && !bFatigue) return;
+ const double Now = FPlatformTime::Seconds();
+ if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
+ NextImmersionVisualRefreshAt = Now + 0.25;
+ // Re-resolve changed rigs and retry authored parameters even without a
+ // swim-state transition. Identical scalar writes are already suppressed.
+ if (bImmersion)
+  CharacterRig->SetRigMaterialScalar(ImmersionControl,
+      bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
+ // Authored overlays only; never change original hero geometry or textures.
+ float Signal=0.f;
+ if (bWear && UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealth,true,Signal))
+  CharacterRig->SetRigMaterialScalar(WearControl,Signal);
+ if (bFatigue && UMoonfallActorRigComponent::TryQuantizeResourceVisual(Stamina,MaxStamina,true,Signal))
+  CharacterRig->SetRigMaterialScalar(FatigueControl,Signal);
+}
+
+bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const
+{
+ return IsValid(Visual) && Visual->GetOwner() == this && Visual->IsRegistered()
+     && IsValid(GetMesh()) && Visual->GetAttachParent() == GetMesh()
+     && Visual->GetAttachChildren().IsEmpty() && IsValid(Visual->GetStaticMesh())
+     && Visual->GetCollisionEnabled() == ECollisionEnabled::NoCollision
+     && !Visual->GetGenerateOverlapEvents() && !Visual->IsSimulatingPhysics();
+}
+
+bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
+{
+ return IsOwnedEquipmentVisual(Visual) && IsValid(GetMesh()->GetSkeletalMeshAsset())
+     && Visual->GetAttachSocketName() != NAME_None
+     && GetMesh()->DoesSocketExist(Visual->GetAttachSocketName());
+}
+
+bool AMoonfallHeroPawn::MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const
+{
+ const UStaticMeshComponent* Visual = Entry.Component.Get();
+ return IsSafeEquipmentVisual(Visual) && Entry.FittedBody.IsValid()
+     && Entry.FittedBody.Get() == GetMesh()->GetSkeletalMeshAsset()
+     && Entry.FittedPiece.Get() == Visual->GetStaticMesh()
+     && Entry.FittedSocket == Visual->GetAttachSocketName();
+}
+
+bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode)
+{
+ return RegisterLayeredEquipmentVisual(Visual, Slot, ItemCode, NAME_None, 0);
+}
+
+bool AMoonfallHeroPawn::RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority)
+{
+ return RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode, CoverageGroup, LayerPriority);
+}
+
+bool AMoonfallHeroPawn::MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode)
+{
+ if (Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
+     || !MoonfallEquipmentLayout::CanWearFullItem(FirstItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount)
+     || !MoonfallEquipmentLayout::CanWearFullItem(LastItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount)
+     || !MoonfallEquipmentLayout::CanWearFullItem(WornCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
+  return false;
+ const auto First = MoonfallEquipmentLayout::DecodeFullItem(FirstItemCode);
+ const auto Last = MoonfallEquipmentLayout::DecodeFullItem(LastItemCode);
+ const auto Worn = MoonfallEquipmentLayout::DecodeFullItem(WornCode);
+ return First.Slot == Last.Slot && First.Trait == Last.Trait && First.Rarity == Last.Rarity
+     && Worn.Slot == First.Slot && Worn.Trait == First.Trait && Worn.Rarity == First.Rarity
+     && First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier;
+}
+
+bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority)
+{
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
+     || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
+     || LayerPriority < 0 || LayerPriority > 255 || (CoverageGroup.IsNone() && LayerPriority != 0)
+     || !MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode))
+  return false;
+ EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
+ for (const auto& Entry : EquipmentVisualEntries)
+  if (Entry.Component.Get() == Visual)
+   return Entry.Slot == Slot && Entry.ItemCode == ItemCode && Entry.LastItemCode == LastItemCode
+       && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority
+       && MatchesEquipmentVisualFit(Entry);
+ // Hard cap keeps wardrobe work bounded, even with many accessory variants.
+ if (EquipmentVisualEntries.Num() >= 64) return false;
+ FMoonfallEquipmentVisualEntry Entry;
+ Entry.Component = Visual;
+ Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset();
+ Entry.FittedPiece = Visual->GetStaticMesh();
+ Entry.FittedSocket = Visual->GetAttachSocketName();
+ Entry.Slot = Slot;
+ Entry.ItemCode = ItemCode;
+ Entry.LastItemCode = LastItemCode;
+ Entry.bOriginalVisibility = Visual->IsVisible();
+ Entry.CoverageGroup = CoverageGroup;
+ Entry.LayerPriority = LayerPriority;
+ EquipmentVisualEntries.Add(Entry);
+ // Avoid displaying a piece before the committed loadout is available.
+ Visual->SetVisibility(false, false);
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
+bool AMoonfallHeroPawn::UnregisterEquipmentVisual(UStaticMeshComponent* Visual)
+{
+ if (!IsInGameThread() || IsTemplate() || !IsValid(Visual)) return false;
+ const int32 Index = EquipmentVisualEntries.IndexOfByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Entry) { return Entry.Component.Get() == Visual; });
+ if (Index == INDEX_NONE) return false;
+ const bool bOriginal = EquipmentVisualEntries[Index].bOriginalVisibility;
+ const bool bRestore = MatchesEquipmentVisualFit(EquipmentVisualEntries[Index]);
+ EquipmentVisualEntries.RemoveAtSwap(Index);
+ NextEquipmentVisualRefreshAt = 0.0;
+ if (bRestore && IsSafeEquipmentVisual(Visual) && Visual->IsVisible() != bOriginal)
+  Visual->SetVisibility(bOriginal, false);
+ return true;
+}
+
+bool AMoonfallHeroPawn::RefitEquipmentVisual(UStaticMeshComponent* Visual)
+{
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual))
+  return false;
+ auto* Entry = EquipmentVisualEntries.FindByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Candidate) { return Candidate.Component.Get() == Visual; });
+ // A different piece or socket requires an explicit new registration.
+ if (!Entry || Entry->FittedPiece.Get() != Visual->GetStaticMesh()
+     || Entry->FittedSocket != Visual->GetAttachSocketName())
+  return false;
+ if (MatchesEquipmentVisualFit(*Entry)) return true;
+ Entry->FittedBody = GetMesh()->GetSkeletalMeshAsset();
+ // Preserve the originally captured visibility and equipment identity.
+ // The next committed-loadout refresh determines actual visibility.
+ if (Visual->IsVisible()) Visual->SetVisibility(false, false);
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
+void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipmentAppearanceState>& OutStates) const
+{
+ using State = EMoonfallEquipmentAppearanceState;
+ OutStates.Init(State::Unavailable, MoonfallEquipmentLayout::ActiveSlotCount);
+ if (!CanAccessEquipmentAppearance()) return;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  const int32 Slot = Entry.Slot;
+  if (!OutStates.IsValidIndex(Slot) || !Codes.IsValidIndex(Slot) || Codes[Slot] <= 0
+      || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  OutStates[Slot] = AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled);
+ }
+}
+
+bool AMoonfallHeroPawn::CanAccessEquipmentAppearance() const
+{
+ return IsInGameThread() && !IsTemplate() && !IsActorBeingDestroyed()
+     && GetNetMode() != NM_DedicatedServer && IsLocallyControlled()
+     && FMath::IsFinite(Health) && Health > 0.f && !EquipmentVisualEntries.IsEmpty()
+     && bWorldProgressInitialized && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bEquipmentCraftInProgress && !bEquipBestInProgress && !bMerchantSaleInProgress
+     && !bTalentAllocationInProgress;
+}
+
+EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState(int32 Slot) const
+{
+ using State = EMoonfallEquipmentAppearanceState;
+ if (!CanAccessEquipmentAppearance() || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount)
+  return State::Unavailable;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return State::Unavailable;
+ State Current = State::Unavailable;
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  Current = AccumulateAppearanceState(Current, Entry.bAppearanceEnabled);
+  if (Current == State::Mixed) break;
+ }
+ return Current;
+}
+
+bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled)
+{
+ if (!CanAccessEquipmentAppearance() || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount)
+  return false;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return false;
+ bool bMatched = false;
+ bool bChanged = false;
+ for (auto& Entry : EquipmentVisualEntries)
+ {
+  if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  bMatched = true;
+  if (Entry.bAppearanceEnabled == bEnabled) continue;
+  Entry.bAppearanceEnabled = bEnabled;
+  bChanged = true;
+ }
+ if (bChanged)
+ {
+  // Re-evaluate all coverage groups even if the equipment menu is paused.
+  RefreshEquipmentVisuals();
+  NextEquipmentVisualRefreshAt = 0.0;
+ }
+ return bMatched;
+}
+
+bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled)
+{
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual))
+  return false;
+ auto* Entry = EquipmentVisualEntries.FindByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Candidate) { return Candidate.Component.Get() == Visual; });
+ if (!Entry || !MatchesEquipmentVisualFit(*Entry)) return false;
+ if (Entry->bAppearanceEnabled == bEnabled) return true;
+ Entry->bAppearanceEnabled = bEnabled;
+ // Hiding is immediate. Showing must wait for validated equipment and layers.
+ if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false);
+ // Re-evaluate coverage while a local character menu is paused, but only
+ // against a committed loadout. Otherwise the bounded refresh will retry.
+ if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
+void AMoonfallHeroPawn::RefreshEquipmentVisuals()
+{
+ if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bMerchantSaleInProgress
+     || bTalentAllocationInProgress || IsActorBeingDestroyed()) return;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
+ // Only equipped, still-safe components can suppress a lower layer.
+ // Equal priorities coexist so multipart armor never hides itself.
+ FMoonfallWardrobeLayerPolicy Layers;
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  if (!Entry.bAppearanceEnabled || Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
+      || !Codes.IsValidIndex(Entry.Slot) || !MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])) continue;
+  Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
+ }
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  UStaticMeshComponent* Visual = Entry.Component.Get();
+  // A repurposed component is no longer ours to modify. An unchanged
+  // attachment on a different body must stay hidden until refitted.
+  if (!IsOwnedEquipmentVisual(Visual) || Entry.FittedPiece.Get() != Visual->GetStaticMesh()
+      || Entry.FittedSocket != Visual->GetAttachSocketName()) continue;
+  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot]);
+  const bool bVisible = Entry.bAppearanceEnabled && Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
+  if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
+ }
+}
+
 void AMoonfallHeroPawn::RefreshSwimPose()
 {
  if(!IsValid(SwimPoseAnchor)) return;
@@ -834,6 +1102,17 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ // Only explicitly registered wardrobe components incur a bounded refresh.
+ // Read committed inventory state outside synchronous equipment transactions.
+ if (!EquipmentVisualEntries.IsEmpty() && !IsActorBeingDestroyed() && GetNetMode() != NM_DedicatedServer)
+ {
+  const double VisualNow = FPlatformTime::Seconds();
+  if (FMath::IsFinite(VisualNow) && VisualNow >= NextEquipmentVisualRefreshAt)
+  {
+   NextEquipmentVisualRefreshAt = VisualNow + 0.25;
+   RefreshEquipmentVisuals();
+  }
+ }
  if(InventorySearchOverlay.IsValid()&&(!CanOpenInventorySearch()||InventorySearchController.Get()!=Controller))CloseInventorySearch();
  // Wall-clock interval, independent of simulation dilation and clamped timers.
  // Menus and defeat never pollute the last gameplay sample.
@@ -981,6 +1260,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  RefreshAirPocketGuide();
  RefreshSwimPose();
+ RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
@@ -2115,6 +2395,13 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(-1); return; }
  if (bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) { TalentPreviousBranch(); return; }
+ if (bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+  const auto Appearance=GetEquipmentSlotAppearanceState(3);
+  if (Appearance!=EMoonfallEquipmentAppearanceState::Unavailable)
+   SetEquipmentSlotAppearanceEnabled(3,Appearance!=EMoonfallEquipmentAppearanceState::Enabled);
+  return;
+ }
  if (bInventoryOpen) { ReforgeSelectedInventoryItem(); return; }
  CastLeft();
 }
@@ -2128,6 +2415,13 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
  if (bAtlasOpen && bQuestLogOpen && !bOptionsOpen && !bResidentContextOpen && !FocusedResident.IsValid()) { StepQuestLogPage(1); return; }
  if (bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) { TalentNextBranch(); return; }
+ if (bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+  const auto Appearance=GetEquipmentSlotAppearanceState(10);
+  if (Appearance!=EMoonfallEquipmentAppearanceState::Unavailable)
+   SetEquipmentSlotAppearanceEnabled(10,Appearance!=EMoonfallEquipmentAppearanceState::Enabled);
+  return;
+ }
  if (bInventoryOpen) { ForgeFiveSelectedInventoryItem(); return; }
  CastRight();
 }
@@ -7104,6 +7398,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bWaterSubmerged = false;
  WaterBreathingDepth=0.f;
  RefreshSwimPose();
+ RefreshImmersionVisual(true);
  bInsideAirPocket = false;
  NearbyAirPocketCandidates.Reset();
  LastAirPocketQueryTime=-1.0;
@@ -8155,6 +8450,19 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));
      const float PanelL=float(ViewW)-PanelW-12.f;
      const float PanelT=(float(ViewH)-PanelH)*0.5f;
+     // Only the visible Stats & Gear header may toggle authored appearance.
+     if (!bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
+      for (const int32 Slot : {3, 10}) {
+       FBox2D Bounds(ForceInit);
+       if (!GetAppearanceHeaderButton(PanelL,PanelT,PanelW,Slot,Bounds)) continue;
+       if (!Bounds.IsInside(FVector2D(MouseX,MouseY))) continue;
+       using State=EMoonfallEquipmentAppearanceState;
+       const auto Appearance=GetEquipmentSlotAppearanceState(Slot);
+       if (Appearance!=State::Unavailable)
+        SetEquipmentSlotAppearanceEnabled(Slot,Appearance!=State::Enabled);
+       return;
+      }
+     }
      // Match all three HUD tabs. Clicks cannot equip, salvage or change standing.
      const int32 TabCount=HasWaterProfessionsPage()?4:3;
      const float TabW=TabCount==3?(PanelW-60.f)/3.f:(PanelW-68.f)/4.f;

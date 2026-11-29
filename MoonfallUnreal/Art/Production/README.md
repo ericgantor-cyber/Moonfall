@@ -68,3 +68,9 @@ An active live request can now be canceled with CANCEL REQUEST. Cancellation is 
 | UI | Production icon/texture atlas, readability, controller focus | Earlier Canvas art only |
 
 Use engine/editor validation, asset provenance and license review, gameplay integration, visual accessibility review, and Windows performance measurements before labeling any category production-ready. Preserve original hero art and existing save/input contracts. Keep rendering changes opt-in until tested.
+
+## Ornate Firstlight Warden model
+
+`Rigs/SK_MF_FirstlightWarden_Ornate.gltf` is a separate original skinned art asset, not a material hook. It adds layered breastplates, shoulder guards, helmet visor, moonstone inlays, bronze/gold trim, belt ornament, forearm armor, knee guards and greaves. It contains 22,621 vertices and 34,928 triangles across seven PBR material slots, preserving the pilot's 17 joints, original geometry and five clips. The added pieces use rigid bone weights; they are procedural ornamental armor, not a realistic skin, hair or facial sculpt. Open in Blender for actual silhouette, clipping, front/back orientation and animation review. Export a separate FBX for native UE5 skeletal import as an optional alternative; do not replace the original Warden, Z or Nyra. No Unreal package, native import, render, texture baking or gameplay binding has been verified.
+
+The ornate variant now embeds twelve original 256x256 procedural PNG maps: base color, tangent-space normal, and packed occlusion/roughness/metallic for each of the four additional surfaces (steel, gold, leather and moonstone). The maps tile across the per-piece UVs; they are not high-resolution baked sculpt maps or scanned textures. Existing geometry, joints, animation and original materials remain intact. Blender/UE5 import and rendered visual review are still required.

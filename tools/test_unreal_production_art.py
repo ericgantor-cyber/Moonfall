@@ -332,6 +332,93 @@ class ProductionArtTests(unittest.TestCase):
                 for i in range(0,len(rotations),4):
                     self.assertAlmostEqual(sum(q*q for q in rotations[i:i+4]), 1.0, places=5)
 
+    def test_ornate_warden_is_real_skinned_geometry_and_preserves_original(self):
+        import base64
+        import struct
+        original = json.loads((ART / "Rigs/SK_MF_FirstlightWarden.gltf").read_text())
+        asset = json.loads((ART / "Rigs/SK_MF_FirstlightWarden_Ornate.gltf").read_text())
+        raw = base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        old = base64.b64decode(original["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), asset["buffers"][0]["byteLength"])
+        self.assertEqual(raw[:len(old)], old)
+        self.assertEqual(asset["skins"], original["skins"])
+        self.assertEqual(asset["animations"], original["animations"])
+        self.assertEqual(asset["nodes"][:17], original["nodes"][:17])
+        self.assertEqual(len(asset["materials"]), 7)
+        self.assertEqual(asset["meshes"][0]["primitives"][:3], original["meshes"][0]["primitives"])
+        def read(index):
+            a = asset["accessors"][index]
+            v = asset["bufferViews"][a["bufferView"]]
+            dim = {"SCALAR":1, "VEC2":2, "VEC3":3, "VEC4":4}[a["type"]]
+            fmt = "<" + str(a["count"] * dim) + {5126:"f", 5123:"H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(struct.calcsize(fmt), v["byteLength"])
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            return struct.unpack_from(fmt, raw, v["byteOffset"])
+        new = asset["meshes"][0]["primitives"][3:]
+        self.assertEqual(len(new), 4)
+        attrs = new[0]["attributes"]
+        self.assertTrue(all(p["attributes"] == attrs for p in new))
+        pos, normals, uv = (read(attrs[k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0"))
+        joints, weights = (read(attrs[k]) for k in ("JOINTS_0", "WEIGHTS_0"))
+        count = len(pos)//3
+        self.assertEqual(count, 21673)
+        self.assertEqual(len(normals), count*3)
+        self.assertEqual(len(uv), count*2)
+        self.assertEqual(len(joints), count*4)
+        self.assertEqual(len(weights), count*4)
+        self.assertTrue(all(math.isfinite(v) for v in pos + normals + uv))
+        self.assertTrue(all(0 <= j < 17 for j in joints))
+        for i in range(0, len(weights), 4):
+            self.assertEqual(weights[i:i+4], (1.0, 0.0, 0.0, 0.0))
+        for i in range(0, len(normals), 3):
+            self.assertAlmostEqual(sum(v*v for v in normals[i:i+3]), 1.0, places=5)
+        triangles = 0
+        for p in new:
+            indices = read(p["indices"])
+            self.assertEqual(len(indices)%3, 0)
+            self.assertTrue(all(i < count for i in indices))
+            triangles += len(indices)//3
+        self.assertEqual(triangles, 33632)
+
+    def test_ornate_warden_embedded_pbr_textures(self):
+        import base64
+        import struct
+        import zlib
+        asset = json.loads((ART / "Rigs/SK_MF_FirstlightWarden_Ornate.gltf").read_text())
+        self.assertEqual(len(asset["images"]), 12)
+        self.assertEqual(len(asset["textures"]), 12)
+        for i, material in enumerate(asset["materials"][3:]):
+            pbr = material["pbrMetallicRoughness"]
+            self.assertEqual(pbr["baseColorTexture"]["index"], i*3)
+            self.assertEqual(material["normalTexture"]["index"], i*3+1)
+            self.assertEqual(pbr["metallicRoughnessTexture"]["index"], i*3+2)
+            self.assertEqual(material["occlusionTexture"]["index"], i*3+2)
+        for i, image in enumerate(asset["images"]):
+            self.assertEqual(asset["textures"][i]["source"], i)
+            raw = base64.b64decode(image["uri"].split(",",1)[1], validate=True)
+            self.assertEqual(raw[:8], bytes((137,80,78,71,13,10,26,10)))
+            offset, data, palette = 8, bytearray(), None
+            while offset < len(raw):
+                length = struct.unpack_from(">I", raw, offset)[0]
+                kind = raw[offset+4:offset+8]
+                payload = raw[offset+8:offset+8+length]
+                crc = struct.unpack_from(">I", raw, offset+8+length)[0]
+                self.assertEqual(zlib.crc32(kind+payload) & 0xffffffff, crc)
+                if kind == b"IHDR":
+                    self.assertEqual(struct.unpack(">IIBBBBB", payload), (256,256,8,3,0,0,0))
+                elif kind == b"PLTE":
+                    palette = payload
+                elif kind == b"IDAT":
+                    data.extend(payload)
+                offset += 12+length
+            self.assertEqual(offset, len(raw))
+            self.assertEqual(len(palette), 768)
+            pixels = zlib.decompress(data)
+            self.assertEqual(len(pixels), 256*257)
+            self.assertTrue(all(pixels[y*257] == 0 for y in range(256)))
+            self.assertGreater(len(set(pixels)), 5)
+
     def test_pc_audit_is_local_read_only_and_does_not_claim_gpu_support(self):
         script = (ROOT / "Build/Get-MoonfallPCAudit.ps1").read_text()
         for token in ("Win32_Processor", "Win32_OperatingSystem", "Win32_VideoController",

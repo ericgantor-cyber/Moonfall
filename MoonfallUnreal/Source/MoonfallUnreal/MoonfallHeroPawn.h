@@ -27,17 +27,150 @@ class AMoonfallUnrealGameMode;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
+class USkeletalMesh;
+class UStaticMesh;
+class UMoonfallActorRigComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
 class SWidget;
 class UGameViewportClient;
+// Runtime-only, explicitly registered visual equipment. Never owns item stats.
+struct FMoonfallEquipmentVisualEntry
+{
+ TWeakObjectPtr<UStaticMeshComponent> Component;
+ TWeakObjectPtr<USkeletalMesh> FittedBody;
+ TWeakObjectPtr<UStaticMesh> FittedPiece;
+ FName FittedSocket = NAME_None;
+ int32 Slot = INDEX_NONE;
+ int32 ItemCode = 0;
+ int32 LastItemCode = 0;
+ bool bOriginalVisibility = true;
+ bool bAppearanceEnabled = true;
+ FName CoverageGroup = NAME_None;
+ int32 LayerPriority = 0;
+};
+
+// Pure visibility policy shared by the wardrobe refresh and native tests.
+// Only valid worn pieces contribute; independent pieces never compete.
+struct FMoonfallWardrobeLayerPolicy
+{
+ void Offer(FName Group, int32 Priority, bool bWorn)
+ {
+  if (!bWorn || Group.IsNone() || Priority < 0 || Priority > 255) return;
+  int32& Highest = HighestLayer.FindOrAdd(Group);
+  Highest = FMath::Max(Highest, Priority);
+ }
+
+ bool Shows(FName Group, int32 Priority, bool bWorn) const
+ {
+  if (!bWorn || Priority < 0 || Priority > 255) return false;
+  if (Group.IsNone()) return Priority == 0;
+  const int32* Highest = HighestLayer.Find(Group);
+  return Highest && Priority == *Highest;
+ }
+
+private:
+ TMap<FName, int32, TInlineSetAllocator<64>> HighestLayer;
+};
+
+// Preference state, not actual visibility (which also depends on layering).
+UENUM(BlueprintType)
+enum class EMoonfallEquipmentAppearanceState : uint8
+{
+ Unavailable,
+ Enabled,
+ Disabled,
+ Mixed
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Optional cosmetic-only rig; native collision and combat are unchanged.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")
+ TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
+
+ // Register a pre-authored, noncolliding static mesh already attached to the
+ // character mesh. Multiple pieces may represent one item.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode);
+
+ // Optional authored coverage group: only the highest worn priority is
+ // shown. Equal priority pieces coexist; NAME_None remains independent.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority);
+
+ // Optional inclusive tier range within one canonical item family.
+ // Both endpoints must be real valid codes for the same slot/trait/rarity.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 FirstItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority);
+
+ static bool MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode);
+
+ // Release management; restore the original visibility when still safe.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool UnregisterEquipmentVisual(UStaticMeshComponent* Visual);
+
+ // Explicitly approve an existing piece/socket for the current body after
+ // authoring verifies its fit. Does not alter item, layer or geometry.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RefitEquipmentVisual(UStaticMeshComponent* Visual);
+
+ // Runtime-only cosmetic preference for a registered, fitted piece.
+ // Disabled pieces neither display nor suppress other layers.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled);
+
+ // UI controls operate on the currently validated worn item in a slot.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
+ EMoonfallEquipmentAppearanceState GetEquipmentSlotAppearanceState(int32 Slot) const;
+
+ // Pure aggregation shared by slot queries and frame snapshots.
+ static EMoonfallEquipmentAppearanceState AccumulateAppearanceState(EMoonfallEquipmentAppearanceState Current, bool bEnabled)
+ {
+  using State = EMoonfallEquipmentAppearanceState;
+  const State Piece = bEnabled ? State::Enabled : State::Disabled;
+  if (Current == State::Unavailable) return Piece;
+  return Current == Piece ? Current : State::Mixed;
+ }
+
+ // Read-only one-pass snapshot for character HUD; never cached across frames.
+ void GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipmentAppearanceState>& OutStates) const;
+
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled);
+
+ // Shared character header button geometry. Compact layout keeps title and close clear.
+ static bool GetAppearanceHeaderButton(float PanelLeft, float PanelTop, float PanelWidth,
+     int32 Slot, FBox2D& OutBounds)
+ {
+  if (!FMath::IsFinite(PanelLeft) || !FMath::IsFinite(PanelTop)
+      || !FMath::IsFinite(PanelWidth) || PanelWidth < 360.f || (Slot != 3 && Slot != 10))
+   return false;
+  const float Width = PanelWidth < 600.f ? 80.f : 106.f;
+  const float X = PanelLeft + PanelWidth - 56.f - Width - (Slot == 3 ? Width + 6.f : 0.f);
+  const float Y = PanelTop + 14.f;
+  OutBounds = FBox2D(FVector2D(X, Y), FVector2D(X + Width, Y + 28.f));
+  return true;
+ }
+
+private:
+ TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
+ double NextEquipmentVisualRefreshAt = 0.0;
+ bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
+ bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
+ bool MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const;
+ bool CanAccessEquipmentAppearance() const;
+ void RefreshEquipmentVisuals();
+ // Optional material synchronization retries after mesh swaps and respawns.
+ double NextImmersionVisualRefreshAt = 0.0;
+ void RefreshImmersionVisual(bool bForce);
+
+public:
  // Runtime navigation generated near the player, not over the full 30-dungeon
  // world at startup. Requires Dynamic Recast and level NavMeshBoundsVolumes.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Navigation")

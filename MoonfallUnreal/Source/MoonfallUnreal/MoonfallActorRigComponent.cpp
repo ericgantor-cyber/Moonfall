@@ -1,10 +1,86 @@
 #include "MoonfallActorRigComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+FMoonfallRigMotionSample FMoonfallRigMotionSample::FromVelocity(const FVector& WorldVelocity, double ActorYaw)
+{
+ FMoonfallRigMotionSample Sample;
+ if (WorldVelocity.ContainsNaN() || !FMath::IsFinite(ActorYaw))
+  return Sample;
+ const double Speed = WorldVelocity.Size2D();
+ // Reject invalid or unrepresentable animation inputs.
+ if (!FMath::IsFinite(Speed) || Speed > static_cast<double>(TNumericLimits<float>::Max()))
+  return Sample;
+ const FVector Local = FRotator(0.0, FRotator::NormalizeAxis(ActorYaw), 0.0).UnrotateVector(WorldVelocity);
+ if (Local.ContainsNaN()) return Sample;
+ Sample.bValid = true;
+ Sample.LocalVelocity = Local;
+ Sample.GroundSpeed = static_cast<float>(Speed);
+ Sample.bMoving = Speed > 3.0;
+ return Sample;
+}
+
+FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
+{
+ if (!IsInGameThread()) return FMoonfallRigMotionSample();
+ const AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return FMoonfallRigMotionSample();
+ FMoonfallRigMotionSample Sample = FMoonfallRigMotionSample::FromVelocity(Owner->GetVelocity(), Owner->GetActorRotation().Yaw);
+ if (!Sample.bValid) return Sample;
+ if (const ACharacter* Character = Cast<ACharacter>(Owner))
+ {
+  if (const UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+  {
+   Sample.bFalling = Movement->IsFalling();
+   Sample.bSwimming = Movement->IsSwimming();
+   Sample.bCrouching = Movement->IsCrouching();
+  }
+ }
+ return Sample;
+}
+
+FMoonfallRigLookSample FMoonfallRigLookSample::FromDirection(const FVector& Direction, double ActorYaw, float MaxYaw, float MaxPitch)
+{
+ FMoonfallRigLookSample Sample;
+ if (Direction.ContainsNaN() || !FMath::IsFinite(ActorYaw)
+     || !FMath::IsFinite(MaxYaw) || !FMath::IsFinite(MaxPitch)
+     || MaxYaw < 0.f || MaxYaw > 90.f || MaxPitch < 0.f || MaxPitch > 90.f)
+  return Sample;
+ const double LengthSquared = Direction.SizeSquared();
+ if (!FMath::IsFinite(LengthSquared) || LengthSquared < UE_SMALL_NUMBER)
+  return Sample;
+ const FVector Local = FRotator(0.0, FRotator::NormalizeAxis(ActorYaw), 0.0)
+     .UnrotateVector(Direction / FMath::Sqrt(LengthSquared));
+ if (Local.ContainsNaN()) return Sample;
+ const double Horizontal = Local.Size2D();
+ const double YawDegrees = Horizontal > UE_SMALL_NUMBER
+     ? FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X)) : 0.0;
+ const double PitchDegrees = FMath::RadiansToDegrees(FMath::Atan2(Local.Z, Horizontal));
+ Sample.bValid = true;
+ Sample.bWithinLimits = FMath::Abs(YawDegrees) <= MaxYaw && FMath::Abs(PitchDegrees) <= MaxPitch;
+ Sample.Yaw = static_cast<float>(FMath::Clamp(YawDegrees, -static_cast<double>(MaxYaw), static_cast<double>(MaxYaw)));
+ Sample.Pitch = static_cast<float>(FMath::Clamp(PitchDegrees, -static_cast<double>(MaxPitch), static_cast<double>(MaxPitch)));
+ return Sample;
+}
+
+FMoonfallRigLookSample UMoonfallActorRigComponent::GetRigLookSample(const FVector& WorldTarget, float MaxYaw, float MaxPitch) const
+{
+ if (!IsInGameThread()) return FMoonfallRigLookSample();
+ const AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || WorldTarget.ContainsNaN()) return FMoonfallRigLookSample();
+ FVector EyeLocation;
+ FRotator EyeRotation;
+ Owner->GetActorEyesViewPoint(EyeLocation, EyeRotation);
+ return FMoonfallRigLookSample::FromDirection(WorldTarget - EyeLocation, Owner->GetActorRotation().Yaw, MaxYaw, MaxPitch);
+}
 
 UMoonfallActorRigComponent::UMoonfallActorRigComponent()
 {
@@ -17,19 +93,56 @@ void UMoonfallActorRigComponent::BeginPlay()
  RefreshRig();
 }
 
+void UMoonfallActorRigComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ ReleaseOwnedMaterials(RigMesh.Get());
+ RigMesh.Reset();
+ ActiveRigMesh = nullptr;
+ ObservedRigAsset.Reset();
+ ObservedPreferredRigMesh.Reset();
+ bRigAvailable = false;
+ bLastCuePlayed = false;
+ Super::EndPlay(EndPlayReason);
+}
+
+USkeletalMeshComponent* UMoonfallActorRigComponent::GetCurrentRig() const
+{
+ if (!IsInGameThread()) return nullptr;
+ const AActor* Owner = GetOwner();
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Owner) || Owner->IsTemplate() || Owner->IsActorBeingDestroyed() || !IsValid(Mesh)
+     || Mesh->GetOwner() != Owner || !Mesh->IsRegistered()
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || (PreferredRigMesh != nullptr && PreferredRigMesh.Get() != Mesh)
+     || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  return nullptr;
+ return Mesh;
+}
+
+USkeletalMeshComponent* UMoonfallActorRigComponent::ResolveCurrentRig()
+{
+ if (!IsInGameThread()) return nullptr;
+ if (USkeletalMeshComponent* Mesh = GetCurrentRig()) return Mesh;
+ RefreshRig();
+ return GetCurrentRig();
+}
+
 void UMoonfallActorRigComponent::RefreshRig()
 {
+ if (!IsInGameThread()) return;
+ const TWeakObjectPtr<USkeletalMeshComponent> PreviousMesh = RigMesh;
  RigMesh.Reset();
  ActiveRigMesh = nullptr;
  AActor* Owner = GetOwner();
- if (IsValid(Owner))
+ if (IsValid(Owner) && !Owner->IsTemplate() && !Owner->IsActorBeingDestroyed())
  {
   // An explicitly selected rig must belong to the same actor. A rig
   // reference on another actor is never safe to animate from this component.
   if (PreferredRigMesh != nullptr)
   {
    if (IsValid(PreferredRigMesh)
-       && PreferredRigMesh->GetOwner() == Owner
+       && PreferredRigMesh->IsRegistered() && PreferredRigMesh->GetOwner() == Owner
        && IsValid(PreferredRigMesh->GetSkeletalMeshAsset()))
     RigMesh = PreferredRigMesh;
    // Fail closed for invalid explicit selections rather than silently
@@ -42,32 +155,44 @@ void UMoonfallActorRigComponent::RefreshRig()
    if (const ACharacter* Character = Cast<ACharacter>(Owner))
    {
     USkeletalMeshComponent* MainMesh = Character->GetMesh();
-    if (IsValid(MainMesh) && MainMesh->GetOwner() == Owner
+    if (IsValid(MainMesh) && MainMesh->IsRegistered() && MainMesh->GetOwner() == Owner
         && IsValid(MainMesh->GetSkeletalMeshAsset()))
      RigMesh = MainMesh;
    }
-   // Non-Character NPCs and characters without a valid body mesh still
-   // support the original one-time component discovery without polling.
-   if (!RigMesh.IsValid())
+   // Non-Character actors may discover a single valid skeletal mesh.
+   // Multiple candidates require explicit author selection. Never fall
+   // back to a character's clothing when its canonical body is missing.
+   else
    {
     TArray<USkeletalMeshComponent*> Candidates;
     Owner->GetComponents<USkeletalMeshComponent>(Candidates);
     for (USkeletalMeshComponent* Mesh : Candidates)
     {
-     if (IsValid(Mesh) && Mesh->GetOwner() == Owner
+     if (IsValid(Mesh) && Mesh->IsRegistered() && Mesh->GetOwner() == Owner
          && IsValid(Mesh->GetSkeletalMeshAsset()))
      {
+      if (RigMesh.IsValid())
+      {
+       RigMesh.Reset();
+       break;
+      }
       RigMesh = Mesh;
-      break;
      }
     }
    }
   }
  }
+ if (PreviousMesh != RigMesh
+     || (RigMesh.IsValid() && RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()))
+ {
+  // Restore original slots or clear our lingering override on a new asset.
+  // Never carry an old material over to a different skeletal asset.
+  ReleaseOwnedMaterials(PreviousMesh.Get());
+ }
  ActiveRigMesh = RigMesh.Get();
  ObservedPreferredRigMesh = PreferredRigMesh;
  ObservedRigAsset = RigMesh.IsValid() ? RigMesh->GetSkeletalMeshAsset() : nullptr;
- bRigAvailable = RigMesh.IsValid();
+ bRigAvailable = GetCurrentRig() != nullptr;
  bLastCuePlayed = false;
 }
 
@@ -77,13 +202,8 @@ bool UMoonfallActorRigComponent::HasRigCue(FName CueId) const
  // Keep this BlueprintPure query side-effect free; PlayRigCue refreshes
  // after a mesh swap before attempting to play anything.
  if (CueId.IsNone()) return false;
- const AActor* Owner = GetOwner();
- if (!IsValid(Owner) || !RigMesh.IsValid() || RigMesh->GetOwner() != Owner
-     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
-     || (PreferredRigMesh != nullptr && PreferredRigMesh.Get() != RigMesh.Get())
-     || !IsValid(RigMesh->GetSkeletalMeshAsset())
-     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
-  return false;
+ const USkeletalMeshComponent* Mesh = GetCurrentRig();
+ if (!Mesh) return false;
  const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
  return Entry && IsValid(Entry->Get()) && IsValid(Entry->Get()->GetSkeleton())
      && Entry->Get()->GetSkeleton() == RigMesh->GetSkeletalMeshAsset()->GetSkeleton();
@@ -92,6 +212,7 @@ bool UMoonfallActorRigComponent::HasRigCue(FName CueId) const
 TArray<FName> UMoonfallActorRigComponent::GetRigCueIds() const
 {
  TArray<FName> Result;
+ if (!GetCurrentRig()) return Result;
  Result.Reserve(MontageCues.Num());
  for (const auto& Pair : MontageCues)
   if (HasRigCue(Pair.Key))
@@ -103,38 +224,20 @@ TArray<FName> UMoonfallActorRigComponent::GetRigCueIds() const
 bool UMoonfallActorRigComponent::IsRigCuePlaying(FName CueId) const
 {
  if (!HasRigCue(CueId)) return false;
- const AActor* Owner = GetOwner();
- if (!IsValid(Owner) || !RigMesh.IsValid() || RigMesh->GetOwner() != Owner
-     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
-     || (PreferredRigMesh != nullptr && PreferredRigMesh.Get() != RigMesh.Get())
-     || !IsValid(RigMesh->GetSkeletalMeshAsset())
-     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
-  return false;
- const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
- if (!Entry || !IsValid(Entry->Get())
-     || !IsValid(Entry->Get()->GetSkeleton())
-     || Entry->Get()->GetSkeleton() != RigMesh->GetSkeletalMeshAsset()->GetSkeleton())
-  return false;
  const UAnimInstance* Anim = RigMesh->GetAnimInstance();
- return IsValid(Anim) && Anim->Montage_IsPlaying(Entry->Get());
+ return IsValid(Anim) && Anim->Montage_IsPlaying(MontageCues.FindChecked(CueId).Get());
 }
 
 bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
 {
+ if (!IsInGameThread()) return false;
  // Refresh on demand after swapping an NPC mesh or the preferred rig.
  // This component never polls, spawns geometry, or alters imported assets.
  AActor* Owner = GetOwner();
- const bool bOwnerChanged = RigMesh.IsValid() && RigMesh->GetOwner() != Owner;
- const bool bPreferredChanged = PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get();
- const bool bAssetChanged = RigMesh.IsValid()
-   && RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get();
- if (bOwnerChanged || bPreferredChanged || bAssetChanged || !RigMesh.IsValid())
-  RefreshRig();
+ ResolveCurrentRig();
  bLastCuePlayed = false;
  // Fail closed on an absent rig or cue but always notify the Blueprint.
- if (!CueId.IsNone() && IsValid(Owner) && RigMesh.IsValid()
-     && RigMesh->GetOwner() == Owner
-     && IsValid(RigMesh->GetSkeletalMeshAsset()))
+ if (!CueId.IsNone() && IsValid(Owner) && GetCurrentRig())
  {
   const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
   if (Entry && IsValid(Entry->Get())
@@ -160,29 +263,317 @@ bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
  return bPlayed;
 }
 
-bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
+EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTier(float DistanceCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter)
 {
- // Do not stop unrelated montages if a cue is missing or the rig changed.
- if (!HasRigCue(CueId) || !FMath::IsFinite(BlendOutSeconds) || BlendOutSeconds < 0.f)
+ if (!FMath::IsFinite(DistanceCm) || DistanceCm < 0.f)
+  return EMoonfallRigVisualTier::Full;
+ return ChooseVisualTierSquared(FMath::Square(static_cast<double>(DistanceCm)), PreviousTier, bImportantCharacter);
+}
+
+EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTierSquared(double DistanceSquaredCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter)
+{
+ // Unknown distances retain full fidelity instead of suppressing cues.
+ if (bImportantCharacter || !FMath::IsFinite(DistanceSquaredCm) || DistanceSquaredCm < 0.0)
+  return EMoonfallRigVisualTier::Full;
+ // Preserve the existing 17/23 m and 45/55 m hysteresis boundaries.
+ constexpr double NearEnter = 1700.0 * 1700.0;
+ constexpr double NearExit = 2300.0 * 2300.0;
+ constexpr double FarEnter = 5500.0 * 5500.0;
+ constexpr double FarExit = 4500.0 * 4500.0;
+ switch (PreviousTier)
+ {
+ case EMoonfallRigVisualTier::Full:
+  if (DistanceSquaredCm >= FarEnter) return EMoonfallRigVisualTier::Minimal;
+  return DistanceSquaredCm >= NearExit ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Full;
+ case EMoonfallRigVisualTier::Reduced:
+  if (DistanceSquaredCm <= NearEnter) return EMoonfallRigVisualTier::Full;
+  return DistanceSquaredCm >= FarEnter ? EMoonfallRigVisualTier::Minimal : EMoonfallRigVisualTier::Reduced;
+ case EMoonfallRigVisualTier::Minimal:
+  if (DistanceSquaredCm <= NearEnter) return EMoonfallRigVisualTier::Full;
+  return DistanceSquaredCm <= FarExit ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Minimal;
+ default:
+  return EMoonfallRigVisualTier::Full;
+ }
+}
+
+void UMoonfallActorRigComponent::UpdateVisualTierFromObserver(const FVector& ObserverLocation, bool bImportantCharacter)
+{
+ // No asset discovery on frequent actor updates; authored rig changes
+ // still use RefreshRig. Dedicated servers have no presentation budget.
+ if (!GetCurrentRig()) return;
+ const AActor* Owner = GetOwner();
+ if (Owner->GetNetMode() == NM_DedicatedServer) return;
+ const double DistanceSquared = bImportantCharacter ? 0.0
+     : FVector::DistSquared(ObserverLocation, Owner->GetActorLocation());
+ const auto Next = ChooseVisualTierSquared(DistanceSquared, VisualTier, bImportantCharacter);
+ if (Next != VisualTier) SetRigVisualTier(Next);
+}
+
+bool UMoonfallActorRigComponent::SetRigVisualTier(EMoonfallRigVisualTier NewTier)
+{
+ if (!IsInGameThread() || !IsValid(GetOwner())) return false;
+ switch (NewTier)
+ {
+ case EMoonfallRigVisualTier::Full:
+ case EMoonfallRigVisualTier::Reduced:
+ case EMoonfallRigVisualTier::Minimal:
+  VisualTier = NewTier;
+  return true;
+ default:
+  return false;
+ }
+}
+
+UAnimMontage* UMoonfallActorRigComponent::FindCompatiblePresentationCue(FName CueId, const USkeletalMeshComponent* Mesh) const
+{
+ if (CueId.IsNone() || !Mesh || Mesh != GetCurrentRig()) return nullptr;
+ const TObjectPtr<UAnimMontage>* Entry = PresentationCues.Find(CueId);
+ UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
+ if (!IsValid(Montage) || Montage->HasRootMotion()
+     || !IsValid(Montage->GetSkeleton()) || Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton())
+  return nullptr;
+ // Cosmetic assets are explicitly exclusive to the presentation system.
+ for (const auto& Pair : MontageCues)
+  if (Pair.Value.Get() == Montage) return nullptr;
+ return Montage;
+}
+
+bool UMoonfallActorRigComponent::HasPresentationCue(FName CueId) const
+{
+ return FindCompatiblePresentationCue(CueId, GetCurrentRig()) != nullptr;
+}
+
+bool UMoonfallActorRigComponent::StopPresentationCue(FName CueId, float BlendOutSeconds)
+{
+ if (!IsInGameThread() || !FMath::IsFinite(BlendOutSeconds) || BlendOutSeconds < 0.f)
+  return false;
+ USkeletalMeshComponent* Mesh = GetCurrentRig();
+ UAnimMontage* Montage = FindCompatiblePresentationCue(CueId, Mesh);
+ if (!Montage) return false;
+ UAnimInstance* Anim = Mesh->GetAnimInstance();
+ if (!IsValid(Anim) || !Anim->Montage_IsPlaying(Montage)) return false;
+ Anim->Montage_Stop(BlendOutSeconds, Montage);
+ return true;
+}
+
+bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate)
+{
+ // Bound visual playback; malformed rates must not freeze or reverse a rig.
+ if (!IsInGameThread() || CueId.IsNone() || !FMath::IsFinite(PlayRate) || PlayRate < 0.25f || PlayRate > 2.f)
   return false;
  AActor* Owner = GetOwner();
- // Stop requests must not operate on stale rig state following an asset
- // swap or a preferred-mesh change. Refresh must happen on a new play request.
- if (!IsValid(Owner) || !RigMesh.IsValid() || RigMesh->GetOwner() != Owner
-     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
-     || (PreferredRigMesh != nullptr && PreferredRigMesh.Get() != RigMesh.Get())
-     || !IsValid(RigMesh->GetSkeletalMeshAsset())
-     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
+ USkeletalMeshComponent* Mesh = ResolveCurrentRig();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset()))
+  return false;
+ UAnimMontage* Montage = FindCompatiblePresentationCue(CueId, Mesh);
+ UAnimInstance* Anim = Mesh->GetAnimInstance();
+ if (!Montage || !IsValid(Anim)) return false;
+ // Repeated requests should not restart a gesture or idle variation.
+ if (Anim->Montage_IsPlaying(Montage)) return true;
+ // Distant actors can skip new optional cues, but never stop active ones.
+ if (VisualTier == EMoonfallRigVisualTier::Minimal) return false;
+ // Preserve currently active montages, including those in the same slot
+ // group. Cosmetic requests must yield to gameplay animation.
+ if (Anim->IsAnyMontagePlaying() || Anim->GetCurrentActiveMontage() != nullptr) return false;
+ const float Duration = Anim->Montage_Play(Montage, PlayRate,
+     EMontagePlayReturnType::MontageLength, 0.f, false);
+ return FMath::IsFinite(Duration) && Duration > 0.f;
+}
+
+bool UMoonfallActorRigComponent::SetRigExpression(FName ExpressionId, float Weight)
+{
+ // Explicit authoring only. Do not guess morph names or synthesize geometry.
+ if (!IsInGameThread() || ExpressionId.IsNone() || !FMath::IsFinite(Weight) || Weight < 0.f || Weight > 1.f)
+  return false;
+ const FName* MorphName = ExpressionMorphs.Find(ExpressionId);
+ if (!MorphName || MorphName->IsNone()) return false;
+ // Two expression aliases must not silently overwrite or clear one target.
+ for (const auto& Pair : ExpressionMorphs)
+  if (Pair.Key != ExpressionId && Pair.Value == *MorphName) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
+ USkeletalMeshComponent* Mesh = ResolveCurrentRig();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || !Mesh->GetSkeletalMeshAsset()->FindMorphTarget(*MorphName))
+  return false;
+ // This changes a runtime instance only. An authored animation curve
+ // may also drive the target; the animation blueprint owns that policy.
+ Mesh->SetMorphTarget(*MorphName, Weight, true);
+ return true;
+}
+
+bool UMoonfallActorRigComponent::ClearRigExpression(FName ExpressionId)
+{
+ return SetRigExpression(ExpressionId, 0.f);
+}
+
+bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
+{
+ // Never stop a cue on a stale or newly discovered rig.
+ if (!HasRigCue(CueId) || !FMath::IsFinite(BlendOutSeconds) || BlendOutSeconds < 0.f)
   return false;
  UAnimInstance* Anim = RigMesh->GetAnimInstance();
- const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
- // Match the playback compatibility rule before stopping a montage.
- // A changed cue map must not target an unrelated skeleton.
- if (!IsValid(Anim) || !Entry || !IsValid(Entry->Get())
-     || !IsValid(Entry->Get()->GetSkeleton())
-     || Entry->Get()->GetSkeleton() != RigMesh->GetSkeletalMeshAsset()->GetSkeleton()
-     || !Anim->Montage_IsPlaying(Entry->Get()))
-  return false;
- Anim->Montage_Stop(BlendOutSeconds, Entry->Get());
+ UAnimMontage* Montage = MontageCues.FindChecked(CueId).Get();
+ if (!IsValid(Anim) || !Anim->Montage_IsPlaying(Montage)) return false;
+ Anim->Montage_Stop(BlendOutSeconds, Montage);
  return true;
+}
+
+bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Value)
+{
+ if (!IsInGameThread() || ControlId.IsNone() || !FMath::IsFinite(Value) || Value < 0.f || Value > 1.f)
+  return false;
+ const FMoonfallRigMaterialBinding* Binding = MaterialScalars.Find(ControlId);
+ if (!Binding || Binding->MaterialSlot < 0 || Binding->Parameter.IsNone()) return false;
+ for (const auto& Pair : MaterialScalars)
+  if (Pair.Key != ControlId && Pair.Value.MaterialSlot == Binding->MaterialSlot
+      && Pair.Value.Parameter == Binding->Parameter) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
+ USkeletalMeshComponent* Mesh = ResolveCurrentRig();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || Binding->MaterialSlot >= Mesh->GetNumMaterials())
+  return false;
+ const int32 Slot = Binding->MaterialSlot;
+ const FName Parameter = Binding->Parameter;
+ UMaterialInterface* Material = Mesh->GetMaterial(Slot);
+ float ExistingValue = 0.f;
+ if (!IsValid(Material) || !Material->GetScalarParameterValue(FMaterialParameterInfo(Parameter), ExistingValue))
+  return false;
+ // Reject dynamic instances owned by another system. Only mutate instances
+ // created by this adapter for this mesh and still installed in this slot.
+ UMaterialInstanceDynamic* Instance = Cast<UMaterialInstanceDynamic>(Material);
+ if (Instance)
+ {
+  const TWeakObjectPtr<UMaterialInstanceDynamic>* Previous = PrivateMaterialInstances.Find(Slot);
+  if (!Previous || Previous->Get() != Instance || Instance->GetOuter() != Mesh)
+   return false;
+  if (FMath::IsNearlyEqual(ExistingValue, Value)) return true;
+ }
+ else
+ {
+  // A request matching the original material needs no allocation.
+  if (FMath::IsNearlyEqual(ExistingValue, Value)) return true;
+  Instance = Mesh->CreateDynamicMaterialInstance(Slot, Material);
+  if (!IsValid(Instance)) return false;
+  PrivateMaterialInstances.Add(Slot, Instance);
+  OriginalMaterials.Add(Slot, Material);
+ }
+ Instance->SetScalarParameterValue(Parameter, Value);
+ return true;
+}
+
+bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(int32 MaterialSlot)
+{
+ // Do not resolve to another mesh or touch a slot replaced by other systems.
+ return RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot);
+}
+
+bool UMoonfallActorRigComponent::PrepareRigForAssetChange()
+{
+ USkeletalMeshComponent* Mesh = GetCurrentRig();
+ if (!Mesh) return false;
+ TArray<int32> Slots;
+ PrivateMaterialInstances.GetKeys(Slots);
+ bool bAllRestored = true;
+ for (int32 Slot : Slots)
+ {
+  const auto* Recorded = PrivateMaterialInstances.Find(Slot);
+  UMaterialInstanceDynamic* Instance = Recorded ? Recorded->Get() : nullptr;
+  // A replaced or removed slot is no longer ours to restore. Discard
+  // stale bookkeeping rather than blocking every future asset change.
+  if (!IsValid(Instance) || Slot < 0 || Slot >= Mesh->GetNumMaterials()
+      || Mesh->GetMaterial(Slot) != Instance)
+  {
+   PrivateMaterialInstances.Remove(Slot);
+   OriginalMaterials.Remove(Slot);
+   continue;
+  }
+  if (!RestoreOwnedMaterialSlot(Mesh, Slot))
+   bAllRestored = false;
+ }
+ return bAllRestored;
+}
+
+bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(USkeletalMeshComponent* Mesh, int32 MaterialSlot)
+{
+ if (!IsInGameThread() || !IsValid(Mesh) || !IsValid(GetOwner())
+     || GetOwner()->IsTemplate() || GetOwner()->IsActorBeingDestroyed()
+     || Mesh->GetOwner() != GetOwner() || !Mesh->IsRegistered()
+     || !ObservedRigAsset.IsValid() || Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()
+     || MaterialSlot < 0 || MaterialSlot >= Mesh->GetNumMaterials())
+  return false;
+ const auto* InstanceRef = PrivateMaterialInstances.Find(MaterialSlot);
+ const auto* OriginalRef = OriginalMaterials.Find(MaterialSlot);
+ UMaterialInstanceDynamic* Instance = InstanceRef ? InstanceRef->Get() : nullptr;
+ UMaterialInterface* Original = OriginalRef ? OriginalRef->Get() : nullptr;
+ if (!IsValid(Instance) || !IsValid(Original) || Instance->GetOuter() != Mesh
+     || Mesh->GetMaterial(MaterialSlot) != Instance)
+  return false;
+ Mesh->SetMaterial(MaterialSlot, Original);
+ PrivateMaterialInstances.Remove(MaterialSlot);
+ OriginalMaterials.Remove(MaterialSlot);
+ return true;
+}
+
+void UMoonfallActorRigComponent::ReleaseOwnedMaterials(USkeletalMeshComponent* Mesh)
+{
+ if (!IsInGameThread()) return;
+ // Copy keys because successful restoration removes the corresponding records.
+ TArray<int32> Slots;
+ PrivateMaterialInstances.GetKeys(Slots);
+ for (int32 Slot : Slots)
+ {
+  if (RestoreOwnedMaterialSlot(Mesh, Slot)) continue;
+  // In-place asset swap: remove only our exact lingering override, letting
+  // the new asset supply its own material. Never install an old material.
+  if (!IsValid(Mesh) || !IsValid(GetOwner()) || GetOwner()->IsTemplate()
+      || GetOwner()->IsActorBeingDestroyed() || Mesh->GetOwner() != GetOwner()
+      || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+      || Mesh->GetSkeletalMeshAsset() == ObservedRigAsset.Get()
+      || Slot < 0 || Slot >= Mesh->GetNumMaterials()) continue;
+  const auto* Recorded = PrivateMaterialInstances.Find(Slot);
+  UMaterialInstanceDynamic* Instance = Recorded ? Recorded->Get() : nullptr;
+  if (IsValid(Instance) && Instance->GetOuter() == Mesh
+      && Mesh->GetMaterial(Slot) == Instance)
+   Mesh->SetMaterial(Slot, nullptr);
+ }
+ // Invalid or externally replaced slots are deliberately relinquished.
+ PrivateMaterialInstances.Reset();
+ OriginalMaterials.Reset();
+}
+
+bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic, FName SocketName)
+{
+ if (!IsInGameThread()) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || !IsValid(Cosmetic) || Cosmetic->GetOwner() != Owner
+     || Cosmetic == Owner->GetRootComponent() || SocketName.IsNone()
+     || Cosmetic->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+     || Cosmetic->GetGenerateOverlapEvents() || Cosmetic->IsSimulatingPhysics()
+     || Cosmetic->GetAttachChildren().Num() != 0)
+  return false;
+ USkeletalMeshComponent* Mesh = ResolveCurrentRig();
+ if (!IsValid(Mesh) || Mesh == Cosmetic || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || !Mesh->DoesSocketExist(SocketName) || !Mesh->IsRegistered() || !Cosmetic->IsRegistered()
+     || Mesh->IsAttachedTo(Cosmetic))
+  return false;
+ // No gameplay transforms, collision settings, mesh assets or materials are modified.
+ return Cosmetic->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+}
+
+bool UMoonfallActorRigComponent::SetRigClothSuspended(bool bSuspended)
+{
+ if (!IsInGameThread()) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
+ USkeletalMeshComponent* Mesh = ResolveCurrentRig();
+ if (!IsValid(Mesh) || !IsValid(Mesh->GetSkeletalMeshAsset()) || !Mesh->IsRegistered())
+  return false;
+ if (bSuspended)
+  Mesh->SuspendClothingSimulation();
+ else
+  Mesh->ResumeClothingSimulation();
+ return true; // Request accepted; not evidence of authored cloth on this mesh.
 }

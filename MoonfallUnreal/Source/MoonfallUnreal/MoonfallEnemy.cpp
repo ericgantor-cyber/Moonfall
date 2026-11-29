@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallUnrealGameMode.h"
@@ -28,9 +29,11 @@
 #include "CollisionQueryParams.h"
 #include "EngineUtils.h"
 #include "Misc/GuardValue.h"
+#include "HAL/PlatformTime.h"
 AMoonfallEnemy::AMoonfallEnemy() {
   Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
   SetRootComponent(Body);
+  CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
   static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
   if (Sphere.Succeeded()) Body->SetStaticMesh(Sphere.Object);
   Body->SetCollisionProfileName(TEXT("BlockAll"));
@@ -663,6 +666,52 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   LockedAttackDirection = FVector::ZeroVector;
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
+ }
+ // Reuse the existing AI update and cached player. Cosmetic tiers do
+ // not change attack tells, collision, gameplay timing or boss fidelity.
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
+ {
+  const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
+  const auto PreviousVisualTier=CharacterRig->VisualTier;
+  CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
+  // Stagger continuous material reads; keep boss phase and break signals immediate.
+  const bool bVisualEligible=GetNetMode()!=NM_DedicatedServer &&
+      CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
+  const double VisualNow=bVisualEligible?FPlatformTime::Seconds():0.0;
+  const bool bRefreshResources=bVisualEligible && FMath::IsFinite(VisualNow) &&
+      (VisualNow>=NextResourceVisualRefreshAt || PreviousVisualTier!=CharacterRig->VisualTier);
+  if (bRefreshResources) NextResourceVisualRefreshAt=VisualNow+0.25;
+  // Optional authored boss material communicates the current phase without
+  // playing a montage, changing attack timing, or replacing any base art.
+  // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
+  {
+   static const FName PhaseControl(TEXT("Combat.BossPhase"));
+   if (CharacterRig->MaterialScalars.Contains(PhaseControl))
+    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
+  }
+  // Authored wear/damage appearance is independent of boss phase and combat.
+  // Quantize to ten steps to avoid tiny changes from frequent health updates.
+  if (bRefreshResources)
+  {
+   static const FName WearControl(TEXT("Combat.DamageWear"));
+   float Wear=0.f;
+   if (CharacterRig->MaterialScalars.Contains(WearControl) &&
+       UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear))
+    CharacterRig->SetRigMaterialScalar(WearControl, Wear);
+  }
+  // Optional defensive-state material controls: read existing values only.
+  if (bVisualEligible)
+  {
+   static const FName PostureControl(TEXT("Combat.PosturePressure"));
+   static const FName BrokenControl(TEXT("Combat.PostureBroken"));
+   float Pressure=0.f;
+   if (bRefreshResources && CharacterRig->MaterialScalars.Contains(PostureControl) &&
+       UMoonfallActorRigComponent::TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure))
+    CharacterRig->SetRigMaterialScalar(PostureControl,Pressure);
+   if (CharacterRig->MaterialScalars.Contains(BrokenControl) && FMath::IsFinite(PostureBrokenUntil))
+    CharacterRig->SetRigMaterialScalar(BrokenControl,Now<PostureBrokenUntil?1.f:0.f);
+  }
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
