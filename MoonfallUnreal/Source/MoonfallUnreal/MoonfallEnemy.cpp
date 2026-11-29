@@ -671,10 +671,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
  {
   const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
-  const double Distance = FVector::Dist(Hero->GetActorLocation(), GetActorLocation());
-  const auto Tier = UMoonfallActorRigComponent::ChooseVisualTier(
-      static_cast<float>(Distance), CharacterRig->VisualTier, bPriority);
-  if (Tier != CharacterRig->VisualTier) CharacterRig->SetRigVisualTier(Tier);
+  CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
