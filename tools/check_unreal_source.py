@@ -589,7 +589,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset()", register)
         self.assertIn("bRestore && IsSafeEquipmentVisual(Visual)", unregister)
         refit = hero.split("bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[1].split(
-            "bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[0]
+            "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
         for guard in ("IsSafeEquipmentVisual(Visual)", "Entry->FittedPiece.Get() != Visual->GetStaticMesh()",
                       "Entry->FittedSocket != Visual->GetAttachSocketName()"):
             self.assertLess(refit.index(guard), refit.index("Entry->FittedBody ="))
@@ -606,6 +606,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false)", appearance)
         self.assertNotIn("SetVisibility(true", appearance)
         self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", appearance)
+        slot_access = hero.split("bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[1].split(
+            "EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState", 1)[0]
+        for guard in ("IsLocallyControlled()", "NM_DedicatedServer", "bWorldProgressInitialized",
+                      "!bWorldProgressSaveInProgress", "!bEquipmentCraftInProgress"):
+            self.assertIn(guard, slot_access)
+        slot_query = hero.split("EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(", 1)[0]
+        slot_toggle = hero.split("bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[0]
+        for action in (slot_query, slot_toggle):
+            self.assertIn("CanAccessEquipmentAppearance()", action)
+            self.assertIn("GetValidatedEquipmentCodes(Codes)", action)
+            self.assertIn("MatchesEquipmentVisualFit(Entry)", action)
+            self.assertIn("MatchesEquipmentVisualCode", action)
+        self.assertIn("State::Mixed", slot_query)
+        self.assertLess(slot_toggle.index("MatchesEquipmentVisualCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertIn("RefreshEquipmentVisuals();", slot_toggle)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
         layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
         self.assertIn("!bWorn || Group.IsNone() || Priority < 0 || Priority > 255", layer_policy)
