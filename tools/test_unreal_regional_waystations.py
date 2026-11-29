@@ -110,7 +110,7 @@ class RegionalWaystations(unittest.TestCase):
         self.assertIn('Save->DiscoveredShrineIds = DiscoveredShrineIds;', self.hero)
         self.assertIn('Save->ActiveShrineId = ActiveShrineId;', self.hero)
         self.assertIn('DiscoveredShrineIds.Num() >= 64', self.hero)
-        self.assertIn('ResidentQuestStates.Num() > 64', self.hero)
+        self.assertIn('ResidentQuestStates.Num() > MoonfallQuestJournal::MaxStoredRecords', self.hero)
 
     def test_original_boss_identity_and_starting_sanctuary_unchanged(self):
         self.assertIn('DivineBossId = bZ ? FName(TEXT("z_void_reaper"))', self.arena)

@@ -24,7 +24,8 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn('ActionName="RacePower",Key=T', self.input)
         self.assertIn('ActionName="RacePower",Key=Gamepad_FaceButton_Top', self.input)
         self.assertIn("&AMoonfallHeroPawn::TriggerRacePower", self.cpp)
-        self.assertIn("void TriggerRacePower() { ActivateRacePower(); }", self.header)
+        self.assertIn("void TriggerRacePower() { if (bInventoryOpen) ToggleSpellBook(); else ActivateRacePower(); }", self.header)
+        self.assertIn("bool ActivateRacePower();", self.header)
 
     def test_race_is_chosen_before_passive_or_active_bonuses(self):
         self.assertIn("if (bRaceChosen || NewRaceId < 0 || NewRaceId > 11", self.cpp)
@@ -35,11 +36,11 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("if (!bRaceChosen || !GetWorld()", self.cpp)
 
     def test_persistent_cooldown_and_save_migration(self):
-        self.assertIn("int32 Version = 12", self.save)
+        self.assertIn("int32 Version = 17", self.save)
         self.assertIn("int64 RacePowerReadyUtc", self.save)
         self.assertIn("FDateTime::UtcNow().ToUnixTimestamp()", self.cpp)
         self.assertIn("Save->RacePowerReadyUtc =", self.cpp)
-        self.assertIn("Save->Version < 1 || Save->Version > 12", self.cpp)
+        self.assertIn("Save->Version < 1 || Save->Version > MaxEquipmentSaveVersion", self.cpp)
         self.assertIn("Save->Version >= 3 && Save->RacePowerReadyUtc > NowUtc", self.cpp)
         self.assertIn("RacePowerReadyAt = GetWorld()", self.cpp)
         self.assertIn("if (!SaveWorldProgress()) {", self.cpp)
@@ -53,13 +54,47 @@ class TestRacialPersistence(unittest.TestCase):
             "void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
         self.assertIn("IsNamedMoonfallResident(Entry.Key)", loader)
         self.assertIn("Entry.Value == 1 || Entry.Value == 2", loader)
-        self.assertIn("Save->ResidentQuestStates.Num() <= 64", loader)
+        self.assertIn("Save->ResidentQuestStates.Num() <= MoonfallQuestJournal::MaxStoredRecords", loader)
         self.assertIn("FMath::Min(Save->InventoryItemCodes.Num(), 10000)", loader)
         self.assertIn("Index < LoadScanCount", loader)
         self.assertIn("ValidMoonfallItemCode(Code)", loader)
         self.assertNotIn("for (int32 Code : Save->InventoryItemCodes)", loader)
         self.assertIn("bool IsNamedMoonfallResident(FName Id);", self.cpp)
         self.assertIn("bool IsNamedMoonfallResident(FName Id) {", self.cpp)
+
+    def test_firstlight_resident_contracts_and_bonds_roundtrip_safely(self):
+        # Two permanent sanctuary NPCs previously offered contracts that the
+        # save-system resident allowlist refused to accept. All persistence
+        # paths now derive their resident keys from the same journal catalog.
+        arena=(ROOT/"MoonfallArena.cpp").read_text(encoding="utf-8")
+        for resident in ("FirstlightArchivist", "FirstlightWatchkeeper"):
+            self.assertIn('TEXT("' + resident + '")', arena)
+        quest_validator=self.cpp.split("bool IsNamedMoonfallResident(FName Id) {",1)[1].split(
+            "int32 AMoonfallHeroPawn::GetResidentBond(",1)[0]
+        saver=self.cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()",1)[1].split(
+            "bool AMoonfallHeroPawn::LoadWorldProgress()",1)[0]
+        loader=self.cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split(
+            "void AMoonfallHeroPawn::RespawnAtCheckpoint()",1)[0]
+        journal=(ROOT/"MoonfallQuestJournal.h").read_text(encoding="utf-8")
+        for resident in ("FirstlightArchivist", "FirstlightWatchkeeper"):
+            self.assertEqual(journal.count('{"' + resident + '",'),1)
+        self.assertIn("return NamedMoonfallResidentIds().Contains(Id);",quest_validator)
+        self.assertIn("if (!IsNamedMoonfallResident(Entry.Key) || Entry.Value < -100 || Entry.Value > 100)",saver)
+        self.assertIn("if (!IsNamedMoonfallResident(Entry.Key) || Entry.Value < -100 || Entry.Value > 100)",loader)
+        self.assertIn("for (FName Key : NamedMoonfallResidentIds())",loader)
+        for obsolete in ("SaveResidentIds[]","AllowedResidentIds[]","ValidIds[]"):
+            self.assertNotIn(obsolete,self.cpp)
+        self.assertIn("if (!IsNamedMoonfallResident(ResidentId)",self.cpp)
+        self.assertIn("ResidentQuestStates.Add(ResidentId, 1);",self.cpp)
+        self.assertIn("ResidentQuestStates.Add(Id, 2);",self.cpp)
+        self.assertIn("ResidentBonds.Add(Key,",loader)
+        self.assertIn("Save->ResidentQuestStates = ResidentQuestStates;",saver)
+        self.assertIn("Save->ResidentBonds = ResidentBonds;",saver)
+        # Existing version and limits remain unchanged for legacy saves.
+        self.assertIn("int32 Version = 17",self.save)
+        self.assertIn("ResidentQuestStates.Num() > MoonfallQuestJournal::MaxStoredRecords",saver)
+        self.assertIn("++ActiveQuestRecords>MoonfallQuestJournal::MaxActive", saver)
+        self.assertIn("++ActiveQuestRecords>MoonfallQuestJournal::MaxActive", loader)
 
     def test_shrine_overlap_cannot_save_half_loaded_progress_on_respawn(self):
         self.assertIn("bool bWorldProgressLoadInProgress = false;", self.header)
@@ -96,32 +131,40 @@ class TestRacialPersistence(unittest.TestCase):
             "void AMoonfallHeroPawn::AwardEquipmentDrop(", 1)[0]
         load = self.cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split(
             "void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
-        self.assertIn("Trait >= 0 && Trait <= 3", valid)
-        self.assertIn("Rarity >= 0 && Rarity <= 5", valid)
-        self.assertIn("(Rarity != 0 || Trait == 0)", valid)
-        self.assertIn("Tier >= 1 && Tier <= 25", valid)
-        self.assertIn("Code == Trait * 100000 + Slot * 10000 + Rarity * 1000 + Tier", valid)
-        self.assertIn("(Rarity == 0 && Affix != 0)", pickup)
-        self.assertIn("(Rarity == 0 && Affix != 0)", equip)
+        self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", valid)
+        self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Equip", valid)
+        policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
+        self.assertIn("Affix >= 0 && Affix <= 3", policy)
+        self.assertIn("Rarity >= 0", policy)
+        self.assertIn("Rarity <= 5", policy)
+        self.assertIn("(Rarity != 0 || Affix == 0)", policy)
+        self.assertIn("Tier >= 1 && Tier <= 25", policy)
+        self.assertIn("Code == Affix * 100000 + Slot * 10000 + Rarity * 1000 + Tier", policy)
+        self.assertIn("MoonfallGearAdvisor::Valid(Code-Slot*10000,0)", policy)
+        self.assertIn("MoonfallEquipmentLayout::CanOperateFull(ItemCode,MoonfallEquipmentLayout::ActiveSlotCount,", pickup)
+        self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", equip)
+        self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Equip", equip)
+        self.assertIn("Slot>=ActiveSlots||!Valid(Code,Slot)", policy)
+        self.assertLess(equip.index("MoonfallEquipmentLayout::CanOperateFull("), equip.index("*EquippedCode = Code;"))
         self.assertIn("LastLootAffix = LastLootRarity == 0 ? 0", rolls)
         self.assertIn("LastLootRarity == 1 && FMath::RandRange(0, 99) < 60", rolls)
         self.assertIn("if (ValidMoonfallItemCode(Code)) InventoryItemCodes.Add(Code);", load)
-        self.assertIn("ValidMoonfallItemCode(Code) && ((Code / 10000) % 10) == Slot", load)
+        self.assertIn("MoonfallGearAdvisor::Valid(Code,Slot) && InventoryItemCodes.Contains(Code)", load)
 
         def valid_item_code(code):
             if code <= 0:
                 return False
             affix, slot, rarity, tier = code // 100000, code // 10000 % 10, code // 1000 % 10, code % 1000
-            return (0 <= affix <= 3 and 0 <= slot <= 2 and 0 <= rarity <= 5
+            return (0 <= affix <= 3 and 0 <= slot <= 8 and 0 <= rarity <= 5
                     and 1 <= tier <= 25 and (rarity != 0 or affix == 0)
                     and code == affix * 100000 + slot * 10000 + rarity * 1000 + tier)
 
         # Representative codes from actual loot encoding, including the two
         # classes previously discarded on load, must all remain valid.
-        for code in (1, 12, 1001, 11003, 2007, 21001, 122004, 325025):
+        for code in (1, 12, 1001, 11003, 2007, 21001, 122004, 325025, 30001, 35001, 40001, 50001, 60001, 70001, 80001, 385025):
             with self.subTest(item_code=code):
                 self.assertTrue(valid_item_code(code))
-        for code in (0, -1, 26, 100001, 35001, 6001, 1000000, 120026):
+        for code in (0, -1, 26, 100001, 90001, 390001, 6001, 1000000, 120026, 180001, 386025):
             with self.subTest(invalid_code=code):
                 self.assertFalse(valid_item_code(code))
 
@@ -184,7 +227,7 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertLess(collect.index("InventoryItemCodes.RemoveAt(AddedIndex);"),
                         collect.index("return false;", collect.index("if (!SaveWorldProgress()) {")))
         self.assertLess(collect.index("if (!SaveWorldProgress()) {"), collect.rindex("return true;"))
-        self.assertIn("if (InventoryItemCodes.Num() > 10000 || ResidentQuestStates.Num() > 64", saver)
+        self.assertIn("if (InventoryItemCodes.Num() > 10000 || ResidentQuestStates.Num() > MoonfallQuestJournal::MaxStoredRecords", saver)
         self.assertIn("|| DiscoveredShrineIds.Num() > 64", saver)
         self.assertIn("Save->InventoryItemCodes = InventoryItemCodes;", saver)
         self.assertIn("Save->InventoryItemCodes.Num() > 10000", loader)
@@ -222,7 +265,7 @@ class TestRacialPersistence(unittest.TestCase):
             "void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
         for expression in (
             "Save->InventoryItemCodes.Num() > 10000",
-            "Save->Version >= 6 && Save->ResidentQuestStates.Num() > 64",
+            "Save->Version >= 6 && Save->ResidentQuestStates.Num() > MoonfallQuestJournal::MaxStoredRecords",
         ):
             self.assertIn(expression, loader)
         reject = loader.split("if (Save->InventoryItemCodes.Num() > 10000", 1)[1].split(
@@ -251,7 +294,7 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertIn("bPersistentSaveWritesBlocked || !bHasRespawnCheckpointLocation", save)
         self.assertLess(save.index("if (!bWorldProgressInitialized || bWorldProgressLoadInProgress"),
                         save.index("UGameplayStatics::SaveGameToSlot("))
-        self.assertIn("Save->Version < 1 || Save->Version > 12", load)
+        self.assertIn("Save->Version < 1 || Save->Version > MaxEquipmentSaveVersion", load)
         self.assertIn("bPersistentSaveWritesBlocked = true;", load)
         self.assertIn("bPersistentSaveWritesBlocked = false;", load)
         self.assertLess(load.index("bPersistentSaveWritesBlocked = true;"),
@@ -334,7 +377,10 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertLess(begin.index("InitialSpawnTransform = GetActorTransform();"),
                         begin.index("LoadWorldProgress();"))
         self.assertIn("if (RestoreMoonfallPlayerStart(this)) return true;", fallback)
-        self.assertIn("if (!bHasInitialSpawnTransform) return false;", fallback)
+        self.assertIn("if (!bHasInitialSpawnTransform || InitialSpawnTransform.ContainsNaN()) return false;", fallback)
+        self.assertLess(fallback.index("InitialSpawnTransform.ContainsNaN()"), fallback.index("TeleportTo(Location"))
+        self.assertLess(helper.index("Start->IsActorBeingDestroyed()"), helper.index("Hero->TeleportTo("))
+        self.assertLess(helper.index("Start->GetActorRotation().ContainsNaN()"), helper.index("Hero->TeleportTo("))
         self.assertIn("Location.ContainsNaN()", fallback)
         self.assertIn("Location.SizeSquared() >= 1.0e14f", fallback)
         self.assertIn("TeleportTo(Location, InitialSpawnTransform.GetRotation().Rotator(), false, false)", fallback)
@@ -409,7 +455,12 @@ class TestRacialPersistence(unittest.TestCase):
             "void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(", 1)[0]
         attempt = shrine_cpp.split("void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(", 1)[1].split(
             "void AMoonfallCheckpointShrine::RetryPendingDiscovery()", 1)[0]
-        self.assertIn("bPersistentSaveWritesBlocked || HasDiscoveredShrine(Shrine->ShrineId)", discover)
+        # Only the isolated Northern preview may discover shrines without
+        # persistent writes; other write-protected campaign worlds still refuse.
+        self.assertIn("(bPersistentSaveWritesBlocked && !bPreviewOnlyShrine)", discover)
+        self.assertIn("AMoonfallNorthPreviewGameMode::StaticClass()", discover)
+        self.assertIn("|| HasDiscoveredShrine(Shrine->ShrineId)", discover)
+        self.assertIn("if (!bPreviewOnlyShrine) {", discover)
         self.assertIn("if (Hero->HasDiscoveredShrine(ShrineId) ||", check)
         self.assertIn("if (Hero->HasDiscoveredShrine(ShrineId))", attempt)
         self.assertNotIn("bPreviouslyDiscovered", discover)
@@ -482,7 +533,9 @@ class TestRacialPersistence(unittest.TestCase):
         self.assertLess(startup.index("LoadWorldProgress();"),
                         startup.index("bWorldProgressInitialized = true;"))
         self.assertIn("!bWorldProgressInitialized || bWorldProgressLoadInProgress", discover)
-        self.assertIn("|| bPersistentSaveWritesBlocked", discover)
+        self.assertIn("(bPersistentSaveWritesBlocked && !bPreviewOnlyShrine)", discover)
+        self.assertIn("AMoonfallNorthPreviewGameMode::StaticClass()", discover)
+        self.assertIn("if (!SaveWorldProgress()) {", discover)
         self.assertIn("ShrineSight.AddIgnoredActor(this)", discover)
         self.assertIn("ShrineSight.AddIgnoredActor(Shrine)", discover)
         self.assertIn("LineTraceTestByChannel(HeroLocation", discover)
@@ -529,7 +582,7 @@ class TestRacialPersistence(unittest.TestCase):
                         discover.index("if (!SaveWorldProgress()) {"))
 
     def test_last_discovered_shrine_controls_respawn_not_autosave(self):
-        self.assertIn("int32 Version = 12;", self.save)
+        self.assertIn("int32 Version = 17;", self.save)
         self.assertIn("FName ActiveShrineId = NAME_None;", self.save)
         self.assertIn("TArray<FName> DiscoveredShrineIds;", self.save)
         self.assertIn("bool DiscoverShrine(AMoonfallCheckpointShrine* Shrine)", self.header)

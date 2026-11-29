@@ -1,7 +1,6 @@
 # Moonfall: six connected regional waystations
 
-**Implementation:** Unreal Engine 5.4 C++ source. This is a draft
-feature, **not** a verified Windows 10/11 executable or cooked content.
+**Implementation:** Unreal Engine 5.4 C++ source. The source integration is present in main; this is **not** proof of a verified Windows 10/11 executable or cooked content.
 
 Six new visitable camps branch north from the existing continuous
 30-dungeon east/west public road. Each region has a distinct landmark name,
@@ -55,8 +54,8 @@ Shattered Sanctuary and Z/Nyra showcase remain untouched.
   `bEnableRegionalWaystations` property, enabled by default. Existing
   saved world progress and original shrine IDs remain compatible.
 - The six new shrines and twelve resident IDs stay below the current
-  64-entry shrine and quest-state save caps, even with prior Crossroads
-  residents. No change to the serialized save schema.
+  64-entry shrine cap and 256-record quest journal storage cap, even with prior Crossroads
+  residents. The journal separately limits active quests to 100 and tracked quests to seven. No change to the serialized save schema.
 
 ## Performance and accessibility
 
@@ -65,8 +64,7 @@ Shattered Sanctuary and Z/Nyra showcase remain untouched.
   ticking actor per prop. Ruins have no collision or dynamic shadows.
   Platforms have physical collision and join the road.
 - Twelve world-space high-contrast labels (one road direction and one camp sign per region), six shrine actors and twelve
-  static NPC actors are spawned once. The arena, all NPCs and shrines
-  have **no per-frame Tick**.
+  NPC actors are spawned once. The arena itself has no per-frame Tick; NPC behavior uses the current living-world implementation.
 - Readable region and shrine names provide non-color navigation cues.
   The existing NPC conversation, quest prompts and Atlas continue using
   the same inputs; no new hotkey or mandatory interaction mode is added.
@@ -74,7 +72,7 @@ Shattered Sanctuary and Z/Nyra showcase remain untouched.
   review the cost of additional residents, text and shrines in a native
   UE profiler; source inspections cannot establish a real frame rate.
 
-## Native validation before merging
+## Outstanding native validation
 
 1. On a real Windows UE5.4 editor, compile the project and open both the
    generated default world and an authored arena with the toggle off.
@@ -89,8 +87,7 @@ Shattered Sanctuary and Z/Nyra showcase remain untouched.
 5. Confirm all 30 dungeon lanes, the original sanctuary, existing
    residents, Z and Nyra character artwork, bosses, and prior saves still
    work. Monitor hitching/physics/render costs on Windows 10 and 11.
-6. Do not merge until native compile and regression playtests are
-   independently verified.
+6. Native compile and regression playtests must be independently verified before describing a build as playable.
 
 Automated checks in `tools/test_unreal_regional_waystations.py`
 cover the counts, ID uniqueness, relative placement, road overlap,
