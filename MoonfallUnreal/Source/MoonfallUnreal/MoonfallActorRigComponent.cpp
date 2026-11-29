@@ -189,6 +189,7 @@ bool UMoonfallActorRigComponent::HasRigCue(FName CueId) const
 TArray<FName> UMoonfallActorRigComponent::GetRigCueIds() const
 {
  TArray<FName> Result;
+ if (!GetCurrentRig()) return Result;
  Result.Reserve(MontageCues.Num());
  for (const auto& Pair : MontageCues)
   if (HasRigCue(Pair.Key))
@@ -276,6 +277,38 @@ bool UMoonfallActorRigComponent::SetRigVisualTier(EMoonfallRigVisualTier NewTier
  }
 }
 
+UAnimMontage* UMoonfallActorRigComponent::FindCompatiblePresentationCue(FName CueId, const USkeletalMeshComponent* Mesh) const
+{
+ if (CueId.IsNone() || !Mesh || Mesh != GetCurrentRig()) return nullptr;
+ const TObjectPtr<UAnimMontage>* Entry = PresentationCues.Find(CueId);
+ UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
+ if (!IsValid(Montage) || Montage->HasRootMotion()
+     || !IsValid(Montage->GetSkeleton()) || Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton())
+  return nullptr;
+ // Cosmetic assets are explicitly exclusive to the presentation system.
+ for (const auto& Pair : MontageCues)
+  if (Pair.Value.Get() == Montage) return nullptr;
+ return Montage;
+}
+
+bool UMoonfallActorRigComponent::HasPresentationCue(FName CueId) const
+{
+ return FindCompatiblePresentationCue(CueId, GetCurrentRig()) != nullptr;
+}
+
+bool UMoonfallActorRigComponent::StopPresentationCue(FName CueId, float BlendOutSeconds)
+{
+ if (!IsInGameThread() || !FMath::IsFinite(BlendOutSeconds) || BlendOutSeconds < 0.f)
+  return false;
+ USkeletalMeshComponent* Mesh = GetCurrentRig();
+ UAnimMontage* Montage = FindCompatiblePresentationCue(CueId, Mesh);
+ if (!Montage) return false;
+ UAnimInstance* Anim = Mesh->GetAnimInstance();
+ if (!IsValid(Anim) || !Anim->Montage_IsPlaying(Montage)) return false;
+ Anim->Montage_Stop(BlendOutSeconds, Montage);
+ return true;
+}
+
 bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate)
 {
  // Bound visual playback; malformed rates must not freeze or reverse a rig.
@@ -286,15 +319,9 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
  USkeletalMeshComponent* Mesh = ResolveCurrentRig();
  if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset()))
   return false;
- const TObjectPtr<UAnimMontage>* Entry = PresentationCues.Find(CueId);
- UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
+ UAnimMontage* Montage = FindCompatiblePresentationCue(CueId, Mesh);
  UAnimInstance* Anim = Mesh->GetAnimInstance();
- if (!IsValid(Montage) || !IsValid(Anim) || Montage->HasRootMotion()
-     || !IsValid(Montage->GetSkeleton()) || Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton())
-  return false;
- // Reject shared gameplay assets even when accidentally added to the allowlist.
- for (const auto& Pair : MontageCues)
-  if (Pair.Value.Get() == Montage) return false;
+ if (!Montage || !IsValid(Anim)) return false;
  // Repeated requests should not restart a gesture or idle variation.
  if (Anim->Montage_IsPlaying(Montage)) return true;
  // Distant actors can skip new optional cues, but never stop active ones.
