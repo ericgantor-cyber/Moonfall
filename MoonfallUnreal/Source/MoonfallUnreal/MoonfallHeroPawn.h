@@ -44,6 +44,7 @@ struct FMoonfallEquipmentVisualEntry
  int32 ItemCode = 0;
  int32 LastItemCode = 0;
  bool bOriginalVisibility = true;
+ bool bAppearanceEnabled = true;
  FName CoverageGroup = NAME_None;
  int32 LayerPriority = 0;
 };
@@ -106,6 +107,11 @@ public:
  // authoring verifies its fit. Does not alter item, layer or geometry.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RefitEquipmentVisual(UStaticMeshComponent* Visual);
+
+ // Runtime-only cosmetic preference for a registered, fitted piece.
+ // Disabled pieces neither display nor suppress other layers.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled);
 
 private:
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
