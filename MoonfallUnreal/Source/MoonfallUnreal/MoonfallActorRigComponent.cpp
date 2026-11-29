@@ -1,5 +1,6 @@
 #include "MoonfallActorRigComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/SkeletalMesh.h"
@@ -185,4 +186,42 @@ bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
   return false;
  Anim->Montage_Stop(BlendOutSeconds, Entry->Get());
  return true;
+}
+
+bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic, FName SocketName)
+{
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner) || !IsValid(Cosmetic) || Cosmetic->GetOwner() != Owner
+     || Cosmetic == Owner->GetRootComponent() || SocketName.IsNone()
+     || Cosmetic->GetCollisionEnabled() != ECollisionEnabled::NoCollision
+     || Cosmetic->IsSimulatingPhysics() || Cosmetic->GetAttachChildren().Num() != 0)
+  return false;
+ if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  RefreshRig();
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Mesh) || Mesh == Cosmetic || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || !Mesh->DoesSocketExist(SocketName) || !Mesh->IsRegistered() || !Cosmetic->IsRegistered())
+  return false;
+ // No gameplay transforms, collision settings, mesh assets or materials are modified.
+ return Cosmetic->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+}
+
+bool UMoonfallActorRigComponent::SetRigClothSuspended(bool bSuspended)
+{
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return false;
+ if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  RefreshRig();
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Mesh) || !IsValid(Mesh->GetSkeletalMeshAsset()) || !Mesh->IsRegistered())
+  return false;
+ if (bSuspended)
+  Mesh->SuspendClothingSimulation();
+ else
+  Mesh->ResumeClothingSimulation();
+ return true; // Request accepted; not evidence of authored cloth on this mesh.
 }
