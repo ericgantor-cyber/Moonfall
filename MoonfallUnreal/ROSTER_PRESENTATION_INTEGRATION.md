@@ -15,3 +15,6 @@ These are material inputs, not a drying simulation or an outdoor-exposure test. 
 - Confirm the shared source material and another actor's material are unchanged.
 - Confirm missing parameters and static placeholder meshes remain safe, and gameplay movement, breathing and save behavior remain unchanged.
 - Native UE5 compile, runtime acceptance and visual inspection remain required.
+
+## Equipment appearance
+In an authored hero Blueprint, attach each optional armor/weapon/accessory static mesh to an existing skeletal socket and disable collision, overlaps and physics. Call `RegisterEquipmentVisual(Visual, Slot, ItemCode)` after component registration. Multiple components can represent the same exact item code. Only registered leaf components on the hero mesh are controlled; default artwork remains untouched. Up to 64 components are accepted. The existing hero Tick refreshes registered pieces at most four times per second, using the validated owned loadout outside save/load/craft transactions. No separate ticking component is introduced. This is exact-item visibility, not procedural armor generation or skeletal clothing deformation. Test equip/unequip, replacement, ring duplicates, crafting, failed transactions, save/load and mesh replacement with authored content. Native runtime testing remains required.
