@@ -64,6 +64,9 @@ private:
  double NextEquipmentVisualRefreshAt = 0.0;
  bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
  void RefreshEquipmentVisuals();
+ // Optional material synchronization retries after mesh swaps and respawns.
+ double NextImmersionVisualRefreshAt = 0.0;
+ void RefreshImmersionVisual(bool bForce);
 
 public:
  // Runtime navigation generated near the player, not over the full 30-dungeon
