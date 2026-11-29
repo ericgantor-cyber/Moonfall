@@ -35,6 +35,10 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAllowLocalScoutGuidance=true;
  void WitnessNearbyDanger(float Now);
+private:
+ // Edge-triggered authored reaction; not saved and never drives gameplay.
+ FName LastEnvironmentPresentationCue = NAME_None;
+public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance);
  bool TrySafeFollowerCatchup(const AMoonfallHeroPawn* Hero);
