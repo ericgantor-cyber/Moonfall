@@ -117,6 +117,16 @@ bool FMoonfallRigVisualTierTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Near teleport restores full"), Choose(500.f, Tier::Minimal, false) == Tier::Full);
  TestTrue(TEXT("Important character retains full"), Choose(10000.f, Tier::Minimal, true) == Tier::Full);
  TestTrue(TEXT("Invalid distance retains full"), Choose(-1.f, Tier::Minimal, false) == Tier::Full);
+ auto ChooseSquared = &UMoonfallActorRigComponent::ChooseVisualTierSquared;
+ const float Distances[] = {0.f, 1699.f, 1700.f, 1701.f, 2299.f, 2300.f, 2301.f,
+                            4499.f, 4500.f, 4501.f, 5499.f, 5500.f, 5501.f, 10000.f};
+ const Tier Tiers[] = {Tier::Full, Tier::Reduced, Tier::Minimal};
+ for (Tier Previous : Tiers)
+  for (float Distance : Distances)
+   TestTrue(TEXT("Squared-distance policy matches public distance API"),
+      ChooseSquared(FMath::Square(static_cast<double>(Distance)), Previous, false) == Choose(Distance, Previous, false));
+ TestTrue(TEXT("Squared invalid distance retains full"), ChooseSquared(-1.0, Tier::Minimal, false) == Tier::Full);
+ TestTrue(TEXT("Squared priority overrides distance"), ChooseSquared(100000000.0, Tier::Minimal, true) == Tier::Full);
  UMoonfallActorRigComponent* Rig = NewObject<UMoonfallActorRigComponent>();
  TestFalse(TEXT("Ownerless tier mutation rejected"), Rig->SetRigVisualTier(Tier::Minimal));
  return true;
