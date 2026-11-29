@@ -23,6 +23,15 @@ inline const TCHAR* StageName(float Value){
  const float V=Sanitize(Value);
  return V>=0.8f?TEXT("Highly defined"):V>=0.6f?TEXT("Muscular"):V>=0.3f?TEXT("Developed"):V>=0.1f?TEXT("Conditioned"):TEXT("Starting physique");
 }
+// Smooth cosmetic interpolation, independent of the earned progression.
+inline float BlendVisual(float Current,float Target,float Delta){
+ const float A=Sanitize(Current),B=Sanitize(Target);
+ if(!FMath::IsFinite(Delta)||Delta<=0.f)return A;
+ if(FMath::Abs(B-A)<=0.0001f)return B;
+ const float Alpha=1.f-FMath::Exp(-5.f*FMath::Min(Delta,0.25f));
+ const float Next=FMath::Lerp(A,B,Alpha);
+ return FMath::Abs(B-Next)<=0.0001f?B:Sanitize(Next);
+}
 inline bool UseWholeBody(bool bCompleteRegional,bool bHasWhole){return !bCompleteRegional&&bHasWhole;}
 inline float NextVisualRefresh(float Now){return FMath::IsFinite(Now)?Now+1.f:0.f;}
 inline bool VisualRefreshDue(float Now,float Next){
