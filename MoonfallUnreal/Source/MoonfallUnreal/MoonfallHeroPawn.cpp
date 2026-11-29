@@ -957,6 +957,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  RefreshAirPocketGuide();
  RefreshSwimPose();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
+  // Optional authored material inputs reflect immersion only. No breathing,
+  // movement, save or weather state is changed by this visual request.
+  if (IsValid(CharacterRig))
+  {
+   static const FName ImmersionControl(TEXT("WaterImmersion"));
+   if (CharacterRig->MaterialScalars.Contains(ImmersionControl))
+    CharacterRig->SetRigMaterialScalar(ImmersionControl, bWaterSubmerged ? 1.f : (bWaterSwimming ? 0.5f : 0.f));
+  }
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
  }
