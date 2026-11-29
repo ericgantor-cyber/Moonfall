@@ -1,7 +1,7 @@
-# Custom player physique (first implementation)
-This is a cosmetic, persistent progression system, not a stat multiplier. Original Z/Nyra assets and NPCs must not receive either opt-in tag.
-* The custom player pawn must carry actor tag `Moonfall.CustomPlayer`; its skeletal body mesh must carry component tag `Moonfall.CustomPlayerBody`.
-* Author two compatible morph targets on that custom mesh: `MF_PlayerMuscle` (muscular definition) and `MF_PlayerConditioning` (athletic conditioning). No original art or skeleton scaling is performed. Call RefreshPlayerPhysique after custom mesh assignment/possession.
-* Successful sword hits and actual grounded sprinting advance cosmetic values. Completed authored workout interactions can call CompletePlayerWorkout(true/false) after completion; a ten-second cooldown limits repeated awards. Workout props, animation, nutrition, armor morphs and character-panel preview are not included in this pass.
-* The existing world-save transaction stores two bounded tagged values. Older saves default to neutral. Existing stats, collision, hitboxes and equipment are unchanged.
-* Before shipping: author and verify morph targets, implement workout interactions, test compatible armor at all blends, verify saved appearance after possession and reload, confirm Z/Nyra and NPCs remain visually unchanged, run native automation and packaged GPU tests.
+# Custom player physique
+Player-exclusive cosmetic development, with upper body, core, legs and conditioning. No stat inflation, skeleton scale, hitbox change, or edits to Z/Nyra assets.
+- Apply actor tag `Moonfall.CustomPlayer` and body component tag `Moonfall.CustomPlayerBody` only to the custom avatar. Never apply them to original heroes or NPCs. Call RefreshPlayerPhysique after assigning a new custom mesh.
+- Author `MF_PlayerUpperBody`, `MF_PlayerCore`, `MF_PlayerLegs` and `MF_PlayerConditioning` on the custom body. A legacy `MF_PlayerMuscle` target is an aggregate fallback. Regional and aggregate targets never stack. Missing targets are skipped.
+- Successful melee develops arms/core; grounded sprinting develops legs and conditioning. Progress is bounded and saved as tagged fields; earlier whole-body saves migrate evenly into the three regions.
+- A Blueprint interaction can call BeginPlayerWorkout(station,type), where station is a nearby actor tagged `Moonfall.WorkoutStation`. 0 upper, 1 core, 2 legs, 3 endurance, 4 full-body. Twelve seconds of valid stationary exercise, automatic completion, ten seconds recovery. Movement, combat, invalid station, death or menus cancel on active ticks. The old completion API cannot grant an instant workout. No new keybinds.
+- Workout props, actual interaction/animation assets, nutrition, armor morphs and preview UI remain unimplemented. Native compilation, packaged visual inspection and save/restore playtesting required.
