@@ -627,6 +627,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("State::Mixed", slot_query)
         self.assertLess(slot_toggle.index("MatchesEquipmentVisualCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
         self.assertIn("RefreshEquipmentVisuals();", slot_toggle)
+        self.assertLess(slot_toggle.index("if (Entry.bAppearanceEnabled == bEnabled) continue;"),
+                        slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertLess(slot_toggle.index("if (bChanged)"), slot_toggle.index("RefreshEquipmentVisuals();"))
+        self.assertIn("return bMatched;", slot_toggle)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
         layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
         self.assertIn("!bWorn || Group.IsNone() || Priority < 0 || Priority > 255", layer_policy)
