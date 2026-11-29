@@ -96,7 +96,8 @@ int main() {
  float wait=0.f;
  if (!TryCooldownRemaining(0.8f,0.7f,0.f,0.20f,wait) || wait!=0.f) return 25;
  if (!TryCooldownRemaining(0.8f,0.5f,0.f,0.20f,wait) || wait<=0.f) return 26;
- if (TryCooldownRemaining(0.8f,0.7f,0.f,0.21f,wait)) return 27;
+ if (!TryCooldownRemaining(0.8f,0.5f,0.f,0.50f,wait) || std::fabs(wait-(0.8f/1.5f-0.5f))>0.001f) return 27;
+ if (TryCooldownRemaining(0.8f,0.7f,0.f,1.01f,wait)) return 31;
  if (TryCooldownRemaining(0.8f,0.7f,0.f,-0.01f,wait)) return 28;
  if (TryCooldownRemaining(0.8f,0.7f,0.f,std::numeric_limits<float>::quiet_NaN(),wait)) return 29;
  if (TryCooldownRemaining(0.8f,-1.f,-2.f,0.f,wait)) return 30;

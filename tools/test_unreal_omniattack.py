@@ -231,10 +231,10 @@ int main() {
         self.assertIn("const int32 NextSwingStage", melee)
         self.assertIn("ComboMontages.IsValidIndex(NextSwingStage - 1)", melee)
         self.assertIn("ComboMontages[NextSwingStage - 1].Get()", melee)
-        self.assertEqual(melee.count("Anim->Montage_Play(Montage, 1.f);"), 1)
-        self.assertLess(melee.index("Anim->Montage_Play(Montage, 1.f);"),
+        self.assertEqual(melee.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+        self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
                         melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"))
-        self.assertLess(melee.index("Anim->Montage_Play(Montage, 1.f);"),
+        self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
                         melee.index("Enemy->TakeMeleeDamage("))
         self.assertIn("OnMeleeSwing(CurrentSwordAngle, false);", melee)
         self.assertIn("OnMeleeSwing(CurrentSwordAngle, bConnected);", melee)
