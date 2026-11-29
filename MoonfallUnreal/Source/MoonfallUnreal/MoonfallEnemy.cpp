@@ -29,6 +29,7 @@
 #include "CollisionQueryParams.h"
 #include "EngineUtils.h"
 #include "Misc/GuardValue.h"
+#include "HAL/PlatformTime.h"
 AMoonfallEnemy::AMoonfallEnemy() {
   Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
   SetRootComponent(Body);
@@ -671,7 +672,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
  {
   const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
+  const auto PreviousVisualTier=CharacterRig->VisualTier;
   CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
+  // Stagger continuous material reads; keep boss phase and break signals immediate.
+  const bool bVisualEligible=GetNetMode()!=NM_DedicatedServer &&
+      CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
+  const double VisualNow=FPlatformTime::Seconds();
+  const bool bRefreshResources=bVisualEligible && FMath::IsFinite(VisualNow) &&
+      (VisualNow>=NextResourceVisualRefreshAt || PreviousVisualTier!=CharacterRig->VisualTier);
+  if (bRefreshResources) NextResourceVisualRefreshAt=VisualNow+0.25;
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
@@ -688,7 +697,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   {
    static const FName WearControl(TEXT("Combat.DamageWear"));
    float Wear=0.f;
-   if (CharacterRig->MaterialScalars.Contains(WearControl) &&
+   if (bRefreshResources && CharacterRig->MaterialScalars.Contains(WearControl) &&
        UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear))
     CharacterRig->SetRigMaterialScalar(WearControl, Wear);
   }
@@ -698,7 +707,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    static const FName PostureControl(TEXT("Combat.PosturePressure"));
    static const FName BrokenControl(TEXT("Combat.PostureBroken"));
    float Pressure=0.f;
-   if (CharacterRig->MaterialScalars.Contains(PostureControl) &&
+   if (bRefreshResources && CharacterRig->MaterialScalars.Contains(PostureControl) &&
        UMoonfallActorRigComponent::TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure))
     CharacterRig->SetRigMaterialScalar(PostureControl,Pressure);
    if (CharacterRig->MaterialScalars.Contains(BrokenControl) && FMath::IsFinite(PostureBrokenUntil))
