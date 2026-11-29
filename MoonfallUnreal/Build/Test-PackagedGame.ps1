@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$GameExecutable,
-    [ValidateSet('DX12','DX11')][string]$GraphicsRHI = 'DX12',
-    [int]$ObservationSeconds = 8
+    [int]$ObservationSeconds = 8,
+    [ValidateSet('DX12','DX11')][string]$GraphicsRHI = 'DX12'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
