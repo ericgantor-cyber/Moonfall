@@ -9,3 +9,5 @@ No dedicated exercise objects, exercise menus, exercise timers or new input bind
 
 ## Visual integration
 The existing Stats & Gear sheet shows a compact four-region read-only progress block on sufficiently tall/wide layouts, with a mesh-pending warning if no supported muscle targets exist. Existing tabs and reserved gear area are unchanged. Custom character preview meshes must be tagged `Moonfall.CustomPlayerPreview` and use exactly the same skeletal mesh asset as the custom player. Call RefreshCustomPlayerPhysique on the existing preview actor after assigning that mesh. Equipped armor morphs refresh on the existing equipment update path; late body assignment and time-reset safeguards included. No original asset modifications or actual morph creation in this pass.
+
+Character creator now refreshes the opted-in matching custom preview on binding, race selection, rotation, zoom and reset. Movement modes retain separate subsecond active-time credits until menu/death/unload reset, avoiding lost progress on quick movement transitions. Partial regional morphs work if no whole-body fallback exists. No mesh creation in this revision.
