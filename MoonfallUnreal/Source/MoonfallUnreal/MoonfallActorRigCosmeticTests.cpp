@@ -50,6 +50,8 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless material control rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
  TestFalse(TEXT("Negative scalar rejected"), Rig->SetRigMaterialScalar(Wetness, -0.1f));
  TestFalse(TEXT("Excess scalar rejected"), Rig->SetRigMaterialScalar(Wetness, 1.1f));
+ TestFalse(TEXT("Ownerless material restore rejected"), Rig->RestoreRigMaterialSlot(0));
+ TestFalse(TEXT("Negative material slot restore rejected"), Rig->RestoreRigMaterialSlot(-1));
  Rig->MaterialScalars.Add(FName(TEXT("DuplicateWetness")), Binding);
  TestFalse(TEXT("Ambiguous material target rejected"), Rig->SetRigMaterialScalar(Wetness, 0.5f));
  TestFalse(TEXT("Ownerless combat cue query rejected"), Rig->HasRigCue(FName(TEXT("Attack"))));
