@@ -1,0 +1,17 @@
+# Roster presentation: environmental integration
+
+The shared actor rig accepts explicit authored material scalar bindings. It never changes the source artwork or gameplay stats.
+
+| Actor | Control ID | Values | Update source |
+| --- | --- | --- | --- |
+| Hero | `WaterImmersion` | 0 dry-state, 0.5 swimming, 1 submerged | Existing swim-state transition |
+| Resident | `WeatherWetness` | 0 other weather, 0.6 rain, 1 storm | Existing bounded living-world pulse, except Minimal tier |
+
+These are material inputs, not a drying simulation or an outdoor-exposure test. The material author must decide how they affect the visual surface. The controls are absent by default and only existing normalized scalar parameters on explicitly bound slots are supported. No new texture, mesh or material assets are included. A hero mesh swapped while already swimming may require a new transition or explicit refresh by its Blueprint. The resident pulse updates again when the tier becomes eligible.
+
+## Runtime acceptance
+- Test swimming entry, submersion, resurfacing, exit, death and respawn with an authored parameter.
+- Test rain, storm and clear transitions on an authored resident; verify full/reduced detail resumes updates after minimal detail.
+- Confirm the shared source material and another actor's material are unchanged.
+- Confirm missing parameters and static placeholder meshes remain safe, and gameplay movement, breathing and save behavior remain unchanged.
+- Native UE5 compile, runtime acceptance and visual inspection remain required.
