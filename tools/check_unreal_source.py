@@ -605,6 +605,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(appearance.index("MatchesEquipmentVisualFit(*Entry)"), appearance.index("Entry->bAppearanceEnabled = bEnabled"))
         self.assertIn("if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false)", appearance)
         self.assertNotIn("SetVisibility(true", appearance)
+        self.assertIn("if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();", appearance)
+        self.assertLess(appearance.index("Entry->bAppearanceEnabled = bEnabled"),
+                        appearance.index("if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();"))
         self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", appearance)
         slot_access = hero.split("bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[1].split(
             "EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState", 1)[0]
