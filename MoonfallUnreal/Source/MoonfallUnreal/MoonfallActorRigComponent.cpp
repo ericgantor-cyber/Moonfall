@@ -93,6 +93,18 @@ void UMoonfallActorRigComponent::BeginPlay()
  RefreshRig();
 }
 
+void UMoonfallActorRigComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ ReleaseOwnedMaterials(RigMesh.Get());
+ RigMesh.Reset();
+ ActiveRigMesh = nullptr;
+ ObservedRigAsset.Reset();
+ ObservedPreferredRigMesh.Reset();
+ bRigAvailable = false;
+ bLastCuePlayed = false;
+ Super::EndPlay(EndPlayReason);
+}
+
 USkeletalMeshComponent* UMoonfallActorRigComponent::GetCurrentRig() const
 {
  if (!IsInGameThread()) return nullptr;
@@ -165,10 +177,12 @@ void UMoonfallActorRigComponent::RefreshRig()
    }
   }
  }
- if (PreviousMesh != RigMesh)
+ if (PreviousMesh != RigMesh
+     || (RigMesh.IsValid() && RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()))
  {
-  PrivateMaterialInstances.Reset();
-  OriginalMaterials.Reset();
+  // Old slots are eligible only while their original asset is still installed.
+  // Never carry an old material over to a different skeletal asset.
+  ReleaseOwnedMaterials(PreviousMesh.Get());
  }
  ActiveRigMesh = RigMesh.Get();
  ObservedPreferredRigMesh = PreferredRigMesh;
@@ -424,8 +438,17 @@ bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Val
 bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(int32 MaterialSlot)
 {
  // Do not resolve to another mesh or touch a slot replaced by other systems.
- USkeletalMeshComponent* Mesh = GetCurrentRig();
- if (!Mesh || MaterialSlot < 0 || MaterialSlot >= Mesh->GetNumMaterials()) return false;
+ return RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot);
+}
+
+bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(USkeletalMeshComponent* Mesh, int32 MaterialSlot)
+{
+ if (!IsInGameThread() || !IsValid(Mesh) || !IsValid(GetOwner())
+     || GetOwner()->IsTemplate() || GetOwner()->IsActorBeingDestroyed()
+     || Mesh->GetOwner() != GetOwner() || !Mesh->IsRegistered()
+     || !ObservedRigAsset.IsValid() || Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()
+     || MaterialSlot < 0 || MaterialSlot >= Mesh->GetNumMaterials())
+  return false;
  const auto* InstanceRef = PrivateMaterialInstances.Find(MaterialSlot);
  const auto* OriginalRef = OriginalMaterials.Find(MaterialSlot);
  UMaterialInstanceDynamic* Instance = InstanceRef ? InstanceRef->Get() : nullptr;
@@ -437,6 +460,19 @@ bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(int32 MaterialSlot)
  PrivateMaterialInstances.Remove(MaterialSlot);
  OriginalMaterials.Remove(MaterialSlot);
  return true;
+}
+
+void UMoonfallActorRigComponent::ReleaseOwnedMaterials(USkeletalMeshComponent* Mesh)
+{
+ if (!IsInGameThread()) return;
+ // Copy keys because successful restoration removes the corresponding records.
+ TArray<int32> Slots;
+ PrivateMaterialInstances.GetKeys(Slots);
+ for (int32 Slot : Slots)
+  RestoreOwnedMaterialSlot(Mesh, Slot);
+ // Invalid, replaced or incompatible slots are deliberately relinquished.
+ PrivateMaterialInstances.Reset();
+ OriginalMaterials.Reset();
 }
 
 bool UMoonfallActorRigComponent::AttachRigCosmetic(UPrimitiveComponent* Cosmetic, FName SocketName)
