@@ -15,6 +15,7 @@
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
 #include "MoonfallPhysiqueRules.h"
+#include "Engine/SkeletalMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Misc/DateTime.h"
@@ -781,6 +782,7 @@ void AMoonfallHeroPawn::BeginPlay() {
     this, &AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary);
  }
  bWorldProgressInitialized = true;
+ RefreshPlayerPhysique();
  // Returning saves also need the Sanctuary location for contextual guidance.
  // Find it once now and retry once next tick if the GameMode spawns the arena later.
  CacheStartingSanctuaryAnchor();
@@ -840,6 +842,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  // defeat/respawn timers, leaving the hero unable to save or respawn.
  const float SafeTimerDelta = FMath::IsFinite(DeltaSeconds)
      ? FMath::Clamp(DeltaSeconds, 0.f, 0.25f) : 0.f;
+ if (ActivePlayerWorkout>=0) TickPlayerWorkout(SafeTimerDelta);
  // Native swimming mode, never a height-only guess about whether the hero is in water.
  const bool bWasSwimming = bWaterSwimming;
  const bool bWasSubmerged = bWaterSubmerged;
@@ -1277,7 +1280,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   PlayerSprintTrainingSeconds+=FMath::Clamp(StaminaDelta,0.f,0.1f);
   if (PlayerSprintTrainingSeconds>=1.f) {
    PlayerSprintTrainingSeconds-=1.f;
-   AdvancePlayerPhysique(0.f,0.0005f);
+   AdvancePlayerPhysique(0.f,0.0001f,0.0003f,0.0005f);
   }
  }
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
@@ -3060,7 +3063,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
- if (bConnected) AdvancePlayerPhysique(0.001f,0.f);
+ if (bConnected) AdvancePlayerPhysique(0.001f,0.0004f,0.f,0.f);
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  const bool bResolvedSwordRiposte = bConnected && bCounterReady;
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
@@ -3219,26 +3222,78 @@ bool AMoonfallHeroPawn::CanTrainPlayerPhysique() const {
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if (!HasCustomPlayerPhysique()) return;
  USkeletalMeshComponent* Body=GetMesh();
- Body->SetMorphTarget(FName(TEXT("MF_PlayerMuscle")),MoonfallPhysique::Sanitize(PlayerMuscle));
- Body->SetMorphTarget(FName(TEXT("MF_PlayerConditioning")),MoonfallPhysique::Sanitize(PlayerConditioning));
+ const USkeletalMesh* Asset=Body->GetSkeletalMeshAsset();
+ if (!IsValid(Asset)) return;
+ const FName Whole(TEXT("MF_PlayerMuscle")), Upper(TEXT("MF_PlayerUpperBody")),
+     Core(TEXT("MF_PlayerCore")), Legs(TEXT("MF_PlayerLegs")),
+     Conditioning(TEXT("MF_PlayerConditioning"));
+ // Never stack the legacy whole-body shape over regional shapes.
+ const bool bRegional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
+ const auto Apply=[&](FName Name,float Weight){
+  if(Asset->FindMorphTarget(Name)) Body->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
+ };
+ Apply(Whole,bRegional?0.f:PlayerMuscle);
+ Apply(Upper,bRegional?PlayerUpperBody:0.f);
+ Apply(Core,bRegional?PlayerCore:0.f);
+ Apply(Legs,bRegional?PlayerLegs:0.f);
+ Apply(Conditioning,PlayerConditioning);
 }
-void AMoonfallHeroPawn::AdvancePlayerPhysique(float MuscleGain,float ConditioningGain) {
+void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain) {
  if (!CanTrainPlayerPhysique()) return;
- const float NextMuscle=MoonfallPhysique::Advance(PlayerMuscle,MuscleGain);
- const float NextConditioning=MoonfallPhysique::Advance(PlayerConditioning,ConditioningGain);
- if (NextMuscle==PlayerMuscle && NextConditioning==PlayerConditioning) return;
- PlayerMuscle=NextMuscle;
- PlayerConditioning=NextConditioning;
+ const float U=MoonfallPhysique::Advance(PlayerUpperBody,UpperGain);
+ const float C=MoonfallPhysique::Advance(PlayerCore,CoreGain);
+ const float L=MoonfallPhysique::Advance(PlayerLegs,LegsGain);
+ const float E=MoonfallPhysique::Advance(PlayerConditioning,ConditioningGain);
+ if(U==PlayerUpperBody&&C==PlayerCore&&L==PlayerLegs&&E==PlayerConditioning)return;
+ PlayerUpperBody=U;PlayerCore=C;PlayerLegs=L;PlayerConditioning=E;
+ PlayerMuscle=MoonfallPhysique::WholeBody(U,C,L);
  RefreshPlayerPhysique();
 }
-bool AMoonfallHeroPawn::CompletePlayerWorkout(bool bStrengthWorkout) {
- if (!CanTrainPlayerPhysique() || IsRecentlyInCombatForAmbientAI()) return false;
+bool AMoonfallHeroPawn::CanContinuePlayerWorkout() const {
+ const AActor* Station=PlayerWorkoutStation.Get();
+ return CanTrainPlayerPhysique() && IsValid(Station) && Station->GetWorld()==GetWorld()
+     && Station->ActorHasTag(FName(TEXT("Moonfall.WorkoutStation")))
+     && !IsRecentlyInCombatForAmbientAI() && !bWaterSwimming && GetCharacterMovement()
+     && GetCharacterMovement()->IsMovingOnGround()
+     && !GetVelocity().ContainsNaN() && GetVelocity().SizeSquared2D()<=FMath::Square(25.f)
+     && !GetActorLocation().ContainsNaN() && !Station->GetActorLocation().ContainsNaN()
+     && FVector::DistSquared(GetActorLocation(),Station->GetActorLocation())<=FMath::Square(200.f);
+}
+bool AMoonfallHeroPawn::BeginPlayerWorkout(AActor* Station,int32 WorkoutType) {
+ if(ActivePlayerWorkout>=0 || !MoonfallPhysique::ValidWorkout(WorkoutType) || !CanTrainPlayerPhysique())return false;
  const float Now=GetWorld()->GetTimeSeconds();
- if (!FMath::IsFinite(Now) || Now<NextPlayerWorkoutAt) return false;
- if ((bStrengthWorkout?PlayerMuscle:PlayerConditioning)>=1.f) return false;
- NextPlayerWorkoutAt=Now+10.f;
- AdvancePlayerPhysique(bStrengthWorkout?0.02f:0.f,bStrengthWorkout?0.f:0.02f);
+ if(!FMath::IsFinite(Now)||Now<NextPlayerWorkoutAt)return false;
+ PlayerWorkoutStation=Station;
+ if(!CanContinuePlayerWorkout()){PlayerWorkoutStation.Reset();return false;}
+ ActivePlayerWorkout=WorkoutType;PlayerWorkoutSeconds=0.f;
  return true;
+}
+void AMoonfallHeroPawn::CancelPlayerWorkout() {
+ ActivePlayerWorkout=-1;PlayerWorkoutSeconds=0.f;PlayerWorkoutStation.Reset();
+}
+float AMoonfallHeroPawn::GetPlayerWorkoutProgress() const {
+ return ActivePlayerWorkout<0?0.f:MoonfallPhysique::Sanitize(PlayerWorkoutSeconds/MoonfallPhysique::WorkoutSeconds);
+}
+void AMoonfallHeroPawn::TickPlayerWorkout(float DeltaSeconds) {
+ if(!CanContinuePlayerWorkout()){CancelPlayerWorkout();return;}
+ PlayerWorkoutSeconds=FMath::Min(MoonfallPhysique::WorkoutSeconds,
+     PlayerWorkoutSeconds+FMath::Clamp(DeltaSeconds,0.f,0.25f));
+ if(PlayerWorkoutSeconds>=MoonfallPhysique::WorkoutSeconds)FinishPlayerWorkout();
+}
+bool AMoonfallHeroPawn::FinishPlayerWorkout() {
+ if(!MoonfallPhysique::ValidWorkout(ActivePlayerWorkout)
+     ||PlayerWorkoutSeconds<MoonfallPhysique::WorkoutSeconds||!CanContinuePlayerWorkout())return false;
+ const auto Gain=MoonfallPhysique::Workout(ActivePlayerWorkout);
+ const float Now=GetWorld()->GetTimeSeconds();
+ CancelPlayerWorkout();
+ if(!FMath::IsFinite(Now))return false;
+ NextPlayerWorkoutAt=Now+10.f;
+ AdvancePlayerPhysique(Gain.Upper,Gain.Core,Gain.Legs,Gain.Conditioning);
+ return true;
+}
+bool AMoonfallHeroPawn::CompletePlayerWorkout(bool bStrengthWorkout) {
+ if(ActivePlayerWorkout<0 || (ActivePlayerWorkout!=3)!=bStrengthWorkout)return false;
+ return FinishPlayerWorkout();
 }
 void AMoonfallHeroPawn::BeginSprint() {
 
@@ -6448,6 +6503,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
  Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
+ Save->bPlayerRegionalPhysique=true;
+ Save->PlayerUpperBody=MoonfallPhysique::Sanitize(PlayerUpperBody);
+ Save->PlayerCore=MoonfallPhysique::Sanitize(PlayerCore);
+ Save->PlayerLegs=MoonfallPhysique::Sanitize(PlayerLegs);
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
      ? FDateTime::UtcNow().ToUnixTimestamp() + FMath::CeilToInt64(FMath::Min(Cooldown, 45.f)) : 0;
@@ -6869,9 +6928,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  RacePowerActiveUntil = 0.f;
  RaceId = Save->Version >= 2 ? FMath::Clamp(Save->RaceId, 0, 11) : 0;
  bRaceChosen = Save->Version >= 2 && Save->bRaceChosen;
- PlayerMuscle=MoonfallPhysique::Sanitize(Save->PlayerMuscle);
+ const float LegacyMuscle=MoonfallPhysique::Sanitize(Save->PlayerMuscle);
+ PlayerUpperBody=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerUpperBody:LegacyMuscle);
+ PlayerCore=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerCore:LegacyMuscle);
+ PlayerLegs=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerLegs:LegacyMuscle);
+ PlayerMuscle=MoonfallPhysique::WholeBody(PlayerUpperBody,PlayerCore,PlayerLegs);
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
  PlayerSprintTrainingSeconds=0.f;
+ CancelPlayerWorkout();
  RefreshPlayerPhysique();
  Level = FMath::Clamp(Save->Level, 1, 100);
  TalentRanks = LoadedTalentRanks;
