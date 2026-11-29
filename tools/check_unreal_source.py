@@ -1081,6 +1081,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_mastery_preview_confirmed_action_guards(self):
+        owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
+        for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
+                      "bWorldProgressInitialized", "bWorldProgressLoadInProgress",
+                      "bPersistentSaveWritesBlocked", "MasteryPreviewMode(GetWorld())"):
+            self.assertIn(guard, owner)
+        self.assertIn("HealthBeforeSpell>0.f&&Enemy->Health<=0.f", self.hero_cpp)
+        self.assertIn("bResolvedSwordKill&&HealthBefore>0.f", self.hero_cpp)
+        self.assertEqual(self.hero_cpp.count("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)"), 3)
+        self.assertNotIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SuccessfulDefense)", self.hero_cpp)
+        for callback in ("Crafted", "Reforged", "Ascended"):
+            end = self.hero_cpp.index("OnEquipment" + callback + "(NewCode, Cost)")
+            start = self.hero_cpp.rfind("Salvage -= Cost;", 0, end)
+            self.assertGreaterEqual(start, 0)
+            self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
+
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
                                  ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
