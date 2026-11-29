@@ -396,6 +396,7 @@ bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Val
   const TWeakObjectPtr<UMaterialInstanceDynamic>* Previous = PrivateMaterialInstances.Find(Slot);
   if (!Previous || Previous->Get() != Instance || Instance->GetOuter() != Mesh)
    return false;
+  if (FMath::IsNearlyEqual(ExistingValue, Value)) return true;
  }
  else
  {
