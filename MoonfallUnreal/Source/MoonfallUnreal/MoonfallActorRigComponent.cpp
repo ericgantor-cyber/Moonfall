@@ -260,24 +260,48 @@ bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
 
 EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTier(float DistanceCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter)
 {
- // Unknown distances retain full fidelity instead of suppressing cues.
- if (bImportantCharacter || !FMath::IsFinite(DistanceCm) || DistanceCm < 0.f)
+ if (!FMath::IsFinite(DistanceCm) || DistanceCm < 0.f)
   return EMoonfallRigVisualTier::Full;
- // 20/50 m nominal thresholds with a 3/5 m hysteresis band.
+ return ChooseVisualTierSquared(FMath::Square(static_cast<double>(DistanceCm)), PreviousTier, bImportantCharacter);
+}
+
+EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTierSquared(double DistanceSquaredCm, EMoonfallRigVisualTier PreviousTier, bool bImportantCharacter)
+{
+ // Unknown distances retain full fidelity instead of suppressing cues.
+ if (bImportantCharacter || !FMath::IsFinite(DistanceSquaredCm) || DistanceSquaredCm < 0.0)
+  return EMoonfallRigVisualTier::Full;
+ // Preserve the existing 17/23 m and 45/55 m hysteresis boundaries.
+ constexpr double NearEnter = 1700.0 * 1700.0;
+ constexpr double NearExit = 2300.0 * 2300.0;
+ constexpr double FarEnter = 5500.0 * 5500.0;
+ constexpr double FarExit = 4500.0 * 4500.0;
  switch (PreviousTier)
  {
  case EMoonfallRigVisualTier::Full:
-  if (DistanceCm >= 5500.f) return EMoonfallRigVisualTier::Minimal;
-  return DistanceCm >= 2300.f ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Full;
+  if (DistanceSquaredCm >= FarEnter) return EMoonfallRigVisualTier::Minimal;
+  return DistanceSquaredCm >= NearExit ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Full;
  case EMoonfallRigVisualTier::Reduced:
-  if (DistanceCm <= 1700.f) return EMoonfallRigVisualTier::Full;
-  return DistanceCm >= 5500.f ? EMoonfallRigVisualTier::Minimal : EMoonfallRigVisualTier::Reduced;
+  if (DistanceSquaredCm <= NearEnter) return EMoonfallRigVisualTier::Full;
+  return DistanceSquaredCm >= FarEnter ? EMoonfallRigVisualTier::Minimal : EMoonfallRigVisualTier::Reduced;
  case EMoonfallRigVisualTier::Minimal:
-  if (DistanceCm <= 1700.f) return EMoonfallRigVisualTier::Full;
-  return DistanceCm <= 4500.f ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Minimal;
+  if (DistanceSquaredCm <= NearEnter) return EMoonfallRigVisualTier::Full;
+  return DistanceSquaredCm <= FarExit ? EMoonfallRigVisualTier::Reduced : EMoonfallRigVisualTier::Minimal;
  default:
   return EMoonfallRigVisualTier::Full;
  }
+}
+
+void UMoonfallActorRigComponent::UpdateVisualTierFromObserver(const FVector& ObserverLocation, bool bImportantCharacter)
+{
+ // No asset discovery on frequent actor updates; authored rig changes
+ // still use RefreshRig. Dedicated servers have no presentation budget.
+ if (!GetCurrentRig()) return;
+ const AActor* Owner = GetOwner();
+ if (Owner->GetNetMode() == NM_DedicatedServer) return;
+ const double DistanceSquared = bImportantCharacter ? 0.0
+     : FVector::DistSquared(ObserverLocation, Owner->GetActorLocation());
+ const auto Next = ChooseVisualTierSquared(DistanceSquared, VisualTier, bImportantCharacter);
+ if (Next != VisualTier) SetRigVisualTier(Next);
 }
 
 bool UMoonfallActorRigComponent::SetRigVisualTier(EMoonfallRigVisualTier NewTier)
