@@ -891,6 +891,25 @@ bool AMoonfallHeroPawn::UnregisterEquipmentVisual(UStaticMeshComponent* Visual)
  return true;
 }
 
+bool AMoonfallHeroPawn::RefitEquipmentVisual(UStaticMeshComponent* Visual)
+{
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual))
+  return false;
+ auto* Entry = EquipmentVisualEntries.FindByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Candidate) { return Candidate.Component.Get() == Visual; });
+ // A different piece or socket requires an explicit new registration.
+ if (!Entry || Entry->FittedPiece.Get() != Visual->GetStaticMesh()
+     || Entry->FittedSocket != Visual->GetAttachSocketName())
+  return false;
+ if (MatchesEquipmentVisualFit(*Entry)) return true;
+ Entry->FittedBody = GetMesh()->GetSkeletalMeshAsset();
+ // Preserve the originally captured visibility and equipment identity.
+ // The next committed-loadout refresh determines actual visibility.
+ if (Visual->IsVisible()) Visual->SetVisibility(false, false);
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
 void AMoonfallHeroPawn::RefreshEquipmentVisuals()
 {
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
