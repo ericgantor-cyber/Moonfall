@@ -59,10 +59,10 @@ assert "AMoonfallNorthPreviewGameMode::StaticClass()" in begin
 assert "bPersistentSaveWritesBlocked = true;" in begin
 assert begin.index("bPersistentSaveWritesBlocked = true;") < begin.index("LoadWorldProgress();")
 assert begin.index("!bPersistentSaveWritesBlocked") < begin.index(
-    "UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)")
+    "UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)")
 assert "AMoonfallNorthPreviewGameMode::StaticClass()" in load
 assert load.index("AMoonfallNorthPreviewGameMode::StaticClass()") < load.index(
-    "UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)")
+    "UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)")
 assert "bPersistentSaveWritesBlocked" in save
 
 assert "Hero->TeleportTo(Destination" in gate

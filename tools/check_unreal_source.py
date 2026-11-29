@@ -1327,8 +1327,69 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(save.index("SaveGuard(bWorldProgressSaveInProgress,true)"), save.index("SaveGameToSlot"))
         self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress", load)
         self.assertLess(load.index("bWorldProgressSaveInProgress"), load.index("LoadGameFromSlot"))
+        self.assertIn('TEXT("MoonfallMasteryPreviewWorldV1")', self.hero_cpp)
+        self.assertIn('TEXT("MoonfallPersistentWorldV1")', self.hero_cpp)
+        self.assertIn("MoonfallMasterySave::Read(*Save,LoadedMastery)", load)
+        self.assertIn("Save->SkillMasteryVersion!=0", load)
+        self.assertIn("!MasteryMode->bMasteryLedgerRestored", load)
+        self.assertLess(load.index("MoonfallMasterySave::Read(*Save,LoadedMastery)"), load.index("MasteryMode->MasterySessionLedger=LoadedMastery"))
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
+
+    def test_mastery_preview_confirmed_action_guards(self):
+        owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
+        for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
+                      "bWorldProgressInitialized", "bWorldProgressLoadInProgress",
+                      "bPersistentSaveWritesBlocked", "MasteryPreviewMode(GetWorld())"):
+            self.assertIn(guard, owner)
+        self.assertIn("HealthBeforeSpell>0.f&&Enemy->Health<=0.f", self.hero_cpp)
+        self.assertIn("bResolvedSwordKill&&HealthBefore>0.f", self.hero_cpp)
+        self.assertEqual(self.hero_cpp.count("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)"), 3)
+        self.assertNotIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SuccessfulDefense)", self.hero_cpp)
+        for callback in ("Crafted", "Reforged", "Ascended"):
+            end = self.hero_cpp.index("OnEquipment" + callback + "(NewCode, Cost)")
+            start = self.hero_cpp.rfind("Salvage -= Cost;", 0, end)
+            self.assertGreaterEqual(start, 0)
+            self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
+
+    def test_character_presentation_preview_is_bounded_and_read_only(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        body = hud.split("AMoonfallCombatHUD::UpdateCharacterPreview(", 1)[1].split("\n}", 1)[0]
+        for token in ("GetSkeletalMeshAsset()", "ShowOnlyComponent(Mesh)", "PRM_UseShowOnlyList",
+                      "bCaptureEveryFrame=false", "bCaptureOnMovement=false", "Now+0.25",
+                      "384,576", "bReduceMotion", "NM_Standalone"):
+            self.assertIn(token, body)
+        for forbidden in ("SetSkeletalMesh", "SetMaterial(", "SetActorLocation", "SetActorRotation", "SpawnActor"):
+            self.assertNotIn(forbidden, body)
+        self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
+        self.assertIn("MoonfallCharacterPresentation::Resolve", hud)
+        self.assertIn("Profile.MasteryX", hud)
+        self.assertIn("Profile.PortraitX", hud)
+        self.assertIn("CharacterCapture->DestroyComponent()", hud)
+        self.assertIn("Authored model unavailable", hud)
+        self.assertIn("GetEquipmentLoadoutFingerprint()", body)
+        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged&&!bPortraitViewDirty", body)
+        self.assertIn("HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH)", self.hero_cpp)
+        self.assertIn("MoonfallCharacterPresentation::ViewButton(Profile,I)", hud)
+        self.assertIn("B.BoxExtent.ContainsNaN()", body)
+
+    def test_mastery_profile_uses_read_only_projection(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
+        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+                      "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
+            self.assertIn(token, profile)
+        self.assertNotIn("M::Skill::Defense", profile)
+        self.assertNotIn("TryAward(", profile)
+
+    def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
+        body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
+        for guard in ("GetMasteryPreviewOwner()", "IsRouteID(Region,Index)", "bWorldProgressSaveInProgress"):
+            self.assertIn(guard, body)
+        self.assertIn("TryCollectWithTrailReward", body)
+        self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
 
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
@@ -5218,7 +5279,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GEAR: NO UPGRADE", bag)
         self.assertIn("const bool bCompactAdvisor = PanelWidth < 550.f;", bag)
         self.assertIn("if (!Hero->bInventoryOpen || Hero->bCharacterStatsOpen) bAdvisorScoreCached = false;", self.hud)
-        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; return; }", self.hud)
+        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; ReleaseCharacterPreview();return; }", self.hud)
         self.assertIn("int32 CachedAdvisorScore = 0;", hud_header)
         self.assertIn("GEAR ADVISOR: selected gear is an upgrade", bag)
         self.assertIn("GEAR ADVISOR: selected gear is not an upgrade", bag)
@@ -7469,7 +7530,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("sanctuary_firstlight")', arena)
         self.assertIn('TEXT("CrossroadsGuide")', arena)
         self.assertIn("const bool bLoadedWorldProgress = LoadWorldProgress();", begin)
-        self.assertIn("!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)", begin)
+        self.assertIn("!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)", begin)
         self.assertIn("!bPersistentSaveWritesBlocked", begin)
         self.assertIn("TryPlaceNewCharacterAtSanctuary();", begin)
         self.assertIn("SetTimerForNextTick(", begin)
@@ -7479,7 +7540,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         )[1].split("void AMoonfallHeroPawn::BeginPlay()", 1)[0]
         self.assertIn("bStartingSanctuaryPlaced", self.hero_h)
         self.assertIn("if (bStartingSanctuaryPlaced", helper)
-        self.assertIn("UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)", helper)
+        self.assertIn("UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)", helper)
         self.assertIn("bPersistentSaveWritesBlocked", helper)
         self.assertIn("Arena->bEnableStartingSanctuary", helper)
         self.assertIn("Arena->GetStartingSanctuaryLocation()", helper)

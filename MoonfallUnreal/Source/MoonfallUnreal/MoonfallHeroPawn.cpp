@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "MoonfallMoney.h"
@@ -16,6 +17,10 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallMasterySave.h"
+#include "MoonfallMasteryOrb.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Misc/DateTime.h"
@@ -90,6 +95,24 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 // inventory list: carrying loot cannot accidentally grant combat bonuses.
 // Ignore malformed codes so externally edited Blueprint state fails closed.
 namespace {
+bool IsMasteryCheckpointPreview() {
+#if WITH_EDITOR
+ return FParse::Param(FCommandLine::Get(),TEXT("MoonfallMasteryPreview"));
+#else
+ return false;
+#endif
+}
+const FString& MoonfallWorldSlot() {
+ static const FString Campaign(TEXT("MoonfallPersistentWorldV1"));
+ static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
+ return IsMasteryCheckpointPreview()?Preview:Campaign;
+}
+AMoonfallUnrealGameMode* MasteryPreviewMode(UWorld* World) {
+ if(!IsMasteryCheckpointPreview()||!World||World->GetNetMode()!=NM_Standalone)return nullptr;
+ auto* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>();
+ return IsValid(Mode)&&!Mode->IsActorBeingDestroyed()
+     &&!Mode->IsA(AMoonfallNorthPreviewGameMode::StaticClass())?Mode:nullptr;
+}
 namespace InventoryDisplay {
  static const TCHAR* Slots[]={TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory"),TEXT("Head"),TEXT("Shoulders"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),TEXT("Ring 1"),TEXT("Neck"),TEXT("Back"),TEXT("Wrists"),TEXT("Waist"),TEXT("Ring 2"),TEXT("Trinket 2"),TEXT("Off-hand"),TEXT("Ring 3"),TEXT("Ring 4"),TEXT("Ring 5"),TEXT("Ring 6"),TEXT("Ring 7"),TEXT("Ring 8"),TEXT("Ring 9"),TEXT("Ring 10")};
  static const TCHAR* Rarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
@@ -706,7 +729,7 @@ bool AMoonfallHeroPawn::IsNearStartingSanctuary() const {
 
 void AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary() {
  if (bStartingSanctuaryPlaced || !GetWorld() || bPersistentSaveWritesBlocked
-     || UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)) return;
+     || UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)) return;
  for (TActorIterator<AMoonfallArena> It(GetWorld()); It; ++It) {
   const AMoonfallArena* Arena = *It;
   if (!IsValid(Arena) || !Arena->bEnableStartingSanctuary) continue;
@@ -776,13 +799,17 @@ void AMoonfallHeroPawn::BeginPlay() {
  // Recheck once on the next game tick: GameMode may create the arena after
  // this hero's BeginPlay. Neither pass can override a returning player's save.
  if (!bLoadedWorldProgress && !bPersistentSaveWritesBlocked
-     && !UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)
+     && !UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)
      && GetWorld()) {
   TryPlaceNewCharacterAtSanctuary();
   GetWorldTimerManager().SetTimerForNextTick(
     this, &AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary);
  }
  bWorldProgressInitialized = true;
+ if(IsMasteryCheckpointPreview()&&GetWorld()){
+  ReconcileMasteryOrbOverlaps();
+  GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
+ }
  // Returning saves also need the Sanctuary location for contextual guidance.
  // Find it once now and retry once next tick if the GameMode spawns the arena later.
  CacheStartingSanctuaryAnchor();
@@ -2817,6 +2844,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+    AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SpellVictory,
+      Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard);
+   }
    ConfirmedLeechDamage = ActualSpellDamage;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
     ResolvedImpactPoint = Hit.ImpactPoint;
@@ -3345,6 +3378,13 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
+ if(bResolvedSwordKill&&HealthBefore>0.f
+    &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+  const auto Challenge=Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+  AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::MeleeVictory,Challenge);
+  if(ResolvedSwordAngle==0)AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::HeavyVictory,Challenge);
+ }
  const bool bResolvedSwordRiposte = bConnected && bCounterReady;
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
      && !ResolvedSwordImpact.ContainsNaN() && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle);
@@ -4216,6 +4256,7 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  LastLootUpgrade = (Tier + 1) - PreviousEquippedTier;
  if (bUpgradingEquipped && Slot == 1 && PreviousEquippedTier != Tier + 1)
   OnHealthChanged(Health, MaxHealth);
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentCrafted(NewCode, Cost);
  return true;
 }
@@ -4266,6 +4307,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
  Salvage -= Cost;
  ReconcileCraftedInventorySelection();
  LastLootAffix = NewAffix;
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentReforged(NewCode, Cost);
  return true;
 }
@@ -4316,6 +4358,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
  Salvage -= Cost;
  ReconcileCraftedInventorySelection();
  LastLootRarity = Rarity + 1;
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentAscended(NewCode, Cost);
  return true;
 }
@@ -4978,6 +5021,59 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
    : FLinearColor(0.2f, 0.78f, 1.f));
  FinisherFlash->SetIntensity((bReduceMotion ? 900.f : (bNativeFinisherBoss ? 4800.f : 3500.f)) * Envelope);
  FinisherFlash->SetVisibility(true);
+}
+
+AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner() const
+{
+ if(!HasAuthority()||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+    ||!IsPlayerControlled()||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked)
+  return nullptr;
+ return MasteryPreviewMode(GetWorld());
+}
+void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge)
+{
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
+ if(auto* Mode=GetMasteryPreviewOwner()){
+  if(MoonfallSkillMastery::TryAward(Mode->MasterySessionLedger,Action,true,Mode->MasterySessionLedger,Challenge))
+   Mode->bMasteryLedgerRestored=true;
+ }
+}
+int32 AMoonfallHeroPawn::GetSkillMasteryXP(int32 SkillIndex) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::XPFor(Mode->MasterySessionLedger,static_cast<MoonfallSkillMastery::Skill>(SkillIndex)):-1;
+}
+int32 AMoonfallHeroPawn::GetSkillMasteryRank(int32 SkillIndex) const
+{
+ return MoonfallSkillMastery::Rank(GetSkillMasteryXP(SkillIndex));
+}
+
+bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind)
+{
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress
+     ||!MoonfallSkillMastery::IsRouteID(Region,Index))return false;
+ auto* Mode=GetMasteryPreviewOwner();
+ if(!Mode||!MoonfallSkillMastery::TryCollectWithTrailReward(Mode->MasterySessionLedger,Region,Index,Kind,true,Mode->MasterySessionLedger))return false;
+ Mode->bMasteryLedgerRestored=true;
+ return true;
+}
+void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
+{
+ if(!GetMasteryPreviewOwner())return;
+ for(TActorIterator<AMoonfallMasteryOrb> It(GetWorld());It;++It)
+  if(IsValid(*It))It->CheckHeroAtSpawn(this);
+}
+int32 AMoonfallHeroPawn::GetRegionMasteryOrbCount(int32 Region) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::RegionOrbCount(Mode->MasterySessionLedger,Region):-1;
+}
+int32 AMoonfallHeroPawn::GetCompletedMasteryTrails(int32 Region) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::CompletedTrails(Mode->MasterySessionLedger,Region):-1;
 }
 
 void AMoonfallHeroPawn::AwardExperience(int32 Amount)
@@ -5967,7 +6063,6 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
 
 
 namespace {
-const FString MoonfallWorldSlot(TEXT("MoonfallPersistentWorldV1"));
 // Defined with the faction/relationship helpers below; shared by save migration.
 const TArray<FName>& NamedMoonfallResidentIds();
 bool IsNamedMoonfallResident(FName Id);
@@ -6736,7 +6831,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   Save->EquippedSlotCodes[Slot]=CheckedWorn[Slot];
  Save->LeftSpell = LeftSpell;
  Save->RightSpell = RightSpell;
- return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot, 0);
+ if(IsMasteryCheckpointPreview()){
+  const auto* Mode=MasteryPreviewMode(GetWorld());
+  if(!Mode||!IsPlayerControlled()||!IsLocallyControlled()
+     ||UGameplayStatics::GetPlayerPawn(this,0)!=this
+     ||!MoonfallMasterySave::Write(Mode->MasterySessionLedger,*Save))return false;
+ }
+ return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress) return false;
@@ -6749,9 +6850,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Refuse nested loads while the current save is being restored.
  if (bWorldProgressLoadInProgress || bEquipBestInProgress || bTalentAllocationInProgress || !GetWorld() || IsActorBeingDestroyed()) return false;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds()) || GetActorRotation().ContainsNaN()) return false;
- if (!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)) return false;
+ if (!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)) return false;
  const UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
-     UGameplayStatics::LoadGameFromSlot(MoonfallWorldSlot, 0));
+     UGameplayStatics::LoadGameFromSlot(MoonfallWorldSlot(), 0));
  // Refuse newer layouts even when their extra slots happen to be empty;
  // otherwise an older runtime could silently downgrade the save on autosave.
  constexpr int32 MaxEquipmentSaveVersion=MoonfallEquipmentLayout::ActiveSlotCount==MoonfallEquipmentLayout::FullSlotCount?19:
@@ -6762,6 +6863,18 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ MoonfallSkillMastery::State LoadedMastery{};
+ AMoonfallUnrealGameMode* MasteryMode=nullptr;
+ if(IsMasteryCheckpointPreview()){
+  MasteryMode=MasteryPreviewMode(GetWorld());
+  if(!MasteryMode||!MoonfallMasterySave::Read(*Save,LoadedMastery)){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+ }else if(Save->SkillMasteryVersion!=0||!Save->SkillMasteryXP.IsEmpty()
+           ||!Save->SkillMasteryOrbWords.IsEmpty()){
+  // Never overwrite a preview record accidentally copied into a campaign slot.
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->MerchantRestockUtc.Num()!=MoonfallMoney::StockGroups){bPersistentSaveWritesBlocked=true;return false;}
  for(const int64 Deadline:Save->MerchantRestockUtc){
@@ -7205,9 +7318,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  Health = MaxHealth;
  Mana = FMath::Max(0.f, MaxMana);
  Stamina = FMath::Max(0.f, MaxStamina);
+ // Publish mastery only after the ordinary load transaction succeeds.
+ // Respawn must not replace newer in-memory progress with the disk snapshot.
+ if(IsValid(MasteryMode)&&!MasteryMode->IsActorBeingDestroyed()&&!MasteryMode->bMasteryLedgerRestored){
+  MasteryMode->MasterySessionLedger=LoadedMastery;
+  MasteryMode->bMasteryLedgerRestored=true;
+ }
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
+ ReconcileMasteryOrbOverlaps();
  return true;
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
@@ -7262,6 +7382,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   Stamina = FMath::Max(0.f, MaxStamina);
   OnHealthChanged(Health, MaxHealth);
  }
+ ReconcileMasteryOrbOverlaps();
  // Close a defeated bag on forced respawn, but only after recovery succeeded.
  if (bInventoryOpen) ToggleInventory();
  const bool bReadyDefeatedWeapon = DefeatedEquipmentSelection[0] != 0
@@ -8322,6 +8443,8 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     if (ViewW>0 && ViewH>0 && PC->bShowMouseCursor
         && PC->GetMousePosition(MouseX,MouseY)
         && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
+     if(auto* HUD=Cast<AMoonfallCombatHUD>(PC->GetHUD()))
+      if(HUD->HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH))return;
      const float PanelW=FMath::Min(720.f,FMath::Max(280.f,
         FMath::Min(float(ViewW)-24.f,float(ViewW)*0.48f)));
      const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));

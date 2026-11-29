@@ -1,15 +1,32 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "MoonfallCharacterPresentation.h"
 #include "MoonfallCombatHUD.generated.h"
 class AMoonfallHeroPawn;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
+class USkeletalMeshComponent;
+class USkeletalMesh;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallCombatHUD : public AHUD
 {
  GENERATED_BODY()
 public:
  virtual void DrawHUD() override;
+ bool HandleCharacterPreviewPointer(const AMoonfallHeroPawn* Hero,float X,float Y,int32 Width,int32 Height);
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
+ bool UpdateCharacterPreview(const AMoonfallHeroPawn* Hero);
+ void ReleaseCharacterPreview();
+ UPROPERTY(Transient) USceneCaptureComponent2D* CharacterCapture=nullptr;
+ UPROPERTY(Transient) UTextureRenderTarget2D* CharacterTarget=nullptr;
+ TWeakObjectPtr<USkeletalMeshComponent> PreviewMesh;
+ TWeakObjectPtr<USkeletalMesh> PreviewAsset;
+ double NextCharacterCaptureAt=-1.0;
+ uint64 PreviewLoadoutHash=0;
+ MoonfallCharacterPresentation::View PortraitView{};
+ bool bPortraitViewDirty=false;
  float DisplayHealth = -1.f;
  float DisplayMana = -1.f;
  float DisplayStamina = -1.f;
