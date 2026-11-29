@@ -115,6 +115,12 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  FMoonfallRigLookSample GetRigLookSample(const FVector& WorldTarget, float MaxYaw = 65.f, float MaxPitch = 35.f) const;
 
+ // Separate explicit allowlist: never resolve cosmetic requests through
+ // combat MontageCues. Author only presentation-safe animation assets
+ // (including their notifies and referenced animation sequences).
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Presentation")
+ TMap<FName, TObjectPtr<UAnimMontage>> PresentationCues;
+
  // Cosmetic cues (gestures, idle variations, facial montages) must not
  // introduce root motion or interrupt unrelated montage groups.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
@@ -128,7 +134,7 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool SetRigExpression(FName ExpressionId, float Weight);
 
- // Only clears this expression; never resets unrelated facial morphs.
+ // Only clears this expression's target. Ambiguous aliases are rejected.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool ClearRigExpression(FName ExpressionId);
 
