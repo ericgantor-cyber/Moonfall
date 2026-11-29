@@ -126,6 +126,8 @@ private:
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
  float NextHeroCacheRefreshAt = 0.f;
+ // Cosmetic resource polling only; never gates combat or AI updates.
+ double NextResourceVisualRefreshAt = 0.0;
  float MaxHealthAtSpawn = 0.f;
  int32 SpawnBalanceLevel = 1;
  float BossPhaseMessageUntil = 0.f;
