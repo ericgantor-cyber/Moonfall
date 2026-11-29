@@ -7,23 +7,34 @@ inline float Sanitize(float Value) {
 }
 inline float Advance(float Current,float Gain) {
  const float Safe=Sanitize(Current);
- if (!FMath::IsFinite(Gain) || Gain<=0.f) return Safe;
- return FMath::Min(1.f,Safe+FMath::Min(Gain,0.02f));
+ if(!FMath::IsFinite(Gain)||Gain<=0.f)return Safe;
+ // Early visual growth is faster; advanced development takes sustained play.
+ const float Rate=1.f-0.65f*Safe;
+ return FMath::Min(1.f,Safe+FMath::Min(Gain,0.02f)*Rate);
 }
 inline float WholeBody(float Upper,float Core,float Legs) {
  return (Sanitize(Upper)+Sanitize(Core)+Sanitize(Legs))/3.f;
 }
-constexpr float WorkoutSeconds=12.f;
-struct FWorkoutGain {float Upper,Core,Legs,Conditioning;};
-inline bool ValidWorkout(int32 Type){return Type>=0&&Type<5;}
-inline FWorkoutGain Workout(int32 Type) {
- switch(Type) {
- case 0:return {0.02f,0.004f,0.f,0.f};
- case 1:return {0.f,0.02f,0.f,0.002f};
- case 2:return {0.f,0.004f,0.02f,0.003f};
- case 3:return {0.f,0.002f,0.006f,0.02f};
- case 4:return {0.014f,0.014f,0.014f,0.003f};
+inline int32 Percent(float Value){return FMath::FloorToInt(Sanitize(Value)*100.f);}
+inline int32 VisualKey(float U,float C,float L,float E){
+ return ((Percent(U)*101+Percent(C))*101+Percent(L))*101+Percent(E);
+}
+inline const TCHAR* StageName(float Value){
+ const float V=Sanitize(Value);
+ return V>=0.8f?TEXT("Highly defined"):V>=0.6f?TEXT("Muscular"):V>=0.3f?TEXT("Developed"):V>=0.1f?TEXT("Conditioned"):TEXT("Starting physique");
+}
+struct FGain {float Upper,Core,Legs,Conditioning;};
+// One second of actual input-driven movement. No passive or idle gains.
+inline FGain Movement(int32 Mode){
+ switch(Mode){
+ case 1:return {0.f,0.00003f,0.00010f,0.00008f};
+ case 2:return {0.f,0.00020f,0.00065f,0.00085f};
+ case 3:return {0.00045f,0.00035f,0.00040f,0.00065f};
  default:return {0.f,0.f,0.f,0.f};
  }
+}
+// Heavy gear tiers are only a bounded cosmetic exertion proxy, never damage.
+inline FGain Melee(bool bHeavy){
+ return bHeavy?FGain{0.0024f,0.0012f,0.00025f,0.f}:FGain{0.0015f,0.00065f,0.00015f,0.f};
 }
 }
