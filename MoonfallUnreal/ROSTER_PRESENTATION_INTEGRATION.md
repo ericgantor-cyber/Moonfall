@@ -47,3 +47,7 @@ Registration records the exact body skeletal asset, equipment static asset and a
 ### Rig selection safety
 
 An explicit valid same-owner PreferredRigMesh always takes precedence. Without one, ACharacter uses only its canonical body mesh; non-Character actors auto-select only when exactly one valid skeletal mesh exists. Multi-mesh NPCs, enemies and bosses must explicitly select their authored body rather than risk animating hair, armor or accessories. No assets are changed.
+
+### Resident environmental gestures
+
+Optional presentation cue IDs `Environment.Alarmed`, `Environment.Vigilant`, and `Environment.Storm` are requested on eligible state transitions using the existing living-world pulse. Danger takes precedence over weather; conversation, downed or held companions, minimal-tier actors and dedicated servers suppress requests. Leaving those conditions permits a new reaction on re-entry. Missing or blocked cues are not retried every pulse. Author cosmetic-only, non-root-motion montages for the existing rig; no assets, AI decisions or movement rules are changed. Native verification remains required.
