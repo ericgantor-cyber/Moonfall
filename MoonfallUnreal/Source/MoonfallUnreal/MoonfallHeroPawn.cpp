@@ -3313,6 +3313,13 @@ void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
  for(int32 I=0;I<4;++I)
   bNeedsBlend=bNeedsBlend||DisplayedPhysique[I]!=MoonfallPhysique::Sanitize(Target[I]);
  if(!bNeedsBlend){PhysiqueVisualSeconds=0.f;return;}
+ // Reduced motion avoids visible body transitions while preserving earned growth.
+ if(bReduceMotion){
+  for(int32 I=0;I<4;++I)DisplayedPhysique[I]=MoonfallPhysique::Sanitize(Target[I]);
+  PhysiqueVisualSeconds=0.f;
+  RefreshPlayerPhysique();
+  return;
+ }
  if(!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return;
  PhysiqueVisualSeconds+=FMath::Min(DeltaSeconds,0.25f);
  // At most ten presentation updates per second. No actor/component search here.
