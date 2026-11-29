@@ -127,6 +127,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
  EMoonfallEquipmentAppearanceState GetEquipmentSlotAppearanceState(int32 Slot) const;
 
+ // Read-only one-pass snapshot for character HUD; never cached across frames.
+ void GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipmentAppearanceState>& OutStates) const;
+
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled);
 
