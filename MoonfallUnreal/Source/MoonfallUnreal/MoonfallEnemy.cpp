@@ -684,28 +684,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
-  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
-      && FMath::IsFinite(MaxHealthAtSpawn) && MaxHealthAtSpawn>=1.f)
+  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
   {
    static const FName WearControl(TEXT("Combat.DamageWear"));
-   if (CharacterRig->MaterialScalars.Contains(WearControl))
-   {
-    const float HealthFraction=FMath::Clamp(Health/MaxHealthAtSpawn, 0.f, 1.f);
-    const float Wear=float(FMath::RoundToInt((1.f-HealthFraction)*10.f))/10.f;
+   float Wear=0.f;
+   if (CharacterRig->MaterialScalars.Contains(WearControl) &&
+       UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear))
     CharacterRig->SetRigMaterialScalar(WearControl, Wear);
-   }
   }
   // Optional defensive-state material controls: read existing values only.
   if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
   {
    static const FName PostureControl(TEXT("Combat.PosturePressure"));
    static const FName BrokenControl(TEXT("Combat.PostureBroken"));
+   float Pressure=0.f;
    if (CharacterRig->MaterialScalars.Contains(PostureControl) &&
-       FMath::IsFinite(Posture) && FMath::IsFinite(MaxPosture) && MaxPosture>=1.f)
-   {
-    const float Fraction=FMath::Clamp(Posture/MaxPosture,0.f,1.f);
-    CharacterRig->SetRigMaterialScalar(PostureControl,float(FMath::RoundToInt(Fraction*10.f))/10.f);
-   }
+       UMoonfallActorRigComponent::TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure))
+    CharacterRig->SetRigMaterialScalar(PostureControl,Pressure);
    if (CharacterRig->MaterialScalars.Contains(BrokenControl) && FMath::IsFinite(PostureBrokenUntil))
     CharacterRig->SetRigMaterialScalar(BrokenControl,Now<PostureBrokenUntil?1.f:0.f);
   }
