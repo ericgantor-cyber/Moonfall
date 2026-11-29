@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
 #include "MoonfallHeroPawn.h"
@@ -20,6 +21,7 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
  Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
  SetRootComponent(Body);
+ CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
  if (Mesh.Succeeded()) Body->SetStaticMesh(Mesh.Object);
  Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -132,12 +134,29 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
   return;
+ // Reuse the existing world pulse for authored rig budgets. Static-mesh
+ // placeholder residents have no rig and require no presentation work.
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
+  CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion);
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
      + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,
       MoonfallLivingSimulation::Phase(Now,360.f));
+ // Existing regional weather is a cosmetic input, not proof of outdoor
+ // exposure. An authored material may combine it with shelter state.
+ if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
+     && CharacterRig->VisualTier != EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName WeatherControl(TEXT("WeatherWetness"));
+  if (CharacterRig->MaterialScalars.Contains(WeatherControl))
+  {
+   using WeatherType = MoonfallLivingSimulation::EWeather;
+   const float Wetness = Weather == WeatherType::Storm ? 1.f : (Weather == WeatherType::Rain ? 0.6f : 0.f);
+   CharacterRig->SetRigMaterialScalar(WeatherControl, Wetness);
+  }
+ }
  const bool bGuard=SocialRole==FName(TEXT("Guard"));
  const auto Alert=MoonfallLivingSimulation::ReactionFor(
       bGuard?MoonfallLivingSimulation::ERole::Guard
@@ -147,6 +166,39 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bSheltering=(MoonfallLivingSimulation::Severe(Weather) && !bGuard)
       || Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter;
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
+ // Material state follows the existing routine; this is not a new AI decision.
+ if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
+     && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName AlertControl(TEXT("Environment.Alert"));
+  static const FName ShelterControl(TEXT("Environment.SeekingShelter"));
+  if (CharacterRig->MaterialScalars.Contains(AlertControl))
+   CharacterRig->SetRigMaterialScalar(AlertControl,Alert==MoonfallLivingSimulation::EAlertReaction::Normal?0.f:1.f);
+  if (CharacterRig->MaterialScalars.Contains(ShelterControl))
+   CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
+ }
+ // Optional one-shot reactions on changes in danger or regional storm state.
+ // Do not repeat a montage every world pulse or interrupt dialogue/companions.
+ if (!bInConversation && !bCompanionDowned && !bHoldCompanion
+     && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig)
+     && CharacterRig->bRigAvailable && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName AlarmCue(TEXT("Environment.Alarmed"));
+  static const FName GuardCue(TEXT("Environment.Vigilant"));
+  static const FName StormCue(TEXT("Environment.Storm"));
+  const FName Cue=Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter ? AlarmCue
+      : bHoldPost ? GuardCue : MoonfallLivingSimulation::Severe(Weather) ? StormCue : NAME_None;
+  if (Cue!=LastEnvironmentPresentationCue)
+  {
+   LastEnvironmentPresentationCue=Cue;
+   if (!Cue.IsNone() && CharacterRig->PresentationCues.Contains(Cue))
+    CharacterRig->PlayPresentationCue(Cue);
+  }
+ }
+ else
+ {
+  LastEnvironmentPresentationCue=NAME_None;
+ }
  const bool bNearHero=FVector::DistSquared2D(HeroLocation,GetActorLocation())
      < FMath::Square(420.f);
  bool bRoutineHome=false;
@@ -478,7 +530,20 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   }
  }
  LastSpokenLine = Reaction;
+ // The established dialogue callback stays authoritative. Optional mood
+ // montages are attempted only afterward, if the NPC and rig still exist.
+ const TWeakObjectPtr<AMoonfallWorldNPC> Self(this);
  OnDialogueStarted(Hero, Reaction);
+ if (Self.IsValid() && !Self->IsActorBeingDestroyed() && IsValid(Self->CharacterRig))
+ {
+  const auto* MoodEnum = StaticEnum<EMoonfallNpcMood>();
+  const FName MoodCue(*FString::Printf(TEXT("Dialogue.%s"), *MoodEnum->GetNameStringByValue(static_cast<int64>(Self->LastConversationMood))));
+  if (Self->CharacterRig->PresentationCues.Contains(MoodCue))
+  {
+   Self->CharacterRig->SetRigVisualTier(EMoonfallRigVisualTier::Full);
+   Self->CharacterRig->PlayPresentationCue(MoodCue);
+  }
+ }
  return true;
 }
 

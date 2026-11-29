@@ -303,18 +303,29 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_optional_actor_rig_is_no_tick_and_actor_owned(self):
         rig_cpp = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
         rig_h = (ROOT / "MoonfallActorRigComponent.h").read_text(encoding="utf-8")
+        current = rig_cpp.split("UMoonfallActorRigComponent::GetCurrentRig() const", 1)[1].split(
+            "UMoonfallActorRigComponent::ResolveCurrentRig()", 1)[0]
+        resolve = rig_cpp.split("UMoonfallActorRigComponent::ResolveCurrentRig()", 1)[1].split(
+            "void UMoonfallActorRigComponent::RefreshRig()", 1)[0]
+        play = rig_cpp.split("bool UMoonfallActorRigComponent::PlayRigCue(", 1)[1].split(
+            "EMoonfallRigVisualTier UMoonfallActorRigComponent::ChooseVisualTier", 1)[0]
         self.assertIn("PrimaryComponentTick.bCanEverTick = false", rig_cpp)
         self.assertIn("PreferredRigMesh->GetOwner() == Owner", rig_cpp)
-        self.assertIn("IsValid(Anim)", rig_cpp)
-        # A detached or hot-swapped mesh must never receive a montage cue.
-        self.assertIn("if (!CueId.IsNone() && IsValid(Owner) && RigMesh.IsValid()", rig_cpp)
-        self.assertIn("RigMesh->GetOwner() == Owner", rig_cpp)
-        self.assertIn("IsValid(RigMesh->GetSkeletalMeshAsset())", rig_cpp)
-        self.assertLess(rig_cpp.index("RigMesh->GetOwner() == Owner"),
-                        rig_cpp.index("Anim->Montage_Play("))
-        self.assertIn("bPreferredChanged || bAssetChanged", rig_cpp)
+        self.assertIn("Mesh->GetOwner() != Owner", current)
+        self.assertIn("!Mesh->IsRegistered()", current)
+        self.assertIn("!IsValid(Mesh->GetSkeletalMeshAsset())", current)
+        self.assertIn("Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()", current)
+        self.assertIn("PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()", current)
+        self.assertIn("Owner->IsActorBeingDestroyed()", current)
+        self.assertIn("Owner->IsTemplate()", current)
+        self.assertIn("RefreshRig();", resolve)
+        self.assertIn("return GetCurrentRig();", resolve)
+        self.assertLess(play.index("ResolveCurrentRig();"), play.index("Anim->Montage_Play("))
+        self.assertLess(play.index("GetCurrentRig()"), play.index("Anim->Montage_Play("))
+        self.assertIn("IsValid(Anim)", play)
         self.assertIn("bool PlayRigCue(FName CueId)", rig_h)
         self.assertNotIn("SpawnActor", rig_cpp)
+
 
     def test_rig_rejects_montages_for_other_skeletons(self):
         rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
@@ -339,13 +350,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "TArray<FName> UMoonfallActorRigComponent::GetRigCueIds()", 1)[0]
         list_cues = rig.split("TArray<FName> UMoonfallActorRigComponent::GetRigCueIds()", 1)[1].split(
             "bool UMoonfallActorRigComponent::IsRigCuePlaying(", 1)[0]
-        self.assertIn("RigMesh->GetOwner() != Owner", has_cue)
-        self.assertIn("RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()", has_cue)
+        self.assertIn("GetCurrentRig()", has_cue)
+        self.assertIn("if (!Mesh) return false;", has_cue)
+        self.assertIn("IsValid(Entry->Get()->GetSkeleton())", has_cue)
         self.assertIn("Entry->Get()->GetSkeleton() == RigMesh->GetSkeletalMeshAsset()->GetSkeleton()", has_cue)
         self.assertIn("if (HasRigCue(Pair.Key))", list_cues)
         self.assertIn("Result.Sort(", list_cues)
         self.assertNotIn("RefreshRig()", has_cue)
         self.assertNotIn("RefreshRig()", list_cues)
+
 
     def test_npc_cue_playing_query_is_safe_and_blueprint_readable(self):
         rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
@@ -353,21 +366,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         query = rig.split("bool UMoonfallActorRigComponent::IsRigCuePlaying(", 1)[1].split(
             "bool UMoonfallActorRigComponent::PlayRigCue(", 1)[0]
         self.assertIn("bool IsRigCuePlaying(FName CueId) const;", header)
-        self.assertIn("if (!HasRigCue(CueId)) return false;", query)
-        self.assertIn("RigMesh->GetOwner() != Owner", query)
-        self.assertIn("RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()", query)
-        self.assertIn("Entry->Get()->GetSkeleton() != RigMesh->GetSkeletalMeshAsset()->GetSkeleton()", query)
-        self.assertIn("Anim->Montage_IsPlaying(Entry->Get())", query)
+        self.assertLess(query.index("if (!HasRigCue(CueId)) return false;"),
+                        query.index("Anim->Montage_IsPlaying("))
+        self.assertIn("IsValid(Anim)", query)
+        self.assertIn("MontageCues.FindChecked(CueId).Get()", query)
         self.assertNotIn("RefreshRig()", query)
+        self.assertNotIn("ResolveCurrentRig()", query)
+
 
     def test_stopping_npc_cue_validates_montage_skeleton(self):
         rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
-        stop = rig.split("bool UMoonfallActorRigComponent::StopRigCue(", 1)[1]
-        self.assertIn("!IsValid(Entry->Get()->GetSkeleton())", stop)
-        self.assertIn("Entry->Get()->GetSkeleton() != RigMesh->GetSkeletalMeshAsset()->GetSkeleton()", stop)
-        self.assertLess(stop.index("Entry->Get()->GetSkeleton() !="),
-                        stop.index("Anim->Montage_Stop(BlendOutSeconds, Entry->Get());"))
-        self.assertIn("!Anim->Montage_IsPlaying(Entry->Get())", stop)
+        stop = rig.split("bool UMoonfallActorRigComponent::StopRigCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[0]
+        self.assertLess(stop.index("!HasRigCue(CueId)"),
+                        stop.index("Anim->Montage_Stop(BlendOutSeconds, Montage);"))
+        self.assertIn("MontageCues.FindChecked(CueId).Get()", stop)
+        self.assertIn("!Anim->Montage_IsPlaying(Montage)", stop)
+        self.assertIn("!FMath::IsFinite(BlendOutSeconds)", stop)
+        self.assertNotIn("ResolveCurrentRig()", stop)
+
 
     def test_character_primary_rig_precedes_accessory_discovery(self):
         rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
@@ -377,7 +394,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Cast<ACharacter>(Owner)", refresh)
         self.assertIn("Character->GetMesh()", refresh)
         self.assertIn("MainMesh->GetOwner() == Owner", refresh)
-        self.assertIn("if (!RigMesh.IsValid())", refresh)
+        self.assertNotIn("if (!RigMesh.IsValid())", refresh)
+        self.assertIn("else\n   {\n    TArray<USkeletalMeshComponent*> Candidates;", refresh)
+        self.assertIn("if (RigMesh.IsValid())\n      {\n       RigMesh.Reset();", refresh)
         self.assertIn("Mesh->GetOwner() == Owner", refresh)
         self.assertLess(refresh.index("Character->GetMesh()"),
                         refresh.index("Owner->GetComponents<USkeletalMeshComponent>(Candidates)"))
@@ -448,18 +467,254 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TArray<FName> GetRigCueIds() const;", rig_h)
         self.assertIn("bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);", rig_h)
         self.assertIn("A.LexicalLess(B)", rig_cpp)
-        self.assertIn("!HasRigCue(CueId)", rig_cpp)
-        self.assertIn("RigMesh->GetOwner() != Owner", rig_cpp)
-        stop = rig_cpp.split("bool UMoonfallActorRigComponent::StopRigCue(", 1)[1]
-        self.assertIn("PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()", stop)
-        self.assertIn("RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()", stop)
-        self.assertIn("!IsValid(RigMesh->GetSkeletalMeshAsset())", stop)
-        self.assertLess(stop.index("ObservedRigAsset.Get()"),
-                        stop.index("Anim->Montage_Stop("))
-        self.assertIn("Anim->Montage_IsPlaying(Entry->Get())", rig_cpp)
-        self.assertIn("Anim->Montage_Stop(BlendOutSeconds, Entry->Get());", rig_cpp)
+        stop = rig_cpp.split("bool UMoonfallActorRigComponent::StopRigCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[0]
+        self.assertLess(stop.index("!HasRigCue(CueId)"), stop.index("Anim->Montage_Stop("))
+        self.assertIn("Anim->Montage_IsPlaying(Montage)", stop)
+        self.assertIn("Anim->Montage_Stop(BlendOutSeconds, Montage);", stop)
         self.assertNotIn("Montage_Stop(BlendOutSeconds, nullptr)", rig_cpp)
         self.assertNotIn("PrimaryComponentTick.bCanEverTick = true", rig_cpp)
+
+    def test_roster_cosmetic_rig_and_wardrobe_safety(self):
+        rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text(encoding="utf-8")
+        enemy = (ROOT / "MoonfallEnemy.cpp").read_text(encoding="utf-8")
+        for actor in (hero, npc, enemy):
+            self.assertIn('CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"))', actor)
+        play = rig.split("bool UMoonfallActorRigComponent::PlayPresentationCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::SetRigExpression(", 1)[0]
+        compatible = rig.split("UMoonfallActorRigComponent::FindCompatiblePresentationCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::HasPresentationCue(", 1)[0]
+        tier_update = rig.split("void UMoonfallActorRigComponent::UpdateVisualTierFromObserver(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::SetRigVisualTier(", 1)[0]
+        self.assertIn("GetCurrentRig()", tier_update)
+        self.assertIn("NM_DedicatedServer", tier_update)
+        self.assertIn("FVector::DistSquared", tier_update)
+        self.assertIn("if (Next != VisualTier)", tier_update)
+        self.assertNotIn("ResolveCurrentRig()", tier_update)
+        self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
+        phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=3",
+                      "MaterialScalars.Contains(PhaseControl)"):
+            self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
+        self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
+        self.assertNotIn("PlayPresentationCue", phase_visual)
+        self.assertNotIn("NextAttackAt =", phase_visual)
+        self.assertNotIn("WindupEndsAt =", phase_visual)
+        wear_visual = enemy.split("// Authored wear/damage appearance", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("if (bRefreshResources)", "MaterialScalars.Contains(WearControl)",
+                      "TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear)"):
+            self.assertLess(wear_visual.index(guard), wear_visual.index("SetRigMaterialScalar(WearControl"))
+        self.assertNotIn("Health =", wear_visual)
+        self.assertNotIn("PlayPresentationCue", wear_visual)
+        defense_visual = enemy.split("// Optional defensive-state material controls", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("if (bVisualEligible)", "TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure)"):
+            self.assertLess(defense_visual.index(guard), defense_visual.index("SetRigMaterialScalar(PostureControl"))
+        self.assertIn("Now<PostureBrokenUntil?1.f:0.f", defense_visual)
+        budget = enemy.split("// Stagger continuous material reads", 1)[1].split("// Optional authored boss material", 1)[0]
+        for guard in ("!CharacterRig->MaterialScalars.IsEmpty()", "NM_DedicatedServer",
+                      "VisualTier!=EMoonfallRigVisualTier::Minimal", "bVisualEligible?FPlatformTime::Seconds():0.0",
+                      "FMath::IsFinite(VisualNow)",
+                      "VisualNow>=NextResourceVisualRefreshAt", "PreviousVisualTier!=CharacterRig->VisualTier",
+                      "NextResourceVisualRefreshAt=VisualNow+0.25"):
+            self.assertIn(guard, budget)
+        self.assertIn("if (bRefreshResources)", wear_visual)
+        self.assertIn("bRefreshResources && CharacterRig->MaterialScalars.Contains(PostureControl)", defense_visual)
+        self.assertIn("if (CharacterRig->MaterialScalars.Contains(BrokenControl)", defense_visual)
+        self.assertNotIn("bRefreshResources", phase_visual.split("// Authored wear/damage appearance", 1)[0])
+        self.assertNotIn("Posture =", defense_visual)
+        self.assertNotIn("PlayPresentationCue", defense_visual)
+        routine_visual = npc.split("// Material state follows the existing routine", 1)[1].split("// Optional one-shot reactions", 1)[0]
+        for guard in ("NM_DedicatedServer", "bRigAvailable", "EMoonfallRigVisualTier::Minimal"):
+            self.assertLess(routine_visual.index(guard), routine_visual.index("SetRigMaterialScalar(AlertControl"))
+        self.assertIn("bSheltering?1.f:0.f", routine_visual)
+        self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
+        reaction = npc.split("// Optional one-shot reactions on changes", 1)[1].split("const bool bNearHero", 1)[0]
+        for guard in ("!bInConversation", "!bCompanionDowned", "!bHoldCompanion",
+                      "NM_DedicatedServer", "VisualTier!=EMoonfallRigVisualTier::Minimal",
+                      "Cue!=LastEnvironmentPresentationCue", "PresentationCues.Contains(Cue)"):
+            self.assertLess(reaction.index(guard), reaction.index("PlayPresentationCue(Cue)"))
+        self.assertLess(reaction.index("LastEnvironmentPresentationCue=Cue"), reaction.index("PlayPresentationCue(Cue)"))
+        self.assertIn("LastEnvironmentPresentationCue=NAME_None", reaction)
+        self.assertNotIn("PlayRigCue", reaction)
+        self.assertIn("PresentationCues.Find(CueId)", compatible)
+        for guard in ("Montage->HasRootMotion()", "Pair.Value.Get() == Montage",
+                      "Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton()"):
+            self.assertIn(guard, compatible)
+        for guard in ("FindCompatiblePresentationCue(CueId, Mesh)",
+                      "EMoonfallRigVisualTier::Minimal", "Anim->IsAnyMontagePlaying()"):
+            self.assertLess(play.index(guard), play.index("Anim->Montage_Play("))
+        stop_cosmetic = rig.split("bool UMoonfallActorRigComponent::StopPresentationCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::PlayPresentationCue(", 1)[0]
+        self.assertLess(stop_cosmetic.index("FindCompatiblePresentationCue(CueId, Mesh)"),
+                        stop_cosmetic.index("Anim->Montage_Stop(BlendOutSeconds, Montage)"))
+        self.assertIn("GetCurrentRig()", stop_cosmetic)
+        for name in ("PlayPresentationCue", "SetRigExpression", "SetRigMaterialScalar", "SetRigClothSuspended"):
+            cosmetic = rig.split("bool UMoonfallActorRigComponent::" + name + "(", 1)[1].split("\n}\n", 1)[0]
+            self.assertLess(cosmetic.index("Owner->GetNetMode() == NM_DedicatedServer"),
+                            cosmetic.index("ResolveCurrentRig()"))
+        self.assertNotIn("ResolveCurrentRig()", stop_cosmetic)
+        refresh_rig = rig.split("void UMoonfallActorRigComponent::RefreshRig()", 1)[1].split(
+            "bool UMoonfallActorRigComponent::HasRigCue(", 1)[0]
+        self.assertIn("if (PreviousMesh != RigMesh", refresh_rig)
+        self.assertIn("ReleaseOwnedMaterials(PreviousMesh.Get());", refresh_rig)
+        self.assertIn("if (const ACharacter* Character = Cast<ACharacter>(Owner))", refresh_rig)
+        self.assertIn("else\n   {\n    TArray<USkeletalMeshComponent*> Candidates;", refresh_rig)
+        self.assertIn("if (RigMesh.IsValid())\n      {\n       RigMesh.Reset();", refresh_rig)
+        self.assertNotIn("if (!RigMesh.IsValid())", refresh_rig)
+        restore = rig.split("bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
+        self.assertIn("RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot)", restore)
+        self.assertNotIn("ResolveCurrentRig()", restore)
+        owned = rig.split("bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[1].split(
+            "void UMoonfallActorRigComponent::ReleaseOwnedMaterials(", 1)[0]
+        for guard in ("Mesh->GetOwner() != GetOwner()", "Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()",
+                      "Mesh->GetMaterial(MaterialSlot) != Instance"):
+            self.assertLess(owned.index(guard), owned.index("Mesh->SetMaterial(MaterialSlot, Original)"))
+        release = rig.split("void UMoonfallActorRigComponent::ReleaseOwnedMaterials(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
+        self.assertIn("PrivateMaterialInstances.GetKeys(Slots)", release)
+        self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", release)
+        self.assertLess(release.index("Mesh->GetSkeletalMeshAsset() == ObservedRigAsset.Get()"),
+                        release.index("Mesh->SetMaterial(Slot, nullptr)"))
+        self.assertLess(release.index("Mesh->GetMaterial(Slot) == Instance"),
+                        release.index("Mesh->SetMaterial(Slot, nullptr)"))
+        prepare = rig.split("bool UMoonfallActorRigComponent::PrepareRigForAssetChange()", 1)[1].split(
+            "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
+        self.assertIn("GetCurrentRig()", prepare)
+        self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", prepare)
+        self.assertLess(prepare.index("Mesh->GetMaterial(Slot) != Instance"),
+                        prepare.index("PrivateMaterialInstances.Remove(Slot)"))
+        self.assertLess(prepare.index("OriginalMaterials.Remove(Slot)"),
+                        prepare.index("RestoreOwnedMaterialSlot(Mesh, Slot)"))
+        self.assertIn("bAllRestored = false;", prepare)
+        self.assertIn("return bAllRestored;", prepare)
+        self.assertNotIn("ResolveCurrentRig()", prepare)
+        self.assertIn("PrivateMaterialInstances.Reset();", release)
+        self.assertIn("OriginalMaterials.Reset();", release)
+        teardown = rig.split("void UMoonfallActorRigComponent::EndPlay(", 1)[1].split(
+            "UMoonfallActorRigComponent::GetCurrentRig()", 1)[0]
+        self.assertLess(teardown.index("ReleaseOwnedMaterials(RigMesh.Get())"), teardown.index("ObservedRigAsset.Reset()"))
+        self.assertIn("Super::EndPlay(EndPlayReason)", teardown)
+        material = rig.split("bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
+        self.assertIn("GetScalarParameterValue", material)
+        self.assertIn("Previous->Get() != Instance", material)
+        self.assertLess(material.index("if (FMath::IsNearlyEqual(ExistingValue, Value)) return true;"),
+                        material.index("Instance->SetScalarParameterValue("))
+        register = hero.split("bool AMoonfallHeroPawn::RegisterEquipmentVisual(", 1)[1].split(
+            "bool AMoonfallHeroPawn::UnregisterEquipmentVisual(", 1)[0]
+        self.assertIn("IsTemplate()", register)
+        self.assertIn("CanWearFullItem", register)
+        code_match = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualCode(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(", 1)[0]
+        for field in ("Slot", "Trait", "Rarity"):
+            self.assertIn("First." + field + " == Last." + field, code_match)
+            self.assertIn("Worn." + field + " == First." + field, code_match)
+        self.assertIn("First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier", code_match)
+        for code in ("FirstItemCode", "LastItemCode", "WornCode"):
+            self.assertIn("CanWearFullItem(" + code + ", Slot", code_match)
+        self.assertIn("RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode", register)
+        self.assertIn("Entry.LastItemCode = LastItemCode", register)
+        self.assertIn("!MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode)", register)
+        self.assertIn("Entry.bOriginalVisibility = Visual->IsVisible()", register)
+        self.assertIn("RegisterLayeredEquipmentVisual(Visual, Slot, ItemCode, NAME_None, 0)", register)
+        self.assertIn("LayerPriority < 0 || LayerPriority > 255", register)
+        self.assertIn("Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority", register)
+        unregister = hero.split("bool AMoonfallHeroPawn::UnregisterEquipmentVisual(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[0]
+        self.assertLess(unregister.index("EquipmentVisualEntries.RemoveAtSwap"), unregister.index("Visual->SetVisibility"))
+        self.assertIn("IsSafeEquipmentVisual(Visual)", unregister)
+        refresh = hero.split("void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[1].split(
+            "void AMoonfallHeroPawn::Tick(", 1)[0]
+        self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
+        self.assertIn("MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])", refresh)
+        self.assertIn("!IsOwnedEquipmentVisual(Visual)", refresh)
+        self.assertIn("Entry.FittedPiece.Get() != Visual->GetStaticMesh()", refresh)
+        self.assertIn("Entry.FittedSocket != Visual->GetAttachSocketName()", refresh)
+        self.assertIn("MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex", refresh)
+        fit = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualFit(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterEquipmentVisual(", 1)[0]
+        for guard in ("IsSafeEquipmentVisual(Visual)", "Entry.FittedBody.Get() == GetMesh()->GetSkeletalMeshAsset()",
+                      "Entry.FittedPiece.Get() == Visual->GetStaticMesh()", "Entry.FittedSocket == Visual->GetAttachSocketName()"):
+            self.assertIn(guard, fit)
+        self.assertIn("Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset()", register)
+        self.assertIn("bRestore && IsSafeEquipmentVisual(Visual)", unregister)
+        refit = hero.split("bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[1].split(
+            "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
+        for guard in ("IsSafeEquipmentVisual(Visual)", "Entry->FittedPiece.Get() != Visual->GetStaticMesh()",
+                      "Entry->FittedSocket != Visual->GetAttachSocketName()"):
+            self.assertLess(refit.index(guard), refit.index("Entry->FittedBody ="))
+        self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", refit)
+        self.assertNotIn("Entry->bOriginalVisibility =", refit)
+        self.assertNotIn("Entry->ItemCode =", refit)
+        self.assertLess(refresh.index("!MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
+        self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
+        self.assertLess(refresh.index("!Entry.bAppearanceEnabled"), refresh.index("Layers.Offer"))
+        self.assertIn("Entry.bAppearanceEnabled && Layers.Shows", refresh)
+        appearance = hero.split("bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        self.assertLess(appearance.index("MatchesEquipmentVisualFit(*Entry)"), appearance.index("Entry->bAppearanceEnabled = bEnabled"))
+        self.assertIn("if (!bEnabled && Visual->IsVisible()) Visual->SetVisibility(false, false)", appearance)
+        self.assertNotIn("SetVisibility(true", appearance)
+        self.assertIn("if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();", appearance)
+        self.assertLess(appearance.index("Entry->bAppearanceEnabled = bEnabled"),
+                        appearance.index("if (CanAccessEquipmentAppearance()) RefreshEquipmentVisuals();"))
+        self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", appearance)
+        slot_access = hero.split("bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[1].split(
+            "EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState", 1)[0]
+        for guard in ("IsLocallyControlled()", "NM_DedicatedServer", "bWorldProgressInitialized",
+                      "!bWorldProgressSaveInProgress", "!bEquipmentCraftInProgress",
+                      "FMath::IsFinite(Health) && Health > 0.f", "!EquipmentVisualEntries.IsEmpty()"):
+            self.assertIn(guard, slot_access)
+        slot_query = hero.split("EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(", 1)[0]
+        slot_toggle = hero.split("bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(", 1)[0]
+        for action in (slot_query, slot_toggle):
+            self.assertIn("CanAccessEquipmentAppearance()", action)
+            self.assertIn("GetValidatedEquipmentCodes(Codes)", action)
+            self.assertIn("MatchesEquipmentVisualFit(Entry)", action)
+            self.assertIn("MatchesEquipmentVisualCode", action)
+        self.assertIn("State::Mixed", slot_query)
+        self.assertLess(slot_toggle.index("MatchesEquipmentVisualCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertIn("RefreshEquipmentVisuals();", slot_toggle)
+        self.assertLess(slot_toggle.index("if (Entry.bAppearanceEnabled == bEnabled) continue;"),
+                        slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertLess(slot_toggle.index("if (bChanged)"), slot_toggle.index("RefreshEquipmentVisuals();"))
+        self.assertIn("return bMatched;", slot_toggle)
+        hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        layer_policy = hero_header.split("struct FMoonfallWardrobeLayerPolicy", 1)[1].split("UCLASS()", 1)[0]
+        self.assertIn("!bWorn || Group.IsNone() || Priority < 0 || Priority > 255", layer_policy)
+        self.assertIn("Highest = FMath::Max(Highest, Priority)", layer_policy)
+        self.assertIn("if (Group.IsNone()) return Priority == 0;", layer_policy)
+        self.assertIn("return Highest && Priority == *Highest;", layer_policy)
+        self.assertIn("Visual->SetVisibility(bVisible, false)", refresh)
+        self.assertIn("NextEquipmentVisualRefreshAt = VisualNow + 0.25;", hero)
+        immersion = hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(", 1)[1].split(
+            "bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(", 1)[0]
+        for guard in ("NM_DedicatedServer", "MaterialScalars.Contains(ImmersionControl)",
+                      "NextImmersionVisualRefreshAt", "FMath::IsFinite(Now)"):
+            self.assertLess(immersion.index(guard), immersion.index("SetRigMaterialScalar"))
+        self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;", immersion)
+        for control in ("Combat.DamageWear", "Combat.Fatigue"):
+            self.assertIn(control, immersion)
+        for guard in ("TryQuantizeResourceVisual(Health,MaxHealth,true,Signal)",
+                      "TryQuantizeResourceVisual(Stamina,MaxStamina,true,Signal)"):
+            self.assertIn(guard, immersion)
+        visual_policy = (ROOT / "MoonfallActorRigComponent.h").read_text(encoding="utf-8").split(
+            "static bool TryQuantizeResourceVisual(", 1)[1].split("return true;", 1)[0]
+        for guard in ("FMath::IsFinite(Current)", "FMath::IsFinite(Maximum)", "Maximum < 1.f",
+                      "FMath::Clamp(Current, 0.f, Maximum)", "FMath::RoundToInt(Signal * 10.f)"):
+            self.assertIn(guard, visual_policy)
+        self.assertLess(visual_policy.index("return false;"), visual_policy.index("OutValue ="))
+        self.assertIn("!bImmersion && !bWear && !bFatigue", immersion)
+        self.assertNotIn("Health =", immersion)
+        self.assertNotIn("Stamina =", immersion)
+        self.assertIn("RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);", hero)
+        self.assertIn("bWaterSubmerged = false;\n WaterBreathingDepth=0.f;\n RefreshSwimPose();\n RefreshImmersionVisual(true);", hero)
+
 
     def test_unreal_startup_level_generator_is_safe_and_parseable(self):
         import ast
@@ -1072,8 +1327,69 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(save.index("SaveGuard(bWorldProgressSaveInProgress,true)"), save.index("SaveGameToSlot"))
         self.assertIn("!HasAuthority() || bWorldProgressSaveInProgress", load)
         self.assertLess(load.index("bWorldProgressSaveInProgress"), load.index("LoadGameFromSlot"))
+        self.assertIn('TEXT("MoonfallMasteryPreviewWorldV1")', self.hero_cpp)
+        self.assertIn('TEXT("MoonfallPersistentWorldV1")', self.hero_cpp)
+        self.assertIn("MoonfallMasterySave::Read(*Save,LoadedMastery)", load)
+        self.assertIn("Save->SkillMasteryVersion!=0", load)
+        self.assertIn("!MasteryMode->bMasteryLedgerRestored", load)
+        self.assertLess(load.index("MoonfallMasterySave::Read(*Save,LoadedMastery)"), load.index("MasteryMode->MasterySessionLedger=LoadedMastery"))
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
+
+    def test_mastery_preview_confirmed_action_guards(self):
+        owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
+        for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
+                      "bWorldProgressInitialized", "bWorldProgressLoadInProgress",
+                      "bPersistentSaveWritesBlocked", "MasteryPreviewMode(GetWorld())"):
+            self.assertIn(guard, owner)
+        self.assertIn("HealthBeforeSpell>0.f&&Enemy->Health<=0.f", self.hero_cpp)
+        self.assertIn("bResolvedSwordKill&&HealthBefore>0.f", self.hero_cpp)
+        self.assertEqual(self.hero_cpp.count("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)"), 3)
+        self.assertNotIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SuccessfulDefense)", self.hero_cpp)
+        for callback in ("Crafted", "Reforged", "Ascended"):
+            end = self.hero_cpp.index("OnEquipment" + callback + "(NewCode, Cost)")
+            start = self.hero_cpp.rfind("Salvage -= Cost;", 0, end)
+            self.assertGreaterEqual(start, 0)
+            self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
+
+    def test_character_presentation_preview_is_bounded_and_read_only(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        body = hud.split("AMoonfallCombatHUD::UpdateCharacterPreview(", 1)[1].split("\n}", 1)[0]
+        for token in ("GetSkeletalMeshAsset()", "ShowOnlyComponent(Mesh)", "PRM_UseShowOnlyList",
+                      "bCaptureEveryFrame=false", "bCaptureOnMovement=false", "Now+0.25",
+                      "384,576", "bReduceMotion", "NM_Standalone"):
+            self.assertIn(token, body)
+        for forbidden in ("SetSkeletalMesh", "SetMaterial(", "SetActorLocation", "SetActorRotation", "SpawnActor"):
+            self.assertNotIn(forbidden, body)
+        self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
+        self.assertIn("MoonfallCharacterPresentation::Resolve", hud)
+        self.assertIn("Profile.MasteryX", hud)
+        self.assertIn("Profile.PortraitX", hud)
+        self.assertIn("CharacterCapture->DestroyComponent()", hud)
+        self.assertIn("Authored model unavailable", hud)
+        self.assertIn("GetEquipmentLoadoutFingerprint()", body)
+        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged&&!bPortraitViewDirty", body)
+        self.assertIn("HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH)", self.hero_cpp)
+        self.assertIn("MoonfallCharacterPresentation::ViewButton(Profile,I)", hud)
+        self.assertIn("B.BoxExtent.ContainsNaN()", body)
+
+    def test_mastery_profile_uses_read_only_projection(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
+        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+                      "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
+            self.assertIn(token, profile)
+        self.assertNotIn("M::Skill::Defense", profile)
+        self.assertNotIn("TryAward(", profile)
+
+    def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
+        body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
+        for guard in ("GetMasteryPreviewOwner()", "IsRouteID(Region,Index)", "bWorldProgressSaveInProgress"):
+            self.assertIn(guard, body)
+        self.assertIn("TryCollectWithTrailReward", body)
+        self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
 
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
@@ -4963,7 +5279,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GEAR: NO UPGRADE", bag)
         self.assertIn("const bool bCompactAdvisor = PanelWidth < 550.f;", bag)
         self.assertIn("if (!Hero->bInventoryOpen || Hero->bCharacterStatsOpen) bAdvisorScoreCached = false;", self.hud)
-        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; return; }", self.hud)
+        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; ReleaseCharacterPreview();return; }", self.hud)
         self.assertIn("int32 CachedAdvisorScore = 0;", hud_header)
         self.assertIn("GEAR ADVISOR: selected gear is an upgrade", bag)
         self.assertIn("GEAR ADVISOR: selected gear is not an upgrade", bag)
@@ -6223,6 +6539,44 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->bReduceMotion", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
 
+    def test_character_cosmetic_header_buttons_share_geometry_and_guard_input(self):
+        self.assertIn("PanelWidth < 360.f || (Slot != 3 && Slot != 10)", self.hero_h)
+        self.assertIn("PanelWidth < 600.f ? 80.f : 106.f", self.hero_h)
+        self.assertIn("Bounds.Max.X-Bounds.Min.X", self.hud)
+        self.assertIn("Hero->GetEquipmentAppearanceSnapshot(AppearanceStates)", self.hud)
+        snapshot = self.hero_cpp.split("void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(", 1)[1].split(
+            "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
+        for guard in ("CanAccessEquipmentAppearance()", "GetValidatedEquipmentCodes(Codes)",
+                      "OutStates.IsValidIndex(Slot)", "MatchesEquipmentVisualFit(Entry)",
+                      "MatchesEquipmentVisualCode", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
+            self.assertIn(guard, snapshot)
+        self.assertEqual(snapshot.count("GetValidatedEquipmentCodes(Codes)"), 1)
+        self.assertNotIn("SetVisibility", snapshot)
+        self.assertIn("GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)", self.hud)
+        self.assertIn("if (Appearance==State::Unavailable) continue;", self.hud)
+        self.assertIn("if (ActivePage==0)", self.hud)
+        click = self.hero_cpp.split("// Only the visible Stats & Gear header", 1)[1].split(
+            "// Match all three HUD tabs.", 1)[0]
+        for guard in ("!bCharacterRacePageOpen", "!bCharacterRepPageOpen",
+                      "!bCharacterProfessionsPageOpen", "Bounds.IsInside(FVector2D(MouseX,MouseY))",
+                      "Appearance!=State::Unavailable"):
+            self.assertIn(guard, click)
+        self.assertIn("GetAppearanceHeaderButton(PanelL,PanelT,PanelW,Slot,Bounds)", click)
+        self.assertIn("SetEquipmentSlotAppearanceEnabled(Slot,Appearance!=State::Enabled)", click)
+        self.assertNotIn("SaveWorldProgress", click)
+        for function, end, slot in (("ControllerLeftShoulder", "ControllerRightShoulder", 3),
+                                    ("ControllerRightShoulder", "ControllerLootOrSalvage", 10)):
+            route = self.hero_cpp.split("void AMoonfallHeroPawn::" + function + "()", 1)[1].split(
+                "void AMoonfallHeroPawn::" + end + "()", 1)[0]
+            for guard in ("bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen",
+                          "!bCharacterRacePageOpen", "!bCharacterRepPageOpen",
+                          "!bCharacterProfessionsPageOpen", "Appearance!=EMoonfallEquipmentAppearanceState::Unavailable"):
+                self.assertIn(guard, route)
+            toggle = f"SetEquipmentSlotAppearanceEnabled({slot},Appearance!=EMoonfallEquipmentAppearanceState::Enabled)"
+            self.assertIn(toggle, route)
+            self.assertLess(route.index("Health <= 0.f"), route.index(toggle))
+        self.assertIn("LB: head  RB: back", self.hud)
+
     def test_equipment_power_on_character_sheet_is_safe_and_read_only(self):
         # The source contract is not a native Unreal Editor runtime test.
         for declaration in ("GetItemPower(int32 ItemCode) const",
@@ -7213,7 +7567,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("sanctuary_firstlight")', arena)
         self.assertIn('TEXT("CrossroadsGuide")', arena)
         self.assertIn("const bool bLoadedWorldProgress = LoadWorldProgress();", begin)
-        self.assertIn("!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)", begin)
+        self.assertIn("!UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)", begin)
         self.assertIn("!bPersistentSaveWritesBlocked", begin)
         self.assertIn("TryPlaceNewCharacterAtSanctuary();", begin)
         self.assertIn("SetTimerForNextTick(", begin)
@@ -7223,7 +7577,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         )[1].split("void AMoonfallHeroPawn::BeginPlay()", 1)[0]
         self.assertIn("bStartingSanctuaryPlaced", self.hero_h)
         self.assertIn("if (bStartingSanctuaryPlaced", helper)
-        self.assertIn("UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot, 0)", helper)
+        self.assertIn("UGameplayStatics::DoesSaveGameExist(MoonfallWorldSlot(), 0)", helper)
         self.assertIn("bPersistentSaveWritesBlocked", helper)
         self.assertIn("Arena->bEnableStartingSanctuary", helper)
         self.assertIn("Arena->GetStartingSanctuaryLocation()", helper)

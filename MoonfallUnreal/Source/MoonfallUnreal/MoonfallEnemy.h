@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
+class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
 UCLASS()
@@ -11,6 +12,9 @@ class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
  GENERATED_BODY()
 public:
  AMoonfallEnemy();
+ // Optional cosmetic-only rig; native collision and combat are unchanged.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")
+ TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
  virtual void Tick(float DeltaSeconds) override;
  virtual void BeginPlay() override;
  // Dungeon encounter level captured on first entry. Zero preserves ordinary world scaling.
@@ -122,6 +126,8 @@ private:
  // Weakly retain the current hero for crowded-world AI ticks; never own the pawn.
  TWeakObjectPtr<AMoonfallHeroPawn> CachedHero;
  float NextHeroCacheRefreshAt = 0.f;
+ // Cosmetic resource polling only; never gates combat or AI updates.
+ double NextResourceVisualRefreshAt = 0.0;
  float MaxHealthAtSpawn = 0.f;
  int32 SpawnBalanceLevel = 1;
  float BossPhaseMessageUntil = 0.f;

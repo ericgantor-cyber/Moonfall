@@ -4,6 +4,7 @@
 #include "MoonfallWorldNPC.generated.h"
 class UStaticMeshComponent;
 class AMoonfallHeroPawn;
+class UMoonfallActorRigComponent;
 
 UENUM(BlueprintType)
 enum class EMoonfallNpcMood : uint8 { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal };
@@ -14,6 +15,9 @@ class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallWorldNPC();
+ // Optional authored skeletal presentation; the native collision body remains unchanged.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
+ TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
@@ -31,6 +35,10 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAllowLocalScoutGuidance=true;
  void WitnessNearbyDanger(float Now);
+private:
+ // Edge-triggered authored reaction; not saved and never drives gameplay.
+ FName LastEnvironmentPresentationCue = NAME_None;
+public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance);
  bool TrySafeFollowerCatchup(const AMoonfallHeroPawn* Hero);

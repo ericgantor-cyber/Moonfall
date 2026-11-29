@@ -53,6 +53,10 @@ public:
  // V16 restores the recruited follower by stable resident ID, never by actor pointer.
  // V17 stores all nine equipment IDs with legacy mirrors for slots 0–2.
  UPROPERTY() int32 Version = 17;
+ // Optional independent mastery record; absent in existing V17 checkpoints.
+ UPROPERTY() int32 SkillMasteryVersion = 0;
+ UPROPERTY() TArray<int32> SkillMasteryXP;
+ UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
  UPROPERTY() TMap<FName,int32> CompanionProfiles;
