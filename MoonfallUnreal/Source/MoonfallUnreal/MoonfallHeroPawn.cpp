@@ -3259,11 +3259,15 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
  const auto Apply=[&](FName Name,float Weight){
   if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- Apply(Whole,bUseWhole?PlayerMuscle:0.f);
- Apply(Upper,bUseWhole?0.f:PlayerUpperBody);
- Apply(Core,bUseWhole?0.f:PlayerCore);
- Apply(Legs,bUseWhole?0.f:PlayerLegs);
- Apply(Conditioning,PlayerConditioning);
+ const float U=bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
+ const float C=bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
+ const float L=bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
+ const float E=bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ Apply(Whole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
+ Apply(Upper,bUseWhole?0.f:U);
+ Apply(Core,bUseWhole?0.f:C);
+ Apply(Legs,bUseWhole?0.f:L);
+ Apply(Conditioning,E);
 }
 bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
  if(!HasCustomPlayerPhysique()||!IsValid(Preview)||Preview==GetMesh()
@@ -3280,7 +3284,16 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  // the cache, while an absent mesh must not cause a per-frame component scan.
  LastPhysiqueBody=Body;
  LastPhysiqueAsset=Body->GetSkeletalMeshAsset();
- LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning);
+ if(!bPhysiquePresentationInitialized){
+  DisplayedPhysique[0]=MoonfallPhysique::Sanitize(PlayerUpperBody);
+  DisplayedPhysique[1]=MoonfallPhysique::Sanitize(PlayerCore);
+  DisplayedPhysique[2]=MoonfallPhysique::Sanitize(PlayerLegs);
+  DisplayedPhysique[3]=MoonfallPhysique::Sanitize(PlayerConditioning);
+  bPhysiquePresentationInitialized=true;
+  PhysiqueVisualSeconds=0.f;
+ }
+ LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(DisplayedPhysique[0],DisplayedPhysique[1],DisplayedPhysique[2],DisplayedPhysique[3]);
+ PhysiqueArmorCache.Reset();
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
  NextPhysiqueArmorRefreshAt=MoonfallPhysique::NextVisualRefresh(Now);
  if(!IsValid(Body->GetSkeletalMeshAsset()))return;
@@ -3288,8 +3301,35 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
-  if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))
+  if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+   PhysiqueArmorCache.Add(Component);
    ApplyPhysiqueMorphs(Component);
+  }
+}
+void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
+ if(!bPhysiquePresentationInitialized||!IsValid(GetMesh()->GetSkeletalMeshAsset()))return;
+ const float Target[]={PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning};
+ bool bNeedsBlend=false;
+ for(int32 I=0;I<4;++I)
+  bNeedsBlend=bNeedsBlend||DisplayedPhysique[I]!=MoonfallPhysique::Sanitize(Target[I]);
+ if(!bNeedsBlend){PhysiqueVisualSeconds=0.f;return;}
+ if(!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return;
+ PhysiqueVisualSeconds+=FMath::Min(DeltaSeconds,0.25f);
+ // At most ten presentation updates per second. No actor/component search here.
+ if(PhysiqueVisualSeconds<0.1f)return;
+ const float Step=FMath::Min(PhysiqueVisualSeconds,0.25f);
+ PhysiqueVisualSeconds=0.f;
+ for(int32 I=0;I<4;++I)
+  DisplayedPhysique[I]=MoonfallPhysique::BlendVisual(DisplayedPhysique[I],Target[I],Step);
+ ApplyPhysiqueMorphs(GetMesh());
+ for(int32 I=PhysiqueArmorCache.Num()-1;I>=0;--I){
+  USkeletalMeshComponent* Armor=PhysiqueArmorCache[I].Get();
+  if(!IsValid(Armor)||Armor->GetOwner()!=this||!Armor->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+   PhysiqueArmorCache.RemoveAtSwap(I);continue;
+  }
+  ApplyPhysiqueMorphs(Armor);
+ }
+ LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(DisplayedPhysique[0],DisplayedPhysique[1],DisplayedPhysique[2],DisplayedPhysique[3]);
 }
 void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain) {
  if (!CanTrainPlayerPhysique()) return;
@@ -3300,8 +3340,8 @@ void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,flo
  if(U==PlayerUpperBody&&C==PlayerCore&&L==PlayerLegs&&E==PlayerConditioning)return;
  PlayerUpperBody=U;PlayerCore=C;PlayerLegs=L;PlayerConditioning=E;
  PlayerMuscle=MoonfallPhysique::WholeBody(U,C,L);
- // Cosmetic updates at percentage boundaries, not every melee hit or frame.
- if(LastPhysiqueVisualStep!=MoonfallPhysique::VisualKey(U,C,L,E))RefreshPlayerPhysique();
+ // The earned values update immediately; the visible mesh follows gradually.
+ // Existing autosave persists earned values only, never interpolation state.
 }
 void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(float Now,bool bHeavy) {
  if(!CanTrainPlayerPhysique()||!FMath::IsFinite(Now))return;
@@ -3317,6 +3357,8 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
   LastPhysiqueBody.Reset();LastPhysiqueAsset.Reset();LastPhysiqueVisualStep=-1;
   NextPhysiqueArmorRefreshAt=0.f;
+  bPhysiquePresentationInitialized=false;PhysiqueVisualSeconds=0.f;
+  PhysiqueArmorCache.Reset();
   return;
  }
  // Late possession/mesh assignment must restore cosmetics even while idle.
@@ -3325,6 +3367,7 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
      ||LastPhysiqueVisualStep<0
      ||(IsValid(GetMesh()->GetSkeletalMeshAsset())
         &&MoonfallPhysique::VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)))RefreshPlayerPhysique();
+ TickPhysiquePresentation(DeltaSeconds);
  if(!CanTrainPlayerPhysique()||!GetCharacterMovement()){
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;return;
  }
@@ -6986,6 +7029,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  NextPhysiqueArmorRefreshAt=0.f;
+ bPhysiquePresentationInitialized=false;PhysiqueVisualSeconds=0.f;
+ PhysiqueArmorCache.Reset();
  LastPhysiqueVisualStep=-1;
  LastPhysiqueBody.Reset();
  LastPhysiqueAsset.Reset();
