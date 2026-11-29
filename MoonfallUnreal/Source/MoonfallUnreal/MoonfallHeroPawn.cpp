@@ -3226,6 +3226,23 @@ bool AMoonfallHeroPawn::HasPlayerPhysiqueVisuals() const {
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))));
 }
+bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
+ if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed()
+     ||!IsValid(NewBody)||!IsValid(NewBody->GetSkeleton()))return false;
+ if(!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))
+     ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
+     ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))
+     ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerConditioning"))))return false;
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* Previous=Body->GetSkeletalMeshAsset();
+ // Never silently swap an animated mesh onto an incompatible skeleton.
+ // A new skeleton must first be configured/retargeted in the custom Blueprint.
+ if(IsValid(Previous)&&Previous->GetSkeleton()!=NewBody->GetSkeleton())return false;
+ if(!IsValid(Previous)&&Body->GetAnimInstance())return false;
+ if(Previous!=NewBody)Body->SetSkeletalMesh(NewBody,true);
+ RefreshPlayerPhysique();
+ return true;
+}
 void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const {
  if(!IsValid(Component))return;
  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
