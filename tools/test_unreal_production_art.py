@@ -524,6 +524,22 @@ class ProductionArtTests(unittest.TestCase):
         earned = pawn.split("void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[1].split(
             "void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(", 1)[0]
         self.assertNotIn("RefreshPlayerPhysique();", earned)
+        self.assertIn("if(bReduceMotion)", presentation)
+        actor = (ROOT / "Source/MoonfallUnreal/MoonfallCharacterPreviewActor.cpp").read_text()
+        bind = actor.split("bool AMoonfallCharacterPreviewActor::BindEmptyCustomPlayerBody(", 1)[1].split(
+            "bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[0]
+        for token in ("!Hero->HasCustomPlayerPhysique()", "!Hero->HasPlayerPhysiqueVisuals()",
+                      "Moonfall.CustomPlayerPreview", "IsValid(CharacterMesh->GetSkeletalMeshAsset())",
+                      "CharacterMesh->GetAnimInstance()", "CharacterMesh->SetSkeletalMesh(Body,true)"):
+            self.assertIn(token, bind)
+        comparison = (ROOT / "Tools/preview_custom_player_physique.py").read_text()
+        ast.parse(comparison)
+        self.assertIn("bpy.ops.import_scene.fbx", comparison)
+        self.assertIn("roundtrip-report.json", comparison)
+        self.assertIn("physique-comparison.svg", comparison)
+        runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
+        self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
+        self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
 
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
