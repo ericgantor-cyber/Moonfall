@@ -78,6 +78,14 @@ public:
  UPROPERTY() int64 RacePowerReadyUtc = 0;
  UPROPERTY() int32 RaceId = 0;
  UPROPERTY() bool bRaceChosen = false;
+ // Additive tagged fields: older saves retain the original physique.
+ UPROPERTY() float PlayerMuscle=0.f;
+ UPROPERTY() float PlayerConditioning=0.f;
+ // A false marker migrates the initial whole-body muscle value, not a new character.
+ UPROPERTY() bool bPlayerRegionalPhysique=false;
+ UPROPERTY() float PlayerUpperBody=0.f;
+ UPROPERTY() float PlayerCore=0.f;
+ UPROPERTY() float PlayerLegs=0.f;
  // For V7 this location changes on shrine discovery, not during autosave.
  // V1-V6 retain their last saved location as a legacy checkpoint.
  UPROPERTY() FVector CheckpointLocation = FVector::ZeroVector;

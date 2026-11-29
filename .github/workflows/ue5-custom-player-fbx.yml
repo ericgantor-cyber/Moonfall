@@ -1,0 +1,40 @@
+name: UE5 custom player FBX round trip
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf'
+      - 'MoonfallUnreal/Tools/*custom_player_physique.py'
+      - 'MoonfallUnreal/Content/Python/import_custom_player_physique.py'
+      - '.github/workflows/ue5-custom-player-fbx.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  convert-and-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender from Ubuntu packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
+          blender --version
+      - name: Check Blender Python dependencies
+        run: blender --background --factory-startup --python-exit-code 1 --python-expr "import bpy, numpy; print('Blender', bpy.app.version_string, 'NumPy', numpy.__version__)"
+      - name: Export rig and shape keys to FBX
+        run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/export_custom_player_physique.py
+      - name: Reimport and verify the actual FBX
+        run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/verify_custom_player_physique.py
+      - name: Generate actual FBX appearance comparison
+        run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/preview_custom_player_physique.py
+      - name: Publish verified conversion and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-player-fbx-${{ github.sha }}
+          path: |
+            MoonfallUnreal/Saved/CustomPlayerArt/SK_MF_CustomPlayerPhysiquePilot.fbx
+            MoonfallUnreal/Saved/CustomPlayerArt/roundtrip-report.json
+            MoonfallUnreal/Saved/CustomPlayerArt/physique-comparison.svg
+          if-no-files-found: error
+          retention-days: 14

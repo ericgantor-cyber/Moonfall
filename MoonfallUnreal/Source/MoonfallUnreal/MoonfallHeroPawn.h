@@ -30,6 +30,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
 class UMoonfallActorRigComponent;
+class USkeletalMeshComponent;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
@@ -289,6 +290,21 @@ public:
  // Original Moonfall set themes use existing Force/Ward/Focus traits
  // on three equipped slots. No changes to encoded item IDs or saved gear.
  // Twelve persistent fantasy ancestries. Choice locks on first selection.
+ // Opt-in custom player only. Never tag Z, Nyra, or their original meshes.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasCustomPlayerPhysique() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerMuscle() const {return PlayerMuscle;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerConditioning() const {return PlayerConditioning;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerUpperBody() const {return PlayerUpperBody;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerCore() const {return PlayerCore;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") FString GetPlayerPhysiqueSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasPlayerPhysiqueVisuals() const;
+ // Read-only copy to a separate explicitly tagged custom preview mesh.
+ bool ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const;
+ // Call when the custom body mesh is assigned or replaced.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
+ // Only an explicitly tagged player body may receive a reviewed compatible mesh.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
@@ -852,6 +868,28 @@ private:
  bool TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind);
  void ReconcileMasteryOrbOverlaps();
  void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
+ float PlayerMuscle=0.f;
+ float PlayerUpperBody=0.f;
+ float PlayerCore=0.f;
+ float PlayerLegs=0.f;
+ float PlayerConditioning=0.f;
+ float PlayerMovementTrainingSeconds[3]={0.f,0.f,0.f};
+ float NextPhysiqueHitAt=0.f;
+ float NextPhysiqueArmorRefreshAt=0.f;
+ // Presentation only. The four earned values remain the save authority.
+ float DisplayedPhysique[4]={0.f,0.f,0.f,0.f};
+ float PhysiqueVisualSeconds=0.f;
+ bool bPhysiquePresentationInitialized=false;
+ TArray<TWeakObjectPtr<USkeletalMeshComponent>> PhysiqueArmorCache;
+ int32 LastPhysiqueVisualStep=-1;
+ TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
+ TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
+ void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
+ void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const;
+ void TickPhysiquePresentation(float DeltaSeconds);
+ void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
+ bool CanTrainPlayerPhysique() const;
+ void AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain);
  // Raw worn references are for validation and ownership protection only.
  int32 GetRawEquipmentSlotCode(int32 Slot) const;
  int32 GetCraftEquipmentSlot(int32 Code) const;

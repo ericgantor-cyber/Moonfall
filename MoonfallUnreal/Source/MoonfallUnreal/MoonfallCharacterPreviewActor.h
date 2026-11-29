@@ -9,6 +9,7 @@ class USkeletalMeshComponent;
 class USpringArmComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
+class AMoonfallHeroPawn;
 
 // Isolated 3D mannequin stage for the character creation menu.
 // No model or image assets are created or modified by this actor.
@@ -33,6 +34,15 @@ public:
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
  void RefreshPreview();
+
+ // Explicit custom preview only; does not assign or modify the original mesh.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool RefreshCustomPlayerPhysique(AMoonfallHeroPawn* Hero);
+
+ // Explicit opt-in: a tagged empty custom preview may adopt the live custom
+ // player's mesh. Never replace a pre-existing preview or original art.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Preview")
+ bool BindEmptyCustomPlayerBody(AMoonfallHeroPawn* Hero);
 
 protected:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character Preview")

@@ -1,7 +1,9 @@
 #include "MoonfallCharacterPreviewActor.h"
+#include "MoonfallHeroPawn.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -45,4 +47,25 @@ void AMoonfallCharacterPreviewActor::RefreshPreview()
  if (Capture->TextureTarget != PreviewRenderTarget)
   Capture->TextureTarget = PreviewRenderTarget;
  Capture->CaptureScene();
+}
+
+bool AMoonfallCharacterPreviewActor::BindEmptyCustomPlayerBody(AMoonfallHeroPawn* Hero)
+{
+ if(!IsValid(Hero)||!Hero->HasCustomPlayerPhysique()||!Hero->HasPlayerPhysiqueVisuals()
+     ||!IsValid(CharacterMesh)||CharacterMesh==Hero->GetMesh()
+     ||!CharacterMesh->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))
+     ||IsValid(CharacterMesh->GetSkeletalMeshAsset())||CharacterMesh->GetAnimInstance())return false;
+ USkeletalMesh* Body=Hero->GetMesh()->GetSkeletalMeshAsset();
+ if(!IsValid(Body))return false;
+ CharacterMesh->SetSkeletalMesh(Body,true);
+ if(CharacterMesh->GetSkeletalMeshAsset()!=Body)return false;
+ return Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh);
+}
+
+bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(AMoonfallHeroPawn* Hero)
+{
+ if(!IsValid(Hero))return false;
+ if(!Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)&&!BindEmptyCustomPlayerBody(Hero))return false;
+ RefreshPreview();
+ return true;
 }

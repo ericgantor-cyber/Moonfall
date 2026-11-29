@@ -1,0 +1,57 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallPhysiquePolicy.h"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <limits>
+using namespace MoonfallPhysique;
+int main(){
+ const float nan=std::numeric_limits<float>::quiet_NaN(),inf=std::numeric_limits<float>::infinity();
+ assert(Sanitize(nan)==0.f && Sanitize(inf)==0.f && Sanitize(-inf)==0.f);
+ assert(Advance(0.4f,nan)==0.4f && Advance(0.4f,-1.f)==0.4f);
+ assert(Advance(0.f,100.f)==0.02f);
+ assert(Advance(0.999f,0.02f)==1.f);
+ assert(VisualKey(1.f,1.f,1.f,1.f)==104060400);
+ assert(UseWholeBody(false,true)&&!UseWholeBody(true,true));
+ assert(VisualRefreshDue(1.f,21.f)&&!VisualRefreshDue(nan,0.f));
+ assert(!VisualRefreshDue(4.5f,NextVisualRefresh(4.f)));
+ assert(VisualRefreshDue(5.f,NextVisualRefresh(4.f)));
+ assert(Movement(2).Legs>Movement(1).Legs&&Movement(3).Upper>0.f);
+ assert(Movement(0).Legs==0.f&&Movement(-1).Upper==0.f&&Movement(4).Conditioning==0.f);
+ assert(Melee(true).Upper>Melee(false).Upper);
+ std::uint64_t cases=0;
+ for(int i=0;i<=100;++i){
+  const float a=i/100.f;
+  for(int j=0;j<=100;++j){
+   const float b=j/100.f;
+   float v=a;
+   for(int k=0;k<100;++k){
+    const float next=BlendVisual(v,b,0.1f);
+    assert(std::isfinite(next)&&next>=std::min(v,b)&&next<=std::max(v,b));
+    v=next;
+    ++cases;
+   }
+   assert(v==b);
+   assert(BlendVisual(a,b,nan)==a);
+   assert(BlendVisual(a,b,-1.f)==a);
+   const float grown=Advance(a,b);
+   assert(grown>=a&&grown<=1.f&&grown-a<=0.020001f);
+  }
+ }
+ for(int hz: {20,30,60,120,240}){
+  float seconds=0.f;int awards=0;
+  for(int n=0;n<hz*60;++n)if(AccumulateMovement(seconds,1.f/hz))++awards;
+  assert(awards>=59&&awards<=60);
+  assert(seconds>=0.f&&seconds<1.f);
+ }
+ float seconds=0.f;
+ assert(!AccumulateMovement(seconds,100.f)&&seconds==0.25f);
+ assert(!AccumulateMovement(seconds,nan)&&seconds==0.25f);
+ for(int mode=1;mode<=3;++mode){
+  float u=0,c=0,l=0,e=0;
+  const auto gain=Movement(mode);
+  for(int s=0;s<3600;++s){u=Advance(u,gain.Upper);c=Advance(c,gain.Core);l=Advance(l,gain.Legs);e=Advance(e,gain.Conditioning);}
+  assert(l>0&&c>0&&e>0&&l<=1&&c<=1&&e<=1);
+  assert(mode==3?u>0:u==0);
+ }
+ std::cout<<"MOONFALL_PHYSIQUE_PORTABLE_PASS: "<<cases<<" interpolation steps plus movement and progression checks\n";
+}

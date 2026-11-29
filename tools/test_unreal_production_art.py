@@ -503,6 +503,131 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("StageAudit.Reset();", pawn)
         self.assertNotIn("Files.Move(*RecoverySnapshotPath,*Temp,true)", recovery)
 
+    def test_custom_player_physique_pilot(self):
+        import base64
+        import struct
+        asset = json.loads((ART / "Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf").read_text())
+        self.assertEqual(asset["asset"]["version"], "2.0")
+        raw = base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), asset["buffers"][0]["byteLength"])
+        def read(index):
+            a = asset["accessors"][index]
+            v = asset["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            fmt = {5121: "B", 5123: "H", 5126: "f"}[a["componentType"]]
+            n = a["count"] * width
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            self.assertEqual(struct.calcsize("<" + fmt * n), v["byteLength"])
+            values = struct.unpack_from("<" + fmt * n, raw, v["byteOffset"])
+            self.assertTrue(all(math.isfinite(x) for x in values))
+            return values
+        mesh = asset["meshes"][0]
+        self.assertEqual(mesh["extras"]["targetNames"], [
+            "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning"])
+        self.assertEqual(mesh["weights"], [0, 0, 0, 0])
+        p = mesh["primitives"][0]
+        positions = read(p["attributes"]["POSITION"])
+        count = len(positions) // 3
+        self.assertEqual(count, 1888)
+        indices = read(p["indices"])
+        self.assertEqual(len(indices), 3736 * 3)
+        self.assertLess(max(indices), count)
+        joints = read(p["attributes"]["JOINTS_0"])
+        weights = read(p["attributes"]["WEIGHTS_0"])
+        self.assertEqual(len(joints), count * 4)
+        self.assertEqual(len(weights), count * 4)
+        skin = asset["skins"][0]
+        self.assertEqual(len(skin["joints"]), 18)
+        root = skin["skeleton"]
+        self.assertNotIn(root, skin["joints"])
+        self.assertEqual(asset["scenes"][asset["scene"]]["nodes"], [root])
+        children = asset["nodes"][root]["children"]
+        self.assertEqual(len(children), 2)
+        self.assertEqual(sum("mesh" in asset["nodes"][i] for i in children), 1)
+        self.assertEqual(sum(i in skin["joints"] for i in children), 1)
+        self.assertEqual(len(read(skin["inverseBindMatrices"])), 18 * 16)
+        self.assertLess(max(joints), len(skin["joints"]))
+        for i in range(0, len(weights), 4):
+            self.assertAlmostEqual(sum(weights[i:i+4]), 1.0, places=5)
+            self.assertTrue(all(0 <= w <= 1 for w in weights[i:i+4]))
+        normals = read(p["attributes"]["NORMAL"])
+        self.assertEqual(len(normals), len(positions))
+        for i in range(0, len(normals), 3):
+            self.assertAlmostEqual(sum(v*v for v in normals[i:i+3]), 1.0, places=5)
+        self.assertEqual(len(p["targets"]), 4)
+        for target in p["targets"]:
+            delta = read(target["POSITION"])
+            self.assertEqual(len(delta), len(positions))
+            self.assertEqual(len(read(target["NORMAL"])), len(positions))
+            self.assertTrue(any(abs(x) > 0.0001 for x in delta))
+            self.assertLess(max(abs(x) for x in delta), 0.07)
+            for i in range(0, len(delta), 3):
+                if positions[i+1] >= 1.55:
+                    self.assertEqual(delta[i:i+3], (0.0, 0.0, 0.0))
+
+    def test_custom_player_pilot_import_is_isolated(self):
+        import ast
+        exporter = (ROOT / "Tools/export_custom_player_physique.py").read_text()
+        importer = (ROOT / "Content/Python/import_custom_player_physique.py").read_text()
+        ast.parse(exporter)
+        ast.parse(importer)
+        for token in ("bpy.app.background", "DEST.exists()", "use_empty=True",
+                      "use_selection=True", "use_mesh_modifiers=False",
+                      "add_leaf_bones=False", "len(rig.data.bones) != 18"):
+            self.assertIn(token, exporter)
+        for token in ('/Game/MoonfallProduction/CustomPlayerPilot',
+                      '"replace_existing", False', '"save", False',
+                      '"import_morph_targets", True', '"create_physics_asset", False',
+                      '"import_animations", False', "isinstance(mesh, unreal.SkeletalMesh)",
+                      "list_assets(DEST, recursive=True"):
+            self.assertIn(token, importer)
+        for token in ("delete_asset(", "save_asset(", "replace_existing\", True"):
+            self.assertNotIn(token, importer)
+        pawn = (ROOT / "Source/MoonfallUnreal/MoonfallHeroPawn.cpp").read_text()
+        assign = pawn.split("bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
+        for token in ("!HasCustomPlayerPhysique()", "!HasAuthority()",
+                      "Previous->GetSkeleton()!=NewBody->GetSkeleton()",
+                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs",
+                      "MF_PlayerConditioning", "Body->SetSkeletalMesh(NewBody,true)",
+                      "RefreshPlayerPhysique();"):
+            self.assertIn(token, assign)
+        self.assertIn("Body->GetSkeletalMeshAsset()!=NewBody", assign)
+        refresh = pawn.split("void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[1].split(
+            "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
+        self.assertLess(refresh.index("LastPhysiqueVisualStep="),
+                        refresh.index("if(!IsValid(Body->GetSkeletalMeshAsset()))return;"))
+        tick = pawn.split("void AMoonfallHeroPawn::TickPlayerPhysique(", 1)[1].split(
+            "void AMoonfallHeroPawn::BeginSprint()", 1)[0]
+        self.assertIn("VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)", tick)
+        self.assertIn("IsValid(GetMesh()->GetSkeletalMeshAsset())", tick)
+        self.assertIn("TickPhysiquePresentation(DeltaSeconds);", tick)
+        presentation = pawn.split("void AMoonfallHeroPawn::TickPhysiquePresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
+        self.assertIn("PhysiqueVisualSeconds<0.1f", presentation)
+        self.assertIn("MoonfallPhysique::BlendVisual", presentation)
+        self.assertIn("PhysiqueArmorCache.RemoveAtSwap(I)", presentation)
+        self.assertNotIn("GetComponents(", presentation)
+        earned = pawn.split("void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[1].split(
+            "void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(", 1)[0]
+        self.assertNotIn("RefreshPlayerPhysique();", earned)
+        self.assertIn("if(bReduceMotion)", presentation)
+        actor = (ROOT / "Source/MoonfallUnreal/MoonfallCharacterPreviewActor.cpp").read_text()
+        bind = actor.split("bool AMoonfallCharacterPreviewActor::BindEmptyCustomPlayerBody(", 1)[1].split(
+            "bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[0]
+        for token in ("!Hero->HasCustomPlayerPhysique()", "!Hero->HasPlayerPhysiqueVisuals()",
+                      "Moonfall.CustomPlayerPreview", "IsValid(CharacterMesh->GetSkeletalMeshAsset())",
+                      "CharacterMesh->GetAnimInstance()", "CharacterMesh->SetSkeletalMesh(Body,true)"):
+            self.assertIn(token, bind)
+        comparison = (ROOT / "Tools/preview_custom_player_physique.py").read_text()
+        ast.parse(comparison)
+        self.assertIn("bpy.ops.import_scene.fbx", comparison)
+        self.assertIn("roundtrip-report.json", comparison)
+        self.assertIn("physique-comparison.svg", comparison)
+        runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
+        self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
+        self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
+
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
         for token in ('"replace_existing", False','"auto_generate_collision", False','/Game/MoonfallProduction/Meshes','does_asset_exist(target)','isinstance(mesh, unreal.StaticMesh)'):

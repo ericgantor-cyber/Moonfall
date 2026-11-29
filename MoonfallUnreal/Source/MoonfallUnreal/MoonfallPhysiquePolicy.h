@@ -1,0 +1,60 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace MoonfallPhysique {
+inline float Sanitize(float Value) {
+ return std::isfinite(Value)?std::clamp(Value,0.f,1.f):0.f;
+}
+inline float Advance(float Current,float Gain) {
+ const float Safe=Sanitize(Current);
+ if(!std::isfinite(Gain)||Gain<=0.f)return Safe;
+ // Early visual growth is faster; advanced development takes sustained play.
+ const float Rate=1.f-0.65f*Safe;
+ return std::min(1.f,Safe+std::min(Gain,0.02f)*Rate);
+}
+inline float WholeBody(float Upper,float Core,float Legs) {
+ return (Sanitize(Upper)+Sanitize(Core)+Sanitize(Legs))/3.f;
+}
+inline std::int32_t Percent(float Value){return static_cast<int>(std::floor(Sanitize(Value)*100.f));}
+inline std::int32_t VisualKey(float U,float C,float L,float E){
+ return ((Percent(U)*101+Percent(C))*101+Percent(L))*101+Percent(E);
+}
+// Smooth cosmetic interpolation, independent of the earned progression.
+inline float BlendVisual(float Current,float Target,float Delta){
+ const float A=Sanitize(Current),B=Sanitize(Target);
+ if(!std::isfinite(Delta)||Delta<=0.f)return A;
+ if(std::abs(B-A)<=0.0001f)return B;
+ const float Alpha=1.f-std::exp(-5.f*std::min(Delta,0.25f));
+ const float Next=A+(B-A)*Alpha;
+ return std::abs(B-Next)<=0.0001f?B:Sanitize(Next);
+}
+inline bool UseWholeBody(bool bCompleteRegional,bool bHasWhole){return !bCompleteRegional&&bHasWhole;}
+inline float NextVisualRefresh(float Now){return std::isfinite(Now)?Now+1.f:0.f;}
+inline bool VisualRefreshDue(float Now,float Next){
+ return std::isfinite(Now)&&(!std::isfinite(Next)||Now>=Next||Next>Now+1.f);
+}
+inline bool AccumulateMovement(float& Seconds,float Delta){
+ if(!std::isfinite(Seconds)||Seconds<0.f||Seconds>=1.f)Seconds=0.f;
+ if(!std::isfinite(Delta)||Delta<=0.f)return false;
+ Seconds+=std::min(Delta,0.25f);
+ if(Seconds<1.f)return false;
+ Seconds-=1.f;
+ return true;
+}
+struct FGain {float Upper,Core,Legs,Conditioning;};
+// One second of actual input-driven movement. No passive or idle gains.
+inline FGain Movement(std::int32_t Mode){
+ switch(Mode){
+ case 1:return {0.f,0.00003f,0.00010f,0.00008f};
+ case 2:return {0.f,0.00020f,0.00065f,0.00085f};
+ case 3:return {0.00045f,0.00035f,0.00040f,0.00065f};
+ default:return {0.f,0.f,0.f,0.f};
+ }
+}
+// Heavy gear tiers are only a bounded cosmetic exertion proxy, never damage.
+inline FGain Melee(bool bHeavy){
+ return bHeavy?FGain{0.0024f,0.0012f,0.00025f,0.f}:FGain{0.0015f,0.00065f,0.00015f,0.f};
+}
+}
