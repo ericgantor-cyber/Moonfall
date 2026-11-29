@@ -165,7 +165,11 @@ void UMoonfallActorRigComponent::RefreshRig()
    }
   }
  }
- if (PreviousMesh != RigMesh) PrivateMaterialInstances.Reset();
+ if (PreviousMesh != RigMesh)
+ {
+  PrivateMaterialInstances.Reset();
+  OriginalMaterials.Reset();
+ }
  ActiveRigMesh = RigMesh.Get();
  ObservedPreferredRigMesh = PreferredRigMesh;
  ObservedRigAsset = RigMesh.IsValid() ? RigMesh->GetSkeletalMeshAsset() : nullptr;
@@ -411,8 +415,27 @@ bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Val
   Instance = Mesh->CreateDynamicMaterialInstance(Slot, Material);
   if (!IsValid(Instance)) return false;
   PrivateMaterialInstances.Add(Slot, Instance);
+  OriginalMaterials.Add(Slot, Material);
  }
  Instance->SetScalarParameterValue(Parameter, Value);
+ return true;
+}
+
+bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(int32 MaterialSlot)
+{
+ // Do not resolve to another mesh or touch a slot replaced by other systems.
+ USkeletalMeshComponent* Mesh = GetCurrentRig();
+ if (!Mesh || MaterialSlot < 0 || MaterialSlot >= Mesh->GetNumMaterials()) return false;
+ const auto* InstanceRef = PrivateMaterialInstances.Find(MaterialSlot);
+ const auto* OriginalRef = OriginalMaterials.Find(MaterialSlot);
+ UMaterialInstanceDynamic* Instance = InstanceRef ? InstanceRef->Get() : nullptr;
+ UMaterialInterface* Original = OriginalRef ? OriginalRef->Get() : nullptr;
+ if (!IsValid(Instance) || !IsValid(Original) || Instance->GetOuter() != Mesh
+     || Mesh->GetMaterial(MaterialSlot) != Instance)
+  return false;
+ Mesh->SetMaterial(MaterialSlot, Original);
+ PrivateMaterialInstances.Remove(MaterialSlot);
+ OriginalMaterials.Remove(MaterialSlot);
  return true;
 }
 
