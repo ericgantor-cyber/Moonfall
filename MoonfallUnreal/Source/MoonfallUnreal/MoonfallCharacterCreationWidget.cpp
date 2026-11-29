@@ -80,6 +80,7 @@ void UMoonfallCharacterCreationWidget::BindHeroForConfirmation(AMoonfallHeroPawn
  // Only a live, locally controlled player can commit a permanent ancestry.
  ConfirmationHero = IsValid(Hero) && Hero->IsPlayerControlled()
    ? Hero : nullptr;
+ RefreshBoundCustomPhysique();
 }
 
 void UMoonfallCharacterCreationWidget::BuildLayout()
@@ -233,6 +234,14 @@ void UMoonfallCharacterCreationWidget::BindPreviewActor(
  // Re-request the selected race so the game can populate this new preview.
  if (!Selection.RaceId.IsNone())
   OnRacePreviewRequested(Selection.RaceId);
+ RefreshBoundCustomPhysique();
+}
+
+void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()
+{
+ if(!BoundPreviewActor.IsValid())return;
+ if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))
+  BoundPreviewActor->RefreshPreview();
 }
 
 void UMoonfallCharacterCreationWidget::BindPreviewRig(
@@ -258,7 +267,7 @@ void UMoonfallCharacterCreationWidget::RotatePreview(float DeltaYaw)
  {
   PreviewRotationPivot->AddLocalRotation(FRotator(0.f, DeltaYaw, 0.f));
   if (BoundPreviewActor.IsValid())
-   BoundPreviewActor->RefreshPreview();
+   RefreshBoundCustomPhysique();
   return;
  }
  OnPreviewRotateRequested(DeltaYaw);
@@ -277,7 +286,7 @@ void UMoonfallCharacterCreationWidget::ZoomPreview(float ZoomSteps)
   PreviewZoomArm->TargetArmLength =
     FMath::Clamp(Distance - ZoomSteps * 40.f, 125.f, 650.f);
   if (BoundPreviewActor.IsValid())
-   BoundPreviewActor->RefreshPreview();
+   RefreshBoundCustomPhysique();
   return;
  }
  OnPreviewZoomRequested(ZoomSteps);
@@ -291,7 +300,7 @@ void UMoonfallCharacterCreationWidget::ResetPreviewView()
  if (PreviewZoomArm.IsValid())
   PreviewZoomArm->TargetArmLength = InitialPreviewArmLength;
  if (BoundPreviewActor.IsValid())
-  BoundPreviewActor->RefreshPreview();
+  RefreshBoundCustomPhysique();
 }
 
 void UMoonfallCharacterCreationWidget::RefreshRaceList()
@@ -355,8 +364,10 @@ void UMoonfallCharacterCreationWidget::RefreshSelection()
  Selection = Next;
  CurrentRaceId = Next.RaceId;
  RefreshRaceList();
- if (bRaceChanged)
+ if (bRaceChanged) {
   OnRacePreviewRequested(Next.RaceId);
+  RefreshBoundCustomPhysique();
+ }
  if (RaceTitle)
   RaceTitle->SetText(Next.Profile.DisplayName);
  if (FamilyTitle)
