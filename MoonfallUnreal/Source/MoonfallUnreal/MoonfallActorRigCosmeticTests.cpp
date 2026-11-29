@@ -181,6 +181,8 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Null layered wardrobe rejected"), Hero->RegisterLayeredEquipmentVisual(nullptr, 0, 1, NAME_None, 0));
  TestFalse(TEXT("Null wardrobe release rejected"), Hero->UnregisterEquipmentVisual(nullptr));
  TestFalse(TEXT("Unowned wardrobe release rejected"), Hero->UnregisterEquipmentVisual(Unowned));
+ TestFalse(TEXT("Null wardrobe refit rejected"), Hero->RefitEquipmentVisual(nullptr));
+ TestFalse(TEXT("Unowned wardrobe refit rejected"), Hero->RefitEquipmentVisual(Unowned));
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
  return true;
 }
