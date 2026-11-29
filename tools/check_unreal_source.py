@@ -566,7 +566,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::Tick(", 1)[0]
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
         self.assertIn("Codes[Entry.Slot] == Entry.ItemCode", refresh)
-        self.assertIn("if (!IsSafeEquipmentVisual(Visual)) continue;", refresh)
+        self.assertIn("!IsOwnedEquipmentVisual(Visual)", refresh)
+        self.assertIn("Entry.FittedPiece.Get() != Visual->GetStaticMesh()", refresh)
+        self.assertIn("Entry.FittedSocket != Visual->GetAttachSocketName()", refresh)
+        self.assertIn("MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex", refresh)
+        fit = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualFit(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterEquipmentVisual(", 1)[0]
+        for guard in ("IsSafeEquipmentVisual(Visual)", "Entry.FittedBody.Get() == GetMesh()->GetSkeletalMeshAsset()",
+                      "Entry.FittedPiece.Get() == Visual->GetStaticMesh()", "Entry.FittedSocket == Visual->GetAttachSocketName()"):
+            self.assertIn(guard, fit)
+        self.assertIn("Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset()", register)
+        self.assertIn("bRestore && IsSafeEquipmentVisual(Visual)", unregister)
         self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
@@ -578,7 +588,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Visual->SetVisibility(bVisible, false)", refresh)
         self.assertIn("NextEquipmentVisualRefreshAt = VisualNow + 0.25;", hero)
         immersion = hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(", 1)[1].split(
-            "bool AMoonfallHeroPawn::IsSafeEquipmentVisual(", 1)[0]
+            "bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(", 1)[0]
         for guard in ("NM_DedicatedServer", "MaterialScalars.Contains(ImmersionControl)",
                       "NextImmersionVisualRefreshAt", "FMath::IsFinite(Now)"):
             self.assertLess(immersion.index(guard), immersion.index("SetRigMaterialScalar"))
