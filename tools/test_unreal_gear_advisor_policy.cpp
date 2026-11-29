@@ -857,6 +857,17 @@ int main() {
   assert(L::CandidateImprovement(Fourth,Set)==0);
   assert(L::CandidateImprovement(Fifth,Set,L::LegacySlotCount)==0);
   assert(L::CandidateImprovement(-1,Set)==0);
+  // Inactive or malformed worn entries cannot bias the read-only advisor.
+  L::FLoadout Dirty{};
+  Dirty[3]=L::EncodeFullItem(3,1,2,5);
+  const int Weapon=L::EncodeFullItem(0,1,2,5);
+  L::FPlanner LegacyPlanner(Dirty,false,L::LegacySlotCount);LegacyPlanner.Add(Weapon,0);
+  assert(L::CandidateImprovement(Weapon,Dirty,L::LegacySlotCount)==LegacyPlanner.Finish().Gain);
+  Dirty[0]=L::EncodeFullItem(1,1,5,25);
+  L::FPlanner InvalidPlanner(Dirty);InvalidPlanner.Add(Weapon,0);
+  assert(L::CandidateImprovement(Weapon,Dirty)==InvalidPlanner.Finish().Gain);
+  assert(InvalidPlanner.Finish().Gain>0);
+  assert(L::CandidateImprovement(Weapon,Dirty,4)==0);
  }
  for(int Trial=0;Trial<24;++Trial){
   L::FLoadout Worn{};
