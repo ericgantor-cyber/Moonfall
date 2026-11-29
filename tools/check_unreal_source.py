@@ -510,6 +510,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool UMoonfallActorRigComponent::HasRigCue(", 1)[0]
         self.assertIn("if (PreviousMesh != RigMesh", refresh_rig)
         self.assertIn("ReleaseOwnedMaterials(PreviousMesh.Get());", refresh_rig)
+        self.assertIn("if (const ACharacter* Character = Cast<ACharacter>(Owner))", refresh_rig)
+        self.assertIn("else\n   {\n    TArray<USkeletalMeshComponent*> Candidates;", refresh_rig)
+        self.assertIn("if (RigMesh.IsValid())\n      {\n       RigMesh.Reset();", refresh_rig)
+        self.assertNotIn("if (!RigMesh.IsValid())", refresh_rig)
         restore = rig.split("bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(", 1)[1].split(
             "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
         self.assertIn("RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot)", restore)
