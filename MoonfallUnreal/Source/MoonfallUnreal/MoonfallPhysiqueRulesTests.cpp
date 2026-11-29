@@ -34,6 +34,10 @@ bool FMoonfallPhysiqueRulesTest::RunTest(const FString& Parameters) {
  TestFalse(TEXT("Three quarters"),AccumulateMovement(Seconds,0.25f));
  TestTrue(TEXT("One active second"),AccumulateMovement(Seconds,0.25f));
  TestEqual(TEXT("No residual time after full second"),Seconds,0.f);
+ TestFalse(TEXT("No repeated armor scan before interval"),VisualRefreshDue(4.5f,NextVisualRefresh(4.f)));
+ TestTrue(TEXT("Refresh late armor at interval"),VisualRefreshDue(5.f,NextVisualRefresh(4.f)));
+ TestTrue(TEXT("Recover visual refresh after clock reset"),VisualRefreshDue(1.f,NextVisualRefresh(20.f)));
+ TestFalse(TEXT("Invalid current time suppresses scan"),VisualRefreshDue(std::numeric_limits<float>::quiet_NaN(),5.f));
  return true;
 }
 #endif
