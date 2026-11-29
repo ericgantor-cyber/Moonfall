@@ -846,15 +846,35 @@ bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, in
 
 bool AMoonfallHeroPawn::RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority)
 {
+ return RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode, CoverageGroup, LayerPriority);
+}
+
+bool AMoonfallHeroPawn::MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode)
+{
+ if (Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
+     || !MoonfallEquipmentLayout::CanWearFullItem(FirstItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount)
+     || !MoonfallEquipmentLayout::CanWearFullItem(LastItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount)
+     || !MoonfallEquipmentLayout::CanWearFullItem(WornCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
+  return false;
+ const auto First = MoonfallEquipmentLayout::DecodeFullItem(FirstItemCode);
+ const auto Last = MoonfallEquipmentLayout::DecodeFullItem(LastItemCode);
+ const auto Worn = MoonfallEquipmentLayout::DecodeFullItem(WornCode);
+ return First.Slot == Last.Slot && First.Trait == Last.Trait && First.Rarity == Last.Rarity
+     && Worn.Slot == First.Slot && Worn.Trait == First.Trait && Worn.Rarity == First.Rarity
+     && First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier;
+}
+
+bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority)
+{
  if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
      || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
      || LayerPriority < 0 || LayerPriority > 255 || (CoverageGroup.IsNone() && LayerPriority != 0)
-     || !MoonfallEquipmentLayout::CanWearFullItem(ItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
+     || !MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode))
   return false;
  EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
  for (const auto& Entry : EquipmentVisualEntries)
   if (Entry.Component.Get() == Visual)
-   return Entry.Slot == Slot && Entry.ItemCode == ItemCode
+   return Entry.Slot == Slot && Entry.ItemCode == ItemCode && Entry.LastItemCode == LastItemCode
        && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority
        && MatchesEquipmentVisualFit(Entry);
  // Hard cap keeps wardrobe work bounded, even with many accessory variants.
@@ -866,6 +886,7 @@ bool AMoonfallHeroPawn::RegisterLayeredEquipmentVisual(UStaticMeshComponent* Vis
  Entry.FittedSocket = Visual->GetAttachSocketName();
  Entry.Slot = Slot;
  Entry.ItemCode = ItemCode;
+ Entry.LastItemCode = LastItemCode;
  Entry.bOriginalVisibility = Visual->IsVisible();
  Entry.CoverageGroup = CoverageGroup;
  Entry.LayerPriority = LayerPriority;
@@ -924,7 +945,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  for (const auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
-      || !Codes.IsValidIndex(Entry.Slot) || Codes[Entry.Slot] != Entry.ItemCode) continue;
+      || !Codes.IsValidIndex(Entry.Slot) || !MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])) continue;
   Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
  }
  for (const auto& Entry : EquipmentVisualEntries)
@@ -934,7 +955,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
   // attachment on a different body must stay hidden until refitted.
   if (!IsOwnedEquipmentVisual(Visual) || Entry.FittedPiece.Get() != Visual->GetStaticMesh()
       || Entry.FittedSocket != Visual->GetAttachSocketName()) continue;
-  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
+  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot]);
   const bool bVisible = Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
   if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
