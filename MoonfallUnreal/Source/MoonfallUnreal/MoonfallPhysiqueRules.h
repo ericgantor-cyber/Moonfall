@@ -24,6 +24,10 @@ inline const TCHAR* StageName(float Value){
  return V>=0.8f?TEXT("Highly defined"):V>=0.6f?TEXT("Muscular"):V>=0.3f?TEXT("Developed"):V>=0.1f?TEXT("Conditioned"):TEXT("Starting physique");
 }
 inline bool UseWholeBody(bool bCompleteRegional,bool bHasWhole){return !bCompleteRegional&&bHasWhole;}
+inline float NextVisualRefresh(float Now){return FMath::IsFinite(Now)?Now+1.f:0.f;}
+inline bool VisualRefreshDue(float Now,float Next){
+ return FMath::IsFinite(Now)&&(!FMath::IsFinite(Next)||Now>=Next||Next>Now+1.f);
+}
 inline bool AccumulateMovement(float& Seconds,float Delta){
  if(!FMath::IsFinite(Seconds)||Seconds<0.f||Seconds>=1.f)Seconds=0.f;
  if(!FMath::IsFinite(Delta)||Delta<=0.f)return false;
