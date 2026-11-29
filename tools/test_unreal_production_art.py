@@ -451,6 +451,13 @@ class ProductionArtTests(unittest.TestCase):
         self.assertEqual(len(weights), count * 4)
         skin = asset["skins"][0]
         self.assertEqual(len(skin["joints"]), 18)
+        root = skin["skeleton"]
+        self.assertNotIn(root, skin["joints"])
+        self.assertEqual(asset["scenes"][asset["scene"]]["nodes"], [root])
+        children = asset["nodes"][root]["children"]
+        self.assertEqual(len(children), 2)
+        self.assertEqual(sum("mesh" in asset["nodes"][i] for i in children), 1)
+        self.assertEqual(sum(i in skin["joints"] for i in children), 1)
         self.assertEqual(len(read(skin["inverseBindMatrices"])), 18 * 16)
         self.assertLess(max(joints), len(skin["joints"]))
         for i in range(0, len(weights), 4):
