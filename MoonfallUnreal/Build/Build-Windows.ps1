@@ -3,6 +3,7 @@ param(
     [string]$OutputDirectory = "",
     [switch]$CompileOnly,
     [switch]$PreflightOnly,
+    [switch]$CompilePreflightOnly,
     [switch]$LaunchSmokeTest
 )
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,8 @@ if ([string]::IsNullOrWhiteSpace($UnrealRoot)) {
 $build = Join-Path $UnrealRoot 'Engine\Build\BatchFiles\Build.bat'
 if (-not (Test-Path -LiteralPath $project)) { throw "Unreal project file missing: $project" }
 if (-not (Test-Path -LiteralPath $build)) { throw "Unreal Build.bat missing: $build" }
+# Fail early when a newer/older installation is accidentally supplied as UE54_ROOT.
+& (Join-Path $PSScriptRoot 'Test-UnrealEngineVersion.ps1') -UnrealRoot $UnrealRoot
 $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere)) {
     throw 'Visual Studio 2022 C++ tools not detected. Install Visual Studio Build Tools with Desktop development with C++.'
@@ -27,8 +30,76 @@ if ($LASTEXITCODE -ne 0 -or -not ($vsInstall | Where-Object { -not [string]::IsN
 }
 Write-Host "Detected Visual Studio C++ toolchain: $($vsInstall | Select-Object -First 1)"
 
-# A compiler smoke test must not depend on packaging tools, cooked maps, or output folders.
-if (-not $CompileOnly -and -not $PreflightOnly) {
+# The release workflow already creates this asset. First-time local packaging
+# reuses the same editor generator without overwriting a valid existing map.
+$editorCompiledForStartupMap = $false
+$startupMap = Join-Path $repoRoot 'MoonfallUnreal\Content\Maps\MoonfallStart.umap'
+$engineConfig = Join-Path $repoRoot 'MoonfallUnreal\Config\DefaultEngine.ini'
+if (-not $CompileOnly -and -not $CompilePreflightOnly -and -not $PreflightOnly) {
+    $hasSavedMap = Test-Path -LiteralPath $startupMap -PathType Leaf
+    $configIsReady = $false
+    if (Test-Path -LiteralPath $engineConfig -PathType Leaf) {
+        $configTextBefore = Get-Content -LiteralPath $engineConfig -Raw
+        $configIsReady = ($configTextBefore -match '(?m)^\s*GameDefaultMap=/Game/Maps/MoonfallStart\s*$') -and
+            ($configTextBefore -match '(?m)^\s*EditorStartupMap=/Game/Maps/MoonfallStart\s*$')
+    }
+    if (-not $hasSavedMap -or -not $configIsReady) {
+        Write-Host 'Preparing Moonfall startup map with Unreal Editor...'
+        & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+        if ($LASTEXITCODE -ne 0) { throw "Unreal Editor compilation failed before map generation: $LASTEXITCODE" }
+        $editorCompiledForStartupMap = $true
+        $editor = Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $generator = Join-Path $PSScriptRoot 'Create-StartupLevel.py'
+        if (-not (Test-Path -LiteralPath $editor -PathType Leaf)) { throw "UnrealEditor-Cmd.exe missing: $editor" }
+        if (-not (Test-Path -LiteralPath $generator -PathType Leaf)) { throw "Startup-level generator missing: $generator" }
+        & $editor $project "-ExecutePythonScript=$generator" -unattended -nop4
+        if ($LASTEXITCODE -ne 0) { throw "Startup map generation failed: $LASTEXITCODE" }
+        if (-not (Test-Path -LiteralPath $startupMap -PathType Leaf)) {
+            throw 'Unreal Editor did not create MoonfallStart.umap; inspect its log.'
+        }
+    }
+}
+
+
+# A playable package needs a real project-owned level, not the engine's
+# generic /Engine/Maps/Entry placeholder. Compile-only remains possible.
+if (-not $CompileOnly -and -not $CompilePreflightOnly) {
+    $startupMap = Join-Path $repoRoot 'MoonfallUnreal\Content\Maps\MoonfallStart.umap'
+    $engineConfig = Join-Path $repoRoot 'MoonfallUnreal\Config\DefaultEngine.ini'
+    if (-not (Test-Path -LiteralPath $startupMap -PathType Leaf)) {
+        throw 'Playable startup level missing: MoonfallUnreal/Content/Maps/MoonfallStart.umap. Create and save this level in Unreal Editor before packaging.'
+    }
+    if ((Get-Item -LiteralPath $startupMap).Length -le 0) {
+        throw 'MoonfallStart.umap is empty. Save the level in Unreal Editor before packaging.'
+    }
+    if (-not (Test-Path -LiteralPath $engineConfig -PathType Leaf)) {
+        throw "Unreal engine configuration missing: $engineConfig"
+    }
+    $engineConfigText = Get-Content -LiteralPath $engineConfig -Raw
+    $mapSectionMatches = @([regex]::Matches($engineConfigText, '(?m)^\s*\[/Script/EngineSettings.GameMapsSettings\]\s*$'))
+    if ($mapSectionMatches.Count -ne 1) {
+        throw 'Expected exactly one GameMapsSettings section in DefaultEngine.ini.'
+    }
+    $mapSection = ($engineConfigText -split '(?m)^\s*\[/Script/EngineSettings.GameMapsSettings\]\s*$', 2)[1]
+    $mapSection = ($mapSection -split '(?m)^\s*\[[^\r\n]+\]\s*$', 2)[0]
+    foreach ($mapKey in @('GameDefaultMap', 'EditorStartupMap')) {
+        $matchingEntries = @([regex]::Matches($mapSection, "(?m)^\s*$mapKey\s*=\s*(.*?)\s*$"))
+        if ($matchingEntries.Count -ne 1 -or
+            $matchingEntries[0].Groups[1].Value.Trim() -ne '/Game/Maps/MoonfallStart') {
+            throw "Set exactly one $mapKey=/Game/Maps/MoonfallStart in DefaultEngine.ini before packaging."
+        }
+    }
+    $modeMatches = @([regex]::Matches($mapSection, '(?m)^\s*GlobalDefaultGameMode\s*=\s*(.*?)\s*$'))
+    if ($modeMatches.Count -ne 1 -or
+        $modeMatches[0].Groups[1].Value.Trim() -ne '/Script/MoonfallUnreal.MoonfallUnrealGameMode') {
+        throw 'Set GlobalDefaultGameMode=/Script/MoonfallUnreal.MoonfallUnrealGameMode before packaging.'
+    }
+
+}
+
+# Packaging preflight must check tools as well as maps. Compile-only stays independent
+# of packaging dependencies; preflight-only performs no compile or file deletion.
+if (-not $CompileOnly -and -not $CompilePreflightOnly) {
     $uat = Join-Path $UnrealRoot 'Engine\Build\BatchFiles\RunUAT.bat'
     if (-not (Test-Path -LiteralPath $uat)) { throw "Unreal packaging tool missing: $uat" }
     foreach ($command in @('dotnet','makensis.exe')) {
@@ -47,17 +118,30 @@ if (-not $CompileOnly -and -not $PreflightOnly) {
 
 }
 
+if ($CompilePreflightOnly) {
+    Write-Host 'Moonfall compile preflight passed: UE 5.4 and VS C++ toolchain checked. No map, packaging tools or compilation required.'
+    exit 0
+}
 if ($PreflightOnly) {
-    Write-Host 'Moonfall build preflight passed. Compilation and packaging were not run.'
+    Write-Host 'Moonfall packaging preflight passed: engine, compiler, map, .NET 8 and NSIS checked. Compilation and packaging were not run.'
     exit 0
 }
 
-Write-Host 'Compiling Unreal 5.4 Editor target...'
-& $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
-if ($LASTEXITCODE -ne 0) { throw "Unreal editor compilation failed: $LASTEXITCODE" }
+if (-not $editorCompiledForStartupMap) {
+    Write-Host 'Compiling Unreal 5.4 Editor target...'
+    & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+    if ($LASTEXITCODE -ne 0) { throw "Unreal editor compilation failed: $LASTEXITCODE" }
+} else {
+    Write-Host 'Editor compilation already succeeded during startup map generation.'
+}
 
 if ($CompileOnly) {
-    Write-Host 'Unreal Editor compilation succeeded. Compile-only mode: skipping packaging, launcher and NSIS.'
+    # Build the standalone game target as well as the Editor target. An Editor
+    # compile alone does not establish that MoonfallUnreal Win64 will link.
+    Write-Host 'Compiling Unreal 5.4 standalone Game target Win64 Development...'
+    & $build MoonfallUnreal Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+    if ($LASTEXITCODE -ne 0) { throw "Unreal Game target compilation failed: $LASTEXITCODE" }
+    Write-Host 'Unreal Editor and standalone Game Win64 Development targets compiled. Compile-only mode skips cooking, packaging, launcher and NSIS.'
     exit 0
 }
 
@@ -73,28 +157,30 @@ if (Test-Path -LiteralPath $gameOutput) {
     Remove-Item -LiteralPath $gameOutput -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$previousSetup = Join-Path $OutputDirectory 'MoonfallUnreal-Setup.exe'
-foreach ($old in @($previousSetup, "$previousSetup.sha256")) {
-    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
-}
+# Preserve the last successfully built installer and checksum until a new
+# complete installer has passed hashing and the atomic promotion below.
+# Failed cooking, launcher compilation, or NSIS must not delete a valid release.
 New-Item -ItemType Directory -Force -Path $gameOutput | Out-Null
 Set-Content -LiteralPath $marker -Value 'Managed by Moonfall Build-Windows.ps1. This directory can be replaced by a later build.' -Encoding ascii
 
 Write-Host 'Packaging Unreal Win64 Development game...'
-& $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -prereqs -archive "-archivedirectory=$gameOutput" -utf8output
+# Explicitly cook the same project-owned map validated above. A successful C++ build alone
+# does not establish that the executable can load its intended startup level.
+& $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build -cook "-map=/Game/Maps/MoonfallStart" -stage -pak -prereqs -archive "-archivedirectory=$gameOutput" -utf8output
 if ($LASTEXITCODE -ne 0) { throw "Unreal packaging failed: $LASTEXITCODE" }
 
-$games = @(Get-ChildItem $gameOutput -Filter 'MoonfallUnreal.exe' -Recurse -File)
-if ($games.Count -ne 1) { throw "Expected one game executable, found $($games.Count)" }
-$gameRoot = $games[0].Directory.FullName
+$game = & (Join-Path $PSScriptRoot 'Find-PackagedGame.ps1') -PackageDirectory $gameOutput
+# The packaging tool can exit successfully while leaving behind a corrupt or
+# wrong-architecture executable. Validate its PE32+ AMD64 file header before
+# publishing a launcher or installer. This is not a replacement for launching it.
+& (Join-Path $PSScriptRoot 'Assert-Win64Executable.ps1') -Executable $game.FullName
+$gameRoot = $game.Directory.FullName
 foreach ($dir in @('Engine','MoonfallUnreal')) {
     if (-not (Test-Path (Join-Path $gameRoot $dir))) { throw "Packaged game is missing $dir" }
 }
-if (-not (Get-ChildItem (Join-Path $gameRoot 'MoonfallUnreal') -Recurse -File | Select-Object -First 1)) {
-    throw 'Cooked Moonfall game content is empty; refusing incomplete installer.'
-}
+& (Join-Path $PSScriptRoot 'Assert-CookedContent.ps1') -GameRoot $gameRoot
 if ($LaunchSmokeTest) {
-    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $games[0].FullName
+    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $game.FullName
 }
 Write-Host 'Building self-contained Windows launcher...'
 $launcherProject = Join-Path $repoRoot 'MoonfallUnreal\Launcher\MoonfallLauncher.csproj'
