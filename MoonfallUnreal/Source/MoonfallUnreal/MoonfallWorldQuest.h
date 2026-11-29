@@ -58,6 +58,19 @@ constexpr FSelection Select(const int* Discovered, const int* Defeated, int Requ
  }
  return Out;
 }
+// Match the journal's active ledger: boss objectives unlock on first discovery.
+// Unlike Select().Unfinished, this excludes not-yet-unlocked boss goals.
+constexpr int ActiveCount(const int* Discovered, const int* Defeated) {
+ if (!Discovered || !Defeated) return 0;
+ int Count=0;
+ for (int Z=0; Z<ZoneCount; ++Z) {
+  if (Discovered[Z]<0 || Discovered[Z]>5 || Defeated[Z]<0 ||
+      Defeated[Z]>Discovered[Z]) return 0;
+  if (Discovered[Z]<5) ++Count;
+  if (Discovered[Z]>0 && Defeated[Z]<5) ++Count;
+ }
+ return Count;
+}
 constexpr int Progress(int Goal, const int* Discovered, const int* Defeated) {
  return !Discovered || !Defeated || Goal < 0 || Goal >= GoalCount ? 0
     : Goal % 2 == 0 ? Discovered[Goal/2] : Defeated[Goal/2];
@@ -66,5 +79,18 @@ constexpr const char* Type(int Goal) {
  return Goal < 0 || Goal >= GoalCount ? "INVALID"
   : Goal % 2 == 0 ? "ENTRANCES" : "BOSSES";
 }
+inline constexpr int RowHeight = 25;
+inline constexpr int HeaderHeight = 23;
+constexpr int VisibleRows(float AvailableHeight, int Tracked) {
+ if (!(AvailableHeight >= HeaderHeight + RowHeight) || Tracked <= 0) return 0;
+ int Rows = 0;
+ while (Rows < Tracked && Rows < MaxVisible &&
+        HeaderHeight + (Rows + 1) * RowHeight <= AvailableHeight) ++Rows;
+ return Rows;
+}
+static_assert(VisibleRows(198.f,7)==7);
+static_assert(VisibleRows(47.f,7)==0);
+static_assert(VisibleRows(48.f,7)==1);
+static_assert(VisibleRows(73.f,7)==2);
 static_assert(GoalCount == 12, "Six regions need two unique quests each");
 } // namespace MoonfallWorldQuest

@@ -1,10 +1,12 @@
 #include "MoonfallGroundLoot.h"
+#include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/PackageName.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
@@ -35,10 +37,37 @@ AMoonfallGroundLoot::AMoonfallGroundLoot()
   PickupDetailA->SetStaticMesh(Cube.Object);
   PickupDetailB->SetStaticMesh(Cube.Object);
  }
+ // Discover only packages actually present after the editor import. CDO
+ // references keep them alive; missing source-only assets remain optional.
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightSword"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedSword(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightSword.SM_MF_FirstlightSword"));
+  ProductionSword=ImportedSword.Get();
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightCuirass"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedCuirass(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightCuirass.SM_MF_FirstlightCuirass"));
+  ProductionCuirass=ImportedCuirass.Get();
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedAmulet(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet.SM_MF_EclipseAmulet"));
+  ProductionAmulet=ImportedAmulet.Get();
+ }
  PickupMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  RarityBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  PickupDetailA->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  PickupDetailB->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ // Render-only pickup pieces must never enter navmesh or overlap processing.
+ for (UPrimitiveComponent* Visual : {static_cast<UPrimitiveComponent*>(PickupMesh),
+      static_cast<UPrimitiveComponent*>(RarityBeacon), static_cast<UPrimitiveComponent*>(PickupDetailA),
+      static_cast<UPrimitiveComponent*>(PickupDetailB), static_cast<UPrimitiveComponent*>(ItemLabel)}) {
+  Visual->SetCanEverAffectNavigation(false);
+  Visual->SetGenerateOverlapEvents(false);
+ }
+ ItemLabel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ // The rarity beam is a marker, not a physical shadow caster.
+ RarityBeacon->SetCastShadow(false);
  PickupDetailA->SetCastShadow(false);
  PickupDetailB->SetCastShadow(false);
  PickupDetailA->SetHiddenInGame(true);
@@ -57,19 +86,17 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  // Never overwrite an existing or collected drop.
  if (ItemCode != 0 || bCollected || IsActorBeingDestroyed()) return;
  // Reject malformed spawned loot instead of leaving an uncollectable actor.
- if (InItemCode <= 0) { Destroy(); return; }
- const int32 Affix = InItemCode / 100000;
- const int32 Slot = (InItemCode / 10000) % 10;
- const int32 Rarity = (InItemCode / 1000) % 10;
- const int32 Tier = InItemCode % 1000;
- if (Affix < 0 || Affix > 3 || Slot < 0 || Slot > 2 ||
-     Rarity < 0 || Rarity > 5 || Tier < 1 || Tier > 25 ||
-     (Rarity == 0 && Affix != 0) ||
-     InItemCode != Affix * 100000 + Slot * 10000 + Rarity * 1000 + Tier)
+ const auto Decoded = MoonfallEquipmentLayout::DecodeFullItem(InItemCode);
+ if (!MoonfallEquipmentLayout::CanOperateFull(InItemCode,MoonfallEquipmentLayout::ActiveSlotCount,
+     MoonfallEquipmentLayout::EInventoryOperation::Equip))
  {
   Destroy();
   return;
  }
+ const int32 Affix = Decoded.Trait;
+ const int32 Slot = Decoded.Slot;
+ const int32 Rarity = Decoded.Rarity;
+ const int32 Tier = Decoded.Tier;
  ItemCode = InItemCode;
  // Slot changes silhouette without changing the item's code, drop location,
  // pickup collision rules, persistent ID, rarity, or seed-dependent roll.
@@ -82,20 +109,23 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   if (GearCube) PickupMesh->SetStaticMesh(GearCube);
   PickupMesh->SetRelativeLocation(FVector(0.f,0.f,78.f));
   PickupMesh->SetRelativeScale3D(FVector(0.10f,0.09f,0.67f));
-  PickupMesh->SetRelativeRotation(FRotator(0.f,0.f,-16.f));
+  PickupMesh->SetRelativeRotation(FRotator(0.f,0.f,0.f));
   PickupDetailA->SetRelativeLocation(FVector(0.f,0.f,50.f));
-  PickupDetailA->SetRelativeScale3D(FVector(0.45f,0.10f,0.09f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.52f,0.11f,0.08f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-8.f));
   PickupDetailB->SetRelativeLocation(FVector(0.f,0.f,30.f));
   PickupDetailB->SetRelativeScale3D(FVector(0.10f,0.10f,0.33f));
- } else if (Slot == 1) {
-  // Broad breastplate plus offset shoulder pauldrons.
+ } else if (Slot == 1 || (Slot >= 3 && Slot <= 7) || Slot == 10 || Slot == 11 || Slot == 12) {
+  // Broad armor silhouette for chest and future armor pieces.
   if (GearCube) PickupMesh->SetStaticMesh(GearCube);
   PickupMesh->SetRelativeLocation(FVector(0.f,0.f,49.f));
   PickupMesh->SetRelativeScale3D(FVector(0.43f,0.28f,0.52f));
   PickupDetailA->SetRelativeLocation(FVector(-29.f,0.f,70.f));
-  PickupDetailA->SetRelativeScale3D(FVector(0.25f,0.33f,0.19f));
+  PickupDetailA->SetRelativeScale3D(FVector(0.29f,0.33f,0.19f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-24.f));
   PickupDetailB->SetRelativeLocation(FVector(29.f,0.f,70.f));
-  PickupDetailB->SetRelativeScale3D(FVector(0.25f,0.33f,0.19f));
+  PickupDetailB->SetRelativeScale3D(FVector(0.29f,0.33f,0.19f));
+  PickupDetailB->SetRelativeRotation(FRotator(0.f,0.f,24.f));
  } else {
   // Gem in the center of two angled, suspended chain links.
   if (GearSphere) PickupMesh->SetStaticMesh(GearSphere);
@@ -103,10 +133,30 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   PickupMesh->SetRelativeScale3D(FVector(0.25f,0.13f,0.32f));
   PickupDetailA->SetRelativeLocation(FVector(-22.f,0.f,89.f));
   PickupDetailA->SetRelativeScale3D(FVector(0.12f,0.10f,0.35f));
-  PickupDetailA->SetRelativeRotation(FRotator(0.f,-30.f,0.f));
+  PickupDetailA->SetRelativeRotation(FRotator(0.f,0.f,-30.f));
   PickupDetailB->SetRelativeLocation(FVector(22.f,0.f,89.f));
   PickupDetailB->SetRelativeScale3D(FVector(0.12f,0.10f,0.35f));
-  PickupDetailB->SetRelativeRotation(FRotator(0.f,30.f,0.f));
+  PickupDetailB->SetRelativeRotation(FRotator(0.f,0.f,30.f));
+ }
+ // Prefer a reviewed imported mesh, but reject empty or corrupt bounds.
+ // Scale into the existing loot display footprint regardless of import units.
+ bool bUsingProductionMesh=false;
+ UStaticMesh* Imported=Slot==0?ProductionSword:Slot==1?ProductionCuirass:Slot==2?ProductionAmulet:nullptr;
+ if (IsValid(Imported)) {
+  const FBox Bounds=Imported->GetBoundingBox();
+  const FVector Size=Bounds.GetSize();
+  const float Span=static_cast<float>(Size.GetMax());
+  if (Bounds.IsValid && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+      && FMath::IsFinite(Span) && Span>0.1f && Span<100000.f) {
+   const float Scale=Slot==0?65.f/Span:Slot==1?58.f/Span:42.f/Span;
+   if (PickupMesh->SetStaticMesh(Imported)) {
+    PickupMesh->SetRelativeRotation(FRotator::ZeroRotator);
+    PickupMesh->SetRelativeScale3D(FVector(Scale));
+    const FVector Center=Bounds.GetCenter();
+    PickupMesh->SetRelativeLocation(FVector(-Center.X*Scale,-Center.Y*Scale,18.f-Bounds.Min.Z*Scale));
+    bUsingProductionMesh=true;
+   }
+  }
  }
  // Visual variation is bounded and derived only from validated item data.
  // Collision stays disabled and pickup distances remain unchanged.
@@ -114,13 +164,17 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  PickupMesh->SetRelativeScale3D(PickupMesh->GetRelativeScale3D() * SizeAccent);
  PickupDetailA->SetRelativeScale3D(PickupDetailA->GetRelativeScale3D() * SizeAccent);
  PickupDetailB->SetRelativeScale3D(PickupDetailB->GetRelativeScale3D() * SizeAccent);
- PickupDetailA->SetHiddenInGame(!IsValid(PickupDetailA->GetStaticMesh()));
- PickupDetailB->SetHiddenInGame(!IsValid(PickupDetailB->GetStaticMesh()));
+ PickupDetailA->SetHiddenInGame(bUsingProductionMesh || !IsValid(PickupDetailA->GetStaticMesh()));
+ PickupDetailB->SetHiddenInGame(bUsingProductionMesh || !IsValid(PickupDetailB->GetStaticMesh()));
  // Rarity changes beacon width/height, while text remains the accessible cue.
  const float BeaconWidth = 0.08f + 0.012f * Rarity;
  RarityBeacon->SetRelativeScale3D(FVector(BeaconWidth,BeaconWidth,
    1.25f + 0.11f * Rarity));
- const TCHAR* SlotNames[] = {TEXT("Weapon"), TEXT("Armor"), TEXT("Accessory")};
+ const TCHAR* SlotNames[] = {TEXT("Weapon"), TEXT("Armor"), TEXT("Accessory"),
+   TEXT("Head"), TEXT("Shoulders"), TEXT("Hands"), TEXT("Legs"), TEXT("Feet"), TEXT("Ring"),
+   TEXT("Neck"), TEXT("Back"), TEXT("Wrists"), TEXT("Waist"), TEXT("Ring"), TEXT("Trinket"), TEXT("Off-hand"),
+   TEXT("Ring"), TEXT("Ring"), TEXT("Ring"), TEXT("Ring"), TEXT("Ring"), TEXT("Ring"), TEXT("Ring"), TEXT("Ring")};
+ static_assert(UE_ARRAY_COUNT(SlotNames)==MoonfallEquipmentLayout::FullSlotCount,"Gear label count must match slots");
  const TCHAR* QualityNames[] = {TEXT("Common"), TEXT("Uncommon"), TEXT("Rare"), TEXT("Epic"), TEXT("Emerald"), TEXT("Legendary")};
  const TCHAR* TraitNames[] = {TEXT(""), TEXT("Force "), TEXT("Ward "), TEXT("Focus ")};
  const FColor Colors[] = {FColor(230,230,230), FColor(65,175,255),
@@ -133,6 +187,9 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  // Colored beacon and object communicate rarity without transient effects or tick.
  if (UMaterialInstanceDynamic* BeaconMaterial = RarityBeacon->CreateAndSetMaterialInstanceDynamic(0))
   BeaconMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(QualityColor));
+ // Imported meshes retain their authored material slots; rarity remains
+ // accessible through the original text and beacon.
+ if (!bUsingProductionMesh)
  if (UMaterialInstanceDynamic* PickupMaterial = PickupMesh->CreateAndSetMaterialInstanceDynamic(0)) {
   PickupMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(QualityColor));
   if (IsValid(PickupDetailA) && IsValid(PickupDetailA->GetStaticMesh()))
@@ -174,7 +231,7 @@ bool AMoonfallGroundLoot::TryCollect()
  // restrictions as the manual/automatic pickup search.
  if (!IsValid(Hero) || !GetWorld() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen) return false;
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return false;
  // Enforce pickup reachability at the item boundary as well as in the hero's
  // candidate search. Blueprint or future callers must not collect distant loot.
  const FVector HeroPosition = Hero->GetActorLocation();

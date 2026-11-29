@@ -9,17 +9,7 @@ class MOONFALLUNREAL_API AMoonfallCombatHUD : public AHUD
  GENERATED_BODY()
 public:
  virtual void DrawHUD() override;
- // Called on the middle-mouse press when the compact list overflows.
- // Does not modify any saved quest state or combat input.
- void CycleQuestTrackerPage();
 private:
- int32 QuestTrackerPageStart = 0;
- int32 QuestTrackerPageSize = 0;
- int32 QuestTrackerTotal = 0;
- // Only UI state: reset paged rows when saved quest selection/readiness changes
- // or the player pawn is replaced. Neither field enters the save format.
- uint64 QuestTrackerSelectionSignature = 0ull;
- TWeakObjectPtr<const AMoonfallHeroPawn> QuestTrackerLastHero;
  float DisplayHealth = -1.f;
  float DisplayMana = -1.f;
  float DisplayStamina = -1.f;
@@ -29,12 +19,21 @@ private:
  // Cache only the read-only selected-gear score, not the inventory itself.
  TWeakObjectPtr<const AMoonfallHeroPawn> CachedAdvisorHero;
  bool bAdvisorScoreCached = false;
- float AdvisorScoreUpdatedAt = -1.f;
+ double AdvisorScoreUpdatedAt = -1.0;
  int32 CachedAdvisorCount = -1;
  int32 CachedAdvisorSelected = INDEX_NONE;
  int32 CachedAdvisorSelectedCode = 0;
  int32 CachedAdvisorWeapon = 0;
  int32 CachedAdvisorArmor = 0;
  int32 CachedAdvisorAccessory = 0;
+ uint64 CachedAdvisorLoadoutHash = 0;
+ uint32 CachedAdvisorInventoryRevision = 0;
+ TArray<int32> CachedValidatedEquipmentCodes;
  int32 CachedAdvisorScore = 0;
+ TWeakObjectPtr<const AMoonfallHeroPawn> CachedSetPreviewHero;
+ uint64 CachedSetPreviewLoadout = 0;
+ uint32 CachedSetPreviewRevision = 0;
+ int32 CachedSetPreviewCode = 0;
+ double SetPreviewUpdatedAt = -1.0;
+ FString CachedSetPreviewLine;
 };
