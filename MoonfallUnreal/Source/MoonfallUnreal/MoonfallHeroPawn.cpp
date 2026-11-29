@@ -806,9 +806,72 @@ void AMoonfallHeroPawn::RefreshSwimPose()
  if(!SwimPoseAnchor->GetRelativeRotation().Equals(Pose,0.1f))
   SwimPoseAnchor->SetRelativeRotation(Pose);
 }
+bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
+{
+ return IsValid(Visual) && Visual->GetOwner() == this && Visual->IsRegistered()
+     && IsValid(GetMesh()) && Visual->GetAttachParent() == GetMesh()
+     && Visual->GetAttachChildren().IsEmpty() && IsValid(Visual->GetStaticMesh())
+     && Visual->GetCollisionEnabled() == ECollisionEnabled::NoCollision
+     && !Visual->GetGenerateOverlapEvents() && !Visual->IsSimulatingPhysics()
+     && Visual->GetAttachSocketName() != NAME_None
+     && GetMesh()->DoesSocketExist(Visual->GetAttachSocketName());
+}
+
+bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode)
+{
+ if (!IsInGameThread() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
+     || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
+     || !MoonfallEquipmentLayout::CanWearFullItem(ItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
+  return false;
+ EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
+ for (const auto& Entry : EquipmentVisualEntries)
+  if (Entry.Component.Get() == Visual)
+   return Entry.Slot == Slot && Entry.ItemCode == ItemCode;
+ // Hard cap keeps wardrobe work bounded, even with many accessory variants.
+ if (EquipmentVisualEntries.Num() >= 64) return false;
+ FMoonfallEquipmentVisualEntry Entry;
+ Entry.Component = Visual;
+ Entry.Slot = Slot;
+ Entry.ItemCode = ItemCode;
+ EquipmentVisualEntries.Add(Entry);
+ // Avoid displaying a piece before the committed loadout is available.
+ Visual->SetVisibility(false, false);
+ NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
+void AMoonfallHeroPawn::RefreshEquipmentVisuals()
+{
+ if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bEquipBestInProgress || bMerchantSaleInProgress
+     || bTalentAllocationInProgress || IsActorBeingDestroyed()) return;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  UStaticMeshComponent* Visual = Entry.Component.Get();
+  // A component repurposed by another system is no longer safe to modify.
+  if (!IsSafeEquipmentVisual(Visual)) continue;
+  const bool bWorn = Codes.IsValidIndex(Entry.Slot) && Codes[Entry.Slot] == Entry.ItemCode;
+  if (Visual->IsVisible() != bWorn) Visual->SetVisibility(bWorn, false);
+ }
+}
+
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ // Only explicitly registered wardrobe components incur a bounded refresh.
+ // Read committed inventory state outside synchronous equipment transactions.
+ if (!EquipmentVisualEntries.IsEmpty() && GetNetMode() != NM_DedicatedServer)
+ {
+  const double VisualNow = FPlatformTime::Seconds();
+  if (FMath::IsFinite(VisualNow) && VisualNow >= NextEquipmentVisualRefreshAt)
+  {
+   NextEquipmentVisualRefreshAt = VisualNow + 0.25;
+   RefreshEquipmentVisuals();
+  }
+ }
  if(InventorySearchOverlay.IsValid()&&(!CanOpenInventorySearch()||InventorySearchController.Get()!=Controller))CloseInventorySearch();
  // Wall-clock interval, independent of simulation dilation and clamped timers.
  // Menus and defeat never pollute the last gameplay sample.
