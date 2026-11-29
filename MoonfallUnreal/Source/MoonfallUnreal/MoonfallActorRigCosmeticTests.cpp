@@ -85,4 +85,26 @@ bool FMoonfallActorRigLookSampleTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless gaze rejected"), Rig->GetRigLookSample(FVector::ForwardVector).bValid);
  return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallRigVisualTierTest,
+ "Moonfall.Characters.RigVisualTier",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallRigVisualTierTest::RunTest(const FString& Parameters)
+{
+ using Tier = EMoonfallRigVisualTier;
+ auto Choose = &UMoonfallActorRigComponent::ChooseVisualTier;
+ TestTrue(TEXT("Near actor full"), Choose(1000.f, Tier::Full, false) == Tier::Full);
+ TestTrue(TEXT("Reduced threshold"), Choose(2300.f, Tier::Full, false) == Tier::Reduced);
+ TestTrue(TEXT("Hysteresis retains reduced"), Choose(2000.f, Tier::Reduced, false) == Tier::Reduced);
+ TestTrue(TEXT("Hysteresis retains full"), Choose(2000.f, Tier::Full, false) == Tier::Full);
+ TestTrue(TEXT("Far actor minimal"), Choose(5500.f, Tier::Full, false) == Tier::Minimal);
+ TestTrue(TEXT("Minimal retained above exit threshold"), Choose(5000.f, Tier::Minimal, false) == Tier::Minimal);
+ TestTrue(TEXT("Minimal exit threshold"), Choose(4500.f, Tier::Minimal, false) == Tier::Reduced);
+ TestTrue(TEXT("Near teleport restores full"), Choose(500.f, Tier::Minimal, false) == Tier::Full);
+ TestTrue(TEXT("Important character retains full"), Choose(10000.f, Tier::Minimal, true) == Tier::Full);
+ TestTrue(TEXT("Invalid distance retains full"), Choose(-1.f, Tier::Minimal, false) == Tier::Full);
+ UMoonfallActorRigComponent* Rig = NewObject<UMoonfallActorRigComponent>();
+ TestFalse(TEXT("Ownerless tier mutation rejected"), Rig->SetRigVisualTier(Tier::Minimal));
+ return true;
+}
 #endif
