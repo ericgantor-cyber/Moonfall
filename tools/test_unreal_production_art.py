@@ -514,6 +514,16 @@ class ProductionArtTests(unittest.TestCase):
             "void AMoonfallHeroPawn::BeginSprint()", 1)[0]
         self.assertIn("VisualRefreshDue(Now,NextPhysiqueArmorRefreshAt)", tick)
         self.assertIn("IsValid(GetMesh()->GetSkeletalMeshAsset())", tick)
+        self.assertIn("TickPhysiquePresentation(DeltaSeconds);", tick)
+        presentation = pawn.split("void AMoonfallHeroPawn::TickPhysiquePresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
+        self.assertIn("PhysiqueVisualSeconds<0.1f", presentation)
+        self.assertIn("MoonfallPhysique::BlendVisual", presentation)
+        self.assertIn("PhysiqueArmorCache.RemoveAtSwap(I)", presentation)
+        self.assertNotIn("GetComponents(", presentation)
+        earned = pawn.split("void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[1].split(
+            "void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(", 1)[0]
+        self.assertNotIn("RefreshPlayerPhysique();", earned)
 
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
