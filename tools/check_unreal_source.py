@@ -559,7 +559,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("LayerPriority < 0 || LayerPriority > 255", register)
         self.assertIn("Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority", register)
         unregister = hero.split("bool AMoonfallHeroPawn::UnregisterEquipmentVisual(", 1)[1].split(
-            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+            "bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[0]
         self.assertLess(unregister.index("EquipmentVisualEntries.RemoveAtSwap"), unregister.index("Visual->SetVisibility"))
         self.assertIn("IsSafeEquipmentVisual(Visual)", unregister)
         refresh = hero.split("void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[1].split(
@@ -577,6 +577,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(guard, fit)
         self.assertIn("Entry.FittedBody = GetMesh()->GetSkeletalMeshAsset()", register)
         self.assertIn("bRestore && IsSafeEquipmentVisual(Visual)", unregister)
+        refit = hero.split("bool AMoonfallHeroPawn::RefitEquipmentVisual(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        for guard in ("IsSafeEquipmentVisual(Visual)", "Entry->FittedPiece.Get() != Visual->GetStaticMesh()",
+                      "Entry->FittedSocket != Visual->GetAttachSocketName()"):
+            self.assertLess(refit.index(guard), refit.index("Entry->FittedBody ="))
+        self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", refit)
+        self.assertNotIn("Entry->bOriginalVisibility =", refit)
+        self.assertNotIn("Entry->ItemCode =", refit)
         self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
         hero_header = (ROOT / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
