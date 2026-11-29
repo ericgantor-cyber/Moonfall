@@ -19,6 +19,9 @@ bool FMoonfallActorRigCosmeticSafety::RunTest(const FString& Parameters)
  TestFalse(TEXT("No rig cannot suspend cloth"), Rig->SetRigClothSuspended(true));
  TestFalse(TEXT("No rig cannot resume cloth"), Rig->SetRigClothSuspended(false));
  TestFalse(TEXT("Rejected cosmetic was not attached"), Cosmetic->GetAttachParent() != nullptr);
+ TestFalse(TEXT("Ownerless rig cannot play presentation cue"), Rig->PlayPresentationCue(FName(TEXT("idle"))));
+ TestFalse(TEXT("Zero playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 0.f));
+ TestFalse(TEXT("Excessive playback rate rejected"), Rig->PlayPresentationCue(FName(TEXT("idle")), 3.f));
  return true;
 }
 #endif
