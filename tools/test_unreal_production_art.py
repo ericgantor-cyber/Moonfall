@@ -606,6 +606,14 @@ class ProductionArtTests(unittest.TestCase):
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
         self.assertIn("PhysiqueVisualSeconds<0.1f", presentation)
         self.assertIn("MoonfallPhysique::BlendVisual", presentation)
+        armor = pawn.split("static bool IsCompatiblePhysiqueArmor(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[0]
+        for token in ("Armor==Body", "Armor->GetOwner()!=Body->GetOwner()",
+                      "Moonfall.CustomPlayerArmor", "IsValid(ArmorAsset)",
+                      "BodyAsset->GetSkeleton()==ArmorAsset->GetSkeleton()"):
+            self.assertIn(token, armor)
+        self.assertIn("IsCompatiblePhysiqueArmor(Body,Component)", refresh)
+        self.assertIn("!IsCompatiblePhysiqueArmor(GetMesh(),Armor)", presentation)
         self.assertIn("PhysiqueArmorCache.RemoveAtSwap(I)", presentation)
         self.assertNotIn("GetComponents(", presentation)
         earned = pawn.split("void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[1].split(
