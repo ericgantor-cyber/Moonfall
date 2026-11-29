@@ -202,6 +202,11 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
  bool RestoreRigMaterialSlot(int32 MaterialSlot);
 
+ // Call before an authored in-place skeletal asset swap. Returns false if
+ // any still-owned slot cannot be restored; do not proceed in that case.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
+ bool PrepareRigForAssetChange();
+
  // Optional visual-only equipment (armor, weapons, accessories) authored on
  // the same actor. Never spawns or replaces artwork or changes collision.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
