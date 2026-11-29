@@ -495,6 +495,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
+        reaction = npc.split("// Optional one-shot reactions on changes", 1)[1].split("const bool bNearHero", 1)[0]
+        for guard in ("!bInConversation", "!bCompanionDowned", "!bHoldCompanion",
+                      "NM_DedicatedServer", "VisualTier!=EMoonfallRigVisualTier::Minimal",
+                      "Cue!=LastEnvironmentPresentationCue", "PresentationCues.Contains(Cue)"):
+            self.assertLess(reaction.index(guard), reaction.index("PlayPresentationCue(Cue)"))
+        self.assertLess(reaction.index("LastEnvironmentPresentationCue=Cue"), reaction.index("PlayPresentationCue(Cue)"))
+        self.assertIn("LastEnvironmentPresentationCue=NAME_None", reaction)
+        self.assertNotIn("PlayRigCue", reaction)
         self.assertIn("PresentationCues.Find(CueId)", compatible)
         for guard in ("Montage->HasRootMotion()", "Pair.Value.Get() == Montage",
                       "Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton()"):
