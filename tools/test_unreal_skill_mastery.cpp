@@ -22,6 +22,18 @@ int main(){
     assert(L.PortraitX+L.PortraitWidth<=(L.MasteryWidth>0?L.MasteryX:L.Left)-12.f+.001f);
    }
   }
+ const auto ViewLayout=C::Resolve(1920,1080,true,true);
+ for(int I=0;I<5;++I){
+  const auto B=C::ViewButton(ViewLayout,I);
+  assert(C::HitView(ViewLayout,B.X+B.W/2,B.Y+B.H/2)==static_cast<C::ViewAction>(I+1));
+ }
+ assert(C::HitView(ViewLayout,0,0)==C::ViewAction::None);
+ C::View V{};
+ for(int I=0;I<100;++I)V=C::Apply(V,C::ViewAction::ZoomIn);
+ assert(V.Zoom==2&&C::DistanceScale(V)>0.0);
+ for(int I=0;I<100;++I)V=C::Apply(V,C::ViewAction::RotateLeft);
+ assert(V.Angle>=-6&&V.Angle<=5);
+ V=C::Apply(V,C::ViewAction::Reset);assert(V.Angle==0&&V.Zoom==0);
  assert(C::Resolve(1920,1080,true,true).PortraitWidth>0);
  assert(C::Resolve(1366,768,true,true).MasteryWidth>0);
  assert(C::Resolve(800,600,true,true).PortraitWidth==0);

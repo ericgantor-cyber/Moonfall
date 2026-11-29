@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallCombatHUD.h"
 #include "MoonfallMoney.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallRegionalFishing.h"
@@ -8147,6 +8148,8 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     if (ViewW>0 && ViewH>0 && PC->bShowMouseCursor
         && PC->GetMousePosition(MouseX,MouseY)
         && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
+     if(auto* HUD=Cast<AMoonfallCombatHUD>(PC->GetHUD()))
+      if(HUD->HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH))return;
      const float PanelW=FMath::Min(720.f,FMath::Max(280.f,
         FMath::Min(float(ViewW)-24.f,float(ViewW)*0.48f)));
      const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));
