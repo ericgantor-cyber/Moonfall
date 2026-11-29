@@ -145,4 +145,18 @@ bool FMoonfallCombatActorRigIntegrationTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("No default cosmetic combat montage"), HeroRig->PresentationCues.IsEmpty() && EnemyRig->PresentationCues.IsEmpty());
  return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallEquipmentVisualSafetyTest,
+ "Moonfall.Characters.EquipmentVisualSafety",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
+{
+ AMoonfallHeroPawn* Hero = GetMutableDefault<AMoonfallHeroPawn>();
+ if (!TestNotNull(TEXT("Hero defaults"), Hero)) return false;
+ UStaticMeshComponent* Unowned = NewObject<UStaticMeshComponent>();
+ TestFalse(TEXT("Null wardrobe component rejected"), Hero->RegisterEquipmentVisual(nullptr, 0, 1));
+ TestFalse(TEXT("Unowned wardrobe component rejected"), Hero->RegisterEquipmentVisual(Unowned, 0, 1));
+ TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
+ return true;
+}
 #endif
