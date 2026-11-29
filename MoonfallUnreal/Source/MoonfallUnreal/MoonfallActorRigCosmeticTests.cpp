@@ -248,6 +248,25 @@ bool FMoonfallAppearanceHeaderLayoutTest::RunTest(const FString& Parameters)
  return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallAppearanceAggregationTest,
+ "Moonfall.Characters.AppearanceAggregation",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallAppearanceAggregationTest::RunTest(const FString& Parameters)
+{
+ using State = EMoonfallEquipmentAppearanceState;
+ const auto Combine = &AMoonfallHeroPawn::AccumulateAppearanceState;
+ TestTrue(TEXT("First enabled piece"), Combine(State::Unavailable, true) == State::Enabled);
+ TestTrue(TEXT("First disabled piece"), Combine(State::Unavailable, false) == State::Disabled);
+ TestTrue(TEXT("All enabled"), Combine(State::Enabled, true) == State::Enabled);
+ TestTrue(TEXT("All disabled"), Combine(State::Disabled, false) == State::Disabled);
+ TestTrue(TEXT("Enabled then disabled"), Combine(State::Enabled, false) == State::Mixed);
+ TestTrue(TEXT("Disabled then enabled"), Combine(State::Disabled, true) == State::Mixed);
+ TestTrue(TEXT("Mixed stays mixed with enabled"), Combine(State::Mixed, true) == State::Mixed);
+ TestTrue(TEXT("Mixed stays mixed with disabled"), Combine(State::Mixed, false) == State::Mixed);
+ return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallWardrobeProgressionTest,
  "Moonfall.Characters.WardrobeProgression",
  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
