@@ -166,6 +166,28 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bSheltering=(MoonfallLivingSimulation::Severe(Weather) && !bGuard)
       || Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter;
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
+ // Optional one-shot reactions on changes in danger or regional storm state.
+ // Do not repeat a montage every world pulse or interrupt dialogue/companions.
+ if (!bInConversation && !bCompanionDowned && !bHoldCompanion
+     && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig)
+     && CharacterRig->bRigAvailable && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+ {
+  static const FName AlarmCue(TEXT("Environment.Alarmed"));
+  static const FName GuardCue(TEXT("Environment.Vigilant"));
+  static const FName StormCue(TEXT("Environment.Storm"));
+  const FName Cue=Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter ? AlarmCue
+      : bHoldPost ? GuardCue : MoonfallLivingSimulation::Severe(Weather) ? StormCue : NAME_None;
+  if (Cue!=LastEnvironmentPresentationCue)
+  {
+   LastEnvironmentPresentationCue=Cue;
+   if (!Cue.IsNone() && CharacterRig->PresentationCues.Contains(Cue))
+    CharacterRig->PlayPresentationCue(Cue);
+  }
+ }
+ else
+ {
+  LastEnvironmentPresentationCue=NAME_None;
+ }
  const bool bNearHero=FVector::DistSquared2D(HeroLocation,GetActorLocation())
      < FMath::Square(420.f);
  bool bRoutineHome=false;
