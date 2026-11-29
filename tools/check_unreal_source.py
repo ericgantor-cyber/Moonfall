@@ -1097,6 +1097,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertGreaterEqual(start, 0)
             self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
 
+    def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
+        body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
+        for guard in ("GetMasteryPreviewOwner()", "IsRouteID(Region,Index)", "bWorldProgressSaveInProgress"):
+            self.assertIn(guard, body)
+        self.assertIn("TryCollectWithTrailReward", body)
+        self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
+
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
                                  ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),

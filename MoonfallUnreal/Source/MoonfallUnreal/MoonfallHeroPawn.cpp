@@ -15,6 +15,7 @@
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
 #include "MoonfallMasterySave.h"
+#include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Kismet/GameplayStatics.h"
@@ -801,6 +802,10 @@ void AMoonfallHeroPawn::BeginPlay() {
     this, &AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary);
  }
  bWorldProgressInitialized = true;
+ if(IsMasteryCheckpointPreview()&&GetWorld()){
+  ReconcileMasteryOrbOverlaps();
+  GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
+ }
  // Returning saves also need the Sanctuary location for contextual guidance.
  // Find it once now and retry once next tick if the GameMode spawns the arena later.
  CacheStartingSanctuaryAnchor();
@@ -4750,6 +4755,32 @@ int32 AMoonfallHeroPawn::GetSkillMasteryRank(int32 SkillIndex) const
  return MoonfallSkillMastery::Rank(GetSkillMasteryXP(SkillIndex));
 }
 
+bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind)
+{
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress
+     ||!MoonfallSkillMastery::IsRouteID(Region,Index))return false;
+ auto* Mode=GetMasteryPreviewOwner();
+ if(!Mode||!MoonfallSkillMastery::TryCollectWithTrailReward(Mode->MasterySessionLedger,Region,Index,Kind,true,Mode->MasterySessionLedger))return false;
+ Mode->bMasteryLedgerRestored=true;
+ return true;
+}
+void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
+{
+ if(!GetMasteryPreviewOwner())return;
+ for(TActorIterator<AMoonfallMasteryOrb> It(GetWorld());It;++It)
+  if(IsValid(*It))It->CheckHeroAtSpawn(this);
+}
+int32 AMoonfallHeroPawn::GetRegionMasteryOrbCount(int32 Region) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::RegionOrbCount(Mode->MasterySessionLedger,Region):-1;
+}
+int32 AMoonfallHeroPawn::GetCompletedMasteryTrails(int32 Region) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::CompletedTrails(Mode->MasterySessionLedger,Region):-1;
+}
+
 void AMoonfallHeroPawn::AwardExperience(int32 Amount)
 {
  if (Amount <= 0 || Health <= 0.f || Level >= 100) return;
@@ -7001,6 +7032,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
+ ReconcileMasteryOrbOverlaps();
  return true;
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
@@ -7055,6 +7087,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   Stamina = FMath::Max(0.f, MaxStamina);
   OnHealthChanged(Health, MaxHealth);
  }
+ ReconcileMasteryOrbOverlaps();
  // Close a defeated bag on forced respawn, but only after recovery succeeded.
  if (bInventoryOpen) ToggleInventory();
  const bool bReadyDefeatedWeapon = DefeatedEquipmentSelection[0] != 0
