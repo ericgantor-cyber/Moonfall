@@ -1804,6 +1804,73 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(CloseButtonX,Top+14.f,28.f,28.f);
   DrawText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
   if (Hero->bCharacterStatsOpen) {
+   // Read-only character profile: do not alter existing tab or inventory hit targets.
+   // Defense remains reserved in the persisted enum; do not advertise removed controls.
+   if(!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen
+      &&!Hero->bCharacterProfessionsPageOpen&&Hero->GetSkillMasteryXP(0)>=0){
+    namespace M=MoonfallSkillMastery;
+    if(Left>=356.f&&PanelHeight>=470.f){
+     const float MW=FMath::Min(420.f,Left-24.f),MX=Left-MW-12.f,MY=Top;
+     const bool bDetailed=PanelHeight>=580.f;
+     const float RowH=bDetailed?83.f:64.f,MH=120.f+5.f*RowH;
+     DrawRect(FLinearColor(0.04f,0.035f,0.10f,0.96f),MX,MY,MW,MH);
+     DrawModalChrome(MX,MY,MW,MH,FLinearColor(0.46f,0.61f,0.58f,1.f));
+     DrawText(TEXT("CHARACTER MASTERY"),FLinearColor::White,MX+14,MY+13,nullptr,0.92f);
+     DrawText(TEXT("PREVIEW | bonuses not active"),FLinearColor(1.f,0.79f,0.43f),MX+14,MY+35,nullptr,0.70f);
+     struct FSkillRow {M::Skill Skill;const TCHAR* Name;const TCHAR* Symbol;const TCHAR* Effect;const TCHAR* Source;FLinearColor Tint;};
+     const FSkillRow Rows[]={
+      {M::Skill::Swordsmanship,TEXT("Swordsmanship"),TEXT("SW"),TEXT("melee damage"),TEXT("Sword victories"),FLinearColor(0.90f,0.56f,0.40f)},
+      {M::Skill::Arcane,TEXT("Arcane"),TEXT("AR"),TEXT("spell damage"),TEXT("Spell victories"),FLinearColor(0.68f,0.55f,0.95f)},
+      {M::Skill::Agility,TEXT("Agility"),TEXT("AG"),TEXT("jump velocity"),TEXT("Exploration orbs"),FLinearColor(0.42f,0.78f,0.91f)},
+      {M::Skill::Strength,TEXT("Strength"),TEXT("ST"),TEXT("posture damage"),TEXT("Heavy sword victories"),FLinearColor(0.93f,0.74f,0.38f)},
+      {M::Skill::Survival,TEXT("Survival"),TEXT("SU"),TEXT("stamina recovery"),TEXT("Completed crafting"),FLinearColor(0.42f,0.79f,0.59f)}
+     };
+     int32 TotalRanks=0;
+     for(const auto& R:Rows)TotalRanks+=FMath::Max(0,Hero->GetSkillMasteryRank(static_cast<int32>(R.Skill)));
+     DrawText(FString::Printf(TEXT("TOTAL RANKS %d / %d"),TotalRanks,static_cast<int32>(UE_ARRAY_COUNT(Rows))*M::MaxRank),
+        FLinearColor(0.77f,0.82f,0.90f),MX+14,MY+53,nullptr,0.68f);
+     for(int32 K=0;K<UE_ARRAY_COUNT(Rows);++K){
+      const auto& R=Rows[K];
+      const auto P=M::ProfileFor(R.Skill,Hero->GetSkillMasteryXP(static_cast<int32>(R.Skill)));
+      if(P.Rank<0)continue;
+      const float Y=MY+73.f+K*RowH;
+      DrawRect(FLinearColor(0.10f,0.13f,0.19f,0.90f),MX+10,Y,MW-20.f,RowH-3.f);
+      DrawRect(R.Tint,MX+15,Y+7,25.f,23.f);
+      DrawText(R.Symbol,FLinearColor(0.04f,0.05f,0.07f),MX+18,Y+11,nullptr,0.65f);
+      DrawText(R.Name,FLinearColor::White,MX+47,Y+6,nullptr,0.78f);
+      DrawText(FString::Printf(TEXT("%d / %d"),P.Rank,M::MaxRank),R.Tint,MX+MW-58.f,Y+6,nullptr,0.73f);
+      const float BarX=MX+47.f,BarW=MW-63.f,Gap=3.f,SegW=(BarW-Gap*(M::MaxRank-1))/M::MaxRank;
+      const float Partial=P.RequiredXP>0?FMath::Clamp(float(P.RankXP)/float(P.RequiredXP),0.f,1.f):1.f;
+      for(int32 I=0;I<M::MaxRank;++I){
+       const float X=BarX+I*(SegW+Gap),Fill=I<P.Rank?1.f:I==P.Rank?Partial:0.f;
+       DrawRect(FLinearColor(0.21f,0.24f,0.30f),X,Y+27,SegW,7.f);
+       if(Fill>0.f)DrawRect(R.Tint,X,Y+27,SegW*Fill,7.f);
+      }
+      const FString Bonus=P.Rank==M::MaxRank
+       ?FString::Printf(TEXT("+%.1f%% %s | MAX"),P.CurrentBps/100.f,R.Effect)
+       :FString::Printf(TEXT("+%.1f%% %s | next +%.1f%%"),P.CurrentBps/100.f,R.Effect,P.NextBps/100.f);
+      DrawText(Bonus,FLinearColor(0.80f,0.88f,0.85f),MX+15,Y+38,nullptr,0.63f);
+      if(bDetailed){
+       const FString Detail=P.Rank==M::MaxRank
+        ?FString::Printf(TEXT("%d total XP | %s"),P.XP,R.Source)
+        :FString::Printf(TEXT("%d XP to next | %s"),P.RequiredXP-P.RankXP,R.Source);
+       DrawText(Detail,FLinearColor(0.70f,0.77f,0.85f),MX+15,Y+57,nullptr,0.65f);
+      }
+     }
+     int32 Orbs=0,Trails=0,Provinces=0;
+     for(int32 Region=0;Region<M::RouteRegions;++Region){
+      const int32 Count=Hero->GetRegionMasteryOrbCount(Region);
+      Orbs+=FMath::Max(0,Count);
+      Trails+=FMath::Max(0,Hero->GetCompletedMasteryTrails(Region));
+      if(Count==M::RouteOrbsPerRegion)++Provinces;
+     }
+     const float FooterY=MY+76.f+5.f*RowH;
+     DrawText(FString::Printf(TEXT("Orbs %d/%d | Trails %d/%d"),Orbs,M::WorldRouteCount,Trails,M::RouteRegions*M::TrailsPerRegion),
+       FLinearColor(0.95f,0.80f,0.49f),MX+14,FooterY,nullptr,0.70f);
+     DrawText(FString::Printf(TEXT("Route regions complete %d/%d"),Provinces,M::RouteRegions),
+       FLinearColor(0.76f,0.83f,0.90f),MX+14,FooterY+20.f,nullptr,0.66f);
+    }
+   }
    // Character sheet is a read-only page. Inventory operations remain locked
    // while it is open; controller and keyboard switch pages with the same input.
    const bool bProfessions=Hero->HasWaterProfessionsPage() && Hero->bCharacterProfessionsPageOpen;

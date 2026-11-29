@@ -20,6 +20,22 @@ int main(){
   for(int J=0;J<M::SkillCount;++J)
    assert(Out.XP[static_cast<std::size_t>(J)]==(I==J?M::Reward(A):0));
  }
+ // Profile projection agrees with earned rank thresholds and bounded passives.
+ for(int K=0;K<M::SkillCount;++K){
+  const auto Skill=static_cast<M::Skill>(K);
+  for(int R=0;R<=M::MaxRank;++R){
+   const auto P=M::ProfileFor(Skill,M::RankThresholds[R]);
+   assert(P.Rank==R&&P.RankXP==0&&P.CurrentBps<=P.NextBps);
+   if(R<M::MaxRank){
+    assert(P.RequiredXP==M::RankThresholds[R+1]-M::RankThresholds[R]);
+    const auto Near=M::ProfileFor(Skill,M::RankThresholds[R+1]-1);
+    assert(Near.Rank==R&&Near.RankXP==P.RequiredXP-1);
+   }else assert(P.RequiredXP==0&&P.NextBps==P.CurrentBps);
+  }
+ }
+ assert(M::ProfileFor(M::Skill::Agility,-1).Rank==-1);
+ assert(M::ProfileFor(M::Skill::Agility,M::MaxXP+1).Rank==-1);
+ assert(M::ProfileFor(M::Skill::Count,0).Rank==-1);
  const auto Previous=Out;
  assert(!M::TryAward(S,M::Action::MeleeVictory,false,Out));
  assert(!M::TryAward(S,static_cast<M::Action>(-1),true,Out));

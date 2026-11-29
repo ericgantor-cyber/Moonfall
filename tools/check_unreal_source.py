@@ -1097,6 +1097,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertGreaterEqual(start, 0)
             self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
 
+    def test_mastery_profile_uses_read_only_projection(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
+        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+                      "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
+            self.assertIn(token, profile)
+        self.assertNotIn("M::Skill::Defense", profile)
+        self.assertNotIn("TryAward(", profile)
+
     def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
         body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
         for guard in ("GetMasteryPreviewOwner()", "IsRouteID(Region,Index)", "bWorldProgressSaveInProgress"):
