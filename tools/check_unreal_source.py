@@ -499,15 +499,27 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", stop_cosmetic)
         refresh_rig = rig.split("void UMoonfallActorRigComponent::RefreshRig()", 1)[1].split(
             "bool UMoonfallActorRigComponent::HasRigCue(", 1)[0]
-        self.assertIn("if (PreviousMesh != RigMesh)", refresh_rig)
-        self.assertIn("PrivateMaterialInstances.Reset();", refresh_rig)
-        self.assertIn("OriginalMaterials.Reset();", refresh_rig)
+        self.assertIn("if (PreviousMesh != RigMesh", refresh_rig)
+        self.assertIn("ReleaseOwnedMaterials(PreviousMesh.Get());", refresh_rig)
         restore = rig.split("bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(", 1)[1].split(
-            "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
-        self.assertIn("GetCurrentRig()", restore)
+            "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
+        self.assertIn("RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot)", restore)
         self.assertNotIn("ResolveCurrentRig()", restore)
-        self.assertLess(restore.index("Mesh->GetMaterial(MaterialSlot) != Instance"),
-                        restore.index("Mesh->SetMaterial(MaterialSlot, Original)"))
+        owned = rig.split("bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[1].split(
+            "void UMoonfallActorRigComponent::ReleaseOwnedMaterials(", 1)[0]
+        for guard in ("Mesh->GetOwner() != GetOwner()", "Mesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()",
+                      "Mesh->GetMaterial(MaterialSlot) != Instance"):
+            self.assertLess(owned.index(guard), owned.index("Mesh->SetMaterial(MaterialSlot, Original)"))
+        release = rig.split("void UMoonfallActorRigComponent::ReleaseOwnedMaterials(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
+        self.assertIn("PrivateMaterialInstances.GetKeys(Slots)", release)
+        self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", release)
+        self.assertIn("PrivateMaterialInstances.Reset();", release)
+        self.assertIn("OriginalMaterials.Reset();", release)
+        teardown = rig.split("void UMoonfallActorRigComponent::EndPlay(", 1)[1].split(
+            "UMoonfallActorRigComponent::GetCurrentRig()", 1)[0]
+        self.assertLess(teardown.index("ReleaseOwnedMaterials(RigMesh.Get())"), teardown.index("ObservedRigAsset.Reset()"))
+        self.assertIn("Super::EndPlay(EndPlayReason)", teardown)
         material = rig.split("bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[1].split(
             "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
         self.assertIn("GetScalarParameterValue", material)
