@@ -161,6 +161,33 @@ bool UMoonfallActorRigComponent::PlayRigCue(FName CueId)
  return bPlayed;
 }
 
+bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate)
+{
+ // Bound visual playback; malformed rates must not freeze or reverse a rig.
+ if (!FMath::IsFinite(PlayRate) || PlayRate < 0.25f || PlayRate > 2.f)
+  return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return false;
+ if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  RefreshRig();
+ if (!HasRigCue(CueId) || !RigMesh->IsRegistered()) return false;
+ const TObjectPtr<UAnimMontage>* Entry = MontageCues.Find(CueId);
+ UAnimMontage* Montage = Entry ? Entry->Get() : nullptr;
+ UAnimInstance* Anim = RigMesh->GetAnimInstance();
+ if (!IsValid(Montage) || !IsValid(Anim) || Montage->HasRootMotion())
+  return false;
+ // Repeated requests should not restart a gesture or idle variation.
+ if (Anim->Montage_IsPlaying(Montage)) return true;
+ // Preserve currently active montages, including those in the same slot
+ // group. Cosmetic requests must yield to gameplay animation.
+ if (Anim->IsAnyMontagePlaying()) return false;
+ const float Duration = Anim->Montage_Play(Montage, PlayRate,
+     EMontagePlayReturnType::MontageLength, 0.f, false);
+ return FMath::IsFinite(Duration) && Duration > 0.f;
+}
+
 bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
 {
  // Do not stop unrelated montages if a cue is missing or the rig changed.
