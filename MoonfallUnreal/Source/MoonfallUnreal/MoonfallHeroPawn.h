@@ -38,6 +38,8 @@ struct FMoonfallEquipmentVisualEntry
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
  bool bOriginalVisibility = true;
+ FName CoverageGroup = NAME_None;
+ int32 LayerPriority = 0;
 };
 
 UCLASS()
@@ -54,6 +56,11 @@ public:
  // character mesh. Multiple pieces may represent one item.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode);
+
+ // Optional authored coverage group: only the highest worn priority is
+ // shown. Equal priority pieces coexist; NAME_None remains independent.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterLayeredEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode, FName CoverageGroup, int32 LayerPriority);
 
  // Release management; restore the original visibility when still safe.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
