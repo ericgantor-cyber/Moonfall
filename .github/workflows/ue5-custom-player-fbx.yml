@@ -18,8 +18,10 @@ jobs:
       - name: Install Blender from Ubuntu packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender
+          sudo apt-get install -y --no-install-recommends blender python3-numpy
           blender --version
+      - name: Check Blender Python dependencies
+        run: blender --background --factory-startup --python-exit-code 1 --python-expr "import bpy, numpy; print('Blender', bpy.app.version_string, 'NumPy', numpy.__version__)"
       - name: Export rig and shape keys to FBX
         run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/export_custom_player_physique.py
       - name: Reimport and verify the actual FBX
