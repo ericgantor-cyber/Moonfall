@@ -138,6 +138,32 @@ func _run()->void:
    target["max"]=10000.0
    combo_game.set("region_index",0)
    combo_game.set("aim_direction",Vector3.FORWARD)
+   # Recovered targeting simulation: isolate the existing actor in the catalog.
+   # Restore the catalog and actor state before the original live spell tests.
+   var original_region:Array=catalogs[0]
+   catalogs[0]=[target]
+   combo_game.set("zone_beast_lists",catalogs)
+   combo_game.set("aim_locked_id",-1)
+   var forward_target:Dictionary=combo_game.call("_aim_candidate",13.0)
+   check(not forward_target.is_empty() and forward_target.get("body")==target_body,"unlocked aim selects forward hostile")
+   combo_game.call("_toggle_aim_lock")
+   check(int(combo_game.get("aim_locked_id"))==target_body.get_instance_id(),"lock toggle acquires exact visible actor")
+   combo_game.call("_toggle_aim_lock")
+   check(int(combo_game.get("aim_locked_id"))==-1,"second lock toggle releases actor")
+   combo_game.set("aim_locked_id",99 if target_body.get_instance_id()!=99 else 98)
+   var recovered_target:Dictionary=combo_game.call("_aim_candidate",13.0)
+   check(int(combo_game.get("aim_locked_id"))==-1 and not recovered_target.is_empty() and recovered_target.get("body")==target_body,"stale actor lock clears and forward selection recovers")
+   target_body.global_position=Vector3(4.0,50.0,0.0)
+   var off_axis:Dictionary=combo_game.call("_aim_candidate",13.0)
+   check(off_axis.is_empty(),"unlocked off-axis hostile excluded")
+   target_body.global_position=Vector3(0.0,50.0,-3.0)
+   target["alive"]=false
+   combo_game.set("aim_locked_id",target_body.get_instance_id())
+   var dead_target:Dictionary=combo_game.call("_aim_candidate",13.0)
+   check(dead_target.is_empty() and int(combo_game.get("aim_locked_id"))==-1,"dead hostile excluded and its lock cleared")
+   target["alive"]=true
+   catalogs[0]=original_region
+   combo_game.set("zone_beast_lists",catalogs)
    combo_game.set("aim_locked_id",target_body.get_instance_id())
    var selected:Dictionary=combo_game.call("_aim_candidate",13.0)
    check(not selected.is_empty() and selected.get("body")==target_body,"real aiming selects the visible hostile")
