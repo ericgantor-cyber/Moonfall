@@ -514,6 +514,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "TryQuantizeResourceVisual(Posture,MaxPosture,false,Pressure)"):
             self.assertLess(defense_visual.index(guard), defense_visual.index("SetRigMaterialScalar(PostureControl"))
         self.assertIn("Now<PostureBrokenUntil?1.f:0.f", defense_visual)
+        budget = enemy.split("// Stagger continuous material reads", 1)[1].split("// Optional authored boss material", 1)[0]
+        for guard in ("!CharacterRig->MaterialScalars.IsEmpty()", "FMath::IsFinite(VisualNow)",
+                      "VisualNow>=NextResourceVisualRefreshAt", "PreviousVisualTier!=CharacterRig->VisualTier",
+                      "NextResourceVisualRefreshAt=VisualNow+0.25"):
+            self.assertIn(guard, budget)
+        self.assertIn("bRefreshResources && CharacterRig->MaterialScalars.Contains(WearControl)", wear_visual)
+        self.assertIn("bRefreshResources && CharacterRig->MaterialScalars.Contains(PostureControl)", defense_visual)
+        self.assertIn("if (CharacterRig->MaterialScalars.Contains(BrokenControl)", defense_visual)
+        self.assertNotIn("bRefreshResources", phase_visual.split("// Authored wear/damage appearance", 1)[0])
         self.assertNotIn("Posture =", defense_visual)
         self.assertNotIn("PlayPresentationCue", defense_visual)
         routine_visual = npc.split("// Material state follows the existing routine", 1)[1].split("// Optional one-shot reactions", 1)[0]
