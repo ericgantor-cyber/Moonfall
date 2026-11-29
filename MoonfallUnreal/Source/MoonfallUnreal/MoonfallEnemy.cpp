@@ -682,6 +682,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
     CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
   }
+  // Authored wear/damage appearance is independent of boss phase and combat.
+  // Quantize to ten steps to avoid tiny changes from frequent health updates.
+  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
+      && FMath::IsFinite(MaxHealthAtSpawn) && MaxHealthAtSpawn>=1.f)
+  {
+   static const FName WearControl(TEXT("Combat.DamageWear"));
+   if (CharacterRig->MaterialScalars.Contains(WearControl))
+   {
+    const float HealthFraction=FMath::Clamp(Health/MaxHealthAtSpawn, 0.f, 1.f);
+    const float Wear=float(FMath::RoundToInt((1.f-HealthFraction)*10.f))/10.f;
+    CharacterRig->SetRigMaterialScalar(WearControl, Wear);
+   }
+  }
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
