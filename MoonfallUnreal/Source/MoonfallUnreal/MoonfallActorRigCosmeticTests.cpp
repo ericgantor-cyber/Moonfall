@@ -248,6 +248,25 @@ bool FMoonfallAppearanceHeaderLayoutTest::RunTest(const FString& Parameters)
  return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallResourceVisualQuantizationTest,
+ "Moonfall.Characters.ResourceVisualQuantization",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallResourceVisualQuantizationTest::RunTest(const FString& Parameters)
+{
+ float Signal=-1.f;
+ auto Quantize=&UMoonfallActorRigComponent::TryQuantizeResourceVisual;
+ TestFalse(TEXT("Invalid maximum rejected"),Quantize(10.f,0.f,true,Signal));
+ TestTrue(TEXT("Rejected input preserves output"),Signal==-1.f);
+ TestTrue(TEXT("Full resource"),Quantize(100.f,100.f,true,Signal) && Signal==0.f);
+ TestTrue(TEXT("Empty resource"),Quantize(0.f,100.f,true,Signal) && Signal==1.f);
+ TestTrue(TEXT("Over maximum clamps"),Quantize(150.f,100.f,true,Signal) && Signal==0.f);
+ TestTrue(TEXT("Negative resource clamps"),Quantize(-20.f,100.f,false,Signal) && Signal==0.f);
+ TestTrue(TEXT("Wear rounds"),Quantize(73.f,100.f,true,Signal) && FMath::IsNearlyEqual(Signal,0.3f));
+ TestTrue(TEXT("Pressure rounds"),Quantize(73.f,100.f,false,Signal) && FMath::IsNearlyEqual(Signal,0.7f));
+ return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallAppearanceAggregationTest,
  "Moonfall.Characters.AppearanceAggregation",
  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
