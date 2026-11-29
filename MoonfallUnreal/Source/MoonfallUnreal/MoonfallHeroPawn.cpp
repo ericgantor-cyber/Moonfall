@@ -819,7 +819,7 @@ bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual
 
 bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode)
 {
- if (!IsInGameThread() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
+ if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual) || ItemCode <= 0
      || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount
      || !MoonfallEquipmentLayout::CanWearFullItem(ItemCode, Slot, MoonfallEquipmentLayout::ActiveSlotCount))
   return false;
@@ -833,10 +833,24 @@ bool AMoonfallHeroPawn::RegisterEquipmentVisual(UStaticMeshComponent* Visual, in
  Entry.Component = Visual;
  Entry.Slot = Slot;
  Entry.ItemCode = ItemCode;
+ Entry.bOriginalVisibility = Visual->IsVisible();
  EquipmentVisualEntries.Add(Entry);
  // Avoid displaying a piece before the committed loadout is available.
  Visual->SetVisibility(false, false);
  NextEquipmentVisualRefreshAt = 0.0;
+ return true;
+}
+
+bool AMoonfallHeroPawn::UnregisterEquipmentVisual(UStaticMeshComponent* Visual)
+{
+ if (!IsInGameThread() || IsTemplate() || !IsValid(Visual)) return false;
+ const int32 Index = EquipmentVisualEntries.IndexOfByPredicate(
+     [Visual](const FMoonfallEquipmentVisualEntry& Entry) { return Entry.Component.Get() == Visual; });
+ if (Index == INDEX_NONE) return false;
+ const bool bOriginal = EquipmentVisualEntries[Index].bOriginalVisibility;
+ EquipmentVisualEntries.RemoveAtSwap(Index);
+ if (IsSafeEquipmentVisual(Visual) && Visual->IsVisible() != bOriginal)
+  Visual->SetVisibility(bOriginal, false);
  return true;
 }
 
@@ -863,7 +877,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  Super::Tick(DeltaSeconds);
  // Only explicitly registered wardrobe components incur a bounded refresh.
  // Read committed inventory state outside synchronous equipment transactions.
- if (!EquipmentVisualEntries.IsEmpty() && GetNetMode() != NM_DedicatedServer)
+ if (!EquipmentVisualEntries.IsEmpty() && !IsActorBeingDestroyed() && GetNetMode() != NM_DedicatedServer)
  {
   const double VisualNow = FPlatformTime::Seconds();
   if (FMath::IsFinite(VisualNow) && VisualNow >= NextEquipmentVisualRefreshAt)
