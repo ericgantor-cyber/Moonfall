@@ -532,6 +532,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Smoke-test packaged Unreal game launch", workflow)
         self.assertIn("Test-PackagedGame.ps1", workflow)
         self.assertIn("-ObservationSeconds 8", workflow)
+        self.assertIn("foreach ($renderer in @('DX12','DX11'))", workflow)
+        self.assertIn("-GraphicsRHI $renderer", workflow)
         self.assertLess(workflow.index("Smoke-test packaged Unreal game launch"),
                         workflow.index("Upload packaged Windows build"))
         self.assertLess(workflow.index("Smoke-test packaged Unreal game launch"),
