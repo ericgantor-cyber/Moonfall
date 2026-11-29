@@ -180,7 +180,7 @@ void UMoonfallActorRigComponent::RefreshRig()
  if (PreviousMesh != RigMesh
      || (RigMesh.IsValid() && RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get()))
  {
-  // Old slots are eligible only while their original asset is still installed.
+  // Restore original slots or clear our lingering override on a new asset.
   // Never carry an old material over to a different skeletal asset.
   ReleaseOwnedMaterials(PreviousMesh.Get());
  }
@@ -441,6 +441,21 @@ bool UMoonfallActorRigComponent::RestoreRigMaterialSlot(int32 MaterialSlot)
  return RestoreOwnedMaterialSlot(GetCurrentRig(), MaterialSlot);
 }
 
+bool UMoonfallActorRigComponent::PrepareRigForAssetChange()
+{
+ USkeletalMeshComponent* Mesh = GetCurrentRig();
+ if (!Mesh) return false;
+ TArray<int32> Slots;
+ PrivateMaterialInstances.GetKeys(Slots);
+ bool bAllRestored = true;
+ for (int32 Slot : Slots)
+ {
+  if (!RestoreOwnedMaterialSlot(Mesh, Slot))
+   bAllRestored = false;
+ }
+ return bAllRestored;
+}
+
 bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(USkeletalMeshComponent* Mesh, int32 MaterialSlot)
 {
  if (!IsInGameThread() || !IsValid(Mesh) || !IsValid(GetOwner())
@@ -469,8 +484,22 @@ void UMoonfallActorRigComponent::ReleaseOwnedMaterials(USkeletalMeshComponent* M
  TArray<int32> Slots;
  PrivateMaterialInstances.GetKeys(Slots);
  for (int32 Slot : Slots)
-  RestoreOwnedMaterialSlot(Mesh, Slot);
- // Invalid, replaced or incompatible slots are deliberately relinquished.
+ {
+  if (RestoreOwnedMaterialSlot(Mesh, Slot)) continue;
+  // In-place asset swap: remove only our exact lingering override, letting
+  // the new asset supply its own material. Never install an old material.
+  if (!IsValid(Mesh) || !IsValid(GetOwner()) || GetOwner()->IsTemplate()
+      || GetOwner()->IsActorBeingDestroyed() || Mesh->GetOwner() != GetOwner()
+      || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+      || Mesh->GetSkeletalMeshAsset() == ObservedRigAsset.Get()
+      || Slot < 0 || Slot >= Mesh->GetNumMaterials()) continue;
+  const auto* Recorded = PrivateMaterialInstances.Find(Slot);
+  UMaterialInstanceDynamic* Instance = Recorded ? Recorded->Get() : nullptr;
+  if (IsValid(Instance) && Instance->GetOuter() == Mesh
+      && Mesh->GetMaterial(Slot) == Instance)
+   Mesh->SetMaterial(Slot, nullptr);
+ }
+ // Invalid or externally replaced slots are deliberately relinquished.
  PrivateMaterialInstances.Reset();
  OriginalMaterials.Reset();
 }
