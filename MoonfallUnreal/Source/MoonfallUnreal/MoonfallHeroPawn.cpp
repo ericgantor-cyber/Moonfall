@@ -931,6 +931,26 @@ bool AMoonfallHeroPawn::RefitEquipmentVisual(UStaticMeshComponent* Visual)
  return true;
 }
 
+void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipmentAppearanceState>& OutStates) const
+{
+ using State = EMoonfallEquipmentAppearanceState;
+ OutStates.Init(State::Unavailable, MoonfallEquipmentLayout::ActiveSlotCount);
+ if (!CanAccessEquipmentAppearance()) return;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  const int32 Slot = Entry.Slot;
+  if (!OutStates.IsValidIndex(Slot) || !Codes.IsValidIndex(Slot) || Codes[Slot] <= 0
+      || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  const State Piece = Entry.bAppearanceEnabled ? State::Enabled : State::Disabled;
+  State& Current = OutStates[Slot];
+  if (Current == State::Unavailable) Current = Piece;
+  else if (Current != Piece) Current = State::Mixed;
+ }
+}
+
 bool AMoonfallHeroPawn::CanAccessEquipmentAppearance() const
 {
  return IsInGameThread() && !IsTemplate() && !IsActorBeingDestroyed()
