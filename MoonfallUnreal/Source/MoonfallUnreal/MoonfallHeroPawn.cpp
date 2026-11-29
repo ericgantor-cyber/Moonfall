@@ -3583,7 +3583,7 @@ bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
  RefreshPlayerPhysique();
  return true;
 }
-void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const {
+void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bool bUseEarnedSnapshot) const {
  if(!IsValid(Component))return;
  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
  if(!IsValid(Asset))return;
@@ -3595,10 +3595,10 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
  const auto Apply=[&](FName Name,float Weight){
   if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- const float U=bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
- const float C=bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
- const float L=bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
- const float E=bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ const float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
+ const float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
+ const float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
+ const float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
  Apply(Whole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
  Apply(Upper,bUseWhole?0.f:U);
  Apply(Core,bUseWhole?0.f:C);
@@ -3606,11 +3606,12 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
  Apply(Conditioning,E);
 }
 bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
- if(!HasCustomPlayerPhysique()||!IsValid(Preview)||Preview==GetMesh()
+ if(!HasPlayerPhysiqueVisuals()||!IsValid(Preview)||Preview==GetMesh()
      ||!Preview->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))
      ||!IsValid(Preview->GetSkeletalMeshAsset())
      ||Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset())return false;
- ApplyPhysiqueMorphs(Preview);
+ // A paused or on-demand capture must show earned progress, not a stale intermediate blend.
+ ApplyPhysiqueMorphs(Preview,true);
  return true;
 }
 // Only explicitly authored modular pieces sharing the player's rig are eligible.

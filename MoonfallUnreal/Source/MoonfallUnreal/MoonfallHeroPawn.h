@@ -887,7 +887,7 @@ private:
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
  TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
  void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
- void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const;
+ void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bool bUseEarnedSnapshot=false) const;
  void TickPhysiquePresentation(float DeltaSeconds);
  void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;

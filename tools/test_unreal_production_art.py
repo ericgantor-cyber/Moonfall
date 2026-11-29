@@ -599,6 +599,15 @@ class ProductionArtTests(unittest.TestCase):
         self.assertLess(assign.index("IsCompatibleCustomPlayerPhysiqueBody("),
                         assign.index("Body->SetSkeletalMesh("))
         self.assertIn("Body->GetSkeletalMeshAsset()!=NewBody", assign)
+        morphs = pawn.split("void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[1].split(
+            "bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[0]
+        self.assertEqual(morphs.count("!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
+            "static bool IsCompatiblePhysiqueArmor(", 1)[0]
+        self.assertIn("!HasPlayerPhysiqueVisuals()", preview)
+        self.assertIn("ApplyPhysiqueMorphs(Preview,true)", preview)
+        self.assertIn("Preview==GetMesh()", preview)
+        self.assertIn("Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset()", preview)
         refresh = pawn.split("void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[1].split(
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
         self.assertLess(refresh.index("LastPhysiqueVisualStep="),
