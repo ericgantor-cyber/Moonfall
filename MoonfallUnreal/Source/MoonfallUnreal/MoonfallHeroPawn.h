@@ -130,16 +130,17 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled);
 
- // Shared character header button geometry. No button on a narrow panel.
+ // Shared character header button geometry. Compact layout keeps title and close clear.
  static bool GetAppearanceHeaderButton(float PanelLeft, float PanelTop, float PanelWidth,
      int32 Slot, FBox2D& OutBounds)
  {
   if (!FMath::IsFinite(PanelLeft) || !FMath::IsFinite(PanelTop)
-      || !FMath::IsFinite(PanelWidth) || PanelWidth < 600.f || (Slot != 3 && Slot != 10))
+      || !FMath::IsFinite(PanelWidth) || PanelWidth < 360.f || (Slot != 3 && Slot != 10))
    return false;
-  const float X = PanelLeft + PanelWidth - (Slot == 3 ? 274.f : 162.f);
+  const float Width = PanelWidth < 600.f ? 80.f : 106.f;
+  const float X = PanelLeft + PanelWidth - 56.f - Width - (Slot == 3 ? Width + 6.f : 0.f);
   const float Y = PanelTop + 14.f;
-  OutBounds = FBox2D(FVector2D(X, Y), FVector2D(X + 106.f, Y + 28.f));
+  OutBounds = FBox2D(FVector2D(X, Y), FVector2D(X + Width, Y + 28.f));
   return true;
  }
 
