@@ -51,4 +51,24 @@ bool FMoonfallActorRigMotionSampleTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Ownerless motion sample invalid"), Rig->GetRigMotionSample().bValid);
  return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallActorRigLookSampleTest,
+ "Moonfall.Characters.RigLookSample",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallActorRigLookSampleTest::RunTest(const FString& Parameters)
+{
+ const FMoonfallRigLookSample Forward = FMoonfallRigLookSample::FromDirection(FVector(0, 100, 0), 90.0, 65.f, 35.f);
+ TestTrue(TEXT("Actor-relative forward gaze valid"), Forward.bValid && Forward.bWithinLimits);
+ TestTrue(TEXT("Forward gaze has zero yaw"), FMath::IsNearlyZero(Forward.Yaw, 0.01f));
+ const FMoonfallRigLookSample Side = FMoonfallRigLookSample::FromDirection(FVector(0, 100, 0), 0.0, 65.f, 35.f);
+ TestTrue(TEXT("Side gaze bounded"), Side.bValid && !Side.bWithinLimits);
+ TestEqual(TEXT("Side yaw clamped"), Side.Yaw, 65.f);
+ const FMoonfallRigLookSample Above = FMoonfallRigLookSample::FromDirection(FVector(0, 0, 100), 0.0, 65.f, 35.f);
+ TestEqual(TEXT("Vertical gaze pitch clamped"), Above.Pitch, 35.f);
+ TestFalse(TEXT("Zero direction rejected"), FMoonfallRigLookSample::FromDirection(FVector::ZeroVector, 0.0, 65.f, 35.f).bValid);
+ TestFalse(TEXT("Invalid angle limit rejected"), FMoonfallRigLookSample::FromDirection(FVector::ForwardVector, 0.0, 100.f, 35.f).bValid);
+ UMoonfallActorRigComponent* Rig = NewObject<UMoonfallActorRigComponent>();
+ TestFalse(TEXT("Ownerless gaze rejected"), Rig->GetRigLookSample(FVector::ForwardVector).bValid);
+ return true;
+}
 #endif
