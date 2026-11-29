@@ -6413,7 +6413,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
         for guard in ("CanAccessEquipmentAppearance()", "GetValidatedEquipmentCodes(Codes)",
                       "OutStates.IsValidIndex(Slot)", "MatchesEquipmentVisualFit(Entry)",
-                      "MatchesEquipmentVisualCode", "Current = State::Mixed"):
+                      "MatchesEquipmentVisualCode", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
             self.assertIn(guard, snapshot)
         self.assertEqual(snapshot.count("GetValidatedEquipmentCodes(Codes)"), 1)
         self.assertNotIn("SetVisibility", snapshot)
