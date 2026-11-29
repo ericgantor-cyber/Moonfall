@@ -20,3 +20,6 @@ Run `blender --background --factory-startup --python-exit-code 1 --python Moonfa
 
 ## Actual conversion CI
 The independent UE5 custom player FBX round trip workflow installs Blender on Ubuntu 24.04, runs the existing exporter, then reimports the generated FBX in a fresh process. It checks skeleton names and skin weights, triangle count, metre-scale height and all four morph target displacements against the original glTF. Successful runs publish the FBX and a JSON report as a 14-day GitHub Actions artifact. Failures are not suppressed. This is a real asset-conversion gate, separate from the Unreal compiler, editor import, retargeting, custom pawn assignment and gameplay rendering. Blender is not installed in the current development container; the new workflow must run before a conversion is considered verified.
+
+## Lifecycle repair
+Cache the missing-mesh state without scanning components every frame, refresh late-spawned or swapped tagged armor at a one-second maximum idle cadence, and verify a requested skeletal body swap actually took effect. The visual readiness indicator now requires conditioning plus the whole-body or complete regional muscle targets. Four additional native automation assertions cover refresh timing and invalid clocks. The earlier revision passed all 14 workflows including actual Blender FBX round-trip; native UE5 remains unverified.
