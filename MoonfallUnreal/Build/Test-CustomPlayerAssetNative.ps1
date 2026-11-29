@@ -26,7 +26,7 @@ if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
 & (Join-Path $PSScriptRoot 'Test-UnrealEngineVersion.ps1') -UnrealRoot $UnrealRoot
 & (Join-Path $PSScriptRoot 'Build-Windows.ps1') -UnrealRoot $UnrealRoot -CompileOnly
 if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Fresh UE5.4 native compilation failed.' }
-$required = @('Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique')
+$required = @('Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique','Moonfall.Character.CustomPlayerOptInDefaults')
 & $editor $project -unattended -nop4 -NullRHI '-MoonfallRequireCustomPlayerAsset' '-ExecCmds=Automation RunTests Moonfall.Character.CustomPlayer; Quit' '-TestExit=Automation Test Queue Empty' "-abslog=$log"
 $editorExit = $LASTEXITCODE
 if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { throw 'Native asset test log missing.' }
