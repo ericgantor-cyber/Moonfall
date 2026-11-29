@@ -6791,7 +6791,31 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PreviewActor->GetPreviewArm()", code)
         self.assertIn("PreviewActor->SetPreviewRenderTarget(PreviewActor->GetPreviewRenderTarget());", code)
         self.assertIn("SetPreviewRenderTarget(PreviewActor->GetPreviewRenderTarget());", code)
-        self.assertGreaterEqual(code.count("BoundPreviewActor->RefreshPreview();"), 3)
+        # Verify each interaction, not the number of duplicated render calls.
+        for method, next_method in (
+            ("RotatePreview(", "ZoomPreview("),
+            ("ZoomPreview(", "ResetPreviewView("),
+            ("ResetPreviewView()", "RefreshRaceList()"),
+        ):
+            section = code.split("void UMoonfallCharacterCreationWidget::" + method, 1)[1].split(
+                "void UMoonfallCharacterCreationWidget::" + next_method, 1)[0]
+            self.assertIn("RefreshBoundCustomPhysique();", section, method)
+        refresh = code.split("void UMoonfallCharacterCreationWidget::RefreshBoundCustomPhysique()", 1)[1].split(
+            "void UMoonfallCharacterCreationWidget::BindPreviewRig(", 1)[0]
+        self.assertIn("if(!BoundPreviewActor.IsValid())return;", refresh)
+        self.assertIn("if(!BoundPreviewActor->RefreshCustomPlayerPhysique(ConfirmationHero.Get()))", refresh)
+        self.assertIn("BoundPreviewActor->RefreshPreview();", refresh)
+        actor = (ROOT / "MoonfallCharacterPreviewActor.cpp").read_text(encoding="utf-8")
+        custom = actor.split("bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)[1]
+        self.assertIn("Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)", custom)
+        self.assertIn("RefreshPreview();", custom)
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        preview = hero.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[0]
+        self.assertIn("!HasCustomPlayerPhysique()", preview)
+        self.assertIn('Moonfall.CustomPlayerPreview', preview)
+        self.assertIn("Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset()", preview)
+        self.assertIn("ApplyPhysiqueMorphs(Preview);", preview)
         self.assertNotIn("single-switch", header.lower() + code.lower())
         self.assertNotIn("SaveGame", code)
         self.assertNotIn("SpawnActor", code)
