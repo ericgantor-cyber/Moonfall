@@ -4,6 +4,8 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -322,6 +324,47 @@ bool UMoonfallActorRigComponent::StopRigCue(FName CueId, float BlendOutSeconds)
      || !Anim->Montage_IsPlaying(Entry->Get()))
   return false;
  Anim->Montage_Stop(BlendOutSeconds, Entry->Get());
+ return true;
+}
+
+bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Value)
+{
+ if (!IsInGameThread() || ControlId.IsNone() || !FMath::IsFinite(Value) || Value < 0.f || Value > 1.f)
+  return false;
+ const FMoonfallRigMaterialBinding* Binding = MaterialScalars.Find(ControlId);
+ if (!Binding || Binding->MaterialSlot < 0 || Binding->Parameter.IsNone()) return false;
+ AActor* Owner = GetOwner();
+ if (!IsValid(Owner)) return false;
+ if (!RigMesh.IsValid() || RigMesh->GetOwner() != Owner
+     || PreferredRigMesh.Get() != ObservedPreferredRigMesh.Get()
+     || RigMesh->GetSkeletalMeshAsset() != ObservedRigAsset.Get())
+  RefreshRig();
+ USkeletalMeshComponent* Mesh = RigMesh.Get();
+ if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
+     || Binding->MaterialSlot >= Mesh->GetNumMaterials())
+  return false;
+ const int32 Slot = Binding->MaterialSlot;
+ const FName Parameter = Binding->Parameter;
+ UMaterialInterface* Material = Mesh->GetMaterial(Slot);
+ float ExistingValue = 0.f;
+ if (!IsValid(Material) || !Material->GetScalarParameterValue(FMaterialParameterInfo(Parameter), ExistingValue))
+  return false;
+ // Reject dynamic instances owned by another system. Only mutate instances
+ // created by this adapter for this mesh and still installed in this slot.
+ UMaterialInstanceDynamic* Instance = Cast<UMaterialInstanceDynamic>(Material);
+ if (Instance)
+ {
+  const TWeakObjectPtr<UMaterialInstanceDynamic>* Previous = PrivateMaterialInstances.Find(Slot);
+  if (!Previous || Previous->Get() != Instance || Instance->GetOuter() != Mesh)
+   return false;
+ }
+ else
+ {
+  Instance = Mesh->CreateDynamicMaterialInstance(Slot, Material);
+  if (!IsValid(Instance)) return false;
+  PrivateMaterialInstances.Add(Slot, Instance);
+ }
+ Instance->SetScalarParameterValue(Parameter, Value);
  return true;
 }
 
