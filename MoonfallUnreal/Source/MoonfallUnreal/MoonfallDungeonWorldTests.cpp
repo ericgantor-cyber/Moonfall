@@ -7,6 +7,7 @@
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallMasterySave.h"
 #include "MoonfallMoney.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "Kismet/GameplayStatics.h"
@@ -486,6 +487,45 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  TArray<int32> NineCopies=TenRings;
  NineCopies.RemoveAt(MoonfallEquipmentLayout::RingSlots.back());
  if(!RejectSerialized(TEXT("Serialized ten-ring loadout with nine copies rejected"),19,TenRings,NineCopies))return false;
+ // Exercise mastery via the actual Unreal memory serializer, without
+ // modifying the active equipment schema or a player's disk checkpoint.
+ namespace Mastery=MoonfallSkillMastery;
+ auto* MasteryRecord=Cast<UMoonfallPersistentSave>(
+   UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
+ if(!TestNotNull(TEXT("Create mastery save fixture"),MasteryRecord))return false;
+ Mastery::State Earned{},Decoded{};
+ if(!TestTrue(TEXT("Legacy absent mastery loads zero state"),MoonfallMasterySave::Read(*MasteryRecord,Decoded)))return false;
+ for(int32 Region=0;Region<Mastery::RegionCount;++Region){
+  if(!Mastery::TryCollect(Earned,Region,63,Mastery::Orb::Hidden,true,Earned))return false;
+  if(!Mastery::TryCollect(Earned,Region,0,Mastery::Orb::Agility,true,Earned))return false;
+ }
+ // Cover all ten ranks and the maximum XP boundary in the native record.
+ for(int32 Skill=0;Skill<Mastery::SkillCount;++Skill)
+  Earned.XP[Skill]=Mastery::RankThresholds[Mastery::MaxRank-Skill];
+ if(!TestTrue(TEXT("Write mastery record"),MoonfallMasterySave::Write(Earned,*MasteryRecord)))return false;
+ TArray<uint8> MasteryBytes;
+ if(!TestTrue(TEXT("Serialize mastery record"),UGameplayStatics::SaveGameToMemory(MasteryRecord,MasteryBytes)))return false;
+ auto* MasteryReload=Cast<UMoonfallPersistentSave>(UGameplayStatics::LoadGameFromMemory(MasteryBytes));
+ if(!TestNotNull(TEXT("Deserialize mastery record"),MasteryReload))return false;
+ if(!TestTrue(TEXT("Read mastery record"),MoonfallMasterySave::Read(*MasteryReload,Decoded)))return false;
+ TestTrue(TEXT("Mastery XP and all orb bits survive serialization"),Decoded.XP==Earned.XP&&Decoded.Collected==Earned.Collected);
+ TestEqual(TEXT("Rank ten survives serialization"),Mastery::RankFor(Decoded,Mastery::Skill::Swordsmanship),Mastery::MaxRank);
+ TestFalse(TEXT("Restored collected orb cannot grant XP again"),Mastery::TryCollect(Decoded,0,63,Mastery::Orb::Hidden,true,Decoded));
+ MasteryReload->SkillMasteryOrbWords[1]=-1;
+ TestFalse(TEXT("Reject negative orb word"),MoonfallMasterySave::Read(*MasteryReload,Decoded));
+ TestTrue(TEXT("Rejected mastery preserves output"),Decoded.XP==Earned.XP&&Decoded.Collected==Earned.Collected);
+ MasteryReload->SkillMasteryOrbWords[1]=0x100000000LL;
+ TestFalse(TEXT("Reject oversized orb word"),MoonfallMasterySave::Read(*MasteryReload,Decoded));
+ MasteryReload->SkillMasteryVersion=99;
+ TestFalse(TEXT("Reject future mastery record"),MoonfallMasterySave::Read(*MasteryReload,Decoded));
+ auto InvalidMastery=Earned;InvalidMastery.XP[0]=-1;
+ TestFalse(TEXT("Invalid mastery cannot overwrite record"),MoonfallMasterySave::Write(InvalidMastery,*MasteryRecord));
+ TestEqual(TEXT("Mastery version retained"),MasteryRecord->SkillMasteryVersion,Mastery::RecordVersion);
+ TestEqual(TEXT("Mastery does not change equipment schema"),MasteryRecord->Version,17);
+ Mastery::State AfterRejectedWrite{};
+ if(!TestTrue(TEXT("Rejected mastery write preserves record"),MoonfallMasterySave::Read(*MasteryRecord,AfterRejectedWrite)))return false;
+ TestTrue(TEXT("Mastery record content retained"),AfterRejectedWrite.XP==Earned.XP&&AfterRejectedWrite.Collected==Earned.Collected);
+
 
  return !HasAnyErrors();
 }
