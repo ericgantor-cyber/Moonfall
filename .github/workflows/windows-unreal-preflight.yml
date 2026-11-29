@@ -13,6 +13,7 @@ on:
       - 'MoonfallUnreal/Build/**'
       - 'MoonfallUnreal/Source/**'
       - 'MoonfallUnreal/Config/**'
+      - 'MoonfallUnreal/Launcher/**'
       - 'tools/check_unreal_source.py'
       - '.github/workflows/windows-unreal-preflight.yml'
 
@@ -45,6 +46,15 @@ jobs:
             'Windows preflight: no Unreal 5.4 installed; syntax and synthetic fixtures are not native compilation. Native C++ compilation was SKIPPED.' >> $env:GITHUB_STEP_SUMMARY
             'To compile, dispatch this workflow on the PR branch with compile_on_self_hosted=true and an authorized Unreal 5.4 Windows runner.' >> $env:GITHUB_STEP_SUMMARY
           }
+      - name: Prepare .NET 8 for launcher build
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile Windows launcher
+        shell: pwsh
+        run: |
+          dotnet build MoonfallUnreal/Launcher/MoonfallLauncher.csproj --configuration Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
       - name: Parse Windows scripts on Windows
         id: syntax
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}

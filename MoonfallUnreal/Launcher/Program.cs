@@ -22,6 +22,7 @@ internal sealed class LaunchWindow : Form
 {
     private readonly Label status;
     private readonly Button play;
+    private readonly ComboBox rendererChoice;
     private readonly Button updates;
     private readonly ProgressBar downloadProgress;
     private readonly Button cancelDownload;
@@ -52,6 +53,23 @@ internal sealed class LaunchWindow : Form
         play.AccessibleName = "Play Moonfall";
         play.AccessibleDescription = "Launch the installed Moonfall Unreal game";
         play.Click += (_, _) => LaunchGame();
+        var rendererLabel = new Label {
+            Text = "GRAPHICS API", Bounds = new Rectangle(25, 433, 225, 23),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+            ForeColor = Color.FromArgb(203, 199, 232)
+        };
+        rendererChoice = new ComboBox {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Bounds = new Rectangle(25, 462, 220, 32),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+            BackColor = Color.FromArgb(49, 35, 68),
+            ForeColor = Color.WhiteSmoke,
+            TabIndex = 8,
+            AccessibleName = "Moonfall graphics renderer",
+            AccessibleDescription = "Choose DirectX 12 or DirectX 11 before launching."
+        };
+        rendererChoice.Items.AddRange(["DirectX 12 (recommended)", "DirectX 11 (compatibility)"]);
+        rendererChoice.SelectedIndex = 0;
         status = new Label { Bounds = new Rectangle(125, 515, 610, 25), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(198, 196, 222) };
         var exit = new Button { Text = "Exit", Bounds = new Rectangle(745, 562, 95, 28), Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
@@ -73,6 +91,7 @@ internal sealed class LaunchWindow : Form
             "Use CHECK FILES or F5 to refresh installation status.\n" +
             "Use GAME FOLDER to inspect the files.\n" +
             "If files are missing, reinstall the complete game.\n" +
+            "Choose DirectX 11 in GRAPHICS API if DirectX 12 fails.\n" +
             "Settings and gameplay controls are inside Moonfall.",
             "Moonfall Help", MessageBoxButtons.OK, MessageBoxIcon.Information);
         var logs = new Button { Text = "GAME LOGS", Bounds = new Rectangle(461, 562, 160, 28),
@@ -99,7 +118,7 @@ internal sealed class LaunchWindow : Form
             Anchor = AnchorStyles.Bottom | AnchorStyles.Right, Visible = false,
             AccessibleName = "Cancel Moonfall update download", TabIndex = 7 };
         cancelDownload.Click += (_, _) => downloadCancellation?.Cancel();
-        Controls.AddRange([title, subtitle, play, status, exit, folder, retry, help, logs, updates, downloadProgress, cancelDownload]);
+        Controls.AddRange([title, subtitle, play, rendererLabel, rendererChoice, status, exit, folder, retry, help, logs, updates, downloadProgress, cancelDownload]);
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { UpdateStatus(); e.Handled = true; } };
         AcceptButton = play;
@@ -292,6 +311,7 @@ internal sealed class LaunchWindow : Form
         {
             var process = Process.Start(new ProcessStartInfo(gamePath) {
                 WorkingDirectory = AppContext.BaseDirectory,
+                Arguments = rendererChoice.SelectedIndex == 1 ? "-dx11" : "-dx12",
                 UseShellExecute = true
             });
             if (process == null) throw new InvalidOperationException("Windows did not start the game process.");
