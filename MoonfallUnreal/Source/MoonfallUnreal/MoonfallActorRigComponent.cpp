@@ -159,9 +159,10 @@ void UMoonfallActorRigComponent::RefreshRig()
         && IsValid(MainMesh->GetSkeletalMeshAsset()))
      RigMesh = MainMesh;
    }
-   // Non-Character NPCs and characters without a valid body mesh still
-   // support the original one-time component discovery without polling.
-   if (!RigMesh.IsValid())
+   // Non-Character actors may discover a single valid skeletal mesh.
+   // Multiple candidates require explicit author selection. Never fall
+   // back to a character's clothing when its canonical body is missing.
+   else
    {
     TArray<USkeletalMeshComponent*> Candidates;
     Owner->GetComponents<USkeletalMeshComponent>(Candidates);
@@ -170,8 +171,12 @@ void UMoonfallActorRigComponent::RefreshRig()
      if (IsValid(Mesh) && Mesh->IsRegistered() && Mesh->GetOwner() == Owner
          && IsValid(Mesh->GetSkeletalMeshAsset()))
      {
+      if (RigMesh.IsValid())
+      {
+       RigMesh.Reset();
+       break;
+      }
       RigMesh = Mesh;
-      break;
      }
     }
    }
