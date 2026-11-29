@@ -118,6 +118,7 @@ protected:
 private:
  void BuildLayout();
  void RefreshSelection();
+ void RefreshBoundCustomPhysique();
  void RefreshRaceList();
  void AdvanceRace(bool bForward);
  void AdvanceFamily(bool bForward);
