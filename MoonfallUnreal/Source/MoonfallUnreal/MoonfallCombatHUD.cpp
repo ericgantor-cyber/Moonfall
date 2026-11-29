@@ -12,6 +12,7 @@
 #include "MoonfallQuestJournal.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallPhysiqueRules.h"
 #include "MoonfallWaterRules.h"
 #include "MoonfallAquaticProfiles.h"
 #include "MoonfallNorthPreviewGameMode.h"
@@ -2125,8 +2126,32 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
+   // Read-only custom avatar physique. Keep the existing gear reservation intact.
+   const float MinStatsHeight=(bCompactStats?11.f:20.f)*9.f;
+   const bool bShowPhysique=Hero->HasCustomPlayerPhysique()&&PanelWidth>=320.f
+       &&StatsBottom-StartY>=MinStatsHeight+46.f;
+   const float StatsStartY=StartY+(bShowPhysique?46.f:0.f);
+   if(bShowPhysique){
+    const float X=Left+15.f,W=PanelWidth-30.f;
+    DrawRect(FLinearColor(0.10f,0.13f,0.18f,0.96f),X,StartY,W,42.f);
+    const FString Heading=FString::Printf(TEXT("PHYSIQUE | %s%s"),
+        MoonfallPhysique::StageName(Hero->GetPlayerMuscle()),
+        Hero->HasPlayerPhysiqueVisuals()?TEXT(""):TEXT(" | MESH PENDING"));
+    DrawText(Heading,FLinearColor(1.f,0.79f,0.42f),X+6.f,StartY+2.f,nullptr,PanelWidth<440.f?0.52f:0.66f);
+    const float Values[]={Hero->GetPlayerUpperBody(),Hero->GetPlayerCore(),Hero->GetPlayerLegs(),Hero->GetPlayerConditioning()};
+    const TCHAR* Labels[]={TEXT("UPPER"),TEXT("CORE"),TEXT("LEGS"),TEXT("COND")};
+    const float Cell=(W-12.f)/4.f;
+    for(int32 I=0;I<4;++I){
+     const float VX=X+6.f+I*Cell;
+     const float Value=MoonfallPhysique::Sanitize(Values[I]);
+     DrawText(FString::Printf(TEXT("%s %d%%"),Labels[I],MoonfallPhysique::Percent(Value)),
+         FLinearColor(0.91f,0.94f,0.98f),VX,StartY+17.f,nullptr,PanelWidth<440.f?0.47f:0.60f);
+     DrawRect(FLinearColor(0.22f,0.25f,0.31f),VX,StartY+33.f,Cell-5.f,4.f);
+     DrawRect(FLinearColor(0.43f,0.78f,0.72f),VX,StartY+33.f,(Cell-5.f)*Value,4.f);
+    }
+   }
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
+     (StatsBottom-StatsStartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
@@ -2134,7 +2159,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
     if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
       || Row==6 || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
-    const float RowY = StartY + ShownStatsRows * StatsRowHeight;
+    const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
     DrawRect(bSection
@@ -2156,7 +2181,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    // Actual Weapon, Armor and Accessory records, validated by combat getters.
    // Read-only: all equipping and item comparison remains in Inventory.
-   const float GearTop=StartY+ShownStatsRows*StatsRowHeight+6.f;
+   const float GearTop=StatsStartY+ShownStatsRows*StatsRowHeight+6.f;
    const float GearBottom=Top+PanelHeight-65.f;
    if (GearBottom-GearTop >= 17.f) {
     DrawText(FString::Printf(TEXT("EQUIPPED GEAR | %d SLOTS"),MoonfallEquipmentLayout::ActiveSlotCount),FLinearColor(1.f,0.79f,0.42f),
