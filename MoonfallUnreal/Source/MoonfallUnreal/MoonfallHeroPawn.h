@@ -37,6 +37,7 @@ struct FMoonfallEquipmentVisualEntry
  TWeakObjectPtr<UStaticMeshComponent> Component;
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
+ bool bOriginalVisibility = true;
 };
 
 UCLASS()
@@ -53,6 +54,10 @@ public:
  // character mesh. Multiple pieces may represent one item.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RegisterEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 ItemCode);
+
+ // Release management; restore the original visibility when still safe.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool UnregisterEquipmentVisual(UStaticMeshComponent* Visual);
 
 private:
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
