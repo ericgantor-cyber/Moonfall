@@ -3219,6 +3219,7 @@ FString AMoonfallHeroPawn::GetPlayerPhysiqueSummary() const {
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if (!HasCustomPlayerPhysique()) return;
  USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body->GetSkeletalMeshAsset()))return;
  const FName Whole(TEXT("MF_PlayerMuscle")), Upper(TEXT("MF_PlayerUpperBody")),
      Core(TEXT("MF_PlayerCore")), Legs(TEXT("MF_PlayerLegs")),
      Conditioning(TEXT("MF_PlayerConditioning"));
@@ -3245,6 +3246,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
   if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))
    ApplyMesh(Component);
  LastPhysiqueBody=Body;
+ LastPhysiqueAsset=Body->GetSkeletalMeshAsset();
  LastPhysiqueVisualStep=MoonfallPhysique::VisualKey(PlayerUpperBody,PlayerCore,PlayerLegs,PlayerConditioning);
 }
 void AMoonfallHeroPawn::AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain) {
@@ -3268,7 +3270,8 @@ void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(float Now,bool bHeavy) {
 void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  if(!HasCustomPlayerPhysique())return;
  // Late possession/mesh assignment must restore cosmetics even while idle.
- if(LastPhysiqueBody.Get()!=GetMesh()||LastPhysiqueVisualStep<0)RefreshPlayerPhysique();
+ if(LastPhysiqueBody.Get()!=GetMesh()||LastPhysiqueAsset.Get()!=GetMesh()->GetSkeletalMeshAsset()
+     ||LastPhysiqueVisualStep<0)RefreshPlayerPhysique();
  if(!CanTrainPlayerPhysique()||!GetCharacterMovement()){
   PlayerMovementTrainingMode=0;PlayerMovementTrainingSeconds=0.f;return;
  }
@@ -6936,6 +6939,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerMovementTrainingMode=0;
  LastPhysiqueVisualStep=-1;
  LastPhysiqueBody.Reset();
+ LastPhysiqueAsset.Reset();
  RefreshPlayerPhysique();
  Level = FMath::Clamp(Save->Level, 1, 100);
  TalentRanks = LoadedTalentRanks;
