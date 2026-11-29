@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallActorRigComponent.h"
 #include "MoonfallMoney.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallRegionalFishing.h"
@@ -623,6 +624,7 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
 
 AMoonfallHeroPawn::AMoonfallHeroPawn()
 {
+ CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  PrimaryActorTick.bCanEverTick = true;
  DungeonNavigationInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(
    TEXT("DungeonNavigationInvoker"));
