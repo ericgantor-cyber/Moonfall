@@ -37,3 +37,6 @@ Registration records the exact body skeletal asset, equipment static asset and a
 
 ### Equipment appearance progression
 `RegisterProgressionEquipmentVisual` accepts two valid item codes defining an inclusive tier range within one canonical item slot, trait and rarity. Only currently equipped, validated items within that range can display the authored piece. Exact-code registration remains compatible. Author non-overlapping ranges for mutually exclusive variants, or use a shared coverage group and priority to select an outer appearance. Rarity ascension requires a separately authored range. No new meshes, crafting rules, stats or saved equipment fields are introduced. Native runtime verification is required.
+
+### Optional appearance customization
+`SetEquipmentAppearanceEnabled` toggles a registered, currently fitted cosmetic piece. Disabling hides it immediately and excludes it from coverage selection so eligible lower layers can return. Enabling schedules a normal validated wardrobe refresh; it never displays an unequipped item. This preference is runtime-only and defaults to enabled for new registrations; it is not a saved player customization setting or a finished UI. Native testing and authored components remain required.
