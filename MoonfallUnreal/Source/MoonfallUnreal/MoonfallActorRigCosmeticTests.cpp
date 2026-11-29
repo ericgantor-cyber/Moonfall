@@ -185,6 +185,9 @@ bool FMoonfallEquipmentVisualSafetyTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Unowned wardrobe refit rejected"), Hero->RefitEquipmentVisual(Unowned));
  TestFalse(TEXT("Null appearance toggle rejected"), Hero->SetEquipmentAppearanceEnabled(nullptr, false));
  TestFalse(TEXT("Unowned appearance toggle rejected"), Hero->SetEquipmentAppearanceEnabled(Unowned, true));
+ TestTrue(TEXT("Class default has no available slot appearance"), Hero->GetEquipmentSlotAppearanceState(0) == EMoonfallEquipmentAppearanceState::Unavailable);
+ TestFalse(TEXT("Class default slot appearance toggle rejected"), Hero->SetEquipmentSlotAppearanceEnabled(0, false));
+ TestFalse(TEXT("Negative appearance slot rejected"), Hero->SetEquipmentSlotAppearanceEnabled(-1, true));
  TestFalse(TEXT("Rejected component stays visible"), !Unowned->IsVisible());
  return true;
 }
