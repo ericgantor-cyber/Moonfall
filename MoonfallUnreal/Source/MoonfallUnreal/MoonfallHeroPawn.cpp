@@ -3234,13 +3234,14 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
      Core(TEXT("MF_PlayerCore")),Legs(TEXT("MF_PlayerLegs")),
      Conditioning(TEXT("MF_PlayerConditioning"));
  const bool bRegional=Asset->FindMorphTarget(Upper)&&Asset->FindMorphTarget(Core)&&Asset->FindMorphTarget(Legs);
+ const bool bUseWhole=MoonfallPhysique::UseWholeBody(bRegional,Asset->FindMorphTarget(Whole)!=nullptr);
  const auto Apply=[&](FName Name,float Weight){
   if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- Apply(Whole,bRegional?0.f:PlayerMuscle);
- Apply(Upper,bRegional?PlayerUpperBody:0.f);
- Apply(Core,bRegional?PlayerCore:0.f);
- Apply(Legs,bRegional?PlayerLegs:0.f);
+ Apply(Whole,bUseWhole?PlayerMuscle:0.f);
+ Apply(Upper,bUseWhole?0.f:PlayerUpperBody);
+ Apply(Core,bUseWhole?0.f:PlayerCore);
+ Apply(Legs,bUseWhole?0.f:PlayerLegs);
  Apply(Conditioning,PlayerConditioning);
 }
 bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
@@ -3288,7 +3289,7 @@ void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(float Now,bool bHeavy) {
 }
 void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  if(!HasCustomPlayerPhysique()){
-  PlayerMovementTrainingMode=0;PlayerMovementTrainingSeconds=0.f;
+  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
   LastPhysiqueBody.Reset();LastPhysiqueAsset.Reset();LastPhysiqueVisualStep=-1;
   return;
  }
@@ -3296,7 +3297,7 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  if(LastPhysiqueBody.Get()!=GetMesh()||LastPhysiqueAsset.Get()!=GetMesh()->GetSkeletalMeshAsset()
      ||LastPhysiqueVisualStep<0)RefreshPlayerPhysique();
  if(!CanTrainPlayerPhysique()||!GetCharacterMovement()){
-  PlayerMovementTrainingMode=0;PlayerMovementTrainingSeconds=0.f;return;
+  for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;return;
  }
  const FVector V=GetVelocity(), Input=GetLastMovementInputVector();
  int32 Mode=0;
@@ -3306,13 +3307,8 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
   else if(GetCharacterMovement()->IsMovingOnGround()&&Input.SizeSquared2D()>0.01f
       &&V.SizeSquared2D()>FMath::Square(40.f))Mode=bSprinting?2:1;
  }
- if(Mode!=PlayerMovementTrainingMode){
-  PlayerMovementTrainingMode=Mode;PlayerMovementTrainingSeconds=0.f;
- }
  if(Mode==0)return;
- PlayerMovementTrainingSeconds+=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.25f):0.f;
- if(PlayerMovementTrainingSeconds>=1.f){
-  PlayerMovementTrainingSeconds-=1.f;
+ if(MoonfallPhysique::AccumulateMovement(PlayerMovementTrainingSeconds[Mode-1],DeltaSeconds)){
   const auto Gain=MoonfallPhysique::Movement(Mode);
   AdvancePlayerPhysique(Gain.Upper,Gain.Core,Gain.Legs,Gain.Conditioning);
  }
@@ -6958,8 +6954,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  PlayerLegs=MoonfallPhysique::Sanitize(Save->bPlayerRegionalPhysique?Save->PlayerLegs:LegacyMuscle);
  PlayerMuscle=MoonfallPhysique::WholeBody(PlayerUpperBody,PlayerCore,PlayerLegs);
  PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
- PlayerMovementTrainingSeconds=0.f;
- PlayerMovementTrainingMode=0;
+ for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
  NextPhysiqueHitAt=0.f;
  LastPhysiqueVisualStep=-1;
  LastPhysiqueBody.Reset();
