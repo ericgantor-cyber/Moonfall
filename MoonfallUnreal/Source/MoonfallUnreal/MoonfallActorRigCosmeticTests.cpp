@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "MoonfallWorldNPC.h"
+#include "MoonfallHeroPawn.h"
+#include "MoonfallEnemy.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -122,6 +124,25 @@ bool FMoonfallResidentRigIntegrationTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Native defaults do not assign arbitrary animations"), Rig->PresentationCues.IsEmpty());
  TestTrue(TEXT("Default visual budget is full"), Rig->VisualTier == EMoonfallRigVisualTier::Full);
  TestTrue(TEXT("Existing body remains root"), NPC->GetRootComponent() == NPC->Body);
+ return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallCombatActorRigIntegrationTest,
+ "Moonfall.Characters.CombatActorRigIntegration",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallCombatActorRigIntegrationTest::RunTest(const FString& Parameters)
+{
+ const AMoonfallHeroPawn* Hero = GetDefault<AMoonfallHeroPawn>();
+ const AMoonfallEnemy* Enemy = GetDefault<AMoonfallEnemy>();
+ if (!TestNotNull(TEXT("Hero defaults"), Hero) || !TestNotNull(TEXT("Enemy defaults"), Enemy)) return false;
+ const UMoonfallActorRigComponent* HeroRig = Hero->CharacterRig.Get();
+ const UMoonfallActorRigComponent* EnemyRig = Enemy->CharacterRig.Get();
+ if (!TestNotNull(TEXT("Hero has shared rig"), HeroRig) || !TestNotNull(TEXT("Enemy has shared rig"), EnemyRig)) return false;
+ TestFalse(TEXT("Hero rig never ticks"), HeroRig->PrimaryComponentTick.bCanEverTick);
+ TestFalse(TEXT("Enemy rig never ticks"), EnemyRig->PrimaryComponentTick.bCanEverTick);
+ TestTrue(TEXT("Hero starts full fidelity"), HeroRig->VisualTier == EMoonfallRigVisualTier::Full);
+ TestTrue(TEXT("Enemy starts full fidelity"), EnemyRig->VisualTier == EMoonfallRigVisualTier::Full);
+ TestTrue(TEXT("No default cosmetic combat montage"), HeroRig->PresentationCues.IsEmpty() && EnemyRig->PresentationCues.IsEmpty());
  return true;
 }
 #endif
