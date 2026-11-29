@@ -510,6 +510,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(wear_visual.index(guard), wear_visual.index("SetRigMaterialScalar(WearControl"))
         self.assertNotIn("Health =", wear_visual)
         self.assertNotIn("PlayPresentationCue", wear_visual)
+        defense_visual = enemy.split("// Optional defensive-state material controls", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
+        for guard in ("NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal",
+                      "FMath::IsFinite(Posture)", "FMath::IsFinite(MaxPosture)", "MaxPosture>=1.f"):
+            self.assertLess(defense_visual.index(guard), defense_visual.index("SetRigMaterialScalar(PostureControl"))
+        self.assertIn("Now<PostureBrokenUntil?1.f:0.f", defense_visual)
+        self.assertNotIn("Posture =", defense_visual)
+        self.assertNotIn("PlayPresentationCue", defense_visual)
+        routine_visual = npc.split("// Material state follows the existing routine", 1)[1].split("// Optional one-shot reactions", 1)[0]
+        for guard in ("NM_DedicatedServer", "bRigAvailable", "EMoonfallRigVisualTier::Minimal"):
+            self.assertLess(routine_visual.index(guard), routine_visual.index("SetRigMaterialScalar(AlertControl"))
+        self.assertIn("bSheltering?1.f:0.f", routine_visual)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion)", npc)
         reaction = npc.split("// Optional one-shot reactions on changes", 1)[1].split("const bool bNearHero", 1)[0]
         for guard in ("!bInConversation", "!bCompanionDowned", "!bHoldCompanion",
@@ -675,6 +686,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "NextImmersionVisualRefreshAt", "FMath::IsFinite(Now)"):
             self.assertLess(immersion.index(guard), immersion.index("SetRigMaterialScalar"))
         self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;", immersion)
+        for control in ("Combat.DamageWear", "Combat.Fatigue"):
+            self.assertIn(control, immersion)
+        for guard in ("FMath::IsFinite(Health)", "FMath::IsFinite(MaxHealth)", "MaxHealth>=1.f",
+                      "FMath::IsFinite(Stamina)", "FMath::IsFinite(MaxStamina)", "MaxStamina>=1.f"):
+            self.assertIn(guard, immersion)
+        self.assertIn("!bImmersion && !bWear && !bFatigue", immersion)
+        self.assertNotIn("Health =", immersion)
+        self.assertNotIn("Stamina =", immersion)
         self.assertIn("RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);", hero)
         self.assertIn("bWaterSubmerged = false;\n WaterBreathingDepth=0.f;\n RefreshSwimPose();\n RefreshImmersionVisual(true);", hero)
 
