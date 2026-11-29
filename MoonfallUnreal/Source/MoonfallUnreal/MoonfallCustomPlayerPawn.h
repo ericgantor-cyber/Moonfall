@@ -1,0 +1,23 @@
+#pragma once
+
+#include "MoonfallHeroPawn.h"
+#include "MoonfallCustomPlayerPawn.generated.h"
+
+class USkeletalMesh;
+class AController;
+
+// Explicitly selected custom-character pawn. The existing default hero,
+// authored roster characters, and original Z/Nyra assets stay unchanged.
+UCLASS(Blueprintable)
+class MOONFALLUNREAL_API AMoonfallCustomPlayerPawn : public AMoonfallHeroPawn
+{
+ GENERATED_BODY()
+public:
+ AMoonfallCustomPlayerPawn();
+ virtual void PossessedBy(AController* NewController) override;
+
+ // Author a custom body with the four physique morphs and a compatible rig.
+ // No asset is loaded automatically and no existing mesh is replaced.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player")
+ TObjectPtr<USkeletalMesh> ConfiguredCustomBody;
+};
