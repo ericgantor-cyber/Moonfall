@@ -819,16 +819,11 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
   CharacterRig->SetRigMaterialScalar(ImmersionControl,
       bWaterSwimming ? (bWaterSubmerged ? 1.f : 0.5f) : 0.f);
  // Authored overlays only; never change original hero geometry or textures.
- if (bWear && FMath::IsFinite(Health) && FMath::IsFinite(MaxHealth) && MaxHealth>=1.f)
- {
-  const float Fraction=FMath::Clamp(Health/MaxHealth,0.f,1.f);
-  CharacterRig->SetRigMaterialScalar(WearControl,float(FMath::RoundToInt((1.f-Fraction)*10.f))/10.f);
- }
- if (bFatigue && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina>=1.f)
- {
-  const float Fraction=FMath::Clamp(Stamina/MaxStamina,0.f,1.f);
-  CharacterRig->SetRigMaterialScalar(FatigueControl,float(FMath::RoundToInt((1.f-Fraction)*10.f))/10.f);
- }
+ float Signal=0.f;
+ if (bWear && UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealth,true,Signal))
+  CharacterRig->SetRigMaterialScalar(WearControl,Signal);
+ if (bFatigue && UMoonfallActorRigComponent::TryQuantizeResourceVisual(Stamina,MaxStamina,true,Signal))
+  CharacterRig->SetRigMaterialScalar(FatigueControl,Signal);
 }
 
 bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const
