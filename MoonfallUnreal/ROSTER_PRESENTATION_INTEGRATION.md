@@ -59,3 +59,7 @@ Optional authored scalar `Combat.BossPhase` receives 0, 0.5 or 1 for phases 1, 2
 ### Enemy damage-wear materials
 
 Optional scalar `Combat.DamageWear` maps current health relative to validated spawn maximum into 0–1 wear, in 0.1 increments. It is available to ordinary enemies, elites and bosses with authored material bindings, skips minimal-tier rigs and dedicated servers, and does not modify health, attacks or collision. Defeated actors retain the existing defeat path. Author material effects such as scuffs or cracked armor; this change does not create or alter art assets. Native visual verification is required.
+
+### Expanded roster material reactions
+
+The existing hero presentation refresh (0.25 seconds) now supports independently authored `Combat.DamageWear` and `Combat.Fatigue` controls based on validated health and stamina, quantized in 0.1 steps. No bindings means no work beyond the binding checks. Enemies expose `Combat.PosturePressure` and `Combat.PostureBroken` via the existing AI update; residents expose `Environment.Alert` and `Environment.SeekingShelter` via the existing living routine. These are opt-in cosmetic signals, not new gameplay rules or physical evidence of shelter. Dedicated servers skip visual work; distant NPCs and enemies retain their minimal-tier budget. No original art, textures or models have been edited. Native material authoring and visual testing remain required.
