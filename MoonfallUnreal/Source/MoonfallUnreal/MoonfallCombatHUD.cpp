@@ -34,6 +34,12 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Math/RotationMatrix.h"
+#include "Components/SceneCaptureComponent2D.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 namespace {
    const TCHAR* const InventorySlotNames[] = {TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory"),
      TEXT("Head"),TEXT("Shoulders"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),
@@ -49,12 +55,108 @@ namespace {
      FLinearColor(0.72f,0.35f,0.96f), FLinearColor(0.23f,0.84f,0.42f),
      FLinearColor(1.f,0.52f,0.12f)};
 }
+namespace {
+bool CharacterPresentationPreviewEnabled(){
+#if WITH_EDITOR
+ return FParse::Param(FCommandLine::Get(),TEXT("MoonfallCharacterPreview"))
+     ||FParse::Param(FCommandLine::Get(),TEXT("MoonfallMasteryPreview"));
+#else
+ return false;
+#endif
+}
+}
+void AMoonfallCombatHUD::ReleaseCharacterPreview(){
+ if(IsValid(CharacterCapture)){
+  CharacterCapture->TextureTarget=nullptr;
+  CharacterCapture->DestroyComponent();
+ }
+ CharacterCapture=nullptr;
+ CharacterTarget=nullptr;
+ PreviewMesh.Reset();
+ PreviewAsset.Reset();
+ NextCharacterCaptureAt=-1.0;
+}
+void AMoonfallCombatHUD::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ ReleaseCharacterPreview();
+ Super::EndPlay(EndPlayReason);
+}
+bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
+ if(!CharacterPresentationPreviewEnabled()||!IsValid(Hero)||!GetWorld()
+    ||GetNetMode()!=NM_Standalone||!Hero->IsLocallyControlled()||!GDynamicRHI){
+  ReleaseCharacterPreview();return false;
+ }
+ auto* Mesh=Hero->GetMesh();
+ auto* Asset=IsValid(Mesh)?Mesh->GetSkeletalMeshAsset():nullptr;
+ if(!IsValid(Asset)||!Mesh->IsVisible()||Mesh->bHiddenInGame){
+  ReleaseCharacterPreview();return false;
+ }
+ const FBoxSphereBounds B=Mesh->Bounds;
+ if(B.Origin.ContainsNaN()||B.BoxExtent.ContainsNaN()||!FMath::IsFinite(B.SphereRadius)
+    ||B.SphereRadius<1.f||B.SphereRadius>10000.f){
+  ReleaseCharacterPreview();return false;
+ }
+ if(PreviewMesh.Get()!=Mesh||PreviewAsset.Get()!=Asset)ReleaseCharacterPreview();
+ if(!IsValid(CharacterTarget)||!IsValid(CharacterCapture)){
+  ReleaseCharacterPreview();
+  CharacterTarget=NewObject<UTextureRenderTarget2D>(this,NAME_None,RF_Transient);
+  CharacterCapture=NewObject<USceneCaptureComponent2D>(this,NAME_None,RF_Transient);
+  if(!IsValid(CharacterTarget)||!IsValid(CharacterCapture)){
+   ReleaseCharacterPreview();return false;
+  }
+  CharacterTarget->ClearColor=FLinearColor(0.025f,0.03f,0.045f,1.f);
+  CharacterTarget->InitCustomFormat(384,576,PF_B8G8R8A8,false);
+  CharacterTarget->UpdateResourceImmediate(true);
+  CharacterCapture->bCaptureEveryFrame=false;
+  CharacterCapture->bCaptureOnMovement=false;
+  CharacterCapture->bAlwaysPersistRenderingState=false;
+  CharacterCapture->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+  CharacterCapture->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;
+  CharacterCapture->FOVAngle=32.f;
+  CharacterCapture->ShowFlags.SetMotionBlur(false);
+  CharacterCapture->ShowFlags.SetFog(false);
+  CharacterCapture->ShowFlags.SetAtmosphere(false);
+  CharacterCapture->TextureTarget=CharacterTarget;
+  CharacterCapture->ShowOnlyComponent(Mesh);
+  CharacterCapture->RegisterComponentWithWorld(GetWorld());
+  PreviewMesh=Mesh;PreviewAsset=Asset;
+ }
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now))return false;
+ // Static snapshot in reduced-motion mode; otherwise at most four captures/sec.
+ const uint64 Loadout=Hero->GetEquipmentLoadoutFingerprint();
+ const bool bLoadoutChanged=Loadout!=PreviewLoadoutHash;
+ if(NextCharacterCaptureAt>=0.0&&Now<NextCharacterCaptureAt)return true;
+ if(NextCharacterCaptureAt>=0.0&&Hero->bReduceMotion&&!bLoadoutChanged)return true;
+ const FVector Direction=(Hero->GetActorForwardVector()+Hero->GetActorRightVector()*0.32f).GetSafeNormal();
+ if(Direction.ContainsNaN()||Direction.IsNearlyZero())return false;
+ // Fit the complete bounding sphere inside the narrow portrait's horizontal
+ // field of view. Use the smaller axis even if engine aspect policy differs.
+ const float HalfFov=FMath::DegreesToRadians(16.f);
+ const double Distance=FMath::Clamp(B.SphereRadius*1.10/FMath::Sin(FMath::Atan(FMath::Tan(HalfFov)*2.f/3.f)),30.0,65000.0);
+ const FVector CameraLocation=B.Origin+Direction*Distance+FVector(0,0,B.SphereRadius*0.06f);
+ CharacterCapture->SetWorldLocationAndRotation(CameraLocation,(B.Origin-CameraLocation).Rotation());
+ CharacterCapture->CaptureScene();
+ PreviewLoadoutHash=Loadout;
+ NextCharacterCaptureAt=Now+0.25;
+ return true;
+}
 void AMoonfallCombatHUD::DrawHUD()
 {
  Super::DrawHUD();
- if (!Canvas) return;
+ if (!Canvas) {ReleaseCharacterPreview();return;}
  const AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if (!IsValid(Hero)) { bAdvisorScoreCached = false; return; }
+ if (!IsValid(Hero)) { bAdvisorScoreCached = false; ReleaseCharacterPreview();return; }
+ const bool bProfilePage=Hero->bInventoryOpen&&Hero->bCharacterStatsOpen
+    &&!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen&&!Hero->bCharacterProfessionsPageOpen
+    &&!Hero->bTalentWebOpen&&!Hero->bOptionsOpen&&!Hero->bAtlasOpen&&!Hero->bResidentContextOpen
+    &&!Hero->bSpellBookOpen&&!Hero->bQuestLogOpen&&CharacterPresentationPreviewEnabled();
+ const float ProfilePanelW=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(Canvas->SizeX-24.f,Canvas->SizeX*0.48f)));
+ const float ProfileLeft=Canvas->SizeX-ProfilePanelW-12.f;
+ const bool bMasteryVisible=bProfilePage&&Hero->GetSkillMasteryXP(0)>=0&&ProfileLeft>=356.f&&Canvas->SizeY>=494.f;
+ const float MasteryReserve=bMasteryVisible?(ProfileLeft>=620.f?FMath::Min(420.f,ProfileLeft-270.f):FMath::Min(420.f,ProfileLeft-24.f))+12.f:0.f;
+ const float PortraitAvailable=ProfileLeft-MasteryReserve-12.f;
+ const bool bPortraitSpace=bProfilePage&&PortraitAvailable>=236.f&&Canvas->SizeY>=430.f;
+ if(!bPortraitSpace)ReleaseCharacterPreview();
  if(Hero->bInventoryOpen||Hero->bCharacterStatsOpen)
   Hero->GetValidatedEquipmentCodes(CachedValidatedEquipmentCodes);
  // A hidden bag/character sheet must not retain a previously computed score.
@@ -1804,13 +1906,45 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(CloseButtonX,Top+14.f,28.f,28.f);
   DrawText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
   if (Hero->bCharacterStatsOpen) {
+   if(bPortraitSpace){
+    const float PW=FMath::Min(350.f,PortraitAvailable),PH=FMath::Min(PanelHeight,680.f);
+    const float PX=ProfileLeft-MasteryReserve-PW-12.f,PY=Top;
+    const FLinearColor Gold(0.79f,0.65f,0.40f);
+    DrawRect(FLinearColor(0.035f,0.04f,0.065f,0.97f),PX,PY,PW,PH);
+    DrawModalChrome(PX,PY,PW,PH,Gold);
+    DrawText(TEXT("HERO PROFILE"),FLinearColor::White,PX+14.f,PY+14.f,nullptr,0.91f);
+    const float ImageH=FMath::Min(PH-177.f,(PW-24.f)*1.5f),ImageW=ImageH/1.5f;
+    const float ImageX=PX+(PW-ImageW)*0.5f,ImageY=PY+47.f;
+    DrawRect(FLinearColor(0.09f,0.10f,0.14f),ImageX,ImageY,ImageW,ImageH);
+    if(UpdateCharacterPreview(Hero))
+     DrawTexture(CharacterTarget,ImageX,ImageY,ImageW,ImageH,0.f,0.f,1.f,1.f,FLinearColor::White,BLEND_Opaque);
+    else{
+     DrawMoonfallSigil(PX+PW*0.5f,ImageY+ImageH*0.44f,25.f,Gold,2);
+     DrawText(TEXT("Authored model unavailable"),Gold,PX+14.f,ImageY+ImageH*0.64f,nullptr,0.65f);
+    }
+    const float DetailY=PY+PH-122.f;
+    DrawText(FString::Printf(TEXT("Level %d | %s"),Hero->Level,*Hero->GetRaceName()),FLinearColor::White,PX+14.f,DetailY,nullptr,0.84f);
+    const bool bHealthValid=FMath::IsFinite(Hero->Health)&&FMath::IsFinite(Hero->MaxHealth)&&Hero->MaxHealth>0.f;
+    const float HP=bHealthValid?FMath::Clamp(Hero->Health/Hero->MaxHealth,0.f,1.f):0.f;
+    DrawText(!bHealthValid?TEXT("Condition unavailable"):HP<=0.f?TEXT("Defeated"):HP<0.30f?TEXT("Critical condition"):HP<0.75f?TEXT("Wounded"):TEXT("Ready"),
+      HP<0.30f?FLinearColor(0.95f,0.43f,0.40f):FLinearColor(0.67f,0.85f,0.73f),PX+14.f,DetailY+22.f,nullptr,0.70f);
+    DrawRect(FLinearColor(0.21f,0.23f,0.29f),PX+14.f,DetailY+42.f,PW-28.f,6.f);
+    if(HP>0.f)DrawRect(FLinearColor(0.71f,0.19f,0.25f),PX+14.f,DetailY+42.f,(PW-28.f)*HP,6.f);
+    DrawText(FString::Printf(TEXT("Equipment power %d"),Hero->GetEquipmentPower()),Gold,PX+14.f,DetailY+57.f,nullptr,0.78f);
+    int32 Worn=0;
+    for(const int32 Code:CachedValidatedEquipmentCodes)if(Code>0)++Worn;
+    DrawText(FString::Printf(TEXT("Equipped %d/%d slots"),Worn,MoonfallEquipmentLayout::ActiveSlotCount),
+      FLinearColor(0.74f,0.79f,0.86f),PX+14.f,DetailY+79.f,nullptr,0.68f);
+    DrawText(TEXT("Original model | Preview"),Gold,PX+14.f,PY+PH-23.f,nullptr,0.58f);
+   }
    // Read-only character profile: do not alter existing tab or inventory hit targets.
    // Defense remains reserved in the persisted enum; do not advertise removed controls.
    if(!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen
       &&!Hero->bCharacterProfessionsPageOpen&&Hero->GetSkillMasteryXP(0)>=0){
     namespace M=MoonfallSkillMastery;
     if(Left>=356.f&&PanelHeight>=470.f){
-     const float MW=FMath::Min(420.f,Left-24.f),MX=Left-MW-12.f,MY=Top;
+     const float MW=Left>=620.f?FMath::Min(420.f,Left-270.f):FMath::Min(420.f,Left-24.f);
+     const float MX=Left-MW-12.f,MY=Top;
      const bool bDetailed=PanelHeight>=580.f;
      const float RowH=bDetailed?83.f:64.f,MH=120.f+5.f*RowH;
      DrawRect(FLinearColor(0.04f,0.035f,0.10f,0.96f),MX,MY,MW,MH);

@@ -1097,6 +1097,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertGreaterEqual(start, 0)
             self.assertIn("AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft)", self.hero_cpp[start:end])
 
+    def test_character_presentation_preview_is_bounded_and_read_only(self):
+        from pathlib import Path
+        hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        body = hud.split("AMoonfallCombatHUD::UpdateCharacterPreview(", 1)[1].split("\n}", 1)[0]
+        for token in ("GetSkeletalMeshAsset()", "ShowOnlyComponent(Mesh)", "PRM_UseShowOnlyList",
+                      "bCaptureEveryFrame=false", "bCaptureOnMovement=false", "Now+0.25",
+                      "384,576", "bReduceMotion", "NM_Standalone"):
+            self.assertIn(token, body)
+        for forbidden in ("SetSkeletalMesh", "SetMaterial(", "SetActorLocation", "SetActorRotation", "SpawnActor"):
+            self.assertNotIn(forbidden, body)
+        self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
+        self.assertIn("CharacterCapture->DestroyComponent()", hud)
+        self.assertIn("Authored model unavailable", hud)
+        self.assertIn("GetEquipmentLoadoutFingerprint()", body)
+        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged", body)
+        self.assertIn("B.BoxExtent.ContainsNaN()", body)
+
     def test_mastery_profile_uses_read_only_projection(self):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
@@ -5002,7 +5019,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GEAR: NO UPGRADE", bag)
         self.assertIn("const bool bCompactAdvisor = PanelWidth < 550.f;", bag)
         self.assertIn("if (!Hero->bInventoryOpen || Hero->bCharacterStatsOpen) bAdvisorScoreCached = false;", self.hud)
-        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; return; }", self.hud)
+        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; ReleaseCharacterPreview();return; }", self.hud)
         self.assertIn("int32 CachedAdvisorScore = 0;", hud_header)
         self.assertIn("GEAR ADVISOR: selected gear is an upgrade", bag)
         self.assertIn("GEAR ADVISOR: selected gear is not an upgrade", bag)
