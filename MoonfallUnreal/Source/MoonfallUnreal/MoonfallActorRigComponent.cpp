@@ -362,7 +362,7 @@ bool UMoonfallActorRigComponent::PlayPresentationCue(FName CueId, float PlayRate
  if (!IsInGameThread() || CueId.IsNone() || !FMath::IsFinite(PlayRate) || PlayRate < 0.25f || PlayRate > 2.f)
   return false;
  AActor* Owner = GetOwner();
- if (!IsValid(Owner)) return false;
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
  USkeletalMeshComponent* Mesh = ResolveCurrentRig();
  if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset()))
   return false;
@@ -392,7 +392,7 @@ bool UMoonfallActorRigComponent::SetRigExpression(FName ExpressionId, float Weig
  for (const auto& Pair : ExpressionMorphs)
   if (Pair.Key != ExpressionId && Pair.Value == *MorphName) return false;
  AActor* Owner = GetOwner();
- if (!IsValid(Owner)) return false;
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
  USkeletalMeshComponent* Mesh = ResolveCurrentRig();
  if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
      || !Mesh->GetSkeletalMeshAsset()->FindMorphTarget(*MorphName))
@@ -430,7 +430,7 @@ bool UMoonfallActorRigComponent::SetRigMaterialScalar(FName ControlId, float Val
   if (Pair.Key != ControlId && Pair.Value.MaterialSlot == Binding->MaterialSlot
       && Pair.Value.Parameter == Binding->Parameter) return false;
  AActor* Owner = GetOwner();
- if (!IsValid(Owner)) return false;
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
  USkeletalMeshComponent* Mesh = ResolveCurrentRig();
  if (!IsValid(Mesh) || !Mesh->IsRegistered() || !IsValid(Mesh->GetSkeletalMeshAsset())
      || Binding->MaterialSlot >= Mesh->GetNumMaterials())
@@ -567,7 +567,7 @@ bool UMoonfallActorRigComponent::SetRigClothSuspended(bool bSuspended)
 {
  if (!IsInGameThread()) return false;
  AActor* Owner = GetOwner();
- if (!IsValid(Owner)) return false;
+ if (!IsValid(Owner) || Owner->GetNetMode() == NM_DedicatedServer) return false;
  USkeletalMeshComponent* Mesh = ResolveCurrentRig();
  if (!IsValid(Mesh) || !IsValid(Mesh->GetSkeletalMeshAsset()) || !Mesh->IsRegistered())
   return false;
