@@ -14,6 +14,7 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallPhysiqueRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Misc/DateTime.h"
@@ -1270,6 +1271,15 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   if (Stamina <= 0.f) bSprintExhausted = true;
  }
  const bool bSprinting = bCanSprint && !bSprintExhausted;
+ // Only sustained, grounded sprinting counts; never held keys or menus.
+ if (bSprinting && CanTrainPlayerPhysique() && GetCharacterMovement()
+     && GetCharacterMovement()->IsMovingOnGround() && FMath::IsFinite(StaminaDelta)) {
+  PlayerSprintTrainingSeconds+=FMath::Clamp(StaminaDelta,0.f,0.1f);
+  if (PlayerSprintTrainingSeconds>=1.f) {
+   PlayerSprintTrainingSeconds-=1.f;
+   AdvancePlayerPhysique(0.f,0.0005f);
+  }
+ }
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
  // BreakGuard also restores movement speed and clears the counterattack window.
  if (bGuarding && !bOptionsOpen && Health > 0.f && GetWorld()
@@ -3050,6 +3060,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
+ if (bConnected) AdvancePlayerPhysique(0.001f,0.f);
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  const bool bResolvedSwordRiposte = bConnected && bCounterReady;
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
@@ -3191,6 +3202,43 @@ void AMoonfallHeroPawn::EndGuard()
  // Guard stance cannot refill stamina for free; preserve longer dodge/impact delays.
  if (bWasGuarding && GetWorld())
   StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : GetWorld()->GetTimeSeconds(), GetWorld()->GetTimeSeconds() + 0.4f);
+}
+bool AMoonfallHeroPawn::HasCustomPlayerPhysique() const {
+ const USkeletalMeshComponent* Body=GetMesh();
+ return IsPlayerControlled() && ActorHasTag(FName(TEXT("Moonfall.CustomPlayer")))
+     && IsValid(Body) && Body->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerBody")));
+}
+bool AMoonfallHeroPawn::CanTrainPlayerPhysique() const {
+ return HasAuthority() && HasCustomPlayerPhysique() && GetWorld() && !GetWorld()->IsPaused()
+     && !IsActorBeingDestroyed() && bWorldProgressInitialized && !bWorldProgressLoadInProgress
+     && !bPersistentSaveWritesBlocked && FMath::IsFinite(Health) && Health>0.f
+     && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bResidentContextOpen && !FocusedResident.IsValid();
+}
+void AMoonfallHeroPawn::RefreshPlayerPhysique() {
+ if (!HasCustomPlayerPhysique()) return;
+ USkeletalMeshComponent* Body=GetMesh();
+ Body->SetMorphTarget(FName(TEXT("MF_PlayerMuscle")),MoonfallPhysique::Sanitize(PlayerMuscle));
+ Body->SetMorphTarget(FName(TEXT("MF_PlayerConditioning")),MoonfallPhysique::Sanitize(PlayerConditioning));
+}
+void AMoonfallHeroPawn::AdvancePlayerPhysique(float MuscleGain,float ConditioningGain) {
+ if (!CanTrainPlayerPhysique()) return;
+ const float NextMuscle=MoonfallPhysique::Advance(PlayerMuscle,MuscleGain);
+ const float NextConditioning=MoonfallPhysique::Advance(PlayerConditioning,ConditioningGain);
+ if (NextMuscle==PlayerMuscle && NextConditioning==PlayerConditioning) return;
+ PlayerMuscle=NextMuscle;
+ PlayerConditioning=NextConditioning;
+ RefreshPlayerPhysique();
+}
+bool AMoonfallHeroPawn::CompletePlayerWorkout(bool bStrengthWorkout) {
+ if (!CanTrainPlayerPhysique() || IsRecentlyInCombatForAmbientAI()) return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if (!FMath::IsFinite(Now) || Now<NextPlayerWorkoutAt) return false;
+ if ((bStrengthWorkout?PlayerMuscle:PlayerConditioning)>=1.f) return false;
+ NextPlayerWorkoutAt=Now+10.f;
+ AdvancePlayerPhysique(bStrengthWorkout?0.02f:0.f,bStrengthWorkout?0.f:0.02f);
+ return true;
 }
 void AMoonfallHeroPawn::BeginSprint() {
 
@@ -6398,6 +6446,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->CompanionParty = CompanionParty;
  Save->ResidentQuestStates = ResidentQuestStates;
  Save->bRaceChosen = bRaceChosen;
+ Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
+ Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
      ? FDateTime::UtcNow().ToUnixTimestamp() + FMath::CeilToInt64(FMath::Min(Cooldown, 45.f)) : 0;
@@ -6819,6 +6869,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  RacePowerActiveUntil = 0.f;
  RaceId = Save->Version >= 2 ? FMath::Clamp(Save->RaceId, 0, 11) : 0;
  bRaceChosen = Save->Version >= 2 && Save->bRaceChosen;
+ PlayerMuscle=MoonfallPhysique::Sanitize(Save->PlayerMuscle);
+ PlayerConditioning=MoonfallPhysique::Sanitize(Save->PlayerConditioning);
+ PlayerSprintTrainingSeconds=0.f;
+ RefreshPlayerPhysique();
  Level = FMath::Clamp(Save->Level, 1, 100);
  TalentRanks = LoadedTalentRanks;
  Experience = FMath::Clamp(Save->Experience, 0, 1000000);
