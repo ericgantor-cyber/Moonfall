@@ -6777,7 +6777,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Capture->CaptureScene();", code)
         self.assertNotIn("SpawnActor", code)
         self.assertNotIn("SaveGame", code)
-        self.assertNotIn("SetSkeletalMesh(", code)
+        # Only the guarded, empty custom preview can adopt an existing body.
+        before, custom = code.split("bool AMoonfallCharacterPreviewActor::BindEmptyCustomPlayerBody(", 1)
+        bind, after = custom.split("bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(", 1)
+        self.assertNotIn("SetSkeletalMesh(", before + after)
+        self.assertEqual(bind.count("SetSkeletalMesh("), 1)
+        assignment = bind.index("CharacterMesh->SetSkeletalMesh(Body,true)")
+        for guard in ("!Hero->HasCustomPlayerPhysique()", "!Hero->HasPlayerPhysiqueVisuals()",
+                      "CharacterMesh==Hero->GetMesh()", "Moonfall.CustomPlayerPreview",
+                      "IsValid(CharacterMesh->GetSkeletalMeshAsset())",
+                      "CharacterMesh->GetAnimInstance()", "if(!IsValid(Body))return false;"):
+            self.assertIn(guard, bind[:assignment])
+        self.assertIn("CharacterMesh->GetSkeletalMeshAsset()!=Body", bind[assignment:])
+        self.assertIn("Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh)", bind[assignment:])
+        self.assertIn("&& !BindEmptyCustomPlayerBody(Hero)".replace("&& ", "&&"), after)
 
     def test_character_widget_binds_preview_render_target_and_refreshes_it(self):
         header = (ROOT / "MoonfallCharacterCreationWidget.h").read_text(encoding="utf-8")
