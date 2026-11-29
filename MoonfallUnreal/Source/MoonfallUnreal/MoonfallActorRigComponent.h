@@ -8,6 +8,37 @@ class USkeletalMeshComponent;
 class UAnimMontage;
 class UPrimitiveComponent;
 
+// Read-only locomotion input for authored animation blueprints. Unreal units
+// are cm/s; the local frame follows actor yaw, not a camera or mesh offset.
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallRigMotionSample
+{
+ GENERATED_BODY()
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bValid = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ FVector LocalVelocity = FVector::ZeroVector;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ float GroundSpeed = 0.f;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bMoving = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bFalling = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bSwimming = false;
+
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Rig")
+ bool bCrouching = false;
+
+ static FMoonfallRigMotionSample FromVelocity(const FVector& WorldVelocity, double ActorYaw);
+};
+
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
 // it never replaces an imported mesh, skeleton, material or animation asset.
 UCLASS(ClassGroup=(Moonfall), meta=(BlueprintSpawnableComponent))
@@ -51,6 +82,11 @@ public:
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool PlayRigCue(FName CueId);
+
+ // Sample once on the game thread when updating animation state.
+ // Does not modify movement, mesh, animation mode, or gameplay.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ FMoonfallRigMotionSample GetRigMotionSample() const;
 
  // Cosmetic cues (gestures, idle variations, facial montages) must not
  // introduce root motion or interrupt unrelated montage groups.
