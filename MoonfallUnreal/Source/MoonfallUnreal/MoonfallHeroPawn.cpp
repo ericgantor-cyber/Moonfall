@@ -2544,6 +2544,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+    AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SpellVictory,
+      Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard);
+   }
    ConfirmedLeechDamage = ActualSpellDamage;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
     ResolvedImpactPoint = Hit.ImpactPoint;
@@ -3072,6 +3078,13 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
+ if(bResolvedSwordKill&&HealthBefore>0.f
+    &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+  const auto Challenge=Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+  AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::MeleeVictory,Challenge);
+  if(ResolvedSwordAngle==0)AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::HeavyVictory,Challenge);
+ }
  const bool bResolvedSwordRiposte = bConnected && bCounterReady;
  const bool bEmitSwordImpact = bConnected && FMath::IsFinite(Dealt)
      && !ResolvedSwordImpact.ContainsNaN() && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle);
@@ -3943,6 +3956,7 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  LastLootUpgrade = (Tier + 1) - PreviousEquippedTier;
  if (bUpgradingEquipped && Slot == 1 && PreviousEquippedTier != Tier + 1)
   OnHealthChanged(Health, MaxHealth);
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentCrafted(NewCode, Cost);
  return true;
 }
@@ -3993,6 +4007,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
  Salvage -= Cost;
  ReconcileCraftedInventorySelection();
  LastLootAffix = NewAffix;
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentReforged(NewCode, Cost);
  return true;
 }
@@ -4043,6 +4058,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
  Salvage -= Cost;
  ReconcileCraftedInventorySelection();
  LastLootRarity = Rarity + 1;
+ AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
  if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentAscended(NewCode, Cost);
  return true;
 }
@@ -4705,6 +4721,33 @@ void AMoonfallHeroPawn::UpdateNativeFinisher(float DeltaSeconds)
    : FLinearColor(0.2f, 0.78f, 1.f));
  FinisherFlash->SetIntensity((bReduceMotion ? 900.f : (bNativeFinisherBoss ? 4800.f : 3500.f)) * Envelope);
  FinisherFlash->SetVisibility(true);
+}
+
+AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner() const
+{
+ if(!HasAuthority()||!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+    ||!IsPlayerControlled()||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked)
+  return nullptr;
+ return MasteryPreviewMode(GetWorld());
+}
+void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge)
+{
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
+ if(auto* Mode=GetMasteryPreviewOwner()){
+  if(MoonfallSkillMastery::TryAward(Mode->MasterySessionLedger,Action,true,Mode->MasterySessionLedger,Challenge))
+   Mode->bMasteryLedgerRestored=true;
+ }
+}
+int32 AMoonfallHeroPawn::GetSkillMasteryXP(int32 SkillIndex) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::XPFor(Mode->MasterySessionLedger,static_cast<MoonfallSkillMastery::Skill>(SkillIndex)):-1;
+}
+int32 AMoonfallHeroPawn::GetSkillMasteryRank(int32 SkillIndex) const
+{
+ return MoonfallSkillMastery::Rank(GetSkillMasteryXP(SkillIndex));
 }
 
 void AMoonfallHeroPawn::AwardExperience(int32 Amount)

@@ -14,6 +14,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallMoney.h"
 #include "MoonfallAttributes.h"
+#include "MoonfallSkillMastery.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
@@ -22,6 +23,7 @@ class UNavigationInvokerComponent;
 class UAnimMontage;
 class USoundBase;
 class AMoonfallEnemy;
+class AMoonfallUnrealGameMode;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
@@ -517,6 +519,9 @@ public:
   UFUNCTION(BlueprintCallable, Category="Moonfall|Finishers") int32 RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Finishers") void OnFinisherChain(int32 ChainStep, bool bShatterKill, bool bBossKill);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Progression") void AwardExperience(int32 Amount);
+ // Read-only preview progression, distinct from the equipment Mastery stat.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryRank(int32 SkillIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy);
  // Drop equipment in the world; only an explicit pickup moves it to inventory.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEnemy, FVector DefeatedLocation);
@@ -707,6 +712,8 @@ public:
  void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
+ AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
+ void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
  // Raw worn references are for validation and ownership protection only.
  int32 GetRawEquipmentSlotCode(int32 Slot) const;
  int32 GetCraftEquipmentSlot(int32 Code) const;
