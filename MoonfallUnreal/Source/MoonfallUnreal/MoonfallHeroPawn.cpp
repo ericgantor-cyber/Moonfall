@@ -931,6 +931,59 @@ bool AMoonfallHeroPawn::RefitEquipmentVisual(UStaticMeshComponent* Visual)
  return true;
 }
 
+bool AMoonfallHeroPawn::CanAccessEquipmentAppearance() const
+{
+ return IsInGameThread() && !IsTemplate() && !IsActorBeingDestroyed()
+     && GetNetMode() != NM_DedicatedServer && IsLocallyControlled()
+     && bWorldProgressInitialized && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+     && !bEquipmentCraftInProgress && !bEquipBestInProgress && !bMerchantSaleInProgress
+     && !bTalentAllocationInProgress;
+}
+
+EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceState(int32 Slot) const
+{
+ using State = EMoonfallEquipmentAppearanceState;
+ if (!CanAccessEquipmentAppearance() || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount)
+  return State::Unavailable;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return State::Unavailable;
+ bool bEnabled = false, bDisabled = false;
+ for (const auto& Entry : EquipmentVisualEntries)
+ {
+  if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  bEnabled |= Entry.bAppearanceEnabled;
+  bDisabled |= !Entry.bAppearanceEnabled;
+ }
+ if (bEnabled && bDisabled) return State::Mixed;
+ return bEnabled ? State::Enabled : (bDisabled ? State::Disabled : State::Unavailable);
+}
+
+bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled)
+{
+ if (!CanAccessEquipmentAppearance() || Slot < 0 || Slot >= MoonfallEquipmentLayout::ActiveSlotCount)
+  return false;
+ TArray<int32> Codes;
+ GetValidatedEquipmentCodes(Codes);
+ if (!Codes.IsValidIndex(Slot) || Codes[Slot] <= 0) return false;
+ bool bMatched = false;
+ for (auto& Entry : EquipmentVisualEntries)
+ {
+  if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
+      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+  Entry.bAppearanceEnabled = bEnabled;
+  bMatched = true;
+ }
+ if (bMatched)
+ {
+  // Re-evaluate all coverage groups even if the equipment menu is paused.
+  RefreshEquipmentVisuals();
+  NextEquipmentVisualRefreshAt = 0.0;
+ }
+ return bMatched;
+}
+
 bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visual, bool bEnabled)
 {
  if (!IsInGameThread() || IsTemplate() || IsActorBeingDestroyed() || !IsSafeEquipmentVisual(Visual))
