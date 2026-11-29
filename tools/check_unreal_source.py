@@ -522,6 +522,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool UMoonfallActorRigComponent::RestoreOwnedMaterialSlot(", 1)[0]
         self.assertIn("GetCurrentRig()", prepare)
         self.assertIn("RestoreOwnedMaterialSlot(Mesh, Slot)", prepare)
+        self.assertLess(prepare.index("Mesh->GetMaterial(Slot) != Instance"),
+                        prepare.index("PrivateMaterialInstances.Remove(Slot)"))
+        self.assertLess(prepare.index("OriginalMaterials.Remove(Slot)"),
+                        prepare.index("RestoreOwnedMaterialSlot(Mesh, Slot)"))
+        self.assertIn("bAllRestored = false;", prepare)
         self.assertIn("return bAllRestored;", prepare)
         self.assertNotIn("ResolveCurrentRig()", prepare)
         self.assertIn("PrivateMaterialInstances.Reset();", release)
