@@ -217,12 +217,16 @@ public:
 
 protected:
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
  // Pure reads never refresh; mutations use one shared validation path.
  USkeletalMeshComponent* GetCurrentRig() const;
  UAnimMontage* FindCompatiblePresentationCue(FName CueId, const USkeletalMeshComponent* Mesh) const;
  USkeletalMeshComponent* ResolveCurrentRig();
+ // Cleanup only a recorded mesh/asset pair and its still-owned slots.
+ bool RestoreOwnedMaterialSlot(USkeletalMeshComponent* Mesh, int32 MaterialSlot);
+ void ReleaseOwnedMaterials(USkeletalMeshComponent* Mesh);
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
  TMap<int32, TWeakObjectPtr<UMaterialInterface>> OriginalMaterials;
