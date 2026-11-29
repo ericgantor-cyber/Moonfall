@@ -435,7 +435,7 @@ class TestNativeModalPanels(unittest.TestCase):
         self.assertIn("const int32 TabCount=HasWaterProfessionsPage()?4:3;", HERO)
         self.assertIn("for (int32 Tab=0;Tab<TabCount;++Tab)", HERO)
         self.assertIn('TEXT("STATS & GEAR")', HUD)
-        self.assertIn('TEXT("EQUIPPED GEAR")', HUD)
+        self.assertIn('TEXT("EQUIPPED GEAR | %d SLOTS")', HUD)
         self.assertNotIn("ActionName=\"CharacterStats\",Key=Tab", INPUT)
 
 

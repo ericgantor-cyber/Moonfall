@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include "MoonfallAttributes.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
 // all six entries correspond to existing TryCast schools and their exact costs.
 namespace MoonfallSpellBook {
@@ -28,7 +29,7 @@ inline bool TryCooldownRemaining(float base, float now, float lastCast, float ha
  remaining=0.f;
  if (!std::isfinite(base) || base<=0.f || !std::isfinite(now) || now<0.f
      || !std::isfinite(lastCast) || lastCast>now || !std::isfinite(haste)
-     || haste<0.f || haste>0.20f) return false;
+     || haste<0.f || haste>MoonfallAttributes::MaxCombatHaste) return false;
  const float elapsed=now-lastCast;
  if (!std::isfinite(elapsed)) return false;
  const float wait=base/(1.f+haste)-elapsed;
