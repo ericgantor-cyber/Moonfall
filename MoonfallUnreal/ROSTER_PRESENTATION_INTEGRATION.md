@@ -55,3 +55,7 @@ Optional presentation cue IDs `Environment.Alarmed`, `Environment.Vigilant`, and
 ### Boss phase material presentation
 
 Optional authored scalar `Combat.BossPhase` receives 0, 0.5 or 1 for phases 1, 2 and 3. The existing AI update synchronizes valid boss rigs and retries after asset swaps. Missing bindings and minimal-tier or dedicated-server actors skip the update. The material adapter retains per-instance ownership and suppresses unchanged writes. No combat animation, collision, damage, warning, phase timing or base artwork is changed. Author an appropriate material parameter before use; native visual verification remains required.
+
+### Enemy damage-wear materials
+
+Optional scalar `Combat.DamageWear` maps current health relative to validated spawn maximum into 0–1 wear, in 0.1 increments. It is available to ordinary enemies, elites and bosses with authored material bindings, skips minimal-tier rigs and dedicated servers, and does not modify health, attacks or collision. Defeated actors retain the existing defeat path. Author material effects such as scuffs or cracked armor; this change does not create or alter art assets. Native visual verification is required.
