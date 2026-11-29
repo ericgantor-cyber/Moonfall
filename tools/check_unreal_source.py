@@ -1110,6 +1110,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if(!bPortraitSpace)ReleaseCharacterPreview()", hud)
         self.assertIn("CharacterCapture->DestroyComponent()", hud)
         self.assertIn("Authored model unavailable", hud)
+        self.assertIn("GetEquipmentLoadoutFingerprint()", body)
+        self.assertIn("Hero->bReduceMotion&&!bLoadoutChanged", body)
+        self.assertIn("B.BoxExtent.ContainsNaN()", body)
 
     def test_mastery_profile_uses_read_only_projection(self):
         from pathlib import Path
@@ -5016,7 +5019,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GEAR: NO UPGRADE", bag)
         self.assertIn("const bool bCompactAdvisor = PanelWidth < 550.f;", bag)
         self.assertIn("if (!Hero->bInventoryOpen || Hero->bCharacterStatsOpen) bAdvisorScoreCached = false;", self.hud)
-        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; return; }", self.hud)
+        self.assertIn("if (!IsValid(Hero)) { bAdvisorScoreCached = false; ReleaseCharacterPreview();return; }", self.hud)
         self.assertIn("int32 CachedAdvisorScore = 0;", hud_header)
         self.assertIn("GEAR ADVISOR: selected gear is an upgrade", bag)
         self.assertIn("GEAR ADVISOR: selected gear is not an upgrade", bag)

@@ -22,6 +22,7 @@ private:
  TWeakObjectPtr<USkeletalMeshComponent> PreviewMesh;
  TWeakObjectPtr<USkeletalMesh> PreviewAsset;
  double NextCharacterCaptureAt=-1.0;
+ uint64 PreviewLoadoutHash=0;
  float DisplayHealth = -1.f;
  float DisplayMana = -1.f;
  float DisplayStamina = -1.f;

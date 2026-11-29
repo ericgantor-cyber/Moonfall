@@ -91,7 +91,7 @@ bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
   ReleaseCharacterPreview();return false;
  }
  const FBoxSphereBounds B=Mesh->Bounds;
- if(B.Origin.ContainsNaN()||!FMath::IsFinite(B.SphereRadius)
+ if(B.Origin.ContainsNaN()||B.BoxExtent.ContainsNaN()||!FMath::IsFinite(B.SphereRadius)
     ||B.SphereRadius<1.f||B.SphereRadius>10000.f){
   ReleaseCharacterPreview();return false;
  }
@@ -123,13 +123,20 @@ bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
  const double Now=FPlatformTime::Seconds();
  if(!FMath::IsFinite(Now))return false;
  // Static snapshot in reduced-motion mode; otherwise at most four captures/sec.
- if(NextCharacterCaptureAt>=0.0&&(Hero->bReduceMotion||Now<NextCharacterCaptureAt))return true;
+ const uint64 Loadout=Hero->GetEquipmentLoadoutFingerprint();
+ const bool bLoadoutChanged=Loadout!=PreviewLoadoutHash;
+ if(NextCharacterCaptureAt>=0.0&&Now<NextCharacterCaptureAt)return true;
+ if(NextCharacterCaptureAt>=0.0&&Hero->bReduceMotion&&!bLoadoutChanged)return true;
  const FVector Direction=(Hero->GetActorForwardVector()+Hero->GetActorRightVector()*0.32f).GetSafeNormal();
  if(Direction.ContainsNaN()||Direction.IsNearlyZero())return false;
- const float Distance=FMath::Clamp(B.SphereRadius*4.7f,30.f,50000.f);
+ // Fit the complete bounding sphere inside the narrow portrait's horizontal
+ // field of view. Use the smaller axis even if engine aspect policy differs.
+ const float HalfFov=FMath::DegreesToRadians(16.f);
+ const double Distance=FMath::Clamp(B.SphereRadius*1.10/FMath::Sin(FMath::Atan(FMath::Tan(HalfFov)*2.f/3.f)),30.0,65000.0);
  const FVector CameraLocation=B.Origin+Direction*Distance+FVector(0,0,B.SphereRadius*0.06f);
  CharacterCapture->SetWorldLocationAndRotation(CameraLocation,(B.Origin-CameraLocation).Rotation());
  CharacterCapture->CaptureScene();
+ PreviewLoadoutHash=Loadout;
  NextCharacterCaptureAt=Now+0.25;
  return true;
 }
