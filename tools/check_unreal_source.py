@@ -6419,6 +6419,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GetAppearanceHeaderButton(PanelL,PanelT,PanelW,Slot,Bounds)", click)
         self.assertIn("SetEquipmentSlotAppearanceEnabled(Slot,Appearance!=State::Enabled)", click)
         self.assertNotIn("SaveWorldProgress", click)
+        for function, end, slot in (("ControllerLeftShoulder", "ControllerRightShoulder", 3),
+                                    ("ControllerRightShoulder", "ControllerLootOrSalvage", 10)):
+            route = self.hero_cpp.split("void AMoonfallHeroPawn::" + function + "()", 1)[1].split(
+                "void AMoonfallHeroPawn::" + end + "()", 1)[0]
+            for guard in ("bInventoryOpen && bCharacterStatsOpen && !bSpellBookOpen",
+                          "!bCharacterRacePageOpen", "!bCharacterRepPageOpen",
+                          "!bCharacterProfessionsPageOpen", "Appearance!=EMoonfallEquipmentAppearanceState::Unavailable"):
+                self.assertIn(guard, route)
+            toggle = f"SetEquipmentSlotAppearanceEnabled({slot},Appearance!=EMoonfallEquipmentAppearanceState::Enabled)"
+            self.assertIn(toggle, route)
+            self.assertLess(route.index("Health <= 0.f"), route.index(toggle))
+        self.assertIn("LB: head  RB: back", self.hud)
 
     def test_equipment_power_on_character_sheet_is_safe_and_read_only(self):
         # The source contract is not a native Unreal Editor runtime test.
