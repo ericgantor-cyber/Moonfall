@@ -6403,6 +6403,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->bReduceMotion", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
 
+    def test_character_cosmetic_header_buttons_share_geometry_and_guard_input(self):
+        self.assertIn("PanelWidth < 600.f || (Slot != 3 && Slot != 10)", self.hero_h)
+        self.assertIn("GetAppearanceHeaderButton(Left,Top,PanelWidth,Slot,Bounds)", self.hud)
+        self.assertIn("if (Appearance==State::Unavailable) continue;", self.hud)
+        self.assertIn("if (ActivePage==0)", self.hud)
+        click = self.hero_cpp.split("// Only the visible Stats & Gear header", 1)[1].split(
+            "// Match all three HUD tabs.", 1)[0]
+        for guard in ("!bCharacterRacePageOpen", "!bCharacterRepPageOpen",
+                      "!bCharacterProfessionsPageOpen", "Bounds.IsInside(FVector2D(MouseX,MouseY))",
+                      "Appearance!=State::Unavailable"):
+            self.assertIn(guard, click)
+        self.assertIn("GetAppearanceHeaderButton(PanelL,PanelT,PanelW,Slot,Bounds)", click)
+        self.assertIn("SetEquipmentSlotAppearanceEnabled(Slot,Appearance!=State::Enabled)", click)
+        self.assertNotIn("SaveWorldProgress", click)
+
     def test_equipment_power_on_character_sheet_is_safe_and_read_only(self):
         # The source contract is not a native Unreal Editor runtime test.
         for declaration in ("GetItemPower(int32 ItemCode) const",
