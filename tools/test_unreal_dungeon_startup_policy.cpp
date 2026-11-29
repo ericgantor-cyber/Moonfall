@@ -34,5 +34,14 @@ int main() {
  assert(P::CanProcess(0, 2, nan, 4));
  assert(!P::CanProcess(1, 2, nan, 4));
  assert(!P::CanProcess(1, 2, inf, 4));
+ // Recover the original fractional-budget edge cases under the current policy.
+ assert(P::CanProcess(7, 8, 2.49, 2.5));
+ assert(!P::CanProcess(7, 8, 2.5, 2.5));
+ assert(!P::CanProcess(1, 8, -1.0, 2.5));
+ assert(P::CanProcess(0, 1, 500.0, 0.5));
+ assert(!P::CanProcess(1, 8, 0.5, 0.5));
+ assert(P::CanProcess(1, 8, 11.99, 12.0));
+ assert(!P::CanProcess(1, 8, 12.0, 12.0));
+ assert(P::ClampBudget(2.5) == 2.5);
  std::cout << cases << " deterministic startup policy cases passed\n";
 }
