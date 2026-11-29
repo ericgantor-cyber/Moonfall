@@ -6,6 +6,7 @@
 
 class USkeletalMeshComponent;
 class UAnimMontage;
+class UPrimitiveComponent;
 
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
 // it never replaces an imported mesh, skeleton, material or animation asset.
@@ -54,6 +55,16 @@ public:
  // Stop only the requested montage, never unrelated hero/NPC animations.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig")
  bool StopRigCue(FName CueId, float BlendOutSeconds = 0.2f);
+
+ // Optional visual-only equipment (armor, weapons, accessories) authored on
+ // the same actor. Never spawns or replaces artwork or changes collision.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
+ bool AttachRigCosmetic(UPrimitiveComponent* Cosmetic, FName SocketName);
+
+ // Suspend or resume existing authored cloth simulation; never creates cloth.
+ // Call only when the presentation budget changes, not every frame.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Cosmetics")
+ bool SetRigClothSuspended(bool bSuspended);
 
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Rig")
  void OnRigCue(FName CueId, bool bPlayed);
