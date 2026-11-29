@@ -798,14 +798,6 @@ void AMoonfallHeroPawn::BeginPlay() {
    if (IsValid(*It)) It->CheckHeroAtSpawn(this);
  }
 }
-void AMoonfallHeroPawn::RefreshSwimPose()
-{
- if(!IsValid(SwimPoseAnchor)) return;
- const FRotator Pose(MoonfallWaterRules::SwimPosePitch(
-     bWaterSwimming,bWaterSubmerged,bReduceMotion,WaterVerticalSpeed),0.f,0.f);
- if(!SwimPoseAnchor->GetRelativeRotation().Equals(Pose,0.1f))
-  SwimPoseAnchor->SetRelativeRotation(Pose);
-}
 bool AMoonfallHeroPawn::IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const
 {
  return IsValid(Visual) && Visual->GetOwner() == this && Visual->IsRegistered()
@@ -872,6 +864,14 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  }
 }
 
+void AMoonfallHeroPawn::RefreshSwimPose()
+{
+ if(!IsValid(SwimPoseAnchor)) return;
+ const FRotator Pose(MoonfallWaterRules::SwimPosePitch(
+     bWaterSwimming,bWaterSubmerged,bReduceMotion,WaterVerticalSpeed),0.f,0.f);
+ if(!SwimPoseAnchor->GetRelativeRotation().Equals(Pose,0.1f))
+  SwimPoseAnchor->SetRelativeRotation(Pose);
+}
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
