@@ -164,6 +164,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerCore() const {return PlayerCore;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") FString GetPlayerPhysiqueSummary() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasPlayerPhysiqueVisuals() const;
+ // Read-only copy to a separate explicitly tagged custom preview mesh.
+ bool ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const;
  // Call when the custom body mesh is assigned or replaced.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
@@ -731,6 +734,7 @@ private:
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
  TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
  void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
+ void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const;
  void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;
  void AdvancePlayerPhysique(float UpperGain,float CoreGain,float LegsGain,float ConditioningGain);
