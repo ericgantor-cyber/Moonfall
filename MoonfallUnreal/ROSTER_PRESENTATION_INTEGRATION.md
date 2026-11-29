@@ -4,10 +4,10 @@ The shared actor rig accepts explicit authored material scalar bindings. It neve
 
 | Actor | Control ID | Values | Update source |
 | --- | --- | --- | --- |
-| Hero | `WaterImmersion` | 0 dry-state, 0.5 swimming, 1 submerged | Existing swim-state transition |
+| Hero | `WaterImmersion` | 0 dry-state, 0.5 swimming, 1 submerged | Swim-state transition, respawn and bounded retry |
 | Resident | `WeatherWetness` | 0 other weather, 0.6 rain, 1 storm | Existing bounded living-world pulse, except Minimal tier |
 
-These are material inputs, not a drying simulation or an outdoor-exposure test. The material author must decide how they affect the visual surface. The controls are absent by default and only existing normalized scalar parameters on explicitly bound slots are supported. No new texture, mesh or material assets are included. A hero mesh swapped while already swimming may require a new transition or explicit refresh by its Blueprint. The resident pulse updates again when the tier becomes eligible.
+These are material inputs, not a drying simulation or an outdoor-exposure test. The material author must decide how they affect the visual surface. The controls are absent by default and only existing normalized scalar parameters on explicitly bound slots are supported. No new texture, mesh or material assets are included. The hero retries the immersion material at most four times per second between transitions when an explicit binding exists; transitions and respawn request immediate refresh. Dedicated servers skip this visual work. The resident pulse updates again when the tier becomes eligible.
 
 ## Runtime acceptance
 - Test swimming entry, submersion, resurfacing, exit, death and respawn with an authored parameter.
