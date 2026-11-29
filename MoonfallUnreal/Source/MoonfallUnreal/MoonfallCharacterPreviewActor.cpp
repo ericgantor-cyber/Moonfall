@@ -1,4 +1,5 @@
 #include "MoonfallCharacterPreviewActor.h"
+#include "MoonfallHeroPawn.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -45,4 +46,11 @@ void AMoonfallCharacterPreviewActor::RefreshPreview()
  if (Capture->TextureTarget != PreviewRenderTarget)
   Capture->TextureTarget = PreviewRenderTarget;
  Capture->CaptureScene();
+}
+
+bool AMoonfallCharacterPreviewActor::RefreshCustomPlayerPhysique(AMoonfallHeroPawn* Hero)
+{
+ if(!IsValid(Hero)||!Hero->ApplyPlayerPhysiqueToPreview(CharacterMesh))return false;
+ RefreshPreview();
+ return true;
 }
