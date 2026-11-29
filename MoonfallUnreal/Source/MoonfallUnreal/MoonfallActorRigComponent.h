@@ -206,6 +206,9 @@ protected:
  virtual void BeginPlay() override;
 
 private:
+ // Pure reads never refresh; mutations use one shared validation path.
+ USkeletalMeshComponent* GetCurrentRig() const;
+ USkeletalMeshComponent* ResolveCurrentRig();
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
  // Detect a changed skeletal mesh on the next requested cue, without Tick.
