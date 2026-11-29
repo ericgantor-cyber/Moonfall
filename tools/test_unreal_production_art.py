@@ -381,6 +381,44 @@ class ProductionArtTests(unittest.TestCase):
             triangles += len(indices)//3
         self.assertEqual(triangles, 33632)
 
+    def test_ornate_warden_embedded_pbr_textures(self):
+        import base64
+        import struct
+        import zlib
+        asset = json.loads((ART / "Rigs/SK_MF_FirstlightWarden_Ornate.gltf").read_text())
+        self.assertEqual(len(asset["images"]), 12)
+        self.assertEqual(len(asset["textures"]), 12)
+        for i, material in enumerate(asset["materials"][3:]):
+            pbr = material["pbrMetallicRoughness"]
+            self.assertEqual(pbr["baseColorTexture"]["index"], i*3)
+            self.assertEqual(material["normalTexture"]["index"], i*3+1)
+            self.assertEqual(pbr["metallicRoughnessTexture"]["index"], i*3+2)
+            self.assertEqual(material["occlusionTexture"]["index"], i*3+2)
+        for i, image in enumerate(asset["images"]):
+            self.assertEqual(asset["textures"][i]["source"], i)
+            raw = base64.b64decode(image["uri"].split(",",1)[1], validate=True)
+            self.assertEqual(raw[:8], bytes((137,80,78,71,13,10,26,10)))
+            offset, data, palette = 8, bytearray(), None
+            while offset < len(raw):
+                length = struct.unpack_from(">I", raw, offset)[0]
+                kind = raw[offset+4:offset+8]
+                payload = raw[offset+8:offset+8+length]
+                crc = struct.unpack_from(">I", raw, offset+8+length)[0]
+                self.assertEqual(zlib.crc32(kind+payload) & 0xffffffff, crc)
+                if kind == b"IHDR":
+                    self.assertEqual(struct.unpack(">IIBBBBB", payload), (256,256,8,3,0,0,0))
+                elif kind == b"PLTE":
+                    palette = payload
+                elif kind == b"IDAT":
+                    data.extend(payload)
+                offset += 12+length
+            self.assertEqual(offset, len(raw))
+            self.assertEqual(len(palette), 768)
+            pixels = zlib.decompress(data)
+            self.assertEqual(len(pixels), 256*257)
+            self.assertTrue(all(pixels[y*257] == 0 for y in range(256)))
+            self.assertGreater(len(set(pixels)), 5)
+
     def test_pc_audit_is_local_read_only_and_does_not_claim_gpu_support(self):
         script = (ROOT / "Build/Get-MoonfallPCAudit.ps1").read_text()
         for token in ("Win32_Processor", "Win32_OperatingSystem", "Win32_VideoController",
