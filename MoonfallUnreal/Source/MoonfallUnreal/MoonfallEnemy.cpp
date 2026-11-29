@@ -672,6 +672,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  {
   const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
   CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
+  // Optional authored boss material communicates the current phase without
+  // playing a montage, changing attack timing, or replacing any base art.
+  // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
+  if (bBoss && GetNetMode()!=NM_DedicatedServer
+      && BossPhase>=1 && BossPhase<=3 && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+  {
+   static const FName PhaseControl(TEXT("Combat.BossPhase"));
+   if (CharacterRig->MaterialScalars.Contains(PhaseControl))
+    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
+  }
  }
  // A corrupt nonfinite windup must never trap an enemy in a permanent tell.
  // Cancel the full chain without dealing damage, then apply a brief recovery.
