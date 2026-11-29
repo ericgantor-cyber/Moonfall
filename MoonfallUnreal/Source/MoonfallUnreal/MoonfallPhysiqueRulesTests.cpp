@@ -38,6 +38,15 @@ bool FMoonfallPhysiqueRulesTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Refresh late armor at interval"),VisualRefreshDue(5.f,NextVisualRefresh(4.f)));
  TestTrue(TEXT("Recover visual refresh after clock reset"),VisualRefreshDue(1.f,NextVisualRefresh(20.f)));
  TestFalse(TEXT("Invalid current time suppresses scan"),VisualRefreshDue(std::numeric_limits<float>::quiet_NaN(),5.f));
+ const float First=BlendVisual(0.f,1.f,0.1f);
+ TestTrue(TEXT("Visual growth starts smoothly"),First>0.f&&First<1.f);
+ TestTrue(TEXT("Blend never overshoots"),BlendVisual(First,1.f,0.25f)<=1.f);
+ TestTrue(TEXT("Blend supports restoring lower target"),BlendVisual(1.f,0.f,0.1f)<1.f);
+ TestEqual(TEXT("Invalid blend time leaves visual stable"),BlendVisual(0.4f,1.f,std::numeric_limits<float>::quiet_NaN()),0.4f);
+ TestEqual(TEXT("Tiny residual snaps to target"),BlendVisual(0.99995f,1.f,0.1f),1.f);
+ float Visible=0.f;
+ for(int32 I=0;I<100;++I)Visible=BlendVisual(Visible,0.8f,0.1f);
+ TestEqual(TEXT("Visible growth converges exactly to earned value"),Visible,0.8f);
  return true;
 }
 #endif
