@@ -677,15 +677,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Stagger continuous material reads; keep boss phase and break signals immediate.
   const bool bVisualEligible=GetNetMode()!=NM_DedicatedServer &&
       CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
-  const double VisualNow=FPlatformTime::Seconds();
+  const double VisualNow=bVisualEligible?FPlatformTime::Seconds():0.0;
   const bool bRefreshResources=bVisualEligible && FMath::IsFinite(VisualNow) &&
       (VisualNow>=NextResourceVisualRefreshAt || PreviousVisualTier!=CharacterRig->VisualTier);
   if (bRefreshResources) NextResourceVisualRefreshAt=VisualNow+0.25;
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && GetNetMode()!=NM_DedicatedServer
-      && BossPhase>=1 && BossPhase<=3 && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
@@ -693,16 +692,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
-  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+  if (bRefreshResources)
   {
    static const FName WearControl(TEXT("Combat.DamageWear"));
    float Wear=0.f;
-   if (bRefreshResources && CharacterRig->MaterialScalars.Contains(WearControl) &&
+   if (CharacterRig->MaterialScalars.Contains(WearControl) &&
        UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear))
     CharacterRig->SetRigMaterialScalar(WearControl, Wear);
   }
   // Optional defensive-state material controls: read existing values only.
-  if (GetNetMode()!=NM_DedicatedServer && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
+  if (bVisualEligible)
   {
    static const FName PostureControl(TEXT("Combat.PosturePressure"));
    static const FName BrokenControl(TEXT("Combat.PostureBroken"));
