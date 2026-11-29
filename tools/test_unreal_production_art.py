@@ -416,6 +416,61 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("StageAudit.Reset();", pawn)
         self.assertNotIn("Files.Move(*RecoverySnapshotPath,*Temp,true)", recovery)
 
+    def test_custom_player_physique_pilot(self):
+        import base64
+        import struct
+        asset = json.loads((ART / "Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf").read_text())
+        self.assertEqual(asset["asset"]["version"], "2.0")
+        raw = base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), asset["buffers"][0]["byteLength"])
+        def read(index):
+            a = asset["accessors"][index]
+            v = asset["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            fmt = {5121: "B", 5123: "H", 5126: "f"}[a["componentType"]]
+            n = a["count"] * width
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            self.assertEqual(struct.calcsize("<" + fmt * n), v["byteLength"])
+            values = struct.unpack_from("<" + fmt * n, raw, v["byteOffset"])
+            self.assertTrue(all(math.isfinite(x) for x in values))
+            return values
+        mesh = asset["meshes"][0]
+        self.assertEqual(mesh["extras"]["targetNames"], [
+            "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning"])
+        self.assertEqual(mesh["weights"], [0, 0, 0, 0])
+        p = mesh["primitives"][0]
+        positions = read(p["attributes"]["POSITION"])
+        count = len(positions) // 3
+        self.assertEqual(count, 1888)
+        indices = read(p["indices"])
+        self.assertEqual(len(indices), 3736 * 3)
+        self.assertLess(max(indices), count)
+        joints = read(p["attributes"]["JOINTS_0"])
+        weights = read(p["attributes"]["WEIGHTS_0"])
+        self.assertEqual(len(joints), count * 4)
+        self.assertEqual(len(weights), count * 4)
+        skin = asset["skins"][0]
+        self.assertEqual(len(skin["joints"]), 18)
+        self.assertEqual(len(read(skin["inverseBindMatrices"])), 18 * 16)
+        self.assertLess(max(joints), len(skin["joints"]))
+        for i in range(0, len(weights), 4):
+            self.assertAlmostEqual(sum(weights[i:i+4]), 1.0, places=5)
+            self.assertTrue(all(0 <= w <= 1 for w in weights[i:i+4]))
+        normals = read(p["attributes"]["NORMAL"])
+        self.assertEqual(len(normals), len(positions))
+        for i in range(0, len(normals), 3):
+            self.assertAlmostEqual(sum(v*v for v in normals[i:i+3]), 1.0, places=5)
+        self.assertEqual(len(p["targets"]), 4)
+        for target in p["targets"]:
+            delta = read(target["POSITION"])
+            self.assertEqual(len(delta), len(positions))
+            self.assertEqual(len(read(target["NORMAL"])), len(positions))
+            self.assertTrue(any(abs(x) > 0.0001 for x in delta))
+            self.assertLess(max(abs(x) for x in delta), 0.07)
+            for i in range(0, len(delta), 3):
+                if positions[i+1] >= 1.55:
+                    self.assertEqual(delta[i:i+3], (0.0, 0.0, 0.0))
+
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
         for token in ('"replace_existing", False','"auto_generate_collision", False','/Game/MoonfallProduction/Meshes','does_asset_exist(target)','isinstance(mesh, unreal.StaticMesh)'):
