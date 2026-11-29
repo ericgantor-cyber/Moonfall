@@ -482,10 +482,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn('CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"))', actor)
         play = rig.split("bool UMoonfallActorRigComponent::PlayPresentationCue(", 1)[1].split(
             "bool UMoonfallActorRigComponent::SetRigExpression(", 1)[0]
-        self.assertIn("PresentationCues.Find(CueId)", play)
+        compatible = rig.split("UMoonfallActorRigComponent::FindCompatiblePresentationCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::HasPresentationCue(", 1)[0]
+        self.assertIn("PresentationCues.Find(CueId)", compatible)
         for guard in ("Montage->HasRootMotion()", "Pair.Value.Get() == Montage",
+                      "Montage->GetSkeleton() != Mesh->GetSkeletalMeshAsset()->GetSkeleton()"):
+            self.assertIn(guard, compatible)
+        for guard in ("FindCompatiblePresentationCue(CueId, Mesh)",
                       "EMoonfallRigVisualTier::Minimal", "Anim->IsAnyMontagePlaying()"):
             self.assertLess(play.index(guard), play.index("Anim->Montage_Play("))
+        stop_cosmetic = rig.split("bool UMoonfallActorRigComponent::StopPresentationCue(", 1)[1].split(
+            "bool UMoonfallActorRigComponent::PlayPresentationCue(", 1)[0]
+        self.assertLess(stop_cosmetic.index("FindCompatiblePresentationCue(CueId, Mesh)"),
+                        stop_cosmetic.index("Anim->Montage_Stop(BlendOutSeconds, Montage)"))
+        self.assertIn("GetCurrentRig()", stop_cosmetic)
+        self.assertNotIn("ResolveCurrentRig()", stop_cosmetic)
         self.assertIn("if (PreviousMesh != RigMesh) PrivateMaterialInstances.Reset();", rig)
         material = rig.split("bool UMoonfallActorRigComponent::SetRigMaterialScalar(", 1)[1].split(
             "bool UMoonfallActorRigComponent::AttachRigCosmetic(", 1)[0]
