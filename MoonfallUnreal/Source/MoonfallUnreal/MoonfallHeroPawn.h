@@ -154,6 +154,14 @@ public:
  // Original Moonfall set themes use existing Force/Ward/Focus traits
  // on three equipped slots. No changes to encoded item IDs or saved gear.
  // Twelve persistent fantasy ancestries. Choice locks on first selection.
+ // Opt-in custom player only. Never tag Z, Nyra, or their original meshes.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasCustomPlayerPhysique() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerMuscle() const {return PlayerMuscle;}
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerConditioning() const {return PlayerConditioning;}
+ // Call after a real, completed workout interaction (not on button press).
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool CompletePlayerWorkout(bool bStrengthWorkout);
+ // Call when the custom body mesh is assigned or replaced.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Race") bool ChooseRace(int32 NewRaceId);
@@ -707,6 +715,12 @@ public:
  void OnSpellImpact(int32 School, bool bLeftHand, FVector ImpactPoint,
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
+ float PlayerMuscle=0.f;
+ float PlayerConditioning=0.f;
+ float PlayerSprintTrainingSeconds=0.f;
+ float NextPlayerWorkoutAt=0.f;
+ bool CanTrainPlayerPhysique() const;
+ void AdvancePlayerPhysique(float MuscleGain,float ConditioningGain);
  // Raw worn references are for validation and ownership protection only.
  int32 GetRawEquipmentSlotCode(int32 Slot) const;
  int32 GetCraftEquipmentSlot(int32 Code) const;
