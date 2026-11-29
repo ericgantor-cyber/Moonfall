@@ -558,7 +558,11 @@ class ProductionArtTests(unittest.TestCase):
         for target in p["targets"]:
             delta = read(target["POSITION"])
             self.assertEqual(len(delta), len(positions))
-            self.assertEqual(len(read(target["NORMAL"])), len(positions))
+            morph_normals = read(target["NORMAL"])
+            self.assertEqual(len(morph_normals), len(positions))
+            for i in range(0, len(normals), 3):
+                self.assertAlmostEqual(sum((normals[i+k] + morph_normals[i+k])**2
+                                           for k in range(3)), 1.0, places=5)
             self.assertTrue(any(abs(x) > 0.0001 for x in delta))
             self.assertLess(max(abs(x) for x in delta), 0.07)
             for i in range(0, len(delta), 3):
