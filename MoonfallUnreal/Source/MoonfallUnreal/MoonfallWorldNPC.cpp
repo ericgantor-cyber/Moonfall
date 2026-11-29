@@ -137,12 +137,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
  // placeholder residents have no rig and require no presentation work.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
- {
-  const double Distance = FVector::Dist(HeroLocation, GetActorLocation());
-  const auto Tier = UMoonfallActorRigComponent::ChooseVisualTier(
-      static_cast<float>(Distance), CharacterRig->VisualTier, bInConversation || bHoldCompanion);
-  if (Tier != CharacterRig->VisualTier) CharacterRig->SetRigVisualTier(Tier);
- }
+  CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion);
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
      + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
