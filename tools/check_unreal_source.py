@@ -555,6 +555,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("IsTemplate()", register)
         self.assertIn("CanWearFullItem", register)
         self.assertIn("Entry.bOriginalVisibility = Visual->IsVisible()", register)
+        self.assertIn("RegisterLayeredEquipmentVisual(Visual, Slot, ItemCode, NAME_None, 0)", register)
+        self.assertIn("LayerPriority < 0 || LayerPriority > 255", register)
+        self.assertIn("Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority", register)
         unregister = hero.split("bool AMoonfallHeroPawn::UnregisterEquipmentVisual(", 1)[1].split(
             "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
         self.assertLess(unregister.index("EquipmentVisualEntries.RemoveAtSwap"), unregister.index("Visual->SetVisibility"))
@@ -564,6 +567,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
         self.assertIn("Codes[Entry.Slot] == Entry.ItemCode", refresh)
         self.assertIn("if (!IsSafeEquipmentVisual(Visual)) continue;", refresh)
+        self.assertLess(refresh.index("Codes[Entry.Slot] != Entry.ItemCode"), refresh.index("HighestLayer.FindOrAdd"))
+        self.assertIn("FMath::Max(Priority, Entry.LayerPriority)", refresh)
+        self.assertIn("Entry.CoverageGroup.IsNone() || (Highest && Entry.LayerPriority == *Highest)", refresh)
+        self.assertIn("Visual->SetVisibility(bVisible, false)", refresh)
         self.assertIn("NextEquipmentVisualRefreshAt = VisualNow + 0.25;", hero)
         immersion = hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(", 1)[1].split(
             "bool AMoonfallHeroPawn::IsSafeEquipmentVisual(", 1)[0]
