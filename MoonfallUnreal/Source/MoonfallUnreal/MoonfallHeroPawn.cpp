@@ -3728,9 +3728,9 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  int32 Mode=0;
  if(!V.ContainsNaN()&&!Input.ContainsNaN()){
   if(bWaterSwimming&&GetCharacterMovement()->IsSwimming()
-      &&(Input.SizeSquared2D()>0.01f||WaterVerticalIntent!=0)&&V.SizeSquared()>FMath::Square(40.f))Mode=3;
-  else if(GetCharacterMovement()->IsMovingOnGround()&&Input.SizeSquared2D()>0.01f
-      &&V.SizeSquared2D()>FMath::Square(40.f))Mode=bSprinting?2:1;
+      &&MoonfallPhysique::HasAlignedMovement(V.X,V.Y,V.Z,Input.X,Input.Y,WaterVerticalIntent))Mode=3;
+  else if(GetCharacterMovement()->IsMovingOnGround()
+      &&MoonfallPhysique::HasAlignedMovement(V.X,V.Y,0.0,Input.X,Input.Y,0.0))Mode=bSprinting?2:1;
  }
  if(Mode==0)return;
  if(MoonfallPhysique::AccumulateMovement(PlayerMovementTrainingSeconds[Mode-1],DeltaSeconds)){

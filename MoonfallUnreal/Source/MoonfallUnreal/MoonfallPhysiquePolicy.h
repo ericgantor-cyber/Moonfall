@@ -43,6 +43,18 @@ inline bool AccumulateMovement(float& Seconds,float Delta){
  Seconds-=1.f;
  return true;
 }
+// Reject stationary input, motion opposite the requested direction, and invalid
+// samples. Ground locomotion passes zero Z; swimming may use vertical intent.
+// Cosmetic progression must not be awarded for being pushed against input.
+inline bool HasAlignedMovement(double VX,double VY,double VZ,double IX,double IY,double IZ){
+ if(!std::isfinite(VX)||!std::isfinite(VY)||!std::isfinite(VZ)
+     ||!std::isfinite(IX)||!std::isfinite(IY)||!std::isfinite(IZ))return false;
+ const double Speed=VX*VX+VY*VY+VZ*VZ;
+ const double Intent=IX*IX+IY*IY+IZ*IZ;
+ const double Dot=VX*IX+VY*IY+VZ*IZ;
+ return std::isfinite(Speed)&&std::isfinite(Intent)&&std::isfinite(Dot)
+     &&Speed>1600.0&&Intent>0.01&&Dot>0.0;
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){

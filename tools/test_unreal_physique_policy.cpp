@@ -18,6 +18,15 @@ int main(){
  assert(Movement(2).Legs>Movement(1).Legs&&Movement(3).Upper>0.f);
  assert(Movement(0).Legs==0.f&&Movement(-1).Upper==0.f&&Movement(4).Conditioning==0.f);
  assert(Melee(true).Upper>Melee(false).Upper);
+ assert(HasAlignedMovement(100,0,0,1,0,0));
+ assert(HasAlignedMovement(0,0,-100,0,0,-1));
+ assert(!HasAlignedMovement(-100,0,0,1,0,0));
+ assert(!HasAlignedMovement(0,100,0,1,0,0));
+ assert(!HasAlignedMovement(100,0,0,0,0,0));
+ assert(!HasAlignedMovement(40,0,0,1,0,0));
+ assert(!HasAlignedMovement(nan,0,0,1,0,0));
+ assert(!HasAlignedMovement(100,0,0,inf,0,0));
+ assert(!HasAlignedMovement(1e308,0,0,1,0,0));
  std::uint64_t cases=0;
  for(int i=0;i<=100;++i){
   const float a=i/100.f;
