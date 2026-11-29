@@ -127,6 +127,15 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
  EMoonfallEquipmentAppearanceState GetEquipmentSlotAppearanceState(int32 Slot) const;
 
+ // Pure aggregation shared by slot queries and frame snapshots.
+ static EMoonfallEquipmentAppearanceState AccumulateAppearanceState(EMoonfallEquipmentAppearanceState Current, bool bEnabled)
+ {
+  using State = EMoonfallEquipmentAppearanceState;
+  const State Piece = bEnabled ? State::Enabled : State::Disabled;
+  if (Current == State::Unavailable) return Piece;
+  return Current == Piece ? Current : State::Mixed;
+ }
+
  // Read-only one-pass snapshot for character HUD; never cached across frames.
  void GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipmentAppearanceState>& OutStates) const;
 
