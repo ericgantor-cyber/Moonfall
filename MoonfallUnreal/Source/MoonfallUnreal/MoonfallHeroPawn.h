@@ -26,6 +26,7 @@ class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
 class USkeletalMeshComponent;
+class USkeletalMesh;
 class UPointLightComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
@@ -728,6 +729,7 @@ private:
  float NextPhysiqueHitAt=0.f;
  int32 LastPhysiqueVisualStep=-1;
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
+ TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
  void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
  void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;
