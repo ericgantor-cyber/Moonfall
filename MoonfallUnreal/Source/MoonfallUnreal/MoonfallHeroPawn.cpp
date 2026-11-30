@@ -4450,6 +4450,8 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  // Keep the same currency limit as SaveWorldProgress. Clamp before
  // adding to avoid overflow and never erase a legitimate saved balance.
  constexpr int32 MaxSalvage = 100000000;
+ // Reject a corrupt balance rather than silently normalizing it during a sale.
+ if (Salvage < 0 || Salvage > MaxSalvage || bWorldProgressSaveInProgress) return false;
  const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
@@ -6198,6 +6200,7 @@ bool AMoonfallHeroPawn::CanEditEquippedRings() const
      &&!bOptionsOpen&&!bSpellBookOpen&&!bTalentWebOpen&&!bAtlasOpen
      &&!bResidentContextOpen&&!FocusedResident.IsValid()
      &&FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
+     &&Health<=MaxHealth&&!bWorldProgressSaveInProgress
      &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress
      &&!bTalentAllocationInProgress&&!bEquipmentCraftInProgress&&!bEquipBestInProgress
      &&!IsRecentlyInCombatForAmbientAI();
@@ -6242,6 +6245,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health < 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f
+     || Health > MaxHealth || bWorldProgressSaveInProgress
      || bWorldProgressLoadInProgress
      || !InventoryItemCodes.IsValidIndex(InventoryIndex)) return false;
  const int32 Code = InventoryItemCodes[InventoryIndex];
