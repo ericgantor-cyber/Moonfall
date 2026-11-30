@@ -644,7 +644,11 @@ class ProductionArtTests(unittest.TestCase):
                       "runpy.run_path", 'p.get_path_name().startswith(PILOT + "/")',
                       "saving.save_packages(packages, True)", "runpy.run_path(str(SCRIPTS / MAP_STAGE)"):
             self.assertIn(token, setup)
-        self.assertLess(setup.index("if answer != unreal.AppReturnType.YES"), setup.index("runpy.run_path"))
+        # Pure evidence loading is allowed before consent; asset authoring is not.
+        consent = setup.index("if answer != unreal.AppReturnType.YES")
+        self.assertLess(consent, setup.index("runpy.run_path(str(SCRIPTS / stage)"))
+        self.assertLess(consent, setup.index("saving.save_packages(packages, True)"))
+        self.assertLess(consent, setup.index("runpy.run_path(str(SCRIPTS / MAP_STAGE)"))
         self.assertLess(setup.index("saving.save_packages(packages, True)"), setup.index("runpy.run_path(str(SCRIPTS / MAP_STAGE)"))
         for token in ("save_dirty_packages(", "delete_asset(", "GameMapsSettings"):
             self.assertNotIn(token, setup)
