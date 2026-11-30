@@ -103,6 +103,15 @@ void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
 void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ const auto PreviousInstance=PreviousPilotGroundInstance;
+ const auto PreviousBody=PreviousPilotGroundBody;
+ const auto PreviousAsset=PreviousPilotGroundAsset;
+ const float PreviousBlend=PreviousPilotGroundBlend;
+ // Every rejected or non-ground sample discards continuity.
+ PreviousPilotGroundInstance.Reset();
+ PreviousPilotGroundBody.Reset();
+ PreviousPilotGroundAsset.Reset();
+ PreviousPilotGroundBlend=0.f;
  if(!IsValid(ConfiguredPilotGroundBlendSpace)||!IsLocallyControlled()
      ||!HasAuthority()||!FMath::IsFinite(Health)||Health<=0.f
      ||GetNetMode()!=NM_Standalone
@@ -146,10 +155,29 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
   RefreshPlayerPhysique();
  }
  if(Desired!=ConfiguredPilotGroundBlendSpace.Get())return;
+ // RefreshPlayerPhysique may change presentation objects. Revalidate before
+ // reading or writing the animation instance again.
+ if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
+     ||!IsValid(ConfiguredCustomBody)||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()
+     ||!IsValid(ConfiguredPilotGroundBlendSpace)||!IsValid(Instance)
+     ||Body->GetSingleNodeInstance()!=Instance||!Instance->IsPlaying()
+     ||Instance->GetCurrentAsset()!=Desired)return;
+ Movement=GetCharacterMovement();
  const FVector Velocity=GetVelocity();
  const double Speed=Velocity.Size2D();
- const float Blend=IsValid(Movement)&&Movement->IsMovingOnGround()
-     &&!Velocity.ContainsNaN()&&FMath::IsFinite(Speed)
+ const bool bValidGround=IsValid(Movement)&&Movement->IsMovingOnGround()
+     &&!Velocity.ContainsNaN()&&FMath::IsFinite(Speed);
+ const float Target=bValidGround
      ?MoonfallPhysique::GroundBlend(static_cast<float>(FMath::Min(Speed,100000.0)),600.f,870.f):0.f;
+ const bool bSmooth=bUsePilotTestSave&&bValidGround;
+ const bool bContinuous=bSmooth&&Current==Desired&&PreviousInstance.Get()==Instance
+     &&PreviousBody.Get()==ConfiguredCustomBody.Get()&&PreviousAsset.Get()==ConfiguredPilotGroundBlendSpace.Get();
+ const float Blend=bContinuous?MoonfallPhysique::SmoothGroundBlend(PreviousBlend,Target,DeltaSeconds):Target;
+ if(bSmooth){
+  PreviousPilotGroundInstance=Instance;
+  PreviousPilotGroundBody=ConfiguredCustomBody.Get();
+  PreviousPilotGroundAsset=ConfiguredPilotGroundBlendSpace.Get();
+  PreviousPilotGroundBlend=Blend;
+ }
  Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f));
 }
