@@ -308,8 +308,11 @@ void AMoonfallArena::CreateRegionalLandmarks() {
 void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
  const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
- if (LastRegionWeatherPhase==Phase) return;
+ const int32 Hour=MoonfallLivingSimulation::CelestialHour(MoonfallLivingSimulation::CelestialMinute(WorldTime));
+ const bool bHourChanged=LastRegionalCelestialHour!=Hour;
+ if (LastRegionWeatherPhase==Phase && !bHourChanged) return;
  LastRegionWeatherPhase=Phase;
+ LastRegionalCelestialHour=Hour;
  for (int32 Zone=0;Zone<RegionWeatherLights.Num() && Zone<6;++Zone) {
   UPointLightComponent* Light=RegionWeatherLights[Zone];
   if (!IsValid(Light)) continue;
@@ -317,7 +320,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
   const int32 WeatherId=static_cast<int32>(Weather);
   // Adjacent phases often share the same weather. Avoid redundant render
   // state updates without changing the authored lighting or phase schedule.
-  if (AppliedRegionWeather[Zone]==WeatherId) continue;
+  if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;
   FLinearColor Tint(0.66f,0.78f,0.89f);
   float Intensity=300.f;
   switch (Weather) {
@@ -335,7 +338,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
   Light->SetLightColor(Tint);
-  Light->SetIntensity(Intensity);
+  Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
   AppliedRegionWeather[Zone]=WeatherId;
  }
 }
