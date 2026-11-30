@@ -174,6 +174,7 @@ bool FMoonfallCustomPlayerPilotConfigurationTest::RunTest(const FString& Paramet
    &&Pawn->ConfiguredPilotGroundBlendSpace.Get()==Ground&&Pawn->ConfiguredPilotFall.Get()==Fall
    &&Pawn->ConfiguredPilotSwim.Get()==Swim)&&bOK;
  bOK=TestTrue(TEXT("Explicit startup enabled"),Pawn->bAutoStartPilotLocomotion)&&bOK;
+ bOK=TestTrue(TEXT("Explicit pilot visual alignment enabled"),Pawn->bAlignPilotBodyToCapsule)&&bOK;
  bOK=TestTrue(TEXT("Pilot world saves isolated"),Pawn->UsesCustomPlayerSaveSlot()&&Pawn->UsesCustomPlayerPilotSaveSlot()
    &&(Pawn->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerPilotWorldV1")
       ||Pawn->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1")))&&bOK;

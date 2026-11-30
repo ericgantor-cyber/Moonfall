@@ -55,7 +55,8 @@ def run():
                 ("configured_pilot_fall", clips["Fall"]),
                 ("configured_pilot_swim", clips["Swim"]),
                 ("auto_start_pilot_locomotion", True),
-                ("use_pilot_test_save", True))
+                ("use_pilot_test_save", True),
+                ("align_pilot_body_to_capsule", True))
     for key, value in settings:
         defaults.set_editor_property(key, value)
     unreal.BlueprintEditorLibrary.compile_blueprint(blueprint)

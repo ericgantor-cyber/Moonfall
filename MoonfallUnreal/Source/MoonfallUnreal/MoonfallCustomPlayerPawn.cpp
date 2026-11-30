@@ -1,5 +1,6 @@
 #include "MoonfallCustomPlayerPawn.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/BlendSpace1D.h"
 #include "Animation/AnimSequence.h"
@@ -25,6 +26,7 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
  if(IsValid(Body->GetSkeletalMeshAsset())){
   if(HasPlayerPhysiqueVisuals()){
    RefreshPlayerPhysique();
+   AlignPilotBodyToCapsule();
    TryStartPilotLocomotion();
   }
   else UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player is using an authored body without compatible physique morphs; the body was preserved."));
@@ -38,7 +40,40 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
  if(!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()||Body->GetAnimInstance())return;
  if(!AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody))
   UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body was not assigned; verify the authored rig and four physique morphs."));
- else TryStartPilotLocomotion();
+ else {
+  AlignPilotBodyToCapsule();
+  TryStartPilotLocomotion();
+ }
+}
+
+void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()
+{
+ if(!bAlignPilotBodyToCapsule||!bUsePilotTestSave||!HasAuthority()||!IsLocallyControlled()
+     ||GetNetMode()!=NM_Standalone||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ const UCapsuleComponent* Capsule=GetCapsuleComponent();
+ if(!IsValid(Body)||!IsValid(Capsule)||Body->GetAttachParent()!=Capsule
+     ||!Body->GetAttachSocketName().IsNone()||!IsValid(ConfiguredCustomBody)
+     ||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()
+     ||Body->GetAnimClass()||Body->GetAnimInstance())return;
+ // Work in the capsule's local coordinates. Preserve authored XY, rotation
+ // and scale; the actual collision dimensions and actor location never change.
+ const FTransform Relative=Body->GetRelativeTransform();
+ if(Relative.ContainsNaN())return;
+ const FVector Scale=Relative.GetScale3D();
+ if(Scale.GetMin()<=0.0||Scale.GetMax()>10.0)return;
+ const FTransform WithoutOffset(Relative.GetRotation(),FVector::ZeroVector,Scale);
+ const FBox Box=ConfiguredCustomBody->GetBounds().GetBox().TransformBy(WithoutOffset);
+ const double HalfHeight=Capsule->GetUnscaledCapsuleHalfHeight();
+ const double Height=Box.Max.Z-Box.Min.Z;
+ if(!Box.IsValid||Box.Min.ContainsNaN()||Box.Max.ContainsNaN()
+     ||!FMath::IsFinite(HalfHeight)||HalfHeight<=0.0
+     ||!FMath::IsFinite(Height)||Height<50.0||Height>350.0)return;
+ const double TargetZ=-HalfHeight-Box.Min.Z;
+ FVector Offset=Relative.GetTranslation();
+ if(!FMath::IsFinite(TargetZ)||FMath::Abs(TargetZ-Offset.Z)>350.0)return;
+ Offset.Z=TargetZ;
+ Body->SetRelativeLocation(Offset);
 }
 
 void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()

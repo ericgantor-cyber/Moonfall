@@ -639,6 +639,15 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(blendspace)
         pilot_blueprint = (ROOT / "Content/Python/create_custom_player_pawn.py").read_text()
         ast.parse(pilot_blueprint)
+        self.assertIn('("align_pilot_body_to_capsule", True)', pilot_blueprint)
+        align_source = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
+        align = align_source.split("void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()", 1)[1].split("void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()", 1)[0]
+        for token in ("!bAlignPilotBodyToCapsule||!bUsePilotTestSave", "Body->GetAttachParent()!=Capsule",
+                      "GetUnscaledCapsuleHalfHeight()", "TargetZ=-HalfHeight-Box.Min.Z",
+                      "Body->SetRelativeLocation(Offset)", "Body->GetAnimClass()||Body->GetAnimInstance()"):
+            self.assertIn(token, align)
+        for token in ("SetCapsuleSize(", "SetActorLocation(", "SetRelativeScale3D("):
+            self.assertNotIn(token, align)
         pilot_mode = (ROOT / "Content/Python/create_custom_player_gamemode.py").read_text()
         ast.parse(pilot_mode)
         pilot_map = (ROOT / "Content/Python/create_custom_player_test_map.py").read_text()
