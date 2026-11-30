@@ -9419,8 +9419,13 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  const int64 PreviousWallet=WalletCopper;
  if(!MoonfallMoney::Valid(PreviousWallet))return false;
  const int64 Coins=MoonfallMoney::ContractCredit(Cost,Level,PreviousWallet);
- const int32 PreviousBond = GetResidentBond(Id);
- const int32 PreviousRep = GetFactionReputation(Faction);
+ // Preserve exact map presence on a failed save, including explicit zero entries.
+ const int32* StoredBond=ResidentBonds.Find(Id);
+ const int32* StoredRep=FactionReputation.Find(Faction);
+ const bool bHadBond=StoredBond!=nullptr,bHadRep=StoredRep!=nullptr;
+ const int32 PreviousBond=bHadBond?*StoredBond:0;
+ const int32 PreviousRep=bHadRep?*StoredRep:0;
+ if(PreviousBond<-100||PreviousBond>100||PreviousRep<-100||PreviousRep>100)return false;
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
@@ -9445,9 +9450,9 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   Salvage = PreviousSalvage;
   WalletCopper=PreviousWallet;
   ResidentQuestStates.Add(Id, 1);
-  if (PreviousBond == 0) ResidentBonds.Remove(Id);
+  if (!bHadBond) ResidentBonds.Remove(Id);
   else ResidentBonds.Add(Id, PreviousBond);
-  if (PreviousRep == 0) FactionReputation.Remove(Faction);
+  if (!bHadRep) FactionReputation.Remove(Faction);
   else FactionReputation.Add(Faction, PreviousRep);
   return false;
  }
