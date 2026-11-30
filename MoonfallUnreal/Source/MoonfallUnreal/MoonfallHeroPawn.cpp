@@ -1402,7 +1402,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  // Throttled automatic pickup uses the same authoritative world-loot collection API as manual pickup.
  if (bAutoLootEnabled && FMath::IsFinite(DeltaSeconds) && DeltaSeconds > 0.f && Health > 0.f
+     && HasAuthority() && FMath::IsFinite(Health) && !IsActorBeingDestroyed()
+     && !bWorldProgressSaveInProgress && !bWorldProgressLoadInProgress && !FocusedResident.IsValid()
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bTalentWebOpen && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bResidentContextOpen) {
+  if (!FMath::IsFinite(AutoLootElapsed) || AutoLootElapsed < 0.f) AutoLootElapsed = 0.f;
   AutoLootElapsed += FMath::Min(DeltaSeconds, 1.f);
   if (AutoLootElapsed >= 0.35f) {
    AutoLootElapsed = FMath::Fmod(AutoLootElapsed, 0.35f);
@@ -5952,6 +5957,8 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  if (bTalentWebOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bCharacterStatsOpen || FocusedResident.IsValid()) return;
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bCharacterRacePageOpen
+     || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  // Only the isolated preview may collect its session-only grotto discoveries.
  if (bPersistentSaveWritesBlocked) {
   if (bSpellBookOpen || bQuestLogOpen) return;

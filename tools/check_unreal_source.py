@@ -1983,6 +1983,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(auto_loot.index("!bResidentContextOpen"), auto_loot.index(
             "AutoLootElapsed +="))
         self.assertIn("else AutoLootElapsed = 0.f;", auto_loot)
+        for guard in ("HasAuthority()", "FMath::IsFinite(Health)", "bWorldProgressSaveInProgress",
+                      "bCharacterRacePageOpen", "bCharacterRepPageOpen", "bCharacterProfessionsPageOpen",
+                      "bSpellBookOpen", "bQuestLogOpen", "!FocusedResident.IsValid()",
+                      "!FMath::IsFinite(AutoLootElapsed) || AutoLootElapsed < 0.f"):
+            self.assertLess(auto_loot.index(guard), auto_loot.index("AutoLootElapsed +="))
+        for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bCharacterRacePageOpen",
+                      "bCharacterRepPageOpen", "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+            self.assertLess(pickup.index(guard), pickup.index("GetOverlappingActors("))
+            self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
         # Manual pickup shares the same guard before scanning world loot.
         pickup_guard = pickup.split("return;", 1)[0]
         self.assertIn("bResidentContextOpen", pickup_guard)
