@@ -1049,6 +1049,20 @@ class ProductionArtTests(unittest.TestCase):
                       "Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
             self.assertIn(token, transition)
             self.assertLess(transition.index(token), transition.index("Body->GetSingleNodeInstance()"))
+        for token in ("PreviousPilotGroundInstance.Reset()", "PreviousPilotGroundBody.Reset()",
+                      "PreviousPilotGroundAsset.Reset()", "bSmooth=bUsePilotTestSave&&bValidGround",
+                      "Current==Desired&&PreviousInstance.Get()==Instance",
+                      "PreviousBody.Get()==ConfiguredCustomBody.Get()",
+                      "PreviousAsset.Get()==ConfiguredPilotGroundBlendSpace.Get()",
+                      "MoonfallPhysique::SmoothGroundBlend(PreviousBlend,Target,DeltaSeconds)"):
+            self.assertIn(token, pilot_tick)
+        self.assertLess(pilot_tick.index("PreviousPilotGroundInstance.Reset()"),
+                        pilot_tick.index("if(!IsValid(ConfiguredPilotGroundBlendSpace)"))
+        after_refresh = pilot_tick.split("RefreshPlayerPhysique();", 1)[1]
+        for token in ("!IsValid(Instance)", "Body->GetSingleNodeInstance()!=Instance",
+                      "!Instance->IsPlaying()", "Instance->GetCurrentAsset()!=Desired"):
+            self.assertLess(after_refresh.index(token),
+                            after_refresh.index("Instance->SetBlendSpacePosition("))
         for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
             self.assertNotIn(token, pilot_tick)
         mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
