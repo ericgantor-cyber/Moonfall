@@ -2758,7 +2758,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !FMath::IsFinite(Multiplier) || Multiplier <= 0.f
      || Multiplier > 2.f) return false;
  const float Time = GetWorld()->GetTimeSeconds();
- if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana < Costs[School] * Multiplier) return false;
+ if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana > MaxMana || Mana < Costs[School] * Multiplier) return false;
  const float Haste = GetHasteBonus();
  float Remaining = 0.f;
  if (!MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[Hand], Haste, Remaining)
@@ -2788,6 +2788,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params)) return false;
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(Hit.GetActor());
   if (!IsValid(Enemy) || Enemy->Health <= 0.f) return false;
+  if (Enemy->IsActorBeingDestroyed()) return false;
   // Reject corrupted target resource state before damage, mana cost or combo rewards.
   if (!FMath::IsFinite(Enemy->Health) || !FMath::IsFinite(Enemy->GetMaxHealthAtSpawn())
       || Enemy->GetMaxHealthAtSpawn() <= 0.f) return false;
@@ -3055,7 +3056,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  // Equipping from a future spell/favorites panel is allowed while its
  // inventory UI is open; casting never leaks through the open menu.
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
@@ -3075,7 +3076,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return;
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen) return;
  // Changing the equipped hand must not inherit a queued old sword swing.
@@ -3131,7 +3132,7 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
@@ -3183,7 +3184,7 @@ bool AMoonfallHeroPawn::EquipRightHandFavorite(int32 FavoriteIndex)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen || bAtlasOpen
      || bResidentContextOpen || Health <= 0.f || !FMath::IsFinite(Health)
      || FavoriteIndex < 0 || FavoriteIndex > 6) return false;
