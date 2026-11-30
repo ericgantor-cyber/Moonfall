@@ -7972,6 +7972,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(shrine.index("!GetWorld()"), shrine.index("GetWorld()->LineTraceTestByChannel"))
         self.assertLess(shrine.index("!FMath::IsFinite(Health)"), shrine.index("DiscoveredShrineIds.Add("))
 
+    def test_shrine_rest_authority_visibility_and_spawn_rotation(self):
+        discover = self.hero_cpp.split("bool AMoonfallHeroPawn::DiscoverShrine(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(discover.index("!IsValid(Capsule) || GetActorQuat().ContainsNaN()"),
+                        discover.index("OverlapBlockingTestByChannel("))
+        rest = self.hero_cpp.split("void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(", 1)[1].split("\n}", 1)[0]
+        for guard in ("!HasAuthority()", "RestSight.AddIgnoredActor(this)",
+                      "RestSight.AddIgnoredActor(Shrine)", "LineTraceTestByChannel(PlayerPos"):
+            self.assertLess(rest.index(guard), rest.index("Health = MaxHealth;"))
+        self.assertLess(rest.index("LineTraceTestByChannel(PlayerPos"), rest.index("Mana = MaxMana;"))
+
     def test_dungeon_and_loot_modal_gates_include_talent_web(self):
         dungeon = (ROOT / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         for name in ("TrySpawnBonusGroup", "HandleEntrance", "HandleFinalChamber", "HandleChamberOverlap", "HandleHazardOverlap", "StartCombatChamber", "SpawnTreasureChamber", "StartFinalBossChamber"):
