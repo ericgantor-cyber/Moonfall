@@ -707,6 +707,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           &&bGuideSafe&&Bond>=60&&Hero->GetFactionReputation(NPC->FactionId)>=0
           &&FVector::DistSquared(HeroLocation,NPC->AuthoredHomeLocation)<=FMath::Square(450.0);
       const bool bGuide=!bGuideBudgetUsed&&bStanceAllowsGuide&&NPC->bAllowLocalScoutGuidance&&NPC->bUsePersonalityRoutines
+          &&MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger())
           &&NPC->SocialRole==FName(TEXT("Scout"))
           &&MoonfallWorldPolicy::CanLocalGuide(Bond,Hero->GetFactionReputation(NPC->FactionId),
              FVector::DistSquared(HeroLocation,NPC->AuthoredHomeLocation),
@@ -719,7 +720,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
-          && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting"))
+          && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
+          && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
+          && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
  if (bCombatNearby) TryLocalCompanionStrike(Hero,Now);

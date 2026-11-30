@@ -125,6 +125,15 @@ bool AMoonfallWorldNPC::TrySafeFollowerCatchup(const AMoonfallHeroPawn* Hero){
  }
  return false;
 }
+int32 AMoonfallWorldNPC::GetLocalRegionalDanger() const
+{
+ if(bAmbientVisitor||!bUsePersonalityRoutines||!GetWorld()||IsActorBeingDestroyed()
+    ||AuthoredHomeLocation.ContainsNaN()||AuthoredHomeLocation.Y>-1800.f
+    ||SettlementId==FName(TEXT("Firstlight")))return -1;
+ const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+ return IsValid(Mode)?Mode->GetRegionalDanger(
+     MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X)):-1;
+}
 void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
  if (FMath::IsFinite(Now) && Now >= 0.f) LastDangerAt = Now;
 }
@@ -166,6 +175,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bSheltering=(MoonfallLivingSimulation::Severe(Weather) && !bGuard)
       || Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter;
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
+ using RegionRoutine=MoonfallLivingSimulation::ERegionalRoutine;
+ using RegionRole=MoonfallLivingSimulation::ERole;
+ const RegionRole Role=bGuard?RegionRole::Guard:SocialRole==FName(TEXT("Merchant"))?RegionRole::Merchant:
+     SocialRole==FName(TEXT("Scout"))?RegionRole::Scout:RegionRole::Citizen;
+ const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
+     !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
+ const bool bRegionalHome=Regional==RegionRoutine::ReturnHome;
+ const bool bRegionalWatch=Regional==RegionRoutine::GuardWatch;
  // Material state follows the existing routine; this is not a new AI decision.
  if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
      && CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal)
@@ -205,7 +222,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  LivingIntent.Reset();
  bReviewingCombatReport=false;
  FMoonfallWorldRumor GuardReport;
- if (bUsePersonalityRoutines && bGuard && !bInConversation && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
+ if (bUsePersonalityRoutines && bGuard && !bRegionalWatch && !bInConversation && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
   if (const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()) {
    bReviewingCombatReport=Society->GetNearbyCombatReport(ResidentId,GetActorLocation(),GuardReport);
   }
@@ -235,7 +252,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if (bInConversation) LivingIntent=TEXT("Conversing");
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
-  else if (bGuard) LivingIntent=bReviewingCombatReport?TEXT("Reviewing Reports"):TEXT("On Duty");
+  else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):TEXT("On Duty");
+  else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
+  else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
   else switch(Intent) {
    case Action::Sleep: LivingIntent=TEXT("Resting"); bRoutineHome=true; break;
    case Action::Eat: LivingIntent=TEXT("Meal Break"); bRoutineHome=true; break;
@@ -256,14 +275,15 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,AuthoredHomeLocation),
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
-     bAllowLocalGuide&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+     bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bNearHero,bSheltering,bHoldPost) && !bGuide) return;
+      bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
+ if(bRegionalWatch){Side=0.f;Front=0.f;}
  // Credible reports bias a guard toward one of the original four watch
  // offsets. This does not pathfind to the reported incident or accuse anyone.
- if (bGuard && bUsePersonalityRoutines && bReviewingCombatReport && !bHoldPost
+ if (bGuard && bUsePersonalityRoutines && bReviewingCombatReport && !bRegionalWatch && !bHoldPost
      && !bSheltering && !bInConversation && !bNearHero && !MoonfallLivingSimulation::Severe(Weather)) {
   const FVector Direction=GuardReport.Location-AuthoredHomeLocation;
   using MoonfallWorldPolicy::WatchPoint;
@@ -285,8 +305,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Step=Target-GetActorLocation();
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
-  if(bGuide){
-   // One small guarded step, never a teleport or navigation request.
+  if(bGuide||bRegionalHome||bRegionalWatch){
+   // Keep new regional return steps on clear, level ground.
    const FVector Start=GetActorLocation();
    const FVector End=Start+Step.GetClampedToMaxSize2D(32.f);
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
@@ -298,7 +318,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
   }
-  AddActorWorldOffset(Step.GetClampedToMaxSize2D(32.f),true);
+  const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
+  AddActorWorldOffset(Step.GetClampedToMaxSize2D(RoutineStep),true);
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
@@ -358,6 +379,11 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
  if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
+ const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
+     LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
+ const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
+     !MoonfallLivingSimulation::Severe(Weather));
+ if(bRegionalIntent&&Regional!=MoonfallLivingSimulation::ERegionalRoutine::Normal)return LivingIntent;
  // Only ordinary residents expose the new activity in the existing HUD.
  // Fresh danger/weather and authored specialist roles take precedence.
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Guard && bReviewingCombatReport) {
@@ -369,7 +395,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Scout
      && !MoonfallLivingSimulation::Severe(Weather) && (LivingIntent==TEXT("Guiding Nearby")||LivingIntent==TEXT("Holding Position"))) return LivingIntent;
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Citizen
-     && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty())
+     && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent)
   return LivingIntent;
  switch(MoonfallLivingSimulation::ActivityFor(Role,Shift,Weather)) {
  case MoonfallLivingSimulation::EActivity::Patrol:return TEXT("Patrolling");

@@ -13,6 +13,17 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int danger=0;danger<=100;++danger){
+  assert(RegionalAllowsSocial(danger)==(danger<65));
+  assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=65));
+  assert((RegionalRoutine(ERole::Citizen,danger,true)==ERegionalRoutine::ReturnHome)==(danger>=65));
+  assert(RegionalRoutine(ERole::Merchant,danger,false)==ERegionalRoutine::Normal);
+  assert(ReactiveEncounter(EEvent::Dispute,EWeather::Clear,danger,0)==(danger>=35?EEvent::Patrol:EEvent::Dispute));
+  assert(ReactiveEncounter(EEvent::Dispute,EWeather::Storm,danger,0)==EEvent::Rescue);
+ }
+ assert(RegionalRoutineStepLimit(ERegionalRoutine::CautiousWork)==16.f);
+ assert(RegionalRoutineStepLimit(ERegionalRoutine::GuardWatch)==32.f);
+ assert(RegionalAllowsSocial(-1)&&RegionalAllowsSocial(101));
  assert(MoonfallRoadLandmarks::AllLandmarksSafe());
  assert(MoonfallRoadLandmarks::ArtProfilesSafe());
  static_assert(sizeof(MoonfallRoadLandmarks::ArtProfiles)/sizeof(MoonfallRoadLandmarks::ArtProfiles[0])==6);
@@ -172,7 +183,7 @@ int main(){
         self.assertIn("bool bInConversation=false",npc_h)
         self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
         self.assertIn("PauseResidentMotion(",movement)
-        self.assertIn("bInConversation,bNearHero,bSheltering,bHoldPost",movement)
+        self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
@@ -1314,4 +1325,17 @@ int main(){
         self.assertIn('static_assert(StepRegionalPressure(58,true)==60',policy)
         self.assertIn('static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,10,5)==EEvent::Rescue',policy)
 
+    def test_regional_resident_routines_preserve_existing_priorities(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        lookup=npc.split("int32 AMoonfallWorldNPC::GetLocalRegionalDanger()",1)[1].split("void AMoonfallWorldNPC::WitnessNearbyDanger",1)[0]
+        for guard in ("bAmbientVisitor","!bUsePersonalityRoutines","AuthoredHomeLocation.Y>-1800.f",'TEXT("Firstlight")'):
+            self.assertIn(guard,lookup)
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch)",routine)
+        self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
+        self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
+        self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
+ 
 if __name__=="__main__":unittest.main()

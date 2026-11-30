@@ -141,10 +141,30 @@ constexpr const char* RegionalDangerName(int Danger){
 constexpr EEvent ReactiveEncounter(EEvent Planned,EWeather Weather,int Danger,int DefeatedBosses){
  if(Danger<0||Danger>100||DefeatedBosses<0||DefeatedBosses>5)return Planned;
  if(Severe(Weather))return Planned==EEvent::Patrol?EEvent::Patrol:EEvent::Rescue;
- if(Danger>=65&&(Planned==EEvent::Merchant||Planned==EEvent::Dispute))return EEvent::Patrol;
+ if(Danger>=35&&Planned==EEvent::Dispute)return EEvent::Patrol;
+ if(Danger>=65&&Planned==EEvent::Merchant)return EEvent::Patrol;
  if(Danger<35&&DefeatedBosses==5&&Planned==EEvent::Monster)return EEvent::Merchant;
  return Planned;
 }
+// Regional concern is distinct from personal witness memory.
+enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
+constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
+ if(!Eligible||Danger<65||Danger>100)return ERegionalRoutine::Normal;
+ switch(Role){
+ case ERole::Guard:return ERegionalRoutine::GuardWatch;
+ case ERole::Merchant:case ERole::Scout:return ERegionalRoutine::CautiousWork;
+ default:return ERegionalRoutine::ReturnHome;
+ }
+}
+constexpr float RegionalRoutineStepLimit(ERegionalRoutine Routine){
+ return Routine==ERegionalRoutine::CautiousWork?16.f:32.f;
+}
+constexpr bool RegionalAllowsSocial(int Danger){return Danger<65||Danger>100;}
+static_assert(RegionalRoutine(ERole::Guard,65,true)==ERegionalRoutine::GuardWatch,"Guard watch");
+static_assert(RegionalRoutine(ERole::Citizen,65,true)==ERegionalRoutine::ReturnHome,"Civilian shelter");
+static_assert(RegionalRoutine(ERole::Merchant,65,true)==ERegionalRoutine::CautiousWork,"Trade retained");
+static_assert(RegionalRoutine(ERole::Scout,65,false)==ERegionalRoutine::Normal,"Protected residents");
+static_assert(RegionalRoutine(ERole::Guard,64,true)==ERegionalRoutine::Normal,"Recovery");
 static_assert(StepRegionalPressure(58,true)==60,"Pressure cap");
 static_assert(StepRegionalPressure(1,false)==0,"Pressure decay");
 static_assert(RegionalDanger(60,0)==100&&RegionalDanger(0,5)==0,"Danger bounds");

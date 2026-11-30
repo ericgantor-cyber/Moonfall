@@ -34,6 +34,7 @@ public:
  // Trusted scouts may offer short-range voluntary assistance; no automatic party recruitment.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAllowLocalScoutGuidance=true;
+ int32 GetLocalRegionalDanger() const;
  void WitnessNearbyDanger(float Now);
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
