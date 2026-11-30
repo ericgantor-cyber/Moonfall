@@ -6045,6 +6045,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for guard in ("ExperienceToNextLevel != 100 + (Level - 1) * 55", "Salvage < 0", "Salvage > 100000000", "Resident->GetWorld() != GetWorld()", "Resident->IsActorBeingDestroyed()"):
             self.assertLess(complete.index(guard), complete.index("Salvage -= Cost;"))
 
+    def test_resident_quest_preserves_exact_relationship_ledger_on_rollback(self):
+        body = self.hero_cpp.split("bool AMoonfallHeroPawn::CompleteResidentQuest(", 1)[1].split("\n}", 1)[0]
+        for guard in ("ResidentBonds.Find(Id)", "FactionReputation.Find(Faction)",
+                      "bHadBond=StoredBond!=nullptr", "bHadRep=StoredRep!=nullptr",
+                      "PreviousBond<-100||PreviousBond>100||PreviousRep<-100||PreviousRep>100"):
+            self.assertLess(body.index(guard), body.index("Salvage -= Cost;"))
+        rollback = body.split("if (!SaveWorldProgress()) {", 1)[1].split("return false;", 1)[0]
+        for restore in ("WalletCopper=PreviousWallet;", "if (!bHadBond) ResidentBonds.Remove(Id);",
+                        "else ResidentBonds.Add(Id, PreviousBond);",
+                        "if (!bHadRep) FactionReputation.Remove(Faction);",
+                        "else FactionReputation.Add(Faction, PreviousRep);"):
+            self.assertIn(restore, rollback)
+
     def test_resident_quest_xp_is_committed_with_contract_and_rolls_back(self):
         body = self.hero_cpp.split("bool AMoonfallHeroPawn::CompleteResidentQuest(", 1)[1].split("\n}", 1)[0]
         self.assertEqual(body.count("SaveWorldProgress()"), 1)
