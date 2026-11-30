@@ -9,6 +9,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# V19 is for explicit Editor verification only. Do not cook or package from
+# a preview environment, even though the standalone target forces V17.
+if ($env:MOONFALL_V19_EDITOR_PREVIEW -ceq '1' -and -not $CompileOnly -and -not $CompilePreflightOnly) {
+    throw 'V19 editor preview is compile-only. Clear MOONFALL_V19_EDITOR_PREVIEW before packaging or release preflight.'
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $project = Join-Path $repoRoot 'MoonfallUnreal\MoonfallUnreal.uproject'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repoRoot 'MoonfallUnrealLocalBuild' }
@@ -71,7 +77,7 @@ if (-not $CompileOnly -and -not $CompilePreflightOnly -and -not $PreflightOnly) 
     }
     if (-not $hasSavedMap -or -not $configIsReady) {
         Write-Host 'Preparing Moonfall startup map with Unreal Editor...'
-        & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+        & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload -NoUBTMakefiles
         if ($LASTEXITCODE -ne 0) { throw "Unreal Editor compilation failed before map generation: $LASTEXITCODE" }
         $editorCompiledForStartupMap = $true
         $editor = Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -155,7 +161,7 @@ if ($PreflightOnly) {
 
 if (-not $editorCompiledForStartupMap) {
     Write-Host 'Compiling Unreal 5.4 Editor target...'
-    & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+    & $build MoonfallUnrealEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload -NoUBTMakefiles
     if ($LASTEXITCODE -ne 0) { throw "Unreal editor compilation failed: $LASTEXITCODE" }
 } else {
     Write-Host 'Editor compilation already succeeded during startup map generation.'
