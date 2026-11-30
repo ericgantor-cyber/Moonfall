@@ -1416,6 +1416,18 @@ int main(){
         self.assertIn("bSweepCollision=true;",projectile)
         self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
 
+    def test_projectile_callbacks_validate_collision_and_retire_blocked_shots(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        overlap=projectile.split("void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[1].split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[0]
+        hit=projectile.split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[1].split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[0]
+        for body,component in ((overlap,"OverlappedComponent!=Collision"),(hit,"HitComponent!=Collision")):
+            for guard in ("bResolved","!HasAuthority()","IsActorBeingDestroyed()","!IsValid(Collision)",component):
+                self.assertLess(body.index(guard),body.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("!Hit.bBlockingHit"),hit.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("OtherActor==IntendedHero.Get()"),hit.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
+        self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
