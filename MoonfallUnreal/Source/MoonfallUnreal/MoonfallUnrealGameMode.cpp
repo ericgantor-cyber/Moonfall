@@ -140,7 +140,10 @@ void AMoonfallUnrealGameMode::TryRestoreCompanionParty(AMoonfallHeroPawn* Hero){
  AttachCompanionParty(Hero,Match,Saved.Stance,Saved.Health);
 }
 void AMoonfallUnrealGameMode::SyncCompanionVitals(AMoonfallHeroPawn* Hero){
- if(IsLocalCompanionOwner(Hero)&&LocalCompanion.IsValid())
+ if(IsLocalCompanionOwner(Hero)&&LocalCompanion.IsValid()
+    &&!LocalCompanion->IsActorBeingDestroyed()&&LocalCompanion->GetWorld()==GetWorld()
+    &&FMath::IsFinite(LocalCompanion->CompanionHealth)
+    &&LocalCompanion->CompanionHealth>=0.f&&LocalCompanion->CompanionHealth<=100.f)
   Hero->UpdateCompanionVitals(LocalCompanion->ResidentId,LocalCompanion->CompanionHealth,CompanionAbilityReadyUtc);
 }
 float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(AMoonfallHeroPawn* Hero,float Damage,const FVector& Source){
@@ -149,7 +152,10 @@ float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(AMoonfallHeroPawn* Her
      ||Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bTalentWebOpen
      ||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bResidentContextOpen||Source.ContainsNaN())return 0.f;
  auto* Scout=LocalCompanion.Get();
- if(Scout->IsActorBeingDestroyed()||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
+ if(Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f||Scout->CompanionHealth>100.f
+     ||!FMath::IsFinite(Damage)||Damage<=0.f||Hero->Health<=0.f
+     ||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
      ||Scout->bCompanionDowned||Scout->SocialRole!=FName(TEXT("Scout"))||Scout->GetBondWithHero(Hero)<60
      ||Hero->GetFactionReputation(Scout->FactionId)<0)return 0.f;
  const FVector HeroLocation=Hero->GetActorLocation(),ScoutLocation=Scout->GetActorLocation();
