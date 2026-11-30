@@ -613,6 +613,19 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(blendspace)
         pilot_blueprint = (ROOT / "Content/Python/create_custom_player_pawn.py").read_text()
         ast.parse(pilot_blueprint)
+        pilot_mode = (ROOT / "Content/Python/create_custom_player_gamemode.py").read_text()
+        ast.parse(pilot_mode)
+        for token in ("/Script/MoonfallUnreal.MoonfallUnrealGameMode",
+                      "isinstance(defaults, unreal.MoonfallCustomPlayerPawn)",
+                      'blend.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(PILOT + "/" + NAME)',
+                      '("default_pawn_class", pawn_class)', '("spawn_legacy_arena", False)',
+                      '("generate_dungeon_world", False)', '("enable_living_world_pulse", False)',
+                      "compile_blueprint(blueprint)", "mode.get_editor_property(key) != value"):
+            self.assertIn(token, pilot_mode)
+        self.assertLess(pilot_mode.index("does_asset_exist("), pilot_mode.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "set_current_level(", "set_game_mode(", "GameMapsSettings"):
+            self.assertNotIn(token, pilot_mode)
         for token in ("/Script/MoonfallUnreal.MoonfallCustomPlayerPawn", "unreal.BlueprintFactory()",
                       'factory.set_editor_property("parent_class", parent)',
                       'sequence.get_editor_property("skeleton") != skeleton',
