@@ -605,6 +605,10 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        for token in ('range(start,end+1)', 'full_frame_min_sole_offset_m',
+                      'mixed_triangle_samples', 'for weights in combinations',
+                      'full_frame_root_drift_m'):
+            self.assertIn(token, generator)
         for token in ('lowest_sole() < rest_sole-0.0005', 'for amount in (2,4,6,8,12,16,20)',
                       'original[n]*factor', 'Walk rotation correction failed before export',
                       'Walk sole penetrates bind plane after FBX reimport'):
@@ -624,8 +628,17 @@ class ProductionArtTests(unittest.TestCase):
         exec(compile(evidence_path.read_text(), str(evidence_path), "exec"), evidence_scope)
         validate = evidence_scope["require_animated_body"]
         good = {"frames_sampled": 5, "triangle_samples": 37360, "min_area_ratio": 0.982,
-                "max_area_ratio": 1.565, "min_normal_cosine": 0.946, "min_full_growth_rms_m": 0.0187}
+                "max_area_ratio": 1.565, "min_normal_cosine": 0.946, "min_full_growth_rms_m": 0.0187,
+                "full_frame_count":25, "mixed_triangle_samples":112080,
+                "full_frame_root_drift_m":0.0, "full_frame_min_sole_offset_m":0.0,
+                "mixed_min_area_ratio":0.98, "mixed_max_area_ratio":1.565,
+                "mixed_min_normal_cosine":0.946}
         validate({"animated_body": good}, "Walk")
+        for key, value in (("full_frame_count", 5), ("mixed_triangle_samples", 0),
+                           ("full_frame_min_sole_offset_m", -0.003), ("full_frame_root_drift_m", 0.01),
+                           ("mixed_min_normal_cosine", float("nan"))):
+            with self.assertRaises(RuntimeError):
+                validate({"animated_body": dict(good, **{key: value})}, "Walk")
         with self.assertRaises(RuntimeError):
             validate({}, "Walk")
         for key, value in (("frames_sampled", 4), ("triangle_samples", 0), ("min_area_ratio", 0.0),

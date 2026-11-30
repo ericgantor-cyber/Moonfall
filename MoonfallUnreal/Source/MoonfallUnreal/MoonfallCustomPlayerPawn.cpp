@@ -79,12 +79,14 @@ void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()
 void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
 {
  if(!bAutoStartPilotLocomotion||!IsLocallyControlled()||!HasAuthority()
+     ||!FMath::IsFinite(Health)||Health<=0.f
      ||GetNetMode()!=NM_Standalone
      ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals()
      ||!IsValid(ConfiguredPilotGroundBlendSpace))return;
  USkeletalMeshComponent* Body=GetMesh();
  const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();
  if(!IsValid(Mesh)||!IsValid(Mesh->GetSkeleton())
+     ||Mesh!=ConfiguredCustomBody.Get()
      ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton())return;
  // This explicit pilot option must never take over an authored graph, even
  // when its instance has not yet initialized. Existing single-node playback
@@ -101,6 +103,7 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(!IsValid(ConfiguredPilotGroundBlendSpace)||!IsLocallyControlled()
+     ||!HasAuthority()||!FMath::IsFinite(Health)||Health<=0.f
      ||GetNetMode()!=NM_Standalone
      ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
  USkeletalMeshComponent* Body=GetMesh();
@@ -110,7 +113,7 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
  // Only drive the exact asset deliberately configured in single-node mode.
  // Never call PlayAnimation or change animation mode/class in this tick.
  UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
- if(!IsValid(Instance))return;
+ if(!IsValid(Instance)||!Instance->IsPlaying())return;
  // Allow only reviewed, explicitly configured assets sharing the body rig.
  // If external code starts another animation, relinquish playback ownership.
  const auto Compatible=[Mesh](const UAnimationAsset* Asset){

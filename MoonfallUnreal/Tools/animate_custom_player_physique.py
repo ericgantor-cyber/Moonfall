@@ -228,11 +228,40 @@ def inspect_animated_body(animated_rig, start, end):
     growth_min = float("inf")
     samples = 0
     frames = sorted({start + round((end-start)*i/4) for i in range(5)})
-    for frame in frames:
+    def apply_pose(frame):
         bpy.context.scene.frame_set(frame)
         bpy.context.view_layer.update()
         for bone in body_rig.pose.bones:
             bone.matrix_basis = animated_rig.pose.bones[bone.name].matrix_basis.copy()
+    # Every baked frame, not just quarter-cycle poses. Independent checks
+    # keep the existing 186,800 triangle evidence comparable across revisions.
+    full_foot_samples = []
+    root_start = None
+    full_root_drift = 0.0
+    for frame in range(start,end+1):
+        apply_pose(frame)
+        points = positions(0.0)
+        root = animated_rig.pose.bones["root"].matrix.to_translation()
+        if root_start is None:
+            root_start = root.copy()
+        full_root_drift = max(full_root_drift,(root-root_start).length)
+        offsets = [min(points[i].z for i in indices)-sole_plane
+                   for indices in foot_indices.values()]
+        if any(not math.isfinite(value) for value in offsets):
+            raise RuntimeError("Nonfinite full-frame foot sample.")
+        full_foot_samples.append(min(offsets))
+    if not math.isfinite(full_root_drift) or full_root_drift>0.001:
+        raise RuntimeError("Unexpected root drift between quarter-cycle samples.")
+    mixed_count = 0
+    mixed_min_cosine = 1.0
+    mixed_min_area = float("inf")
+    mixed_max_area = 0.0
+    # Isolated regions and deliberately uneven physiques. Simultaneous
+    # all-region growth alone cannot detect a missing individual target.
+    combinations = ((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1),
+                    (1,0.5,0.25,0.75),(0.25,0.75,1,0.5))
+    for frame in frames:
+        apply_pose(frame)
         base = positions(0.0)
         foot_samples.append({"frame":frame-start,
             **{side+"_sole_offset_m":min(base[i].z for i in indices)-sole_plane
@@ -260,10 +289,43 @@ def inspect_animated_body(animated_rig, start, end):
         if effects[1] <= effects[0]:
             raise RuntimeError("Full growth did not exceed half growth.")
         growth_min = min(growth_min,effects[1])
+        for weights in combinations:
+            for name, weight in zip(names,weights):
+                keys.key_blocks[name].value = weight
+            bpy.context.view_layer.update()
+            evaluated = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            data = evaluated.to_mesh()
+            try:
+                grown = [evaluated.matrix_world @ v.co for v in data.vertices]
+            finally:
+                evaluated.to_mesh_clear()
+            if len(grown)!=len(base) or any(not math.isfinite(x) for p in grown for x in p):
+                raise RuntimeError("Invalid mixed-growth skin positions.")
+            if max((p-q).length for p,q in zip(grown,base))<=0.0001:
+                raise RuntimeError("Independent physique target lost under animation.")
+            for face,n in zip(faces,reference):
+                g = normal(grown,face)
+                ratio = g.length/n.length
+                if not math.isfinite(ratio) or not 0.2<=ratio<=5.0:
+                    raise RuntimeError("Mixed-growth triangle distortion.")
+                cosine = g.dot(n)/(g.length*n.length)
+                if not math.isfinite(cosine) or cosine<=0.0:
+                    raise RuntimeError("Mixed-growth triangle inversion.")
+                mixed_min_cosine=min(mixed_min_cosine,cosine)
+                mixed_min_area=min(mixed_min_area,ratio)
+                mixed_max_area=max(mixed_max_area,ratio)
+                mixed_count+=1
     return {"frames_sampled":len(frames), "triangle_samples":samples,
             "min_area_ratio":low, "max_area_ratio":high, "min_normal_cosine":cosine_min,
             "min_full_growth_rms_m":growth_min,
             "sole_plane_m":sole_plane, "foot_samples":foot_samples,
+            "full_frame_count":len(full_foot_samples),
+            "full_frame_min_sole_offset_m":min(full_foot_samples),
+            "full_frame_root_drift_m":full_root_drift,
+            "mixed_triangle_samples":mixed_count,
+            "mixed_min_area_ratio":mixed_min_area,
+            "mixed_max_area_ratio":mixed_max_area,
+            "mixed_min_normal_cosine":mixed_min_cosine,
             "ground_contact_verified":False}
 
 def verify_clip(path, bones):
@@ -297,8 +359,7 @@ def verify_clip(path, bones):
         raise RuntimeError("Unexpected root translation in in-place clip.")
     deformation = inspect_animated_body(rig, start, end)
     if path.stem == "AN_MF_CustomPlayer_Walk":
-        minimum = min(sample[side+"_sole_offset_m"]
-                      for sample in deformation["foot_samples"] for side in ("l","r"))
+        minimum = deformation["full_frame_min_sole_offset_m"]
         if minimum < -0.002:
             raise RuntimeError("Walk sole penetrates bind plane after FBX reimport: " + str(minimum))
         deformation["walk_sole_penetration_gate_m"] = 0.002

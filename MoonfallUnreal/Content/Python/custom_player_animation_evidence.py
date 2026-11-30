@@ -10,6 +10,16 @@ def require_animated_body(evidence, label):
         if type(value) not in (int, float) or not math.isfinite(value):
             raise RuntimeError("Invalid animated-body metric: " + label + "/" + key)
         return value
+    durations = {"Idle":48,"Walk":24,"Run":18,"Fall":24,"Swim":30}
+    if (label not in durations or metrics.get("full_frame_count") != durations[label]+1
+            or metrics.get("mixed_triangle_samples") != 112080
+            or not 0.0 <= finite("full_frame_root_drift_m") <= 0.001
+            or not 0.2 <= finite("mixed_min_area_ratio") <= finite("mixed_max_area_ratio") <= 5.0
+            or not 0.0 < finite("mixed_min_normal_cosine") <= 1.000001):
+        raise RuntimeError("Incomplete full-frame or mixed-growth evidence: " + label)
+    sole = finite("full_frame_min_sole_offset_m")
+    if label == "Walk" and sole < -0.002:
+        raise RuntimeError("Walk full-frame sole penetration: " + label)
     if (metrics.get("frames_sampled") != 5
             or metrics.get("triangle_samples") != 37360
             or not 0.2 <= finite("min_area_ratio") <= finite("max_area_ratio") <= 5.0
