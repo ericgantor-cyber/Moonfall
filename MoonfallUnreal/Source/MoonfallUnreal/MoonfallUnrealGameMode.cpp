@@ -239,6 +239,8 @@ float AMoonfallUnrealGameMode::GetCompanionAbilityRemaining() const{
 bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* Hero){
  auto* Scout=LocalCompanion.Get();
  if(!IsLocalCompanionOwner(Hero)||!IsValid(Scout)||Scout->bCompanionDowned||!GetWorld()
+    ||Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f||Scout->CompanionHealth>100.f
     ||Hero->Health<=0.f||!Scout->CanHeroInteract(Hero)||Hero->GetFactionReputation(Scout->FactionId)<0
     ||LocalCompanionStance!=EMoonfallCompanionStance::Follow)return false;
  const int Rank=MoonfallWorldPolicy::CompanionRank(Scout->GetBondWithHero(Hero));
@@ -247,6 +249,7 @@ bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* H
  if(!MoonfallWorldPolicy::CanActivateCompanionAbility(Rank,Role,Scout->CompanionHealth,Now,CompanionAbilityReadyAt,true))return false;
  const float Cooldown=static_cast<float>(MoonfallWorldPolicy::CompanionAbilityCooldown(Hero->GetCompanionGearTier(Scout->ResidentId,2)));
  auto Next=Hero->GetCompanionParty();
+ if(Next.ResidentId.IsNone()||Next.ResidentId!=Scout->ResidentId)return false;
  Next.AbilityReadyUtc=FDateTime::UtcNow().ToUnixTimestamp()+FMath::CeilToInt64(Cooldown);
  if(Role==0)Next.Health=FMath::Min(100.f,Scout->CompanionHealth+25.f);
  if(!Hero->CommitCompanionParty(Next))return false;
