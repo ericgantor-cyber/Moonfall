@@ -676,6 +676,9 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(comparison)
         self.assertIn("bpy.ops.import_scene.fbx", comparison)
         self.assertIn("roundtrip-report.json", comparison)
+        self.assertIn("for d,w in zip(deltas,weights)", comparison)
+        self.assertIn("weights=tuple(1.0 if j==i else 0.0 for j in range(4))", comparison)
+        self.assertIn("Independent regional growth", comparison)
         verifier = (ROOT / "Tools/verify_custom_player_physique.py").read_text()
         for token in ("evaluated_depsgraph_get()", "evaluated.to_mesh()", "evaluated.to_mesh_clear()",
                       "bone.matrix_basis = saved_pose[bone.name]", "Matrix.Rotation(",
