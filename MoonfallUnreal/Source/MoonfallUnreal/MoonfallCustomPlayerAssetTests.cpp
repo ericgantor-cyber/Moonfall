@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "Engine/Level.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/WorldSettings.h"
 #include "GameFramework/PlayerStart.h"
 #include "Components/StaticMeshComponent.h"

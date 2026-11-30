@@ -33,9 +33,9 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
  // Fail visibly for an explicitly selected but incomplete custom pawn.
  if(!IsValid(ConfiguredCustomBody))
   UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player has no authored skeletal body; configure the custom pawn Blueprint."));
- else if(Body->GetAnimInstance())
+ else if(Body->GetAnimClass()||Body->GetAnimInstance())
   UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body assignment blocked by an existing animation instance; author a compatible mesh and animation rig together."));
- if(!IsValid(ConfiguredCustomBody)||Body->GetAnimInstance())return;
+ if(!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()||Body->GetAnimInstance())return;
  if(!AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody))
   UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body was not assigned; verify the authored rig and four physique morphs."));
  else TryStartPilotLocomotion();
@@ -44,6 +44,7 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
 void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
 {
  if(!bAutoStartPilotLocomotion||!IsLocallyControlled()||!HasAuthority()
+     ||GetNetMode()!=NM_Standalone
      ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals()
      ||!IsValid(ConfiguredPilotGroundBlendSpace))return;
  USkeletalMeshComponent* Body=GetMesh();
@@ -65,6 +66,7 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(!IsValid(ConfiguredPilotGroundBlendSpace)||!IsLocallyControlled()
+     ||GetNetMode()!=NM_Standalone
      ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
  USkeletalMeshComponent* Body=GetMesh();
  const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();

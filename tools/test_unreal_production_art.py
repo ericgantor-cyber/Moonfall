@@ -884,7 +884,7 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("Super::PossessedBy(NewController);", custom_pawn)
         self.assertLess(custom_pawn.index("if(IsValid(Body->GetSkeletalMeshAsset()))"),
                         custom_pawn.index("AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody)"))
-        self.assertIn("if(!IsValid(ConfiguredCustomBody)||Body->GetAnimInstance())return;", custom_pawn)
+        self.assertIn("if(!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()||Body->GetAnimInstance())return;", custom_pawn)
         self.assertNotIn("SetSkeletalMesh(", custom_pawn)
         startup = custom_pawn.split("void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()", 1)[1].split(
             "void AMoonfallCustomPlayerPawn::Tick(", 1)[0]
@@ -894,6 +894,8 @@ class ProductionArtTests(unittest.TestCase):
                       "Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true)"):
             self.assertIn(token, startup)
         self.assertLess(startup.index("Body->GetAnimClass()"), startup.index("Body->PlayAnimation("))
+        self.assertIn("GetNetMode()!=NM_Standalone", startup)
+        self.assertIn("GetNetMode()!=NM_Standalone", custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(", 1)[1])
         self.assertIn("bool bAutoStartPilotLocomotion=false;", custom_header)
         pilot_tick = custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)", 1)[1]
         for token in ("Super::Tick(DeltaSeconds);", "!IsValid(ConfiguredPilotGroundBlendSpace)",
