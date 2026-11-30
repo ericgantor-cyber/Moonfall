@@ -1339,8 +1339,14 @@ void AMoonfallCombatHUD::DrawHUD()
      const int32 Trails=Hero->GetCompletedMasteryTrails(Zone);
      if (Orbs>=0 && Orbs<=MoonfallSkillMastery::RouteOrbsPerRegion &&
          Trails>=0 && Trails<=MoonfallSkillMastery::TrailsPerRegion) {
-      DrawText(FString::Printf(TEXT("ORBS %d/%d | TRAILS %d/%d"),Orbs,
-          MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion),
+      const bool bRegionMasteryComplete=Orbs==MoonfallSkillMastery::RouteOrbsPerRegion
+          && Trails==MoonfallSkillMastery::TrailsPerRegion;
+      const FString MasteryProgress=bRegionMasteryComplete
+          ?FString::Printf(TEXT("COMPLETE %d/%d | %d/%d"),Orbs,
+              MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion)
+          :FString::Printf(TEXT("ORBS %d/%d | TRAILS %d/%d"),Orbs,
+              MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion);
+      DrawText(MasteryProgress,
           FLinearColor(0.95f,0.80f,0.49f),Left+23.f,Y+55.f,nullptr,Scale*AtlasSideTextScale*0.65f);
      }
     }
