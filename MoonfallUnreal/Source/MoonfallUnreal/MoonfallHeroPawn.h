@@ -184,6 +184,7 @@ public:
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  virtual void Tick(float DeltaSeconds) override;
+ virtual void CheckJumpInput(float DeltaTime) override;
  // Runtime water state; never serialized to character or checkpoint saves.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
  float Oxygen = 100.f;
