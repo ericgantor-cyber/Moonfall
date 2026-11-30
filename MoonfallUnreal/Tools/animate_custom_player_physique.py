@@ -61,6 +61,7 @@ def write_clip(name, spec, path):
             finally:
                 evaluated.to_mesh_clear()
         rest_sole = lowest_sole()
+    ground_candidates = []
     for frame in range(1, duration+2):
         scene.frame_set(frame)
         phase = 2*math.pi*(frame-1)/duration
@@ -104,35 +105,59 @@ def write_clip(name, spec, path):
             bone.rotation_quaternion = Quaternion(direction, math.radians(angle))
         for bone in rig.pose.bones:
             set_rotation(bone, *rotations.get(bone.name, ("X", 0.0)))
-        if ground_mesh is not None and lowest_sole() < rest_sole-0.0005:
-            # The prior pelvis translation did not survive FBX reimport.
-            # Use the already verified rotational tracks instead. Try small
-            # symmetrical lower-limb changes before reducing stride amplitude.
-            original = {n: rotations.get(n, ("X",0.0))[1] for n in leg_names}
-            found = False
-            for amount in (2,4,6,8,12,16,20):
-                for sign in (-1,1):
-                    for side in ("l","r"):
-                        set_rotation(rig.pose.bones["calf_"+side], "X", original["calf_"+side])
-                        set_rotation(rig.pose.bones["foot_"+side], "X", sign*amount)
-                    if lowest_sole() >= rest_sole-0.0005:
-                        found = True
-                        break
-                if found:
-                    break
-            if not found:
-                # Gradually reduce only lower-limb swing. A neutral leg
-                # pose is the deterministic final fallback, never root motion.
+        if ground_mesh is not None:
+            # Build feasible poses offline, then select a continuous sequence
+            # instead of independently snapping to the first passing angle.
+            original = tuple(rotations.get(n, ("X",0.0))[1] for n in leg_names)
+            candidates = []
+            def consider(values):
+                for n, angle in zip(leg_names,values):
+                    set_rotation(rig.pose.bones[n], "X", angle)
+                if lowest_sole() >= rest_sole-0.0005:
+                    cost = sum((x-y)**2 for x,y in zip(values,original))
+                    candidates.append((values,cost))
+            consider(original)
+            if frame not in (1,duration+1):
+                for amount in (2,4,6,8,12,16,20):
+                    for sign in (-1,1):
+                        consider(tuple(sign*amount if n.startswith("foot_") else value
+                                       for n,value in zip(leg_names,original)))
                 for factor in (0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1,0.0):
-                    for n in leg_names:
-                        set_rotation(rig.pose.bones[n], "X", original[n]*factor)
-                    if lowest_sole() >= rest_sole-0.0005:
-                        found = True
-                        break
-            if not found:
-                raise RuntimeError("Ground rotation correction failed before export: " + name + " (sole envelope).")
+                    consider(tuple(value*factor for value in original))
+            if not candidates:
+                raise RuntimeError("Ground rotation correction failed before export: " + name)
+            ground_candidates.append(candidates)
         for bone in rig.pose.bones:
             bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone.name)
+    if ground_mesh is not None:
+        # Dynamic programming over the feasible pose lattice. First and
+        # last keys are the same neutral gait pose; no cycle seam snapping.
+        costs = [cost for _,cost in ground_candidates[0]]
+        predecessors = []
+        for previous,current in zip(ground_candidates,ground_candidates[1:]):
+            next_costs, links = [], []
+            for values, fidelity in current:
+                choices = [costs[i]+3.0*sum((x-y)**2 for x,y in zip(values,prior))
+                           for i,(prior,_) in enumerate(previous)]
+                best = min(range(len(choices)),key=choices.__getitem__)
+                next_costs.append(fidelity+choices[best])
+                links.append(best)
+            costs = next_costs
+            predecessors.append(links)
+        index = min(range(len(costs)),key=costs.__getitem__)
+        selected = [index]
+        for links in reversed(predecessors):
+            index = links[index]
+            selected.append(index)
+        selected.reverse()
+        for frame,(candidates,index) in enumerate(zip(ground_candidates,selected),1):
+            scene.frame_set(frame)
+            for n,angle in zip(leg_names,candidates[index][0]):
+                bone = rig.pose.bones[n]
+                set_rotation(bone,"X",angle)
+                bone.keyframe_insert(data_path="rotation_quaternion",frame=frame,group=n)
+            if lowest_sole() < rest_sole-0.0005:
+                raise RuntimeError("Selected continuous ground pose violates sole constraint.")
     rig.animation_data.action.name = "MF_CustomPlayer_" + name
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")

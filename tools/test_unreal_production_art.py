@@ -610,7 +610,9 @@ class ProductionArtTests(unittest.TestCase):
                       'full_frame_root_drift_m'):
             self.assertIn(token, generator)
         for token in ('lowest_sole() < rest_sole-0.0005', 'for amount in (2,4,6,8,12,16,20)',
-                      'original[n]*factor', 'Ground rotation correction failed before export',
+                      'value*factor', 'Ground rotation correction failed before export',
+                      'ground_candidates.append(candidates)', 'for links in reversed(predecessors)',
+                      'Selected continuous ground pose violates sole constraint',
                       'Ground sole penetrates bind plane after FBX reimport'):
             self.assertIn(token, generator)
         for token in ('mesh.vertex_groups.get("foot_" + side)', 'g.weight >= 0.5',
