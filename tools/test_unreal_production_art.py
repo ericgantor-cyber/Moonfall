@@ -615,6 +615,21 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(pilot_blueprint)
         pilot_mode = (ROOT / "Content/Python/create_custom_player_gamemode.py").read_text()
         ast.parse(pilot_mode)
+        pilot_map = (ROOT / "Content/Python/create_custom_player_test_map.py").read_text()
+        ast.parse(pilot_map)
+        for token in ('"/L_MF_CustomPlayerPilot"', 'levels.is_in_play_in_editor()',
+                      'pawn.get_editor_property("use_pilot_test_save")',
+                      'does_asset_exist(MAP)', 'saving.get_dirty_map_packages()',
+                      'saving.get_dirty_content_packages()', 'levels.new_level(MAP, is_partitioned_world=False)',
+                      'world.get_path_name().split(".")[0] != MAP',
+                      'settings.set_editor_property("default_game_mode", mode_class)',
+                      'component.set_collision_profile_name("BlockAll")',
+                      'unreal.PlayerStart', 'unreal.DirectionalLight', 'levels.save_current_level()'):
+            self.assertIn(token, pilot_map)
+        self.assertLess(pilot_map.index("saving.get_dirty_map_packages()"), pilot_map.index("levels.new_level("))
+        self.assertLess(pilot_map.index("does_asset_exist(MAP)"), pilot_map.index("levels.new_level("))
+        for token in ("delete_asset(", "save_all_dirty_packages(", "GameMapsSettings"):
+            self.assertNotIn(token, pilot_map)
         for token in ("/Script/MoonfallUnreal.MoonfallUnrealGameMode",
                       "isinstance(defaults, unreal.MoonfallCustomPlayerPawn)",
                       'blend.get_editor_property("skeleton") != skeleton',
