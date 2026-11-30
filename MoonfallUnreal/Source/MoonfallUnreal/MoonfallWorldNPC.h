@@ -41,9 +41,14 @@ private:
  FName LastEnvironmentPresentationCue = NAME_None;
 public:
  // Only the currently recruited or returning follower is advanced by the director.
- bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance);
+ bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep=60.f);
  bool TrySafeFollowerCatchup(const AMoonfallHeroPawn* Hero);
  FVector FollowerWaypoint=FVector::ZeroVector;
+ FVector FollowerPathGoal=FVector::ZeroVector;
+ int32 FollowerBlockedSteps=0;
+ bool bFollowerTravelFormation=false;
+ double FollowerLastStep=0.0;
+ float FollowerLastMoveAt=-1.f;
  float NextFollowerPathAt=-1.f;
  bool bFollowerWaypointValid=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Companion")

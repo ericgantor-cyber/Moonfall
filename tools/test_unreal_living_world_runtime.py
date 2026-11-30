@@ -8,11 +8,28 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
 #include <cassert>
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(MoonfallWorldPolicy::FreshCompanionThreat(12,10,1,350.0*350.0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12.01,10,1,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(9,10,1,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,0,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,1,350.0*350.0+1));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,std::numeric_limits<float>::quiet_NaN(),0));
+ for(int hp=0;hp<=100;++hp)assert(MoonfallWorldPolicy::CanCompanionSupportOffensively(float(hp))==(hp>25));
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,0,0.2)==24);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,24,0.2)==48);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,60,0.5)==24);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(40,60,0.2)==20);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,0,0.2,101)==0);
+ assert(MoonfallWorldPolicy::CompanionTravelFormation(10000,0,true,false));
+ assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
+ assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
+ assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
  for(int danger=0;danger<=100;++danger){
   assert(RegionalAllowsSocial(danger)==(danger<65));
   assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=65));
@@ -738,7 +755,8 @@ int main(){
         self.assertLess(strike.index("GetRecentCompanionAssistTarget(Age)"),strike.index("Enemy=CompanionThreat.Get()"))
         self.assertIn("Age<0.f||Age>2.f",strike)
         self.assertIn("Enemy->TryCompanionSupportStrike(StrikeDamage)",strike)
-        self.assertIn("Now-CompanionThreatAt<=2.f)TryLocalCompanionStrike(Hero,Now)",mode)
+        self.assertIn("LocalCompanionStance==EMoonfallCompanionStance::Follow&&bFreshThreat)TryLocalCompanionStrike(Hero,Now)",mode)
+        self.assertIn("FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health",mode)
         self.assertIn("CompanionThreat.Reset();CompanionThreatAt=-1000.f",mode)
 
     def test_v27_companion_counterattack_is_committed_and_has_no_hero_fallback(self):
@@ -1338,4 +1356,19 @@ int main(){
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
  
+    def test_companion_reconciliation_uses_bounded_navigation_and_valid_threats(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("\n}",1)[0]
+        self.assertIn("CanCompanionSupportOffensively(Scout->CompanionHealth)",strike)
+        self.assertIn("!CanAssist(Enemy,Age)",strike)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        move=npc.split("bool AMoonfallWorldNPC::AdvanceFollowerToward(",1)[1].split("bool AMoonfallWorldNPC::TrySafeFollowerCatchup(",1)[0]
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertEqual(move.count("FindPathToLocationSynchronously("),1)
+        self.assertIn("FollowerStepBudget(Remaining,FollowerLastStep",move)
+        self.assertIn("FollowerBlockedSteps>=7?2:FollowerBlockedSteps+1",move)
+        self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
+        self.assertIn("CompanionTravelFormation(Velocity.SizeSquared2D()",mode)
+
 if __name__=="__main__":unittest.main()
