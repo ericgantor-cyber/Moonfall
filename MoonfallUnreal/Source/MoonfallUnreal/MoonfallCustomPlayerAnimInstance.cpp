@@ -14,6 +14,9 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
  bGrounded=bFalling=bSwimming=false;
  VerticalSpeed=AirborneSeconds=LandingBlend=0.f;
  bJustLanded=false;
+ bHasWalkableTerrain=false;
+ TerrainNormal=FVector::UpVector;
+ TerrainSlopeDegrees=0.f;
 }
 
 void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSeconds)
@@ -47,6 +50,20 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
  bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming;
  if(bJustLanded)LandingBlend=MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed);
  if(!bGrounded)return;
+ // Reuse CharacterMovement's cached floor contact: no additional scene traces,
+ // allocations, or changes to the character capsule or movement state.
+ if(bEnableTerrainSnapshot&&!bSwimming&&Movement->CurrentFloor.IsWalkableFloor()
+     &&Movement->CurrentFloor.HitResult.IsValidBlockingHit()){
+  const FVector Normal=Movement->CurrentFloor.HitResult.ImpactNormal;
+  if(!Normal.ContainsNaN()){
+   const FVector Unit=Normal.GetSafeNormal();
+   if(!Unit.ContainsNaN()&&Unit.Z>0.0&&Unit.IsNormalized()){
+    TerrainNormal=Unit;
+    TerrainSlopeDegrees=static_cast<float>(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Unit.Z,0.0,1.0))));
+    bHasWalkableTerrain=true;
+   }
+  }
+ }
  GroundSpeed=static_cast<float>(FMath::Min(Speed,100000.0));
  GroundLocomotionBlend=MoonfallPhysique::GroundBlend(GroundSpeed,WalkReferenceSpeed,RunReferenceSpeed);
  SmoothedGroundLocomotionBlend=bContinuousGround
