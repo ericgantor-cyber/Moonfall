@@ -132,3 +132,6 @@ The first expanded deformation run rejected the walk clip at the left forearm re
 
 ### Verified animation evidence enforced at import
 The successful repaired Blender run tested 186,800 animated triangle samples across five clips, with zero loop/root drift, minimum face-normal cosine 0.9469456, and minimum full-growth RMS displacement 0.0187772 m. Both editor entry points now reject old reports lacking animated-body evidence and reject nonfinite or out-of-bounds metrics, using one shared pure validator and executable source regressions. Exact FBX hashes remain required. Reports describe Blender evidence, not Unreal import or gameplay verification.
+
+### Animated physique review sheet
+The Blender workflow now generates `animated-physique-comparison.svg` from the exact verified animation FBXs, with front and side projections of the starting and fully developed body for each of the five quarter-cycle poses. The script uses evaluated armature-modified vertices rather than drawing invented silhouettes, uses one fixed physical scale, checks clip hashes and topology, and publishes the SVG with the conversion artifacts. These are neutral-shaded prototype geometry review panels, not Unreal game screenshots or finished artwork. Generation must pass the new CI run.

@@ -605,6 +605,12 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        animated_preview = (ROOT / "Tools/preview_animated_custom_player_physique.py").read_text()
+        ast.parse(animated_preview)
+        for token in ('animated-physique-comparison.svg', 'clip.get("sha256")', 'obj.to_mesh()',
+                      'evaluated_points(0.0)', 'evaluated_points(1.0)', 'scale = 150.0',
+                      'motion["clips"][label]["frames"]', 'bpy.context.scene.frame_set'):
+            self.assertIn(token, animated_preview)
         evidence_path = ROOT / "Content/Python/custom_player_animation_evidence.py"
         evidence_scope = {}
         exec(compile(evidence_path.read_text(), str(evidence_path), "exec"), evidence_scope)

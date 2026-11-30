@@ -31,6 +31,8 @@ jobs:
         run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/preview_custom_player_physique.py
       - name: Export and reimport prototype locomotion clips
         run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/animate_custom_player_physique.py
+      - name: Generate animated physique comparison
+        run: blender --background --factory-startup --python-exit-code 1 --python MoonfallUnreal/Tools/preview_animated_custom_player_physique.py
       - name: Publish verified conversion and report
         uses: actions/upload-artifact@v4
         with:
@@ -41,5 +43,6 @@ jobs:
             MoonfallUnreal/Saved/CustomPlayerArt/physique-comparison.svg
             MoonfallUnreal/Saved/CustomPlayerArt/AN_MF_CustomPlayer_*.fbx
             MoonfallUnreal/Saved/CustomPlayerArt/locomotion-report.json
+            MoonfallUnreal/Saved/CustomPlayerArt/animated-physique-comparison.svg
           if-no-files-found: error
           retention-days: 14
