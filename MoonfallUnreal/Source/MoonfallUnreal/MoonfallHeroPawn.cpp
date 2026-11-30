@@ -2706,6 +2706,25 @@ bool AMoonfallHeroPawn::CanSteerSwimming() const
      && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bResidentContextOpen && !FocusedResident.IsValid();
 }
+void AMoonfallHeroPawn::CheckJumpInput(float DeltaTime)
+{
+ // Only the existing grounded jump may receive an isolated preview bonus.
+ // Restore authored tuning after the engine consumes the input, even on rejection.
+ auto* Movement=GetCharacterMovement();
+ if(bPressedJump&&IsValid(Movement)&&Movement->IsMovingOnGround()
+     &&FMath::IsFinite(Movement->JumpZVelocity)&&Movement->JumpZVelocity>0.f
+     &&!bWorldProgressSaveInProgress&&!bEquipmentCraftInProgress&&!bTalentAllocationInProgress
+     &&FMath::IsFinite(Health)&&Health>0.f){
+  const float Bonus=SkillMasteryBonus(MoonfallSkillMastery::Skill::Agility);
+  const float Boosted=Movement->JumpZVelocity*(1.f+Bonus);
+  if(Bonus>0.f&&FMath::IsFinite(Boosted)){
+   TGuardValue<float> ScopedJumpVelocity(Movement->JumpZVelocity,Boosted);
+   Super::CheckJumpInput(DeltaTime);
+   return;
+  }
+ }
+ Super::CheckJumpInput(DeltaTime);
+}
 void AMoonfallHeroPawn::TryJump()
 {
  if (bTalentWebOpen) return;
