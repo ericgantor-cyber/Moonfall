@@ -74,6 +74,15 @@ inline float SmoothGroundBlend(float Current,float Target,float Delta){
  const float Next=std::clamp(A+(B-A)*Alpha,std::min(A,B),std::max(A,B));
  return std::abs(B-Next)<=0.001f?B:Next;
 }
+// Animation-only falling time and landing intensity, not damage or movement.
+inline float AirborneTime(float Previous,float Delta){
+ const float A=std::isfinite(Previous)?std::clamp(Previous,0.f,60.f):0.f;
+ return std::isfinite(Delta)&&Delta>0.f?std::min(60.f,A+std::min(Delta,0.25f)):A;
+}
+inline float LandingIntensity(float PreviousVerticalSpeed){
+ if(!std::isfinite(PreviousVerticalSpeed))return 0.f;
+ return Sanitize((-PreviousVerticalSpeed-150.f)/750.f);
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){
