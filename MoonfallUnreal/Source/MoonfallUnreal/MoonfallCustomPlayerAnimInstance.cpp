@@ -12,13 +12,18 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
  SmoothedGroundLocomotionBlend=0.f;
  SnapshotOwner.Reset();
  bGrounded=bFalling=bSwimming=false;
+ VerticalSpeed=AirborneSeconds=LandingBlend=0.f;
+ bJustLanded=false;
 }
 
 void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSeconds)
 {
  APawn* Owner=TryGetPawnOwner();
- const bool bContinuousGround=bCustomPhysiqueActive&&bGrounded&&Owner&&SnapshotOwner.Get()==Owner;
+ const bool bSameOwner=bCustomPhysiqueActive&&Owner&&SnapshotOwner.Get()==Owner;
+ const bool bContinuousGround=bSameOwner&&bGrounded;
+ const bool bPreviouslyFalling=bSameOwner&&bFalling;
  const float PreviousBlend=SmoothedGroundLocomotionBlend;
+ const float PreviousVerticalSpeed=VerticalSpeed,PreviousAirborneSeconds=AirborneSeconds;
  ResetPhysiqueSnapshot();
  const AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(Owner);
  // Never feed a preview, accessory, or unrelated character animation graph.
@@ -32,13 +37,18 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
  bGrounded=Movement->IsMovingOnGround();
  bFalling=Movement->IsFalling();
  bSwimming=Movement->IsSwimming();
- if(!bGrounded)return;
  const FVector Velocity=Hero->GetVelocity();
  const double Speed=Velocity.Size2D();
- if(Velocity.ContainsNaN()||!FMath::IsFinite(Speed))return;
+ if(Velocity.ContainsNaN()||!FMath::IsFinite(Speed)||!FMath::IsFinite(Velocity.Z))return;
+ SnapshotOwner=Owner;
+ VerticalSpeed=static_cast<float>(FMath::Clamp(Velocity.Z,-100000.0,100000.0));
+ if(bFalling&&!bSwimming)
+  AirborneSeconds=MoonfallPhysique::AirborneTime(bPreviouslyFalling?PreviousAirborneSeconds:0.f,DeltaSeconds);
+ bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming;
+ if(bJustLanded)LandingBlend=MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed);
+ if(!bGrounded)return;
  GroundSpeed=static_cast<float>(FMath::Min(Speed,100000.0));
  GroundLocomotionBlend=MoonfallPhysique::GroundBlend(GroundSpeed,WalkReferenceSpeed,RunReferenceSpeed);
- SnapshotOwner=Owner;
  SmoothedGroundLocomotionBlend=bContinuousGround
      ?MoonfallPhysique::SmoothGroundBlend(PreviousBlend,GroundLocomotionBlend,DeltaSeconds)
      :GroundLocomotionBlend;
