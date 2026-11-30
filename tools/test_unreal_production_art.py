@@ -617,6 +617,15 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(pilot_mode)
         pilot_map = (ROOT / "Content/Python/create_custom_player_test_map.py").read_text()
         ast.parse(pilot_map)
+        pilot_launch = (ROOT / "Build/Start-CustomPlayerPilot.ps1").read_text()
+        for token in ("Test-UnrealEngineVersion.ps1", "Test-CustomPlayerAssetNative.ps1",
+                      "-RequireLocomotion", "L_MF_CustomPlayerPilot.umap",
+                      "BP_MF_CustomPlayerPilotMode.uasset", '"$map?game=$mode"',
+                      "-game -windowed", "Visual gameplay verification is manual"):
+            self.assertIn(token, pilot_launch)
+        self.assertLess(pilot_launch.index("-RequireLocomotion"), pilot_launch.index("& $editor $project $url"))
+        for token in ("-NullRHI", "Remove-Item", "DefaultEngine.ini"):
+            self.assertNotIn(token, pilot_launch)
         for token in ('"/L_MF_CustomPlayerPilot"', 'levels.is_in_play_in_editor()',
                       'pawn.get_editor_property("use_pilot_test_save")',
                       'does_asset_exist(MAP)', 'saving.get_dirty_map_packages()',
