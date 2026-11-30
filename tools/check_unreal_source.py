@@ -2568,6 +2568,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("\n}", 1)[0]
+        for guard in ("bWorldProgressSaveInProgress", "bCharacterProfessionsPageOpen"):
+            self.assertLess(cast.index(guard), cast.index("Enemy->TakeSpellDamage("))
+            self.assertLess(cast.index(guard), cast.index("Mana -= Costs[School] * Multiplier"))
         self.assertLess(cast.index("Mana > MaxMana"), cast.index("Mana -= Costs[School] * Multiplier"))
         self.assertLess(cast.index("if (Enemy->IsActorBeingDestroyed()) return false;"),
                         cast.index("Enemy->TakeSpellDamage("))

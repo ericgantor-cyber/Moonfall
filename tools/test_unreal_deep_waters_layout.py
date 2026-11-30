@@ -49,6 +49,9 @@ class DeepWatersLayoutTests(unittest.TestCase):
             self.assertIn(guard, eligible)
         scan = source.split("void AMoonfallHeroPawn::RefreshFishingSchools(", 1)[1].split("\n}", 1)[0]
         self.assertIn("NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;", scan)
+        self.assertIn("FMath::IsFinite(SchoolScanNow)", source)
+        self.assertIn("!FMath::IsFinite(NextFishingSchoolScan) || SchoolScanNow >= NextFishingSchoolScan", source)
+        self.assertIn("RefreshFishingSchools(SchoolScanNow);", source)
         self.assertIn("It->IsActorBeingDestroyed()", scan)
         cast = source.split("bool AMoonfallHeroPawn::TryFishingAction(", 1)[1].split("\n}", 1)[0]
         for guard in ("Forward.ContainsNaN()", "It->IsActorBeingDestroyed()"):

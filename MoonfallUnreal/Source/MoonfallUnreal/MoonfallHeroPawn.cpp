@@ -1369,8 +1369,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
   if (IsActorBeingDestroyed()) return;
  }
- if (bPersistentSaveWritesBlocked && GetWorld() && GetWorld()->GetTimeSeconds()>=NextFishingSchoolScan) {
-  RefreshFishingSchools(GetWorld()->GetTimeSeconds());
+ if (bPersistentSaveWritesBlocked && GetWorld()) {
+  const float SchoolScanNow = GetWorld()->GetTimeSeconds();
+  if (FMath::IsFinite(SchoolScanNow)
+      && (!FMath::IsFinite(NextFishingSchoolScan) || SchoolScanNow >= NextFishingSchoolScan))
+   RefreshFishingSchools(SchoolScanNow);
  }
  if (Fishing.Stage!=MoonfallFishing::EStage::Idle) {
   const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -2758,13 +2761,13 @@ void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool 
 
 bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return false;
  if (bResolvingCombatAction) return false;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
  if (bTalentWebOpen) return false;
  if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
-     || bSpellBookOpen || bQuestLogOpen) return false;
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return false;
  static const float Costs[6] = {16.f,13.f,22.f,25.f,18.f,14.f};
  static const float Cooldowns[6] = {0.8f,0.65f,1.2f,2.f,1.f,0.9f};
  // Explicit Z/X and controller spell shortcuts use this same authority.
