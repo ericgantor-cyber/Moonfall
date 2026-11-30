@@ -2759,7 +2759,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return false;
  if (bResolvingCombatAction) return false;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
- if (bTalentWebOpen || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+ if (bTalentWebOpen) return false;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
      || bSpellBookOpen || bQuestLogOpen) return false;
  static const float Costs[6] = {16.f,13.f,22.f,25.f,18.f,14.f};
  static const float Cooldowns[6] = {0.8f,0.65f,1.2f,2.f,1.f,0.9f};
@@ -3258,7 +3259,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      || !FMath::IsFinite(MeleeStaminaCost) || MeleeStaminaCost < 0.f
      || !FMath::IsFinite(MeleeAttackCooldown) || MeleeAttackCooldown <= 0.f
      || !FMath::IsFinite(MeleeAttackRange) || MeleeAttackRange <= 0.f) return;
- if (bTalentWebOpen || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+ if (bTalentWebOpen) return;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
      || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
