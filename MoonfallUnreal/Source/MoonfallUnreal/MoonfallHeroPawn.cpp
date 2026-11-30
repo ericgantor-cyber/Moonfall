@@ -1479,7 +1479,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const bool bCanDispatchBufferedMelee = GetWorld() && Health > 0.f
     && FMath::IsFinite(Health) && !bOptionsOpen && !bInventoryOpen
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
-    && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied;
+    && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
+    && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+    && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
+    && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+    && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen;
   if (SwordBuffer.Consume(CombatNow, NextMeleeAttackAt, bCanDispatchBufferedMelee))
    MeleeAttack();
  }
@@ -3018,6 +3022,10 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
 }
 void AMoonfallHeroPawn::CastLeft()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || bAtlasOpen) return;
@@ -3029,6 +3037,10 @@ void AMoonfallHeroPawn::CastLeft()
 }
 void AMoonfallHeroPawn::CastRight()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || bAtlasOpen) return;
@@ -3040,6 +3052,10 @@ void AMoonfallHeroPawn::CastRight()
 }
 void AMoonfallHeroPawn::CastBoth()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bOptionsOpen || bAtlasOpen) return;
  if (bInventoryOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) return;
@@ -3057,6 +3073,10 @@ void AMoonfallHeroPawn::CastBoth()
 // shoulder spell shortcuts continue working regardless of this selection.
 void AMoonfallHeroPawn::RightHandAction()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
 
  // RT and primary-action input must not dispatch either attack path while
@@ -3259,7 +3279,7 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
 // No animation asset is required; the Blueprint event can add authored trails.
 void AMoonfallHeroPawn::MeleeAttack()
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return;
  if (bResolvingCombatAction) return;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
@@ -3273,7 +3293,7 @@ void AMoonfallHeroPawn::MeleeAttack()
      || !FMath::IsFinite(MeleeAttackRange) || MeleeAttackRange <= 0.f) return;
  if (bTalentWebOpen) return;
  if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
-     || bSpellBookOpen || bQuestLogOpen) return;
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
      || Now < NextMeleeAttackAt) return;

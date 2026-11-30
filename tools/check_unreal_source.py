@@ -8166,6 +8166,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                 self.assertLess(body.index(guard), body.index("SwordBuffer.Clear();"))
                 self.assertLess(body.index(guard), body.index("TryCast("))
 
+    def test_combat_shortcuts_and_buffer_reject_subpanels_and_save_transitions(self):
+        guards = ("bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress",
+                  "bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                  "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen")
+        for action in ("CastLeft", "CastRight", "CastBoth", "RightHandAction"):
+            body = self.hero_cpp.split("void AMoonfallHeroPawn::" + action + "()", 1)[1].split("\n}", 1)[0]
+            for guard in guards:
+                self.assertLess(body.index(guard), body.index("SwordBuffer.Clear();"), action)
+                if action == "RightHandAction":
+                    self.assertLess(body.index(guard), body.index("SwordBuffer.Queue("))
+        melee = self.hero_cpp.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split("\n}", 1)[0]
+        for guard in guards:
+            self.assertLess(melee.index(guard), melee.index("Stamina = FMath::Clamp(Stamina - Cost"))
+        pending = self.hero_cpp.split("const bool bCanDispatchBufferedMelee", 1)[1].split("SwordBuffer.Consume(", 1)[0]
+        for guard in guards:
+            self.assertIn("!" + guard, pending)
+
     def test_atlas_modal_blocks_remaining_combat_and_world_mouse_input(self):
         def method_body(name):
             return self.hero_cpp.split(f"void AMoonfallHeroPawn::{name}(", 1)[1].split("\n}", 1)[0]
