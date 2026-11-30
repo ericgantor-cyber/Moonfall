@@ -73,7 +73,8 @@ void AMoonfallMasteryOrb::OnPickup(UPrimitiveComponent* Component,AActor* Other,
  CheckHeroAtSpawn(Hero);
 }
 void AMoonfallMasteryOrb::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero){
- if(bClaimed||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Hero)||
+ if(bClaimed||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||!IsValid(Hero)||
+    !IsValid(PickupRange)||!PickupRange->IsRegistered()||
     Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()||
     !FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
  const auto* Mode=Hero->GetMasteryPreviewOwner();
@@ -81,9 +82,11 @@ void AMoonfallMasteryOrb::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero){
  // Retire saved or duplicate collectibles even when the hero is far away.
  // New rewards still require current capsule overlap and a validated identity.
  const auto* Ledger=&Mode->MasterySessionLedger;
- if(!MoonfallSkillMastery::IsRouteID(Region,Index))return;
+ if(!MoonfallSkillMastery::Valid(*Ledger)||!MoonfallSkillMastery::IsRouteID(Region,Index)||
+    bHiddenOrb!=(Index%MoonfallSkillMastery::OrbsPerTrail==3))return;
  if(!MoonfallSkillMastery::IsCollected(*Ledger,Region,Index)){
-  if(!PickupRange->IsOverlappingComponent(Hero->GetCapsuleComponent()))return;
+  const auto* Capsule=Hero->GetCapsuleComponent();
+  if(!IsValid(Capsule)||!Capsule->IsRegistered()||!PickupRange->IsOverlappingComponent(Capsule))return;
   const auto Kind=bHiddenOrb?MoonfallSkillMastery::Orb::Hidden:MoonfallSkillMastery::Orb::Agility;
   if(!Hero->TryCollectMasteryOrb(Region,Index,Kind))return;
  }
