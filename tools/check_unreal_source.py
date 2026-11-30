@@ -2548,6 +2548,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Delete / X: salvage", self.hud)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
 
+    def test_spell_loadout_and_cast_preflight(self):
+        for method, mutation in (
+            ("EquipSpellBookSelection", "LeftSpell = SpellBookSelection"),
+            ("EquipRightHandFavorite", "ReadyRightHandWeapon()"),
+            ("ReadyRightHandSpell", "RightSpell = School"),
+            ("ReadyRightHandWeapon", "SwordBuffer.Clear()"),
+        ):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(cast.index("Mana > MaxMana"), cast.index("Mana -= Costs[School] * Multiplier"))
+        self.assertLess(cast.index("if (Enemy->IsActorBeingDestroyed()) return false;"),
+                        cast.index("Enemy->TakeSpellDamage("))
+
     def test_inventory_equipping_validates_item_codes_and_recalculates_armor(self):
         self.assertIn("bool EquipInventoryItem(int32 InventoryIndex);", self.hero_h)
         for field in ("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode"):
