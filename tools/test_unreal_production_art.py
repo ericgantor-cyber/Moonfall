@@ -605,6 +605,10 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        for token in ('rest_sole-lowest_sole()', 'correction > 0.08',
+                      'pelvis.keyframe_insert(data_path="location"', 'lowest_sole() < rest_sole-0.002',
+                      'Walk sole penetrates bind plane after FBX reimport'):
+            self.assertIn(token, generator)
         for token in ('mesh.vertex_groups.get("foot_" + side)', 'g.weight >= 0.5',
                       'sole_plane = min(rest[i].z', 'side+"_sole_offset_m"',
                       '"foot_samples":foot_samples', '"ground_contact_verified":False'):

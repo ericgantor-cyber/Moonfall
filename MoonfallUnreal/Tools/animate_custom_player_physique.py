@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 import bpy
-from mathutils import Quaternion
+from mathutils import Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "Saved/CustomPlayerArt"
@@ -38,7 +38,33 @@ def write_clip(name, spec, path):
     scene.frame_start, scene.frame_end = 1, duration+1
     for bone in rig.pose.bones:
         bone.rotation_mode = "QUATERNION"
+    # Use the actual skinned sole envelope to bake a small vertical pelvis
+    # correction into the walk, not the root or actor collision.
+    walk_mesh = None
+    if name == "Walk":
+        meshes = [o for o in scene.objects if o.type == "MESH" and
+                  any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers)]
+        if len(meshes) != 1:
+            raise RuntimeError("Expected one walk correction mesh.")
+        walk_mesh = meshes[0]
+        foot_groups = {walk_mesh.vertex_groups[n].index for n in ("foot_l", "foot_r")}
+        foot_vertices = [v.index for v in walk_mesh.data.vertices if any(
+            g.group in foot_groups and g.weight >= 0.5 for g in v.groups)]
+        if not foot_vertices:
+            raise RuntimeError("No walk sole vertices.")
+        def lowest_sole():
+            bpy.context.view_layer.update()
+            evaluated = walk_mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            data = evaluated.to_mesh()
+            try:
+                return min((evaluated.matrix_world @ data.vertices[i].co).z for i in foot_vertices)
+            finally:
+                evaluated.to_mesh_clear()
+        rest_sole = lowest_sole()
     for frame in range(1, duration+2):
+        scene.frame_set(frame)
+        if walk_mesh is not None:
+            rig.pose.bones["pelvis"].location = (0.0, 0.0, 0.0)
         phase = 2*math.pi*(frame-1)/duration
         s, c = math.sin(phase), math.cos(phase)
         # Local axes follow the already verified pilot FBX bone convention.
@@ -80,6 +106,17 @@ def write_clip(name, spec, path):
             direction = {"X": (1,0,0), "Y": (0,1,0), "Z": (0,0,1)}[axis]
             bone.rotation_quaternion = Quaternion(direction, math.radians(angle))
             bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone.name)
+        if walk_mesh is not None:
+            correction = max(0.0, rest_sole-lowest_sole())
+            if not math.isfinite(correction) or correction > 0.08:
+                raise RuntimeError("Walk sole correction exceeds prototype budget.")
+            pelvis = rig.pose.bones["pelvis"]
+            pose = pelvis.matrix.copy()
+            pose.translation += rig.matrix_world.to_3x3().inverted() @ Vector((0.0, 0.0, correction))
+            pelvis.matrix = pose
+            pelvis.keyframe_insert(data_path="location", frame=frame, group=pelvis.name)
+            if lowest_sole() < rest_sole-0.002:
+                raise RuntimeError("Walk correction failed before export.")
     rig.animation_data.action.name = "MF_CustomPlayer_" + name
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
@@ -243,6 +280,12 @@ def verify_clip(path, bones):
     if root_drift > 0.001:
         raise RuntimeError("Unexpected root translation in in-place clip.")
     deformation = inspect_animated_body(rig, start, end)
+    if path.stem == "AN_MF_CustomPlayer_Walk":
+        minimum = min(sample[side+"_sole_offset_m"]
+                      for sample in deformation["foot_samples"] for side in ("l","r"))
+        if minimum < -0.002:
+            raise RuntimeError("Walk sole penetrates bind plane after FBX reimport: " + str(minimum))
+        deformation["walk_sole_penetration_gate_m"] = 0.002
     return {"frames": end-start, "pose_motion_m": motion,
             "loop_error_m": closure, "root_drift_m": root_drift,
             "animated_body": deformation,

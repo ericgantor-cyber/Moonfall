@@ -144,3 +144,6 @@ The newly generated pilot Blueprint opts into one-time visual body alignment bef
 
 ### Ground-contact diagnostics
 The Blender animation verifier now records the neutral sole plane and the vertical offsets of each foot's weighted skin vertices at the five evaluated clip frames. This exposes potential ground penetration, lifting and asymmetry without treating a joint's location as a sole or changing the animation tracks. The measurements are diagnostic only; in-place animation stride matching, ground traces and foot IK remain unimplemented. The report explicitly keeps ground contact unverified. No runtime work or original artwork changes. Updated conversion CI must confirm the additional metrics.
+
+### Walk sole correction
+The verified pre-change walk sampled a minimum sole offset of approximately -0.013905 m. The generator now evaluates the skinned sole vertices at every authored walk key and bakes a bounded upward pelvis-only correction when needed (maximum 8 cm). The root track, movement, collision and other four clip designs are unchanged. A new 2 mm penetration gate checks the five sampled reimported walk poses. This is a flat-plane animation correction, not foot locking, stride synchronization or terrain IK. Fresh CI must demonstrate the correction survives the FBX round trip.
