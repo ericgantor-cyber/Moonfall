@@ -27,6 +27,26 @@ int main(){
   const float a=GroundBlend(float(speed),600,870), b=GroundBlend(float(speed+1),600,870);
   assert(a>=0.f&&b<=2.f&&b>=a);
  }
+ // Filter never overshoots and converges at every supported frame rate.
+ for(int hz:{20,30,60,120,240}){
+  float rising=0.f,falling=2.f;
+  for(int i=0;i<hz;++i){
+   const float a=SmoothGroundBlend(rising,2.f,1.f/hz);
+   const float b=SmoothGroundBlend(falling,0.f,1.f/hz);
+   assert(a>=rising&&a<=2.f&&b<=falling&&b>=0.f);
+   rising=a;falling=b;
+  }
+  assert(rising==2.f&&falling==0.f);
+ }
+ const float coarse=SmoothGroundBlend(0.f,2.f,0.1f);
+ float fine=0.f;
+ for(int i=0;i<10;++i)fine=SmoothGroundBlend(fine,2.f,0.01f);
+ assert(std::abs(coarse-fine)<0.00001f);
+ assert(SmoothGroundBlend(0.5f,2.f,nan)==0.5f);
+ assert(SmoothGroundBlend(0.5f,2.f,-1.f)==0.5f);
+ assert(SmoothGroundBlend(1.f,nan,0.1f)==0.f);
+ assert(SmoothGroundBlend(inf,1.f,0.1f)==1.f);
+ assert(SmoothGroundBlend(0.f,2.f,100.f)==SmoothGroundBlend(0.f,2.f,0.25f));
  assert(HasAlignedMovement(100,0,0,1,0,0));
  assert(HasAlignedMovement(0,0,-100,0,0,-1));
  assert(!HasAlignedMovement(-100,0,0,1,0,0));
