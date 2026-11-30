@@ -136,6 +136,9 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
  if(Current!=Desired){
   if(!Instance->IsPlaying())return;
   Instance->SetAnimationAsset(Desired,true,1.f);
+  // Animation reinitialization can invalidate or replace presentation objects.
+  if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
+      ||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get())return;
   if(!IsValid(Instance)||Body->GetSingleNodeInstance()!=Instance
       ||Instance->GetCurrentAsset()!=Desired)return;
   Instance->SetPlaying(true);
