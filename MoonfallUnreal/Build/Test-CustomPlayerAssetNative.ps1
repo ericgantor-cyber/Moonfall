@@ -1,7 +1,8 @@
 param(
     [string]$UnrealRoot = $env:UE54_ROOT,
     [string]$ReportDirectory = "",
-    [switch]$RequireLocomotion
+    [switch]$RequireLocomotion,
+    [switch]$RequirePilot
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -29,6 +30,11 @@ if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {
 if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Fresh UE5.4 native compilation failed.' }
 $required = @('Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique','Moonfall.Character.CustomPlayerOptInDefaults')
 $extraArgs = @()
+if ($RequirePilot) { $RequireLocomotion = $true }
+if ($RequirePilot) {
+    $required += 'Moonfall.Character.CustomPlayerPilotConfiguration'
+    $extraArgs += '-MoonfallRequireCustomPlayerPilot'
+}
 if ($RequireLocomotion) {
     $required += 'Moonfall.Character.CustomPlayerImportedLocomotion'
     $extraArgs += '-MoonfallRequireCustomPlayerLocomotion'
@@ -42,7 +48,9 @@ $passed = $editorExit -eq 0 -and -not $parsed.AnyNativeTestFailed -and
     ($parsed.Results.Values -notcontains $false) -and $logText.Contains('MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED')
 $locomotionPassed = $RequireLocomotion -and $passed -and $logText.Contains('MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED')
 if ($RequireLocomotion -and -not $locomotionPassed) { $passed = $false }
-@("EditorExitCode=$editorExit","ImportedAssetVerified=$passed","LocomotionRequested=$RequireLocomotion","LocomotionVerified=$locomotionPassed","Log=$log") |
+$pilotPassed = $RequirePilot -and $passed -and $logText.Contains('MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED')
+if ($RequirePilot -and -not $pilotPassed) { $passed = $false }
+@("PilotConfigurationRequested=$RequirePilot","PilotConfigurationVerified=$pilotPassed","EditorExitCode=$editorExit","ImportedAssetVerified=$passed","LocomotionRequested=$RequireLocomotion","LocomotionVerified=$locomotionPassed","Log=$log") |
     Set-Content -LiteralPath $report -Encoding UTF8
 if (-not $passed) { throw "Native imported asset not verified. Inspect $log." }
 Write-Host 'Imported custom player asset verified in Unreal 5.4; rendered gameplay is separate.'

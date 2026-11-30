@@ -112,3 +112,6 @@ After reviewing and saving the pilot pawn and GameMode Blueprints, explicitly ru
 
 ## Standalone pilot launch gate
 Once all reviewed native assets and the isolated level are saved, run `MoonfallUnreal/Build/Start-CustomPlayerPilot.ps1 -UnrealRoot <UE5.4 root>` on Windows. The launcher checks the ten expected pilot packages, requires fresh native compilation and the imported locomotion test, and launches only the explicit pilot map URL with its GameMode override in a rendered window. It retains a timestamped session log. It does not package a game or certify visuals; inspect body, movement, collision, progression, and save routing manually. This launcher requires an installed UE5.4 toolchain and has not executed a native play session. Existing campaign settings and assets are untouched.
+
+## Pilot configuration launch gate
+The Windows launcher now additionally requires `-RequirePilot`, which loads the saved pilot Blueprint classes and checks exact body and animation references, explicit startup, pilot-only world save routing, exact default pawn selection, disabled heavy world systems, stock campaign defaults, and absence of conflicting inherited animation graphs. The native test emits a dedicated success marker only when all checks pass. It does not load or play the test map or certify visuals. Native compile and execution remain required.

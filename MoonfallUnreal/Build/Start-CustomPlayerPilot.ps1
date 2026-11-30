@@ -29,7 +29,7 @@ foreach ($asset in $required) {
 # Require a fresh native build and actual imported locomotion verification.
 # No editor or test is launched if the gate fails.
 & (Join-Path $PSScriptRoot 'Test-UnrealEngineVersion.ps1') -UnrealRoot $UnrealRoot
-& (Join-Path $PSScriptRoot 'Test-CustomPlayerAssetNative.ps1') -UnrealRoot $UnrealRoot -RequireLocomotion
+& (Join-Path $PSScriptRoot 'Test-CustomPlayerAssetNative.ps1') -UnrealRoot $UnrealRoot -RequireLocomotion -RequirePilot
 if (-not $?) { throw 'Pilot native asset verification failed.' }
 # Explicit URL game-mode override avoids falling back to the main campaign mode.
 $map = '/Game/MoonfallProduction/CustomPlayerPilot/L_MF_CustomPlayerPilot'

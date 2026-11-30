@@ -813,6 +813,15 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
         self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
         native_assets = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAssetTests.cpp").read_text()
+        for token in ("Moonfall.Character.CustomPlayerPilotConfiguration",
+                      "Pawn->UsesCustomPlayerPilotSaveSlot()", "Mode->DefaultPawnClass.Get()==PawnClass",
+                      "Pawn->ConfiguredCustomBody.Get()==Body", "!Mesh->GetAnimClass()",
+                      "MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"):
+            self.assertIn(token, native_assets)
+        for token in ("[switch]$RequirePilot", "Moonfall.Character.CustomPlayerPilotConfiguration",
+                      "PilotConfigurationVerified=$pilotPassed", "MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"):
+            self.assertIn(token, runner)
+        self.assertIn("-RequireLocomotion -RequirePilot", pilot_launch)
         for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
                       "GetBlendParameter(0)", "GetBlendSamples()", "GetSamplesFromBlendInput(",
                       "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"):

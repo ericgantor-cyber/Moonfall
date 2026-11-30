@@ -2,6 +2,8 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallCustomPlayerPawn.h"
+#include "MoonfallUnrealGameMode.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/SkeletalMesh.h"
@@ -131,6 +133,53 @@ bool FMoonfallCustomPlayerImportedLocomotionTest::RunTest(const FString& Paramet
   bOK=TestTrue(FString::Printf(TEXT("Runtime blend lookup at %.1f"),I/10.f),bFound&&!Weighted.IsEmpty())&&bOK;
  }
  if(bOK&&!HasAnyErrors())AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"));
+ return bOK&&!HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallCustomPlayerPilotConfigurationTest,
+ "Moonfall.Character.CustomPlayerPilotConfiguration",
+ EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallCustomPlayerPilotConfigurationTest::RunTest(const FString& Parameters)
+{
+ if(!FParse::Param(FCommandLine::Get(),TEXT("MoonfallRequireCustomPlayerPilot")))return true;
+ UClass* PawnClass=LoadClass<AMoonfallCustomPlayerPawn>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/BP_MF_CustomPlayerPilot.BP_MF_CustomPlayerPilot_C"));
+ UClass* ModeClass=LoadClass<AMoonfallUnrealGameMode>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/BP_MF_CustomPlayerPilotMode.BP_MF_CustomPlayerPilotMode_C"));
+ if(!TestNotNull(TEXT("Saved pilot pawn class"),PawnClass)
+     ||!TestNotNull(TEXT("Saved pilot GameMode class"),ModeClass))return false;
+ const auto* Pawn=Cast<AMoonfallCustomPlayerPawn>(PawnClass->GetDefaultObject());
+ const auto* Mode=Cast<AMoonfallUnrealGameMode>(ModeClass->GetDefaultObject());
+ if(!TestNotNull(TEXT("Pilot pawn defaults"),Pawn)||!TestNotNull(TEXT("Pilot mode defaults"),Mode))return false;
+ USkeletalMesh* Body=LoadObject<USkeletalMesh>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/SK_MF_CustomPlayerPhysiquePilot.SK_MF_CustomPlayerPhysiquePilot"));
+ UBlendSpace1D* Ground=LoadObject<UBlendSpace1D>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/Locomotion/BS_MF_CustomPlayer_Ground.BS_MF_CustomPlayer_Ground"));
+ UAnimSequence* Fall=LoadObject<UAnimSequence>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/Locomotion/AN_MF_CustomPlayer_Fall.AN_MF_CustomPlayer_Fall"));
+ UAnimSequence* Swim=LoadObject<UAnimSequence>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/Locomotion/AN_MF_CustomPlayer_Swim.AN_MF_CustomPlayer_Swim"));
+ if(!TestNotNull(TEXT("Saved body"),Body)||!TestNotNull(TEXT("Saved ground"),Ground)
+     ||!TestNotNull(TEXT("Saved fall"),Fall)||!TestNotNull(TEXT("Saved swim"),Swim))return false;
+ bool bOK=true;
+ bOK=TestTrue(TEXT("Exact configured pilot assets"),Pawn->ConfiguredCustomBody.Get()==Body
+   &&Pawn->ConfiguredPilotGroundBlendSpace.Get()==Ground&&Pawn->ConfiguredPilotFall.Get()==Fall
+   &&Pawn->ConfiguredPilotSwim.Get()==Swim)&&bOK;
+ bOK=TestTrue(TEXT("Explicit startup enabled"),Pawn->bAutoStartPilotLocomotion)&&bOK;
+ bOK=TestTrue(TEXT("Pilot world saves isolated"),Pawn->UsesCustomPlayerSaveSlot()&&Pawn->UsesCustomPlayerPilotSaveSlot()
+   &&(Pawn->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerPilotWorldV1")
+      ||Pawn->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1")))&&bOK;
+ bOK=TestTrue(TEXT("Mode selects exact pilot pawn"),Mode->DefaultPawnClass.Get()==PawnClass)&&bOK;
+ bOK=TestTrue(TEXT("Heavy world systems disabled"),!Mode->bSpawnLegacyArena
+   &&!Mode->bGenerateDungeonWorld&&!Mode->bEnableLivingWorldPulse)&&bOK;
+ const auto* Stock=GetDefault<AMoonfallUnrealGameMode>();
+ bOK=TestTrue(TEXT("Campaign default remains stock"),Stock->DefaultPawnClass.Get()==AMoonfallHeroPawn::StaticClass())&&bOK;
+ const auto* Mesh=Pawn->GetMesh();
+ bOK=TestTrue(TEXT("Pilot does not override an authored body or graph"),IsValid(Mesh)
+   &&(!Mesh->GetSkeletalMeshAsset()||Mesh->GetSkeletalMeshAsset()==Body)
+   &&!Mesh->GetAnimClass()&&!Mesh->GetAnimInstance())&&bOK;
+ if(bOK&&!HasAnyErrors())AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"));
  return bOK&&!HasAnyErrors();
 }
 #endif
