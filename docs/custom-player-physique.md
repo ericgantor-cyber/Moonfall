@@ -135,3 +135,6 @@ The successful repaired Blender run tested 186,800 animated triangle samples acr
 
 ### Animated physique review sheet
 The Blender workflow now generates `animated-physique-comparison.svg` from the exact verified animation FBXs, with front and side projections of the starting and fully developed body for each of the five quarter-cycle poses. The script uses evaluated armature-modified vertices rather than drawing invented silhouettes, uses one fixed physical scale, checks clip hashes and topology, and publishes the SVG with the conversion artifacts. These are neutral-shaded prototype geometry review panels, not Unreal game screenshots or finished artwork. Generation must pass the new CI run.
+
+### Custom body presentation handoff
+The direct Blueprint-callable body assignment now also checks an existing animation class before its instance initializes, restores adapter-owned material overrides before a compatible body swap, and refreshes the canonical presentation rig after successful assignment. This avoids stale rig state after possession and old material instances following a new body. The existing tag and skeleton checks remain intact; stock heroes never enter this path. No new per-frame work. Native material and gameplay verification remain pending.

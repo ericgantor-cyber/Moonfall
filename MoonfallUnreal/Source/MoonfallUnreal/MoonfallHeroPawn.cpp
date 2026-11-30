@@ -3585,10 +3585,20 @@ bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
  if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed())return false;
  USkeletalMeshComponent* Body=GetMesh();
  const USkeletalMesh* Previous=Body->GetSkeletalMeshAsset();
- if(!IsCompatibleCustomPlayerPhysiqueBody(Previous,NewBody,Body->GetAnimInstance()!=nullptr))return false;
- if(Previous!=NewBody)Body->SetSkeletalMesh(NewBody,true);
+ const bool bHasAuthoredAnimation=Body->GetAnimClass()!=nullptr||Body->GetAnimInstance()!=nullptr;
+ if(!IsCompatibleCustomPlayerPhysiqueBody(Previous,NewBody,bHasAuthoredAnimation))return false;
+ if(Previous!=NewBody){
+  // Release any adapter-owned material overrides before changing an existing
+  // body. A failed restoration must not carry the old material onto a new rig.
+  if(IsValid(CharacterRig)&&IsValid(Previous)){
+   CharacterRig->RefreshRig();
+   if(CharacterRig->ActiveRigMesh==Body&&!CharacterRig->PrepareRigForAssetChange())return false;
+  }
+  Body->SetSkeletalMesh(NewBody,true);
+ }
  if(IsActorBeingDestroyed()||!HasCustomPlayerPhysique()||GetMesh()!=Body
      ||Body->GetSkeletalMeshAsset()!=NewBody)return false;
+ if(IsValid(CharacterRig))CharacterRig->RefreshRig();
  RefreshPlayerPhysique();
  return true;
 }
