@@ -1630,12 +1630,13 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   // Ramp into sprint without allowing boosted speed during guard, dodges,
   // menus, death, exhaustion or a released sprint key.
   if (bSprinting) {
-   const float TargetSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
+   const float RequestedSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
+   const float TargetSpeed = FMath::IsFinite(RequestedSpeed) ? RequestedSpeed : WalkSpeed;
    GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpTo(
        FMath::IsFinite(GetCharacterMovement()->MaxWalkSpeed)
            ? FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed) : WalkSpeed,
        TargetSpeed, StaminaDelta, FMath::IsFinite(SprintAccelerationRate)
-           ? FMath::Clamp(SprintAccelerationRate, 1.f, 20.f) : 8.f);
+           ? FMath::Clamp(SprintAccelerationRate, 1.f, 20.f) : 9.f);
   } else if (bGuarding && !bOptionsOpen && Health > 0.f) {
    // Guarding is deliberate, not a full-speed retreat. Invalid tuning uses
    // normal speed instead of passing nonfinite values to CharacterMovement.
@@ -2758,7 +2759,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return false;
  if (bResolvingCombatAction) return false;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
- if (bTalentWebOpen) return false;
+ if (bTalentWebOpen || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bSpellBookOpen || bQuestLogOpen) return false;
  static const float Costs[6] = {16.f,13.f,22.f,25.f,18.f,14.f};
  static const float Cooldowns[6] = {0.8f,0.65f,1.2f,2.f,1.f,0.9f};
  // Explicit Z/X and controller spell shortcuts use this same authority.
@@ -3256,7 +3258,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      || !FMath::IsFinite(MeleeStaminaCost) || MeleeStaminaCost < 0.f
      || !FMath::IsFinite(MeleeAttackCooldown) || MeleeAttackCooldown <= 0.f
      || !FMath::IsFinite(MeleeAttackRange) || MeleeAttackRange <= 0.f) return;
- if (bTalentWebOpen) return;
+ if (bTalentWebOpen || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
      || Now < NextMeleeAttackAt) return;
