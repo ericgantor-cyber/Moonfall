@@ -58,7 +58,9 @@ jobs:
         id: clang_sanitized
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && runner.os == 'Linux' }}
         shell: bash
-        run: bash tools/run_unreal_sanitizer.sh tools/test_unreal_gear_advisor_policy.cpp
+        run: |
+          bash tools/run_unreal_sanitizer.sh tools/test_unreal_gear_advisor_policy.cpp
+          bash tools/run_unreal_sanitizer.sh tools/test_unreal_gear_advisor_policy.cpp --v19-preview
       - uses: ilammy/msvc-dev-cmd@v1
         id: msvc_setup
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && runner.os == 'Windows' }}
@@ -106,7 +108,7 @@ jobs:
             echo "| --- | --- |"
             echo "| GCC equipment | ${GCC_RESULT:-not-run} |"
             echo "| GCC other portable policies | ${GCC_PORTABLE_RESULT:-not-run} |"
-            echo "| Clang ASan/UBSan | ${CLANG_RESULT:-not-run} |"
+            echo "| Clang ASan/UBSan (V17 and V19) | ${CLANG_RESULT:-not-run} |"
             echo "| MSVC equipment | ${MSVC_RESULT:-not-run} |"
             echo "| MSVC other portable policies | ${MSVC_PORTABLE_RESULT:-not-run} |"
             echo 'Job status: ${{ job.status }}'
