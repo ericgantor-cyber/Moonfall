@@ -5,6 +5,7 @@
 
 class USkeletalMesh;
 class UBlendSpace1D;
+class UAnimSequence;
 class AController;
 
 // Explicitly selected custom-character pawn. The existing default hero,
@@ -28,4 +29,8 @@ public:
  // this exact asset in single-node mode. Never replaces an animation graph.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
  TObjectPtr<UBlendSpace1D> ConfiguredPilotGroundBlendSpace;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
+ TObjectPtr<UAnimSequence> ConfiguredPilotFall;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
+ TObjectPtr<UAnimSequence> ConfiguredPilotSwim;
 };

@@ -796,7 +796,11 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("Super::Tick(DeltaSeconds);", "!IsValid(ConfiguredPilotGroundBlendSpace)",
                       "!IsLocallyControlled()", "!HasPlayerPhysiqueVisuals()",
                       "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton()",
-                      "Body->GetSingleNodeInstance()", "Instance->GetCurrentAsset()!=ConfiguredPilotGroundBlendSpace.Get()",
+                      "Body->GetSingleNodeInstance()", "Current!=ConfiguredPilotGroundBlendSpace.Get()",
+                      "Asset->GetSkeleton()==Mesh->GetSkeleton()", "Movement->IsSwimming()&&bSwim",
+                      "Movement->IsFalling()&&bFall", "if(Current!=Desired)", "if(!Instance->IsPlaying())return;",
+                      "Instance->SetAnimationAsset(Desired,true,1.f)", "Instance->GetCurrentAsset()!=Desired",
+                      "Desired!=ConfiguredPilotGroundBlendSpace.Get()",
                       "Movement->IsMovingOnGround()", "MoonfallPhysique::GroundBlend(",
                       "Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f))"):
             self.assertIn(token, pilot_tick)

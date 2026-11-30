@@ -3,6 +3,7 @@
 #include "MoonfallCustomPlayerAnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/BlendSpace1D.h"
+#include "Animation/AnimSequence.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -25,6 +26,8 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Explicit custom class carries body tag"),Custom->GetMesh()->ComponentHasTag(BodyTag));
  TestFalse(TEXT("No automatic body asset assigned"),IsValid(Custom->ConfiguredCustomBody.Get()));
  TestFalse(TEXT("Prototype BlendSpace playback defaults disabled"),IsValid(Custom->ConfiguredPilotGroundBlendSpace.Get()));
+ TestFalse(TEXT("Prototype falling playback defaults disabled"),IsValid(Custom->ConfiguredPilotFall.Get()));
+ TestFalse(TEXT("Prototype swimming playback defaults disabled"),IsValid(Custom->ConfiguredPilotSwim.Get()));
  TestFalse(TEXT("Unpossessed CDO is not an active custom player"),Custom->HasCustomPlayerPhysique());
  float Upper=1.f,Core=1.f,Legs=1.f,Conditioning=1.f;
  TestFalse(TEXT("Stock hero does not expose an active animation physique"),

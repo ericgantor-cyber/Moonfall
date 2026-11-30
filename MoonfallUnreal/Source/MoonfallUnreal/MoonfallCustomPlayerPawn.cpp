@@ -2,6 +2,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/BlendSpace1D.h"
+#include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallPhysiquePolicy.h"
@@ -48,8 +49,34 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
  // Only drive the exact asset deliberately configured in single-node mode.
  // Never call PlayAnimation or change animation mode/class in this tick.
  UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
- if(!IsValid(Instance)||Instance->GetCurrentAsset()!=ConfiguredPilotGroundBlendSpace.Get())return;
+ if(!IsValid(Instance))return;
+ // Allow only reviewed, explicitly configured assets sharing the body rig.
+ // If external code starts another animation, relinquish playback ownership.
+ const auto Compatible=[Mesh](const UAnimationAsset* Asset){
+  return IsValid(Asset)&&Asset->GetSkeleton()==Mesh->GetSkeleton();
+ };
+ UAnimationAsset* Current=Instance->GetCurrentAsset();
+ const bool bFall=Compatible(ConfiguredPilotFall.Get());
+ const bool bSwim=Compatible(ConfiguredPilotSwim.Get());
+ if(Current!=ConfiguredPilotGroundBlendSpace.Get()
+     &&!(bFall&&Current==ConfiguredPilotFall.Get())
+     &&!(bSwim&&Current==ConfiguredPilotSwim.Get()))return;
  const UCharacterMovementComponent* Movement=GetCharacterMovement();
+ UAnimationAsset* Desired=ConfiguredPilotGroundBlendSpace.Get();
+ if(IsValid(Movement)){
+  if(Movement->IsSwimming()&&bSwim)Desired=ConfiguredPilotSwim.Get();
+  else if(Movement->IsFalling()&&bFall)Desired=ConfiguredPilotFall.Get();
+ }
+ // Preserve paused preview playback, and never reset time on every frame.
+ if(Current!=Desired){
+  if(!Instance->IsPlaying())return;
+  Instance->SetAnimationAsset(Desired,true,1.f);
+  if(!IsValid(Instance)||Body->GetSingleNodeInstance()!=Instance
+      ||Instance->GetCurrentAsset()!=Desired)return;
+  Instance->SetPlaying(true);
+  RefreshPlayerPhysique();
+ }
+ if(Desired!=ConfiguredPilotGroundBlendSpace.Get())return;
  const FVector Velocity=GetVelocity();
  const double Speed=Velocity.Size2D();
  const float Blend=IsValid(Movement)&&Movement->IsMovingOnGround()
