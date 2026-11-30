@@ -6379,7 +6379,7 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  // Validate against the *actual scaled character capsule* before replacing
  // the previous working checkpoint. Ignore the hero and shrine geometry.
  const UCapsuleComponent* Capsule = GetCapsuleComponent();
- if (!Capsule) return false;
+ if (!IsValid(Capsule) || GetActorQuat().ContainsNaN()) return false;
  float CapsuleRadius = 0.f;
  float CapsuleHalfHeight = 0.f;
  Capsule->GetScaledCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
@@ -6421,7 +6421,7 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
 }
 void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine* Shrine) {
  // The campaign never receives free shrine heals or preview-only save state.
- if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
      || Shrine->IsActorBeingDestroyed() || Shrine->GetWorld() != GetWorld()
      || !IsValid(GetWorld()->GetAuthGameMode())
      || !GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass())
@@ -6438,6 +6438,12 @@ void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine*
      || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
      || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f)
   return;
+ // Match discovery visibility: a trigger overlapping through a wall is not a rest.
+ FCollisionQueryParams RestSight(SCENE_QUERY_STAT(MoonfallShrineRest), false);
+ RestSight.AddIgnoredActor(this);
+ RestSight.AddIgnoredActor(Shrine);
+ if (GetWorld()->LineTraceTestByChannel(PlayerPos,
+     ShrinePos + FVector(0.f, 0.f, 80.f), ECC_Visibility, RestSight)) return;
  // One event on entering a shrine, not a per-frame healing zone.
  Health = MaxHealth;
  Mana = MaxMana;
