@@ -183,6 +183,15 @@ int main(){
  assert(M::RoutePlacement(27).Region==6&&M::RoutePlacement(27).Index==3);
  assert(M::RoutePlacement(28).Region==0&&M::RoutePlacement(28).Index==4);
  M::State Trail{};
+ // The generic ledger retains its reserved IDs, but the authored route
+ // transaction must not grant rewards for those IDs.
+ const auto UntouchedTrail=Trail;
+ assert(!M::TryCollectWithTrailReward(Trail,-1,0,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,-1,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,M::RouteOrbsPerRegion,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,M::RouteRegions,0,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,63,M::Orb::Hidden,true,Trail));
+ assert(Trail.XP==UntouchedTrail.XP&&Trail.Collected==UntouchedTrail.Collected);
  assert(!M::TryCollectWithTrailReward(Trail,0,0,M::Orb::Hidden,true,Trail));
  for(int I=0;I<4;++I){
   assert(M::TryCollectWithTrailReward(Trail,0,I,I==3?M::Orb::Hidden:M::Orb::Agility,true,Trail));
