@@ -569,6 +569,32 @@ class ProductionArtTests(unittest.TestCase):
                 if positions[i+1] >= 1.55:
                     self.assertEqual(delta[i:i+3], (0.0, 0.0, 0.0))
 
+        # Check all 81 combinations of zero, half and full regional growth.
+        # A single full-body pose would miss isolated and intermediate folds.
+        from itertools import product
+        deltas = [read(target["POSITION"]) for target in p["targets"]]
+        faces = [tuple(3 * x for x in indices[i:i+3])
+                 for i in range(0, len(indices), 3)]
+        def face_normal(points, face):
+            a, b, c = face
+            x, y, z = (points[b+k] - points[a+k] for k in range(3))
+            u, v, w = (points[c+k] - points[a+k] for k in range(3))
+            return (y*w-z*v, z*u-x*w, x*v-y*u)
+        baseline = [face_normal(positions, face) for face in faces]
+        areas = [math.sqrt(sum(x*x for x in normal)) for normal in baseline]
+        self.assertTrue(all(area > 1e-12 for area in areas))
+        for blend in product((0.0, 0.5, 1.0), repeat=4):
+            deformed = [value + sum(blend[j] * deltas[j][i] for j in range(4))
+                        for i, value in enumerate(positions)]
+            for i, face in enumerate(faces):
+                normal = face_normal(deformed, face)
+                area = math.sqrt(sum(x*x for x in normal))
+                ratio = area / areas[i]
+                self.assertTrue(0.5 <= ratio <= 2.0,
+                                ("excessive local distortion", blend, i, ratio))
+                cosine = sum(x*y for x, y in zip(normal, baseline[i])) / (area * areas[i])
+                self.assertGreater(cosine, 0.5, ("folded face", blend, i, cosine))
+
     def test_custom_player_pilot_import_is_isolated(self):
         import ast
         exporter = (ROOT / "Tools/export_custom_player_physique.py").read_text()
