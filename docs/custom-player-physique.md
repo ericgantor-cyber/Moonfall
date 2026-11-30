@@ -46,3 +46,6 @@ The isolated pilot's existing morph positions now use modest localized shaping: 
 
 ## Combined physique geometry regression
 The production-art gate now checks all 81 combinations of 0%, 50% and 100% regional morph weights in the rest pose (302,616 triangle samples). It rejects collapsed, excessively stretched or folded triangles while retaining the existing per-target normal and skin checks. Direct authoring validation of the current asset found no flipped triangles, area ratios approximately 0.980–1.561, and a minimum face-normal cosine of 0.947. This samples morph combinations, not skeletal animation, garment collisions or every continuous weight; those remain separate validation requirements.
+
+## Exported FBX combined deformation gate
+The Blender round-trip verifier now evaluates all 81 regional combinations on both imported source and reimported FBX (302,616 triangle samples per representation), measures local triangle area and orientation, and checks per-target RMS displacement and affected vertex counts in addition to the existing maxima. Reports include these metrics; no runtime overhead. The next Blender CI run must verify the new checks. This is rest-pose geometry evidence only, not animated or Unreal-rendered evidence.

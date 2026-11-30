@@ -676,6 +676,13 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(comparison)
         self.assertIn("bpy.ops.import_scene.fbx", comparison)
         self.assertIn("roundtrip-report.json", comparison)
+        verifier = (ROOT / "Tools/verify_custom_player_physique.py").read_text()
+        ast.parse(verifier)
+        for token in ('product((0.0, 0.5, 1.0), repeat=4)', 'normal.dot(original)',
+                      '"triangle_samples": samples', '"morph_profiles": profiles',
+                      'result["vertices"] != source["vertices"]',
+                      '"unreal_import_verified": False'):
+            self.assertIn(token, verifier)
         self.assertIn("physique-comparison.svg", comparison)
         runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
