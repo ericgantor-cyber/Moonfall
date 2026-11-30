@@ -6,6 +6,7 @@
 class USkeletalMesh;
 class UBlendSpace1D;
 class UAnimSequence;
+class UAnimSingleNodeInstance;
 class AController;
 
 // Explicitly selected custom-character pawn. The existing default hero,
@@ -47,4 +48,9 @@ public:
 private:
  void TryStartPilotLocomotion();
  void AlignPilotBodyToCapsule();
+ // Transient continuity for the isolated single-node pilot only.
+ TWeakObjectPtr<UAnimSingleNodeInstance> PreviousPilotGroundInstance;
+ TWeakObjectPtr<USkeletalMesh> PreviousPilotGroundBody;
+ TWeakObjectPtr<UBlendSpace1D> PreviousPilotGroundAsset;
+ float PreviousPilotGroundBlend=0.f;
 };

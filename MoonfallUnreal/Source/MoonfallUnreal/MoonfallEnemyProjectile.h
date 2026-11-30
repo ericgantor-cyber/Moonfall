@@ -16,7 +16,7 @@ class MOONFALLUNREAL_API AMoonfallEnemyProjectile : public AActor
  GENERATED_BODY()
 public:
  AMoonfallEnemyProjectile();
- void Initialize(AMoonfallEnemy* SourceEnemy,float InDamage,const FVector& Direction,
+ void Initialize(AMoonfallEnemy* SourceEnemy,AMoonfallHeroPawn* TargetHero,float InDamage,const FVector& Direction,
                  float Speed,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
  void OnProjectileImpact(FVector ImpactPoint,bool bParried,bool bPerfectDodge);
@@ -30,6 +30,7 @@ private:
  UPROPERTY(VisibleAnywhere,Category="Combat|Ranged")
  UProjectileMovementComponent* ProjectileMovement = nullptr;
  TWeakObjectPtr<AMoonfallEnemy> SourceEnemy;
+ TWeakObjectPtr<AMoonfallHeroPawn> IntendedHero;
  float Damage = 1.f;
  bool bResolved = false;
  UFUNCTION()

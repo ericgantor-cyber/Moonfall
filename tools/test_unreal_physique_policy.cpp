@@ -27,6 +27,65 @@ int main(){
   const float a=GroundBlend(float(speed),600,870), b=GroundBlend(float(speed+1),600,870);
   assert(a>=0.f&&b<=2.f&&b>=a);
  }
+ // Filter never overshoots and converges at every supported frame rate.
+ for(int hz:{20,30,60,120,240}){
+  float rising=0.f,falling=2.f;
+  for(int i=0;i<hz;++i){
+   const float a=SmoothGroundBlend(rising,2.f,1.f/hz);
+   const float b=SmoothGroundBlend(falling,0.f,1.f/hz);
+   assert(a>=rising&&a<=2.f&&b<=falling&&b>=0.f);
+   rising=a;falling=b;
+  }
+  assert(rising==2.f&&falling==0.f);
+ }
+ const float coarse=SmoothGroundBlend(0.f,2.f,0.1f);
+ float fine=0.f;
+ for(int i=0;i<10;++i)fine=SmoothGroundBlend(fine,2.f,0.01f);
+ assert(std::abs(coarse-fine)<0.00001f);
+ assert(SmoothGroundBlend(0.5f,2.f,nan)==0.5f);
+ assert(SmoothGroundBlend(0.5f,2.f,-1.f)==0.5f);
+ assert(SmoothGroundBlend(1.f,nan,0.1f)==0.f);
+ assert(SmoothGroundBlend(inf,1.f,0.1f)==1.f);
+ assert(SmoothGroundBlend(0.f,2.f,100.f)==SmoothGroundBlend(0.f,2.f,0.25f));
+ // Airborne time is bounded and ignores invalid or negative deltas.
+ for(int hz:{20,30,60,120,240}){
+  float air=0.f;
+  for(int i=0;i<hz*2;++i)air=AirborneTime(air,1.f/hz);
+  assert(std::abs(air-2.f)<0.0001f);
+ }
+ assert(AirborneTime(59.9f,1.f)==60.f);
+ assert(AirborneTime(0.f,100.f)==0.25f);
+ assert(AirborneTime(2.f,nan)==2.f&&AirborneTime(2.f,-1.f)==2.f);
+ assert(AirborneTime(nan,nan)==0.f);
+ assert(LandingIntensity(100.f)==0.f&&LandingIntensity(-150.f)==0.f);
+ assert(LandingIntensity(-525.f)==0.5f&&LandingIntensity(-900.f)==1.f);
+ assert(LandingIntensity(-10000.f)==1.f&&LandingIntensity(nan)==0.f);
+ // Directional gait stays radial, signed and finite over all quadrants.
+ for(int x=-1000;x<=1000;x+=20)for(int y=-1000;y<=1000;y+=20){
+  const auto d=DirectionalBlend(x,y,870.);
+  assert(std::hypot(d.Forward,d.Right)<=1.000001);
+  assert(x*d.Forward>=0.f&&y*d.Right>=0.f);
+  if(std::hypot(x,y)>5.0)assert(std::abs(x*d.Right-y*d.Forward)<0.0002);
+ }
+ assert(DirectionalBlend(870.,0.,870.).Forward==1.f);
+ assert(DirectionalBlend(-870.,0.,870.).Forward==-1.f);
+ assert(DirectionalBlend(0.,435.,870.).Right==0.5f);
+ assert(DirectionalBlend(nan,1.,870.).Right==0.f);
+ assert(DirectionalBlend(100.,100.,0.).Forward==0.f);
+ assert(DirectionalBlend(3.,4.,870.).Forward==0.f);
+ assert(ReleaseLanding(1.f,0.125f)==0.5f);
+ assert(ReleaseLanding(1.f,1.f)==0.f&&ReleaseLanding(0.5f,nan)==0.5f);
+ assert(ReleaseLanding(nan,0.f)==0.f);
+ for(int hz:{20,30,60,120,240}){
+  float weight=1.f;
+  for(int i=0;i<hz;++i)weight=ReleaseLanding(weight,1.f/hz);
+  assert(weight==0.f);
+ }
+ assert(TerrainGrade(0.,1.)==0.f);
+ assert(std::abs(TerrainGrade(-1.,1.)-45.f)<0.0001f);
+ assert(std::abs(TerrainGrade(1.,1.)+45.f)<0.0001f);
+ assert(TerrainGrade(100.,1.)==-60.f);
+ assert(TerrainGrade(nan,1.)==0.f&&TerrainGrade(1.,0.)==0.f);
  assert(HasAlignedMovement(100,0,0,1,0,0));
  assert(HasAlignedMovement(0,0,-100,0,0,-1));
  assert(!HasAlignedMovement(-100,0,0,1,0,0));

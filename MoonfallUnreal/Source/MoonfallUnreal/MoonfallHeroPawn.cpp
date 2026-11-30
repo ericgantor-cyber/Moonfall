@@ -499,7 +499,10 @@ void AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)
 
 float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const
 {
- return NormalWalkSpeed*(1.f+GetSpeedBonus());
+ const float Base=FMath::IsFinite(NormalWalkSpeed)&&NormalWalkSpeed>0.f?NormalWalkSpeed:600.f;
+ const float Bonus=GetSpeedBonus();
+ const float Speed=Base*(1.f+(FMath::IsFinite(Bonus)?Bonus:0.f));
+ return FMath::IsFinite(Speed)&&Speed>0.f?Speed:600.f;
 }
 
 int32 AMoonfallHeroPawn::GetMight() const
@@ -1134,7 +1137,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const double Now=FPlatformTime::Seconds();
   const bool bGameplay=GetWorld() && !GetWorld()->IsPaused()
       && FMath::IsFinite(Health) && Health>0.f && !bOptionsOpen && !bInventoryOpen
-      && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen;
+      && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
+      && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+      && !bSpellBookOpen && !bQuestLogOpen;
   PerformanceAudit.Observe(Now,bGameplay);
   if (bGameplay) UpdateRecoverySnapshot(Now);
   // Throttled estimates from the engine; no GPU flush or profiler capture.
@@ -1364,8 +1369,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
   if (IsActorBeingDestroyed()) return;
  }
- if (bPersistentSaveWritesBlocked && GetWorld() && GetWorld()->GetTimeSeconds()>=NextFishingSchoolScan) {
-  RefreshFishingSchools(GetWorld()->GetTimeSeconds());
+ if (bPersistentSaveWritesBlocked && GetWorld()) {
+  const float SchoolScanNow = GetWorld()->GetTimeSeconds();
+  if (FMath::IsFinite(SchoolScanNow)
+      && (!FMath::IsFinite(NextFishingSchoolScan) || SchoolScanNow >= NextFishingSchoolScan))
+   RefreshFishingSchools(SchoolScanNow);
  }
  if (Fishing.Stage!=MoonfallFishing::EStage::Idle) {
   const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -1394,7 +1402,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  // Throttled automatic pickup uses the same authoritative world-loot collection API as manual pickup.
  if (bAutoLootEnabled && FMath::IsFinite(DeltaSeconds) && DeltaSeconds > 0.f && Health > 0.f
+     && HasAuthority() && FMath::IsFinite(Health) && !IsActorBeingDestroyed()
+     && !bWorldProgressSaveInProgress && !bWorldProgressLoadInProgress && !FocusedResident.IsValid()
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bTalentWebOpen && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bResidentContextOpen) {
+  if (!FMath::IsFinite(AutoLootElapsed) || AutoLootElapsed < 0.f) AutoLootElapsed = 0.f;
   AutoLootElapsed += FMath::Min(DeltaSeconds, 1.f);
   if (AutoLootElapsed >= 0.35f) {
    AutoLootElapsed = FMath::Fmod(AutoLootElapsed, 0.35f);
@@ -1466,7 +1479,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const bool bCanDispatchBufferedMelee = GetWorld() && Health > 0.f
     && FMath::IsFinite(Health) && !bOptionsOpen && !bInventoryOpen
     && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen
-    && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied;
+    && !FocusedResident.IsValid() && !bGuarding && !bRightHandSpellReadied
+    && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
+    && !bEquipmentCraftInProgress && !bTalentAllocationInProgress
+    && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+    && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen;
   if (SwordBuffer.Consume(CombatNow, NextMeleeAttackAt, bCanDispatchBufferedMelee))
    MeleeAttack();
  }
@@ -1504,7 +1521,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const float ComboWindow = FMath::IsFinite(HitComboWindowSeconds)
       ? FMath::Clamp(HitComboWindowSeconds, 0.5f, 4.f) : 2.f;
   const AMoonfallEnemy* ComboTarget = LastHitComboTarget.Get();
-  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !IsValid(ComboTarget)
+  if (!FMath::IsFinite(Health) || Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !IsValid(ComboTarget)
+       || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()
+       || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bSpellBookOpen || bQuestLogOpen
        || !FMath::IsFinite(ComboTarget->Health) || ComboTarget->Health <= 0.f
        || !FMath::IsFinite(ComboNow) || !FMath::IsFinite(LastSuccessfulHitAt)
       || ComboNow < LastSuccessfulHitAt || ComboNow - LastSuccessfulHitAt > ComboWindow) {
@@ -1540,7 +1559,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  const float CombatManaFactor = bInCombatRecoveryWindow
      ? (FMath::IsFinite(CombatManaRegenMultiplier)
          ? FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f) : 0.5f) : 1.f;
- if (Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
+ if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
   Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
@@ -1573,7 +1592,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   Stamina = FMath::Clamp(Stamina, 0.f, MaxStamina);
   if (bSprintHeld && Stamina <= 0.f) bSprintExhausted = true;
  }
- const bool bCanSprint = !bWaterSwimming && bSprintHeld && !bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && Health > 0.f
+ const bool bCanSprint = !bWaterSwimming && bSprintHeld && !bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && FMath::IsFinite(Health) && Health > 0.f
+     && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
+     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(SprintStaminaDrainPerSecond) && SprintStaminaDrainPerSecond > 0.f
      && FMath::IsFinite(SprintSpeedMultiplier) && SprintSpeedMultiplier > 1.f
@@ -1621,10 +1643,13 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   // Ramp into sprint without allowing boosted speed during guard, dodges,
   // menus, death, exhaustion or a released sprint key.
   if (bSprinting) {
-   const float TargetSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
+   const float RequestedSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
+   const float TargetSpeed = FMath::IsFinite(RequestedSpeed) ? RequestedSpeed : WalkSpeed;
    GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpTo(
-       FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed),
-       TargetSpeed, StaminaDelta, FMath::Clamp(SprintAccelerationRate, 1.f, 20.f));
+       FMath::IsFinite(GetCharacterMovement()->MaxWalkSpeed)
+           ? FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed) : WalkSpeed,
+       TargetSpeed, StaminaDelta, FMath::IsFinite(SprintAccelerationRate)
+           ? FMath::Clamp(SprintAccelerationRate, 1.f, 20.f) : 9.f);
   } else if (bGuarding && !bOptionsOpen && Health > 0.f) {
    // Guarding is deliberate, not a full-speed retreat. Invalid tuning uses
    // normal speed instead of passing nonfinite values to CharacterMovement.
@@ -1636,7 +1661,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  }
  // Stamina powers dodges independently of spell mana and regenerates after exertion.
- if (Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
+ if (FMath::IsFinite(Health) && Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
@@ -2449,6 +2474,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bTalentWebOpen || bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bInventoryOpen) { InventorySalvage(); return; }
  if (!bWaterSwimming && TryFishingAction()) return;
@@ -2673,14 +2699,18 @@ bool AMoonfallHeroPawn::CanSteerSwimming() const
  const auto* Movement=GetCharacterMovement();
  return IsValid(Movement) && Movement->IsSwimming() && IsLocallyControlled()
      && !IsActorBeingDestroyed() && FMath::IsFinite(Health) && Health>0.f
-     && GetWorld() && !GetWorld()->IsPaused() && !bWorldProgressLoadInProgress
+     && GetWorld() && !GetWorld()->IsPaused() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
-     && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bResidentContextOpen && !FocusedResident.IsValid();
 }
 void AMoonfallHeroPawn::TryJump()
 {
  if (bTalentWebOpen) return;
+ if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  // A or Space cannot leak into Jump while dialogue is still open.
  if (bResidentContextOpen) {
   if (!FocusedResident.IsValid()) {
@@ -2705,7 +2735,9 @@ void AMoonfallHeroPawn::MoveForward(float Value)
 
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid() || !FMath::IsFinite(Value)) return;
  if (bTalentWebOpen) return;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) return;
+ if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return;
  if (Controller && !FMath::IsNearlyZero(Value))
  {
   const FRotator Yaw(0.f, Controller->GetControlRotation().Yaw, 0.f);
@@ -2718,7 +2750,9 @@ void AMoonfallHeroPawn::MoveRight(float Value)
 
  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid() || !FMath::IsFinite(Value)) return;
  if (bTalentWebOpen) return;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) return;
+ if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return;
  if (Controller && !FMath::IsNearlyZero(Value))
  {
   const FRotator Yaw(0.f, Controller->GetControlRotation().Yaw, 0.f);
@@ -2726,8 +2760,8 @@ void AMoonfallHeroPawn::MoveRight(float Value)
   AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Value);
  }
 }
-void AMoonfallHeroPawn::Turn(float Value) { if (FishingPointerOwner.IsValid()) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerYawInput(Value); }
-void AMoonfallHeroPawn::LookUp(float Value) { if (FishingPointerOwner.IsValid()) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerPitchInput(Value); }
+void AMoonfallHeroPawn::Turn(float Value) { if (FishingPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerYawInput(Value); }
+void AMoonfallHeroPawn::LookUp(float Value) { if (FishingPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerPitchInput(Value); }
 void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool bBoss, bool bLethal)
 {
  const auto Feedback = MoonfallImpactFeedback::ConfirmedHit(
@@ -2743,11 +2777,13 @@ void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool 
 
 bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return false;
  if (bResolvingCombatAction) return false;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
  if (bTalentWebOpen) return false;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return false;
  static const float Costs[6] = {16.f,13.f,22.f,25.f,18.f,14.f};
  static const float Cooldowns[6] = {0.8f,0.65f,1.2f,2.f,1.f,0.9f};
  // Explicit Z/X and controller spell shortcuts use this same authority.
@@ -2758,7 +2794,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !FMath::IsFinite(Multiplier) || Multiplier <= 0.f
      || Multiplier > 2.f) return false;
  const float Time = GetWorld()->GetTimeSeconds();
- if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana < Costs[School] * Multiplier) return false;
+ if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana > MaxMana || Mana < Costs[School] * Multiplier) return false;
  const float Haste = GetHasteBonus();
  float Remaining = 0.f;
  if (!MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[Hand], Haste, Remaining)
@@ -2788,6 +2824,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params)) return false;
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(Hit.GetActor());
   if (!IsValid(Enemy) || Enemy->Health <= 0.f) return false;
+  if (Enemy->IsActorBeingDestroyed()) return false;
   // Reject corrupted target resource state before damage, mana cost or combo rewards.
   if (!FMath::IsFinite(Enemy->Health) || !FMath::IsFinite(Enemy->GetMaxHealthAtSpawn())
       || Enemy->GetMaxHealthAtSpawn() <= 0.f) return false;
@@ -2992,6 +3029,10 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
 }
 void AMoonfallHeroPawn::CastLeft()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || bAtlasOpen) return;
@@ -3003,6 +3044,10 @@ void AMoonfallHeroPawn::CastLeft()
 }
 void AMoonfallHeroPawn::CastRight()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || bAtlasOpen) return;
@@ -3015,6 +3060,10 @@ void AMoonfallHeroPawn::CastRight()
 void AMoonfallHeroPawn::CastBoth()
 {
  if (bOptionsOpen || bAtlasOpen) return;
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bInventoryOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) return;
  if (bResolvingCombatAction) return;
@@ -3031,6 +3080,10 @@ void AMoonfallHeroPawn::CastBoth()
 // shoulder spell shortcuts continue working regardless of this selection.
 void AMoonfallHeroPawn::RightHandAction()
 {
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bEquipmentCraftInProgress || bTalentAllocationInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bResolvingCombatAction) return;
 
  // RT and primary-action input must not dispatch either attack path while
@@ -3055,7 +3108,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  // Equipping from a future spell/favorites panel is allowed while its
  // inventory UI is open; casting never leaks through the open menu.
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
@@ -3075,7 +3128,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return;
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen) return;
  // Changing the equipped hand must not inherit a queued old sword swing.
@@ -3131,7 +3184,7 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
@@ -3183,7 +3236,7 @@ bool AMoonfallHeroPawn::EquipRightHandFavorite(int32 FavoriteIndex)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
-     || FocusedResident.IsValid()) return false;
+     || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen || bAtlasOpen
      || bResidentContextOpen || Health <= 0.f || !FMath::IsFinite(Health)
      || FavoriteIndex < 0 || FavoriteIndex > 6) return false;
@@ -3233,7 +3286,7 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
 // No animation asset is required; the Blueprint event can add authored trails.
 void AMoonfallHeroPawn::MeleeAttack()
 {
- if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+ if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress) return;
  if (bResolvingCombatAction) return;
  TGuardValue<bool> CombatActionGuard(bResolvingCombatAction, true);
@@ -3246,6 +3299,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      || !FMath::IsFinite(MeleeAttackCooldown) || MeleeAttackCooldown <= 0.f
      || !FMath::IsFinite(MeleeAttackRange) || MeleeAttackRange <= 0.f) return;
  if (bTalentWebOpen) return;
+ if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
      || Now < NextMeleeAttackAt) return;
@@ -3773,6 +3828,9 @@ void AMoonfallHeroPawn::BeginSprint() {
  if (bOptionsOpen || bInventoryOpen || bAtlasOpen || Health <= 0.f || bResidentContextOpen) return;
  if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return;
  if (bTalentWebOpen) return;
+ if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  // Holding or repeating the press must not bypass exhaustion.
  if (!bSprintHeld) {
   // An empty pool cannot be bypassed by tapping sprint repeatedly.
@@ -4434,6 +4492,8 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  // Keep the same currency limit as SaveWorldProgress. Clamp before
  // adding to avoid overflow and never erase a legitimate saved balance.
  constexpr int32 MaxSalvage = 100000000;
+ // Reject a corrupt balance rather than silently normalizing it during a sale.
+ if (Salvage < 0 || Salvage > MaxSalvage || bWorldProgressSaveInProgress) return false;
  const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
@@ -5325,7 +5385,8 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  // Validate the progression ledger and recovery inputs before mutating either.
  if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f
-     || !FMath::IsFinite(Mana) || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
+     || Health > MaxHealth || !FMath::IsFinite(Mana) || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
+     || Mana < 0.f || Mana > MaxMana
      || Level < 1 || Experience < 0 || Experience > 1000000
      || ExperienceToNextLevel != 100 + (Level - 1) * 55) return;
  const int32 PreviousLevel = Level;
@@ -5434,7 +5495,7 @@ bool AMoonfallHeroPawn::CollectDungeonTreasureCode(
 
 bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode(int32 ItemCode, const FGuid& DropId)
 {
- if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!DropId.IsValid() || bPersistentSaveWritesBlocked) return false;
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
@@ -5454,7 +5515,7 @@ bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode(int32 ItemCode, cons
 
 bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey)
 {
- if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (Health <= 0.f || ItemCode <= 0) return false;
  // The shared transaction is also reached by direct Blueprint/C++ callers.
@@ -5462,6 +5523,8 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen
      || bCharacterStatsOpen || bResidentContextOpen || FocusedResident.IsValid()) return false;
+ if (bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen
+     || bSpellBookOpen || bQuestLogOpen) return false;
  if (!MoonfallEquipmentLayout::CanOperateFull(ItemCode,MoonfallEquipmentLayout::ActiveSlotCount,
      MoonfallEquipmentLayout::EInventoryOperation::Equip)) return false;
  const auto Decoded = MoonfallEquipmentLayout::DecodeFullItem(ItemCode);
@@ -5520,7 +5583,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
 
 bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops)
 {
- if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked
@@ -5673,6 +5736,8 @@ bool AMoonfallHeroPawn::CanContinueFishing() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
      && !IsActorBeingDestroyed() && FMath::IsFinite(Health) && Health>0.f
+     && FMath::IsFinite(GetWorld()->GetTimeSeconds()) && !GetActorLocation().ContainsNaN()
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen
      && IsValid(Movement) && Movement->IsMovingOnGround() && !bWaterSwimming
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
@@ -5748,7 +5813,7 @@ void AMoonfallHeroPawn::StepRegionalWaypoint(int32 Direction) {
 
 void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NearbyFishingSchools.Reset();
- NextFishingSchoolScan=Now+1.f;
+ NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
  if(!FMath::IsFinite(Now)||!CanContinueFishing()||Fishing.Stage!=MoonfallFishing::EStage::Idle) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  if(!IsValid(Preview)) return;
@@ -5756,7 +5821,7 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  if(Start.ContainsNaN()) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSchoolSight),false,this);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
-  if(!IsValid(*It)||!It->bWaterVolume) continue;
+  if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
@@ -5828,7 +5893,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  if (!IsValid(Preview) || !Preview->CanCatchOceanFish()) return false;
  const FVector Start=GetPawnViewLocation();
  const FVector Forward=GetActorForwardVector().GetSafeNormal2D();
- if(Start.ContainsNaN()||Forward.IsNearlyZero()) return false;
+ if(Start.ContainsNaN()||Forward.ContainsNaN()||Forward.IsNearlyZero()) return false;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallFishingCast),false,this);
  FishingSchoolId=-1;
  FishingProvince=-1;
@@ -5840,7 +5905,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  int32 BestProvince=-1;
  APhysicsVolume* BestVolume=nullptr;
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
-  if(!IsValid(*It)||!It->bWaterVolume) continue;
+  if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
       ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
@@ -5864,7 +5929,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  }
  for (TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   auto* Volume=*It;
-  if(!IsValid(Volume)||!Volume->bWaterVolume) continue;
+  if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume) continue;
   const FBox Bounds=Volume->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
       ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
@@ -5922,6 +5987,8 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  if (bTalentWebOpen) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bCharacterStatsOpen || FocusedResident.IsValid()) return;
+ if (!HasAuthority() || bWorldProgressSaveInProgress || bCharacterRacePageOpen
+     || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  // Only the isolated preview may collect its session-only grotto discoveries.
  if (bPersistentSaveWritesBlocked) {
   if (bSpellBookOpen || bQuestLogOpen) return;
@@ -6181,6 +6248,7 @@ bool AMoonfallHeroPawn::CanEditEquippedRings() const
      &&!bOptionsOpen&&!bSpellBookOpen&&!bTalentWebOpen&&!bAtlasOpen
      &&!bResidentContextOpen&&!FocusedResident.IsValid()
      &&FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
+     &&Health<=MaxHealth&&!bWorldProgressSaveInProgress
      &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress
      &&!bTalentAllocationInProgress&&!bEquipmentCraftInProgress&&!bEquipBestInProgress
      &&!IsRecentlyInCombatForAmbientAI();
@@ -6225,6 +6293,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health < 0.f
      || !FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth < 1.f
+     || Health > MaxHealth || bWorldProgressSaveInProgress
      || bWorldProgressLoadInProgress
      || !InventoryItemCodes.IsValidIndex(InventoryIndex)) return false;
  const int32 Code = InventoryItemCodes[InventoryIndex];
@@ -6379,7 +6448,7 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  // Validate against the *actual scaled character capsule* before replacing
  // the previous working checkpoint. Ignore the hero and shrine geometry.
  const UCapsuleComponent* Capsule = GetCapsuleComponent();
- if (!Capsule) return false;
+ if (!IsValid(Capsule) || GetActorQuat().ContainsNaN()) return false;
  float CapsuleRadius = 0.f;
  float CapsuleHalfHeight = 0.f;
  Capsule->GetScaledCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
@@ -6421,7 +6490,7 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
 }
 void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine* Shrine) {
  // The campaign never receives free shrine heals or preview-only save state.
- if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
+ if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !IsValid(Shrine)
      || Shrine->IsActorBeingDestroyed() || Shrine->GetWorld() != GetWorld()
      || !IsValid(GetWorld()->GetAuthGameMode())
      || !GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass())
@@ -6438,6 +6507,12 @@ void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine*
      || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
      || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f)
   return;
+ // Match discovery visibility: a trigger overlapping through a wall is not a rest.
+ FCollisionQueryParams RestSight(SCENE_QUERY_STAT(MoonfallShrineRest), false);
+ RestSight.AddIgnoredActor(this);
+ RestSight.AddIgnoredActor(Shrine);
+ if (GetWorld()->LineTraceTestByChannel(PlayerPos,
+     ShrinePos + FVector(0.f, 0.f, 80.f), ECC_Visibility, RestSight)) return;
  // One event on entering a shrine, not a per-frame healing zone.
  Health = MaxHealth;
  Mana = MaxMana;
@@ -6906,6 +6981,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
      || RespawnCheckpointLocation.SizeSquared() >= 1.0e14f) return false;
  if (Health <= 0.f || !GetWorld() || !FMath::IsFinite(MaxHealth)) return false;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) return false;
+ // A legacy reader may clamp old records for compatibility, but a current
+ // writer must not replace a valid slot with silently truncated progression.
+ if (MaxHealth<=0.f || Health>MaxHealth || Level<1 || Level>100
+     || Experience<0 || Experience>1000000
+     || ExperienceToNextLevel!=100+(Level-1)*55
+     || Salvage<0 || Salvage>100000000 || RaceId<0 || RaceId>11
+     || LeftSpell<0 || LeftSpell>100 || RightSpell<0 || RightSpell>5) return false;
  // Prevent saving a rank ledger that this exact V13 loader would reject.
  MoonfallTalents::Snapshot ValidTalentSnapshot;
  if (MoonfallTalents::Evaluate(Level, TalentRanks, ValidTalentSnapshot) != MoonfallTalents::Result::Ok) return false;
@@ -9159,14 +9241,17 @@ bool AMoonfallHeroPawn::ChangeFactionReputation(FName Faction, int32 Delta) {
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsMoonfallFaction(Faction) || Delta == 0 || Health <= 0.f) return false;
- const int32 OldValue = GetFactionReputation(Faction);
+ const int32* StoredReputation=FactionReputation.Find(Faction);
+ const bool bHadReputation=StoredReputation!=nullptr;
+ const int32 OldValue=bHadReputation?*StoredReputation:0;
+ if(OldValue<-100||OldValue>100)return false;
  const int32 NewValue = static_cast<int32>(FMath::Clamp(
     static_cast<int64>(OldValue) + static_cast<int64>(Delta),
     static_cast<int64>(-100), static_cast<int64>(100)));
  if (OldValue == NewValue) return false;
  FactionReputation.Add(Faction, NewValue);
  if (!SaveWorldProgress()) {
-  if (OldValue == 0) FactionReputation.Remove(Faction);
+  if (!bHadReputation) FactionReputation.Remove(Faction);
   else FactionReputation.Add(Faction, OldValue);
   return false;
  }
@@ -9310,7 +9395,9 @@ bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsNamedMoonfallResident(ResidentId)
      ||!MoonfallWorldPolicy::ValidCompanionProfile(Profile))return false;
- const uint32 Previous=GetCompanionProfile(ResidentId);
+ const int32* StoredProfile=CompanionProfiles.Find(ResidentId);
+ if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile(static_cast<uint32>(*StoredProfile))))return false;
+ const uint32 Previous=StoredProfile?static_cast<uint32>(*StoredProfile):0u;
  if(Previous==Profile)return true;
  if(Profile==0)CompanionProfiles.Remove(ResidentId);
  else CompanionProfiles.Add(ResidentId,static_cast<int32>(Profile));
@@ -9327,7 +9414,10 @@ bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Delta == 0 || Health <= 0.f) return false;
- const int32 Previous = GetResidentBond(ResidentId);
+ const int32* StoredBond=ResidentBonds.Find(ResidentId);
+ const bool bHadBond=StoredBond!=nullptr;
+ const int32 Previous=bHadBond?*StoredBond:0;
+ if(Previous<-100||Previous>100)return false;
  const int32 Next = static_cast<int32>(FMath::Clamp(
      static_cast<int64>(Previous) + static_cast<int64>(Delta),
      static_cast<int64>(-100), static_cast<int64>(100)));
@@ -9335,7 +9425,7 @@ bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
  ResidentBonds.Add(ResidentId, Next);
  // Failed disk writes must not grant a relationship or destroy the old one.
  if (!SaveWorldProgress()) {
-  if (Previous == 0) ResidentBonds.Remove(ResidentId);
+  if (!bHadBond) ResidentBonds.Remove(ResidentId);
   else ResidentBonds.Add(ResidentId, Previous);
   return false;
  }
@@ -9353,8 +9443,6 @@ bool AMoonfallHeroPawn::AcceptResidentQuest(FName ResidentId) {
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
-     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Health <= 0.f
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen || GetResidentQuestState(ResidentId) != 0) return false;
  int ActiveContracts=0;
@@ -9404,8 +9492,13 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  const int64 PreviousWallet=WalletCopper;
  if(!MoonfallMoney::Valid(PreviousWallet))return false;
  const int64 Coins=MoonfallMoney::ContractCredit(Cost,Level,PreviousWallet);
- const int32 PreviousBond = GetResidentBond(Id);
- const int32 PreviousRep = GetFactionReputation(Faction);
+ // Preserve exact map presence on a failed save, including explicit zero entries.
+ const int32* StoredBond=ResidentBonds.Find(Id);
+ const int32* StoredRep=FactionReputation.Find(Faction);
+ const bool bHadBond=StoredBond!=nullptr,bHadRep=StoredRep!=nullptr;
+ const int32 PreviousBond=bHadBond?*StoredBond:0;
+ const int32 PreviousRep=bHadRep?*StoredRep:0;
+ if(PreviousBond<-100||PreviousBond>100||PreviousRep<-100||PreviousRep>100)return false;
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
@@ -9430,9 +9523,9 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   Salvage = PreviousSalvage;
   WalletCopper=PreviousWallet;
   ResidentQuestStates.Add(Id, 1);
-  if (PreviousBond == 0) ResidentBonds.Remove(Id);
+  if (!bHadBond) ResidentBonds.Remove(Id);
   else ResidentBonds.Add(Id, PreviousBond);
-  if (PreviousRep == 0) FactionReputation.Remove(Faction);
+  if (!bHadRep) FactionReputation.Remove(Faction);
   else FactionReputation.Add(Faction, PreviousRep);
   return false;
  }

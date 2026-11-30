@@ -103,14 +103,15 @@ void AMoonfallNorthFerryGate::StopAutomaticVoyage(bool bArrived) {
   // Always try a safe port fallback, even when the recorded boarding
   // location was made invalid during the voyage.
   FVector SafeOriginal;
-  if (FindSafeDryLandingAt(Hero, this, OriginalBoardingLocation, SafeOriginal))
+  if (!OriginalBoardingRotation.ContainsNaN()
+      && FindSafeDryLandingAt(Hero, this, OriginalBoardingLocation, SafeOriginal))
    bRescued = Hero->TeleportTo(SafeOriginal,
        OriginalBoardingRotation, false, false);
   // The return-harbor fallback needs the SAME real-ground validation as
   // a normal landing. Never rescue a player onto an empty-water marker.
   if (!bRescued) {
    FVector Fallback;
-   if (FindSafeDryLanding(Hero, this, Fallback))
+   if (!GetActorRotation().ContainsNaN() && FindSafeDryLanding(Hero, this, Fallback))
     bRescued = Hero->TeleportTo(Fallback, GetActorRotation(), false, false);
   }
  }
@@ -283,6 +284,7 @@ bool AMoonfallNorthFerryGate::BoardFerry(AMoonfallHeroPawn* Hero) {
  // The boat sails itself. There is no helm, player acceleration, steering
  // or enemy encounter code in this finite-duration boarding gate.
  if (bBoardingTransaction || bStoppingVoyage || IsActorBeingDestroyed()) return false;
+ if (!HasAuthority()) return false;
  if (!HasConfiguredPassage() || bAutoVoyageInProgress || !IsValid(Hero) || !IsValid(PairedGate)
      || PairedGate == this || !IsValid(SailingVessel)
      || !IsValid(PairedGate->SailingVessel) || SailingVessel == PairedGate->SailingVessel
@@ -313,6 +315,11 @@ bool AMoonfallNorthFerryGate::BoardFerry(AMoonfallHeroPawn* Hero) {
          FMath::IsFinite(Hero->Health) && Hero->Health > 0.f,
          bMenuOpen, bLandingUsable))
   return false;
+ if (Hero->IsActorBeingDestroyed() || GetActorLocation().ContainsNaN()
+     || Hero->GetActorRotation().ContainsNaN() || GetActorRotation().ContainsNaN()
+     || PairedGate->GetActorRotation().ContainsNaN()
+     || SailingVessel->GetActorTransform().ContainsNaN()
+     || !FMath::IsFinite(GetWorld()->GetTimeSeconds())) return false;
  if (Hero->GetActorLocation().ContainsNaN()
      || FVector::DistSquared(Hero->GetActorLocation(), GetActorLocation()) > FMath::Square(400.f)
      || !IsValid(SailingVessel->PassengerDeck)
@@ -531,7 +538,7 @@ void AMoonfallNorthFerryGate::UpdateAutomaticVoyage() {
  // Remove the moving-platform base before the dry-land teleport. On failure,
  // immediately rebase to the boat so cancellation can restore the traveler.
  if (Hero->GetMovementBase() == Ship->PassengerDeck) Hero->SetBase(nullptr);
- const bool bArrived = bDestinationSafe
+ const bool bArrived = bDestinationSafe && !Arrival->GetActorRotation().ContainsNaN()
      && Hero->TeleportTo(Destination, Arrival->GetActorRotation(), false, false);
  if (!bArrived && IsValid(Ship->PassengerDeck))
   Hero->SetBase(Ship->PassengerDeck);

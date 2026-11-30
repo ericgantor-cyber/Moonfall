@@ -40,6 +40,24 @@ class DeepWatersLayoutTests(unittest.TestCase):
         self.assertIn("shore rescue if safe", hud)
         self.assertIn("LOW AIR: rise or find an air pocket", hud)
 
+    def test_fishing_session_rejects_invalid_clock_and_tearing_down_water(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        eligible = source.split("bool AMoonfallHeroPawn::CanContinueFishing()", 1)[1].split("\n}", 1)[0]
+        for guard in ("FMath::IsFinite(GetWorld()->GetTimeSeconds())", "!GetActorLocation().ContainsNaN()",
+                      "!bCharacterRacePageOpen", "!bCharacterRepPageOpen", "!bCharacterProfessionsPageOpen"):
+            self.assertIn(guard, eligible)
+        scan = source.split("void AMoonfallHeroPawn::RefreshFishingSchools(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;", scan)
+        self.assertIn("FMath::IsFinite(SchoolScanNow)", source)
+        self.assertIn("!FMath::IsFinite(NextFishingSchoolScan) || SchoolScanNow >= NextFishingSchoolScan", source)
+        self.assertIn("RefreshFishingSchools(SchoolScanNow);", source)
+        self.assertIn("It->IsActorBeingDestroyed()", scan)
+        cast = source.split("bool AMoonfallHeroPawn::TryFishingAction(", 1)[1].split("\n}", 1)[0]
+        for guard in ("Forward.ContainsNaN()", "It->IsActorBeingDestroyed()"):
+            self.assertLess(cast.index(guard), cast.index("Fishing.Start("))
+        self.assertLess(cast.index("Volume->IsActorBeingDestroyed()"), cast.rindex("Fishing.Start("))
+
     def test_mouse_fishing_interaction(self):
         root = Path(__file__).resolve().parents[1]
         module = root / "MoonfallUnreal/Source/MoonfallUnreal"

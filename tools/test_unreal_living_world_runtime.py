@@ -8,11 +8,59 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallPackTactics.h"
+#include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
 #include <cassert>
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(MoonfallPackTactics::RoleForBossMinion(0)==MoonfallPackTactics::CombatRole::Vanguard);
+ assert(MoonfallPackTactics::IsCasterRole(MoonfallPackTactics::RoleForBossMinion(1)));
+ assert(MoonfallPackTactics::RoleForEncounterSlot(1,false)==MoonfallPackTactics::CombatRole::Ranged);
+ assert(MoonfallPackTactics::RoleForEncounterSlot(1,true)==MoonfallPackTactics::CombatRole::PackLeader);
+ assert(MoonfallPackTactics::RangedRepositionMode(279)==-1);
+ assert(MoonfallPackTactics::RangedRepositionMode(390)==0);
+ assert(MoonfallPackTactics::RangedRepositionMode(521)==1);
+ assert(MoonfallPackTactics::RangedProjectileWindup(true)>MoonfallPackTactics::RangedProjectileWindup(false));
+ for(unsigned int id=0;id<32;++id){
+  assert(MoonfallPackTactics::ApproachLaneIndex(id)==id%8u);
+  assert(MoonfallPackTactics::ApproachLaneDistance(id)>=70.f&&MoonfallPackTactics::ApproachLaneDistance(id)<=145.f);
+  assert(MoonfallPackTactics::AttackSlotDelay(99,id)==MoonfallPackTactics::AttackSlotDelay(2,id));
+ }
+ assert(!MoonfallPackTactics::ShouldYieldAttackSlot(0));
+ assert(MoonfallPackTactics::ShouldYieldAttackSlot(1));
+ assert(MoonfallPackTactics::YieldRepositionStep(140,145,0.1f,true)==18.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(50,145,0.1f,true)==0.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(140,145,0.1f,false)==0.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(std::numeric_limits<double>::infinity(),145,0.1f,true)==0.f);
+ assert(MoonfallWorldPolicy::FreshCompanionThreat(12,10,1,350.0*350.0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12.01,10,1,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(9,10,1,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,0,0));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,1,350.0*350.0+1));
+ assert(!MoonfallWorldPolicy::FreshCompanionThreat(12,10,std::numeric_limits<float>::quiet_NaN(),0));
+ for(int hp=0;hp<=100;++hp)assert(MoonfallWorldPolicy::CanCompanionSupportOffensively(float(hp))==(hp>25));
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,0,0.2)==24);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,24,0.2)==48);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,60,0.5)==24);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(40,60,0.2)==20);
+ assert(MoonfallWorldPolicy::FollowerStepBudget(200,0,0.2,101)==0);
+ assert(MoonfallWorldPolicy::CompanionTravelFormation(10000,0,true,false));
+ assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
+ assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
+ assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
+ for(int danger=0;danger<=100;++danger){
+  assert(RegionalAllowsSocial(danger)==(danger<65));
+  assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=65));
+  assert((RegionalRoutine(ERole::Citizen,danger,true)==ERegionalRoutine::ReturnHome)==(danger>=65));
+  assert(RegionalRoutine(ERole::Merchant,danger,false)==ERegionalRoutine::Normal);
+  assert(ReactiveEncounter(EEvent::Dispute,EWeather::Clear,danger,0)==(danger>=35?EEvent::Patrol:EEvent::Dispute));
+  assert(ReactiveEncounter(EEvent::Dispute,EWeather::Storm,danger,0)==EEvent::Rescue);
+ }
+ assert(RegionalRoutineStepLimit(ERegionalRoutine::CautiousWork)==16.f);
+ assert(RegionalRoutineStepLimit(ERegionalRoutine::GuardWatch)==32.f);
+ assert(RegionalAllowsSocial(-1)&&RegionalAllowsSocial(101));
  assert(MoonfallRoadLandmarks::AllLandmarksSafe());
  assert(MoonfallRoadLandmarks::ArtProfilesSafe());
  static_assert(sizeof(MoonfallRoadLandmarks::ArtProfiles)/sizeof(MoonfallRoadLandmarks::ArtProfiles[0])==6);
@@ -172,7 +220,7 @@ int main(){
         self.assertIn("bool bInConversation=false",npc_h)
         self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
         self.assertIn("PauseResidentMotion(",movement)
-        self.assertIn("bInConversation,bNearHero,bSheltering,bHoldPost",movement)
+        self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
@@ -624,6 +672,21 @@ int main(){
                 "bool AMoonfallUnrealGameMode::"+next_method+"(",1)[0]
             self.assertLess(section.index("CommitCompanionProfile"),section.index(mutation))
 
+    def test_relationship_writes_validate_raw_records_and_preserve_zero_entries(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        for method, guard, mutation, rollback in (
+            ("ChangeResidentBond", "if(Previous<-100||Previous>100)return false;",
+             "ResidentBonds.Add(ResidentId, Next)", "if (!bHadBond) ResidentBonds.Remove(ResidentId);"),
+            ("ChangeFactionReputation", "if(OldValue<-100||OldValue>100)return false;",
+             "FactionReputation.Add(Faction, NewValue)", "if (!bHadReputation) FactionReputation.Remove(Faction);"),
+            ("CommitCompanionProfile", "if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile",
+             "CompanionProfiles.Remove(ResidentId)", "CompanionProfiles.Add(ResidentId,static_cast<int32>(Previous))"),
+        ):
+            with self.subTest(method=method):
+                body=hero.split("bool AMoonfallHeroPawn::"+method+"(",1)[1].split("\n}",1)[0]
+                self.assertLess(body.index(guard),body.index(mutation))
+                self.assertIn(rollback,body.split("SaveWorldProgress()",1)[1])
+
     def test_v27_scout_deeds_are_earned_once_and_mood_compiles(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
@@ -712,8 +775,37 @@ int main(){
         self.assertLess(strike.index("GetRecentCompanionAssistTarget(Age)"),strike.index("Enemy=CompanionThreat.Get()"))
         self.assertIn("Age<0.f||Age>2.f",strike)
         self.assertIn("Enemy->TryCompanionSupportStrike(StrikeDamage)",strike)
-        self.assertIn("Now-CompanionThreatAt<=2.f)TryLocalCompanionStrike(Hero,Now)",mode)
+        self.assertIn("LocalCompanionStance==EMoonfallCompanionStance::Follow&&bFreshThreat)TryLocalCompanionStrike(Hero,Now)",mode)
+        self.assertIn("FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health",mode)
         self.assertIn("CompanionThreat.Reset();CompanionThreatAt=-1000.f",mode)
+
+    def test_companion_recovery_preserves_saved_vitals_on_invalid_runtime_health(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        revive=mode.split("bool AMoonfallUnrealGameMode::ReviveLocalCompanion(",1)[1].split("void AMoonfallUnrealGameMode::PulseFollower(",1)[0]
+        for guard in ("Hero->Health<=0.f","LocalCompanion->IsActorBeingDestroyed()",
+                      "LocalCompanion->GetWorld()!=GetWorld()","!FMath::IsFinite(LocalCompanion->CompanionHealth)",
+                      "LocalCompanion->CompanionHealth!=0.f","Next.ResidentId!=Scout->ResidentId"):
+            self.assertLess(revive.index(guard),revive.index("Hero->CommitCompanionParty(Next)"))
+        self.assertLess(revive.index("Hero->CommitCompanionParty(Next)"),revive.index("Scout->CompanionHealth=50.f"))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseFollower(",1)[1]
+        invalid=pulse.split("// Invalid runtime vitals must never be normalized into a saved defeat.",1)[1].split("if(Scout->CompanionHealth==0.f)",1)[0]
+        for guard in ("!FMath::IsFinite(Scout->CompanionHealth)","Scout->CompanionHealth<0.f","Scout->CompanionHealth>100.f","return;"):
+            self.assertIn(guard,invalid)
+        self.assertNotIn("SyncCompanionVitals",invalid)
+        self.assertNotIn("Scout->CompanionHealth=",invalid)
+
+    def test_companion_cover_and_vitals_reject_corrupt_actor_state(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        cover=mode.split("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[1].split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[0]
+        sync=mode.split("void AMoonfallUnrealGameMode::SyncCompanionVitals(",1)[1].split("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[0]
+        for guard in ("Scout->GetWorld()!=GetWorld()", "!FMath::IsFinite(Scout->CompanionHealth)",
+                      "Scout->CompanionHealth<=0.f", "Scout->CompanionHealth>100.f",
+                      "!FMath::IsFinite(Damage)", "Damage<=0.f", "Hero->Health<=0.f"):
+            self.assertLess(cover.index(guard),cover.index("LineTraceSingleByChannel"))
+        for guard in ("!LocalCompanion->IsActorBeingDestroyed()", "LocalCompanion->GetWorld()==GetWorld()",
+                      "FMath::IsFinite(LocalCompanion->CompanionHealth)",
+                      "LocalCompanion->CompanionHealth>=0.f", "LocalCompanion->CompanionHealth<=100.f"):
+            self.assertLess(sync.index(guard),sync.index("Hero->UpdateCompanionVitals("))
 
     def test_v27_companion_counterattack_is_committed_and_has_no_hero_fallback(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
@@ -733,6 +825,10 @@ int main(){
                       "CanCompanionCounter","LineTraceSingleByChannel","FollowerIncomingDamage",
                       "Target->CompanionHealth-Actual","Target->bCompanionDowned=true"):
             self.assertIn(guard,receive)
+        for guard in ("!HasAuthority()", "!GetWorld()", "!FMath::IsFinite(Hero->Health)",
+                      "Enemy->IsActorBeingDestroyed()", "!Enemy->HasLiveEncounterParent()",
+                      "!FMath::IsFinite(Enemy->Health)", "Direction.IsNearlyZero()"):
+            self.assertLess(receive.index(guard), receive.index("LineTraceSingleByChannel"))
         self.assertIn("Enemy->RememberCompanionAttacker(Scout,Now)",mode)
         self.assertIn("CanCompanionCounter",policy)
         eligibility=mode.split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[1].split("\n}",1)[0]
@@ -1282,5 +1378,111 @@ int main(){
                         pulse.index("World->SpawnActorDeferred<AMoonfallEnemy>("))
         self.assertIn("Spawned->SetLifeSpan(0.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
+
+    def test_reactive_regional_danger_reuses_existing_scheduler(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        self.assertIn("StepRegionalPressure(RegionalPressure[Z]",pulse)
+        self.assertIn("Hero->HasDefeatedDungeonBoss(Z,D)",pulse)
+        self.assertIn("bCombatNearby&&LocalRegion==Z",pulse)
+        self.assertIn("bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady()",pulse)
+        self.assertLess(pulse.index("StepRegionalPressure"),pulse.index("if (!bHeroReady) return;"))
+        self.assertLess(pulse.index("MayEncounter("),pulse.index("ReactiveEncounter("))
+        self.assertLess(pulse.index("Ground.GetComponent()!=LivingArena->DungeonRoad"),pulse.index("ReactiveEncounter("))
+        self.assertIn("PlannedEvent,CurrentWeather,Danger,RegionalBossVictories[Region]",pulse)
+        self.assertNotIn("SetTimer(",pulse)
+        self.assertIn('static_assert(StepRegionalPressure(58,true)==60',policy)
+        self.assertIn('static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,10,5)==EEvent::Rescue',policy)
+
+    def test_regional_resident_routines_preserve_existing_priorities(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        lookup=npc.split("int32 AMoonfallWorldNPC::GetLocalRegionalDanger()",1)[1].split("void AMoonfallWorldNPC::WitnessNearbyDanger",1)[0]
+        for guard in ("bAmbientVisitor","!bUsePersonalityRoutines","AuthoredHomeLocation.Y>-1800.f",'TEXT("Firstlight")'):
+            self.assertIn(guard,lookup)
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch)",routine)
+        self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
+        self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
+        self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
+ 
+    def test_companion_reconciliation_uses_bounded_navigation_and_valid_threats(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("\n}",1)[0]
+        self.assertIn("CanCompanionSupportOffensively(Scout->CompanionHealth)",strike)
+        self.assertIn("!CanAssist(Enemy,Age)",strike)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        move=npc.split("bool AMoonfallWorldNPC::AdvanceFollowerToward(",1)[1].split("bool AMoonfallWorldNPC::TrySafeFollowerCatchup(",1)[0]
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertEqual(move.count("FindPathToLocationSynchronously("),1)
+        self.assertIn("FollowerStepBudget(Remaining,FollowerLastStep",move)
+        self.assertIn("FollowerBlockedSteps>=7?2:FollowerBlockedSteps+1",move)
+        self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
+        self.assertIn("CompanionTravelFormation(Velocity.SizeSquared2D()",mode)
+
+    def test_pack_coordination_isolates_floors_and_practice_actors(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        block=enemy.split("// Small-pack coordination:",1)[1].split("// Alternate quick strikes",1)[0]
+        for guard in ("Other->ActorHasTag(PracticeSimulationTag)","Other->GetActorLocation().ContainsNaN()",
+                      "FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0"):
+            self.assertLess(block.index(guard),block.index("++ConsideredAllies;"))
+        self.assertIn("ScannedActors < 64 && ConsideredAllies < 32",block)
+        self.assertEqual(block.count("TActorIterator<AMoonfallEnemy>"),1)
+        self.assertIn("ShouldYieldAttackSlot(NearbyWindingAllies)",block)
+        self.assertIn("AddActorWorldOffset(Offset,true,&YieldHit)",block)
+
+    def test_ranged_projectile_preserves_target_and_collision_boundaries(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertIn("LockedRangedAimPoint=HeroPosition+",enemy)
+        self.assertIn("SpawnedProjectile->Initialize(this,Hero,ProjectileDamage",enemy)
+        self.assertIn("if(Hero!=IntendedHero.Get())return;",projectile)
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
+        self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld())return;",impact)
+        self.assertLess(impact.index("if(bResolved||!HasAuthority()"),impact.index("bResolved=true;"))
+        self.assertIn("InitialLifeSpan=3.5f;",projectile)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+        self.assertIn("bSweepCollision=true;",projectile)
+        self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
+
+    def test_ranged_shooter_revalidates_after_projectile_spawn_callbacks(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        block=enemy.split("AMoonfallEnemyProjectile* SpawnedProjectile=nullptr;",1)[1].split("if (bBoss) DrawDebugSphere",1)[0]
+        guard=block.split("SpawnedProjectile->FinishSpawning(ProjectileTransform);",1)[1].split("bComboSecondHitPending=false;",1)[0]
+        for token in ("!IsValid(this)","IsActorBeingDestroyed()","!GetWorld()",
+                      "!FMath::IsFinite(Health)","Health<=0.f","!HasLiveEncounterParent()"):
+            self.assertIn(token,guard)
+        self.assertIn("return;",guard)
+        self.assertLess(block.index("!HasLiveEncounterParent()"),block.index("OnRangedProjectileFired("))
+
+    def test_projectile_callbacks_validate_collision_and_retire_blocked_shots(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        overlap=projectile.split("void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[1].split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[0]
+        hit=projectile.split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[1].split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[0]
+        for body,component in ((overlap,"OverlappedComponent!=Collision"),(hit,"HitComponent!=Collision")):
+            for guard in ("bResolved","!HasAuthority()","IsActorBeingDestroyed()","!IsValid(Collision)",component):
+                self.assertLess(body.index(guard),body.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("!Hit.bBlockingHit"),hit.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("OtherActor==IntendedHero.Get()"),hit.index("ResolveHeroImpact(OtherActor)"))
+        self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
+        self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
+
+    def test_boss_minion_pair_is_bounded_and_parent_owned(self):
+        dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        boss=dungeon.split("bool AMoonfallDungeonLayout::StartFinalBossChamber(",1)[1]
+        self.assertIn("HasAuthority()&&Rank>=3",boss)
+        self.assertIn("MinionIndex<2",boss)
+        self.assertIn("MinionAttempt<3",boss)
+        self.assertIn("Minion->EncounterBoss=Boss",boss)
+        self.assertIn("BossMinions.Num()!=2) RollbackBossMinions()",boss)
+        self.assertIn("if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}",enemy)
+        self.assertIn("Parent->DungeonChamberIndex==DungeonChamberIndex",enemy)
+        self.assertIn("bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot",enemy)
+        self.assertIn("!Enemy->HasLiveEncounterParent()",projectile)
 
 if __name__=="__main__":unittest.main()

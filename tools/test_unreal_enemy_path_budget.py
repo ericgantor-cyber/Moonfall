@@ -289,7 +289,7 @@ class EnemyPathBudgetTests(unittest.TestCase):
         header = (SOURCE.parent / "MoonfallEnemy.h").read_text(encoding="utf-8")
         self.assertIn("float NextHeroCacheRefreshAt = 0.f;", header)
         tick = self.source.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("else if (Now >= NextHeroCacheRefreshAt)", tick)
+        self.assertIn("else if (!FMath::IsFinite(NextHeroCacheRefreshAt) || Now >= NextHeroCacheRefreshAt)", tick)
         self.assertEqual(tick.count("NextHeroCacheRefreshAt = Now + 1.f"), 2)
         self.assertIn("NextHeroCacheRefreshAt = GetWorld()->GetTimeSeconds() + 1.f", self.source)
         self.assertEqual(self.source.count("0.05f * static_cast<float>(GetUniqueID() % 7u)"), 3)
@@ -310,7 +310,7 @@ class EnemyPathBudgetTests(unittest.TestCase):
         # Avoid immediate synchronous re-path after the sweep already escaped.
         # Failed or unavailable sidesteps still use the original cooldown.
         chase = self.source.split("// Collision can trap packs at tight doorways.", 1)[1].split(
-            "} else if (Distance <= AttackRange || bDivineRangedCastReady)", 1
+            "} else if (Distance <= EffectiveAttackRange || bDivineRangedCastReady)", 1
         )[0]
         self.assertIn("bool bSidestepClearedObstacle = false;", self.source)
         self.assertIn("const FVector EscapeStart = GetActorLocation();", chase)

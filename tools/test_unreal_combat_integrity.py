@@ -89,5 +89,60 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertNotIn(costly, interrupt)
 
 
+    def test_runtime_modal_isolation_and_safe_recovery(self):
+        tick = self.hero.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
+            "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
+        audit = tick.split("const bool bGameplay=", 1)[1].split("PerformanceAudit.Observe", 1)[0]
+        sprint = tick.split("const bool bCanSprint =", 1)[1].split("if (bCanSprint", 1)[0]
+        combo = tick.split("// Expire the visible combo stage", 1)[1].split("// Bounded camera impulse", 1)[0]
+        for modal in ("bTalentWebOpen", "bResidentContextOpen", "FocusedResident.IsValid()",
+                      "bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                      "bSpellBookOpen", "bQuestLogOpen"):
+            self.assertIn(modal, audit)
+            self.assertIn(modal, sprint)
+            self.assertIn(modal, combo)
+        for signature, end, commit in (
+            ("void AMoonfallHeroPawn::MeleeAttack()", "void AMoonfallHeroPawn::BreakGuard()", "Stamina = FMath::Clamp(Stamina - Cost"),
+            ("bool AMoonfallHeroPawn::TryCast(", "bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", "Mana -= Costs[School] * Multiplier;"),
+        ):
+            action = self.hero.split(signature, 1)[1].split(end, 1)[0]
+            for modal in ("bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                          "bSpellBookOpen", "bQuestLogOpen"):
+                self.assertLess(action.index(modal), action.index(commit))
+        self.assertIn("FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana)", tick)
+        self.assertIn("FMath::IsFinite(Health) && Health > 0.f && !bSprinting", tick)
+        for guard in ("FMath::IsFinite(RequestedSpeed)", "FMath::IsFinite(SprintAccelerationRate)",
+                      "FMath::IsFinite(GetCharacterMovement()->MaxWalkSpeed)"):
+            self.assertIn(guard, tick)
+        self.assertNotIn("SetGamePaused(", tick)
+
+    def test_xp_and_speed_reject_corrupted_inputs(self):
+        xp = self.hero.split("void AMoonfallHeroPawn::AwardExperience(int32 Amount)", 1)[1].split(
+            "int32 AMoonfallHeroPawn::RollEquipmentCode", 1)[0]
+        for guard in ("Health > MaxHealth", "Mana < 0.f", "Mana > MaxMana"):
+            self.assertLess(xp.index(guard), xp.index("Experience = FMath::Min"))
+        speed = self.hero.split("float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const", 1)[1].split(
+            "int32 AMoonfallHeroPawn::GetMight()", 1)[0]
+        for guard in ("FMath::IsFinite(NormalWalkSpeed)", "FMath::IsFinite(Bonus)", "FMath::IsFinite(Speed)"):
+            self.assertIn(guard, speed)
+
+
+    def test_enemy_target_replacement_cancels_pending_attack(self):
+        tick = self.enemy.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        guard = tick.split("const bool bTargetChanged", 1)[1].split("// Reuse the existing AI update", 1)[0]
+        for token in ("PreviousHero.Get() != Hero", "PreviousHero.IsStale()", "|| bTargetChanged",
+                      "Hero->IsActorBeingDestroyed()", "Hero->GetActorLocation().ContainsNaN()",
+                      "CancelDivineSignature();", "CommittedSwordAngle = -1;",
+                      "WindupEndsAt = -1.f;", "BossWarningEndTime = -1.f;",
+                      "bComboSecondHitPending = false;", "bComboSecondHitActive = false;",
+                      "LockedCompanionTarget.Reset();", "bHasCachedNavigationWaypoint = false;",
+                      "NextPathRefreshAt = 0.f;", "return;"):
+            self.assertIn(token, guard)
+        self.assertIn("!FMath::IsFinite(NextHeroCacheRefreshAt)", tick)
+        self.assertIn("if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;", guard)
+        for menu in ("bTalentWebOpen", "bInventoryOpen", "bAtlasOpen", "bOptionsOpen"):
+            self.assertNotIn(menu, guard)
+
+
 if __name__ == "__main__":
     unittest.main()

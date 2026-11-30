@@ -232,7 +232,7 @@ inline bool TryCollect(const State& Current,int Region,int Index,Orb Kind,bool C
 // A completed four-orb trail earns its one-time bonus in the same transaction.
 // Completion is derived from the persisted orb mask; no new save fields.
 inline bool TryCollectWithTrailReward(const State& Current,int Region,int Index,Orb Kind,bool Confirmed,State& Out){
- if(IsRouteID(Region,Index)&&Kind!=(Index%OrbsPerTrail==3?Orb::Hidden:Orb::Agility))return false;
+ if(!IsRouteID(Region,Index)||Kind!=(Index%OrbsPerTrail==3?Orb::Hidden:Orb::Agility))return false;
  State Next{};
  if(!TryCollect(Current,Region,Index,Kind,Confirmed,Next))return false;
  if(IsRouteID(Region,Index)&&TrailCompleted(Next,Region,Index/OrbsPerTrail)){

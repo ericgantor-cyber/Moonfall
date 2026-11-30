@@ -831,6 +831,42 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("WalkReferenceSpeed=600.f", "RunReferenceSpeed=870.f",
                       "GroundLocomotionBlend=0.f", "bGrounded=false", "bFalling=false", "bSwimming=false"):
             self.assertIn(token, anim_header)
+        for token in ("SmoothedGroundLocomotionBlend=0.f", "SnapshotOwner.Reset()",
+                      "SnapshotOwner.Get()==Owner", "SnapshotBody.Reset()",
+                      "SnapshotBody.Get()==BodyAsset", "SnapshotBody=BodyAsset", "bContinuousGround",
+                      "MoonfallPhysique::SmoothGroundBlend(PreviousBlend,GroundLocomotionBlend,DeltaSeconds)",
+                      "UpdatePhysiqueSnapshot(DeltaSeconds)"):
+            self.assertIn(token, anim)
+        self.assertIn("float SmoothedGroundLocomotionBlend=0.f", anim_header)
+        self.assertIn("TWeakObjectPtr<USkeletalMesh> SnapshotBody", anim_header)
+        self.assertLess(anim.index("!FMath::IsFinite(Velocity.Z)"), anim.index("bGrounded=Movement->IsMovingOnGround()"))
+        for token in ("float VerticalSpeed=0.f", "float AirborneSeconds=0.f",
+                      "bool bJustLanded=false", "float LandingBlend=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("bPreviouslyFalling=bSameOwner&&bFalling",
+                      "VerticalSpeed=AirborneSeconds=LandingBlend=0.f",
+                      "bJustLanded=false", "if(bFalling&&!bSwimming)",
+                      "MoonfallPhysique::AirborneTime(", "bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming",
+                      "MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed)"):
+            self.assertIn(token, anim)
+        for token in ("bool bEnableTerrainSnapshot=false", "bool bHasWalkableTerrain=false",
+                      "FVector TerrainNormal=FVector::UpVector", "float TerrainSlopeDegrees=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("bHasWalkableTerrain=false", "TerrainNormal=FVector::UpVector",
+                      "TerrainSlopeDegrees=0.f", "Movement->CurrentFloor.IsWalkableFloor()",
+                      "Movement->CurrentFloor.HitResult.IsValidBlockingHit()",
+                      "Normal.GetSafeNormal()", "Unit.Z>0.0", "Unit.IsNormalized()"):
+            self.assertIn(token, anim)
+        self.assertNotIn("LineTrace", anim)
+        for token in ("LandingPoseWeight=0.f", "MoveForwardBlend=0.f", "MoveRightBlend=0.f",
+                      "TerrainForwardGrade=0.f", "TerrainRightGrade=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("LandingPoseWeight=MoveForwardBlend=MoveRightBlend=0.f",
+                      "TerrainForwardGrade=TerrainRightGrade=0.f",
+                      "MoonfallPhysique::ReleaseLanding(PreviousLandingPose,DeltaSeconds)",
+                      "MoonfallPhysique::DirectionalBlend(", "ActorRotation.ContainsNaN()",
+                      "MoonfallPhysique::TerrainGrade(", "Movement->MaxSwimSpeed"):
+            self.assertIn(token, anim)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
@@ -1013,6 +1049,33 @@ class ProductionArtTests(unittest.TestCase):
                       "Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
             self.assertIn(token, transition)
             self.assertLess(transition.index(token), transition.index("Body->GetSingleNodeInstance()"))
+        for token in ("PreviousPilotGroundInstance.Reset()", "PreviousPilotGroundBody.Reset()",
+                      "PreviousPilotGroundAsset.Reset()", "bSmooth=bUsePilotTestSave&&bValidGround",
+                      "Current==Desired&&PreviousInstance.Get()==Instance",
+                      "PreviousBody.Get()==ConfiguredCustomBody.Get()",
+                      "PreviousAsset.Get()==ConfiguredPilotGroundBlendSpace.Get()",
+                      "MoonfallPhysique::SmoothGroundBlend(PreviousBlend,Target,DeltaSeconds)"):
+            self.assertIn(token, pilot_tick)
+        self.assertLess(pilot_tick.index("PreviousPilotGroundInstance.Reset()"),
+                        pilot_tick.index("if(!IsValid(ConfiguredPilotGroundBlendSpace)"))
+        possession = custom_pawn.split("void AMoonfallCustomPlayerPawn::PossessedBy(", 1)[1].split(
+            "void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()", 1)[0]
+        for token in ("PreviousPilotGroundInstance.Reset()", "PreviousPilotGroundBody.Reset()",
+                      "PreviousPilotGroundAsset.Reset()", "PreviousPilotGroundBlend=0.f"):
+            self.assertLess(possession.index(token), possession.index("if(!HasAuthority()"))
+        self.assertLess(pilot_tick.index("if(!IsValid(Movement))return;"),
+                        pilot_tick.index("Instance->SetAnimationAsset("))
+        self.assertLess(pilot_tick.index("Desired->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton()"),
+                        pilot_tick.index("Instance->SetPlaying(true)"))
+        after_refresh = pilot_tick.split("RefreshPlayerPhysique();", 1)[1]
+        for token in ("!HasAuthority()", "!IsLocallyControlled()", "Health<=0.f",
+                      "!HasPlayerPhysiqueVisuals()", "!IsValid(ConfiguredCustomBody->GetSkeleton())",
+                      "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton()"):
+            self.assertLess(after_refresh.index(token), after_refresh.index("Instance->SetBlendSpacePosition("))
+        for token in ("!IsValid(Instance)", "Body->GetSingleNodeInstance()!=Instance",
+                      "!Instance->IsPlaying()", "Instance->GetCurrentAsset()!=Desired"):
+            self.assertLess(after_refresh.index(token),
+                            after_refresh.index("Instance->SetBlendSpacePosition("))
         for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
             self.assertNotIn(token, pilot_tick)
         mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()

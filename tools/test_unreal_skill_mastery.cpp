@@ -183,6 +183,15 @@ int main(){
  assert(M::RoutePlacement(27).Region==6&&M::RoutePlacement(27).Index==3);
  assert(M::RoutePlacement(28).Region==0&&M::RoutePlacement(28).Index==4);
  M::State Trail{};
+ // The generic ledger retains its reserved IDs, but the authored route
+ // transaction must not grant rewards for those IDs.
+ const auto UntouchedTrail=Trail;
+ assert(!M::TryCollectWithTrailReward(Trail,-1,0,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,-1,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,M::RouteOrbsPerRegion,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,M::RouteRegions,0,M::Orb::Agility,true,Trail));
+ assert(!M::TryCollectWithTrailReward(Trail,0,63,M::Orb::Hidden,true,Trail));
+ assert(Trail.XP==UntouchedTrail.XP&&Trail.Collected==UntouchedTrail.Collected);
  assert(!M::TryCollectWithTrailReward(Trail,0,0,M::Orb::Hidden,true,Trail));
  for(int I=0;I<4;++I){
   assert(M::TryCollectWithTrailReward(Trail,0,I,I==3?M::Orb::Hidden:M::Orb::Agility,true,Trail));
@@ -210,6 +219,32 @@ int main(){
   assert(!M::TryCollectWithTrailReward(Explorer,Region,11,M::Orb::Hidden,true,Explorer));
   assert(Explorer.XP==CompletedProvince.XP&&Explorer.Collected==CompletedProvince.Collected);
  }
+ // Collection order must not change total rewards or completion identity.
+ M::State Reverse{};
+ for(int Region=M::RouteRegions-1;Region>=0;--Region)
+  for(int Index=M::RouteOrbsPerRegion-1;Index>=0;--Index)
+   assert(M::TryCollectWithTrailReward(Reverse,Region,Index,
+       Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Reverse));
+ assert(Reverse.XP==Explorer.XP&&Reverse.Collected==Explorer.Collected);
+ // Restore midway through a province and finish in a different order.
+ M::State Partial{};
+ for(int Index=0;Index<8;++Index)
+  assert(M::TryCollectWithTrailReward(Partial,2,Index,
+      Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Partial));
+ M::State Resumed{};
+ assert(M::TryRestoreRecord(M::RecordVersion,Partial.XP,Partial.Collected,Resumed));
+ assert(M::CompletedTrails(Resumed,2)==2&&!M::ProvinceCompleted(Resumed,2));
+ assert(!M::TryCollectWithTrailReward(Resumed,2,3,M::Orb::Hidden,true,Resumed));
+ assert(Resumed.XP==Partial.XP&&Resumed.Collected==Partial.Collected);
+ for(int Index=11;Index>=8;--Index)
+  assert(M::TryCollectWithTrailReward(Resumed,2,Index,
+      Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Resumed));
+ M::State Reference{};
+ for(int Index=0;Index<12;++Index)
+  assert(M::TryCollectWithTrailReward(Reference,2,Index,
+      Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Reference));
+ assert(M::ProvinceCompleted(Resumed,2)&&M::CompletedTrails(Resumed,2)==3);
+ assert(Resumed.XP==Reference.XP&&Resumed.Collected==Reference.Collected);
  assert(M::RankFor(Explorer,M::Skill::Agility)==M::MaxRank);
  assert(M::XPFor(Explorer,M::Skill::Arcane)==1365);
  assert(!M::ProvinceCompleted(Explorer,-1)&&!M::ProvinceCompleted(Explorer,7));

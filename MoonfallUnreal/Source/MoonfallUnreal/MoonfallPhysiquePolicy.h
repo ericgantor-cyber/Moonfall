@@ -62,6 +62,51 @@ inline float GroundBlend(float Speed,float Walk,float Run){
  if(Speed<=Walk)return Sanitize((Speed-5.f)/(Walk-5.f));
  return 1.f+Sanitize((Speed-Walk)/(Run-Walk));
 }
+// Bounded frame-rate independent cosmetic ground blend filtering.
+inline float SmoothGroundBlend(float Current,float Target,float Delta){
+ if(!std::isfinite(Target))return 0.f;
+ const float B=std::clamp(Target,0.f,2.f);
+ if(!std::isfinite(Current))return B;
+ const float A=std::clamp(Current,0.f,2.f);
+ if(!std::isfinite(Delta)||Delta<=0.f)return A;
+ if(std::abs(B-A)<=0.001f)return B;
+ const float Alpha=-std::expm1(-14.f*std::min(Delta,0.25f));
+ const float Next=std::clamp(A+(B-A)*Alpha,std::min(A,B),std::max(A,B));
+ return std::abs(B-Next)<=0.001f?B:Next;
+}
+// Animation-only falling time and landing intensity, not damage or movement.
+inline float AirborneTime(float Previous,float Delta){
+ const float A=std::isfinite(Previous)?std::clamp(Previous,0.f,60.f):0.f;
+ return std::isfinite(Delta)&&Delta>0.f?std::min(60.f,A+std::min(Delta,0.25f)):A;
+}
+inline float LandingIntensity(float PreviousVerticalSpeed){
+ if(!std::isfinite(PreviousVerticalSpeed))return 0.f;
+ return Sanitize((-PreviousVerticalSpeed-150.f)/750.f);
+}
+// Local movement coordinates for directional animation graphs, independent
+// of character physics and progression. Radial normalization preserves angle.
+struct FDirectionalBlend {float Forward=0.f,Right=0.f;};
+inline FDirectionalBlend DirectionalBlend(double Forward,double Right,double Reference){
+ if(!std::isfinite(Forward)||!std::isfinite(Right)||!std::isfinite(Reference)
+     ||Reference<=5.0)return {};
+ const double Speed=std::hypot(Forward,Right);
+ if(!std::isfinite(Speed)||Speed<=5.0)return {};
+ const double Divisor=std::max(Speed,Reference);
+ return {static_cast<float>(Forward/Divisor),static_cast<float>(Right/Divisor)};
+}
+// Retain a short landing response for graphs that do not consume the
+// one-update landing event. Linear release is deterministic and bounded.
+inline float ReleaseLanding(float Previous,float Delta){
+ const float A=Sanitize(Previous);
+ if(!std::isfinite(Delta)||Delta<=0.f)return A;
+ return std::max(0.f,A-4.f*std::min(Delta,0.25f));
+}
+// Signed terrain grade in a local horizontal direction; visual hint only.
+inline float TerrainGrade(double HorizontalNormal,double UpNormal){
+ if(!std::isfinite(HorizontalNormal)||!std::isfinite(UpNormal)||UpNormal<=0.0)return 0.f;
+ constexpr double RadToDeg=57.29577951308232;
+ return static_cast<float>(std::clamp(std::atan2(-HorizontalNormal,UpNormal)*RadToDeg,-60.0,60.0));
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){

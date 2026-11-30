@@ -140,7 +140,10 @@ void AMoonfallUnrealGameMode::TryRestoreCompanionParty(AMoonfallHeroPawn* Hero){
  AttachCompanionParty(Hero,Match,Saved.Stance,Saved.Health);
 }
 void AMoonfallUnrealGameMode::SyncCompanionVitals(AMoonfallHeroPawn* Hero){
- if(IsLocalCompanionOwner(Hero)&&LocalCompanion.IsValid())
+ if(IsLocalCompanionOwner(Hero)&&LocalCompanion.IsValid()
+    &&!LocalCompanion->IsActorBeingDestroyed()&&LocalCompanion->GetWorld()==GetWorld()
+    &&FMath::IsFinite(LocalCompanion->CompanionHealth)
+    &&LocalCompanion->CompanionHealth>=0.f&&LocalCompanion->CompanionHealth<=100.f)
   Hero->UpdateCompanionVitals(LocalCompanion->ResidentId,LocalCompanion->CompanionHealth,CompanionAbilityReadyUtc);
 }
 float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(AMoonfallHeroPawn* Hero,float Damage,const FVector& Source){
@@ -149,7 +152,10 @@ float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(AMoonfallHeroPawn* Her
      ||Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bTalentWebOpen
      ||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bResidentContextOpen||Source.ContainsNaN())return 0.f;
  auto* Scout=LocalCompanion.Get();
- if(Scout->IsActorBeingDestroyed()||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
+ if(Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f||Scout->CompanionHealth>100.f
+     ||!FMath::IsFinite(Damage)||Damage<=0.f||Hero->Health<=0.f
+     ||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
      ||Scout->bCompanionDowned||Scout->SocialRole!=FName(TEXT("Scout"))||Scout->GetBondWithHero(Hero)<60
      ||Hero->GetFactionReputation(Scout->FactionId)<0)return 0.f;
  const FVector HeroLocation=Hero->GetActorLocation(),ScoutLocation=Scout->GetActorLocation();
@@ -205,8 +211,11 @@ AMoonfallWorldNPC* AMoonfallUnrealGameMode::SelectCompanionCounterTarget(AMoonfa
 }
 void AMoonfallUnrealGameMode::ResolveCompanionCounterAttack(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,
     AMoonfallWorldNPC* Target,const FVector& Direction,float Damage,float Range){
- if(!CanReceiveCompanionAttack(Hero,Target)||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
-    ||Enemy->bBoss||Enemy->bElite||Enemy->Health<=0.f||Direction.ContainsNaN())return;
+ if(!HasAuthority()||!GetWorld()||!CanReceiveCompanionAttack(Hero,Target)||
+    !FMath::IsFinite(Hero->Health)||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
+    ||Enemy->IsActorBeingDestroyed()||!Enemy->HasLiveEncounterParent()
+    ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
+    ||Direction.ContainsNaN()||Direction.IsNearlyZero())return;
  const FVector From=Enemy->GetActorLocation(),To=Target->GetActorLocation(),Player=Hero->GetActorLocation();
  if(From.ContainsNaN()||To.ContainsNaN()||Player.ContainsNaN()||FMath::Abs(From.Z-To.Z)>100.0
     ||!MoonfallWorldPolicy::CanCompanionCounter(FVector::DistSquared2D(From,To),Range,FVector::DistSquared(From,Player),true)
@@ -251,14 +260,19 @@ bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* H
 void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||!IsValid(Enemy)
     ||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
-    ||Enemy->bBoss||Enemy->bElite||Enemy->Health<=0.f||Hero->Health<=0.f
+    ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||LocalCompanionStance!=EMoonfallCompanionStance::Follow||LocalCompanion->bCompanionDowned)return;
  const FVector HeroLocation=Hero->GetActorLocation(),Target=Enemy->GetActorLocation(),Scout=LocalCompanion->GetActorLocation();
  if(HeroLocation.ContainsNaN()||Target.ContainsNaN()||Scout.ContainsNaN())return;
  if(!MoonfallWorldPolicy::CanReportCompanionThreat(Now,FVector::DistSquared(HeroLocation,Target),
       FVector::DistSquared(Scout,HeroLocation)))return;
  auto* Existing=CompanionThreat.Get();
- if(IsValid(Existing)&&Existing!=Enemy&&Existing->Health>0.f&&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f
+ if(IsValid(Existing)&&Existing!=Enemy&&!Existing->IsActorBeingDestroyed()
+     &&Existing->GetWorld()==GetWorld()&&!Existing->bBoss&&!Existing->bElite
+     &&!Existing->GetActorLocation().ContainsNaN()&&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f
+     &&MoonfallWorldPolicy::FreshCompanionThreat(Now,CompanionThreatAt,Existing->Health,
+         FVector::DistSquared(Existing->GetActorLocation(),HeroLocation))
      &&FVector::DistSquared(Existing->GetActorLocation(),HeroLocation)<FVector::DistSquared(Target,HeroLocation))return;
  CompanionThreat=Enemy;CompanionThreatAt=Now;
 }
@@ -278,22 +292,28 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
      &&CompanionAbilityRole==LocalCompanionRole&&Now<CompanionAbilityEndsAt;
  const float ExtraPosture=(bPrecisionBurst?8.f:0.f)+MoonfallWorldPolicy::CompanionExtraPosture(Rank,Role)+
      MoonfallWorldPolicy::ActiveCompanionTraining(LocalCompanionTraining,Rank,Role,7);
+ const FVector HeroLocation=Hero->GetActorLocation(),ScoutLocation=Scout->GetActorLocation();
+ if(!FMath::IsFinite(Now)||Now<0.f||!MoonfallWorldPolicy::CanCompanionSupportOffensively(Scout->CompanionHealth)
+     ||!FMath::IsFinite(Hero->Health)||HeroLocation.ContainsNaN()||ScoutLocation.ContainsNaN()||Scout->AuthoredHomeLocation.ContainsNaN()
+     ||FVector::DistSquared(HeroLocation,ScoutLocation)>FMath::Square(500.0))return;
+ // At most two cheap candidate checks, then one line-of-sight trace.
+ const auto CanAssist=[&](const AMoonfallEnemy* Enemy,float Age){
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
+      ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=StrikeDamage
+      ||Enemy->bPostureFinisherAvailable||Now<Enemy->PostureBrokenUntil)return false;
+  const FVector Target=Enemy->GetActorLocation();
+  return !Target.ContainsNaN()&&MoonfallWorldPolicy::CanCompanionStrike(Age,Now-LastCompanionStrikeAt,
+      FVector::DistSquared(ScoutLocation,Target),FVector::DistSquared(HeroLocation,Target),true,
+      Rank,Role,LocalCompanionTraining);
+ };
  float Age=-1.f;
  auto* Enemy=Hero->GetRecentCompanionAssistTarget(Age);
- // Player target wins when viable; otherwise defend against a fresh attack commitment.
- if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=StrikeDamage){
+ // Player target wins only when viable; otherwise check a fresh defensive threat.
+ if(!CanAssist(Enemy,Age)){
   Enemy=CompanionThreat.Get();Age=Now-CompanionThreatAt;
-  if(!FMath::IsFinite(Age)||Age<0.f||Age>2.f)return;
+  if(!FMath::IsFinite(Age)||Age<0.f||Age>2.f||!CanAssist(Enemy,Age))return;
  }
- if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
-     ||Enemy->bBoss||Enemy->bElite||Enemy->Health<=StrikeDamage)return;
- const FVector HeroLocation=Hero->GetActorLocation(),ScoutLocation=Scout->GetActorLocation(),Target=Enemy->GetActorLocation();
- if(HeroLocation.ContainsNaN()||ScoutLocation.ContainsNaN()||Target.ContainsNaN()
-     ||Scout->AuthoredHomeLocation.ContainsNaN()
-     ||FVector::DistSquared(HeroLocation,ScoutLocation)>FMath::Square(500.0))return;
- if(!MoonfallWorldPolicy::CanCompanionStrike(Age,Now-LastCompanionStrikeAt,
-      FVector::DistSquared(ScoutLocation,Target),FVector::DistSquared(HeroLocation,Target),true,
-      MoonfallWorldPolicy::CompanionRank(Scout->GetBondWithHero(Hero)),static_cast<int>(LocalCompanionRole),LocalCompanionTraining))return;
+ const FVector Target=Enemy->GetActorLocation();
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(ScoutLocation.X);
  if(MoonfallLivingSimulation::Severe(MoonfallLivingSimulation::WeatherFor(Region,
        MoonfallLivingSimulation::Phase(Now,360.f))))return;
@@ -373,10 +393,15 @@ bool AMoonfallUnrealGameMode::OrderCompanionMove(AMoonfallHeroPawn* Hero,FVector
  LocalCompanionStance=EMoonfallCompanionStance::Hold;return true;
 }
 bool AMoonfallUnrealGameMode::ReviveLocalCompanion(AMoonfallHeroPawn* Hero){
- if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||!LocalCompanion->bCompanionDowned
+ if(!IsLocalCompanionOwner(Hero)||!GetWorld()||Hero->Health<=0.f||!LocalCompanion.IsValid()
+     ||!LocalCompanion->bCompanionDowned||LocalCompanion->IsActorBeingDestroyed()
+     ||LocalCompanion->GetWorld()!=GetWorld()||!FMath::IsFinite(LocalCompanion->CompanionHealth)
+     ||LocalCompanion->CompanionHealth!=0.f
      ||Hero->IsRecentlyInCombatForAmbientAI()||!LocalCompanion->CanHeroInteract(Hero))return false;
  auto* Scout=LocalCompanion.Get();
- auto Next=Hero->GetCompanionParty();Next.Health=50.f;
+ auto Next=Hero->GetCompanionParty();
+ if(Next.ResidentId.IsNone()||Next.ResidentId!=Scout->ResidentId)return false;
+ Next.Health=50.f;
  if(!Hero->CommitCompanionParty(Next))return false;
  Scout->CompanionHealth=50.f;Scout->bCompanionDowned=false;Scout->OnCompanionRecovered();return true;
 }
@@ -400,9 +425,22 @@ void AMoonfallUnrealGameMode::PulseFollower(){
     ||Hero->bResidentContextOpen){FollowerSeparatedAt=-1.f;return;}
  if(Scout->bCompanionDowned){FollowerSeparatedAt=-1.f;Scout->LivingIntent=TEXT("Downed");return;}
  if(Scout->GetBondWithHero(Hero)<60||Hero->GetFactionReputation(Scout->FactionId)<0){FollowerSeparatedAt=-1.f;return;}
- const bool bFreshThreat=CompanionThreat.IsValid()&&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f;
- if(!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f){
-  Scout->CompanionHealth=0.f;Scout->bCompanionDowned=true;FollowerSeparatedAt=-1.f;SyncCompanionVitals(Hero);return;
+ // Revalidate the single recorded threat before recovery or tactical movement.
+ const auto IsFreshThreat=[&](const AMoonfallEnemy* Threat){
+  if(!IsValid(Threat)||Threat->IsActorBeingDestroyed()||Threat->GetWorld()!=GetWorld()
+      ||Threat->bBoss||Threat->bElite)return false;
+  const FVector Player=Hero->GetActorLocation(),Target=Threat->GetActorLocation();
+  return !Player.ContainsNaN()&&!Target.ContainsNaN()&&
+      MoonfallWorldPolicy::FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health,FVector::DistSquared(Player,Target));
+ };
+ const bool bFreshThreat=IsFreshThreat(CompanionThreat.Get());
+ if(!bFreshThreat){CompanionThreat.Reset();CompanionThreatAt=-1000.f;}
+ // Invalid runtime vitals must never be normalized into a saved defeat.
+ if(!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<0.f||Scout->CompanionHealth>100.f){
+  FollowerSeparatedAt=-1.f;return;
+ }
+ if(Scout->CompanionHealth==0.f){
+  Scout->bCompanionDowned=true;FollowerSeparatedAt=-1.f;SyncCompanionVitals(Hero);return;
  }
  if(!bFreshThreat&&!Hero->IsRecentlyInCombatForAmbientAI())Scout->CompanionHealth=FMath::Min(100.f,Scout->CompanionHealth+0.8f);
  SyncCompanionVitals(Hero);
@@ -417,24 +455,46 @@ void AMoonfallUnrealGameMode::PulseFollower(){
    if(Scout->TrySafeFollowerCatchup(Hero)){FollowerSeparatedAt=-1.f;return;}
   }
  }
- if(LocalCompanionStance==EMoonfallCompanionStance::Follow&&CompanionThreat.IsValid()
-     &&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f)TryLocalCompanionStrike(Hero,Now);
- if(!IsValid(Scout)||Scout->IsActorBeingDestroyed())return;
+ if(LocalCompanionStance==EMoonfallCompanionStance::Follow&&bFreshThreat)TryLocalCompanionStrike(Hero,Now);
+ if(!IsValid(Scout)||Scout->IsActorBeingDestroyed()||Scout->bCompanionDowned||LocalCompanion.Get()!=Scout||!IsLocalCompanionOwner(Hero))return;
+ const FString PreviousIntent=Scout->LivingIntent;
+ const auto ResetFollowerMomentum=[&](){
+  Scout->bFollowerWaypointValid=false;Scout->bFollowerTravelFormation=false;Scout->FollowerLastStep=0.0;Scout->FollowerLastMoveAt=-1.f;
+ };
  if(bFollowerMoveOrdered){
   Scout->LivingIntent=TEXT("Moving to order");
+  if(PreviousIntent!=Scout->LivingIntent)ResetFollowerMomentum();
   if(Scout->AdvanceFollowerToward(OrderedFollowerDestination,Now,45.f))bFollowerMoveOrdered=false;
  }else if(LocalCompanionStance==EMoonfallCompanionStance::Follow){
   const FVector Player=Hero->GetActorLocation();
   const auto* Threat=CompanionThreat.Get();
-  const bool bThreat=IsValid(Threat)&&Threat->Health>0.f&&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f
-      &&!Threat->GetActorLocation().ContainsNaN()&&!Player.ContainsNaN()
-      &&FVector::DistSquared(Player,Threat->GetActorLocation())<=FMath::Square(350.0);
+  const bool bThreat=IsFreshThreat(Threat)&&!Player.ContainsNaN()
+      &&FMath::Abs(Player.Z-Threat->GetActorLocation().Z)<=100.0
+      &&!(Threat->GetActorLocation()-Player).GetSafeNormal2D().IsNearlyZero();
   const auto Tactic=MoonfallWorldPolicy::SelectCompanionTactic(Scout->CompanionHealth,
       MoonfallWorldPolicy::CompanionRank(Scout->GetBondWithHero(Hero)),static_cast<int>(LocalCompanionRole),bThreat);
   using MoonfallWorldPolicy::CompanionTactic;
   if(Tactic==CompanionTactic::Follow){
    Scout->LivingIntent=TEXT("Following");
-   Scout->AdvanceFollowerToward(Hero->GetActorLocation(),Now,180.f);
+   if(PreviousIntent!=Scout->LivingIntent)ResetFollowerMomentum();
+   // Trail a moving hero instead of cutting directly across their travel lane.
+   // Idle heroes retain the original follow radius and do not force repositioning.
+   const FVector Velocity=Hero->GetVelocity();
+   const bool bTraveling=!Player.ContainsNaN()&&!Velocity.ContainsNaN()
+       &&MoonfallWorldPolicy::CompanionTravelFormation(Velocity.SizeSquared2D(),Velocity.Z,
+           Scout->bFollowerTravelFormation,bFreshThreat||Hero->IsRecentlyInCombatForAmbientAI());
+   if(bTraveling!=Scout->bFollowerTravelFormation){
+    Scout->bFollowerWaypointValid=false;
+    Scout->bFollowerTravelFormation=bTraveling;
+   }
+   if(bTraveling){
+    const FVector Forward=Velocity.GetSafeNormal2D();
+    const FVector Side(-Forward.Y,Forward.X,0);
+    const double Sign=(GetTypeHash(Scout->ResidentId)%2u)?1.0:-1.0;
+    const double HeroSpeed=Velocity.Size2D();
+    const float AdaptiveMaxStep=MoonfallWorldPolicy::CompanionTravelStepCap(HeroSpeed,Separation);
+    Scout->AdvanceFollowerToward(Player-Forward*200.0+Side*90.0*Sign,Now,85.f,AdaptiveMaxStep);
+   }else Scout->AdvanceFollowerToward(Hero->GetActorLocation(),Now,180.f);
   }else{
    const FVector Toward=(Threat->GetActorLocation()-Player).GetSafeNormal2D();
    const FVector Side(-Toward.Y,Toward.X,0);
@@ -443,9 +503,13 @@ void AMoonfallUnrealGameMode::PulseFollower(){
    if(Tactic==CompanionTactic::Intercept){Goal+=Toward*100.0;Scout->LivingIntent=TEXT("Intercepting");}
    else if(Tactic==CompanionTactic::Flank){Goal+=Toward*100.0+Side*160.0*Sign;Scout->LivingIntent=TEXT("Flanking");}
    else {Goal-=Toward*250.0;Scout->LivingIntent=TEXT("Withdrawing");}
+   if(PreviousIntent!=Scout->LivingIntent)ResetFollowerMomentum();
    Scout->AdvanceFollowerToward(Goal,Now,45.f);
   }
- }else Scout->LivingIntent=LocalCompanionStance==EMoonfallCompanionStance::Hold?TEXT("Holding Position"):TEXT("Passive");
+ }else {
+  Scout->LivingIntent=LocalCompanionStance==EMoonfallCompanionStance::Hold?TEXT("Holding Position"):TEXT("Passive");
+  if(PreviousIntent!=Scout->LivingIntent)ResetFollowerMomentum();
+ }
 }
 bool AMoonfallUnrealGameMode::DismissLocalCompanion(AMoonfallHeroPawn* Hero){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||LocalCompanion->bCompanionDowned)return false;
@@ -572,6 +636,14 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
+int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
+{
+ static_assert(DungeonZoneCount==MoonfallLivingSimulation::RegionCount,"Region count mismatch");
+ if(!bEnableLivingWorldPulse||!bEnableReactiveRegionalDanger||!bRegionalDangerReady||
+    Region<0||Region>=DungeonZoneCount)return -1;
+ return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
+}
+
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World) return;
@@ -606,6 +678,22 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const FVector HeroLocation=bHeroActive ? Hero->GetActorLocation() : FVector::ZeroVector;
  const bool bHeroReady=bHeroActive && !HeroLocation.ContainsNaN();
  const bool bCombatNearby=bHeroReady && Hero->IsRecentlyInCombatForAmbientAI();
+ // Six small ledgers on the existing world pulse; no actor scans or save fields.
+ if(bEnableReactiveRegionalDanger){
+  const bool bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady();
+  const int32 LocalRegion=bCampaignReady&&HeroLocation.Y<=-1800.f&&!Hero->IsNearStartingSanctuary()
+      ?MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X):-1;
+  for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
+       bCombatNearby&&LocalRegion==Z);
+   if(bCampaignReady){
+    int32 Victories=0;
+    for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
+    RegionalBossVictories[Z]=Victories;
+   }
+  }
+  bRegionalDangerReady=bCampaignReady;
+ }else bRegionalDangerReady=false;
  // Retire old ambient actors on the existing four-second pulse, not via
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {
@@ -683,6 +771,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           &&bGuideSafe&&Bond>=60&&Hero->GetFactionReputation(NPC->FactionId)>=0
           &&FVector::DistSquared(HeroLocation,NPC->AuthoredHomeLocation)<=FMath::Square(450.0);
       const bool bGuide=!bGuideBudgetUsed&&bStanceAllowsGuide&&NPC->bAllowLocalScoutGuidance&&NPC->bUsePersonalityRoutines
+          &&MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger())
           &&NPC->SocialRole==FName(TEXT("Scout"))
           &&MoonfallWorldPolicy::CanLocalGuide(Bond,Hero->GetFactionReputation(NPC->FactionId),
              FVector::DistSquared(HeroLocation,NPC->AuthoredHomeLocation),
@@ -695,7 +784,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
-          && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting"))
+          && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
+          && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
+          && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
  if (bCombatNearby) TryLocalCompanionStrike(Hero,Now);
@@ -741,8 +832,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const FTransform SpawnTransform(FRotator::ZeroRotator,SpawnPosition);
  const auto CurrentWeather=MoonfallLivingSimulation::WeatherFor(
      Region,MoonfallLivingSimulation::Phase(Now,360.f));
- const auto Event=MoonfallLivingSimulation::EncounterForWeather(
+ const auto PlannedEvent=MoonfallLivingSimulation::EncounterForWeather(
      Region,Phase,CurrentWeather);
+ const int32 Danger=GetRegionalDanger(Region);
+ const auto Event=Danger>=0?MoonfallLivingSimulation::ReactiveEncounter(
+     PlannedEvent,CurrentWeather,Danger,RegionalBossVictories[Region]):PlannedEvent;
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -806,6 +900,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     FString Story=Visitor->Greeting.ToString()+TEXT(" ")+RegionRumors[Region];
     if (MoonfallLivingSimulation::Severe(CurrentWeather))
      Story+=TEXT(" The weather has made travel dangerous.");
+    if(Danger>=65&&Event==MoonfallLivingSimulation::EEvent::Patrol)
+     Story+=TEXT(" Recent fighting has put this province on alert.");
+    else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
+     Story+=TEXT(" With the dungeon bosses defeated, the roads are quieter.");
     Visitor->Greeting=FText::FromString(Story);
    }
    Visitor->FinishSpawning(SpawnTransform);
