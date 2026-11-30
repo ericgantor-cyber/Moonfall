@@ -7,12 +7,94 @@ import math
 from itertools import product
 from pathlib import Path
 import bpy
+from mathutils import Matrix
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf"
 FBX = ROOT / "Saved/CustomPlayerArt/SK_MF_CustomPlayerPhysiquePilot.fbx"
 REPORT = FBX.with_name("roundtrip-report.json")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
+
+def inspect_pose_deformation(mesh, rig, keys, faces):
+    """Exercise Blender's actual armature modifier, not just raw shape keys."""
+    poses = {
+        "stride_sample": (("thigh_l", "X", 18), ("thigh_r", "X", -18),
+                          ("calf_r", "X", 20), ("upper_arm_l", "X", -12)),
+        "arm_flex_sample": (("upper_arm_l", "Z", 15), ("forearm_l", "X", 25),
+                            ("upper_arm_r", "Z", -10), ("forearm_r", "X", 20)),
+        "torso_turn_sample": (("spine", "Y", 12), ("chest", "Y", 15),
+                              ("thigh_r", "X", 10)),
+    }
+    saved_pose = {bone.name: bone.matrix_basis.copy() for bone in rig.pose.bones}
+    saved_values = {name: keys.key_blocks[name].value for name in NAMES}
+    def sample(weight):
+        for name in NAMES:
+            keys.key_blocks[name].value = weight
+        bpy.context.view_layer.update()
+        evaluated = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        data = evaluated.to_mesh()
+        try:
+            if len(data.vertices) != len(mesh.data.vertices):
+                raise RuntimeError("Pose changed vertex count.")
+            points = [evaluated.matrix_world @ vertex.co for vertex in data.vertices]
+            if any(not math.isfinite(v) for point in points for v in point):
+                raise RuntimeError("Nonfinite skinned position.")
+            return points
+        finally:
+            evaluated.to_mesh_clear()
+    def rms(a, b):
+        return math.sqrt(sum((x-y).length_squared for x, y in zip(a, b))/len(a))
+    def face_normal(points, face):
+        a, b, c = (points[i] for i in face)
+        return (b-a).cross(c-a)
+    reports = {}
+    try:
+        neutral = sample(0.0)
+        for name, rotations in poses.items():
+            for bone in rig.pose.bones:
+                bone.matrix_basis = saved_pose[bone.name]
+            for bone_name, axis, degrees in rotations:
+                bone = rig.pose.bones[bone_name]
+                bone.matrix_basis = saved_pose[bone_name] @ Matrix.Rotation(
+                    math.radians(degrees), 4, axis)
+            posed = sample(0.0)
+            motion = rms(neutral, posed)
+            if not math.isfinite(motion) or motion < 0.001:
+                raise RuntimeError("Armature pose did not deform mesh: " + name)
+            reference = [face_normal(posed, face) for face in faces]
+            if any(n.length <= 1e-12 for n in reference):
+                raise RuntimeError("Collapsed triangle in posed baseline: " + name)
+            minimum, maximum, min_cosine = float("inf"), 0.0, 1.0
+            effects = []
+            for weight in (0.5, 1.0):
+                grown = sample(weight)
+                effect = rms(posed, grown)
+                if not math.isfinite(effect) or effect <= 0.0001:
+                    raise RuntimeError("Physique morph lost under skinning: " + name)
+                effects.append(effect)
+                for face, original in zip(faces, reference):
+                    normal = face_normal(grown, face)
+                    ratio = normal.length / original.length
+                    if not math.isfinite(ratio) or not 0.2 <= ratio <= 5.0:
+                        raise RuntimeError("Excessive posed morph deformation: " + name)
+                    cosine = normal.dot(original) / (normal.length * original.length)
+                    if not math.isfinite(cosine) or cosine <= 0.0:
+                        raise RuntimeError("Folded posed morph triangle: " + name)
+                    minimum, maximum = min(minimum, ratio), max(maximum, ratio)
+                    min_cosine = min(min_cosine, cosine)
+            if effects[1] <= effects[0]:
+                raise RuntimeError("Full physique failed to exceed half physique: " + name)
+            reports[name] = {"motion_rms_m": motion, "half_growth_rms_m": effects[0],
+                             "full_growth_rms_m": effects[1], "min_area_ratio": minimum,
+                             "max_area_ratio": maximum, "min_normal_cosine": min_cosine,
+                             "triangle_samples": len(faces)*2}
+    finally:
+        for bone in rig.pose.bones:
+            bone.matrix_basis = saved_pose[bone.name]
+        for name, value in saved_values.items():
+            keys.key_blocks[name].value = value
+        bpy.context.view_layer.update()
+    return reports
 
 def inspect():
     objects = list(bpy.context.scene.objects)
@@ -103,9 +185,10 @@ def inspect():
             low, high = min(low, ratio), max(high, ratio)
             cosine_min = min(cosine_min, cosine)
             samples += 1
+    pose_report = inspect_pose_deformation(mesh, rig, keys, faces)
     return {"vertices": len(mesh.data.vertices), "triangles": len(faces),
             "height_m": height, "bones": bones, "max_morph_displacement_m": morphs,
-            "morph_profiles": profiles, "combined_deformation": {
+            "morph_profiles": profiles, "posed_deformation": pose_report, "combined_deformation": {
                 "combinations": 81, "triangle_samples": samples,
                 "min_area_ratio": low, "max_area_ratio": high,
                 "min_normal_cosine": cosine_min}}
