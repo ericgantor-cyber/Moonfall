@@ -332,14 +332,27 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
  // Commit cooldown before damage callbacks to prevent reentrant support.
  LastCompanionStrikeAt=Now;
  if(!Enemy->TryCompanionSupportStrike(StrikeDamage))return;
- if(bPrecisionBurst)CompanionAbilityEndsAt=-1000.f;
- if(IsValid(Enemy)&&IsValid(Scout))Enemy->RememberCompanionAttacker(Scout,Now);
+ // Damage and posture events may synchronously dismiss or replace followers.
+ const auto IsCurrentScout=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()&&IsLocalCompanionOwner(Hero)
+      &&Hero->Health>0.f&&IsValid(Scout)&&LocalCompanion.Get()==Scout
+      &&!Scout->IsActorBeingDestroyed()&&Scout->GetWorld()==GetWorld()&&!Scout->bCompanionDowned
+      &&FMath::IsFinite(Scout->CompanionHealth)&&Scout->CompanionHealth>0.f&&Scout->CompanionHealth<=100.f;
+ };
+ if(!IsCurrentScout())return;
+ if(bPrecisionBurst&&CompanionAbilityRole==LocalCompanionRole&&LocalCompanionRole==EMoonfallCompanionRole::Striker)
+  CompanionAbilityEndsAt=-1000.f;
+ const auto IsLiveTarget=[&](){
+  return IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&Enemy->GetWorld()==GetWorld()
+      &&Enemy->HasLiveEncounterParent()&&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f;
+ };
+ if(IsLiveTarget())Enemy->RememberCompanionAttacker(Scout,Now);
  // Precision only adds pressure on a surviving ordinary target that is
  // not already exposed. The enemy owns posture limits and break resolution.
- if(ExtraPosture>0.f&&IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&!Enemy->bBoss&&!Enemy->bElite
-     &&Enemy->Health>0.f&&!Enemy->bPostureFinisherAvailable&&Now>=Enemy->PostureBrokenUntil)
+ if(ExtraPosture>0.f&&IsLiveTarget()&&!Enemy->bBoss&&!Enemy->bElite
+     &&!Enemy->bPostureFinisherAvailable&&FMath::IsFinite(Enemy->PostureBrokenUntil)&&Now>=Enemy->PostureBrokenUntil)
   Enemy->ApplyPostureDamage(ExtraPosture);
- if(IsValid(Scout)&&!Scout->IsActorBeingDestroyed())Scout->OnCompanionSupportStrike();
+ if(IsCurrentScout())Scout->OnCompanionSupportStrike();
 }
 bool AMoonfallUnrealGameMode::SetLocalCompanionStance(AMoonfallHeroPawn* Hero,EMoonfallCompanionStance Stance){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||Hero->Health<=0.f)return false;
