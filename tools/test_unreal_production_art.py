@@ -605,6 +605,22 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        evidence_path = ROOT / "Content/Python/custom_player_animation_evidence.py"
+        evidence_scope = {}
+        exec(compile(evidence_path.read_text(), str(evidence_path), "exec"), evidence_scope)
+        validate = evidence_scope["require_animated_body"]
+        good = {"frames_sampled": 5, "triangle_samples": 37360, "min_area_ratio": 0.982,
+                "max_area_ratio": 1.565, "min_normal_cosine": 0.946, "min_full_growth_rms_m": 0.0187}
+        validate({"animated_body": good}, "Walk")
+        with self.assertRaises(RuntimeError):
+            validate({}, "Walk")
+        for key, value in (("frames_sampled", 4), ("triangle_samples", 0), ("min_area_ratio", 0.0),
+                           ("max_area_ratio", 6.0), ("min_normal_cosine", -0.1),
+                           ("min_full_growth_rms_m", float("nan")), ("min_full_growth_rms_m", True)):
+            with self.assertRaises(RuntimeError):
+                validate({"animated_body": dict(good, **{key: value})}, "Walk")
+        for script_name in ("import_custom_player_locomotion.py", "prepare_custom_player_pilot.py"):
+            self.assertIn("require_animated_body(", (ROOT / "Content/Python" / script_name).read_text())
         for token in ('bound_meshes[0].select_set(True)', 'object_types={"ARMATURE", "MESH"}', 'use_mesh_modifiers=False', 'Animation rest frame differs:'):
             self.assertIn(token, generator)
         for token in ('inspect_animated_body(rig, start, end)', 'animated_rig.pose.bones[bone.name].matrix_basis.copy()', 'evaluated.to_mesh()', 'for weight in (0.5, 1.0)', '"animated_body": deformation', 'effects[1] <= effects[0]'):

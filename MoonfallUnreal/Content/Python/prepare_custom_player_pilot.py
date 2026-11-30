@@ -34,11 +34,13 @@ def verify_inputs():
             or motion.get("body_sha256") != body.get("fbx_sha256")
             or set(motion.get("clips", {})) != set(CLIPS)):
         raise RuntimeError("Require current, verified body and five animation artifacts.")
+    require_animated_body = runpy.run_path(str(SCRIPTS / "custom_player_animation_evidence.py"))["require_animated_body"]
     for label, frames in CLIPS.items():
         evidence = motion["clips"][label]
         if (evidence.get("frames") != frames
                 or evidence.get("sha256") != sha(ART / ("AN_MF_CustomPlayer_" + label + ".fbx"))):
             raise RuntimeError("Stale animation artifact: " + label)
+        require_animated_body(evidence, label)
 
 def run():
     if not (PROJECT / "MoonfallUnreal.uproject").is_file():

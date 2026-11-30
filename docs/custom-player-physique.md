@@ -129,3 +129,6 @@ Every exported animation is now reimported alongside the exact verified body FBX
 
 ### Animation bind-pose repair
 The first expanded deformation run rejected the walk clip at the left forearm rest-frame comparison. A rig-only FBX may omit a skin bind pose when its first animation key is already bent. The export now carries the exact verified skinned mesh with the armature to preserve the bind-pose record, with modifiers disabled to preserve shape keys. Unreal still imports these files as animation only (`import_mesh=False`). The strict rest-frame and deformation gates remain unchanged; diagnostics now report the maximum matrix difference. This repair must pass a fresh Blender run before being called verified.
+
+### Verified animation evidence enforced at import
+The successful repaired Blender run tested 186,800 animated triangle samples across five clips, with zero loop/root drift, minimum face-normal cosine 0.9469456, and minimum full-growth RMS displacement 0.0187772 m. Both editor entry points now reject old reports lacking animated-body evidence and reject nonfinite or out-of-bounds metrics, using one shared pure validator and executable source regressions. Exact FBX hashes remain required. Reports describe Blender evidence, not Unreal import or gameplay verification.

@@ -4,6 +4,7 @@ Import the pilot body first. No existing package is replaced or saved.
 import hashlib
 import json
 import math
+import runpy
 from pathlib import Path
 import unreal
 
@@ -32,6 +33,7 @@ def run():
     clips = anim_report.get("clips", {})
     if set(clips) != set(CLIPS):
         raise RuntimeError("Expected all five verified locomotion clips.")
+    require_animated_body = runpy.run_path(str(PROJECT / "Content/Python/custom_player_animation_evidence.py"))["require_animated_body"]
     inputs = {}
     for label, frames in CLIPS.items():
         name = "AN_MF_CustomPlayer_" + label
@@ -39,6 +41,7 @@ def run():
         if (path.resolve().parent != DIR.resolve() or clips[label].get("frames") != frames
                 or clips[label].get("sha256") != digest(path)):
             raise RuntimeError("Invalid or stale animation artifact: " + label)
+        require_animated_body(clips[label], label)
         inputs[name] = (path, frames)
     body = unreal.EditorAssetLibrary.load_asset(PILOT + "/" + BODY_NAME)
     if not isinstance(body, unreal.SkeletalMesh):
