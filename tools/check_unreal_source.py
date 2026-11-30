@@ -6030,6 +6030,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         direction = hero.split("bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(", 1)[1].split("bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(", 1)[0]
         self.assertLess(direction.index("TGuardValue<int32> AngleGuard"), direction.index("return ApplyMoonfallDamageFrom("))
 
+    def test_save_writer_rejects_corrupt_progression_before_snapshot(self):
+        save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
+            "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        for guard in ("MaxHealth<=0.f", "Health>MaxHealth", "Level<1", "Level>100",
+                      "Experience<0", "Experience>1000000", "ExperienceToNextLevel!=100+(Level-1)*55",
+                      "Salvage<0", "Salvage>100000000", "RaceId<0", "RaceId>11",
+                      "LeftSpell<0", "LeftSpell>100", "RightSpell<0", "RightSpell>5"):
+            self.assertLess(save.index(guard), save.index("RevealAtlasAtWorldLocation()"))
+            self.assertLess(save.index(guard), save.index("CreateSaveGameObject("))
+
     def test_resident_quest_transactions_validate_world_and_progression(self):
         accept = self.hero_cpp.split("bool AMoonfallHeroPawn::AcceptResidentQuest(", 1)[1].split("bool AMoonfallHeroPawn::CompleteResidentQuest(", 1)[0]
         complete = self.hero_cpp.split("bool AMoonfallHeroPawn::CompleteResidentQuest(", 1)[1].split("\n}", 1)[0]
