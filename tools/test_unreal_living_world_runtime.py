@@ -837,6 +837,17 @@ int main(){
         for guard in ("IsLocalCompanionOwner(Hero)","!Scout->bCompanionDowned","FMath::IsFinite(Scout->CompanionHealth)","Hero->Health>0.f"):
             self.assertIn(guard,eligibility)
 
+    def test_companion_ability_rejects_invalid_actor_and_party_identity(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        ability=mode.split("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(",1)[1].split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[0]
+        for guard in ("Scout->IsActorBeingDestroyed()", "Scout->GetWorld()!=GetWorld()",
+                      "!FMath::IsFinite(Scout->CompanionHealth)", "Scout->CompanionHealth<=0.f",
+                      "Scout->CompanionHealth>100.f"):
+            self.assertLess(ability.index(guard),ability.index("CanActivateCompanionAbility("))
+        for guard in ("Next.ResidentId.IsNone()", "Next.ResidentId!=Scout->ResidentId"):
+            self.assertLess(ability.index(guard),ability.index("Next.AbilityReadyUtc="))
+        self.assertLess(ability.index("Hero->CommitCompanionParty(Next)"),ability.index("CompanionAbilityReadyAt=Now+Cooldown"))
+
     def test_v27_companion_tactics_and_active_abilities(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
