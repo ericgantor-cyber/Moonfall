@@ -832,11 +832,14 @@ class ProductionArtTests(unittest.TestCase):
                       "GroundLocomotionBlend=0.f", "bGrounded=false", "bFalling=false", "bSwimming=false"):
             self.assertIn(token, anim_header)
         for token in ("SmoothedGroundLocomotionBlend=0.f", "SnapshotOwner.Reset()",
-                      "SnapshotOwner.Get()==Owner", "bContinuousGround",
+                      "SnapshotOwner.Get()==Owner", "SnapshotBody.Reset()",
+                      "SnapshotBody.Get()==BodyAsset", "SnapshotBody=BodyAsset", "bContinuousGround",
                       "MoonfallPhysique::SmoothGroundBlend(PreviousBlend,GroundLocomotionBlend,DeltaSeconds)",
                       "UpdatePhysiqueSnapshot(DeltaSeconds)"):
             self.assertIn(token, anim)
         self.assertIn("float SmoothedGroundLocomotionBlend=0.f", anim_header)
+        self.assertIn("TWeakObjectPtr<USkeletalMesh> SnapshotBody", anim_header)
+        self.assertLess(anim.index("!FMath::IsFinite(Velocity.Z)"), anim.index("bGrounded=Movement->IsMovingOnGround()"))
         for token in ("float VerticalSpeed=0.f", "float AirborneSeconds=0.f",
                       "bool bJustLanded=false", "float LandingBlend=0.f"):
             self.assertIn(token, anim_header)
