@@ -70,6 +70,22 @@ assert "PairedGate->PairedGate == this" in gate
 assert "bEnableSeaPassage && PairedGate->bEnableSeaPassage" in gate
 assert "GetWorld() != PairedGate->GetWorld()" in gate
 
+# Authority and finite transforms must be established before teleportation.
+board = gate.split("bool AMoonfallNorthFerryGate::BoardFerry(", 1)[1].split(
+    "void AMoonfallNorthFerryGate::UpdateAutomaticVoyage()", 1)[0]
+for guard in ("!HasAuthority()", "Hero->IsActorBeingDestroyed()",
+              "GetActorLocation().ContainsNaN()", "Hero->GetActorRotation().ContainsNaN()",
+              "PairedGate->GetActorRotation().ContainsNaN()",
+              "SailingVessel->GetActorTransform().ContainsNaN()",
+              "!FMath::IsFinite(GetWorld()->GetTimeSeconds())"):
+    assert board.index(guard) < board.index("Hero->TeleportTo(DeckSpawn"), guard
+update = gate.split("void AMoonfallNorthFerryGate::UpdateAutomaticVoyage()", 1)[1]
+assert update.index("!Arrival->GetActorRotation().ContainsNaN()") < update.index("Hero->TeleportTo(Destination")
+stop = gate.split("void AMoonfallNorthFerryGate::StopAutomaticVoyage(", 1)[1].split(
+    "bool AMoonfallNorthFerryGate::IsVoyagerAboard(", 1)[0]
+assert stop.index("!OriginalBoardingRotation.ContainsNaN()") < stop.index("Hero->TeleportTo(SafeOriginal")
+assert stop.index("!GetActorRotation().ContainsNaN()") < stop.index("Hero->TeleportTo(Fallback")
+
 # Preview authoring may not mutate the main startup map or game content.
 for forbidden in (
     "SaveGameToSlot(", "LoadGameFromSlot(", "delete_asset(",
