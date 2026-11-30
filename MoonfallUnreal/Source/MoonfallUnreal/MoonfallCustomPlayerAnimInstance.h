@@ -51,6 +51,16 @@ public:
  bool bJustLanded=false;
  UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
  float LandingBlend=0.f;
+ // Opt-in terrain data from the movement component's existing floor query.
+ // This is a floor-plane hint for authored graphs, not a per-foot IK solver.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Terrain")
+ bool bEnableTerrainSnapshot=false;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Terrain")
+ bool bHasWalkableTerrain=false;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Terrain")
+ FVector TerrainNormal=FVector::UpVector;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Terrain")
+ float TerrainSlopeDegrees=0.f;
 private:
  void ResetPhysiqueSnapshot();
  void UpdatePhysiqueSnapshot(float DeltaSeconds);
