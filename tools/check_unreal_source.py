@@ -2558,6 +2558,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         rings = self.hero_cpp.split("bool AMoonfallHeroPawn::CanEditEquippedRings()", 1)[1].split("\n}", 1)[0]
         self.assertIn("Health<=MaxHealth&&!bWorldProgressSaveInProgress", rings)
 
+    def test_spell_loadout_and_cast_preflight(self):
+        for method, mutation in (
+            ("EquipSpellBookSelection", "LeftSpell = SpellBookSelection"),
+            ("EquipRightHandFavorite", "ReadyRightHandWeapon()"),
+            ("ReadyRightHandSpell", "RightSpell = School"),
+            ("ReadyRightHandWeapon", "SwordBuffer.Clear()"),
+        ):
+            body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+        cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(cast.index("Mana > MaxMana"), cast.index("Mana -= Costs[School] * Multiplier"))
+        self.assertLess(cast.index("if (Enemy->IsActorBeingDestroyed()) return false;"),
+                        cast.index("Enemy->TakeSpellDamage("))
+
     def test_inventory_equipping_validates_item_codes_and_recalculates_armor(self):
         self.assertIn("bool EquipInventoryItem(int32 InventoryIndex);", self.hero_h)
         for field in ("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode"):
@@ -7977,6 +7991,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "bPersistentSaveWritesBlocked", "bCharacterStatsOpen", "FocusedResident.IsValid()"):
             self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
 
+    def test_loot_transaction_rejects_active_save_and_subpanels(self):
+        for method, mutation in (
+            ("CollectPersistedGroundEquipmentCode", "PendingWorldLoot.RemoveAt("),
+            ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
+            ("RegisterPersistentEquipmentDrops", "PendingWorldLoot.Append("),
+        ):
+            body = self.hero_cpp.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+            if method == "CollectGroundEquipmentCodeImpl":
+                for panel in ("bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                              "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+                    self.assertLess(body.index(panel), body.index(mutation))
+
     def test_ground_loot_spawn_validates_state_and_coordinates(self):
         spawn = self.hero_cpp.split("void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(", 1)[1].split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[0]
         for guard in ("!FMath::IsFinite(Health)", "IsActorBeingDestroyed()", "bWorldProgressLoadInProgress", "Origin.ContainsNaN()", "Origin.SizeSquared() >= 1.0e14f", "LevelId.IsNone()"):
@@ -8017,6 +8044,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         shrine = self.hero_cpp.split("bool AMoonfallHeroPawn::DiscoverShrine(", 1)[1].split("int32 AMoonfallHeroPawn::GetDungeonTreasureState", 1)[0]
         self.assertLess(shrine.index("!GetWorld()"), shrine.index("GetWorld()->LineTraceTestByChannel"))
         self.assertLess(shrine.index("!FMath::IsFinite(Health)"), shrine.index("DiscoveredShrineIds.Add("))
+
+    def test_shrine_rest_authority_visibility_and_spawn_rotation(self):
+        discover = self.hero_cpp.split("bool AMoonfallHeroPawn::DiscoverShrine(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(discover.index("!IsValid(Capsule) || GetActorQuat().ContainsNaN()"),
+                        discover.index("OverlapBlockingTestByChannel("))
+        rest = self.hero_cpp.split("void AMoonfallHeroPawn::RestAtDiscoveredPreviewShrine(", 1)[1].split("\n}", 1)[0]
+        for guard in ("!HasAuthority()", "RestSight.AddIgnoredActor(this)",
+                      "RestSight.AddIgnoredActor(Shrine)", "LineTraceTestByChannel(PlayerPos"):
+            self.assertLess(rest.index(guard), rest.index("Health = MaxHealth;"))
+        self.assertLess(rest.index("LineTraceTestByChannel(PlayerPos"), rest.index("Mana = MaxMana;"))
 
     def test_dungeon_and_loot_modal_gates_include_talent_web(self):
         dungeon = (ROOT / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")

@@ -560,7 +560,7 @@ class TestRacialPersistence(unittest.TestCase):
             "bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[0]
         self.assertIn('#include "Components/CapsuleComponent.h"', self.cpp)
         self.assertIn("const UCapsuleComponent* Capsule = GetCapsuleComponent();", discover)
-        self.assertIn("if (!Capsule) return false;", discover)
+        self.assertIn("if (!IsValid(Capsule) || GetActorQuat().ContainsNaN()) return false;", discover)
         self.assertIn("Capsule->GetScaledCapsuleSize(CapsuleRadius, CapsuleHalfHeight);", discover)
         self.assertIn("FMath::IsFinite(CapsuleRadius)", discover)
         self.assertIn("FMath::IsFinite(CapsuleHalfHeight)", discover)
