@@ -831,6 +831,12 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("WalkReferenceSpeed=600.f", "RunReferenceSpeed=870.f",
                       "GroundLocomotionBlend=0.f", "bGrounded=false", "bFalling=false", "bSwimming=false"):
             self.assertIn(token, anim_header)
+        for token in ("SmoothedGroundLocomotionBlend=0.f", "SnapshotOwner.Reset()",
+                      "SnapshotOwner.Get()==Owner", "bContinuousGround",
+                      "MoonfallPhysique::SmoothGroundBlend(PreviousBlend,GroundLocomotionBlend,DeltaSeconds)",
+                      "UpdatePhysiqueSnapshot(DeltaSeconds)"):
+            self.assertIn(token, anim)
+        self.assertIn("float SmoothedGroundLocomotionBlend=0.f", anim_header)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
