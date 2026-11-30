@@ -837,6 +837,16 @@ int main(){
         for guard in ("IsLocalCompanionOwner(Hero)","!Scout->bCompanionDowned","FMath::IsFinite(Scout->CompanionHealth)","Hero->Health>0.f"):
             self.assertIn(guard,eligibility)
 
+    def test_companion_targeting_excludes_orphaned_encounter_minions(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        report=mode.split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[1].split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[0]
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[0]
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseFollower(",1)[1]
+        self.assertLess(report.index("!Enemy->HasLiveEncounterParent()"),report.index("CanReportCompanionThreat("))
+        self.assertLess(report.index("Existing->HasLiveEncounterParent()"),report.index("FreshCompanionThreat("))
+        self.assertLess(strike.index("!Enemy->HasLiveEncounterParent()"),strike.index("CanCompanionStrike("))
+        self.assertLess(pulse.index("!Threat->HasLiveEncounterParent()"),pulse.index("FreshCompanionThreat("))
+
     def test_companion_ability_rejects_invalid_actor_and_party_identity(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         ability=mode.split("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(",1)[1].split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[0]
