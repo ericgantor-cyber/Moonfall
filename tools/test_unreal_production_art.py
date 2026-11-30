@@ -858,6 +858,15 @@ class ProductionArtTests(unittest.TestCase):
                       "Normal.GetSafeNormal()", "Unit.Z>0.0", "Unit.IsNormalized()"):
             self.assertIn(token, anim)
         self.assertNotIn("LineTrace", anim)
+        for token in ("LandingPoseWeight=0.f", "MoveForwardBlend=0.f", "MoveRightBlend=0.f",
+                      "TerrainForwardGrade=0.f", "TerrainRightGrade=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("LandingPoseWeight=MoveForwardBlend=MoveRightBlend=0.f",
+                      "TerrainForwardGrade=TerrainRightGrade=0.f",
+                      "MoonfallPhysique::ReleaseLanding(PreviousLandingPose,DeltaSeconds)",
+                      "MoonfallPhysique::DirectionalBlend(", "ActorRotation.ContainsNaN()",
+                      "MoonfallPhysique::TerrainGrade(", "Movement->MaxSwimSpeed"):
+            self.assertIn(token, anim)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
