@@ -210,8 +210,11 @@ bool FMoonfallCustomPlayerPilotConfigurationTest::RunTest(const FString& Paramet
    if(IsValid(Component)&&IsValid(Component->GetStaticMesh())
        &&Component->GetStaticMesh()->GetPathName()==TEXT("/Engine/BasicShapes/Cube.Cube")
        &&P.Equals(FVector(0,0,-25),1.0)&&S.Equals(FVector(80,40,0.5),0.01)
+       &&Block->GetActorRotation().Equals(FRotator::ZeroRotator,0.01)
+       &&Block->GetActorEnableCollision()
        &&Component->GetCollisionProfileName()==FName(TEXT("BlockAll"))
-       &&Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)++SafeFloors;
+       &&Component->IsQueryCollisionEnabled()
+       &&Component->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block)++SafeFloors;
   }
   bOK=TestFalse(TEXT("No preplaced hero in pilot level"),Actor->IsA(AMoonfallHeroPawn::StaticClass()))&&bOK;
  }
