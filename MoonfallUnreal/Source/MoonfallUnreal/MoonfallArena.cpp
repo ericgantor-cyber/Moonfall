@@ -778,10 +778,14 @@ void AMoonfallArena::BeginPlay() {
     const auto P=M::RoutePlacement(I);
     if(P.Region==6&&!bEnableStartingSanctuary)continue;
     const FVector Origin=GetActorTransform().TransformPosition(FVector(P.X,P.Y,0.f));
+    // Never submit malformed or unreasonably distant coordinates to physics.
+    if(Origin.ContainsNaN()||Origin.SizeSquared()>=1.0e14)continue;
     FHitResult Ground;
     if(!GetWorld()->LineTraceSingleByChannel(Ground,Origin+FVector(0,0,250),
         Origin-FVector(0,0,100),ECC_Visibility,OrbTrace))continue;
-    if(Ground.GetActor()!=this||Ground.ImpactNormal.Z<0.7f)continue;
+    if(!Ground.IsValidBlockingHit()||Ground.GetActor()!=this||
+       Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()||
+       Ground.ImpactNormal.Z<0.7f)continue;
     const FVector Location=Ground.ImpactPoint+FVector(0,0,100.f);
     if(Location.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Location,
         FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(40.f),OrbTrace))continue;
