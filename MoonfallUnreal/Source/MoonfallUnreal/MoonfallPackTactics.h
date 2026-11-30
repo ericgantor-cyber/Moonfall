@@ -2,6 +2,22 @@
 #include <cmath>
 // Bounded decision-time pack coordination; no new timers or actor registry.
 namespace MoonfallPackTactics {
+enum class CombatRole : unsigned int { Vanguard=0u, Scout=1u, Ranged=2u, PackLeader=3u, Caster=4u };
+constexpr CombatRole RoleForEncounterSlot(int Slot,bool bElite){
+ if(bElite)return CombatRole::PackLeader;
+ return Slot==0?CombatRole::Scout:Slot==1?CombatRole::Ranged:CombatRole::Vanguard;
+}
+constexpr bool IsRangedRole(CombatRole Role){return Role==CombatRole::Ranged||Role==CombatRole::Caster;}
+constexpr bool IsCasterRole(CombatRole Role){return Role==CombatRole::Caster;}
+constexpr float RangedProjectileSpeed(bool bCaster){return bCaster?650.f:850.f;}
+constexpr float RangedProjectileWindup(bool bCaster){return bCaster?1.2f:0.95f;}
+constexpr float RangedProjectileDamageScale(bool bCaster){return bCaster?0.95f:1.f;}
+constexpr double RangedPreferredRange=390.0;
+constexpr float RangedAttackRange=520.f;
+inline int RangedRepositionMode(double Distance){
+ if(!std::isfinite(Distance)||Distance<0.0)return 0;
+ return Distance<280.0?-1:Distance>520.0?1:0;
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}

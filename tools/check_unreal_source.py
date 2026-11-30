@@ -4593,7 +4593,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bSidestepClearedObstacle = !EscapeHit.bBlockingHit && bEscapeMadeProgress;", tick)
         self.assertIn("if (Hit.bBlockingHit && Now >= NextBlockedRepathAt)", tick)
         retry = tick.split("if (Hit.bBlockingHit && Now >= NextBlockedRepathAt)", 1)[1].split(
-            "} else if (Distance <= AttackRange", 1)[0]
+            "} else if (Distance <= EffectiveAttackRange", 1)[0]
         self.assertIn("NextBlockedRepathAt = Now + 0.5f;", retry)
         self.assertIn("if (!bSidestepClearedObstacle) {", retry)
         self.assertLess(retry.index("if (!bSidestepClearedObstacle) {"),
@@ -4620,7 +4620,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NextPathRefreshAt = 0.f;", tick)
         self.assertIn("FVector::DistSquared2D(EnemyPosition, LastKnownHeroPosition) <= FMath::Square(85.f)", tick)
         self.assertIn("LastSawHeroAt = -100.f;", tick)
-        self.assertLess(tick.index("LastSawHeroAt = -100.f;"), tick.index("if ((Distance > AttackRange || (!bBoss && !bCanSeeHero))"))
+        self.assertLess(tick.index("LastSawHeroAt = -100.f;"), tick.index("if ((Distance > EffectiveAttackRange || (!bBoss && !bCanSeeHero) || bRangedNeedsReposition)"))
         self.assertEqual(tick.count("Nav->ProjectPointToNavigation("), 1)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
 
@@ -4740,7 +4740,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const bool bDivineRangedCastCandidate = bDivineSignatureDue", tick)
         self.assertIn("Distance > AttackRange && Distance <= 750.f;", tick)
         self.assertIn("&& Distance < 2200.f && !bDivineRangedCastReady)", tick)
-        self.assertIn("} else if (Distance <= AttackRange || bDivineRangedCastReady) {", tick)
+        self.assertIn("} else if (Distance <= EffectiveAttackRange || bDivineRangedCastReady) {", tick)
         self.assertIn("if (!bDivineRangedCastReady", tick)
         self.assertIn("if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0)", tick)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
@@ -4899,9 +4899,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         layout = (ROOT / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         combat = layout.split("bool AMoonfallDungeonLayout::StartCombatChamber(", 1)[1].split(
             "bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
-        self.assertIn("if (!bEliteEncounter && Spawned == 0 && Count > 1)", combat)
+        self.assertIn("if (CombatRole==MoonfallPackTactics::CombatRole::Scout && Count > 1)", combat)
         self.assertNotIn("if (!bEliteEncounter && Index == 0 && Count > 1)", combat)
-        self.assertLess(combat.index("if (!bEliteEncounter && Spawned == 0 && Count > 1)"),
+        self.assertLess(combat.index("if (CombatRole==MoonfallPackTactics::CombatRole::Scout && Count > 1)"),
                         combat.index("++Spawned;"))
         self.assertIn('Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));', combat)
         self.assertLess(combat.index('Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));'),
@@ -4914,7 +4914,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_enemy_formation_lanes_spread_pursuit_without_more_nav_lookups(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("Distance > AttackRange * 2.f && Distance < 900.f", tick)
+        self.assertIn("Distance > EffectiveAttackRange * 2.f && Distance < 900.f", tick)
         self.assertIn("const uint32 LaneActorId = GetUniqueID();", tick)
         self.assertIn("FlankSign = MoonfallPackTactics::ApproachLaneSign(LaneActorId);", tick)
         self.assertIn("FlankDistance = MoonfallPackTactics::ApproachLaneDistance(LaneActorId);", tick)
@@ -4931,7 +4931,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         movement = tick.split("// Give different ordinary enemies stable approach lanes", 1)[1].split(
             "// Solve paths only when the cache expires", 1)[0]
-        self.assertIn("if ((bBoss || bCanSeeHero) && Distance > AttackRange * 2.f", movement)
+        self.assertIn("else if ((bBoss || bCanSeeHero) && Distance > EffectiveAttackRange * 2.f", movement)
         self.assertIn("} else if (bDungeonScout) {", movement)
         self.assertIn("FlankSign = GetUniqueID() % 2u == 0u ? -1.f : 1.f;", movement)
         self.assertIn("FlankDistance = 185.f;", movement)

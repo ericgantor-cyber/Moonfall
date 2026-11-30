@@ -310,7 +310,7 @@ class EnemyPathBudgetTests(unittest.TestCase):
         # Avoid immediate synchronous re-path after the sweep already escaped.
         # Failed or unavailable sidesteps still use the original cooldown.
         chase = self.source.split("// Collision can trap packs at tight doorways.", 1)[1].split(
-            "} else if (Distance <= AttackRange || bDivineRangedCastReady)", 1
+            "} else if (Distance <= EffectiveAttackRange || bDivineRangedCastReady)", 1
         )[0]
         self.assertIn("bool bSidestepClearedObstacle = false;", self.source)
         self.assertIn("const FVector EscapeStart = GetActorLocation();", chase)

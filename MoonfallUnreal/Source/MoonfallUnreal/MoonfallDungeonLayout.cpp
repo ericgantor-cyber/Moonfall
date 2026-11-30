@@ -2,6 +2,7 @@
 #include "MoonfallRoadLandmarks.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallPackTactics.h"
 #include "MoonfallGroundLoot.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -368,10 +369,15 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    Enemy->AttackDamage = Enemy->bElite ? 11.f : 7.f;
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonBonus")));
-   if (Member == 0) Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));
-   // Later bonus packs already include one elite. Give that existing elite
-   // a distinct movement role without spawning additional enemies.
-   if (Enemy->bElite) Enemy->Tags.AddUnique(FName(TEXT("DungeonPackLeader")));
+   const auto CombatRole=MoonfallPackTactics::RoleForEncounterSlot(Member,Enemy->bElite);
+   if (CombatRole==MoonfallPackTactics::CombatRole::Scout)
+    Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));
+   else if (MoonfallPackTactics::IsCasterRole(CombatRole))
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Caster")));
+   else if (MoonfallPackTactics::IsRangedRole(CombatRole))
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Ranged")));
+   else if (CombatRole==MoonfallPackTactics::CombatRole::PackLeader)
+    Enemy->Tags.AddUnique(FName(TEXT("DungeonPackLeader")));
    Enemy->FinishSpawning(SpawnTransform);
    // Deferred spawning can run Blueprint initialization that kills or rejects
    // this enemy. Never consume a bonus-pack slot for a dead/invalid actor.
@@ -628,11 +634,15 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
   // Record chamber before BeginPlay to isolate attack slots across rooms.
   Enemy->DungeonChamberIndex = ChamberIndex;
   Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
-  // The first surviving regular spawn in a multi-mob chamber is the scout.
-  // A rejected first spawn must not leave the chamber without a scout.
-  // Elite encounters retain their original behavior.
-  if (!bEliteEncounter && Spawned == 0 && Count > 1)
+  // Roles follow successful spawn order, so collision-rejected slots cannot
+  // accidentally remove the chamber's scout or ranged specialist.
+  const auto CombatRole=MoonfallPackTactics::RoleForEncounterSlot(Spawned,bEliteEncounter);
+  if (CombatRole==MoonfallPackTactics::CombatRole::Scout && Count > 1)
    Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));
+  else if (MoonfallPackTactics::IsRangedRole(CombatRole))
+   Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Ranged")));
+  else if (CombatRole==MoonfallPackTactics::CombatRole::PackLeader)
+   Enemy->Tags.AddUnique(FName(TEXT("DungeonPackLeader")));
   Enemy->FinishSpawning(SpawnTransform);
   // Do not count or retain actors whose deferred spawn was rejected.
   // A valid but rejected actor must be cleaned up before another attempt.

@@ -15,6 +15,12 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(MoonfallPackTactics::RoleForEncounterSlot(1,false)==MoonfallPackTactics::CombatRole::Ranged);
+ assert(MoonfallPackTactics::RoleForEncounterSlot(1,true)==MoonfallPackTactics::CombatRole::PackLeader);
+ assert(MoonfallPackTactics::RangedRepositionMode(279)==-1);
+ assert(MoonfallPackTactics::RangedRepositionMode(390)==0);
+ assert(MoonfallPackTactics::RangedRepositionMode(521)==1);
+ assert(MoonfallPackTactics::RangedProjectileWindup(true)>MoonfallPackTactics::RangedProjectileWindup(false));
  for(unsigned int id=0;id<32;++id){
   assert(MoonfallPackTactics::ApproachLaneIndex(id)==id%8u);
   assert(MoonfallPackTactics::ApproachLaneDistance(id)>=70.f&&MoonfallPackTactics::ApproachLaneDistance(id)<=145.f);
@@ -1393,5 +1399,17 @@ int main(){
         self.assertEqual(block.count("TActorIterator<AMoonfallEnemy>"),1)
         self.assertIn("ShouldYieldAttackSlot(NearbyWindingAllies)",block)
         self.assertIn("AddActorWorldOffset(Offset,true,&YieldHit)",block)
+
+    def test_ranged_projectile_preserves_target_and_collision_boundaries(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertIn("LockedRangedAimPoint=HeroPosition+",enemy)
+        self.assertIn("SpawnedProjectile->Initialize(this,Hero,ProjectileDamage",enemy)
+        self.assertIn("if(Hero!=IntendedHero.Get())return;",projectile)
+        self.assertIn("if(bResolved||!HasAuthority())return;",projectile)
+        self.assertIn("InitialLifeSpan=3.5f;",projectile)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+        self.assertIn("bSweepCollision=true;",projectile)
+        self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
 
 if __name__=="__main__":unittest.main()
