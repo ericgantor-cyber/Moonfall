@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Quaternion
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "Saved/CustomPlayerArt"
@@ -38,9 +38,9 @@ def write_clip(name, spec, path):
     scene.frame_start, scene.frame_end = 1, duration+1
     for bone in rig.pose.bones:
         bone.rotation_mode = "QUATERNION"
-    # Use the actual skinned sole envelope to bake a small vertical pelvis
-    # correction into the walk, not the root or actor collision.
+    # Measure the actual skinned sole envelope for each authored walk pose.
     walk_mesh = None
+    leg_names = tuple(part+"_"+side for part in ("thigh","calf","foot") for side in ("l","r"))
     if name == "Walk":
         meshes = [o for o in scene.objects if o.type == "MESH" and
                   any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers)]
@@ -63,8 +63,6 @@ def write_clip(name, spec, path):
         rest_sole = lowest_sole()
     for frame in range(1, duration+2):
         scene.frame_set(frame)
-        if walk_mesh is not None:
-            rig.pose.bones["pelvis"].location = (0.0, 0.0, 0.0)
         phase = 2*math.pi*(frame-1)/duration
         s, c = math.sin(phase), math.cos(phase)
         # Local axes follow the already verified pilot FBX bone convention.
@@ -101,22 +99,40 @@ def write_clip(name, spec, path):
                 "thigh_l": ("X", 12.0*s), "thigh_r": ("X", -12.0*s),
                 "calf_l": ("X", 8.0 + 5.0*c), "calf_r": ("X", 8.0 - 5.0*c),
             }
-        for bone in rig.pose.bones:
-            axis, angle = rotations.get(bone.name, ("X", 0.0))
+        def set_rotation(bone, axis, angle):
             direction = {"X": (1,0,0), "Y": (0,1,0), "Z": (0,0,1)}[axis]
             bone.rotation_quaternion = Quaternion(direction, math.radians(angle))
+        for bone in rig.pose.bones:
+            set_rotation(bone, *rotations.get(bone.name, ("X", 0.0)))
+        if walk_mesh is not None and lowest_sole() < rest_sole-0.0005:
+            # The prior pelvis translation did not survive FBX reimport.
+            # Use the already verified rotational tracks instead. Try small
+            # symmetrical lower-limb changes before reducing stride amplitude.
+            original = {n: rotations.get(n, ("X",0.0))[1] for n in leg_names}
+            found = False
+            for amount in (2,4,6,8,12,16,20):
+                for sign in (-1,1):
+                    for side in ("l","r"):
+                        set_rotation(rig.pose.bones["calf_"+side], "X", original["calf_"+side])
+                        set_rotation(rig.pose.bones["foot_"+side], "X", sign*amount)
+                    if lowest_sole() >= rest_sole-0.0005:
+                        found = True
+                        break
+                if found:
+                    break
+            if not found:
+                # Gradually reduce only lower-limb swing. A neutral leg
+                # pose is the deterministic final fallback, never root motion.
+                for factor in (0.9,0.8,0.7,0.6,0.5,0.4,0.3,0.2,0.1,0.0):
+                    for n in leg_names:
+                        set_rotation(rig.pose.bones[n], "X", original[n]*factor)
+                    if lowest_sole() >= rest_sole-0.0005:
+                        found = True
+                        break
+            if not found:
+                raise RuntimeError("Walk rotation correction failed before export.")
+        for bone in rig.pose.bones:
             bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone.name)
-        if walk_mesh is not None:
-            correction = max(0.0, rest_sole-lowest_sole())
-            if not math.isfinite(correction) or correction > 0.08:
-                raise RuntimeError("Walk sole correction exceeds prototype budget.")
-            pelvis = rig.pose.bones["pelvis"]
-            pose = pelvis.matrix.copy()
-            pose.translation += rig.matrix_world.to_3x3().inverted() @ Vector((0.0, 0.0, correction))
-            pelvis.matrix = pose
-            pelvis.keyframe_insert(data_path="location", frame=frame, group=pelvis.name)
-            if lowest_sole() < rest_sole-0.002:
-                raise RuntimeError("Walk correction failed before export.")
     rig.animation_data.action.name = "MF_CustomPlayer_" + name
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")

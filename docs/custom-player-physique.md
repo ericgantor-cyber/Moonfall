@@ -147,3 +147,6 @@ The Blender animation verifier now records the neutral sole plane and the vertic
 
 ### Walk sole correction
 The verified pre-change walk sampled a minimum sole offset of approximately -0.013905 m. The generator now evaluates the skinned sole vertices at every authored walk key and bakes a bounded upward pelvis-only correction when needed (maximum 8 cm). The root track, movement, collision and other four clip designs are unchanged. A new 2 mm penetration gate checks the five sampled reimported walk poses. This is a flat-plane animation correction, not foot locking, stride synchronization or terrain IK. Fresh CI must demonstrate the correction survives the FBX round trip.
+
+### Walk correction round-trip repair
+The pelvis translation approach passed its authoring check but failed after reimport with the original -13.9 mm sampled penetration. Replace that approach with bounded foot-pitch adjustments and a gradual lower-limb swing reduction only when necessary, using the same proven quaternion tracks as the other clips. The source checks every authored key against a 0.5 mm tolerance; the existing 2 mm reimport gate stays in place. The fallback may shorten the visual stride and is not a foot-locking solution. Actual exported results must pass fresh Blender CI; no native test has been performed.
