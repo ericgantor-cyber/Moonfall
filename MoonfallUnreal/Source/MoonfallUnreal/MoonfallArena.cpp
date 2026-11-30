@@ -289,6 +289,7 @@ void AMoonfallArena::CreateRegionalLandmarks() {
  // Preserve zone identity even if creation of an earlier light fails.
  RegionWeatherLights.SetNum(6);
  LastRegionWeatherPhase=-1;
+ LastRegionalCelestialHour=-1;
  for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;
  for (int32 Zone=0;Zone<6;++Zone) {
   UPointLightComponent* Light=NewObject<UPointLightComponent>(this);
