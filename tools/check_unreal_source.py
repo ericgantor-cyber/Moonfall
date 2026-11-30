@@ -7825,6 +7825,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                 for guard in ("!FMath::IsFinite(Health)", "FocusedResident.IsValid()", "IsActorBeingDestroyed()", "FMath::IsFinite(Value)"):
                     self.assertLess(body.index(guard), body.index("AddController" + axis + "Input(Value)"))
 
+    def test_movement_input_rejects_save_transitions_and_jump_subpanels(self):
+        for method, action in (("TryJump", "Jump();"), ("MoveForward", "AddMovementInput("),
+                               ("MoveRight", "AddMovementInput("), ("Turn", "AddControllerYawInput("),
+                               ("LookUp", "AddControllerPitchInput(")):
+            body = self.hero_cpp.split("void AMoonfallHeroPawn::" + method + "(", 1)[1].split(
+                "\nvoid AMoonfallHeroPawn::", 1)[0]
+            for guard in ("!GetWorld()", "bWorldProgressLoadInProgress", "bWorldProgressSaveInProgress",
+                          "bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                          "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+                self.assertLess(body.index(guard), body.index(action), method)
+            if method == "TryJump":
+                self.assertLess(body.index("bCharacterProfessionsPageOpen"), body.index("ChooseResidentContextAction("))
+
     def test_movement_axes_validate_health_actor_and_rotation(self):
         for method, next_method in (("MoveForward", "MoveRight"), ("MoveRight", "Turn")):
             with self.subTest(method=method):
