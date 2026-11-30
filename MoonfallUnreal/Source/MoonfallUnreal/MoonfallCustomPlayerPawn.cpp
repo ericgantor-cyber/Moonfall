@@ -93,7 +93,8 @@ void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
  // is also preserved. The regular tick never starts or replaces a mode.
  if(Body->GetAnimClass()||Body->GetAnimInstance())return;
  Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true);
- if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body)return;
+ if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
+     ||!IsValid(ConfiguredCustomBody)||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get())return;
  UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
  if(IsValid(Instance)&&Instance->GetCurrentAsset()==ConfiguredPilotGroundBlendSpace.Get())
   RefreshPlayerPhysique();
