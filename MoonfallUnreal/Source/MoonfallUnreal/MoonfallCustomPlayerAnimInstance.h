@@ -42,6 +42,15 @@ public:
  bool bFalling=false;
  UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
  bool bSwimming=false;
+ // Game-thread snapshots for an authored jump/fall/landing state machine.
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
+ float VerticalSpeed=0.f;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
+ float AirborneSeconds=0.f;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
+ bool bJustLanded=false;
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
+ float LandingBlend=0.f;
 private:
  void ResetPhysiqueSnapshot();
  void UpdatePhysiqueSnapshot(float DeltaSeconds);
