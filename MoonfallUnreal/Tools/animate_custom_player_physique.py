@@ -15,7 +15,9 @@ REPORT = DIR / "roundtrip-report.json"
 DEST = DIR / "locomotion-report.json"
 CLIPS = {"Idle": (48, 0.0, 0.0, 2.0),
          "Walk": (24, 18.0, 16.0, 3.0),
-         "Run": (18, 28.0, 25.0, 5.0)}
+         "Run": (18, 28.0, 25.0, 5.0),
+         "Fall": (24, 0.0, 0.0, 0.0),
+         "Swim": (30, 0.0, 0.0, 0.0)}
 
 def load(path, animation):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -49,6 +51,30 @@ def write_clip(name, spec, path):
             "forearm_l": ("X", max(0.0, c)*arms*0.3),
             "forearm_r": ("X", max(0.0, -c)*arms*0.3),
         }
+        if name == "Fall":
+            # Small controlled movement around a braced airborne pose.
+            rotations = {
+                "spine": ("X", -5.0 + 2.0*s), "chest": ("Y", 3.0*s),
+                "upper_arm_l": ("Z", 18.0 + 3.0*s),
+                "upper_arm_r": ("Z", -18.0 - 3.0*s),
+                "forearm_l": ("X", 22.0 + 4.0*c),
+                "forearm_r": ("X", 22.0 - 4.0*c),
+                "thigh_l": ("X", 12.0 + 4.0*s),
+                "thigh_r": ("X", -8.0 - 4.0*s),
+                "calf_l": ("X", 15.0 + 3.0*c),
+                "calf_r": ("X", 20.0 - 3.0*c),
+            }
+        elif name == "Swim":
+            # In-place alternating stroke sample; body pitch/translation belongs
+            # to the eventual swimming animation graph, not the root track.
+            rotations = {
+                "spine": ("Y", 6.0*s), "chest": ("Y", 8.0*s),
+                "upper_arm_l": ("X", 30.0*s), "upper_arm_r": ("X", -30.0*s),
+                "forearm_l": ("X", 12.0 + 10.0*c),
+                "forearm_r": ("X", 12.0 - 10.0*c),
+                "thigh_l": ("X", 12.0*s), "thigh_r": ("X", -12.0*s),
+                "calf_l": ("X", 8.0 + 5.0*c), "calf_r": ("X", 8.0 - 5.0*c),
+            }
         for bone in rig.pose.bones:
             axis, angle = rotations.get(bone.name, ("X", 0.0))
             direction = {"X": (1,0,0), "Y": (0,1,0), "Z": (0,0,1)}[axis]

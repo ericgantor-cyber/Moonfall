@@ -12,7 +12,7 @@ DIR = PROJECT / "Saved/CustomPlayerArt"
 PILOT = "/Game/MoonfallProduction/CustomPlayerPilot"
 BODY_NAME = "SK_MF_CustomPlayerPhysiquePilot"
 DEST = PILOT + "/Locomotion"
-CLIPS = {"Idle": 48, "Walk": 24, "Run": 18}
+CLIPS = {"Idle": 48, "Walk": 24, "Run": 18, "Fall": 24, "Swim": 30}
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -31,7 +31,7 @@ def run():
         raise RuntimeError("Locomotion evidence does not match the verified pilot body.")
     clips = anim_report.get("clips", {})
     if set(clips) != set(CLIPS):
-        raise RuntimeError("Expected exactly the verified idle, walk and run clips.")
+        raise RuntimeError("Expected all five verified locomotion clips.")
     inputs = {}
     for label, frames in CLIPS.items():
         name = "AN_MF_CustomPlayer_" + label
@@ -77,7 +77,7 @@ def run():
         length = sequence.get_play_length()
         if not math.isfinite(length) or abs(length - frames/24.0) > 1.0/24.0:
             raise RuntimeError("Unexpected animation duration: " + name)
-    unreal.log("Three prototype locomotion sequences imported on the isolated pilot skeleton. Review and save manually; no gameplay assignment or cooking performed.")
+    unreal.log("Five prototype locomotion sequences imported on the isolated pilot skeleton. Review and save manually; no gameplay assignment or cooking performed.")
 
 if __name__ == "__main__":
     run()

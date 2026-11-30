@@ -603,6 +603,12 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(importer)
         locomotion = (ROOT / "Content/Python/import_custom_player_locomotion.py").read_text()
         ast.parse(locomotion)
+        generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
+        ast.parse(generator)
+        for label, frames in (("Fall", 24), ("Swim", 30)):
+            self.assertIn(f'"{label}": ({frames},', generator)
+            self.assertIn(f'if name == "{label}":', generator)
+            self.assertIn(f'"{label}": {frames}', locomotion)
         blendspace = (ROOT / "Content/Python/create_custom_player_blendspace.py").read_text()
         ast.parse(blendspace)
         for token in ("unreal.BlendSpaceFactory1D()", "unreal.BlendSpace1D",
