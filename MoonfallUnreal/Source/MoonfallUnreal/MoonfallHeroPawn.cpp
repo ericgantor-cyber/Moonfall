@@ -6923,6 +6923,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
      || RespawnCheckpointLocation.SizeSquared() >= 1.0e14f) return false;
  if (Health <= 0.f || !GetWorld() || !FMath::IsFinite(MaxHealth)) return false;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) return false;
+ // A legacy reader may clamp old records for compatibility, but a current
+ // writer must not replace a valid slot with silently truncated progression.
+ if (MaxHealth<=0.f || Health>MaxHealth || Level<1 || Level>100
+     || Experience<0 || Experience>1000000
+     || ExperienceToNextLevel!=100+(Level-1)*55
+     || Salvage<0 || Salvage>100000000 || RaceId<0 || RaceId>11
+     || LeftSpell<0 || LeftSpell>100 || RightSpell<0 || RightSpell>5) return false;
  // Prevent saving a rank ledger that this exact V13 loader would reject.
  MoonfallTalents::Snapshot ValidTalentSnapshot;
  if (MoonfallTalents::Evaluate(Level, TalentRanks, ValidTalentSnapshot) != MoonfallTalents::Result::Ok) return false;
