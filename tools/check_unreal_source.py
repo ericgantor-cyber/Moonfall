@@ -1336,6 +1336,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_mastery_passive_effects_remain_preview_owned(self):
+        pawn = self.hero_cpp
+        accessor = pawn.split("float AMoonfallHeroPawn::SkillMasteryBonus(", 1)[1].split("void AMoonfallHeroPawn::AwardConfirmedSkillMastery(", 1)[0]
+        self.assertIn("GetMasteryPreviewOwner()", accessor)
+        self.assertIn("Mode?MoonfallSkillMastery::PassiveBonusBps(Mode->MasterySessionLedger,Skill)*0.0001f:0.f", accessor)
+        for effect in ("Survival", "Arcane", "Swordsmanship", "Strength"):
+            self.assertIn("(1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::"+effect+"))", pawn)
+        self.assertIn("DamageAfterGuard *= 0.4f*(1.f-SkillMasteryBonus(MoonfallSkillMastery::Skill::Defense));", pawn)
+
     def test_mastery_preview_confirmed_action_guards(self):
         owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
         for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
@@ -5098,7 +5107,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback, next_operation in (
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
-            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale);", "const float Window"),
+            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
