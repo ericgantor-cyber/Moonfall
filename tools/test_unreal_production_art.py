@@ -978,6 +978,10 @@ class ProductionArtTests(unittest.TestCase):
                       "Movement->IsMovingOnGround()", "MoonfallPhysique::GroundBlend(",
                       "Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f))"):
             self.assertIn(token, pilot_tick)
+        for token in ("!IsValid(Body)||!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()",
+                      "Mesh!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, pilot_tick)
+            self.assertLess(pilot_tick.index(token), pilot_tick.index("Body->GetSingleNodeInstance()"))
         for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
             self.assertNotIn(token, pilot_tick)
         mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
