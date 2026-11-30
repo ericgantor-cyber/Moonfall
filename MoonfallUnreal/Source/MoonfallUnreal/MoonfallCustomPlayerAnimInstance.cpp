@@ -16,9 +16,11 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
  bGrounded=bFalling=bSwimming=false;
  VerticalSpeed=AirborneSeconds=LandingBlend=0.f;
  bJustLanded=false;
+ LandingPoseWeight=MoveForwardBlend=MoveRightBlend=0.f;
  bHasWalkableTerrain=false;
  TerrainNormal=FVector::UpVector;
  TerrainSlopeDegrees=0.f;
+ TerrainForwardGrade=TerrainRightGrade=0.f;
 }
 
 void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSeconds)
@@ -31,6 +33,7 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
  const bool bContinuousGround=bSameOwner&&bGrounded;
  const bool bPreviouslyFalling=bSameOwner&&bFalling;
  const float PreviousBlend=SmoothedGroundLocomotionBlend;
+ const float PreviousLandingPose=LandingPoseWeight;
  const float PreviousVerticalSpeed=VerticalSpeed,PreviousAirborneSeconds=AirborneSeconds;
  ResetPhysiqueSnapshot();
  const AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(Owner);
@@ -55,6 +58,20 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
   AirborneSeconds=MoonfallPhysique::AirborneTime(bPreviouslyFalling?PreviousAirborneSeconds:0.f,DeltaSeconds);
  bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming;
  if(bJustLanded)LandingBlend=MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed);
+ if(bGrounded&&!bSwimming)
+  LandingPoseWeight=bJustLanded?LandingBlend:(bContinuousGround
+      ?MoonfallPhysique::ReleaseLanding(PreviousLandingPose,DeltaSeconds):0.f);
+ const FRotator ActorRotation=Hero->GetActorRotation();
+ if(ActorRotation.ContainsNaN())return;
+ const FRotationMatrix Heading(FRotator(0.0,ActorRotation.Yaw,0.0));
+ const FVector Forward=Heading.GetUnitAxis(EAxis::X),Right=Heading.GetUnitAxis(EAxis::Y);
+ if(bGrounded||bSwimming){
+  const auto Direction=MoonfallPhysique::DirectionalBlend(
+      FVector::DotProduct(Velocity,Forward),FVector::DotProduct(Velocity,Right),
+      bSwimming?Movement->MaxSwimSpeed:RunReferenceSpeed);
+  MoveForwardBlend=Direction.Forward;
+  MoveRightBlend=Direction.Right;
+ }
  if(!bGrounded)return;
  // Reuse CharacterMovement's cached floor contact: no additional scene traces,
  // allocations, or changes to the character capsule or movement state.
@@ -66,6 +83,8 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
    if(!Unit.ContainsNaN()&&Unit.Z>0.0&&Unit.IsNormalized()){
     TerrainNormal=Unit;
     TerrainSlopeDegrees=static_cast<float>(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Unit.Z,0.0,1.0))));
+    TerrainForwardGrade=MoonfallPhysique::TerrainGrade(FVector::DotProduct(Unit,Forward),Unit.Z);
+    TerrainRightGrade=MoonfallPhysique::TerrainGrade(FVector::DotProduct(Unit,Right),Unit.Z);
     bHasWalkableTerrain=true;
    }
   }
