@@ -1391,6 +1391,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TryCollectWithTrailReward", body)
         self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
 
+    def test_mastery_orb_retirement_rejects_invalid_ledger_and_components(self):
+        orb = (ROOT / "MoonfallMasteryOrb.cpp").read_text(encoding="utf-8")
+        body = orb.split("void AMoonfallMasteryOrb::CheckHeroAtSpawn(", 1)[1]
+        lookup = body.index("MoonfallSkillMastery::IsCollected")
+        for guard in ("!HasAuthority()", "!IsValid(PickupRange)",
+                      "!PickupRange->IsRegistered()", "!MoonfallSkillMastery::Valid(*Ledger)",
+                      "!MoonfallSkillMastery::IsRouteID(Region,Index)",
+                      "bHiddenOrb!=(Index%MoonfallSkillMastery::OrbsPerTrail==3)"):
+            self.assertLess(body.index(guard), lookup)
+        award = body.index("Hero->TryCollectMasteryOrb")
+        for guard in ("!IsValid(Capsule)", "!Capsule->IsRegistered()",
+                      "!PickupRange->IsOverlappingComponent(Capsule)"):
+            self.assertLess(body.index(guard), award)
+        self.assertLess(award, body.index("bClaimed=true;"))
+
     def test_loot_transactions_reject_overlap_before_mutation(self):
         for method, mutation in (("AwardEquipmentDrop", "RollEquipmentCode("),
                                  ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
