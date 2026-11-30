@@ -6,6 +6,8 @@
 #include "Misc/Parse.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/Skeleton.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace1D.h"
 #include "ReferenceSkeleton.h"
 #include "Animation/MorphTarget.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -77,5 +79,58 @@ bool FMoonfallCustomPlayerImportedAssetTest::RunTest(const FString& Parameters)
  Body->SetSkeletalMesh(nullptr,true);
  if(bOK)AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED"));
  return bOK;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallCustomPlayerImportedLocomotionTest,
+ "Moonfall.Character.CustomPlayerImportedLocomotion",
+ EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallCustomPlayerImportedLocomotionTest::RunTest(const FString& Parameters)
+{
+ if(!FParse::Param(FCommandLine::Get(),TEXT("MoonfallRequireCustomPlayerLocomotion"))){
+  AddInfo(TEXT("Optional locomotion asset gate not requested."));
+  return true;
+ }
+ USkeletalMesh* Mesh=LoadObject<USkeletalMesh>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/SK_MF_CustomPlayerPhysiquePilot.SK_MF_CustomPlayerPhysiquePilot"));
+ if(!TestNotNull(TEXT("Pilot body"),Mesh)||!TestNotNull(TEXT("Pilot skeleton"),Mesh->GetSkeleton()))return false;
+ const TCHAR* Labels[]={TEXT("Idle"),TEXT("Walk"),TEXT("Run"),TEXT("Fall"),TEXT("Swim")};
+ const float Durations[]={2.f,1.f,0.75f,1.f,1.25f};
+ UAnimSequence* Sequences[UE_ARRAY_COUNT(Labels)]={};
+ bool bOK=true;
+ for(int32 I=0;I<UE_ARRAY_COUNT(Labels);++I){
+  const FString Name=FString::Printf(TEXT("AN_MF_CustomPlayer_%s"),Labels[I]);
+  const FString Path=FString::Printf(TEXT("/Game/MoonfallProduction/CustomPlayerPilot/Locomotion/%s.%s"),*Name,*Name);
+  Sequences[I]=LoadObject<UAnimSequence>(nullptr,*Path);
+  if(!TestNotNull(Name,Sequences[I])){bOK=false;continue;}
+  bOK=TestTrue(Name+TEXT(" skeleton"),Sequences[I]->GetSkeleton()==Mesh->GetSkeleton())&&bOK;
+  const float Length=Sequences[I]->GetPlayLength();
+  bOK=TestTrue(Name+TEXT(" duration"),FMath::IsFinite(Length)&&FMath::Abs(Length-Durations[I])<=1.f/24.f)&&bOK;
+ }
+ if(!bOK)return false;
+ UBlendSpace1D* Blend=LoadObject<UBlendSpace1D>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/Locomotion/BS_MF_CustomPlayer_Ground.BS_MF_CustomPlayer_Ground"));
+ if(!TestNotNull(TEXT("Pilot ground BlendSpace"),Blend))return false;
+ bOK=TestTrue(TEXT("BlendSpace skeleton"),Blend->GetSkeleton()==Mesh->GetSkeleton())&&bOK;
+ const auto& Axis=Blend->GetBlendParameter(0);
+ bOK=TestTrue(TEXT("Blend axis spans zero to two"),Axis.Min==0.f&&Axis.Max==2.f)&&bOK;
+ const auto& Samples=Blend->GetBlendSamples();
+ bOK=TestEqual(TEXT("Three ground samples"),Samples.Num(),3)&&bOK;
+ for(int32 I=0;I<3;++I){
+  int32 Matches=0;
+  for(const auto& Sample:Samples)
+   if(Sample.Animation==Sequences[I]&&Sample.SampleValue.Equals(FVector(I,0,0),KINDA_SMALL_NUMBER))++Matches;
+  bOK=TestEqual(FString::Printf(TEXT("Exact sample: %s"),Labels[I]),Matches,1)&&bOK;
+ }
+ if(!bOK)return false;
+ // Exercise the cooked/runtime sample lookup, not just reflected authoring data.
+ for(int32 I=0;I<=20;++I){
+  TArray<FBlendSampleData> Weighted;
+  int32 CachedIndex=INDEX_NONE;
+  const bool bFound=Blend->GetSamplesFromBlendInput(FVector(I/10.f,0,0),Weighted,CachedIndex,true);
+  bOK=TestTrue(FString::Printf(TEXT("Runtime blend lookup at %.1f"),I/10.f),bFound&&!Weighted.IsEmpty())&&bOK;
+ }
+ if(bOK&&!HasAnyErrors())AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"));
+ return bOK&&!HasAnyErrors();
 }
 #endif

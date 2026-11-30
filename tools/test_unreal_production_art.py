@@ -762,6 +762,14 @@ class ProductionArtTests(unittest.TestCase):
         runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
         self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
+        native_assets = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAssetTests.cpp").read_text()
+        for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
+                      "GetBlendParameter(0)", "GetBlendSamples()", "GetSamplesFromBlendInput(",
+                      "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"):
+            self.assertIn(token, native_assets)
+        for token in ("[switch]$RequireLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
+                      "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED", "LocomotionVerified=$locomotionPassed"):
+            self.assertIn(token, runner)
         self.assertIn("Moonfall.Character.CustomPlayerOptInDefaults", runner)
         hero_header = (ROOT / "Source/MoonfallUnreal/MoonfallHeroPawn.h").read_text()
         custom_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.h").read_text()
