@@ -2548,6 +2548,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Delete / X: salvage", self.hud)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
 
+    def test_inventory_mutation_preflight_rejects_invalid_state(self):
+        salvage = self.hero_cpp.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(salvage.index("Salvage < 0 || Salvage > MaxSalvage || bWorldProgressSaveInProgress"),
+                        salvage.index("InventoryItemCodes.RemoveAt("))
+        equip = self.hero_cpp.split("bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(equip.index("Health > MaxHealth || bWorldProgressSaveInProgress"),
+                        equip.index("const int32 Code ="))
+        rings = self.hero_cpp.split("bool AMoonfallHeroPawn::CanEditEquippedRings()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Health<=MaxHealth&&!bWorldProgressSaveInProgress", rings)
+
     def test_inventory_equipping_validates_item_codes_and_recalculates_armor(self):
         self.assertIn("bool EquipInventoryItem(int32 InventoryIndex);", self.hero_h)
         for field in ("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode"):
