@@ -8,12 +8,24 @@ class LivingWorldPolicyTests(unittest.TestCase):
         if not compiler:self.skipTest("C++17 compiler unavailable")
         code=r'''
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallPackTactics.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
 #include <cassert>
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(unsigned int id=0;id<32;++id){
+  assert(MoonfallPackTactics::ApproachLaneIndex(id)==id%8u);
+  assert(MoonfallPackTactics::ApproachLaneDistance(id)>=70.f&&MoonfallPackTactics::ApproachLaneDistance(id)<=145.f);
+  assert(MoonfallPackTactics::AttackSlotDelay(99,id)==MoonfallPackTactics::AttackSlotDelay(2,id));
+ }
+ assert(!MoonfallPackTactics::ShouldYieldAttackSlot(0));
+ assert(MoonfallPackTactics::ShouldYieldAttackSlot(1));
+ assert(MoonfallPackTactics::YieldRepositionStep(140,145,0.1f,true)==18.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(50,145,0.1f,true)==0.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(140,145,0.1f,false)==0.f);
+ assert(MoonfallPackTactics::YieldRepositionStep(std::numeric_limits<double>::infinity(),145,0.1f,true)==0.f);
  assert(MoonfallWorldPolicy::FreshCompanionThreat(12,10,1,350.0*350.0));
  assert(!MoonfallWorldPolicy::FreshCompanionThreat(12.01,10,1,0));
  assert(!MoonfallWorldPolicy::FreshCompanionThreat(9,10,1,0));
@@ -1370,5 +1382,16 @@ int main(){
         self.assertIn("FollowerBlockedSteps>=7?2:FollowerBlockedSteps+1",move)
         self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
         self.assertIn("CompanionTravelFormation(Velocity.SizeSquared2D()",mode)
+
+    def test_pack_coordination_isolates_floors_and_practice_actors(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        block=enemy.split("// Small-pack coordination:",1)[1].split("// Alternate quick strikes",1)[0]
+        for guard in ("Other->ActorHasTag(PracticeSimulationTag)","Other->GetActorLocation().ContainsNaN()",
+                      "FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0"):
+            self.assertLess(block.index(guard),block.index("++ConsideredAllies;"))
+        self.assertIn("ScannedActors < 64 && ConsideredAllies < 32",block)
+        self.assertEqual(block.count("TActorIterator<AMoonfallEnemy>"),1)
+        self.assertIn("ShouldYieldAttackSlot(NearbyWindingAllies)",block)
+        self.assertIn("AddActorWorldOffset(Offset,true,&YieldHit)",block)
 
 if __name__=="__main__":unittest.main()
