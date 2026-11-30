@@ -640,6 +640,17 @@ class ProductionArtTests(unittest.TestCase):
         for i, field in enumerate(("PlayerUpperBody", "PlayerCore", "PlayerLegs", "PlayerConditioning")):
             self.assertIn(f"DisplayedPhysique[{i}]:{field}", animation_snapshot)
         self.assertNotIn("SetMorphTarget", animation_snapshot)
+        anim_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAnimInstance.h").read_text()
+        anim = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAnimInstance.cpp").read_text()
+        for token in ("NativeInitializeAnimation()", "NativeUpdateAnimation(float DeltaSeconds)",
+                      "NativeUninitializeAnimation()", "BlueprintReadOnly", "public UAnimInstance"):
+            self.assertIn(token, anim_header)
+        for token in ("ResetPhysiqueSnapshot();", "TryGetPawnOwner()", "GetSkelMeshComponent()!=Hero->GetMesh()",
+                      "!Hero->HasPlayerPhysiqueVisuals()", "Hero->GetPlayerPhysiquePresentation("):
+            self.assertIn(token, anim)
+        self.assertNotIn("NativeThreadSafeUpdateAnimation", anim)
+        self.assertNotIn("SetMorphTarget", anim)
+        self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
             "static bool IsCompatiblePhysiqueArmor(", 1)[0]
         self.assertIn("!HasPlayerPhysiqueVisuals()", preview)
