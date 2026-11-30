@@ -5389,6 +5389,15 @@ bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSk
  Mode->bMasteryLedgerRestored=true;
  return true;
 }
+void AMoonfallHeroPawn::PossessedBy(AController* NewController)
+{
+ Super::PossessedBy(NewController);
+ // The first player can possess an already initialized pawn after BeginPlay.
+ // Defer until the controller's pawn and the local player identity are settled.
+ if(HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
+     &&IsMasteryCheckpointPreview()&&IsValid(NewController)&&NewController->IsPlayerController())
+  GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
+}
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
 {
  if(!GetMasteryPreviewOwner())return;
