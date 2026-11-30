@@ -651,6 +651,10 @@ const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const {
  static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
  static const FString Custom(TEXT("MoonfallCustomPlayerWorldV1"));
  static const FString CustomPreview(TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
+ static const FString Pilot(TEXT("MoonfallCustomPlayerPilotWorldV1"));
+ static const FString PilotPreview(TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1"));
+ if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
+  return IsMasteryCheckpointPreview()?PilotPreview:Pilot;
  if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?CustomPreview:Custom;
  return IsMasteryCheckpointPreview()?Preview:Campaign;
 }

@@ -37,6 +37,10 @@ public:
  // Explicit prototype-only startup, never enabled by the native defaults.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
  bool bAutoStartPilotLocomotion=false;
+ // Class-default policy only; never switch save routes during possession.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
+ bool bUsePilotTestSave=false;
+ virtual bool UsesCustomPlayerPilotSaveSlot() const override { return bUsePilotTestSave; }
 private:
  void TryStartPilotLocomotion();
 };

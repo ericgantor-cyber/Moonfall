@@ -93,6 +93,7 @@ public:
  AMoonfallHeroPawn();
  // Stable native class policy, independent of possession timing or editable tags.
  virtual bool UsesCustomPlayerSaveSlot() const { return false; }
+ virtual bool UsesCustomPlayerPilotSaveSlot() const { return false; }
  const FString& MoonfallWorldSlot() const;
  // Optional cosmetic-only rig; native collision and combat are unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")

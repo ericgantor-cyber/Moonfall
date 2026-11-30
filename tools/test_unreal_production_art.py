@@ -801,12 +801,23 @@ class ProductionArtTests(unittest.TestCase):
         custom_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.h").read_text()
         self.assertIn("UsesCustomPlayerSaveSlot() const { return false; }", hero_header)
         self.assertIn("UsesCustomPlayerSaveSlot() const override { return true; }", custom_header)
+        self.assertIn("UsesCustomPlayerPilotSaveSlot() const { return false; }", hero_header)
+        self.assertIn("bool bUsePilotTestSave=false;", custom_header)
+        self.assertIn("UsesCustomPlayerPilotSaveSlot() const override { return bUsePilotTestSave; }", custom_header)
+        self.assertIn('("use_pilot_test_save", True)', pilot_blueprint)
+        self.assertIn('defaults.get_editor_property("use_pilot_test_save")', pilot_mode)
         slot = pawn.split("const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const", 1)[1].split(
             "AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
         for token in ("MoonfallPersistentWorldV1", "MoonfallMasteryPreviewWorldV1",
                       "MoonfallCustomPlayerWorldV1", "MoonfallCustomPlayerMasteryPreviewWorldV1",
                       "if(UsesCustomPlayerSaveSlot())", "IsMasteryCheckpointPreview()?CustomPreview:Custom"):
             self.assertIn(token, slot)
+        for token in ("MoonfallCustomPlayerPilotWorldV1", "MoonfallCustomPlayerPilotMasteryPreviewWorldV1",
+                      "UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot()",
+                      "IsMasteryCheckpointPreview()?PilotPreview:Pilot"):
+            self.assertIn(token, slot)
+        self.assertLess(slot.index("UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot()"),
+                        slot.index("if(UsesCustomPlayerSaveSlot())"))
         self.assertEqual(pawn.count("MoonfallWorldSlot()"), 6)
         save = pawn.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
             "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]

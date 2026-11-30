@@ -31,6 +31,8 @@ def run():
         clip = defaults.get_editor_property(key)
         if not isinstance(clip, unreal.AnimSequence) or clip.get_editor_property("skeleton") != skeleton:
             raise RuntimeError("Missing compatible pilot clip: " + key)
+    if not defaults.get_editor_property("use_pilot_test_save"):
+        raise RuntimeError("Pilot pawn must opt into its isolated test save slot.")
     if not defaults.get_editor_property("auto_start_pilot_locomotion"):
         raise RuntimeError("Pilot locomotion startup must be explicitly enabled.")
     if unreal.EditorAssetLibrary.does_asset_exist(PILOT + "/" + NAME):
