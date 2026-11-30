@@ -1058,7 +1058,20 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token, pilot_tick)
         self.assertLess(pilot_tick.index("PreviousPilotGroundInstance.Reset()"),
                         pilot_tick.index("if(!IsValid(ConfiguredPilotGroundBlendSpace)"))
+        possession = custom_pawn.split("void AMoonfallCustomPlayerPawn::PossessedBy(", 1)[1].split(
+            "void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()", 1)[0]
+        for token in ("PreviousPilotGroundInstance.Reset()", "PreviousPilotGroundBody.Reset()",
+                      "PreviousPilotGroundAsset.Reset()", "PreviousPilotGroundBlend=0.f"):
+            self.assertLess(possession.index(token), possession.index("if(!HasAuthority()"))
+        self.assertLess(pilot_tick.index("if(!IsValid(Movement))return;"),
+                        pilot_tick.index("Instance->SetAnimationAsset("))
+        self.assertLess(pilot_tick.index("Desired->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton()"),
+                        pilot_tick.index("Instance->SetPlaying(true)"))
         after_refresh = pilot_tick.split("RefreshPlayerPhysique();", 1)[1]
+        for token in ("!HasAuthority()", "!IsLocallyControlled()", "Health<=0.f",
+                      "!HasPlayerPhysiqueVisuals()", "!IsValid(ConfiguredCustomBody->GetSkeleton())",
+                      "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton()"):
+            self.assertLess(after_refresh.index(token), after_refresh.index("Instance->SetBlendSpacePosition("))
         for token in ("!IsValid(Instance)", "Body->GetSingleNodeInstance()!=Instance",
                       "!Instance->IsPlaying()", "Instance->GetCurrentAsset()!=Desired"):
             self.assertLess(after_refresh.index(token),
