@@ -779,6 +779,21 @@ int main(){
         self.assertIn("FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health",mode)
         self.assertIn("CompanionThreat.Reset();CompanionThreatAt=-1000.f",mode)
 
+    def test_companion_recovery_preserves_saved_vitals_on_invalid_runtime_health(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        revive=mode.split("bool AMoonfallUnrealGameMode::ReviveLocalCompanion(",1)[1].split("void AMoonfallUnrealGameMode::PulseFollower(",1)[0]
+        for guard in ("Hero->Health<=0.f","LocalCompanion->IsActorBeingDestroyed()",
+                      "LocalCompanion->GetWorld()!=GetWorld()","!FMath::IsFinite(LocalCompanion->CompanionHealth)",
+                      "LocalCompanion->CompanionHealth!=0.f","Next.ResidentId!=Scout->ResidentId"):
+            self.assertLess(revive.index(guard),revive.index("Hero->CommitCompanionParty(Next)"))
+        self.assertLess(revive.index("Hero->CommitCompanionParty(Next)"),revive.index("Scout->CompanionHealth=50.f"))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseFollower(",1)[1]
+        invalid=pulse.split("// Invalid runtime vitals must never be normalized into a saved defeat.",1)[1].split("if(Scout->CompanionHealth==0.f)",1)[0]
+        for guard in ("!FMath::IsFinite(Scout->CompanionHealth)","Scout->CompanionHealth<0.f","Scout->CompanionHealth>100.f","return;"):
+            self.assertIn(guard,invalid)
+        self.assertNotIn("SyncCompanionVitals",invalid)
+        self.assertNotIn("Scout->CompanionHealth=",invalid)
+
     def test_companion_cover_and_vitals_reject_corrupt_actor_state(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         cover=mode.split("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[1].split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[0]
