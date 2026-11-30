@@ -1408,7 +1408,9 @@ int main(){
         self.assertIn("LockedRangedAimPoint=HeroPosition+",enemy)
         self.assertIn("SpawnedProjectile->Initialize(this,Hero,ProjectileDamage",enemy)
         self.assertIn("if(Hero!=IntendedHero.Get())return;",projectile)
-        self.assertIn("if(bResolved||!HasAuthority())return;",projectile)
+        impact=projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[1]
+        self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld())return;",impact)
+        self.assertLess(impact.index("if(bResolved||!HasAuthority()"),impact.index("bResolved=true;"))
         self.assertIn("InitialLifeSpan=3.5f;",projectile)
         self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
         self.assertIn("bSweepCollision=true;",projectile)
