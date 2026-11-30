@@ -837,6 +837,15 @@ class ProductionArtTests(unittest.TestCase):
                       "UpdatePhysiqueSnapshot(DeltaSeconds)"):
             self.assertIn(token, anim)
         self.assertIn("float SmoothedGroundLocomotionBlend=0.f", anim_header)
+        for token in ("float VerticalSpeed=0.f", "float AirborneSeconds=0.f",
+                      "bool bJustLanded=false", "float LandingBlend=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("bPreviouslyFalling=bSameOwner&&bFalling",
+                      "VerticalSpeed=AirborneSeconds=LandingBlend=0.f",
+                      "bJustLanded=false", "if(bFalling&&!bSwimming)",
+                      "MoonfallPhysique::AirborneTime(", "bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming",
+                      "MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed)"):
+            self.assertIn(token, anim)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
