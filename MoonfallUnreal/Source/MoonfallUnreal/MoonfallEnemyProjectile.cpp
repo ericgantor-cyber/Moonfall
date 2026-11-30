@@ -96,6 +96,8 @@ void AMoonfallEnemyProjectile::HandleBeginOverlap(UPrimitiveComponent* Overlappe
  AActor* OtherActor,UPrimitiveComponent* OtherComponent,int32 OtherBodyIndex,bool bFromSweep,
  const FHitResult& SweepResult)
 {
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||
+    !IsValid(Collision)||OverlappedComponent!=Collision||!IsValid(OtherActor))return;
  ResolveHeroImpact(OtherActor);
 }
 
@@ -103,16 +105,16 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
  AActor* OtherActor,UPrimitiveComponent* OtherComponent,FVector NormalImpulse,
  const FHitResult& Hit)
 {
- if(Cast<AMoonfallHeroPawn>(OtherActor)){
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||
+    !IsValid(Collision)||HitComponent!=Collision||!Hit.bBlockingHit)return;
+ // Only the intended player can take damage. A blocking hit must retire
+ // the projectile even when that player is no longer a valid target.
+ if(IsValid(OtherActor)&&OtherActor==IntendedHero.Get()){
   ResolveHeroImpact(OtherActor);
-  return;
+  if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  }
- // Solid world geometry stops the shot. Pawns are overlap-only, so other
- // enemies and companions never become accidental damage targets.
- if(!bResolved){
-  bResolved=true;
-  Destroy();
- }
+ bResolved=true;
+ Destroy();
 }
 
 void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
