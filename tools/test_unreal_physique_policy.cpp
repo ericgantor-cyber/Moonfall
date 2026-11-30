@@ -47,6 +47,19 @@ int main(){
  assert(SmoothGroundBlend(1.f,nan,0.1f)==0.f);
  assert(SmoothGroundBlend(inf,1.f,0.1f)==1.f);
  assert(SmoothGroundBlend(0.f,2.f,100.f)==SmoothGroundBlend(0.f,2.f,0.25f));
+ // Airborne time is bounded and ignores invalid or negative deltas.
+ for(int hz:{20,30,60,120,240}){
+  float air=0.f;
+  for(int i=0;i<hz*2;++i)air=AirborneTime(air,1.f/hz);
+  assert(std::abs(air-2.f)<0.0001f);
+ }
+ assert(AirborneTime(59.9f,1.f)==60.f);
+ assert(AirborneTime(0.f,100.f)==0.25f);
+ assert(AirborneTime(2.f,nan)==2.f&&AirborneTime(2.f,-1.f)==2.f);
+ assert(AirborneTime(nan,nan)==0.f);
+ assert(LandingIntensity(100.f)==0.f&&LandingIntensity(-150.f)==0.f);
+ assert(LandingIntensity(-525.f)==0.5f&&LandingIntensity(-900.f)==1.f);
+ assert(LandingIntensity(-10000.f)==1.f&&LandingIntensity(nan)==0.f);
  assert(HasAlignedMovement(100,0,0,1,0,0));
  assert(HasAlignedMovement(0,0,-100,0,0,-1));
  assert(!HasAlignedMovement(-100,0,0,1,0,0));
