@@ -617,6 +617,17 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(pilot_mode)
         pilot_map = (ROOT / "Content/Python/create_custom_player_test_map.py").read_text()
         ast.parse(pilot_map)
+        setup = (ROOT / "Content/Python/prepare_custom_player_pilot.py").read_text()
+        ast.parse(setup)
+        for token in ("verify_inputs()", "motion.get(\"body_sha256\")",
+                      "unreal.AppReturnType.NO", "answer != unreal.AppReturnType.YES",
+                      "runpy.run_path", 'p.get_path_name().startswith(PILOT + "/")',
+                      "saving.save_packages(packages, True)", "runpy.run_path(str(SCRIPTS / MAP_STAGE)"):
+            self.assertIn(token, setup)
+        self.assertLess(setup.index("if answer != unreal.AppReturnType.YES"), setup.index("runpy.run_path"))
+        self.assertLess(setup.index("saving.save_packages(packages, True)"), setup.index("runpy.run_path(str(SCRIPTS / MAP_STAGE)"))
+        for token in ("save_dirty_packages(", "delete_asset(", "GameMapsSettings"):
+            self.assertNotIn(token, setup)
         pilot_launch = (ROOT / "Build/Start-CustomPlayerPilot.ps1").read_text()
         for token in ("Test-UnrealEngineVersion.ps1", "Test-CustomPlayerAssetNative.ps1",
                       "-RequireLocomotion", "L_MF_CustomPlayerPilot.umap",
