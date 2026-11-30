@@ -4560,11 +4560,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_elites_and_late_bosses_strafe_only_during_attack_recovery(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("&& (bElite || (bBoss && BossPhase >= 2))", tick)
+        self.assertIn("&& (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2))", tick)
         self.assertIn("WindupEndsAt < 0.f && Now < NextAttackAt", tick)
         self.assertIn("Now >= HitReactionEndsAt && Now >= PostureBrokenUntil", tick)
-        self.assertIn("Distance > AttackRange * 0.45f && Distance > 1.f", tick)
-        self.assertIn("const float StrafeSpeed = bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f);", tick)
+        self.assertIn("(bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f", tick)
+        self.assertIn("const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));", tick)
         self.assertIn("StrafeSpeed * SafeAIDelta;", tick)
         self.assertIn("AddActorWorldOffset(StrafeStep, true, &StrafeHit);", tick)
         self.assertLess(tick.index("AddActorWorldOffset(StrafeStep, true, &StrafeHit);"),
@@ -7782,13 +7782,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "int32 AMoonfallDungeonLayout::GetOrLockEncounterLevel", 1)[0]
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("Enemy->bElite = Group > 0 && Member == GroupSize - 1;", spawn)
-        self.assertIn('if (Enemy->bElite) Enemy->Tags.AddUnique(FName(TEXT("DungeonPackLeader")));', spawn)
+        self.assertIn('else if (CombatRole==MoonfallPackTactics::CombatRole::PackLeader)', spawn)
+        self.assertIn('RoleForEncounterSlot(Member,Enemy->bElite)', spawn)
+        self.assertIn('Enemy->Tags.AddUnique(FName(TEXT("DungeonPackLeader")));', spawn)
         self.assertLess(spawn.index('Tags.AddUnique(FName(TEXT("DungeonPackLeader")))'),
                         spawn.index("Enemy->FinishSpawning(SpawnTransform);"))
         self.assertIn('ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))', tick)
         self.assertIn('ActorHasTag(FName(TEXT("DungeonPackLeader")))', tick)
         self.assertIn("const bool bDungeonPackLeader = bElite", tick)
-        self.assertIn("const float StrafeSpeed = bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f);", tick)
+        self.assertIn("const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));", tick)
         self.assertIn("AddActorWorldOffset(StrafeStep, true, &StrafeHit);", tick)
         self.assertIn("if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero())", tick)
         self.assertIn("if (!bAllSpawned || GroupActors.Num() != GroupSize)", spawn)
