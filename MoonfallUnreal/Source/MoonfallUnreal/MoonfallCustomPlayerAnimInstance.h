@@ -33,6 +33,9 @@ public:
  float GroundSpeed=0.f;
  UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
  float GroundLocomotionBlend=0.f;
+ // Optional filtered coordinate for authored graphs; raw remains available.
+ UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
+ float SmoothedGroundLocomotionBlend=0.f;
  UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
  bool bGrounded=false;
  UPROPERTY(Transient, BlueprintReadOnly, Category="Moonfall|Locomotion")
@@ -41,5 +44,6 @@ public:
  bool bSwimming=false;
 private:
  void ResetPhysiqueSnapshot();
- void UpdatePhysiqueSnapshot();
+ void UpdatePhysiqueSnapshot(float DeltaSeconds);
+ TWeakObjectPtr<APawn> SnapshotOwner;
 };
