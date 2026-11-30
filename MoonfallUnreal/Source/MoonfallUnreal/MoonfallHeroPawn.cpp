@@ -656,6 +656,18 @@ const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const {
  static const FString CustomPreview(TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
  static const FString Pilot(TEXT("MoonfallCustomPlayerPilotWorldV1"));
  static const FString PilotPreview(TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1"));
+ if(MoonfallEquipmentLayout::bV19EditorPreview){
+  static const FString GearCampaign(TEXT("MoonfallV19EditorCampaignWorldV1"));
+  static const FString GearMastery(TEXT("MoonfallV19EditorMasteryWorldV1"));
+  static const FString GearCustom(TEXT("MoonfallV19EditorCustomWorldV1"));
+  static const FString GearCustomMastery(TEXT("MoonfallV19EditorCustomMasteryWorldV1"));
+  static const FString GearPilot(TEXT("MoonfallV19EditorPilotWorldV1"));
+  static const FString GearPilotMastery(TEXT("MoonfallV19EditorPilotMasteryWorldV1"));
+  if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
+   return IsMasteryCheckpointPreview()?GearPilotMastery:GearPilot;
+  if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?GearCustomMastery:GearCustom;
+  return IsMasteryCheckpointPreview()?GearMastery:GearCampaign;
+ }
  if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
   return IsMasteryCheckpointPreview()?PilotPreview:Pilot;
  if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?CustomPreview:Custom;
@@ -7078,8 +7090,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  static_assert(SaveSlotCount==MoonfallEquipmentLayout::SlotCount ||
      SaveSlotCount==MoonfallEquipmentLayout::SixteenSlotCount ||
      SaveSlotCount==MoonfallEquipmentLayout::FullSlotCount,"Unsupported persistent equipment layout");
- // The writer remains on V17 until expanded native playtesting is complete.
- static_assert(EquipmentSaveVersion==17,"Expanded equipment requires native migration testing before activation");
+ // Only the explicitly isolated editor preview may write V19 equipment.
+ static_assert(EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19),"Expanded equipment requires isolated editor preview");
+ static_assert(!MoonfallEquipmentLayout::bV19EditorPreview||WITH_EDITOR,"V19 must never run in a packaged build");
  if (!MoonfallEquipmentLayout::IsFullLoadoutOwned(WornCodes,MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes)) return false;
  MoonfallEquipmentLayout::FFullLoadout CheckedWorn{};
  if (!MoonfallEquipmentLayout::TryRestoreFlexibleFullLoadout(
