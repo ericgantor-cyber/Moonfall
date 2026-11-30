@@ -797,6 +797,10 @@ int main(){
                       "CanCompanionCounter","LineTraceSingleByChannel","FollowerIncomingDamage",
                       "Target->CompanionHealth-Actual","Target->bCompanionDowned=true"):
             self.assertIn(guard,receive)
+        for guard in ("!HasAuthority()", "!GetWorld()", "!FMath::IsFinite(Hero->Health)",
+                      "Enemy->IsActorBeingDestroyed()", "!Enemy->HasLiveEncounterParent()",
+                      "!FMath::IsFinite(Enemy->Health)", "Direction.IsNearlyZero()"):
+            self.assertLess(receive.index(guard), receive.index("LineTraceSingleByChannel"))
         self.assertIn("Enemy->RememberCompanionAttacker(Scout,Now)",mode)
         self.assertIn("CanCompanionCounter",policy)
         eligibility=mode.split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[1].split("\n}",1)[0]
