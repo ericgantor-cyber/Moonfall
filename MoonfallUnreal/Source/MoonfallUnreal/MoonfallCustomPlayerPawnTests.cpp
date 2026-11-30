@@ -58,4 +58,22 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
      ||Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1")));
  return true;
 }
+#if MOONFALL_V19_EDITOR_PREVIEW
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallV19EditorIsolationTest,
+ "Moonfall.Equipment.V19EditorIsolation",
+ EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallV19EditorIsolationTest::RunTest(const FString& Parameters)
+{
+ const AMoonfallHeroPawn* Stock=GetDefault<AMoonfallHeroPawn>();
+ const AMoonfallCustomPlayerPawn* Custom=GetDefault<AMoonfallCustomPlayerPawn>();
+ if(!TestNotNull(TEXT("Stock pawn"),Stock)||!TestNotNull(TEXT("Custom pawn"),Custom))return false;
+ TestTrue(TEXT("V19 editor mode is active"),MoonfallEquipmentLayout::bV19EditorPreview);
+ TestEqual(TEXT("24 active positions"),MoonfallEquipmentLayout::ActiveSlotCount,24);
+ TestTrue(TEXT("Stock slot is isolated"),Stock->MoonfallWorldSlot().StartsWith(TEXT("MoonfallV19Editor")));
+ TestTrue(TEXT("Custom slot is isolated"),Custom->MoonfallWorldSlot().StartsWith(TEXT("MoonfallV19EditorCustom")));
+ TestTrue(TEXT("Stock and custom preview slots differ"),Stock->MoonfallWorldSlot()!=Custom->MoonfallWorldSlot());
+ return true;
+}
+#endif
 #endif
