@@ -262,7 +262,7 @@ bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* H
 }
 void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||!IsValid(Enemy)
-    ||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
+    ||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()||!Enemy->HasLiveEncounterParent()
     ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
     ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||LocalCompanionStance!=EMoonfallCompanionStance::Follow||LocalCompanion->bCompanionDowned)return;
@@ -272,7 +272,7 @@ void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoo
       FVector::DistSquared(Scout,HeroLocation)))return;
  auto* Existing=CompanionThreat.Get();
  if(IsValid(Existing)&&Existing!=Enemy&&!Existing->IsActorBeingDestroyed()
-     &&Existing->GetWorld()==GetWorld()&&!Existing->bBoss&&!Existing->bElite
+     &&Existing->GetWorld()==GetWorld()&&Existing->HasLiveEncounterParent()&&!Existing->bBoss&&!Existing->bElite
      &&!Existing->GetActorLocation().ContainsNaN()&&Now>=CompanionThreatAt&&Now-CompanionThreatAt<=2.f
      &&MoonfallWorldPolicy::FreshCompanionThreat(Now,CompanionThreatAt,Existing->Health,
          FVector::DistSquared(Existing->GetActorLocation(),HeroLocation))
@@ -302,7 +302,7 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
  // At most two cheap candidate checks, then one line-of-sight trace.
  const auto CanAssist=[&](const AMoonfallEnemy* Enemy,float Age){
   if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()
-      ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=StrikeDamage
+      ||!Enemy->HasLiveEncounterParent()||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=StrikeDamage
       ||Enemy->bPostureFinisherAvailable||Now<Enemy->PostureBrokenUntil)return false;
   const FVector Target=Enemy->GetActorLocation();
   return !Target.ContainsNaN()&&MoonfallWorldPolicy::CanCompanionStrike(Age,Now-LastCompanionStrikeAt,
@@ -431,7 +431,7 @@ void AMoonfallUnrealGameMode::PulseFollower(){
  // Revalidate the single recorded threat before recovery or tactical movement.
  const auto IsFreshThreat=[&](const AMoonfallEnemy* Threat){
   if(!IsValid(Threat)||Threat->IsActorBeingDestroyed()||Threat->GetWorld()!=GetWorld()
-      ||Threat->bBoss||Threat->bElite)return false;
+      ||!Threat->HasLiveEncounterParent()||Threat->bBoss||Threat->bElite)return false;
   const FVector Player=Hero->GetActorLocation(),Target=Threat->GetActorLocation();
   return !Player.ContainsNaN()&&!Target.ContainsNaN()&&
       MoonfallWorldPolicy::FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health,FVector::DistSquared(Player,Target));
