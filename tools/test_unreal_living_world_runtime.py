@@ -1416,6 +1416,16 @@ int main(){
         self.assertIn("bSweepCollision=true;",projectile)
         self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
 
+    def test_ranged_shooter_revalidates_after_projectile_spawn_callbacks(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        block=enemy.split("AMoonfallEnemyProjectile* SpawnedProjectile=nullptr;",1)[1].split("if (bBoss) DrawDebugSphere",1)[0]
+        guard=block.split("SpawnedProjectile->FinishSpawning(ProjectileTransform);",1)[1].split("bComboSecondHitPending=false;",1)[0]
+        for token in ("!IsValid(this)","IsActorBeingDestroyed()","!GetWorld()",
+                      "!FMath::IsFinite(Health)","Health<=0.f","!HasLiveEncounterParent()"):
+            self.assertIn(token,guard)
+        self.assertIn("return;",guard)
+        self.assertLess(block.index("!HasLiveEncounterParent()"),block.index("OnRangedProjectileFired("))
+
     def test_projectile_callbacks_validate_collision_and_retire_blocked_shots(self):
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         overlap=projectile.split("void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[1].split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[0]
