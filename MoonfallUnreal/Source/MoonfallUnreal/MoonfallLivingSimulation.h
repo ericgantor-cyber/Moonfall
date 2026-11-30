@@ -36,6 +36,19 @@ int ProcessNearbyResidents(int cursor,int registered,
  return (start+inspected)%registered;
 }
 constexpr float PulseSeconds=4.f;
+// One 24-hour celestial day takes 7200 real gameplay seconds, starting at noon.
+// Session clock only: persistent waiting and authored sun control are separate.
+inline constexpr double CelestialDaySeconds=7200.0;
+inline int CelestialMinute(double Seconds) {
+ if(!std::isfinite(Seconds)||Seconds<0.0)return 720;
+ return (720+static_cast<int>(std::fmod(Seconds,CelestialDaySeconds)/5.0))%1440;
+}
+constexpr int CelestialHour(int Minute){return Minute>=0&&Minute<1440?Minute/60:12;}
+constexpr float RegionalCelestialLightScale(int Hour){
+ if(Hour<0||Hour>=24)return 1.f;
+ const int FromNoon=Hour>=12?Hour-12:12-Hour;
+ return 1.f-0.025f*FromNoon;
+}
 enum class EWeather { Clear, Fog, Rain, Storm, Snow, Ash };
 enum class EEvent { Merchant, Patrol, Rescue, Dispute, Monster };
 enum class EActivity { Work, Patrol, Travel, Rest, Shelter };
