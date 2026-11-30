@@ -55,6 +55,13 @@ inline bool HasAlignedMovement(double VX,double VY,double VZ,double IX,double IY
  return std::isfinite(Speed)&&std::isfinite(Intent)&&std::isfinite(Dot)
      &&Speed>1600.0&&Intent>0.01&&Dot>0.0;
 }
+// Cosmetic BlendSpace coordinate only; never changes movement or rewards.
+inline float GroundBlend(float Speed,float Walk,float Run){
+ if(!std::isfinite(Speed)||!std::isfinite(Walk)||!std::isfinite(Run)
+     ||Speed<=5.f||Walk<=5.f||Run<=Walk)return 0.f;
+ if(Speed<=Walk)return Sanitize((Speed-5.f)/(Walk-5.f));
+ return 1.f+Sanitize((Speed-Walk)/(Run-Walk));
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){

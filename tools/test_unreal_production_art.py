@@ -662,6 +662,13 @@ class ProductionArtTests(unittest.TestCase):
                       "!Hero->HasPlayerPhysiqueVisuals()", "Hero->GetPlayerPhysiquePresentation("):
             self.assertIn(token, anim)
         self.assertNotIn("NativeThreadSafeUpdateAnimation", anim)
+        for token in ("GroundSpeed=GroundLocomotionBlend=0.f", "Movement->IsMovingOnGround()",
+                      "Movement->IsFalling()", "Movement->IsSwimming()", "if(!bGrounded)return;",
+                      "Velocity.Size2D()", "MoonfallPhysique::GroundBlend("):
+            self.assertIn(token, anim)
+        for token in ("WalkReferenceSpeed=600.f", "RunReferenceSpeed=870.f",
+                      "GroundLocomotionBlend=0.f", "bGrounded=false", "bFalling=false", "bSwimming=false"):
+            self.assertIn(token, anim_header)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
