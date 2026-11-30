@@ -1336,6 +1336,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_v19_editor_equipment_preview_is_isolated(self):
+        policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
+        build = (ROOT / "MoonfallUnreal.Build.cs").read_text(encoding="utf-8")
+        self.assertIn("#define MOONFALL_V19_EDITOR_PREVIEW 0", policy)
+        self.assertIn("ActiveSlotCount=bV19EditorPreview?FullSlotCount:SlotCount", policy)
+        self.assertIn("Target.Type == TargetType.Editor", build)
+        self.assertIn('GetEnvironmentVariable("MOONFALL_V19_EDITOR_PREVIEW") == "1"', build)
+        slot = self.hero_cpp.split("const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const", 1)[1].split("AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
+        preview = slot.split("if(MoonfallEquipmentLayout::bV19EditorPreview){", 1)[1].split("\n }", 1)[0]
+        for name in ("Campaign", "Mastery", "Custom", "CustomMastery", "Pilot", "PilotMastery"):
+            self.assertIn('TEXT("MoonfallV19Editor'+name+'WorldV1")', preview)
+        for result in ("GearPilotMastery:GearPilot", "GearCustomMastery:GearCustom", "GearMastery:GearCampaign"):
+            self.assertIn(result, preview)
+        self.assertIn("static_assert(!MoonfallEquipmentLayout::bV19EditorPreview||WITH_EDITOR", self.hero_cpp)
+        self.assertIn("EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19)", self.hero_cpp)
+
     def test_mastery_preview_confirmed_action_guards(self):
         owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
         for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
