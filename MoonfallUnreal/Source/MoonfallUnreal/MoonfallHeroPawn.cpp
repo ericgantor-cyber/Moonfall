@@ -4043,8 +4043,6 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    bLastIncomingHitParried = bHasIncomingDamageSource;
    DamageAfterGuard = 0.f;
    ParryWindowEndsAt = -1.f;
-   // Confirmed parry only: the consumed timing window prevents repeat XP.
-   AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SuccessfulDefense);
    // Malformed tuning must not preserve a previous counterattack window.
    ParryCounterUntil = -1.f;
    if (FMath::IsFinite(ParryCounterWindowSeconds) && ParryCounterWindowSeconds > 0.f)
@@ -4052,7 +4050,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    if (FMath::IsFinite(PerfectParryStaminaReward) && PerfectParryStaminaReward > 0.f)
     Stamina = FMath::Clamp(Stamina + PerfectParryStaminaReward, 0.f, MaxStamina);
   } else {
-   DamageAfterGuard *= 0.4f*(1.f-SkillMasteryBonus(MoonfallSkillMastery::Skill::Defense));
+   DamageAfterGuard *= 0.4f;
   }
   OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry);
   // Blueprint feedback may synchronously defeat or destroy the defending pawn.
