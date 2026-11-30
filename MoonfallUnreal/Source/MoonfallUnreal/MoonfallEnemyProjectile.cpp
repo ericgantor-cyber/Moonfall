@@ -66,19 +66,24 @@ AMoonfallEnemyProjectile::AMoonfallEnemyProjectile()
 void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfallHeroPawn* TargetHero,float InDamage,
  const FVector& Direction,float Speed,bool bSpellcaster)
 {
- if(!HasAuthority()||!IsValid(TargetHero)||!TargetHero->IsPlayerControlled()||TargetHero->GetWorld()!=GetWorld()
+ if(!HasAuthority()||IsActorBeingDestroyed()||bResolved||SourceEnemy.IsValid()||HasActorBegunPlay()||!GetWorld()
+    ||!IsValid(Collision)||!IsValid(ProjectileMovement)||!IsValid(Visual)||!IsValid(ArcaneGlow)
+    ||!IsValid(TargetHero)||TargetHero->IsActorBeingDestroyed()||!TargetHero->IsPlayerControlled()||TargetHero->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(TargetHero->Health)||TargetHero->Health<=0.f
     ||!IsValid(InSourceEnemy)||InSourceEnemy->GetWorld()!=GetWorld()||InSourceEnemy->IsActorBeingDestroyed()
+    ||!FMath::IsFinite(InSourceEnemy->Health)||InSourceEnemy->Health<=0.f||!InSourceEnemy->HasLiveEncounterParent()
     ||!FMath::IsFinite(InDamage)||InDamage<=0.f||Direction.ContainsNaN()
     ||Direction.IsNearlyZero()||!FMath::IsFinite(Speed)||Speed<300.f||Speed>1400.f){
   Destroy();
   return;
  }
+ const FVector SafeDirection=Direction.GetSafeNormal();
+ if(SafeDirection.ContainsNaN()||SafeDirection.IsNearlyZero()){Destroy();return;}
  SourceEnemy=InSourceEnemy;
  IntendedHero=TargetHero;
  SetOwner(InSourceEnemy);
  Collision->IgnoreActorWhenMoving(InSourceEnemy,true);
  Damage=FMath::Clamp(InDamage,1.f,1000.f);
- const FVector SafeDirection=Direction.GetSafeNormal();
  SetActorRotation(SafeDirection.Rotation());
  ProjectileMovement->InitialSpeed=Speed;
  ProjectileMovement->MaxSpeed=Speed;
@@ -112,14 +117,14 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
 
 void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
 {
- if(bResolved||!HasAuthority())return;
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld())return;
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(Hero!=IntendedHero.Get())return;
- if(!IsValid(Hero)||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
+ if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
     ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
  bResolved=true;
  AMoonfallEnemy* Enemy=SourceEnemy.Get();
- if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()
+ if(!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
     ||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f||!Enemy->HasLiveEncounterParent()){
   Destroy();
   return;
