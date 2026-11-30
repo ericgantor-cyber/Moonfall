@@ -23,6 +23,12 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Explicit custom class carries body tag"),Custom->GetMesh()->ComponentHasTag(BodyTag));
  TestFalse(TEXT("No automatic body asset assigned"),IsValid(Custom->ConfiguredCustomBody.Get()));
  TestFalse(TEXT("Unpossessed CDO is not an active custom player"),Custom->HasCustomPlayerPhysique());
+ TestFalse(TEXT("Stock hero uses existing campaign slot policy"),Stock->UsesCustomPlayerSaveSlot());
+ TestTrue(TEXT("Custom class opts in before possession"),Custom->UsesCustomPlayerSaveSlot());
+ TestTrue(TEXT("Stock and custom saves are distinct"),Stock->MoonfallWorldSlot()!=Custom->MoonfallWorldSlot());
+ TestTrue(TEXT("Custom slot remains dedicated during mastery preview"),
+  Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerWorldV1")
+  ||Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
  return true;
 }
 #endif

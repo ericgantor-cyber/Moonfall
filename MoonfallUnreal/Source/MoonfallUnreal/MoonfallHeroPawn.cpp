@@ -104,11 +104,7 @@ bool IsMasteryCheckpointPreview() {
  return false;
 #endif
 }
-const FString& MoonfallWorldSlot() {
- static const FString Campaign(TEXT("MoonfallPersistentWorldV1"));
- static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
- return IsMasteryCheckpointPreview()?Preview:Campaign;
-}
+
 AMoonfallUnrealGameMode* MasteryPreviewMode(UWorld* World) {
  if(!IsMasteryCheckpointPreview()||!World||World->GetNetMode()!=NM_Standalone)return nullptr;
  auto* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>();
@@ -648,6 +644,15 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
    + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
+}
+
+const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const {
+ static const FString Campaign(TEXT("MoonfallPersistentWorldV1"));
+ static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
+ static const FString Custom(TEXT("MoonfallCustomPlayerWorldV1"));
+ static const FString CustomPreview(TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
+ if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?CustomPreview:Custom;
+ return IsMasteryCheckpointPreview()?Preview:Campaign;
 }
 
 AMoonfallHeroPawn::AMoonfallHeroPawn()

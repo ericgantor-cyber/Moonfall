@@ -15,6 +15,7 @@ class MOONFALLUNREAL_API AMoonfallCustomPlayerPawn : public AMoonfallHeroPawn
 public:
  AMoonfallCustomPlayerPawn();
  virtual void PossessedBy(AController* NewController) override;
+ virtual bool UsesCustomPlayerSaveSlot() const override { return true; }
 
  // Author a custom body with the four physique morphs and a compatible rig.
  // No asset is loaded automatically and no existing mesh is replaced.

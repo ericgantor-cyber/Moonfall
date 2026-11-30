@@ -706,6 +706,17 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
         self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
         self.assertIn("Moonfall.Character.CustomPlayerOptInDefaults", runner)
+        hero_header = (ROOT / "Source/MoonfallUnreal/MoonfallHeroPawn.h").read_text()
+        custom_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.h").read_text()
+        self.assertIn("UsesCustomPlayerSaveSlot() const { return false; }", hero_header)
+        self.assertIn("UsesCustomPlayerSaveSlot() const override { return true; }", custom_header)
+        slot = pawn.split("const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const", 1)[1].split(
+            "AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
+        for token in ("MoonfallPersistentWorldV1", "MoonfallMasteryPreviewWorldV1",
+                      "MoonfallCustomPlayerWorldV1", "MoonfallCustomPlayerMasteryPreviewWorldV1",
+                      "if(UsesCustomPlayerSaveSlot())", "IsMasteryCheckpointPreview()?CustomPreview:Custom"):
+            self.assertIn(token, slot)
+        self.assertEqual(pawn.count("MoonfallWorldSlot()"), 6)
         custom_pawn = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
         self.assertIn('Tags.AddUnique(FName(TEXT("Moonfall.CustomPlayer")))', custom_pawn)
         self.assertIn('ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerBody")))', custom_pawn)
