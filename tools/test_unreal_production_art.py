@@ -905,6 +905,9 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("LoadObject<UWorld>", "L_MF_CustomPlayerPilot.L_MF_CustomPlayerPilot",
                       "Settings->DefaultGameMode.Get()==ModeClass", "PilotWorld->PersistentLevel->Actors",
                       "Cast<APlayerStart>(Actor)", "GetCollisionProfileName()==FName(TEXT(\"BlockAll\"))",
+                      "Block->GetActorRotation().Equals(FRotator::ZeroRotator,0.01)",
+                      "Block->GetActorEnableCollision()", "Component->IsQueryCollisionEnabled()",
+                      "Component->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block",
                       'TEXT("Exactly one pilot PlayerStart")', 'TEXT("Exactly one expected collision floor")'):
             self.assertIn(token, native_assets)
         for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
