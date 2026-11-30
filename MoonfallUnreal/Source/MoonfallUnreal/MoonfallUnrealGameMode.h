@@ -41,6 +41,10 @@ public:
  bool bGenerateDungeonWorld = true;
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|World")
  bool bEnableLivingWorldPulse = true;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|World")
+ bool bEnableReactiveRegionalDanger = true;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World")
+ int32 GetRegionalDanger(int32 Region) const;
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -115,6 +119,9 @@ private:
  // One 4-second simulation pulse, no NPC Tick and no per-frame world scan.
  void PulseLivingWorld();
  FTimerHandle LivingWorldPulseTimer;
+ int32 RegionalPressure[DungeonZoneCount]{};
+ int32 RegionalBossVictories[DungeonZoneCount]{};
+ bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
  void PulseFollower();
  void TryRestoreCompanionParty(AMoonfallHeroPawn* Hero);
