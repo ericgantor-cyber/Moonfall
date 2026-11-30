@@ -3323,6 +3323,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(f"if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) {call}(Value);", body)
             self.assertLess(body.index("FocusedResident.IsValid()"), body.index(f"{call}(Value)"))
 
+    def test_world_input_rejects_character_and_quest_subpanels(self):
+        for method, action in (("MoveForward", "AddMovementInput("), ("MoveRight", "AddMovementInput("),
+                               ("Turn", "AddControllerYawInput("), ("LookUp", "AddControllerPitchInput("),
+                               ("ControllerLootOrSalvage", "PickupNearestGroundLoot();")):
+            with self.subTest(method=method):
+                body = self.hero_cpp.split("void AMoonfallHeroPawn::" + method + "(", 1)[1].split(
+                    "\nvoid AMoonfallHeroPawn::", 1)[0]
+                for panel in ("bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                              "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+                    self.assertLess(body.index(panel), body.index(action))
+        loot = self.hero_cpp.split("void AMoonfallHeroPawn::ControllerLootOrSalvage()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(loot.index("if (bAtlasOpen) { ToggleQuestLog(); return; }"), loot.index("bQuestLogOpen"))
+
     def test_menu_entry_and_defeat_cancel_lingering_jumps_and_velocity(self):
         inventory = self.hero_cpp.split("void AMoonfallHeroPawn::ToggleInventory()", 1)[1].split(
             "void AMoonfallHeroPawn::EquipSelectedInventoryItem()", 1)[0]
