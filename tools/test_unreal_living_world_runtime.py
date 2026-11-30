@@ -1091,9 +1091,12 @@ int main(){
         self.assertIn("WeatherFor(Zone,Phase)",weather)
         self.assertIn("LastRegionWeatherPhase=-1;", region)
         self.assertIn("for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;", region)
-        self.assertLess(weather.index("if (AppliedRegionWeather[Zone]==WeatherId) continue;"),
+        self.assertIn("LastRegionalCelestialHour=-1;", region)
+        self.assertIn("const bool bHourChanged=LastRegionalCelestialHour!=Hour;",weather)
+        self.assertIn("if (LastRegionWeatherPhase==Phase && !bHourChanged) return;",weather)
+        self.assertLess(weather.index("if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;"),
                         weather.index("Light->SetLightColor(Tint);"))
-        self.assertLess(weather.index("Light->SetIntensity(Intensity);"),
+        self.assertLess(weather.index("Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));"),
                         weather.index("AppliedRegionWeather[Zone]=WeatherId;"))
         self.assertIn("const int32 WeatherId=static_cast<int32>(Weather);", weather)
         self.assertLess(arena.index("DungeonRoad->PreAllocateInstancesMemory(30);"),
