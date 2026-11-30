@@ -1391,6 +1391,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TryCollectWithTrailReward", body)
         self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
 
+    def test_enemy_projectile_rejects_invalid_deferred_initialization_and_impact(self):
+        projectile = (ROOT / "MoonfallEnemyProjectile.cpp").read_text(encoding="utf-8")
+        init = projectile.split("void AMoonfallEnemyProjectile::Initialize(", 1)[1].split("\n}", 1)[0]
+        assignment = init.index("SourceEnemy=InSourceEnemy;")
+        for guard in ("!HasAuthority()", "IsActorBeingDestroyed()", "bResolved", "SourceEnemy.IsValid()",
+                      "HasActorBegunPlay()", "!GetWorld()", "!IsValid(Collision)",
+                      "!IsValid(ProjectileMovement)", "!IsValid(Visual)", "!IsValid(ArcaneGlow)",
+                      "TargetHero->IsActorBeingDestroyed()", "TargetHero->Health<=0.f",
+                      "InSourceEnemy->Health<=0.f", "!InSourceEnemy->HasLiveEncounterParent()",
+                      "SafeDirection.ContainsNaN()", "SafeDirection.IsNearlyZero()"):
+            self.assertLess(init.index(guard), assignment)
+        impact = projectile.split("void AMoonfallEnemyProjectile::ResolveHeroImpact(", 1)[1]
+        damage = impact.index("Hero->ApplyMoonfallDamageFrom")
+        for guard in ("IsActorBeingDestroyed()", "!GetWorld()", "Hero->GetWorld()!=GetWorld()",
+                      "Enemy->GetWorld()!=GetWorld()", "!Enemy->HasLiveEncounterParent()",
+                      "bResolved=true;"):
+            self.assertLess(impact.index(guard), damage)
+
     def test_mastery_route_rejects_invalid_terrain_before_spawn(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         route = arena.split("SCENE_QUERY_STAT(MoonfallMasteryRoute)", 1)[1]
