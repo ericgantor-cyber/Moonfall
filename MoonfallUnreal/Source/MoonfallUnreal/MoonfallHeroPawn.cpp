@@ -5673,6 +5673,8 @@ bool AMoonfallHeroPawn::CanContinueFishing() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
      && !IsActorBeingDestroyed() && FMath::IsFinite(Health) && Health>0.f
+     && FMath::IsFinite(GetWorld()->GetTimeSeconds()) && !GetActorLocation().ContainsNaN()
+     && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen
      && IsValid(Movement) && Movement->IsMovingOnGround() && !bWaterSwimming
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
      && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
@@ -5748,7 +5750,7 @@ void AMoonfallHeroPawn::StepRegionalWaypoint(int32 Direction) {
 
 void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NearbyFishingSchools.Reset();
- NextFishingSchoolScan=Now+1.f;
+ NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
  if(!FMath::IsFinite(Now)||!CanContinueFishing()||Fishing.Stage!=MoonfallFishing::EStage::Idle) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  if(!IsValid(Preview)) return;
@@ -5756,7 +5758,7 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  if(Start.ContainsNaN()) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSchoolSight),false,this);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
-  if(!IsValid(*It)||!It->bWaterVolume) continue;
+  if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
@@ -5828,7 +5830,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  if (!IsValid(Preview) || !Preview->CanCatchOceanFish()) return false;
  const FVector Start=GetPawnViewLocation();
  const FVector Forward=GetActorForwardVector().GetSafeNormal2D();
- if(Start.ContainsNaN()||Forward.IsNearlyZero()) return false;
+ if(Start.ContainsNaN()||Forward.ContainsNaN()||Forward.IsNearlyZero()) return false;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallFishingCast),false,this);
  FishingSchoolId=-1;
  FishingProvince=-1;
@@ -5840,7 +5842,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  int32 BestProvince=-1;
  APhysicsVolume* BestVolume=nullptr;
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
-  if(!IsValid(*It)||!It->bWaterVolume) continue;
+  if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
       ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
@@ -5864,7 +5866,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  }
  for (TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   auto* Volume=*It;
-  if(!IsValid(Volume)||!Volume->bWaterVolume) continue;
+  if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume) continue;
   const FBox Bounds=Volume->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
       ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
