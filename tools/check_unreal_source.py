@@ -1336,6 +1336,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_mastery_agility_jump_bonus_is_grounded_and_scoped(self):
+        jump = self.hero_cpp.split("void AMoonfallHeroPawn::CheckJumpInput(", 1)[1].split("void AMoonfallHeroPawn::TryJump(", 1)[0]
+        for guard in ("bPressedJump", "IsValid(Movement)", "Movement->IsMovingOnGround()",
+                      "FMath::IsFinite(Movement->JumpZVelocity)", "!bWorldProgressSaveInProgress",
+                      "SkillMasteryBonus(MoonfallSkillMastery::Skill::Agility)", "FMath::IsFinite(Boosted)"):
+            self.assertLess(jump.index(guard), jump.index("TGuardValue<float> ScopedJumpVelocity"))
+        self.assertLess(jump.index("TGuardValue<float> ScopedJumpVelocity"), jump.index("Super::CheckJumpInput(DeltaTime)"))
+        self.assertNotIn("AirDash", jump)
+
     def test_mastery_passive_effects_remain_preview_owned(self):
         pawn = self.hero_cpp
         accessor = pawn.split("float AMoonfallHeroPawn::SkillMasteryBonus(", 1)[1].split("void AMoonfallHeroPawn::AwardConfirmedSkillMastery(", 1)[0]
@@ -1388,7 +1397,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
-        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+        for token in ("PREVIEW | passive bonuses active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
                       "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
             self.assertIn(token, profile)
         self.assertNotIn("M::Skill::Defense", profile)
