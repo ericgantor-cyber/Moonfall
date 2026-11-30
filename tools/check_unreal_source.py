@@ -4533,7 +4533,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         scope = tick.split("// Small-pack coordination:", 1)[1].split(
             "// Alternate quick strikes", 1)[0]
         for guard in ("Other->IsActorBeingDestroyed()",
-                      "!FMath::IsFinite(Other->Health)", "Other->Health <= 0.f"):
+                      "!FMath::IsFinite(Other->Health)", "Other->Health <= 0.f",
+                      "!Other->HasLiveEncounterParent()"):
             self.assertIn(guard, scope)
             self.assertLess(scope.index(guard), scope.index("++ConsideredAllies;"))
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scope)
