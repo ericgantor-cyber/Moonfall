@@ -3052,11 +3052,11 @@ void AMoonfallHeroPawn::CastRight()
 }
 void AMoonfallHeroPawn::CastBoth()
 {
+ if (bOptionsOpen || bAtlasOpen) return;
  if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bEquipmentCraftInProgress || bTalentAllocationInProgress
      || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
      || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
- if (bOptionsOpen || bAtlasOpen) return;
  if (bInventoryOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bTalentWebOpen) return;
  if (bResolvingCombatAction) return;
