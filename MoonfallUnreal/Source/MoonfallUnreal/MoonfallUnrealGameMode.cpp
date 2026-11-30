@@ -393,10 +393,15 @@ bool AMoonfallUnrealGameMode::OrderCompanionMove(AMoonfallHeroPawn* Hero,FVector
  LocalCompanionStance=EMoonfallCompanionStance::Hold;return true;
 }
 bool AMoonfallUnrealGameMode::ReviveLocalCompanion(AMoonfallHeroPawn* Hero){
- if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||!LocalCompanion->bCompanionDowned
+ if(!IsLocalCompanionOwner(Hero)||!GetWorld()||Hero->Health<=0.f||!LocalCompanion.IsValid()
+     ||!LocalCompanion->bCompanionDowned||LocalCompanion->IsActorBeingDestroyed()
+     ||LocalCompanion->GetWorld()!=GetWorld()||!FMath::IsFinite(LocalCompanion->CompanionHealth)
+     ||LocalCompanion->CompanionHealth!=0.f
      ||Hero->IsRecentlyInCombatForAmbientAI()||!LocalCompanion->CanHeroInteract(Hero))return false;
  auto* Scout=LocalCompanion.Get();
- auto Next=Hero->GetCompanionParty();Next.Health=50.f;
+ auto Next=Hero->GetCompanionParty();
+ if(Next.ResidentId.IsNone()||Next.ResidentId!=Scout->ResidentId)return false;
+ Next.Health=50.f;
  if(!Hero->CommitCompanionParty(Next))return false;
  Scout->CompanionHealth=50.f;Scout->bCompanionDowned=false;Scout->OnCompanionRecovered();return true;
 }
@@ -430,8 +435,12 @@ void AMoonfallUnrealGameMode::PulseFollower(){
  };
  const bool bFreshThreat=IsFreshThreat(CompanionThreat.Get());
  if(!bFreshThreat){CompanionThreat.Reset();CompanionThreatAt=-1000.f;}
- if(!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f){
-  Scout->CompanionHealth=0.f;Scout->bCompanionDowned=true;FollowerSeparatedAt=-1.f;SyncCompanionVitals(Hero);return;
+ // Invalid runtime vitals must never be normalized into a saved defeat.
+ if(!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<0.f||Scout->CompanionHealth>100.f){
+  FollowerSeparatedAt=-1.f;return;
+ }
+ if(Scout->CompanionHealth==0.f){
+  Scout->bCompanionDowned=true;FollowerSeparatedAt=-1.f;SyncCompanionVitals(Hero);return;
  }
  if(!bFreshThreat&&!Hero->IsRecentlyInCombatForAmbientAI())Scout->CompanionHealth=FMath::Min(100.f,Scout->CompanionHealth+0.8f);
  SyncCompanionVitals(Hero);
