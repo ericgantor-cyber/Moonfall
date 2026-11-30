@@ -2,6 +2,8 @@
 Imports a single pilot into a new isolated namespace; never replaces existing packages.
 """
 from pathlib import Path
+import hashlib
+import json
 import unreal
 
 PROJECT = Path(unreal.Paths.project_dir()).resolve()
@@ -15,6 +17,15 @@ def run():
         raise RuntimeError("Open MoonfallUnreal and convert the custom FBX first.")
     if SOURCE.resolve().parent != (PROJECT / "Saved/CustomPlayerArt").resolve():
         raise RuntimeError("Unexpected FBX source path.")
+    report = SOURCE.with_name("roundtrip-report.json")
+    original = PROJECT / "Art/Production/Rigs" / (NAME + ".gltf")
+    if not report.is_file() or not original.is_file():
+        raise RuntimeError("Current Blender verification report and source model required.")
+    evidence = json.loads(report.read_text(encoding="utf-8"))
+    if (evidence.get("status") != "passed"
+            or evidence.get("source_sha256") != hashlib.sha256(original.read_bytes()).hexdigest()
+            or evidence.get("fbx_sha256") != hashlib.sha256(SOURCE.read_bytes()).hexdigest()):
+        raise RuntimeError("FBX or source changed since verification; regenerate the report before importing.")
     if unreal.EditorAssetLibrary.does_directory_exist(DEST):
         if unreal.EditorAssetLibrary.list_assets(DEST, recursive=True, include_folder=False):
             raise RuntimeError("Pilot namespace is not empty; existing assets left untouched.")

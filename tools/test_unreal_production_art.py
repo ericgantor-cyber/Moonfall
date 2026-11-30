@@ -676,6 +676,14 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(comparison)
         self.assertIn("bpy.ops.import_scene.fbx", comparison)
         self.assertIn("roundtrip-report.json", comparison)
+        self.assertIn('evidence.get("fbx_sha256")', comparison)
+        self.assertIn('hashlib.sha256(FBX.read_bytes()).hexdigest()', comparison)
+        for token in ('evidence.get("source_sha256")', 'evidence.get("fbx_sha256")',
+                      'hashlib.sha256(original.read_bytes()).hexdigest()',
+                      'hashlib.sha256(SOURCE.read_bytes()).hexdigest()'):
+            self.assertIn(token, importer)
+        self.assertLess(importer.index('evidence.get("fbx_sha256")'),
+                        importer.index("import_asset_tasks([task])"))
         self.assertIn("for d,w in zip(deltas,weights)", comparison)
         self.assertIn("weights=tuple(1.0 if j==i else 0.0 for j in range(4))", comparison)
         self.assertIn("Independent regional growth", comparison)
@@ -685,6 +693,9 @@ class ProductionArtTests(unittest.TestCase):
                       '"posed_deformation": pose_report', "for weight in (0.5, 1.0):"):
             self.assertIn(token, verifier)
         ast.parse(verifier)
+        self.assertIn('"source_sha256": source_sha256', verifier)
+        self.assertIn('"fbx_sha256": fbx_sha256', verifier)
+        self.assertIn('Source or FBX changed during verification.', verifier)
         for token in ('product((0.0, 0.5, 1.0), repeat=4)', 'normal.dot(original)',
                       '"triangle_samples": samples', '"morph_profiles": profiles',
                       'result["vertices"] != source["vertices"]',

@@ -3,6 +3,7 @@ Run in a separate background Blender process after export_custom_player_physique
 This is asset conversion evidence, not Unreal gameplay or native build evidence.
 """
 import json
+import hashlib
 import math
 from itertools import product
 from pathlib import Path
@@ -196,6 +197,8 @@ def inspect():
 def run():
     if not bpy.app.background or not SOURCE.is_file() or not FBX.is_file() or REPORT.exists():
         raise RuntimeError("Run in background with source, FBX and a fresh report destination.")
+    source_sha256 = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+    fbx_sha256 = hashlib.sha256(FBX.read_bytes()).hexdigest()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(SOURCE)):
         raise RuntimeError("Source glTF import failed.")
@@ -222,7 +225,11 @@ def run():
     for metric in ("min_area_ratio", "max_area_ratio", "min_normal_cosine"):
         if abs(source["combined_deformation"][metric]-result["combined_deformation"][metric]) > 0.03:
             raise RuntimeError("FBX changed combined deformation: " + metric)
+    if (hashlib.sha256(SOURCE.read_bytes()).hexdigest() != source_sha256
+            or hashlib.sha256(FBX.read_bytes()).hexdigest() != fbx_sha256):
+        raise RuntimeError("Source or FBX changed during verification.")
     REPORT.write_text(json.dumps({"status": "passed", "blender": bpy.app.version_string,
+        "source_sha256": source_sha256, "fbx_sha256": fbx_sha256,
         "source": source, "fbx": result, "unreal_import_verified": False}, indent=2) + "\n", encoding="utf-8")
     print(REPORT.read_text(encoding="utf-8"))
 

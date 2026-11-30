@@ -4,6 +4,7 @@ No packages or original character art are edited.
 """
 import math
 import json
+import hashlib
 from pathlib import Path
 from html import escape
 import bpy
@@ -18,8 +19,9 @@ NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerCondi
 def run():
     if not bpy.app.background or not FBX.is_file() or not REPORT.is_file() or DEST.exists():
         raise RuntimeError("Require a verified FBX and a fresh output path.")
-    if json.loads(REPORT.read_text())["status"] != "passed":
-        raise RuntimeError("FBX round trip is not verified.")
+    evidence = json.loads(REPORT.read_text(encoding="utf-8"))
+    if evidence.get("status") != "passed" or evidence.get("fbx_sha256") != hashlib.sha256(FBX.read_bytes()).hexdigest():
+        raise RuntimeError("FBX round trip is not verified for this exact file.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if "FINISHED" not in bpy.ops.import_scene.fbx(filepath=str(FBX)):
         raise RuntimeError("FBX import failed.")

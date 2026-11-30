@@ -55,3 +55,6 @@ The Blender verifier now evaluates the actual armature modifier on source and FB
 
 ## Independent regional visual inspection
 The existing verified-FBX comparison SVG retains its three combined growth levels and front/side views and now adds four individually isolated 100% morph panels. This makes upper-body, core, leg and conditioning development distinguishable without a new runtime screen or another artifact. The fixed-scale panels are generated from actual FBX coordinates, not a concept image. Updated conversion/preview CI is required; this is illustrative geometric shading rather than final game art.
+
+## Exact artifact verification
+The conversion report records SHA-256 digests of the original glTF and exported FBX and refuses to publish a passing report if either file changed during verification. The visual comparison checks the FBX digest; the Unreal importer requires both matching digests before any asset import. Older reports without digests must be regenerated. These are local file-consistency checks, not cryptographic signatures or evidence of native Unreal compilation. Original characters and existing packages remain untouched.
