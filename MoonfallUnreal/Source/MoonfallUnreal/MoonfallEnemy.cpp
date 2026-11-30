@@ -640,9 +640,18 @@ void AMoonfallEnemy::TickDefeatAnimation(float DeltaSeconds)
  // Actor is removed by the 1.25-second lifespan, with collisions already off.
 }
 
+bool AMoonfallEnemy::HasLiveEncounterParent() const {
+ if(!ActorHasTag(FName(TEXT("MoonfallBossMinion"))))return true;
+ const AMoonfallEnemy* Parent=EncounterBoss.Get();
+ return !bBoss&&IsValid(Parent)&&!Parent->IsActorBeingDestroyed()&&Parent->bBoss
+     &&Parent->GetWorld()==GetWorld()&&IsValid(GetOwner())&&Parent->GetOwner()==GetOwner()
+     &&DungeonChamberIndex>=0&&Parent->DungeonChamberIndex==DungeonChamberIndex
+     &&FMath::IsFinite(Parent->Health)&&Parent->Health>0.f;
+}
 void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
  if (!GetWorld()) return;
+ if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
@@ -1694,6 +1703,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    static const FName DungeonEncounterTag(TEXT("MoonfallDungeonEncounter"));
    const bool bDungeonRole = ActorHasTag(DungeonEncounterTag);
    if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {
+    const AMoonfallEnemy* Parent=EncounterBoss.Get();
+    const bool bParentWinding=IsValid(Parent)&&HasLiveEncounterParent()&&FMath::IsFinite(Parent->WindupEndsAt)&&Parent->WindupEndsAt>Now;
     int32 NearbyWindingAllies = 0;
     int32 ScannedActors = 0;
     int32 ConsideredAllies = 0;
@@ -1734,11 +1745,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       if (++NearbyWindingAllies >= 2) break;
      }
     }
-    if (MoonfallPackTactics::ShouldYieldAttackSlot(NearbyWindingAllies)) {
+    if (bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot(NearbyWindingAllies)) {
      const bool bLeader=bElite&&bDungeonRole&&ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
        &&ActorHasTag(FName(TEXT("DungeonPackLeader")));
      const float SlotDelay=MoonfallPackTactics::RoleAdjustedSlotDelay(
-       MoonfallPackTactics::AttackSlotDelay(NearbyWindingAllies,GetUniqueID()),bLeader);
+       MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID()),bLeader);
      NextAttackAt = Now + SlotDelay;
      const float YieldStep=MoonfallPackTactics::YieldRepositionStep(Distance,AttackRange,SafeAIDelta,
        !bElite&&bCanSeeHero&&Now>=HitReactionEndsAt&&Now>=PostureBrokenUntil);

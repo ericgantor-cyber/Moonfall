@@ -15,6 +15,8 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(MoonfallPackTactics::RoleForBossMinion(0)==MoonfallPackTactics::CombatRole::Vanguard);
+ assert(MoonfallPackTactics::IsCasterRole(MoonfallPackTactics::RoleForBossMinion(1)));
  assert(MoonfallPackTactics::RoleForEncounterSlot(1,false)==MoonfallPackTactics::CombatRole::Ranged);
  assert(MoonfallPackTactics::RoleForEncounterSlot(1,true)==MoonfallPackTactics::CombatRole::PackLeader);
  assert(MoonfallPackTactics::RangedRepositionMode(279)==-1);
@@ -1411,5 +1413,20 @@ int main(){
         self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
         self.assertIn("bSweepCollision=true;",projectile)
         self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
+
+    def test_boss_minion_pair_is_bounded_and_parent_owned(self):
+        dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        boss=dungeon.split("bool AMoonfallDungeonLayout::StartFinalBossChamber(",1)[1]
+        self.assertIn("HasAuthority()&&Rank>=3",boss)
+        self.assertIn("MinionIndex<2",boss)
+        self.assertIn("MinionAttempt<3",boss)
+        self.assertIn("Minion->EncounterBoss=Boss",boss)
+        self.assertIn("BossMinions.Num()!=2) RollbackBossMinions()",boss)
+        self.assertIn("if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}",enemy)
+        self.assertIn("Parent->DungeonChamberIndex==DungeonChamberIndex",enemy)
+        self.assertIn("bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot",enemy)
+        self.assertIn("!Enemy->HasLiveEncounterParent()",projectile)
 
 if __name__=="__main__":unittest.main()

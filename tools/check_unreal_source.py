@@ -4441,7 +4441,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Square(550.f)", tick)
         self.assertIn("if (++NearbyWindingAllies >= 2) break;", tick)
         self.assertIn("NextAttackAt = Now + SlotDelay;", tick)
-        self.assertIn("MoonfallPackTactics::AttackSlotDelay(NearbyWindingAllies,GetUniqueID())", tick)
+        self.assertIn("MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID())", tick)
         self.assertIn("MoonfallPackTactics::ShouldYieldAttackSlot(NearbyWindingAllies)", tick)
         self.assertLess(tick.index("if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {"),
                         tick.index("const int32 PatternCount ="))

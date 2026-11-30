@@ -120,7 +120,7 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  bResolved=true;
  AMoonfallEnemy* Enemy=SourceEnemy.Get();
  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()
-    ||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f){
+    ||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f||!Enemy->HasLiveEncounterParent()){
   Destroy();
   return;
  }

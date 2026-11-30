@@ -7,6 +7,7 @@ constexpr CombatRole RoleForEncounterSlot(int Slot,bool bElite){
  if(bElite)return CombatRole::PackLeader;
  return Slot==0?CombatRole::Scout:Slot==1?CombatRole::Ranged:CombatRole::Vanguard;
 }
+constexpr CombatRole RoleForBossMinion(int Slot){return Slot==1?CombatRole::Caster:CombatRole::Vanguard;}
 constexpr bool IsRangedRole(CombatRole Role){return Role==CombatRole::Ranged||Role==CombatRole::Caster;}
 constexpr bool IsCasterRole(CombatRole Role){return Role==CombatRole::Caster;}
 constexpr float RangedProjectileSpeed(bool bCaster){return bCaster?650.f:850.f;}
