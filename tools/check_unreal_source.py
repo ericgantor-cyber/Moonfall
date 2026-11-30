@@ -8467,6 +8467,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn('DrawText(TEXT("ME")', atlas)
 
 
+    def test_atlas_preview_mastery_keeps_danger_and_compact_layout(self):
+        atlas = self.hud.split("if (Hero->bAtlasOpen) {", 1)[1]
+        rows = atlas.split("const float AtlasSidebarWidth", 1)[1].split(
+            "// Read-only worldwide Chronicle progress", 1)[0]
+        self.assertIn("DrawText(ExplorationLabel,", rows)
+        preview = rows.split("if (AtlasRowGap >= 72.f && AtlasSidebarWidth >= 175.f)", 1)[1]
+        self.assertIn("Hero->GetRegionMasteryOrbCount(Zone)", preview)
+        self.assertIn("Hero->GetCompletedMasteryTrails(Zone)", preview)
+        self.assertIn("Orbs>=0 && Orbs<=MoonfallSkillMastery::RouteOrbsPerRegion", preview)
+        self.assertIn("Trails>=0 && Trails<=MoonfallSkillMastery::TrailsPerRegion", preview)
+        self.assertIn('TEXT("ORBS %d/%d | TRAILS %d/%d")', preview)
+        self.assertNotIn("TryCollect", preview)
+
     def test_atlas_all_known_places_have_original_names_without_fog_leaks(self):
         import re
         atlas = self.hud.split("if (Hero->bAtlasOpen) {", 1)[1].split(
