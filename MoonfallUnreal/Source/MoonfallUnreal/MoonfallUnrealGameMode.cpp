@@ -356,10 +356,12 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
 }
 bool AMoonfallUnrealGameMode::SetLocalCompanionStance(AMoonfallHeroPawn* Hero,EMoonfallCompanionStance Stance){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||Hero->Health<=0.f)return false;
+ if(!GetWorld()||LocalCompanion->IsActorBeingDestroyed()||LocalCompanion->GetWorld()!=GetWorld())return false;
  switch(Stance){
  case EMoonfallCompanionStance::Follow:case EMoonfallCompanionStance::Hold:case EMoonfallCompanionStance::Passive:
   {
    auto Next=Hero->GetCompanionParty();
+   if(Next.ResidentId.IsNone()||Next.ResidentId!=LocalCompanion->ResidentId)return false;
    Next.Stance=static_cast<int32>(Stance);
    if(!Hero->CommitCompanionParty(Next))return false;
   }
@@ -405,7 +407,10 @@ bool AMoonfallUnrealGameMode::OrderCompanionMove(AMoonfallHeroPawn* Hero,FVector
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||LocalCompanion->bCompanionDowned
     ||Hero->Health<=0.f||Destination.ContainsNaN()||Hero->GetActorLocation().ContainsNaN()
     ||FVector::DistSquared(Destination,Hero->GetActorLocation())>FMath::Square(1000.0))return false;
+ if(!GetWorld()||LocalCompanion->IsActorBeingDestroyed()||LocalCompanion->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(LocalCompanion->CompanionHealth)||LocalCompanion->CompanionHealth<=0.f||LocalCompanion->CompanionHealth>100.f)return false;
  auto Next=Hero->GetCompanionParty();
+ if(Next.ResidentId.IsNone()||Next.ResidentId!=LocalCompanion->ResidentId)return false;
  Next.Stance=static_cast<int32>(EMoonfallCompanionStance::Hold);
  if(!Hero->CommitCompanionParty(Next))return false;
  OrderedFollowerDestination=Destination;bFollowerMoveOrdered=true;
