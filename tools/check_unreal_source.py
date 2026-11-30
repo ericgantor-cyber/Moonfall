@@ -3514,6 +3514,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(begin.index("if (bOptionsOpen || bInventoryOpen || bAtlasOpen || Health <= 0.f || bResidentContextOpen) return;"),
                         begin.index("bSprintHeld = true;"))
 
+    def test_sprint_and_swimming_respect_character_subpanels_and_save_transitions(self):
+        sprint = self.hero_cpp.split("void AMoonfallHeroPawn::BeginSprint()", 1)[1].split("\n}", 1)[0]
+        drain = self.hero_cpp.split("const bool bCanSprint =", 1)[1].split(";", 1)[0]
+        swim = self.hero_cpp.split("bool AMoonfallHeroPawn::CanSteerSwimming() const", 1)[1].split("\n}", 1)[0]
+        for guard in ("bWorldProgressLoadInProgress", "bWorldProgressSaveInProgress",
+                      "bCharacterStatsOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                      "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+            self.assertLess(sprint.index(guard), sprint.index("bSprintHeld = true;"))
+            self.assertIn("!" + guard, drain)
+            self.assertIn("!" + guard, swim)
+
     def test_sprint_drain_is_bounded_and_recovery_is_monotonic(self):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]

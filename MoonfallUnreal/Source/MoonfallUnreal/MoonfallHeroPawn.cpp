@@ -1594,7 +1594,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  const bool bCanSprint = !bWaterSwimming && bSprintHeld && !bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && FMath::IsFinite(Health) && Health > 0.f
      && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
-     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bSpellBookOpen && !bQuestLogOpen
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
+     && !IsActorBeingDestroyed() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(SprintStaminaDrainPerSecond) && SprintStaminaDrainPerSecond > 0.f
      && FMath::IsFinite(SprintSpeedMultiplier) && SprintSpeedMultiplier > 1.f
@@ -2698,9 +2699,10 @@ bool AMoonfallHeroPawn::CanSteerSwimming() const
  const auto* Movement=GetCharacterMovement();
  return IsValid(Movement) && Movement->IsSwimming() && IsLocallyControlled()
      && !IsActorBeingDestroyed() && FMath::IsFinite(Health) && Health>0.f
-     && GetWorld() && !GetWorld()->IsPaused() && !bWorldProgressLoadInProgress
+     && GetWorld() && !GetWorld()->IsPaused() && !bWorldProgressLoadInProgress && !bWorldProgressSaveInProgress
      && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen
-     && !bCharacterStatsOpen && !bSpellBookOpen && !bQuestLogOpen
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+     && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bResidentContextOpen && !FocusedResident.IsValid();
 }
 void AMoonfallHeroPawn::TryJump()
@@ -3821,6 +3823,9 @@ void AMoonfallHeroPawn::BeginSprint() {
  if (bOptionsOpen || bInventoryOpen || bAtlasOpen || Health <= 0.f || bResidentContextOpen) return;
  if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return;
  if (bTalentWebOpen) return;
+ if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
+     || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen
+     || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  // Holding or repeating the press must not bypass exhaustion.
  if (!bSprintHeld) {
   // An empty pool cannot be bypassed by tapping sprint repeatedly.
