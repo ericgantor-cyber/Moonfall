@@ -15,6 +15,19 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(CelestialMinute(0.0)==720&&CelestialMinute(3600.0)==0);
+ assert(CelestialMinute(7200.0)==720&&CelestialMinute(7205.0)==721);
+ assert(CelestialMinute(-1.0)==720);
+ assert(CelestialMinute(std::numeric_limits<double>::infinity())==720);
+ assert(CelestialMinute(std::numeric_limits<double>::quiet_NaN())==720);
+ for(int Minute=0;Minute<1440;++Minute){
+  assert(CelestialHour(Minute)==Minute/60);
+  const float Scale=RegionalCelestialLightScale(CelestialHour(Minute));
+  assert(Scale>=0.69f&&Scale<=1.f);
+ }
+ assert(RegionalCelestialLightScale(12)==1.f);
+ assert(RegionalCelestialLightScale(0)<RegionalCelestialLightScale(6));
+ assert(RegionalCelestialLightScale(-1)==1.f&&RegionalCelestialLightScale(24)==1.f);
  assert(MoonfallPackTactics::RoleForBossMinion(0)==MoonfallPackTactics::CombatRole::Vanguard);
  assert(MoonfallPackTactics::IsCasterRole(MoonfallPackTactics::RoleForBossMinion(1)));
  assert(MoonfallPackTactics::RoleForEncounterSlot(1,false)==MoonfallPackTactics::CombatRole::Ranged);
