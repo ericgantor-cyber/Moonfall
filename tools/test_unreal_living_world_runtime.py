@@ -1552,4 +1552,15 @@ int main(){
         self.assertIn('TEXT("COMPLETE %d/%d | %d/%d")',block)
         self.assertIn('TEXT("ORBS %d/%d | TRAILS %d/%d")',block)
 
+    def test_ambient_greetings_rotate_without_new_encounter_state(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        self.assertIn("EncounterDialogueVariant(Region,Phase)",pulse)
+        for name in ("MerchantGreetings","PatrolGreetings","WayfarerGreetings","DisputeGreetings"):
+            greetings=pulse.split(name+"[3]={",1)[1].split("};",1)[0]
+            self.assertEqual(greetings.count('TEXT("'),3)
+            self.assertIn("FText::FromString("+name+"[DialogueVariant])",pulse)
+        self.assertIn("RegionRumors[Region]",pulse)
+        self.assertNotIn("SetTimer(",pulse)
+
 if __name__=="__main__":unittest.main()
