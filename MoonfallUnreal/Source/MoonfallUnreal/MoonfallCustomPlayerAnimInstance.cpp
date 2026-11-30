@@ -9,13 +9,18 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
  bCustomPhysiqueActive=false;
  PhysiqueUpperBody=PhysiqueCore=PhysiqueLegs=PhysiqueConditioning=0.f;
  GroundSpeed=GroundLocomotionBlend=0.f;
+ SmoothedGroundLocomotionBlend=0.f;
+ SnapshotOwner.Reset();
  bGrounded=bFalling=bSwimming=false;
 }
 
-void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot()
+void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSeconds)
 {
+ APawn* Owner=TryGetPawnOwner();
+ const bool bContinuousGround=bCustomPhysiqueActive&&bGrounded&&Owner&&SnapshotOwner.Get()==Owner;
+ const float PreviousBlend=SmoothedGroundLocomotionBlend;
  ResetPhysiqueSnapshot();
- const AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(TryGetPawnOwner());
+ const AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(Owner);
  // Never feed a preview, accessory, or unrelated character animation graph.
  if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||GetSkelMeshComponent()!=Hero->GetMesh()
      ||!Hero->HasPlayerPhysiqueVisuals())return;
@@ -33,18 +38,23 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot()
  if(Velocity.ContainsNaN()||!FMath::IsFinite(Speed))return;
  GroundSpeed=static_cast<float>(FMath::Min(Speed,100000.0));
  GroundLocomotionBlend=MoonfallPhysique::GroundBlend(GroundSpeed,WalkReferenceSpeed,RunReferenceSpeed);
+ SnapshotOwner=Owner;
+ SmoothedGroundLocomotionBlend=bContinuousGround
+     ?MoonfallPhysique::SmoothGroundBlend(PreviousBlend,GroundLocomotionBlend,DeltaSeconds)
+     :GroundLocomotionBlend;
 }
 
 void UMoonfallCustomPlayerAnimInstance::NativeInitializeAnimation()
 {
  Super::NativeInitializeAnimation();
- UpdatePhysiqueSnapshot();
+ ResetPhysiqueSnapshot();
+ UpdatePhysiqueSnapshot(0.f);
 }
 
 void UMoonfallCustomPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
  Super::NativeUpdateAnimation(DeltaSeconds);
- UpdatePhysiqueSnapshot();
+ UpdatePhysiqueSnapshot(DeltaSeconds);
 }
 
 void UMoonfallCustomPlayerAnimInstance::NativeUninitializeAnimation()
