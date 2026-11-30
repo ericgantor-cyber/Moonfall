@@ -262,6 +262,8 @@ bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* H
 }
 void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now){
  if(!IsLocalCompanionOwner(Hero)||!LocalCompanion.IsValid()||!IsValid(Enemy)
+    ||!GetWorld()||LocalCompanion->IsActorBeingDestroyed()||LocalCompanion->GetWorld()!=GetWorld()
+    ||!FMath::IsFinite(LocalCompanion->CompanionHealth)||LocalCompanion->CompanionHealth<=0.f||LocalCompanion->CompanionHealth>100.f
     ||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()||!Enemy->HasLiveEncounterParent()
     ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
     ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
@@ -285,7 +287,9 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
      ||Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bTalentWebOpen
      ||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bResidentContextOpen)return;
  auto* Scout=LocalCompanion.Get();
- if(Scout->IsActorBeingDestroyed()||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
+ if(Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()
+     ||!FMath::IsFinite(Scout->CompanionHealth)||Scout->CompanionHealth<=0.f||Scout->CompanionHealth>100.f
+     ||!Scout->bUsePersonalityRoutines||!Scout->bAllowLocalScoutGuidance
      ||Scout->bCompanionDowned||Scout->SocialRole!=FName(TEXT("Scout"))||Scout->GetBondWithHero(Hero)<60
      ||Hero->GetFactionReputation(Scout->FactionId)<0)return;
  const int Rank=MoonfallWorldPolicy::CompanionRank(Scout->GetBondWithHero(Hero));
@@ -423,6 +427,7 @@ void AMoonfallUnrealGameMode::PulseFollower(){
   if(!ReturningCompanion.IsValid())GetWorldTimerManager().ClearTimer(FollowerPulseTimer);
   return;
  }
+ if(Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()){FollowerSeparatedAt=-1.f;return;}
  if(!IsLocalCompanionOwner(Hero)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||Hero->bInventoryOpen||Hero->bOptionsOpen
     ||Hero->bAtlasOpen||Hero->bTalentWebOpen||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen
     ||Hero->bResidentContextOpen){FollowerSeparatedAt=-1.f;return;}
