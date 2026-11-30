@@ -591,7 +591,7 @@ int main(){
         self.assertIn("CompanionExtraPosture(Rank,Role)",strike)
         self.assertLess(strike.index("if(!Enemy->TryCompanionSupportStrike(StrikeDamage))return;"),
                         strike.index("Enemy->ApplyPostureDamage(ExtraPosture)"))
-        self.assertIn("!Enemy->bPostureFinisherAvailable&&Now>=Enemy->PostureBrokenUntil",strike)
+        self.assertIn("!Enemy->bPostureFinisherAvailable&&FMath::IsFinite(Enemy->PostureBrokenUntil)&&Now>=Enemy->PostureBrokenUntil",strike)
         self.assertIn("Enemy->Health>0.f",strike)
         self.assertIn("!Enemy->bBoss&&!Enemy->bElite",strike)
         self.assertIn("CompanionRank==3",hud)
@@ -895,7 +895,7 @@ int main(){
         self.assertIn("Scout->CompanionHealth+25.f",ability)
         self.assertIn("Now+(Role==1?6.f:8.f)",ability)
         self.assertIn("bPrecisionBurst?8.f:0.f",mode)
-        self.assertIn("if(bPrecisionBurst)CompanionAbilityEndsAt=-1000.f",mode)
+        self.assertIn("if(bPrecisionBurst&&CompanionAbilityRole==LocalCompanionRole&&LocalCompanionRole==EMoonfallCompanionRole::Striker)\n  CompanionAbilityEndsAt=-1000.f",mode)
         self.assertIn("SelectCompanionTactic",mode)
         for label in ("Intercepting","Flanking","Withdrawing"):
             self.assertIn('TEXT("'+label+'")',mode)
