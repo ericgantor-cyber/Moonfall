@@ -7931,6 +7931,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "bPersistentSaveWritesBlocked", "bCharacterStatsOpen", "FocusedResident.IsValid()"):
             self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
 
+    def test_loot_transaction_rejects_active_save_and_subpanels(self):
+        for method, mutation in (
+            ("CollectPersistedGroundEquipmentCode", "PendingWorldLoot.RemoveAt("),
+            ("CollectGroundEquipmentCodeImpl", "InventoryItemCodes.Add("),
+            ("RegisterPersistentEquipmentDrops", "PendingWorldLoot.Append("),
+        ):
+            body = self.hero_cpp.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+            if method == "CollectGroundEquipmentCodeImpl":
+                for panel in ("bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                              "bCharacterProfessionsPageOpen", "bSpellBookOpen", "bQuestLogOpen"):
+                    self.assertLess(body.index(panel), body.index(mutation))
+
     def test_ground_loot_spawn_validates_state_and_coordinates(self):
         spawn = self.hero_cpp.split("void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(", 1)[1].split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[0]
         for guard in ("!FMath::IsFinite(Health)", "IsActorBeingDestroyed()", "bWorldProgressLoadInProgress", "Origin.ContainsNaN()", "Origin.SizeSquared() >= 1.0e14f", "LevelId.IsNone()"):
