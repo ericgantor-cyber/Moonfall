@@ -51,8 +51,11 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Custom class opts in before possession"),Custom->UsesCustomPlayerSaveSlot());
  TestTrue(TEXT("Stock and custom saves are distinct"),Stock->MoonfallWorldSlot()!=Custom->MoonfallWorldSlot());
  TestTrue(TEXT("Custom slot remains dedicated during mastery preview"),
-  Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerWorldV1")
-  ||Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
+  MoonfallEquipmentLayout::bV19EditorPreview
+   ?(Custom->MoonfallWorldSlot()==TEXT("MoonfallV19EditorCustomWorldV1")
+     ||Custom->MoonfallWorldSlot()==TEXT("MoonfallV19EditorCustomMasteryWorldV1"))
+   :(Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerWorldV1")
+     ||Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1")));
  return true;
 }
 #endif
