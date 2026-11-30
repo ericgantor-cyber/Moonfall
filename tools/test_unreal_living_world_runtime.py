@@ -1543,4 +1543,13 @@ int main(){
         self.assertIn("bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot",enemy)
         self.assertIn("!Enemy->HasLiveEncounterParent()",projectile)
 
+    def test_atlas_mastery_completion_requires_all_orbs_and_trails(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        start=hud.index("const bool bRegionMasteryComplete=")
+        block=hud[start:hud.index("DrawText(MasteryProgress",start)]
+        self.assertIn("Orbs==MoonfallSkillMastery::RouteOrbsPerRegion",block)
+        self.assertIn("&& Trails==MoonfallSkillMastery::TrailsPerRegion",block)
+        self.assertIn('TEXT("COMPLETE %d/%d | %d/%d")',block)
+        self.assertIn('TEXT("ORBS %d/%d | TRAILS %d/%d")',block)
+
 if __name__=="__main__":unittest.main()
