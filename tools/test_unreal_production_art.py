@@ -603,6 +603,18 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(importer)
         locomotion = (ROOT / "Content/Python/import_custom_player_locomotion.py").read_text()
         ast.parse(locomotion)
+        blendspace = (ROOT / "Content/Python/create_custom_player_blendspace.py").read_text()
+        ast.parse(blendspace)
+        for token in ("unreal.BlendSpaceFactory1D()", "unreal.BlendSpace1D",
+                      '("Idle", 0.0, 2.0)', '("Walk", 1.0, 1.0)', '("Run", 2.0, 0.75)',
+                      'sequence.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(DEST + "/" + NAME)', '("max", 2.0)',
+                      'asset.set_editor_property("sample_data", samples)',
+                      'actual_axis.get_editor_property("max") != 2.0'):
+            self.assertIn(token, blendspace)
+        self.assertLess(blendspace.index("does_asset_exist("), blendspace.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "SetAnimInstanceClass"):
+            self.assertNotIn(token, blendspace)
         for token in ('"body_sha256"', '"source_sha256"', '"fbx_sha256"', '"sha256"',
                       'set(clips) != set(CLIPS)', 'FBXIT_ANIMATION',
                       '("import_mesh", False)', '("import_animations", True)',
