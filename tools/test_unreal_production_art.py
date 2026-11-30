@@ -822,6 +822,11 @@ class ProductionArtTests(unittest.TestCase):
                       "PilotConfigurationVerified=$pilotPassed", "MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"):
             self.assertIn(token, runner)
         self.assertIn("-RequireLocomotion -RequirePilot", pilot_launch)
+        for token in ("LoadObject<UWorld>", "L_MF_CustomPlayerPilot.L_MF_CustomPlayerPilot",
+                      "Settings->DefaultGameMode.Get()==ModeClass", "PilotWorld->PersistentLevel->Actors",
+                      "Cast<APlayerStart>(Actor)", "GetCollisionProfileName()==FName(TEXT(\"BlockAll\"))",
+                      'TEXT("Exactly one pilot PlayerStart")', 'TEXT("Exactly one expected collision floor")'):
+            self.assertIn(token, native_assets)
         for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
                       "GetBlendParameter(0)", "GetBlendSamples()", "GetSamplesFromBlendInput(",
                       "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"):

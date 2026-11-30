@@ -7,6 +7,12 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
+#include "GameFramework/WorldSettings.h"
+#include "GameFramework/PlayerStart.h"
+#include "Components/StaticMeshComponent.h"
 #include "Animation/Skeleton.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
@@ -179,6 +185,36 @@ bool FMoonfallCustomPlayerPilotConfigurationTest::RunTest(const FString& Paramet
  bOK=TestTrue(TEXT("Pilot does not override an authored body or graph"),IsValid(Mesh)
    &&(!Mesh->GetSkeletalMeshAsset()||Mesh->GetSkeletalMeshAsset()==Body)
    &&!Mesh->GetAnimClass()&&!Mesh->GetAnimInstance())&&bOK;
+ // Load the saved map as an asset only: do not start PIE, spawn pawns or write saves.
+ UWorld* PilotWorld=LoadObject<UWorld>(nullptr,TEXT(
+  "/Game/MoonfallProduction/CustomPlayerPilot/L_MF_CustomPlayerPilot.L_MF_CustomPlayerPilot"));
+ if(!TestNotNull(TEXT("Saved pilot test map"),PilotWorld)
+     ||!TestNotNull(TEXT("Pilot persistent level"),PilotWorld->PersistentLevel))return false;
+ const AWorldSettings* Settings=PilotWorld->GetWorldSettings();
+ bOK=TestTrue(TEXT("Map-local mode is the exact pilot mode"),IsValid(Settings)
+   &&Settings->DefaultGameMode.Get()==ModeClass)&&bOK;
+ int32 Starts=0,SafeFloors=0;
+ for(const AActor* Actor:PilotWorld->PersistentLevel->Actors){
+  if(!IsValid(Actor))continue;
+  if(const APlayerStart* Start=Cast<APlayerStart>(Actor)){
+   ++Starts;
+   const FVector P=Start->GetActorLocation();
+   bOK=TestTrue(TEXT("Pilot PlayerStart above the test floor"),
+    !P.ContainsNaN()&&FMath::Abs(P.X+2500.0)<1.0&&FMath::Abs(P.Y)<1.0&&FMath::Abs(P.Z-120.0)<1.0)&&bOK;
+  }
+  if(const AStaticMeshActor* Block=Cast<AStaticMeshActor>(Actor)){
+   const auto* Component=Block->GetStaticMeshComponent();
+   const FVector P=Block->GetActorLocation(),S=Block->GetActorScale3D();
+   if(IsValid(Component)&&IsValid(Component->GetStaticMesh())
+       &&Component->GetStaticMesh()->GetPathName()==TEXT("/Engine/BasicShapes/Cube.Cube")
+       &&P.Equals(FVector(0,0,-25),1.0)&&S.Equals(FVector(80,40,0.5),0.01)
+       &&Component->GetCollisionProfileName()==FName(TEXT("BlockAll"))
+       &&Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)++SafeFloors;
+  }
+  bOK=TestFalse(TEXT("No preplaced hero in pilot level"),Actor->IsA(AMoonfallHeroPawn::StaticClass()))&&bOK;
+ }
+ bOK=TestEqual(TEXT("Exactly one pilot PlayerStart"),Starts,1)&&bOK;
+ bOK=TestEqual(TEXT("Exactly one expected collision floor"),SafeFloors,1)&&bOK;
  if(bOK&&!HasAnyErrors())AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"));
  return bOK&&!HasAnyErrors();
 }

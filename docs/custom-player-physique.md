@@ -115,3 +115,5 @@ Once all reviewed native assets and the isolated level are saved, run `MoonfallU
 
 ## Pilot configuration launch gate
 The Windows launcher now additionally requires `-RequirePilot`, which loads the saved pilot Blueprint classes and checks exact body and animation references, explicit startup, pilot-only world save routing, exact default pawn selection, disabled heavy world systems, stock campaign defaults, and absence of conflicting inherited animation graphs. The native test emits a dedicated success marker only when all checks pass. It does not load or play the test map or certify visuals. Native compile and execution remain required.
+
+The pilot configuration gate now also loads the saved test map as an asset, checks the exact level-local GameMode, one PlayerStart at the intended position, the expected engine cube floor and collision profile, and absence of preplaced hero pawns. It does not start gameplay, change the active editor level or write saves. These checks validate authored data, not actual collision sweeps or rendering; native execution remains outstanding.
