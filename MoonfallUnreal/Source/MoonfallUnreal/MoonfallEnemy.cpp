@@ -1719,6 +1719,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // candidate budget or delaying another enemy's attack.
      if (!IsValid(Other) || Other == this || Other->IsActorBeingDestroyed()
          || !FMath::IsFinite(Other->Health) || Other->Health <= 0.f
+         || !Other->HasLiveEncounterParent()
          || Other->bBoss || (Other->bElite && !bDungeonRole)
          || Other->ActorHasTag(PracticeSimulationTag)) continue;
      // A dungeon mob only coordinates with enemies from its own dungeon.
