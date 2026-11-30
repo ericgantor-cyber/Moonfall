@@ -605,6 +605,8 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        for token in ('bound_meshes[0].select_set(True)', 'object_types={"ARMATURE", "MESH"}', 'use_mesh_modifiers=False', 'Animation rest frame differs:'):
+            self.assertIn(token, generator)
         for token in ('inspect_animated_body(rig, start, end)', 'animated_rig.pose.bones[bone.name].matrix_basis.copy()', 'evaluated.to_mesh()', 'for weight in (0.5, 1.0)', '"animated_body": deformation', 'effects[1] <= effects[0]'):
             self.assertIn(token, generator)
         for label, frames in (("Fall", 24), ("Swim", 30)):

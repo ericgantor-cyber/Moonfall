@@ -84,9 +84,19 @@ def write_clip(name, spec, path):
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
+    # A rig-only FBX can omit the skin bind-pose record. When the first
+    # key is not neutral, import may then treat that posed joint as rest.
+    # Carry the exact reviewed skin in the interchange file; Unreal's
+    # importer still explicitly imports animation only, not another mesh.
+    bound_meshes = [o for o in scene.objects if o.type == "MESH" and
+                    any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers)]
+    if len(bound_meshes) != 1:
+        raise RuntimeError("Expected one verified bind-pose mesh.")
+    bound_meshes[0].select_set(True)
     bpy.context.view_layer.objects.active = rig
     if "FINISHED" not in bpy.ops.export_scene.fbx(filepath=str(path),
-            use_selection=True, object_types={"ARMATURE"}, add_leaf_bones=False,
+            use_selection=True, object_types={"ARMATURE", "MESH"}, add_leaf_bones=False,
+            use_mesh_modifiers=False,
             bake_anim=True, bake_anim_use_all_actions=False,
             bake_anim_use_nla_strips=False, bake_anim_step=1.0,
             bake_anim_simplify_factor=0.0, axis_forward="-Y", axis_up="Z"):
@@ -121,7 +131,8 @@ def inspect_animated_body(animated_rig, start, end):
         exported = animated_rig.matrix_world @ animated_rig.data.bones[bone.name].matrix_local
         if max(abs(x-y) for row_a,row_b in zip(original,exported)
                for x,y in zip(row_a,row_b)) > 0.001:
-            raise RuntimeError("Animation rest frame differs: " + bone.name)
+            raise RuntimeError("Animation rest frame differs: " + bone.name +
+                               "; maximum matrix delta=" + str(max(abs(x-y) for row_a,row_b in zip(original,exported) for x,y in zip(row_a,row_b))))
     mesh.data.calc_loop_triangles()
     faces = [tuple(f.vertices) for f in mesh.data.loop_triangles]
     def positions(weight):
