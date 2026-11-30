@@ -5,6 +5,7 @@ on:
       - 'MoonfallUnreal/Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf'
       - 'MoonfallUnreal/Tools/*custom_player_physique.py'
       - 'MoonfallUnreal/Content/Python/import_custom_player_physique.py'
+      - 'MoonfallUnreal/Content/Python/import_custom_player_locomotion.py'
       - '.github/workflows/ue5-custom-player-fbx.yml'
   workflow_dispatch:
 permissions:

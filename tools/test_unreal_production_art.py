@@ -601,6 +601,19 @@ class ProductionArtTests(unittest.TestCase):
         importer = (ROOT / "Content/Python/import_custom_player_physique.py").read_text()
         ast.parse(exporter)
         ast.parse(importer)
+        locomotion = (ROOT / "Content/Python/import_custom_player_locomotion.py").read_text()
+        ast.parse(locomotion)
+        for token in ('"body_sha256"', '"source_sha256"', '"fbx_sha256"', '"sha256"',
+                      'set(clips) != set(CLIPS)', 'FBXIT_ANIMATION',
+                      '("import_mesh", False)', '("import_animations", True)',
+                      '("replace_existing", False)', '("save", False)',
+                      '("skeleton", skeleton)', 'unreal.AnimSequence',
+                      'sequence.get_play_length()', 'sequence.get_editor_property("skeleton") != skeleton'):
+            self.assertIn(token, locomotion)
+        self.assertLess(locomotion.index("inputs[name] = (path, frames)"),
+                        locomotion.index("import_asset_tasks([task])"))
+        for token in ("delete_asset(", "save_asset(", '("replace_existing", True)'):
+            self.assertNotIn(token, locomotion)
         for token in ("bpy.app.background", "DEST.exists()", "use_empty=True",
                       "use_selection=True", "use_mesh_modifiers=False",
                       "add_leaf_bones=False", "len(rig.data.bones) != 18"):
