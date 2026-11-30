@@ -1665,7 +1665,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
-    * (1.f + FMath::Clamp(GetResolve() * 0.003f, 0.f, 0.30f)), 0.f, MaxStamina);
+    * (1.f + FMath::Clamp(GetResolve() * 0.003f, 0.f, 0.30f))
+    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
  }
 }
 void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -2877,7 +2878,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * (bCriticalSpell ? (HasLegendaryPerk(0) ? 1.65f : 1.5f) : 1.f) * MightMultiplier * TalentMagicMultiplier
-     * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f);
+     * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
+     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane));
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   const float HealthBeforeSpell = Enemy->Health;
@@ -3428,7 +3430,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
-      * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f);
+      * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
+      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship));
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);
@@ -3477,7 +3480,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
-   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale);
+   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   const float Window = FMath::IsFinite(HitComboWindowSeconds)
@@ -4047,7 +4050,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    if (FMath::IsFinite(PerfectParryStaminaReward) && PerfectParryStaminaReward > 0.f)
     Stamina = FMath::Clamp(Stamina + PerfectParryStaminaReward, 0.f, MaxStamina);
   } else {
-   DamageAfterGuard *= 0.4f;
+   DamageAfterGuard *= 0.4f*(1.f-SkillMasteryBonus(MoonfallSkillMastery::Skill::Defense));
   }
   OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry);
   // Blueprint feedback may synchronously defeat or destroy the defending pawn.
@@ -5334,6 +5337,11 @@ AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner() const
     ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked)
   return nullptr;
  return MasteryPreviewMode(GetWorld());
+}
+float AMoonfallHeroPawn::SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::PassiveBonusBps(Mode->MasterySessionLedger,Skill)*0.0001f:0.f;
 }
 void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge)
 {
