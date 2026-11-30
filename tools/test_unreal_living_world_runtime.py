@@ -591,7 +591,7 @@ int main(){
         self.assertIn("CompanionExtraPosture(Rank,Role)",strike)
         self.assertLess(strike.index("if(!Enemy->TryCompanionSupportStrike(StrikeDamage))return;"),
                         strike.index("Enemy->ApplyPostureDamage(ExtraPosture)"))
-        self.assertIn("!Enemy->bPostureFinisherAvailable&&Now>=Enemy->PostureBrokenUntil",strike)
+        self.assertIn("!Enemy->bPostureFinisherAvailable&&FMath::IsFinite(Enemy->PostureBrokenUntil)&&Now>=Enemy->PostureBrokenUntil",strike)
         self.assertIn("Enemy->Health>0.f",strike)
         self.assertIn("!Enemy->bBoss&&!Enemy->bElite",strike)
         self.assertIn("CompanionRank==3",hud)
@@ -837,6 +837,64 @@ int main(){
         for guard in ("IsLocalCompanionOwner(Hero)","!Scout->bCompanionDowned","FMath::IsFinite(Scout->CompanionHealth)","Hero->Health>0.f"):
             self.assertIn(guard,eligibility)
 
+    def test_companion_stance_and_move_validate_persisted_identity(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        stance=mode.split("bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[1].split("bool AMoonfallUnrealGameMode::SetLocalCompanionRole(",1)[0]
+        move=mode.split("bool AMoonfallUnrealGameMode::OrderCompanionMove(",1)[1].split("bool AMoonfallUnrealGameMode::ReviveLocalCompanion(",1)[0]
+        for scope in (stance,move):
+            for guard in ("LocalCompanion->IsActorBeingDestroyed()", "LocalCompanion->GetWorld()!=GetWorld()",
+                          "Next.ResidentId.IsNone()", "Next.ResidentId!=LocalCompanion->ResidentId"):
+                self.assertLess(scope.index(guard),scope.index("Hero->CommitCompanionParty(Next)"))
+        for guard in ("!FMath::IsFinite(LocalCompanion->CompanionHealth)", "LocalCompanion->CompanionHealth<=0.f", "LocalCompanion->CompanionHealth>100.f"):
+            self.assertLess(move.index(guard),move.index("Hero->CommitCompanionParty(Next)"))
+        self.assertLess(stance.index("Hero->CommitCompanionParty(Next)"),stance.index("LocalCompanionStance=Stance"))
+        self.assertLess(move.index("Hero->CommitCompanionParty(Next)"),move.index("OrderedFollowerDestination=Destination"))
+
+    def test_companion_support_revalidates_party_after_damage_callbacks(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[0]
+        after=strike.split("if(!Enemy->TryCompanionSupportStrike(StrikeDamage))return;",1)[1]
+        for guard in ("IsLocalCompanionOwner(Hero)", "LocalCompanion.Get()==Scout",
+                      "!Scout->IsActorBeingDestroyed()", "Scout->GetWorld()==GetWorld()",
+                      "FMath::IsFinite(Scout->CompanionHealth)"):
+            self.assertLess(after.index(guard),after.index("if(!IsCurrentScout())return;"))
+        self.assertLess(after.index("if(!IsCurrentScout())return;"),after.index("CompanionAbilityEndsAt=-1000.f"))
+        self.assertLess(after.index("Enemy->HasLiveEncounterParent()"),after.index("Enemy->ApplyPostureDamage("))
+        self.assertLess(after.index("Enemy->ApplyPostureDamage("),after.index("if(IsCurrentScout())Scout->OnCompanionSupportStrike();"))
+
+    def test_companion_threat_and_support_reject_invalid_follower(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        report=mode.split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[1].split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[0]
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[0]
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseFollower(",1)[1]
+        for scope,actor,boundary in ((report,"LocalCompanion","CanReportCompanionThreat("),(strike,"Scout","CanCompanionStrike(")):
+            for guard in (actor+"->IsActorBeingDestroyed()",actor+"->GetWorld()!=GetWorld()",
+                          "!FMath::IsFinite("+actor+"->CompanionHealth)",actor+"->CompanionHealth<=0.f",
+                          actor+"->CompanionHealth>100.f"):
+                self.assertLess(scope.index(guard),scope.index(boundary))
+        self.assertLess(pulse.index("Scout->IsActorBeingDestroyed()||Scout->GetWorld()!=GetWorld()"),pulse.index("SyncCompanionVitals(Hero)"))
+
+    def test_companion_targeting_excludes_orphaned_encounter_minions(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        report=mode.split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[1].split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[0]
+        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[0]
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseFollower(",1)[1]
+        self.assertLess(report.index("!Enemy->HasLiveEncounterParent()"),report.index("CanReportCompanionThreat("))
+        self.assertLess(report.index("Existing->HasLiveEncounterParent()"),report.index("FreshCompanionThreat("))
+        self.assertLess(strike.index("!Enemy->HasLiveEncounterParent()"),strike.index("CanCompanionStrike("))
+        self.assertLess(pulse.index("!Threat->HasLiveEncounterParent()"),pulse.index("FreshCompanionThreat("))
+
+    def test_companion_ability_rejects_invalid_actor_and_party_identity(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        ability=mode.split("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(",1)[1].split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[0]
+        for guard in ("Scout->IsActorBeingDestroyed()", "Scout->GetWorld()!=GetWorld()",
+                      "!FMath::IsFinite(Scout->CompanionHealth)", "Scout->CompanionHealth<=0.f",
+                      "Scout->CompanionHealth>100.f"):
+            self.assertLess(ability.index(guard),ability.index("CanActivateCompanionAbility("))
+        for guard in ("Next.ResidentId.IsNone()", "Next.ResidentId!=Scout->ResidentId"):
+            self.assertLess(ability.index(guard),ability.index("Next.AbilityReadyUtc="))
+        self.assertLess(ability.index("Hero->CommitCompanionParty(Next)"),ability.index("CompanionAbilityReadyAt=Now+Cooldown"))
+
     def test_v27_companion_tactics_and_active_abilities(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -850,7 +908,7 @@ int main(){
         self.assertIn("Scout->CompanionHealth+25.f",ability)
         self.assertIn("Now+(Role==1?6.f:8.f)",ability)
         self.assertIn("bPrecisionBurst?8.f:0.f",mode)
-        self.assertIn("if(bPrecisionBurst)CompanionAbilityEndsAt=-1000.f",mode)
+        self.assertIn("if(bPrecisionBurst&&CompanionAbilityRole==LocalCompanionRole&&LocalCompanionRole==EMoonfallCompanionRole::Striker)\n  CompanionAbilityEndsAt=-1000.f",mode)
         self.assertIn("SelectCompanionTactic",mode)
         for label in ("Intercepting","Flanking","Withdrawing"):
             self.assertIn('TEXT("'+label+'")',mode)
