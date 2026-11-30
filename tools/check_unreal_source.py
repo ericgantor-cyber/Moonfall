@@ -1403,6 +1403,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("M::Skill::Defense", profile)
         self.assertNotIn("TryAward(", profile)
 
+    def test_mastery_orb_reconciliation_handles_late_possession(self):
+        possession = self.hero_cpp.split("void AMoonfallHeroPawn::PossessedBy(", 1)[1].split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps(", 1)[0]
+        schedule = "SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)"
+        for guard in ("Super::PossessedBy(NewController)", "HasAuthority()", "bWorldProgressInitialized",
+                      "IsMasteryCheckpointPreview()", "IsValid(NewController)", "NewController->IsPlayerController()"):
+            self.assertLess(possession.index(guard), possession.index(schedule))
+        reconcile = self.hero_cpp.split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(reconcile.index("GetMasteryPreviewOwner()"), reconcile.index("TActorIterator<AMoonfallMasteryOrb>"))
+
     def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
         body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
         for guard in ("GetMasteryPreviewOwner()", "IsRouteID(Region,Index)", "bWorldProgressSaveInProgress"):
