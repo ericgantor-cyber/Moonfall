@@ -62,6 +62,18 @@ inline float GroundBlend(float Speed,float Walk,float Run){
  if(Speed<=Walk)return Sanitize((Speed-5.f)/(Walk-5.f));
  return 1.f+Sanitize((Speed-Walk)/(Run-Walk));
 }
+// Bounded frame-rate independent cosmetic ground blend filtering.
+inline float SmoothGroundBlend(float Current,float Target,float Delta){
+ if(!std::isfinite(Target))return 0.f;
+ const float B=std::clamp(Target,0.f,2.f);
+ if(!std::isfinite(Current))return B;
+ const float A=std::clamp(Current,0.f,2.f);
+ if(!std::isfinite(Delta)||Delta<=0.f)return A;
+ if(std::abs(B-A)<=0.001f)return B;
+ const float Alpha=-std::expm1(-14.f*std::min(Delta,0.25f));
+ const float Next=std::clamp(A+(B-A)*Alpha,std::min(A,B),std::max(A,B));
+ return std::abs(B-Next)<=0.001f?B:Next;
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){
