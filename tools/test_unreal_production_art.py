@@ -912,6 +912,10 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token, native_assets)
         for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
                       "GetBlendParameter(0)", "GetBlendSamples()", "GetSamplesFromBlendInput(",
+                      "Direction<2", "Step<=40", "Pass<2", "Pass==0?WarmIndex:ColdIndex",
+                      "Samples.IsValidIndex(Sample.SampleDataIndex)", "FMath::IsFinite(Sample.TotalWeight)",
+                      "Match==INDEX_NONE||Seen[Match]", "FMath::IsNearlyEqual(Actual[K],Expected[K],0.005f)",
+                      "FMath::IsNearlyEqual(Actual[0]+Actual[1]+Actual[2],1.f,0.005f)",
                       "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"):
             self.assertIn(token, native_assets)
         for token in ("[switch]$RequireLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
