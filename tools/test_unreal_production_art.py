@@ -982,6 +982,11 @@ class ProductionArtTests(unittest.TestCase):
                       "Mesh!=ConfiguredCustomBody.Get()"):
             self.assertIn(token, pilot_tick)
             self.assertLess(pilot_tick.index(token), pilot_tick.index("Body->GetSingleNodeInstance()"))
+        transition = pilot_tick.split("Instance->SetAnimationAsset(Desired,true,1.f);", 1)[1]
+        for token in ("IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()",
+                      "Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, transition)
+            self.assertLess(transition.index(token), transition.index("Body->GetSingleNodeInstance()"))
         for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
             self.assertNotIn(token, pilot_tick)
         mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
