@@ -3,6 +3,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Math/RotationMatrix.h"
 #include "MoonfallPhysiquePolicy.h"
 
 void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
