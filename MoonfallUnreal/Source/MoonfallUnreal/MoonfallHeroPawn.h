@@ -302,6 +302,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") FString GetPlayerPhysiqueSummary() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasPlayerPhysiqueVisuals() const;
+ // Game-thread read-only snapshot for custom AnimBlueprints. Never use the
+ // pawn getter from a worker-thread animation evaluation.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique")
+ bool GetPlayerPhysiquePresentation(float& UpperBody,float& Core,float& Legs,float& Conditioning) const;
  // Read-only copy to a separate explicitly tagged custom preview mesh.
  bool ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const;
  // Call when the custom body mesh is assigned or replaced.

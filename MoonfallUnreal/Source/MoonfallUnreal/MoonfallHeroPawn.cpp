@@ -3588,6 +3588,15 @@ bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
  RefreshPlayerPhysique();
  return true;
 }
+bool AMoonfallHeroPawn::GetPlayerPhysiquePresentation(float& UpperBody,float& Core,float& Legs,float& Conditioning) const {
+ UpperBody=Core=Legs=Conditioning=0.f;
+ if(!HasCustomPlayerPhysique())return false;
+ UpperBody=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody);
+ Core=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore);
+ Legs=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs);
+ Conditioning=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning);
+ return true;
+}
 void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bool bUseEarnedSnapshot) const {
  if(!IsValid(Component))return;
  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();

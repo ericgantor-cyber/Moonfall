@@ -632,6 +632,14 @@ class ProductionArtTests(unittest.TestCase):
         morphs = pawn.split("void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[1].split(
             "bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[0]
         self.assertEqual(morphs.count("!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        animation_snapshot = pawn.split("bool AMoonfallHeroPawn::GetPlayerPhysiquePresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
+        self.assertIn("UpperBody=Core=Legs=Conditioning=0.f;", animation_snapshot)
+        self.assertIn("if(!HasCustomPlayerPhysique())return false;", animation_snapshot)
+        self.assertEqual(animation_snapshot.count("MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        for i, field in enumerate(("PlayerUpperBody", "PlayerCore", "PlayerLegs", "PlayerConditioning")):
+            self.assertIn(f"DisplayedPhysique[{i}]:{field}", animation_snapshot)
+        self.assertNotIn("SetMorphTarget", animation_snapshot)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
             "static bool IsCompatiblePhysiqueArmor(", 1)[0]
         self.assertIn("!HasPlayerPhysiqueVisuals()", preview)

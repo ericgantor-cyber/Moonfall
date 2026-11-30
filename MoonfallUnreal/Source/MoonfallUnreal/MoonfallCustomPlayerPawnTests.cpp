@@ -23,6 +23,14 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Explicit custom class carries body tag"),Custom->GetMesh()->ComponentHasTag(BodyTag));
  TestFalse(TEXT("No automatic body asset assigned"),IsValid(Custom->ConfiguredCustomBody.Get()));
  TestFalse(TEXT("Unpossessed CDO is not an active custom player"),Custom->HasCustomPlayerPhysique());
+ float Upper=1.f,Core=1.f,Legs=1.f,Conditioning=1.f;
+ TestFalse(TEXT("Stock hero does not expose an active animation physique"),
+  Stock->GetPlayerPhysiquePresentation(Upper,Core,Legs,Conditioning));
+ TestTrue(TEXT("Stock snapshot clears all outputs"),Upper==0.f&&Core==0.f&&Legs==0.f&&Conditioning==0.f);
+ Upper=Core=Legs=Conditioning=1.f;
+ TestFalse(TEXT("Unpossessed custom class does not expose an active animation physique"),
+  Custom->GetPlayerPhysiquePresentation(Upper,Core,Legs,Conditioning));
+ TestTrue(TEXT("Inactive custom snapshot clears all outputs"),Upper==0.f&&Core==0.f&&Legs==0.f&&Conditioning==0.f);
  TestFalse(TEXT("Stock hero uses existing campaign slot policy"),Stock->UsesCustomPlayerSaveSlot());
  TestTrue(TEXT("Custom class opts in before possession"),Custom->UsesCustomPlayerSaveSlot());
  TestTrue(TEXT("Stock and custom saves are distinct"),Stock->MoonfallWorldSlot()!=Custom->MoonfallWorldSlot());
