@@ -637,6 +637,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // Only a missing, unpossessed or defeated hero cancels pending enemy attacks.
  // The hit HUD warns during menus, and lethal damage closes the talent web.
  AMoonfallHeroPawn* Hero = CachedHero.Get();
+ const TWeakObjectPtr<AMoonfallHeroPawn> PreviousHero = CachedHero;
  // An unpossessed old pawn may remain valid after respawn or hero switching.
  // Never allow it to receive another cached-target attack.
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()) {
@@ -645,7 +646,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CachedHero = Hero;
   NextHeroCacheRefreshAt = Now + 1.f
     + 0.05f * static_cast<float>(GetUniqueID() % 7u);
- } else if (Now >= NextHeroCacheRefreshAt) {
+ } else if (!FMath::IsFinite(NextHeroCacheRefreshAt) || Now >= NextHeroCacheRefreshAt) {
   // The previous pawn may still exist after possession changes. Refresh at
   // most once per second instead of targeting a stale but valid hero forever.
   Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
@@ -653,8 +654,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextHeroCacheRefreshAt = Now + 1.f
     + 0.05f * static_cast<float>(GetUniqueID() % 7u);
  }
+ const bool bTargetChanged = PreviousHero.Get() != Hero || PreviousHero.IsStale();
  if (!IsValid(Hero) || !Hero->IsPlayerControlled()
-     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f) {
+     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+     || Hero->IsActorBeingDestroyed() || bTargetChanged
+     || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
   CancelDivineSignature();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
@@ -664,9 +668,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
   LockedAttackDirection = FVector::ZeroVector;
+  CommittedSwordAngle = -1;
+  bHasCachedNavigationWaypoint = false;
+  CachedWaypoint = FVector::ZeroVector;
+  NextPathRefreshAt = 0.f;
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
+ // Repair invalid recovery clocks before any land or aquatic attack scheduling.
+ if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;
  // Reuse the existing AI update and cached player. Cosmetic tiers do
  // not change attack tells, collision, gameplay timing or boss fidelity.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
