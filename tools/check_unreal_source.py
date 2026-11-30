@@ -1391,6 +1391,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TryCollectWithTrailReward", body)
         self.assertIn("SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)", self.hero_cpp)
 
+    def test_mastery_route_rejects_invalid_terrain_before_spawn(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        route = arena.split("SCENE_QUERY_STAT(MoonfallMasteryRoute)", 1)[1]
+        trace = route.index("LineTraceSingleByChannel")
+        self.assertLess(route.index("Origin.ContainsNaN()"), trace)
+        self.assertLess(route.index("Origin.SizeSquared()>=1.0e14"), trace)
+        overlap = route.index("OverlapBlockingTestByChannel")
+        for guard in ("!Ground.IsValidBlockingHit()", "Ground.GetActor()!=this",
+                      "Ground.ImpactPoint.ContainsNaN()", "Ground.ImpactNormal.ContainsNaN()",
+                      "Ground.ImpactNormal.Z<0.7f"):
+            self.assertLess(route.index(guard), overlap)
+        self.assertLess(overlap, route.index("SpawnActorDeferred<AMoonfallMasteryOrb>"))
+
     def test_mastery_orb_retirement_rejects_invalid_ledger_and_components(self):
         orb = (ROOT / "MoonfallMasteryOrb.cpp").read_text(encoding="utf-8")
         body = orb.split("void AMoonfallMasteryOrb::CheckHeroAtSpawn(", 1)[1]
