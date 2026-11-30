@@ -605,6 +605,10 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(locomotion)
         generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
         ast.parse(generator)
+        for token in ('mesh.vertex_groups.get("foot_" + side)', 'g.weight >= 0.5',
+                      'sole_plane = min(rest[i].z', 'side+"_sole_offset_m"',
+                      '"foot_samples":foot_samples', '"ground_contact_verified":False'):
+            self.assertIn(token, generator)
         animated_preview = (ROOT / "Tools/preview_animated_custom_player_physique.py").read_text()
         ast.parse(animated_preview)
         for token in ('animated-physique-comparison.svg', 'clip.get("sha256")', 'obj.to_mesh()',

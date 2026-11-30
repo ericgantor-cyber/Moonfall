@@ -152,6 +152,25 @@ def inspect_animated_body(animated_rig, start, end):
     def normal(points, face):
         x,y,z = (points[i] for i in face)
         return (y-x).cross(z-x)
+    # Measure the lower envelope of the actual skinned foot vertices,
+    # not just joint positions. Record the bind-pose sole plane once.
+    foot_indices = {}
+    for side in ("l", "r"):
+        group = mesh.vertex_groups.get("foot_" + side)
+        if group is None:
+            raise RuntimeError("Missing foot skin group: " + side)
+        indices = [v.index for v in mesh.data.vertices if any(
+            g.group == group.index and g.weight >= 0.5 for g in v.groups)]
+        if not indices:
+            raise RuntimeError("Missing weighted foot vertices: " + side)
+        foot_indices[side] = indices
+    rest = positions(0.0)
+    sole_plane = min(rest[i].z for indices in foot_indices.values() for i in indices)
+    if not math.isfinite(sole_plane):
+        raise RuntimeError("Invalid rest sole plane.")
+    # Metrics are diagnostic: in-place prototypes do not yet have IK or
+    # verified stride-speed matching. Do not classify them as planted feet.
+    foot_samples = []
     low, high, cosine_min = float("inf"), 0.0, 1.0
     growth_min = float("inf")
     samples = 0
@@ -162,6 +181,9 @@ def inspect_animated_body(animated_rig, start, end):
         for bone in body_rig.pose.bones:
             bone.matrix_basis = animated_rig.pose.bones[bone.name].matrix_basis.copy()
         base = positions(0.0)
+        foot_samples.append({"frame":frame-start,
+            **{side+"_sole_offset_m":min(base[i].z for i in indices)-sole_plane
+               for side,indices in foot_indices.items()}})
         reference = [normal(base, f) for f in faces]
         if any(n.length <= 1e-12 for n in reference):
             raise RuntimeError("Collapsed animated baseline triangle.")
@@ -187,7 +209,9 @@ def inspect_animated_body(animated_rig, start, end):
         growth_min = min(growth_min,effects[1])
     return {"frames_sampled":len(frames), "triangle_samples":samples,
             "min_area_ratio":low, "max_area_ratio":high, "min_normal_cosine":cosine_min,
-            "min_full_growth_rms_m":growth_min}
+            "min_full_growth_rms_m":growth_min,
+            "sole_plane_m":sole_plane, "foot_samples":foot_samples,
+            "ground_contact_verified":False}
 
 def verify_clip(path, bones):
     rig = load(path, True)
