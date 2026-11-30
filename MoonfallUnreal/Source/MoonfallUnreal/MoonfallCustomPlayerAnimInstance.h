@@ -65,4 +65,5 @@ private:
  void ResetPhysiqueSnapshot();
  void UpdatePhysiqueSnapshot(float DeltaSeconds);
  TWeakObjectPtr<APawn> SnapshotOwner;
+ TWeakObjectPtr<USkeletalMesh> SnapshotBody;
 };
