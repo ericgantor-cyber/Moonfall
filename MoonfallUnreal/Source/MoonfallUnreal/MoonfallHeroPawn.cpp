@@ -104,11 +104,7 @@ bool IsMasteryCheckpointPreview() {
  return false;
 #endif
 }
-const FString& MoonfallWorldSlot() {
- static const FString Campaign(TEXT("MoonfallPersistentWorldV1"));
- static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
- return IsMasteryCheckpointPreview()?Preview:Campaign;
-}
+
 AMoonfallUnrealGameMode* MasteryPreviewMode(UWorld* World) {
  if(!IsMasteryCheckpointPreview()||!World||World->GetNetMode()!=NM_Standalone)return nullptr;
  auto* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>();
@@ -648,6 +644,19 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
    + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
+}
+
+const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const {
+ static const FString Campaign(TEXT("MoonfallPersistentWorldV1"));
+ static const FString Preview(TEXT("MoonfallMasteryPreviewWorldV1"));
+ static const FString Custom(TEXT("MoonfallCustomPlayerWorldV1"));
+ static const FString CustomPreview(TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
+ static const FString Pilot(TEXT("MoonfallCustomPlayerPilotWorldV1"));
+ static const FString PilotPreview(TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1"));
+ if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
+  return IsMasteryCheckpointPreview()?PilotPreview:Pilot;
+ if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?CustomPreview:Custom;
+ return IsMasteryCheckpointPreview()?Preview:Campaign;
 }
 
 AMoonfallHeroPawn::AMoonfallHeroPawn()
@@ -3561,26 +3570,48 @@ bool AMoonfallHeroPawn::HasPlayerPhysiqueVisuals() const {
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
     &&Asset->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))));
 }
-bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
- if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed()
-     ||!IsValid(NewBody)||!IsValid(NewBody->GetSkeleton()))return false;
+bool AMoonfallHeroPawn::IsCompatibleCustomPlayerPhysiqueBody(const USkeletalMesh* Previous,const USkeletalMesh* NewBody,bool bHasAnimationInstance) {
+ if(!IsValid(NewBody)||!IsValid(NewBody->GetSkeleton()))return false;
  if(!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerUpperBody")))
      ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerCore")))
      ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerLegs")))
      ||!NewBody->FindMorphTarget(FName(TEXT("MF_PlayerConditioning"))))return false;
+ // Never silently swap an animated mesh onto an incompatible skeleton.
+ if(IsValid(Previous)&&Previous->GetSkeleton()!=NewBody->GetSkeleton())return false;
+ if(!IsValid(Previous)&&bHasAnimationInstance)return false;
+ return true;
+}
+bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody) {
+ if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed())return false;
  USkeletalMeshComponent* Body=GetMesh();
  const USkeletalMesh* Previous=Body->GetSkeletalMeshAsset();
- // Never silently swap an animated mesh onto an incompatible skeleton.
- // A new skeleton must first be configured/retargeted in the custom Blueprint.
- if(IsValid(Previous)&&Previous->GetSkeleton()!=NewBody->GetSkeleton())return false;
- if(!IsValid(Previous)&&Body->GetAnimInstance())return false;
- if(Previous!=NewBody)Body->SetSkeletalMesh(NewBody,true);
+ const bool bHasAuthoredAnimation=Body->GetAnimClass()!=nullptr||Body->GetAnimInstance()!=nullptr;
+ if(!IsCompatibleCustomPlayerPhysiqueBody(Previous,NewBody,bHasAuthoredAnimation))return false;
+ if(Previous!=NewBody){
+  // Release any adapter-owned material overrides before changing an existing
+  // body. A failed restoration must not carry the old material onto a new rig.
+  if(IsValid(CharacterRig)&&IsValid(Previous)){
+   CharacterRig->RefreshRig();
+   if(CharacterRig->ActiveRigMesh==Body&&!CharacterRig->PrepareRigForAssetChange())return false;
+  }
+  Body->SetSkeletalMesh(NewBody,true);
+ }
  if(IsActorBeingDestroyed()||!HasCustomPlayerPhysique()||GetMesh()!=Body
      ||Body->GetSkeletalMeshAsset()!=NewBody)return false;
+ if(IsValid(CharacterRig))CharacterRig->RefreshRig();
  RefreshPlayerPhysique();
  return true;
 }
-void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const {
+bool AMoonfallHeroPawn::GetPlayerPhysiquePresentation(float& UpperBody,float& Core,float& Legs,float& Conditioning) const {
+ UpperBody=Core=Legs=Conditioning=0.f;
+ if(!HasCustomPlayerPhysique())return false;
+ UpperBody=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody);
+ Core=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore);
+ Legs=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs);
+ Conditioning=MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning);
+ return true;
+}
+void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bool bUseEarnedSnapshot) const {
  if(!IsValid(Component))return;
  const USkeletalMesh* Asset=Component->GetSkeletalMeshAsset();
  if(!IsValid(Asset))return;
@@ -3592,10 +3623,10 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
  const auto Apply=[&](FName Name,float Weight){
   if(Asset->FindMorphTarget(Name))Component->SetMorphTarget(Name,MoonfallPhysique::Sanitize(Weight));
  };
- const float U=bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
- const float C=bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
- const float L=bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
- const float E=bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
+ const float U=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[0]:PlayerUpperBody;
+ const float C=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[1]:PlayerCore;
+ const float L=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[2]:PlayerLegs;
+ const float E=!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique[3]:PlayerConditioning;
  Apply(Whole,bUseWhole?MoonfallPhysique::WholeBody(U,C,L):0.f);
  Apply(Upper,bUseWhole?0.f:U);
  Apply(Core,bUseWhole?0.f:C);
@@ -3603,12 +3634,23 @@ void AMoonfallHeroPawn::ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) c
  Apply(Conditioning,E);
 }
 bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const {
- if(!HasCustomPlayerPhysique()||!IsValid(Preview)||Preview==GetMesh()
+ if(!HasPlayerPhysiqueVisuals()||!IsValid(Preview)||Preview==GetMesh()
      ||!Preview->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerPreview")))
      ||!IsValid(Preview->GetSkeletalMeshAsset())
      ||Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset())return false;
- ApplyPhysiqueMorphs(Preview);
+ // A paused or on-demand capture must show earned progress, not a stale intermediate blend.
+ ApplyPhysiqueMorphs(Preview,true);
  return true;
+}
+// Only explicitly authored modular pieces sharing the player's rig are eligible.
+static bool IsCompatiblePhysiqueArmor(const USkeletalMeshComponent* Body,const USkeletalMeshComponent* Armor)
+{
+ if(!IsValid(Body)||!IsValid(Armor)||Armor==Body||Armor->GetOwner()!=Body->GetOwner()
+     ||!Armor->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor"))))return false;
+ const USkeletalMesh* BodyAsset=Body->GetSkeletalMeshAsset();
+ const USkeletalMesh* ArmorAsset=Armor->GetSkeletalMeshAsset();
+ return IsValid(BodyAsset)&&IsValid(ArmorAsset)&&IsValid(BodyAsset->GetSkeleton())
+     &&BodyAsset->GetSkeleton()==ArmorAsset->GetSkeleton();
 }
 void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  if(!HasCustomPlayerPhysique())return;
@@ -3634,7 +3676,7 @@ void AMoonfallHeroPawn::RefreshPlayerPhysique() {
  TInlineComponentArray<USkeletalMeshComponent*> Components;
  GetComponents(Components);
  for(USkeletalMeshComponent* Component:Components)
-  if(Component!=Body&&IsValid(Component)&&Component->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+  if(IsCompatiblePhysiqueArmor(Body,Component)){
    PhysiqueArmorCache.Add(Component);
    ApplyPhysiqueMorphs(Component);
   }
@@ -3664,7 +3706,7 @@ void AMoonfallHeroPawn::TickPhysiquePresentation(float DeltaSeconds){
  ApplyPhysiqueMorphs(GetMesh());
  for(int32 I=PhysiqueArmorCache.Num()-1;I>=0;--I){
   USkeletalMeshComponent* Armor=PhysiqueArmorCache[I].Get();
-  if(!IsValid(Armor)||Armor->GetOwner()!=this||!Armor->ComponentHasTag(FName(TEXT("Moonfall.CustomPlayerArmor")))){
+  if(!IsCompatiblePhysiqueArmor(GetMesh(),Armor)){
    PhysiqueArmorCache.RemoveAtSwap(I);continue;
   }
   ApplyPhysiqueMorphs(Armor);
@@ -3715,9 +3757,9 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  int32 Mode=0;
  if(!V.ContainsNaN()&&!Input.ContainsNaN()){
   if(bWaterSwimming&&GetCharacterMovement()->IsSwimming()
-      &&(Input.SizeSquared2D()>0.01f||WaterVerticalIntent!=0)&&V.SizeSquared()>FMath::Square(40.f))Mode=3;
-  else if(GetCharacterMovement()->IsMovingOnGround()&&Input.SizeSquared2D()>0.01f
-      &&V.SizeSquared2D()>FMath::Square(40.f))Mode=bSprinting?2:1;
+      &&MoonfallPhysique::HasAlignedMovement(V.X,V.Y,V.Z,Input.X,Input.Y,WaterVerticalIntent))Mode=3;
+  else if(GetCharacterMovement()->IsMovingOnGround()
+      &&MoonfallPhysique::HasAlignedMovement(V.X,V.Y,0.0,Input.X,Input.Y,0.0))Mode=bSprinting?2:1;
  }
  if(Mode==0)return;
  if(MoonfallPhysique::AccumulateMovement(PlayerMovementTrainingSeconds[Mode-1],DeltaSeconds)){
@@ -6842,6 +6884,13 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
 
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
+ // A placed, AI-controlled or secondary custom pawn must never overwrite
+ // the single local custom campaign slot. Initial loading stays independent
+ // of possession order; only the primary standalone player may publish it.
+ if (UsesCustomPlayerSaveSlot()
+     && (!GetWorld() || GetNetMode()!=NM_Standalone || !HasCustomPlayerPhysique()
+         || !IsLocallyControlled() || UGameplayStatics::GetPlayerPawn(this,0)!=this))
+  return false;
  TGuardValue<bool> SaveGuard(bWorldProgressSaveInProgress,true);
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))

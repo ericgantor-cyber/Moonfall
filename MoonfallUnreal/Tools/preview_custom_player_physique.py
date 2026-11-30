@@ -4,6 +4,7 @@ No packages or original character art are edited.
 """
 import math
 import json
+import hashlib
 from pathlib import Path
 from html import escape
 import bpy
@@ -18,8 +19,9 @@ NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerCondi
 def run():
     if not bpy.app.background or not FBX.is_file() or not REPORT.is_file() or DEST.exists():
         raise RuntimeError("Require a verified FBX and a fresh output path.")
-    if json.loads(REPORT.read_text())["status"] != "passed":
-        raise RuntimeError("FBX round trip is not verified.")
+    evidence = json.loads(REPORT.read_text(encoding="utf-8"))
+    if evidence.get("status") != "passed" or evidence.get("fbx_sha256") != hashlib.sha256(FBX.read_bytes()).hexdigest():
+        raise RuntimeError("FBX round trip is not verified for this exact file.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if "FINISHED" not in bpy.ops.import_scene.fbx(filepath=str(FBX)):
         raise RuntimeError("FBX import failed.")
@@ -43,10 +45,10 @@ def run():
     scale = 328.0 / (zmax-zmin)
     # Draw actual deformed triangular surfaces, with fixed framing and depth
     # ordering. Color is a neutral illustrative shading, not game material.
-    def cell(cx, cy, angle, weight):
-        pts = [p+sum((d[i]*weight for d in deltas), p*0.0) for i,p in enumerate(neutral)]
+    def cell(cx, cy, angle, weights, cell_scale=scale):
+        pts = [p+sum((d[i]*w for d,w in zip(deltas,weights)), p*0.0) for i,p in enumerate(neutral)]
         s,c = math.sin(angle),math.cos(angle)
-        projected = [(cx+(p.x*c-p.y*s)*scale,cy-(p.z-zmin)*scale,p.x*s+p.y*c) for p in pts]
+        projected = [(cx+(p.x*c-p.y*s)*cell_scale,cy-(p.z-zmin)*cell_scale,p.x*s+p.y*c) for p in pts]
         faces = sorted(triangles,key=lambda tri:sum(projected[i][2] for i in tri))
         out=[]
         for i,j,k in faces:
@@ -60,8 +62,8 @@ def run():
             xy = " ".join(f"{projected[v][0]:.2f},{projected[v][1]:.2f}" for v in (i,j,k))
             out.append(f'<polygon points="{xy}" fill="{color}" stroke="{color}" stroke-width="0.35"/>')
         return "\n".join(out)
-    svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="850" viewBox="0 0 1120 850">',
-         '<rect width="1120" height="850" fill="#151b25"/>',
+    svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1230" viewBox="0 0 1120 1230">',
+         '<rect width="1120" height="1230" fill="#151b25"/>',
          '<g font-family="Arial,sans-serif" fill="#eef1f6">',
          '<text x="30" y="38" font-size="24" font-weight="bold">Moonfall | Custom player physique pilot</text>',
          '<text x="30" y="63" font-size="13" fill="#c6ced9">Actual FBX geometry, fixed scale. Neutral illustrative shading; not final game art.</text>']
@@ -71,8 +73,17 @@ def run():
         for row,angle in enumerate((0.0,math.pi/2)):
             cy=435+370*row
             svg.append(f'<rect x="{cx-165}" y="{cy-329}" width="330" height="335" rx="8" fill="#202938"/>')
-            svg.append(cell(cx,cy,angle,weight))
-    svg.extend(['<text x="30" y="834" font-size="13" fill="#c6ced9">Top: front projection. Bottom: side projection. All four morphs varied together for comparison only.</text>','</g></svg>'])
+            svg.append(cell(cx,cy,angle,(weight,)*4))
+    svg.append('<text x="30" y="834" font-size="13" fill="#c6ced9">Top: front projection. Bottom: side projection. All four morphs varied together.</text>')
+    svg.append('<text x="30" y="878" font-size="20" font-weight="bold">Independent regional growth</text>')
+    svg.append('<text x="30" y="900" font-size="13" fill="#c6ced9">Each panel activates just one morph at 100%, with the other three at zero.</text>')
+    for i,label in enumerate(("Upper body", "Core", "Legs", "Conditioning")):
+        cx=145+275*i
+        weights=tuple(1.0 if j==i else 0.0 for j in range(4))
+        svg.append(f'<text x="{cx}" y="930" text-anchor="middle" font-size="16">{escape(label)}</text>')
+        svg.append(f'<rect x="{cx-125}" y="942" width="250" height="264" rx="8" fill="#202938"/>')
+        svg.append(cell(cx,1196,0.0,weights,250.0/(zmax-zmin)))
+    svg.extend(['</g></svg>'])
     DEST.write_text("\n".join(svg),encoding="utf-8")
     print("Actual FBX comparison generated:", DEST)
 

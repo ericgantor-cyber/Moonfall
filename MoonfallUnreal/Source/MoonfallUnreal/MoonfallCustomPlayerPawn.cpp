@@ -1,0 +1,155 @@
+#include "MoonfallCustomPlayerPawn.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/BlendSpace1D.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "MoonfallPhysiquePolicy.h"
+
+AMoonfallCustomPlayerPawn::AMoonfallCustomPlayerPawn()
+{
+ Tags.AddUnique(FName(TEXT("Moonfall.CustomPlayer")));
+ if (USkeletalMeshComponent* Body=GetMesh())
+  Body->ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerBody")));
+}
+
+void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
+{
+ Super::PossessedBy(NewController);
+ if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body))return;
+ // Never replace an authored body, even if it happens to share a skeleton.
+ // The designer must choose the mesh in this subclass, not in the stock hero.
+ if(IsValid(Body->GetSkeletalMeshAsset())){
+  if(HasPlayerPhysiqueVisuals()){
+   RefreshPlayerPhysique();
+   AlignPilotBodyToCapsule();
+   TryStartPilotLocomotion();
+  }
+  else UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player is using an authored body without compatible physique morphs; the body was preserved."));
+  return;
+ }
+ // Fail visibly for an explicitly selected but incomplete custom pawn.
+ if(!IsValid(ConfiguredCustomBody))
+  UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player has no authored skeletal body; configure the custom pawn Blueprint."));
+ else if(Body->GetAnimClass()||Body->GetAnimInstance())
+  UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body assignment blocked by an existing animation instance; author a compatible mesh and animation rig together."));
+ if(!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()||Body->GetAnimInstance())return;
+ if(!AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody))
+  UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body was not assigned; verify the authored rig and four physique morphs."));
+ else {
+  AlignPilotBodyToCapsule();
+  TryStartPilotLocomotion();
+ }
+}
+
+void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()
+{
+ if(!bAlignPilotBodyToCapsule||!bUsePilotTestSave||!HasAuthority()||!IsLocallyControlled()
+     ||GetNetMode()!=NM_Standalone||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ const UCapsuleComponent* Capsule=GetCapsuleComponent();
+ if(!IsValid(Body)||!IsValid(Capsule)||Body->GetAttachParent()!=Capsule
+     ||!Body->GetAttachSocketName().IsNone()||!IsValid(ConfiguredCustomBody)
+     ||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()
+     ||Body->GetAnimClass()||Body->GetAnimInstance())return;
+ // Work in the capsule's local coordinates. Preserve authored XY, rotation
+ // and scale; the actual collision dimensions and actor location never change.
+ const FTransform Relative=Body->GetRelativeTransform();
+ if(Relative.ContainsNaN())return;
+ const FVector Scale=Relative.GetScale3D();
+ if(Scale.GetMin()<=0.0||Scale.GetMax()>10.0)return;
+ const FTransform WithoutOffset(Relative.GetRotation(),FVector::ZeroVector,Scale);
+ const FBox Box=ConfiguredCustomBody->GetBounds().GetBox().TransformBy(WithoutOffset);
+ const double HalfHeight=Capsule->GetUnscaledCapsuleHalfHeight();
+ const double Height=Box.Max.Z-Box.Min.Z;
+ if(!Box.IsValid||Box.Min.ContainsNaN()||Box.Max.ContainsNaN()
+     ||!FMath::IsFinite(HalfHeight)||HalfHeight<=0.0
+     ||!FMath::IsFinite(Height)||Height<50.0||Height>350.0)return;
+ const double TargetZ=-HalfHeight-Box.Min.Z;
+ FVector Offset=Relative.GetTranslation();
+ if(!FMath::IsFinite(TargetZ)||FMath::Abs(TargetZ-Offset.Z)>350.0)return;
+ Offset.Z=TargetZ;
+ Body->SetRelativeLocation(Offset);
+}
+
+void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
+{
+ if(!bAutoStartPilotLocomotion||!IsLocallyControlled()||!HasAuthority()
+     ||!FMath::IsFinite(Health)||Health<=0.f
+     ||GetNetMode()!=NM_Standalone
+     ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals()
+     ||!IsValid(ConfiguredPilotGroundBlendSpace))return;
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Mesh)||!IsValid(Mesh->GetSkeleton())
+     ||Mesh!=ConfiguredCustomBody.Get()
+     ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton())return;
+ // This explicit pilot option must never take over an authored graph, even
+ // when its instance has not yet initialized. Existing single-node playback
+ // is also preserved. The regular tick never starts or replaces a mode.
+ if(Body->GetAnimClass()||Body->GetAnimInstance())return;
+ Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true);
+ if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
+     ||!IsValid(ConfiguredCustomBody)||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get())return;
+ UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
+ if(IsValid(Instance)&&Instance->GetCurrentAsset()==ConfiguredPilotGroundBlendSpace.Get())
+  RefreshPlayerPhysique();
+}
+
+void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
+{
+ Super::Tick(DeltaSeconds);
+ if(!IsValid(ConfiguredPilotGroundBlendSpace)||!IsLocallyControlled()
+     ||!HasAuthority()||!FMath::IsFinite(Health)||Health<=0.f
+     ||GetNetMode()!=NM_Standalone
+     ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!IsValid(ConfiguredCustomBody)||Body->GetAnimClass())return;
+ const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Mesh)||Mesh!=ConfiguredCustomBody.Get()||!IsValid(Mesh->GetSkeleton())
+     ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton())return;
+ // Only drive the exact asset deliberately configured in single-node mode.
+ // Never call PlayAnimation or change animation mode/class in this tick.
+ UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
+ if(!IsValid(Instance)||!Instance->IsPlaying())return;
+ // Allow only reviewed, explicitly configured assets sharing the body rig.
+ // If external code starts another animation, relinquish playback ownership.
+ const auto Compatible=[Mesh](const UAnimationAsset* Asset){
+  return IsValid(Asset)&&Asset->GetSkeleton()==Mesh->GetSkeleton();
+ };
+ UAnimationAsset* Current=Instance->GetCurrentAsset();
+ const bool bFall=Compatible(ConfiguredPilotFall.Get());
+ const bool bSwim=Compatible(ConfiguredPilotSwim.Get());
+ if(Current!=ConfiguredPilotGroundBlendSpace.Get()
+     &&!(bFall&&Current==ConfiguredPilotFall.Get())
+     &&!(bSwim&&Current==ConfiguredPilotSwim.Get()))return;
+ const UCharacterMovementComponent* Movement=GetCharacterMovement();
+ UAnimationAsset* Desired=ConfiguredPilotGroundBlendSpace.Get();
+ if(IsValid(Movement)){
+  if(Movement->IsSwimming()&&bSwim)Desired=ConfiguredPilotSwim.Get();
+  else if(Movement->IsFalling()&&bFall)Desired=ConfiguredPilotFall.Get();
+ }
+ // Preserve paused preview playback, and never reset time on every frame.
+ if(Current!=Desired){
+  if(!Instance->IsPlaying())return;
+  Instance->SetAnimationAsset(Desired,true,1.f);
+  // Animation reinitialization can invalidate or replace presentation objects.
+  if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
+      ||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get())return;
+  if(!IsValid(Instance)||Body->GetSingleNodeInstance()!=Instance
+      ||Instance->GetCurrentAsset()!=Desired)return;
+  Instance->SetPlaying(true);
+  RefreshPlayerPhysique();
+ }
+ if(Desired!=ConfiguredPilotGroundBlendSpace.Get())return;
+ const FVector Velocity=GetVelocity();
+ const double Speed=Velocity.Size2D();
+ const float Blend=IsValid(Movement)&&Movement->IsMovingOnGround()
+     &&!Velocity.ContainsNaN()&&FMath::IsFinite(Speed)
+     ?MoonfallPhysique::GroundBlend(static_cast<float>(FMath::Min(Speed,100000.0)),600.f,870.f):0.f;
+ Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f));
+}

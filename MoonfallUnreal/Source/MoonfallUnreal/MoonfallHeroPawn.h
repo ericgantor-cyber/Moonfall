@@ -91,6 +91,10 @@ class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Stable native class policy, independent of possession timing or editable tags.
+ virtual bool UsesCustomPlayerSaveSlot() const { return false; }
+ virtual bool UsesCustomPlayerPilotSaveSlot() const { return false; }
+ const FString& MoonfallWorldSlot() const;
  // Optional cosmetic-only rig; native collision and combat are unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Character|Presentation")
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
@@ -299,11 +303,17 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") float GetPlayerLegs() const {return PlayerLegs;}
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") FString GetPlayerPhysiqueSummary() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Physique") bool HasPlayerPhysiqueVisuals() const;
+ // Game-thread read-only snapshot for custom AnimBlueprints. Never use the
+ // pawn getter from a worker-thread animation evaluation.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Physique")
+ bool GetPlayerPhysiquePresentation(float& UpperBody,float& Core,float& Legs,float& Conditioning) const;
  // Read-only copy to a separate explicitly tagged custom preview mesh.
  bool ApplyPlayerPhysiqueToPreview(USkeletalMeshComponent* Preview) const;
  // Call when the custom body mesh is assigned or replaced.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") void RefreshPlayerPhysique();
  // Only an explicitly tagged player body may receive a reviewed compatible mesh.
+ // Pure asset preflight shared by live assignment and native asset tests.
+ static bool IsCompatibleCustomPlayerPhysiqueBody(const USkeletalMesh* Previous,const USkeletalMesh* NewBody,bool bHasAnimationInstance);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Physique") bool AssignCustomPlayerPhysiqueBody(USkeletalMesh* NewBody);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") int32 RaceId = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Race") bool bRaceChosen = false;
@@ -885,7 +895,7 @@ private:
  TWeakObjectPtr<USkeletalMeshComponent> LastPhysiqueBody;
  TWeakObjectPtr<USkeletalMesh> LastPhysiqueAsset;
  void TickPlayerPhysique(float DeltaSeconds,bool bSprinting);
- void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component) const;
+ void ApplyPhysiqueMorphs(USkeletalMeshComponent* Component,bool bUseEarnedSnapshot=false) const;
  void TickPhysiquePresentation(float DeltaSeconds);
  void RecordPlayerPhysiqueHit(float Now,bool bHeavy);
  bool CanTrainPlayerPhysique() const;

@@ -18,6 +18,24 @@ int main(){
  assert(Movement(2).Legs>Movement(1).Legs&&Movement(3).Upper>0.f);
  assert(Movement(0).Legs==0.f&&Movement(-1).Upper==0.f&&Movement(4).Conditioning==0.f);
  assert(Melee(true).Upper>Melee(false).Upper);
+ assert(GroundBlend(0,600,870)==0.f&&GroundBlend(5,600,870)==0.f);
+ assert(GroundBlend(600,600,870)==1.f&&GroundBlend(870,600,870)==2.f);
+ assert(GroundBlend(735,600,870)==1.5f&&GroundBlend(1e6f,600,870)==2.f);
+ assert(GroundBlend(nan,600,870)==0.f&&GroundBlend(100,nan,870)==0.f);
+ assert(GroundBlend(100,600,inf)==0.f&&GroundBlend(100,600,600)==0.f);
+ for(int speed=0;speed<2000;++speed){
+  const float a=GroundBlend(float(speed),600,870), b=GroundBlend(float(speed+1),600,870);
+  assert(a>=0.f&&b<=2.f&&b>=a);
+ }
+ assert(HasAlignedMovement(100,0,0,1,0,0));
+ assert(HasAlignedMovement(0,0,-100,0,0,-1));
+ assert(!HasAlignedMovement(-100,0,0,1,0,0));
+ assert(!HasAlignedMovement(0,100,0,1,0,0));
+ assert(!HasAlignedMovement(100,0,0,0,0,0));
+ assert(!HasAlignedMovement(40,0,0,1,0,0));
+ assert(!HasAlignedMovement(nan,0,0,1,0,0));
+ assert(!HasAlignedMovement(100,0,0,inf,0,0));
+ assert(!HasAlignedMovement(1e308,0,0,1,0,0));
  std::uint64_t cases=0;
  for(int i=0;i<=100;++i){
   const float a=i/100.f;

@@ -14,6 +14,12 @@ bool FMoonfallPhysiqueRulesTest::RunTest(const FString& Parameters) {
  TestEqual(TEXT("Physique capped"),Advance(0.999f,0.02f),1.f);
  TestTrue(TEXT("Advanced growth slows"),Advance(0.8f,0.01f)-0.8f<Advance(0.f,0.01f));
  TestEqual(TEXT("Idle movement gives nothing"),Movement(0).Conditioning,0.f);
+ TestTrue(TEXT("Input-aligned movement qualifies"),HasAlignedMovement(100,0,0,1,0,0));
+ TestTrue(TEXT("Intentional diving qualifies"),HasAlignedMovement(0,0,-100,0,0,-1));
+ TestFalse(TEXT("Opposing forced motion rejected"),HasAlignedMovement(-100,0,0,1,0,0));
+ TestFalse(TEXT("Perpendicular motion rejected"),HasAlignedMovement(0,100,0,1,0,0));
+ TestFalse(TEXT("No input rejected"),HasAlignedMovement(100,0,0,0,0,0));
+ TestFalse(TEXT("Stationary threshold rejected"),HasAlignedMovement(40,0,0,1,0,0));
  TestEqual(TEXT("Invalid movement gives nothing"),Movement(42).Legs,0.f);
  TestTrue(TEXT("Sprint exceeds walking"),Movement(2).Legs>Movement(1).Legs);
  TestTrue(TEXT("Swimming develops whole body"),Movement(3).Upper>0.f&&Movement(3).Core>0.f&&Movement(3).Legs>0.f);

@@ -558,12 +558,42 @@ class ProductionArtTests(unittest.TestCase):
         for target in p["targets"]:
             delta = read(target["POSITION"])
             self.assertEqual(len(delta), len(positions))
-            self.assertEqual(len(read(target["NORMAL"])), len(positions))
+            morph_normals = read(target["NORMAL"])
+            self.assertEqual(len(morph_normals), len(positions))
+            for i in range(0, len(normals), 3):
+                self.assertAlmostEqual(sum((normals[i+k] + morph_normals[i+k])**2
+                                           for k in range(3)), 1.0, places=5)
             self.assertTrue(any(abs(x) > 0.0001 for x in delta))
             self.assertLess(max(abs(x) for x in delta), 0.07)
             for i in range(0, len(delta), 3):
                 if positions[i+1] >= 1.55:
                     self.assertEqual(delta[i:i+3], (0.0, 0.0, 0.0))
+
+        # Check all 81 combinations of zero, half and full regional growth.
+        # A single full-body pose would miss isolated and intermediate folds.
+        from itertools import product
+        deltas = [read(target["POSITION"]) for target in p["targets"]]
+        faces = [tuple(3 * x for x in indices[i:i+3])
+                 for i in range(0, len(indices), 3)]
+        def face_normal(points, face):
+            a, b, c = face
+            x, y, z = (points[b+k] - points[a+k] for k in range(3))
+            u, v, w = (points[c+k] - points[a+k] for k in range(3))
+            return (y*w-z*v, z*u-x*w, x*v-y*u)
+        baseline = [face_normal(positions, face) for face in faces]
+        areas = [math.sqrt(sum(x*x for x in normal)) for normal in baseline]
+        self.assertTrue(all(area > 1e-12 for area in areas))
+        for blend in product((0.0, 0.5, 1.0), repeat=4):
+            deformed = [value + sum(blend[j] * deltas[j][i] for j in range(4))
+                        for i, value in enumerate(positions)]
+            for i, face in enumerate(faces):
+                normal = face_normal(deformed, face)
+                area = math.sqrt(sum(x*x for x in normal))
+                ratio = area / areas[i]
+                self.assertTrue(0.5 <= ratio <= 2.0,
+                                ("excessive local distortion", blend, i, ratio))
+                cosine = sum(x*y for x, y in zip(normal, baseline[i])) / (area * areas[i])
+                self.assertGreater(cosine, 0.5, ("folded face", blend, i, cosine))
 
     def test_custom_player_pilot_import_is_isolated(self):
         import ast
@@ -571,6 +601,178 @@ class ProductionArtTests(unittest.TestCase):
         importer = (ROOT / "Content/Python/import_custom_player_physique.py").read_text()
         ast.parse(exporter)
         ast.parse(importer)
+        locomotion = (ROOT / "Content/Python/import_custom_player_locomotion.py").read_text()
+        ast.parse(locomotion)
+        generator = (ROOT / "Tools/animate_custom_player_physique.py").read_text()
+        ast.parse(generator)
+        for token in ('range(start,end+1)', 'full_frame_min_sole_offset_m',
+                      'mixed_triangle_samples', 'for weights in combinations',
+                      'full_frame_root_drift_m'):
+            self.assertIn(token, generator)
+        for token in ('lowest_sole() < rest_sole-0.0005', 'for amount in (2,4,6,8,12,16,20)',
+                      'value*factor', 'Ground rotation correction failed before export',
+                      'ground_candidates.append(candidates)', 'for links in reversed(predecessors)',
+                      'Selected continuous ground pose violates sole constraint',
+                      'Ground sole penetrates bind plane after FBX reimport'):
+            self.assertIn(token, generator)
+        for token in ('mesh.vertex_groups.get("foot_" + side)', 'g.weight >= 0.5',
+                      'sole_plane = min(rest[i].z', 'side+"_sole_offset_m"',
+                      '"foot_samples":foot_samples', '"ground_contact_verified":False'):
+            self.assertIn(token, generator)
+        animated_preview = (ROOT / "Tools/preview_animated_custom_player_physique.py").read_text()
+        ast.parse(animated_preview)
+        for token in ('animated-physique-comparison.svg', 'clip.get("sha256")', 'obj.to_mesh()',
+                      'evaluated_points(0.0)', 'evaluated_points(1.0)', 'scale = 150.0',
+                      'motion["clips"][label]["frames"]', 'bpy.context.scene.frame_set'):
+            self.assertIn(token, animated_preview)
+        evidence_path = ROOT / "Content/Python/custom_player_animation_evidence.py"
+        evidence_scope = {}
+        exec(compile(evidence_path.read_text(), str(evidence_path), "exec"), evidence_scope)
+        validate = evidence_scope["require_animated_body"]
+        good = {"frames_sampled": 5, "triangle_samples": 37360, "min_area_ratio": 0.982,
+                "max_area_ratio": 1.565, "min_normal_cosine": 0.946, "min_full_growth_rms_m": 0.0187,
+                "full_frame_count":25, "mixed_triangle_samples":112080,
+                "full_frame_root_drift_m":0.0, "full_frame_min_sole_offset_m":0.0,
+                "mixed_min_area_ratio":0.98, "mixed_max_area_ratio":1.565,
+                "mixed_min_normal_cosine":0.946}
+        clip = {"frames": 24, "pose_motion_m": 0.02, "loop_error_m": 0.0,
+                "root_drift_m": 0.0, "animated_body": good}
+        validate(clip, "Walk")
+        run_good = dict(good, full_frame_count=19)
+        run_clip = dict(clip, frames=18, animated_body=run_good)
+        validate(run_clip, "Run")
+        with self.assertRaises(RuntimeError):
+            validate(dict(run_clip, animated_body=dict(run_good, full_frame_min_sole_offset_m=-0.003)), "Run")
+        for key, value in (("frames", 23), ("frames", 24.0), ("pose_motion_m", 0.0),
+                           ("pose_motion_m", float("inf")), ("loop_error_m", 0.006),
+                           ("loop_error_m", -0.001), ("root_drift_m", 0.002),
+                           ("root_drift_m", float("nan")), ("root_drift_m", True)):
+            with self.assertRaises(RuntimeError):
+                validate(dict(clip, **{key: value}), "Walk")
+        for key in ("frames", "pose_motion_m", "loop_error_m", "root_drift_m"):
+            incomplete = dict(clip)
+            del incomplete[key]
+            with self.assertRaises(RuntimeError):
+                validate(incomplete, "Walk")
+        for key, value in (("full_frame_count", 5), ("mixed_triangle_samples", 0),
+                           ("full_frame_min_sole_offset_m", -0.003), ("full_frame_root_drift_m", 0.01),
+                           ("mixed_min_normal_cosine", float("nan"))):
+            with self.assertRaises(RuntimeError):
+                validate(dict(clip, animated_body=dict(good, **{key: value})), "Walk")
+        with self.assertRaises(RuntimeError):
+            validate({}, "Walk")
+        for key, value in (("frames_sampled", 4), ("triangle_samples", 0), ("min_area_ratio", 0.0),
+                           ("max_area_ratio", 6.0), ("min_normal_cosine", -0.1),
+                           ("min_full_growth_rms_m", float("nan")), ("min_full_growth_rms_m", True)):
+            with self.assertRaises(RuntimeError):
+                validate(dict(clip, animated_body=dict(good, **{key: value})), "Walk")
+        for script_name in ("import_custom_player_locomotion.py", "prepare_custom_player_pilot.py"):
+            self.assertIn("require_animated_body(", (ROOT / "Content/Python" / script_name).read_text())
+        for token in ('bound_meshes[0].select_set(True)', 'object_types={"ARMATURE", "MESH"}', 'use_mesh_modifiers=False', 'Animation rest frame differs:'):
+            self.assertIn(token, generator)
+        for token in ('inspect_animated_body(rig, start, end)', 'animated_rig.pose.bones[bone.name].matrix_basis.copy()', 'evaluated.to_mesh()', 'for weight in (0.5, 1.0)', '"animated_body": deformation', 'effects[1] <= effects[0]'):
+            self.assertIn(token, generator)
+        for label, frames in (("Fall", 24), ("Swim", 30)):
+            self.assertIn(f'"{label}": ({frames},', generator)
+            self.assertIn(f'if name == "{label}":', generator)
+            self.assertIn(f'"{label}": {frames}', locomotion)
+        blendspace = (ROOT / "Content/Python/create_custom_player_blendspace.py").read_text()
+        ast.parse(blendspace)
+        pilot_blueprint = (ROOT / "Content/Python/create_custom_player_pawn.py").read_text()
+        ast.parse(pilot_blueprint)
+        self.assertIn('("align_pilot_body_to_capsule", True)', pilot_blueprint)
+        align_source = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
+        align = align_source.split("void AMoonfallCustomPlayerPawn::AlignPilotBodyToCapsule()", 1)[1].split("void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()", 1)[0]
+        for token in ("!bAlignPilotBodyToCapsule||!bUsePilotTestSave", "Body->GetAttachParent()!=Capsule",
+                      "GetUnscaledCapsuleHalfHeight()", "TargetZ=-HalfHeight-Box.Min.Z",
+                      "Body->SetRelativeLocation(Offset)", "Body->GetAnimClass()||Body->GetAnimInstance()"):
+            self.assertIn(token, align)
+        for token in ("SetCapsuleSize(", "SetActorLocation(", "SetRelativeScale3D("):
+            self.assertNotIn(token, align)
+        pilot_mode = (ROOT / "Content/Python/create_custom_player_gamemode.py").read_text()
+        ast.parse(pilot_mode)
+        pilot_map = (ROOT / "Content/Python/create_custom_player_test_map.py").read_text()
+        ast.parse(pilot_map)
+        setup = (ROOT / "Content/Python/prepare_custom_player_pilot.py").read_text()
+        ast.parse(setup)
+        for token in ("verify_inputs()", "motion.get(\"body_sha256\")",
+                      "unreal.AppReturnType.NO", "answer != unreal.AppReturnType.YES",
+                      "runpy.run_path", 'p.get_path_name().startswith(PILOT + "/")',
+                      "saving.save_packages(packages, True)", "runpy.run_path(str(SCRIPTS / MAP_STAGE)"):
+            self.assertIn(token, setup)
+        # Pure evidence loading is allowed before consent; asset authoring is not.
+        consent = setup.index("if answer != unreal.AppReturnType.YES")
+        self.assertLess(consent, setup.index("runpy.run_path(str(SCRIPTS / stage)"))
+        self.assertLess(consent, setup.index("saving.save_packages(packages, True)"))
+        self.assertLess(consent, setup.index("runpy.run_path(str(SCRIPTS / MAP_STAGE)"))
+        self.assertLess(setup.index("saving.save_packages(packages, True)"), setup.index("runpy.run_path(str(SCRIPTS / MAP_STAGE)"))
+        for token in ("save_dirty_packages(", "delete_asset(", "GameMapsSettings"):
+            self.assertNotIn(token, setup)
+        pilot_launch = (ROOT / "Build/Start-CustomPlayerPilot.ps1").read_text()
+        for token in ("Test-UnrealEngineVersion.ps1", "Test-CustomPlayerAssetNative.ps1",
+                      "-RequireLocomotion", "L_MF_CustomPlayerPilot.umap",
+                      "BP_MF_CustomPlayerPilotMode.uasset", '"$map?game=$mode"',
+                      "-game -windowed", "Visual gameplay verification is manual"):
+            self.assertIn(token, pilot_launch)
+        self.assertLess(pilot_launch.index("-RequireLocomotion"), pilot_launch.index("& $editor $project $url"))
+        for token in ("-NullRHI", "Remove-Item", "DefaultEngine.ini"):
+            self.assertNotIn(token, pilot_launch)
+        for token in ('"/L_MF_CustomPlayerPilot"', 'levels.is_in_play_in_editor()',
+                      'pawn.get_editor_property("use_pilot_test_save")',
+                      'does_asset_exist(MAP)', 'saving.get_dirty_map_packages()',
+                      'saving.get_dirty_content_packages()', 'levels.new_level(MAP, is_partitioned_world=False)',
+                      'world.get_path_name().split(".")[0] != MAP',
+                      'settings.set_editor_property("default_game_mode", mode_class)',
+                      'component.set_collision_profile_name("BlockAll")',
+                      'unreal.PlayerStart', 'unreal.DirectionalLight', 'levels.save_current_level()'):
+            self.assertIn(token, pilot_map)
+        self.assertLess(pilot_map.index("saving.get_dirty_map_packages()"), pilot_map.index("levels.new_level("))
+        self.assertLess(pilot_map.index("does_asset_exist(MAP)"), pilot_map.index("levels.new_level("))
+        for token in ("delete_asset(", "save_all_dirty_packages(", "GameMapsSettings"):
+            self.assertNotIn(token, pilot_map)
+        for token in ("/Script/MoonfallUnreal.MoonfallUnrealGameMode",
+                      "isinstance(defaults, unreal.MoonfallCustomPlayerPawn)",
+                      'blend.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(PILOT + "/" + NAME)',
+                      '("default_pawn_class", pawn_class)', '("spawn_legacy_arena", False)',
+                      '("generate_dungeon_world", False)', '("enable_living_world_pulse", False)',
+                      "compile_blueprint(blueprint)", "mode.get_editor_property(key) != value"):
+            self.assertIn(token, pilot_mode)
+        self.assertLess(pilot_mode.index("does_asset_exist("), pilot_mode.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "set_current_level(", "set_game_mode(", "GameMapsSettings"):
+            self.assertNotIn(token, pilot_mode)
+        for token in ("/Script/MoonfallUnreal.MoonfallCustomPlayerPawn", "unreal.BlueprintFactory()",
+                      'factory.set_editor_property("parent_class", parent)',
+                      'sequence.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(PILOT + "/" + NAME)', '("configured_custom_body", body)',
+                      '("configured_pilot_ground_blend_space", blend)',
+                      '("auto_start_pilot_locomotion", True)', "compile_blueprint(blueprint)",
+                      "defaults.get_editor_property(key) != value"):
+            self.assertIn(token, pilot_blueprint)
+        self.assertLess(pilot_blueprint.index("does_asset_exist("), pilot_blueprint.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "set_current_level(", "set_game_mode("):
+            self.assertNotIn(token, pilot_blueprint)
+        for token in ("unreal.BlendSpaceFactory1D()", "unreal.BlendSpace1D",
+                      '("Idle", 0.0, 2.0)', '("Walk", 1.0, 1.0)', '("Run", 2.0, 0.75)',
+                      'sequence.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(DEST + "/" + NAME)', '("max", 2.0)',
+                      'asset.set_editor_property("sample_data", samples)',
+                      'actual_axis.get_editor_property("max") != 2.0'):
+            self.assertIn(token, blendspace)
+        self.assertLess(blendspace.index("does_asset_exist("), blendspace.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "SetAnimInstanceClass"):
+            self.assertNotIn(token, blendspace)
+        for token in ('"body_sha256"', '"source_sha256"', '"fbx_sha256"', '"sha256"',
+                      'set(clips) != set(CLIPS)', 'FBXIT_ANIMATION',
+                      '("import_mesh", False)', '("import_animations", True)',
+                      '("replace_existing", False)', '("save", False)',
+                      '("skeleton", skeleton)', 'unreal.AnimSequence',
+                      'sequence.get_play_length()', 'sequence.get_editor_property("skeleton") != skeleton'):
+            self.assertIn(token, locomotion)
+        self.assertLess(locomotion.index("inputs[name] = (path, frames)"),
+                        locomotion.index("import_asset_tasks([task])"))
+        for token in ("delete_asset(", "save_asset(", '("replace_existing", True)'):
+            self.assertNotIn(token, locomotion)
         for token in ("bpy.app.background", "DEST.exists()", "use_empty=True",
                       "use_selection=True", "use_mesh_modifiers=False",
                       "add_leaf_bones=False", "len(rig.data.bones) != 18"):
@@ -587,12 +789,56 @@ class ProductionArtTests(unittest.TestCase):
         assign = pawn.split("bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[1].split(
             "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
         for token in ("!HasCustomPlayerPhysique()", "!HasAuthority()",
-                      "Previous->GetSkeleton()!=NewBody->GetSkeleton()",
-                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs",
-                      "MF_PlayerConditioning", "Body->SetSkeletalMesh(NewBody,true)",
-                      "RefreshPlayerPhysique();"):
+                      "IsCompatibleCustomPlayerPhysiqueBody(Previous,NewBody,bHasAuthoredAnimation)",
+                      "Body->SetSkeletalMesh(NewBody,true)", "RefreshPlayerPhysique();"):
             self.assertIn(token, assign)
+        compatibility = pawn.split("bool AMoonfallHeroPawn::IsCompatibleCustomPlayerPhysiqueBody(", 1)[1].split(
+            "bool AMoonfallHeroPawn::AssignCustomPlayerPhysiqueBody(", 1)[0]
+        for token in ("Previous->GetSkeleton()!=NewBody->GetSkeleton()",
+                      "!IsValid(Previous)&&bHasAnimationInstance",
+                      "MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning"):
+            self.assertIn(token, compatibility)
+        self.assertIn("Body->GetAnimClass()!=nullptr||Body->GetAnimInstance()!=nullptr", assign)
+        self.assertLess(assign.index("PrepareRigForAssetChange()"), assign.index("SetSkeletalMesh("))
+        self.assertLess(assign.index("SetSkeletalMesh("), assign.rindex("CharacterRig->RefreshRig()"))
+        self.assertLess(assign.index("IsCompatibleCustomPlayerPhysiqueBody("),
+                        assign.index("Body->SetSkeletalMesh("))
         self.assertIn("Body->GetSkeletalMeshAsset()!=NewBody", assign)
+        morphs = pawn.split("void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[1].split(
+            "bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[0]
+        self.assertEqual(morphs.count("!bUseEarnedSnapshot&&bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        animation_snapshot = pawn.split("bool AMoonfallHeroPawn::GetPlayerPhysiquePresentation(", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyPhysiqueMorphs(", 1)[0]
+        self.assertIn("UpperBody=Core=Legs=Conditioning=0.f;", animation_snapshot)
+        self.assertIn("if(!HasCustomPlayerPhysique())return false;", animation_snapshot)
+        self.assertEqual(animation_snapshot.count("MoonfallPhysique::Sanitize(bPhysiquePresentationInitialized?DisplayedPhysique["), 4)
+        for i, field in enumerate(("PlayerUpperBody", "PlayerCore", "PlayerLegs", "PlayerConditioning")):
+            self.assertIn(f"DisplayedPhysique[{i}]:{field}", animation_snapshot)
+        self.assertNotIn("SetMorphTarget", animation_snapshot)
+        anim_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAnimInstance.h").read_text()
+        anim = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAnimInstance.cpp").read_text()
+        for token in ("NativeInitializeAnimation()", "NativeUpdateAnimation(float DeltaSeconds)",
+                      "NativeUninitializeAnimation()", "BlueprintReadOnly", "public UAnimInstance"):
+            self.assertIn(token, anim_header)
+        for token in ("ResetPhysiqueSnapshot();", "TryGetPawnOwner()", "GetSkelMeshComponent()!=Hero->GetMesh()",
+                      "!Hero->HasPlayerPhysiqueVisuals()", "Hero->GetPlayerPhysiquePresentation("):
+            self.assertIn(token, anim)
+        self.assertNotIn("NativeThreadSafeUpdateAnimation", anim)
+        for token in ("GroundSpeed=GroundLocomotionBlend=0.f", "Movement->IsMovingOnGround()",
+                      "Movement->IsFalling()", "Movement->IsSwimming()", "if(!bGrounded)return;",
+                      "Velocity.Size2D()", "MoonfallPhysique::GroundBlend("):
+            self.assertIn(token, anim)
+        for token in ("WalkReferenceSpeed=600.f", "RunReferenceSpeed=870.f",
+                      "GroundLocomotionBlend=0.f", "bGrounded=false", "bFalling=false", "bSwimming=false"):
+            self.assertIn(token, anim_header)
+        self.assertNotIn("SetMorphTarget", anim)
+        self.assertNotIn("SetAnimInstanceClass", pawn)
+        preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
+            "static bool IsCompatiblePhysiqueArmor(", 1)[0]
+        self.assertIn("!HasPlayerPhysiqueVisuals()", preview)
+        self.assertIn("ApplyPhysiqueMorphs(Preview,true)", preview)
+        self.assertIn("Preview==GetMesh()", preview)
+        self.assertIn("Preview->GetSkeletalMeshAsset()!=GetMesh()->GetSkeletalMeshAsset()", preview)
         refresh = pawn.split("void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[1].split(
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
         self.assertLess(refresh.index("LastPhysiqueVisualStep="),
@@ -606,6 +852,14 @@ class ProductionArtTests(unittest.TestCase):
             "void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[0]
         self.assertIn("PhysiqueVisualSeconds<0.1f", presentation)
         self.assertIn("MoonfallPhysique::BlendVisual", presentation)
+        armor = pawn.split("static bool IsCompatiblePhysiqueArmor(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshPlayerPhysique()", 1)[0]
+        for token in ("Armor==Body", "Armor->GetOwner()!=Body->GetOwner()",
+                      "Moonfall.CustomPlayerArmor", "IsValid(ArmorAsset)",
+                      "BodyAsset->GetSkeleton()==ArmorAsset->GetSkeleton()"):
+            self.assertIn(token, armor)
+        self.assertIn("IsCompatiblePhysiqueArmor(Body,Component)", refresh)
+        self.assertIn("!IsCompatiblePhysiqueArmor(GetMesh(),Armor)", presentation)
         self.assertIn("PhysiqueArmorCache.RemoveAtSwap(I)", presentation)
         self.assertNotIn("GetComponents(", presentation)
         earned = pawn.split("void AMoonfallHeroPawn::AdvancePlayerPhysique(", 1)[1].split(
@@ -623,10 +877,147 @@ class ProductionArtTests(unittest.TestCase):
         ast.parse(comparison)
         self.assertIn("bpy.ops.import_scene.fbx", comparison)
         self.assertIn("roundtrip-report.json", comparison)
+        self.assertIn('evidence.get("fbx_sha256")', comparison)
+        self.assertIn('hashlib.sha256(FBX.read_bytes()).hexdigest()', comparison)
+        for token in ('evidence.get("source_sha256")', 'evidence.get("fbx_sha256")',
+                      'hashlib.sha256(original.read_bytes()).hexdigest()',
+                      'hashlib.sha256(SOURCE.read_bytes()).hexdigest()'):
+            self.assertIn(token, importer)
+        self.assertLess(importer.index('evidence.get("fbx_sha256")'),
+                        importer.index("import_asset_tasks([task])"))
+        self.assertIn("for d,w in zip(deltas,weights)", comparison)
+        self.assertIn("weights=tuple(1.0 if j==i else 0.0 for j in range(4))", comparison)
+        self.assertIn("Independent regional growth", comparison)
+        verifier = (ROOT / "Tools/verify_custom_player_physique.py").read_text()
+        for token in ("evaluated_depsgraph_get()", "evaluated.to_mesh()", "evaluated.to_mesh_clear()",
+                      "bone.matrix_basis = saved_pose[bone.name]", "Matrix.Rotation(",
+                      '"posed_deformation": pose_report', "for weight in (0.5, 1.0):"):
+            self.assertIn(token, verifier)
+        ast.parse(verifier)
+        self.assertIn('"source_sha256": source_sha256', verifier)
+        self.assertIn('"fbx_sha256": fbx_sha256', verifier)
+        self.assertIn('Source or FBX changed during verification.', verifier)
+        for token in ('product((0.0, 0.5, 1.0), repeat=4)', 'normal.dot(original)',
+                      '"triangle_samples": samples', '"morph_profiles": profiles',
+                      'result["vertices"] != source["vertices"]',
+                      '"unreal_import_verified": False'):
+            self.assertIn(token, verifier)
         self.assertIn("physique-comparison.svg", comparison)
         runner = (ROOT / "Build/Test-CustomPlayerAssetNative.ps1").read_text()
         self.assertIn("'Moonfall.Character.CustomPlayerImportedAsset','Moonfall.Character.CustomPlayerPhysique'", runner)
         self.assertIn("MOONFALL_CUSTOM_PLAYER_IMPORTED_ASSET_VERIFIED", runner)
+        native_assets = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerAssetTests.cpp").read_text()
+        for token in ("Moonfall.Character.CustomPlayerPilotConfiguration",
+                      "Pawn->UsesCustomPlayerPilotSaveSlot()", "Mode->DefaultPawnClass.Get()==PawnClass",
+                      "Pawn->ConfiguredCustomBody.Get()==Body", "!Mesh->GetAnimClass()",
+                      "MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"):
+            self.assertIn(token, native_assets)
+        for token in ("[switch]$RequirePilot", "Moonfall.Character.CustomPlayerPilotConfiguration",
+                      "PilotConfigurationVerified=$pilotPassed", "MOONFALL_CUSTOM_PLAYER_PILOT_CONFIGURATION_VERIFIED"):
+            self.assertIn(token, runner)
+        self.assertIn("-RequireLocomotion -RequirePilot", pilot_launch)
+        for token in ("LoadObject<UWorld>", "L_MF_CustomPlayerPilot.L_MF_CustomPlayerPilot",
+                      "Settings->DefaultGameMode.Get()==ModeClass", "PilotWorld->PersistentLevel->Actors",
+                      "Cast<APlayerStart>(Actor)", "GetCollisionProfileName()==FName(TEXT(\"BlockAll\"))",
+                      "Block->GetActorRotation().Equals(FRotator::ZeroRotator,0.01)",
+                      "Block->GetActorEnableCollision()", "Component->IsQueryCollisionEnabled()",
+                      "Component->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block",
+                      'TEXT("Exactly one pilot PlayerStart")', 'TEXT("Exactly one expected collision floor")'):
+            self.assertIn(token, native_assets)
+        for token in ("MoonfallRequireCustomPlayerLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
+                      "GetBlendParameter(0)", "GetBlendSamples()", "GetSamplesFromBlendInput(",
+                      "Direction<2", "Step<=40", "Pass<2", "Pass==0?WarmIndex:ColdIndex",
+                      "Samples.IsValidIndex(Sample.SampleDataIndex)", "FMath::IsFinite(Sample.TotalWeight)",
+                      "Match==INDEX_NONE||Seen[Match]", "FMath::IsNearlyEqual(Actual[K],Expected[K],0.005f)",
+                      "FMath::IsNearlyEqual(Actual[0]+Actual[1]+Actual[2],1.f,0.005f)",
+                      "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"):
+            self.assertIn(token, native_assets)
+        for token in ("[switch]$RequireLocomotion", "Moonfall.Character.CustomPlayerImportedLocomotion",
+                      "MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED", "LocomotionVerified=$locomotionPassed"):
+            self.assertIn(token, runner)
+        self.assertIn("Moonfall.Character.CustomPlayerOptInDefaults", runner)
+        hero_header = (ROOT / "Source/MoonfallUnreal/MoonfallHeroPawn.h").read_text()
+        custom_header = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.h").read_text()
+        self.assertIn("UsesCustomPlayerSaveSlot() const { return false; }", hero_header)
+        self.assertIn("UsesCustomPlayerSaveSlot() const override { return true; }", custom_header)
+        self.assertIn("UsesCustomPlayerPilotSaveSlot() const { return false; }", hero_header)
+        self.assertIn("bool bUsePilotTestSave=false;", custom_header)
+        self.assertIn("UsesCustomPlayerPilotSaveSlot() const override { return bUsePilotTestSave; }", custom_header)
+        self.assertIn('("use_pilot_test_save", True)', pilot_blueprint)
+        self.assertIn('defaults.get_editor_property("use_pilot_test_save")', pilot_mode)
+        slot = pawn.split("const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const", 1)[1].split(
+            "AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
+        for token in ("MoonfallPersistentWorldV1", "MoonfallMasteryPreviewWorldV1",
+                      "MoonfallCustomPlayerWorldV1", "MoonfallCustomPlayerMasteryPreviewWorldV1",
+                      "if(UsesCustomPlayerSaveSlot())", "IsMasteryCheckpointPreview()?CustomPreview:Custom"):
+            self.assertIn(token, slot)
+        for token in ("MoonfallCustomPlayerPilotWorldV1", "MoonfallCustomPlayerPilotMasteryPreviewWorldV1",
+                      "UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot()",
+                      "IsMasteryCheckpointPreview()?PilotPreview:Pilot"):
+            self.assertIn(token, slot)
+        self.assertLess(slot.index("UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot()"),
+                        slot.index("if(UsesCustomPlayerSaveSlot())"))
+        self.assertEqual(pawn.count("MoonfallWorldSlot()"), 6)
+        save = pawn.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
+            "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        ownership = save.split("if (UsesCustomPlayerSaveSlot()", 1)[1].split(
+            "TGuardValue<bool> SaveGuard", 1)[0]
+        for token in ("!GetWorld()", "GetNetMode()!=NM_Standalone", "!HasCustomPlayerPhysique()",
+                      "!IsLocallyControlled()", "UGameplayStatics::GetPlayerPawn(this,0)!=this"):
+            self.assertIn(token, ownership)
+        self.assertIn("return false;", ownership)
+        load = pawn.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1]
+        self.assertIn("LoadGameFromSlot(MoonfallWorldSlot(), 0)", load)
+        custom_pawn = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
+        self.assertIn('Tags.AddUnique(FName(TEXT("Moonfall.CustomPlayer")))', custom_pawn)
+        self.assertIn('ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerBody")))', custom_pawn)
+        self.assertIn("Super::PossessedBy(NewController);", custom_pawn)
+        self.assertLess(custom_pawn.index("if(IsValid(Body->GetSkeletalMeshAsset()))"),
+                        custom_pawn.index("AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody)"))
+        self.assertIn("if(!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()||Body->GetAnimInstance())return;", custom_pawn)
+        self.assertNotIn("SetSkeletalMesh(", custom_pawn)
+        startup = custom_pawn.split("void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()", 1)[1].split(
+            "void AMoonfallCustomPlayerPawn::Tick(", 1)[0]
+        for token in ("!bAutoStartPilotLocomotion", "!IsLocallyControlled()", "!HasAuthority()",
+                      "!HasPlayerPhysiqueVisuals()", "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton()",
+                      "Body->GetAnimClass()||Body->GetAnimInstance()",
+                      "Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true)"):
+            self.assertIn(token, startup)
+        self.assertLess(startup.index("Body->GetAnimClass()"), startup.index("Body->PlayAnimation("))
+        after_start = startup.split("Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true);", 1)[1]
+        for token in ("IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()",
+                      "!IsValid(ConfiguredCustomBody)||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, after_start)
+            self.assertLess(after_start.index(token), after_start.index("Body->GetSingleNodeInstance()"))
+        self.assertIn("GetNetMode()!=NM_Standalone", startup)
+        self.assertIn("GetNetMode()!=NM_Standalone", custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(", 1)[1])
+        self.assertIn("bool bAutoStartPilotLocomotion=false;", custom_header)
+        pilot_tick = custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)", 1)[1]
+        for token in ("Super::Tick(DeltaSeconds);", "!IsValid(ConfiguredPilotGroundBlendSpace)",
+                      "!IsLocallyControlled()", "!HasPlayerPhysiqueVisuals()",
+                      "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton()",
+                      "Body->GetSingleNodeInstance()", "Current!=ConfiguredPilotGroundBlendSpace.Get()",
+                      "Asset->GetSkeleton()==Mesh->GetSkeleton()", "Movement->IsSwimming()&&bSwim",
+                      "Movement->IsFalling()&&bFall", "if(Current!=Desired)", "if(!Instance->IsPlaying())return;",
+                      "Instance->SetAnimationAsset(Desired,true,1.f)", "Instance->GetCurrentAsset()!=Desired",
+                      "Desired!=ConfiguredPilotGroundBlendSpace.Get()",
+                      "Movement->IsMovingOnGround()", "MoonfallPhysique::GroundBlend(",
+                      "Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f))"):
+            self.assertIn(token, pilot_tick)
+        for token in ("!IsValid(Body)||!IsValid(ConfiguredCustomBody)||Body->GetAnimClass()",
+                      "Mesh!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, pilot_tick)
+            self.assertLess(pilot_tick.index(token), pilot_tick.index("Body->GetSingleNodeInstance()"))
+        transition = pilot_tick.split("Instance->SetAnimationAsset(Desired,true,1.f);", 1)[1]
+        for token in ("IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()",
+                      "Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, transition)
+            self.assertLess(transition.index(token), transition.index("Body->GetSingleNodeInstance()"))
+        for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
+            self.assertNotIn(token, pilot_tick)
+        mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("DefaultPawnClass = AMoonfallHeroPawn::StaticClass();", mode)
+        self.assertNotIn("AMoonfallCustomPlayerPawn::StaticClass()", mode)
 
     def test_importer_is_allowlisted_non_destructive(self):
         source = (ROOT / "Content/Python/import_production_art.py").read_text()
