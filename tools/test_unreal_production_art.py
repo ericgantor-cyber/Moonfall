@@ -846,6 +846,15 @@ class ProductionArtTests(unittest.TestCase):
                       "MoonfallPhysique::AirborneTime(", "bJustLanded=bPreviouslyFalling&&bGrounded&&!bSwimming",
                       "MoonfallPhysique::LandingIntensity(PreviousVerticalSpeed)"):
             self.assertIn(token, anim)
+        for token in ("bool bEnableTerrainSnapshot=false", "bool bHasWalkableTerrain=false",
+                      "FVector TerrainNormal=FVector::UpVector", "float TerrainSlopeDegrees=0.f"):
+            self.assertIn(token, anim_header)
+        for token in ("bHasWalkableTerrain=false", "TerrainNormal=FVector::UpVector",
+                      "TerrainSlopeDegrees=0.f", "Movement->CurrentFloor.IsWalkableFloor()",
+                      "Movement->CurrentFloor.HitResult.IsValidBlockingHit()",
+                      "Normal.GetSafeNormal()", "Unit.Z>0.0", "Unit.IsNormalized()"):
+            self.assertIn(token, anim)
+        self.assertNotIn("LineTrace", anim)
         self.assertNotIn("SetMorphTarget", anim)
         self.assertNotIn("SetAnimInstanceClass", pawn)
         preview = pawn.split("bool AMoonfallHeroPawn::ApplyPlayerPhysiqueToPreview(", 1)[1].split(
