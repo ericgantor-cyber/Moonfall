@@ -499,7 +499,10 @@ void AMoonfallHeroPawn::ApplyConfirmedLeech(float Damage)
 
 float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const
 {
- return NormalWalkSpeed*(1.f+GetSpeedBonus());
+ const float Base=FMath::IsFinite(NormalWalkSpeed)&&NormalWalkSpeed>0.f?NormalWalkSpeed:600.f;
+ const float Bonus=GetSpeedBonus();
+ const float Speed=Base*(1.f+(FMath::IsFinite(Bonus)?Bonus:0.f));
+ return FMath::IsFinite(Speed)&&Speed>0.f?Speed:600.f;
 }
 
 int32 AMoonfallHeroPawn::GetMight() const
@@ -1134,7 +1137,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const double Now=FPlatformTime::Seconds();
   const bool bGameplay=GetWorld() && !GetWorld()->IsPaused()
       && FMath::IsFinite(Health) && Health>0.f && !bOptionsOpen && !bInventoryOpen
-      && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen;
+      && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
+      && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
+      && !bSpellBookOpen && !bQuestLogOpen;
   PerformanceAudit.Observe(Now,bGameplay);
   if (bGameplay) UpdateRecoverySnapshot(Now);
   // Throttled estimates from the engine; no GPU flush or profiler capture.
@@ -1504,7 +1509,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   const float ComboWindow = FMath::IsFinite(HitComboWindowSeconds)
       ? FMath::Clamp(HitComboWindowSeconds, 0.5f, 4.f) : 2.f;
   const AMoonfallEnemy* ComboTarget = LastHitComboTarget.Get();
-  if (Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !IsValid(ComboTarget)
+  if (!FMath::IsFinite(Health) || Health <= 0.f || bOptionsOpen || bInventoryOpen || bAtlasOpen || !IsValid(ComboTarget)
+       || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()
+       || bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bSpellBookOpen || bQuestLogOpen
        || !FMath::IsFinite(ComboTarget->Health) || ComboTarget->Health <= 0.f
        || !FMath::IsFinite(ComboNow) || !FMath::IsFinite(LastSuccessfulHitAt)
       || ComboNow < LastSuccessfulHitAt || ComboNow - LastSuccessfulHitAt > ComboWindow) {
@@ -1540,7 +1547,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  const float CombatManaFactor = bInCombatRecoveryWindow
      ? (FMath::IsFinite(CombatManaRegenMultiplier)
          ? FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f) : 0.5f) : 1.f;
- if (Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
+ if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
   Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
@@ -1573,7 +1580,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   Stamina = FMath::Clamp(Stamina, 0.f, MaxStamina);
   if (bSprintHeld && Stamina <= 0.f) bSprintExhausted = true;
  }
- const bool bCanSprint = !bWaterSwimming && bSprintHeld && !bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && Health > 0.f
+ const bool bCanSprint = !bWaterSwimming && bSprintHeld && !bSprintExhausted && !bGuarding && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && FMath::IsFinite(Health) && Health > 0.f
+     && !bTalentWebOpen && !bResidentContextOpen && !FocusedResident.IsValid()
+     && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(SprintStaminaDrainPerSecond) && SprintStaminaDrainPerSecond > 0.f
      && FMath::IsFinite(SprintSpeedMultiplier) && SprintSpeedMultiplier > 1.f
@@ -1623,8 +1632,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   if (bSprinting) {
    const float TargetSpeed = WalkSpeed * FMath::Clamp(SprintSpeedMultiplier, 1.f, 2.5f);
    GetCharacterMovement()->MaxWalkSpeed = FMath::FInterpTo(
-       FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed),
-       TargetSpeed, StaminaDelta, FMath::Clamp(SprintAccelerationRate, 1.f, 20.f));
+       FMath::IsFinite(GetCharacterMovement()->MaxWalkSpeed)
+           ? FMath::Clamp(GetCharacterMovement()->MaxWalkSpeed, WalkSpeed, TargetSpeed) : WalkSpeed,
+       TargetSpeed, StaminaDelta, FMath::IsFinite(SprintAccelerationRate)
+           ? FMath::Clamp(SprintAccelerationRate, 1.f, 20.f) : 8.f);
   } else if (bGuarding && !bOptionsOpen && Health > 0.f) {
    // Guarding is deliberate, not a full-speed retreat. Invalid tuning uses
    // normal speed instead of passing nonfinite values to CharacterMovement.
@@ -1636,7 +1647,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  }
  // Stamina powers dodges independently of spell mana and regenerates after exertion.
- if (Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
+ if (FMath::IsFinite(Health) && Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
@@ -5325,7 +5336,8 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  // Validate the progression ledger and recovery inputs before mutating either.
  if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f
-     || !FMath::IsFinite(Mana) || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
+     || Health > MaxHealth || !FMath::IsFinite(Mana) || !FMath::IsFinite(MaxMana) || MaxMana < 0.f
+     || Mana < 0.f || Mana > MaxMana
      || Level < 1 || Experience < 0 || Experience > 1000000
      || ExperienceToNextLevel != 100 + (Level - 1) * 55) return;
  const int32 PreviousLevel = Level;
@@ -9353,8 +9365,6 @@ bool AMoonfallHeroPawn::AcceptResidentQuest(FName ResidentId) {
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
-     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Health <= 0.f
      || bOptionsOpen || bInventoryOpen || bAtlasOpen || bTalentWebOpen || GetResidentQuestState(ResidentId) != 0) return false;
  int ActiveContracts=0;
