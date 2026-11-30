@@ -222,7 +222,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  LivingIntent.Reset();
  bReviewingCombatReport=false;
  FMoonfallWorldRumor GuardReport;
- if (bUsePersonalityRoutines && bGuard && !bRegionalWatch && !bInConversation && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
+ if (bUsePersonalityRoutines && bGuard && !bInConversation && !bRegionalWatch && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
   if (const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()) {
    bReviewingCombatReport=Society->GetNearbyCombatReport(ResidentId,GetActorLocation(),GuardReport);
   }
