@@ -9159,14 +9159,17 @@ bool AMoonfallHeroPawn::ChangeFactionReputation(FName Faction, int32 Delta) {
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsMoonfallFaction(Faction) || Delta == 0 || Health <= 0.f) return false;
- const int32 OldValue = GetFactionReputation(Faction);
+ const int32* StoredReputation=FactionReputation.Find(Faction);
+ const bool bHadReputation=StoredReputation!=nullptr;
+ const int32 OldValue=bHadReputation?*StoredReputation:0;
+ if(OldValue<-100||OldValue>100)return false;
  const int32 NewValue = static_cast<int32>(FMath::Clamp(
     static_cast<int64>(OldValue) + static_cast<int64>(Delta),
     static_cast<int64>(-100), static_cast<int64>(100)));
  if (OldValue == NewValue) return false;
  FactionReputation.Add(Faction, NewValue);
  if (!SaveWorldProgress()) {
-  if (OldValue == 0) FactionReputation.Remove(Faction);
+  if (!bHadReputation) FactionReputation.Remove(Faction);
   else FactionReputation.Add(Faction, OldValue);
   return false;
  }
@@ -9310,7 +9313,9 @@ bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsNamedMoonfallResident(ResidentId)
      ||!MoonfallWorldPolicy::ValidCompanionProfile(Profile))return false;
- const uint32 Previous=GetCompanionProfile(ResidentId);
+ const int32* StoredProfile=CompanionProfiles.Find(ResidentId);
+ if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile(static_cast<uint32>(*StoredProfile))))return false;
+ const uint32 Previous=StoredProfile?static_cast<uint32>(*StoredProfile):0u;
  if(Previous==Profile)return true;
  if(Profile==0)CompanionProfiles.Remove(ResidentId);
  else CompanionProfiles.Add(ResidentId,static_cast<int32>(Profile));
@@ -9327,7 +9332,10 @@ bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
      || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (!IsNamedMoonfallResident(ResidentId) || Delta == 0 || Health <= 0.f) return false;
- const int32 Previous = GetResidentBond(ResidentId);
+ const int32* StoredBond=ResidentBonds.Find(ResidentId);
+ const bool bHadBond=StoredBond!=nullptr;
+ const int32 Previous=bHadBond?*StoredBond:0;
+ if(Previous<-100||Previous>100)return false;
  const int32 Next = static_cast<int32>(FMath::Clamp(
      static_cast<int64>(Previous) + static_cast<int64>(Delta),
      static_cast<int64>(-100), static_cast<int64>(100)));
@@ -9335,7 +9343,7 @@ bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
  ResidentBonds.Add(ResidentId, Next);
  // Failed disk writes must not grant a relationship or destroy the old one.
  if (!SaveWorldProgress()) {
-  if (Previous == 0) ResidentBonds.Remove(ResidentId);
+  if (!bHadBond) ResidentBonds.Remove(ResidentId);
   else ResidentBonds.Add(ResidentId, Previous);
   return false;
  }
