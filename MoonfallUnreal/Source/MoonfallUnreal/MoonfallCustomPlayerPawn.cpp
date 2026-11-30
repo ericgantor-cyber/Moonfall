@@ -107,8 +107,9 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
      ||GetNetMode()!=NM_Standalone
      ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals())return;
  USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!IsValid(ConfiguredCustomBody)||Body->GetAnimClass())return;
  const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();
- if(!IsValid(Mesh)||!IsValid(Mesh->GetSkeleton())
+ if(!IsValid(Mesh)||Mesh!=ConfiguredCustomBody.Get()||!IsValid(Mesh->GetSkeleton())
      ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton())return;
  // Only drive the exact asset deliberately configured in single-node mode.
  // Never call PlayAnimation or change animation mode/class in this tick.
