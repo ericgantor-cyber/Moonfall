@@ -18,6 +18,11 @@ AMoonfallCustomPlayerPawn::AMoonfallCustomPlayerPawn()
 void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
 {
  Super::PossessedBy(NewController);
+ // Repossession must never carry a previous controller's gait history.
+ PreviousPilotGroundInstance.Reset();
+ PreviousPilotGroundBody.Reset();
+ PreviousPilotGroundAsset.Reset();
+ PreviousPilotGroundBlend=0.f;
  if(!HasAuthority()||!HasCustomPlayerPhysique()||IsActorBeingDestroyed())return;
  USkeletalMeshComponent* Body=GetMesh();
  if(!IsValid(Body))return;
@@ -137,11 +142,10 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
      &&!(bFall&&Current==ConfiguredPilotFall.Get())
      &&!(bSwim&&Current==ConfiguredPilotSwim.Get()))return;
  const UCharacterMovementComponent* Movement=GetCharacterMovement();
+ if(!IsValid(Movement))return;
  UAnimationAsset* Desired=ConfiguredPilotGroundBlendSpace.Get();
- if(IsValid(Movement)){
-  if(Movement->IsSwimming()&&bSwim)Desired=ConfiguredPilotSwim.Get();
-  else if(Movement->IsFalling()&&bFall)Desired=ConfiguredPilotFall.Get();
- }
+ if(Movement->IsSwimming()&&bSwim)Desired=ConfiguredPilotSwim.Get();
+ else if(Movement->IsFalling()&&bFall)Desired=ConfiguredPilotFall.Get();
  // Preserve paused preview playback, and never reset time on every frame.
  if(Current!=Desired){
   if(!Instance->IsPlaying())return;
@@ -150,7 +154,10 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
   if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()
       ||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get())return;
   if(!IsValid(Instance)||Body->GetSingleNodeInstance()!=Instance
-      ||Instance->GetCurrentAsset()!=Desired)return;
+      ||Instance->GetCurrentAsset()!=Desired||!IsValid(Desired)
+      ||!HasAuthority()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!IsValid(ConfiguredCustomBody)||!IsValid(ConfiguredCustomBody->GetSkeleton())
+      ||Desired->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton())return;
   Instance->SetPlaying(true);
   RefreshPlayerPhysique();
  }
@@ -162,7 +169,11 @@ void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)
      ||!IsValid(ConfiguredPilotGroundBlendSpace)||!IsValid(Instance)
      ||Body->GetSingleNodeInstance()!=Instance||!Instance->IsPlaying()
      ||Instance->GetCurrentAsset()!=Desired)return;
+ if(!HasAuthority()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+     ||!HasPlayerPhysiqueVisuals()||!IsValid(ConfiguredCustomBody->GetSkeleton())
+     ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=ConfiguredCustomBody->GetSkeleton())return;
  Movement=GetCharacterMovement();
+ if(!IsValid(Movement))return;
  const FVector Velocity=GetVelocity();
  const double Speed=Velocity.Size2D();
  const bool bValidGround=IsValid(Movement)&&Movement->IsMovingOnGround()
