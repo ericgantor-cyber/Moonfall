@@ -60,6 +60,32 @@ int main(){
  assert(LandingIntensity(100.f)==0.f&&LandingIntensity(-150.f)==0.f);
  assert(LandingIntensity(-525.f)==0.5f&&LandingIntensity(-900.f)==1.f);
  assert(LandingIntensity(-10000.f)==1.f&&LandingIntensity(nan)==0.f);
+ // Directional gait stays radial, signed and finite over all quadrants.
+ for(int x=-1000;x<=1000;x+=20)for(int y=-1000;y<=1000;y+=20){
+  const auto d=DirectionalBlend(x,y,870.);
+  assert(std::hypot(d.Forward,d.Right)<=1.000001);
+  assert(x*d.Forward>=0.f&&y*d.Right>=0.f);
+  if(std::hypot(x,y)>5.0)assert(std::abs(x*d.Right-y*d.Forward)<0.0002);
+ }
+ assert(DirectionalBlend(870.,0.,870.).Forward==1.f);
+ assert(DirectionalBlend(-870.,0.,870.).Forward==-1.f);
+ assert(DirectionalBlend(0.,435.,870.).Right==0.5f);
+ assert(DirectionalBlend(nan,1.,870.).Right==0.f);
+ assert(DirectionalBlend(100.,100.,0.).Forward==0.f);
+ assert(DirectionalBlend(3.,4.,870.).Forward==0.f);
+ assert(ReleaseLanding(1.f,0.125f)==0.5f);
+ assert(ReleaseLanding(1.f,1.f)==0.f&&ReleaseLanding(0.5f,nan)==0.5f);
+ assert(ReleaseLanding(nan,0.f)==0.f);
+ for(int hz:{20,30,60,120,240}){
+  float weight=1.f;
+  for(int i=0;i<hz;++i)weight=ReleaseLanding(weight,1.f/hz);
+  assert(weight==0.f);
+ }
+ assert(TerrainGrade(0.,1.)==0.f);
+ assert(std::abs(TerrainGrade(-1.,1.)-45.f)<0.0001f);
+ assert(std::abs(TerrainGrade(1.,1.)+45.f)<0.0001f);
+ assert(TerrainGrade(100.,1.)==-60.f);
+ assert(TerrainGrade(nan,1.)==0.f&&TerrainGrade(1.,0.)==0.f);
  assert(HasAlignedMovement(100,0,0,1,0,0));
  assert(HasAlignedMovement(0,0,-100,0,0,-1));
  assert(!HasAlignedMovement(-100,0,0,1,0,0));
