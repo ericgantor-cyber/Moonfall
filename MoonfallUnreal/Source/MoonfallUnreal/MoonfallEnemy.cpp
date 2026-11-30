@@ -1125,6 +1125,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      }
     }
    }
+   // FinishSpawning can synchronously invoke Blueprint and overlap callbacks.
+   // Never mutate a defeated or destroyed shooter after that boundary.
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||
+      !FMath::IsFinite(Health)||Health<=0.f||!HasLiveEncounterParent())return;
    bComboSecondHitPending=false;
    bComboSecondHitActive=false;
    if(IsValid(SpawnedProjectile)&&!SpawnedProjectile->IsActorBeingDestroyed())
