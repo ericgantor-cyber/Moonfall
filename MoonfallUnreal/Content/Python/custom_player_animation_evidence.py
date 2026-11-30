@@ -2,15 +2,23 @@
 import math
 
 def require_animated_body(evidence, label):
+    if not isinstance(evidence, dict):
+        raise RuntimeError("Missing animation evidence: " + label)
     metrics = evidence.get("animated_body")
     if not isinstance(metrics, dict):
         raise RuntimeError("Missing animated-body verification: " + label)
-    def finite(key):
-        value = metrics.get(key)
+    def finite(key, record=metrics):
+        value = record.get(key)
         if type(value) not in (int, float) or not math.isfinite(value):
-            raise RuntimeError("Invalid animated-body metric: " + label + "/" + key)
+            raise RuntimeError("Invalid animation metric: " + label + "/" + key)
         return value
     durations = {"Idle":48,"Walk":24,"Run":18,"Fall":24,"Swim":30}
+    if (label not in durations or type(evidence.get("frames")) is not int
+            or evidence["frames"] != durations[label]
+            or finite("pose_motion_m", evidence) <= 0.0001
+            or not 0.0 <= finite("loop_error_m", evidence) <= 0.005
+            or not 0.0 <= finite("root_drift_m", evidence) <= 0.001):
+        raise RuntimeError("Static, non-looping or drifting animation evidence: " + label)
     if (label not in durations or metrics.get("full_frame_count") != durations[label]+1
             or metrics.get("mixed_triangle_samples") != 112080
             or not 0.0 <= finite("full_frame_root_drift_m") <= 0.001
