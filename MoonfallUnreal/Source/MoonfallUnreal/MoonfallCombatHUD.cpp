@@ -1333,6 +1333,17 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(ExplorationLabel,
         FLinearColor(0.72f, 0.66f, 0.55f), Left + 23.f, Y + 38.f,
         nullptr, Scale * AtlasSideTextScale * 0.75f);
+    // Preserve the danger and fog line; use spare vertical space for preview mastery.
+    if (AtlasRowGap >= 72.f && AtlasSidebarWidth >= 175.f) {
+     const int32 Orbs=Hero->GetRegionMasteryOrbCount(Zone);
+     const int32 Trails=Hero->GetCompletedMasteryTrails(Zone);
+     if (Orbs>=0 && Orbs<=MoonfallSkillMastery::RouteOrbsPerRegion &&
+         Trails>=0 && Trails<=MoonfallSkillMastery::TrailsPerRegion) {
+      DrawText(FString::Printf(TEXT("ORBS %d/%d | TRAILS %d/%d"),Orbs,
+          MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion),
+          FLinearColor(0.95f,0.80f,0.49f),Left+23.f,Y+55.f,nullptr,Scale*AtlasSideTextScale*0.65f);
+     }
+    }
    }
   }
   // Read-only worldwide Chronicle progress on the Atlas sidebar footer.
