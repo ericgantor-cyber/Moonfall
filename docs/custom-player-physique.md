@@ -61,3 +61,6 @@ The conversion report records SHA-256 digests of the original glTF and exported 
 
 ## Custom campaign save isolation
 The explicitly selected native custom pawn uses its own world-progress slot even before possession, through a native class override rather than mutable tags. Normal campaign and mastery-preview slot names remain unchanged; custom campaign and custom mastery preview each have a distinct slot. Existing save schema, save guards and all five world-slot call sites are reused. No old save is migrated or copied automatically. This isolates world progress only, not global preferences or other subsystems; native execution and save/reload testing are still required.
+
+## Custom save writer ownership
+Only the primary local, possessed, explicitly tagged custom player in standalone mode may write the dedicated custom campaign or custom mastery-preview slot. Placed, unpossessed, secondary, AI-controlled and networked custom pawns cannot overwrite it. The initial load route stays independent of possession timing. Stock campaign save behavior is unchanged. This is intentionally single-player persistence; multiplayer custom saves and switching pawn classes inside one active world are not supported. Native runtime save and reload testing remains required.

@@ -6861,6 +6861,13 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
 
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
+ // A placed, AI-controlled or secondary custom pawn must never overwrite
+ // the single local custom campaign slot. Initial loading stays independent
+ // of possession order; only the primary standalone player may publish it.
+ if (UsesCustomPlayerSaveSlot()
+     && (!GetWorld() || GetNetMode()!=NM_Standalone || !HasCustomPlayerPhysique()
+         || !IsLocallyControlled() || UGameplayStatics::GetPlayerPawn(this,0)!=this))
+  return false;
  TGuardValue<bool> SaveGuard(bWorldProgressSaveInProgress,true);
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))

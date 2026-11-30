@@ -717,6 +717,16 @@ class ProductionArtTests(unittest.TestCase):
                       "if(UsesCustomPlayerSaveSlot())", "IsMasteryCheckpointPreview()?CustomPreview:Custom"):
             self.assertIn(token, slot)
         self.assertEqual(pawn.count("MoonfallWorldSlot()"), 6)
+        save = pawn.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
+            "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
+        ownership = save.split("if (UsesCustomPlayerSaveSlot()", 1)[1].split(
+            "TGuardValue<bool> SaveGuard", 1)[0]
+        for token in ("!GetWorld()", "GetNetMode()!=NM_Standalone", "!HasCustomPlayerPhysique()",
+                      "!IsLocallyControlled()", "UGameplayStatics::GetPlayerPawn(this,0)!=this"):
+            self.assertIn(token, ownership)
+        self.assertIn("return false;", ownership)
+        load = pawn.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1]
+        self.assertIn("LoadGameFromSlot(MoonfallWorldSlot(), 0)", load)
         custom_pawn = (ROOT / "Source/MoonfallUnreal/MoonfallCustomPlayerPawn.cpp").read_text()
         self.assertIn('Tags.AddUnique(FName(TEXT("Moonfall.CustomPlayer")))', custom_pawn)
         self.assertIn('ComponentTags.AddUnique(FName(TEXT("Moonfall.CustomPlayerBody")))', custom_pawn)
