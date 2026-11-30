@@ -83,6 +83,30 @@ inline float LandingIntensity(float PreviousVerticalSpeed){
  if(!std::isfinite(PreviousVerticalSpeed))return 0.f;
  return Sanitize((-PreviousVerticalSpeed-150.f)/750.f);
 }
+// Local movement coordinates for directional animation graphs, independent
+// of character physics and progression. Radial normalization preserves angle.
+struct FDirectionalBlend {float Forward=0.f,Right=0.f;};
+inline FDirectionalBlend DirectionalBlend(double Forward,double Right,double Reference){
+ if(!std::isfinite(Forward)||!std::isfinite(Right)||!std::isfinite(Reference)
+     ||Reference<=5.0)return {};
+ const double Speed=std::hypot(Forward,Right);
+ if(!std::isfinite(Speed)||Speed<=5.0)return {};
+ const double Divisor=std::max(Speed,Reference);
+ return {static_cast<float>(Forward/Divisor),static_cast<float>(Right/Divisor)};
+}
+// Retain a short landing response for graphs that do not consume the
+// one-update landing event. Linear release is deterministic and bounded.
+inline float ReleaseLanding(float Previous,float Delta){
+ const float A=Sanitize(Previous);
+ if(!std::isfinite(Delta)||Delta<=0.f)return A;
+ return std::max(0.f,A-4.f*std::min(Delta,0.25f));
+}
+// Signed terrain grade in a local horizontal direction; visual hint only.
+inline float TerrainGrade(double HorizontalNormal,double UpNormal){
+ if(!std::isfinite(HorizontalNormal)||!std::isfinite(UpNormal)||UpNormal<=0.0)return 0.f;
+ constexpr double RadToDeg=57.29577951308232;
+ return static_cast<float>(std::clamp(std::atan2(-HorizontalNormal,UpNormal)*RadToDeg,-60.0,60.0));
+}
 struct FGain {float Upper,Core,Legs,Conditioning;};
 // One second of actual input-driven movement. No passive or idle gains.
 inline FGain Movement(std::int32_t Mode){
