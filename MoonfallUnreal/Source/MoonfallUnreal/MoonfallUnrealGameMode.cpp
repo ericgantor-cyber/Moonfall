@@ -205,8 +205,11 @@ AMoonfallWorldNPC* AMoonfallUnrealGameMode::SelectCompanionCounterTarget(AMoonfa
 }
 void AMoonfallUnrealGameMode::ResolveCompanionCounterAttack(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,
     AMoonfallWorldNPC* Target,const FVector& Direction,float Damage,float Range){
- if(!CanReceiveCompanionAttack(Hero,Target)||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
-    ||Enemy->bBoss||Enemy->bElite||Enemy->Health<=0.f||Direction.ContainsNaN())return;
+ if(!HasAuthority()||!GetWorld()||!CanReceiveCompanionAttack(Hero,Target)||
+    !FMath::IsFinite(Hero->Health)||!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()
+    ||Enemy->IsActorBeingDestroyed()||!Enemy->HasLiveEncounterParent()
+    ||Enemy->bBoss||Enemy->bElite||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
+    ||Direction.ContainsNaN()||Direction.IsNearlyZero())return;
  const FVector From=Enemy->GetActorLocation(),To=Target->GetActorLocation(),Player=Hero->GetActorLocation();
  if(From.ContainsNaN()||To.ContainsNaN()||Player.ContainsNaN()||FMath::Abs(From.Z-To.Z)>100.0
     ||!MoonfallWorldPolicy::CanCompanionCounter(FVector::DistSquared2D(From,To),Range,FVector::DistSquared(From,Player),true)
