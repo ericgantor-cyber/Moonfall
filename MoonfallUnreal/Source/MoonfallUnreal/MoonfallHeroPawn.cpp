@@ -4043,6 +4043,8 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
    bLastIncomingHitParried = bHasIncomingDamageSource;
    DamageAfterGuard = 0.f;
    ParryWindowEndsAt = -1.f;
+   // Confirmed parry only: the consumed timing window prevents repeat XP.
+   AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SuccessfulDefense);
    // Malformed tuning must not preserve a previous counterattack window.
    ParryCounterUntil = -1.f;
    if (FMath::IsFinite(ParryCounterWindowSeconds) && ParryCounterWindowSeconds > 0.f)
