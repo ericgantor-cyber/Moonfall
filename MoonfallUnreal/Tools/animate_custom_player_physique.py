@@ -93,6 +93,91 @@ def write_clip(name, spec, path):
         raise RuntimeError("Animation export failed.")
     return bones
 
+def inspect_animated_body(animated_rig, start, end):
+    """Apply reimported clip poses to the verified skinned body and its morphs."""
+    old_objects = set(bpy.context.scene.objects)
+    if "FINISHED" not in bpy.ops.import_scene.fbx(filepath=str(FBX), use_anim=False):
+        raise RuntimeError("Body import for animated deformation failed.")
+    added = [o for o in bpy.context.scene.objects if o not in old_objects]
+    rigs = [o for o in added if o.type == "ARMATURE"]
+    if len(rigs) != 1:
+        raise RuntimeError("Expected one additional body rig.")
+    body_rig = rigs[0]
+    meshes = [o for o in added if o.type == "MESH" and
+              any(m.type == "ARMATURE" and m.object == body_rig for m in o.modifiers)]
+    if len(meshes) != 1:
+        raise RuntimeError("Expected one skinned pilot body.")
+    mesh = meshes[0]
+    keys = mesh.data.shape_keys
+    names = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
+    if keys is None or set(k.name for k in keys.key_blocks[1:]) != set(names):
+        raise RuntimeError("Animated body missing regional morphs.")
+    if set(b.name for b in body_rig.data.bones) != set(b.name for b in animated_rig.data.bones):
+        raise RuntimeError("Animation and body bone sets differ.")
+    # Transfer local pose deltas only if the two reimported rigs have the same
+    # rest frames, in world coordinates. Do not silently retarget another rig.
+    for bone in body_rig.data.bones:
+        original = body_rig.matrix_world @ bone.matrix_local
+        exported = animated_rig.matrix_world @ animated_rig.data.bones[bone.name].matrix_local
+        if max(abs(x-y) for row_a,row_b in zip(original,exported)
+               for x,y in zip(row_a,row_b)) > 0.001:
+            raise RuntimeError("Animation rest frame differs: " + bone.name)
+    mesh.data.calc_loop_triangles()
+    faces = [tuple(f.vertices) for f in mesh.data.loop_triangles]
+    def positions(weight):
+        for name in names:
+            keys.key_blocks[name].value = weight
+        bpy.context.view_layer.update()
+        evaluated = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        data = evaluated.to_mesh()
+        try:
+            points = [evaluated.matrix_world @ v.co for v in data.vertices]
+            if len(points) != len(mesh.data.vertices) or any(
+                    not math.isfinite(x) for p in points for x in p):
+                raise RuntimeError("Invalid animated skin positions.")
+            return points
+        finally:
+            evaluated.to_mesh_clear()
+    def normal(points, face):
+        x,y,z = (points[i] for i in face)
+        return (y-x).cross(z-x)
+    low, high, cosine_min = float("inf"), 0.0, 1.0
+    growth_min = float("inf")
+    samples = 0
+    frames = sorted({start + round((end-start)*i/4) for i in range(5)})
+    for frame in frames:
+        bpy.context.scene.frame_set(frame)
+        bpy.context.view_layer.update()
+        for bone in body_rig.pose.bones:
+            bone.matrix_basis = animated_rig.pose.bones[bone.name].matrix_basis.copy()
+        base = positions(0.0)
+        reference = [normal(base, f) for f in faces]
+        if any(n.length <= 1e-12 for n in reference):
+            raise RuntimeError("Collapsed animated baseline triangle.")
+        effects = []
+        for weight in (0.5, 1.0):
+            grown = positions(weight)
+            rms = math.sqrt(sum((x-y).length_squared for x,y in zip(base,grown))/len(base))
+            if not math.isfinite(rms) or rms <= 0.0001:
+                raise RuntimeError("Morph deformation lost in animation.")
+            effects.append(rms)
+            for face, n in zip(faces, reference):
+                g = normal(grown,face)
+                ratio = g.length/n.length
+                if not math.isfinite(ratio) or not 0.2 <= ratio <= 5.0:
+                    raise RuntimeError("Excessive animated morph distortion.")
+                cosine = g.dot(n)/(g.length*n.length)
+                if not math.isfinite(cosine) or cosine <= 0.0:
+                    raise RuntimeError("Folded animated morph triangle.")
+                low,high,cosine_min = min(low,ratio),max(high,ratio),min(cosine_min,cosine)
+                samples += 1
+        if effects[1] <= effects[0]:
+            raise RuntimeError("Full growth did not exceed half growth.")
+        growth_min = min(growth_min,effects[1])
+    return {"frames_sampled":len(frames), "triangle_samples":samples,
+            "min_area_ratio":low, "max_area_ratio":high, "min_normal_cosine":cosine_min,
+            "min_full_growth_rms_m":growth_min}
+
 def verify_clip(path, bones):
     rig = load(path, True)
     if sorted(b.name for b in rig.data.bones) != bones:
@@ -122,8 +207,10 @@ def verify_clip(path, bones):
                      for pose in (quarter,middle,last))
     if root_drift > 0.001:
         raise RuntimeError("Unexpected root translation in in-place clip.")
+    deformation = inspect_animated_body(rig, start, end)
     return {"frames": end-start, "pose_motion_m": motion,
             "loop_error_m": closure, "root_drift_m": root_drift,
+            "animated_body": deformation,
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 def run():

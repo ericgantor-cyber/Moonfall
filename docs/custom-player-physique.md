@@ -123,3 +123,6 @@ In a clean UE5.4 editor with the compiled native classes and all verified FBX ar
 
 ## Repair audit
 Pilot body assignment now rejects a configured animation class even before an instance exists, matching the startup safety contract. Both automatic prototype startup and single-node state driving are explicitly standalone-only. The saved-map native test directly includes the static-mesh definition rather than depending on transitive headers. These are source fixes; the native toolchain remains unavailable to verify them. No other open PRs were modified in this pass.
+
+## Animated body deformation gate
+Every exported animation is now reimported alongside the exact verified body FBX. The verifier checks matching rig rest frames before copying pose deltas, evaluates actual skinned vertices at five frames with zero, half and full regional growth, and rejects missing morph motion, collapsed baseline triangles, excessive deformation and reversed normals. Per-clip report metrics include sampled triangle count, area-ratio range, normal cosine and minimum full-growth displacement. This is Blender round-trip geometry evidence only, not Unreal playback or a rendered appearance review. The expanded CI run must pass before claiming verification.
