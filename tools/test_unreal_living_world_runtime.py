@@ -779,6 +779,19 @@ int main(){
         self.assertIn("FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health",mode)
         self.assertIn("CompanionThreat.Reset();CompanionThreatAt=-1000.f",mode)
 
+    def test_companion_cover_and_vitals_reject_corrupt_actor_state(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        cover=mode.split("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[1].split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[0]
+        sync=mode.split("void AMoonfallUnrealGameMode::SyncCompanionVitals(",1)[1].split("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[0]
+        for guard in ("Scout->GetWorld()!=GetWorld()", "!FMath::IsFinite(Scout->CompanionHealth)",
+                      "Scout->CompanionHealth<=0.f", "Scout->CompanionHealth>100.f",
+                      "!FMath::IsFinite(Damage)", "Damage<=0.f", "Hero->Health<=0.f"):
+            self.assertLess(cover.index(guard),cover.index("LineTraceSingleByChannel"))
+        for guard in ("!LocalCompanion->IsActorBeingDestroyed()", "LocalCompanion->GetWorld()==GetWorld()",
+                      "FMath::IsFinite(LocalCompanion->CompanionHealth)",
+                      "LocalCompanion->CompanionHealth>=0.f", "LocalCompanion->CompanionHealth<=100.f"):
+            self.assertLess(sync.index(guard),sync.index("Hero->UpdateCompanionVitals("))
+
     def test_v27_companion_counterattack_is_committed_and_has_no_hero_fallback(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
