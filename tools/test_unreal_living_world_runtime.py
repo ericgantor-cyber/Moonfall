@@ -624,6 +624,21 @@ int main(){
                 "bool AMoonfallUnrealGameMode::"+next_method+"(",1)[0]
             self.assertLess(section.index("CommitCompanionProfile"),section.index(mutation))
 
+    def test_relationship_writes_validate_raw_records_and_preserve_zero_entries(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        for method, guard, mutation, rollback in (
+            ("ChangeResidentBond", "if(Previous<-100||Previous>100)return false;",
+             "ResidentBonds.Add(ResidentId, Next)", "if (!bHadBond) ResidentBonds.Remove(ResidentId);"),
+            ("ChangeFactionReputation", "if(OldValue<-100||OldValue>100)return false;",
+             "FactionReputation.Add(Faction, NewValue)", "if (!bHadReputation) FactionReputation.Remove(Faction);"),
+            ("CommitCompanionProfile", "if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile",
+             "CompanionProfiles.Remove(ResidentId)", "CompanionProfiles.Add(ResidentId,static_cast<int32>(Previous))"),
+        ):
+            with self.subTest(method=method):
+                body=hero.split("bool AMoonfallHeroPawn::"+method+"(",1)[1].split("\n}",1)[0]
+                self.assertLess(body.index(guard),body.index(mutation))
+                self.assertIn(rollback,body.split("SaveWorldProgress()",1)[1])
+
     def test_v27_scout_deeds_are_earned_once_and_mood_compiles(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
