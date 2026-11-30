@@ -963,6 +963,11 @@ class ProductionArtTests(unittest.TestCase):
                       "Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true)"):
             self.assertIn(token, startup)
         self.assertLess(startup.index("Body->GetAnimClass()"), startup.index("Body->PlayAnimation("))
+        after_start = startup.split("Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true);", 1)[1]
+        for token in ("IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body||Body->GetAnimClass()",
+                      "!IsValid(ConfiguredCustomBody)||Body->GetSkeletalMeshAsset()!=ConfiguredCustomBody.Get()"):
+            self.assertIn(token, after_start)
+            self.assertLess(after_start.index(token), after_start.index("Body->GetSingleNodeInstance()"))
         self.assertIn("GetNetMode()!=NM_Standalone", startup)
         self.assertIn("GetNetMode()!=NM_Standalone", custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(", 1)[1])
         self.assertIn("bool bAutoStartPilotLocomotion=false;", custom_header)
