@@ -33,4 +33,10 @@ public:
  TObjectPtr<UAnimSequence> ConfiguredPilotFall;
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
  TObjectPtr<UAnimSequence> ConfiguredPilotSwim;
+
+ // Explicit prototype-only startup, never enabled by the native defaults.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
+ bool bAutoStartPilotLocomotion=false;
+private:
+ void TryStartPilotLocomotion();
 };

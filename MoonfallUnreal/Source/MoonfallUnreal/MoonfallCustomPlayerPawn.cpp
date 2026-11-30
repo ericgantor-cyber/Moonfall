@@ -23,7 +23,10 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
  // Never replace an authored body, even if it happens to share a skeleton.
  // The designer must choose the mesh in this subclass, not in the stock hero.
  if(IsValid(Body->GetSkeletalMeshAsset())){
-  if(HasPlayerPhysiqueVisuals())RefreshPlayerPhysique();
+  if(HasPlayerPhysiqueVisuals()){
+   RefreshPlayerPhysique();
+   TryStartPilotLocomotion();
+  }
   else UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player is using an authored body without compatible physique morphs; the body was preserved."));
   return;
  }
@@ -35,6 +38,27 @@ void AMoonfallCustomPlayerPawn::PossessedBy(AController* NewController)
  if(!IsValid(ConfiguredCustomBody)||Body->GetAnimInstance())return;
  if(!AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody))
   UE_LOG(LogTemp,Warning,TEXT("Moonfall custom player body was not assigned; verify the authored rig and four physique morphs."));
+ else TryStartPilotLocomotion();
+}
+
+void AMoonfallCustomPlayerPawn::TryStartPilotLocomotion()
+{
+ if(!bAutoStartPilotLocomotion||!IsLocallyControlled()||!HasAuthority()
+     ||IsActorBeingDestroyed()||!HasPlayerPhysiqueVisuals()
+     ||!IsValid(ConfiguredPilotGroundBlendSpace))return;
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* Mesh=Body->GetSkeletalMeshAsset();
+ if(!IsValid(Mesh)||!IsValid(Mesh->GetSkeleton())
+     ||ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton())return;
+ // This explicit pilot option must never take over an authored graph, even
+ // when its instance has not yet initialized. Existing single-node playback
+ // is also preserved. The regular tick never starts or replaces a mode.
+ if(Body->GetAnimClass()||Body->GetAnimInstance())return;
+ Body->PlayAnimation(ConfiguredPilotGroundBlendSpace.Get(),true);
+ if(IsActorBeingDestroyed()||!IsValid(Body)||GetMesh()!=Body)return;
+ UAnimSingleNodeInstance* Instance=Body->GetSingleNodeInstance();
+ if(IsValid(Instance)&&Instance->GetCurrentAsset()==ConfiguredPilotGroundBlendSpace.Get())
+  RefreshPlayerPhysique();
 }
 
 void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)

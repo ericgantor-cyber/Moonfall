@@ -28,6 +28,7 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
  TestFalse(TEXT("Prototype BlendSpace playback defaults disabled"),IsValid(Custom->ConfiguredPilotGroundBlendSpace.Get()));
  TestFalse(TEXT("Prototype falling playback defaults disabled"),IsValid(Custom->ConfiguredPilotFall.Get()));
  TestFalse(TEXT("Prototype swimming playback defaults disabled"),IsValid(Custom->ConfiguredPilotSwim.Get()));
+ TestFalse(TEXT("Prototype startup defaults disabled"),Custom->bAutoStartPilotLocomotion);
  TestFalse(TEXT("Unpossessed CDO is not an active custom player"),Custom->HasCustomPlayerPhysique());
  float Upper=1.f,Core=1.f,Legs=1.f,Conditioning=1.f;
  TestFalse(TEXT("Stock hero does not expose an active animation physique"),
