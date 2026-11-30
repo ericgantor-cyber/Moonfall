@@ -611,6 +611,19 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(f'"{label}": {frames}', locomotion)
         blendspace = (ROOT / "Content/Python/create_custom_player_blendspace.py").read_text()
         ast.parse(blendspace)
+        pilot_blueprint = (ROOT / "Content/Python/create_custom_player_pawn.py").read_text()
+        ast.parse(pilot_blueprint)
+        for token in ("/Script/MoonfallUnreal.MoonfallCustomPlayerPawn", "unreal.BlueprintFactory()",
+                      'factory.set_editor_property("parent_class", parent)',
+                      'sequence.get_editor_property("skeleton") != skeleton',
+                      'does_asset_exist(PILOT + "/" + NAME)', '("configured_custom_body", body)',
+                      '("configured_pilot_ground_blend_space", blend)',
+                      '("auto_start_pilot_locomotion", True)', "compile_blueprint(blueprint)",
+                      "defaults.get_editor_property(key) != value"):
+            self.assertIn(token, pilot_blueprint)
+        self.assertLess(pilot_blueprint.index("does_asset_exist("), pilot_blueprint.index(".create_asset("))
+        for token in ("delete_asset(", "save_asset(", "set_current_level(", "set_game_mode("):
+            self.assertNotIn(token, pilot_blueprint)
         for token in ("unreal.BlendSpaceFactory1D()", "unreal.BlendSpace1D",
                       '("Idle", 0.0, 2.0)', '("Walk", 1.0, 1.0)', '("Run", 2.0, 0.75)',
                       'sequence.get_editor_property("skeleton") != skeleton',
