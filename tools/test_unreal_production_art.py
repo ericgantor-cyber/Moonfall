@@ -635,23 +635,37 @@ class ProductionArtTests(unittest.TestCase):
                 "full_frame_root_drift_m":0.0, "full_frame_min_sole_offset_m":0.0,
                 "mixed_min_area_ratio":0.98, "mixed_max_area_ratio":1.565,
                 "mixed_min_normal_cosine":0.946}
-        validate({"animated_body": good}, "Walk")
+        clip = {"frames": 24, "pose_motion_m": 0.02, "loop_error_m": 0.0,
+                "root_drift_m": 0.0, "animated_body": good}
+        validate(clip, "Walk")
         run_good = dict(good, full_frame_count=19)
-        validate({"animated_body": run_good}, "Run")
+        run_clip = dict(clip, frames=18, animated_body=run_good)
+        validate(run_clip, "Run")
         with self.assertRaises(RuntimeError):
-            validate({"animated_body": dict(run_good, full_frame_min_sole_offset_m=-0.003)}, "Run")
+            validate(dict(run_clip, animated_body=dict(run_good, full_frame_min_sole_offset_m=-0.003)), "Run")
+        for key, value in (("frames", 23), ("frames", 24.0), ("pose_motion_m", 0.0),
+                           ("pose_motion_m", float("inf")), ("loop_error_m", 0.006),
+                           ("loop_error_m", -0.001), ("root_drift_m", 0.002),
+                           ("root_drift_m", float("nan")), ("root_drift_m", True)):
+            with self.assertRaises(RuntimeError):
+                validate(dict(clip, **{key: value}), "Walk")
+        for key in ("frames", "pose_motion_m", "loop_error_m", "root_drift_m"):
+            incomplete = dict(clip)
+            del incomplete[key]
+            with self.assertRaises(RuntimeError):
+                validate(incomplete, "Walk")
         for key, value in (("full_frame_count", 5), ("mixed_triangle_samples", 0),
                            ("full_frame_min_sole_offset_m", -0.003), ("full_frame_root_drift_m", 0.01),
                            ("mixed_min_normal_cosine", float("nan"))):
             with self.assertRaises(RuntimeError):
-                validate({"animated_body": dict(good, **{key: value})}, "Walk")
+                validate(dict(clip, animated_body=dict(good, **{key: value})), "Walk")
         with self.assertRaises(RuntimeError):
             validate({}, "Walk")
         for key, value in (("frames_sampled", 4), ("triangle_samples", 0), ("min_area_ratio", 0.0),
                            ("max_area_ratio", 6.0), ("min_normal_cosine", -0.1),
                            ("min_full_growth_rms_m", float("nan")), ("min_full_growth_rms_m", True)):
             with self.assertRaises(RuntimeError):
-                validate({"animated_body": dict(good, **{key: value})}, "Walk")
+                validate(dict(clip, animated_body=dict(good, **{key: value})), "Walk")
         for script_name in ("import_custom_player_locomotion.py", "prepare_custom_player_pilot.py"):
             self.assertIn("require_animated_body(", (ROOT / "Content/Python" / script_name).read_text())
         for token in ('bound_meshes[0].select_set(True)', 'object_types={"ARMATURE", "MESH"}', 'use_mesh_modifiers=False', 'Animation rest frame differs:'):
