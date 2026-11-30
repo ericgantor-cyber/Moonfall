@@ -127,5 +127,22 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertIn(guard, speed)
 
 
+    def test_enemy_target_replacement_cancels_pending_attack(self):
+        tick = self.enemy.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
+        guard = tick.split("const bool bTargetChanged", 1)[1].split("// Reuse the existing AI update", 1)[0]
+        for token in ("PreviousHero.Get() != Hero", "PreviousHero.IsStale()", "|| bTargetChanged",
+                      "Hero->IsActorBeingDestroyed()", "Hero->GetActorLocation().ContainsNaN()",
+                      "CancelDivineSignature();", "CommittedSwordAngle = -1;",
+                      "WindupEndsAt = -1.f;", "BossWarningEndTime = -1.f;",
+                      "bComboSecondHitPending = false;", "bComboSecondHitActive = false;",
+                      "LockedCompanionTarget.Reset();", "bHasCachedNavigationWaypoint = false;",
+                      "NextPathRefreshAt = 0.f;", "return;"):
+            self.assertIn(token, guard)
+        self.assertIn("!FMath::IsFinite(NextHeroCacheRefreshAt)", tick)
+        self.assertIn("if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;", guard)
+        for menu in ("bTalentWebOpen", "bInventoryOpen", "bAtlasOpen", "bOptionsOpen"):
+            self.assertNotIn(menu, guard)
+
+
 if __name__ == "__main__":
     unittest.main()
