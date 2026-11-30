@@ -4,6 +4,7 @@
 #include "MoonfallCustomPlayerPawn.generated.h"
 
 class USkeletalMesh;
+class UBlendSpace1D;
 class AController;
 
 // Explicitly selected custom-character pawn. The existing default hero,
@@ -15,10 +16,16 @@ class MOONFALLUNREAL_API AMoonfallCustomPlayerPawn : public AMoonfallHeroPawn
 public:
  AMoonfallCustomPlayerPawn();
  virtual void PossessedBy(AController* NewController) override;
+ virtual void Tick(float DeltaSeconds) override;
  virtual bool UsesCustomPlayerSaveSlot() const override { return true; }
 
  // Author a custom body with the four physique morphs and a compatible rig.
  // No asset is loaded automatically and no existing mesh is replaced.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player")
  TObjectPtr<USkeletalMesh> ConfiguredCustomBody;
+
+ // Optional prototype playback: the authored mesh must already be playing
+ // this exact asset in single-node mode. Never replaces an animation graph.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Custom Player|Pilot")
+ TObjectPtr<UBlendSpace1D> ConfiguredPilotGroundBlendSpace;
 };

@@ -786,6 +786,16 @@ class ProductionArtTests(unittest.TestCase):
                         custom_pawn.index("AssignCustomPlayerPhysiqueBody(ConfiguredCustomBody)"))
         self.assertIn("if(!IsValid(ConfiguredCustomBody)||Body->GetAnimInstance())return;", custom_pawn)
         self.assertNotIn("SetSkeletalMesh(", custom_pawn)
+        pilot_tick = custom_pawn.split("void AMoonfallCustomPlayerPawn::Tick(float DeltaSeconds)", 1)[1]
+        for token in ("Super::Tick(DeltaSeconds);", "!IsValid(ConfiguredPilotGroundBlendSpace)",
+                      "!IsLocallyControlled()", "!HasPlayerPhysiqueVisuals()",
+                      "ConfiguredPilotGroundBlendSpace->GetSkeleton()!=Mesh->GetSkeleton()",
+                      "Body->GetSingleNodeInstance()", "Instance->GetCurrentAsset()!=ConfiguredPilotGroundBlendSpace.Get()",
+                      "Movement->IsMovingOnGround()", "MoonfallPhysique::GroundBlend(",
+                      "Instance->SetBlendSpacePosition(FVector(Blend,0.f,0.f))"):
+            self.assertIn(token, pilot_tick)
+        for token in ("PlayAnimation(", "SetAnimationMode(", "SetAnimInstanceClass("):
+            self.assertNotIn(token, pilot_tick)
         mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
         self.assertIn("DefaultPawnClass = AMoonfallHeroPawn::StaticClass();", mode)
         self.assertNotIn("AMoonfallCustomPlayerPawn::StaticClass()", mode)
