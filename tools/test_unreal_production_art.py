@@ -610,8 +610,8 @@ class ProductionArtTests(unittest.TestCase):
                       'full_frame_root_drift_m'):
             self.assertIn(token, generator)
         for token in ('lowest_sole() < rest_sole-0.0005', 'for amount in (2,4,6,8,12,16,20)',
-                      'original[n]*factor', 'Walk rotation correction failed before export',
-                      'Walk sole penetrates bind plane after FBX reimport'):
+                      'original[n]*factor', 'Ground rotation correction failed before export',
+                      'Ground sole penetrates bind plane after FBX reimport'):
             self.assertIn(token, generator)
         for token in ('mesh.vertex_groups.get("foot_" + side)', 'g.weight >= 0.5',
                       'sole_plane = min(rest[i].z', 'side+"_sole_offset_m"',
@@ -634,6 +634,10 @@ class ProductionArtTests(unittest.TestCase):
                 "mixed_min_area_ratio":0.98, "mixed_max_area_ratio":1.565,
                 "mixed_min_normal_cosine":0.946}
         validate({"animated_body": good}, "Walk")
+        run_good = dict(good, full_frame_count=19)
+        validate({"animated_body": run_good}, "Run")
+        with self.assertRaises(RuntimeError):
+            validate({"animated_body": dict(run_good, full_frame_min_sole_offset_m=-0.003)}, "Run")
         for key, value in (("full_frame_count", 5), ("mixed_triangle_samples", 0),
                            ("full_frame_min_sole_offset_m", -0.003), ("full_frame_root_drift_m", 0.01),
                            ("mixed_min_normal_cosine", float("nan"))):

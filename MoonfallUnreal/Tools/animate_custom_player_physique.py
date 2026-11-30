@@ -38,23 +38,23 @@ def write_clip(name, spec, path):
     scene.frame_start, scene.frame_end = 1, duration+1
     for bone in rig.pose.bones:
         bone.rotation_mode = "QUATERNION"
-    # Measure the actual skinned sole envelope for each authored walk pose.
-    walk_mesh = None
+    # Measure the actual skinned sole envelope for each authored ground pose.
+    ground_mesh = None
     leg_names = tuple(part+"_"+side for part in ("thigh","calf","foot") for side in ("l","r"))
-    if name == "Walk":
+    if name in ("Walk", "Run"):
         meshes = [o for o in scene.objects if o.type == "MESH" and
                   any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers)]
         if len(meshes) != 1:
-            raise RuntimeError("Expected one walk correction mesh.")
-        walk_mesh = meshes[0]
-        foot_groups = {walk_mesh.vertex_groups[n].index for n in ("foot_l", "foot_r")}
-        foot_vertices = [v.index for v in walk_mesh.data.vertices if any(
+            raise RuntimeError("Expected one ground correction mesh.")
+        ground_mesh = meshes[0]
+        foot_groups = {ground_mesh.vertex_groups[n].index for n in ("foot_l", "foot_r")}
+        foot_vertices = [v.index for v in ground_mesh.data.vertices if any(
             g.group in foot_groups and g.weight >= 0.5 for g in v.groups)]
         if not foot_vertices:
-            raise RuntimeError("No walk sole vertices.")
+            raise RuntimeError("No ground sole vertices.")
         def lowest_sole():
             bpy.context.view_layer.update()
-            evaluated = walk_mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+            evaluated = ground_mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
             data = evaluated.to_mesh()
             try:
                 return min((evaluated.matrix_world @ data.vertices[i].co).z for i in foot_vertices)
@@ -104,7 +104,7 @@ def write_clip(name, spec, path):
             bone.rotation_quaternion = Quaternion(direction, math.radians(angle))
         for bone in rig.pose.bones:
             set_rotation(bone, *rotations.get(bone.name, ("X", 0.0)))
-        if walk_mesh is not None and lowest_sole() < rest_sole-0.0005:
+        if ground_mesh is not None and lowest_sole() < rest_sole-0.0005:
             # The prior pelvis translation did not survive FBX reimport.
             # Use the already verified rotational tracks instead. Try small
             # symmetrical lower-limb changes before reducing stride amplitude.
@@ -130,7 +130,7 @@ def write_clip(name, spec, path):
                         found = True
                         break
             if not found:
-                raise RuntimeError("Walk rotation correction failed before export.")
+                raise RuntimeError("Ground rotation correction failed before export: " + name + " (sole envelope).")
         for bone in rig.pose.bones:
             bone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=bone.name)
     rig.animation_data.action.name = "MF_CustomPlayer_" + name
@@ -358,11 +358,11 @@ def verify_clip(path, bones):
     if root_drift > 0.001:
         raise RuntimeError("Unexpected root translation in in-place clip.")
     deformation = inspect_animated_body(rig, start, end)
-    if path.stem == "AN_MF_CustomPlayer_Walk":
+    if path.stem in ("AN_MF_CustomPlayer_Walk", "AN_MF_CustomPlayer_Run"):
         minimum = deformation["full_frame_min_sole_offset_m"]
         if minimum < -0.002:
-            raise RuntimeError("Walk sole penetrates bind plane after FBX reimport: " + str(minimum))
-        deformation["walk_sole_penetration_gate_m"] = 0.002
+            raise RuntimeError("Ground sole penetrates bind plane after FBX reimport: " + path.stem + " " + str(minimum))
+        deformation["ground_sole_penetration_gate_m"] = 0.002
     return {"frames": end-start, "pose_motion_m": motion,
             "loop_error_m": closure, "root_drift_m": root_drift,
             "animated_body": deformation,

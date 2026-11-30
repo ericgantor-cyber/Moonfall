@@ -18,8 +18,8 @@ def require_animated_body(evidence, label):
             or not 0.0 < finite("mixed_min_normal_cosine") <= 1.000001):
         raise RuntimeError("Incomplete full-frame or mixed-growth evidence: " + label)
     sole = finite("full_frame_min_sole_offset_m")
-    if label == "Walk" and sole < -0.002:
-        raise RuntimeError("Walk full-frame sole penetration: " + label)
+    if label in ("Walk", "Run") and sole < -0.002:
+        raise RuntimeError("Ground full-frame sole penetration: " + label)
     if (metrics.get("frames_sampled") != 5
             or metrics.get("triangle_samples") != 37360
             or not 0.2 <= finite("min_area_ratio") <= finite("max_area_ratio") <= 5.0
