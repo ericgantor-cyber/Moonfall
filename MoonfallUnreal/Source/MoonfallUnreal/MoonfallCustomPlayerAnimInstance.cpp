@@ -1,6 +1,7 @@
 #include "MoonfallCustomPlayerAnimInstance.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallPhysiquePolicy.h"
 
@@ -11,6 +12,7 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
  GroundSpeed=GroundLocomotionBlend=0.f;
  SmoothedGroundLocomotionBlend=0.f;
  SnapshotOwner.Reset();
+ SnapshotBody.Reset();
  bGrounded=bFalling=bSwimming=false;
  VerticalSpeed=AirborneSeconds=LandingBlend=0.f;
  bJustLanded=false;
@@ -22,7 +24,10 @@ void UMoonfallCustomPlayerAnimInstance::ResetPhysiqueSnapshot()
 void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSeconds)
 {
  APawn* Owner=TryGetPawnOwner();
- const bool bSameOwner=bCustomPhysiqueActive&&Owner&&SnapshotOwner.Get()==Owner;
+ const USkeletalMeshComponent* Body=GetSkelMeshComponent();
+ USkeletalMesh* BodyAsset=IsValid(Body)?Body->GetSkeletalMeshAsset():nullptr;
+ const bool bSameOwner=bCustomPhysiqueActive&&Owner&&SnapshotOwner.Get()==Owner
+     &&IsValid(BodyAsset)&&SnapshotBody.Get()==BodyAsset;
  const bool bContinuousGround=bSameOwner&&bGrounded;
  const bool bPreviouslyFalling=bSameOwner&&bFalling;
  const float PreviousBlend=SmoothedGroundLocomotionBlend;
@@ -37,13 +42,14 @@ void UMoonfallCustomPlayerAnimInstance::UpdatePhysiqueSnapshot(float DeltaSecond
  if(!bCustomPhysiqueActive)return;
  const UCharacterMovementComponent* Movement=Hero->GetCharacterMovement();
  if(!IsValid(Movement))return;
- bGrounded=Movement->IsMovingOnGround();
- bFalling=Movement->IsFalling();
- bSwimming=Movement->IsSwimming();
  const FVector Velocity=Hero->GetVelocity();
  const double Speed=Velocity.Size2D();
  if(Velocity.ContainsNaN()||!FMath::IsFinite(Speed)||!FMath::IsFinite(Velocity.Z))return;
+ bGrounded=Movement->IsMovingOnGround();
+ bFalling=Movement->IsFalling();
+ bSwimming=Movement->IsSwimming();
  SnapshotOwner=Owner;
+ SnapshotBody=BodyAsset;
  VerticalSpeed=static_cast<float>(FMath::Clamp(Velocity.Z,-100000.0,100000.0));
  if(bFalling&&!bSwimming)
   AirborneSeconds=MoonfallPhysique::AirborneTime(bPreviouslyFalling?PreviousAirborneSeconds:0.f,DeltaSeconds);
