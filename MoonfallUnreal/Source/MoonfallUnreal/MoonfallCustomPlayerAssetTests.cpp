@@ -132,12 +132,40 @@ bool FMoonfallCustomPlayerImportedLocomotionTest::RunTest(const FString& Paramet
   bOK=TestEqual(FString::Printf(TEXT("Exact sample: %s"),Labels[I]),Matches,1)&&bOK;
  }
  if(!bOK)return false;
- // Exercise the cooked/runtime sample lookup, not just reflected authoring data.
- for(int32 I=0;I<=20;++I){
-  TArray<FBlendSampleData> Weighted;
-  int32 CachedIndex=INDEX_NONE;
-  const bool bFound=Blend->GetSamplesFromBlendInput(FVector(I/10.f,0,0),Weighted,CachedIndex,true);
-  bOK=TestTrue(FString::Printf(TEXT("Runtime blend lookup at %.1f"),I/10.f),bFound&&!Weighted.IsEmpty())&&bOK;
+ // Verify actual runtime weights, not merely the existence of samples.
+ // Traverse in both directions with a warm triangulation cache, and compare
+ // against an independent cold lookup. Map weights by animation, not sample order.
+ for(int32 Direction=0;Direction<2;++Direction){
+  int32 WarmIndex=INDEX_NONE;
+  for(int32 Step=0;Step<=40;++Step){
+   const float Input=(Direction==0?Step:40-Step)/20.f;
+   const float Expected[]={FMath::Max(0.f,1.f-Input),
+     1.f-FMath::Abs(Input-1.f),FMath::Max(0.f,Input-1.f)};
+   for(int32 Pass=0;Pass<2;++Pass){
+    TArray<FBlendSampleData> Weighted;
+    int32 ColdIndex=INDEX_NONE;
+    int32& CachedIndex=Pass==0?WarmIndex:ColdIndex;
+    const bool bFound=Blend->GetSamplesFromBlendInput(FVector(Input,0,0),Weighted,CachedIndex,true);
+    bool bWeightsOK=bFound&&!Weighted.IsEmpty();
+    float Actual[3]={};
+    bool Seen[3]={};
+    for(const FBlendSampleData& Sample:Weighted){
+     if(!Samples.IsValidIndex(Sample.SampleDataIndex)||!FMath::IsFinite(Sample.TotalWeight)
+         ||Sample.TotalWeight<0.f||Sample.TotalWeight>1.001f){bWeightsOK=false;continue;}
+     int32 Match=INDEX_NONE;
+     for(int32 K=0;K<3;++K)
+      if(Samples[Sample.SampleDataIndex].Animation==Sequences[K]){Match=K;break;}
+     if(Match==INDEX_NONE||Seen[Match]){bWeightsOK=false;continue;}
+     Seen[Match]=true;
+     Actual[Match]=Sample.TotalWeight;
+    }
+    for(int32 K=0;K<3;++K)
+     bWeightsOK=FMath::IsNearlyEqual(Actual[K],Expected[K],0.005f)&&bWeightsOK;
+    bWeightsOK=FMath::IsNearlyEqual(Actual[0]+Actual[1]+Actual[2],1.f,0.005f)&&bWeightsOK;
+    bOK=TestTrue(FString::Printf(TEXT("Runtime blend weights at %.2f direction %d cache %d"),Input,Direction,Pass),
+      bWeightsOK)&&bOK;
+   }
+  }
  }
  if(bOK&&!HasAnyErrors())AddInfo(TEXT("MOONFALL_CUSTOM_PLAYER_IMPORTED_LOCOMOTION_VERIFIED"));
  return bOK&&!HasAnyErrors();
