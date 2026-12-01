@@ -703,7 +703,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // the director must retire old actors. Otherwise one invalid hero could
  // permanently occupy the one-event slot after SetLifeSpan(0.f).
  const bool bHeroActive=IsValid(Hero) && Hero->IsPlayerControlled()
-     && FMath::IsFinite(Hero->Health) && Hero->Health>0.f;
+     && !Hero->IsActorBeingDestroyed() && FMath::IsFinite(Hero->Health) && Hero->Health>0.f;
  const FVector HeroLocation=bHeroActive ? Hero->GetActorLocation() : FVector::ZeroVector;
  const bool bHeroReady=bHeroActive && !HeroLocation.ContainsNaN();
  const bool bCombatNearby=bHeroReady && Hero->IsRecentlyInCombatForAmbientAI();
@@ -771,7 +771,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  bool bGuideBudgetUsed=false;
  const bool bGuideSafe=!bCombatNearby&&!Hero->bInventoryOpen&&!Hero->bOptionsOpen
      &&!Hero->bAtlasOpen&&!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen
-     &&!Hero->bResidentContextOpen&&!Hero->bTalentWebOpen;
+     &&!Hero->bResidentContextOpen&&!Hero->bTalentWebOpen
+     &&!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen
+     &&!Hero->bCharacterProfessionsPageOpen&&!Hero->bQuestLogOpen;
  NextResidentPulseIndex=MoonfallLivingSimulation::ProcessNearbyResidents(
      NextResidentPulseIndex,LivingResidents.Num(),
      [&](int Index) {
@@ -833,6 +835,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const bool bModal=Hero->bInventoryOpen || Hero->bOptionsOpen ||
      Hero->bAtlasOpen || Hero->bCharacterStatsOpen ||
      Hero->bSpellBookOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen ||
+     Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen ||
+     Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen ||
      Hero->FocusedResident.IsValid() || bCombatNearby;
  if (!MoonfallLivingSimulation::MayEncounter(Region,bSafeZone,bNearRoad,
      bModal,ActiveAmbientEncounter.IsValid())) return;
@@ -879,7 +883,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    Enemy->AttackDamage=4.f;
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
    Enemy->FinishSpawning(SpawnTransform);
-   Spawned=Enemy;
+   if (IsValid(Enemy) && !Enemy->IsActorBeingDestroyed()) {
+    if (FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f) Spawned=Enemy;
+    else Enemy->Destroy();
+   }
   }
  } else {
   // Deferred spawn sets bAmbientVisitor before BeginPlay, so a temporary
@@ -958,6 +965,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   }
  }
  if (!IsValid(Spawned)) return;
+ if (Spawned->IsActorBeingDestroyed()) return;
  // The director owns this one event until its expiry. Waiting on a real
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
