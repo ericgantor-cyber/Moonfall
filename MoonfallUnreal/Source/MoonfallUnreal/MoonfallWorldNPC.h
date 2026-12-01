@@ -23,6 +23,7 @@ public:
  bool IsProtectedResident() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
  float GetResidentCombatHealth() const { return ResidentCombatHealth; }
+ void RestoreRecordedResidentDeath(const AMoonfallHeroPawn* Hero);
 private:
  friend class AMoonfallHeroPawn;
  float ResidentCombatHealth=100.f;

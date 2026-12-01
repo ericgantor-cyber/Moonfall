@@ -56,6 +56,15 @@ float AMoonfallWorldNPC::TakeDamage(float DamageAmount, const FDamageEvent& Dama
  if(bResidentDefeated)return 0.f;
  return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);
 }
+void AMoonfallWorldNPC::RestoreRecordedResidentDeath(const AMoonfallHeroPawn* Hero) {
+ if(!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated
+    ||!IsValid(Hero)||!Hero->IsResidentDeathRecorded(this))return;
+ bResidentDefeated=true;
+ ResidentCombatHealth=0.f;
+ SetActorEnableCollision(false);
+ SetActorHiddenInGame(true);
+ Destroy();
+}
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();
  AuthoredHomeLocation = GetActorLocation();
@@ -419,6 +428,7 @@ bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bInventoryOpen || Hero->bOptionsOpen || Hero->bAtlasOpen
      || Hero->bTalentWebOpen || !FMath::IsFinite(InteractRange)) return false;
+ if(Hero->IsResidentDeathRecorded(this))return false;
  const FVector From = Hero->GetActorLocation();
  const FVector To = GetActorLocation();
  const float Range = FMath::Clamp(InteractRange, 50.f, 400.f);

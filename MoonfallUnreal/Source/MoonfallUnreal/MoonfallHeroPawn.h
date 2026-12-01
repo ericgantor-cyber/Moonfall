@@ -410,6 +410,7 @@ public:
  // Signed morality; only verified progression transactions may change it.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Morality") int32 MoralityAlignment=0;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") int32 GetMoralityAlignment() const { return MoralityAlignment; }
+ bool IsResidentDeathRecorded(const AMoonfallWorldNPC* Resident) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") bool HasResolvedMoralityChoice(FName DecisionId) const {return ResolvedMoralityChoices.Contains(DecisionId);}
 private:
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;

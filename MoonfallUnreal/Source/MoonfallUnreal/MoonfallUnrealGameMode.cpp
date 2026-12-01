@@ -788,6 +788,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;
  }
  if (!bHeroReady) return;
+ // Reconcile saved resident deaths before social/companion processing.
+ // Snapshot matching weak refs: Destroy unregisters and mutates LivingResidents.
+ if(Hero->IsCompanionPartyRestoreReady()){
+  TArray<TWeakObjectPtr<AMoonfallWorldNPC>,TInlineAllocator<8>> Retired;
+  for(const auto& Ref:LivingResidents){
+   if(Ref.IsValid()&&Hero->IsResidentDeathRecorded(Ref.Get()))Retired.Add(Ref);
+  }
+  for(const auto& Ref:Retired){
+   if(Ref.IsValid())Ref->RestoreRecordedResidentDeath(Hero);
+  }
+ }
  TryRestoreCompanionParty(Hero);
  // Scan a bounded registry of <=80 weak refs, but run the expensive
  // weather / movement / danger routines for no more than 20 NPCs.

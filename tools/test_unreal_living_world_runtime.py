@@ -1674,6 +1674,29 @@ int main(){
         self.assertNotIn("TakeMeleeDamage",hit)
         self.assertIn("if (bResidentDefeated || !IsValid(Hero)",npc)
 
+    def test_resident_death_ledger_is_atomic_and_reconciled_before_routines(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        query=hero.split("bool AMoonfallHeroPawn::IsResidentDeathRecorded(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        for token in ("IsCompanionPartyRestoreReady()", "Resident->bAmbientVisitor",
+                      "Resident->IsProtectedResident()", "ResidentDeath.%s",
+                      "ResolvedMoralityChoices.Find(Key)", "Id.Len()>82"):
+            self.assertIn(token,query)
+        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        self.assertIn("!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()",hit)
+        self.assertIn("ResolvedMoralityChoices.Num()>=1024",hit)
+        self.assertLess(hit.index("ResolvedMoralityChoices.Add(DeathKey"),hit.index("if(!SaveWorldProgress())"))
+        self.assertLess(hit.index("ResolvedMoralityChoices.Remove(DeathKey)"),hit.index("Resident->bResidentDefeated=true"))
+        self.assertIn("Save->ResolvedMoralityChoices=ResolvedMoralityChoices;",hero)
+        self.assertIn("ResolvedMoralityChoices=Save->ResolvedMoralityChoices;",hero)
+        self.assertIn("if(Hero->IsResidentDeathRecorded(this))return false;",npc)
+        restore=npc.split("void AMoonfallWorldNPC::RestoreRecordedResidentDeath(",1)[1].split("void AMoonfallWorldNPC::BeginPlay()",1)[0]
+        self.assertLess(restore.index("Hero->IsResidentDeathRecorded(this)"),restore.index("Destroy();"))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertLess(pulse.index("Retired.Add(Ref)"),pulse.index("RestoreRecordedResidentDeath(Hero)"))
+        self.assertLess(pulse.index("RestoreRecordedResidentDeath(Hero)"),pulse.index("TryRestoreCompanionParty(Hero)"))
+
     def test_crossroads_service_roles_preserve_merchant_routines(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()

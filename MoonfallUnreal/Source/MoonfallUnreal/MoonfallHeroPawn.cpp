@@ -3338,12 +3338,22 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
 // Residents use the same first-obstruction sweep, but never receive enemy
  // XP, loot, combo, riposte or skill-mastery rewards. A lethal hit commits
  // morality first; failed saves leave the resident alive at prior health.
+// Stable resident IDs share the bounded, already serialized morality ledger.
+bool AMoonfallHeroPawn::IsResidentDeathRecorded(const AMoonfallWorldNPC* Resident) const {
+ if(!IsCompanionPartyRestoreReady()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+    ||Resident->bAmbientVisitor||Resident->ResidentId.IsNone()||Resident->IsProtectedResident())return false;
+ const FString Id=Resident->ResidentId.ToString();
+ if(Id.Len()>82)return false; // "ResidentDeath." + ID <= existing 96-character key cap.
+ const FName Key(*FString::Printf(TEXT("ResidentDeath.%s"),*Id),FNAME_Find);
+ const int32* Choice=Key.IsNone()?nullptr:ResolvedMoralityChoices.Find(Key);
+ return Choice&&*Choice==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty);
+}
 void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint) {
  ResetMeleeHitCombo();
  const int32 Angle=CurrentSwordAngle;
  if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
     ||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated
-    ||Resident->IsProtectedResident()||!bWorldProgressInitialized
+    ||Resident->IsProtectedResident()||IsResidentDeathRecorded(Resident)||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked) {
   OnMeleeSwing(Angle,false);return;
  }
@@ -3356,11 +3366,23 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
  }
  const bool bLethal=After<=0.f;
  if(bLethal){
+  // Transient visitors have no stable identity; never persist their deaths.
+  FName DeathKey=NAME_None;
+  if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
+   const FString Id=Resident->ResidentId.ToString();
+   if(Id.Len()>82||ResolvedMoralityChoices.Num()>=1024){
+    OnMeleeSwing(Angle,false);return;
+   }
+   DeathKey=FName(*FString::Printf(TEXT("ResidentDeath.%s"),*Id));
+   if(ResolvedMoralityChoices.Contains(DeathKey)){OnMeleeSwing(Angle,false);return;}
+   ResolvedMoralityChoices.Add(DeathKey,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty));
+  }
   const int32 PreviousAlignment=MoralityAlignment;
   MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
       PreviousAlignment,true,false,false,25);
   if(!SaveWorldProgress()){
    MoralityAlignment=PreviousAlignment;
+   if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
    OnMeleeSwing(Angle,false);return;
   }
   Resident->bResidentDefeated=true;
