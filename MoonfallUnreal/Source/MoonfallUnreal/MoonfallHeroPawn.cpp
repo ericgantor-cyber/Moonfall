@@ -8190,6 +8190,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  MerchantTradeMode=0;MerchantStockIndex=0;MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
  bResidentContextOpen = false;
+ bResidentMoralMenu=false;
  FocusedResident.Reset();
  SwordBuffer.Clear();
  // Return cursor ownership to whichever native modal is still active.
@@ -8723,6 +8724,7 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(bResidentMoralMenu)return 4;
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
@@ -8736,7 +8738,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?4:OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
- if(CanOpenCoinMerchant())return 4;
+ if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
 }
@@ -9101,11 +9103,50 @@ void AMoonfallHeroPawn::InteractWithNearestResidentQuest() {
  // Existing Blueprint/API compatibility. Never auto-spend salvage.
  OpenFocusedResidentContext();
 }
+bool AMoonfallHeroPawn::CanOfferResidentMoralChoice() const {
+ const auto* Resident=FocusedResident.Get();
+ if(!bResidentContextOpen||!IsValid(Resident)||Resident->bAmbientVisitor
+    ||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    ||Resident->SocialRole!=FName(TEXT("Citizen"))||!SupportsResidentContract(Resident->ResidentId))return false;
+ const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Resident->ResidentId.ToString()));
+ return !bPersistentSaveWritesBlocked&&!ResolvedMoralityChoices.Contains(DecisionId)&&ResolvedMoralityChoices.Num()<1024;
+}
+bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!bResidentMoralMenu
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
+    ||!CanOfferResidentMoralChoice()||Choice<0||Choice>2)return false;
+ auto* Resident=FocusedResident.Get();
+ if(!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
+ using MoonfallWorldPolicy::MoralityChoice;
+ const auto Outcome=Choice==0?MoralityChoice::Generosity:Choice==1?MoralityChoice::Neutral:MoralityChoice::Cruelty;
+ // A genuine sacrifice, not a free positive dialogue click.
+ if(Choice==0&&Salvage<5)return false;
+ const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Resident->ResidentId.ToString()));
+ const int32 Before=MoralityAlignment,BeforeSalvage=Salvage;
+ if(Choice==0)Salvage-=5;
+ ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(Outcome));
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Outcome,true,false);
+ if(!SaveWorldProgress()){
+  MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);return false;
+ }
+ bResidentMoralMenu=false;ResidentContextSelection=0;
+ ResidentFeedbackMessage=Choice==0?TEXT("You gave 5 salvage. +10 morality."):Choice==1?TEXT("You chose not to intervene."):TEXT("You threatened the resident. -25 morality.");
+ ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
+ return true;
+}
 bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  AMoonfallWorldNPC* Resident = FocusedResident.Get();
  if (!bResidentContextOpen || !IsValid(Resident) || !Resident->CanHeroInteract(this)) {
   CloseResidentContext();
   return false;
+ }
+ if(bResidentMoralMenu){
+  if(Choice==3){bResidentMoralMenu=false;ResidentContextSelection=0;return true;}
+  const bool bDone=ChooseResidentMoralOutcome(Choice);
+  if(!bDone){ResidentFeedbackMessage=TEXT("Choice unavailable: supplies, combat or save.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;}
+  return bDone;
  }
  if(bResidentVaultMenu)return ChooseVaultAction(Choice);
  if(bResidentMerchantMenu){
@@ -9302,6 +9343,9 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   MerchantStockFaction=Resident->FactionId==FName(TEXT("AshenClans"))?1:
     Resident->FactionId==FName(TEXT("StoneHearth"))?2:Resident->FactionId==FName(TEXT("Wanderers"))?3:0;
   SelectMerchantSaleItem(0);ResidentContextSelection=0;return true;
+ }
+ if(Choice==3&&CanOfferResidentMoralChoice()){
+  bResidentTurnInPending=false;bResidentMoralMenu=true;ResidentContextSelection=0;return true;
  }
  if(Choice==3&&GetResidentContextRowCount()==4){
   bResidentTurnInPending=false;bResidentCompanionMenu=true;ResidentContextSelection=0;return true;
