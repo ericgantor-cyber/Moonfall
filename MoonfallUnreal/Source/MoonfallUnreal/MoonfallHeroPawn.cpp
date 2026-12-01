@@ -7234,7 +7234,11 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
  if(MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(MoralityAlignment))return false;
+ if(ResolvedMoralityChoices.Num()>1024)return false;
+ for(const auto& Pair:ResolvedMoralityChoices)
+  if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9)return false;
  Save->MoralityAlignment=MoralityAlignment;
+ Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
  Save->CompanionProfiles = CompanionProfiles;
@@ -7324,6 +7328,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
+ for(const auto& Pair:Save->ResolvedMoralityChoices){
+  if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
  }
  if(Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)){
   bPersistentSaveWritesBlocked=true;return false;
@@ -7676,6 +7686,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Do not trust malformed faction records or unknown save keys.
  MoralityAlignment=Save->MoralityAlignment;
+ ResolvedMoralityChoices=Save->ResolvedMoralityChoices;
  FactionReputation.Reset();
  if (Save->Version >= 4) {
   static const FName Allowed[] = {FName(TEXT("Wanderers")),
