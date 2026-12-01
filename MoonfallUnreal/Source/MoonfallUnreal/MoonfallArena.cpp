@@ -65,6 +65,16 @@ AMoonfallArena::AMoonfallArena() {
      TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield.SM_MF_FirstlightShield"));
   ProductionShield=Shield.Get();
  }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_MoonlitLantern"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Lantern(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_MoonlitLantern.SM_MF_MoonlitLantern"));
+  ProductionLantern=Lantern.Get();
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_MoonstoneObelisk"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Obelisk(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk"));
+  ProductionObelisk=Obelisk.Get();
+ }
 }
 void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
  // Reuse the mesh already loaded for the instanced dungeon road rather
@@ -200,6 +210,43 @@ void AMoonfallArena::CreateSanctuaryAtmosphere() {
   FVector(-465.f, 3480.f, 260.f), FVector(465.f, 3480.f, 260.f),
   FVector(-760.f, 4160.f, 310.f), FVector(760.f, 4160.f, 310.f)
  };
+ // Optional static ornament batches, independent of the original lights.
+ // Keep the central walking corridor and all existing geometry intact.
+ const auto AddSanctuaryOrnaments=[&](UStaticMesh* Mesh,const TCHAR* Name,
+     const FVector* Positions,int32 Count,float MaxSpan){
+  if(!IsValid(Mesh)||Count<=0||Count>4)return;
+  const FBox Bounds=Mesh->GetBoundingBox();
+  const FVector Size=Bounds.GetSize();
+  const double Span=Size.GetMax();
+  if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
+     ||Size.ContainsNaN()||Size.GetMin()<=0.1f||!FMath::IsFinite(Span)||Span>=100000.f)return;
+  const float Scale=MaxSpan/static_cast<float>(Span);
+  UInstancedStaticMeshComponent* Ornaments=NewObject<UInstancedStaticMeshComponent>(this,FName(Name));
+  if(!IsValid(Ornaments))return;
+  Ornaments->SetupAttachment(GetRootComponent());
+  Ornaments->SetStaticMesh(Mesh);
+  Ornaments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Ornaments->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Ornaments->SetGenerateOverlapEvents(false);
+  Ornaments->SetCanEverAffectNavigation(false);
+  Ornaments->SetCastShadow(false);
+  Ornaments->SetCullDistances(8000,12000);
+  Ornaments->PreAllocateInstancesMemory(Count);
+  for(int32 I=0;I<Count;++I){
+   const FVector Location=Positions[I]-Bounds.GetCenter()*Scale;
+   Ornaments->AddInstance(FTransform(FRotator::ZeroRotator,Location,FVector(Scale)));
+  }
+  AddInstanceComponent(Ornaments);
+  Ornaments->RegisterComponent();
+ };
+ AddSanctuaryOrnaments(ProductionLantern,TEXT("SanctuaryProductionLanterns"),
+     Lanterns,UE_ARRAY_COUNT(Lanterns),42.f);
+ const FVector Obelisks[]={
+  FVector(-910.f,2950.f,82.f),FVector(910.f,2950.f,82.f),
+  FVector(-910.f,4070.f,82.f),FVector(910.f,4070.f,82.f)
+ };
+ AddSanctuaryOrnaments(ProductionObelisk,TEXT("SanctuaryProductionObelisks"),
+     Obelisks,UE_ARRAY_COUNT(Obelisks),164.f);
  for (const FVector& Position : Lanterns) {
   UPointLightComponent* MoonLight = NewObject<UPointLightComponent>(this);
   if (!IsValid(MoonLight)) continue;
