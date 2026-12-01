@@ -240,7 +240,7 @@ int main(){
         self.assertIn("EAlertReaction::SeekShelter",movement)
         self.assertIn("EAlertReaction::HoldPost",movement)
         self.assertIn("FVector Step=Target-GetActorLocation();",movement)
-        self.assertIn("Step.GetClampedToMaxSize2D(32.f)",movement)
+        self.assertIn("Step.GetClampedToMaxSize2D(RoutineStep)",movement)
         self.assertIn("EncounterForWeather(",mode)
         self.assertIn("WeatherFor(",mode)
         self.assertIn("secondsSinceDanger>=85.f",policy)
@@ -262,7 +262,7 @@ int main(){
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
         self.assertIn("Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC",mode)
-        self.assertIn("Step.GetClampedToMaxSize2D(32.f)",movement)
+        self.assertIn("Step.GetClampedToMaxSize2D(RoutineStep)",movement)
         self.assertNotIn("TActorIterator",movement)
         self.assertNotIn("SetTimer",movement)
 
@@ -442,7 +442,7 @@ int main(){
         self.assertIn("FMath::Clamp(Distance-240.0,0.0,180.0)",movement)
         self.assertIn("Hit.ImpactNormal.Z<0.7",movement)
         self.assertIn("FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0",movement)
-        self.assertIn("Step.GetClampedToMaxSize2D(32.f)",movement)
+        self.assertIn("Step.GetClampedToMaxSize2D(RoutineStep)",movement)
         self.assertNotIn("SetActorLocation(",movement)
         self.assertNotIn("MoveToLocation(",movement)
 
@@ -1082,7 +1082,7 @@ int main(){
                       "Side=0.f; Front=45.f","Side=0.f; Front=-45.f"):
             self.assertIn(point,move)
         self.assertIn("AuthoredHomeLocation+FVector(Side,Front,0.f)",move)
-        self.assertIn("Step.GetClampedToMaxSize2D(32.f)",move)
+        self.assertIn("Step.GetClampedToMaxSize2D(RoutineStep)",move)
         self.assertNotIn("MoveToLocation(",move)
         self.assertNotIn("SetActorLocation(",move)
 
@@ -1091,7 +1091,7 @@ int main(){
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         self.assertIn("PrimaryActorTick.bCanEverTick = false;",npc)
         self.assertIn("AdvanceLivingRoutine(float Now,",npc)
-        self.assertIn("Step.GetClampedToMaxSize2D(32.f)",npc)
+        self.assertIn("Step.GetClampedToMaxSize2D(RoutineStep)",npc)
         self.assertIn("MoonfallLivingSimulation::ActivityFor(Role,Shift,Weather)",npc)
         self.assertIn("Now-LastDangerAt<85.f",npc)
         self.assertIn("if (bAmbientVisitor) return 0;",npc)
@@ -1516,6 +1516,21 @@ int main(){
         self.assertIn("Spawned->SetLifeSpan(0.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
 
+    def test_ambient_modal_and_spawn_lifecycle_guards(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        guide=pulse.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
+        gate=pulse.split("const bool bModal=",1)[1].split("if (!MoonfallLivingSimulation::MayEncounter(",1)[0]
+        for flag in ("bCharacterRacePageOpen","bCharacterRepPageOpen","bCharacterProfessionsPageOpen","bQuestLogOpen"):
+            self.assertIn("!Hero->"+flag,guide)
+            self.assertIn("Hero->"+flag,gate)
+        self.assertIn("!Hero->IsActorBeingDestroyed()",pulse.split("const bool bHeroReady=",1)[0])
+        enemy=pulse.split("Enemy->FinishSpawning(SpawnTransform);",1)[1].split("} else {",1)[0]
+        self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
+        self.assertIn("FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f",enemy)
+        self.assertIn("else Enemy->Destroy();",enemy)
+        self.assertLess(pulse.index("if (Spawned->IsActorBeingDestroyed()) return;"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
@@ -1532,6 +1547,17 @@ int main(){
         self.assertIn('static_assert(StepRegionalPressure(58,true)==60',policy)
         self.assertIn('static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,10,5)==EEvent::Rescue',policy)
 
+    def test_regional_routine_checks_exact_cautious_step_and_home_target(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
+        self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork)",move)
+        self.assertIn("const FVector End=Start+SafeStep;",move)
+        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
+        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
+        self.assertNotIn("SetTimer(",move)
+
     def test_adaptive_defense_memory_is_observation_only(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         policy=(SRC/"MoonfallEliteTactics.h").read_text()
@@ -1543,6 +1569,7 @@ int main(){
         self.assertIn("static_assert(TestDefenseMemory()",policy)
         self.assertIn("NextResponseAt=Now+12.f",policy)
 
+
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1551,7 +1578,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch)",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork)",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
