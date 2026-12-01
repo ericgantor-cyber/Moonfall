@@ -1582,6 +1582,18 @@ int main(){
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
 
+    def test_morality_is_persistent_and_quest_reward_is_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        schema=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("UPROPERTY() int32 MoralityAlignment=0;",schema)
+        self.assertIn("Save->MoralityAlignment=MoralityAlignment;",hero)
+        self.assertIn("MoralityAlignment=Save->MoralityAlignment;",hero)
+        self.assertIn("Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)",hero)
+        quest=hero.split("bool AMoonfallHeroPawn::CompleteResidentQuest(",1)[1]
+        self.assertLess(quest.index("GetResidentQuestState(Resident->ResidentId) != 1"),quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"))
+        self.assertLess(quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"),quest.index("if (!SaveWorldProgress())"))
+        self.assertLess(quest.index("if (!SaveWorldProgress())"),quest.index("MoralityAlignment=PreviousAlignment;"))
+
     def test_resident_combat_protection_uses_full_quest_catalog(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         header=(SRC/"MoonfallWorldNPC.h").read_text()
