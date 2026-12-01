@@ -139,13 +139,19 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return NAME_None;
  // Select at most one useful rumor from the existing 32-entry memory.
  // Do not mutate Knowledge while holding its source pointer.
- FName BestId=NAME_None;int32 BestConfidence=0;const double Time=Now();
+ FName BestId=NAME_None;int32 BestPriority=0;double BestExpiry=0.0;const double Time=Now();
+ if(!FMath::IsFinite(Time))return NAME_None;
  for(const auto& R:*Source){
   if(R.bCrime||R.ExpiresAt<=Time||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
   const int32 Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);
   FMoonfallWorldRumor Known;
   if(GetRumor(Listener,R.RumorId,Known)&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
-  if(Confidence>BestConfidence){BestConfidence=Confidence;BestId=R.RumorId;}
+  const bool bDanger=!R.bWitnessReport&&!R.Location.ContainsNaN()
+      &&R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"));
+  const int32 Priority=MoonfallWorldPolicy::NewsPriority(Confidence,bDanger,R.ExpiresAt-Time);
+  if(Priority>0&&(Priority>BestPriority||(Priority==BestPriority&&R.ExpiresAt>BestExpiry))){
+   BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
+  }
  }
  return BestId;
 }
