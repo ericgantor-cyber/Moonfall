@@ -600,21 +600,44 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (!bAmbientVisitor && Disposition != TEXT("Hostile") && Hero->GetResidentQuestState(ResidentId) == 2)
   Reaction = FText::FromString(TEXT("Our people remember your help. Thank you."));
  // Short-lived witness memory never changes quests or faction reputation.
+ bool bWarningSpoken=false;
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
  if (FMath::IsFinite(Now) && Now>=LastDangerAt && Now-LastDangerAt<85.f
-     && Disposition!=TEXT("Hostile"))
+     && Disposition!=TEXT("Hostile")){
+  bWarningSpoken=true;
   Reaction=FText::FromString(Reaction.ToString()
       + TEXT(" I heard fighting nearby. Stay alert."));
+ }
  else if (!bAmbientVisitor && Disposition!=TEXT("Hostile") && bUsePersonalityRoutines) {
   if (const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr) {
    FMoonfallWorldRumor Report;
    if (Society->GetNearbyCombatReport(ResidentId,GetActorLocation(),Report)) {
+    bWarningSpoken=true;
     const TCHAR* Warning=SocialRole==FName(TEXT("Guard"))
         ? TEXT(" We have reports of fighting nearby. Nothing is confirmed yet.")
         : TEXT(" Someone mentioned fighting nearby. I cannot say for certain.");
     Reaction=FText::FromString(Reaction.ToString()+Warning);
    }
   }
+ }
+ // Alignment acknowledgement supplements quest instructions; it never changes
+ // their availability, witness records or the resident's actual allegiance.
+ if(!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")
+    &&Bond>-15&&Bond<15){
+  using MoonfallWorldPolicy::AlignmentTier;
+  const auto Tier=MoonfallWorldPolicy::MoralityTier(Hero->GetMoralityAlignment());
+  const TCHAR* AlignmentLine=nullptr;
+  if(Tier==AlignmentTier::Demonic&&LastConversationMood==EMoonfallNpcMood::Afraid)
+   AlignmentLine=TEXT(" Please, I want no trouble with you.");
+  else if(Tier==AlignmentTier::Demonic&&LastConversationMood==EMoonfallNpcMood::Vigilant)
+   AlignmentLine=TEXT(" I will be watching you.");
+  else if(Tier==AlignmentTier::Corrupted&&LastConversationMood==EMoonfallNpcMood::Wary)
+   AlignmentLine=TEXT(" Your presence makes me uneasy.");
+  else if(Tier==AlignmentTier::Divine&&LastConversationMood==EMoonfallNpcMood::Warm)
+   AlignmentLine=TEXT(" Your presence gives me hope.");
+  else if(Tier==AlignmentTier::Virtuous&&LastConversationMood==EMoonfallNpcMood::Warm)
+   AlignmentLine=TEXT(" It is good to see a kind face.");
+  if(AlignmentLine)Reaction=FText::FromString(Reaction.ToString()+AlignmentLine);
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood
