@@ -96,6 +96,16 @@ int main(){
   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
  }
+ using MR=MoonfallWorldPolicy::MoralityRank;
+ for(int score=-1000;score<=1000;++score){
+  const MR expected=score<=-750?MR::Demonic:score<=-500?MR::Fallen:
+      score<=-250?MR::Corrupted:score<=-100?MR::Awakening:
+      score<100?MR::Neutral:score<250?MR::Awakening:
+      score<500?MR::Virtuous:score<750?MR::Ascendant:MR::Divine;
+  assert(MoonfallWorldPolicy::RankForAlignment(score)==expected);
+ }
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::min())==MR::Demonic);
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::max())==MR::Divine);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
@@ -1601,10 +1611,10 @@ int main(){
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         summary=hud.split("// Moral alignment is distinct from faction standing.",1)[1].split("// Three clickable tabs",1)[0]
         self.assertIn("ClampAlignment(Hero->GetMoralityAlignment())",summary)
-        self.assertIn("MoralityTier(Alignment)",summary)
+        self.assertIn("RankForAlignment(Alignment)",summary)
         self.assertIn("Alignment<0?Mid-Span:Mid",summary)
         self.assertIn("FMath::Abs(Alignment)/1000.f",summary)
-        for label in ("Demonic","Corrupted","Neutral","Virtuous","Divine"):
+        for label in ("Demonic","Fallen","Corrupted","Awakening","Neutral","Virtuous","Ascendant","Divine"):
             self.assertIn('TEXT("'+label+'")',summary)
         self.assertIn('Morality: %s | %+d / 1000',summary)
         self.assertNotIn("SaveWorldProgress",summary)
