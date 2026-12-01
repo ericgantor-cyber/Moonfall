@@ -21,9 +21,9 @@ class GroundLootVisualSafety(unittest.TestCase):
     def test_optional_imported_meshes_fall_back_without_changing_pickup(self):
         constructor = self.cpp.split("AMoonfallGroundLoot::AMoonfallGroundLoot()",1)[1].split("void AMoonfallGroundLoot::InitializeLoot",1)[0]
         init = self.cpp.split("void AMoonfallGroundLoot::InitializeLoot",1)[1].split("void AMoonfallGroundLoot::SetPersistentDropId",1)[0]
-        for name in ("FirstlightSword", "FirstlightCuirass", "EclipseAmulet"):
+        for name in ("FirstlightSword", "FirstlightCuirass", "EclipseAmulet", "WardenHelm", "FirstlightShield"):
             self.assertIn('FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_' + name + '"))', constructor)
-        self.assertEqual(constructor.count("FObjectFinderOptional<UStaticMesh>"), 3)
+        self.assertEqual(constructor.count("FObjectFinderOptional<UStaticMesh>"), 5)
         for token in ("Bounds.IsValid", "FMath::IsFinite(Span)", "Span>0.1f",
                       "PickupMesh->SetStaticMesh(Imported)", "bUsingProductionMesh=true",
                       "bUsingProductionMesh || !IsValid(PickupDetailA->GetStaticMesh())",
@@ -48,7 +48,10 @@ class GroundLootVisualSafety(unittest.TestCase):
         source = self.cpp.split("void AMoonfallGroundLoot::InitializeLoot",1)[1].split("void AMoonfallGroundLoot::SetPersistentDropId",1)[0]
         self.assertIn("MoonfallEquipmentLayout::CanOperateFull(InItemCode,MoonfallEquipmentLayout::ActiveSlotCount,", source)
         self.assertIn("UE_ARRAY_COUNT(SlotNames)==MoonfallEquipmentLayout::FullSlotCount", source)
-        self.assertIn("Slot==2?ProductionAmulet:nullptr", source)
+        for mapping in ("Slot==0?ProductionSword", "Slot==1?ProductionCuirass",
+                        "(Slot==2||Slot==9)?ProductionAmulet", "Slot==3?ProductionHelm",
+                        "Slot==15?ProductionShield:nullptr"):
+            self.assertIn(mapping, source)
         for name in ("Head", "Shoulders", "Hands", "Legs", "Feet", "Ring", "Neck", "Back", "Wrists", "Waist", "Off-hand"):
             self.assertIn('TEXT("' + name + '")', source)
 
