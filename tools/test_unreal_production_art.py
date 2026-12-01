@@ -158,6 +158,19 @@ class ProductionArtTests(unittest.TestCase):
         self.assertNotIn("SetTimer", art)
         self.assertNotIn("ShrineBase->SetStaticMesh", art)
 
+    def test_equipment_loot_uses_optional_slot_specific_art(self):
+        loot = (ROOT / "Source/MoonfallUnreal/MoonfallGroundLoot.cpp").read_text()
+        art = loot.split("// Prefer a reviewed imported mesh", 1)[1].split("// Visual variation", 1)[0]
+        for token in ("Slot==3?ProductionHelm", "Slot==15?ProductionShield",
+                      "(Slot==2||Slot==9)?ProductionAmulet", "FMath::IsFinite(Span)",
+                      "PickupMesh->SetStaticMesh(Imported)", "bUsingProductionMesh=true"):
+            self.assertIn(token, art)
+        self.assertIn("SM_MF_WardenHelm.SM_MF_WardenHelm", loot)
+        self.assertIn("SM_MF_FirstlightShield.SM_MF_FirstlightShield", loot)
+        self.assertIn("PickupDetailA->SetHiddenInGame(bUsingProductionMesh", loot)
+        self.assertIn("PickupMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision)", loot)
+        self.assertNotIn("DoesPackageExist", art)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
