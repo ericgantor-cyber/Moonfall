@@ -42,6 +42,34 @@ constexpr int AlignmentAfterResidentKill(int score,bool confirmed,bool protected
  return AlignmentAfterDeed(score,penalty>0?-ClampAlignment(penalty):0,
      confirmed&&!protectedResident&&!hostile);
 }
+// Only resolved story outcomes count; previews, cancellations and repeated
+// resolutions never award alignment. Weights are explicit, not caller-supplied.
+enum class MoralityChoice { Neutral, HelpResident, Mercy, Generosity, ProtectSettlement,
+ KeepPromise, Theft, Cruelty, Betrayal, TerrorizeSettlement };
+constexpr int ChoiceAlignmentWeight(MoralityChoice choice){
+ switch(choice){
+  case MoralityChoice::HelpResident:return 10;
+  case MoralityChoice::Mercy:return 20;
+  case MoralityChoice::Generosity:return 10;
+  case MoralityChoice::ProtectSettlement:return 35;
+  case MoralityChoice::KeepPromise:return 15;
+  case MoralityChoice::Theft:return -10;
+  case MoralityChoice::Cruelty:return -25;
+  case MoralityChoice::Betrayal:return -30;
+  case MoralityChoice::TerrorizeSettlement:return -40;
+  default:return 0;
+ }
+}
+constexpr int AlignmentAfterChoice(int score,MoralityChoice choice,bool committed,bool alreadyResolved){
+ return AlignmentAfterDeed(score,ChoiceAlignmentWeight(choice),committed&&!alreadyResolved);
+}
+static_assert(AlignmentAfterChoice(0,MoralityChoice::Mercy,true,false)==20,"Mercy outcome");
+static_assert(AlignmentAfterChoice(0,MoralityChoice::Betrayal,true,false)==-30,"Betrayal outcome");
+static_assert(AlignmentAfterChoice(50,MoralityChoice::Neutral,true,false)==50,"Neutral outcome");
+static_assert(AlignmentAfterChoice(50,MoralityChoice::Mercy,false,false)==50,"Preview is not a deed");
+static_assert(AlignmentAfterChoice(50,MoralityChoice::Mercy,true,true)==50,"No repeat reward");
+static_assert(AlignmentAfterChoice(990,MoralityChoice::ProtectSettlement,true,false)==1000,"Good cap");
+static_assert(AlignmentAfterChoice(-990,MoralityChoice::TerrorizeSettlement,true,false)==-1000,"Evil cap");
 enum class AlignmentTier { Demonic, Corrupted, Neutral, Virtuous, Divine };
 constexpr AlignmentTier MoralityTier(int score){
  return score<=-750?AlignmentTier::Demonic:score<=-250?AlignmentTier::Corrupted:
