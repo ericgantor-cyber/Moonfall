@@ -9125,16 +9125,26 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  if(Choice==0&&Salvage<5)return false;
  const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Resident->ResidentId.ToString()));
  const int32 Before=MoralityAlignment,BeforeSalvage=Salvage;
+ const FName ResidentId=Resident->ResidentId;
+ const int32* StoredBond=ResidentBonds.Find(ResidentId);
+ const bool bHadBond=StoredBond!=nullptr;
+ const int32 BeforeBond=bHadBond?*StoredBond:0;
+ if(BeforeBond<-100||BeforeBond>100)return false;
+ const int32 NextBond=FMath::Clamp(BeforeBond+(Choice==0?10:Choice==2?-25:0),-100,100);
+ if(NextBond!=BeforeBond)ResidentBonds.Add(ResidentId,NextBond);
  if(Choice==0)Salvage-=5;
  ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(Outcome));
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Outcome,true,false);
  if(!SaveWorldProgress()){
-  MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);return false;
+  MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);
+  if(bHadBond)ResidentBonds.Add(ResidentId,BeforeBond);
+  else ResidentBonds.Remove(ResidentId);
+  return false;
  }
  bResidentMoralMenu=false;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
  const TCHAR* OutcomeText=Choice==0?TEXT("You gave 5 salvage."):Choice==1?TEXT("You chose not to intervene."):TEXT("You threatened the resident.");
- ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d."),OutcomeText,AppliedDelta);
+ ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Trust %+d."),OutcomeText,AppliedDelta,NextBond-BeforeBond);
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
  return true;
 }
