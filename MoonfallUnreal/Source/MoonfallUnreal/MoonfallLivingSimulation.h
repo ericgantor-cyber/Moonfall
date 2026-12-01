@@ -39,6 +39,12 @@ constexpr float PulseSeconds=4.f;
 // One 24-hour celestial day takes 7200 real gameplay seconds, starting at noon.
 // Session clock only: persistent waiting and authored sun control are separate.
 inline constexpr double CelestialDaySeconds=7200.0;
+inline bool ValidCelestialSave(double Value){return Value==-1.0||(std::isfinite(Value)&&Value>=0.0&&Value<CelestialDaySeconds);}
+inline double AdvanceCelestialClock(double Saved,double Anchor,double Now){
+ const double Base=ValidCelestialSave(Saved)&&Saved>=0.0?Saved:0.0;
+ if(!std::isfinite(Anchor)||!std::isfinite(Now)||Anchor<0.0||Now<Anchor)return Base;
+ return std::fmod(Base+std::fmod(Now-Anchor,CelestialDaySeconds),CelestialDaySeconds);
+}
 inline int CelestialMinute(double Seconds) {
  if(!std::isfinite(Seconds)||Seconds<0.0)return 720;
  return (720+static_cast<int>(std::fmod(Seconds,CelestialDaySeconds)/5.0))%1440;
