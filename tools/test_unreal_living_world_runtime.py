@@ -1077,10 +1077,10 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertLess(move.index("PauseResidentMotion("),move.index("GuardWatchPoint("))
-        self.assertIn("!bSheltering && !bInConversation && !bNearHero",move)
+        self.assertIn("!bSheltering && !bInConversation && !bHoldCompanion && !bNearHero",move)
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)",move)
         self.assertIn("GuardReport.Location-AuthoredHomeLocation",move)
-        self.assertIn("GuardReport.Confidence,true",move)
+        self.assertIn("GuardReport.Confidence,bReviewingCombatReport",move)
         for point in ("Side=-65.f; Front=0.f","Side=65.f; Front=0.f",
                       "Side=0.f; Front=45.f","Side=0.f; Front=-45.f"):
             self.assertIn(point,move)
@@ -1555,11 +1555,22 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork)",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport)",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
+
+    def test_regional_guard_watch_uses_bounded_sectors_and_reports(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("(bReviewingCombatReport||bRegionalWatch)",move)
+        self.assertIn("GuardReport.Confidence,bReviewingCombatReport)",move)
+        self.assertIn("RegionalWatchSector(GetTypeHash(ResidentId))",move)
+        self.assertIn("AuthoredHomeLocation+FVector(Side,Front,0.f)",move)
+        self.assertIn("!bSheltering && !bInConversation && !bHoldCompanion && !bNearHero",move)
+        self.assertIn("static_assert(RegionalWatchSector(4u)==RegionalWatchSector(0u)",policy)
 
     def test_adaptive_defense_memory_is_observation_only(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
@@ -1633,7 +1644,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork)",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport)",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
