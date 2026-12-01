@@ -1581,6 +1581,23 @@ int main(){
         self.assertIn("now-LastAt<1.0",policy)
         self.assertIn("now-LastAt<=8.0",policy)
 
+    def test_persistent_personal_danger_memory_is_bounded_and_expires(self):
+        schema=(SRC/"MoonfallNpcSocialSave.h").read_text()
+        session=(SRC/"MoonfallNpcSocialSessionSubsystem.cpp").read_text()
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        self.assertIn("Save->Version!=1&&Save->Version!=2",session)
+        self.assertIn("Save->Version=2;",session)
+        self.assertIn("TArray<FMoonfallSavedNpcDanger> DangerEntries",schema)
+        self.assertIn("Save->DangerEntries.Num()>MaxObservers",session)
+        self.assertIn("CandidateDanger.Contains(Entry.Resident)",session)
+        self.assertIn("DangerMemory=MoveTemp(PreviousDanger)",session)
+        self.assertIn("Memory.Num()>=512",world)
+        self.assertIn("Entry->ExpiresUtc<=Time",world)
+        self.assertIn("Entry->ExpiresUtc>Time+300",world)
+        self.assertIn("Society->RememberResidentDanger(ResidentId",npc)
+        self.assertIn("Society->GetRememberedDanger(ResidentId,Region)",npc)
+
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()

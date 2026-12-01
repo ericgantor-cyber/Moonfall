@@ -2,6 +2,7 @@
 #include "MoonfallNpcSocialSave.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/DateTime.h"
 #include <limits>
 
 namespace {
@@ -22,7 +23,7 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
   bAnyExisting=true;
   const auto* Save=Cast<UMoonfallNpcSocialSave>(UGameplayStatics::LoadGameFromSlot(SocialSlots[Slot],0));
   if(!Save)continue;
-  if(Save->Version!=1){bWriteBlocked=true;continue;}
+  if(Save->Version!=1&&Save->Version!=2){bWriteBlocked=true;continue;}
   if(Save->Generation<=0||Save->Entries.Num()>MaxObservers*MaxPerObserver)continue;
   decltype(Relationships) Candidate;
   bool bValid=true;
@@ -37,7 +38,18 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
    // Use a new monotonic timestamp on load; restarting cannot bypass the cooldown.
    List->Add(FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds()});
   }
+  decltype(DangerMemory) CandidateDanger;
+  if(Save->Version==2){
+   const int64 NowUtc=FDateTime::UtcNow().ToUnixTimestamp();
+   if(Save->DangerEntries.Num()>MaxObservers)bValid=false;
+   if(bValid)for(const auto& Entry:Save->DangerEntries){
+    if(Entry.Resident.IsNone()||Entry.Region<0||Entry.Region>=6||Entry.ExpiresUtc<=0
+       ||Entry.ExpiresUtc>NowUtc+300||CandidateDanger.Contains(Entry.Resident)){bValid=false;break;}
+    CandidateDanger.Add(Entry.Resident,FDanger{Entry.Region,Entry.ExpiresUtc});
+   }
+  }
   if(bValid&&(!bFoundValid||Save->Generation>Generation)){
+   DangerMemory=MoveTemp(CandidateDanger);
    Relationships=MoveTemp(Candidate);Generation=Save->Generation;ActiveSlot=Slot;bFoundValid=true;
   }
  }
@@ -55,9 +67,17 @@ bool UMoonfallNpcSocialSessionSubsystem::Flush(bool bForce){
  if(Generation>=std::numeric_limits<int64>::max())return false;
  auto* Save=NewObject<UMoonfallNpcSocialSave>();
  Save->Generation=Generation+1;
+ Save->Version=2;
  for(const auto& Pair:Relationships)for(const auto& R:Pair.Value){
   FMoonfallSavedNpcRelationship Entry;
   Entry.Observer=Pair.Key;Entry.Other=R.Other;Entry.Score=R.Score;Save->Entries.Add(Entry);
+ }
+ const int64 NowUtc=FDateTime::UtcNow().ToUnixTimestamp();
+ for(auto It=DangerMemory.CreateIterator();It;++It){
+  if(It.Value().ExpiresUtc<=NowUtc||It.Value().ExpiresUtc>NowUtc+300){It.RemoveCurrent();continue;}
+  FMoonfallSavedNpcDanger Entry;
+  Entry.Resident=It.Key();Entry.Region=It.Value().Region;Entry.ExpiresUtc=It.Value().ExpiresUtc;
+  Save->DangerEntries.Add(Entry);
  }
  const int32 NextSlot=ActiveSlot==0?1:0;
  if(!UGameplayStatics::SaveGameToSlot(Save,SocialSlots[NextSlot],0))return false;
@@ -67,14 +87,15 @@ bool UMoonfallNpcSocialSessionSubsystem::Flush(bool bForce){
 bool UMoonfallNpcSocialSessionSubsystem::ResetLedger(){
  if(bWriteBlocked)return false;
  auto Previous=MoveTemp(Relationships);
+ auto PreviousDanger=MoveTemp(DangerMemory);
  const bool bWasDirty=bDirty;
- Relationships.Reset();bDirty=true;
+ Relationships.Reset();DangerMemory.Reset();bDirty=true;
  if(Flush(true))return true;
- Relationships=MoveTemp(Previous);bDirty=bWasDirty;return false;
+ Relationships=MoveTemp(Previous);DangerMemory=MoveTemp(PreviousDanger);bDirty=bWasDirty;return false;
 }
 
 void UMoonfallNpcSocialSessionSubsystem::Deinitialize(){
  Flush(true);
- Relationships.Reset();
+ Relationships.Reset();DangerMemory.Reset();
  Super::Deinitialize();
 }

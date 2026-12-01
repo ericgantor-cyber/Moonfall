@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/DateTime.h"
 #include "MoonfallNpcSocialSessionSubsystem.h"
 
 bool UMoonfallLivingWorldSubsystem::CanWrite() const {return IsInGameThread()&&GetWorld()&&GetWorld()->IsGameWorld()&&GetWorld()->GetNetMode()!=NM_Client;}
@@ -16,6 +17,30 @@ UMoonfallNpcSocialSessionSubsystem* UMoonfallLivingWorldSubsystem::GetSocialSess
 }
 void UMoonfallLivingWorldSubsystem::FlushSocialMemory(){
  if(auto* Session=GetSocialSession())Session->Flush();
+}
+void UMoonfallLivingWorldSubsystem::RememberResidentDanger(FName Resident,int32 Region){
+ if(Resident.IsNone()||Region<0||Region>=6)return;
+ auto* Session=GetSocialSession();if(!Session)return;
+ const int64 Time=FDateTime::UtcNow().ToUnixTimestamp();
+ if(Time<=0)return;
+ auto& Memory=Session->DangerMemory;
+ if(auto* Existing=Memory.Find(Resident)){
+  if(Existing->Region==Region&&Existing->ExpiresUtc>Time+240&&Existing->ExpiresUtc<=Time+300)return;
+ }else if(Memory.Num()>=512){
+  for(auto It=Memory.CreateIterator();It;++It)if(It.Value().ExpiresUtc<=Time)It.RemoveCurrent();
+  if(Memory.Num()>=512)return;
+ }
+ Memory.Add(Resident,UMoonfallNpcSocialSessionSubsystem::FDanger{Region,Time+300});
+ Session->bDirty=true;
+}
+int32 UMoonfallLivingWorldSubsystem::GetRememberedDanger(FName Resident,int32 Region) const {
+ if(Resident.IsNone()||Region<0||Region>=6)return -1;
+ const auto* Session=GetSocialSession();if(!Session)return -1;
+ const auto* Entry=Session->DangerMemory.Find(Resident);if(!Entry||Entry->Region!=Region)return -1;
+ const int64 Time=FDateTime::UtcNow().ToUnixTimestamp();
+ if(Time<=0||Entry->ExpiresUtc<=Time||Entry->ExpiresUtc>Time+300)return -1;
+ // Gradual decay from 80 to 35, then forget completely.
+ return 35+static_cast<int32>((Entry->ExpiresUtc-Time)*45/300);
 }
 bool UMoonfallLivingWorldSubsystem::ResetNpcSocialSession(){
  auto* Session=GetSocialSession();if(!Session)return false;
