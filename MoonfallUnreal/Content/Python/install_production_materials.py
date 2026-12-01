@@ -1,7 +1,7 @@
 """UE5 editor-only material installer; no runtime generation or hero edits.
 
 Creates five PBR-parameter materials and fills default/unassigned slots on
-the six allowlisted production meshes. Existing authored materials are kept.
+the eighteen allowlisted production meshes. Existing authored materials are kept.
 Run after importing the production meshes.
 """
 import json
@@ -15,7 +15,19 @@ MATERIAL_ROOT = "/Game/MoonfallProduction/Materials"
 SLOTS = {"bronze", "leather", "steel", "stone", "moonstone"}
 MESH_NAMES = {"SM_MF_FirstlightSword", "SM_MF_FirstlightCuirass",
               "SM_MF_FirstlightShield", "SM_MF_EclipseAmulet",
-              "SM_MF_LunarReliquary", "SM_MF_GothicColumn"}
+              "SM_MF_LunarReliquary", "SM_MF_GothicColumn",
+         "SM_MF_MoonwardenStaff",
+         "SM_MF_AshenWarhammer",
+         "SM_MF_WardenHelm",
+         "SM_MF_MoonlitLantern",
+         "SM_MF_SanctuaryBrazier",
+         "SM_MF_MoonstoneObelisk",
+         "SM_MF_RelicUrn",
+         "SM_MF_EclipseAltar",
+         "SM_MF_CavernCrystalCluster",
+         "SM_MF_FerryMooringPost",
+         "SM_MF_BossTotem",
+         "SM_MF_RitualFocus"}
 DEFAULT = "/Engine/EngineMaterials/DefaultMaterial.DefaultMaterial"
 
 def load_profiles():

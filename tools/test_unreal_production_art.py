@@ -10,10 +10,22 @@ class ProductionArtTests(unittest.TestCase):
     def test_meshes_have_valid_uvs_faces_and_material_slots(self):
         manifest = json.loads((ART / "manifest.json").read_text())
         self.assertEqual(manifest["destination"], "/Game/MoonfallProduction/Meshes")
-        self.assertEqual(len(manifest["assets"]), 6)
+        self.assertEqual(len(manifest["assets"]), 18)
         self.assertEqual({a["name"] for a in manifest["assets"]}, {
             "SM_MF_FirstlightSword", "SM_MF_LunarReliquary", "SM_MF_GothicColumn",
-            "SM_MF_FirstlightShield", "SM_MF_FirstlightCuirass", "SM_MF_EclipseAmulet"})
+            "SM_MF_FirstlightShield", "SM_MF_FirstlightCuirass", "SM_MF_EclipseAmulet",
+            "SM_MF_MoonwardenStaff",
+         "SM_MF_AshenWarhammer",
+         "SM_MF_WardenHelm",
+         "SM_MF_MoonlitLantern",
+         "SM_MF_SanctuaryBrazier",
+         "SM_MF_MoonstoneObelisk",
+         "SM_MF_RelicUrn",
+         "SM_MF_EclipseAltar",
+         "SM_MF_CavernCrystalCluster",
+         "SM_MF_FerryMooringPost",
+         "SM_MF_BossTotem",
+         "SM_MF_RitualFocus"})
         materials = {l.split()[1] for l in (ART / "Meshes" / "moonfall_relics.mtl").read_text().splitlines() if l.startswith("newmtl ")}
         for asset in manifest["assets"]:
             name = asset["name"]
