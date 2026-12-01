@@ -655,6 +655,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (SpeakerLocation.ContainsNaN()) return;
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
+ int32 BestTier=-1;
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -663,7 +664,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
   if(!bSameSettlement&&!bSameFaction)continue;
   const double Distance=FVector::DistSquared(SpeakerLocation,Other->GetActorLocation());
-  if (!FMath::IsFinite(Distance) || Distance>=BestDistance) continue;
+  if (!FMath::IsFinite(Distance) || Distance>=FMath::Square(300.0)) continue;
   // Reject hostile listeners before nearest-neighbor selection. Otherwise
   // the same hostile neighbor can permanently block all friendly exchanges.
   int32 Attitude=0;
@@ -672,7 +673,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   int32 ListenerAttitude=0;
   Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
-  if (Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId).IsNone()) continue;
+  int32 Priority=0;
+  if (Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone()) continue;
+  const int32 Tier=MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")));
+  if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
+  BestTier=Tier;
   BestDistance=Distance;
   Listener=Other;
  }
