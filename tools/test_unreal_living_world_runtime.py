@@ -15,6 +15,14 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(ValidCelestialSave(-1.0)&&ValidCelestialSave(0.0)&&ValidCelestialSave(7199.9));
+ assert(!ValidCelestialSave(-2.0)&&!ValidCelestialSave(7200.0));
+ assert(!ValidCelestialSave(std::numeric_limits<double>::quiet_NaN()));
+ assert(!ValidCelestialSave(std::numeric_limits<double>::infinity()));
+ assert(AdvanceCelestialClock(7199.0,10.0,12.0)==1.0);
+ assert(AdvanceCelestialClock(-1.0,10.0,15.0)==5.0);
+ assert(AdvanceCelestialClock(125.0,10.0,9.0)==125.0);
+ assert(AdvanceCelestialClock(125.0,10.0,std::numeric_limits<double>::infinity())==125.0);
  assert(CelestialMinute(0.0)==720&&CelestialMinute(3600.0)==0);
  assert(CelestialMinute(7200.0)==720&&CelestialMinute(7205.0)==721);
  assert(CelestialMinute(-1.0)==720);
@@ -1075,6 +1083,17 @@ int main(){
         self.assertIn("IsRecentlyInCombatForAmbientAI() const",hero)
         self.assertNotIn("GetAllActorsOfClass(",npc)
 
+    def test_celestial_checkpoint_validation_and_respawn_no_rewind(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        writer=hero.split("bool AMoonfallHeroPawn::SaveWorldProgress()",1)[1].split("\n}",1)[0]
+        reader=hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split("\n}",1)[0]
+        self.assertIn("double CelestialClockSeconds = -1.0;",save)
+        self.assertLess(writer.index("ValidCelestialSave(CelestialSavedPhase)"),writer.index("Save->CelestialClockSeconds=GetCelestialClockSeconds();"))
+        self.assertLess(reader.index("ValidCelestialSave(Save->CelestialClockSeconds)"),reader.index("bWorldProgressLoadInProgress = true;"))
+        self.assertLess(reader.index("TeleportTo(SavedCheckpoint"),reader.index("CelestialSavedPhase=Save->CelestialClockSeconds"))
+        self.assertIn("if(!bWorldProgressInitialized){\n  CelestialSavedPhase=",reader)
+
     def test_regional_geometry_reserves_instances_and_weather_keeps_zone_identity(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         region=arena.split("void AMoonfallArena::CreateRegionalLandmarks()",1)[1].split(
@@ -1255,7 +1274,7 @@ int main(){
         self.assertIn("RegisterLivingResident(*It);",mode)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",mode)
-        self.assertIn("LivingArena->UpdateRegionWeather(Now);",mode)
+        self.assertIn("LivingArena->UpdateRegionWeather(Now,IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
         self.assertIn("MoonfallLivingSimulation::MayEncounter(",mode)
         self.assertIn("Hero->IsNearStartingSanctuary()",mode)
         self.assertIn("HeroLocation.Y > -1800.f",mode)
