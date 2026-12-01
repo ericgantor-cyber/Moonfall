@@ -54,6 +54,29 @@ class ProductionArtTests(unittest.TestCase):
                 for v,t in face:
                     self.assertTrue(1<=v<=len(vertices))
                     self.assertTrue(1<=t<=len(uv))
+    def test_expanded_vector_art_is_local_and_allowlisted(self):
+        import xml.etree.ElementTree as ET
+        directory = ART / "VectorArt"
+        manifest = json.loads((directory / "manifest.json").read_text())
+        self.assertEqual(manifest["schema"], 1)
+        assets = manifest["assets"]
+        self.assertEqual(len(assets), 12)
+        self.assertEqual(len({a["name"] for a in assets}), 12)
+        self.assertEqual(sum(a["role"] == "spell_symbol" for a in assets), 4)
+        self.assertEqual({p.name for p in directory.glob("*.svg")}, {a["file"] for a in assets})
+        namespace = "{http://www.w3.org/2000/svg}"
+        for asset in assets:
+            self.assertEqual(asset["file"], asset["name"] + ".svg")
+            svg = ET.parse(directory / asset["file"]).getroot()
+            self.assertEqual(svg.tag, namespace + "svg")
+            self.assertEqual(svg.attrib["viewBox"], "0 0 128 128")
+            for node in svg.iter():
+                self.assertIn(node.tag, {namespace+x for x in ("svg", "g", "path", "circle")})
+                for key, value in node.attrib.items():
+                    self.assertFalse(key.lower().startswith("on"))
+                    self.assertNotIn("url(", value.lower())
+                    self.assertNotIn("href", key.lower())
+
     def test_world_mesh_bindings_preserve_fallbacks_and_collision(self):
         src = ROOT / "Source" / "MoonfallUnreal"
         shrine = (src / "MoonfallCheckpointShrine.cpp").read_text()
