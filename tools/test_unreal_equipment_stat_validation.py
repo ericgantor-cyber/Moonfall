@@ -424,7 +424,7 @@ class EquipmentStatSafety(unittest.TestCase):
         stick = self.source.split("void AMoonfallHeroPawn::ControllerRightStickPress()", 1)[1].split("\n}", 1)[0]
         self.assertLess(stick.index("if(HasRingNavigationFocus())return;"), stick.index("ToggleAtlas();"))
         confirm = self.source.split("void AMoonfallHeroPawn::ControllerConfirm()", 1)[1].split("\n}", 1)[0]
-        self.assertLess(confirm.index("if (bOptionsOpen) return;"), confirm.index("ToggleSelectedQuestTracking();"))
+        self.assertLess(confirm.index("if (bOptionsOpen) { ConfirmCelestialWait(); return; }"), confirm.index("ToggleSelectedQuestTracking();"))
         loot = self.source.split("void AMoonfallHeroPawn::ControllerLootOrSalvage()", 1)[1].split("\n}", 1)[0]
         self.assertLess(loot.index("if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;"), loot.index("ToggleQuestLog();"))
 
