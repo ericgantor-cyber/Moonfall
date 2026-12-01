@@ -6028,6 +6028,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "Moonfall.Controls.CurrentInputContract",
             "Moonfall.Quests.ResidentSaveRoundTrip",
             "Moonfall.Dungeons.EquipmentSaveRoundTrip",
+            "Moonfall.World.CelestialSaveRoundTrip",
         ]
         # Check the actual PowerShell $required array, not merely names that
         # might occur in comments, unrelated strings or example commands.
@@ -6041,6 +6042,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         readme_names = re.findall(r"^\s*\d+\. `(Moonfall\.[A-Za-z0-9_.]+)`\s*$", section, re.MULTILINE)
         self.assertEqual(runner_names, expected)
         self.assertEqual(readme_names, expected)
+        workflow = (ROOT.parents[2] / ".github" / "workflows" / "windows-unreal-preflight.yml").read_text(encoding="utf-8")
+        workflow_array = workflow.split("$requiredTests = @(", 1)[1].split(")", 1)[0]
+        self.assertEqual(re.findall(r"'(Moonfall\.[A-Za-z0-9_.]+)'", workflow_array), expected)
+        self.assertIn("all eight required tests passed", workflow)
         self.assertIn("EditorExitCode=0", section)
         self.assertIn("AnyNativeTestFailed=False", section)
         self.assertIn("compile_on_self_hosted=true", section)
@@ -6517,7 +6522,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Legacy->DefeatedDungeonBossMask, 0", source)
         self.assertIn("Legacy->Salvage, 9876", source)
         self.assertIn("Legacy->Level, 23", source)
-        self.assertIn("all seven required native tests explicitly passed", runner)
+        self.assertIn("all eight required native tests explicitly passed", runner)
         self.assertIn("Moonfall.Dungeons.EquipmentSaveRoundTrip", source)
         for token in ("Serialize malformed equipment fixture",
                       "Deserialize malformed equipment fixture",
