@@ -89,9 +89,12 @@ int main(){
  assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
  for(int danger=0;danger<=100;++danger){
   assert(RegionalAllowsSocial(danger)==(danger<65));
-  assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=65));
+  assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=35));
   assert((RegionalRoutine(ERole::Citizen,danger,true)==ERegionalRoutine::ReturnHome)==(danger>=65));
   assert(RegionalRoutine(ERole::Merchant,danger,false)==ERegionalRoutine::Normal);
+  assert(RegionalRoutine(ERole::Merchant,danger,true)==(danger>=35?ERegionalRoutine::CautiousWork:ERegionalRoutine::Normal));
+  assert(RegionalRoutine(ERole::Scout,danger,true)==(danger>=35?ERegionalRoutine::CautiousWork:ERegionalRoutine::Normal));
+  assert(RegionalRoutine(ERole::Citizen,danger,true)==(danger>=65?ERegionalRoutine::ReturnHome:danger>=35?ERegionalRoutine::CautiousWork:ERegionalRoutine::Normal));
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Clear,danger,0)==(danger>=35?EEvent::Patrol:EEvent::Dispute));
   assert(ReactiveEncounter(EEvent::Dispute,EWeather::Storm,danger,0)==EEvent::Rescue);
  }
