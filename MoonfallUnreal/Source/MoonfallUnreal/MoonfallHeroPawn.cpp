@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -656,6 +657,18 @@ const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const {
  static const FString CustomPreview(TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1"));
  static const FString Pilot(TEXT("MoonfallCustomPlayerPilotWorldV1"));
  static const FString PilotPreview(TEXT("MoonfallCustomPlayerPilotMasteryPreviewWorldV1"));
+ if(MoonfallEquipmentLayout::bV19EditorPreview){
+  static const FString GearCampaign(TEXT("MoonfallV19EditorCampaignWorldV1"));
+  static const FString GearMastery(TEXT("MoonfallV19EditorMasteryWorldV1"));
+  static const FString GearCustom(TEXT("MoonfallV19EditorCustomWorldV1"));
+  static const FString GearCustomMastery(TEXT("MoonfallV19EditorCustomMasteryWorldV1"));
+  static const FString GearPilot(TEXT("MoonfallV19EditorPilotWorldV1"));
+  static const FString GearPilotMastery(TEXT("MoonfallV19EditorPilotMasteryWorldV1"));
+  if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
+   return IsMasteryCheckpointPreview()?GearPilotMastery:GearPilot;
+  if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?GearCustomMastery:GearCustom;
+  return IsMasteryCheckpointPreview()?GearMastery:GearCampaign;
+ }
  if(UsesCustomPlayerSaveSlot()&&UsesCustomPlayerPilotSaveSlot())
   return IsMasteryCheckpointPreview()?PilotPreview:Pilot;
  if(UsesCustomPlayerSaveSlot())return IsMasteryCheckpointPreview()?CustomPreview:Custom;
@@ -769,6 +782,7 @@ void AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary() {
 
 void AMoonfallHeroPawn::BeginPlay() {
  Super::BeginPlay();
+ CelestialSessionAnchor=GetWorld()?GetWorld()->GetTimeSeconds():0.0;
  // The Northern preview must never load or overwrite the campaign slot.
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))
@@ -1665,7 +1679,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
-    * (1.f + FMath::Clamp(GetResolve() * 0.003f, 0.f, 0.30f)), 0.f, MaxStamina);
+    * (1.f + FMath::Clamp(GetResolve() * 0.003f, 0.f, 0.30f))
+    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
  }
 }
 void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -2533,7 +2548,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  // closes or opens another panel. Keyboard C, Enter and Space stay separate.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
- if (bOptionsOpen) return;
+ if (bOptionsOpen) { ConfirmCelestialWait(); return; }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
@@ -2704,6 +2719,25 @@ bool AMoonfallHeroPawn::CanSteerSwimming() const
      && !bCharacterStatsOpen && !bCharacterRacePageOpen && !bCharacterRepPageOpen
      && !bCharacterProfessionsPageOpen && !bSpellBookOpen && !bQuestLogOpen
      && !bResidentContextOpen && !FocusedResident.IsValid();
+}
+void AMoonfallHeroPawn::CheckJumpInput(float DeltaTime)
+{
+ // Only the existing grounded jump may receive an isolated preview bonus.
+ // Restore authored tuning after the engine consumes the input, even on rejection.
+ auto* Movement=GetCharacterMovement();
+ if(bPressedJump&&IsValid(Movement)&&Movement->IsMovingOnGround()
+     &&FMath::IsFinite(Movement->JumpZVelocity)&&Movement->JumpZVelocity>0.f
+     &&!bWorldProgressSaveInProgress&&!bEquipmentCraftInProgress&&!bTalentAllocationInProgress
+     &&FMath::IsFinite(Health)&&Health>0.f){
+  const float Bonus=SkillMasteryBonus(MoonfallSkillMastery::Skill::Agility);
+  const float Boosted=Movement->JumpZVelocity*(1.f+Bonus);
+  if(Bonus>0.f&&FMath::IsFinite(Boosted)){
+   TGuardValue<float> ScopedJumpVelocity(Movement->JumpZVelocity,Boosted);
+   Super::CheckJumpInput(DeltaTime);
+   return;
+  }
+ }
+ Super::CheckJumpInput(DeltaTime);
 }
 void AMoonfallHeroPawn::TryJump()
 {
@@ -2877,7 +2911,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * (bCriticalSpell ? (HasLegendaryPerk(0) ? 1.65f : 1.5f) : 1.f) * MightMultiplier * TalentMagicMultiplier
-     * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f);
+     * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
+     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane));
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   const float HealthBeforeSpell = Enemy->Health;
@@ -3428,7 +3463,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
-      * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f);
+      * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
+      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship));
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);
@@ -3477,7 +3513,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
-   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale);
+   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   const float Window = FMath::IsFinite(HitComboWindowSeconds)
@@ -4126,6 +4162,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bCharacterProfessionsPageOpen = false;
   bSpellBookOpen = false;
   bOptionsOpen = false;
+  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
@@ -4721,7 +4758,22 @@ void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())UpgradeInventoryItem(InventorySelection);
 }
 
+void AMoonfallHeroPawn::ConfirmCelestialWait(){
+ if(!bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
+ if(!bCelestialWaitOpen){
+  bCelestialWaitOpen=true;CelestialWaitHours=1;CelestialWaitStatus.Reset();return;
+ }
+ if(TryWaitCelestialHours(CelestialWaitHours)){
+  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
+ }else CelestialWaitStatus=TEXT("Wait at safe sanctuary ground.");
+}
+void AMoonfallHeroPawn::AdjustCelestialWait(int32 Direction){
+ if(!bOptionsOpen||!bCelestialWaitOpen||(Direction!=1&&Direction!=-1))return;
+ CelestialWaitHours=FMath::Clamp(CelestialWaitHours+Direction,1,24);
+ CelestialWaitStatus.Reset();
+}
 void AMoonfallHeroPawn::OpenOptions() {
+ if(bOptionsOpen&&bCelestialWaitOpen){bCelestialWaitOpen=false;CelestialWaitStatus.Reset();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bResidentContextOpen || FocusedResident.IsValid()) { CloseResidentContext(); return; }
@@ -4755,6 +4807,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   BufferedDodgeDirection = FVector::ZeroVector;
  }
  bOptionsOpen = !bOptionsOpen;
+ bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  if (bOptionsOpen) RefreshGraphicsMemoryAudit();
  BugBreadcrumbs.Record(bOptionsOpen?MoonfallDiagnostics::EEvent::OptionsOpened:MoonfallDiagnostics::EEvent::OptionsClosed,FPlatformTime::Seconds());
  // Match the inventory close workflow and allow the Options X to be clicked.
@@ -4971,6 +5024,7 @@ void AMoonfallHeroPawn::OptionsUp() {
   KeepInventorySelectionVisible();
   return;
  }
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
 }
 void AMoonfallHeroPawn::OptionsDown() {
@@ -5015,6 +5069,7 @@ void AMoonfallHeroPawn::OptionsDown() {
   KeepInventorySelectionVisible();
   return;
  }
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % 8;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
@@ -5071,6 +5126,7 @@ void AMoonfallHeroPawn::OptionsRight() {
  AdjustOption(1);
 }
 void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(Direction);return;}
  if (!bOptionsOpen || !GEngine || (Direction != -1 && Direction != 1)
      || OptionsSelection < 0 || OptionsSelection > 7) return;
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
@@ -5335,6 +5391,11 @@ AMoonfallUnrealGameMode* AMoonfallHeroPawn::GetMasteryPreviewOwner() const
   return nullptr;
  return MasteryPreviewMode(GetWorld());
 }
+float AMoonfallHeroPawn::SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const
+{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::PassiveBonusBps(Mode->MasterySessionLedger,Skill)*0.0001f:0.f;
+}
 void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge)
 {
  if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
@@ -5361,6 +5422,15 @@ bool AMoonfallHeroPawn::TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSk
  if(!Mode||!MoonfallSkillMastery::TryCollectWithTrailReward(Mode->MasterySessionLedger,Region,Index,Kind,true,Mode->MasterySessionLedger))return false;
  Mode->bMasteryLedgerRestored=true;
  return true;
+}
+void AMoonfallHeroPawn::PossessedBy(AController* NewController)
+{
+ Super::PossessedBy(NewController);
+ // The first player can possess an already initialized pawn after BeginPlay.
+ // Defer until the controller's pawn and the local player identity are settled.
+ if(HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
+     &&IsMasteryCheckpointPreview()&&IsValid(NewController)&&NewController->IsPlayerController())
+  GetWorldTimerManager().SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps);
 }
 void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()
 {
@@ -6820,6 +6890,7 @@ void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentSpendSelected() {
+ if(bOptionsOpen&&!bTalentWebOpen){ConfirmCelestialWait();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
  if (!bTalentWebOpen || Health<=0.f || !FMath::IsFinite(Health)
      || IsActorBeingDestroyed() || !GetWorld() || bWorldProgressLoadInProgress
@@ -6957,6 +7028,51 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
+double AMoonfallHeroPawn::GetCelestialClockSeconds() const {
+ const double Now=GetWorld()?GetWorld()->GetTimeSeconds():CelestialSessionAnchor;
+ return MoonfallLivingSimulation::AdvanceCelestialClock(CelestialSavedPhase,CelestialSessionAnchor,Now);
+}
+
+bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
+ // Only explicit local requests in a safe grounded state advance celestial time.
+ if(!MoonfallLivingSimulation::ValidCelestialWait(Hours)||!GetWorld()
+    ||GetWorld()->IsPaused()||GetNetMode()!=NM_Standalone||!HasAuthority()
+    ||!IsPlayerControlled()||!IsLocallyControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||bEquipmentCraftInProgress||bMerchantSaleInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||bCelestialWaitInProgress
+    ||bResolvingCombatAction||bInventoryOpen||bAtlasOpen||bTalentWebOpen
+    ||bResidentContextOpen||FocusedResident.IsValid()||IsRecentlyInCombatForAmbientAI())return false;
+ const auto* Movement=GetCharacterMovement();
+ const FVector Position=GetActorLocation(),Velocity=GetVelocity();
+ if(!IsValid(Movement)||!Movement->IsMovingOnGround()||Position.ContainsNaN()
+    ||Velocity.ContainsNaN()||Velocity.SizeSquared()>FMath::Square(10.f)
+    ||!IsNearStartingSanctuary())return false;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<CelestialSessionAnchor
+    ||!FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0
+    ||!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0)return false;
+ // One bounded-by-world-population scan per explicit request, not a tick.
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
+     ||FVector::DistSquared(Position,Enemy->GetActorLocation())<=FMath::Square(1200.f))return false;
+ }
+ TGuardValue<bool> WaitGuard(bCelestialWaitInProgress,true);
+ const double PreviousPhase=CelestialSavedPhase,PreviousAnchor=CelestialSessionAnchor;
+ CelestialSavedPhase=MoonfallLivingSimulation::WaitCelestialClock(GetCelestialClockSeconds(),Hours);
+ CelestialSessionAnchor=Now;
+ if(!SaveWorldProgress()){
+  CelestialSavedPhase=PreviousPhase;
+  CelestialSessionAnchor=PreviousAnchor;
+  return false;
+ }
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
  // A placed, AI-controlled or secondary custom pawn must never overwrite
@@ -7078,8 +7194,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  static_assert(SaveSlotCount==MoonfallEquipmentLayout::SlotCount ||
      SaveSlotCount==MoonfallEquipmentLayout::SixteenSlotCount ||
      SaveSlotCount==MoonfallEquipmentLayout::FullSlotCount,"Unsupported persistent equipment layout");
- // The writer remains on V17 until expanded native playtesting is complete.
- static_assert(EquipmentSaveVersion==17,"Expanded equipment requires native migration testing before activation");
+ // Only the explicitly isolated editor preview may write V19 equipment.
+ static_assert(EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19),"Expanded equipment requires isolated editor preview");
+ static_assert(!MoonfallEquipmentLayout::bV19EditorPreview||WITH_EDITOR,"V19 must never run in a packaged build");
  if (!MoonfallEquipmentLayout::IsFullLoadoutOwned(WornCodes,MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes)) return false;
  MoonfallEquipmentLayout::FFullLoadout CheckedWorn{};
  if (!MoonfallEquipmentLayout::TryRestoreFlexibleFullLoadout(
@@ -7102,6 +7219,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
  if (!Save) return false;
+ if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
+    !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
+    !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
+ Save->CelestialClockSeconds=GetCelestialClockSeconds();
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
  Save->ActiveShrineId = ActiveShrineId;
@@ -7201,6 +7322,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallLivingSimulation::ValidCelestialSave(Save->CelestialClockSeconds)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -7671,6 +7795,11 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  Health = MaxHealth;
  Mana = FMath::Max(0.f, MaxMana);
  Stamina = FMath::Max(0.f, MaxStamina);
+ // Restore the clock once, only after successful initial load; death cannot rewind time.
+ if(!bWorldProgressInitialized){
+  CelestialSavedPhase=Save->CelestialClockSeconds>=0.0?Save->CelestialClockSeconds:0.0;
+  CelestialSessionAnchor=GetWorld()->GetTimeSeconds();
+ }
  // Publish mastery only after the ordinary load transaction succeeds.
  // Respawn must not replace newer in-memory progress with the disk snapshot.
  if(IsValid(MasteryMode)&&!MasteryMode->IsActorBeingDestroyed()&&!MasteryMode->bMasteryLedgerRestored){
@@ -8749,6 +8878,18 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= MenuTop + 12.f && MouseY <= MenuTop + 40.f) {
      OpenOptions();
+    } else if(bCelestialWaitOpen){
+     const float Center=MenuLeft+MenuWidth*0.5f;
+     if(MouseY>=MenuTop+90.f&&MouseY<=MenuTop+134.f){
+      if(MouseX>=Center-105.f&&MouseX<=Center-55.f)AdjustCelestialWait(-1);
+      else if(MouseX>=Center+55.f&&MouseX<=Center+105.f)AdjustCelestialWait(1);
+     }else if(MouseY>=MenuTop+170.f&&MouseY<=MenuTop+210.f){
+      if(MouseX>=Center-105.f&&MouseX<=Center-5.f)ConfirmCelestialWait();
+      else if(MouseX>=Center+5.f&&MouseX<=Center+105.f)OpenOptions();
+     }
+    } else if(MouseX>=MenuLeft+10.f&&MouseX<=MenuLeft+90.f
+       &&MouseY>=MenuTop+42.f&&MouseY<=MenuTop+60.f){
+     ConfirmCelestialWait();
     } else if (MouseX>=MenuLeft+MenuWidth-150.f && MouseX<=MenuLeft+MenuWidth-10.f
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();

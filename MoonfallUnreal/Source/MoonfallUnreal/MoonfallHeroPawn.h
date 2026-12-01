@@ -182,8 +182,10 @@ public:
  UNavigationInvokerComponent* DungeonNavigationInvoker;
  virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
  virtual void BeginPlay() override;
+ virtual void PossessedBy(AController* NewController) override;
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  virtual void Tick(float DeltaSeconds) override;
+ virtual void CheckJumpInput(float DeltaTime) override;
  // Runtime water state; never serialized to character or checkpoint saves.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
  float Oxygen = 100.f;
@@ -532,6 +534,8 @@ public:
  void RestAtDiscoveredPreviewShrine(AMoonfallCheckpointShrine* Shrine);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Shrines") void OnShrineDiscovered(FName ShrineId);
  // A single permanent world checkpoint. Death never erases experience or items.
+ UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
@@ -570,6 +574,9 @@ public:
  const FString& GetBugReportStatus() const { return BugReportStatus; }
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
+ bool bCelestialWaitOpen=false;
+ int32 CelestialWaitHours=1;
+ FString CelestialWaitStatus;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 FrameGenerationPreference = 0;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bFrameGenerationAvailable = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bFrameGenerationPluginDetected = false;
@@ -875,6 +882,7 @@ public:
 private:
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
+ float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
  bool TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind);
  void ReconcileMasteryOrbOverlaps();
  void AwardConfirmedSkillMastery(MoonfallSkillMastery::Action Action, MoonfallSkillMastery::Challenge Challenge=MoonfallSkillMastery::Challenge::Standard);
@@ -973,6 +981,9 @@ private:
  bool bHasRespawnCheckpointLocation = false;
  // Never write a shrine save before the initial persistent slot has loaded.
  bool bWorldProgressInitialized = false;
+ double CelestialSavedPhase = 0.0;
+ double CelestialSessionAnchor = 0.0;
+ bool bCelestialWaitInProgress = false;
  // Mark the occupied XY cell; routine two-second autosave persists discovery.
  void RevealAtlasAtWorldLocation();
  // Collision-aware teleport during load can fire shrine overlaps before all
@@ -1117,6 +1128,8 @@ private:
  bool bControllerJumpStarted = false;
  void InventorySalvage();
  void OpenOptions();
+ void ConfirmCelestialWait();
+ void AdjustCelestialWait(int32 Direction);
  void OptionsUp();
  void OptionsDown();
  void OptionsLeft();

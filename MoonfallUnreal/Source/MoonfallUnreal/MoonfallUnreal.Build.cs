@@ -3,6 +3,10 @@ public class MoonfallUnreal : ModuleRules
 {
     public MoonfallUnreal(ReadOnlyTargetRules Target) : base(Target)
     {
+        // Packaged Game/Shipping builds cannot opt into V19.
+        bool Preview = Target.Type == TargetType.Editor &&
+            System.Environment.GetEnvironmentVariable("MOONFALL_V19_EDITOR_PREVIEW") == "1";
+        PublicDefinitions.Add("MOONFALL_V19_EDITOR_PREVIEW=" + (Preview ? "1" : "0"));
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.Add("Niagara");
         PrivateDependencyModuleNames.Add("RHI");

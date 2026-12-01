@@ -51,6 +51,15 @@ int main() {
             assert(High==LootRarity(L,Elite,Boss,R/100,500));
             assert(Low<=LootRarityPrecise(L,Elite,Boss,R,50));
             assert(LootRarityPrecise(L,Elite,Boss,R,50)<=High);
+            // Expanded ring builds can exceed the old 500-bps soft threshold.
+            const int Expanded=LootRarityPrecise(L,Elite,Boss,R,650);
+            const int Maximum=LootRarityPrecise(L,Elite,Boss,R,800);
+            assert(High<=Expanded&&Expanded<=Maximum&&Maximum<=5);
+            assert(Maximum>=(Boss?3:Elite?2:0));
+            assert(LootRarityPrecise(L,Elite,Boss,R,801)==Maximum);
+            assert(LootRarityPrecise(L,Elite,Boss,R,-1)==Low);
+            if(L<(Elite?50:60)&&!Boss)assert(Maximum<5);
+            if(Boss&&L<60)assert(Maximum<5);
           }
         static_assert(LootRarity(60,false,true,11,0)==5);
         static_assert(LootRarity(60,false,true,16,500)==5);

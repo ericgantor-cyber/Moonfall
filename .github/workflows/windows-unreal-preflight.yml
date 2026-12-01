@@ -8,6 +8,11 @@ on:
         type: boolean
         required: true
         default: false
+      verify_v19_preview:
+        description: 'Also compile and verify isolated V19 editor equipment preview (requires compile_on_self_hosted)'
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - 'MoonfallUnreal/Build/**'
@@ -121,6 +126,8 @@ jobs:
   unreal-editor-compile:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_on_self_hosted }}
     runs-on: [self-hosted, Windows, X64, unreal-5-4]
+    env:
+      MOONFALL_V19_EDITOR_PREVIEW: '0'
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -193,7 +200,8 @@ jobs:
             'Moonfall.Dungeons.BossVictorySaveRoundTrip',
             'Moonfall.Controls.CurrentInputContract',
             'Moonfall.Quests.ResidentSaveRoundTrip',
-            'Moonfall.Dungeons.EquipmentSaveRoundTrip'
+            'Moonfall.Dungeons.EquipmentSaveRoundTrip',
+            'Moonfall.World.CelestialSaveRoundTrip'
           )
           & ./MoonfallUnreal/Build/Assert-NativeAutomationReport.ps1 -Lines $contents -Required $requiredTests
           # The strict validator requires EditorExitCode=0 and AnyNativeTestFailed=False.
@@ -209,7 +217,7 @@ jobs:
             "LogSHA256=$((Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash)"
             'Scope=UE5.4 Editor automation; not packaged gameplay'
           ) | Set-Content -LiteralPath $proof -Encoding UTF8
-          "Native UE5.4 dungeon and control automation: all seven required tests passed for commit $env:GITHUB_SHA on runner $env:RUNNER_NAME." >> $env:GITHUB_STEP_SUMMARY
+          "Native UE5.4 dungeon, control and celestial automation: all eight required tests passed for commit $env:GITHUB_SHA on runner $env:RUNNER_NAME." >> $env:GITHUB_STEP_SUMMARY
       - name: Preserve native dungeon test evidence
         if: ${{ always() && steps.native_preflight.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -219,6 +227,38 @@ jobs:
             ${{ runner.temp }}/MoonfallNative-${{ github.run_id }}-${{ github.run_attempt }}/Moonfall-Dungeon-TestResult.txt
             ${{ runner.temp }}/MoonfallNative-${{ github.run_id }}-${{ github.run_attempt }}/Moonfall-Dungeon-UE54.log
             ${{ runner.temp }}/MoonfallNative-${{ github.run_id }}-${{ github.run_attempt }}/NativeAutomation-Provenance.txt
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Verify isolated V19 editor preview
+        if: ${{ inputs.verify_v19_preview }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = (& git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'V19 checkout mismatch.' }
+          $preview = Join-Path $env:MOONFALL_NATIVE_REPORT_DIRECTORY 'V19'
+          & ./MoonfallUnreal/Build/Test-V19EditorNative.ps1 -UnrealRoot $env:UE54_ROOT -ReportDirectory $preview
+          if (-not $?) { throw 'V19 native verification failed.' }
+          $actual = (& git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'V19 checkout changed during verification.' }
+          $activation = Join-Path $preview 'V19-Activation.txt'
+          $report = Join-Path $preview 'Moonfall-Dungeon-TestResult.txt'
+          $log = Join-Path $preview 'Moonfall-Dungeon-UE54.log'
+          @(
+            "Commit=$actual"
+            "Run=$env:GITHUB_RUN_ID"
+            "Attempt=$env:GITHUB_RUN_ATTEMPT"
+            "ActivationSHA256=$((Get-FileHash -LiteralPath $activation -Algorithm SHA256).Hash)"
+            "ReportSHA256=$((Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash)"
+            "LogSHA256=$((Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash)"
+            'Scope=isolated V19 Editor automation; not packaged gameplay'
+          ) | Set-Content -LiteralPath (Join-Path $preview 'V19-Provenance.txt') -Encoding UTF8
+      - name: Preserve V19 native evidence
+        if: ${{ always() && inputs.verify_v19_preview && steps.native_preflight.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonfall-v19-editor-native-evidence
+          path: ${{ runner.temp }}/MoonfallNative-${{ github.run_id }}-${{ github.run_attempt }}/V19/
           if-no-files-found: warn
           retention-days: 30
       - name: Save Unreal compilation diagnostics

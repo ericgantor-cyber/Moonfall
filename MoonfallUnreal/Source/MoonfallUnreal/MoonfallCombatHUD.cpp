@@ -1339,8 +1339,14 @@ void AMoonfallCombatHUD::DrawHUD()
      const int32 Trails=Hero->GetCompletedMasteryTrails(Zone);
      if (Orbs>=0 && Orbs<=MoonfallSkillMastery::RouteOrbsPerRegion &&
          Trails>=0 && Trails<=MoonfallSkillMastery::TrailsPerRegion) {
-      DrawText(FString::Printf(TEXT("ORBS %d/%d | TRAILS %d/%d"),Orbs,
-          MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion),
+      const bool bRegionMasteryComplete=Orbs==MoonfallSkillMastery::RouteOrbsPerRegion
+          && Trails==MoonfallSkillMastery::TrailsPerRegion;
+      const FString MasteryProgress=bRegionMasteryComplete
+          ?FString::Printf(TEXT("COMPLETE %d/%d | %d/%d"),Orbs,
+              MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion)
+          :FString::Printf(TEXT("ORBS %d/%d | TRAILS %d/%d"),Orbs,
+              MoonfallSkillMastery::RouteOrbsPerRegion,Trails,MoonfallSkillMastery::TrailsPerRegion);
+      DrawText(MasteryProgress,
           FLinearColor(0.95f,0.80f,0.49f),Left+23.f,Y+55.f,nullptr,Scale*AtlasSideTextScale*0.65f);
      }
     }
@@ -1752,6 +1758,32 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.37f,0.16f,0.22f,0.96f), OptionsCloseX, MenuTop + 12.f, 28.f, 28.f);
   DrawHoverFrame(OptionsCloseX,MenuTop+12.f,28.f,28.f);
   DrawText(TEXT("X"), FLinearColor::White, OptionsCloseX + 9.f, MenuTop + 16.f, nullptr, 0.9f);
+  if(Hero->bCelestialWaitOpen){
+   const float Center=MenuLeft+MenuWidth*0.5f;
+   const int32 Current=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
+   const int32 Target=(Current+Hero->CelestialWaitHours*60)%1440;
+   DrawText(TEXT("CELESTIAL WAIT"),FLinearColor::White,MenuLeft+18.f,MenuTop+17.f,nullptr,0.85f);
+   DrawText(FString::Printf(TEXT("%02d:%02d  >  %02d:%02d"),Current/60,Current%60,Target/60,Target%60),
+     FLinearColor::White,Center-75.f,MenuTop+54.f,nullptr,0.85f);
+   const auto WaitButton=[&](float X,float Y,float W,float H,const TCHAR* Label){
+    DrawRect(FLinearColor(0.20f,0.29f,0.41f,0.98f),X,Y,W,H);
+    DrawHoverFrame(X,Y,W,H);
+    DrawText(Label,FLinearColor::White,X+10.f,Y+10.f,nullptr,0.8f);
+   };
+   WaitButton(Center-105.f,MenuTop+90.f,50.f,44.f,TEXT("-"));
+   WaitButton(Center+55.f,MenuTop+90.f,50.f,44.f,TEXT("+"));
+   DrawText(FString::Printf(TEXT("%d h"),Hero->CelestialWaitHours),FLinearColor::White,Center-20.f,MenuTop+100.f,nullptr,0.95f);
+   WaitButton(Center-105.f,MenuTop+170.f,100.f,40.f,TEXT("WAIT"));
+   WaitButton(Center+5.f,MenuTop+170.f,100.f,40.f,TEXT("CANCEL"));
+   DrawText(TEXT("Home/End or D-pad: hours"),FLinearColor::White,MenuLeft+12.f,MenuTop+218.f,nullptr,0.65f);
+   DrawText(TEXT("Enter/A: wait | Esc/B: back"),FLinearColor::White,MenuLeft+12.f,MenuTop+238.f,nullptr,0.65f);
+   DrawText(Hero->CelestialWaitStatus,FLinearColor(1.f,0.68f,0.48f),MenuLeft+12.f,MenuTop+257.f,nullptr,0.62f);
+   DrawLiveMenuHitCue();
+   return;
+  }
+  DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
+  DrawHoverFrame(MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
+  DrawText(TEXT("WAIT [A]"),FLinearColor::White,MenuLeft+14.f,MenuTop+43.f,nullptr,0.65f);
   DrawText(bCompactOptions ? TEXT("MOONFALL | OPTIONS") : TEXT("MOONFALL | GRAPHICS & ACCESSIBILITY"),
       FLinearColor::White, MenuLeft + 18.f, MenuTop + 17.f, nullptr, bCompactOptions ? 0.83f : 1.05f);
   const float ReportX=MenuLeft+MenuWidth-150.f;
@@ -1987,7 +2019,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawRect(FLinearColor(0.04f,0.035f,0.10f,0.96f),MX,MY,MW,MH);
      DrawModalChrome(MX,MY,MW,MH,FLinearColor(0.46f,0.61f,0.58f,1.f));
      DrawText(TEXT("CHARACTER MASTERY"),FLinearColor::White,MX+14,MY+13,nullptr,0.92f);
-     DrawText(TEXT("PREVIEW | bonuses not active"),FLinearColor(1.f,0.79f,0.43f),MX+14,MY+35,nullptr,0.70f);
+     DrawText(TEXT("PREVIEW | passive bonuses active"),FLinearColor(1.f,0.79f,0.43f),MX+14,MY+35,nullptr,0.70f);
      struct FSkillRow {M::Skill Skill;const TCHAR* Name;const TCHAR* Symbol;const TCHAR* Effect;const TCHAR* Source;FLinearColor Tint;};
      const FSkillRow Rows[]={
       {M::Skill::Swordsmanship,TEXT("Swordsmanship"),TEXT("SW"),TEXT("melee damage"),TEXT("Sword victories"),FLinearColor(0.90f,0.56f,0.40f)},
@@ -3828,8 +3860,9 @@ void AMoonfallCombatHUD::DrawHUD()
      FLinearColor(0.53f,0.77f,0.92f));
   const auto Climate=MoonfallLivingSimulation::WeatherFor(ClimateRegion,
       MoonfallLivingSimulation::Phase(GetWorld()->GetTimeSeconds(),360.f));
-  DrawText(FString::Printf(TEXT("%s  |  %s"),
-      bSanctuaryObjective?TEXT("FIRSTLIGHT"):TEXT("WEATHER"),
+  const int32 ClockMinute=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
+  DrawText(FString::Printf(TEXT("%02d:%02d | %s"),
+      ClockMinute/60,ClockMinute%60,
       UTF8_TO_TCHAR(MoonfallLivingSimulation::WeatherName(Climate))),
     FLinearColor(0.7f,0.85f,0.96f),Left+Width-160.f,Top+7.f,nullptr,0.64f);
   DrawText(Objective, FLinearColor::White,

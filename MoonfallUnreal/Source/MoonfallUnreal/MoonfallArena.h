@@ -6,12 +6,14 @@ class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UTextRenderComponent;
 class UPointLightComponent;
+class UDirectionalLightComponent;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallArena();
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // The public 30-entrance road uses one instanced mesh instead of
  // thirty individually ticking mesh actors.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|World")
@@ -36,8 +38,13 @@ public:
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RegionWeatherLights;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World")
  bool bEnableRegionalLandmarks = true;
- void UpdateRegionWeather(float WorldTime);
+ void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0);
+ void UpdateCelestialGlobalLighting(double CelestialTime);
+ // A unique movable directional light must also carry the MoonfallCelestial actor tag.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|World|Lighting")
+ bool bEnableCelestialGlobalLighting = true;
  int32 LastRegionWeatherPhase = -1;
+ int32 LastRegionalCelestialHour = -1;
  int32 AppliedRegionWeather[6] = {INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE};
  // Artist-facing opt-out. Doesn't affect the physical shrine or world routes.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
@@ -51,6 +58,11 @@ public:
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
+ TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
+ bool bCelestialLightResolved=false;
+ bool bCelestialLightApplied=false;
+ int32 LastGlobalLightBucket=-1;
+ float CelestialBaseIntensity=0.f;
  UPROPERTY() UStaticMesh* ProductionColumn = nullptr;
  UPROPERTY() UStaticMesh* ProductionShield = nullptr;
  void CreateBlock(FVector Position, FVector Scale);

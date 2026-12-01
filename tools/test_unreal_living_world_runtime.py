@@ -15,6 +15,43 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(!ValidCelestialWait(0)&&!ValidCelestialWait(25));
+ for(int Hours=1;Hours<=24;++Hours){
+  assert(ValidCelestialWait(Hours));
+  assert(WaitCelestialClock(7100.0,Hours)==std::fmod(7100.0+Hours*300.0,CelestialDaySeconds));
+ }
+ assert(WaitCelestialClock(123.0,24)==123.0);
+ assert(WaitCelestialClock(123.0,0)==123.0);
+ assert(WaitCelestialClock(-1.0,1)==-1.0);
+ assert(ValidCelestialSave(-1.0)&&ValidCelestialSave(0.0)&&ValidCelestialSave(7199.9));
+ assert(!ValidCelestialSave(-2.0)&&!ValidCelestialSave(7200.0));
+ assert(!ValidCelestialSave(std::numeric_limits<double>::quiet_NaN()));
+ assert(!ValidCelestialSave(std::numeric_limits<double>::infinity()));
+ assert(AdvanceCelestialClock(7199.0,10.0,12.0)==1.0);
+ assert(AdvanceCelestialClock(-1.0,10.0,15.0)==5.0);
+ assert(AdvanceCelestialClock(125.0,10.0,9.0)==125.0);
+ assert(AdvanceCelestialClock(125.0,10.0,std::numeric_limits<double>::infinity())==125.0);
+ assert(CelestialLightBucket(0)==0&&CelestialLightBucket(1439)==143);
+ assert(GlobalCelestialLightScale(72)==1.f&&GlobalCelestialLightScale(0)>=0.29f);
+ for(int Bucket=0;Bucket<144;++Bucket){
+  const float Scale=GlobalCelestialLightScale(Bucket);
+  assert(Scale>=0.29f&&Scale<=1.f);
+  if(Bucket<72)assert(Scale<=GlobalCelestialLightScale(Bucket+1));
+  if(Bucket>72)assert(Scale<=GlobalCelestialLightScale(Bucket-1));
+ }
+ assert(CelestialMinute(0.0)==720&&CelestialMinute(3600.0)==0);
+ assert(CelestialMinute(7200.0)==720&&CelestialMinute(7205.0)==721);
+ assert(CelestialMinute(-1.0)==720);
+ assert(CelestialMinute(std::numeric_limits<double>::infinity())==720);
+ assert(CelestialMinute(std::numeric_limits<double>::quiet_NaN())==720);
+ for(int Minute=0;Minute<1440;++Minute){
+  assert(CelestialHour(Minute)==Minute/60);
+  const float Scale=RegionalCelestialLightScale(CelestialHour(Minute));
+  assert(Scale>=0.69f&&Scale<=1.f);
+ }
+ assert(RegionalCelestialLightScale(12)==1.f);
+ assert(RegionalCelestialLightScale(0)<RegionalCelestialLightScale(6));
+ assert(RegionalCelestialLightScale(-1)==1.f&&RegionalCelestialLightScale(24)==1.f);
  assert(MoonfallPackTactics::RoleForBossMinion(0)==MoonfallPackTactics::CombatRole::Vanguard);
  assert(MoonfallPackTactics::IsCasterRole(MoonfallPackTactics::RoleForBossMinion(1)));
  assert(MoonfallPackTactics::RoleForEncounterSlot(1,false)==MoonfallPackTactics::CombatRole::Ranged);
@@ -1062,6 +1099,40 @@ int main(){
         self.assertIn("IsRecentlyInCombatForAmbientAI() const",hero)
         self.assertNotIn("GetAllActorsOfClass(",npc)
 
+    def test_global_celestial_lighting_only_modifies_explicit_unique_sun(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        global_light=arena.split("void AMoonfallArena::UpdateCelestialGlobalLighting(",1)[1].split("\n}",1)[0]
+        self.assertIn('ActorHasTag(FName(TEXT("MoonfallCelestial")))',global_light)
+        self.assertIn("TaggedCount==1&&IsValid(Selected)",global_light)
+        self.assertIn("EComponentMobility::Movable",global_light)
+        self.assertNotIn("NewObject",global_light)
+        self.assertNotIn("SetLightColor",global_light)
+        self.assertLess(global_light.index("if(LastGlobalLightBucket==Bucket)return;"),global_light.index("Light->SetIntensity("))
+        self.assertIn("LivingArena->UpdateCelestialGlobalLighting(IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
+        end=arena.split("void AMoonfallArena::EndPlay(",1)[1].split("\n}",1)[0]
+        self.assertIn("Light->SetIntensity(CelestialBaseIntensity);",end)
+
+    def test_celestial_wait_is_explicit_safe_and_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        wait=hero.split("bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours)",1)[1].split("\n}",1)[0]
+        for guard in ("NM_Standalone","GetPlayerPawn(this,0)!=this","bWorldProgressSaveInProgress","IsRecentlyInCombatForAmbientAI()","IsMovingOnGround()","IsNearStartingSanctuary()","TActorIterator<AMoonfallEnemy>"):
+            self.assertLess(wait.index(guard),wait.index("CelestialSavedPhase=MoonfallLivingSimulation::WaitCelestialClock"))
+        self.assertLess(wait.index("if(!SaveWorldProgress())"),wait.index("CelestialSavedPhase=PreviousPhase;"))
+        self.assertIn("CelestialSessionAnchor=PreviousAnchor;",wait)
+        self.assertNotIn("SetGlobalTimeDilation",wait)
+
+    def test_celestial_checkpoint_validation_and_respawn_no_rewind(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        writer=hero.split("bool AMoonfallHeroPawn::SaveWorldProgress()",1)[1].split("\n}",1)[0]
+        reader=hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split("\n}",1)[0]
+        self.assertIn("double CelestialClockSeconds = -1.0;",save)
+        self.assertLess(writer.index("ValidCelestialSave(CelestialSavedPhase)"),writer.index("Save->CelestialClockSeconds=GetCelestialClockSeconds();"))
+        self.assertLess(reader.index("ValidCelestialSave(Save->CelestialClockSeconds)"),reader.index("bWorldProgressLoadInProgress = true;"))
+        self.assertLess(reader.index("TeleportTo(SavedCheckpoint"),reader.index("CelestialSavedPhase=Save->CelestialClockSeconds"))
+        self.assertIn("if(!bWorldProgressInitialized){\n  CelestialSavedPhase=",reader)
+
     def test_regional_geometry_reserves_instances_and_weather_keeps_zone_identity(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         region=arena.split("void AMoonfallArena::CreateRegionalLandmarks()",1)[1].split(
@@ -1078,9 +1149,12 @@ int main(){
         self.assertIn("WeatherFor(Zone,Phase)",weather)
         self.assertIn("LastRegionWeatherPhase=-1;", region)
         self.assertIn("for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;", region)
-        self.assertLess(weather.index("if (AppliedRegionWeather[Zone]==WeatherId) continue;"),
+        self.assertIn("LastRegionalCelestialHour=-1;", region)
+        self.assertIn("const bool bHourChanged=LastRegionalCelestialHour!=Hour;",weather)
+        self.assertIn("if (LastRegionWeatherPhase==Phase && !bHourChanged) return;",weather)
+        self.assertLess(weather.index("if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;"),
                         weather.index("Light->SetLightColor(Tint);"))
-        self.assertLess(weather.index("Light->SetIntensity(Intensity);"),
+        self.assertLess(weather.index("Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));"),
                         weather.index("AppliedRegionWeather[Zone]=WeatherId;"))
         self.assertIn("const int32 WeatherId=static_cast<int32>(Weather);", weather)
         self.assertLess(arena.index("DungeonRoad->PreAllocateInstancesMemory(30);"),
@@ -1105,6 +1179,9 @@ int main(){
         quest=hud.split("// World-wide quest tracker,",1)[1].split(
             "// Compact circular resource HUD",1)[0]
         self.assertIn("MoonfallLivingSimulation::WeatherName(Climate)",quest)
+        self.assertIn("CelestialMinute(Hero->GetCelestialClockSeconds())",quest)
+        self.assertIn('TEXT("%02d:%02d | %s")',quest)
+        self.assertIn("ClockMinute/60,ClockMinute%60",quest)
         self.assertNotIn("TActorIterator",quest)
         self.assertNotIn("GetAllActorsOfClass",quest)
 
@@ -1239,7 +1316,7 @@ int main(){
         self.assertIn("RegisterLivingResident(*It);",mode)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",mode)
-        self.assertIn("LivingArena->UpdateRegionWeather(Now);",mode)
+        self.assertIn("LivingArena->UpdateRegionWeather(Now,IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
         self.assertIn("MoonfallLivingSimulation::MayEncounter(",mode)
         self.assertIn("Hero->IsNearStartingSanctuary()",mode)
         self.assertIn("HeroLocation.Y > -1800.f",mode)
@@ -1542,5 +1619,25 @@ int main(){
         self.assertIn("Parent->DungeonChamberIndex==DungeonChamberIndex",enemy)
         self.assertIn("bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot",enemy)
         self.assertIn("!Enemy->HasLiveEncounterParent()",projectile)
+
+    def test_atlas_mastery_completion_requires_all_orbs_and_trails(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        start=hud.index("const bool bRegionMasteryComplete=")
+        block=hud[start:hud.index("DrawText(MasteryProgress",start)]
+        self.assertIn("Orbs==MoonfallSkillMastery::RouteOrbsPerRegion",block)
+        self.assertIn("&& Trails==MoonfallSkillMastery::TrailsPerRegion",block)
+        self.assertIn('TEXT("COMPLETE %d/%d | %d/%d")',block)
+        self.assertIn('TEXT("ORBS %d/%d | TRAILS %d/%d")',block)
+
+    def test_ambient_greetings_rotate_without_new_encounter_state(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        self.assertIn("EncounterDialogueVariant(Region,Phase)",pulse)
+        for name in ("MerchantGreetings","PatrolGreetings","WayfarerGreetings","DisputeGreetings"):
+            greetings=pulse.split(name+"[3]={",1)[1].split("};",1)[0]
+            self.assertEqual(greetings.count('TEXT("'),3)
+            self.assertIn("FText::FromString("+name+"[DialogueVariant])",pulse)
+        self.assertIn("RegionRumors[Region]",pulse)
+        self.assertNotIn("SetTimer(",pulse)
 
 if __name__=="__main__":unittest.main()

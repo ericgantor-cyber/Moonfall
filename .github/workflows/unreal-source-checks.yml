@@ -591,15 +591,20 @@ jobs:
           workflows = [Path('.github/workflows') / name for name in
                        ('unreal-source-checks.yml', 'unreal-gear-advisor-policy.yml')]
           counts = Counter()
+          previews = Counter()
           for workflow in workflows:
-              counts.update(re.findall(r'^\s+run: bash tools/run_unreal_sanitizer\.sh (tools/test_[a-z0-9_]+\.cpp)$',
-                                       workflow.read_text(), re.MULTILINE))
+              source = workflow.read_text()
+              counts.update(re.findall(r'^[ \t]+(?:run: )?bash tools/run_unreal_sanitizer\.sh (tools/test_[a-z0-9_]+\.cpp)$',
+                                       source, re.MULTILINE))
+              previews.update(re.findall(r'^[ \t]+(?:run: )?bash tools/run_unreal_sanitizer\.sh (tools/test_[a-z0-9_]+\.cpp) --v19-preview$',
+                                         source, re.MULTILINE))
           missing = sorted(files - counts.keys())
           stale = sorted(counts.keys() - files)
           duplicates = sorted(name for name, count in counts.items() if count != 1)
-          if not files or missing or stale or duplicates:
-              raise SystemExit(f'Sanitizer coverage mismatch: missing={missing}, stale={stale}, duplicates={duplicates}')
-          print(f'All {len(files)} portable C++ suites have exactly one sanitizer invocation.')
+          expected_previews = Counter({'tools/test_unreal_gear_advisor_policy.cpp': 1})
+          if not files or missing or stale or duplicates or previews != expected_previews:
+              raise SystemExit(f'Sanitizer coverage mismatch: missing={missing}, stale={stale}, duplicates={duplicates}, previews={previews}')
+          print(f'All {len(files)} portable C++ suites have exactly one default sanitizer invocation; V19 equipment preview also covered.')
           PY
 
       - name: Publish independent regression results

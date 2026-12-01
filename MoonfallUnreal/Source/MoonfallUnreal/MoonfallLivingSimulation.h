@@ -36,6 +36,37 @@ int ProcessNearbyResidents(int cursor,int registered,
  return (start+inspected)%registered;
 }
 constexpr float PulseSeconds=4.f;
+// One 24-hour celestial day takes 7200 real gameplay seconds, starting at noon.
+// Persistent phase drives regional and explicitly opted-in global lighting.
+inline constexpr double CelestialDaySeconds=7200.0;
+inline bool ValidCelestialSave(double Value){return Value==-1.0||(std::isfinite(Value)&&Value>=0.0&&Value<CelestialDaySeconds);}
+inline double AdvanceCelestialClock(double Saved,double Anchor,double Now){
+ const double Base=ValidCelestialSave(Saved)&&Saved>=0.0?Saved:0.0;
+ if(!std::isfinite(Anchor)||!std::isfinite(Now)||Anchor<0.0||Now<Anchor)return Base;
+ return std::fmod(Base+std::fmod(Now-Anchor,CelestialDaySeconds),CelestialDaySeconds);
+}
+constexpr bool ValidCelestialWait(int Hours){return Hours>=1&&Hours<=24;}
+inline double WaitCelestialClock(double Current,int Hours){
+ if(!ValidCelestialWait(Hours)||!ValidCelestialSave(Current)||Current<0.0)return Current;
+ return std::fmod(Current+Hours*300.0,CelestialDaySeconds);
+}
+inline int CelestialMinute(double Seconds) {
+ if(!std::isfinite(Seconds)||Seconds<0.0)return 720;
+ return (720+static_cast<int>(std::fmod(Seconds,CelestialDaySeconds)/5.0))%1440;
+}
+constexpr int CelestialLightBucket(int Minute){return Minute>=0&&Minute<1440?Minute/10:72;}
+constexpr float GlobalCelestialLightScale(int Bucket){
+ if(Bucket<0||Bucket>=144)return 1.f;
+ const int FromNoon=Bucket>=72?Bucket-72:72-Bucket;
+ const float Day=1.f-static_cast<float>(FromNoon)/72.f;
+ return 0.30f+0.70f*Day*Day*(3.f-2.f*Day);
+}
+constexpr int CelestialHour(int Minute){return Minute>=0&&Minute<1440?Minute/60:12;}
+constexpr float RegionalCelestialLightScale(int Hour){
+ if(Hour<0||Hour>=24)return 1.f;
+ const int FromNoon=Hour>=12?Hour-12:12-Hour;
+ return 1.f-0.025f*FromNoon;
+}
 enum class EWeather { Clear, Fog, Rain, Storm, Snow, Ash };
 enum class EEvent { Merchant, Patrol, Rescue, Dispute, Monster };
 enum class EActivity { Work, Patrol, Travel, Rest, Shelter };
@@ -114,6 +145,12 @@ constexpr EEvent EncounterFor(int region,int phase) {
  return slot==0?EEvent::Merchant:slot==1?EEvent::Patrol:
   slot==2?EEvent::Rescue:slot==3?EEvent::Dispute:EEvent::Monster;
 }
+// Rotate recurring encounter dialogue without additional state or actors.
+constexpr int EncounterDialogueVariant(int Region,int Phase){
+ return Region<0||Region>=RegionCount||Phase<0?0:((Phase/5)%3+Region%3)%3;
+}
+static_assert(EncounterDialogueVariant(0,0)==0&&EncounterDialogueVariant(0,5)==1&&EncounterDialogueVariant(0,10)==2&&EncounterDialogueVariant(0,15)==0,"Dialogue rotation");
+static_assert(EncounterDialogueVariant(5,0)==2&&EncounterDialogueVariant(-1,5)==0&&EncounterDialogueVariant(6,5)==0&&EncounterDialogueVariant(0,-1)==0,"Dialogue region boundaries");
 // Weather influences which story can start; avoid unexpected hostile spawns
 // during severe, low-visibility conditions. Ordinary weather is unchanged.
 constexpr EEvent EncounterForWeather(int region,int phase,EWeather weather) {

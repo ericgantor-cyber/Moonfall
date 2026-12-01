@@ -1091,6 +1091,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         # Quest log has its own keyboard browsing controls, not bag paging.
         inventory_hud = self.hud.split("if(Hero->bQuestLogOpen) {", 1)[0] + self.hud.split(
             "// Wide illustrated Atlas inspired by ink-wash/hand-drawn cartography.", 1)[1]
+        # The Options-only wait dialog has its own keyboard controls.
+        wait_start = inventory_hud.index("if(Hero->bCelestialWaitOpen){")
+        wait_end = inventory_hud.index("DrawText(bCompactOptions ? TEXT", wait_start)
+        wait_hud = inventory_hud[wait_start:wait_end]
+        self.assertIn("Home/End", wait_hud)
+        self.assertIn("DrawLiveMenuHitCue();", wait_hud)
+        inventory_hud = inventory_hud[:wait_start] + inventory_hud[wait_end:]
         self.assertNotIn("PgUp/PgDn", inventory_hud)
         self.assertNotIn("Home/End", inventory_hud)
         log = self.hud.split("if(Hero->bQuestLogOpen) {", 1)[1].split(
@@ -1336,6 +1343,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_mastery_agility_jump_bonus_is_grounded_and_scoped(self):
+        jump = self.hero_cpp.split("void AMoonfallHeroPawn::CheckJumpInput(", 1)[1].split("void AMoonfallHeroPawn::TryJump(", 1)[0]
+        for guard in ("bPressedJump", "IsValid(Movement)", "Movement->IsMovingOnGround()",
+                      "FMath::IsFinite(Movement->JumpZVelocity)", "!bWorldProgressSaveInProgress",
+                      "SkillMasteryBonus(MoonfallSkillMastery::Skill::Agility)", "FMath::IsFinite(Boosted)"):
+            self.assertLess(jump.index(guard), jump.index("TGuardValue<float> ScopedJumpVelocity"))
+        self.assertLess(jump.index("TGuardValue<float> ScopedJumpVelocity"), jump.index("Super::CheckJumpInput(DeltaTime)"))
+        self.assertNotIn("AirDash", jump)
+
+    def test_mastery_passive_effects_remain_preview_owned(self):
+        pawn = self.hero_cpp
+        accessor = pawn.split("float AMoonfallHeroPawn::SkillMasteryBonus(", 1)[1].split("void AMoonfallHeroPawn::AwardConfirmedSkillMastery(", 1)[0]
+        self.assertIn("GetMasteryPreviewOwner()", accessor)
+        self.assertIn("Mode?MoonfallSkillMastery::PassiveBonusBps(Mode->MasterySessionLedger,Skill)*0.0001f:0.f", accessor)
+        for effect in ("Survival", "Arcane", "Swordsmanship", "Strength"):
+            self.assertIn("(1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::"+effect+"))", pawn)
+        self.assertIn("DamageAfterGuard *= 0.4f;", pawn)
+        self.assertNotIn("SkillMasteryBonus(MoonfallSkillMastery::Skill::Defense)", pawn)
+
     def test_mastery_preview_confirmed_action_guards(self):
         owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
         for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
@@ -1378,11 +1404,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
-        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+        for token in ("PREVIEW | passive bonuses active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
                       "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
             self.assertIn(token, profile)
         self.assertNotIn("M::Skill::Defense", profile)
         self.assertNotIn("TryAward(", profile)
+
+    def test_mastery_orb_reconciliation_handles_late_possession(self):
+        possession = self.hero_cpp.split("void AMoonfallHeroPawn::PossessedBy(", 1)[1].split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps(", 1)[0]
+        schedule = "SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)"
+        for guard in ("Super::PossessedBy(NewController)", "HasAuthority()", "bWorldProgressInitialized",
+                      "IsMasteryCheckpointPreview()", "IsValid(NewController)", "NewController->IsPlayerController()"):
+            self.assertLess(possession.index(guard), possession.index(schedule))
+        reconcile = self.hero_cpp.split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(reconcile.index("GetMasteryPreviewOwner()"), reconcile.index("TActorIterator<AMoonfallMasteryOrb>"))
 
     def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
         body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
@@ -5098,7 +5133,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback, next_operation in (
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
-            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale);", "const float Window"),
+            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
@@ -5993,6 +6028,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "Moonfall.Controls.CurrentInputContract",
             "Moonfall.Quests.ResidentSaveRoundTrip",
             "Moonfall.Dungeons.EquipmentSaveRoundTrip",
+            "Moonfall.World.CelestialSaveRoundTrip",
         ]
         # Check the actual PowerShell $required array, not merely names that
         # might occur in comments, unrelated strings or example commands.
@@ -6006,6 +6042,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         readme_names = re.findall(r"^\s*\d+\. `(Moonfall\.[A-Za-z0-9_.]+)`\s*$", section, re.MULTILINE)
         self.assertEqual(runner_names, expected)
         self.assertEqual(readme_names, expected)
+        workflow = (ROOT.parents[2] / ".github" / "workflows" / "windows-unreal-preflight.yml").read_text(encoding="utf-8")
+        workflow_array = workflow.split("$requiredTests = @(", 1)[1].split(")", 1)[0]
+        self.assertEqual(re.findall(r"'(Moonfall\.[A-Za-z0-9_.]+)'", workflow_array), expected)
+        self.assertIn("all eight required tests passed", workflow)
         self.assertIn("EditorExitCode=0", section)
         self.assertIn("AnyNativeTestFailed=False", section)
         self.assertIn("compile_on_self_hosted=true", section)
@@ -6482,7 +6522,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Legacy->DefeatedDungeonBossMask, 0", source)
         self.assertIn("Legacy->Salvage, 9876", source)
         self.assertIn("Legacy->Level, 23", source)
-        self.assertIn("all seven required native tests explicitly passed", runner)
+        self.assertIn("all eight required native tests explicitly passed", runner)
         self.assertIn("Moonfall.Dungeons.EquipmentSaveRoundTrip", source)
         for token in ("Serialize malformed equipment fixture",
                       "Deserialize malformed equipment fixture",
@@ -8663,6 +8703,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen", collect)
         self.assertLess(collect.index("Hero->bAtlasOpen"),
                         collect.index("const FVector HeroPosition = Hero->GetActorLocation();"))
+
+    def test_v19_editor_equipment_preview_is_isolated(self):
+        policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
+        build = (ROOT / "MoonfallUnreal.Build.cs").read_text(encoding="utf-8")
+        self.assertIn("#define MOONFALL_V19_EDITOR_PREVIEW 0", policy)
+        self.assertIn("ActiveSlotCount=bV19EditorPreview?FullSlotCount:SlotCount", policy)
+        self.assertIn("Target.Type == TargetType.Editor", build)
+        self.assertIn('GetEnvironmentVariable("MOONFALL_V19_EDITOR_PREVIEW") == "1"', build)
+        slot = self.hero_cpp.split("const FString& AMoonfallHeroPawn::MoonfallWorldSlot() const", 1)[1].split("AMoonfallHeroPawn::AMoonfallHeroPawn()", 1)[0]
+        preview = slot.split("if(MoonfallEquipmentLayout::bV19EditorPreview){", 1)[1].split("\n }", 1)[0]
+        for name in ("Campaign", "Mastery", "Custom", "CustomMastery", "Pilot", "PilotMastery"):
+            self.assertIn('TEXT("MoonfallV19Editor'+name+'WorldV1")', preview)
+        for result in ("GearPilotMastery:GearPilot", "GearCustomMastery:GearCustom", "GearMastery:GearCampaign"):
+            self.assertIn(result, preview)
+        self.assertIn("static_assert(!MoonfallEquipmentLayout::bV19EditorPreview||WITH_EDITOR", self.hero_cpp)
+        self.assertIn("EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19)", self.hero_cpp)
 
 
 if __name__ == "__main__":

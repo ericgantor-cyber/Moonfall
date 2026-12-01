@@ -8,6 +8,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPersistentSave.h"
 #include "MoonfallMasterySave.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallMoney.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "Kismet/GameplayStatics.h"
@@ -578,5 +579,36 @@ bool FMoonfallInventoryStorageSaveTest::RunTest(const FString& Parameters)
  if(!RoundTrip())return false;
  return !HasAnyErrors();
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallCelestialSaveRoundTripTest,
+ "Moonfall.World.CelestialSaveRoundTrip",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMoonfallCelestialSaveRoundTripTest::RunTest(const FString& Parameters)
+{
+ using namespace MoonfallLivingSimulation;
+ auto* Original=Cast<UMoonfallPersistentSave>(
+  UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
+ if(!TestNotNull(TEXT("New celestial save"),Original))return false;
+ TestEqual(TEXT("Legacy default is absent clock"),Original->CelestialClockSeconds,-1.0);
+ for(const int32 Version:{17,19}){
+  Original->Version=Version;
+  for(const double Phase:{-1.0,0.0,1234.5,3599.5,3600.0,7199.75,7200.0,-2.0}){
+   Original->CelestialClockSeconds=Phase;
+   TArray<uint8> Bytes;
+   if(!TestTrue(TEXT("Serialize clock without disk slot"),UGameplayStatics::SaveGameToMemory(Original,Bytes)))return false;
+   const auto* Restored=Cast<UMoonfallPersistentSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+   if(!TestNotNull(TEXT("Restore celestial save from memory"),Restored))return false;
+   TestEqual(TEXT("Schema preserved"),Restored->Version,Version);
+   TestEqual(TEXT("Exact phase retained"),Restored->CelestialClockSeconds,Phase);
+   TestEqual(TEXT("Loaded clock validity"),ValidCelestialSave(Restored->CelestialClockSeconds),Phase==-1.0||(Phase>=0.0&&Phase<7200.0));
+   if(ValidCelestialSave(Phase)&&Phase>=0.0){
+    TestEqual(TEXT("Restored time of day"),CelestialMinute(Restored->CelestialClockSeconds),CelestialMinute(Phase));
+    TestEqual(TEXT("Clock advances from saved phase"),AdvanceCelestialClock(Restored->CelestialClockSeconds,10.0,11.0),std::fmod(Phase+1.0,CelestialDaySeconds));
+   }
+  }
+ }
+ return !HasAnyErrors();
+}
+
 
 #endif
