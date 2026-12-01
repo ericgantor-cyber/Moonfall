@@ -2535,7 +2535,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  // closes or opens another panel. Keyboard C, Enter and Space stay separate.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
- if (bOptionsOpen) return;
+ if (bOptionsOpen) { ConfirmCelestialWait(); return; }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
@@ -4128,6 +4128,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bCharacterProfessionsPageOpen = false;
   bSpellBookOpen = false;
   bOptionsOpen = false;
+  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
   bQuestLogOpen = false;
   QuestLogSelection = 0;
@@ -4723,7 +4724,22 @@ void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())UpgradeInventoryItem(InventorySelection);
 }
 
+void AMoonfallHeroPawn::ConfirmCelestialWait(){
+ if(!bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
+ if(!bCelestialWaitOpen){
+  bCelestialWaitOpen=true;CelestialWaitHours=1;CelestialWaitStatus.Reset();return;
+ }
+ if(TryWaitCelestialHours(CelestialWaitHours)){
+  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
+ }else CelestialWaitStatus=TEXT("Wait at safe sanctuary ground.");
+}
+void AMoonfallHeroPawn::AdjustCelestialWait(int32 Direction){
+ if(!bOptionsOpen||!bCelestialWaitOpen||(Direction!=1&&Direction!=-1))return;
+ CelestialWaitHours=FMath::Clamp(CelestialWaitHours+Direction,1,24);
+ CelestialWaitStatus.Reset();
+}
 void AMoonfallHeroPawn::OpenOptions() {
+ if(bOptionsOpen&&bCelestialWaitOpen){bCelestialWaitOpen=false;CelestialWaitStatus.Reset();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bResidentContextOpen || FocusedResident.IsValid()) { CloseResidentContext(); return; }
@@ -4757,6 +4773,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   BufferedDodgeDirection = FVector::ZeroVector;
  }
  bOptionsOpen = !bOptionsOpen;
+ bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  if (bOptionsOpen) RefreshGraphicsMemoryAudit();
  BugBreadcrumbs.Record(bOptionsOpen?MoonfallDiagnostics::EEvent::OptionsOpened:MoonfallDiagnostics::EEvent::OptionsClosed,FPlatformTime::Seconds());
  // Match the inventory close workflow and allow the Options X to be clicked.
@@ -4973,6 +4990,7 @@ void AMoonfallHeroPawn::OptionsUp() {
   KeepInventorySelectionVisible();
   return;
  }
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
 }
 void AMoonfallHeroPawn::OptionsDown() {
@@ -5017,6 +5035,7 @@ void AMoonfallHeroPawn::OptionsDown() {
   KeepInventorySelectionVisible();
   return;
  }
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % 8;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
@@ -5073,6 +5092,7 @@ void AMoonfallHeroPawn::OptionsRight() {
  AdjustOption(1);
 }
 void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
+ if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(Direction);return;}
  if (!bOptionsOpen || !GEngine || (Direction != -1 && Direction != 1)
      || OptionsSelection < 0 || OptionsSelection > 7) return;
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
@@ -6822,6 +6842,7 @@ void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentSpendSelected() {
+ if(bOptionsOpen&&!bTalentWebOpen){ConfirmCelestialWait();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
  if (!bTalentWebOpen || Health<=0.f || !FMath::IsFinite(Health)
      || IsActorBeingDestroyed() || !GetWorld() || bWorldProgressLoadInProgress
@@ -8808,6 +8829,18 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= MenuTop + 12.f && MouseY <= MenuTop + 40.f) {
      OpenOptions();
+    } else if(bCelestialWaitOpen){
+     const float Center=MenuLeft+MenuWidth*0.5f;
+     if(MouseY>=MenuTop+90.f&&MouseY<=MenuTop+134.f){
+      if(MouseX>=Center-105.f&&MouseX<=Center-55.f)AdjustCelestialWait(-1);
+      else if(MouseX>=Center+55.f&&MouseX<=Center+105.f)AdjustCelestialWait(1);
+     }else if(MouseY>=MenuTop+170.f&&MouseY<=MenuTop+210.f){
+      if(MouseX>=Center-105.f&&MouseX<=Center-5.f)ConfirmCelestialWait();
+      else if(MouseX>=Center+5.f&&MouseX<=Center+105.f)OpenOptions();
+     }
+    } else if(MouseX>=MenuLeft+10.f&&MouseX<=MenuLeft+90.f
+       &&MouseY>=MenuTop+42.f&&MouseY<=MenuTop+60.f){
+     ConfirmCelestialWait();
     } else if (MouseX>=MenuLeft+MenuWidth-150.f && MouseX<=MenuLeft+MenuWidth-10.f
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
