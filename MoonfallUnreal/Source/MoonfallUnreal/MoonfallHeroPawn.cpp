@@ -867,7 +867,15 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
  const bool bImmersion=CharacterRig->MaterialScalars.Contains(ImmersionControl);
  const bool bWear=CharacterRig->MaterialScalars.Contains(WearControl);
  const bool bFatigue=CharacterRig->MaterialScalars.Contains(FatigueControl);
- if (!bImmersion && !bWear && !bFatigue) return;
+ static const FName RadianceControl(TEXT("Morality.Radiance"));
+ static const FName CorruptionControl(TEXT("Morality.Corruption"));
+ static const FName AngelicControl(TEXT("Morality.Angelic"));
+ static const FName DemonicControl(TEXT("Morality.Demonic"));
+ const bool bRadiance=CharacterRig->MaterialScalars.Contains(RadianceControl);
+ const bool bCorruption=CharacterRig->MaterialScalars.Contains(CorruptionControl);
+ const bool bAngelic=CharacterRig->MaterialScalars.Contains(AngelicControl);
+ const bool bDemonic=CharacterRig->MaterialScalars.Contains(DemonicControl);
+ if (!bImmersion && !bWear && !bFatigue && !bRadiance && !bCorruption && !bAngelic && !bDemonic) return;
  const double Now = FPlatformTime::Seconds();
  if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
  NextImmersionVisualRefreshAt = Now + 0.25;
@@ -882,6 +890,14 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
   CharacterRig->SetRigMaterialScalar(WearControl,Signal);
  if (bFatigue && UMoonfallActorRigComponent::TryQuantizeResourceVisual(Stamina,MaxStamina,true,Signal))
   CharacterRig->SetRigMaterialScalar(FatigueControl,Signal);
+ // Optional authored overlays, including zero resets during redemption.
+ if(bRadiance || bCorruption || bAngelic || bDemonic){
+  const auto Visuals=MoonfallWorldPolicy::AlignmentVisuals(MoralityAlignment);
+  if(bRadiance)CharacterRig->SetRigMaterialScalar(RadianceControl,Visuals.Radiance);
+  if(bCorruption)CharacterRig->SetRigMaterialScalar(CorruptionControl,Visuals.Corruption);
+  if(bAngelic)CharacterRig->SetRigMaterialScalar(AngelicControl,Visuals.Angelic);
+  if(bDemonic)CharacterRig->SetRigMaterialScalar(DemonicControl,Visuals.Demonic);
+ }
 }
 
 bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const
