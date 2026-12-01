@@ -1179,6 +1179,9 @@ int main(){
         quest=hud.split("// World-wide quest tracker,",1)[1].split(
             "// Compact circular resource HUD",1)[0]
         self.assertIn("MoonfallLivingSimulation::WeatherName(Climate)",quest)
+        self.assertIn("CelestialMinute(Hero->GetCelestialClockSeconds())",quest)
+        self.assertIn('TEXT("%02d:%02d | %s")',quest)
+        self.assertIn("ClockMinute/60,ClockMinute%60",quest)
         self.assertNotIn("TActorIterator",quest)
         self.assertNotIn("GetAllActorsOfClass",quest)
 
