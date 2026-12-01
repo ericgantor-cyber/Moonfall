@@ -31,6 +31,12 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  DisplayName = FText::FromString(TEXT("Wayfarer"));
  Greeting = FText::FromString(TEXT("The road stretches on. Need directions?"));
 }
+namespace {
+ bool IsMerchantServiceRole(FName Role) {
+  return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
+      ||Role==FName(TEXT("Innkeeper"));
+ }
+}
 bool AMoonfallWorldNPC::IsProtectedResident() const {
  bool bQuestContract=false;
  if(!ResidentId.IsNone()){
@@ -239,7 +245,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
  using RegionRoutine=MoonfallLivingSimulation::ERegionalRoutine;
  using RegionRole=MoonfallLivingSimulation::ERole;
- const RegionRole Role=bGuard?RegionRole::Guard:SocialRole==FName(TEXT("Merchant"))?RegionRole::Merchant:
+ const RegionRole Role=bGuard?RegionRole::Guard:IsMerchantServiceRole(SocialRole)?RegionRole::Merchant:
      SocialRole==FName(TEXT("Scout"))?RegionRole::Scout:RegionRole::Citizen;
  const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
      !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
@@ -294,7 +300,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Input Context;
   // Four existing 180-second shifts form one simulated day. Start at dawn.
   Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
-  const bool bMerchant=SocialRole==FName(TEXT("Merchant"));
+  const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
   // Stable per-resident variation, independent of tick/frame or spawn order.
   const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
@@ -434,7 +440,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  using ERole=MoonfallLivingSimulation::ERole;
  ERole Role=ERole::Citizen;
  if (SocialRole==FName(TEXT("Guard"))) Role=ERole::Guard;
- else if (SocialRole==FName(TEXT("Merchant"))) Role=ERole::Merchant;
+ else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;
  else if (SocialRole==FName(TEXT("Scout"))) Role=ERole::Scout;
  else if (SocialRole==FName(TEXT("Scholar"))) Role=ERole::Scholar;
  else if (SocialRole==FName(TEXT("Tinker"))) Role=ERole::Tinker;
@@ -554,13 +560,13 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Wary")) Reaction = FText::FromString(TEXT("Speak carefully, stranger."));
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
- if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Merchant")))
+ if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
   Reaction = FText::FromString(TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam
  // navigation or world perception. Trust/hostility overrides daily routine.
- if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Merchant"))
+ if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole)
      && (GetCurrentActivity() == TEXT("Resting")
          || GetCurrentActivity() == TEXT("Sheltering")))
   Reaction = FText::FromString(TEXT("The stall is closed while I restock."));
