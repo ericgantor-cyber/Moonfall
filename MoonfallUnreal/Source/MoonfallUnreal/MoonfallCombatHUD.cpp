@@ -993,9 +993,13 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    if(Hero->bResidentMoralMenu){
-    Names[0]=TEXT("Give 5 salvage (+10)");
+    using namespace MoonfallWorldPolicy;
+    const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
+    const int32 GiftDelta=AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current;
+    const int32 ThreatDelta=AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current;
+    Names[0]=Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)"):FString::Printf(TEXT("Give 5 salvage (%+d)"),GiftDelta);
     Names[1]=TEXT("Decline (neutral)");
-    Names[2]=TEXT("Threaten (-25)");
+    Names[2]=FString::Printf(TEXT("Threaten (%+d)"),ThreatDelta);
     Names[3]=TEXT("Back");
    }
    // Mouse hover and gamepad selection share row geometry.
