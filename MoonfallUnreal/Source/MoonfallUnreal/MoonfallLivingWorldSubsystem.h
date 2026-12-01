@@ -47,6 +47,7 @@ public:
  void FlushSocialMemory();
  void RememberResidentDanger(FName Resident,int32 Region);
  int32 GetRememberedDanger(FName Resident,int32 Region) const;
+ int32 GetSharedDanger(FName Resident,const FVector& Home,int32 Region) const;
  virtual void Deinitialize() override;
 private:
  UMoonfallNpcSocialSessionSubsystem* GetSocialSession() const;
