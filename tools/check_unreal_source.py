@@ -1336,6 +1336,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_mastery_agility_jump_bonus_is_grounded_and_scoped(self):
+        jump = self.hero_cpp.split("void AMoonfallHeroPawn::CheckJumpInput(", 1)[1].split("void AMoonfallHeroPawn::TryJump(", 1)[0]
+        for guard in ("bPressedJump", "IsValid(Movement)", "Movement->IsMovingOnGround()",
+                      "FMath::IsFinite(Movement->JumpZVelocity)", "!bWorldProgressSaveInProgress",
+                      "SkillMasteryBonus(MoonfallSkillMastery::Skill::Agility)", "FMath::IsFinite(Boosted)"):
+            self.assertLess(jump.index(guard), jump.index("TGuardValue<float> ScopedJumpVelocity"))
+        self.assertLess(jump.index("TGuardValue<float> ScopedJumpVelocity"), jump.index("Super::CheckJumpInput(DeltaTime)"))
+        self.assertNotIn("AirDash", jump)
+
+    def test_mastery_passive_effects_remain_preview_owned(self):
+        pawn = self.hero_cpp
+        accessor = pawn.split("float AMoonfallHeroPawn::SkillMasteryBonus(", 1)[1].split("void AMoonfallHeroPawn::AwardConfirmedSkillMastery(", 1)[0]
+        self.assertIn("GetMasteryPreviewOwner()", accessor)
+        self.assertIn("Mode?MoonfallSkillMastery::PassiveBonusBps(Mode->MasterySessionLedger,Skill)*0.0001f:0.f", accessor)
+        for effect in ("Survival", "Arcane", "Swordsmanship", "Strength"):
+            self.assertIn("(1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::"+effect+"))", pawn)
+        self.assertIn("DamageAfterGuard *= 0.4f;", pawn)
+        self.assertNotIn("SkillMasteryBonus(MoonfallSkillMastery::Skill::Defense)", pawn)
+
     def test_mastery_preview_confirmed_action_guards(self):
         owner = self.hero_cpp.split("AMoonfallHeroPawn::GetMasteryPreviewOwner()", 1)[1].split("\n}", 1)[0]
         for guard in ("HasAuthority()", "IsLocallyControlled()", "GetPlayerPawn(this,0)!=this",
@@ -1378,11 +1397,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
-        for token in ("PREVIEW | bonuses not active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+        for token in ("PREVIEW | passive bonuses active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
                       "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
             self.assertIn(token, profile)
         self.assertNotIn("M::Skill::Defense", profile)
         self.assertNotIn("TryAward(", profile)
+
+    def test_mastery_orb_reconciliation_handles_late_possession(self):
+        possession = self.hero_cpp.split("void AMoonfallHeroPawn::PossessedBy(", 1)[1].split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps(", 1)[0]
+        schedule = "SetTimerForNextTick(this,&AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps)"
+        for guard in ("Super::PossessedBy(NewController)", "HasAuthority()", "bWorldProgressInitialized",
+                      "IsMasteryCheckpointPreview()", "IsValid(NewController)", "NewController->IsPlayerController()"):
+            self.assertLess(possession.index(guard), possession.index(schedule))
+        reconcile = self.hero_cpp.split("void AMoonfallHeroPawn::ReconcileMasteryOrbOverlaps()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(reconcile.index("GetMasteryPreviewOwner()"), reconcile.index("TActorIterator<AMoonfallMasteryOrb>"))
 
     def test_mastery_orb_preview_is_bounded_and_deduplicated(self):
         body = self.hero_cpp.split("AMoonfallHeroPawn::TryCollectMasteryOrb(", 1)[1].split("\n}", 1)[0]
@@ -5098,7 +5126,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback, next_operation in (
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
-            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale);", "const float Window"),
+            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
