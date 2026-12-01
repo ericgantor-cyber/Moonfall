@@ -306,10 +306,10 @@ void AMoonfallArena::CreateRegionalLandmarks() {
  }
  UpdateRegionWeather(0.f);
 }
-void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
+void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
  const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
- const int32 Hour=MoonfallLivingSimulation::CelestialHour(MoonfallLivingSimulation::CelestialMinute(WorldTime));
+ const int32 Hour=MoonfallLivingSimulation::CelestialHour(MoonfallLivingSimulation::CelestialMinute(CelestialTime));
  const bool bHourChanged=LastRegionalCelestialHour!=Hour;
  if (LastRegionWeatherPhase==Phase && !bHourChanged) return;
  LastRegionWeatherPhase=Phase;
