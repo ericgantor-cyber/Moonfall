@@ -639,7 +639,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  const int32 SpeakerIndex=SocialSpeakerCursor%Candidates.Num();
  SocialSpeakerCursor=(SocialSpeakerCursor+1)%MoonfallLivingSimulation::ResidentRegistryBudget;
  AMoonfallWorldNPC* Speaker=Candidates[SpeakerIndex].Get();
- if (!IsValid(Speaker) || Speaker->IsActorBeingDestroyed()) return;
+ if (!IsValid(Speaker) || Speaker->IsActorBeingDestroyed() || Speaker->SettlementId.IsNone()) return;
  const FVector SpeakerLocation=Speaker->GetActorLocation();
  if (SpeakerLocation.ContainsNaN()) return;
  AMoonfallWorldNPC* Listener=nullptr;
@@ -647,7 +647,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
-      || Other->ResidentId==Speaker->ResidentId || Other->SettlementId!=Speaker->SettlementId) continue;
+      || Other->ResidentId==Speaker->ResidentId || Other->SettlementId.IsNone()) continue;
+  const bool bSameSettlement=Other->SettlementId==Speaker->SettlementId;
+  const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
+  if(!bSameSettlement&&!bSameFaction)continue;
   const double Distance=FVector::DistSquared(SpeakerLocation,Other->GetActorLocation());
   if (!FMath::IsFinite(Distance) || Distance>=BestDistance) continue;
   // Reject hostile listeners before nearest-neighbor selection. Otherwise
@@ -655,6 +658,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   int32 Attitude=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Other->ResidentId,Attitude);
   if (Attitude<=-20) continue;
+  int32 ListenerAttitude=0;
+  Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
+  if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   if (Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId).IsNone()) continue;
   BestDistance=Distance;
   Listener=Other;
