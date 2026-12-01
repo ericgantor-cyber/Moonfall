@@ -6964,6 +6964,46 @@ double AMoonfallHeroPawn::GetCelestialClockSeconds() const {
  return MoonfallLivingSimulation::AdvanceCelestialClock(CelestialSavedPhase,CelestialSessionAnchor,Now);
 }
 
+bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours) {
+ // Only explicit local requests in a safe grounded state advance celestial time.
+ if(!MoonfallLivingSimulation::ValidCelestialWait(Hours)||!GetWorld()
+    ||GetWorld()->IsPaused()||GetNetMode()!=NM_Standalone||!HasAuthority()
+    ||!IsPlayerControlled()||!IsLocallyControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||bEquipmentCraftInProgress||bMerchantSaleInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||bCelestialWaitInProgress
+    ||bResolvingCombatAction||bInventoryOpen||bAtlasOpen||bTalentWebOpen
+    ||bResidentContextOpen||FocusedResident.IsValid()||IsRecentlyInCombatForAmbientAI())return false;
+ const auto* Movement=GetCharacterMovement();
+ const FVector Position=GetActorLocation(),Velocity=GetVelocity();
+ if(!IsValid(Movement)||!Movement->IsMovingOnGround()||Position.ContainsNaN()
+    ||Velocity.ContainsNaN()||Velocity.SizeSquared()>FMath::Square(10.f)
+    ||!IsNearStartingSanctuary())return false;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<CelestialSessionAnchor
+    ||!FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0
+    ||!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0)return false;
+ // One bounded-by-world-population scan per explicit request, not a tick.
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
+     ||FVector::DistSquared(Position,Enemy->GetActorLocation())<=FMath::Square(1200.f))return false;
+ }
+ TGuardValue<bool> WaitGuard(bCelestialWaitInProgress,true);
+ const double PreviousPhase=CelestialSavedPhase,PreviousAnchor=CelestialSessionAnchor;
+ CelestialSavedPhase=MoonfallLivingSimulation::WaitCelestialClock(GetCelestialClockSeconds(),Hours);
+ CelestialSessionAnchor=Now;
+ if(!SaveWorldProgress()){
+  CelestialSavedPhase=PreviousPhase;
+  CelestialSessionAnchor=PreviousAnchor;
+  return false;
+ }
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
  // A placed, AI-controlled or secondary custom pawn must never overwrite
