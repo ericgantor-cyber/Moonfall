@@ -37,7 +37,7 @@ int ProcessNearbyResidents(int cursor,int registered,
 }
 constexpr float PulseSeconds=4.f;
 // One 24-hour celestial day takes 7200 real gameplay seconds, starting at noon.
-// Session clock only: persistent waiting and authored sun control are separate.
+// Persistent phase drives regional and explicitly opted-in global lighting.
 inline constexpr double CelestialDaySeconds=7200.0;
 inline bool ValidCelestialSave(double Value){return Value==-1.0||(std::isfinite(Value)&&Value>=0.0&&Value<CelestialDaySeconds);}
 inline double AdvanceCelestialClock(double Saved,double Anchor,double Now){
@@ -53,6 +53,13 @@ inline double WaitCelestialClock(double Current,int Hours){
 inline int CelestialMinute(double Seconds) {
  if(!std::isfinite(Seconds)||Seconds<0.0)return 720;
  return (720+static_cast<int>(std::fmod(Seconds,CelestialDaySeconds)/5.0))%1440;
+}
+constexpr int CelestialLightBucket(int Minute){return Minute>=0&&Minute<1440?Minute/10:72;}
+constexpr float GlobalCelestialLightScale(int Bucket){
+ if(Bucket<0||Bucket>=144)return 1.f;
+ const int FromNoon=Bucket>=72?Bucket-72:72-Bucket;
+ const float Day=1.f-static_cast<float>(FromNoon)/72.f;
+ return 0.30f+0.70f*Day*Day*(3.f-2.f*Day);
 }
 constexpr int CelestialHour(int Minute){return Minute>=0&&Minute<1440?Minute/60:12;}
 constexpr float RegionalCelestialLightScale(int Hour){
