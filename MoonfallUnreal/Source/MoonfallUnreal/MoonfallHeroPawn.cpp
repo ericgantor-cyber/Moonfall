@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -769,6 +770,7 @@ void AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary() {
 
 void AMoonfallHeroPawn::BeginPlay() {
  Super::BeginPlay();
+ CelestialSessionAnchor=GetWorld()?GetWorld()->GetTimeSeconds():0.0;
  // The Northern preview must never load or overwrite the campaign slot.
  if (GetWorld() && IsValid(GetWorld()->GetAuthGameMode())
      && GetWorld()->GetAuthGameMode()->IsA(AMoonfallNorthPreviewGameMode::StaticClass()))
@@ -6957,6 +6959,11 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
+double AMoonfallHeroPawn::GetCelestialClockSeconds() const {
+ const double Now=GetWorld()?GetWorld()->GetTimeSeconds():CelestialSessionAnchor;
+ return MoonfallLivingSimulation::AdvanceCelestialClock(CelestialSavedPhase,CelestialSessionAnchor,Now);
+}
+
 bool AMoonfallHeroPawn::SaveWorldProgress() {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bEquipBestInProgress) return false;
  // A placed, AI-controlled or secondary custom pawn must never overwrite
@@ -7102,6 +7109,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  UMoonfallPersistentSave* Save = Cast<UMoonfallPersistentSave>(
      UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
  if (!Save) return false;
+ if(!MoonfallLivingSimulation::ValidCelestialSave(CelestialSavedPhase)||CelestialSavedPhase<0.0||
+    !FMath::IsFinite(CelestialSessionAnchor)||CelestialSessionAnchor<0.0||
+    !FMath::IsFinite(GetWorld()->GetTimeSeconds())||GetWorld()->GetTimeSeconds()<CelestialSessionAnchor)return false;
+ Save->CelestialClockSeconds=GetCelestialClockSeconds();
  // Never overwrite the shrine checkpoint with the hero's current position.
  Save->CheckpointLocation = RespawnCheckpointLocation;
  Save->ActiveShrineId = ActiveShrineId;
@@ -7201,6 +7212,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallLivingSimulation::ValidCelestialSave(Save->CelestialClockSeconds)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
@@ -7671,6 +7685,11 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  Health = MaxHealth;
  Mana = FMath::Max(0.f, MaxMana);
  Stamina = FMath::Max(0.f, MaxStamina);
+ // Restore the clock once, only after successful initial load; death cannot rewind time.
+ if(!bWorldProgressInitialized){
+  CelestialSavedPhase=Save->CelestialClockSeconds>=0.0?Save->CelestialClockSeconds:0.0;
+  CelestialSessionAnchor=GetWorld()->GetTimeSeconds();
+ }
  // Publish mastery only after the ordinary load transaction succeeds.
  // Respawn must not replace newer in-memory progress with the disk snapshot.
  if(IsValid(MasteryMode)&&!MasteryMode->IsActorBeingDestroyed()&&!MasteryMode->bMasteryLedgerRestored){
