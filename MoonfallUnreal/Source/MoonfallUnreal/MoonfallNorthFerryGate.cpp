@@ -42,7 +42,15 @@ AMoonfallNorthFerryGate::AMoonfallNorthFerryGate() {
      TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) DeckMarker->SetStaticMesh(Cube.Object);
  // Optional Volume II decoration: two posts outside the boarding sphere.
- // No new walking surfaces, collision, overlaps or voyage state.
+ // Create the same default subobject with or without installed art.
+ auto* Posts=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FerryMooringArt"));
+ Posts->SetupAttachment(BoardingVolume);
+ Posts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Posts->SetCollisionResponseToAllChannels(ECR_Ignore);
+ Posts->SetGenerateOverlapEvents(false);
+ Posts->SetCanEverAffectNavigation(false);
+ Posts->SetCastShadow(false);
+ Posts->SetCullDistances(6000,10000);
  if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FerryMooringPost"))){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Post(
       TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FerryMooringPost.SM_MF_FerryMooringPost"));
@@ -51,16 +59,8 @@ AMoonfallNorthFerryGate::AMoonfallNorthFerryGate() {
    const FVector Size=Bounds.GetSize();
    const double Span=Size.GetMax();
    if(Bounds.IsValid&&!Bounds.Min.ContainsNaN()&&!Bounds.Max.ContainsNaN()
-      &&!Size.ContainsNaN()&&Size.GetMin()>0.1f&&FMath::IsFinite(Span)&&Span<100000.f){
-    auto* Posts=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FerryMooringArt"));
-    Posts->SetupAttachment(BoardingVolume);
-    Posts->SetStaticMesh(Mesh);
-    Posts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Posts->SetCollisionResponseToAllChannels(ECR_Ignore);
-    Posts->SetGenerateOverlapEvents(false);
-    Posts->SetCanEverAffectNavigation(false);
-    Posts->SetCastShadow(false);
-    Posts->SetCullDistances(6000,10000);
+      &&!Size.ContainsNaN()&&Size.GetMin()>0.1f&&FMath::IsFinite(Span)&&Span<100000.f
+      &&Posts->SetStaticMesh(Mesh)){
     const float Scale=90.f/static_cast<float>(Span);
     const FVector Center=Bounds.GetCenter();
     for(float Y:{-260.f,260.f}){
@@ -70,7 +70,6 @@ AMoonfallNorthFerryGate::AMoonfallNorthFerryGate() {
    }
   }
  }
-
 
  ArrivalMarker = CreateDefaultSubobject<USceneComponent>(TEXT("SafeDisembarkAnchor"));
  ArrivalMarker->SetupAttachment(BoardingVolume);
