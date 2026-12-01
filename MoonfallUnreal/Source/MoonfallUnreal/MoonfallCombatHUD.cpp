@@ -997,9 +997,12 @@ void AMoonfallCombatHUD::DrawHUD()
     const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
     const int32 GiftDelta=AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current;
     const int32 ThreatDelta=AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current;
-    Names[0]=Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)"):FString::Printf(TEXT("Give 5 salvage (%+d)"),GiftDelta);
-    Names[1]=TEXT("Decline (neutral)");
-    Names[2]=FString::Printf(TEXT("Threaten (%+d)"),ThreatDelta);
+    const int32 Trust=FMath::Clamp(Resident->GetBondWithHero(Hero),-100,100);
+    const int32 GiftTrust=FMath::Clamp(Trust+10,-100,100)-Trust;
+    const int32 ThreatTrust=FMath::Clamp(Trust-25,-100,100)-Trust;
+    Names[0]=Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)"):FString::Printf(TEXT("Give 5 salvage | M %+d T %+d"),GiftDelta,GiftTrust);
+    Names[1]=TEXT("Decline | M 0 T 0");
+    Names[2]=FString::Printf(TEXT("Threaten | M %+d T %+d"),ThreatDelta,ThreatTrust);
     Names[3]=TEXT("Back");
    }
    // Mouse hover and gamepad selection share row geometry.
@@ -1060,7 +1063,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Alignment %d"),Hero->GetMoralityAlignment());
+   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("M: Morality %d | T: Trust %d"),Hero->GetMoralityAlignment(),Resident->GetBondWithHero(Hero));
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)) DrawText(Hero->bResidentMerchantMenu ? Hero->GetWalletText() : bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
