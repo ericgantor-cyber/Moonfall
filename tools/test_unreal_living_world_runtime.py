@@ -87,6 +87,17 @@ int main(){
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
  assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
+ for(int score=-1000;score<=1000;++score){
+  const auto v=MoonfallWorldPolicy::AlignmentVisuals(score);
+  const auto mirror=MoonfallWorldPolicy::AlignmentVisuals(-score);
+  assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
+  assert(v.Radiance>=0.f&&v.Radiance<=1.f&&v.Corruption>=0.f&&v.Corruption<=1.f);
+  assert(v.Radiance==0.f||v.Corruption==0.f);
+  assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
+  assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
+ }
+ assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
+ assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
  assert(MoonfallWorldPolicy::NewsPriority(55,true,180)==55);
  assert(MoonfallWorldPolicy::NewsPriority(75,true,29.9)==75);
@@ -1570,6 +1581,30 @@ int main(){
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
+
+    def test_morality_is_persistent_and_quest_reward_is_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        schema=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("UPROPERTY() int32 MoralityAlignment=0;",schema)
+        self.assertIn("Save->MoralityAlignment=MoralityAlignment;",hero)
+        self.assertIn("MoralityAlignment=Save->MoralityAlignment;",hero)
+        self.assertIn("Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)",hero)
+        quest=hero.split("bool AMoonfallHeroPawn::CompleteResidentQuest(",1)[1]
+        self.assertLess(quest.index("GetResidentQuestState(Resident->ResidentId) != 1"),quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"))
+        self.assertLess(quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"),quest.index("if (!SaveWorldProgress())"))
+        self.assertLess(quest.index("if (!SaveWorldProgress())"),quest.index("MoralityAlignment=PreviousAlignment;"))
+
+    def test_resident_combat_protection_uses_full_quest_catalog(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        header=(SRC/"MoonfallWorldNPC.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        protection=npc.split("bool AMoonfallWorldNPC::IsProtectedResident() const",1)[1].split("void AMoonfallWorldNPC::BeginPlay",1)[0]
+        self.assertIn("MoonfallQuestJournal::Residents",protection)
+        self.assertIn('SocialRole==FName(TEXT("Merchant"))',protection)
+        self.assertIn("bEssentialQuestGiver",protection)
+        self.assertIn("bool bEssentialQuestGiver=false;",header)
+        self.assertNotIn("GetResidentQuestState",protection)
+        self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()

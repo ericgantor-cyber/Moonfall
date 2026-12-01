@@ -75,6 +75,8 @@ public:
  UPROPERTY() int32 DiscoveredDungeonMask = 0;
  UPROPERTY() TMap<FName, int32> ResidentQuestStates;
  UPROPERTY() TMap<FName, int32> ResidentBonds;
+ // Additive tagged property: legacy saves default to neutral.
+ UPROPERTY() int32 MoralityAlignment=0;
  UPROPERTY() TMap<FName, int32> FactionReputation;
  // UTC expiration retains cooldown across quit/relaunch; no wall-clock-dependent buff duration.
  UPROPERTY() int64 RacePowerReadyUtc = 0;

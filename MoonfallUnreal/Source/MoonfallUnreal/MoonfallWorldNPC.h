@@ -15,6 +15,11 @@ class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallWorldNPC();
+ // Authored quest roles outside the native contract catalog must opt in.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
+ bool bEssentialQuestGiver=false;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
+ bool IsProtectedResident() const;
  // Optional authored skeletal presentation; the native collision body remains unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;

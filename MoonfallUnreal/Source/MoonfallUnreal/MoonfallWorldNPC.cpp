@@ -16,6 +16,7 @@
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallQuestJournal.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -29,6 +30,16 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
  DisplayName = FText::FromString(TEXT("Wayfarer"));
  Greeting = FText::FromString(TEXT("The road stretches on. Need directions?"));
+}
+bool AMoonfallWorldNPC::IsProtectedResident() const {
+ bool bQuestContract=false;
+ if(!ResidentId.IsNone()){
+  for(const auto& Entry:MoonfallQuestJournal::Residents){
+   if(ResidentId==FName(UTF8_TO_TCHAR(Entry.Id))){bQuestContract=true;break;}
+  }
+ }
+ return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
+     bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")));
 }
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();

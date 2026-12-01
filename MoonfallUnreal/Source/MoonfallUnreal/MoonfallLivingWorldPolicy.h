@@ -29,6 +29,45 @@ inline int NewsPriority(int confidence,bool localDanger,double remaining){
  if(confidence<20||confidence>100||!std::isfinite(remaining)||remaining<=0.0)return 0;
  return confidence+(localDanger&&confidence>=56&&remaining>=30.0?100:0);
 }
+// Protection is independent of contract completion, reputation or ancestry.
+constexpr bool ProtectedResident(bool merchant,bool catalogQuest,bool authoredQuest){
+ return merchant||catalogQuest||authoredQuest;
+}
+// Signed alignment is reversible. Only verified deeds can move it.
+constexpr int ClampAlignment(int score){return score<-1000?-1000:score>1000?1000:score;}
+constexpr int AlignmentAfterDeed(int score,int delta,bool verified){
+ return verified?ClampAlignment(ClampAlignment(score)+ClampAlignment(delta)):ClampAlignment(score);
+}
+constexpr int AlignmentAfterResidentKill(int score,bool confirmed,bool protectedResident,bool hostile,int penalty){
+ return AlignmentAfterDeed(score,penalty>0?-ClampAlignment(penalty):0,
+     confirmed&&!protectedResident&&!hostile);
+}
+enum class AlignmentTier { Demonic, Corrupted, Neutral, Virtuous, Divine };
+constexpr AlignmentTier MoralityTier(int score){
+ return score<=-750?AlignmentTier::Demonic:score<=-250?AlignmentTier::Corrupted:
+        score>=750?AlignmentTier::Divine:score>=250?AlignmentTier::Virtuous:AlignmentTier::Neutral;
+}
+// Continuous additive visual parameters, not replacements for authored hero art.
+// Neutral band has no effects; extreme features fade in only beyond 750.
+struct MoralityVisuals {float Radiance;float Corruption;float Angelic;float Demonic;};
+constexpr MoralityVisuals AlignmentVisuals(int score){
+ const int s=ClampAlignment(score);
+ return {s>249?(s-249)/751.f:0.f,s<-249?(-s-249)/751.f:0.f,
+         s>=750?(s-749)/251.f:0.f,s<=-750?(-s-749)/251.f:0.f};
+}
+static_assert(ProtectedResident(true,false,false)&&ProtectedResident(false,true,false)&&ProtectedResident(false,false,true),"Essential roles");
+static_assert(!ProtectedResident(false,false,false),"Ordinary resident");
+static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000,"Evil cap");
+static_assert(AlignmentAfterResidentKill(0,true,true,false,25)==0,"Protected");
+static_assert(AlignmentAfterResidentKill(0,false,false,false,25)==0,"Confirmed death only");
+static_assert(AlignmentAfterResidentKill(0,true,false,true,25)==0,"Hostile enemy exclusion");
+static_assert(AlignmentAfterDeed(-800,900,true)==100,"Redemption");
+static_assert(AlignmentAfterDeed(800,-900,true)==-100,"Corruption");
+static_assert(AlignmentAfterDeed(999,25,true)==1000,"Good cap");
+static_assert(AlignmentAfterDeed(0,500,false)==0,"Unverified deed");
+static_assert(AlignmentVisuals(1000).Angelic==1.f&&AlignmentVisuals(-1000).Demonic==1.f,"Extreme visuals");
+static_assert(AlignmentVisuals(249).Radiance==0.f&&AlignmentVisuals(-249).Corruption==0.f,"Neutral visuals");
+static_assert(MoralityTier(-750)==AlignmentTier::Demonic&&MoralityTier(750)==AlignmentTier::Divine,"Extreme tiers");
 // Only actionable warnings get recipient-role preference; ordinary
 // exchanges still select the closest eligible listener.
 constexpr int WarningRecipientTier(int priority,bool guard){
