@@ -67,6 +67,7 @@ private:
  UPROPERTY() UStaticMesh* ProductionShield = nullptr;
  UPROPERTY() UStaticMesh* ProductionLantern = nullptr;
  UPROPERTY() UStaticMesh* ProductionObelisk = nullptr;
+ UPROPERTY() UStaticMesh* ProductionBrazier = nullptr;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
  void CreateRegionalLandmarks();
