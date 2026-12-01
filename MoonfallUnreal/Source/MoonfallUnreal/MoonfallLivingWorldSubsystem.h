@@ -33,7 +33,7 @@ public:
  // Shares one useful non-crime observation; guard reports require the explicit witness API.
  bool ShareUsefulRumor(FName Speaker, FName Listener);
  // Read-only selection lets the director skip neighbors who already know the news.
- FName FindUsefulRumor(FName Speaker,FName Listener) const;
+ FName FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority=nullptr) const;
  bool HasPriorityWarning(FName Speaker) const;
  // Only recent, indirect reports from the internal combat event namespace.
  bool GetNearbyCombatReport(FName Npc, const FVector& Location, FMoonfallWorldRumor& Report) const;
