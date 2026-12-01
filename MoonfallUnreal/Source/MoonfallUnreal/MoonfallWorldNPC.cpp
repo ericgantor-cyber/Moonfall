@@ -162,11 +162,21 @@ int32 AMoonfallWorldNPC::GetLocalRegionalDanger() const
     ||AuthoredHomeLocation.ContainsNaN()||AuthoredHomeLocation.Y>-1800.f
     ||SettlementId==FName(TEXT("Firstlight")))return -1;
  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
- return IsValid(Mode)?Mode->GetRegionalDanger(
-     MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X)):-1;
+ const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X);
+ const int32 Regional=IsValid(Mode)?Mode->GetRegionalDanger(Region):-1;
+ if(Regional<0)return Regional;
+ const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>();
+ return Society?FMath::Max(Regional,Society->GetRememberedDanger(ResidentId,Region)):Regional;
 }
 void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
- if (FMath::IsFinite(Now) && Now >= 0.f) LastDangerAt = Now;
+ if (FMath::IsFinite(Now) && Now >= 0.f){
+  LastDangerAt=Now;
+  if(!bAmbientVisitor&&bUsePersonalityRoutines&&GetWorld()&&!ResidentId.IsNone()
+      &&!AuthoredHomeLocation.ContainsNaN()&&AuthoredHomeLocation.Y<=-1800.f
+      &&SettlementId!=FName(TEXT("Firstlight")))
+   if(auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>())
+    Society->RememberResidentDanger(ResidentId,MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
+ }
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
