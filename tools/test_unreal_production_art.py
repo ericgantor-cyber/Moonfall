@@ -189,6 +189,22 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("else if(Chamber>0 && Chamber%2==0)AddWallOrnaments(ChamberCrystalArt,X)", dungeon)
         self.assertNotIn("SpawnActor", setup)
 
+    def test_treasure_and_shrine_room_art_follows_existing_room_types(self):
+        dungeon = (ROOT / "Source/MoonfallUnreal/MoonfallDungeonLayout.cpp").read_text()
+        setup = dungeon.split("// Imported decor never replaces blocking geometry", 1)[1].split("// Visual-only instanced-mesh distance fade", 1)[0]
+        self.assertIn("SM_MF_RelicUrn.SM_MF_RelicUrn", setup)
+        self.assertIn("SM_MF_RitualFocus.SM_MF_RitualFocus", setup)
+        self.assertIn("ChamberCrystalArt,BossTotemArt,TreasureUrnArt,ShrineFocusArt", setup)
+        for name in ("TreasureUrnArt", "ShrineFocusArt"):
+            self.assertIn(name + "->ClearInstances()", dungeon)
+            self.assertIn(name + "->PreAllocateInstancesMemory(2*(ChamberCount-2))", dungeon)
+        art = dungeon.split("// Use the existing independent room-type calculation", 1)[1].split("Floors->AddInstance", 1)[0]
+        self.assertIn("const int32 RoomType=GetChamberType(Chamber)", art)
+        self.assertIn("if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f)", art)
+        self.assertIn("else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f)", art)
+        self.assertNotIn("LayoutRandom.", art)
+        self.assertNotIn("SpawnActor", art)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
