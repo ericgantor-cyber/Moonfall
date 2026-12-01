@@ -1080,7 +1080,7 @@ int main(){
         self.assertIn("!bSheltering && !bInConversation && !bHoldCompanion && !bNearHero",move)
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)",move)
         self.assertIn("GuardReport.Location-AuthoredHomeLocation",move)
-        self.assertIn("GuardReport.Confidence,true",move)
+        self.assertIn("GuardReport.Confidence,bReviewingCombatReport",move)
         for point in ("Side=-65.f; Front=0.f","Side=65.f; Front=0.f",
                       "Side=0.f; Front=45.f","Side=0.f; Front=-45.f"):
             self.assertIn(point,move)
