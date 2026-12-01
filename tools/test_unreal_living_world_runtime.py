@@ -1571,6 +1571,18 @@ int main(){
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
 
+    def test_resident_combat_protection_uses_full_quest_catalog(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        header=(SRC/"MoonfallWorldNPC.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        protection=npc.split("bool AMoonfallWorldNPC::IsProtectedResident() const",1)[1].split("void AMoonfallWorldNPC::BeginPlay",1)[0]
+        self.assertIn("MoonfallQuestJournal::Residents",protection)
+        self.assertIn('SocialRole==FName(TEXT("Merchant"))',protection)
+        self.assertIn("bEssentialQuestGiver",protection)
+        self.assertIn("bool bEssentialQuestGiver=false;",header)
+        self.assertNotIn("GetResidentQuestState",protection)
+        self.assertIn("static_assert(EvilAfterResidentKill(990,true,false,false,25)==1000",policy)
+
     def test_priority_messenger_rotation_is_bounded(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
