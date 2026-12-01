@@ -890,6 +890,7 @@ void AMoonfallCombatHUD::DrawHUD()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Companion"), TEXT("Talents") };
+   if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
@@ -991,6 +992,12 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
+   if(Hero->bResidentMoralMenu){
+    Names[0]=TEXT("Give 5 salvage (+10)");
+    Names[1]=TEXT("Decline (neutral)");
+    Names[2]=TEXT("Threaten (-25)");
+    Names[3]=TEXT("Back");
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
@@ -1049,6 +1056,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
+   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Alignment %d"),Hero->GetMoralityAlignment());
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)) DrawText(Hero->bResidentMerchantMenu ? Hero->GetWalletText() : bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
