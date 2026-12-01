@@ -366,6 +366,47 @@ class ProductionArtTests(unittest.TestCase):
             self.assertTrue(all(0 <= x <= 1 for x in coord))
         self.assertGreater(max(v[1] for v in positions), 2.2)
 
+    def test_warden_import_preflight_is_read_only_and_rejects_incompatible_assets(self):
+        import ast
+        script = (ROOT / "Content/Python/validate_warden_production_rigs.py").read_text()
+        tree = ast.parse(script)
+        constants = [node for node in tree.body if isinstance(node, ast.Assign)
+                     and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in {"ROOT", "VARIANTS", "CLIPS"}]
+        validator = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                         and node.name == "validate")
+        env = {}
+        exec(compile(ast.Module(body=constants+[validator], type_ignores=[]), "<rig preflight>", "exec"), env)
+        class Mesh:
+            def __init__(self, skeleton): self.skeleton = skeleton
+            def get_editor_property(self, name): return getattr(self, name)
+        class Sequence(Mesh):
+            enable_root_motion = False
+        assets = {}
+        for variant in env["VARIANTS"]:
+            skeleton = object()
+            folder = env["ROOT"] + "/" + variant
+            assets[folder + "/SK_MF_" + variant] = Mesh(skeleton)
+            for clip in env["CLIPS"]:
+                assets[folder + "/A_MF_" + variant + "_" + clip] = Sequence(skeleton)
+        validate = env["validate"]
+        self.assertEqual(len(assets), 30)
+        self.assertEqual(validate(assets.get, Mesh, Sequence), [])
+        folder = env["ROOT"] + "/AshenWarden"
+        path = folder + "/A_MF_AshenWarden_Run"
+        assets[path].enable_root_motion = True
+        assets[path].skeleton = object()
+        errors = validate(assets.get, Mesh, Sequence)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("skeleton mismatch" in error for error in errors))
+        self.assertTrue(any("Root motion" in error for error in errors))
+        self.assertTrue(assets[path].enable_root_motion)
+        del assets[path]
+        self.assertEqual(len(validate(assets.get, Mesh, Sequence)), 1)
+        self.assertEqual(len(validate(lambda path: None, Mesh, Sequence)), 3)
+        for token in ("save_loaded_asset(", "delete_asset(", "set_editor_property(", "import_asset_tasks("):
+            self.assertNotIn(token, script)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
