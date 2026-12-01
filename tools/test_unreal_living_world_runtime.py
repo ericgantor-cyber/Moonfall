@@ -1597,6 +1597,21 @@ int main(){
         self.assertNotIn("SetTimer(",refresh)
         self.assertNotIn("SetSkeletalMesh",refresh)
 
+    def test_morality_summary_uses_existing_reputation_header(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        summary=hud.split("// Moral alignment is distinct from faction standing.",1)[1].split("// Three clickable tabs",1)[0]
+        self.assertIn("ClampAlignment(Hero->GetMoralityAlignment())",summary)
+        self.assertIn("MoralityTier(Alignment)",summary)
+        self.assertIn("Alignment<0?Mid-Span:Mid",summary)
+        self.assertIn("FMath::Abs(Alignment)/1000.f",summary)
+        for label in ("Demonic","Corrupted","Neutral","Virtuous","Divine"):
+            self.assertIn('TEXT("'+label+'")',summary)
+        self.assertIn('Morality: %s | %+d / 1000',summary)
+        self.assertNotIn("SaveWorldProgress",summary)
+        self.assertNotIn("SetTimer",summary)
+        self.assertIn("const float PageTabTop = Top + 77.f;",hud)
+        self.assertIn("const float StartY = Top + 123.f;",hud)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
