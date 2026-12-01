@@ -45,6 +45,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall Living World") bool ResetNpcSocialSession();
  // Existing world pulse flushes dirty snapshots at a bounded cadence.
  void FlushSocialMemory();
+ void RememberResidentDanger(FName Resident,int32 Region);
+ int32 GetRememberedDanger(FName Resident,int32 Region) const;
  virtual void Deinitialize() override;
 private:
  UMoonfallNpcSocialSessionSubsystem* GetSocialSession() const;
