@@ -65,6 +65,8 @@ private:
  float CelestialBaseIntensity=0.f;
  UPROPERTY() UStaticMesh* ProductionColumn = nullptr;
  UPROPERTY() UStaticMesh* ProductionShield = nullptr;
+ UPROPERTY() UStaticMesh* ProductionLantern = nullptr;
+ UPROPERTY() UStaticMesh* ProductionObelisk = nullptr;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
  void CreateRegionalLandmarks();
