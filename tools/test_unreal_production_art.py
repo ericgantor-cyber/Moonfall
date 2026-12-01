@@ -124,6 +124,11 @@ class ProductionArtTests(unittest.TestCase):
         self.assertNotIn("SetTimer", ornaments)
         self.assertIn("SM_MF_MoonlitLantern.SM_MF_MoonlitLantern", arena)
         self.assertIn("SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk", arena)
+        self.assertIn("SM_MF_SanctuaryBrazier.SM_MF_SanctuaryBrazier", arena)
+        self.assertIn("SanctuaryProductionBraziers", ornaments)
+        self.assertIn("Braziers,UE_ARRAY_COUNT(Braziers),90.f", ornaments)
+        self.assertNotIn("NewObject<UPointLightComponent>", ornaments)
+        self.assertNotIn("SpawnSystem", ornaments)
 
     def test_ferry_mooring_art_preserves_boarding_and_landing(self):
         gate = (ROOT / "Source/MoonfallUnreal/MoonfallNorthFerryGate.cpp").read_text()
