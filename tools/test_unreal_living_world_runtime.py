@@ -1697,6 +1697,26 @@ int main(){
         self.assertLess(pulse.index("Retired.Add(Ref)"),pulse.index("RestoreRecordedResidentDeath(Hero)"))
         self.assertLess(pulse.index("RestoreRecordedResidentDeath(Hero)"),pulse.index("TryRestoreCompanionParty(Hero)"))
 
+    def test_confirmed_resident_crime_uses_bounded_direct_witness_evidence(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+        self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+        self.assertLess(hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"),hit.index("Resident->Destroy()"))
+        witness=mode.split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[1].split("void AMoonfallUnrealGameMode::UnregisterLivingResident(",1)[0]
+        for token in ("Victim->IsProtectedResident()", "Victim->GetResidentCombatHealth()!=0.f",
+                      "NPC==Victim", "NPC->bAmbientVisitor", "Hero->IsResidentDeathRecorded(NPC)",
+                      "Distance>FMath::Square(700.0)", "if(Insert>=4)continue;",
+                      "if(Candidates.Num()==4)Candidates.RemoveAt(3)",
+                      "PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f)",
+                      "NPC->WitnessNearbyDanger(Now)", "NextResidentCrimeSerial%1024"):
+            self.assertIn(token,witness)
+        self.assertEqual(witness.count("LineTraceSingleByChannel("),2)
+        self.assertLess(witness.index("LineTraceSingleByChannel("),witness.index("PublishObservation("))
+        self.assertNotIn("TActorIterator",witness)
+        self.assertNotIn("ReportWitnessToGuard(",witness)
+
     def test_crossroads_service_roles_preserve_merchant_routines(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()

@@ -3390,6 +3390,8 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
  if(bLethal){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+   Mode->PublishResidentKillWitnesses(this,Resident);
   Resident->SetActorEnableCollision(false);
   Resident->SetActorHiddenInGame(true);
   Resident->Destroy();
