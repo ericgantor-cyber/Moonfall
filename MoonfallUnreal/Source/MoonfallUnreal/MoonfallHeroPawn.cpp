@@ -7233,6 +7233,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
+ if(MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(MoralityAlignment))return false;
+ Save->MoralityAlignment=MoralityAlignment;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
  Save->CompanionProfiles = CompanionProfiles;
@@ -7322,6 +7324,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallLivingSimulation::ValidCelestialSave(Save->CelestialClockSeconds)){
   bPersistentSaveWritesBlocked=true;return false;
@@ -7670,6 +7675,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   }
  }
  // Do not trust malformed faction records or unknown save keys.
+ MoralityAlignment=Save->MoralityAlignment;
  FactionReputation.Reset();
  if (Save->Version >= 4) {
   static const FName Allowed[] = {FName(TEXT("Wanderers")),
@@ -9630,6 +9636,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  const float PreviousMaxHealth = MaxHealth, PreviousHealth = Health, PreviousMana = Mana;
  const float PreviousSpellPower = SpellPowerMultiplier;
  const int32 PreviousSalvage = Salvage;
+ const int32 PreviousAlignment=MoralityAlignment;
  const int64 PreviousWallet=WalletCopper;
  if(!MoonfallMoney::Valid(PreviousWallet))return false;
  const int64 Coins=MoonfallMoney::ContractCredit(Cost,Level,PreviousWallet);
@@ -9643,6 +9650,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(PreviousAlignment,10,true);
  ResidentBonds.Add(Id, FMath::Clamp(PreviousBond + 6, -100, 100));
  FactionReputation.Add(Faction, FMath::Clamp(PreviousRep + 3, -100, 100));
  if (Reward.RewardXP > 0) {
@@ -9664,6 +9672,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   Salvage = PreviousSalvage;
   WalletCopper=PreviousWallet;
   ResidentQuestStates.Add(Id, 1);
+  MoralityAlignment=PreviousAlignment;
   if (!bHadBond) ResidentBonds.Remove(Id);
   else ResidentBonds.Add(Id, PreviousBond);
   if (!bHadRep) FactionReputation.Remove(Faction);
