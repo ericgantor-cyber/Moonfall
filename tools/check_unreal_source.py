@@ -1091,6 +1091,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         # Quest log has its own keyboard browsing controls, not bag paging.
         inventory_hud = self.hud.split("if(Hero->bQuestLogOpen) {", 1)[0] + self.hud.split(
             "// Wide illustrated Atlas inspired by ink-wash/hand-drawn cartography.", 1)[1]
+        # The Options-only wait dialog has its own keyboard controls.
+        wait_start = inventory_hud.index("if(Hero->bCelestialWaitOpen){")
+        wait_end = inventory_hud.index("DrawText(bCompactOptions ? TEXT", wait_start)
+        wait_hud = inventory_hud[wait_start:wait_end]
+        self.assertIn("Home/End", wait_hud)
+        self.assertIn("DrawLiveMenuHitCue();", wait_hud)
+        inventory_hud = inventory_hud[:wait_start] + inventory_hud[wait_end:]
         self.assertNotIn("PgUp/PgDn", inventory_hud)
         self.assertNotIn("Home/End", inventory_hud)
         log = self.hud.split("if(Hero->bQuestLogOpen) {", 1)[1].split(
