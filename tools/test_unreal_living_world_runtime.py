@@ -87,6 +87,17 @@ int main(){
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
  assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
+ for(int score=-1000;score<=1000;++score){
+  const auto v=MoonfallWorldPolicy::AlignmentVisuals(score);
+  const auto mirror=MoonfallWorldPolicy::AlignmentVisuals(-score);
+  assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
+  assert(v.Radiance>=0.f&&v.Radiance<=1.f&&v.Corruption>=0.f&&v.Corruption<=1.f);
+  assert(v.Radiance==0.f||v.Corruption==0.f);
+  assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
+  assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
+ }
+ assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
+ assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
  assert(MoonfallWorldPolicy::NewsPriority(55,true,180)==55);
  assert(MoonfallWorldPolicy::NewsPriority(75,true,29.9)==75);
@@ -1581,7 +1592,7 @@ int main(){
         self.assertIn("bEssentialQuestGiver",protection)
         self.assertIn("bool bEssentialQuestGiver=false;",header)
         self.assertNotIn("GetResidentQuestState",protection)
-        self.assertIn("static_assert(EvilAfterResidentKill(990,true,false,false,25)==1000",policy)
+        self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
     def test_priority_messenger_rotation_is_bounded(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
