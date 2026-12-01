@@ -171,6 +171,24 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("PickupMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision)", loot)
         self.assertNotIn("DoesPackageExist", art)
 
+    def test_dungeon_crystals_and_boss_totems_preserve_combat_space(self):
+        dungeon = (ROOT / "Source/MoonfallUnreal/MoonfallDungeonLayout.cpp").read_text()
+        setup = dungeon.split("// Imported decor never replaces blocking geometry", 1)[1].split("// Visual-only instanced-mesh distance fade", 1)[0]
+        for token in ("SM_MF_CavernCrystalCluster", "SM_MF_BossTotem",
+                      "Art->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Art->SetGenerateOverlapEvents(false)",
+                      "Art->SetCanEverAffectNavigation(false)",
+                      "Art->SetCastShadow(false)", "Art->SetCullDistances(6000,10000)"):
+            self.assertIn(token, setup)
+        self.assertIn("ChamberCrystalArt->ClearInstances()", dungeon)
+        self.assertIn("BossTotemArt->ClearInstances()", dungeon)
+        self.assertIn("FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z)", dungeon)
+        self.assertIn("X+160.f-Center.X*Scale.X", dungeon)
+        self.assertIn("300.f-Bounds.Min.Z*Scale.Z", dungeon)
+        self.assertIn("if(Chamber==ChamberCount-1)AddWallOrnaments(BossTotemArt,X)", dungeon)
+        self.assertIn("else if(Chamber>0 && Chamber%2==0)AddWallOrnaments(ChamberCrystalArt,X)", dungeon)
+        self.assertNotIn("SpawnActor", setup)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
