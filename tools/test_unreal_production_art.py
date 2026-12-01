@@ -468,7 +468,9 @@ class ProductionArtTests(unittest.TestCase):
             self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
         self.assertEqual(triangles, 1356)
         self.assertEqual(weighted, set(range(1, 12)))
-        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Bite", "HitReact"])
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Bite", "HitReact", "Sprint", "Alert", "Lunge", "Defeat"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"][4:]), 35)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"][4:]], [8, 6, 10, 11])
         for animation in rig["animations"]:
             targets = set()
             for channel in animation["channels"]:
@@ -485,7 +487,7 @@ class ProductionArtTests(unittest.TestCase):
                 self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
                 for q in rotations:
                     self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
-                if animation["name"] in {"Idle", "Walk"}:
+                if animation["name"] in {"Idle", "Walk", "Sprint"}:
                     self.assertEqual(rotations[0], rotations[-1])
 
     def test_pbr_profiles_and_non_destructive_material_installer(self):
