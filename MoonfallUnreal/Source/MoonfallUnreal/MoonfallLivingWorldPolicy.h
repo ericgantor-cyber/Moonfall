@@ -222,6 +222,15 @@ inline WatchPoint GuardWatchPoint(double dx,double dy,int confidence,bool availa
  if(std::fabs(dx)>=std::fabs(dy))return dx<0?WatchPoint::West:WatchPoint::East;
  return dy<0?WatchPoint::South:WatchPoint::North;
 }
+// Stable watch sectors distribute guards without a new coordinator or
+// per-guard state. A credible local report takes precedence over the sector.
+constexpr WatchPoint RegionalWatchSector(unsigned residentHash){
+ return residentHash%4u==0u?WatchPoint::West:residentHash%4u==1u?WatchPoint::East:
+        residentHash%4u==2u?WatchPoint::North:WatchPoint::South;
+}
+static_assert(RegionalWatchSector(0u)==WatchPoint::West&&RegionalWatchSector(1u)==WatchPoint::East,"distributed horizontal watch");
+static_assert(RegionalWatchSector(2u)==WatchPoint::North&&RegionalWatchSector(3u)==WatchPoint::South,"distributed vertical watch");
+static_assert(RegionalWatchSector(4u)==RegionalWatchSector(0u),"stable bounded sector");
 // 0 unknown, 1 available, 2 active, 3 completed. Only explicit host approval advances state.
 inline bool CanTransition(int from,int to,bool repeatable,bool cooldownElapsed){
  return (from==0&&to==1)||(from==1&&to==2)||(from==2&&(to==1||to==3))||(from==3&&to==1&&repeatable&&cooldownElapsed);
