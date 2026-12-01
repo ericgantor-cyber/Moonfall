@@ -1582,6 +1582,21 @@ int main(){
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
 
+    def test_morality_visuals_use_existing_throttled_opt_in_rig(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        refresh=hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(",1)[1].split("bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(",1)[0]
+        self.assertIn("GetNetMode() == NM_DedicatedServer",refresh)
+        self.assertIn("NextImmersionVisualRefreshAt = Now + 0.25;",refresh)
+        for field in ("Radiance","Corruption","Angelic","Demonic"):
+            self.assertIn('TEXT("Morality.'+field+'")',refresh)
+            self.assertIn("CharacterRig->MaterialScalars.Contains("+field+"Control)",refresh)
+            write="if(b"+field+")CharacterRig->SetRigMaterialScalar("+field+"Control,Visuals."+field+");"
+            self.assertIn(write,refresh)
+            self.assertLess(refresh.index("NextImmersionVisualRefreshAt = Now + 0.25;"),refresh.index(write))
+        self.assertIn("AlignmentVisuals(MoralityAlignment)",refresh)
+        self.assertNotIn("SetTimer(",refresh)
+        self.assertNotIn("SetSkeletalMesh",refresh)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
