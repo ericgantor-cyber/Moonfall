@@ -2090,13 +2090,16 @@ void AMoonfallCombatHUD::DrawHUD()
    if(!bProfessions&&Hero->bCharacterRepPageOpen){
     // Moral alignment is distinct from faction standing. Read-only summary
     // uses the existing reputation header; all tab and row hitboxes stay put.
-    using MoonfallWorldPolicy::AlignmentTier;
+    using MoonfallWorldPolicy::MoralityRank;
     const int32 Alignment=MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment());
-    const auto Tier=MoonfallWorldPolicy::MoralityTier(Alignment);
-    const TCHAR* TierLabel=Tier==AlignmentTier::Demonic?TEXT("Demonic"):
-        Tier==AlignmentTier::Corrupted?TEXT("Corrupted"):
-        Tier==AlignmentTier::Divine?TEXT("Divine"):
-        Tier==AlignmentTier::Virtuous?TEXT("Virtuous"):TEXT("Neutral");
+    const auto Rank=MoonfallWorldPolicy::RankForAlignment(Alignment);
+    const TCHAR* TierLabel=Rank==MoralityRank::Demonic?TEXT("Demonic"):
+        Rank==MoralityRank::Fallen?TEXT("Fallen"):
+        Rank==MoralityRank::Corrupted?TEXT("Corrupted"):
+        Rank==MoralityRank::Awakening?TEXT("Awakening"):
+        Rank==MoralityRank::Divine?TEXT("Divine"):
+        Rank==MoralityRank::Ascendant?TEXT("Ascendant"):
+        Rank==MoralityRank::Virtuous?TEXT("Virtuous"):TEXT("Neutral");
     const FLinearColor AlignmentColor=Alignment<0?FLinearColor(0.95f,0.43f,0.49f):
         Alignment>0?FLinearColor(0.95f,0.83f,0.46f):FLinearColor(0.79f,0.83f,0.90f);
     const float BarX=Left+18.f,BarWidth=PanelWidth-36.f,Mid=BarX+BarWidth*0.5f;
