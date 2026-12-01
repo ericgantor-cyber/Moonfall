@@ -39,7 +39,15 @@ bool AMoonfallWorldNPC::IsProtectedResident() const {
   }
  }
  return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
-     bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")));
+     bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")),
+     SocialRole==FName(TEXT("Blacksmith")),SocialRole==FName(TEXT("Innkeeper")));
+}
+float AMoonfallWorldNPC::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+                                  AController* EventInstigator, AActor* DamageCauser) {
+ // Check the current role before dispatching engine damage events.
+ // This also covers runtime role changes and point/radial damage through AActor.
+ if(IsProtectedResident())return 0.f;
+ return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);
 }
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();

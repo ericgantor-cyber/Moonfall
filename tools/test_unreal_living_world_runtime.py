@@ -15,6 +15,16 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ // All 32 combinations of the five essential-service/quest flags.
+ for(unsigned flags=0;flags<32;++flags){
+  const bool protectedRole=MoonfallWorldPolicy::ProtectedResident(
+   (flags&1u)!=0,(flags&2u)!=0,(flags&4u)!=0,(flags&8u)!=0,(flags&16u)!=0);
+  assert(protectedRole==(flags!=0));
+  for(int score=-1000;score<=1000;score+=100){
+   const int expected=protectedRole?score:MoonfallWorldPolicy::ClampAlignment(score-25);
+   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,protectedRole,false,25)==expected);
+  }
+ }
  assert(!ValidCelestialWait(0)&&!ValidCelestialWait(25));
  for(int Hours=1;Hours<=24;++Hours){
   assert(ValidCelestialWait(Hours));
@@ -1624,6 +1634,14 @@ int main(){
         self.assertIn("MoonfallQuestJournal::Residents",protection)
         self.assertIn('SocialRole==FName(TEXT("Merchant"))',protection)
         self.assertIn("bEssentialQuestGiver",protection)
+        for role in ("Blacksmith", "Innkeeper", "QuestGiver"):
+            self.assertIn(f'SocialRole==FName(TEXT("{role}"))',protection)
+        self.assertNotIn('SocialRole==FName(TEXT("Guard"))',protection)
+        damage=protection.split("float AMoonfallWorldNPC::TakeDamage",1)[1]
+        self.assertIn("virtual float TakeDamage(",header)
+        self.assertIn("if(IsProtectedResident())return 0.f;",damage)
+        self.assertIn("return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);",damage)
+        self.assertLess(damage.index("if(IsProtectedResident())"),damage.index("Super::TakeDamage("))
         self.assertIn("bool bEssentialQuestGiver=false;",header)
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
