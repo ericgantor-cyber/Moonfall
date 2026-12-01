@@ -1758,6 +1758,32 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.37f,0.16f,0.22f,0.96f), OptionsCloseX, MenuTop + 12.f, 28.f, 28.f);
   DrawHoverFrame(OptionsCloseX,MenuTop+12.f,28.f,28.f);
   DrawText(TEXT("X"), FLinearColor::White, OptionsCloseX + 9.f, MenuTop + 16.f, nullptr, 0.9f);
+  if(Hero->bCelestialWaitOpen){
+   const float Center=MenuLeft+MenuWidth*0.5f;
+   const int32 Current=MoonfallLivingSimulation::CelestialMinute(Hero->GetCelestialClockSeconds());
+   const int32 Target=(Current+Hero->CelestialWaitHours*60)%1440;
+   DrawText(TEXT("CELESTIAL WAIT"),FLinearColor::White,MenuLeft+18.f,MenuTop+17.f,nullptr,0.85f);
+   DrawText(FString::Printf(TEXT("%02d:%02d  >  %02d:%02d"),Current/60,Current%60,Target/60,Target%60),
+     FLinearColor::White,Center-75.f,MenuTop+54.f,nullptr,0.85f);
+   const auto WaitButton=[&](float X,float Y,float W,float H,const TCHAR* Label){
+    DrawRect(FLinearColor(0.20f,0.29f,0.41f,0.98f),X,Y,W,H);
+    DrawHoverFrame(X,Y,W,H);
+    DrawText(Label,FLinearColor::White,X+10.f,Y+10.f,nullptr,0.8f);
+   };
+   WaitButton(Center-105.f,MenuTop+90.f,50.f,44.f,TEXT("-"));
+   WaitButton(Center+55.f,MenuTop+90.f,50.f,44.f,TEXT("+"));
+   DrawText(FString::Printf(TEXT("%d h"),Hero->CelestialWaitHours),FLinearColor::White,Center-20.f,MenuTop+100.f,nullptr,0.95f);
+   WaitButton(Center-105.f,MenuTop+170.f,100.f,40.f,TEXT("WAIT"));
+   WaitButton(Center+5.f,MenuTop+170.f,100.f,40.f,TEXT("CANCEL"));
+   DrawText(TEXT("Home/End or D-pad: hours"),FLinearColor::White,MenuLeft+12.f,MenuTop+218.f,nullptr,0.65f);
+   DrawText(TEXT("Enter/A: wait | Esc/B: back"),FLinearColor::White,MenuLeft+12.f,MenuTop+238.f,nullptr,0.65f);
+   DrawText(Hero->CelestialWaitStatus,FLinearColor(1.f,0.68f,0.48f),MenuLeft+12.f,MenuTop+257.f,nullptr,0.62f);
+   DrawLiveMenuHitCue();
+   return;
+  }
+  DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
+  DrawHoverFrame(MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
+  DrawText(TEXT("WAIT [A]"),FLinearColor::White,MenuLeft+14.f,MenuTop+43.f,nullptr,0.65f);
   DrawText(bCompactOptions ? TEXT("MOONFALL | OPTIONS") : TEXT("MOONFALL | GRAPHICS & ACCESSIBILITY"),
       FLinearColor::White, MenuLeft + 18.f, MenuTop + 17.f, nullptr, bCompactOptions ? 0.83f : 1.05f);
   const float ReportX=MenuLeft+MenuWidth-150.f;
