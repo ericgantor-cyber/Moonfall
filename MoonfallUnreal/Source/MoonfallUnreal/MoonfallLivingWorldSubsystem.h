@@ -34,6 +34,7 @@ public:
  bool ShareUsefulRumor(FName Speaker, FName Listener);
  // Read-only selection lets the director skip neighbors who already know the news.
  FName FindUsefulRumor(FName Speaker,FName Listener) const;
+ bool HasPriorityWarning(FName Speaker) const;
  // Only recent, indirect reports from the internal combat event namespace.
  bool GetNearbyCombatReport(FName Npc, const FVector& Location, FMoonfallWorldRumor& Report) const;
  UFUNCTION(BlueprintPure, Category="Moonfall Living World") bool GetRumor(FName Npc, FName RumorId, FMoonfallWorldRumor& Rumor) const;

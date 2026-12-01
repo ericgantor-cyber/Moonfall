@@ -1571,6 +1571,19 @@ int main(){
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
 
+    def test_priority_messenger_rotation_is_bounded(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        warning=source.split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(",1)[1].split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor",1)[0]
+        self.assertIn("SocialSpeakerCursor%4==0",helper)
+        self.assertIn("Offset<FMath::Min(4,Candidates.Num())",helper)
+        self.assertIn("HasPriorityWarning(Candidate->ResidentId)",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
+        self.assertIn("R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()",warning)
+        self.assertIn("R.ExpiresAt-Time)>100",warning)
+
     def test_warning_priority_preserves_relay_and_evidence_gates(self):
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport",1)[0]
