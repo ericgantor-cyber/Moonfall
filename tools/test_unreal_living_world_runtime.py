@@ -1570,6 +1570,17 @@ int main(){
         self.assertIn("NextResponseAt=Now+12.f",policy)
 
 
+    def test_companion_learns_bounded_defensive_priority(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        self.assertIn("Memory.Observe(Now);",mode)
+        self.assertIn("Memory.PreferDefense(Now,Role)",mode)
+        self.assertIn("ThreatAge>=0.f&&ThreatAge<=2.f&&CanAssist(LearnedThreat,ThreatAge)",mode)
+        self.assertIn("CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;",mode)
+        self.assertIn("(role==0||role==1)&&Count>=2",policy)
+        self.assertIn("now-LastAt<1.0",policy)
+        self.assertIn("now-LastAt<=8.0",policy)
+
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
