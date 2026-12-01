@@ -91,12 +91,22 @@ static_assert(RankForAlignment(-500)==MoralityRank::Fallen&&RankForAlignment(500
 static_assert(RankForAlignment(-250)==MoralityRank::Corrupted&&RankForAlignment(250)==MoralityRank::Virtuous,"Existing ranks");
 static_assert(RankForAlignment(-100)==MoralityRank::Awakening&&RankForAlignment(100)==MoralityRank::Awakening,"Shared transition");
 static_assert(RankForAlignment(-99)==MoralityRank::Neutral&&RankForAlignment(99)==MoralityRank::Neutral,"Neutral interval");
-// Continuous additive visual parameters, not replacements for authored hero art.
-// Neutral band has no effects; extreme features fade in only beyond 750.
+// Reversible, continuous additive overlays. Each rank gradually builds
+// intensity; only existing authored hero material controls receive values.
+constexpr float AlignmentOverlayStrength(int score){
+ const int s=ClampAlignment(score);
+ const int magnitude=s<0?-s:s;
+ if(magnitude<100)return 0.f;
+ if(magnitude<250)return 0.15f*(magnitude-99)/151.f;
+ if(magnitude<500)return 0.15f+0.30f*(magnitude-250)/250.f;
+ if(magnitude<750)return 0.45f+0.30f*(magnitude-500)/250.f;
+ return 0.75f+0.25f*(magnitude-750)/250.f;
+}
 struct MoralityVisuals {float Radiance;float Corruption;float Angelic;float Demonic;};
 constexpr MoralityVisuals AlignmentVisuals(int score){
  const int s=ClampAlignment(score);
- return {s>249?(s-249)/751.f:0.f,s<-249?(-s-249)/751.f:0.f,
+ const float strength=AlignmentOverlayStrength(s);
+ return {s>0?strength:0.f,s<0?strength:0.f,
          s>=750?(s-749)/251.f:0.f,s<=-750?(-s-749)/251.f:0.f};
 }
 static_assert(ProtectedResident(true,false,false)&&ProtectedResident(false,true,false)&&ProtectedResident(false,false,true),"Essential roles");
@@ -110,7 +120,12 @@ static_assert(AlignmentAfterDeed(800,-900,true)==-100,"Corruption");
 static_assert(AlignmentAfterDeed(999,25,true)==1000,"Good cap");
 static_assert(AlignmentAfterDeed(0,500,false)==0,"Unverified deed");
 static_assert(AlignmentVisuals(1000).Angelic==1.f&&AlignmentVisuals(-1000).Demonic==1.f,"Extreme visuals");
-static_assert(AlignmentVisuals(249).Radiance==0.f&&AlignmentVisuals(-249).Corruption==0.f,"Neutral visuals");
+static_assert(AlignmentVisuals(99).Radiance==0.f&&AlignmentVisuals(-99).Corruption==0.f,"Neutral visuals");
+static_assert(AlignmentVisuals(100).Radiance>0.f&&AlignmentVisuals(-100).Corruption>0.f,"Awakening overlays");
+static_assert(AlignmentOverlayStrength(250)==0.15f&&AlignmentOverlayStrength(-250)==0.15f,"First morality milestone");
+static_assert(AlignmentOverlayStrength(500)==0.45f&&AlignmentOverlayStrength(-500)==0.45f,"Advanced morality milestone");
+static_assert(AlignmentOverlayStrength(750)==0.75f&&AlignmentOverlayStrength(1000)==1.f,"Extreme morality milestones");
+static_assert(AlignmentVisuals(749).Angelic==0.f&&AlignmentVisuals(-749).Demonic==0.f,"Extreme controls remain gated");
 static_assert(MoralityTier(-750)==AlignmentTier::Demonic&&MoralityTier(750)==AlignmentTier::Divine,"Extreme tiers");
 // Only actionable warnings get recipient-role preference; ordinary
 // exchanges still select the closest eligible listener.
