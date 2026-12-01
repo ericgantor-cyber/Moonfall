@@ -1516,6 +1516,21 @@ int main(){
         self.assertIn("Spawned->SetLifeSpan(0.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
 
+    def test_ambient_modal_and_spawn_lifecycle_guards(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady",1)[0]
+        guide=pulse.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
+        gate=pulse.split("const bool bModal=",1)[1].split("if (!MoonfallLivingSimulation::MayEncounter(",1)[0]
+        for flag in ("bCharacterRacePageOpen","bCharacterRepPageOpen","bCharacterProfessionsPageOpen","bQuestLogOpen"):
+            self.assertIn("!Hero->"+flag,guide)
+            self.assertIn("Hero->"+flag,gate)
+        self.assertIn("!Hero->IsActorBeingDestroyed()",pulse.split("const bool bHeroReady=",1)[0])
+        enemy=pulse.split("Enemy->FinishSpawning(SpawnTransform);",1)[1].split("} else {",1)[0]
+        self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
+        self.assertIn("FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f",enemy)
+        self.assertIn("else Enemy->Destroy();",enemy)
+        self.assertLess(pulse.index("if (Spawned->IsActorBeingDestroyed()) return;"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
