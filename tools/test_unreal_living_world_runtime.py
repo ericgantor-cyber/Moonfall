@@ -15,6 +15,16 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int hp=1;hp<=100;++hp){
+  for(int damage=1;damage<=125;++damage){
+   assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(float(hp),float(damage),true)==hp);
+   assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(float(hp),float(damage),false)==(damage>=hp?0.f:float(hp-damage)));
+  }
+ }
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(0.f,25.f,false)==0.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,-1.f,false)==50.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,std::numeric_limits<float>::infinity(),false)==50.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,std::numeric_limits<float>::quiet_NaN(),false)==50.f);
  // All 32 combinations of the five essential-service/quest flags.
  for(unsigned flags=0;flags<32;++flags){
   const bool protectedRole=MoonfallWorldPolicy::ProtectedResident(
@@ -1645,6 +1655,20 @@ int main(){
         self.assertIn("bool bEssentialQuestGiver=false;",header)
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
+
+    def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hit=hero.split("// Residents use the same first-obstruction sweep",1)[1].split("if (!bLivingTarget ||",1)[0]
+        self.assertIn("Resident->IsProtectedResident()",hit)
+        self.assertIn("Resident->bResidentDefeated",hit)
+        self.assertIn("PreviousAlignment,true,false,false,25",hit)
+        self.assertIn("MoralityAlignment=PreviousAlignment;",hit)
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Resident->bResidentDefeated=true"))
+        self.assertLess(hit.index("Resident->bResidentDefeated=true"),hit.index("Resident->Destroy()"))
+        self.assertNotIn("AwardConfirmedSkillMastery",hit)
+        self.assertNotIn("TakeMeleeDamage",hit)
+        self.assertIn("if (bResidentDefeated || !IsValid(Hero)",npc)
 
     def test_crossroads_service_roles_preserve_merchant_routines(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()

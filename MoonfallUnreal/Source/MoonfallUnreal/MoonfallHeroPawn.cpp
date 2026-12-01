@@ -3447,6 +3447,51 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+ // Residents use the same first-obstruction sweep, but never receive enemy
+ // XP, loot, combo, riposte or skill-mastery rewards. A lethal hit commits
+ // morality first; failed saves leave the resident alive at prior health.
+ if (bBlocked && !bLivingTarget) {
+  if (AMoonfallWorldNPC* Resident=Cast<AMoonfallWorldNPC>(Hit.GetActor())) {
+   ResetMeleeHitCombo();
+   const int32 Angle=CurrentSwordAngle;
+   if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+      ||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated
+      ||Resident->IsProtectedResident()||!bWorldProgressInitialized
+      ||bPersistentSaveWritesBlocked) {
+    OnMeleeSwing(Angle,false);return;
+   }
+   const float Before=Resident->ResidentCombatHealth;
+   const float Tier=static_cast<float>(GetValidatedEquippedTier(0));
+   const float Damage=(18.f+Tier*1.15f)*Attack.DamageScale;
+   const float After=MoonfallWorldPolicy::ResidentHealthAfterStrike(Before,Damage,false);
+   if(!FMath::IsFinite(Before)||!FMath::IsFinite(After)||After>=Before){
+    OnMeleeSwing(Angle,false);return;
+   }
+   const bool bLethal=After<=0.f;
+   if(bLethal){
+    const int32 PreviousAlignment=MoralityAlignment;
+    MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
+        PreviousAlignment,true,false,false,25);
+    if(!SaveWorldProgress()){
+     MoralityAlignment=PreviousAlignment;
+     OnMeleeSwing(Angle,false);return;
+    }
+    Resident->bResidentDefeated=true;
+   }
+   Resident->ResidentCombatHealth=After;
+   const float Applied=Before-After;
+   if(bLethal){
+    Resident->SetActorEnableCollision(false);
+    Resident->SetActorHiddenInGame(true);
+    Resident->Destroy();
+   }
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+   OnMeleeSwing(Angle,true);
+   if(IsValid(this)&&!IsActorBeingDestroyed()&&!Hit.ImpactPoint.ContainsNaN())
+    OnMeleeImpact(Angle,Hit.ImpactPoint,Applied,false,bLethal);
+   return;
+  }
+ }
  if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {
   ResetMeleeHitCombo(); // Committed misses break the momentum chain.
   OnMeleeSwing(CurrentSwordAngle, false);

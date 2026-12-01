@@ -34,6 +34,13 @@ constexpr bool ProtectedResident(bool merchant,bool catalogQuest,bool authoredQu
                                  bool blacksmith=false,bool innkeeper=false){
  return merchant||catalogQuest||authoredQuest||blacksmith||innkeeper;
 }
+// Player melee damage against residents is separate from enemy rewards and
+// companion downing. Reject malformed damage and protected/dead targets.
+inline float ResidentHealthAfterStrike(float health,float damage,bool protectedResident){
+ if(!std::isfinite(health)||health<=0.f||health>100.f||!std::isfinite(damage)
+    ||damage<=0.f||protectedResident)return health;
+ return damage>=health?0.f:health-damage;
+}
 // Signed alignment is reversible. Only verified deeds can move it.
 constexpr int ClampAlignment(int score){return score<-1000?-1000:score>1000?1000:score;}
 constexpr int AlignmentAfterDeed(int score,int delta,bool verified){

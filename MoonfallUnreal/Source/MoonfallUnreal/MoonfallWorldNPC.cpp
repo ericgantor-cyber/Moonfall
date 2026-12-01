@@ -53,6 +53,7 @@ float AMoonfallWorldNPC::TakeDamage(float DamageAmount, const FDamageEvent& Dama
  // Check the current role before dispatching engine damage events.
  // This also covers runtime role changes and point/radial damage through AActor.
  if(IsProtectedResident())return 0.f;
+ if(bResidentDefeated)return 0.f;
  return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);
 }
 void AMoonfallWorldNPC::BeginPlay() {
@@ -207,7 +208,7 @@ void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
- if (bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
+ if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
   return;
@@ -413,7 +414,7 @@ int32 AMoonfallWorldNPC::GetContractSalvageCost() const {
 bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
  // Match the HUD and dialogue Tick: invalid range/health must not open a
  // hidden conversation, and only actors in the same live world may interact.
- if (!IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
+ if (bResidentDefeated || !IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
      || IsActorBeingDestroyed() || Hero->IsActorBeingDestroyed()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bInventoryOpen || Hero->bOptionsOpen || Hero->bAtlasOpen
