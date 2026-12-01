@@ -140,6 +140,24 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("ArrivalMarker->SetRelativeLocation(FVector(650.f, 0.f, 130.f))", gate)
         self.assertNotIn("SetTimer", art)
 
+    def test_eclipse_altar_is_opt_in_and_independent_of_checkpoint(self):
+        src = ROOT / "Source/MoonfallUnreal"
+        shrine = (src / "MoonfallCheckpointShrine.cpp").read_text()
+        header = (src / "MoonfallCheckpointShrine.h").read_text()
+        art = shrine.split("// Optional altar ornament.", 1)[1].split("// Dark-fantasy beacon lighting", 1)[0]
+        for token in ("SM_MF_EclipseAltar", "EclipseAltarArt->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "EclipseAltarArt->SetGenerateOverlapEvents(false)",
+                      "EclipseAltarArt->SetCanEverAffectNavigation(false)",
+                      "EclipseAltarArt->SetCastShadow(false)", "FMath::IsFinite(Span)",
+                      "EclipseAltarArt->SetVisibility(false)", "80.f/static_cast<float>(Span)"):
+            self.assertIn(token, art)
+        self.assertIn("bool bShowEclipseAltar = false", header)
+        self.assertIn("bShowEclipseAltar&&IsValid(EclipseAltarArt->GetStaticMesh())", shrine)
+        self.assertIn("DiscoveryRange->InitSphereRadius(220.f)", shrine)
+        self.assertIn("GetActorLocation() + FVector(0.f, 0.f, 130.f)", header)
+        self.assertNotIn("SetTimer", art)
+        self.assertNotIn("ShrineBase->SetStaticMesh", art)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
