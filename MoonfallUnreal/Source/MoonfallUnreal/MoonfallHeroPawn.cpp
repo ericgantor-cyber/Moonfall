@@ -9132,7 +9132,9 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
   MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);return false;
  }
  bResidentMoralMenu=false;ResidentContextSelection=0;
- ResidentFeedbackMessage=Choice==0?TEXT("You gave 5 salvage. +10 morality."):Choice==1?TEXT("You chose not to intervene."):TEXT("You threatened the resident. -25 morality.");
+ const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
+ const TCHAR* OutcomeText=Choice==0?TEXT("You gave 5 salvage."):Choice==1?TEXT("You chose not to intervene."):TEXT("You threatened the resident.");
+ ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d."),OutcomeText,AppliedDelta);
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
  return true;
 }
