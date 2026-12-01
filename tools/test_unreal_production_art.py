@@ -314,6 +314,58 @@ class ProductionArtTests(unittest.TestCase):
             self.assertTrue(all(0 <= x <= 1 for x in coord))
         self.assertGreater(max(v[1] for v in positions), 2.1)
 
+    def test_frostbound_warden_preserves_skeleton_and_adds_weighted_geometry(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        original = json.loads((rigs / "SK_MF_FirstlightWarden_ExpandedMotion.gltf").read_text())
+        variant = json.loads((rigs / "SK_MF_FrostboundWarden.gltf").read_text())
+        self.assertEqual(variant["skins"], original["skins"])
+        self.assertEqual(variant["nodes"][:17], original["nodes"][:17])
+        self.assertEqual(variant["animations"], original["animations"])
+        self.assertEqual(variant["meshes"][0]["primitives"][:3], original["meshes"][0]["primitives"])
+        self.assertEqual(variant["accessors"][:len(original["accessors"])], original["accessors"])
+        self.assertEqual(variant["bufferViews"][:len(original["bufferViews"])], original["bufferViews"])
+        old = base64.b64decode(original["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        data = base64.b64decode(variant["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(data[:len(old)], old)
+        self.assertEqual(len(data), variant["buffers"][0]["byteLength"])
+        self.assertEqual(len(variant["materials"]), 4)
+        primitive = variant["meshes"][0]["primitives"][3]
+        self.assertEqual(primitive["material"], 3)
+        def read(index):
+            acc = variant["accessors"][index]
+            view = variant["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+            code = {5126: "f", 5123: "H"}[acc["componentType"]]
+            self.assertGreaterEqual(view["byteOffset"], len(old))
+            self.assertEqual(view["byteOffset"] % 4, 0)
+            self.assertEqual(view["byteLength"], struct.calcsize("<" + code) * width * acc["count"])
+            self.assertLessEqual(view["byteOffset"] + view["byteLength"], len(data))
+            raw = struct.unpack_from("<" + code * width * acc["count"], data, view["byteOffset"])
+            return [raw[i:i+width] for i in range(0, len(raw), width)]
+        attrs = primitive["attributes"]
+        positions = read(attrs["POSITION"])
+        normals = read(attrs["NORMAL"])
+        uv = read(attrs["TEXCOORD_0"])
+        joints = read(attrs["JOINTS_0"])
+        weights = read(attrs["WEIGHTS_0"])
+        indices = [x[0] for x in read(primitive["indices"])]
+        self.assertEqual(len(positions), 612)
+        self.assertEqual(len(indices), 204 * 3)
+        self.assertEqual(len(normals), len(positions))
+        self.assertEqual(len(joints), len(weights))
+        self.assertEqual(len(joints), len(positions))
+        self.assertEqual(len(uv), len(positions))
+        self.assertTrue(all(0 <= i < len(positions) for i in indices))
+        self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+            self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+            self.assertTrue(all(0 <= x < 17 for x in joint))
+            self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+            self.assertTrue(all(0 <= x <= 1 for x in coord))
+        self.assertGreater(max(v[1] for v in positions), 2.2)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
