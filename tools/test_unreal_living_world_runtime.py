@@ -93,6 +93,19 @@ int main(){
   assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
   assert(v.Radiance>=0.f&&v.Radiance<=1.f&&v.Corruption>=0.f&&v.Corruption<=1.f);
   assert(v.Radiance==0.f||v.Corruption==0.f);
+  const int magnitude=score<0?-score:score;
+  const float strength=MoonfallWorldPolicy::AlignmentOverlayStrength(score);
+  assert(strength>=0.f&&strength<=1.f);
+  assert((strength==0.f)==(magnitude<100));
+  assert(v.Radiance==(score>0?strength:0.f));
+  assert(v.Corruption==(score<0?strength:0.f));
+  assert((v.Angelic>0.f)==(score>=750));
+  assert((v.Demonic>0.f)==(score<=-750));
+  if(magnitude<1000)
+   assert(MoonfallWorldPolicy::AlignmentOverlayStrength(magnitude+1)>=strength);
+  if(magnitude>0)
+   assert(MoonfallWorldPolicy::AlignmentOverlayStrength(magnitude-1)<=strength);
+
   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
  }
