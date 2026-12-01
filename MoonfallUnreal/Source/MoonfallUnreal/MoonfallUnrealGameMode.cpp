@@ -558,6 +558,58 @@ bool AMoonfallUnrealGameMode::DismissLocalCompanion(AMoonfallHeroPawn* Hero){
  ReturningCompanion->bFollowerWaypointValid=false;ReturningCompanion->NextFollowerPathAt=-1.f;
  LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;return true;
 }
+void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero) {
+ UWorld* World=GetWorld();
+ if(!HasAuthority()||!World||!IsValid(Hero)||Hero->GetWorld()!=World||PendingCrimeReports.IsEmpty())return;
+ auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
+ if(!Society)return;
+ // One pending eyewitness per existing four-second pulse. Rotate failed
+ // contacts rather than blocking other witnesses behind the first entry.
+ const FPendingCrimeReport Pending=PendingCrimeReports[0];
+ PendingCrimeReports.RemoveAt(0);
+ AMoonfallWorldNPC* Witness=Pending.Witness.Get();
+ if(!IsValid(Witness)||Witness->IsActorBeingDestroyed()||Witness->bAmbientVisitor
+    ||Witness->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Witness)
+    ||Witness->ResidentId.IsNone()||Witness->SettlementId.IsNone())return;
+ FMoonfallWorldRumor Evidence;
+ if(!Society->GetRumor(Witness->ResidentId,Pending.RumorId,Evidence)
+    ||!Evidence.bCrime||!Evidence.bDirectWitness||Evidence.bWitnessReport
+    ||Evidence.Confidence!=100||Evidence.Location.ContainsNaN())return;
+ const FVector From=Witness->GetActorLocation();
+ if(From.ContainsNaN())return;
+ AMoonfallWorldNPC* Guard=nullptr;
+ double Nearest=FMath::Square(300.0);
+ for(const auto& Ref:LivingResidents){
+  auto* Candidate=Ref.Get();
+  if(!IsValid(Candidate)||Candidate==Witness||Candidate->IsActorBeingDestroyed()
+     ||Candidate->bAmbientVisitor||Candidate->ResidentId.IsNone()
+     ||Candidate->ResidentId==Witness->ResidentId||Candidate->SettlementId!=Witness->SettlementId
+     ||Candidate->SocialRole!=FName(TEXT("Guard"))||Candidate->GetResidentCombatHealth()<=0.f
+     ||Hero->IsResidentDeathRecorded(Candidate))continue;
+  const FVector Position=Candidate->GetActorLocation();
+  if(Position.ContainsNaN())continue;
+  const double Distance=FVector::DistSquared(From,Position);
+  if(!FMath::IsFinite(Distance)||Distance>=Nearest)continue;
+  FMoonfallWorldRumor Known;
+  if(Society->GetRumor(Candidate->ResidentId,Pending.RumorId,Known)
+     &&(Known.bDirectWitness||Known.bWitnessReport))continue;
+  Guard=Candidate;Nearest=Distance;
+ }
+ if(Guard){
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallCrimeReportLOS),false);
+  Params.AddIgnoredActor(Witness);Params.AddIgnoredActor(Guard);
+  FHitResult Hit;
+  const FVector Eye(0,0,55);
+  if(!World->LineTraceSingleByChannel(Hit,From+Eye,Guard->GetActorLocation()+Eye,ECC_Visibility,Params)
+     &&Society->ReportWitnessToGuard(Witness->ResidentId,Guard->ResidentId,Pending.RumorId)){
+   Guard->WitnessNearbyDanger(World->GetTimeSeconds());
+   return;
+  }
+ }
+ // No guard in contact yet. The original evidence expiry bounds retries.
+ PendingCrimeReports.Add(Pending);
+}
+
 void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(
  const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim) {
  UWorld* World=GetWorld();
@@ -605,8 +657,12 @@ void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(
   const FVector From=NPC->GetActorLocation()+EyeOffset;
   if(World->LineTraceSingleByChannel(Hit,From,Crime+EyeOffset,ECC_Visibility,Params)
      ||World->LineTraceSingleByChannel(Hit,From,Player+EyeOffset,ECC_Visibility,Params))continue;
-  if(Society->PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f))
+  if(Society->PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f)){
    NPC->WitnessNearbyDanger(Now);
+   // A guard who directly witnessed the crime already has stronger evidence.
+   if(NPC->SocialRole!=FName(TEXT("Guard"))&&PendingCrimeReports.Num()<32)
+    PendingCrimeReports.Add(FPendingCrimeReport{NPC,RumorId});
+  }
  }
 }
 
@@ -851,6 +907,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    if(Ref.IsValid())Ref->RestoreRecordedResidentDeath(Hero);
   }
  }
+ ProcessResidentCrimeReport(Hero);
  TryRestoreCompanionParty(Hero);
  // Scan a bounded registry of <=80 weak refs, but run the expensive
  // weather / movement / danger routines for no more than 20 NPCs.

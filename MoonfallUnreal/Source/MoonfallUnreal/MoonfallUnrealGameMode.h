@@ -160,6 +160,12 @@ private:
  int32 SocialSpeakerCursor = 0;
  int32 LastSocialCombatPhase = -1;
  int32 NextResidentCrimeSerial = 0;
+ struct FPendingCrimeReport {
+  TWeakObjectPtr<AMoonfallWorldNPC> Witness;
+  FName RumorId=NAME_None;
+ };
+ TArray<FPendingCrimeReport,TInlineAllocator<32>> PendingCrimeReports;
+ void ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero);
  void ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates);
  TWeakObjectPtr<AActor> ActiveAmbientEncounter;
  // World-pulse ownership prevents the sole active encounter despawning
