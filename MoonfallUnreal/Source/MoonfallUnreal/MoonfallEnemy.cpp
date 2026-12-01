@@ -693,6 +693,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  LearnedDefense = {};
+  AdaptiveSweepReadyUntil = -1.f;
+  NextAdaptiveSweepAllowedAt = 0.f;
   CancelDivineSignature();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
@@ -1220,6 +1223,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
           ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
           : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+    if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
+        && (bPerfectDodge || bParried))
+     LearnedDefense.Observe(bParried?1:2,Now);
     if (bParried) {
      // A successful parry ends this attack chain and opens counterplay.
      // Bosses recover sooner than ordinary enemies but cannot hit instantly.
@@ -1793,8 +1799,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     } else {
      Pattern = FMath::RandRange(0, PatternCount - 1);
     }
-    LastBossAttackPattern = Pattern;
    }
+   // Bias only a future ordinary pattern; never change an in-flight tell.
+   // Preserve boss anti-repeat and the existing elite parry response.
+   if (!bSanctuaryPractice && (bElite || bBoss) && !bEliteAdaptiveSweep
+       && !bCompanionAttackCommitted && LearnedDefense.Ready(Now)) {
+    const int32 Preferred=LearnedDefense.Kind==1?2:1;
+    if (!bBoss || Preferred!=LastBossAttackPattern) {
+     Pattern=Preferred;
+     LearnedDefense.Consume(Now);
+    }
+   }
+   if (bBoss) LastBossAttackPattern = Pattern;
    BossSpecialMove = bBoss && BossPhase >= 2 && AttackSequence % 5 == 0 ? (BossPhase >= 3 ? 2 : 1) : 0;
    if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0) BossSpecialMove = 3;
    if (bBoss && BossPhase >= 3 && AttackSequence % 9 == 0) BossSpecialMove = 4;
