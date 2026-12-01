@@ -176,6 +176,21 @@ inline bool CanActivateCompanionAbility(int rank,int role,float health,double no
     &&health>0.f&&health<=100.f&&(role!=0||health<100.f)&&std::isfinite(now)
     &&now>=0&&std::isfinite(ready)&&now>=ready;
 }
+// Session-only pressure memory: count separate verified attack commitments,
+// not repeated polling of a single live threat. No additional combat actions.
+struct CompanionThreatMemory {
+ double LastAt=-1.0;
+ int Count=0;
+ void Observe(double now){
+  if(!std::isfinite(now)||now<0.0)return;
+  if(Count>0&&now>=LastAt&&now-LastAt<1.0)return;
+  Count=(Count>0&&now>=LastAt&&now-LastAt<=8.0)?(Count<3?Count+1:3):1;
+  LastAt=now;
+ }
+ bool PreferDefense(double now,int role)const{
+  return (role==0||role==1)&&Count>=2&&std::isfinite(now)&&now>=LastAt&&now-LastAt<=8.0;
+ }
+};
 // Only a recent player hit or verified enemy attack commitment qualifies for assistance.
 inline bool CanCompanionStrike(double age,double cooldown,double scoutDistanceSquared,
                                double heroDistanceSquared,bool eligible,int rank=1,int role=0,unsigned training=0){
