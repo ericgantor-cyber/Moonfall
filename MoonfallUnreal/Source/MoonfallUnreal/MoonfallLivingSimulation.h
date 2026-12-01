@@ -1,6 +1,7 @@
 #pragma once
 // Lightweight six-region living-world policy. Pure engine-free C++17.
 #include <cmath>
+#include <limits>
 namespace MoonfallLivingSimulation {
 constexpr int RegionCount=6;
 // Up to 80 weak resident references; select at most 20 nearby residents
@@ -12,7 +13,7 @@ constexpr int ResidentWindowCount(int registered) {
  return registered<=0?0:(registered<ResidentBudget?registered:ResidentBudget);
 }
 constexpr int ResidentWindowIndex(int cursor,int step,int registered) {
- return registered<=0 || cursor<0 || step<0 ? -1 : (cursor+step)%registered;
+ return registered<=0 || cursor<0 || step<0 ? -1 : static_cast<int>((static_cast<long long>(cursor)+step)%registered);
 }
 // This engine-free selector evaluates at most 80 cheap eligibility predicates
 // and executes at most 20 expensive resident routines. When <=20 are nearby
@@ -33,7 +34,7 @@ int ProcessNearbyResidents(int cursor,int registered,
   updateResident(index);
   ++processed;
  }
- return (start+inspected)%registered;
+ return ResidentWindowIndex(start,inspected,registered);
 }
 constexpr float PulseSeconds=4.f;
 // One 24-hour celestial day takes 7200 real gameplay seconds, starting at noon.
@@ -110,7 +111,7 @@ inline float RoadEncounterOffset(float worldX,float travelVelocityX) {
 }
 constexpr EWeather WeatherFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EWeather::Clear;
- const int cycle=(phase+region*3)%6;
+ const int cycle=(phase%6+region*3)%6;
  if(region==4)return cycle<3?EWeather::Snow:(cycle==3?EWeather::Storm:EWeather::Fog);
  if(region==0||region==5)return cycle<2?EWeather::Ash:
    (cycle<4?EWeather::Clear:EWeather::Storm);
@@ -141,7 +142,7 @@ constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
 }
 constexpr EEvent EncounterFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EEvent::Patrol;
- const int slot=(region*7+phase*3)%5;
+ const int slot=(region*7+(phase%5)*3)%5;
  return slot==0?EEvent::Merchant:slot==1?EEvent::Patrol:
   slot==2?EEvent::Rescue:slot==3?EEvent::Dispute:EEvent::Monster;
 }
@@ -220,6 +221,9 @@ inline bool ShouldRetireAmbient(float now,float expiresAt,bool conversationActiv
 constexpr bool MayEncounter(int region,bool sanctuary,bool nearRoad,bool inMenu,bool eventAlive){
  return region>=0&&region<6&&!sanctuary&&nearRoad&&!inMenu&&!eventAlive;
 }
+static_assert(ResidentWindowIndex(std::numeric_limits<int>::max(),1,80)==48,"Cursor arithmetic must not overflow");
+static_assert(WeatherFor(5,std::numeric_limits<int>::max())==WeatherFor(5,std::numeric_limits<int>::max()%6),"Weather cycle arithmetic must not overflow");
+static_assert(EncounterFor(5,std::numeric_limits<int>::max())==EncounterFor(5,std::numeric_limits<int>::max()%5),"Encounter cycle arithmetic must not overflow");
 static_assert(ResidentWindowCount(0)==0,"Empty resident registry");
 static_assert(ResidentWindowCount(8)==8,"Small settlement pulse");
 static_assert(ResidentWindowCount(80)==20,"Large settlement pulse");
