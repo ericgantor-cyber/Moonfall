@@ -40,7 +40,9 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  // Imported decor never replaces blocking geometry or hazard indicators.
  ChamberCrystalArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonCrystalArt"));
  BossTotemArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonBossTotemArt"));
- for(auto* Art:{ChamberCrystalArt,BossTotemArt}){
+ TreasureUrnArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonTreasureUrnArt"));
+ ShrineFocusArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonShrineFocusArt"));
+ for(auto* Art:{ChamberCrystalArt,BossTotemArt,TreasureUrnArt,ShrineFocusArt}){
   Art->SetupAttachment(Root);
   Art->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Art->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -58,6 +60,16 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Totem(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem.SM_MF_BossTotem"));
   if(Totem.Succeeded())BossTotemArt->SetStaticMesh(Totem.Get());
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Urn(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn.SM_MF_RelicUrn"));
+  if(Urn.Succeeded())TreasureUrnArt->SetStaticMesh(Urn.Get());
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Focus(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus.SM_MF_RitualFocus"));
+  if(Focus.Succeeded())ShrineFocusArt->SetStaticMesh(Focus.Get());
  }
  // Visual-only instanced-mesh distance fade. Distant chambers do not need
  // rendering from the arena or neighboring zones. Keep collision intact:
@@ -186,6 +198,8 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
 
  ChamberCrystalArt->ClearInstances();
  BossTotemArt->ClearInstances();
+ TreasureUrnArt->ClearInstances();
+ ShrineFocusArt->ClearInstances();
  // A bounded overhead ornament fits entirely within the 40 cm side-wall
  // footprint. It cannot intrude into a hazard plate or chamber center.
  const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X){
@@ -205,6 +219,8 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  };
  ChamberCrystalArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
  BossTotemArt->PreAllocateInstancesMemory(2);
+ TreasureUrnArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
+ ShrineFocusArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
  // Reserve exactly the authored instance counts before building geometry.
  Floors->PreAllocateInstancesMemory(ChamberCount);
  Walls->PreAllocateInstancesMemory(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
@@ -230,6 +246,11 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const float X = Chamber * ChamberLength;
   if(Chamber==ChamberCount-1)AddWallOrnaments(BossTotemArt,X);
   else if(Chamber>0 && Chamber%2==0)AddWallOrnaments(ChamberCrystalArt,X);
+  // Use the existing independent room-type calculation; no additional
+  // draws from LayoutRandom and no changes to actual reward or shrine logic.
+  const int32 RoomType=GetChamberType(Chamber);
+  if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
+  else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   Floors->AddInstance(FTransform(FRotator::ZeroRotator,
     FVector(X, 0.f, -20.f),
     FVector(ChamberLength / 100.f, ChamberWidth / 100.f, 0.4f)));
