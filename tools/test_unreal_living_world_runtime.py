@@ -1608,6 +1608,20 @@ int main(){
         self.assertNotIn("SetTimer(",mood)
         self.assertNotIn("ChangeFactionReputation(",mood)
 
+    def test_alignment_acknowledgement_preserves_contracts_and_warnings(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1].split("bool AMoonfallWorldNPC::OfferResidentQuest(",1)[0]
+        reaction=talk.split("// Alignment acknowledgement supplements quest instructions",1)[1].split("LastSpokenLine = Reaction;",1)[0]
+        self.assertIn('!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")',reaction)
+        self.assertIn("Bond>-15&&Bond<15",reaction)
+        self.assertEqual(talk.count("bWarningSpoken=true;"),2)
+        self.assertLess(talk.index("GetResidentQuestState(ResidentId) == 2"),talk.index("// Alignment acknowledgement"))
+        for tier in ("Demonic","Corrupted","Virtuous","Divine"):
+            self.assertIn("AlignmentTier::"+tier,reaction)
+        self.assertIn("Reaction.ToString()+AlignmentLine",reaction)
+        for token in ("SaveWorldProgress(","ChangeResidentBond(","SetTimer(","SetActorLocation("):
+            self.assertNotIn(token,reaction)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
