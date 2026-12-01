@@ -1532,6 +1532,17 @@ int main(){
         self.assertIn('static_assert(StepRegionalPressure(58,true)==60',policy)
         self.assertIn('static_assert(ReactiveEncounter(EEvent::Monster,EWeather::Storm,10,5)==EEvent::Rescue',policy)
 
+    def test_adaptive_defense_memory_is_observation_only(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        policy=(SRC/"MoonfallEliteTactics.h").read_text()
+        self.assertIn("LearnedDefense.Observe(bParried?1:2,Now);",enemy)
+        self.assertIn("(bPerfectDodge || bParried)",enemy)
+        self.assertIn("LearnedDefense = {};",enemy)
+        self.assertIn("Preferred!=LastBossAttackPattern",enemy)
+        self.assertIn("LearnedDefense.Consume(Now);",enemy)
+        self.assertIn("static_assert(TestDefenseMemory()",policy)
+        self.assertIn("NextResponseAt=Now+12.f",policy)
+
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
