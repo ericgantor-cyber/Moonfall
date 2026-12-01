@@ -87,6 +87,13 @@ int main(){
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(10000,0,false,false));
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
  assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
+ assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
+ assert(MoonfallWorldPolicy::NewsPriority(55,true,180)==55);
+ assert(MoonfallWorldPolicy::NewsPriority(75,true,29.9)==75);
+ assert(MoonfallWorldPolicy::NewsPriority(75,true,0)==0);
+ assert(MoonfallWorldPolicy::NewsPriority(75,true,std::numeric_limits<double>::infinity())==0);
+ assert(MoonfallWorldPolicy::NewsPriority(75,true,std::numeric_limits<double>::quiet_NaN())==0);
+ assert(MoonfallWorldPolicy::NewsPriority(101,true,180)==0);
  for(int danger=0;danger<=100;++danger){
   assert(RegionalAllowsSocial(danger)==(danger<65));
   assert((RegionalRoutine(ERole::Guard,danger,true)==ERegionalRoutine::GuardWatch)==(danger>=35));
@@ -1563,6 +1570,15 @@ int main(){
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
+
+    def test_warning_priority_preserves_relay_and_evidence_gates(self):
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport",1)[0]
+        self.assertLess(selector.index("R.bCrime"),selector.index("NewsPriority("))
+        self.assertLess(selector.index("Known.bDirectWitness"),selector.index("NewsPriority("))
+        self.assertIn("!R.bWitnessReport&&!R.Location.ContainsNaN()",selector)
+        self.assertIn("Priority==BestPriority&&R.ExpiresAt>BestExpiry",selector)
+        self.assertIn("NewsPriority(Confidence,bDanger,R.ExpiresAt-Time)",selector)
 
     def test_regional_guard_watch_uses_bounded_sectors_and_reports(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()

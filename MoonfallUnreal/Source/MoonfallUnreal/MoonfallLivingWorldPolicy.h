@@ -23,6 +23,12 @@ static_assert(!CanExchangeSettlementNews(false,true,-1,0),"cross-settlement dist
 static_assert(!CanExchangeSettlementNews(true,true,0,-20),"mutual hostility veto");
 inline int RelayConfidence(int confidence){return Clamp(confidence,0,100)*3/4;}
 inline bool CanRelay(int confidence,int hops){return hops>=0&&hops<3&&RelayConfidence(confidence)>=20;}
+// Prefer actionable fresh danger news, but never give weak or stale
+// gossip the same priority as a credible warning.
+inline int NewsPriority(int confidence,bool localDanger,double remaining){
+ if(confidence<20||confidence>100||!std::isfinite(remaining)||remaining<=0.0)return 0;
+ return confidence+(localDanger&&confidence>=56&&remaining>=30.0?100:0);
+}
 // Presentation mood only; never authorizes hostile actions or modifies quest state.
 enum class Mood { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal };
 inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,bool guard){
