@@ -1597,6 +1597,16 @@ int main(){
         self.assertNotIn("SetTimer(",refresh)
         self.assertNotIn("SetSkeletalMesh",refresh)
 
+    def test_morality_reactions_preserve_social_authority(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        mood=npc.split("EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        self.assertLess(mood.index("ResolveMood("),mood.index("ApplyMoralityMood(BaseMood,"))
+        self.assertIn("Hero->GetMoralityAlignment()",mood)
+        self.assertIn("if(existing!=Mood::Calm)return existing;",policy)
+        self.assertNotIn("SetTimer(",mood)
+        self.assertNotIn("ChangeFactionReputation(",mood)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
