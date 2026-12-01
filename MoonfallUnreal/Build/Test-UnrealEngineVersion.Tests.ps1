@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $checker = Join-Path $PSScriptRoot 'Test-UnrealEngineVersion.ps1'
-$base = Join-Path $env:RUNNER_TEMP 'MoonfallEngineVersionSyntheticTests'
+$base = Join-Path $env:RUNNER_TEMP ('MoonfallEngineVersionSyntheticTests-' + [guid]::NewGuid().ToString('N'))
 if (Test-Path -LiteralPath $base) { throw 'Synthetic engine test root already exists.' }
 New-Item -ItemType Directory -Force -Path $base | Out-Null
 function Test-EngineFixture {
@@ -31,5 +31,18 @@ Test-EngineFixture -Name 'missingVersion' -Metadata '{}' -ExpectedPass $false
 Test-EngineFixture -Name 'fakeTextVersion' -Metadata '{"MajorVersion":"5","MinorVersion":"4"}' -ExpectedPass $false
 Test-EngineFixture -Name 'missingUbt' -Metadata '{"MajorVersion":5,"MinorVersion":4}' -ExpectedPass $false -Missing 'Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll'
 Test-EngineFixture -Name 'missingBuildBat' -Metadata '{"MajorVersion":5,"MinorVersion":4}' -ExpectedPass $false -Missing 'Engine\Build\BatchFiles\Build.bat'
-Remove-Item -LiteralPath $base -Recurse -Force
+# Windows can briefly hold recently created fixture files. Retry cleanup,
+# but fail if the unique synthetic directory cannot be removed.
+for ($attempt = 1; $attempt -le 5; $attempt++) {
+    try {
+        if (Test-Path -LiteralPath $base) {
+            Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction Stop
+        }
+        if (-not (Test-Path -LiteralPath $base)) { break }
+        throw 'Synthetic engine test root remains after cleanup.'
+    } catch {
+        if ($attempt -eq 5) { throw }
+        Start-Sleep -Milliseconds (100 * $attempt)
+    }
+}
 Write-Host 'All Moonfall Unreal Engine 5.4 version and toolchain fixture tests passed.'
