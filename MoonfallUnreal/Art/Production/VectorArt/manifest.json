@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "status": "editable vector source only; no native import or gameplay binding",
+  "assets": [
+    {
+      "name": "morality_divine",
+      "file": "morality_divine.svg",
+      "color": "#f3d47e",
+      "role": "ui_icon"
+    },
+    {
+      "name": "morality_demonic",
+      "file": "morality_demonic.svg",
+      "color": "#e26a81",
+      "role": "ui_icon"
+    },
+    {
+      "name": "morality_neutral",
+      "file": "morality_neutral.svg",
+      "color": "#a6b9d1",
+      "role": "ui_icon"
+    },
+    {
+      "name": "resident_trust",
+      "file": "resident_trust.svg",
+      "color": "#8fd4af",
+      "role": "ui_icon"
+    },
+    {
+      "name": "quest_choice",
+      "file": "quest_choice.svg",
+      "color": "#e7ca82",
+      "role": "ui_icon"
+    },
+    {
+      "name": "ferry",
+      "file": "ferry.svg",
+      "color": "#89c7e6",
+      "role": "ui_icon"
+    },
+    {
+      "name": "shrine",
+      "file": "shrine.svg",
+      "color": "#92dae3",
+      "role": "ui_icon"
+    },
+    {
+      "name": "boss_warning",
+      "file": "boss_warning.svg",
+      "color": "#f2a074",
+      "role": "ui_icon"
+    },
+    {
+      "name": "spell_fire",
+      "file": "spell_fire.svg",
+      "color": "#f5a04e",
+      "role": "spell_symbol"
+    },
+    {
+      "name": "spell_frost",
+      "file": "spell_frost.svg",
+      "color": "#8ed8fa",
+      "role": "spell_symbol"
+    },
+    {
+      "name": "spell_arcane",
+      "file": "spell_arcane.svg",
+      "color": "#bb9bf1",
+      "role": "spell_symbol"
+    },
+    {
+      "name": "spell_restoration",
+      "file": "spell_restoration.svg",
+      "color": "#9bdbad",
+      "role": "spell_symbol"
+    }
+  ]
+}
