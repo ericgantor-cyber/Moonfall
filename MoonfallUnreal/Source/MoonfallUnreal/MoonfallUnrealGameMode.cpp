@@ -111,6 +111,7 @@ void AMoonfallUnrealGameMode::AttachCompanionParty(AMoonfallHeroPawn* Hero,AMoon
  if(ReturningCompanion.Get()==Resident)ReturningCompanion.Reset();
  Resident->bFollowerWaypointValid=false;Resident->NextFollowerPathAt=-1.f;
  LocalCompanion=Resident;CompanionOwner=Hero;LocalCompanionStance=static_cast<EMoonfallCompanionStance>(Stance);
+ CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;
  Resident->CompanionHealth=Health;Resident->bCompanionDowned=Health<=0.f;
  bFollowerMoveOrdered=false;FollowerSeparatedAt=-1.f;NextFollowerCatchupAt=-1.f;CompanionThreat.Reset();CompanionThreatAt=-1000.f;CompanionAbilityEndsAt=-1000.f;
  CompanionAbilityReadyUtc=Hero->GetCompanionParty().AbilityReadyUtc;
@@ -272,6 +273,9 @@ void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoo
  if(HeroLocation.ContainsNaN()||Target.ContainsNaN()||Scout.ContainsNaN())return;
  if(!MoonfallWorldPolicy::CanReportCompanionThreat(Now,FVector::DistSquared(HeroLocation,Target),
       FVector::DistSquared(Scout,HeroLocation)))return;
+ MoonfallWorldPolicy::CompanionThreatMemory Memory{CompanionLearnedThreatAt,CompanionLearnedThreatCount};
+ Memory.Observe(Now);
+ CompanionLearnedThreatAt=Memory.LastAt;CompanionLearnedThreatCount=Memory.Count;
  auto* Existing=CompanionThreat.Get();
  if(IsValid(Existing)&&Existing!=Enemy&&!Existing->IsActorBeingDestroyed()
      &&Existing->GetWorld()==GetWorld()&&Existing->HasLiveEncounterParent()&&!Existing->bBoss&&!Existing->bElite
@@ -315,8 +319,15 @@ void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,fl
  };
  float Age=-1.f;
  auto* Enemy=Hero->GetRecentCompanionAssistTarget(Age);
- // Player target wins only when viable; otherwise check a fresh defensive threat.
- if(!CanAssist(Enemy,Age)){
+ // A balanced/protector companion can learn to prioritize recent pressure.
+ // Strikers retain player-target priority. Both candidates obey the same limits.
+ const MoonfallWorldPolicy::CompanionThreatMemory Memory{CompanionLearnedThreatAt,CompanionLearnedThreatCount};
+ auto* LearnedThreat=CompanionThreat.Get();
+ const float ThreatAge=Now-CompanionThreatAt;
+ const bool bPreferDefense=Memory.PreferDefense(Now,Role)&&FMath::IsFinite(ThreatAge)
+     &&ThreatAge>=0.f&&ThreatAge<=2.f&&CanAssist(LearnedThreat,ThreatAge);
+ if(bPreferDefense){Enemy=LearnedThreat;Age=ThreatAge;}
+ else if(!CanAssist(Enemy,Age)){
   Enemy=CompanionThreat.Get();Age=Now-CompanionThreatAt;
   if(!FMath::IsFinite(Age)||Age<0.f||Age>2.f||!CanAssist(Enemy,Age))return;
  }
@@ -366,6 +377,7 @@ bool AMoonfallUnrealGameMode::SetLocalCompanionStance(AMoonfallHeroPawn* Hero,EM
    if(!Hero->CommitCompanionParty(Next))return false;
   }
   LocalCompanionStance=Stance;bFollowerMoveOrdered=false;FollowerSeparatedAt=-1.f;
+  CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;
   LocalCompanion->bFollowerWaypointValid=false;LocalCompanion->NextFollowerPathAt=-1.f;return true;
  default:return false;
  }
@@ -382,7 +394,7 @@ bool AMoonfallUnrealGameMode::SetLocalCompanionRole(AMoonfallHeroPawn* Hero,EMoo
  }
  if(!Hero->CommitCompanionProfile(LocalCompanion->ResidentId,
       MoonfallWorldPolicy::PackCompanionProfile(LocalCompanionTraining,static_cast<int>(Role))))return false;
- if(LocalCompanionRole!=Role)CompanionAbilityEndsAt=-1000.f;
+ if(LocalCompanionRole!=Role){CompanionAbilityEndsAt=-1000.f;CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;}
  LocalCompanionRole=Role;return true;
 }
 bool AMoonfallUnrealGameMode::TrainLocalCompanionTalent(AMoonfallHeroPawn* Hero,int32 Node){
