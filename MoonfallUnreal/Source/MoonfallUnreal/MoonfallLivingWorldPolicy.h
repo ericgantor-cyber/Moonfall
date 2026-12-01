@@ -29,6 +29,23 @@ inline int NewsPriority(int confidence,bool localDanger,double remaining){
  if(confidence<20||confidence>100||!std::isfinite(remaining)||remaining<=0.0)return 0;
  return confidence+(localDanger&&confidence>=56&&remaining>=30.0?100:0);
 }
+// Protection is independent of contract completion, reputation or ancestry.
+constexpr bool ProtectedResident(bool merchant,bool catalogQuest,bool authoredQuest){
+ return merchant||catalogQuest||authoredQuest;
+}
+// Evil increases only for a confirmed unprotected nonhostile resident death.
+constexpr int EvilAfterResidentKill(int current,bool confirmed,bool protectedResident,bool hostile,int penalty){
+ const int bounded=current<0?0:current>1000?1000:current;
+ if(!confirmed||protectedResident||hostile||penalty<=0)return bounded;
+ const int delta=penalty>1000?1000:penalty;
+ return bounded+delta>1000?1000:bounded+delta;
+}
+static_assert(ProtectedResident(true,false,false)&&ProtectedResident(false,true,false)&&ProtectedResident(false,false,true),"Essential roles");
+static_assert(!ProtectedResident(false,false,false),"Ordinary resident");
+static_assert(EvilAfterResidentKill(990,true,false,false,25)==1000,"Evil cap");
+static_assert(EvilAfterResidentKill(0,true,true,false,25)==0,"Protected");
+static_assert(EvilAfterResidentKill(0,false,false,false,25)==0,"Confirmed death only");
+static_assert(EvilAfterResidentKill(0,true,false,true,25)==0,"Hostile enemy exclusion");
 // Presentation mood only; never authorizes hostile actions or modifies quest state.
 enum class Mood { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal };
 inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,bool guard){
