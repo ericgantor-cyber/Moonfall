@@ -1659,7 +1659,11 @@ int main(){
     def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        hit=hero.split("// Residents use the same first-obstruction sweep",1)[1].split("if (!bLivingTarget ||",1)[0]
+        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        self.assertEqual(hit.count("OnMeleeImpact("),1)
+        self.assertIn("ResolveResidentMeleeHit(Resident,Attack.DamageScale,Hit.ImpactPoint);",hero)
+        self.assertLess(hit.index("const float Applied=Before-After;"),hit.index("OnMeleeSwing(Angle,true);"))
+        self.assertNotIn("Resident->",hit.split("OnMeleeSwing(Angle,true);",1)[1])
         self.assertIn("Resident->IsProtectedResident()",hit)
         self.assertIn("Resident->bResidentDefeated",hit)
         self.assertIn("PreviousAlignment,true,false,false,25",hit)

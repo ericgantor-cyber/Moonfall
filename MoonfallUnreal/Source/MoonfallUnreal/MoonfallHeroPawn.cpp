@@ -3335,6 +3335,49 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
 // Native UE5 melee, independent from spell casting. One bounded visibility
 // sweep stops at cover and cannot damage enemies behind an intervening wall.
 // No animation asset is required; the Blueprint event can add authored trails.
+// Residents use the same first-obstruction sweep, but never receive enemy
+ // XP, loot, combo, riposte or skill-mastery rewards. A lethal hit commits
+ // morality first; failed saves leave the resident alive at prior health.
+void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint) {
+ ResetMeleeHitCombo();
+ const int32 Angle=CurrentSwordAngle;
+ if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
+    ||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated
+    ||Resident->IsProtectedResident()||!bWorldProgressInitialized
+    ||bPersistentSaveWritesBlocked) {
+  OnMeleeSwing(Angle,false);return;
+ }
+ const float Before=Resident->ResidentCombatHealth;
+ const float Tier=static_cast<float>(GetValidatedEquippedTier(0));
+ const float Damage=(18.f+Tier*1.15f)*DamageScale;
+ const float After=MoonfallWorldPolicy::ResidentHealthAfterStrike(Before,Damage,false);
+ if(!FMath::IsFinite(Before)||!FMath::IsFinite(After)||After>=Before){
+  OnMeleeSwing(Angle,false);return;
+ }
+ const bool bLethal=After<=0.f;
+ if(bLethal){
+  const int32 PreviousAlignment=MoralityAlignment;
+  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
+      PreviousAlignment,true,false,false,25);
+  if(!SaveWorldProgress()){
+   MoralityAlignment=PreviousAlignment;
+   OnMeleeSwing(Angle,false);return;
+  }
+  Resident->bResidentDefeated=true;
+ }
+ Resident->ResidentCombatHealth=After;
+ const float Applied=Before-After;
+ if(bLethal){
+  Resident->SetActorEnableCollision(false);
+  Resident->SetActorHiddenInGame(true);
+  Resident->Destroy();
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ OnMeleeSwing(Angle,true);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&!ImpactPoint.ContainsNaN())
+  OnMeleeImpact(Angle,ImpactPoint,Applied,false,bLethal);
+}
+
 void AMoonfallHeroPawn::MeleeAttack()
 {
  if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -3447,48 +3490,9 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
- // Residents use the same first-obstruction sweep, but never receive enemy
- // XP, loot, combo, riposte or skill-mastery rewards. A lethal hit commits
- // morality first; failed saves leave the resident alive at prior health.
  if (bBlocked && !bLivingTarget) {
   if (AMoonfallWorldNPC* Resident=Cast<AMoonfallWorldNPC>(Hit.GetActor())) {
-   ResetMeleeHitCombo();
-   const int32 Angle=CurrentSwordAngle;
-   if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
-      ||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated
-      ||Resident->IsProtectedResident()||!bWorldProgressInitialized
-      ||bPersistentSaveWritesBlocked) {
-    OnMeleeSwing(Angle,false);return;
-   }
-   const float Before=Resident->ResidentCombatHealth;
-   const float Tier=static_cast<float>(GetValidatedEquippedTier(0));
-   const float Damage=(18.f+Tier*1.15f)*Attack.DamageScale;
-   const float After=MoonfallWorldPolicy::ResidentHealthAfterStrike(Before,Damage,false);
-   if(!FMath::IsFinite(Before)||!FMath::IsFinite(After)||After>=Before){
-    OnMeleeSwing(Angle,false);return;
-   }
-   const bool bLethal=After<=0.f;
-   if(bLethal){
-    const int32 PreviousAlignment=MoralityAlignment;
-    MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
-        PreviousAlignment,true,false,false,25);
-    if(!SaveWorldProgress()){
-     MoralityAlignment=PreviousAlignment;
-     OnMeleeSwing(Angle,false);return;
-    }
-    Resident->bResidentDefeated=true;
-   }
-   Resident->ResidentCombatHealth=After;
-   const float Applied=Before-After;
-   if(bLethal){
-    Resident->SetActorEnableCollision(false);
-    Resident->SetActorHiddenInGame(true);
-    Resident->Destroy();
-   }
-   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
-   OnMeleeSwing(Angle,true);
-   if(IsValid(this)&&!IsActorBeingDestroyed()&&!Hit.ImpactPoint.ContainsNaN())
-    OnMeleeImpact(Angle,Hit.ImpactPoint,Applied,false,bLethal);
+   ResolveResidentMeleeHit(Resident,Attack.DamageScale,Hit.ImpactPoint);
    return;
   }
  }

@@ -679,6 +679,9 @@ public:
  int32 HitTestRightHandFavorite() const;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat|Hands") void OnRightHandLoadoutChanged(bool bUsingSpell, int32 SpellSchool);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void MeleeAttack();
+private:
+ void ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint);
+public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat") void OnMeleeSwing(int32 Angle, bool bConnected);
  // Optional directional sword VFX/audio. No cue for misses or absorbed hits.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat|Presentation")
