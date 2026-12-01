@@ -87,6 +87,10 @@ public:
  UInstancedStaticMeshComponent* ChamberCrystalArt;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
  UInstancedStaticMeshComponent* BossTotemArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* TreasureUrnArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* ShrineFocusArt;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Art")
  bool bEnableWallCrownArt = true;
 
