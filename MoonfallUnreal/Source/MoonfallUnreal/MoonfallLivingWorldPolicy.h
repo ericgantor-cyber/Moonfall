@@ -29,6 +29,13 @@ inline int NewsPriority(int confidence,bool localDanger,double remaining){
  if(confidence<20||confidence>100||!std::isfinite(remaining)||remaining<=0.0)return 0;
  return confidence+(localDanger&&confidence>=56&&remaining>=30.0?100:0);
 }
+// Only actionable warnings get recipient-role preference; ordinary
+// exchanges still select the closest eligible listener.
+constexpr int WarningRecipientTier(int priority,bool guard){
+ return priority>100?(guard?2:1):0;
+}
+static_assert(WarningRecipientTier(156,true)>WarningRecipientTier(156,false),"Guard warning priority");
+static_assert(WarningRecipientTier(75,true)==WarningRecipientTier(75,false),"Ordinary news remains neutral");
 // Presentation mood only; never authorizes hostile actions or modifies quest state.
 enum class Mood { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal };
 inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,bool guard){
