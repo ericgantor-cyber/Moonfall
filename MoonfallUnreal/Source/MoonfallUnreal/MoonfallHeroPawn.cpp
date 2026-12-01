@@ -7250,7 +7250,11 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
  if(MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(MoralityAlignment))return false;
+ if(ResolvedMoralityChoices.Num()>1024)return false;
+ for(const auto& Pair:ResolvedMoralityChoices)
+  if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9)return false;
  Save->MoralityAlignment=MoralityAlignment;
+ Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
  Save->CompanionProfiles = CompanionProfiles;
@@ -7340,6 +7344,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
+ for(const auto& Pair:Save->ResolvedMoralityChoices){
+  if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
  }
  if(Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)){
   bPersistentSaveWritesBlocked=true;return false;
@@ -7692,6 +7702,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Do not trust malformed faction records or unknown save keys.
  MoralityAlignment=Save->MoralityAlignment;
+ ResolvedMoralityChoices=Save->ResolvedMoralityChoices;
  FactionReputation.Reset();
  if (Save->Version >= 4) {
   static const FName Allowed[] = {FName(TEXT("Wanderers")),
@@ -9644,6 +9655,9 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  if (Cost < 1 || Cost > 30 || Salvage < Cost) return false;
  const FName Id = Resident->ResidentId;
  const FName Faction = Resident->FactionId;
+ // One stable decision per authored contract, independent of spawn instance.
+ const FName DecisionId(*FString::Printf(TEXT("Contract.%s"),*Id.ToString()));
+ if(ResolvedMoralityChoices.Contains(DecisionId)||ResolvedMoralityChoices.Num()>=1024)return false;
  if (!IsMoonfallFaction(Faction)) return false;
  // Commit XP, level progression, contract, bond and reputation in one save.
  // No Blueprint health notification until persistence succeeds.
@@ -9666,7 +9680,8 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
- MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(PreviousAlignment,10,true);
+ ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::HelpResident));
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(PreviousAlignment,MoonfallWorldPolicy::MoralityChoice::HelpResident,true,false);
  ResidentBonds.Add(Id, FMath::Clamp(PreviousBond + 6, -100, 100));
  FactionReputation.Add(Faction, FMath::Clamp(PreviousRep + 3, -100, 100));
  if (Reward.RewardXP > 0) {
@@ -9689,6 +9704,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   WalletCopper=PreviousWallet;
   ResidentQuestStates.Add(Id, 1);
   MoralityAlignment=PreviousAlignment;
+  ResolvedMoralityChoices.Remove(DecisionId);
   if (!bHadBond) ResidentBonds.Remove(Id);
   else ResidentBonds.Add(Id, PreviousBond);
   if (!bHadRep) FactionReputation.Remove(Faction);

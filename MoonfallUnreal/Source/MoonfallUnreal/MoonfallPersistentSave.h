@@ -77,6 +77,8 @@ public:
  UPROPERTY() TMap<FName, int32> ResidentBonds;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
+ // Stable authored decision ID -> resolved outcome code. Missing legacy field is empty.
+ UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;
  UPROPERTY() TMap<FName, int32> FactionReputation;
  // UTC expiration retains cooldown across quit/relaunch; no wall-clock-dependent buff duration.
  UPROPERTY() int64 RacePowerReadyUtc = 0;
