@@ -45,6 +45,11 @@ inline double AdvanceCelestialClock(double Saved,double Anchor,double Now){
  if(!std::isfinite(Anchor)||!std::isfinite(Now)||Anchor<0.0||Now<Anchor)return Base;
  return std::fmod(Base+std::fmod(Now-Anchor,CelestialDaySeconds),CelestialDaySeconds);
 }
+constexpr bool ValidCelestialWait(int Hours){return Hours>=1&&Hours<=24;}
+inline double WaitCelestialClock(double Current,int Hours){
+ if(!ValidCelestialWait(Hours)||!ValidCelestialSave(Current)||Current<0.0)return Current;
+ return std::fmod(Current+Hours*300.0,CelestialDaySeconds);
+}
 inline int CelestialMinute(double Seconds) {
  if(!std::isfinite(Seconds)||Seconds<0.0)return 720;
  return (720+static_cast<int>(std::fmod(Seconds,CelestialDaySeconds)/5.0))%1440;
