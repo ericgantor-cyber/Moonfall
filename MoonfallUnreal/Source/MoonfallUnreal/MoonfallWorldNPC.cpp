@@ -166,7 +166,9 @@ int32 AMoonfallWorldNPC::GetLocalRegionalDanger() const
  const int32 Regional=IsValid(Mode)?Mode->GetRegionalDanger(Region):-1;
  if(Regional<0)return Regional;
  const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>();
- return Society?FMath::Max(Regional,Society->GetRememberedDanger(ResidentId,Region)):Regional;
+ if(!Society)return Regional;
+ return FMath::Max(FMath::Max(Regional,Society->GetRememberedDanger(ResidentId,Region)),
+     Society->GetSharedDanger(ResidentId,AuthoredHomeLocation,Region));
 }
 void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
  if (FMath::IsFinite(Now) && Now >= 0.f){

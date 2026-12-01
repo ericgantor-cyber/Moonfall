@@ -1598,6 +1598,17 @@ int main(){
         self.assertIn("Society->RememberResidentDanger(ResidentId",npc)
         self.assertIn("Society->GetRememberedDanger(ResidentId,Region)",npc)
 
+    def test_shared_danger_learning_is_local_credible_and_temporary(self):
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        body=world.split("int32 UMoonfallLivingWorldSubsystem::GetSharedDanger(",1)[1].split("bool UMoonfallLivingWorldSubsystem::ResetNpcSocialSession",1)[0]
+        for guard in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops!=1","R.Confidence<70",
+                      "R.ExpiresAt<=Time","RegionFromWorldX(R.Location.X)!=Region","FMath::Square(1200.0)"):
+            self.assertIn(guard,body)
+        self.assertIn("35+Remaining*35/180",body)
+        self.assertNotIn("RememberResidentDanger(",body)
+        self.assertIn("Society->GetSharedDanger(ResidentId,AuthoredHomeLocation,Region)",npc)
+
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
