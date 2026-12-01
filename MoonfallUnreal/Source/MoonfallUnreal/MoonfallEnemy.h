@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallEliteTactics.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -193,6 +194,7 @@ private:
  bool bDefeatAnimationShatter = false;
  void TickDefeatAnimation(float DeltaSeconds);
  // One bounded counter-sweep opportunity after a successful elite parry.
+ MoonfallEliteTactics::DefenseMemory LearnedDefense;
  float AdaptiveSweepReadyUntil = -1.f;
  float NextAdaptiveSweepAllowedAt = 0.f;
  int32 AttackSequence = 0;
