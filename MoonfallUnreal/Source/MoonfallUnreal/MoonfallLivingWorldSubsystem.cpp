@@ -133,6 +133,17 @@ void UMoonfallLivingWorldSubsystem::CreditUsefulNews(FName Listener,FName Speake
  if(Delta<=0||!AdjustNpcRelationship(Listener,Speaker,Delta))return;
  if(auto* List=Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){R.LastAmbientTrustAt=Time;break;}
 }
+bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
+ const auto* Source=Knowledge.Find(Speaker);if(!Source)return false;
+ const double Time=Now();if(!FMath::IsFinite(Time))return false;
+ for(const auto& R:*Source){
+  if(R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()||
+      !MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops)||
+      !R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_")))continue;
+  if(MoonfallWorldPolicy::NewsPriority(MoonfallWorldPolicy::RelayConfidence(R.Confidence),true,R.ExpiresAt-Time)>100)return true;
+ }
+ return false;
+}
 FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener) const {
  if(Speaker.IsNone()||Listener.IsNone()||Speaker==Listener)return NAME_None;
  int32 Attitude=0;GetNpcRelationship(Speaker,Listener,Attitude);if(Attitude<=-20)return NAME_None;
