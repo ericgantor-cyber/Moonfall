@@ -1077,7 +1077,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertLess(move.index("PauseResidentMotion("),move.index("GuardWatchPoint("))
-        self.assertIn("!bSheltering && !bInConversation && !bNearHero",move)
+        self.assertIn("!bSheltering && !bInConversation && !bHoldCompanion && !bNearHero",move)
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)",move)
         self.assertIn("GuardReport.Location-AuthoredHomeLocation",move)
         self.assertIn("GuardReport.Confidence,true",move)
