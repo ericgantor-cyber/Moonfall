@@ -198,7 +198,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z);
   const FVector Center=Bounds.GetCenter();
   for(float Side:{-1.f,1.f}){
-   const FVector Location(X-Center.X*Scale.X,Side*ChamberWidth*0.5f-Center.Y*Scale.Y,
+   const FVector Location(X+160.f-Center.X*Scale.X,Side*ChamberWidth*0.5f-Center.Y*Scale.Y,
        300.f-Bounds.Min.Z*Scale.Z);
    Art->AddInstance(FTransform(FRotator::ZeroRotator,Location,Scale));
   }
