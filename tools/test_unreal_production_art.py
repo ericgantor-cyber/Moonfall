@@ -109,6 +109,22 @@ class ProductionArtTests(unittest.TestCase):
         self.assertLess(art.index("Shields->AddInstance("), art.index("Shields->RegisterComponent()"))
         self.assertNotIn("SpawnActor", art)
 
+    def test_optional_sanctuary_ornaments_are_bounded_and_display_only(self):
+        arena = (ROOT / "Source/MoonfallUnreal/MoonfallArena.cpp").read_text()
+        ornaments = arena.split("// Optional static ornament batches", 1)[1].split("for (const FVector& Position : Lanterns)", 1)[0]
+        for token in ("Count>4", "Bounds.IsValid", "FMath::IsFinite(Span)",
+                      "Ornaments->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Ornaments->SetGenerateOverlapEvents(false)",
+                      "Ornaments->SetCanEverAffectNavigation(false)",
+                      "Ornaments->SetCastShadow(false)", "Ornaments->SetCullDistances(8000,12000)",
+                      "SanctuaryProductionLanterns", "SanctuaryProductionObelisks"):
+            self.assertIn(token, ornaments)
+        self.assertLess(ornaments.index("Ornaments->AddInstance("), ornaments.index("Ornaments->RegisterComponent()"))
+        self.assertNotIn("SpawnActor", ornaments)
+        self.assertNotIn("SetTimer", ornaments)
+        self.assertIn("SM_MF_MoonlitLantern.SM_MF_MoonlitLantern", arena)
+        self.assertIn("SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk", arena)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
