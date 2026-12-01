@@ -210,6 +210,58 @@ class ProductionArtTests(unittest.TestCase):
         self.assertNotIn("LayoutRandom.", art)
         self.assertNotIn("SpawnActor", art)
 
+    def test_expanded_warden_motion_preserves_original_geometry_and_clips(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        original = json.loads((rigs / "SK_MF_FirstlightWarden.gltf").read_text())
+        expanded = json.loads((rigs / "SK_MF_FirstlightWarden_ExpandedMotion.gltf").read_text())
+        for key in ("meshes", "skins", "materials"):
+            self.assertEqual(original[key], expanded[key])
+        self.assertEqual(original["nodes"][:17], expanded["nodes"][:17])
+        self.assertEqual(original["animations"], expanded["animations"][:5])
+        self.assertEqual(original["accessors"], expanded["accessors"][:len(original["accessors"])])
+        self.assertEqual(original["bufferViews"], expanded["bufferViews"][:len(original["bufferViews"])])
+        def buffer(asset):
+            return base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        old, data = buffer(original), buffer(expanded)
+        self.assertEqual(data[:len(old)], old)
+        self.assertEqual(len(data), expanded["buffers"][0]["byteLength"])
+        def values(index):
+            acc = expanded["accessors"][index]
+            view = expanded["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC4": 4}[acc["type"]]
+            self.assertEqual(acc["componentType"], 5126)
+            offset = view["byteOffset"]
+            self.assertEqual(offset % 4, 0)
+            self.assertGreaterEqual(offset, len(old))
+            self.assertLessEqual(offset + view["byteLength"], len(data))
+            self.assertEqual(view["byteLength"], acc["count"] * width * 4)
+            raw = struct.unpack_from("<" + "f" * (acc["count"] * width), data, offset)
+            return [raw[i:i+width] for i in range(0, len(raw), width)]
+        clips = expanded["animations"][5:]
+        self.assertEqual([clip["name"] for clip in clips], ["Run", "HeavyAttack", "Stagger", "Defeat"])
+        self.assertEqual(sum(len(clip["channels"]) for clip in clips), 30)
+        for clip in clips:
+            targets = set()
+            for channel in clip["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, expanded["skins"][0]["joints"])
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = clip["samplers"][channel["sampler"]]
+                times = [v[0] for v in values(sampler["input"])]
+                rotations = values(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(math.isfinite(t) for t in times))
+                self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+                for rotation in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in rotation), 1, places=5)
+                if clip["name"] == "Run":
+                    self.assertEqual(rotations[0], rotations[-1])
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
