@@ -53,6 +53,8 @@ public:
  // V16 restores the recruited follower by stable resident ID, never by actor pointer.
  // V17 stores all nine equipment IDs with legacy mirrors for slots 0–2.
  UPROPERTY() int32 Version = 17;
+ // Optional clock record; absent legacy checkpoints start at noon.
+ UPROPERTY() double CelestialClockSeconds = -1.0;
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
  UPROPERTY() TArray<int32> SkillMasteryXP;
