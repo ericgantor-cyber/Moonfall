@@ -125,6 +125,21 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn("SM_MF_MoonlitLantern.SM_MF_MoonlitLantern", arena)
         self.assertIn("SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk", arena)
 
+    def test_ferry_mooring_art_preserves_boarding_and_landing(self):
+        gate = (ROOT / "Source/MoonfallUnreal/MoonfallNorthFerryGate.cpp").read_text()
+        art = gate.split("// Optional Volume II decoration:", 1)[1].split("ArrivalMarker =", 1)[0]
+        for token in ('FerryMooringArt', 'SM_MF_FerryMooringPost',
+                      "Posts->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Posts->SetGenerateOverlapEvents(false)",
+                      "Posts->SetCanEverAffectNavigation(false)",
+                      "Posts->SetCastShadow(false)", "Posts->SetCullDistances(6000,10000)",
+                      "FMath::IsFinite(Span)", "Posts->SetStaticMesh(Mesh)", "{-260.f,260.f}"):
+            self.assertIn(token, art)
+        self.assertLess(art.index("CreateDefaultSubobject"), art.index("DoesPackageExist"))
+        self.assertIn("BoardingVolume->InitSphereRadius(190.f)", gate)
+        self.assertIn("ArrivalMarker->SetRelativeLocation(FVector(650.f, 0.f, 130.f))", gate)
+        self.assertNotIn("SetTimer", art)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
