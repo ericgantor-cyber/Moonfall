@@ -31,6 +31,14 @@ int main(){
  assert(AdvanceCelestialClock(-1.0,10.0,15.0)==5.0);
  assert(AdvanceCelestialClock(125.0,10.0,9.0)==125.0);
  assert(AdvanceCelestialClock(125.0,10.0,std::numeric_limits<double>::infinity())==125.0);
+ assert(CelestialLightBucket(0)==0&&CelestialLightBucket(1439)==143);
+ assert(GlobalCelestialLightScale(72)==1.f&&GlobalCelestialLightScale(0)>=0.29f);
+ for(int Bucket=0;Bucket<144;++Bucket){
+  const float Scale=GlobalCelestialLightScale(Bucket);
+  assert(Scale>=0.29f&&Scale<=1.f);
+  if(Bucket<72)assert(Scale<=GlobalCelestialLightScale(Bucket+1));
+  if(Bucket>72)assert(Scale<=GlobalCelestialLightScale(Bucket-1));
+ }
  assert(CelestialMinute(0.0)==720&&CelestialMinute(3600.0)==0);
  assert(CelestialMinute(7200.0)==720&&CelestialMinute(7205.0)==721);
  assert(CelestialMinute(-1.0)==720);
@@ -1090,6 +1098,20 @@ int main(){
         self.assertIn("if (bAmbientVisitor || ResidentId.IsNone()",npc)
         self.assertIn("IsRecentlyInCombatForAmbientAI() const",hero)
         self.assertNotIn("GetAllActorsOfClass(",npc)
+
+    def test_global_celestial_lighting_only_modifies_explicit_unique_sun(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        global_light=arena.split("void AMoonfallArena::UpdateCelestialGlobalLighting(",1)[1].split("\n}",1)[0]
+        self.assertIn('ActorHasTag(FName(TEXT("MoonfallCelestial")))',global_light)
+        self.assertIn("TaggedCount==1&&IsValid(Selected)",global_light)
+        self.assertIn("EComponentMobility::Movable",global_light)
+        self.assertNotIn("NewObject",global_light)
+        self.assertNotIn("SetLightColor",global_light)
+        self.assertLess(global_light.index("if(LastGlobalLightBucket==Bucket)return;"),global_light.index("Light->SetIntensity("))
+        self.assertIn("LivingArena->UpdateCelestialGlobalLighting(IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
+        end=arena.split("void AMoonfallArena::EndPlay(",1)[1].split("\n}",1)[0]
+        self.assertIn("Light->SetIntensity(CelestialBaseIntensity);",end)
 
     def test_celestial_wait_is_explicit_safe_and_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
