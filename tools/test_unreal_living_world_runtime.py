@@ -762,7 +762,8 @@ int main(){
             self.assertIn(guard,deeds)
         self.assertIn("(bRecruited&&Choice==5)||(!bRecruited&&Choice==1)",hero)
         self.assertIn('Names[5]=TEXT("Report deeds")',hud)
-        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ResolveMood",npc)
+        self.assertIn("const auto BaseMood=MoonfallWorldPolicy::ResolveMood",npc)
+        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
         self.assertIn("switch(ResolvedMood)",npc)
         self.assertNotIn("const auto Mood=MoonfallWorldPolicy::ResolveMood",npc)
         guide=mode.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
