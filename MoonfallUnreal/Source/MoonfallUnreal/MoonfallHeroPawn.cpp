@@ -9639,6 +9639,9 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  if (Cost < 1 || Cost > 30 || Salvage < Cost) return false;
  const FName Id = Resident->ResidentId;
  const FName Faction = Resident->FactionId;
+ // One stable decision per authored contract, independent of spawn instance.
+ const FName DecisionId(*FString::Printf(TEXT("Contract.%s"),*Id.ToString()));
+ if(ResolvedMoralityChoices.Contains(DecisionId)||ResolvedMoralityChoices.Num()>=1024)return false;
  if (!IsMoonfallFaction(Faction)) return false;
  // Commit XP, level progression, contract, bond and reputation in one save.
  // No Blueprint health notification until persistence succeeds.
@@ -9661,7 +9664,8 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
- MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(PreviousAlignment,10,true);
+ ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::HelpResident));
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(PreviousAlignment,MoonfallWorldPolicy::MoralityChoice::HelpResident,true,false);
  ResidentBonds.Add(Id, FMath::Clamp(PreviousBond + 6, -100, 100));
  FactionReputation.Add(Faction, FMath::Clamp(PreviousRep + 3, -100, 100));
  if (Reward.RewardXP > 0) {
@@ -9684,6 +9688,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   WalletCopper=PreviousWallet;
   ResidentQuestStates.Add(Id, 1);
   MoralityAlignment=PreviousAlignment;
+  ResolvedMoralityChoices.Remove(DecisionId);
   if (!bHadBond) ResidentBonds.Remove(Id);
   else ResidentBonds.Add(Id, PreviousBond);
   if (!bHadRep) FactionReputation.Remove(Faction);
