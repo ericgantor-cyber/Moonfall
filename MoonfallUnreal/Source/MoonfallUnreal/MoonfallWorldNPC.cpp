@@ -490,8 +490,11 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
    bReport=Society->GetNearbyCombatReport(ResidentId,GetActorLocation(),Report);
   }
  }
- const auto ResolvedMood=MoonfallWorldPolicy::ResolveMood(GetBondWithHero(Hero),
-     IsValid(Hero)?Hero->GetFactionReputation(FactionId):0,bDanger,bReport,SocialRole==FName(TEXT("Guard")));
+ const bool bGuard=SocialRole==FName(TEXT("Guard"));
+ const auto BaseMood=MoonfallWorldPolicy::ResolveMood(GetBondWithHero(Hero),
+     IsValid(Hero)?Hero->GetFactionReputation(FactionId):0,bDanger,bReport,bGuard);
+ const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,
+     IsValid(Hero)?Hero->GetMoralityAlignment():0,bGuard);
  using MoonfallWorldPolicy::Mood;
  switch(ResolvedMood){
   case Mood::Uneasy:return EMoonfallNpcMood::Uneasy;
