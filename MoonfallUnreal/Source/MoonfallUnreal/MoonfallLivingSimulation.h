@@ -187,7 +187,10 @@ constexpr EEvent ReactiveEncounter(EEvent Planned,EWeather Weather,int Danger,in
 // Regional concern is distinct from personal witness memory.
 enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
 constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
- if(!Eligible||Danger<65||Danger>100)return ERegionalRoutine::Normal;
+ if(!Eligible||Danger<35||Danger>100)return ERegionalRoutine::Normal;
+ // Moderate concern keeps guards on watch while civilians resume cautious
+ // activity. Only high concern sends ordinary residents back home.
+ if(Danger<65)return Role==ERole::Guard?ERegionalRoutine::GuardWatch:ERegionalRoutine::CautiousWork;
  switch(Role){
  case ERole::Guard:return ERegionalRoutine::GuardWatch;
  case ERole::Merchant:case ERole::Scout:return ERegionalRoutine::CautiousWork;
@@ -202,7 +205,12 @@ static_assert(RegionalRoutine(ERole::Guard,65,true)==ERegionalRoutine::GuardWatc
 static_assert(RegionalRoutine(ERole::Citizen,65,true)==ERegionalRoutine::ReturnHome,"Civilian shelter");
 static_assert(RegionalRoutine(ERole::Merchant,65,true)==ERegionalRoutine::CautiousWork,"Trade retained");
 static_assert(RegionalRoutine(ERole::Scout,65,false)==ERegionalRoutine::Normal,"Protected residents");
-static_assert(RegionalRoutine(ERole::Guard,64,true)==ERegionalRoutine::Normal,"Recovery");
+static_assert(RegionalRoutine(ERole::Guard,64,true)==ERegionalRoutine::GuardWatch,"Watch through recovery");
+static_assert(RegionalRoutine(ERole::Citizen,64,true)==ERegionalRoutine::CautiousWork,"Gradual civilian recovery");
+static_assert(RegionalRoutine(ERole::Merchant,35,true)==ERegionalRoutine::CautiousWork,"Cautious trade");
+static_assert(RegionalRoutine(ERole::Guard,34,true)==ERegionalRoutine::Normal,"Calm recovery");
+static_assert(RegionalRoutine(ERole::Citizen,-1,true)==ERegionalRoutine::Normal,"Unknown danger");
+static_assert(RegionalRoutine(ERole::Guard,101,true)==ERegionalRoutine::Normal,"Invalid danger");
 static_assert(StepRegionalPressure(58,true)==60,"Pressure cap");
 static_assert(StepRegionalPressure(1,false)==0,"Pressure decay");
 static_assert(RegionalDanger(60,0)==100&&RegionalDanger(0,5)==0,"Danger bounds");
