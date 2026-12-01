@@ -14,7 +14,7 @@ class UPrimitiveComponent;
 class AMoonfallHeroPawn;
 
 // Discover once by approaching; the most recently discovered shrine becomes
-// the persistent respawn point. The visual uses only engine primitive meshes.
+// the persistent respawn point. The visual supports optional imported art.
 UCLASS(Blueprintable)
 class MOONFALLUNREAL_API AMoonfallCheckpointShrine : public AActor
 {
@@ -22,6 +22,7 @@ class MOONFALLUNREAL_API AMoonfallCheckpointShrine : public AActor
 public:
  AMoonfallCheckpointShrine();
  virtual void BeginPlay() override;
+ virtual void OnConstruction(const FTransform& Transform) override;
  // Update the status label when a shrine is discovered. No per-frame Tick.
  void RefreshShrineDisplay(const AMoonfallHeroPawn* Hero);
  // Human-readable name shared by Atlas and in-world sign; ShrineId stays stable.
@@ -34,6 +35,8 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Shrine") FName ShrineId = NAME_None;
  // Optional authored name for the Atlas; discovery continues to use ShrineId.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Shrine") FText MapDisplayName;
+ // Optional side ornament, never a second interaction or checkpoint.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Shrine|Art") bool bShowEclipseAltar = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrine") USphereComponent* DiscoveryRange = nullptr;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrine") UStaticMeshComponent* ShrineBase = nullptr;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Shrine") UStaticMeshComponent* ShrineBeacon = nullptr;
@@ -48,6 +51,8 @@ private:
  UPROPERTY(VisibleAnywhere) USceneComponent* SceneRoot = nullptr;
  UPROPERTY(VisibleAnywhere) UTextRenderComponent* ShrineLabel = nullptr;
  UPROPERTY(VisibleAnywhere) UInstancedStaticMeshComponent* ShrineCrownArt = nullptr;
+ UPROPERTY(VisibleAnywhere) UStaticMeshComponent* EclipseAltarArt = nullptr;
+ void RefreshEclipseAltarArt();
 
  UFUNCTION()
  void OnDiscoveryOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
