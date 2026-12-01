@@ -265,7 +265,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  LivingIntent.Reset();
  bReviewingCombatReport=false;
  FMoonfallWorldRumor GuardReport;
- if (bUsePersonalityRoutines && bGuard && !bInConversation && !bRegionalWatch && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
+ if (bUsePersonalityRoutines && bGuard && !bInConversation && !bHoldCompanion && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
   if (const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()) {
    bReviewingCombatReport=Society->GetNearbyCombatReport(ResidentId,GetActorLocation(),GuardReport);
   }
@@ -324,13 +324,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
- // Credible reports bias a guard toward one of the original four watch
- // offsets. This does not pathfind to the reported incident or accuse anyone.
- if (bGuard && bUsePersonalityRoutines && bReviewingCombatReport && !bRegionalWatch && !bHoldPost
-     && !bSheltering && !bInConversation && !bNearHero && !MoonfallLivingSimulation::Severe(Weather)) {
+ // Regional watch distributes defenders around authored homes. Reports may
+ // redirect a sector, but never send a guard to the incident itself.
+ if (bGuard && bUsePersonalityRoutines && (bReviewingCombatReport||bRegionalWatch) && !bHoldPost
+     && !bSheltering && !bInConversation && !bHoldCompanion && !bNearHero && !MoonfallLivingSimulation::Severe(Weather)) {
   const FVector Direction=GuardReport.Location-AuthoredHomeLocation;
   using MoonfallWorldPolicy::WatchPoint;
-  switch (MoonfallWorldPolicy::GuardWatchPoint(Direction.X,Direction.Y,GuardReport.Confidence,true)) {
+  auto Watch=MoonfallWorldPolicy::GuardWatchPoint(Direction.X,Direction.Y,GuardReport.Confidence,bReviewingCombatReport);
+  if(bRegionalWatch&&Watch==WatchPoint::Unchanged)
+   Watch=MoonfallWorldPolicy::RegionalWatchSector(GetTypeHash(ResidentId));
+  switch (Watch) {
    case WatchPoint::West: Side=-65.f; Front=0.f; break;
    case WatchPoint::East: Side=65.f; Front=0.f; break;
    case WatchPoint::North: Side=0.f; Front=45.f; break;
@@ -350,7 +353,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork){
+  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
