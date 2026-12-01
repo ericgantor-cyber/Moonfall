@@ -151,6 +151,8 @@ private:
  bool CanReceiveCompanionAttack(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Scout) const;
  TWeakObjectPtr<AMoonfallEnemy> CompanionThreat;
  float CompanionThreatAt=-1000.f;
+ double CompanionLearnedThreatAt=-1.0;
+ int32 CompanionLearnedThreatCount=0;
  void TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now);
  bool IsLocalCompanionOwner(const AMoonfallHeroPawn* Hero) const;
  int32 SocialSpeakerCursor = 0;
