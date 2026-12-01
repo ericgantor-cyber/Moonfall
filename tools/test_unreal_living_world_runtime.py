@@ -1646,6 +1646,22 @@ int main(){
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
+    def test_crossroads_service_roles_preserve_merchant_routines(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        residents=arena.split("const FResident Residents[] = {",1)[1].split("};",1)[0]
+        self.assertIn('{TEXT("Anvilkeeper"), 3, TEXT("StoneHearth"), TEXT("Blacksmith"), FVector(-1100.f,-350.f,60.f)}',residents)
+        self.assertIn('{TEXT("Pip Hearthfoot"), 4, TEXT("Wanderers"), TEXT("Innkeeper"), FVector(-850.f,-350.f,60.f)}',residents)
+        self.assertEqual(residents.count("{TEXT("),12)
+        helper=npc.split("bool IsMerchantServiceRole(FName Role)",1)[1].split("bool AMoonfallWorldNPC::IsProtectedResident",1)[0]
+        for role in ("Merchant","Blacksmith","Innkeeper"):
+            self.assertIn(f'Role==FName(TEXT("{role}"))',helper)
+        self.assertNotIn('Role==FName(TEXT("Guard"))',helper)
+        self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
+        self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
+        self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),5)
+
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
