@@ -8,6 +8,19 @@ inline int AmbientTrustDelta(int score,int confidence,double elapsed){
  if(score<0||score>=30||confidence<56||confidence>100||!std::isfinite(elapsed)||elapsed<60.0)return 0;
  return 1;
 }
+// Cross-settlement communication requires an established faction link and
+// mutual non-hostility; unfamiliar or neutral same-settlement residents
+// retain ordinary local communication.
+constexpr bool CanExchangeSettlementNews(bool sameSettlement,bool sameFaction,
+                                         int speakerTrust,int listenerTrust){
+ return speakerTrust>-20&&listenerTrust>-20&&
+     (sameSettlement||(sameFaction&&speakerTrust>=0&&listenerTrust>=0));
+}
+static_assert(CanExchangeSettlementNews(true,false,0,0),"local news");
+static_assert(CanExchangeSettlementNews(false,true,0,0),"faction contact");
+static_assert(!CanExchangeSettlementNews(false,false,100,100),"no unrelated remote exchange");
+static_assert(!CanExchangeSettlementNews(false,true,-1,0),"cross-settlement distrust");
+static_assert(!CanExchangeSettlementNews(true,true,0,-20),"mutual hostility veto");
 inline int RelayConfidence(int confidence){return Clamp(confidence,0,100)*3/4;}
 inline bool CanRelay(int confidence,int hops){return hops>=0&&hops<3&&RelayConfidence(confidence)>=20;}
 // Presentation mood only; never authorizes hostile actions or modifies quest state.
