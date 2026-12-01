@@ -15,6 +15,14 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ assert(!ValidCelestialWait(0)&&!ValidCelestialWait(25));
+ for(int Hours=1;Hours<=24;++Hours){
+  assert(ValidCelestialWait(Hours));
+  assert(WaitCelestialClock(7100.0,Hours)==std::fmod(7100.0+Hours*300.0,CelestialDaySeconds));
+ }
+ assert(WaitCelestialClock(123.0,24)==123.0);
+ assert(WaitCelestialClock(123.0,0)==123.0);
+ assert(WaitCelestialClock(-1.0,1)==-1.0);
  assert(ValidCelestialSave(-1.0)&&ValidCelestialSave(0.0)&&ValidCelestialSave(7199.9));
  assert(!ValidCelestialSave(-2.0)&&!ValidCelestialSave(7200.0));
  assert(!ValidCelestialSave(std::numeric_limits<double>::quiet_NaN()));
@@ -1082,6 +1090,15 @@ int main(){
         self.assertIn("if (bAmbientVisitor || ResidentId.IsNone()",npc)
         self.assertIn("IsRecentlyInCombatForAmbientAI() const",hero)
         self.assertNotIn("GetAllActorsOfClass(",npc)
+
+    def test_celestial_wait_is_explicit_safe_and_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        wait=hero.split("bool AMoonfallHeroPawn::TryWaitCelestialHours(int32 Hours)",1)[1].split("\n}",1)[0]
+        for guard in ("NM_Standalone","GetPlayerPawn(this,0)!=this","bWorldProgressSaveInProgress","IsRecentlyInCombatForAmbientAI()","IsMovingOnGround()","IsNearStartingSanctuary()","TActorIterator<AMoonfallEnemy>"):
+            self.assertLess(wait.index(guard),wait.index("CelestialSavedPhase=MoonfallLivingSimulation::WaitCelestialClock"))
+        self.assertLess(wait.index("if(!SaveWorldProgress())"),wait.index("CelestialSavedPhase=PreviousPhase;"))
+        self.assertIn("CelestialSessionAnchor=PreviousAnchor;",wait)
+        self.assertNotIn("SetGlobalTimeDilation",wait)
 
     def test_celestial_checkpoint_validation_and_respawn_no_rewind(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
