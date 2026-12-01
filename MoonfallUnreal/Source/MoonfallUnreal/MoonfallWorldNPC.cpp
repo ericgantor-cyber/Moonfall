@@ -311,7 +311,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
- if(bRegionalWatch){Side=0.f;Front=0.f;}
+ if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
  // Credible reports bias a guard toward one of the original four watch
  // offsets. This does not pathfind to the reported incident or accuse anyone.
  if (bGuard && bUsePersonalityRoutines && bReviewingCombatReport && !bRegionalWatch && !bHoldPost
@@ -336,10 +336,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Step=Target-GetActorLocation();
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
-  if(bGuide||bRegionalHome||bRegionalWatch){
-   // Keep new regional return steps on clear, level ground.
+  const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
+  const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
+  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork){
+   // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
-   const FVector End=Start+Step.GetClampedToMaxSize2D(32.f);
+   const FVector End=Start+SafeStep;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
@@ -349,8 +351,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
   }
-  const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
-  AddActorWorldOffset(Step.GetClampedToMaxSize2D(RoutineStep),true);
+  AddActorWorldOffset(SafeStep,true);
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
