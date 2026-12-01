@@ -75,6 +75,11 @@ AMoonfallArena::AMoonfallArena() {
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk"));
   ProductionObelisk=Obelisk.Get();
  }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_SanctuaryBrazier"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Brazier(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_SanctuaryBrazier.SM_MF_SanctuaryBrazier"));
+  ProductionBrazier=Brazier.Get();
+ }
 }
 void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
  // Reuse the mesh already loaded for the instanced dungeon road rather
@@ -247,6 +252,14 @@ void AMoonfallArena::CreateSanctuaryAtmosphere() {
  };
  AddSanctuaryOrnaments(ProductionObelisk,TEXT("SanctuaryProductionObelisks"),
      Obelisks,UE_ARRAY_COUNT(Obelisks),164.f);
+ // Four grounded decorative braziers flank the route. Do not add flames
+ // or light sources; the existing sanctuary lighting remains authoritative.
+ const FVector Braziers[]={
+  FVector(-610.f,3100.f,45.f),FVector(610.f,3100.f,45.f),
+  FVector(-610.f,3990.f,45.f),FVector(610.f,3990.f,45.f)
+ };
+ AddSanctuaryOrnaments(ProductionBrazier,TEXT("SanctuaryProductionBraziers"),
+     Braziers,UE_ARRAY_COUNT(Braziers),90.f);
  for (const FVector& Position : Lanterns) {
   UPointLightComponent* MoonLight = NewObject<UPointLightComponent>(this);
   if (!IsValid(MoonLight)) continue;
