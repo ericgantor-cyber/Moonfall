@@ -298,7 +298,10 @@ int main(){
         self.assertIn("!bCombatNearby && !Hero->bResidentContextOpen",pulse)
         self.assertIn("HeroLocation,false,180.f",pulse)
         self.assertIn("CombatPhase%1024",pulse)
-        self.assertIn("Other->SettlementId!=Speaker->SettlementId",helper)
+        self.assertIn("Other->SettlementId==Speaker->SettlementId",helper)
+        self.assertIn("Other->FactionId==Speaker->FactionId",helper)
+        self.assertIn("CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude)",helper)
+        self.assertLess(helper.index("CanExchangeSettlementNews("),helper.index("BestDistance=Distance;"))
         self.assertIn("Society->GetNpcRelationship(Speaker->ResidentId,Other->ResidentId,Attitude)",helper)
         self.assertLess(helper.index("if (Attitude<=-20) continue;"),helper.index("BestDistance=Distance;"))
         self.assertLess(helper.index("if (Attitude<=-20) continue;"),helper.index("Listener=Other;"))
@@ -1608,6 +1611,19 @@ int main(){
         self.assertIn("35+Remaining*35/180",body)
         self.assertNotIn("RememberResidentDanger(",body)
         self.assertIn("Society->GetSharedDanger(ResidentId,AuthoredHomeLocation,Region)",npc)
+
+    def test_faction_news_respects_mutual_trust_and_existing_budget(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("Speaker->SettlementId.IsNone()",helper)
+        self.assertIn("!Speaker->FactionId.IsNone()",helper)
+        self.assertIn("GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude)",helper)
+        self.assertIn("FMath::Square(300.0)",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
+        self.assertIn("static_assert(!CanExchangeSettlementNews(false,false,100,100)",policy)
+        self.assertIn("static_assert(!CanExchangeSettlementNews(false,true,-1,0)",policy)
 
     def test_regional_resident_routines_preserve_existing_priorities(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
