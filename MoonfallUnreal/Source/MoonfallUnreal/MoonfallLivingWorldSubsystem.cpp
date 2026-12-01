@@ -1,5 +1,6 @@
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallLivingSimulation.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
@@ -41,6 +42,24 @@ int32 UMoonfallLivingWorldSubsystem::GetRememberedDanger(FName Resident,int32 Re
  if(Time<=0||Entry->ExpiresUtc<=Time||Entry->ExpiresUtc>Time+300)return -1;
  // Gradual decay from 80 to 35, then forget completely.
  return 35+static_cast<int32>((Entry->ExpiresUtc-Time)*45/300);
+}
+int32 UMoonfallLivingWorldSubsystem::GetSharedDanger(FName Resident,const FVector& Home,int32 Region) const {
+ if(Resident.IsNone()||Home.ContainsNaN()||Region<0||Region>=6)return -1;
+ const auto* List=Knowledge.Find(Resident);if(!List)return -1;
+ const double Time=Now();if(!FMath::IsFinite(Time)||Time<0)return -1;
+ int32 Concern=-1;
+ // At most 32 existing rumors, never create a fresh eyewitness record.
+ for(const auto& R:*List){
+  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops!=1||R.Confidence<70||R.Confidence>75
+      ||!FMath::IsFinite(R.ExpiresAt)||R.ExpiresAt<=Time||R.Location.ContainsNaN()
+      ||!R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"))
+      ||MoonfallLivingSimulation::RegionFromWorldX(R.Location.X)!=Region
+      ||FVector::DistSquared(Home,R.Location)>FMath::Square(1200.0))continue;
+  // The original event's expiry is never extended by relay.
+  const int32 Remaining=static_cast<int32>(FMath::Clamp(R.ExpiresAt-Time,0.0,180.0));
+  Concern=FMath::Max(Concern,35+Remaining*35/180);
+ }
+ return Concern;
 }
 bool UMoonfallLivingWorldSubsystem::ResetNpcSocialSession(){
  auto* Session=GetSocialSession();if(!Session)return false;
