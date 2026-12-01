@@ -1590,9 +1590,16 @@ int main(){
         self.assertIn("MoralityAlignment=Save->MoralityAlignment;",hero)
         self.assertIn("Save->MoralityAlignment!=MoonfallWorldPolicy::ClampAlignment(Save->MoralityAlignment)",hero)
         quest=hero.split("bool AMoonfallHeroPawn::CompleteResidentQuest(",1)[1]
-        self.assertLess(quest.index("GetResidentQuestState(Resident->ResidentId) != 1"),quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"))
-        self.assertLess(quest.index("AlignmentAfterDeed(PreviousAlignment,10,true)"),quest.index("if (!SaveWorldProgress())"))
+        self.assertLess(quest.index("GetResidentQuestState(Resident->ResidentId) != 1"),quest.index("AlignmentAfterChoice(PreviousAlignment,MoonfallWorldPolicy::MoralityChoice::HelpResident,true,false)"))
+        self.assertLess(quest.index("AlignmentAfterChoice(PreviousAlignment,MoonfallWorldPolicy::MoralityChoice::HelpResident,true,false)"),quest.index("if (!SaveWorldProgress())"))
         self.assertLess(quest.index("if (!SaveWorldProgress())"),quest.index("MoralityAlignment=PreviousAlignment;"))
+        self.assertIn("Save->ResolvedMoralityChoices=ResolvedMoralityChoices;",hero)
+        self.assertIn("ResolvedMoralityChoices=Save->ResolvedMoralityChoices;",hero)
+        self.assertIn("UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;",schema)
+        self.assertLess(quest.index("ResolvedMoralityChoices.Contains(DecisionId)"),quest.index("ResolvedMoralityChoices.Add(DecisionId"))
+        self.assertLess(quest.index("ResolvedMoralityChoices.Add(DecisionId"),quest.index("if (!SaveWorldProgress())"))
+        self.assertLess(quest.index("if (!SaveWorldProgress())"),quest.index("ResolvedMoralityChoices.Remove(DecisionId)"))
+
 
     def test_resident_combat_protection_uses_full_quest_catalog(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
