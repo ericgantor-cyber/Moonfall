@@ -15,6 +15,9 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "EngineUtils.h"
 #include "MoonfallSanctuaryArchitecture.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallRoadLandmarks.h"
@@ -289,6 +292,7 @@ void AMoonfallArena::CreateRegionalLandmarks() {
  // Preserve zone identity even if creation of an earlier light fails.
  RegionWeatherLights.SetNum(6);
  LastRegionWeatherPhase=-1;
+ LastRegionalCelestialHour=-1;
  for (int32& WeatherId : AppliedRegionWeather) WeatherId=INDEX_NONE;
  for (int32 Zone=0;Zone<6;++Zone) {
   UPointLightComponent* Light=NewObject<UPointLightComponent>(this);
@@ -305,11 +309,48 @@ void AMoonfallArena::CreateRegionalLandmarks() {
  }
  UpdateRegionWeather(0.f);
 }
-void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
+void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
+ if(!bEnableCelestialGlobalLighting||!GetWorld()||!FMath::IsFinite(CelestialTime)||CelestialTime<0.0)return;
+ if(!bCelestialLightResolved){
+  bCelestialLightResolved=true;
+  UDirectionalLightComponent* Selected=nullptr;
+  int32 TaggedCount=0;
+  // Never create another sun or modify an untagged authored light.
+  for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It){
+   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->ActorHasTag(FName(TEXT("MoonfallCelestial"))))continue;
+   ++TaggedCount;
+   auto* Light=Cast<UDirectionalLightComponent>(It->GetLightComponent());
+   if(IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)Selected=Light;
+  }
+  if(TaggedCount==1&&IsValid(Selected)&&FMath::IsFinite(Selected->Intensity)&&Selected->Intensity>=0.f){
+   CelestialDirectionalLight=Selected;
+   CelestialBaseIntensity=Selected->Intensity;
+  }
+ }
+ auto* Light=CelestialDirectionalLight.Get();
+ if(!IsValid(Light)||!Light->IsRegistered()||Light->Mobility!=EComponentMobility::Movable)return;
+ const int32 Bucket=MoonfallLivingSimulation::CelestialLightBucket(MoonfallLivingSimulation::CelestialMinute(CelestialTime));
+ if(LastGlobalLightBucket==Bucket)return;
+ LastGlobalLightBucket=Bucket;
+ Light->SetIntensity(CelestialBaseIntensity*MoonfallLivingSimulation::GlobalCelestialLightScale(Bucket));
+ bCelestialLightApplied=true;
+}
+void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(auto* Light=CelestialDirectionalLight.Get()){
+  if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
+   Light->SetIntensity(CelestialBaseIntensity);
+ }
+ CelestialDirectionalLight.Reset();
+ Super::EndPlay(EndPlayReason);
+}
+void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
  const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
- if (LastRegionWeatherPhase==Phase) return;
+ const int32 Hour=MoonfallLivingSimulation::CelestialHour(MoonfallLivingSimulation::CelestialMinute(CelestialTime));
+ const bool bHourChanged=LastRegionalCelestialHour!=Hour;
+ if (LastRegionWeatherPhase==Phase && !bHourChanged) return;
  LastRegionWeatherPhase=Phase;
+ LastRegionalCelestialHour=Hour;
  for (int32 Zone=0;Zone<RegionWeatherLights.Num() && Zone<6;++Zone) {
   UPointLightComponent* Light=RegionWeatherLights[Zone];
   if (!IsValid(Light)) continue;
@@ -317,7 +358,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
   const int32 WeatherId=static_cast<int32>(Weather);
   // Adjacent phases often share the same weather. Avoid redundant render
   // state updates without changing the authored lighting or phase schedule.
-  if (AppliedRegionWeather[Zone]==WeatherId) continue;
+  if (AppliedRegionWeather[Zone]==WeatherId && !bHourChanged) continue;
   FLinearColor Tint(0.66f,0.78f,0.89f);
   float Intensity=300.f;
   switch (Weather) {
@@ -335,7 +376,7 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime) {
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
   Light->SetLightColor(Tint);
-  Light->SetIntensity(Intensity);
+  Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
   AppliedRegionWeather[Zone]=WeatherId;
  }
 }
