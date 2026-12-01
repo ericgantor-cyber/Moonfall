@@ -15,6 +15,9 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "EngineUtils.h"
 #include "MoonfallSanctuaryArchitecture.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallRoadLandmarks.h"
@@ -305,6 +308,40 @@ void AMoonfallArena::CreateRegionalLandmarks() {
   RegionWeatherLights[Zone]=Light;
  }
  UpdateRegionWeather(0.f);
+}
+void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
+ if(!bEnableCelestialGlobalLighting||!GetWorld()||!FMath::IsFinite(CelestialTime)||CelestialTime<0.0)return;
+ if(!bCelestialLightResolved){
+  bCelestialLightResolved=true;
+  UDirectionalLightComponent* Selected=nullptr;
+  int32 TaggedCount=0;
+  // Never create another sun or modify an untagged authored light.
+  for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It){
+   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->ActorHasTag(FName(TEXT("MoonfallCelestial"))))continue;
+   ++TaggedCount;
+   auto* Light=Cast<UDirectionalLightComponent>(It->GetLightComponent());
+   if(IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)Selected=Light;
+  }
+  if(TaggedCount==1&&IsValid(Selected)&&FMath::IsFinite(Selected->Intensity)&&Selected->Intensity>=0.f){
+   CelestialDirectionalLight=Selected;
+   CelestialBaseIntensity=Selected->Intensity;
+  }
+ }
+ auto* Light=CelestialDirectionalLight.Get();
+ if(!IsValid(Light)||!Light->IsRegistered()||Light->Mobility!=EComponentMobility::Movable)return;
+ const int32 Bucket=MoonfallLivingSimulation::CelestialLightBucket(MoonfallLivingSimulation::CelestialMinute(CelestialTime));
+ if(LastGlobalLightBucket==Bucket)return;
+ LastGlobalLightBucket=Bucket;
+ Light->SetIntensity(CelestialBaseIntensity*MoonfallLivingSimulation::GlobalCelestialLightScale(Bucket));
+ bCelestialLightApplied=true;
+}
+void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(auto* Light=CelestialDirectionalLight.Get()){
+  if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
+   Light->SetIntensity(CelestialBaseIntensity);
+ }
+ CelestialDirectionalLight.Reset();
+ Super::EndPlay(EndPlayReason);
 }
 void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
