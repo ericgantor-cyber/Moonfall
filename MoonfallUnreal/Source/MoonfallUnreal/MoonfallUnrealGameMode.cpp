@@ -637,8 +637,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (!Society) return;
  // At most one speaker and one line trace per four-second world pulse.
  const int32 SpeakerIndex=SocialSpeakerCursor%Candidates.Num();
+ const bool bPriorityTurn=SocialSpeakerCursor%4==0;
  SocialSpeakerCursor=(SocialSpeakerCursor+1)%MoonfallLivingSimulation::ResidentRegistryBudget;
  AMoonfallWorldNPC* Speaker=Candidates[SpeakerIndex].Get();
+ // Reserve three of four pulses for ordinary rotation. On a priority
+ // pulse inspect at most four residents, not every possible speaker pair.
+ if(bPriorityTurn){
+  for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
+   auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
+   if(!IsValid(Candidate)||Candidate->IsActorBeingDestroyed()||Candidate->SettlementId.IsNone()
+       ||Candidate->GetActorLocation().ContainsNaN())continue;
+   if(Society->HasPriorityWarning(Candidate->ResidentId)){Speaker=Candidate;break;}
+  }
+ }
  if (!IsValid(Speaker) || Speaker->IsActorBeingDestroyed() || Speaker->SettlementId.IsNone()) return;
  const FVector SpeakerLocation=Speaker->GetActorLocation();
  if (SpeakerLocation.ContainsNaN()) return;
