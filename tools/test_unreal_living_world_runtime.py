@@ -1606,6 +1606,19 @@ int main(){
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
+    def test_warning_recipients_prioritize_eligible_guards(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("Distance>=FMath::Square(300.0)",helper)
+        self.assertIn("FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority)",helper)
+        self.assertIn('WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")))',helper)
+        self.assertIn("Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance)",helper)
+        self.assertIn("if(OutPriority)*OutPriority=0;",source)
+        self.assertIn("if(OutPriority)*OutPriority=BestPriority;",source)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
+
     def test_priority_messenger_rotation_is_bounded(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
