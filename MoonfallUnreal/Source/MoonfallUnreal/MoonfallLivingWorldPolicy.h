@@ -75,6 +75,22 @@ constexpr AlignmentTier MoralityTier(int score){
  return score<=-750?AlignmentTier::Demonic:score<=-250?AlignmentTier::Corrupted:
         score>=750?AlignmentTier::Divine:score>=250?AlignmentTier::Virtuous:AlignmentTier::Neutral;
 }
+// Eight named progression ranks. The transitional Awakening rank is shared
+// by both paths, so good and evil retain mirrored thresholds. Broad behavior
+// tiers remain unchanged for existing dialogue and visual integrations.
+enum class MoralityRank { Demonic, Fallen, Corrupted, Awakening, Neutral, Virtuous, Ascendant, Divine };
+constexpr MoralityRank RankForAlignment(int score){
+ const int s=ClampAlignment(score);
+ return s<=-750?MoralityRank::Demonic:s<=-500?MoralityRank::Fallen:
+        s<=-250?MoralityRank::Corrupted:s<=-100?MoralityRank::Awakening:
+        s<100?MoralityRank::Neutral:s<250?MoralityRank::Awakening:
+        s<500?MoralityRank::Virtuous:s<750?MoralityRank::Ascendant:MoralityRank::Divine;
+}
+static_assert(RankForAlignment(-750)==MoralityRank::Demonic&&RankForAlignment(750)==MoralityRank::Divine,"Extreme ranks");
+static_assert(RankForAlignment(-500)==MoralityRank::Fallen&&RankForAlignment(500)==MoralityRank::Ascendant,"Advanced ranks");
+static_assert(RankForAlignment(-250)==MoralityRank::Corrupted&&RankForAlignment(250)==MoralityRank::Virtuous,"Existing ranks");
+static_assert(RankForAlignment(-100)==MoralityRank::Awakening&&RankForAlignment(100)==MoralityRank::Awakening,"Shared transition");
+static_assert(RankForAlignment(-99)==MoralityRank::Neutral&&RankForAlignment(99)==MoralityRank::Neutral,"Neutral interval");
 // Continuous additive visual parameters, not replacements for authored hero art.
 // Neutral band has no effects; extreme features fade in only beyond 750.
 struct MoralityVisuals {float Radiance;float Corruption;float Angelic;float Demonic;};
