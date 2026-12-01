@@ -144,7 +144,8 @@ bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
  }
  return false;
 }
-FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener) const {
+FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority) const {
+ if(OutPriority)*OutPriority=0;
  if(Speaker.IsNone()||Listener.IsNone()||Speaker==Listener)return NAME_None;
  int32 Attitude=0;GetNpcRelationship(Speaker,Listener,Attitude);if(Attitude<=-20)return NAME_None;
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return NAME_None;
@@ -164,6 +165,7 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
    BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
   }
  }
+ if(OutPriority)*OutPriority=BestPriority;
  return BestId;
 }
 bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(FName Npc,const FVector& Location,FMoonfallWorldRumor& Report) const {
