@@ -533,6 +533,7 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Shrines") void OnShrineDiscovered(FName ShrineId);
  // A single permanent world checkpoint. Death never erases experience or items.
  UFUNCTION(BlueprintPure, Category="Moonfall|World") double GetCelestialClockSeconds() const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|World") bool TryWaitCelestialHours(int32 Hours);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool SaveWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
@@ -976,6 +977,7 @@ private:
  bool bWorldProgressInitialized = false;
  double CelestialSavedPhase = 0.0;
  double CelestialSessionAnchor = 0.0;
+ bool bCelestialWaitInProgress = false;
  // Mark the occupied XY cell; routine two-second autosave persists discovery.
  void RevealAtlasAtWorldLocation();
  // Collision-aware teleport during load can fire shrine overlaps before all
