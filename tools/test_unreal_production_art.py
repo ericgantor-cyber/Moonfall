@@ -574,6 +574,57 @@ class ProductionArtTests(unittest.TestCase):
                 if animation["name"] in {"Flap", "Glide", "PerchIdle"}:
                     self.assertEqual(rotations[0], rotations[-1])
 
+    def test_ashen_boss_motion_preserves_source_and_validates_new_clips(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        source = json.loads((rigs / "SK_MF_AshenWarden.gltf").read_text())
+        boss = json.loads((rigs / "SK_MF_AshenWarden_BossMotion.gltf").read_text())
+        for key in ("meshes", "skins", "materials"):
+            self.assertEqual(source[key], boss[key])
+        self.assertEqual(source["nodes"][:17], boss["nodes"][:17])
+        self.assertEqual(source["animations"], boss["animations"][:9])
+        for key in ("accessors", "bufferViews"):
+            self.assertEqual(source[key], boss[key][:len(source[key])])
+        def buffer(asset):
+            return base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        original, data = buffer(source), buffer(boss)
+        self.assertEqual(data[:len(original)], original)
+        self.assertEqual(len(data), boss["buffers"][0]["byteLength"])
+        def read(i):
+            acc = boss["accessors"][i]
+            view = boss["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC4": 4}[acc["type"]]
+            self.assertEqual(acc["componentType"], 5126)
+            offset = view["byteOffset"]
+            self.assertEqual(offset % 4, 0)
+            self.assertGreaterEqual(offset, len(original))
+            self.assertLessEqual(offset + view["byteLength"], len(data))
+            self.assertEqual(view["byteLength"], acc["count"] * width * 4)
+            raw = struct.unpack_from("<" + "f" * acc["count"] * width, data, offset)
+            return [raw[j:j+width] for j in range(0, len(raw), width)]
+        clips = boss["animations"][9:]
+        self.assertEqual([a["name"] for a in clips], ["BossOverheadSlam", "BossSweepingStrike", "BossPhaseRoar", "BossKneelingRecovery"])
+        self.assertEqual([len(a["channels"]) for a in clips], [11, 9, 8, 10])
+        for clip in clips:
+            targets = set()
+            for channel in clip["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = clip["samplers"][channel["sampler"]]
+                times = [t[0] for t in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(math.isfinite(t) for t in times))
+                self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                self.assertEqual(rotations[0], rotations[-1])
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
