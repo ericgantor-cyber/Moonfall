@@ -1597,6 +1597,19 @@ int main(){
         self.assertNotIn("SetTimer(",refresh)
         self.assertNotIn("SetSkeletalMesh",refresh)
 
+    def test_resident_moral_dialogue_saves_cost_and_choice_together(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
+        self.assertIn("Choice==0&&Salvage<5",choice)
+        self.assertIn("if(Choice==0)Salvage-=5;",choice)
+        self.assertLess(choice.index("ResolvedMoralityChoices.Add"),choice.index("if(!SaveWorldProgress())"))
+        self.assertIn("MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove",choice)
+        self.assertIn("if(bResidentMoralMenu)return 4;",hero)
+        self.assertIn('Names[2]=TEXT("Threaten (-25)");',hud)
+        self.assertIn("ResolvedMoralityChoices.Contains(DecisionId)",hero)
+        self.assertIn("bResidentMoralMenu=false;",hero)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
