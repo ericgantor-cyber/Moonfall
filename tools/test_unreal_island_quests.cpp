@@ -509,8 +509,46 @@ static void TestBossPhaseTransitions(){
     }
     std::printf("Boss phase transition matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Exhaust every possible roll and preferred-pattern value over repeated
+// basic attack cycles. Special overrides are simulated by skipping commit.
+static void TestBossBasicVariety(){
+    using namespace MoonfallBossPhase;
+    unsigned Cases=0;
+    for(int Count=3;Count<=4;++Count)
+        for(unsigned Seed=0;Seed<12;++Seed)
+            for(int Preferred=-1;Preferred<4;++Preferred){
+                FBasicBag Bag{};
+                int Last=-1;
+                for(int Cycle=0;Cycle<20;++Cycle){
+                    unsigned Seen=0;
+                    for(int I=0;I<Count;++I){
+                        const unsigned Choices=BasicChoices(Bag,Count,Last);
+                        const int Pick=ChooseBasic(Choices,Seed+I+Cycle,Preferred);
+                        assert(Pick>=0&&Pick<Count&&Pick!=Last);
+                        assert((Choices&(1u<<Pick))!=0);
+                        assert((Seen&(1u<<Pick))==0);
+                        const unsigned Before=Bag.Remaining;
+                        // Merely proposing a pattern cannot spend it.
+                        assert(ChooseBasic(Choices,Seed+I+Cycle,Preferred)==Pick);
+                        assert(Bag.Remaining==Before);
+                        CommitBasic(Bag,Pick);
+                        Seen|=1u<<Pick;Last=Pick;
+                        ++Cases;
+                    }
+                    assert(Seen==(1u<<Count)-1u&&Bag.Remaining==0);
+                }
+            }
+    assert(Cases==8400);
+    FBasicBag Phase{};
+    CommitBasic(Phase,0);
+    assert((BasicChoices(Phase,3,1)&2u)==0);
+    assert((BasicChoices(Phase,4,1)&2u)==0);
+    assert(BasicChoices(Phase,2,1)==0);
+    std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestBossBasicVariety();
     TestBossPhaseTransitions();
     TestElementalReactions();
     TestElementalAffinity();
