@@ -107,6 +107,8 @@ public:
  TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets;
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
  EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
+ // UI hides the old chain when the validated equipped weapon changes.
+ bool IsSwordFlowForEquippedWeapon() const;
  // Stable native class policy, independent of possession timing or editable tags.
  virtual bool UsesCustomPlayerSaveSlot() const { return false; }
  virtual bool UsesCustomPlayerPilotSaveSlot() const { return false; }
@@ -1061,6 +1063,8 @@ private:
  void UpdateNativeFinisher(float DeltaSeconds);
  void ResetMeleeHitCombo();
  MoonfallOmniattack::FFlow SwordFlow;
+ int32 LastSwingWeaponCode = INDEX_NONE;
+ int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
