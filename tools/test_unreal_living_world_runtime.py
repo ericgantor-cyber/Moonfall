@@ -1783,6 +1783,21 @@ int main(){
         self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
 
+    def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        charge=pursuit.index("bPursuitBudgetUsed=true;")
+        for token in ("bPursuitBudgetUsed||", "GetWantedSeconds(Hero)<=0",
+                      "Guard->GetResidentCombatHealth()<=0.f",
+                      "FMath::Square(500.0)", "FMath::Square(700.0)",
+                      "MoonfallLivingSimulation::Severe"):
+            self.assertLess(pursuit.index(token),charge)
+        self.assertEqual(pursuit.count("bPursuitBudgetUsed=true;"),1)
+        self.assertLess(charge,pursuit.index("LineTraceSingleByChannel("))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)",pulse)
+        self.assertNotIn("bPursuitBudgetUsed=true;",pulse)
+
     def test_guard_pursuit_requires_individual_evidence_and_bounded_safe_motion(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
