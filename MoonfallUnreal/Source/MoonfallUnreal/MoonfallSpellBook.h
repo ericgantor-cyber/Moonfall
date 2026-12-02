@@ -25,6 +25,10 @@ inline constexpr int SpellCount = 6;
 inline constexpr int SpecializationTier(int Rank){
  return Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
 }
+// Next unlock rather than next ordinary rank. Zero means no further milestone.
+inline constexpr int NextSpecializationRank(int Rank){
+ return Rank<0||Rank>=10?0:Rank<3?3:Rank<5?5:Rank<7?7:10;
+}
 inline constexpr float PeriodicMasteryScale(int School,int Rank){
  return School==0||School==5?1.f+0.05f*SpecializationTier(Rank):1.f;
 }
@@ -356,6 +360,8 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
 inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.EquipY; }
 // Compact windows prioritize both hand statuses over description text.
 inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.EquipY; }
+// Extra read-only information must never cover hand readiness or equip buttons.
+inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }
