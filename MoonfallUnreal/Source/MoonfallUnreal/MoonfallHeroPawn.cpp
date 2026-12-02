@@ -4406,13 +4406,10 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 {
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
  const float ShieldProtection=bIncludeShield?GetEquippedShieldProtection():0.f;
- return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,
-   FMath::Min(0.28f, ValidEquippedTier(OwnedArmorCode, 1) * 0.01f)
-   + (ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f)
-   + FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)
-   + GetVersatilityBonus() * 0.5f
-   + MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))
-   + MoonfallAttributes::LegendaryArmorBonus(HasLegendaryPerk(1)) + ShieldProtection);
+ return MoonfallAttributes::EquipmentMitigation(ValidEquippedTier(OwnedArmorCode, 1),
+   ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,
+   ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),
+   GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
