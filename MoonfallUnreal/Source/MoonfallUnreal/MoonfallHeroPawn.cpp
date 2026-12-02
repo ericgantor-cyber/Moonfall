@@ -2872,6 +2872,21 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   if (Origin.ContainsNaN() || End.ContainsNaN()) return false;
   FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSpell), false, this);
   if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params)) return false;
+  if(AMoonfallWorldNPC* Resident=Cast<AMoonfallWorldNPC>(Hit.GetActor())){
+   // Same first-hit ray and damage transaction as melee; healing never enters.
+   // Resident hits grant no enemy combo, leech, loot or mastery rewards.
+   const float ResidentSpellDamage=(18.f+School*5.f)*Multiplier*SpellPowerMultiplier;
+   const FVector ResidentImpact=Hit.ImpactPoint;
+   bool bResidentKill=false;
+   const float Applied=CommitResidentCombatDamage(Resident,ResidentSpellDamage,bResidentKill);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return Applied>0.f;
+   if(Applied<=0.f)return false;
+   ResetMeleeHitCombo();
+   ResolvedImpactDamage=Applied;
+   ResolvedImpactPoint=ResidentImpact;
+   ResolvedImpactOrigin=Origin;
+   bResolvedKill=bResidentKill;
+  }else{
   AMoonfallEnemy* Enemy = Cast<AMoonfallEnemy>(Hit.GetActor());
   if (!IsValid(Enemy) || Enemy->Health <= 0.f) return false;
   if (Enemy->IsActorBeingDestroyed()) return false;
@@ -3008,6 +3023,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
    ParryCounterUntil = -1.f;
   }
+  } // Enemy-only effects and rewards.
 
  }
  Mana -= Costs[School] * Multiplier;
@@ -3348,33 +3364,30 @@ bool AMoonfallHeroPawn::IsResidentDeathRecorded(const AMoonfallWorldNPC* Residen
  const int32* Choice=Key.IsNone()?nullptr:ResolvedMoralityChoices.Find(Key);
  return Choice&&*Choice==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty);
 }
-void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint) {
- ResetMeleeHitCombo();
- const int32 Angle=CurrentSwordAngle;
+float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,float Damage,bool& bLethal) {
+ bLethal=false;
  if(!HasAuthority()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
     ||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated
     ||Resident->IsProtectedResident()||IsResidentDeathRecorded(Resident)||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked) {
-  OnMeleeSwing(Angle,false);return;
+  return 0.f;
  }
  const float Before=Resident->ResidentCombatHealth;
- const float Tier=static_cast<float>(GetValidatedEquippedTier(0));
- const float Damage=(18.f+Tier*1.15f)*DamageScale;
  const float After=MoonfallWorldPolicy::ResidentHealthAfterStrike(Before,Damage,false);
  if(!FMath::IsFinite(Before)||!FMath::IsFinite(After)||After>=Before){
-  OnMeleeSwing(Angle,false);return;
+  return 0.f;
  }
- const bool bLethal=After<=0.f;
- if(bLethal){
+ const bool bWouldKill=After<=0.f;
+ if(bWouldKill){
   // Transient visitors have no stable identity; never persist their deaths.
   FName DeathKey=NAME_None;
   if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
    const FString Id=Resident->ResidentId.ToString();
    if(Id.Len()>82||ResolvedMoralityChoices.Num()>=1024){
-    OnMeleeSwing(Angle,false);return;
+    return 0.f;
    }
    DeathKey=FName(*FString::Printf(TEXT("ResidentDeath.%s"),*Id));
-   if(ResolvedMoralityChoices.Contains(DeathKey)){OnMeleeSwing(Angle,false);return;}
+   if(ResolvedMoralityChoices.Contains(DeathKey)){return 0.f;}
    ResolvedMoralityChoices.Add(DeathKey,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty));
   }
   const int32 PreviousAlignment=MoralityAlignment;
@@ -3383,23 +3396,35 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
   if(!SaveWorldProgress()){
    MoralityAlignment=PreviousAlignment;
    if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
-   OnMeleeSwing(Angle,false);return;
+   return 0.f;
   }
   Resident->bResidentDefeated=true;
  }
+ bLethal=bWouldKill;
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
- if(bLethal){
+ if(bWouldKill){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->PublishResidentKillWitnesses(this,Resident);
   Resident->SetActorEnableCollision(false);
   Resident->SetActorHiddenInGame(true);
   Resident->Destroy();
  }
+ return Applied;
+}
+
+void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint) {
+ ResetMeleeHitCombo();
+ const int32 Angle=CurrentSwordAngle;
+ const float Tier=static_cast<float>(GetValidatedEquippedTier(0));
+ const float Damage=(18.f+Tier*1.15f)*DamageScale;
+ bool bLethal=false;
+ const FVector ConfirmedPoint=ImpactPoint;
+ const float Applied=CommitResidentCombatDamage(Resident,Damage,bLethal);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
- OnMeleeSwing(Angle,true);
- if(IsValid(this)&&!IsActorBeingDestroyed()&&!ImpactPoint.ContainsNaN())
-  OnMeleeImpact(Angle,ImpactPoint,Applied,false,bLethal);
+ OnMeleeSwing(Angle,Applied>0.f);
+ if(Applied>0.f&&IsValid(this)&&!IsActorBeingDestroyed()&&!ConfirmedPoint.ContainsNaN())
+  OnMeleeImpact(Angle,ConfirmedPoint,Applied,false,bLethal);
 }
 
 void AMoonfallHeroPawn::MeleeAttack()

@@ -1656,14 +1656,29 @@ int main(){
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
+    def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
+        resident=cast.split("if(AMoonfallWorldNPC* Resident=Cast<AMoonfallWorldNPC>(Hit.GetActor()))",1)[1].split("}else{",1)[0]
+        self.assertLess(cast.index("if (School != 3)"),cast.index("CommitResidentCombatDamage("))
+        self.assertLess(cast.index("LineTraceSingleByChannel("),cast.index("CommitResidentCombatDamage("))
+        self.assertLess(cast.index("if(Applied<=0.f)return false;"),cast.index("Mana -= Costs[School] * Multiplier;"))
+        self.assertIn("ResolvedImpactDamage=Applied;",resident)
+        self.assertIn("bResolvedKill=bResidentKill;",resident)
+        self.assertNotIn("AwardConfirmedSkillMastery",resident)
+        self.assertNotIn("ConfirmedLeechDamage =",resident)
+        self.assertEqual(cast.count("OnSpellImpact("),1)
+        self.assertEqual(cast.count("LineTraceSingleByChannel("),1)
+
     def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
-        self.assertEqual(hit.count("OnMeleeImpact("),1)
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        melee=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        self.assertEqual(melee.count("OnMeleeImpact("),1)
         self.assertIn("ResolveResidentMeleeHit(Resident,Attack.DamageScale,Hit.ImpactPoint);",hero)
-        self.assertLess(hit.index("const float Applied=Before-After;"),hit.index("OnMeleeSwing(Angle,true);"))
-        self.assertNotIn("Resident->",hit.split("OnMeleeSwing(Angle,true);",1)[1])
+        self.assertLess(melee.index("CommitResidentCombatDamage("),melee.index("OnMeleeSwing(Angle,Applied>0.f);"))
+        self.assertNotIn("Resident->",melee.split("OnMeleeSwing(Angle,Applied>0.f);",1)[1])
         self.assertIn("Resident->IsProtectedResident()",hit)
         self.assertIn("Resident->bResidentDefeated",hit)
         self.assertIn("PreviousAlignment,true,false,false,25",hit)
@@ -1683,7 +1698,7 @@ int main(){
                       "Resident->IsProtectedResident()", "ResidentDeath.%s",
                       "ResolvedMoralityChoices.Find(Key)", "Id.Len()>82"):
             self.assertIn(token,query)
-        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
         self.assertIn("!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()",hit)
         self.assertIn("ResolvedMoralityChoices.Num()>=1024",hit)
         self.assertLess(hit.index("ResolvedMoralityChoices.Add(DeathKey"),hit.index("if(!SaveWorldProgress())"))
@@ -1700,7 +1715,7 @@ int main(){
     def test_confirmed_resident_crime_uses_bounded_direct_witness_evidence(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
-        hit=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
         self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
         self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
         self.assertLess(hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"),hit.index("Resident->Destroy()"))

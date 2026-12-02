@@ -682,6 +682,7 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void MeleeAttack();
 private:
  void ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint);
+ float CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,float Damage,bool& bLethal);
 public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat") void OnMeleeSwing(int32 Angle, bool bConnected);
  // Optional directional sword VFX/audio. No cue for misses or absorbed hits.
