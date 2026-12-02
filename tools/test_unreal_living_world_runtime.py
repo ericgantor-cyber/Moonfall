@@ -1806,6 +1806,16 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_aftermath_is_historical_and_gated(self):
+        policy=(SRC/"MoonfallChronicle.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RegionalAftermath[3][5]",policy)
+        self.assertIn("zone<0||zone>=ActCount||!RecordedEnding(ending,discovered,defeated)",policy)
+        self.assertIn("AllRegionalAftermathPresent()",policy)
+        self.assertIn("Selected>=0&&Selected<5&&ChapterIndex==6&&ChronicleBeat",hud)
+        self.assertIn("RecordedRegionalAftermath(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)",hud)
+        self.assertIn("RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)",hud)
+
     def test_morality_epilogue_commits_once_and_preserves_legacy_saves(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
