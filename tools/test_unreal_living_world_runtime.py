@@ -116,6 +116,16 @@ int main(){
   assert(cue>=0.f&&cue<=1.00001f);
   assert(MoonfallWorldPolicy::SeraphFinisherEnvelope((score+1000)/2000.f,true)==0.f);
   assert(stage==-MoonfallWorldPolicy::AlignmentAdornmentStage(-score));
+  using Memory=MoonfallWorldPolicy::ResidentMemory;
+  using Mood=MoonfallWorldPolicy::Mood;
+  using Choice=MoonfallWorldPolicy::MoralityChoice;
+  const auto threat=MoonfallWorldPolicy::ResolveResidentMemory(static_cast<int>(Choice::Cruelty),true);
+  assert(threat==Memory::ThreatenedButHelped);
+  assert(MoonfallWorldPolicy::ApplyMoralityMood(MoonfallWorldPolicy::ApplyResidentMemoryMood(Mood::Calm,threat),score,false)==Mood::Wary);
+  const auto help=MoonfallWorldPolicy::ResolveResidentMemory(static_cast<int>(Choice::Generosity),false);
+  assert(help==Memory::Supplies);
+  assert(MoonfallWorldPolicy::ApplyMoralityMood(MoonfallWorldPolicy::ApplyResidentMemoryMood(Mood::Calm,help),score,false)==Mood::Warm);
+  assert(MoonfallWorldPolicy::ApplyResidentMemoryMood(Mood::Vigilant,help)==Mood::Vigilant);
   const auto unchanged=MoonfallWorldPolicy::PreviewAlignmentTransition(score,score);
   assert(!unchanged.RankChanged&&!unchanged.WingsGained&&!unchanged.WingsLost&&!unchanged.CrownGained&&!unchanged.CrownLost);
   if(score<1000){
@@ -1777,6 +1787,23 @@ int main(){
         self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
+
+    def test_personal_moral_memory_reads_only_committed_resident_history(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        memory=hero.split("int32 AMoonfallHeroPawn::GetResidentDialogueOutcome(",1)[1].split("bool AMoonfallHeroPawn::IsResidentDeathRecorded(",1)[0]
+        self.assertEqual(memory.count("ResolvedMoralityChoices.Find(Key)"),2)
+        self.assertEqual(memory.count("FNAME_Find"),2)
+        self.assertIn("GetResidentQuestState(ResidentId)==2",memory)
+        self.assertNotIn("SaveWorldProgress",memory)
+        self.assertNotIn("ResolvedMoralityChoices.Add",memory)
+        mood=npc.split("EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        self.assertLess(mood.index("ResolveMood("),mood.index("ApplyResidentMemoryMood("))
+        self.assertLess(mood.index("ApplyResidentMemoryMood("),mood.index("ApplyMoralityMood("))
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1]
+        self.assertIn("ThreatenedButHelped",talk)
+        self.assertIn("!bMemorySpoken&&!bWarningSpoken",talk)
+        self.assertIn('!bWarningSpoken&&!bAmbientVisitor&&Disposition!=TEXT("Hostile")',talk)
 
     def test_seraph_visuals_use_existing_bounded_runtime_and_morality_ui(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
