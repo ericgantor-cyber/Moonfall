@@ -5467,6 +5467,11 @@ int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(int32 Path) const {
  }
  return Progress;
 }
+int32 AMoonfallHeroPawn::GetActiveDiplomaticQuest() const {
+ if(!IsCompanionPartyRestoreReady()||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+    static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return INDEX_NONE;
+ return MoonfallQuestJournal::NextDiplomaticQuest(RegionalTreatyMask);
+}
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  namespace J=MoonfallQuestJournal;
  namespace W=MoonfallWorldQuest;
@@ -5489,6 +5494,8 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  }
  const int Path=J::PathForAlignment(MoralityAlignment);
  if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
+ const int Diplomatic=GetActiveDiplomaticQuest();
+ if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5511,10 +5518,13 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
   }
  const int Path=J::PathForAlignment(MoralityAlignment);
  const bool bTrackPath=C.TrackedCount<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
- const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0));
+ const int Diplomatic=GetActiveDiplomaticQuest();
+ const bool bTrackDiplomatic=Diplomatic>=0&&C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
+ const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0));
  J::FMask Mask{};
  for(int I=0;I<C.TrackedCount;++I) Mask.Add(C.TrackedIndices[I]);
  if(bTrackPath)Mask.Add(J::PathStart+Path);
+ if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
  return Mask;
 }
