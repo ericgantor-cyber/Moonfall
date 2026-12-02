@@ -3464,6 +3464,16 @@ bool TraceSwordCleave(UWorld* World,const FVector& Start,
 }
 }
 
+EMoonfallShieldStyle AMoonfallHeroPawn::GetEquippedShieldStyle() const
+{
+ constexpr int32 Slot=static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::OffHand);
+ if(Slot>=MoonfallEquipmentLayout::ActiveSlotCount)return EMoonfallShieldStyle::None;
+ const int32 Code=GetEquipmentSlotCode(Slot);
+ if(Code<=0)return EMoonfallShieldStyle::None;
+ const auto* Style=ShieldStyles.Find(Code);
+ return Style&&static_cast<uint8>(*Style)<=4u?*Style:EMoonfallShieldStyle::None;
+}
+
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
 {
  const int32 Code=GetEquipmentSlotCode(0);
@@ -4363,13 +4373,15 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Measure this impact at its actual health mutation, after synchronous defense callbacks.
  // Ward armor affix provides a small, capped flat mitigation bonus.
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
+ const float ShieldProtection=MoonfallOmniattack::ShieldMitigation(static_cast<int32>(GetEquippedShieldStyle()),
+     GetValidatedEquippedTier(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::OffHand)));
  const float ArmorMitigation = FMath::Min(0.34f,
    FMath::Min(0.28f, ValidEquippedTier(OwnedArmorCode, 1) * 0.01f)
    + (ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f)
    + FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)
    + GetVersatilityBonus() * 0.5f
    + (GetSetPieceCount(2) >= 3 ? 0.025f : 0.f)
-   + (HasLegendaryPerk(1) ? 0.015f : 0.f));
+   + (HasLegendaryPerk(1) ? 0.015f : 0.f) + ShieldProtection);
  const bool bRacialWard = bRaceChosen && (RaceId == 3 || RaceId == 7 || RaceId == 8)
    && Now < RacePowerActiveUntil;
  const float ArmoredDamage = bApplyingDrowningDamage ? Amount : Amount * (1.f - ArmorMitigation) * (bRacialWard ? 0.85f : 1.f);
