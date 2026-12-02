@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
@@ -7158,8 +7159,12 @@ bool AMoonfallHeroPawn::RespecTalentPoints() {
 
 FString AMoonfallHeroPawn::GetWalletText() const {
  const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(WalletCopper)?WalletCopper:0};
- return FString::Printf(TEXT("%lldg %llds %lldc | Salvage %d"),static_cast<long long>(Wallet.Gold()),
-  static_cast<long long>(Wallet.Silver()),static_cast<long long>(Wallet.LooseCopper()),Salvage);
+ const auto Gold=MoonfallCurrencyLayout::FormatAmount(Wallet.Gold());
+ const auto Silver=MoonfallCurrencyLayout::FormatAmount(Wallet.Silver());
+ const auto Copper=MoonfallCurrencyLayout::FormatAmount(Wallet.LooseCopper());
+ const auto SalvageText=MoonfallCurrencyLayout::FormatAmount(Salvage);
+ return FString::Printf(TEXT("%sg %ss %sc | Salvage %s"),UTF8_TO_TCHAR(Gold.c_str()),
+  UTF8_TO_TCHAR(Silver.c_str()),UTF8_TO_TCHAR(Copper.c_str()),UTF8_TO_TCHAR(SalvageText.c_str()));
 }
 
 bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss) {
