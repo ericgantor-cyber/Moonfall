@@ -126,7 +126,28 @@ inline FStatusSnapshot StatusSnapshot(const FDebuffs& D,const FPeriodicState& P,
 // Healing, invalid clocks, and invalid schools cannot create a reaction.
 struct FElementMark {int School=-1; float Until=-1.f;};
 inline constexpr bool IsReactionSchool(int School) {
- return School==0||School==1||School==4;
+ return School>=0&&School<SpellCount&&School!=3;
+}
+enum class ReactionId {None,ThermalShock,ConductiveFrost,Firestorm,Wildfire,ArcaneConduit,WildGrowth};
+inline constexpr ReactionId ReactionPair(int A,int B){
+ const int Lo=A<B?A:B,Hi=A<B?B:A;
+ return Lo==0&&Hi==1?ReactionId::ThermalShock:
+        Lo==1&&Hi==4?ReactionId::ConductiveFrost:
+        Lo==0&&Hi==4?ReactionId::Firestorm:
+        Lo==0&&Hi==5?ReactionId::Wildfire:
+        Lo==2&&Hi==4?ReactionId::ArcaneConduit:
+        Lo==2&&Hi==5?ReactionId::WildGrowth:ReactionId::None;
+}
+inline constexpr const char* ReactionName(ReactionId Id){
+ switch(Id){
+  case ReactionId::ThermalShock:return "THERMAL SHOCK";
+  case ReactionId::ConductiveFrost:return "CONDUCTIVE FROST";
+  case ReactionId::Firestorm:return "FIRESTORM";
+  case ReactionId::Wildfire:return "WILDFIRE";
+  case ReactionId::ArcaneConduit:return "ARCANE CONDUIT";
+  case ReactionId::WildGrowth:return "WILD GROWTH";
+  default:return "";
+ }
 }
 inline bool MarkActive(FElementMark Mark,float Now) {
  return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
@@ -134,9 +155,8 @@ inline bool MarkActive(FElementMark Mark,float Now) {
 }
 inline float ReactionMultiplier(FElementMark Mark,int School,float Now,bool Boss) {
  if(!MarkActive(Mark,Now)||!IsReactionSchool(School)||School==Mark.School)return 1.f;
- const bool Thermal=(Mark.School==0&&School==1)||(Mark.School==1&&School==0);
- const bool Conductive=(Mark.School==1&&School==4)||(Mark.School==4&&School==1);
- return (Thermal||Conductive)?(Boss?1.05f:1.10f):1.f;
+ const auto Pair=ReactionPair(Mark.School,School);
+ return Pair!=ReactionId::None?(Boss?1.05f:1.10f):1.f;
 }
 inline void CommitElementMark(FElementMark& Mark,int School,float Now,bool Boss) {
  if(!IsReactionSchool(School)||!std::isfinite(Now)||Now<0.f)return;
