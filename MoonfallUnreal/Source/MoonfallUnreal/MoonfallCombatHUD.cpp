@@ -4225,7 +4225,7 @@ void AMoonfallCombatHUD::DrawHUD()
  if(BagButton.Valid){
   UFont* BagFont=GEngine?GEngine->GetSmallFont():nullptr;
   if(IsValid(BagFont)){
-   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel();
+   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | F10");
    float LabelWidth=0.f,LabelHeight=0.f;
    GetTextSize(BagLabel,LabelWidth,LabelHeight,BagFont,1.f);
    if(FMath::IsFinite(LabelWidth)&&FMath::IsFinite(LabelHeight)&&LabelWidth>0.f&&LabelHeight>0.f){
