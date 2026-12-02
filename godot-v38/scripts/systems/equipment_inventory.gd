@@ -153,7 +153,7 @@ static func shield_compatible_weapon(item:Dictionary)->bool:
  return str(item.get("family","")) not in ["Greatsword","War Axe","Warhammer","Daggers","Bow","Staff","Spear","Crossbow"]
 
 static func totals(state:Dictionary)->Dictionary:
- var stats:Dictionary={"weapon_power":0,"armor":0,"shield":0,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
+ var stats:Dictionary={"weapon_power":0,"armor":0,"shield":0,"shield_suppressed":false,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
  var slots_value:Variant=state.get("equipped",{})
  var owned_value:Variant=state.get("items",{})
  var rolls_value:Variant=state.get("loot_rolls",[])
@@ -190,7 +190,9 @@ static func totals(state:Dictionary)->Dictionary:
   var power:int=int(item["power"])
   var shield:int=CATALOG.shield_rating(item)
   # Incompatible shields contribute neither base stats nor rolled affixes.
-  if shield>0 and not shield_compatible:continue
+  if shield>0 and not shield_compatible:
+   stats["shield_suppressed"]=true
+   continue
   match str(item["category"]):
    "weapon":stats["weapon_power"]+=power
    "armor":stats["armor"]+=power
@@ -227,6 +229,13 @@ static func totals(state:Dictionary)->Dictionary:
     "Elemental":stats["elemental"]+=value
     "Luck":stats["luck"]+=value
  return stats
+
+## Render state derived from the very same validated stats as live damage.
+static func shield_status(stats:Dictionary)->String:
+ if bool(stats.get("shield_suppressed",false)):return "Shield inactive (weapon)"
+ var rating:int=int(stats.get("shield",0))
+ if rating<=0:return "Shield: none"
+ return "Shield %d (+%.1f%% protection)"%[rating,100.0-shield_damage(100.0,rating)]
 
 ## Apply only the shield subtotal, not armor (which already includes it).
 ## The existing damage pipeline owns all other defenses and health changes.
