@@ -2480,7 +2480,7 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
-        self.assertIn("(bReviewingCombatReport||bRegionalWatch)",move)
+        self.assertIn("(bReviewingCombatReport||bRegionalWatch||bRegimeWatch)",move)
         self.assertIn("GuardReport.Confidence,bReviewingCombatReport)",move)
         self.assertIn("RegionalWatchSector(GetTypeHash(ResidentId))",move)
         self.assertIn("AuthoredHomeLocation+FVector(Side,Front,0.f)",move)
