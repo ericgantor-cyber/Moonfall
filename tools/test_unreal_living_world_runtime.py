@@ -1732,6 +1732,22 @@ int main(){
         self.assertNotIn("TActorIterator",witness)
         self.assertNotIn("ReportWitnessToGuard(",witness)
 
+    def test_guard_combat_cues_are_optional_and_follow_committed_events(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        helper=mode.split("void PlayGuardCombatPresentation(",1)[1].split("AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()",1)[0]
+        for token in ("Guard->IsActorBeingDestroyed()", "NM_DedicatedServer",
+                      "Guard->GetResidentCombatHealth()<=0.f", "bRigAvailable",
+                      "EMoonfallRigVisualTier::Minimal", "PresentationCues.Contains(Cue)",
+                      "PlayPresentationCue(Cue)"):
+            self.assertIn(token,helper)
+        self.assertNotIn("ApplyMoonfallDamage",helper)
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertLess(strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"),strike.index('TEXT("Guard.WarnHalt")'))
+        self.assertIn("if(!Hero->bReduceMotion)PlayGuardCombatPresentation",strike)
+        self.assertLess(strike.index("Hero->ApplyMoonfallDamageFrom(8.f,From);"),strike.index('TEXT("Guard.Strike")'))
+        self.assertIn("StrikeGuard.Get()",strike)
+        self.assertNotIn("Hero->",strike.split("Hero->ApplyMoonfallDamageFrom(8.f,From);",1)[1])
+
     def test_guard_retaliation_requires_warning_contact_and_native_damage(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()

@@ -7,6 +7,7 @@
 #include "MoonfallDungeonStartupPolicy.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallWorldNPC.h"
+#include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -16,6 +17,19 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+
+namespace {
+ // Optional, in-place authored montages. Missing or incompatible cues never
+ // change the authoritative warning/strike outcome.
+ void PlayGuardCombatPresentation(AMoonfallWorldNPC* Guard,FName Cue){
+  if(!IsValid(Guard)||Guard->IsActorBeingDestroyed()
+     ||Guard->GetNetMode()==NM_DedicatedServer||Guard->GetResidentCombatHealth()<=0.f
+     ||!IsValid(Guard->CharacterRig)||!Guard->CharacterRig->bRigAvailable
+     ||Guard->CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)return;
+  if(Guard->CharacterRig->PresentationCues.Contains(Cue))
+   Guard->CharacterRig->PlayPresentationCue(Cue);
+ }
+}
 
 AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()
 {
@@ -654,7 +668,11 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
  if(!FMath::IsFinite(Now)){ResetWarning();return false;}
  // Never strike on the first confrontation or after interrupted contact.
  if(WarnedGuard.Get()!=Guard||GuardWarningAt<0.0||Now<GuardWarningAt||Now-GuardWarningAt>8.0){
-  WarnedGuard=Guard;GuardWarningAt=Now;return false;
+  WarnedGuard=Guard;GuardWarningAt=Now;
+  // Warning state is committed before optional montage callbacks.
+  if(!Hero->bReduceMotion)PlayGuardCombatPresentation(Guard,FName(TEXT("Guard.WarnHalt")));
+  return true;
+
  }
  if(Now-GuardWarningAt<4.0||Now-LastGuardStrikeAt<8.0)return false;
  // Recheck contact after the resident loop, before invoking gameplay callbacks.
@@ -668,7 +686,12 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
  // Consume the strike before damage callbacks. Native armor, defense and
  // damage immunity still apply; no direct HP mutation or execution.
  LastGuardStrikeAt=Now;ResetWarning();
+ const bool bPlayStrike=!Hero->bReduceMotion;
+ const TWeakObjectPtr<AMoonfallWorldNPC> StrikeGuard(Guard);
  Hero->ApplyMoonfallDamageFrom(8.f,From);
+ // Damage callbacks can destroy the guard or replace the player.
+ // Reacquire only the weak guard reference; never touch the hero again.
+ if(bPlayStrike)PlayGuardCombatPresentation(StrikeGuard.Get(),FName(TEXT("Guard.Strike")));
  return true;
 }
 void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero) {
