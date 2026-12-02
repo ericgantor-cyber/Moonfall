@@ -434,6 +434,12 @@ int main() {
         self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
         self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth", hud)
         self.assertIn("Canvas->SizeY>=240.f&&CurrencyWidth>=140.f", hud)
+        self.assertIn("GetBagCurrencyLabel(false)", hud)
+        self.assertIn("GetBagCurrencyLabel(true)", hud)
+        self.assertIn("if(bWarningsOnly&&BagSpace==MoonfallMoney::BagSpace::Normal)return FString();", hud)
+        self.assertIn("if(Scale>0.f)DrawText(BagWarning,Tint,CurrencyX,Canvas->SizeY-38.f", hud)
+        self.assertIn("FMath::Max(0.f,CurrencyWidth-140.f)", hud)
+        self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth,18.f,bCompactScreen?0.65f:0.78f,FString());", hud)
         self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
         self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
 
