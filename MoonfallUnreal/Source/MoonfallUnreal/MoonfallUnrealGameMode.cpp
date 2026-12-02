@@ -64,10 +64,13 @@ bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
  return IsValid(Trader)&&Trader->bAmbientVisitor&&ActiveAmbientEncounter.Get()==Trader
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
-   &&GetWorld()->GetTimeSeconds()<ActiveAmbientExpiresAt&&!SupplyEscortOwner.IsValid();
+   &&GetWorld()->GetTimeSeconds()+20.f<ActiveAmbientExpiresAt&&!SupplyEscortOwner.IsValid()
+   &&!Trader->GetActorLocation().ContainsNaN()
+   &&FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination)>220.f;
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&ActiveAmbientEncounter.Get()==Trader&&ActiveSupplyRegion!=INDEX_NONE&&SupplyEscortOwner.IsValid();
+ return IsValid(Trader)&&ActiveAmbientEncounter.Get()==Trader&&ActiveSupplyRegion!=INDEX_NONE&&SupplyEscortOwner.IsValid()
+   &&GetWorld()&&GetWorld()->GetTimeSeconds()<ActiveAmbientExpiresAt;
 }
 bool AMoonfallUnrealGameMode::AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
@@ -75,6 +78,7 @@ bool AMoonfallUnrealGameMode::AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfa
     ||Hero->IsRecentlyInCombatForAmbientAI()||!CanOfferSupplyEscort(Trader)||!Trader->CanHeroInteract(Hero)
     ||!Hero->IsCompanionPartyRestoreReady())return false;
  SupplyEscortOwner=Hero;SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+ SupplyEscortLastNearbyAt=GetWorld()->GetTimeSeconds();
  return true;
 }
 FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
@@ -86,8 +90,11 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
-  if(ActiveSupplyRegion!=INDEX_NONE)return SupplyEscortOwner.IsValid()
-    ?TEXT("SUPPLY ESCORT | STAY NEAR THE TRADER"):TEXT("ROAD EVENT: SUPPLY DELIVERY | APPROACH TO TALK");
+  if(ActiveSupplyRegion!=INDEX_NONE){
+   const int32 Progress=ActiveSupplyInitialDistance>0.f?FMath::Clamp(FMath::RoundToInt(100.0*(1.0-FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination)/ActiveSupplyInitialDistance)),0,99):0;
+   return SupplyEscortOwner.IsValid()?FString::Printf(TEXT("SUPPLY ESCORT %d%% | STAY NEAR"),Progress)
+      :FString::Printf(TEXT("SUPPLY DELIVERY %d%% | APPROACH TO TALK"),Progress);
+  }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
@@ -1116,6 +1123,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        && !Active->GetActorLocation().ContainsNaN()
        && FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())
            < FMath::Square(1200.f);
+   if(SupplyEscortOwner.IsValid()){
+    const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
+      &&FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())<=FMath::Square(350.f);
+    if(bNear)SupplyEscortLastNearbyAt=Now;
+    else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||Now-SupplyEscortLastNearbyAt>=20.f){
+     SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+    }
+   }
    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&bHeroReady
       &&!ActiveSupplyDestination.ContainsNaN()&&Now<ActiveAmbientExpiresAt){
     if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
@@ -1444,6 +1459,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveAmbientEncounter=Spawned;
  ActiveSupplyRegion=INDEX_NONE;
  ActiveSupplyDestination=FVector::ZeroVector;
+ ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact&&
     MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
@@ -1451,6 +1467,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
    ActiveSupplyRegion=Region;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
+   ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
  }
  ActiveAmbientExpiresAt=Now+100.f;
