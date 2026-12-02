@@ -185,6 +185,7 @@ private:
  FVector GuardianOrigin = FVector::ZeroVector;
  FVector GuardianTarget = FVector::ZeroVector;
  float HitReactionEndsAt = -1.f;
+ float NextSwordReactionAt = -1.f;
  float PostureRecoveryStartsAt = 0.f;
  float BasePostureAtSpawn = 100.f;
  float NextPostureBreakAllowedAt = 0.f;
@@ -237,6 +238,10 @@ public:
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
  // Melee resolves through the same bounded health, boss-phase, posture and loot pipeline.
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeMeleeDamage(float Amount);
+ // Confirmed sword hits only; no damage, displacement or boss phase changes.
+ void NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher,bool bReduceMotion);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Presentation")
+ void OnDirectionalSwordReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher);
  // Nonlethal companion support uses the existing damage resolution.
  bool TryCompanionSupportStrike(float Amount);
  void RememberCompanionAttacker(AMoonfallWorldNPC* Scout,float Now);
