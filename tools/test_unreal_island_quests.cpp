@@ -184,6 +184,15 @@ int main() {
         static_assert(MeleeHasteRate(1.f)==2.f&&MeleeHasteRate(2.f)==2.f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
         static_assert(CriticalMultiplier(true,true)==1.65f);
+        static_assert(WeaponForceSpellBonus(false)==0.f&&WeaponForceSpellBonus(true)==0.06f);
+        static_assert(AccessoryFocusManaBonus(false)==0.f&&AccessoryFocusManaBonus(true)==0.08f);
+        for(int N=-1;N<=30;++N){
+            const float WT=0.018f*N,WR=N*0.015f,AT=N*0.012f,AR=N*0.02f;
+            assert(WeaponTierSpellBonus(N)==(WT<0.f?0.f:WT>0.35f?0.35f:WT));
+            assert(WeaponRaritySpellBonus(N)==(WR<0.f?0.f:WR>0.075f?0.075f:WR));
+            assert(AccessoryTierManaBonus(N)==(AT<0.f?0.f:AT>0.25f?0.25f:AT));
+            assert(AccessoryRarityManaBonus(N)==(AR<0.f?0.f:AR>0.10f?0.10f:AR));
+        }
         static_assert(EquipmentArmorCeiling==0.34f);
         static_assert(LegendaryArmorBonus(false)==0.f&&LegendaryArmorBonus(true)==0.015f);
         static_assert(LegendaryHasteBonus(false)==0.f&&LegendaryHasteBonus(true)==0.025f);
