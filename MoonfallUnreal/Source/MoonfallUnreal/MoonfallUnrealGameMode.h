@@ -170,6 +170,8 @@ private:
   TWeakObjectPtr<AMoonfallWorldNPC> Witness;
   FName RumorId=NAME_None;
   TWeakObjectPtr<const AMoonfallHeroPawn> Suspect;
+  // Remember only the last failed recipient. Alternate candidates without extra traces.
+  TWeakObjectPtr<AMoonfallWorldNPC> LastBlockedGuard;
  };
  TWeakObjectPtr<const AMoonfallHeroPawn> WantedSuspect;
  double WantedUntil=0.0;
