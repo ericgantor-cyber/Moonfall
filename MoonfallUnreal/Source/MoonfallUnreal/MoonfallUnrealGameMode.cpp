@@ -647,10 +647,21 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
  FHitResult Ground,OldGround;
  if(!World->LineTraceSingleByChannel(Ground,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
     ||!World->LineTraceSingleByChannel(OldGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
-    ||Ground.ImpactNormal.Z<0.7||FMath::Abs(Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z)>10.0)return false;
+    ||Ground.ImpactPoint.ContainsNaN()||OldGround.ImpactPoint.ContainsNaN()
+    ||Ground.ImpactNormal.ContainsNaN()||Ground.ImpactNormal.Z<0.7
+    ||FMath::Abs(Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z)>10.0)return false;
  FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
- Guard->LivingIntent=TEXT("Pursuing Suspect");
  Guard->AddActorWorldOffset(Move,true);
+ if(!IsValid(Guard)||Guard->IsActorBeingDestroyed())return false;
+ // A swept move may be stopped even when the centerline was clear.
+ // Report zero progress as a failed pursuit so the existing cursor can rotate.
+ const FVector ActualMove=Guard->GetActorLocation()-Start;
+ if(ActualMove.ContainsNaN()||ActualMove.SizeSquared2D()<=1.0)return false;
+ Guard->LivingIntent=TEXT("Pursuing Suspect");
+ const float CurrentYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
+ if(FMath::IsFinite(CurrentYaw)&&FMath::IsFinite(DesiredYaw))
+  Guard->SetActorRotation(FRotator(0.f,FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f),0.f));
  return true;
 }
 void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(const AMoonfallHeroPawn* Hero) {
@@ -1130,6 +1141,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
         return;
        }
        if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;
+       if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
       }
       const bool bStanceAllowsGuide=!LocalCompanion.IsValid()
           ||(bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Follow);
