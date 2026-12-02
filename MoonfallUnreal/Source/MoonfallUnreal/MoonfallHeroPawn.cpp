@@ -1172,17 +1172,34 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  const bool bFinisher=FMath::IsFinite(FinisherAge)&&FinisherAge>=0.f&&FinisherAge<0.78f;
  const bool bCombat=FMath::IsFinite(WorldNow)&&FMath::IsFinite(CombatRecoveryEndsAt)&&WorldNow<CombatRecoveryEndsAt;
  const auto Seraph=MoonfallWorldPolicy::SeraphVisuals(MoralityAlignment,bCombat,bFinisher,bReduceMotion);
- if(Stage!=CurrentMoralityAdornmentStage){
+ const float Flourish=MoonfallWorldPolicy::SeraphFinisherEnvelope(FinisherAge,bReduceMotion);
+ const float WingSpread=Seraph.WingSpread-(bFinisher&&!bReduceMotion?0.20f*(1.f-Flourish):0.f);
+ const double RepairNow=FPlatformTime::Seconds();
+ const bool bStageChanged=Stage!=CurrentMoralityAdornmentStage;
+ bool bDamagedLayout=false;
+ if(Stage!=0&&!bStageChanged&&FMath::IsFinite(RepairNow)&&RepairNow>=NextMoralityAdornmentRepairAt){
+  bDamagedLayout=MoralityAdornmentPieces.Num()!=(bCrown?18:12)||
+      (bCrown&&!IsValid(MoralityCrownGlow));
+  if(!bDamagedLayout){
+   for(const UStaticMeshComponent* Piece:MoralityAdornmentPieces)
+    if(!IsValid(Piece)||!Piece->IsRegistered()||Piece->GetAttachParent()!=GetRootComponent()){
+     bDamagedLayout=true;break;
+    }
+  }
+ }
+ if(bStageChanged||bDamagedLayout){
+  NextMoralityAdornmentRepairAt=RepairNow+2.0;
   ClearMoralityAdornments();
   if(Stage!=0&&IsValid(MoralityAdornmentMesh)){
    CurrentMoralityAdornmentStage=Stage;
    UMaterialInterface* Material=bRadiant?RadiantAdornmentMaterial:AbyssalAdornmentMaterial;
-   const auto AddPiece=[&](const FVector& From,const FVector& To,float Width,float Depth){
+   const auto AddPiece=[&](const FVector& From,const FVector& To,float Width,float Depth,bool bSpire=false){
     UStaticMeshComponent* Piece=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
     if(!IsValid(Piece))return;
     Piece->SetupAttachment(GetRootComponent());
     Piece->SetMobility(EComponentMobility::Movable);
-    Piece->SetStaticMesh(MoralityAdornmentMesh);
+    UStaticMesh* AuthoredMesh=bRadiant?(bSpire?SeraphCrownSpireMesh:SeraphFeatherMesh):nullptr;
+    Piece->SetStaticMesh(IsValid(AuthoredMesh)?AuthoredMesh:MoralityAdornmentMesh);
     if(IsValid(Material))Piece->SetMaterial(0,Material);
     Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Piece->SetGenerateOverlapEvents(false);
@@ -1209,7 +1226,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
     for(int32 Index=0;Index<6;++Index){
      const float Angle=Index*PI/3.f;
      const FVector Radial(FMath::Cos(Angle),FMath::Sin(Angle),0.f);
-     AddPiece(CrownCenter+Radial*17.f,CrownCenter+Radial*23.f+FVector(0.f,0.f,22.f+(Index%2)*9.f),14.f,14.f);
+     AddPiece(CrownCenter+Radial*17.f,CrownCenter+Radial*23.f+FVector(0.f,0.f,22.f+(Index%2)*9.f),14.f,14.f,true);
     }
     MoralityCrownGlow=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
     if(IsValid(MoralityCrownGlow)){
@@ -1233,7 +1250,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
    const int32 Side=Index<6?-1:1;
    const float T=(Index%6)/5.f;
    const FVector From(-30.f,Side*(13.f+25.f*T),HalfHeight*0.38f-22.f*T);
-   const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T)*Seraph.WingSpread,
+   const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T)*WingSpread,
        HalfHeight*0.38f+82.f-T*144.f);
    const FTransform Pose(FRotationMatrix::MakeFromZ(To-From).Rotator(),
        (From+To)*0.5f,FVector((23.f-5.f*T)/100.f,12.f/100.f,(To-From).Size()/100.f));
@@ -1246,8 +1263,9 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  }
  // Authored looping fire is optional; the native crown and glow remain
  // visible even without it. Reduced-motion mode suppresses moving particles.
- const bool bFire=bCrown&&CurrentMoralityAdornmentStage==Stage&&!bReduceMotion&&IsValid(CrownFireSystem);
- if(!bFire&&IsValid(MoralityCrownFire)){
+ UNiagaraSystem* SelectedFire=bRadiant&&IsValid(SeraphCrownFireSystem)?SeraphCrownFireSystem:CrownFireSystem;
+ const bool bFire=bCrown&&CurrentMoralityAdornmentStage==Stage&&!bReduceMotion&&IsValid(SelectedFire);
+ if(IsValid(MoralityCrownFire)&&(!bFire||MoralityCrownFire->GetAsset()!=SelectedFire)){
   MoralityCrownFire->DestroyComponent();MoralityCrownFire=nullptr;
  }
  if(bFire&&!IsValid(MoralityCrownFire)){
@@ -1256,7 +1274,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
    MoralityCrownFire->SetupAttachment(GetRootComponent());
    MoralityCrownFire->SetRelativeLocation(CrownCenter);
    MoralityCrownFire->SetAutoActivate(false);
-   MoralityCrownFire->SetAsset(CrownFireSystem);
+   MoralityCrownFire->SetAsset(SelectedFire);
    MoralityCrownFire->RegisterComponent();
    MoralityCrownFire->Activate(true);
   }
