@@ -1196,8 +1196,43 @@ static void TestMagicalWeaponAttunement(){
      }
  assert(Cases==11520);
 }
+static void TestMagicalWeaponMovesets(){
+ using namespace MoonfallOmniattack;
+ using namespace MoonfallSpellBook;
+ static_assert(WeaponStyleCount==8);
+ unsigned Cases=0;
+ for(int Style=-1;Style<=8;++Style)
+  for(int School=-1;School<=6;++School)
+   for(int Angle=0;Angle<4;++Angle)
+    for(int Rank=0;Rank<=10;++Rank){
+     const auto W=WeaponStyle(Style);
+     const auto Attack=StyledProfile(Angle,Style);
+     const auto M=MagicalMoveset(Style,School);
+     assert(W.Damage>0.f&&W.Recovery>0.f&&W.Reach>0.f);
+     assert(Attack.DamageScale>0.f&&Attack.RecoveryScale>0.f);
+     assert(M.Primary>=1.f&&M.Primary<=1.04f);
+     assert(M.Periodic>=1.f&&M.Periodic<=1.04f);
+     assert(M.Splash>=1.f&&M.Splash<=1.04f);
+     assert(M.Healing>=1.f&&M.Healing<=1.05f);
+     if(Style<4||Style>=8||School<0||School>=6)
+      assert(M.Primary==1.f&&M.Periodic==1.f&&M.Splash==1.f&&M.Healing==1.f);
+     const float Hit=MoonfallAttributes::SpellHitDamage(100.f*(1.f+Rank*0.005f)*M.Primary,1.f);
+     assert(Hit>0.f&&Hit<=650.f);
+     assert(ShieldCompatibleWeapon(Style)==(Style==0||Style==2||Style==5||Style==6));
+     ++Cases;
+    }
+ assert(Cases==3520);
+ for(int Style=0;Style<WeaponStyleCount;++Style){
+  FWeaponStyleChoice Choice{};
+  Choice.Offer(Style);Choice.Offer(Style);
+  assert(Choice.Resolve()==Style);
+  Choice.Offer((Style+1)%WeaponStyleCount);assert(Choice.Resolve()==0);
+ }
+ FWeaponStyleChoice Invalid{};Invalid.Offer(8);assert(Invalid.Conflicted&&Invalid.Resolve()==0);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestMagicalWeaponMovesets();
     TestMagicalWeaponAttunement();
     TestCriticalSchoolEffects();
     TestSpellbookMasteryDetails();
