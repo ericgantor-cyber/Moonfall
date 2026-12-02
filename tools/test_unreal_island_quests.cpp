@@ -1253,6 +1253,21 @@ static void TestNativeMagicalWeaponAcquisition(){
  }
 }
 int main() {
+    for(int Binding=-1;Binding<=8;++Binding)
+     for(int Worn=-1;Worn<=8;++Worn)
+      for(bool Valid : {false,true})
+       assert(MoonfallSpellBook::MagicalWeaponVisualMatches(Binding,Worn,Valid)
+           ==(Valid&&Binding>=4&&Binding<=7&&Binding==Worn));
+    for(int School=-1;School<=6;++School)
+     for(int Trait=0;Trait<=4;++Trait)
+      for(int Tier : {0,1,25,26})
+       for(int Rarity=-1;Rarity<=6;++Rarity)
+        for(int Pieces : {0,1,2,4,8}){
+         const auto A=MoonfallSpellBook::WeaponAttunement(School,Trait,Tier,Rarity,Pieces);
+         const float Expected=std::fmax(std::fmax(A.Primary,A.Periodic),std::fmax(A.Splash,A.Healing))-1.f;
+         const float Actual=MoonfallSpellBook::AttunementVisualStrength(School,Trait,Tier,Rarity,Pieces);
+         assert(std::fabs(Actual-Expected)<0.00001f&&Actual>=0.f&&Actual<=0.06501f);
+        }
     // Exhaustive small domain including invalid styles, schools and hands.
     for(int Style=-1;Style<=8;++Style)
      for(int School=-1;School<=6;++School)
