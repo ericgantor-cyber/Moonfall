@@ -5296,12 +5296,16 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
  const int32 Tier = Decoded.Tier;
  if (!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
      MoonfallEquipmentLayout::EInventoryOperation::Reforge)) return false;
- // Unlike normal drops, reforge always yields a nonzero affix different
- // from the old one, including for an originally traitless Rare item.
- const int32 Cost = 12 + Tier * 2 + Rarity * 8;
- if (Salvage < Cost) return false;
- const int32 NewAffix = Affix == 0 ? FMath::RandRange(1, 3)
+ // Reforge always yields a different nonzero affix, including for a
+ // traitless Rare item. Weapon results are deterministic.
+ const int32 Cost = MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity);
+ if (Cost<=0||Salvage < Cost) return false;
+ // Weapons advance a predictable rune cycle; other slots retain their
+ // existing random reforge behavior and economy.
+ const int32 NewAffix = Slot==0?MoonfallSpellBook::NextWeaponRune(Affix)
+     : Affix == 0 ? FMath::RandRange(1, 3)
      : 1 + ((Affix - 1 + FMath::RandRange(1, 2)) % 3);
+ if(NewAffix<1||NewAffix>3||NewAffix==Affix)return false;
  const int32 NewCode = MoonfallEquipmentLayout::FullReforgeCode(Code,NewAffix,MoonfallEquipmentLayout::ActiveSlotCount);
  if (NewCode <= 0) return false;
  const int32 EquippedCode = GetEquipmentSlotCode(Slot);
