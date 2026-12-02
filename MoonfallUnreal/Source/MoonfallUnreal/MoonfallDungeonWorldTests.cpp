@@ -296,6 +296,9 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Fresh merchant stock has four faction groups"),Original->MerchantRestockUtc.Num(),4);
  for(const int64 Deadline:Original->MerchantRestockUtc)TestEqual(TEXT("Fresh specialty is ready"),Deadline,int64(0));
  TestEqual(TEXT("Default bag capacity"),Original->BagCapacity,100);
+ TestEqual(TEXT("Legacy identity version"),Original->InventoryIdentityVersion,0);
+ TestEqual(TEXT("Legacy next identity"),Original->NextInventoryInstanceId,int64(1));
+ TestTrue(TEXT("Legacy identity arrays empty"),Original->BagInstanceIds.IsEmpty()&&Original->VaultInstanceIds.IsEmpty());
  Original->BagCapacity=350;
  Original->WalletCopper=123456;
  Original->MerchantRestockUtc={0,1800000000LL,1800001800LL,0};
@@ -308,6 +311,12 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  auto RoundTrip = [this, Original](const TArray<int32>& Codes, int32 Version, bool bValidateMigration=false) -> bool {
   Original->Version = Version;
   Original->EquippedSlotCodes = Codes;
+  Original->InventoryIdentityVersion=1;
+  Original->BagInstanceIds.Reset();Original->VaultInstanceIds.Reset();
+  int64 NextId=4294967296LL;
+  for(int32 I=0;I<Original->InventoryItemCodes.Num();++I)Original->BagInstanceIds.Add(NextId++);
+  for(int32 I=0;I<Original->VaultItemCodes.Num();++I)Original->VaultInstanceIds.Add(NextId++);
+  Original->NextInventoryInstanceId=NextId;
   TArray<uint8> Bytes;
   if (!TestTrue(TEXT("Serialize equipment record to memory"),
         UGameplayStatics::SaveGameToMemory(Original, Bytes))) return false;
@@ -315,6 +324,10 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
     UGameplayStatics::LoadGameFromMemory(Bytes));
   if (!TestNotNull(TEXT("Deserialize equipment record from memory"), Restored)) return false;
   TestEqual(TEXT("Schema version preserved"), Restored->Version, Version);
+  TestEqual(TEXT("Identity extension version preserved"),Restored->InventoryIdentityVersion,1);
+  TestEqual(TEXT("64-bit next identity preserved"),Restored->NextInventoryInstanceId,Original->NextInventoryInstanceId);
+  TestTrue(TEXT("Bag identity order preserved"),Restored->BagInstanceIds==Original->BagInstanceIds);
+  TestTrue(TEXT("Vault identity order preserved"),Restored->VaultInstanceIds==Original->VaultInstanceIds);
   TestEqual(TEXT("Wallet copper round trips"),Restored->WalletCopper,Original->WalletCopper);
   TestEqual(TEXT("Bag capacity round trips"),Restored->BagCapacity,Original->BagCapacity);
   TestTrue(TEXT("Faction restock timestamps round trip"),Restored->MerchantRestockUtc==Original->MerchantRestockUtc);
