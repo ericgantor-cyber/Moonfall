@@ -441,7 +441,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Elites briefly brace against repeated hits, but the first strike retains
   // full impact and every hit still interrupts their attack windup.
   const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
-  const bool bPostureExposed = Now < PostureBrokenUntil;
+  const bool bPostureExposed = !bPeriodicDamageHit && Now < PostureBrokenUntil;
   const float ExposureMultiplier = FMath::IsFinite(BrokenPostureDamageMultiplier)
     ? FMath::Clamp(BrokenPostureDamageMultiplier, 1.f, 3.f) : 1.f;
   const bool bShatterFinisher = bPostureExposed && bPostureFinisherAvailable;
@@ -457,9 +457,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Do not consume the once-only shatter opening for invalid damage.
   if (!FMath::IsFinite(EffectiveDamage) || EffectiveDamage <= 0.f) return;
   const float HealthBeforeHit = Health;
-  const bool bDispelWard=bArcaneDispelHit&&MoonfallPackTactics::CanDispelWard(2,Now,SupportWardUntil,!bBoss&&!bElite);
+  const bool bDispelWard=!bPeriodicDamageHit&&bArcaneDispelHit&&MoonfallPackTactics::CanDispelWard(2,Now,SupportWardUntil,!bBoss&&!bElite);
   const float WardAdjustedDamage=MoonfallPackTactics::WardDamage(EffectiveDamage,Now,SupportWardUntil,
-      !bBoss&&!bElite&&!bPostureExposed&&!bDispelWard);
+      !bPeriodicDamageHit&&!bBoss&&!bElite&&!bPostureExposed&&!bDispelWard);
   Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, WardAdjustedDamage));
   // Consume only on an actual health-changing hit; posture breaks bypass the ward.
   if(Health<HealthBeforeHit&&(bDispelWard||WardAdjustedDamage<EffectiveDamage))SupportWardUntil=-1.f;
@@ -467,6 +467,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
   if (bShatterFinisher) bPostureFinisherAvailable = false;
+  if (!bPeriodicDamageHit) {
   // A struck ordinary enemy investigates its attacker briefly. This does not
   // reveal the hero forever or share omniscient positions with other enemies.
   if (!bBoss && ActualDamage > 0.f && GetWorld()) {
@@ -554,7 +555,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }
-  OnHitFeedback(ActualDamage, Health);
+  }
+  if (!bPeriodicDamageHit) OnHitFeedback(ActualDamage, Health);
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   // Hit feedback is now tracked by the HUD rather than persistent debug strings.
   LastHitAmount = ActualDamage;
@@ -568,6 +570,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    Entry.bKillingBlow = Health <= 0.f;
    NextDamageHistorySlot = (NextDamageHistorySlot + 1) % DamageHistorySize;
   }
+  if (!bPeriodicDamageHit) {
   // Bosses absorb ordinary hits without repeated attack interruptions; phase changes still recover safely.
   // Normal enemies retain brief hit reactions to reward offensive pressure.
   if (!bBoss) HitReactionEndsAt = FMath::Max(HitReactionEndsAt, LastHitTime + 0.22f);
@@ -585,7 +588,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
     AttackTellMarker->SetVisibility(false);
   }
+  }
   if (Health <= 0.0f) {
+   ElementPeriodic={};
+   ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
    // animations. Never leave a danger marker active on a defeated god.
    CancelDivineSignature();
@@ -765,9 +771,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
  }
- // Periodic chip damage uses the existing AI tick and original living hero.
- // It cannot kill, interrupt attacks, consume wards or posture finishers,
- // or grant hit-triggered resources and rewards.
+ // Periodic effects may kill through the shared defeat pipeline, but do
+ // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
   if(bBoss||bElite||ElementPeriodicSource.Get()!=Hero
       ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
@@ -778,26 +783,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const float Burn=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Burn,Now);
    const float Poison=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Poison,Now);
    const float Frost=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Frost,Now);
-   const float Chip=MoonfallSpellBook::NonlethalPeriodicDamage(Health,Burn+Poison+Frost);
-   if(Chip>0.f){
-    TGuardValue<bool> PeriodicGuard(bResolvingDamage,true);
-    const float Before=Health;
-    Health=FMath::Max(1.f,Health-Chip);
-    const float Applied=Before-Health;
-    if(Applied>0.f){
-     LastHitAmount=Applied;
-     LastHitTime=Now;
-     bLastHitWasShatter=false;
-     auto& Entry=DamageHistory[NextDamageHistorySlot];
-     Entry.Amount=Applied;
-     Entry.Time=Now;
-     Entry.bShatter=false;
-     Entry.bKillingBlow=false;
-     NextDamageHistorySlot=(NextDamageHistorySlot+1)%DamageHistorySize;
-    }
-   }
+   const float Chip=MoonfallSpellBook::PeriodicDamage(Health,Burn+Poison+Frost);
    if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0&&ElementPeriodic.Frost.Remaining==0)
     ElementPeriodicSource.Reset();
+   if(Chip>0.f){
+    TGuardValue<bool> PeriodicGuard(bPeriodicDamageHit,true);
+    TakeSpellDamage(Chip);
+    // Defeat or synchronous presentation callbacks may destroy either actor.
+    // Never resume movement or attack scheduling after a lethal tick.
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+        ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+   }
   }
  }
  // Repair invalid recovery clocks before any land or aquatic attack scheduling.
