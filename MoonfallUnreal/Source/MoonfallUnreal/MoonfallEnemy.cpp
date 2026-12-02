@@ -67,6 +67,14 @@ int32 AMoonfallEnemy::GetDirectionalWindup(float Now, const FVector& HeroPositio
       < (CurrentAttackRangeMultiplier > 1.2f ? -0.35f : 0.f)) return -1;
  return CommittedSwordAngle;
 }
+MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now) const {
+ const bool Eligible=FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()
+  &&!bBoss&&!bElite&&!ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+  &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ return MoonfallSpellBook::StatusSnapshot(ElementDebuffs,ElementPeriodic,Now,Eligible,
+    MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
+}
+
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
  const bool bWindup = bEnableProceduralAttackTell && !bBoss
