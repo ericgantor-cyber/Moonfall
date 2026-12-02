@@ -383,7 +383,11 @@ int main() {
                       "GetEquipmentSlotCode(Slot)", "ShieldStyles.Find(Code)"):
             self.assertIn(token, binding)
         self.assertIn("TMap<int32,EMoonfallShieldStyle> ShieldStyles", header)
-        self.assertIn("ShieldMitigation(static_cast<int32>(GetEquippedShieldStyle())", hero)
+        self.assertIn("ShieldMitigation(static_cast<int32>(Style)", hero)
+        self.assertIn("const float ShieldProtection=GetEquippedShieldProtection();", hero)
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("Hero->GetEquippedShieldProtection()", hud)
+        self.assertIn("Shield +%.1f%%", hud)
         self.assertIn("FMath::Min(0.34f,", hero)
         self.assertIn("+ ShieldProtection);", hero)
         self.assertIn("bApplyingDrowningDamage ? Amount", hero)
