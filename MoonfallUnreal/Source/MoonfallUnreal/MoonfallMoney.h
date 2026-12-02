@@ -60,6 +60,23 @@ namespace MoonfallMoney {
  static_assert(RegimePurchasePrice(MaxCoins,2)==0&&RegimePurchasePrice(-1,1)==0);
  // Minimum faction and regime discounts still exceed the sale value.
  static_assert(RegimePurchasePrice(FactionPurchasePrice(1,0,0,100),1)>GearSalePrice(1,0,0));
+ // Six bounded provincial ledgers record actual paid Dominion levies.
+ // No passive tax generation or deduction beyond the confirmed stock quote.
+ constexpr int TreasuryRegions=6;
+ constexpr bool ValidTreasury(Coins balance,int ending){
+  return Valid(balance)&&(balance==0||ending==2);
+ }
+ constexpr Coins StockLevy(Coins factionQuote,int ending){
+  const Coins price=RegimePurchasePrice(factionQuote,ending);
+  return ending==2&&price>factionQuote&&factionQuote>0?price-factionQuote:0;
+ }
+ constexpr Coins TreasuryCredit(Coins balance,Coins levy){
+  if(!Valid(balance)||!Valid(levy))return 0;
+  return levy>MaxCoins-balance?MaxCoins-balance:levy;
+ }
+ static_assert(StockLevy(101,2)==11&&StockLevy(101,1)==0&&StockLevy(101,3)==0);
+ static_assert(TreasuryCredit(MaxCoins-3,10)==3&&TreasuryCredit(0,10)==10);
+ static_assert(ValidTreasury(0,0)&&!ValidTreasury(1,1)&&ValidTreasury(1,2));
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {
