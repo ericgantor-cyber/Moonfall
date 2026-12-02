@@ -108,7 +108,8 @@ int main() {
     ReachMask(200,100,0,20,50,50)!=15u ||
     ReachMask(200,100,0,20,0,-1)!=0 ||
     ReachMask(200,100,0,20,std::nanf(""),50)!=0 ||
-    ReachMask(200,100,80.f*80.f,20,100,50)!=4u) return 29;
+    ReachMask(200,100,79.f*79.f,20,100,50)!=4u ||
+    ReachMask(200,100,80.f*80.f,20,100,50)!=0) return 29;
  for(unsigned mask=0;mask<16;++mask)for(int guard=-1;guard<4;++guard){
   MoonfallOmniattack::FFlow flow;
   int last=-1;
