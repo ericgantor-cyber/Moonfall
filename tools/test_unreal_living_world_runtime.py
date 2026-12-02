@@ -112,7 +112,19 @@ int main(){
   const int stage=MoonfallWorldPolicy::AlignmentAdornmentStage(score);
   const int expectedStage=score<=-900?-2:score<=-750?-1:score>=900?2:score>=750?1:0;
   assert(stage==expectedStage);
+  const float cue=MoonfallWorldPolicy::SeraphFinisherEnvelope((score+1000)/2000.f,false);
+  assert(cue>=0.f&&cue<=1.00001f);
+  assert(MoonfallWorldPolicy::SeraphFinisherEnvelope((score+1000)/2000.f,true)==0.f);
   assert(stage==-MoonfallWorldPolicy::AlignmentAdornmentStage(-score));
+  const auto unchanged=MoonfallWorldPolicy::PreviewAlignmentTransition(score,score);
+  assert(!unchanged.RankChanged&&!unchanged.WingsGained&&!unchanged.WingsLost&&!unchanged.CrownGained&&!unchanged.CrownLost);
+  if(score<1000){
+   const auto forward=MoonfallWorldPolicy::PreviewAlignmentTransition(score,score+1);
+   const auto back=MoonfallWorldPolicy::PreviewAlignmentTransition(score+1,score);
+   assert(forward.WingsGained==back.WingsLost&&forward.WingsLost==back.WingsGained);
+   assert(forward.CrownGained==back.CrownLost&&forward.CrownLost==back.CrownGained);
+   assert(forward.RankChanged==back.RankChanged);
+  }
   const auto seraph=MoonfallWorldPolicy::SeraphVisuals(score,false,false,false);
   const auto active=MoonfallWorldPolicy::SeraphVisuals(score,true,true,false);
   const auto reduced=MoonfallWorldPolicy::SeraphVisuals(score,true,true,true);
@@ -368,8 +380,10 @@ int main(){
         self.assertIn("RankForAlignment(Alignment)",summary)
         self.assertIn("Alignment<0?Mid-Span:Mid",summary)
         self.assertIn("FMath::Abs(Alignment)/1000.f",summary)
+        labels=hud.split("static const TCHAR* MoralityRankLabel(",1)[1].split("void AMoonfallCombatHUD::DrawHUD()",1)[0]
+        self.assertIn("MoralityRankLabel(Rank)",summary)
         for label in ("Abyssal","Demonic","Fallen","Corrupted","Awakening","Neutral","Virtuous","Ascendant","Divine","Celestial"):
-            self.assertIn('TEXT("'+label+'")',summary)
+            self.assertIn('TEXT("'+label+'")',labels)
         self.assertIn('Morality: %s | %+d / 1000',summary)
         self.assertNotIn("SaveWorldProgress",summary)
         self.assertNotIn("SetTimer",summary)
@@ -1773,7 +1787,11 @@ int main(){
         self.assertIn('TEXT("Morality.SeraphEyes")',hero)
         self.assertIn('TEXT("Morality.SeraphRunes")',hero)
         self.assertIn("NextAlignmentMilestone(Alignment)",hud)
-        self.assertIn("RankForAlignment(After)!=RankForAlignment(Current)",hud)
+        self.assertIn("PreviewAlignmentTransition(Current,After)",hud)
+        for token in ("Transition.WingsLost","Transition.CrownLost","Transition.WingsGained","Transition.CrownGained","MoralityRankLabel(RankForAlignment(After))"):
+            self.assertIn(token,hud)
+        for token in ("SeraphFinisherEnvelope(FinisherAge,bReduceMotion)","NextMoralityAdornmentRepairAt=RepairNow+2.0","bStageChanged||bDamagedLayout","SeraphFeatherMesh","SeraphCrownSpireMesh","SeraphCrownFireSystem","GetAsset()!=SelectedFire"):
+            self.assertIn(token,visual)
         self.assertNotIn("SetTimer(",visual)
         self.assertNotIn("SetSkeletalMesh",visual)
 
