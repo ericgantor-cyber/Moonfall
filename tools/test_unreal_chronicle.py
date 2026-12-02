@@ -121,7 +121,7 @@ class ChronicleIntegration(unittest.TestCase):
             'TEXT("CLEARED")',
             'TEXT("DISCOVERED")',
             'TEXT("CHAPTER %d/7  |  UNDISCOVERED")',
-            "const FString Lore = ChronicleBeat",
+            "FString Lore = ChronicleBeat",
             "ChronicleBeat->Lore",
             "LoreLineLimit = MapWidth >= 480.f ? 78 : 48",
             "LoreLines = ChronicleCard.LoreLines",
@@ -211,7 +211,9 @@ class ChronicleIntegration(unittest.TestCase):
             self.pawn,
         )
         self.assertIn("NextChapter(", self.ui)
-        self.assertIn("return (Base+Direction+Tabs)%Tabs;", self.ui)
+        self.assertIn("const int Count=Tabs+(bPolitics?1:0);", self.ui)
+        self.assertIn("return (Base+Direction+Count)%Count;", self.ui)
+        self.assertIn("NextChapter(6,0,1,true)==7&&NextChapter(7,0,1,true)==0", self.ui)
         self.assertNotIn("SaveWorldProgress(", self.preview)
         self.assertNotIn("Save->AtlasChronicleChapter", self.pawn)
 
