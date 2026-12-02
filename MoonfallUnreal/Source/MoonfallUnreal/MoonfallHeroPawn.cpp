@@ -93,6 +93,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "AlphaBlend.h"
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
 #include "CollisionShape.h"
@@ -3645,8 +3646,22 @@ void AMoonfallHeroPawn::MeleeAttack()
   if (!Montage && ComboMontages.IsValidIndex(NextSwingStage - 1))
    Montage = ComboMontages[NextSwingStage - 1].Get();
   if (Montage) {
-   if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
-    Anim->Montage_Play(Montage, MeleeRate);
+   if (UAnimInstance* Anim = GetMesh()->GetAnimInstance()) {
+    const UAnimMontage* Active=Anim->GetCurrentActiveMontage();
+    const bool bSwordActive=IsValid(Active)&&Anim->Montage_IsPlaying(Active)
+        &&(SwordAngleMontages.ContainsByPredicate([Active](const auto& Entry){return Entry.Get()==Active;})
+           ||ComboMontages.ContainsByPredicate([Active](const auto& Entry){return Entry.Get()==Active;}));
+    if(bSwordActive&&bNextSameTarget&&NextSwingStage>1){
+     // Keep the authored curve; override only the blend time of this play.
+     FAlphaBlendArgs Blend(Montage->BlendIn);
+     Blend.BlendTime=MoonfallOmniattack::ChainBlendTime(NextMeleeAttackAt-Now,
+         MoonfallOmniattack::ComboFinisher(NextSwingStage-1,true));
+     Anim->Montage_PlayWithBlendIn(Montage,Blend,MeleeRate,
+         EMontagePlayReturnType::MontageLength,0.f,true);
+    }else{
+     Anim->Montage_Play(Montage, MeleeRate);
+    }
+   }
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
