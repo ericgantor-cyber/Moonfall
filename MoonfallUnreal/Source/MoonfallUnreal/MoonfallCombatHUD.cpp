@@ -2071,7 +2071,8 @@ void AMoonfallCombatHUD::DrawHUD()
     if(RuneColor(R)==Color::Meta){
      const auto Base=BaseRune(R);
      const TCHAR* Req=Base==Rune::FlamePerk?TEXT("Meta: 2 red + 1 yellow"):Base==Rune::FrostPerk?TEXT("Meta: 2 blue + 1 red"):Base==Rune::RestorationPerk?TEXT("Meta: 2 blue + 1 yellow"):TEXT("Meta: 2 blue + red + yellow");
-     DrawText(Req,FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.88f);
+     const bool Active=Hero->IsRuneMetaActiveOnBagItem(Index,int(R));
+     DrawText(FString::Printf(TEXT("%s | %s"),Active?TEXT("ACTIVE"):TEXT("INACTIVE"),Req).Left(PW<400.f?42:70),Active?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.95f,0.75f,0.45f),L+12.f,T+191.f,nullptr,Scale*0.8f);
     }else{
      RuneBonuses B{};AddRoundBonus(B,R);
      FString Detail;
@@ -2099,7 +2100,7 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Hero->CanOpenRunePanel()){
    DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
    DrawHoverFrame(12.f,100.f,140.f,32.f);
-   DrawText(TEXT("RUNES [F11]"),FLinearColor::White,20.f,107.f,nullptr,0.75f);
+   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
   }
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
   const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
