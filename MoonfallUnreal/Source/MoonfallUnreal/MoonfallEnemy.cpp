@@ -1820,27 +1820,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Training sentries alternate strike/sweep; normal foes and gods don't.
    if (bSanctuaryPractice)
     Pattern = MoonfallPracticeAI::PatternFor(AttackSequence);
+   unsigned BossChoices=0;
+   bool bBossLearnedPattern=false;
    if (bBoss) {
-    // Select uniformly from all other basic patterns. No extra actor,
-    // ticker, path solve or unbounded retry loop is needed.
-    if (LastBossAttackPattern >= 0 && LastBossAttackPattern < PatternCount) {
-     Pattern = FMath::RandRange(0, PatternCount - 2);
-     if (Pattern >= LastBossAttackPattern) ++Pattern;
-    } else {
-     Pattern = FMath::RandRange(0, PatternCount - 1);
-    }
+    BossChoices=MoonfallBossPhase::BasicChoices(BossBasicBag,PatternCount,LastBossAttackPattern);
+    Pattern=MoonfallBossPhase::ChooseBasic(BossChoices,static_cast<unsigned>(FMath::RandRange(0,11)));
    }
    // Bias only a future ordinary pattern; never change an in-flight tell.
    // Preserve boss anti-repeat and the existing elite parry response.
    if (!bSanctuaryPractice && (bElite || bBoss) && !bEliteAdaptiveSweep
        && !bCompanionAttackCommitted && LearnedDefense.Ready(Now)) {
     const int32 Preferred=LearnedDefense.Kind==1?2:1;
-    if (!bBoss || Preferred!=LastBossAttackPattern) {
+    if (!bBoss || (Preferred!=LastBossAttackPattern && (BossChoices&(1u<<Preferred)))) {
      Pattern=Preferred;
-     LearnedDefense.Consume(Now);
+     if(bBoss)bBossLearnedPattern=true;
+     else LearnedDefense.Consume(Now);
     }
    }
-   if (bBoss) LastBossAttackPattern = Pattern;
    BossSpecialMove = bBoss && BossPhase >= 2 && AttackSequence % 5 == 0 ? (BossPhase >= 3 ? 2 : 1) : 0;
    if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0) BossSpecialMove = 3;
    if (bBoss && BossPhase >= 3 && AttackSequence % 9 == 0) BossSpecialMove = 4;
@@ -1965,6 +1961,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       bComboSecondHitPending=false;
      }
     }
+   }
+   // Only the actual basic attack consumes its bag entry or learned response.
+   // Authored specials, divine signatures and ranged/guardian overrides do not.
+   if(bBoss&&!bDivineSignatureActive&&BossSpecialMove==0&&ActiveGuardianFootprint<0
+       &&!bRangedCombatRole&&!bSanctuaryPractice){
+    MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);
+    LastBossAttackPattern=Pattern;
+    if(bBossLearnedPattern)LearnedDefense.Consume(Now);
    }
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
      ? MoonfallOmniattack::EnemyAngle(Pattern) : -1;
