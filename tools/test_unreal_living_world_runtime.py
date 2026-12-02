@@ -955,7 +955,8 @@ int main(){
         self.assertIn('Names[5]=TEXT("Report deeds")',hud)
         self.assertIn("const auto SocialMood=MoonfallWorldPolicy::ResolveMood",npc)
         self.assertIn("const auto BaseMood=MoonfallWorldPolicy::ApplyResidentMemoryMood(SocialMood,Memory)",npc)
-        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
+        self.assertIn("auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
+        self.assertIn("if(ResolvedMood==Mood::Calm&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()",npc)
         self.assertIn("switch(ResolvedMood)",npc)
         self.assertNotIn("const auto Mood=MoonfallWorldPolicy::ResolveMood",npc)
         guide=mode.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
@@ -1769,7 +1770,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
@@ -2034,18 +2035,21 @@ int main(){
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         journal=(SRC/"MoonfallQuestJournal.h").read_text()
         self.assertIn("PathStart=ResidentCount+MoonfallWorldQuest::GoalCount",journal)
-        self.assertIn("EntryCount=PathStart+PathCount",journal)
+        self.assertIn("DiplomacyStart=PathStart+PathCount",journal)
+        self.assertIn("EntryCount=DiplomacyStart+DiplomacyCount",journal)
         progress=hero.split("int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(",1)[1].split("MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask()",1)[0]
         for token in ("IsCompanionPartyRestoreReady()","J::Residents","ResolvedMoralityChoices.Find","GetResidentQuestState(Key.Resident)==2","J::PathTarget(Path)"):
             self.assertIn(token,progress)
         for forbidden in ("SaveWorldProgress","ResolvedMoralityChoices.Add","TActorIterator","MoralityAlignment="):
             self.assertNotIn(forbidden,progress)
-        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)",hero)
+        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
         self.assertIn("ManualQuestMask&GetActiveQuestMask()",hero)
         self.assertIn("for(int Id=0;Id<J::PathStart;++Id)",hud)
-        self.assertIn("else if(Id>=J::PathStart)",hud)
-        self.assertIn("Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)]",hud)
+        self.assertIn("else if(Id>=J::PathStart&&Id<J::DiplomacyStart)",hud)
+        self.assertIn("Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)]",hud)
         self.assertIn("Mask.Has(J::PathStart+Path)",hud)
+        self.assertIn("Mask.Has(J::DiplomacyStart+Diplomatic)",hud)
+        self.assertIn("if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
 
     def test_waystation_architecture_and_authored_moral_roles(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2553,7 +2557,8 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),5)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),6)
+        self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -2673,7 +2678,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
