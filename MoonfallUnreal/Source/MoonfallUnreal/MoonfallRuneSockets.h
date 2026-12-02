@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <vector>
+#include <utility>
 // Engine-independent socket policy. A socket loadout belongs to one unique
 // item instance, never to a shared item code or a mutable bag row.
 namespace MoonfallRuneSockets {
@@ -88,15 +89,17 @@ struct ItemRecord {
  bool Valid()const{return Item.Valid(Rarity,Gear,PerkEligible);}
 };
 struct Ledger {
- static constexpr int Capacity=256;
+ // Covers the current 500-item bag plus 1,000-item vault.
+ static constexpr int Capacity=1500;
  Inventory Bag{};
  std::vector<ItemRecord> Items;
  uint64_t NextId=1;
  bool Valid()const{
   if(!Bag.Valid()||NextId==0||Items.size()>Capacity)return false;
-  for(std::size_t I=0;I<Items.size();++I){
-   if(!Items[I].Valid()||Items[I].Item.Instance>=NextId)return false;
-   for(std::size_t J=0;J<I;++J)if(Items[I].Item.Instance==Items[J].Item.Instance)return false;
+  uint64_t Previous=0;
+  for(const auto& Record:Items){
+   if(!Record.Valid()||Record.Item.Instance<=Previous||Record.Item.Instance>=NextId)return false;
+   Previous=Record.Item.Instance;
   }
   return true;
  }
@@ -142,5 +145,58 @@ struct Ledger {
   *this=Snapshot;return true;
  }
 };
+
+
+// Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
+// a platform save adapter must preserve their full width. No actor pointers,
+// inventory indices or compiler-dependent struct layouts enter this format.
+inline constexpr uint64_t SaveVersion=1;
+inline constexpr std::size_t SaveHeaderWords=3+RuneCount;
+inline constexpr std::size_t SaveItemWords=7;
+inline constexpr std::size_t MaxSaveWords=SaveHeaderWords+Ledger::Capacity*SaveItemWords;
+inline bool EncodeLedger(const Ledger& Source,std::vector<uint64_t>& Out){
+ if(!Source.Valid())return false;
+ std::vector<uint64_t> Words;
+ Words.reserve(SaveHeaderWords+Source.Items.size()*SaveItemWords);
+ Words.push_back(SaveVersion);Words.push_back(Source.NextId);Words.push_back(Source.Items.size());
+ for(int Count:Source.Bag.Counts)Words.push_back(static_cast<uint64_t>(Count));
+ for(const auto& R:Source.Items){
+  Words.push_back(R.Item.Instance);Words.push_back(static_cast<uint64_t>(R.Rarity));
+  Words.push_back(static_cast<uint64_t>(R.Gear));Words.push_back(R.PerkEligible?1u:0u);
+  for(Rune Id:R.Item.Sockets)Words.push_back(static_cast<uint64_t>(Id));
+ }
+ Out.swap(Words);return true;
+}
+inline bool DecodeLedger(const std::vector<uint64_t>& Words,Ledger& Out){
+ if(Words.size()<SaveHeaderWords||Words.size()>MaxSaveWords||Words[0]!=SaveVersion
+    ||Words[2]>Ledger::Capacity)return false;
+ const auto Count=static_cast<std::size_t>(Words[2]);
+ if(Words.size()!=SaveHeaderWords+Count*SaveItemWords)return false;
+ Ledger Candidate;
+ Candidate.NextId=Words[1];
+ std::size_t P=3;
+ for(auto& Owned:Candidate.Bag.Counts){
+  if(Words[P]>MaxOwned)return false;
+  Owned=static_cast<int>(Words[P++]);
+ }
+ Candidate.Items.reserve(Count);
+ for(std::size_t I=0;I<Count;++I){
+  ItemRecord R{};
+  R.Item.Instance=Words[P++];
+  if(Words[P]>5)return false;
+  R.Rarity=static_cast<int>(Words[P++]);
+  if(Words[P]>static_cast<uint64_t>(Target::Armor))return false;
+  R.Gear=static_cast<Target>(Words[P++]);
+  if(Words[P]>1)return false;
+  R.PerkEligible=Words[P++]!=0;
+  for(auto& Slot:R.Item.Sockets){
+   if(Words[P]>=RuneCount)return false;
+   Slot=static_cast<Rune>(Words[P++]);
+  }
+  Candidate.Items.push_back(R);
+ }
+ if(!Candidate.Valid())return false;
+ Out=std::move(Candidate);return true;
+}
 
 }
