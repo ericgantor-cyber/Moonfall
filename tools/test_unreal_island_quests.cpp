@@ -815,8 +815,8 @@ static void TestElementalPeriodicDamage(){
             const float Tick=ConsumePeriodic(E,2.5f);
             assert(Tick>0.f&&E.Remaining==2);
             assert(ConsumePeriodic(E,2.5f)==0.f);
-            const float Chip=NonlethalPeriodicDamage(float(Health),Tick);
-            assert(Chip>=0.f&&Chip<=Health-1.f&&Chip<=Tick);
+            const float Chip=PeriodicDamage(float(Health),Tick);
+            assert(Chip>=0.f&&Chip<=Health&&Chip<=Tick);
             assert(ConsumePeriodic(E,4.f)==0.f&&E.Remaining==0);
             ++Cases;
         }
@@ -826,7 +826,13 @@ static void TestElementalPeriodicDamage(){
     assert(ApplyPeriodic(Both,5,100.f,0.f,true));
     assert(ApplyPeriodic(Both,1,100.f,0.f,true));
     assert(ConsumePeriodic(Both.Burn,1.f)+ConsumePeriodic(Both.Poison,1.f)+ConsumePeriodic(Both.Frost,1.f)==19.f);
-    assert(NonlethalPeriodicDamage(5.f,14.f)==4.f);
+    assert(PeriodicDamage(5.f,14.f)==5.f);
+    assert(PeriodicDamage(1.f,14.f)==1.f);
+    assert(PeriodicDamage(0.25f,14.f)==0.25f);
+    assert(PeriodicDamage(0.f,14.f)==0.f);
+    assert(PeriodicDamage(5.f,5.f)==5.f);
+    assert(PeriodicDamage(5.f,2.f)==2.f);
+    assert(PeriodicDamage(5.f,std::numeric_limits<float>::infinity())==0.f);
     assert(!ApplyPeriodic(Both,0,std::numeric_limits<float>::infinity(),1.f,true));
     assert(!ApplyPeriodic(Both,0,100.f,std::numeric_limits<float>::quiet_NaN(),true));
     std::printf("Elemental periodic damage policy: %u scenario checks passed (not native gameplay).\n",Cases);
