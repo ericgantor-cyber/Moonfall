@@ -960,6 +960,11 @@ public:
  void ResetQuestTracking();
  void ToggleAtlasChronicleFocus();
  void StepAtlasChronicle(int32 Direction);
+ bool IsStrongholdTravelUnlocked(int32 Zone) const;
+ bool IsStrongholdTravelArmed() const;
+ bool RequestStrongholdTravel();
+ int32 PendingStrongholdTravelZone=INDEX_NONE;
+ double StrongholdTravelConfirmAt=0.0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") float AtlasZoom = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") float AtlasPanY = -2500.f;
  // Runtime-only shrine cache. Refresh once when the Atlas opens, never in DrawHUD.
