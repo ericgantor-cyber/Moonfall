@@ -1056,7 +1056,7 @@ void AMoonfallCombatHUD::DrawHUD()
        : bNoContract ? TEXT("Talk to hear this resident's story")
        : FString::Printf(TEXT("Salvage: %d / %d"),
            Hero->Salvage, Resident->GetContractSalvageCost()),
-       FLinearColor(0.76f,0.87f,0.68f), L + 18.f, T + H - 58.f, nullptr, 0.86f);
+       FLinearColor(0.76f,0.87f,0.68f), L + 18.f, T + H - 58.f, nullptr, Hero->bResidentMerchantMenu&&W<440.f?0.62f:0.86f);
    if (bRecipeDetail) {
     FString Reagents;
     if(RecipePage==0||RecipePage==4) Reagents=FString::Printf(TEXT("Kelp %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),IslandPreview->GetAvailableOceanFish());
@@ -2847,18 +2847,21 @@ void AMoonfallCombatHUD::DrawHUD()
   // Wheel moves only the visible window; keyboard/controller selection remains independent.
   const int32 PageStart = FMath::Clamp(Hero->InventoryViewStart, 0, FMath::Max(0, Count - PerPage));
   const int32 PageEnd = FMath::Min(Count, PageStart + PerPage);
-  DrawText(FString::Printf(TEXT("%s | %d-%d/%d | %d S"),
+  DrawText(FString::Printf(TEXT("%s | %d-%d/%d"),
     *Hero->GetInventoryFilterLabel(), Count == 0 ? 0 : PageStart + 1,
-    PageEnd, Count, Hero->Salvage), FLinearColor(0.75f,0.72f,0.91f),
+    PageEnd, Count), FLinearColor(0.75f,0.72f,0.91f),
     Left + 18.f, Top + 46.f, nullptr, PanelWidth < 440.f ? 0.48f : 0.68f);
   const float SearchX=Left+PanelWidth-112.f,SearchY=Top+44.f;
   DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
   DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
-  DrawText(FString::Printf(TEXT("Bag %d/%d | %s"), Hero->InventoryItemCodes.Num(),Hero->BagCapacity,*Hero->GetWalletText()),
-    FLinearColor(0.94f,0.82f,0.54f), Left + 18.f, Top + 60.f,
-    nullptr, PanelWidth < 440.f ? 0.65f : 0.78f);
+  const FString BagWalletLine=FString::Printf(TEXT("Bag %d/%d | %s"), Hero->InventoryItemCodes.Num(),Hero->BagCapacity,*Hero->GetWalletText());
+  float BagWalletWidth=0.f,BagWalletHeight=0.f;
+  GetTextSize(BagWalletLine,BagWalletWidth,BagWalletHeight,nullptr,1.f);
+  const float BagWalletScale=FMath::Min(PanelWidth<440.f?0.65f:0.78f,
+      (PanelWidth-36.f)/FMath::Max(1.f,BagWalletWidth));
+  DrawText(BagWalletLine,FLinearColor(0.94f,0.82f,0.54f),Left+18.f,Top+60.f,nullptr,BagWalletScale);
   if (Count == 0)
    DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
