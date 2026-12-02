@@ -328,6 +328,17 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_wallet_displays_salvage_next_to_coins(self):
+        hero = HERO.read_text()
+        hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
+        wallet = hero.split("FString AMoonfallHeroPawn::GetWalletText() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn('TEXT("%lldg %llds %lldc | Salvage %d")', wallet)
+        self.assertIn("Wallet.LooseCopper()),Salvage", wallet)
+        self.assertIn("Hero->bResidentMerchantMenu ? Hero->GetWalletText()", hud)
+        self.assertIn("BagWalletLine=FString::Printf", hud)
+        self.assertIn("GetTextSize(BagWalletLine", hud)
+        self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
+
     def test_merchant_transactions_reject_active_world_save(self):
         hero = HERO.read_text()
         for signature, mutation in (
