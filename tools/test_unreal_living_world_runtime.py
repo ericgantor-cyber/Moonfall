@@ -157,10 +157,10 @@ int main(){
   assert(threat==(score<-975?-1000-score:-25));
  }
  // Every dialogue row shares the same bounded preview and outcome policy.
- const int costs[]={5,0,0,15,30},weights[]={10,0,-25,20,35},bonds[]={3,0,-10,6,10};
+ const int costs[]={5,0,0,15,30},weights[]={10,0,-25,20,35},bonds[]={3,0,-10,6,10},reps[]={1,0,-3,3,6};
  for(int row=0;row<MoonfallWorldPolicy::ResidentMoralDecisionCount;++row){
   const auto d=MoonfallWorldPolicy::ResidentMoralDecisionFor(row);
-  assert(d.Cost==costs[row]&&d.BondDelta==bonds[row]);
+  assert(d.Cost==costs[row]&&d.BondDelta==bonds[row]&&d.FactionDelta==reps[row]);
   for(int score=-1000;score<=1000;++score){
    assert(MoonfallWorldPolicy::AlignmentAfterChoice(score,d.Outcome,true,false)==MoonfallWorldPolicy::ClampAlignment(score+weights[row]));
    assert(MoonfallWorldPolicy::AlignmentAfterChoice(score,d.Outcome,false,false)==score);
@@ -169,6 +169,8 @@ int main(){
   for(int bond=-100;bond<=100;++bond){
    const int sum=bond+bonds[row];
    assert(MoonfallWorldPolicy::ResidentMoralBondAfter(bond,row)==(sum<-100?-100:sum>100?100:sum));
+   const int repSum=bond+reps[row];
+   assert(MoonfallWorldPolicy::ResidentMoralFactionAfter(bond,row)==(repSum<-100?-100:repSum>100?100:repSum));
   }
  }
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
@@ -1729,6 +1731,9 @@ int main(){
         self.assertIn("ResidentMoralDecisionFor(Row)",hud)
         self.assertIn("AlignmentAfterChoice(Current,Decision.Outcome,true,false)-Current",hud)
         self.assertIn("ResidentMoralBondAfter(Bond,Row)-Bond",hud)
+        self.assertIn("ResidentMoralFactionAfter(Rep,Row)-Rep",hud)
+        self.assertIn("if(bHadRep)FactionReputation.Add(Faction,BeforeRep);else FactionReputation.Remove(Faction);",choice)
+        self.assertLess(choice.index("FactionReputation.Add(Faction,NextRep)"),choice.index("if(!SaveWorldProgress())"))
         self.assertIn("Hero->Salvage<Decision.Cost",hud)
         self.assertIn("AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before)",choice)
         self.assertLess(choice.index("if(!SaveWorldProgress())"),choice.index("AppliedDelta="))
