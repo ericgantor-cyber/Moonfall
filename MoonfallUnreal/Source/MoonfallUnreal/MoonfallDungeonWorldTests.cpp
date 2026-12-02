@@ -227,6 +227,60 @@ bool FMoonfallDungeonBossSaveRoundTripTest::RunTest(const FString& Parameters)
 }
 
 
+// Real native in-memory serialization, with no access to user save slots.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallShieldSaveMigrationTest,
+ "Moonfall.Equipment.ShieldSaveMigration",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMoonfallShieldSaveMigrationTest::RunTest(const FString& Parameters)
+{
+ namespace L=MoonfallEquipmentLayout;
+ constexpr int32 Offhand=static_cast<int32>(L::EFullSlot::OffHand);
+ const int32 Sword=L::EncodeFullItem(0,0,1,5);
+ const int32 Shield=L::EncodeFullItem(Offhand,0,2,10);
+ const int32 Legacy[]={Sword,0,0};
+ UMoonfallPersistentSave* Save=Cast<UMoonfallPersistentSave>(
+    UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
+ if(!TestNotNull(TEXT("Create shield migration fixture"),Save))return false;
+ Save->EquippedWeaponCode=Sword;
+ Save->EquippedArmorCode=0;
+ Save->EquippedAccessoryCode=0;
+ L::FFullLoadout Result{};
+ for(int32 Version=17;Version<=19;++Version){
+  Save->Version=Version;
+  const int32 Count=Version==17?L::SlotCount:Version==18?L::SixteenSlotCount:L::FullSlotCount;
+  Save->EquippedSlotCodes.Init(0,Count);
+  Save->EquippedSlotCodes[0]=Sword;
+  Save->InventoryItemCodes={Sword};
+  if(Version>=18){
+   Save->EquippedSlotCodes[Offhand]=Shield;
+   Save->InventoryItemCodes.Add(Shield);
+  }
+  TArray<uint8> Bytes;
+  if(!TestTrue(TEXT("Serialize shield fixture"),UGameplayStatics::SaveGameToMemory(Save,Bytes)))return false;
+  auto* Loaded=Cast<UMoonfallPersistentSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+  if(!TestNotNull(TEXT("Restore shield fixture"),Loaded))return false;
+  TestEqual(TEXT("Schema preserved"),Loaded->Version,Version);
+  TestTrue(TEXT("Exact inventory preserved"),Loaded->InventoryItemCodes==Save->InventoryItemCodes);
+  TestTrue(TEXT("Exact slot record preserved"),Loaded->EquippedSlotCodes==Save->EquippedSlotCodes);
+  const int32 Mirrors[]={Loaded->EquippedWeaponCode,Loaded->EquippedArmorCode,Loaded->EquippedAccessoryCode};
+  if(!TestTrue(TEXT("Restore validated loadout"),L::TryRestoreFlexibleFullLoadout(Mirrors,3,
+      Loaded->EquippedSlotCodes.GetData(),Loaded->EquippedSlotCodes.Num(),Loaded->Version,Loaded->InventoryItemCodes,Result)))return false;
+  TestEqual(TEXT("Shield preserved or zero-filled"),Result[Offhand],Version>=18?Shield:0);
+  TestEqual(TEXT("Main hand preserved"),Result[0],Sword);
+  if(Version>=18){
+   const auto Before=Result;
+   TArray<int32> Missing{Sword};
+   TestFalse(TEXT("Missing shield ownership rejects migration"),L::TryRestoreFlexibleFullLoadout(Legacy,3,
+      Loaded->EquippedSlotCodes.GetData(),Count,Version,Missing,Result));
+   TestTrue(TEXT("Failed migration leaves output unchanged"),Result==Before);
+  }
+ }
+ TestFalse(TEXT("V17 schema cannot carry offhand"),L::ValidSavedInventoryItem(Shield,17,L::FullSlotCount));
+ TestFalse(TEXT("Production nine-slot layout cannot carry offhand"),L::ValidSavedInventoryItem(Shield,19,L::SlotCount));
+ TestTrue(TEXT("V19 preview can carry offhand"),L::ValidSavedInventoryItem(Shield,19,L::FullSlotCount));
+ return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallEquipmentSaveRoundTripTest,
   "Moonfall.Dungeons.EquipmentSaveRoundTrip",
   EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
