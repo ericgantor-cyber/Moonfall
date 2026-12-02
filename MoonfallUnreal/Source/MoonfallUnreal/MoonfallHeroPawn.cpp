@@ -7951,7 +7951,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
- ReconcileMasteryOrbOverlaps();
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
  return true;
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
@@ -7975,6 +7975,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  }
  // No new run and no loot reset. Prefer a fully restored on-disk checkpoint.
  if (!LoadWorldProgress()) {
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
   // A missing, unreadable or blocked save should not erase progress. Try the
@@ -8006,9 +8007,24 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   Stamina = FMath::Max(0.f, MaxStamina);
   OnHealthChanged(Health, MaxHealth);
  }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ // Forced respawn can occur with any modal active, not just the defeated bag.
+ // Clear transient UI directly: ToggleInventory may be blocked by another panel.
+ CloseResidentContext();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health<=0.f)return;
+ bInventoryOpen=false;bOptionsOpen=false;bAtlasOpen=false;
+ bTalentWebOpen = false;bTalentRespecArmed=false;
+ bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
+ bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
+ bQuestLogOpen = false;QuestLogSelection = 0;
+ bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
+ bInventoryScrollbarDragging=false;
+ ClearRingNavigationFocus();ClearRingPointerDrag();
+ CloseInventorySearch();
+ if(APlayerController* PC=Cast<APlayerController>(Controller)){
+  if(PC->GetPawn()==this){PC->SetInputMode(FInputModeGameOnly());PC->bShowMouseCursor=false;}
+ }
  ReconcileMasteryOrbOverlaps();
- // Close a defeated bag on forced respawn, but only after recovery succeeded.
- if (bInventoryOpen) ToggleInventory();
  const bool bReadyDefeatedWeapon = DefeatedEquipmentSelection[0] != 0
      && DefeatedEquipmentSelection[0] == EquippedWeaponCode;
  for (int32& Code : DefeatedEquipmentSelection) Code = 0;
