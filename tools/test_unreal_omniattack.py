@@ -94,6 +94,9 @@ int main() {
  }
  if(CleaveFinisherScale(false)!=1.f||CleaveFinisherScale(true)!=1.1f||
     CleavePostureRate(true)!=0.75f||CleavePostureRate(false)!=0.5f)return 40;
+ if(ChainBlendTime(0.f,false)!=0.06f||ChainBlendTime(std::nanf(""),true)!=0.06f||
+    ChainBlendTime(0.01f,false)!=0.04f||ChainBlendTime(5.f,true)!=0.12f||
+    !(ChainBlendTime(0.4f,true)>ChainBlendTime(0.4f,false)))return 41;
  using MoonfallOmniattack::Profile;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
@@ -226,7 +229,7 @@ int main() {
                       "Slot<MoonfallOmniattack::CleaveSlots", "CleaveContacts.ContainsByPredicate(",
                       "if(!bLivingTarget&&CleaveContacts.Num()>0)", "CleaveContacts.RemoveAt(0)"):
             self.assertIn(token, melee)
-        self.assertLess(melee.index("TraceSwordCleave(GetWorld()"), melee.index("Anim->Montage_Play("))
+        self.assertLess(melee.index("TraceSwordCleave(GetWorld()"), melee.index("Anim->Montage_PlayWithBlendIn("))
         cleave = melee.split("// Resolve the captured contacts", 1)[1].split(
             "if (bConnected) ApplyConfirmedLeech(Dealt);", 1)[0]
         for token in ("SecondaryIndex>=MoonfallOmniattack::CleaveTargetCap", "Extra==Enemy",
@@ -385,6 +388,14 @@ int main() {
         self.assertIn("ComboMontages.IsValidIndex(NextSwingStage - 1)", melee)
         self.assertIn("ComboMontages[NextSwingStage - 1].Get()", melee)
         self.assertEqual(melee.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+        self.assertEqual(melee.count("Anim->Montage_PlayWithBlendIn("), 1)
+        self.assertIn("if(bSwordActive&&bNextSameTarget&&NextSwingStage>1)", melee)
+        self.assertIn("FAlphaBlendArgs Blend(Montage->BlendIn);", melee)
+        self.assertIn("ChainBlendTime(NextMeleeAttackAt-Now,", melee)
+        self.assertIn("SwordAngleMontages.ContainsByPredicate", melee)
+        self.assertIn("ComboMontages.ContainsByPredicate", melee)
+        self.assertLess(melee.index("Anim->Montage_PlayWithBlendIn("),
+                        melee.index("Enemy->TakeMeleeDamage("))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
                         melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
