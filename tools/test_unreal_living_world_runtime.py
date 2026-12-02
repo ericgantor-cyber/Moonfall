@@ -126,6 +126,18 @@ int main(){
   assert(help==Memory::Supplies);
   assert(MoonfallWorldPolicy::ApplyMoralityMood(MoonfallWorldPolicy::ApplyResidentMemoryMood(Mood::Calm,help),score,false)==Mood::Warm);
   assert(MoonfallWorldPolicy::ApplyResidentMemoryMood(Mood::Vigilant,help)==Mood::Vigilant);
+  using Welfare=MoonfallWorldPolicy::SettlementWelfare;
+  const auto local=MoonfallWorldPolicy::SettlementDeedWeight(static_cast<int>(Choice::ProtectSettlement),true);
+  assert(local==4&&MoonfallWorldPolicy::WelfareForDeeds(local)==Welfare::Recovering);
+  assert(MoonfallWorldPolicy::WelfareForDeeds(local+local)==Welfare::Thriving);
+  assert(MoonfallWorldPolicy::WelfareForDeeds(-6)==Welfare::Distressed);
+  assert(MoonfallWorldPolicy::WelfareForDeeds(-3)==Welfare::Strained);
+  assert(MoonfallWorldPolicy::WelfareForDeeds(0)==Welfare::Stable);
+  for(int outcome=-1;outcome<=10;++outcome){
+   const int weight=MoonfallWorldPolicy::SettlementDeedWeight(outcome,false);
+   assert(weight>=-3&&weight<=3);
+   assert(MoonfallWorldPolicy::SettlementDeedWeight(outcome,true)==weight+1);
+  }
   const auto unchanged=MoonfallWorldPolicy::PreviewAlignmentTransition(score,score);
   assert(!unchanged.RankChanged&&!unchanged.WingsGained&&!unchanged.WingsLost&&!unchanged.CrownGained&&!unchanged.CrownLost);
   if(score<1000){
@@ -1788,6 +1800,18 @@ int main(){
         self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
+
+    def test_local_settlement_welfare_uses_saved_deeds_only(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        welfare=hero.split("int32 AMoonfallHeroPawn::GetSettlementWelfareScore(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentBond(",1)[0]
+        for token in ("MoonfallQuestJournal::Residents","Entry.Location","GetResidentDialogueOutcome(Id)","HasResidentContractMemory(Id)","FNAME_Find"):
+            self.assertIn(token,welfare)
+        for forbidden in ("SaveWorldProgress","MoralityAlignment","FactionReputation","ResolvedMoralityChoices.Add","TActorIterator"):
+            self.assertNotIn(forbidden,welfare)
+        self.assertIn("WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId))",npc)
+        for tier in ("Distressed","Strained","Recovering","Thriving"):
+            self.assertIn("SettlementWelfare::"+tier,npc)
 
     def test_moral_news_is_relayed_only_after_a_committed_choice(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
