@@ -1806,6 +1806,24 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_ascension_controller_and_bounded_presentation(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        header=(SRC/"MoonfallHeroPawn.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        press=hero.split("void AMoonfallHeroPawn::ControllerMoralityPowerPressed()",1)[1].split("float AMoonfallHeroPawn::GetAscensionCooldownRemaining()",1)[0]
+        self.assertIn("if(bInventoryOpen){TriggerRacePower();return;}",press)
+        self.assertIn("if(MoonfallWorldPolicy::IsAscensionHold(Held))ActivateMoralityAscension();",press)
+        self.assertIn("else ActivateRacePower();",press)
+        self.assertIn("Held>10.0",press)
+        self.assertIn("AscensionHoldSeconds=0.65",policy)
+        self.assertIn("AscensionPresentationSeconds=1.2f",policy)
+        self.assertIn("AscensionEnvelope(AscensionAge,bReduceMotion)",hero)
+        self.assertIn("bAscensionPoseApplied=AscensionCue>0.f",hero)
+        self.assertIn("AscensionImpactSystems.Num()!=3",hero)
+        self.assertIn("TryPlayBoundedSpellFX(AscensionImpactSystems[Index].Get()",hero)
+        self.assertIn("TArray<TObjectPtr<UNiagaraSystem>> AscensionImpactSystems",header)
+        self.assertNotIn("SetTimer",press)
+
     def test_ascension_cooldown_persistence_and_transaction_order(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         save=(SRC/"MoonfallPersistentSave.h").read_text()

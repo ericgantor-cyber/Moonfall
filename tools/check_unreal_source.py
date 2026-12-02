@@ -1138,7 +1138,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (bOptionsOpen || bInventoryOpen || bAtlasOpen) { OptionsUp(); return; }", resident_up)
         self.assertIn('ActionName="OptionsDown",Key=Gamepad_DPad_Down', inputs)
         self.assertNotIn('ActionName="InventoryConfirm"', inputs)
-        self.assertIn('ActionName="RacePower",Key=Gamepad_FaceButton_Top', inputs)
+        self.assertIn('ActionName="ControllerMoralityPower",Key=Gamepad_FaceButton_Top', inputs)
+        self.assertIn('ActionName="RacePower",Key=T', inputs)
         up = self.hero_cpp.split("void AMoonfallHeroPawn::OptionsUp()", 1)[1].split("\n}", 1)[0]
         down = self.hero_cpp.split("void AMoonfallHeroPawn::OptionsDown()", 1)[1].split("\n}", 1)[0]
         left = self.hero_cpp.split("void AMoonfallHeroPawn::OptionsLeft()", 1)[1].split("\n}", 1)[0]

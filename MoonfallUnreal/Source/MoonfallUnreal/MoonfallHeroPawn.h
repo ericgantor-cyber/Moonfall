@@ -593,6 +593,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") float GetAscensionCooldownRemaining() const;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Morality") void OnMoralityAscension(FName Path);
  void TriggerMoralityAscension(){ActivateMoralityAscension();}
+ void ControllerMoralityPowerPressed();
+ void ControllerMoralityPowerReleased();
+ // Optional authored burst for Celestial, Abyssal, Twilight, in that order.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") TArray<TObjectPtr<UNiagaraSystem>> AscensionImpactSystems;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRacePowerName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") float GetRacePowerCooldownRemaining() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") float GetRacePowerDurationRemaining() const;
@@ -1218,6 +1222,10 @@ private:
  float NextSafeCheckpointAt = 0.f;
  float RacePowerReadyAt = 0.f;
  float AscensionReadyAt=0.f;
+ double ControllerMoralityPressedAt=-1.0;
+ float AscensionPresentationStartedAt=-100.f;
+ int32 AscensionPresentationPath=0;
+ bool bAscensionPoseApplied=false;
  float RacePowerActiveUntil = 0.f;
  UPROPERTY(VisibleAnywhere) USpringArmComponent* CameraBoom;
  UPROPERTY(VisibleAnywhere) UCameraComponent* FollowCamera;
