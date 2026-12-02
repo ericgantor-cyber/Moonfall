@@ -292,6 +292,12 @@ private:
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UMaterialInterface* RadiantAdornmentMaterial=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UMaterialInterface* AbyssalAdornmentMaterial=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UNiagaraSystem* CrownFireSystem=nullptr;
+ // Optional normalized 100-cm cosmetic meshes, local +Z from base toward tip.
+ // Existing engine geometry remains the fallback; original hero art is untouched.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UStaticMesh* SeraphFeatherMesh=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UStaticMesh* SeraphCrownSpireMesh=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UNiagaraSystem* SeraphCrownFireSystem=nullptr;
+ double NextMoralityAdornmentRepairAt=0.0;
  int32 CurrentMoralityAdornmentStage=0;
  void RefreshMoralityAdornments();
  void ClearMoralityAdornments();
