@@ -550,6 +550,8 @@ public:
  // Read-only personal memory from the existing save ledger; no new entries.
  int32 GetResidentDialogueOutcome(FName ResidentId) const;
  bool HasResidentContractMemory(FName ResidentId) const;
+ // Derived local welfare for the resident's authored settlement; no extra save field.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Morality") int32 GetSettlementWelfareScore(FName ResidentId) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") bool HasResolvedMoralityChoice(FName DecisionId) const {return ResolvedMoralityChoices.Contains(DecisionId);}
 private:
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;
