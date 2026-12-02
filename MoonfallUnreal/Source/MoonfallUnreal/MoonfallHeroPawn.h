@@ -987,6 +987,8 @@ public:
 private:
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
+ bool CanUseCampaignElementMastery() const;
+ MoonfallSkillMastery::State CampaignElementMastery{};
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
  bool TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind);
  void ReconcileMasteryOrbOverlaps();
