@@ -147,6 +147,11 @@ static func _roll_strength(roll:Dictionary)->int:
   strength+=_safe_roll_number(affix.get("value",0),30)
  return strength
 
+## Two-handed equipment suppresses shield protection without deleting or
+## unequipping owned items. Returning to a one-handed weapon restores it.
+static func shield_compatible_weapon(item:Dictionary)->bool:
+ return str(item.get("family","")) not in ["Greatsword","War Axe","Warhammer","Daggers","Bow","Staff","Spear","Crossbow"]
+
 static func totals(state:Dictionary)->Dictionary:
  var stats:Dictionary={"weapon_power":0,"armor":0,"shield":0,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
  var slots_value:Variant=state.get("equipped",{})
@@ -165,6 +170,8 @@ static func totals(state:Dictionary)->Dictionary:
   var equipped_item:Dictionary=CATALOG.get_item(equipped_id)
   if not equipped_item.is_empty() and slot_for(equipped_item)==slot:
    eligible_ids[equipped_id]=true
+ var main_id:String=str(slots.get("weapon",""))
+ var shield_compatible:bool=not eligible_ids.has(main_id) or shield_compatible_weapon(CATALOG.get_item(main_id))
  var best_by_item:Dictionary={}
  for roll in rolls:
   if not roll is Dictionary:continue
@@ -182,6 +189,8 @@ static func totals(state:Dictionary)->Dictionary:
   if item.is_empty() or slot_for(item)!=slot:continue
   var power:int=int(item["power"])
   var shield:int=CATALOG.shield_rating(item)
+  # Incompatible shields contribute neither base stats nor rolled affixes.
+  if shield>0 and not shield_compatible:continue
   match str(item["category"]):
    "weapon":stats["weapon_power"]+=power
    "armor":stats["armor"]+=power
