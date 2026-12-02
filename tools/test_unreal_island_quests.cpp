@@ -1085,8 +1085,41 @@ static void TestRestorationMastery(){
  assert(!TryAwardElementVictory(S,3,true,Next,Challenge::Standard));
  std::printf("Restoration mastery policy: %u cases.\n",Cases);
 }
+static void TestElementalMasterySpecializations(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int Rank=-1;Rank<=11;++Rank)
+  for(int School=-1;School<=6;++School)
+   for(int Rating=-2000;Rating<=3000;Rating+=125){
+    const int Tier=Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
+    assert(SpecializationTier(Rank)==Tier);
+    assert(PeriodicMasteryScale(School,Rank)==(School==0||School==5?1.f+0.05f*Tier:1.f));
+    assert(StormMasterySplash(School,Rank)==(School==4?1.f+0.05f*Tier:1.f));
+    assert(FrostMasterySlow(Rank)>=0.20f&&FrostMasterySlow(Rank)<=0.300001f);
+    FDebuffs D{};CommitDebuff(D,1,0.f,true);D.ChillSlow=FrostMasterySlow(Rank);
+    assert(std::fabs(ChillScale(D,1.f,true)-(1.f-FrostMasterySlow(Rank)))<0.00001f);
+    const int Effective=ArcaneMasteryResistance(School,Rating,Rank);
+    if(School!=2||Rating<=0)assert(Effective==Rating);
+    else assert(Effective>=0&&Effective<=Rating&&Rating-Effective<=500);
+    assert(RestorationMasteryScale(Rank)==1.f+0.01f*Tier);
+    ++Cases;
+   }
+ assert(Cases==4264);
+ for(int B=0;B<=8;++B)
+  for(int F=0;F<=5;++F)
+   for(int P=0;P<=6;++P){
+    const int Winner=PeriodicVictorySchool(float(B),float(F),float(P));
+    if(B+F+P==0)assert(Winner==-1);
+    else if(B>=F&&B>=P)assert(Winner==0);
+    else if(F>=P)assert(Winner==1);
+    else assert(Winner==5);
+   }
+ assert(PeriodicVictorySchool(-1.f,0.f,0.f)==-1);
+ assert(PeriodicVictorySchool(std::numeric_limits<float>::quiet_NaN(),1.f,1.f)==-1);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalMasterySpecializations();
     TestRestorationMastery();
     TestElementalSchoolMastery();
     TestRegionalElementalAffinities();
