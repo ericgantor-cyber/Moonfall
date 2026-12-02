@@ -232,6 +232,11 @@ public:
  void FishingAction();
  TWeakObjectPtr<class APlayerController> FishingPointerOwner;
  void ReleaseFishingPointer();
+ // Hold-to-show local gameplay pointer; separate from fishing and menu ownership.
+ TWeakObjectPtr<class APlayerController> BackpackPointerOwner;
+ bool CanUseBackpackPointer() const;
+ void BeginBackpackPointer();
+ void ReleaseBackpackPointer();
  void GetWaterTraversalBonuses(float& OutBreath, float& OutSwim) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
  bool bWaterSwimming = false;
