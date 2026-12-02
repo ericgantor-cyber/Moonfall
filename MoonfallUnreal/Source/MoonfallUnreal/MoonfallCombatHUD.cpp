@@ -4141,14 +4141,17 @@ void AMoonfallCombatHUD::DrawHUD()
  if (!bCompactScreen) {
   // Show the actual readied spell, not an ambiguous generic "SPELL".
   // The fourth native spell restores health; no new invented spell schools.
+  const int32 WeaponStyleIndex=static_cast<int32>(Hero->GetEquippedWeaponMoveset());
   const FString RightMode = Hero->bRightHandSpellReadied
       ? (Hero->RightSpell == 3 ? FString(TEXT("SPELL 4: HEAL"))
           : FString::Printf(TEXT("SPELL %d"), FMath::Clamp(Hero->RightSpell + 1, 1, 6)))
-      : (Hero->GetValidatedEquippedTier(0) > 0 ? TEXT("SWORD") : TEXT("UNARMED"));
+      : (Hero->GetValidatedEquippedTier(0) > 0
+          ? (WeaponStyleIndex==0?FString(TEXT("SWORD")):FString(UTF8_TO_TCHAR(MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Name)))
+          : FString(TEXT("UNARMED")));
   DrawText(FString::Printf(TEXT("RIGHT HAND: %s  |  B: choose"), *RightMode),
     FLinearColor(0.79f, 0.88f, 0.98f),
     CX + Radius + 14.f, CY + 42.f, nullptr, 0.73f * LabelScale);
-  if (!Hero->bRightHandSpellReadied && Hero->CurrentSwordAngle >= 0
+  if (!Hero->bRightHandSpellReadied && Hero->IsSwordFlowForEquippedWeapon() && Hero->CurrentSwordAngle >= 0
       && Hero->CurrentSwordAngle < 4 && Hero->SwordFlowStep >= 1 && Hero->SwordFlowStep <= 4) {
    const auto& Swing=MoonfallOmniattack::Profile(Hero->CurrentSwordAngle);
    DrawText(FString::Printf(TEXT("%s | FLOW %d/4"),UTF8_TO_TCHAR(Swing.Name),Hero->SwordFlowStep),
