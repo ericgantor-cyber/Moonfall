@@ -10078,8 +10078,22 @@ int32 AMoonfallHeroPawn::GetMerchantStockCode() const {
  const int32 Rarity=MoonfallMoney::SpecialtyRarity(MerchantStockLevel,MerchantStockStanding);
  return MoonfallEquipmentLayout::EncodeFullItem(Slot<Count?Slot:2,Rarity?MoonfallMoney::SpecialtyTrait(MerchantStockFaction):0,Rarity,Tier);
 }
+int32 AMoonfallHeroPawn::GetMerchantChronicleRegime() const {
+ if(!CanOpenCoinMerchant())return 0;
+ const auto* Resident=FocusedResident.Get();
+ if(!IsValid(Resident)||Resident->SettlementId.IsNone())return 0;
+ return MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+    static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))
+    ?RecordedChronicleEnding:0;
+}
 FString AMoonfallHeroPawn::GetMerchantStandingText() const {
  const int32 Percent=MoonfallMoney::ReputationPricePercent(MerchantStockStanding);
+ const int32 Regime=GetMerchantChronicleRegime();
+ // Show both modifiers in the existing status line; the exact rounded
+ // copper quote remains authoritative in the confirmation.
+ if(Regime==1||Regime==2)
+  return FString::Printf(TEXT("Faction %d%% | %s"),Percent,
+    Regime==1?TEXT("Relief -10%"):TEXT("Levy +10%"));
  return Percent<100?FString::Printf(TEXT("Faction discount %d%%"),100-Percent):
   Percent>100?FString::Printf(TEXT("Faction surcharge %d%%"),Percent-100):FString(TEXT("Standard prices"));
 }
@@ -10112,7 +10126,9 @@ int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const {
  if(MerchantTradeMode!=1)return 0;
  if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return 0;
  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(GetMerchantStockCode());
- return Item.IsValid()?MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding):0;
+ return Item.IsValid()?MoonfallMoney::RegimePurchasePrice(
+   MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),
+   GetMerchantChronicleRegime()):0;
 }
 FString AMoonfallHeroPawn::GetMerchantTradeItemText() const {
  if(MerchantTradeMode==0)return GetMerchantSaleItemText();
