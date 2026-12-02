@@ -2011,6 +2011,90 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawLiveMenuHitCue();
    return;
   }
+  if(Hero->IsRunePanelOpen()){
+   using namespace MoonfallRuneSockets;
+   const float PW=FMath::Min(560.f,Canvas->SizeX-24.f),L=(Canvas->SizeX-PW)*0.5f,T=(Canvas->SizeY-280.f)*0.5f;
+   const float Scale=PW<400.f?0.63f:0.82f;
+   const auto Ink=[](Color C)->FLinearColor{
+    switch(C){
+     case Color::Red:return {0.94f,0.30f,0.34f};
+     case Color::Yellow:return {0.96f,0.82f,0.30f};
+     case Color::Blue:return {0.38f,0.64f,0.98f};
+     case Color::Orange:return {0.96f,0.52f,0.24f};
+     case Color::Purple:return {0.75f,0.47f,0.95f};
+     case Color::Green:return {0.40f,0.85f,0.50f};
+     case Color::Prismatic:return {0.51f,0.93f,0.89f};
+     case Color::Meta:return {0.83f,0.85f,0.94f};
+     default:return {0.38f,0.40f,0.45f};
+    }
+   };
+   DrawRect(FLinearColor(0.035f,0.04f,0.075f,0.99f),L,T,PW,280.f);
+   DrawModalChrome(L,T,PW,280.f,FLinearColor(0.55f,0.48f,0.76f,1.f));
+   DrawText(TEXT("RUNES  |  JEWELCRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
+   DrawRect(FLinearColor(0.36f,0.16f,0.22f),L+PW-40.f,T+10.f,30.f,30.f);
+   DrawText(TEXT("X"),FLinearColor::White,L+PW-30.f,T+16.f,nullptr,0.8f);
+   for(int I=0;I<2;++I){
+    const float X=L+I*PW*0.5f;
+    DrawRect((Hero->bRuneForgeMode==(I==1))?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW*0.5f-2.f,32.f);
+    DrawText(I==0?TEXT("SOCKETS"):TEXT("RUNE FORGE"),FLinearColor::White,X+12.f,T+53.f,nullptr,Scale);
+   }
+   const int32 Index=Hero->GetRunePanelBagIndex();
+   if(!Hero->bRuneForgeMode){
+    for(int I=0;I<3;++I){
+     const float X=L+I*PW/3.f;
+     const auto C=static_cast<Color>(Hero->GetRunePanelSocketColor(I));
+     const auto R=static_cast<Rune>(Hero->GetBagSocketRune(Index,I));
+     const auto Tint=Ink(C);
+     DrawRect(FLinearColor(Tint.R*0.25f,Tint.G*0.25f,Tint.B*0.25f,1.f),X+3.f,T+86.f,PW/3.f-6.f,40.f);
+     if(I==Hero->RunePanelSocket)DrawRect(Tint,X+3.f,T+86.f,PW/3.f-6.f,3.f);
+     DrawText(C==Color::None?TEXT("LOCKED"):ValidRune(R)?TEXT("FILLED"):TEXT("EMPTY"),Tint,X+8.f,T+93.f,nullptr,Scale);
+     if(ValidRune(R))DrawText(FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)).Left(PW<400.f?12:22),FLinearColor::White,X+8.f,T+109.f,nullptr,Scale*0.8f);
+    }
+   }else{
+    DrawText(FString::Printf(TEXT("JEWELCRAFTING RANK %d / 10"),Hero->GetJewelcraftingRank()),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+91.f,nullptr,Scale);
+    DrawText(FString::Printf(TEXT("Salvage: %d"),Hero->Salvage),FLinearColor::White,L+12.f,T+109.f,nullptr,Scale);
+   }
+   const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
+   DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
+   DrawText(TEXT("<"),FLinearColor::White,L+12.f,T+146.f,nullptr,1.f);
+   DrawText(TEXT(">"),FLinearColor::White,L+PW-25.f,T+146.f,nullptr,1.f);
+   const FString Name=ValidRune(R)?FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)):FString(TEXT("Remove rune"));
+   DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
+   if(Hero->bRuneForgeMode&&ValidRune(R)){
+    const auto Recipe=ForgeRecipe(R);
+    DrawText(FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage,Hero->GetLooseRuneCount(int(R))),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
+    if(Recipe.Copies>0)DrawText(FString::Printf(TEXT("Requires %d %s"),Recipe.Copies,ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name)).Left(PW<400.f?36:58),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+   }else if(ValidRune(R)){
+    const auto Socket=static_cast<Color>(Hero->GetRunePanelSocketColor(Hero->RunePanelSocket));
+    const bool Match=MatchesColor(Socket,RuneColor(R));
+    DrawText(FString::Printf(TEXT("%d owned | %s"),Hero->GetLooseRuneCount(int(R)),Match?TEXT("COLOR MATCH"):TEXT("MISMATCH")),Match?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.98f,0.73f,0.42f),L+12.f,T+176.f,nullptr,Scale);
+    if(RuneColor(R)==Color::Meta){
+     const auto Base=BaseRune(R);
+     const TCHAR* Req=Base==Rune::FlamePerk?TEXT("Meta: 2 red + 1 yellow"):Base==Rune::FrostPerk?TEXT("Meta: 2 blue + 1 red"):Base==Rune::RestorationPerk?TEXT("Meta: 2 blue + 1 yellow"):TEXT("Meta: 2 blue + red + yellow");
+     DrawText(Req,FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.88f);
+    }else{
+     RuneBonuses B{};AddRoundBonus(B,R);
+     FString Detail;
+     if(B.Strength)Detail+=FString::Printf(TEXT("+%d STR "),B.Strength);
+     if(B.Intellect)Detail+=FString::Printf(TEXT("+%d INT "),B.Intellect);
+     if(B.Stamina)Detail+=FString::Printf(TEXT("+%d STA "),B.Stamina);
+     if(B.CritBps)Detail+=FString::Printf(TEXT("+%.2f%% crit "),B.CritBps/100.f);
+     if(B.HasteBps)Detail+=FString::Printf(TEXT("+%.2f%% haste "),B.HasteBps/100.f);
+     if(B.ProtectionBps)Detail+=FString::Printf(TEXT("+%.2f%% prot"),B.ProtectionBps/100.f);
+     DrawText(Detail.Left(PW<400.f?40:62),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.8f);
+    }
+   }else DrawText(TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
+   DrawRect(FLinearColor(0.19f,0.37f,0.30f),L+8.f,T+210.f,PW-16.f,34.f);
+   DrawText(Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
+   const FString Help=Hero->RunePanelFeedback.IsEmpty()?FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")):Hero->RunePanelFeedback;
+   DrawText(Help.Left(PW<400.f?42:65),FLinearColor(0.80f,0.84f,0.94f),L+12.f,T+252.f,nullptr,Scale*0.8f);
+   DrawLiveMenuHitCue();return;
+  }
+  if(Hero->CanOpenRunePanel()){
+   DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
+   DrawHoverFrame(12.f,100.f,140.f,32.f);
+   DrawText(TEXT("RUNES [F11]"),FLinearColor::White,20.f,107.f,nullptr,0.75f);
+  }
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
   const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
   const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, Canvas->SizeY - 24.f));
