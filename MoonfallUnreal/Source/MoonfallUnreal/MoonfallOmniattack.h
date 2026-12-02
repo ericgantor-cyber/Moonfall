@@ -25,14 +25,22 @@ inline constexpr FAttackProfile Profiles[4] = {
 inline constexpr const FAttackProfile& Profile(int Angle) noexcept {
  return Profiles[Angle >= 0 && Angle < 4 ? Angle : 1];
 }
-// Bounded extra arcs: side slashes cleave to their own side, low sweeps
-// cleave both sides, overhead stays focused. No arc extends forward reach.
-inline constexpr float CleaveYaw(int Angle,int Slot) noexcept {
- return Slot==0?(Angle==1?32.f:Angle==2?-40.f:Angle==3?-32.f:0.f)
-     :Slot==1&&Angle==2?40.f:0.f;
+// Bounded sweep samples: near and far arcs on each eligible side.
+// Keep total secondary damage bounded even in dense enemy packs.
+inline constexpr int CleaveSlots=4;
+inline constexpr int CleaveTargetCap(int Angle) noexcept {
+ return Angle==2?4:Angle==1||Angle==3?2:0;
 }
-inline constexpr float CleaveDamageScale(int Angle) noexcept {
- return Angle==2?0.45f:Angle==1||Angle==3?0.55f:0.f;
+inline constexpr float CleaveYaw(int Angle,int Slot) noexcept {
+ if(Slot<0||Slot>=CleaveSlots)return 0.f;
+ if(Angle==1)return Slot==0?25.f:Slot==1?50.f:0.f;
+ if(Angle==3)return Slot==0?-25.f:Slot==1?-50.f:0.f;
+ return Angle==2?(Slot==0?-25.f:Slot==1?25.f:Slot==2?-55.f:55.f):0.f;
+}
+inline constexpr float CleaveDamageScale(int Angle,int SecondaryIndex=0) noexcept {
+ if(SecondaryIndex<0||SecondaryIndex>=CleaveTargetCap(Angle))return 0.f;
+ return Angle==2?(SecondaryIndex<2?0.40f:0.20f):
+     (SecondaryIndex==0?0.55f:0.30f);
 }
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
