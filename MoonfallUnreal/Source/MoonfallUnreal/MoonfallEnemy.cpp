@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -493,23 +494,30 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const float HealthRatio = Health / FMath::Max(1.f, MaxHealthAtSpawn);
-   const int32 NewPhase = HealthRatio <= 0.33f ? 3 : (HealthRatio <= 0.66f ? 2 : 1);
+   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
-    CancelDivineSignature();
     WindupEndsAt = -1.f;
     BossWarningEndTime = -1.f;
-    // A phase transition cannot truncate an active posture-break lockout.
-    NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);
-    BossPhaseMessageUntil = Now + 1.5f;
+    bCompanionAttackCommitted=false;
+    LockedCompanionTarget.Reset();
+    LockedAttackDirection=FVector::ZeroVector;
+    CommittedSwordAngle=-1;
+    bComboSecondHitPending=false;
+    bComboSecondHitActive=false;
+    if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())AttackTellMarker->SetVisibility(false);
+    // Publish the cancelled attack and recovery before any Blueprint event.
+    NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);
+    BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds;
+    CancelDivineSignature();
+    if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
     // A divine boss opens each escalated phase with its own signature
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
     const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))
       || DivineBossId == FName(TEXT("nyra_eclipse_queen"));
-    const int32 NewDivineInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);
+    const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
     BossSpecialMove = 0;
     bDivineSignatureActive = false;
@@ -521,7 +529,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     CachedWaypoint = FVector::ZeroVector;
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
-    if (bDivinePhase) OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);
+    if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }
@@ -1466,7 +1474,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // Each divine phase compresses the signature cycle without shortening
  // its existing readable warning. Phase 1: fourth attack, phase 2: third,
  // phase 3: every second attack. Shared by range eligibility and selection.
- const int32 DivineSignatureInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);
+ const int32 DivineSignatureInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
  // Divine bosses can begin their distinct marked-area signature from a
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
