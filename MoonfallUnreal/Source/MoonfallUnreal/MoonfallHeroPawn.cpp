@@ -5416,6 +5416,36 @@ void AMoonfallHeroPawn::ToggleCharacterStats()
  bInventoryScrollbarDragging = false;
 }
 
+int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(int32 Path) const {
+ namespace J=MoonfallQuestJournal;
+ using MoonfallWorldPolicy::MoralityChoice;
+ if(Path<0||Path>=J::PathCount||!IsCompanionPartyRestoreReady())return INDEX_NONE;
+ // A fixed catalogue, never a world scan or an unbounded ledger traversal.
+ struct FPathKeys { FName Resident,Dialogue,Contract; };
+ static const auto Keys=[] {
+  TArray<FPathKeys> Out;
+  Out.Reserve(J::ResidentCount);
+  for(const auto& Entry:J::Residents){
+   const FString Id=UTF8_TO_TCHAR(Entry.Id);
+   Out.Add({FName(*Id),FName(*FString::Printf(TEXT("Dialogue.%s"),*Id)),FName(*FString::Printf(TEXT("Contract.%s"),*Id))});
+  }
+  return Out;
+ }();
+ int32 Progress=0;
+ for(const auto& Key:Keys){
+  const int32* Choice=ResolvedMoralityChoices.Find(Path==2?Key.Contract:Key.Dialogue);
+  if(!Choice)continue;
+  const bool bAid=*Choice==static_cast<int32>(MoralityChoice::Generosity)
+       ||*Choice==static_cast<int32>(MoralityChoice::Mercy)
+       ||*Choice==static_cast<int32>(MoralityChoice::ProtectSettlement);
+  const bool bThreat=*Choice==static_cast<int32>(MoralityChoice::Cruelty);
+  const bool bService=*Choice==static_cast<int32>(MoralityChoice::HelpResident)
+       &&Path==2&&GetResidentQuestState(Key.Resident)==2;
+  if((Path==0&&bAid)||(Path==1&&bThreat)||bService)++Progress;
+  if(Progress>=J::PathTarget(Path))return J::PathTarget(Path);
+ }
+ return Progress;
+}
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  namespace J=MoonfallQuestJournal;
  namespace W=MoonfallWorldQuest;
@@ -5436,6 +5466,8 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
   if(Seen<5) Mask.Add(J::ResidentCount+Zone*2);
   if(Seen>0&&Won<5) Mask.Add(J::ResidentCount+Zone*2+1);
  }
+ const int Path=J::PathForAlignment(MoralityAlignment);
+ if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5456,9 +5488,12 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
    Seen[Z]+=HasDiscoveredDungeon(Z,D)?1:0;
    Won[Z]+=HasDefeatedDungeonBoss(Z,D)?1:0;
   }
- const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount);
+ const int Path=J::PathForAlignment(MoralityAlignment);
+ const bool bTrackPath=C.TrackedCount<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
+ const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0));
  J::FMask Mask{};
  for(int I=0;I<C.TrackedCount;++I) Mask.Add(C.TrackedIndices[I]);
+ if(bTrackPath)Mask.Add(J::PathStart+Path);
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
  return Mask;
 }
