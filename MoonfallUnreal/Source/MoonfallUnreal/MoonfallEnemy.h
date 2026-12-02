@@ -86,6 +86,12 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
  // Transient combat state; no save schema changes or per-enemy timers.
  MoonfallSpellBook::FElementMark ElementMark;
+ // Apply bounded recovery only to ordinary enemy reaction targets.
+ void DelayElementalRecovery(float Now,float Seconds){
+  if(bBoss||bElite||!FMath::IsFinite(Now)||Now<0.f||!FMath::IsFinite(Seconds)
+     ||Seconds<=0.f||Seconds>0.65f||!FMath::IsFinite(Now+Seconds))return;
+  NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,Now+Seconds);
+ }
  MoonfallSpellBook::ReactionId LastElementReaction=MoonfallSpellBook::ReactionId::None;
  float LastElementReactionUntil=-1.f;
  MoonfallSpellBook::ReactionId GetRecentElementReaction(float Now) const {
