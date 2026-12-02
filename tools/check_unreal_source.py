@@ -2199,9 +2199,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for name in ("GetMight", "GetInsight", "GetResolve"):
             self.assertIn("int32 " + name + "() const;", self.hero_h)
             self.assertIn("int32 AMoonfallHeroPawn::" + name + "() const", self.hero_cpp)
-        self.assertIn("GetMight() * 0.001f", self.hero_cpp)
-        self.assertIn("GetInsight() * 0.002f", self.hero_cpp)
-        self.assertIn("GetResolve() * 0.003f", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::MightSpellBonus(GetMight())", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::MightSpellBonus(Hero->GetMight())*100.f", self.hud)
+        self.assertIn("MoonfallAttributes::InsightManaBonus(GetInsight())", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::InsightManaBonus(Hero->GetInsight())*100.f", self.hud)
+        self.assertIn("MoonfallAttributes::ResolveStaminaBonus(GetResolve())", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::ResolveStaminaBonus(Hero->GetResolve())*100.f", self.hud)
         stats = self.hero_cpp.split("void AMoonfallHeroPawn::ToggleCharacterStats()", 1)[1].split(
             "void AMoonfallHeroPawn::ToggleInventory()", 1)[0]
         self.assertIn("if (!bInventoryOpen) {", stats)
