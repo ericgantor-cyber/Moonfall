@@ -1097,7 +1097,6 @@ private:
  MoonfallRuneSockets::ForgeProgress Jewelcrafting;
  bool CanChangeRunes() const;
  bool HasSocketedBagItem(int32 Index) const;
- public:
  MoonfallRuneSockets::RuneBonuses GetEquippedRuneBonuses() const;
  mutable uint32 CachedRuneRevision=0;
  mutable uint64 CachedRuneLoadout=0;
