@@ -692,8 +692,42 @@ static void TestEnemySupportHealing(){
     assert(SupportHeal(10.f,100.f,1)==0.f);
     std::printf("Enemy support healing policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Ward policy: one reception, four seconds, bounded damage absorption.
+static void TestEnemySupportWards(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(int Max=20;Max<=2000;Max+=20)
+      for(int Percent=0;Percent<=100;++Percent)
+        for(int Received=-1;Received<=1;++Received)
+          for(int Broken=0;Broken<2;++Broken){
+            const float HP=Max*Percent*0.01f;
+            const bool Allowed=CanSupportWard(HP,float(Max),Received,10.f,Broken?11.f:9.f);
+            if(Received!=0||Broken||Percent<=54||Percent>=86)assert(!Allowed);
+            if(Received==0&&!Broken&&Percent>=56&&Percent<=84)assert(Allowed);
+            ++Cases;
+          }
+    assert(Cases==60600);
+    assert(!CanSupportWard(70.f,100.f,0,std::numeric_limits<float>::quiet_NaN(),0.f));
+    assert(!CanSupportWard(70.f,100.f,0,1.f,std::numeric_limits<float>::infinity()));
+    const float Times[]={0.f,0.01f,1.f,2.f,3.f,3.99f,4.f,4.01f,10.f};
+    for(int Damage=1;Damage<=200;++Damage)
+      for(float Now:Times)
+        for(int Eligible=0;Eligible<2;++Eligible){
+            const float Result=WardDamage(float(Damage),Now,4.f,Eligible!=0);
+            assert(std::isfinite(Result)&&Result>=Damage*0.75f-0.00001f&&Result<=Damage);
+            assert(Damage-Result<=40.f);
+            if(!Eligible||Now>=4.f)assert(Result==Damage);
+            else assert(Result<Damage);
+            ++Cases;
+        }
+    assert(Cases==64200);
+    assert(WardDamage(100.f,0.f,100.f,true)==100.f);
+    assert(WardDamage(100.f,0.f,std::numeric_limits<float>::infinity(),true)==100.f);
+    std::printf("Enemy support ward policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestEnemySupportWards();
     TestEnemySupportHealing();
     TestEnemySpecializedStrikes();
     TestPackCoordinationRecovery();
