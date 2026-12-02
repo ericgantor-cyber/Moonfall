@@ -38,6 +38,26 @@ int main() {
                 assert(Boss==Clamp(L/5+2,1,25));
             }
         }
+        static_assert(BossLegendaryChance(60)==12&&BossLegendaryChance(100)==16);
+        static_assert(BossEpicOrBetterChance(60)==40&&BossEpicOrBetterChance(100)==48);
+        static_assert(EliteLegendaryChance(60)==3&&EliteLegendaryChance(100)==5);
+        static_assert(EliteEpicOrBetterChance(60)==12&&EliteEpicOrBetterChance(100)==16);
+        static_assert(LootRarityPrecise(100,false,true,1599,0)==5&&LootRarityPrecise(100,false,true,1600,0)==4);
+        static_assert(LootRarityPrecise(100,false,true,4799,0)==4&&LootRarityPrecise(100,false,true,4800,0)==3);
+        static_assert(LootRarityPrecise(100,true,false,499,0)==5&&LootRarityPrecise(100,true,false,500,0)==4);
+        static_assert(LootRarityPrecise(100,true,false,1599,0)==4&&LootRarityPrecise(100,true,false,1600,0)==3);
+        for(int L=1;L<=100;++L)for(int R=0;R<10000;++R){
+            const int OldBoss=L>=60&&R<1200?5:L>=30&&R<4000?4:3;
+            const int OldElite=L>=50&&R<300?5:L>=20&&R<1200?4:R<2700?3:2;
+            const int NewBoss=LootRarityPrecise(L,false,true,R,0);
+            const int NewElite=LootRarityPrecise(L,true,false,R,0);
+            assert(NewBoss>=OldBoss&&NewElite>=OldElite);
+            if(L<=60)assert(NewBoss==OldBoss&&NewElite==OldElite);
+            if(L>1){
+                assert(NewBoss>=LootRarityPrecise(L-1,false,true,R,0));
+                assert(NewElite>=LootRarityPrecise(L-1,true,false,R,0));
+            }
+        }
         static_assert(LootRarityPrecise(60,false,true,1224,25)==5);
         static_assert(LootRarityPrecise(60,false,true,1225,25)==4);
         static_assert(LootRarityPrecise(60,false,false,109,50)==5);
