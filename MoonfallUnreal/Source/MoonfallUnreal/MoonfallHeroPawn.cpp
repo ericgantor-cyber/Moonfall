@@ -3471,13 +3471,21 @@ EMoonfallShieldStyle AMoonfallHeroPawn::GetEquippedShieldStyle() const
  const int32 Code=GetEquipmentSlotCode(Slot);
  if(Code<=0)return EMoonfallShieldStyle::None;
  const auto* Style=ShieldStyles.Find(Code);
- return Style&&static_cast<uint8>(*Style)<=4u?*Style:EMoonfallShieldStyle::None;
+ if(Style)return static_cast<uint8>(*Style)<=4u?*Style:EMoonfallShieldStyle::None;
+ if(ShieldProgressionStyles.Num()>64)return EMoonfallShieldStyle::None;
+ MoonfallOmniattack::FShieldStyleChoice Choice;
+ for(const auto& Binding:ShieldProgressionStyles){
+  if(MatchesEquipmentVisualCode(Slot,Binding.FirstItemCode,Binding.LastItemCode,Code))
+   Choice.Offer(static_cast<int32>(Binding.Style));
+  if(Choice.Conflicted)break;
+ }
+ return static_cast<EMoonfallShieldStyle>(Choice.Resolve());
 }
 
 float AMoonfallHeroPawn::GetEquippedShieldProtection() const
 {
  const auto Style=GetEquippedShieldStyle();
- if(Style==EMoonfallShieldStyle::None)return 0.f;
+ if(Style==EMoonfallShieldStyle::None||!MoonfallOmniattack::ShieldCompatibleWeapon(static_cast<int32>(GetEquippedWeaponMoveset())))return 0.f;
  return MoonfallOmniattack::ShieldMitigation(static_cast<int32>(Style),
      GetValidatedEquippedTier(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::OffHand)));
 }
