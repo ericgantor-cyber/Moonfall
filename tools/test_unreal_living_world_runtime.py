@@ -1807,6 +1807,20 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_territorial_influence_and_recovery_preserve_combat_pressure(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("TerritoryControl(1,2,{60,0},1023,0,4).Influence==100",policy)
+        self.assertIn("TerritoryControl(2,2,{30,75},0,0,0).Influence==0",policy)
+        self.assertIn("TerritorialRecovery(20,2,2,1023,2,4,true)==20",policy)
+        self.assertIn("TerritorialRecovery(1,2,2,1023,2,4,false)==0",policy)
+        self.assertIn("if(RecordedGovernment!=0)",mode)
+        self.assertIn("TerritorialRecovery(RegionalPressure[Z],RecordedGovernment,Z",mode)
+        self.assertIn("Regional Defense Patrol",mode)
+        self.assertIn("TerritoryControl(Hero->RecordedChronicleEnding,Selected",hud)
+        self.assertIn("Defense %d | Unrest %d",hud)
+
     def test_regional_security_preserves_event_budget_and_protected_residents(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()

@@ -1830,9 +1830,14 @@ void AMoonfallCombatHUD::DrawHUD()
     const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)?Hero->RegionalDevelopmentRanks[Selected]:0;
     const auto Security=RegionalSecurity(Hero->RecordedChronicleEnding,Selected,Danger,Hero->RegionalTreatyMask,
       MoonfallMoney::DevelopmentWelfare(Development,Hero->RecordedChronicleEnding),Hero->RegionalEscortRewardMask);
+    const auto Territory=TerritoryControl(Hero->RecordedChronicleEnding,Selected,Security,Hero->RegionalTreatyMask,
+      MoonfallMoney::DevelopmentWelfare(Development,Hero->RecordedChronicleEnding),Hero->RegionalEscortRewardMask);
     Lines[3]=Security.Capacity<0?FString(TEXT("Security unknown")):FString::Printf(TEXT("%s | Guard %d | Unrest %d"),
       UTF8_TO_TCHAR(SecurityLabel(Security)),Security.Capacity,Security.Unrest);
+    Lines[1]+=Territory.Influence<0?FString():FString::Printf(TEXT(" | %s"),UTF8_TO_TCHAR(TerritoryLabel(Territory)));
     Lines[2]+=FString::Printf(TEXT(" | W%+d"),Hero->GetRegionalPoliticalWelfare(Selected));
+    if(Territory.Influence>=0)Lines[3]=FString::Printf(TEXT("%s %d | Defense %d | Unrest %d"),
+       UTF8_TO_TCHAR(TerritoryLabel(Territory)),Territory.Influence,Territory.Defense,Security.Unrest);
     Lines[4]=UTF8_TO_TCHAR(Government->Authority);
     if(Hero->RecordedChronicleEnding==2&&Hero->RegionalTreasuryCopper.IsValidIndex(Selected)&&Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)){
      const MoonfallMoney::FWallet Reserve{Hero->RegionalTreasuryCopper[Selected]};
