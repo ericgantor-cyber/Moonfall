@@ -22,7 +22,7 @@ class TestRacialPersistence(unittest.TestCase):
                      "Moonborn", "Draconid"):
             self.assertIn('TEXT("' + race + '")', roster)
         self.assertIn('ActionName="RacePower",Key=T', self.input)
-        self.assertIn('ActionName="RacePower",Key=Gamepad_FaceButton_Top', self.input)
+        self.assertIn('ActionName="ControllerMoralityPower",Key=Gamepad_FaceButton_Top', self.input)
         self.assertIn("&AMoonfallHeroPawn::TriggerRacePower", self.cpp)
         self.assertIn("void TriggerRacePower() { if (bInventoryOpen) ToggleSpellBook(); else ActivateRacePower(); }", self.header)
         self.assertIn("bool ActivateRacePower();", self.header)
