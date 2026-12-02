@@ -134,6 +134,17 @@ static_assert(RankForAlignment(-500)==MoralityRank::Fallen&&RankForAlignment(500
 static_assert(RankForAlignment(-250)==MoralityRank::Corrupted&&RankForAlignment(250)==MoralityRank::Virtuous,"Existing ranks");
 static_assert(RankForAlignment(-100)==MoralityRank::Awakening&&RankForAlignment(100)==MoralityRank::Awakening,"Shared transition");
 static_assert(RankForAlignment(-99)==MoralityRank::Neutral&&RankForAlignment(99)==MoralityRank::Neutral,"Neutral interval");
+// The next milestone follows the current path; neutral defaults to the good
+// direction. No new score cap, reward, or save field is introduced.
+constexpr int NextAlignmentMilestone(int score){
+ const int s=ClampAlignment(score), magnitude=s<0?-s:s;
+ const int next=magnitude<100?100:magnitude<250?250:magnitude<500?500:
+     magnitude<750?750:magnitude<900?900:1000;
+ return s<0?-next:next;
+}
+static_assert(NextAlignmentMilestone(0)==100&&NextAlignmentMilestone(-100)==-250,"Path milestones");
+static_assert(NextAlignmentMilestone(749)==750&&NextAlignmentMilestone(750)==900,"Wing and crown milestones");
+static_assert(NextAlignmentMilestone(-900)==-1000&&NextAlignmentMilestone(2000)==1000,"Bounded endpoints");
 // Reversible, continuous additive overlays. Each rank gradually builds
 // intensity; only existing authored hero material controls receive values.
 constexpr float AlignmentOverlayStrength(int score){
@@ -153,6 +164,27 @@ constexpr int AlignmentAdornmentStage(int score){
 static_assert(AlignmentAdornmentStage(749)==0&&AlignmentAdornmentStage(-749)==0,"No premature wings");
 static_assert(AlignmentAdornmentStage(750)==1&&AlignmentAdornmentStage(-750)==-1,"Wings threshold");
 static_assert(AlignmentAdornmentStage(900)==2&&AlignmentAdornmentStage(-900)==-2,"Crown threshold");
+// Good-alignment presentation only. No combat, movement or save effects.
+struct SeraphPresentation {float WingSpread;float CrownIntensity;float Radiance;};
+constexpr SeraphPresentation SeraphVisuals(int score,bool combat,bool finisher,bool reduceMotion){
+ const int s=ClampAlignment(score);
+ if(s<750)return {0.f,0.f,0.f};
+ const float progress=(s-750)/250.f;
+ const float crown=s>=900?(s-900)/100.f:0.f;
+ const float flourish=finisher&&!reduceMotion?0.20f:0.f;
+ return {1.f+0.30f*progress+flourish,
+         s>=900?350.f+300.f*crown+(combat&&!reduceMotion?100.f:0.f):0.f,
+         0.40f+0.60f*progress};
+}
+static_assert(SeraphVisuals(749,true,true,false).WingSpread==0.f,"No early seraph");
+static_assert(SeraphVisuals(-1000,true,true,false).CrownIntensity==0.f,"Evil unaffected");
+static_assert(SeraphVisuals(750,false,false,false).WingSpread==1.f,"Divine threshold");
+static_assert(SeraphVisuals(899,false,false,false).CrownIntensity==0.f,"No early crown");
+static_assert(SeraphVisuals(900,false,false,false).CrownIntensity==350.f,"Celestial threshold");
+static_assert(SeraphVisuals(1000,true,true,false).CrownIntensity==750.f,"Bounded combat glow");
+static_assert(SeraphVisuals(1000,true,true,true).CrownIntensity==650.f,"Reduced-motion glow");
+static_assert(SeraphVisuals(1000,true,true,true).WingSpread==SeraphVisuals(1000,false,false,false).WingSpread,"No motion flourish when reduced");
+static_assert(SeraphVisuals(2000,false,false,false).Radiance==1.f,"Clamped radiant strength");
 struct MoralityVisuals {float Radiance;float Corruption;float Angelic;float Demonic;};
 constexpr MoralityVisuals AlignmentVisuals(int score){
  const int s=ClampAlignment(score);

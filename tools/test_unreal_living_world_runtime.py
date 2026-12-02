@@ -113,6 +113,23 @@ int main(){
   const int expectedStage=score<=-900?-2:score<=-750?-1:score>=900?2:score>=750?1:0;
   assert(stage==expectedStage);
   assert(stage==-MoonfallWorldPolicy::AlignmentAdornmentStage(-score));
+  const auto seraph=MoonfallWorldPolicy::SeraphVisuals(score,false,false,false);
+  const auto active=MoonfallWorldPolicy::SeraphVisuals(score,true,true,false);
+  const auto reduced=MoonfallWorldPolicy::SeraphVisuals(score,true,true,true);
+  assert(seraph.WingSpread>=0.f&&seraph.WingSpread<=1.31f);
+  assert(active.WingSpread>=seraph.WingSpread&&active.WingSpread<=1.51f);
+  assert(reduced.WingSpread==seraph.WingSpread&&reduced.CrownIntensity==seraph.CrownIntensity);
+  assert(active.CrownIntensity>=seraph.CrownIntensity&&active.CrownIntensity<=750.f);
+  assert((seraph.WingSpread>0.f)==(score>=750));
+  assert((seraph.CrownIntensity>0.f)==(score>=900));
+  assert(seraph.Radiance>=0.f&&seraph.Radiance<=1.f);
+  const int next=MoonfallWorldPolicy::NextAlignmentMilestone(score);
+  assert(next>=-1000&&next<=1000);
+  assert(score<0?next<=score:next>=score);
+  if(score>750){
+   const auto previous=MoonfallWorldPolicy::SeraphVisuals(score-1,false,false,false);
+   assert(seraph.WingSpread>=previous.WingSpread&&seraph.CrownIntensity>=previous.CrownIntensity);
+  }
   const auto v=MoonfallWorldPolicy::AlignmentVisuals(score);
   const auto mirror=MoonfallWorldPolicy::AlignmentVisuals(-score);
   assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
@@ -1746,6 +1763,19 @@ int main(){
         self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
+
+    def test_seraph_visuals_use_existing_bounded_runtime_and_morality_ui(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        visual=hero.split("void AMoonfallHeroPawn::RefreshMoralityAdornments()",1)[1].split("void AMoonfallHeroPawn::RefreshImmersionVisual",1)[0]
+        for token in ("SeraphVisuals(MoralityAlignment,bCombat,bFinisher,bReduceMotion)", "MoralityAdornmentPieces.Num()==(bCrown?18:12)", "Index<12", "Seraph.WingSpread", "Seraph.CrownIntensity", "GetRelativeTransform().Equals"):
+            self.assertIn(token,visual)
+        self.assertIn('TEXT("Morality.SeraphEyes")',hero)
+        self.assertIn('TEXT("Morality.SeraphRunes")',hero)
+        self.assertIn("NextAlignmentMilestone(Alignment)",hud)
+        self.assertIn("RankForAlignment(After)!=RankForAlignment(Current)",hud)
+        self.assertNotIn("SetTimer(",visual)
+        self.assertNotIn("SetSkeletalMesh",visual)
 
     def test_resident_moral_dialogue_saves_cost_and_choice_together(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
