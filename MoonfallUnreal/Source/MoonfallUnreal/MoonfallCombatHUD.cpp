@@ -214,6 +214,32 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor::White,X+8.f,14.f,nullptr,0.85f);
  }
  };
+ // Shared currency strip: explicit denomination labels, not color alone.
+ const auto DrawCurrencyStrip=[this,Hero](float X,float Y,float Width,float MaxScale,const FString& Prefix){
+  if(!FMath::IsFinite(Width)||Width<=0.f)return;
+  const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(Hero->WalletCopper)?Hero->WalletCopper:0};
+  const FString Labels[]={Prefix,
+   FString::Printf(TEXT("%lldg"),static_cast<long long>(Wallet.Gold())),
+   FString::Printf(TEXT("%llds"),static_cast<long long>(Wallet.Silver())),
+   FString::Printf(TEXT("%lldc"),static_cast<long long>(Wallet.LooseCopper())),
+   FString::Printf(TEXT("Salvage %d"),Hero->Salvage)};
+  const FLinearColor Colors[]={FLinearColor(0.82f,0.84f,0.90f),
+   FLinearColor(1.f,0.83f,0.38f),FLinearColor(0.82f,0.86f,0.93f),
+   FLinearColor(0.95f,0.60f,0.36f),FLinearColor(0.60f,0.90f,0.85f)};
+  float Widths[5]={},Total=0.f;
+  constexpr float Gap=12.f;
+  const int32 First=Prefix.IsEmpty()?1:0;
+  for(int32 I=First;I<5;++I){
+   float Height=0.f;
+   GetTextSize(Labels[I],Widths[I],Height,nullptr,1.f);
+   Total+=Widths[I]+(I==First?0.f:Gap);
+  }
+  const float Scale=FMath::Min(MaxScale,Width/FMath::Max(1.f,Total));
+  for(int32 I=First;I<5;++I){
+   DrawText(Labels[I],Colors[I],X,Y,nullptr,Scale);
+   X+=(Widths[I]+Gap)*Scale;
+  }
+ };
  // Shared, fixed-cost panel frame for all major Unreal menus.
  // Painting accents does not change mouse hit targets, layouts, or controls.
  const auto DrawModalChrome = [this](float L,float T,float W,float H,
@@ -1051,12 +1077,15 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
-   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)) DrawText(Hero->bResidentMerchantMenu ? Hero->GetWalletText() : bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
+   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
+    if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,W<440.f?0.72f:0.86f,FString());
+    else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
        : FString::Printf(TEXT("Salvage: %d / %d"),
            Hero->Salvage, Resident->GetContractSalvageCost()),
-       FLinearColor(0.76f,0.87f,0.68f), L + 18.f, T + H - 58.f, nullptr, Hero->bResidentMerchantMenu&&W<440.f?0.62f:0.86f);
+       FLinearColor(0.76f,0.87f,0.68f), L + 18.f, T + H - 58.f, nullptr, 0.86f);
+   }
    if (bRecipeDetail) {
     FString Reagents;
     if(RecipePage==0||RecipePage==4) Reagents=FString::Printf(TEXT("Kelp %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),IslandPreview->GetAvailableOceanFish());
@@ -2856,12 +2885,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
   DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
-  const FString BagWalletLine=FString::Printf(TEXT("Bag %d/%d | %s"), Hero->InventoryItemCodes.Num(),Hero->BagCapacity,*Hero->GetWalletText());
-  float BagWalletWidth=0.f,BagWalletHeight=0.f;
-  GetTextSize(BagWalletLine,BagWalletWidth,BagWalletHeight,nullptr,1.f);
-  const float BagWalletScale=FMath::Min(PanelWidth<440.f?0.65f:0.78f,
-      (PanelWidth-36.f)/FMath::Max(1.f,BagWalletWidth));
-  DrawText(BagWalletLine,FLinearColor(0.94f,0.82f,0.54f),Left+18.f,Top+60.f,nullptr,BagWalletScale);
+  DrawCurrencyStrip(Left+18.f,Top+60.f,PanelWidth-36.f,PanelWidth<440.f?0.65f:0.78f,
+      FString::Printf(TEXT("Bag %d/%d"),Hero->InventoryItemCodes.Num(),Hero->BagCapacity));
   if (Count == 0)
    DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
