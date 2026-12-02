@@ -4662,11 +4662,13 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  // Reject a corrupt balance rather than silently normalizing it during a sale.
  if (Salvage < 0 || Salvage > MaxSalvage || bWorldProgressSaveInProgress) return false;
  const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;
+ // Never destroy an item for a truncated or zero payout at the currency cap.
+ // The player keeps the item until the entire reward fits in the ledger.
+ if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 PreviousSalvage=Salvage;
- const int32 SafeBalance = FMath::Clamp(Salvage, 0, MaxSalvage);
- Salvage = SafeBalance + FMath::Min(SalvageReward, MaxSalvage - SafeBalance);
+ Salvage = PreviousSalvage + SalvageReward;
  InventoryItemCodes.RemoveAt(InventoryIndex);
  MarkEquipmentInventoryDirty();
  if (!SaveWorldProgress()) {
