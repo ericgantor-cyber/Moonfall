@@ -3497,7 +3497,10 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(!bWaterSwimming){
     const float Forward=FVector::DotProduct(Facing,Delta);
     const float SideSquared=FMath::Max(0.f,static_cast<float>(Delta.SizeSquared2D())-Forward*Forward);
-    ReachableAngles=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,Prior->GetSimpleCollisionRadius());
+    float TargetRadius=0.f, TargetHalfHeight=0.f;
+    Prior->GetSimpleCollisionCylinder(TargetRadius,TargetHalfHeight);
+    ReachableAngles=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,TargetRadius,
+        static_cast<float>(Delta.Z-65.f),TargetHalfHeight);
    }
    // Bias only a recent, nearby target; the real sweep remains authoritative.
    const float Reach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
