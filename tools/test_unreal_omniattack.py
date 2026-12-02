@@ -419,6 +419,21 @@ int main() {
                      "LastHitComboTarget.Reset();"):
             self.assertIn(item, respawn)
 
+    def test_successful_respawn_clears_transient_actions(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        respawn = hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split(
+            "// One unified roster.", 1)[0]
+        recovered = respawn.split("if (!bFoundSafeRespawn) {", 2)[-1]
+        for token in ("StopJumping();EndSprint();EndGuard();",
+                      "CancelFishingWithFeedback();",
+                      "FinisherMomentumUntil = -1.f;",
+                      "RecentCompanionAssistTarget.Reset();RecentCompanionAssistHitAt=-100.f;"):
+            self.assertIn(token, recovered)
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;"
+        for callback in ("CancelFishingWithFeedback();", "ReconcileMasteryOrbOverlaps();",
+                         "ReadyRightHandWeapon();", "RestorePendingWorldEquipmentDrops();"):
+            self.assertIn(callback + "\n " + guard, recovered)
+
     def test_character_creator_leaves_movement_arrows_unbound(self):
         creator = (SRC / "MoonfallCharacterCreationWidget.cpp").read_text()
         for key in ("Left", "Right", "Up", "Down"):
