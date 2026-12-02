@@ -2091,7 +2091,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;
     for(int32 Owned:Hero->InventoryItemCodes){if(Owned==Code&&++Copies>1)break;}
-    if(Copies>1)DrawText(TEXT("Duplicate gear: rune bonuses inactive"),FLinearColor(0.97f,0.72f,0.42f),L+12.f,T+128.f,nullptr,Scale*0.66f);
+    if(Copies>1)DrawText(Hero->IsExactRuneItemWorn(Index)?TEXT("Exact equipped copy"):TEXT("Duplicate gear: equip this copy to activate"),FLinearColor(0.97f,0.72f,0.42f),L+12.f,T+128.f,nullptr,Scale*0.66f);
    }
    DrawText(Help.Left(PW<400.f?42:65),FLinearColor(0.80f,0.84f,0.94f),L+12.f,T+252.f,nullptr,Scale*0.8f);
    DrawLiveMenuHitCue();return;
