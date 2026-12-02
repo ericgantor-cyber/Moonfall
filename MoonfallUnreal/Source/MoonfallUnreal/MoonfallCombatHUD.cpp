@@ -1060,12 +1060,14 @@ void AMoonfallCombatHUD::DrawHUD()
     static_assert(UE_ARRAY_COUNT(Labels)==ResidentMoralDecisionCount,"Moral menu labels");
     const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
     const int32 Bond=Hero->GetResidentBond(Resident->ResidentId);
+    const int32 Rep=Hero->GetFactionReputation(Resident->FactionId);
     for(int32 Row=0;Row<ResidentMoralDecisionCount;++Row){
      const auto Decision=ResidentMoralDecisionFor(Row);
      const int32 Delta=AlignmentAfterChoice(Current,Decision.Outcome,true,false)-Current;
      const int32 BondDelta=ResidentMoralBondAfter(Bond,Row)-Bond;
-     Names[Row]=Decision.Cost>0?FString::Printf(TEXT("%s: %d salvage%s | M%+d B%+d"),Labels[Row],Decision.Cost,Hero->Salvage<Decision.Cost?TEXT(" (short)"):TEXT(""),Delta,BondDelta):
-       FString::Printf(TEXT("%s | M%+d B%+d"),Labels[Row],Delta,BondDelta);
+     const int32 RepDelta=ResidentMoralFactionAfter(Rep,Row)-Rep;
+     Names[Row]=Decision.Cost>0?FString::Printf(TEXT("%s: %d%s | M%+d B%+d F%+d"),Labels[Row],Decision.Cost,Hero->Salvage<Decision.Cost?TEXT(" (short)"):TEXT(""),Delta,BondDelta,RepDelta):
+       FString::Printf(TEXT("%s | M%+d B%+d F%+d"),Labels[Row],Delta,BondDelta,RepDelta);
     }
     Names[ResidentMoralDecisionCount]=TEXT("Back");
    }
@@ -1127,7 +1129,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Morality %d | M: morality, B: bond"),Hero->GetMoralityAlignment());
+   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("Alignment %d | Cost: salvage | M / Bond / Faction"),Hero->GetMoralityAlignment());
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
