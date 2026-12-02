@@ -248,7 +248,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                           "OnMeleeSwing(CurrentSwordAngle, bConnected);",
                           "bEmitSwordImpact && IsValid(this) && !IsActorBeingDestroyed() && GetWorld()"):
             self.assertLess(melee.index(committed), cue)
-        self.assertEqual(melee.count("OnMeleeImpact("), 1)
+        self.assertEqual(melee.count("OnMeleeImpact(ResolvedSwordAngle, ResolvedSwordImpact, Dealt,"), 1)
+        self.assertEqual(melee.count("OnMeleeImpact(ResolvedSwordAngle,Contact.Hit.ImpactPoint,SideDealt,false,"), 1)
+        self.assertLess(melee.index("if(SideDealt<=0.f)continue;"),
+                        melee.index("OnMeleeImpact(ResolvedSwordAngle,Contact.Hit.ImpactPoint,SideDealt,false,"))
         self.assertNotIn("Enemy->", melee[cue:])
 
     def test_impact_feedback_clears_on_defeat_respawn_and_direct_reduced_motion(self):
