@@ -67,6 +67,14 @@ inline bool DebuffActive(float Until,float Now){
  return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
    &&Until>Now&&Until-Now<=DebuffDuration+0.001f;
 }
+inline bool TryFreeze(FDebuffs& State,float Now,bool Eligible){
+ if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(State.NextFreezeAt)
+    ||Now<State.NextFreezeAt||!std::isfinite(Now+FreezeCooldown)
+    ||Now+FreezeDuration<=Now||Now+FreezeCooldown<=Now)return false;
+ State.FreezeUntil=Now+FreezeDuration;
+ State.NextFreezeAt=Now+FreezeCooldown;
+ return true;
+}
 inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
  if(!Eligible||!std::isfinite(Now)||Now<0.f)return;
  const float Until=Now+DebuffDuration;
@@ -74,12 +82,7 @@ inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
  if(School==1){
   // A second confirmed frost hit during chill freezes the target once.
   // The independent cooldown prevents rapid cast chains from locking AI.
-  if(DebuffActive(State.ChillUntil,Now)&&std::isfinite(State.NextFreezeAt)
-      &&Now>=State.NextFreezeAt&&std::isfinite(Now+FreezeCooldown)
-      &&Now+FreezeDuration>Now&&Now+FreezeCooldown>Now){
-   State.FreezeUntil=Now+FreezeDuration;
-   State.NextFreezeAt=Now+FreezeCooldown;
-  }
+  if(DebuffActive(State.ChillUntil,Now))TryFreeze(State,Now,true);
   State.ChillUntil=Until;
  }
  if(School==5)State.WeakenUntil=Until;
@@ -148,6 +151,46 @@ inline constexpr const char* ReactionName(ReactionId Id){
   case ReactionId::WildGrowth:return "WILD GROWTH";
   default:return "";
  }
+}
+// A reaction may strengthen an existing periodic effect but never refresh
+// its tick count/deadline. Base caps still apply.
+inline bool ReinforcePeriodic(FPeriodicState& P,int School,float Damage,float Now){
+ const bool Applied=ApplyPeriodic(P,School,Damage,Now,true);
+ if(Applied)return true;
+ auto& E=School==0?P.Burn:School==1?P.Frost:P.Poison;
+ if(!PeriodicActive(E,Now))return false;
+ const float Cap=School==0?8.f:School==1?5.f:6.f;
+ const float Before=E.Damage;
+ E.Damage=std::fmin(Cap,Before*1.20f);
+ return E.Damage>Before;
+}
+struct FReactionEffect {bool PeriodicChanged=false;float RecoverySeconds=0.f;};
+inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicState& P,
+ float Damage,float Now,bool Eligible){
+ FReactionEffect Out{};
+ if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!std::isfinite(Now)||Now<0.f
+    ||!std::isfinite(Now+3.f)||Now+3.f<=Now)return Out;
+ switch(Id){
+  case ReactionId::ThermalShock:
+   D.ChillUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,1,Damage,Now);break;
+  case ReactionId::ConductiveFrost:
+   D.ChillUntil=Now+DebuffDuration;
+   TryFreeze(D,Now,true);break;
+  case ReactionId::Firestorm:
+   Out.PeriodicChanged=ReinforcePeriodic(P,0,Damage,Now);break;
+  case ReactionId::Wildfire:{
+   const bool B=ReinforcePeriodic(P,0,Damage,Now);
+   const bool N=ReinforcePeriodic(P,5,Damage,Now);
+   Out.PeriodicChanged=B||N;break;
+  }
+  case ReactionId::ArcaneConduit:Out.RecoverySeconds=0.65f;break;
+  case ReactionId::WildGrowth:
+   D.WeakenUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,5,Damage,Now);break;
+  default:break;
+ }
+ return Out;
 }
 inline bool MarkActive(FElementMark Mark,float Now) {
  return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
