@@ -148,7 +148,7 @@ static func _roll_strength(roll:Dictionary)->int:
  return strength
 
 static func totals(state:Dictionary)->Dictionary:
- var stats:Dictionary={"weapon_power":0,"armor":0,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
+ var stats:Dictionary={"weapon_power":0,"armor":0,"shield":0,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
  var slots_value:Variant=state.get("equipped",{})
  var owned_value:Variant=state.get("items",{})
  var rolls_value:Variant=state.get("loot_rolls",[])
@@ -181,15 +181,24 @@ static func totals(state:Dictionary)->Dictionary:
   var item:Dictionary=CATALOG.get_item(item_id)
   if item.is_empty() or slot_for(item)!=slot:continue
   var power:int=int(item["power"])
+  var shield:int=CATALOG.shield_rating(item)
   match str(item["category"]):
    "weapon":stats["weapon_power"]+=power
    "armor":stats["armor"]+=power
-   "offhand","accessory":stats["magic"]+=power
+   "offhand":
+    if shield>0:
+     stats["shield"]+=shield
+     stats["armor"]+=shield
+    else:stats["magic"]+=power
+   "accessory":stats["magic"]+=power
   # Apply only a matching owned item's highest rolled bonus.
   var best_roll:Dictionary=best_by_item.get(item_id,{})
   var bonus:int=_safe_roll_number(best_roll.get("power_bonus",0),12)
   if str(item["category"])=="weapon":stats["weapon_power"]+=bonus
   elif str(item["category"])=="armor":stats["armor"]+=bonus
+  elif shield>0:
+   stats["shield"]+=bonus
+   stats["armor"]+=bonus
   else:stats["magic"]+=bonus
   var affixes:Variant=best_roll.get("affixes",[])
   if not affixes is Array:continue
