@@ -73,6 +73,27 @@ int main() {
     CleaveYaw(2,3)!=55.f||CleaveYaw(3,1)!=-50.f||CleaveYaw(2,4)!=0.f||
     CleaveDamageScale(1,0)!=0.55f||CleaveDamageScale(1,1)!=0.30f||
     CleaveDamageScale(2,2)!=0.20f||CleaveDamageScale(2,4)!=0.f)return 32;
+ // Crowd context is bounded, rejects rear/invalid candidates and never
+ // changes the legal bag or guard precedence.
+ using namespace MoonfallOmniattack;
+ FCrowd crowd;
+ crowd.Add(-1.f,0.f);crowd.Add(std::nanf(""),1.f);
+ if(CrowdPreference(crowd)!=-1)return 33;
+ crowd.Add(0.9f,0.4f);
+ if(CrowdPreference(crowd)!=-1)return 34;
+ crowd.Add(0.9f,0.f);
+ if(CrowdPreference(crowd)!=1)return 35;
+ crowd.Add(0.8f,-0.4f);
+ if(CrowdPreference(crowd)!=2)return 36;
+ for(int i=0;i<20;++i)crowd.Add(0.8f,-0.4f);
+ if(crowd.Left!=2u)return 37;
+ FCrowd left;left.Add(0.8f,-0.4f);left.Add(0.8f,-0.5f);
+ if(CrowdPreference(left)!=3)return 38;
+ for(int i=-1;i<14;++i){
+  if(ComboFinisher(i,false)||ComboFinisher(i,true)!=(i==3||i==7||i==11))return 39;
+ }
+ if(CleaveFinisherScale(false)!=1.f||CleaveFinisherScale(true)!=1.1f||
+    CleavePostureRate(true)!=0.75f||CleavePostureRate(false)!=0.5f)return 40;
  using MoonfallOmniattack::Profile;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
@@ -212,12 +233,30 @@ int main() {
                       "Contact.Target.Get()", "Extra->Health<=0.f",
                       "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
                       "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
-                      "SideDealt*Attack.PostureScale*0.5f", "OnMeleeImpact(",
+                      "SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)", "OnMeleeImpact(",
                       "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "||bAtlasOpen||bTalentWebOpen||bResidentContextOpen"):
             self.assertIn(token, cleave)
         for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
                       "CommitResidentCombatDamage(", "AddIgnoredActor(", "TraceSwordCleave("):
             self.assertNotIn(token, cleave)
+
+    def test_crowd_selection_and_finishers_use_committed_sword_pipeline(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertEqual(melee.count("OverlapMultiByObjectType("), 1)
+        self.assertLess(melee.index("if (Stamina < Cost) return;"),
+                        melee.index("OverlapMultiByObjectType("))
+        self.assertLess(melee.index("PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);"),
+                        melee.index("MoonfallOmniattack::Next("))
+        for token in ("Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0",
+                      "Seen.Contains(Target)", "Target->Health<=0.f",
+                      "ComboFinisher(IncomingStage,bConnected)",
+                      "CleaveFinisherScale(bCleaveFinisher)",
+                      "CleavePostureRate(bCleaveFinisher)"):
+            self.assertIn(token, melee)
+        self.assertLess(melee.index("const bool bConnected = Dealt > 0.f;"),
+                        melee.index("ComboFinisher(IncomingStage,bConnected)"))
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
