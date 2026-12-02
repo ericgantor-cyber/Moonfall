@@ -109,7 +109,9 @@ class ChronicleIntegration(unittest.TestCase):
             "Chronicle.Valid && ChronicleCard.Visible",
             "const int32 ChapterIndex = Hero->AtlasChronicleChapter >= 0",
             "MoonfallChronicle::BeatState(",
-            "const bool bSelected = Chapter == ChapterIndex",
+            "const bool bSelected = bPoliticalPage?Chapter==MoonfallChronicle::BeatsPerAct:Chapter==ChapterIndex",
+            "const bool bPoliticsUnlocked=MoonfallChronicle::RecordedEnding(",
+            "const bool bPoliticalPage=bPoliticsUnlocked&&Hero->AtlasChronicleChapter==MoonfallChronicle::BeatsPerAct;",
             "ChapterState == MoonfallChronicle::EBeatState::Hidden",
             "ChapterState == MoonfallChronicle::EBeatState::Cleared",
             "ChronicleCard.TabLeft + ChronicleCard.TabWidth * Chapter",
@@ -198,14 +200,14 @@ class ChronicleIntegration(unittest.TestCase):
             self.hero,
         )
         self.assertIn("AtlasChronicleChapter = -1;", self.pawn)
-        self.assertIn("if (AtlasSelectedRegion != Zone) AtlasChronicleChapter = -1",
+        self.assertIn("if (AtlasSelectedRegion != Zone) {AtlasChronicleChapter = -1;ResetStrongholdTravelSelection();}",
                       self.pawn)
         self.assertIn(
-            "if (AtlasSelectedRegion != Slot / 5) AtlasChronicleChapter = -1",
+            "if (AtlasSelectedRegion != Slot / 5) {AtlasChronicleChapter = -1;ResetStrongholdTravelSelection();}",
             self.pawn,
         )
         self.assertIn(
-            "if (AtlasSelectedRegion != PreviousRegion) AtlasChronicleChapter = -1",
+            "if (AtlasSelectedRegion != PreviousRegion) {AtlasChronicleChapter = -1;ResetStrongholdTravelSelection();}",
             self.pawn,
         )
         self.assertIn("NextChapter(", self.ui)
