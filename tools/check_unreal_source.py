@@ -4710,8 +4710,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bRetreatFlankLeft = !bRetreatFlankLeft;", self.enemy_cpp)
         self.assertIn("Now >= TacticalRetreatUntil && Now < TacticalReengageUntil", self.enemy_cpp)
         self.assertIn("FlankSign = bRetreatFlankLeft ? -1.f : 1.f;", self.enemy_cpp)
-        self.assertIn("const float ChaseMultiplier = bTacticalReengage ? 1.2f : 1.f;", self.enemy_cpp)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta", self.enemy_cpp)
+        self.assertIn("const float ChaseMultiplier = (bTacticalReengage ? 1.2f : 1.f) * (bCanSeeHero?Personality.Chase:1.f);", self.enemy_cpp)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill", self.enemy_cpp)
         self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, TacticalRetreatUntil + 0.25f);", self.enemy_cpp)
         self.assertIn("if (bElite && !bBoss && Now < TacticalRetreatUntil", self.enemy_cpp)
         self.assertIn("Now >= HitReactionEndsAt && Now >= PostureBrokenUntil", self.enemy_cpp)
@@ -4724,12 +4724,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_elites_and_late_bosses_strafe_only_during_attack_recovery(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("&& (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2))", tick)
+        self.assertIn("&& (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2 ) || (bCanSeeHero && Personality.Strafe>1.f))", tick)
         self.assertIn("WindupEndsAt < 0.f && Now < NextAttackAt", tick)
         self.assertIn("Now >= HitReactionEndsAt && Now >= PostureBrokenUntil", tick)
         self.assertIn("(bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f", tick)
         self.assertIn("const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));", tick)
-        self.assertIn("StrafeSpeed * SafeAIDelta;", tick)
+        self.assertIn("StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;", tick)
         self.assertIn("AddActorWorldOffset(StrafeStep, true, &StrafeHit);", tick)
         self.assertLess(tick.index("AddActorWorldOffset(StrafeStep, true, &StrafeHit);"),
                         tick.index("if ((bBoss || bCanSeeHero) && WindupEndsAt < 0.f && Now >= NextAttackAt) {"))
@@ -5087,7 +5087,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (BossPhase >= 2)", tick)
         self.assertIn("FlankDistance = 175.f;", tick)
         self.assertIn("FlankDistance = 125.f;", tick)
-        self.assertIn("Target += Side.GetSafeNormal() * FlankDistance * FlankSign;", tick)
+        self.assertIn("Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;", tick)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertEqual(tick.count("Nav->ProjectPointToNavigation("), 1)
         self.assertIn("const FVector ChaseDirection = Direction.GetSafeNormal();", tick)
@@ -5105,7 +5105,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         movement.index("} else if (bDungeonScout) {"))
         self.assertLess(movement.index("} else if (bDungeonScout) {"),
                         movement.index("} else {"))
-        self.assertIn("Target += Side.GetSafeNormal() * FlankDistance * FlankSign;", movement)
+        self.assertIn("Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;", movement)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertEqual(tick.count("Nav->ProjectPointToNavigation("), 1)
         self.assertIn("const FVector ChaseDirection = Direction.GetSafeNormal();", tick)
