@@ -165,7 +165,7 @@ func _refresh_realm_choices() -> void:
   key_ring_details.text = KEY_RING.display_lines(key_ring_state)
  if is_instance_valid(gear_status):
   var stats:Dictionary=EQUIPMENT.totals(gear_state)
-  gear_status.text="GOLD "+str(gear_state.get("gold",0))+" | GEAR | Weapon +"+str(stats["weapon_power"])+" • Armor "+str(stats["armor"])+" • Magic "+str(stats["magic"])+" • Luck "+str(stats["luck"])+" | Owned types "+str(gear_state.get("items",{}).size())
+  gear_status.text="GOLD "+str(gear_state.get("gold",0))+" | GEAR | Weapon +"+str(stats["weapon_power"])+" • Armor "+str(stats["armor"])+" (Shield "+str(stats["shield"])+") • Magic "+str(stats["magic"])+" • Luck "+str(stats["luck"])+" | Owned types "+str(gear_state.get("items",{}).size())
  var decided:bool = state["choices"].has("realm_village_aid") or state["choices"].has("realm_village_betray")
  for button in realm_choice_buttons:
   if is_instance_valid(button):
