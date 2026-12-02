@@ -132,6 +132,8 @@ namespace MoonfallAttributes {
  constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
   return Critical?(Legendary?1.65f:1.5f):1.f;
  }
+ // Existing equipment-only mitigation ceiling. Shared by gameplay and HUD.
+ inline constexpr float EquipmentArmorCeiling=0.34f;
  // Legendary perk values are shared by gameplay and character-sheet labels.
  constexpr float LegendaryArmorBonus(bool Active) {return Active?0.015f:0.f;}
  constexpr float LegendaryHasteBonus(bool Active) {return Active?0.025f:0.f;}
