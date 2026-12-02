@@ -49,9 +49,10 @@ inline float ConsumePeriodic(FPeriodicEffect& E,float Now){
  if(--E.Remaining==0)E={};else E.Next=Now+1.f;
  return Damage;
 }
-inline float NonlethalPeriodicDamage(float Health,float Damage){
- if(!std::isfinite(Health)||!std::isfinite(Damage)||Health<=1.f||Damage<=0.f)return 0.f;
- return std::fmin(Health-1.f,Damage);
+// Periodic effects may deliver a killing blow. Clamp only overkill.
+inline float PeriodicDamage(float Health,float Damage){
+ if(!std::isfinite(Health)||!std::isfinite(Damage)||Health<=0.f||Damage<=0.f)return 0.f;
+ return std::fmin(Health,Damage);
 }
 
 
