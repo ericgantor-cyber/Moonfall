@@ -14,9 +14,96 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOmniattack.h"
 #include <limits>
 #include <cassert>
+#include <cmath>
+#include <cstdio>
+
+// Engine-free neutral encounter model, not a native playtest.
+// All swings connect and use one complete four-angle cycle. No talents,
+// crits, posture, guard, racial buffs, positioning or regeneration delays.
+// Base HP fixtures are illustrative (normal/elite/boss), not authored encounters.
+// Resource numbers are gross demand, not sustainable throughput.
+struct FBalanceCycle {
+    double Primary=0, Pack=0, Seconds=0, Stamina=0;
+};
+static FBalanceCycle NeutralMeleeCycle(int Level,int Tier,int Style) {
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    FBalanceCycle Out{};
+    const auto Stats=BuildPrimary(Level,Tier,Tier,Tier);
+    const float Base=(18.f+Tier*1.15f)
+        *(1.f+MeleeBonusBps(Stats)*0.0001f)
+        *(1.f+MeleeLevelBonusBps(Level)*0.0001f);
+    for(int Angle=0;Angle<4;++Angle){
+        const auto Attack=StyledProfile(Angle,Style);
+        const float Raw=Base*Attack.DamageScale;
+        const float Hit=MeleeHitDamage(Raw);
+        Out.Primary+=Hit;
+        Out.Pack+=Hit;
+        for(int I=0;I<CleaveTargetCap(Angle);++I)
+            Out.Pack+=MeleeHitDamage(Raw*WeaponStyle(Style).Cleave*CleaveDamageScale(Angle,I));
+        const float Recovery=0.48f*Attack.RecoveryScale;
+        Out.Seconds+=Recovery<0.1f?0.1f:Recovery>1.5f?1.5f:Recovery;
+        Out.Stamina+=8.f;
+    }
+    return Out;
+}
+static void TestCombatBalanceMatrix(){
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    const float FixtureHP[]={80.f,160.f,400.f};
+    const float ManaCosts[]={16.f,13.f,22.f,25.f,18.f,14.f};
+    const float Cooldowns[]={0.8f,0.65f,1.2f,2.f,1.f,0.9f};
+    for(int L=1;L<=100;++L){
+        const int NormalTier=LootTier(L,false,false),EliteTier=LootTier(L,true,false),BossTier=LootTier(L,false,true);
+        const int Tiers[]={NormalTier,EliteTier,BossTier};
+        for(int Tier:Tiers){
+            const auto Sword=NeutralMeleeCycle(L,Tier,0);
+            for(int Style=0;Style<4;++Style){
+                const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
+                const double DPS=Cycle.Primary/Cycle.Seconds;
+                const double PackDPS=Cycle.Pack/Cycle.Seconds;
+                const double Relative=DPS/(Sword.Primary/Sword.Seconds);
+                assert(std::isfinite(DPS)&&DPS>0);
+                assert(Relative>=0.90&&Relative<=1.20);
+                assert(PackDPS>=DPS&&PackDPS<=2.25*DPS);
+                assert(Cycle.Stamina==32.0&&Cycle.Seconds>0);
+                assert(std::isfinite(Cycle.Stamina/Cycle.Seconds));
+                for(int Rank=0;Rank<3;++Rank){
+                    const double HP=FixtureHP[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                    const double TTK=HP/DPS;
+                    assert(std::isfinite(TTK)&&TTK>0);
+                    if(Rank>0)assert(TTK>FixtureHP[0]*EnemyHealthScaleBps(L,false)*0.0001/DPS);
+                    ++Cases;
+                }
+            }
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<6;++School){
+                if(School==3)continue; // healing is not hostile DPS
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))
+                    *(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                const double DPS=SpellHitDamage(Raw,1.f)/Cooldowns[School];
+                const double ManaDemand=ManaCosts[School]/Cooldowns[School];
+                const double CombatRegen=8.f*0.5f*(1.f+AccessoryTierManaBonus(Tier));
+                assert(std::isfinite(DPS)&&DPS>0);
+                assert(ManaDemand>CombatRegen); // neutral repeated casting is mana-limited
+                assert(SpellHitDamage(Raw*2.f,2.f)==2.f*SpellHitDamage(Raw,1.f));
+                for(int Rank=0;Rank<3;++Rank){
+                    const double HP=FixtureHP[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                    assert(std::isfinite(HP/DPS)&&HP/DPS>0);
+                    ++Cases;
+                }
+            }
+        }
+    }
+    assert(Cases==8100);
+    std::printf("Neutral combat balance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
+    TestCombatBalanceMatrix();
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
