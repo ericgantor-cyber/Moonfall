@@ -94,6 +94,30 @@ int main() {
    if (MoonfallOmniattack::GuardDamageScale(angle,guard,true)!=1.f) return 17;
   }
  }
+ // Context priority remains subordinate to guard avoidance and flow variety.
+ using MoonfallOmniattack::PreferredAngle;
+ if(PreferredAngle(74,100,false,false)!=-1 || PreferredAngle(75,100,false,false)!=2 ||
+    PreferredAngle(100,100,true,false)!=0 || PreferredAngle(0,100,false,true)!=0 ||
+    PreferredAngle(100,0,false,false)!=-1 || PreferredAngle(101,100,false,false)!=-1 ||
+    PreferredAngle(std::nanf(""),100,false,false)!=-1) return 22;
+ for(int guard=-1;guard<4;++guard) for(int prefer=-1;prefer<4;++prefer)
+  for(unsigned seed=0;seed<12;++seed){
+   MoonfallOmniattack::FFlow flow;
+   int previous=-1;
+   for(int cycle=0;cycle<8;++cycle){
+    unsigned seen=0;
+    for(int step=0;step<4;++step){
+     unsigned eligible=flow.Remaining?flow.Remaining:15u;
+     if(eligible==15u&&previous>=0)eligible&=~(1u<<previous);
+     if(guard>=0&&(eligible&~(1u<<guard)))eligible&=~(1u<<guard);
+     const int angle=MoonfallOmniattack::Next(flow,seed+step,guard,prefer);
+     if(angle<0||angle>3||angle==previous||!(eligible&(1u<<angle))||(seen&(1u<<angle)))return 23;
+     if(prefer>=0&&(eligible&(1u<<prefer))&&angle!=prefer)return 24;
+     seen|=1u<<angle;previous=angle;
+    }
+    if(seen!=15)return 25;
+   }
+  }
  if(MoonfallOmniattack::AnticipatedGuard(-1)!=-1 ||
     MoonfallOmniattack::GuardDamageScale(-1,-1,false)!=1.f) return 18;
  for(int pattern=0;pattern<4;++pattern) {
@@ -163,6 +187,10 @@ int main() {
                         melee.index("NextMeleeAttackAt = Now +"))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
         self.assertIn("!Enemy->IsActorBeingDestroyed()", melee)
+        self.assertIn("PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady)", melee)
+        self.assertIn("AvoidAngle, PreferAngle);", melee)
+        self.assertIn("FMath::Square(Reach+50.f)", melee)
+        self.assertIn("FMath::IsFinite(Prior->Health) && Prior->Health>0.f", melee)
         self.assertIn("MoonfallOmniattack::Profile(Hero->CurrentSwordAngle)", hud)
         self.assertIn('TEXT("%s | FLOW %d/4")', hud)
 
