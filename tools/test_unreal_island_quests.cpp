@@ -882,8 +882,52 @@ static void TestFrostFreezeControl(){
     assert(!Frozen(D,std::numeric_limits<float>::quiet_NaN(),true));
     std::printf("Frost freeze policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Enumerate every combination of the seven status entries.
+static void TestElementalStatusSnapshot(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(unsigned Mask=0;Mask<128;++Mask)
+      for(int Eligible=0;Eligible<2;++Eligible)
+        for(int Step=0;Step<=40;++Step){
+            FDebuffs D{};
+            FPeriodicState P{};
+            if(Mask&1u)D.FreezeUntil=0.85f;
+            if(Mask&2u)D.ChillUntil=3.f;
+            if(Mask&4u)assert(ApplyPeriodic(P,0,100.f,0.f,true));
+            if(Mask&8u)assert(ApplyPeriodic(P,5,100.f,0.f,true));
+            if(Mask&16u)assert(ApplyPeriodic(P,1,100.f,0.f,true));
+            if(Mask&32u)D.WeakenUntil=3.f;
+            const float Now=Step*0.1f;
+            const auto S=StatusSnapshot(D,P,Now,Eligible!=0,(Mask&64u)!=0,4.f);
+            unsigned Expected=0;
+            if(Eligible){
+             if(Now<0.85f)Expected|=Mask&1u;
+             if(Now<3.f)Expected|=Mask&(2u|32u);
+             if(Now<4.f)Expected|=Mask&(4u|8u|16u|64u);
+            }
+            unsigned Seen=0;
+            assert(S.Count>=0&&S.Count<=7);
+            for(int I=0;I<S.Count;++I){
+             const auto& E=S.Entries[I];
+             const unsigned Bit=1u<<static_cast<unsigned>(E.Id);
+             assert(!(Seen&Bit));
+             Seen|=Bit;
+             assert(std::isfinite(E.Seconds)&&E.Seconds>0.f&&E.Seconds<=E.Duration+0.001f);
+            }
+            assert(Seen==Expected);
+            ++Cases;
+        }
+    assert(Cases==10496);
+    FDebuffs D{};
+    FPeriodicState P{};
+    D.ChillUntil=100.f;
+    assert(StatusSnapshot(D,P,0.f,true,true,100.f).Count==0);
+    assert(StatusSnapshot(D,P,std::numeric_limits<float>::quiet_NaN(),true,true,4.f).Count==0);
+    std::printf("Elemental HUD status policy: %u cases (not native rendering).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalStatusSnapshot();
     TestFrostFreezeControl();
     TestElementalPeriodicDamage();
     TestArcaneWardDispel();
