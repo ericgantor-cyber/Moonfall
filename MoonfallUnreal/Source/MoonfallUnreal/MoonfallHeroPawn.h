@@ -848,6 +848,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void EquipSelectedInventoryItem();
  // Salvage only un-equipped entries. Returns false for invalid/protected gear.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") bool SalvageInventoryItem(int32 InventoryIndex);
+ // Read-only currency-cap hint for the selected bag item.
+ bool IsInventorySalvagePayoutCapped(int32 InventoryIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void SalvageSelectedInventoryItem();
  // Spend salvage to upgrade selected gear, including currently equipped pieces. Tier 25 cap.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Crafting") bool UpgradeInventoryItem(int32 InventoryIndex);
