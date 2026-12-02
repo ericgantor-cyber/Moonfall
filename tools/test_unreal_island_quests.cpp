@@ -149,6 +149,14 @@ int main() {
         constexpr auto Complete=SetBuildProfile(4,4,4);
         static_assert(Complete.CompleteFamilies==3&&Complete.PiecesNeeded==0);
         static_assert(SetBuildProfile(-1,0,999).CompleteFamilies==1);
+        static_assert(MightSpellBonus(-1)==0.f&&MightSpellBonus(0)==0.f);
+        static_assert(MightSpellBonus(1000)==0.10f&&InsightManaBonus(1000)==0.20f&&ResolveStaminaBonus(1000)==0.30f);
+        for(int Points=-10;Points<=250;++Points){
+            const float M=Points*0.001f,I=Points*0.002f,R=Points*0.003f;
+            assert(MightSpellBonus(Points)==(M<0.f?0.f:M>0.10f?0.10f:M));
+            assert(InsightManaBonus(Points)==(I<0.f?0.f:I>0.20f?0.20f:I));
+            assert(ResolveStaminaBonus(Points)==(R<0.f?0.f:R>0.30f?0.30f:R));
+        }
         static_assert(TwoPieceSetBonus(1,1)==0.f&&TwoPieceSetBonus(1,2)==0.03f);
         static_assert(TwoPieceSetBonus(2,2)==0.03f&&TwoPieceSetBonus(3,2)==0.04f);
         static_assert(ThreePieceSetBonus(1,2)==0.f&&ThreePieceSetBonus(1,3)==0.04f);
