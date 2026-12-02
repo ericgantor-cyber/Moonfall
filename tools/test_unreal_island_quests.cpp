@@ -790,10 +790,10 @@ static void TestElementalPeriodicDamage(){
         for(int Eligible=0;Eligible<2;++Eligible){
             FPeriodicState S{};
             const bool Applied=ApplyPeriodic(S,School,float(Damage),0.f,Eligible!=0);
-            assert(Applied==(Eligible&&(School==0||School==5)));
-            auto& E=School==0?S.Burn:S.Poison;
+            assert(Applied==(Eligible&&(School==0||School==1||School==5)));
+            auto& E=School==0?S.Burn:School==1?S.Frost:S.Poison;
             if(Applied){
-                const float Expected=std::fmin(School==0?8.f:6.f,Damage*(School==0?0.10f:0.08f));
+                const float Expected=std::fmin(School==0?8.f:School==1?5.f:6.f,Damage*(School==0?0.10f:School==1?0.06f:0.08f));
                 assert(!ApplyPeriodic(S,School,float(Damage)*2.f,0.5f,true));
                 assert(ConsumePeriodic(E,0.99f)==0.f);
                 for(int Tick=1;Tick<=3;++Tick){
@@ -806,12 +806,12 @@ static void TestElementalPeriodicDamage(){
             }else assert(E.Remaining==0);
             ++Cases;
         }
-    for(int School:{0,5})
+    for(int School:{0,1,5})
       for(int Damage=1;Damage<=200;++Damage)
         for(int Health=1;Health<=5;++Health){
             FPeriodicState S{};
             assert(ApplyPeriodic(S,School,float(Damage),0.f,true));
-            auto& E=School==0?S.Burn:S.Poison;
+            auto& E=School==0?S.Burn:School==1?S.Frost:S.Poison;
             const float Tick=ConsumePeriodic(E,2.5f);
             assert(Tick>0.f&&E.Remaining==2);
             assert(ConsumePeriodic(E,2.5f)==0.f);
@@ -820,11 +820,12 @@ static void TestElementalPeriodicDamage(){
             assert(ConsumePeriodic(E,4.f)==0.f&&E.Remaining==0);
             ++Cases;
         }
-    assert(Cases==5200);
+    assert(Cases==6200);
     FPeriodicState Both{};
     assert(ApplyPeriodic(Both,0,100.f,0.f,true));
     assert(ApplyPeriodic(Both,5,100.f,0.f,true));
-    assert(ConsumePeriodic(Both.Burn,1.f)+ConsumePeriodic(Both.Poison,1.f)==14.f);
+    assert(ApplyPeriodic(Both,1,100.f,0.f,true));
+    assert(ConsumePeriodic(Both.Burn,1.f)+ConsumePeriodic(Both.Poison,1.f)+ConsumePeriodic(Both.Frost,1.f)==19.f);
     assert(NonlethalPeriodicDamage(5.f,14.f)==4.f);
     assert(!ApplyPeriodic(Both,0,std::numeric_limits<float>::infinity(),1.f,true));
     assert(!ApplyPeriodic(Both,0,100.f,std::numeric_limits<float>::quiet_NaN(),true));
