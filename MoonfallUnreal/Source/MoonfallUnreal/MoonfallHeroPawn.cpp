@@ -9476,7 +9476,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  SwordBuffer.Clear();
  ReleaseBackpackPointer();
  FocusedResident = Resident;
- bResidentContextOpen = true; bResidentMoralMenu=false; NotifyGuardModalEntry(this);
+ bResidentMoralMenu=false; bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -9541,7 +9541,7 @@ void AMoonfallHeroPawn::CastRightMouse() {
     SwordBuffer.Clear();
     ReleaseBackpackPointer();
     FocusedResident = Resident;
-    bResidentContextOpen = true; bResidentMoralMenu=false;    NotifyGuardModalEntry(this);
+    bResidentMoralMenu=false; bResidentContextOpen = true;    NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
     bResidentTurnInPending = false;
        if (APlayerController* PC = Cast<APlayerController>(Controller)) {
