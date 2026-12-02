@@ -5620,10 +5620,25 @@ bool AMoonfallHeroPawn::IsStrongholdTravelUnlocked(int32 Zone) const {
 }
 bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const {
  return PendingStrongholdTravelZone==AtlasSelectedRegion&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)
-   &&FPlatformTime::Seconds()<StrongholdTravelConfirmAt+5.0;
+   &&FPlatformTime::Seconds()<StrongholdTravelConfirmAt+12.0;
+}
+FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
+ if(Zone<0||Zone>=6)return TEXT("TRAVEL LOCKED");
+ if(!IsCompanionPartyRestoreReady())return TEXT("LOADING PROGRESS");
+ const int32 Victories=GetDefeatedDungeonBossCount(Zone);
+ if(Victories<5)return FString::Printf(TEXT("CLEAR BOSSES %d/5"),Victories);
+ if(!HasDiscoveredShrine(FName(StrongholdShrineIds[Zone])))return TEXT("VISIT STRONGHOLD");
+ if(IsRecentlyInCombatForAmbientAI())return TEXT("IN COMBAT");
+ if(StrongholdTravelStatusZone==Zone&&!StrongholdTravelStatus.IsEmpty())return StrongholdTravelStatus;
+ return IsStrongholdTravelArmed()?TEXT("CONFIRM TRAVEL [A]"):TEXT("FAST TRAVEL [A]");
 }
 bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  const int32 Zone=AtlasSelectedRegion;
+ StrongholdTravelStatus.Reset(); StrongholdTravelStatusZone=Zone;
+ const auto Reject=[this](const TCHAR* Reason){
+  PendingStrongholdTravelZone=INDEX_NONE; StrongholdTravelConfirmAt=0.0;
+  StrongholdTravelStatus=Reason; return false;
+ };
  const auto* Movement=GetCharacterMovement();
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
     ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
@@ -5632,7 +5647,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
     ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
-    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return false;
+    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
  const double Now=FPlatformTime::Seconds();
  if(!IsStrongholdTravelArmed()){
   PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+0.35;return true;
@@ -5642,20 +5657,21 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  const AMoonfallCheckpointShrine* Destination=nullptr;
  for(TActorIterator<AMoonfallCheckpointShrine> It(GetWorld());It;++It){
   if(IsValid(*It)&&!It->IsActorBeingDestroyed()&&It->ShrineId==FName(StrongholdShrineIds[Zone])){
-   if(Destination)return false;
+   if(Destination)return Reject(TEXT("INVALID DESTINATION"));
    Destination=*It;
   }
  }
- if(!IsValid(Destination))return false;
- const FVector Target=Destination->GetRespawnLocation(),Origin=GetActorLocation();
+ if(!IsValid(Destination))return Reject(TEXT("DESTINATION MISSING"));
+ FVector Target=Destination->GetRespawnLocation();
+ const FVector Origin=GetActorLocation();
  if(Target.ContainsNaN()||Origin.ContainsNaN()||Target.SizeSquared()>=1.0e14
-    ||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return false;
+    ||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return Reject(TEXT("INVALID DESTINATION"));
  for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
   const auto* Enemy=*It;
   if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
   if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
     ||FVector::DistSquared(Enemy->GetActorLocation(),Origin)<=FMath::Square(1200.f)
-    ||FVector::DistSquared(Enemy->GetActorLocation(),Target)<=FMath::Square(1200.f))return false;
+    ||FVector::DistSquared(Enemy->GetActorLocation(),Target)<=FMath::Square(1200.f))return Reject(TEXT("ENEMIES NEARBY"));
  }
  const auto* Capsule=GetCapsuleComponent();
  if(!IsValid(Capsule)||GetActorQuat().ContainsNaN())return false;
@@ -5663,14 +5679,35 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
  if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallStrongholdTravel),false,this);
- if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
- if(!TeleportTo(Target,GetActorRotation(),false,false))return false;
+ // Resolve actual static walkable ground, not merely an empty point above a shrine.
+ FHitResult Floor;
+ const FVector Foot=Target-FVector(0,0,HalfHeight);
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,80),Foot-FVector(0,0,180),ECC_Visibility,Params)
+    ||!Floor.bBlockingHit||!IsValid(Floor.GetComponent())||Floor.ImpactPoint.ContainsNaN()
+    ||Floor.ImpactNormal.ContainsNaN()||Floor.ImpactNormal.Z<0.7f
+    ||Floor.GetComponent()->Mobility!=EComponentMobility::Static
+    ||Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return Reject(TEXT("UNSAFE GROUND"));
+ Target=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
+ if(Target.ContainsNaN()||Target.SizeSquared()>=1.0e14||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return Reject(TEXT("INVALID DESTINATION"));
+ const FVector Extent(Radius,Radius,HalfHeight);
+ const FBox LandingBounds(Target-Extent,Target+Extent);
+ for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It){
+  const auto* Volume=*It;
+  if(!IsValid(Volume)||!Volume->bWaterVolume)continue;
+  const FBox Bounds=Volume->GetComponentsBoundingBox(true);
+  if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()||Bounds.Intersect(LandingBounds))return Reject(TEXT("UNSAFE WATER"));
+ }
+ if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
+    ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
+ if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
+ if(!IsValid(this)||IsActorBeingDestroyed())return true;
  GetCharacterMovement()->StopMovementImmediately();
  ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
+ StrongholdTravelStatus.Reset();StrongholdTravelStatusZone=INDEX_NONE;
  bRunePanelOpen=false;
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen) return;
