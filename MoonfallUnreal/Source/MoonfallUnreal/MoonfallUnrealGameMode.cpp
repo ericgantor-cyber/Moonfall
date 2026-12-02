@@ -19,6 +19,14 @@
 #include "EngineUtils.h"
 
 namespace {
+ // Keep guard hostility out of modal UI without changing the wanted ledger.
+ bool IsGuardCombatSuspended(const AMoonfallHeroPawn* Hero){
+  if(!IsValid(Hero)||!Hero->GetWorld()||Hero->GetWorld()->IsPaused())return true;
+  return Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen
+      ||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bResidentContextOpen
+      ||Hero->bTalentWebOpen||Hero->bCharacterRacePageOpen||Hero->bCharacterRepPageOpen
+      ||Hero->bCharacterProfessionsPageOpen||Hero->bQuestLogOpen;
+ }
  // Optional, in-place authored montages. Missing or incompatible cues never
  // change the authoritative warning/strike outcome.
  void PlayGuardCombatPresentation(AMoonfallWorldNPC* Guard,FName Cue){
@@ -612,7 +620,7 @@ bool AMoonfallUnrealGameMode::HasGuardPursuitEvidence(const AMoonfallWorldNPC* G
 }
 bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero,bool& bPursuitBudgetUsed) {
  UWorld* World=GetWorld();
- if(bPursuitBudgetUsed||!HasAuthority()||!World||!IsValid(Hero)||GetWantedSeconds(Hero)<=0
+ if(bPursuitBudgetUsed||!HasAuthority()||!World||!IsValid(Hero)||IsGuardCombatSuspended(Hero)||GetWantedSeconds(Hero)<=0
     ||!HasGuardPursuitEvidence(Guard)||Guard->bAmbientVisitor||!Guard->bUsePersonalityRoutines
     ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
     ||Hero->FocusedResident.Get()==Guard||Hero->Health<=0.f)return false;
@@ -648,7 +656,7 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
 int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const {
  const AMoonfallWorldNPC* Guard=WarnedGuard.Get();
  if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
-    ||Hero->bResidentContextOpen||GetWantedSeconds(Hero)<=0||!IsValid(Guard)||!HasGuardPursuitEvidence(Guard)
+    ||Hero->bResidentContextOpen||IsGuardCombatSuspended(Hero)||GetWantedSeconds(Hero)<=0||!IsValid(Guard)||!HasGuardPursuitEvidence(Guard)
     ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
     ||Hero->FocusedResident.Get()==Guard||!FMath::IsFinite(GuardWarningAt)||GuardWarningAt<0.0)return 0;
  // This HUD accessor can run every frame: do not trace or mutate gameplay state.
@@ -667,7 +675,7 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
     ||GetWantedSeconds(Hero)<=0||!HasGuardPursuitEvidence(Guard)
     ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
     ||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
-    ||Hero->bResidentContextOpen||Hero->FocusedResident.Get()==Guard){
+    ||Hero->bResidentContextOpen||IsGuardCombatSuspended(Hero)||Hero->FocusedResident.Get()==Guard){
   ResetWarning();return false;
  }
  const FVector From=Guard->GetActorLocation(),To=Hero->GetActorLocation();
