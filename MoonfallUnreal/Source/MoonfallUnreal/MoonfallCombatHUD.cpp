@@ -2438,7 +2438,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
    const auto ShieldStyle=Hero->GetEquippedShieldStyle();
    const float ShieldProtection=Hero->GetEquippedShieldProtection();
-   const float EffectiveShield=FMath::Max(0.f,Hero->GetEquipmentArmorMitigation()-Hero->GetEquipmentArmorMitigation(false));
+   const float SheetArmor=Hero->GetEquipmentArmorMitigation();
+   const float EffectiveShield=FMath::Max(0.f,SheetArmor-Hero->GetEquipmentArmorMitigation(false));
    const FString ShieldStatus=ShieldProtection>0.f
        ? (EffectiveShield>0.00001f
           ? FString::Printf(TEXT(" | Shield +%.1f%%"),EffectiveShield*100.f)
@@ -2451,29 +2452,32 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
      TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
-     FString::Printf(TEXT("Str %d%s  Agi %d%s  Int %d%s  Sta %d"),
-       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility),
+     FString::Printf(TEXT("Strength %d%s | Agility %d%s"),
+       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility)),
+     FString::Printf(TEXT("Intellect %d%s | Stamina %d"),
        Primary.Intellect,PrimaryDRMark(Primary.Intellect),Primary.Stamina),
+     FString::Printf(TEXT("Armor %.1f%% / 34%% cap%s"),SheetArmor*100.f,*ShieldStatus),
+     TEXT("SECONDARY STATS | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Critical Strike %.1f%%%s | Haste %.1f%%%s"),
+       SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
+     FString::Printf(TEXT("Mastery %.1f%%%s | Versatility %.1f%%%s"),
+       SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
+     TEXT("TERTIARY STATS | * DIMINISHING RETURNS"),
+     FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
+       SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
+       SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
+     TEXT("MOONFALL TRAITS"),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
      FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
        Hero->GetInsight(), FMath::Min(Hero->GetInsight() * 0.2f, 20.f)),
      FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
        Hero->GetResolve(), FMath::Min(Hero->GetResolve() * 0.3f, 30.f)),
-     TEXT("SECONDARY STATS | * DIMINISHING RETURNS"),
-     FString::Printf(TEXT("Crit %.1f%%%s | Haste %.1f%%%s"),
-       SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
-     FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
-       SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
-     FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
-       SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
-       SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Armor: %s  |  +1.5%% perk (34%% cap)%s"),
-       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED"),
-       *ShieldStatus),
+     FString::Printf(TEXT("Armor: %s  |  +1.5%% perk (34%% cap)"),
+       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
@@ -2520,14 +2524,14 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StatsStartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
+     (StatsBottom-StatsStartY)/(bCompactStats ? 12.f : float(UE_ARRAY_COUNT(CharacterLines))),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
-    if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
-      || Row==6 || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
+    const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 10 || Row == 14 || Row == 18 || Row == 22;
+    // Compact layouts prioritize actual live combat attributes, not perk details.
+    if (bCompactStats && !(Row<=9 || Row==18 || Row==23)) continue;
     const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
