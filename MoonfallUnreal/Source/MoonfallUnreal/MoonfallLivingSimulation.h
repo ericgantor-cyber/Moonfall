@@ -362,9 +362,10 @@ constexpr const char* SecurityLabel(FSecurity state){
 }
 // Single existing road event may become a security patrol or hostile encounter.
 // A signed treaty prevents escalation to hostile encounters on its border.
-constexpr EEvent SecurityEncounter(EEvent event,EWeather weather,FSecurity security,bool treaty,int phase){
- if(Severe(weather)||security.Unrest<35||phase<0||event!=EEvent::Dispute)return event;
- if(security.Unrest>=65&&security.Capacity<45&&!treaty&&phase%3==0)return EEvent::Monster;
+constexpr EEvent SecurityEncounter(EEvent event,EWeather weather,FSecurity security,bool treaty,int phase,bool wasDispute=false){
+ if(Severe(weather)||security.Unrest<35||security.Capacity<0||phase<0
+    ||(event!=EEvent::Dispute&&!(event==EEvent::Patrol&&wasDispute)))return event;
+ if(security.Unrest>=65&&security.Capacity<45&&!treaty&&(phase/5)%3==0)return EEvent::Monster;
  return EEvent::Patrol;
 }
 static_assert(RegionalSecurity(0,0,0,0,0,0).Capacity==-1);
@@ -373,6 +374,8 @@ static_assert(RegionalSecurity(1,2,40,1023,0,4).Unrest==5);
 static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Clear,{30,70},false,3)==EEvent::Monster);
 static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Clear,{30,70},true,3)==EEvent::Patrol);
 static_assert(SecurityEncounter(EEvent::Rescue,EWeather::Clear,{30,70},false,3)==EEvent::Rescue);
+static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3,true)==EEvent::Monster);
+static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3)==EEvent::Patrol);
 static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Storm,{30,70},false,3)==EEvent::Dispute);
 // Short physical delivery legs stay inside the existing road province.
 constexpr float CaravanDestinationX(float start,int zone,float direction){
