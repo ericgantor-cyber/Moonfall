@@ -109,6 +109,18 @@ struct FMoonfallWeaponProgressionMoveset
  EMoonfallWeaponMoveset Moveset=EMoonfallWeaponMoveset::BalancedSword;
 };
 
+// Optional authored animations indexed by the existing four attack angles.
+// Missing entries preserve the hero's existing animation assets.
+USTRUCT(BlueprintType)
+struct FMoonfallWeaponMontageSet
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> AngleMontages;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> FinisherAngleMontages;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
@@ -121,6 +133,8 @@ public:
  TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets;
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon", meta=(TitleProperty="FirstItemCode"))
  TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets;
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
  EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
  // UI hides the old chain when the validated equipped weapon changes.
