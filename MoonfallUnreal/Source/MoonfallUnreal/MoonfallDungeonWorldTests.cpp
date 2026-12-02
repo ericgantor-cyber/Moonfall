@@ -320,6 +320,12 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
   for(int32 I=0;I<Original->InventoryItemCodes.Num();++I)Original->BagInstanceIds.Add(NextId++);
   for(int32 I=0;I<Original->VaultItemCodes.Num();++I)Original->VaultInstanceIds.Add(NextId++);
   Original->NextInventoryInstanceId=NextId;
+  Original->WornRuneInstanceIds.Init(0,Codes.Num());
+  for(int32 Slot=0;Slot<Codes.Num();++Slot){
+   if(Codes[Slot]<=0||!(Slot==0||Slot==1||Slot==3||Slot==4||Slot==5||Slot==6||Slot==7||Slot==10||Slot==11||Slot==12))continue;
+   const int32 I=Original->InventoryItemCodes.Find(Codes[Slot]);
+   if(Original->BagInstanceIds.IsValidIndex(I))Original->WornRuneInstanceIds[Slot]=Original->BagInstanceIds[I];
+  }
   MoonfallRuneSockets::Ledger Runes;
   Runes.NextId=static_cast<uint64_t>(NextId);
   Runes.Bag.Grant(MoonfallRuneSockets::Rune::GreaterMight);
@@ -342,6 +348,7 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
   TestTrue(TEXT("Rune words preserved"),Restored->RuneLedgerWords==Original->RuneLedgerWords);
   TestEqual(TEXT("64-bit next identity preserved"),Restored->NextInventoryInstanceId,Original->NextInventoryInstanceId);
   TestTrue(TEXT("Bag identity order preserved"),Restored->BagInstanceIds==Original->BagInstanceIds);
+  TestTrue(TEXT("Exact worn identities preserved"),Restored->WornRuneInstanceIds==Original->WornRuneInstanceIds);
   TestTrue(TEXT("Vault identity order preserved"),Restored->VaultInstanceIds==Original->VaultInstanceIds);
   TestEqual(TEXT("Wallet copper round trips"),Restored->WalletCopper,Original->WalletCopper);
   TestEqual(TEXT("Bag capacity round trips"),Restored->BagCapacity,Original->BagCapacity);
