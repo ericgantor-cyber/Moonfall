@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <cstddef>
+#include <vector>
 // Engine-independent socket policy. A socket loadout belongs to one unique
 // item instance, never to a shared item code or a mutable bag row.
 namespace MoonfallRuneSockets {
@@ -75,4 +77,70 @@ inline bool Unsocket(Inventory& Bag,Loadout& Item,int Rarity,Target T,bool PerkE
  ++Bag.Counts[int(Old)];Item.Sockets[Index]=Rune::Empty;
  return true;
 }
+
+// Bounded item-instance ledger. The game must supply stable instance IDs
+// and validated rarity/gear metadata; never infer identity from a bag row.
+struct ItemRecord {
+ Loadout Item{};
+ int Rarity=0;
+ Target Gear=Target::Invalid;
+ bool PerkEligible=false;
+ bool Valid()const{return Item.Valid(Rarity,Gear,PerkEligible);}
+};
+struct Ledger {
+ static constexpr int Capacity=256;
+ Inventory Bag{};
+ std::vector<ItemRecord> Items;
+ uint64_t NextId=1;
+ bool Valid()const{
+  if(!Bag.Valid()||NextId==0||Items.size()>Capacity)return false;
+  for(std::size_t I=0;I<Items.size();++I){
+   if(!Items[I].Valid()||Items[I].Item.Instance>=NextId)return false;
+   for(std::size_t J=0;J<I;++J)if(Items[I].Item.Instance==Items[J].Item.Instance)return false;
+  }
+  return true;
+ }
+ ItemRecord* Find(uint64_t Id){
+  for(auto& R:Items)if(R.Item.Instance==Id)return &R;
+  return nullptr;
+ }
+ uint64_t Add(int Rarity,Target T,bool PerkEligible){
+  if(!Valid()||Items.size()>=Capacity||NextId==UINT64_MAX||Rarity<0||Rarity>5||!ValidTarget(T))return 0;
+  ItemRecord R{}; R.Item.Instance=NextId;R.Rarity=Rarity;R.Gear=T;R.PerkEligible=PerkEligible;
+  Items.push_back(R);return NextId++;
+ }
+ bool InsertRune(uint64_t Id,int Index,Rune R){
+  if(!Valid())return false;
+  auto* P=Find(Id);return P&&Socket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index,R);
+ }
+ bool RemoveRune(uint64_t Id,int Index){
+  if(!Valid())return false;
+  auto* P=Find(Id);return P&&Unsocket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index);
+ }
+ // Upgrade metadata only if every installed rune remains compatible.
+ bool UpdateQuality(uint64_t Id,int Rarity,bool PerkEligible){
+  if(!Valid())return false;
+  auto* P=Find(Id);if(!P)return false;
+  ItemRecord Candidate=*P;Candidate.Rarity=Rarity;Candidate.PerkEligible=PerkEligible;
+  if(!Candidate.Valid())return false;
+  *P=Candidate;return true;
+ }
+ // Sale/salvage returns all installed runes or fails without mutation.
+ bool RemoveItem(uint64_t Id){
+  if(!Valid())return false;
+  for(auto It=Items.begin();It!=Items.end();++It){
+   if(It->Item.Instance!=Id)continue;
+   Inventory Returned=Bag;
+   for(Rune R:It->Item.Sockets)if(R!=Rune::Empty&&!Returned.Grant(R))return false;
+   Items.erase(It);Bag=Returned;return true;
+  }
+  return false;
+ }
+ // Validate an entire decoded snapshot before replacing live state.
+ bool Restore(const Ledger& Snapshot){
+  if(!Snapshot.Valid())return false;
+  *this=Snapshot;return true;
+ }
+};
+
 }
