@@ -102,8 +102,84 @@ static void TestCombatBalanceMatrix(){
     assert(Cases==8100);
     std::printf("Neutral combat balance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Deterministic expected-value model for neutral repeated attacks. Critical
+// damage is bounded BEFORE averaging; haste uses the existing recovery policy.
+// Regeneration is estimated over a repeated four-angle cycle, not tick replay.
+static void TestCombatResourcePressure(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    struct FProfile{float RawCrit,RawHaste;bool Legendary;};
+    const FProfile ProfilesToTest[]={{0.05f,0.f,false},{0.15f,0.10f,false},{0.30f,0.30f,true}};
+    const float Costs[]={16.f,13.f,22.f,25.f,18.f,14.f};
+    const float Cooldowns[]={0.8f,0.65f,1.2f,2.f,1.f,0.9f};
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float MeleeBase=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            for(int Style=0;Style<4;++Style){
+                double PreviousDPS=0,PreviousPressure=0;
+                for(const auto& P:ProfilesToTest){
+                    const float Crit=UnitRating(SecondaryRating(P.RawCrit,0.05f,0.25f));
+                    const float Haste=UnitRating(SecondaryRating(P.RawHaste,0.f,0.20f));
+                    double Damage=0,Seconds=0,Regen=0;
+                    for(int Angle=0;Angle<4;++Angle){
+                        const auto Attack=StyledProfile(Angle,Style);
+                        const float Raw=MeleeBase*Attack.DamageScale;
+                        const float Hit=MeleeHitDamage(Raw);
+                        const float Critical=MeleeHitDamage(Raw*CriticalMultiplier(true,P.Legendary));
+                        Damage+=(1.0-Crit)*Hit+Crit*Critical;
+                        const float Recovery=0.48f*Attack.RecoveryScale/MeleeHasteRate(Haste);
+                        const float Interval=Recovery<0.1f?0.1f:Recovery>1.5f?1.5f:Recovery;
+                        Seconds+=Interval;
+                        // Default regeneration only resumes 0.35 seconds after each swing.
+                        Regen+=24.f*(Interval>0.35f?Interval-0.35f:0.f);
+                    }
+                    const double DPS=Damage/Seconds;
+                    const double NetStamina=(32.0-Regen)/Seconds;
+                    assert(std::isfinite(DPS)&&DPS>PreviousDPS);
+                    assert(NetStamina>PreviousPressure&&NetStamina<=32.0/Seconds);
+                    // Continuous approximation of time until a full 100-point pool is depleted.
+                    assert(std::isfinite(100.0/NetStamina)&&100.0/NetStamina>0);
+                    PreviousDPS=DPS;PreviousPressure=NetStamina;
+                    ++Cases;
+                }
+            }
+            for(int School=0;School<6;++School){
+                if(School==3)continue;
+                double PreviousDPS=0,PreviousPressure=0;
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                const double ManaRegen=8.f*0.5f*(1.f+AccessoryTierManaBonus(Tier));
+                for(const auto& P:ProfilesToTest){
+                    const float Crit=UnitRating(SecondaryRating(P.RawCrit,0.05f,0.25f));
+                    const float Haste=UnitRating(SecondaryRating(P.RawHaste,0.f,0.20f));
+                    float Interval=0.f;
+                    assert(MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School],0.f,0.f,Haste,Interval));
+                    assert(Interval>0.f);
+                    const double Hit=(1.0-Crit)*SpellHitDamage(Raw,1.f)
+                        +Crit*SpellHitDamage(Raw*CriticalMultiplier(true,P.Legendary),1.f);
+                    const double Burst=Hit/Interval;
+                    const double NetMana=Costs[School]/Interval-ManaRegen;
+                    // Mana-only sustained ceiling during continuous combat; not a cast scheduler.
+                    const double Sustained=Hit*ManaRegen/Costs[School];
+                    assert(Burst>PreviousDPS&&NetMana>PreviousPressure);
+                    assert(std::isfinite(Sustained)&&Sustained>0&&Sustained<Burst);
+                    assert(std::isfinite(100.0/NetMana)&&100.0/NetMana>0);
+                    PreviousDPS=Burst;PreviousPressure=NetMana;
+                    ++Cases;
+                }
+            }
+        }
+    }
+    assert(Cases==8100);
+    std::printf("Critical/haste/resource pressure matrix: %u scenario checks passed.\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestCombatResourcePressure();
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
