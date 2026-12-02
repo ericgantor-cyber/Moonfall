@@ -132,14 +132,24 @@ int main(){
  }
  using MR=MoonfallWorldPolicy::MoralityRank;
  for(int score=-1000;score<=1000;++score){
-  const MR expected=score<=-750?MR::Demonic:score<=-500?MR::Fallen:
+  const MR expected=score<=-900?MR::Abyssal:score<=-750?MR::Demonic:score<=-500?MR::Fallen:
       score<=-250?MR::Corrupted:score<=-100?MR::Awakening:
       score<100?MR::Neutral:score<250?MR::Awakening:
-      score<500?MR::Virtuous:score<750?MR::Ascendant:MR::Divine;
+      score<500?MR::Virtuous:score<750?MR::Ascendant:score<900?MR::Divine:MR::Celestial;
   assert(MoonfallWorldPolicy::RankForAlignment(score)==expected);
  }
- assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::min())==MR::Demonic);
- assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::max())==MR::Divine);
+ // Every rank is reachable and extreme titles reverse when alignment recedes.
+ bool reached[10]={};
+ for(int score=-1000;score<=1000;++score){
+  const int rank=static_cast<int>(MoonfallWorldPolicy::RankForAlignment(score));
+  assert(rank>=0&&rank<10);
+  reached[rank]=true;
+ }
+ for(bool present:reached)assert(present);
+ assert(MoonfallWorldPolicy::RankForAlignment(MoonfallWorldPolicy::AlignmentAfterDeed(900,-1,true))==MR::Divine);
+ assert(MoonfallWorldPolicy::RankForAlignment(MoonfallWorldPolicy::AlignmentAfterDeed(-900,1,true))==MR::Demonic);
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::min())==MR::Abyssal);
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::max())==MR::Celestial);
  // Exhaustively cover every valid alignment with boundary and extreme deltas.
  for(int score=-1000;score<=1000;++score){
   for(int delta : {std::numeric_limits<int>::min(),-2001,-2000,-1500,-1001,-1000,-25,-1,0,1,25,1000,1001,1500,2000,2001,std::numeric_limits<int>::max()}){
@@ -337,7 +347,7 @@ int main(){
         self.assertIn("RankForAlignment(Alignment)",summary)
         self.assertIn("Alignment<0?Mid-Span:Mid",summary)
         self.assertIn("FMath::Abs(Alignment)/1000.f",summary)
-        for label in ("Demonic","Fallen","Corrupted","Awakening","Neutral","Virtuous","Ascendant","Divine"):
+        for label in ("Abyssal","Demonic","Fallen","Corrupted","Awakening","Neutral","Virtuous","Ascendant","Divine","Celestial"):
             self.assertIn('TEXT("'+label+'")',summary)
         self.assertIn('Morality: %s | %+d / 1000',summary)
         self.assertNotIn("SaveWorldProgress",summary)
