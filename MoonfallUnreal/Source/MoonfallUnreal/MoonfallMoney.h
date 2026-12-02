@@ -46,6 +46,20 @@ namespace MoonfallMoney {
   const Coins Base=GearPurchasePrice(Tier,Rarity,Trait);
   return (Base*ReputationPricePercent(Standing)+99)/100;
  }
+ // Apply a second bounded percentage only to newly purchased stock.
+ // Historical sale and buyback prices are deliberately untouched.
+ constexpr int RegimePricePercent(int Ending){return Ending==1?90:Ending==2?110:100;}
+ constexpr Coins RegimePurchasePrice(Coins FactionQuote,int Ending){
+  if(!Valid(FactionQuote)||FactionQuote<=0)return 0;
+  const Coins Price=(FactionQuote*RegimePricePercent(Ending)+99)/100;
+  return Valid(Price)?Price:0;
+ }
+ static_assert(RegimePurchasePrice(100,1)==90&&RegimePurchasePrice(100,2)==110);
+ static_assert(RegimePurchasePrice(101,1)==91&&RegimePurchasePrice(101,3)==101);
+ static_assert(RegimePurchasePrice(100,0)==100&&RegimePurchasePrice(100,99)==100);
+ static_assert(RegimePurchasePrice(MaxCoins,2)==0&&RegimePurchasePrice(-1,1)==0);
+ // Minimum faction and regime discounts still exceed the sale value.
+ static_assert(RegimePurchasePrice(FactionPurchasePrice(1,0,0,100),1)>GearSalePrice(1,0,0));
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {
