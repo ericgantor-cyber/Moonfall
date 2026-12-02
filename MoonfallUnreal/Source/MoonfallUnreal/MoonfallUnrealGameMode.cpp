@@ -610,9 +610,9 @@ bool AMoonfallUnrealGameMode::HasGuardPursuitEvidence(const AMoonfallWorldNPC* G
  const double* Until=GuardPursuitExpiry.Find(Guard->ResidentId);
  return Until&&FMath::IsFinite(*Until)&&*Until>GetWorld()->GetTimeSeconds();
 }
-bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero) {
+bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero,bool& bPursuitBudgetUsed) {
  UWorld* World=GetWorld();
- if(!HasAuthority()||!World||!IsValid(Hero)||GetWantedSeconds(Hero)<=0
+ if(bPursuitBudgetUsed||!HasAuthority()||!World||!IsValid(Hero)||GetWantedSeconds(Hero)<=0
     ||!HasGuardPursuitEvidence(Guard)||Guard->bAmbientVisitor||!Guard->bUsePersonalityRoutines
     ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
     ||Hero->FocusedResident.Get()==Guard||Hero->Health<=0.f)return false;
@@ -625,6 +625,8 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(Start.X);
  if(MoonfallLivingSimulation::Severe(MoonfallLivingSimulation::WeatherFor(Region,
      MoonfallLivingSimulation::Phase(World->GetTimeSeconds(),360.f))))return false;
+ // Cheap eligibility failures must not consume the single traced attempt.
+ bPursuitBudgetUsed=true;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallGuardPursuit),false);
  Params.AddIgnoredActor(Guard);Params.AddIgnoredActor(Hero);
  FHitResult Hit;
@@ -1105,8 +1107,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
       if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
-       bPursuitBudgetUsed=true;
-       if(TryAdvanceWantedGuard(NPC,Hero)){
+       if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)){
         if(NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;
         return;
        }
