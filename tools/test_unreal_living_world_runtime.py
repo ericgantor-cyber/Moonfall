@@ -1807,6 +1807,18 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_diplomatic_quest_chain_is_derived_and_bounded(self):
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("DiplomacyStart=PathStart+PathCount",journal)
+        self.assertIn("NextDiplomaticQuest(1023)==-1",journal)
+        self.assertIn("NextDiplomaticQuest(RegionalTreatyMask)",hero)
+        self.assertIn("Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
+        self.assertIn("C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("J::DiplomacyProgress(Hero->RegionalTreatyMask",hud)
+        self.assertIn("Obtain both delegate signatures",hud)
+
     def test_bilateral_treaties_require_both_distinct_delegate_signatures(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2023,18 +2035,21 @@ int main(){
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         journal=(SRC/"MoonfallQuestJournal.h").read_text()
         self.assertIn("PathStart=ResidentCount+MoonfallWorldQuest::GoalCount",journal)
-        self.assertIn("EntryCount=PathStart+PathCount",journal)
+        self.assertIn("DiplomacyStart=PathStart+PathCount",journal)
+        self.assertIn("EntryCount=DiplomacyStart+DiplomacyCount",journal)
         progress=hero.split("int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(",1)[1].split("MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask()",1)[0]
         for token in ("IsCompanionPartyRestoreReady()","J::Residents","ResolvedMoralityChoices.Find","GetResidentQuestState(Key.Resident)==2","J::PathTarget(Path)"):
             self.assertIn(token,progress)
         for forbidden in ("SaveWorldProgress","ResolvedMoralityChoices.Add","TActorIterator","MoralityAlignment="):
             self.assertNotIn(forbidden,progress)
-        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)",hero)
+        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",hero)
         self.assertIn("ManualQuestMask&GetActiveQuestMask()",hero)
         self.assertIn("for(int Id=0;Id<J::PathStart;++Id)",hud)
-        self.assertIn("else if(Id>=J::PathStart)",hud)
-        self.assertIn("Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)]",hud)
+        self.assertIn("else if(Id>=J::PathStart&&Id<J::DiplomacyStart)",hud)
+        self.assertIn("Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)]",hud)
         self.assertIn("Mask.Has(J::PathStart+Path)",hud)
+        self.assertIn("Mask.Has(J::DiplomacyStart+Diplomatic)",hud)
+        self.assertIn("if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
 
     def test_waystation_architecture_and_authored_moral_roles(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
