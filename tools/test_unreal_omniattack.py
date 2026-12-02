@@ -101,6 +101,14 @@ int main() {
     ReactionDuration(0,false,false)!=0.24f||ReactionDuration(1,false,false)!=0.22f||
     ReactionDuration(2,true,true)!=0.23f||ReactionDuration(3,true,false)!=0.22f||
     *ReactionCue(-1)||!*ReactionCue(0)||!*ReactionCue(3))return 42;
+ FWeaponStyleChoice styleChoice;
+ if(styleChoice.Resolve()!=0)return 46;
+ styleChoice.Offer(1);styleChoice.Offer(1);
+ if(styleChoice.Resolve()!=1)return 47;
+ styleChoice.Offer(2);styleChoice.Offer(1);
+ if(styleChoice.Resolve()!=0||!styleChoice.Conflicted)return 48;
+ FWeaponStyleChoice badChoice;badChoice.Offer(99);badChoice.Offer(3);
+ if(badChoice.Resolve()!=0)return 49;
  using MoonfallOmniattack::Profile;
  // Style zero and malformed bindings preserve the established sword.
  for(int angle=0;angle<4;++angle){
@@ -308,6 +316,12 @@ int main() {
         self.assertIn("WeaponMovesets.Find(Code)", binding)
         self.assertIn("static_cast<uint8>(*Style)>3u", binding)
         self.assertIn("TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets", header)
+        self.assertIn("TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets", header)
+        self.assertIn("WeaponProgressionMovesets.Num()>64", binding)
+        self.assertIn("MatchesEquipmentVisualCode(0,Binding.FirstItemCode,Binding.LastItemCode,Code)", binding)
+        self.assertIn("Choice.Offer(static_cast<int32>(Binding.Moveset))", binding)
+        self.assertLess(binding.index("return *Style;"), binding.index("for(const auto& Binding:"))
+        self.assertIn("Choice.Resolve()", binding)
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
         self.assertIn("GetEquippedWeaponMoveset()", melee)
