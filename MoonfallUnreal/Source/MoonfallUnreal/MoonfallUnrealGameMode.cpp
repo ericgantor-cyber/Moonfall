@@ -1078,6 +1078,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
  bool bPursuitBudgetUsed=false;
+ const int32 ResidentCountAtStart=LivingResidents.Num();
+ const int32 ResidentCursorAtStart=ResidentCountAtStart>0
+     ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
+ int32 BlockedPursuitIndex=INDEX_NONE;
  TWeakObjectPtr<AMoonfallWorldNPC> ConfrontedGuard;
  const bool bGuideSafe=!bCombatNearby&&!Hero->bInventoryOpen&&!Hero->bOptionsOpen
      &&!Hero->bAtlasOpen&&!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen
@@ -1111,6 +1115,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
         if(NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;
         return;
        }
+       if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;
       }
       const bool bStanceAllowsGuide=!LocalCompanion.IsValid()
           ||(bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Follow);
@@ -1136,6 +1141,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
+ // A full registry pass normally returns to its starting cursor. Rotate
+ // past a failed traced pursuit in that case so it cannot monopolize the
+ // next pulse. Preserve the selector's normal continuation in crowded areas.
+ if(BlockedPursuitIndex!=INDEX_NONE&&ResidentCountAtStart>0
+    &&LivingResidents.Num()==ResidentCountAtStart&&NextResidentPulseIndex==ResidentCursorAtStart)
+  NextResidentPulseIndex=MoonfallLivingSimulation::ResidentWindowIndex(BlockedPursuitIndex,1,ResidentCountAtStart);
  // Resolve at most one warned attack after iteration: damage callbacks can
  // destroy actors or replace the player, so do not continue this pulse after a strike.
  if(ResolveGuardConfrontation(Hero,ConfrontedGuard.Get()))return;
