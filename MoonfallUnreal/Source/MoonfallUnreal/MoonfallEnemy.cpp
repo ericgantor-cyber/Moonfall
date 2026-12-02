@@ -993,6 +993,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool bRangedCombatRole = !bBoss && !bSanctuaryPractice && (ActorHasTag(RangedRoleTag)||bCasterCombatRole);
  const auto Personality=MoonfallPackTactics::Personality(TacticalPersonality,
      !bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice);
+ const bool bDebuffEligible=!bBoss&&!bElite&&!bSanctuaryPractice
+    &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const float Chill=MoonfallSpellBook::ChillScale(ElementDebuffs,Now,bDebuffEligible);
  const float EffectiveAttackRange = bRangedCombatRole
    ? MoonfallPackTactics::RangedAttackRange : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
@@ -1719,7 +1722,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // short segments makes doorway pursuers jitter between two waypoints.
   // Keep the existing capped movement speed and single swept move.
   const float ChaseStep = FMath::Min(Direction.Size(),
-    FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta);
+    FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);
   // A stationary enemy at a cached corner needs no collision sweep.
   // Keep its existing path refresh deadline and let the next tick retry.
   if (!FMath::IsFinite(ChaseStep) || ChaseStep <= 0.f) return;
@@ -1795,7 +1798,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      && ActorHasTag(FName(TEXT("DungeonPackLeader")));
    const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));
    const FVector StrafeStep = StrafeSide.GetSafeNormal() * StrafeSign
-     * StrafeSpeed * Personality.Strafe * SafeAIDelta;
+     * StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;
    if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero()) {
     FHitResult StrafeHit;
     AddActorWorldOffset(StrafeStep, true, &StrafeHit);
@@ -2104,6 +2107,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
    }
+   // Snapshot weakness at commitment; do not change a published attack tell.
+   CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
      ? MoonfallOmniattack::EnemyAngle(Pattern) : -1;
    WindupEndsAt = Now + CurrentWindup;
