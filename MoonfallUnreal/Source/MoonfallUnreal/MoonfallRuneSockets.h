@@ -319,6 +319,110 @@ inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped
  Out=C;return true;
 }
 
+
+// All values are provisional tuning inputs for the native stat pipeline.
+// Basis points are additive: 100 bps = one percentage point. Neither
+// inactive meta runes nor items outside the equipped set contribute.
+struct RuneBonuses {
+ int Strength=0,Intellect=0,Stamina=0;
+ int CritBps=0,HasteBps=0,ProtectionBps=0;
+ int FlameBps=0,FrostBps=0,HealingBps=0,GuardianBps=0;
+ int MatchedItems=0,ActiveMetas=0;
+};
+inline constexpr int BoundedAdd(int Old,int Value,int Cap){
+ return Old+Value>Cap?Cap:Old+Value;
+}
+inline constexpr int QualityValue(Rune R,int Value){
+ return Value*(RuneQuality(R)==3?6:RuneQuality(R)==2?5:RuneQuality(R)==1?4:0)/4;
+}
+inline void AddRoundBonus(RuneBonuses& B,Rune R){
+ const auto Q=[R](int V){return QualityValue(R,V);};
+ const auto Str=[&](int V){B.Strength=BoundedAdd(B.Strength,Q(V),24);};
+ const auto Int=[&](int V){B.Intellect=BoundedAdd(B.Intellect,Q(V),24);};
+ const auto Sta=[&](int V){B.Stamina=BoundedAdd(B.Stamina,Q(V),30);};
+ const auto Crit=[&](int V){B.CritBps=BoundedAdd(B.CritBps,Q(V),600);};
+ const auto Haste=[&](int V){B.HasteBps=BoundedAdd(B.HasteBps,Q(V),600);};
+ const auto Prot=[&](int V){B.ProtectionBps=BoundedAdd(B.ProtectionBps,Q(V),400);};
+ switch(BaseRune(R)){
+  case Rune::Might:Str(4);break;
+  case Rune::Precision:Crit(100);break;
+  case Rune::Spellpower:Int(4);break;
+  case Rune::Vitality:Sta(4);break;
+  case Rune::Protection:Prot(60);break;
+  case Rune::Haste:Haste(100);break;
+  case Rune::Ember:Str(2);Crit(50);break;
+  case Rune::Amethyst:Int(3);Str(1);break;
+  case Rune::Jade:Crit(50);Int(2);break;
+  case Rune::AmberGuard:Prot(30);Haste(50);break;
+  case Rune::VioletGuard:Sta(2);Prot(30);break;
+  case Rune::VerdantGuard:Sta(2);Haste(50);break;
+  case Rune::PrismaticWeapon:Str(1);Int(1);Crit(25);break;
+  case Rune::PrismaticArmor:Sta(1);Prot(15);Haste(25);break;
+  default:break;
+ }
+}
+inline bool EvaluateEquippedRunes(const Ledger& L,const std::vector<uint64_t>& Equipped,RuneBonuses& Out){
+ ColorCounts Colors{};
+ if(!EquippedColors(L,Equipped,Colors))return false;
+ RuneBonuses B{};
+ for(const auto Id:Equipped){
+  for(const auto& R:L.Items){
+   if(R.Item.Instance!=Id)continue;
+   for(Rune S:R.Item.Sockets){
+    if(!ValidRune(S))continue;
+    if(Catalog[int(S)].Form==Shape::Round)AddRoundBonus(B,S);
+    else if(MetaActive(S,Colors)){
+     ++B.ActiveMetas;
+     // Identical meta families do not stack: strongest active quality wins.
+     const int V=QualityValue(S,200);
+     int* Channel=nullptr;
+     switch(BaseRune(S)){
+      case Rune::FlamePerk:Channel=&B.FlameBps;break;
+      case Rune::FrostPerk:Channel=&B.FrostBps;break;
+      case Rune::RestorationPerk:Channel=&B.HealingBps;break;
+      case Rune::GuardianPerk:Channel=&B.GuardianBps;break;
+      default:break;
+     }
+     if(Channel&&V>*Channel)*Channel=V;
+    }
+   }
+   if(HasDefaultSocketBonus(R.Item,R.Rarity,R.Gear,R.PerkEligible)){
+    ++B.MatchedItems;
+    if(R.Gear==Target::Weapon)B.CritBps=BoundedAdd(B.CritBps,25,600);
+    else B.HasteBps=BoundedAdd(B.HasteBps,25,600);
+   }
+   break;
+  }
+ }
+ Out=B;return true;
+}
+// Separate, caller-provided rolls in [0,9999]. This policy never grants a
+// drop twice; the native caller must tie one roll to a committed reward.
+enum class DropSource : uint8_t { Enemy,Elite,Boss,Dungeon };
+inline constexpr int DropChanceBps(DropSource S){
+ return S==DropSource::Enemy?500:S==DropSource::Elite?1500:
+        S==DropSource::Boss?10000:S==DropSource::Dungeon?3500:0;
+}
+inline constexpr bool ValidRoll(int V){return V>=0&&V<10000;}
+inline Rune RollRuneDrop(DropSource S,int Level,int ChanceRoll,int QualityRoll,int FamilyRoll){
+ if(Level<1||Level>100||!ValidRoll(ChanceRoll)||!ValidRoll(QualityRoll)||!ValidRoll(FamilyRoll)
+    ||ChanceRoll>=DropChanceBps(S))return Rune::Empty;
+ const bool Premium=S==DropSource::Boss||S==DropSource::Dungeon;
+ const bool Elite=S==DropSource::Elite;
+ const int Q=Premium&&Level>=50&&QualityRoll<1000?3:
+     Level>=20&&QualityRoll<(Premium?3500:Elite?1500:500)?2:1;
+ Rune Pool[RuneFamilies]{};
+ int N=0;
+ for(int I=1;I<=RuneFamilies;++I){
+  const auto R=static_cast<Rune>(I);
+  const auto C=RuneColor(R);
+  if(C==Color::Meta&&(!Premium||Level<30))continue;
+  if(C==Color::Prismatic&&(!(Premium||Elite)||Level<20))continue;
+  Pool[N++]=R;
+ }
+ return N?AtQuality(Pool[FamilyRoll*N/10000],Q):Rune::Empty;
+}
+
 // Rune Forge recipes use only loose runes; socketed runes cannot be consumed.
 // Salvage and completed crafts are caller-owned until native integration.
 struct ForgeProgress {
