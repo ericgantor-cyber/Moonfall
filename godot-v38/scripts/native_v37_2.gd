@@ -5,6 +5,7 @@ const V372_OXYGEN:=preload("res://scripts/systems/oxygen_v372.gd")
 var v372_oxygen:float=V372_OXYGEN.MAX_OXYGEN
 var v372_diving:bool=false
 var v372_drowning_elapsed:float=0.0
+var v372_applying_drowning_damage:bool=false
 var v372_low_air_warned:bool=false
 var v372_ui_elapsed:float=0.0
 var v372_oxygen_panel:PanelContainer
@@ -85,7 +86,10 @@ func _physics_process(delta:float)->void:
    v372_drowning_elapsed+=clampf(delta,0.0,0.25)
    if v372_drowning_elapsed>=V372_OXYGEN.DROWN_TICK_SECONDS:
     v372_drowning_elapsed-=V372_OXYGEN.DROWN_TICK_SECONDS
+    var previous_drowning:bool=v372_applying_drowning_damage
+    v372_applying_drowning_damage=true
     _apply_incoming_damage(V372_OXYGEN.damage_tick(max_hp))
+    v372_applying_drowning_damage=previous_drowning
   else:v372_drowning_elapsed=0.0
  v372_ui_elapsed+=minf(delta,0.2)
  if v372_ui_elapsed>=0.10 or previous!=v372_diving:
