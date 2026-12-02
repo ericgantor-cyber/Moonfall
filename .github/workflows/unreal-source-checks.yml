@@ -108,7 +108,10 @@ jobs:
           assert 'ActionName="CastRightMouse",Key=RightMouseButton' in inputs
           assert 'ActionName="CastLeft",Key=Z' in inputs
           assert 'ActionName="CastRight",Key=X' in inputs
-          assert 'RightHandAction(); return;' in hero and 'CastRight();' in hero
+          pointer = hero.split('void AMoonfallHeroPawn::ResidentContextMouseClick()', 1)[1].split('void AMoonfallHeroPawn::TalkToNearestNPC()', 1)[0]
+          route = pointer.split('if (!bResidentContextOpen) {', 1)[1].split('if (!FocusedResident.IsValid())', 1)[0]
+          assert 'RightHandAction();' in route and 'CastRight();' in hero
+          assert route.index('ToggleInventory();') < route.index('RightHandAction();')
           assert 'ActionName="TalkNPC"' not in inputs
           assert 'ActionName="ResidentQuest"' not in inputs
           assert 'ActionName="DualCast",Key=Gamepad_LeftTrigger' in inputs
