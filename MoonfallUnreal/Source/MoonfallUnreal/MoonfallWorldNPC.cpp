@@ -226,13 +226,9 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
   CachedChronicleRegime=Hero->RecordedChronicleEnding;
  if(Now<NextLocalWelfareRefreshAt)return;
  NextLocalWelfareRefreshAt=Now+5.f;
- LocalWelfareScore=Hero->GetSettlementWelfareScore(ResidentId)+MoonfallLivingSimulation::RegimeWelfareOffset(CachedChronicleRegime);
- // Funded public works mitigate the welfare burden without erasing deeds.
- if(CachedChronicleRegime==2&&!AuthoredHomeLocation.ContainsNaN()){
-  const int32 Province=MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X);
-  if(Hero->RegionalDevelopmentRanks.IsValidIndex(Province))
-   LocalWelfareScore+=MoonfallMoney::DevelopmentWelfare(Hero->RegionalDevelopmentRanks[Province],CachedChronicleRegime);
- }
+ LocalWelfareScore=Hero->GetSettlementWelfareScore(ResidentId);
+ if(CachedChronicleRegime!=0&&!AuthoredHomeLocation.ContainsNaN())
+  LocalWelfareScore+=Hero->GetRegionalPoliticalWelfare(MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
     &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
   static const FName WelfareControl(TEXT("Environment.SettlementWelfare"));

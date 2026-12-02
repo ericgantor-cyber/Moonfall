@@ -507,6 +507,7 @@ public:
  int32 GetMerchantChronicleRegime() const;
  int32 GetMerchantDiplomaticDiscount() const;
  int32 GetMerchantSupplyPercent() const;
+ MoonfallMoney::FMarketQuote GetMerchantMarketQuote(int32 Code) const;
  int32 GetMerchantStockCode() const;
  int64 GetMerchantTradeQuote() const;
  FString GetMerchantTradeItemText() const;
@@ -559,6 +560,7 @@ public:
  bool HasResidentContractMemory(FName ResidentId) const;
  // Derived local welfare for the resident's authored settlement; no extra save field.
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") int32 GetSettlementWelfareScore(FName ResidentId) const;
+ int32 GetRegionalPoliticalWelfare(int32 Zone) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") bool HasResolvedMoralityChoice(FName DecisionId) const {return ResolvedMoralityChoices.Contains(DecisionId);}
 private:
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;

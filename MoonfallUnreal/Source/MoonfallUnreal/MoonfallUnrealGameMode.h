@@ -197,6 +197,8 @@ private:
  FVector ActiveSupplyDestination=FVector::ZeroVector;
  TWeakObjectPtr<AMoonfallHeroPawn> SupplyEscortOwner;
  int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
+ float SupplyEscortLastNearbyAt=-1.f;
+ float ActiveSupplyInitialDistance=0.f;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
 };

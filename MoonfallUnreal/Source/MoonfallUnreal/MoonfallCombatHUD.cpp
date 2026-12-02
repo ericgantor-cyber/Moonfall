@@ -1726,8 +1726,10 @@ void AMoonfallCombatHUD::DrawHUD()
   // All 42 chapter titles and prose are gated by saved dungeon discovery.
   const MoonfallChronicle::FProgress Chronicle = MoonfallChronicle::Summarize(
     Selected, ChronicleDiscovered, ChronicleDefeated);
+  const bool bPoliticsUnlocked=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)!=nullptr;
+  const bool bPoliticalPage=bPoliticsUnlocked&&Hero->AtlasChronicleChapter==MoonfallChronicle::BeatsPerAct;
   const MoonfallChronicleUI::FCard ChronicleCard = MoonfallChronicleUI::Layout(
-    MapLeft, MapTop, MapWidth, MapHeight, Hero->bAtlasChronicleFocus);
+    MapLeft, MapTop, MapWidth, MapHeight, Hero->bAtlasChronicleFocus,bPoliticsUnlocked);
   const int32 ChapterIndex = Hero->AtlasChronicleChapter >= 0
     && Hero->AtlasChronicleChapter < MoonfallChronicle::BeatsPerAct
     ? Hero->AtlasChronicleChapter : Chronicle.FeaturedBeat;
@@ -1766,10 +1768,10 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(Hero->bAtlasChronicleFocus ? TEXT("MAP") : TEXT("READ"),
      FLinearColor::White, ChronicleCard.ToggleLeft + 8.f,
      ChronicleCard.ToggleTop + 2.f, nullptr, Scale * 0.66f);
-   for (int32 Chapter = 0; Chapter < MoonfallChronicle::BeatsPerAct; ++Chapter) {
+   for (int32 Chapter = 0; Chapter < ChronicleCard.TabCount; ++Chapter) {
     const auto ChapterState = MoonfallChronicle::BeatState(
       Selected, Chapter, ChronicleDiscovered, ChronicleDefeated);
-    const bool bSelected = Chapter == ChapterIndex;
+    const bool bSelected = bPoliticalPage?Chapter==MoonfallChronicle::BeatsPerAct:Chapter==ChapterIndex;
     const FLinearColor ChapterInk =
       ChapterState == MoonfallChronicle::EBeatState::Hidden
         ? FLinearColor(0.29f, 0.29f, 0.32f)
@@ -1784,7 +1786,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawRect(FLinearColor(0.98f, 0.90f, 0.70f),
        TabX + 1.f, ChronicleCard.TabTop + ChronicleCard.TabHeight - 2.f,
        ChronicleCard.TabWidth - 2.f, 2.f);
-    DrawText(FString::FromInt(Chapter + 1),
+    DrawText(Chapter==MoonfallChronicle::BeatsPerAct?FString(TEXT("GOV")):FString::FromInt(Chapter + 1),
       ChapterState == MoonfallChronicle::EBeatState::Hidden
         ? FLinearColor(0.77f, 0.76f, 0.75f) : FLinearColor::White,
       TabX + (ChronicleCard.TabWidth - 11.f) * 0.5f,
@@ -1796,7 +1798,7 @@ void AMoonfallCombatHUD::DrawHUD()
      SelectedState == MoonfallChronicle::EBeatState::Hidden ? TEXT("LOCKED")
        : SelectedState == MoonfallChronicle::EBeatState::Cleared ? TEXT("CLEARED")
        : TEXT("DISCOVERED");
-   const FString ChapterLabel = ChronicleBeat
+   const FString ChapterLabel = bPoliticalPage?FString(TEXT("REGIONAL GOVERNMENT")):ChronicleBeat
      ? FString::Printf(TEXT("CHAPTER %d/7  |  %s"),
           ChapterIndex + 1, UTF8_TO_TCHAR(ChronicleBeat->Title))
      : FString::Printf(TEXT("CHAPTER %d/7  |  UNDISCOVERED"),
@@ -1810,40 +1812,31 @@ void AMoonfallCombatHUD::DrawHUD()
      : ChapterIndex == 6
        ? FString(TEXT("Defeat all five regional dungeon bosses to reveal this chapter."))
        : FString(TEXT("Discover the corresponding dungeon entrance to reveal this chapter."));
-   if(ChapterIndex==6&&ChronicleBeat&&Hero->RecordedChronicleEnding==2
-      &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)
-      &&Hero->RegionalTreasuryCopper.IsValidIndex(Selected)){
-    const MoonfallMoney::FWallet Reserve{Hero->RegionalTreasuryCopper[Selected]};
-    if(MoonfallMoney::Valid(Reserve.Copper))
-     Lore=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc. "),
-       static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),
-       static_cast<long long>(Reserve.LooseCopper()))+Lore;
-    if(Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)
-       &&MoonfallMoney::ValidDevelopment(Hero->RegionalDevelopmentRanks[Selected],2))
-     Lore=FString::Printf(TEXT("Public works: %d/3. "),Hero->RegionalDevelopmentRanks[Selected])+Lore;
-   }
-   if(ChapterIndex==6&&ChronicleBeat){
-    if(const auto* Government=MoonfallChronicle::RegionalGovernment(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)){
-     const auto& Delegate=MoonfallChronicle::RegionalDelegates[Selected];
-     Lore=FString::Printf(TEXT("%s: %s. %s. "),UTF8_TO_TCHAR(Government->Office),
-       UTF8_TO_TCHAR(Delegate.Name),UTF8_TO_TCHAR(Government->Authority))+Lore;
-    }
-   }
-   if(ChapterIndex==6&&ChronicleBeat&&IsValid(DangerMode)
-      &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)){
+   if(bPoliticalPage){
     using namespace MoonfallLivingSimulation;
-    FString Borders;
-    const int32 LocalDanger=DangerMode->GetRegionalDanger(Selected);
-    if(Selected>0)
-     Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected-1)),Hero->RegionalTreatyMask,Selected-1))));
-    if(Selected<RegionCount-1)
-     Borders+=FString::Printf(TEXT("E: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected+1)),Hero->RegionalTreatyMask,Selected))));
+    const auto* Government=MoonfallChronicle::RegionalGovernment(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated);
+    const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected):-1;
+    const auto Supply=RegionalSupply(Selected,Hero->RecordedChronicleEnding,Danger,Hero->RegionalTreatyMask);
     const int Rank=DiplomaticInfluenceRank(Hero->RegionalTreatyMask);
     const int Privilege=RegionalTradePrivilege(Hero->RegionalTreatyMask,Selected);
-    const auto Supply=RegionalSupply(Selected,Hero->RecordedChronicleEnding,LocalDanger,Hero->RegionalTreatyMask);
-    Lore=FString::Printf(TEXT("Supply: %s | %s %d/5 | Pact -%d%%. "),UTF8_TO_TCHAR(SupplyLabel(Supply)),UTF8_TO_TCHAR(InfluenceTitle(Rank)),Rank,Privilege)
-      +TEXT("Borders: ")+Borders+TEXT(". ")+Lore;
-   }
+    FString Lines[5];
+    Lines[0]=FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(Government->Office),UTF8_TO_TCHAR(MoonfallChronicle::RegionalDelegates[Selected].Name));
+    Lines[1]=FString::Printf(TEXT("%s %d/5 | Supply: %s"),UTF8_TO_TCHAR(InfluenceTitle(Rank)),Rank,UTF8_TO_TCHAR(SupplyLabel(Supply)));
+    FString Borders;
+    if(Selected>0)Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,Danger,IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected-1):-1),Hero->RegionalTreatyMask,Selected-1))));
+    if(Selected<RegionCount-1)Borders+=FString::Printf(TEXT("E: %s"),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,Danger,IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected+1):-1),Hero->RegionalTreatyMask,Selected))));
+    Lines[2]=Borders+FString::Printf(TEXT(" | Pact -%d%%"),Privilege);
+    Lines[3]=FString::Printf(TEXT("Welfare %+d | Escort %s"),Hero->GetRegionalPoliticalWelfare(Selected),(Hero->RegionalEscortRewardMask&(1<<Selected))?TEXT("completed"):TEXT("available"));
+    Lines[4]=UTF8_TO_TCHAR(Government->Authority);
+    if(Hero->RecordedChronicleEnding==2&&Hero->RegionalTreasuryCopper.IsValidIndex(Selected)&&Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)){
+     const MoonfallMoney::FWallet Reserve{Hero->RegionalTreasuryCopper[Selected]};
+     Lines[4]=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc | Public works: %d/3"),
+       static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),static_cast<long long>(Reserve.LooseCopper()),Hero->RegionalDevelopmentRanks[Selected]);
+    }
+    const int32 VisibleLines=FMath::Min(ChronicleCard.LoreLines,5);
+    for(int32 Line=0;Line<VisibleLines;++Line)
+     DrawText(Lines[Line].Left(MapWidth>=480.f?78:48),FLinearColor(0.79f,0.84f,0.93f),CL+10.f,CT+72.f+Line*17.f,nullptr,Scale*0.66f);
+   }else{
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
    const int32 LoreLines = ChronicleCard.LoreLines;
    int32 LoreCursor = 0;
@@ -1863,6 +1856,7 @@ void AMoonfallCombatHUD::DrawHUD()
     LoreCursor = End;
     while (LoreCursor < Lore.Len() && Lore[LoreCursor] == TCHAR(' '))
      ++LoreCursor;
+   }
    }
    DrawText(FString::Printf(TEXT("%d/7 REVEALED  |  %d/5 BOSSES  |  %s"),
        Chronicle.Revealed, Chronicle.BossesDefeated, ChapterStatus),

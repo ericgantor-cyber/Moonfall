@@ -360,7 +360,7 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
  for(int32 Zone=0;Zone<6;++Zone){
   const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
   if(FVector::DistSquared2D(LocalHero,FVector(Center,-1800.f,0.f))>FMath::Square(2400.f))continue;
-  const auto Welfare=WelfareForDeeds(Hero->GetSettlementWelfareScore(FName(ResidentIds[Zone])));
+  const auto Welfare=WelfareForDeeds(Hero->GetSettlementWelfareScore(FName(ResidentIds[Zone]))+Hero->GetRegionalPoliticalWelfare(Zone));
   const int32 Tier=static_cast<int32>(Welfare);
   if(AppliedWaystationWelfare[Zone]==Tier)continue;
   bool bUpdated=true;

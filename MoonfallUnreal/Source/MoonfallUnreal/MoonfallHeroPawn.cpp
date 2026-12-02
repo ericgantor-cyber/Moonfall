@@ -5600,7 +5600,8 @@ void AMoonfallHeroPawn::StepAtlasChronicle(int32 Direction) {
    static_cast<uint32>(DiscoveredDungeonMask),
    static_cast<uint32>(DefeatedDungeonBossMask));
  AtlasChronicleChapter = MoonfallChronicleUI::NextChapter(
-   AtlasChronicleChapter, State.Valid ? State.FeaturedBeat : 0, Direction);
+   AtlasChronicleChapter, State.Valid ? State.FeaturedBeat : 0, Direction,
+   MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr);
 }
 namespace {
  void NotifyGuardModalEntry(const AMoonfallHeroPawn* Hero){
@@ -10191,6 +10192,14 @@ const MoonfallMoney::FBuybackHistory& AMoonfallHeroPawn::GetMerchantBuybackHisto
 int32 AMoonfallHeroPawn::GetMerchantBuybackCode() const {
  return GetMerchantBuybackHistory().Get(MerchantBuybackIndex).Code;
 }
+MoonfallMoney::FMarketQuote AMoonfallHeroPawn::GetMerchantMarketQuote(int32 Code) const {
+ if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||MerchantTradeMode!=1)return {};
+ if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return {};
+ const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
+ if(!Item.IsValid())return {};
+ return MoonfallMoney::MarketQuote(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding,
+    GetMerchantSupplyPercent(),GetMerchantDiplomaticDiscount(),GetMerchantChronicleRegime());
+}
 int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const {
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu)return 0;
  if(MerchantTradeMode==0)return GetMerchantSaleQuote();
@@ -10199,12 +10208,7 @@ int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const {
   return ValidMoonfallItemCode(Entry.Code)&&MoonfallMoney::Valid(Entry.Price)?Entry.Price:0;
  }
  if(MerchantTradeMode!=1)return 0;
- if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return 0;
- const auto Item=MoonfallEquipmentLayout::DecodeFullItem(GetMerchantStockCode());
- return Item.IsValid()?MoonfallMoney::RegimePurchasePrice(
-   MoonfallMoney::DiplomaticStockPrice(MoonfallMoney::SupplyStockPrice(
-      MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),GetMerchantSupplyPercent()),
-      GetMerchantDiplomaticDiscount()),GetMerchantChronicleRegime()):0;
+ return GetMerchantMarketQuote(GetMerchantStockCode()).Price;
 }
 FString AMoonfallHeroPawn::GetMerchantTradeItemText() const {
  if(MerchantTradeMode==0)return GetMerchantSaleItemText();
@@ -10271,8 +10275,10 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
     ||!HasBagRoom()||(MerchantTradeMode!=1&&MerchantTradeMode!=2)) return false;
  const int32 Code=MerchantTradeMode==1?GetMerchantStockCode():GetMerchantBuybackCode();
  if(!ValidMoonfallItemCode(Code)||!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,MoonfallEquipmentLayout::EInventoryOperation::Equip))return false;
+ const auto Market=MerchantTradeMode==1?GetMerchantMarketQuote(Code):MoonfallMoney::FMarketQuote{};
+ const int64 Price=MerchantTradeMode==1?Market.Price:GetMerchantTradeQuote();
  MoonfallMoney::FWallet Candidate{WalletCopper};
- if(!Candidate.Debit(GetMerchantTradeQuote()))return false;
+ if(Price!=MerchantConfirmPrice||!Candidate.Debit(Price))return false;
  // Only the extra amount in a confirmed new-stock purchase funds the
  // merchant's home province. Buyback never creates a levy.
  int32 TreasuryRegion=INDEX_NONE;
@@ -10285,11 +10291,7 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
   if(!MoonfallMoney::ValidDevelopment(PreviousDevelopmentRank,RecordedChronicleEnding))return false;
   PreviousTreasury=RegionalTreasuryCopper[TreasuryRegion];
   if(!MoonfallMoney::ValidTreasury(PreviousTreasury,RecordedChronicleEnding))return false;
-  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
-  const int64 Base=MoonfallMoney::DiplomaticStockPrice(MoonfallMoney::SupplyStockPrice(
-    MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),GetMerchantSupplyPercent()),
-    GetMerchantDiplomaticDiscount());
-  CollectedLevy=MoonfallMoney::TreasuryCredit(PreviousTreasury,MoonfallMoney::StockLevy(Base,2));
+  CollectedLevy=MoonfallMoney::TreasuryCredit(PreviousTreasury,Market.Levy);
  }
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
  const int64 PreviousWallet=WalletCopper;
@@ -10643,7 +10645,7 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     const float ChronicleMapH = FMath::Max(74.f, PanelH - 141.f);
     const auto ChronicleCard = MoonfallChronicleUI::Layout(
       ChronicleMapL, ChronicleMapT, ChronicleMapW, ChronicleMapH,
-      bAtlasChronicleFocus);
+      bAtlasChronicleFocus,MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr);
     if (MoonfallChronicleUI::HitToggle(ChronicleCard, MouseX, MouseY)) {
      ToggleAtlasChronicleFocus();
      return;
@@ -11392,6 +11394,14 @@ int32 AMoonfallHeroPawn::GetSettlementWelfareScore(FName ResidentId) const {
   Score+=MoonfallWorldPolicy::SettlementDeedWeight(GetResidentDialogueOutcome(Id),HasResidentContractMemory(Id));
  }
  return Score;
+}
+int32 AMoonfallHeroPawn::GetRegionalPoliticalWelfare(int32 Zone) const {
+ if(!IsCompanionPartyRestoreReady()||Zone<0||Zone>=MoonfallLivingSimulation::RegionCount
+    ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+      static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return 0;
+ const int32 Development=RegionalDevelopmentRanks.IsValidIndex(Zone)?RegionalDevelopmentRanks[Zone]:0;
+ return MoonfallLivingSimulation::PoliticalWelfare(RecordedChronicleEnding,Zone,RegionalTreatyMask,
+     RegionalEscortRewardMask,MoonfallMoney::DevelopmentWelfare(Development,RecordedChronicleEnding));
 }
 int32 AMoonfallHeroPawn::GetResidentBond(FName ResidentId) const {
  if (!IsNamedMoonfallResident(ResidentId)) return 0;
