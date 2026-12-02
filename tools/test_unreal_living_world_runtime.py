@@ -149,6 +149,13 @@ int main(){
    assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,delta,false)==score);
   }
  }
+ using MC=MoonfallWorldPolicy::MoralityChoice;
+ for(int score=-1000;score<=1000;++score){
+  const int gift=MoonfallWorldPolicy::AlignmentAfterChoice(score,MC::Generosity,true,false)-score;
+  const int threat=MoonfallWorldPolicy::AlignmentAfterChoice(score,MC::Cruelty,true,false)-score;
+  assert(gift==(score>990?1000-score:10));
+  assert(threat==(score<-975?-1000-score:-25));
+ }
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
@@ -1692,6 +1699,23 @@ int main(){
         self.assertIn("AlignmentVisuals(MoralityAlignment)",refresh)
         self.assertNotIn("SetTimer(",refresh)
         self.assertNotIn("SetSkeletalMesh",refresh)
+
+    def test_resident_moral_dialogue_saves_cost_and_choice_together(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
+        self.assertIn("Choice==0&&Salvage<5",choice)
+        self.assertIn("if(Choice==0)Salvage-=5;",choice)
+        self.assertLess(choice.index("ResolvedMoralityChoices.Add"),choice.index("if(!SaveWorldProgress())"))
+        self.assertIn("MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove",choice)
+        self.assertIn("if(bResidentMoralMenu)return 4;",hero)
+        self.assertIn("AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current",hud)
+        self.assertIn("AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current",hud)
+        self.assertIn('Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)")',hud)
+        self.assertIn("AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before)",choice)
+        self.assertLess(choice.index("if(!SaveWorldProgress())"),choice.index("AppliedDelta="))
+        self.assertIn("ResolvedMoralityChoices.Contains(DecisionId)",hero)
+        self.assertIn("bResidentMoralMenu=false;",hero)
 
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
