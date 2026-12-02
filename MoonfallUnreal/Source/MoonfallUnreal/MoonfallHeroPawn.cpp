@@ -2892,7 +2892,16 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  // All targets in one cast use the same mastery snapshot.
  const int SchoolMasteryRank=GetElementMasteryRank(School);
- const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(GetEquippedWeaponMoveset()),School);
+ const auto CastWeaponStyle=GetEquippedWeaponMoveset();
+ const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
+ const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
+ TWeakObjectPtr<UAnimMontage> AuthoredCastMontage;
+ if(CastSlot>=0){
+  if(const auto* Set=WeaponMontageSets.Find(CastWeaponStyle)){
+   if(Set->CastMontages.Num()<=18&&Set->CastMontages.IsValidIndex(CastSlot))
+    AuthoredCastMontage=Set->CastMontages[CastSlot].Get();
+  }
+ }
  int32 MagicTrait=0,MagicRarity=0,MagicTier=0;
  const bool bMagicWeapon=DecodeEquippedItem(GetEquipmentSlotCode(0),0,MagicTrait,MagicRarity,MagicTier);
  const auto Attunement=bMagicWeapon?MoonfallSpellBook::WeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
@@ -3112,8 +3121,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    if (TargetUsable() && Enemy->Health > 0.f && !bReduceMotion && HitComboStage >= 1 && HitComboStage <= 12
        && ComboMontages.IsValidIndex(HitComboStage - 1) && GetMesh()) {
     if (UAnimInstance* Anim = GetMesh()->GetAnimInstance()) {
-     if (UAnimMontage* Montage = ComboMontages[HitComboStage - 1].Get())
-      Anim->Montage_Play(Montage, 1.f);
+     // An idle animation instance can use the cast-specific asset after
+     // the paid transaction; otherwise preserve existing combo behavior.
+     if(!AuthoredCastMontage.IsValid()||Anim->IsAnyMontagePlaying()){
+      if (UAnimMontage* Montage = ComboMontages[HitComboStage - 1].Get())
+       Anim->Montage_Play(Montage, 1.f);
+     }
     }
    }
   }
@@ -3211,6 +3224,22 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
+ // One optional animation for a paid cast, including dual casts. Never
+ // replace active finisher/combo montages or animate a changed weapon.
+ if(!bResolvedKill&&!bReduceMotion&&GetNetMode()!=NM_DedicatedServer
+     &&FMath::IsFinite(Health)&&Health>0.f&&GetEquippedWeaponMoveset()==CastWeaponStyle
+     &&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
+     &&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&!bCharacterRepPageOpen
+     &&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen
+     &&!bResidentContextOpen&&!FocusedResident.IsValid()&&GetMesh()){
+  if(UAnimInstance* Anim=GetMesh()->GetAnimInstance()){
+   if(!Anim->IsAnyMontagePlaying()){
+    if(UAnimMontage* Montage=AuthoredCastMontage.Get())
+     Anim->Montage_Play(Montage,1.f);
+   }
+  }
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::SpellCast,FPlatformTime::Seconds());
  OnSpellCast(School, Hand == 0);
  if (bDualCast && IsValid(this) && !IsActorBeingDestroyed() && GetWorld())
