@@ -49,6 +49,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "NavigationInvokerComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "Components/InputComponent.h"
+#include "InputCoreTypes.h"
 #include "Engine/GameViewportClient.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
@@ -1150,6 +1151,9 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(auto* Pointer=BackpackPointerOwner.Get()){
+  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::F10))ReleaseBackpackPointer();
+ }
  // Only explicitly registered wardrobe components incur a bounded refresh.
  // Read committed inventory state outside synchronous equipment transactions.
  if (!EquipmentVisualEntries.IsEmpty() && !IsActorBeingDestroyed() && GetNetMode() != NM_DedicatedServer)
@@ -1719,6 +1723,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("ControllerRightShoulder"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerRightShoulder);
  Input->BindAction(TEXT("CastLeft"), IE_Pressed, this, &AMoonfallHeroPawn::CastLeft);
  Input->BindAction(TEXT("ResidentMouseClick"), IE_Pressed, this, &AMoonfallHeroPawn::ResidentContextMouseClick);
+ Input->BindAction(TEXT("BackpackPointer"), IE_Pressed, this, &AMoonfallHeroPawn::BeginBackpackPointer);
+ Input->BindAction(TEXT("BackpackPointer"), IE_Released, this, &AMoonfallHeroPawn::ReleaseBackpackPointer);
  Input->BindAction(TEXT("RightHandAction"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerRightTrigger);
  Input->BindAction(TEXT("ResidentMouseClick"), IE_Released, this, &AMoonfallHeroPawn::ReleaseInventoryPointer);
  Input->BindAction(TEXT("CastRight"), IE_Pressed, this, &AMoonfallHeroPawn::CastRight);
@@ -2811,8 +2817,8 @@ void AMoonfallHeroPawn::MoveRight(float Value)
   AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y), Value);
  }
 }
-void AMoonfallHeroPawn::Turn(float Value) { if (FishingPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerYawInput(Value); }
-void AMoonfallHeroPawn::LookUp(float Value) { if (FishingPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerPitchInput(Value); }
+void AMoonfallHeroPawn::Turn(float Value) { if (FishingPointerOwner.IsValid()||BackpackPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerYawInput(Value); }
+void AMoonfallHeroPawn::LookUp(float Value) { if (FishingPointerOwner.IsValid()||BackpackPointerOwner.IsValid()) return; if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress) return; if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return; if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return; if (Health > 0.f && !bOptionsOpen && !bInventoryOpen && !bAtlasOpen && !bTalentWebOpen && !bResidentContextOpen && FMath::IsFinite(Value)) AddControllerPitchInput(Value); }
 void AMoonfallHeroPawn::ApplyConfirmedHitFeedback(float Now, float Damage, bool bBoss, bool bLethal)
 {
  const auto Feedback = MoonfallImpactFeedback::ConfirmedHit(
@@ -4592,6 +4598,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
@@ -5018,6 +5025,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ReleaseBackpackPointer();
  CloseInventorySearch();
  ReleaseFishingPointer();
  // Normal teardown removes only this pawn's own recovery snapshot.
@@ -6048,7 +6056,36 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  }
 }
 
+bool AMoonfallHeroPawn::CanUseBackpackPointer() const {
+ return IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()&&!IsActorBeingDestroyed()
+  &&FMath::IsFinite(Health)&&Health>0.f&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+  &&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen&&!bResidentContextOpen
+  &&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&!bCharacterRepPageOpen&&!bCharacterProfessionsPageOpen
+  &&!bSpellBookOpen&&!bQuestLogOpen&&!FocusedResident.IsValid()
+  &&Fishing.Stage==MoonfallFishing::EStage::Idle&&!FishingPointerOwner.IsValid();
+}
+void AMoonfallHeroPawn::BeginBackpackPointer(){
+ if(!CanUseBackpackPointer()||BackpackPointerOwner.IsValid())return;
+ auto* PC=Cast<APlayerController>(Controller);
+ if(!IsValid(PC)||PC->bShowMouseCursor)return;
+ int32 W=0,H=0;
+ PC->GetViewportSize(W,H);
+ if(!MoonfallCurrencyLayout::ResolveBagButton(W,H).Valid)return;
+ BackpackPointerOwner=PC;
+ FInputModeGameAndUI Mode;
+ Mode.SetHideCursorDuringCapture(false);
+ PC->SetInputMode(Mode);
+ PC->bShowMouseCursor=true;
+}
+void AMoonfallHeroPawn::ReleaseBackpackPointer(){
+ auto* PC=BackpackPointerOwner.Get();
+ BackpackPointerOwner.Reset();
+ if(!IsValid(PC)||PC->GetPawn()!=this)return;
+ PC->SetInputMode(FInputModeGameOnly());
+ PC->bShowMouseCursor=bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid();
+}
 void AMoonfallHeroPawn::FishingAction() {
+ if(BackpackPointerOwner.IsValid())ReleaseBackpackPointer();
  const bool bWasIdle=Fishing.Stage==MoonfallFishing::EStage::Idle;
  if(!TryFishingAction()||!bWasIdle||Fishing.Stage!=MoonfallFishing::EStage::Waiting||!IsLocallyControlled()) return;
  // Keyboard fishing owns a free pointer only while waiting for or hooking a bite.
@@ -8406,6 +8443,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
      GetResidentQuestState(Resident->ResidentId), Resident->GetContractSalvageCost());
 }
 void AMoonfallHeroPawn::CastRightMouse() {
+ if(BackpackPointerOwner.IsValid()&&CanUseBackpackPointer())return;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
  if (bTalentWebOpen) return;
@@ -9227,12 +9265,14 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     float X=0.f,Y=0.f;
     PC->GetViewportSize(W,H);
     if(PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)
+       &&Fishing.Stage==MoonfallFishing::EStage::Idle&&!FishingPointerOwner.IsValid()
        &&MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)){
      ToggleInventory();
      return;
     }
    }
   }
+  if(BackpackPointerOwner.IsValid())return;
   RightHandAction();
   return;
  }
