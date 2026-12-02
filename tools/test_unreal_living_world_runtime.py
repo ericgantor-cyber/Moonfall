@@ -1807,6 +1807,26 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_leadership_reuses_protected_authored_residents(self):
+        policy=(SRC/"MoonfallChronicle.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        for delegate in ("waystation_ashen_artisan","waystation_moonveil_scholar",
+                         "waystation_hollows_tinker","waystation_foundry_tinker",
+                         "waystation_frost_scholar","waystation_eclipse_elder"):
+            for source in (policy,arena,journal):
+                self.assertIn(delegate,source)
+        self.assertIn("RecordedEnding(ending,discovered,defeated)?&Governments",policy)
+        office=npc.split("// Existing delegates retain their native roles",1)[1].split("// Public aftermath",1)[0]
+        self.assertIn("!bWarningSpoken&&!bAmbientVisitor",office)
+        self.assertIn("RegionalDelegates[Zone].Id",office)
+        self.assertIn("Government->Address",office)
+        self.assertNotIn("SocialRole=",office)
+        self.assertNotIn("SaveWorldProgress(",office)
+        self.assertIn("RegionalGovernment(Selected,Hero->RecordedChronicleEnding",hud)
+
     def test_provincial_development_spends_only_funded_reserves(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()

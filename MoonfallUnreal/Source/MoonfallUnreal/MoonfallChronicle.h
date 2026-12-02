@@ -254,6 +254,32 @@ static_assert(ResidentAftermathLine(1,ResidentAftermathRole::Guard,ValidDungeonB
 static_assert(!ResidentAftermathLine(0,ResidentAftermathRole::Citizen,ValidDungeonBits,ValidDungeonBits));
 static_assert(!ResidentAftermathLine(2,ResidentAftermathRole::Service,ValidDungeonBits,31u));
 static_assert(!ResidentAftermathLine(3,static_cast<ResidentAftermathRole>(4),ValidDungeonBits,ValidDungeonBits));
+// Political offices use existing protected waystation contract residents.
+struct FRegionalDelegate { const char* Id; const char* Name; };
+inline constexpr FRegionalDelegate RegionalDelegates[ActCount]={
+ {"waystation_ashen_artisan","Ashforge Keeper"},
+ {"waystation_moonveil_scholar","Selune Whisper"},
+ {"waystation_hollows_tinker","Dara Flint"},
+ {"waystation_foundry_tinker","Mek Ironhand"},
+ {"waystation_frost_scholar","Orin Snowbind"},
+ {"waystation_eclipse_elder","Vesper Rune"}
+};
+struct FGovernment { const char* Office; const char* Authority; const char* Address; };
+inline constexpr FGovernment Governments[3]={
+ {"Council steward","Shared council","I represent our shared council. Our settlements rebuild by agreement."},
+ {"Provincial overseer","Central dominion","I administer this province under the Crown of Dread. Its levy supports our public works."},
+ {"Local delegate","Free covenant","I speak for our independent council. We negotiate with the other provinces."}
+};
+constexpr const FGovernment* RegionalGovernment(int zone,int ending,std::uint32_t discovered,std::uint32_t defeated){
+ return zone>=0&&zone<ActCount&&RecordedEnding(ending,discovered,defeated)?&Governments[ending-1]:nullptr;
+}
+static_assert(RegionalGovernment(0,1,ValidDungeonBits,ValidDungeonBits)==&Governments[0]);
+static_assert(RegionalGovernment(5,2,ValidDungeonBits,ValidDungeonBits)==&Governments[1]);
+static_assert(RegionalGovernment(5,3,ValidDungeonBits,ValidDungeonBits)==&Governments[2]);
+static_assert(!RegionalGovernment(-1,1,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RegionalGovernment(6,1,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RegionalGovernment(0,0,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RegionalGovernment(0,2,ValidDungeonBits,31u));
 constexpr const FBeat* RevealedBeat(int Zone, int Beat,
  std::uint32_t Discovered, std::uint32_t Defeated) {
  return BeatState(Zone, Beat, Discovered, Defeated) == EBeatState::Hidden

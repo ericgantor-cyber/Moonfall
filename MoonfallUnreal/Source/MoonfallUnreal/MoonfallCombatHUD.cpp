@@ -1803,6 +1803,13 @@ void AMoonfallCombatHUD::DrawHUD()
        &&MoonfallMoney::ValidDevelopment(Hero->RegionalDevelopmentRanks[Selected],2))
      Lore=FString::Printf(TEXT("Public works: %d/3. "),Hero->RegionalDevelopmentRanks[Selected])+Lore;
    }
+   if(ChapterIndex==6&&ChronicleBeat){
+    if(const auto* Government=MoonfallChronicle::RegionalGovernment(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)){
+     const auto& Delegate=MoonfallChronicle::RegionalDelegates[Selected];
+     Lore=FString::Printf(TEXT("%s: %s. %s. "),UTF8_TO_TCHAR(Government->Office),
+       UTF8_TO_TCHAR(Delegate.Name),UTF8_TO_TCHAR(Government->Authority))+Lore;
+    }
+   }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
    const int32 LoreLines = ChronicleCard.LoreLines;
    int32 LoreCursor = 0;
