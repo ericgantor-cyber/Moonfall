@@ -21,6 +21,26 @@ inline constexpr FSpell Spells[6] = {
  {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+// Four bounded specialization milestones, independent of the rank damage bonus.
+inline constexpr int SpecializationTier(int Rank){
+ return Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
+}
+inline constexpr float PeriodicMasteryScale(int School,int Rank){
+ return School==0||School==5?1.f+0.05f*SpecializationTier(Rank):1.f;
+}
+inline constexpr float FrostMasterySlow(int Rank){
+ return 0.20f+0.025f*SpecializationTier(Rank);
+}
+inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
+ return School==2&&Rating>0?(Rating>125*SpecializationTier(Rank)?Rating-125*SpecializationTier(Rank):0):Rating;
+}
+inline constexpr float StormMasterySplash(int School,int Rank){
+ return School==4?1.f+0.05f*SpecializationTier(Rank):1.f;
+}
+inline constexpr float RestorationMasteryScale(int Rank){
+ return 1.f+0.01f*SpecializationTier(Rank);
+}
+
 
 // Periodic effects are independent and nonstacking. Missed ticks never burst
 // on the same update; expired effects do not catch up.
@@ -50,6 +70,13 @@ inline float ConsumePeriodic(FPeriodicEffect& E,float Now){
  return Damage;
 }
 // Periodic effects may deliver a killing blow. Clamp only overkill.
+// Simultaneous lethal ticks credit the largest contributor; deterministic
+// ties prefer Flame, then Frost, then Nature. No extra hit or kill transaction.
+inline int PeriodicVictorySchool(float Burn,float Frost,float Poison){
+ if(!std::isfinite(Burn)||!std::isfinite(Frost)||!std::isfinite(Poison)
+    ||Burn<0.f||Frost<0.f||Poison<0.f||!(Burn+Frost+Poison>0.f))return -1;
+ return Burn>=Frost&&Burn>=Poison?0:Frost>=Poison?1:5;
+}
 inline float PeriodicDamage(float Health,float Damage){
  if(!std::isfinite(Health)||!std::isfinite(Damage)||Health<=0.f||Damage<=0.f)return 0.f;
  return std::fmin(Health,Damage);
@@ -60,6 +87,7 @@ inline float PeriodicDamage(float Health,float Damage){
 // Reapplication refreshes the deadline; no tick damage or extra timers.
 struct FDebuffs {
  float ChillUntil=-1.f,WeakenUntil=-1.f,FreezeUntil=-1.f,NextFreezeAt=0.f;
+ float ChillSlow=0.20f;
 };
 inline constexpr float FreezeDuration=0.85f,FreezeCooldown=6.f;
 inline constexpr float DebuffDuration=3.f;
@@ -92,7 +120,8 @@ inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
    &&State.FreezeUntil>Now&&State.FreezeUntil-Now<=FreezeDuration+0.001f;
 }
 inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
- return Eligible&&DebuffActive(State.ChillUntil,Now)?0.80f:1.f;
+ return Eligible&&DebuffActive(State.ChillUntil,Now)
+    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=0.300001f?State.ChillSlow:0.20f):1.f;
 }
 inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.WeakenUntil,Now)?0.90f:1.f;
