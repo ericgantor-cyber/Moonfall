@@ -8603,6 +8603,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  for(const int32 Rank:RegionalDevelopmentRanks)
   if(!MoonfallMoney::ValidDevelopment(Rank,RecordedChronicleEnding))return false;
  Save->RegionalDevelopmentRanks=RegionalDevelopmentRanks;
+ if(!MoonfallLivingSimulation::ValidTreatyMask(RegionalTreatyMask,RecordedChronicleEnding))return false;
+ Save->RegionalTreatyMask=RegionalTreatyMask;
  Save->MoralityAlignment=MoralityAlignment;
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
@@ -8991,6 +8993,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->RegionalDevelopmentRanks.Num()!=MoonfallMoney::TreasuryRegions){bPersistentSaveWritesBlocked=true;return false;}
  for(const int32 Rank:Save->RegionalDevelopmentRanks)
   if(!MoonfallMoney::ValidDevelopment(Rank,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
+ if(!MoonfallLivingSimulation::ValidTreatyMask(Save->RegionalTreatyMask,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate pending/claimed rewards before applying loaded progress.
  if (Save->Version >= 9) {
   if (Save->DungeonTreasureStates.Num() > 420) {
@@ -9106,6 +9109,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
+ RegionalTreatyMask=Save->RegionalTreatyMask;
  DungeonTreasureStates = Save->Version >= 9
    ? Save->DungeonTreasureStates : TArray<int32>();
  PendingWorldLoot = Save->Version >= 11
@@ -10396,6 +10400,49 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
  return true;
 }
+int32 AMoonfallHeroPawn::GetDiplomaticDelegateZone() const {
+ const auto* Resident=FocusedResident.Get();
+ if(!bResidentContextOpen||bResidentMerchantMenu||bResidentVaultMenu||bResidentMoralMenu||bResidentCompanionMenu
+    ||!IsValid(Resident)||Resident->bAmbientVisitor||Resident->bResidentDefeated
+    ||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+       static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return INDEX_NONE;
+ for(int32 Zone=0;Zone<MoonfallChronicle::ActCount;++Zone)
+  if(Resident->ResidentId==FName(UTF8_TO_TCHAR(MoonfallChronicle::RegionalDelegates[Zone].Id)))return Zone;
+ return INDEX_NONE;
+}
+int32 AMoonfallHeroPawn::GetDiplomaticChoiceBorder(int32 Choice) const {
+ const int32 Zone=GetDiplomaticDelegateZone();
+ if(Zone==INDEX_NONE)return INDEX_NONE;
+ const int32 Base=(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3;
+ if(Zone>0&&Choice==Base)return Zone-1;
+ if(Zone<MoonfallLivingSimulation::RegionCount-1&&Choice==Base+(Zone>0?1:0))return Zone;
+ return INDEX_NONE;
+}
+FString AMoonfallHeroPawn::GetDiplomaticChoiceText(int32 Choice) const {
+ const int32 Border=GetDiplomaticChoiceBorder(Choice),Zone=GetDiplomaticDelegateZone();
+ if(Border==INDEX_NONE)return FString();
+ const TCHAR* Direction=Border<Zone?TEXT("west"):TEXT("east");
+ return FString::Printf(TEXT("%s %s pact"),MoonfallLivingSimulation::TreatySigned(RegionalTreatyMask,Zone,Border)
+  ?TEXT("Signed"):TEXT("Endorse"),Direction);
+}
+bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
+ const int32 Zone=GetDiplomaticDelegateZone();
+ const int32 Signature=MoonfallLivingSimulation::TreatySignature(Zone,Border);
+ auto* Resident=FocusedResident.Get();
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()
+    ||!bWorldProgressInitialized||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
+    ||!Signature||!IsValid(Resident)||!Resident->CanHeroInteract(this)
+    ||GetFactionReputation(Resident->FactionId)<=-50
+    ||!MoonfallLivingSimulation::ValidTreatyMask(RegionalTreatyMask,RecordedChronicleEnding))return false;
+ if(RegionalTreatyMask&Signature)return false;
+ const int32 Previous=RegionalTreatyMask;
+ RegionalTreatyMask|=Signature;
+ if(!SaveWorldProgress()){RegionalTreatyMask=Previous;return false;}
+ return true;
+}
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -10412,6 +10459,10 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?4:OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
+ const int32 DelegateZone=GetDiplomaticDelegateZone();
+ if(DelegateZone!=INDEX_NONE)
+  return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
+    +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
@@ -11088,6 +11139,16 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bDelivered;
   }
+ }
+ const int32 TreatyBorder=GetDiplomaticChoiceBorder(Choice);
+ if(TreatyBorder!=INDEX_NONE){
+  bResidentTurnInPending=false;
+  const bool bSigned=EndorseRegionalTreaty(TreatyBorder);
+  ResidentFeedbackMessage=bSigned
+    ?(MoonfallLivingSimulation::TreatyComplete(RegionalTreatyMask,TreatyBorder)?TEXT("Both delegates signed. Border accord active."):TEXT("Signed. Visit the neighboring delegate."))
+    :TEXT("Already signed or endorsement unavailable.");
+  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
+  return bSigned;
  }
  if(Choice==3&&CanOpenCoinMerchant()){
   bResidentTurnInPending=false;bResidentMerchantMenu=true;bResidentVaultMenu=false;MerchantSellIndex=0;
