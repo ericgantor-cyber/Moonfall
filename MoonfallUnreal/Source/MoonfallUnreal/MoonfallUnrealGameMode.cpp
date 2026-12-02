@@ -644,8 +644,15 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
  return true;
 }
 int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const {
- if(GetWantedSeconds(Hero)<=0||!WarnedGuard.IsValid()||!HasGuardPursuitEvidence(WarnedGuard.Get())
-    ||!FMath::IsFinite(GuardWarningAt)||GuardWarningAt<0.0)return 0;
+ const AMoonfallWorldNPC* Guard=WarnedGuard.Get();
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bResidentContextOpen||GetWantedSeconds(Hero)<=0||!IsValid(Guard)||!HasGuardPursuitEvidence(Guard)
+    ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
+    ||Hero->FocusedResident.Get()==Guard||!FMath::IsFinite(GuardWarningAt)||GuardWarningAt<0.0)return 0;
+ // This HUD accessor can run every frame: do not trace or mutate gameplay state.
+ const FVector From=Guard->GetActorLocation(),To=Hero->GetActorLocation();
+ if(From.ContainsNaN()||To.ContainsNaN()||FVector::DistSquared2D(From,To)>FMath::Square(160.0)
+    ||FMath::Abs(From.Z-To.Z)>75.0)return 0;
  const double Now=GetWorld()->GetTimeSeconds();
  const double Age=Now-GuardWarningAt;
  if(!FMath::IsFinite(Age)||Age<0.0||Age>8.0)return 0;
@@ -666,16 +673,8 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
     ||FMath::Abs(From.Z-To.Z)>75.0){ResetWarning();return false;}
  const double Now=World->GetTimeSeconds();
  if(!FMath::IsFinite(Now)){ResetWarning();return false;}
- // Never strike on the first confrontation or after interrupted contact.
- if(WarnedGuard.Get()!=Guard||GuardWarningAt<0.0||Now<GuardWarningAt||Now-GuardWarningAt>8.0){
-  WarnedGuard=Guard;GuardWarningAt=Now;
-  // Warning state is committed before optional montage callbacks.
-  if(!Hero->bReduceMotion)PlayGuardCombatPresentation(Guard,FName(TEXT("Guard.WarnHalt")));
-  return true;
-
- }
- if(Now-GuardWarningAt<4.0||Now-LastGuardStrikeAt<8.0)return false;
- // Recheck contact after the resident loop, before invoking gameplay callbacks.
+ // Recheck contact after the resident loop before warning or striking.
+ // One additional visibility trace at most per confrontation pulse.
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallGuardRetaliation),false);
  Params.AddIgnoredActor(Guard);Params.AddIgnoredActor(Hero);
  FHitResult Hit;
@@ -683,6 +682,14 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
  if(World->LineTraceSingleByChannel(Hit,From+Eye,To+Eye,ECC_Visibility,Params)){
   ResetWarning();return false;
  }
+ // Never strike on the first confrontation or after interrupted contact.
+ if(WarnedGuard.Get()!=Guard||GuardWarningAt<0.0||Now<GuardWarningAt||Now-GuardWarningAt>8.0){
+  WarnedGuard=Guard;GuardWarningAt=Now;
+  // Warning state is committed before optional montage callbacks.
+  if(!Hero->bReduceMotion)PlayGuardCombatPresentation(Guard,FName(TEXT("Guard.WarnHalt")));
+  return true;
+ }
+ if(Now-GuardWarningAt<4.0||Now-LastGuardStrikeAt<8.0)return false;
  // Consume the strike before damage callbacks. Native armor, defense and
  // damage immunity still apply; no direct HP mutation or execution.
  LastGuardStrikeAt=Now;ResetWarning();
