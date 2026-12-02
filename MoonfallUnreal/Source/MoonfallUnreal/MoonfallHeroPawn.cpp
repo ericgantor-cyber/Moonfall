@@ -3709,6 +3709,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   OnMeleeSwing(CurrentSwordAngle, false);
   return;
  }
+ const TWeakObjectPtr<AMoonfallEnemy> PrimaryReactionTarget(Enemy);
  const float HealthBefore = Enemy->Health;
  const int32 ResolvedSwordAngle = CurrentSwordAngle;
  const FVector ResolvedSwordImpact = Hit.ImpactPoint;
@@ -3816,6 +3817,10 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher));
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
+   if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)&&Extra->Health>0.f)
+    Extra->NotifySwordHitReaction(ResolvedSwordAngle,SideDealt,true,bCleaveFinisher,bReduceMotion);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+   Extra=Contact.Target.Get();
    if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)
        &&!Contact.Hit.ImpactPoint.ContainsNaN())
     OnMeleeImpact(ResolvedSwordAngle,Contact.Hit.ImpactPoint,SideDealt,false,Extra->Health<=0.f);
@@ -3824,6 +3829,11 @@ void AMoonfallHeroPawn::MeleeAttack()
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health) || Health<=0.f) return;
  if (bConnected) ApplyConfirmedLeech(Dealt);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+ if(bConnected&&FMath::IsFinite(Health)&&Health>0.f){
+  if(auto* ReactionTarget=PrimaryReactionTarget.Get())
+   ReactionTarget->NotifySwordHitReaction(ResolvedSwordAngle,Dealt,false,bCleaveFinisher,bReduceMotion);
+ }
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health) || Health<=0.f) return;
  OnMeleeSwing(CurrentSwordAngle, bConnected);
  if (bEmitSwordImpact && IsValid(this) && !IsActorBeingDestroyed() && GetWorld())
   OnMeleeImpact(ResolvedSwordAngle, ResolvedSwordImpact, Dealt,
