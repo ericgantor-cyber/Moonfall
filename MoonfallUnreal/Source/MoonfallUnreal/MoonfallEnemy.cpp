@@ -451,7 +451,11 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Do not consume the once-only shatter opening for invalid damage.
   if (!FMath::IsFinite(EffectiveDamage) || EffectiveDamage <= 0.f) return;
   const float HealthBeforeHit = Health;
-  Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, EffectiveDamage));
+  const float WardAdjustedDamage=MoonfallPackTactics::WardDamage(EffectiveDamage,Now,SupportWardUntil,
+      !bBoss&&!bElite&&!bPostureExposed);
+  Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, WardAdjustedDamage));
+  // Consume only on an actual health-changing hit; posture breaks bypass the ward.
+  if(Health<HealthBeforeHit&&WardAdjustedDamage<EffectiveDamage)SupportWardUntil=-1.f;
   const float ActualDamage = HealthBeforeHit - Health;
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
@@ -1136,10 +1140,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
    bSupportCastCommitted=false;
+   const bool bWasWard=bSupportWardCommitted;
+   bSupportWardCommitted=false;
    auto* Target=LockedSupportTarget.Get();
    LockedSupportTarget.Reset();
    NextAttackAt=FMath::Max(NextAttackAt,Now+MoonfallPackTactics::SupportRecovery);
    float Restored=0.f;
+   bool bWardApplied=false;
    if(HasAuthority()&&HasLiveEncounterParent()&&IsValid(Target)&&Target!=this
        &&!Target->IsActorBeingDestroyed()&&Target->HasLiveEncounterParent()
        &&!Target->bBoss&&!Target->bElite
@@ -1156,6 +1163,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallSupportResolve),false,this);
      FHitResult Block;
      if(!GetWorld()->LineTraceSingleByChannel(Block,From,To,ECC_Visibility,Sight)||Block.GetActor()==Target){
+      if(bWasWard){
+       if(MoonfallPackTactics::CanSupportWard(Target->Health,Target->MaxHealthAtSpawn,
+           Target->SupportWardsReceived,Now,Target->PostureBrokenUntil)){
+        Target->SupportWardUntil=Now+MoonfallPackTactics::WardDuration;
+        ++Target->SupportWardsReceived;
+        bWardApplied=true;
+       }
+      }else{
       const float Heal=MoonfallPackTactics::SupportHeal(Target->Health,Target->MaxHealthAtSpawn,Target->SupportHealsReceived);
       if(Heal>0.f){
        const float Before=Target->Health;
@@ -1163,10 +1178,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        Restored=Target->Health-Before;
        if(Restored>0.f)++Target->SupportHealsReceived;
       }
+      }
      }
     }
    }
-   OnSupportHealResolved(Restored);
+   if(bWasWard)OnSupportWardResolved(bWardApplied);
+   else OnSupportHealResolved(Restored);
    return;
   }
   // A committed companion strike either hits that follower or misses.
@@ -1791,9 +1808,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    static const FName DungeonEncounterTag(TEXT("MoonfallDungeonEncounter"));
    const bool bDungeonRole = ActorHasTag(DungeonEncounterTag);
    bSupportCastCommitted=false;
+   bSupportWardCommitted=false;
    LockedSupportTarget.Reset();
    AMoonfallEnemy* SupportCandidate=nullptr;
    float LowestSupportRatio=1.f;
+   AMoonfallEnemy* WardCandidate=nullptr;
+   float LowestWardRatio=1.f;
    const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
       &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
       &&ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
@@ -1847,6 +1867,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        SupportCandidate=*It;
       }
      }
+     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+         &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
+             Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
+      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
+      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=*It;}
+     }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
      if (FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now) {
@@ -1875,6 +1902,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return;
     }
    }
+   // Prefer healing critical allies; otherwise ward one moderately wounded ally.
+   const bool bChooseWard=!IsValid(SupportCandidate)&&IsValid(WardCandidate);
+   if(bChooseWard)SupportCandidate=WardCandidate;
    if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()){
     const FVector Aim=SupportCandidate->GetActorLocation();
     FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
@@ -1884,7 +1914,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      LockedSupportTarget=SupportCandidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
-     CurrentWindup=MoonfallPackTactics::SupportWindup;
+     bSupportWardCommitted=bChooseWard;
+     CurrentWindup=bChooseWard?MoonfallPackTactics::WardWindup:MoonfallPackTactics::SupportWindup;
      CurrentAttackMultiplier=1.f;
      CurrentAttackRangeMultiplier=1.f;
      bComboSecondHitPending=false;
@@ -1893,7 +1924,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      LockedCompanionTarget.Reset();
      CommittedSwordAngle=-1;
      WindupEndsAt=Now+CurrentWindup;
-     OnSupportHealTelegraphed(Aim,CurrentWindup);
+     if(bChooseWard)OnSupportWardTelegraphed(Aim,CurrentWindup);
+     else OnSupportHealTelegraphed(Aim,CurrentWindup);
      return;
     }
    }
