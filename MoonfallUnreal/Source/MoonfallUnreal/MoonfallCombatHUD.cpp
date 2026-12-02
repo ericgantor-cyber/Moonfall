@@ -2517,6 +2517,12 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
+   // Compact mode has no separate family detail rows. Keep the actual
+   // equipped counts and next milestone advice together in its existing row.
+   const FString CompactSetSummary=bCompactStats
+       ? FString::Printf(TEXT("SETS | Force %d | Ward %d | Focus %d | %s"),
+           BuildForce,BuildWard,BuildFocus,*BuildNext)
+       : FString();
    // Keep both the combat and campaign headings with their detail rows.
    // The compact set summary is self-contained; full layouts retain its details.
    const auto ShowStatRow=[bCompactStats](int32 Row){
@@ -2579,12 +2585,13 @@ void AMoonfallCombatHUD::DrawHUD()
        FLinearColor(0.89f,0.71f,0.43f),Row/4);
     // The same measured font is drawn. Fit both width and row height,
     // including long shield-cap notices and the full stat labels.
+    const FString& StatLine=bCompactStats&&Row==22?CompactSetSummary:CharacterLines[Row];
     UFont* StatFont=GEngine?GEngine->GetSmallFont():nullptr;
     const float PreferredScale=PanelHeight<360.f?0.55f:(Canvas->SizeX<900.f?0.75f:0.90f);
     float StatScale=PreferredScale;
     if(IsValid(StatFont)){
      float TextW=0.f,TextH=0.f;
-     GetTextSize(CharacterLines[Row],TextW,TextH,StatFont,1.f);
+     GetTextSize(StatLine,TextW,TextH,StatFont,1.f);
      const float RightReserve=bSection&&PanelWidth>=470.f&&StatsRowHeight>=18.f?27.f:8.f;
      if(FMath::IsFinite(TextW)&&FMath::IsFinite(TextH)&&TextW>0.f&&TextH>0.f){
       StatScale=FMath::Min(PreferredScale,FMath::Min(
@@ -2592,7 +2599,7 @@ void AMoonfallCombatHUD::DrawHUD()
           FMath::Max(0.f,StatsRowHeight-2.f)/TextH));
      }
     }
-    if(StatScale>0.f)DrawText(CharacterLines[Row],
+    if(StatScale>0.f)DrawText(StatLine,
       bSection ? FLinearColor(1.f,0.79f,0.42f) : FLinearColor(0.92f,0.94f,0.97f),
       Left + 23.f, RowY, StatFont,StatScale);
    }
