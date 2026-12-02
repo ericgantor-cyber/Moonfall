@@ -58,11 +58,21 @@ int main() {
  }
  using MoonfallOmniattack::CleaveYaw;
  using MoonfallOmniattack::CleaveDamageScale;
- if(CleaveYaw(0,0)!=0.f||CleaveYaw(0,1)!=0.f||CleaveYaw(1,0)!=32.f||
-    CleaveYaw(1,1)!=0.f||CleaveYaw(2,0)!=-40.f||CleaveYaw(2,1)!=40.f||
-    CleaveYaw(3,0)!=-32.f||CleaveYaw(3,1)!=0.f||CleaveYaw(2,2)!=0.f||
-    CleaveYaw(-1,0)!=0.f||CleaveDamageScale(0)!=0.f||CleaveDamageScale(2)!=0.45f||
-    CleaveDamageScale(1)!=0.55f||CleaveDamageScale(3)!=0.55f||CleaveDamageScale(4)!=0.f)return 30;
+ for(int angle=-1;angle<=4;++angle){
+  int samples=0;float total=0;
+  for(int slot=0;slot<MoonfallOmniattack::CleaveSlots;++slot){
+   const float yaw=CleaveYaw(angle,slot);
+   if(yaw!=0.f)++samples;
+   if(yaw<-55.f||yaw>55.f)return 30;
+   total+=CleaveDamageScale(angle,slot);
+  }
+  if(samples!=MoonfallOmniattack::CleaveTargetCap(angle)||total>1.201f)return 31;
+ }
+ if(CleaveYaw(0,0)!=0.f||CleaveYaw(1,0)!=25.f||CleaveYaw(1,1)!=50.f||
+    CleaveYaw(2,0)!=-25.f||CleaveYaw(2,1)!=25.f||CleaveYaw(2,2)!=-55.f||
+    CleaveYaw(2,3)!=55.f||CleaveYaw(3,1)!=-50.f||CleaveYaw(2,4)!=0.f||
+    CleaveDamageScale(1,0)!=0.55f||CleaveDamageScale(1,1)!=0.30f||
+    CleaveDamageScale(2,2)!=0.20f||CleaveDamageScale(2,4)!=0.f)return 32;
  using MoonfallOmniattack::Profile;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
@@ -183,21 +193,29 @@ int main() {
 
     def test_sword_cleave_is_bounded_and_resident_safe(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
-        trace = hero.split("TWeakObjectPtr<AMoonfallEnemy> TraceSwordCleave(", 1)[1].split(
+        trace = hero.split("bool TraceSwordCleave(", 1)[1].split(
             "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
         self.assertEqual(trace.count("SweepSingleByChannel("), 1)
         self.assertIn("ECC_Visibility", trace)
-        self.assertIn("Cast<AMoonfallEnemy>(SideHit.GetActor())", trace)
+        self.assertIn("Cast<AMoonfallEnemy>(Out.Hit.GetActor())", trace)
         self.assertNotIn("AMoonfallWorldNPC", trace)
-        cleave = hero.split("// A confirmed armed land strike can cleave", 1)[1].split(
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        for token in ("Tier>0.f&&!bWaterSwimming&&!bDirectResident",
+                      "Slot<MoonfallOmniattack::CleaveSlots", "CleaveContacts.ContainsByPredicate(",
+                      "if(!bLivingTarget&&CleaveContacts.Num()>0)", "CleaveContacts.RemoveAt(0)"):
+            self.assertIn(token, melee)
+        self.assertLess(melee.index("TraceSwordCleave(GetWorld()"), melee.index("Anim->Montage_Play("))
+        cleave = melee.split("// Resolve the captured contacts", 1)[1].split(
             "if (bConnected) ApplyConfirmedLeech(Dealt);", 1)[0]
-        for token in ("bConnected && Tier>0.f && !bWaterSwimming", "Slot<2",
-                      "Extra==Enemy", "Side==PreviousSide", "Extra->Health<=0.f",
+        for token in ("SecondaryIndex>=MoonfallOmniattack::CleaveTargetCap", "Extra==Enemy",
+                      "Contact.Target.Get()", "Extra->Health<=0.f",
                       "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
-                      "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage("):
+                      "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
+                      "SideDealt*Attack.PostureScale*0.5f", "OnMeleeImpact("):
             self.assertIn(token, cleave)
-        for token in ("ApplyConfirmedLeech(", "ApplyPostureDamage(", "OnSuccessfulHitCombo(",
-                      "CommitResidentCombatDamage(", "AddIgnoredActor("):
+        for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
+                      "CommitResidentCombatDamage(", "AddIgnoredActor(", "TraceSwordCleave("):
             self.assertNotIn(token, cleave)
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
