@@ -338,6 +338,13 @@ int main() {
 #include <limits>
 int main() {
  using namespace MoonfallCurrencyLayout;
+ assert(FormatAmount(0)=="0");
+ assert(FormatAmount(999)=="999");
+ assert(FormatAmount(1000)=="1,000");
+ assert(FormatAmount(99999999)=="99,999,999");
+ assert(FormatAmount(100000000)=="100,000,000");
+ assert(FormatAmount(std::numeric_limits<std::int64_t>::min())=="-9,223,372,036,854,775,808");
+ assert(FormatAmount(std::numeric_limits<std::int64_t>::max())=="9,223,372,036,854,775,807");
  const float widths[Count]={140,60,35,35,120};
  auto wide=Resolve(widths,18,550,26,.78f,true);
  assert(wide.Valid && !wide.PrefixAbove && wide.Scale==.78f);
@@ -371,12 +378,14 @@ int main() {
         hero = HERO.read_text()
         hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
         wallet = hero.split("FString AMoonfallHeroPawn::GetWalletText() const", 1)[1].split("\n}", 1)[0]
-        self.assertIn('TEXT("%lldg %llds %lldc | Salvage %d")', wallet)
-        self.assertIn("Wallet.LooseCopper()),Salvage", wallet)
+        self.assertIn('TEXT("%sg %ss %sc | Salvage %s")', wallet)
+        self.assertIn("FormatAmount(Wallet.LooseCopper())", wallet)
+        self.assertIn("FormatAmount(Salvage)", wallet)
         self.assertIn("if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(", hud)
         self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", hud)
         strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
-        for token in ('TEXT("%lldg")', 'TEXT("%llds")', 'TEXT("%lldc")', 'TEXT("Salvage %d")',
+        for token in ('TEXT("g")', 'TEXT("s")', 'TEXT("c")', 'TEXT("Salvage ")',
+                      "FormatAmount(Wallet.Gold())", "FormatAmount(Hero->Salvage)",
                       "GetTextSize(Labels[I]", "MoonfallCurrencyLayout::Resolve(", "DrawText(Labels[I],Colors[I]"):
             self.assertIn(token, strip)
         self.assertIn("X+Layout.X[I],Y+Layout.Y[I]", strip)
