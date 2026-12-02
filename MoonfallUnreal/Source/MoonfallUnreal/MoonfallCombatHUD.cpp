@@ -2343,6 +2343,14 @@ void AMoonfallCombatHUD::DrawHUD()
      const int32 Next=MoonfallWorldPolicy::NextAlignmentMilestone(Alignment);
      Summary+=Next==Alignment?TEXT(" | MAX"):FString::Printf(TEXT(" | Next %+d"),Next);
     }
+    const auto Ascension=MoonfallWorldPolicy::AscensionFor(Alignment,Hero->Level);
+    using MoonfallWorldPolicy::AscensionPath;
+    if(Ascension.Path!=AscensionPath::Locked&&PanelWidth>=650.f){
+     const TCHAR* Name=Ascension.Path==AscensionPath::Celestial?TEXT("Celestial"):Ascension.Path==AscensionPath::Abyssal?TEXT("Abyssal"):TEXT("Twilight");
+     const float Wait=Hero->GetAscensionCooldownRemaining();
+     Summary=FString::Printf(TEXT("Morality: %s | %+d | Y: %s %s"),TierLabel,Alignment,Name,
+       Wait>0.f?*FString::Printf(TEXT("%.0fs"),FMath::CeilToFloat(Wait)):Hero->Mana>=MoonfallWorldPolicy::AscensionManaCost?TEXT("READY"):TEXT("LOW MANA"));
+    }
     DrawText(Summary,AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
    } else {
     DrawText(FString::Printf(TEXT("Level %d  |  XP %d / %d  |  Salvage %d"),
