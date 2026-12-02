@@ -132,6 +132,9 @@ namespace MoonfallAttributes {
  constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
   return Critical?(Legendary?1.65f:1.5f):1.f;
  }
+ // Legendary perk values are shared by gameplay and character-sheet labels.
+ constexpr float LegendaryArmorBonus(bool Active) {return Active?0.015f:0.f;}
+ constexpr float LegendaryHasteBonus(bool Active) {return Active?0.025f:0.f;}
  // Keep the first 80 equipped tier points unchanged; later equipment still
  // contributes to mastery at a slower rate, including all 24 slots (600 tier points).
  constexpr float GearMasteryRating(int TotalTier) {
