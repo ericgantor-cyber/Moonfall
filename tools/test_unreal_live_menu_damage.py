@@ -46,6 +46,26 @@ for segment in (defeat, respawn):
     assert "bQuestLogOpen = false;" in segment
     assert "QuestLogSelection = 0;" in segment
 
+# Forced checkpoint recovery must clear modal ownership without invoking
+# a toggle that another open panel can block.
+recovery_guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;"
+assert recovery_guard in respawn
+cleanup = respawn.split(recovery_guard, 1)[1].split("ReconcileMasteryOrbOverlaps();", 1)[0]
+for state in ("bInventoryOpen=false", "bOptionsOpen=false", "bAtlasOpen=false",
+              "bCharacterStatsOpen=false", "bCharacterRacePageOpen=false",
+              "bCharacterRepPageOpen=false", "bCharacterProfessionsPageOpen=false",
+              "bSpellBookOpen=false", "bQuestLogOpen = false", "bCelestialWaitOpen=false",
+              "bInventoryScrollbarDragging=false", "ClearRingNavigationFocus()",
+              "ClearRingPointerDrag()", "CloseInventorySearch()", "CloseResidentContext()",
+              "SetInputMode(FInputModeGameOnly())", "PC->bShowMouseCursor=false"):
+    assert state in cleanup, state
+assert cleanup.index("bInventoryOpen=false") < cleanup.index("CloseInventorySearch()")
+assert cleanup.index("CloseResidentContext()") < cleanup.index("if(!IsValid(this)")
+assert "if (bInventoryOpen) ToggleInventory();" not in respawn
+assert respawn.index("if (!LoadWorldProgress())") < respawn.index(recovery_guard)
+loader = cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
+assert "if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();" in loader
+
 # The hostile world is NEVER paused by browsing a menu. All menu variants
 # receive the cue, but only for a brief finite-time window.
 ui_start = hud.index("const bool bLiveMenuOpen =")
