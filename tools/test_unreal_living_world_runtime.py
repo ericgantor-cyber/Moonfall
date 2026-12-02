@@ -1807,6 +1807,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_outposts_reuse_nonblocking_waystation_geometry(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("OutpostStage({75,60})==EOutpost::Bastion",policy)
+        self.assertIn("OutpostStage({75,24})==EOutpost::Refuge",policy)
+        self.assertIn("OutpostStage({-1,-1})==EOutpost::Unrecorded",policy)
+        self.assertIn("AppliedWaystationOutpost[6]",header)
+        self.assertIn("AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier",arena)
+        self.assertIn("WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost)",arena)
+        self.assertIn("RegionalWaystationRuins->SetCollisionEnabled(ECollisionEnabled::NoCollision)",arena)
+        self.assertIn("RegionalWaystationRuins->SetCanEverAffectNavigation(false)",arena)
+        self.assertIn("OutpostLabel(OutpostStage(Territory))",hud)
+
     def test_territorial_influence_and_recovery_preserve_combat_pressure(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
