@@ -1806,6 +1806,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_chronicle_regime_prices_only_new_stock(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
+        self.assertIn("RegimePurchasePrice(",quote)
+        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("RegimePurchasePrice("))
+        self.assertIn("MoonfallMoney::Valid(Entry.Price)?Entry.Price:0",quote)
+        self.assertIn("MerchantTradeMode==0)return GetMerchantSaleQuote()",quote)
+        self.assertIn("RecordedEnding(RecordedChronicleEnding",hero)
+        self.assertIn("Relief -10%",hero)
+        self.assertIn("Levy +10%",hero)
+        self.assertIn("RegimePurchasePrice(MaxCoins,2)==0",money)
+        self.assertIn("GetMerchantTradeQuote(),EquipmentInventoryRevision",hero)
+        self.assertIn("Candidate.Debit(GetMerchantTradeQuote())",hero)
+
     def test_chronicle_regime_respects_existing_simulation_budget(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
