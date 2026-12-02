@@ -22,6 +22,31 @@ inline constexpr FSpell Spells[6] = {
 };
 inline constexpr int SpellCount = 6;
 
+// A single per-enemy elemental mark. Time is authoritative world game time.
+// Same-school hits refresh; a different school replaces or consumes a mark.
+// Healing, invalid clocks, and invalid schools cannot create a reaction.
+struct FElementMark {int School=-1; float Until=-1.f;};
+inline constexpr bool IsReactionSchool(int School) {
+ return School==0||School==1||School==4;
+}
+inline bool MarkActive(FElementMark Mark,float Now) {
+ return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
+   &&std::isfinite(Mark.Until)&&Mark.Until>Now&&Mark.Until-Now<=3.001f;
+}
+inline float ReactionMultiplier(FElementMark Mark,int School,float Now,bool Boss) {
+ if(!MarkActive(Mark,Now)||!IsReactionSchool(School)||School==Mark.School)return 1.f;
+ const bool Thermal=(Mark.School==0&&School==1)||(Mark.School==1&&School==0);
+ const bool Conductive=(Mark.School==1&&School==4)||(Mark.School==4&&School==1);
+ return (Thermal||Conductive)?(Boss?1.05f:1.10f):1.f;
+}
+inline void CommitElementMark(FElementMark& Mark,int School,float Now,bool Boss) {
+ if(!IsReactionSchool(School)||!std::isfinite(Now)||Now<0.f)return;
+ if(ReactionMultiplier(Mark,School,Now,Boss)>1.f){Mark={};return;}
+ const float Until=Now+3.f;
+ Mark=std::isfinite(Until)&&Until>Now?FElementMark{School,Until}:FElementMark{};
+}
+
+
 // Authored enemy affinity in basis points. Positive values resist; negative
 // values expose a weakness. No immunity, no amplification beyond 20%.
 inline constexpr float ResistanceMultiplier(int School,int Rating) {
