@@ -58,6 +58,21 @@ struct FWeaponStyleChoice {
  }
  int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
 };
+// Two-handed styles cannot supply simultaneous shield protection.
+inline constexpr bool ShieldCompatibleWeapon(int Style) noexcept {
+ return Style==0||Style==2;
+}
+// 0 (None) is an explicit opt-out, not a missing selection.
+struct FShieldStyleChoice {
+ int Selected=-1;
+ bool Conflicted=false;
+ void Offer(int Style) noexcept {
+  if(Style<0||Style>4){Conflicted=true;return;}
+  if(Selected<0)Selected=Style;
+  else if(Selected!=Style)Conflicted=true;
+ }
+ int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
+};
 // Offhand shield styles are explicitly bound, never inferred from an item
 // affix. Passive armor contribution shares the existing global armor cap.
 inline constexpr float ShieldMitigation(int Style,int Tier) noexcept {
