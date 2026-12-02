@@ -3637,8 +3637,12 @@ float AMoonfallHeroPawn::GetEquippedShieldProtection() const
 
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
 {
- const int32 Code=GetEquipmentSlotCode(0);
- if(Code<=0)return EMoonfallWeaponMoveset::BalancedSword;
+ return GetWeaponMovesetForCode(GetEquipmentSlotCode(0));
+}
+EMoonfallWeaponMoveset AMoonfallHeroPawn::GetWeaponMovesetForCode(int32 Code) const
+{
+ int32 Trait=0,Rarity=0,Tier=0;
+ if(!DecodeEquippedItem(Code,0,Trait,Rarity,Tier))return EMoonfallWeaponMoveset::BalancedSword;
  const auto* Style=WeaponMovesets.Find(Code);
  if(Style){
   if(static_cast<uint8>(*Style)>=MoonfallOmniattack::WeaponStyleCount)return EMoonfallWeaponMoveset::BalancedSword;
@@ -3652,9 +3656,14 @@ EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
    Choice.Offer(static_cast<int32>(Binding.Moveset));
   if(Choice.Conflicted)break;
  }
- return static_cast<EMoonfallWeaponMoveset>(Choice.Resolve());
+ if(Choice.Conflicted)return EMoonfallWeaponMoveset::BalancedSword;
+ if(Choice.Selected>=0)return static_cast<EMoonfallWeaponMoveset>(Choice.Resolve());
+ return static_cast<EMoonfallWeaponMoveset>(MoonfallOmniattack::NativeWeaponStyle(Trait,Rarity,Tier));
 }
 
+FString AMoonfallHeroPawn::GetWeaponItemLabel(int32 Code) const{
+ return FString(UTF8_TO_TCHAR(MoonfallOmniattack::WeaponStyle(static_cast<int32>(GetWeaponMovesetForCode(Code))).Name));
+}
 bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
 {
  return LastSwingWeaponCode==GetEquipmentSlotCode(0)
@@ -9151,12 +9160,16 @@ bool AMoonfallHeroPawn::SellMerchantItem() {
  return true;
 }
 int32 AMoonfallHeroPawn::GetMerchantStockCount() const {
- return MoonfallEquipmentLayout::ActiveSlotCount+1;
+ return MoonfallEquipmentLayout::ActiveSlotCount+1+MoonfallOmniattack::MagicalVendorCount(MerchantStockLevel);
 }
 int32 AMoonfallHeroPawn::GetMerchantStockCode() const {
  const int32 Count=MoonfallEquipmentLayout::ActiveSlotCount;
  const int32 Tier=MoonfallMoney::VendorTier(MerchantStockLevel);
- if(MerchantStockIndex<0||MerchantStockIndex>Count||Tier<=0)return 0;
+ if(MerchantStockIndex<0||MerchantStockIndex>=GetMerchantStockCount()||Tier<=0)return 0;
+ if(MerchantStockIndex>Count){
+  const int Rarity=MerchantStockIndex-Count;
+  return MoonfallEquipmentLayout::EncodeFullItem(0,3,Rarity,Tier);
+ }
  if(MerchantStockIndex<Count)return MoonfallEquipmentLayout::EncodeFullItem(MerchantStockIndex,0,0,Tier);
  const int32 Slot=MoonfallMoney::SpecialtySlot(MerchantStockFaction);
  const int32 Rarity=MoonfallMoney::SpecialtyRarity(MerchantStockLevel,MerchantStockStanding);
@@ -9204,7 +9217,8 @@ FString AMoonfallHeroPawn::GetMerchantTradeItemText() const {
  if(!MoonfallEquipmentLayout::DecodeFullItem(Code).IsValid())return TEXT("No item available");
  const FString Prefix=MerchantTradeMode==2?FString::Printf(TEXT("%d/%d "),MerchantBuybackIndex+1,GetMerchantBuybackHistory().Count):
   (IsMerchantSpecialtySelected()?FString(TEXT("Special: ")):FString::Printf(TEXT("%d/%d "),MerchantStockIndex+1,GetMerchantStockCount()));
- return Prefix+InventoryDisplay::Describe(Code);
+ const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
+ return Prefix+(Item.Slot==0?GetWeaponItemLabel(Code)+TEXT(" | "):FString())+InventoryDisplay::Describe(Code);
 }
 FString AMoonfallHeroPawn::GetMerchantTradeQuoteText() const {
  if(IsMerchantSpecialtySelected()){
