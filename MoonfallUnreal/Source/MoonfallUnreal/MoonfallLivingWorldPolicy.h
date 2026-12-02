@@ -30,8 +30,16 @@ inline int NewsPriority(int confidence,bool localDanger,double remaining){
  return confidence+(localDanger&&confidence>=56&&remaining>=30.0?100:0);
 }
 // Protection is independent of contract completion, reputation or ancestry.
-constexpr bool ProtectedResident(bool merchant,bool catalogQuest,bool authoredQuest){
- return merchant||catalogQuest||authoredQuest;
+constexpr bool ProtectedResident(bool merchant,bool catalogQuest,bool authoredQuest,
+                                 bool blacksmith=false,bool innkeeper=false){
+ return merchant||catalogQuest||authoredQuest||blacksmith||innkeeper;
+}
+// Player melee damage against residents is separate from enemy rewards and
+// companion downing. Reject malformed damage and protected/dead targets.
+inline float ResidentHealthAfterStrike(float health,float damage,bool protectedResident){
+ if(!std::isfinite(health)||health<=0.f||health>100.f||!std::isfinite(damage)
+    ||damage<=0.f||protectedResident)return health;
+ return damage>=health?0.f:health-damage;
 }
 // Signed alignment is reversible. Only verified deeds can move it.
 constexpr int ClampAlignment(int score){return score<-1000?-1000:score>1000?1000:score;}
@@ -85,6 +93,8 @@ constexpr MoralityVisuals AlignmentVisuals(int score){
 }
 static_assert(ProtectedResident(true,false,false)&&ProtectedResident(false,true,false)&&ProtectedResident(false,false,true),"Essential roles");
 static_assert(!ProtectedResident(false,false,false),"Ordinary resident");
+static_assert(ProtectedResident(false,false,false,true,false),"Blacksmith protection");
+static_assert(ProtectedResident(false,false,false,false,true),"Innkeeper protection");
 static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000,"Evil cap");
 static_assert(AlignmentAfterResidentKill(0,true,true,false,25)==0,"Protected");
 static_assert(AlignmentAfterResidentKill(0,false,false,false,25)==0,"Confirmed death only");

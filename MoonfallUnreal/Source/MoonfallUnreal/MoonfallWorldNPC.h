@@ -15,11 +15,22 @@ class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallWorldNPC();
+ // Merchants, blacksmiths, innkeepers and quest givers are protected.
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
  bool bEssentialQuestGiver=false;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
  bool IsProtectedResident() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
+ float GetResidentCombatHealth() const { return ResidentCombatHealth; }
+ void RestoreRecordedResidentDeath(const AMoonfallHeroPawn* Hero);
+private:
+ friend class AMoonfallHeroPawn;
+ float ResidentCombatHealth=100.f;
+ bool bResidentDefeated=false;
+public:
+ virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+                          AController* EventInstigator, AActor* DamageCauser) override;
  // Optional authored skeletal presentation; the native collision body remains unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;

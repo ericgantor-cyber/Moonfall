@@ -1,0 +1,518 @@
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+#include <utility>
+// Engine-independent socket policy. A socket loadout belongs to one unique
+// item instance, never to a shared item code or a mutable bag row.
+namespace MoonfallRuneSockets {
+enum class Shape : uint8_t { Locked, Round, Diamond };
+enum class Target : uint8_t { Weapon, Armor, Invalid };
+enum class Rune : uint8_t {
+ Empty, Might, Precision, Spellpower, Vitality, Protection, Haste,
+ FlamePerk, FrostPerk, RestorationPerk, GuardianPerk,
+ Ember, Amethyst, Jade, AmberGuard, VioletGuard, VerdantGuard,
+ PrismaticWeapon, PrismaticArmor,
+ GreaterMight,
+ GreaterPrecision,
+ GreaterSpellpower,
+ GreaterVitality,
+ GreaterProtection,
+ GreaterHaste,
+ GreaterFlamePerk,
+ GreaterFrostPerk,
+ GreaterRestorationPerk,
+ GreaterGuardianPerk,
+ GreaterEmber,
+ GreaterAmethyst,
+ GreaterJade,
+ GreaterAmberGuard,
+ GreaterVioletGuard,
+ GreaterVerdantGuard,
+ GreaterPrismaticWeapon,
+ GreaterPrismaticArmor,
+ MasterworkMight,
+ MasterworkPrecision,
+ MasterworkSpellpower,
+ MasterworkVitality,
+ MasterworkProtection,
+ MasterworkHaste,
+ MasterworkFlamePerk,
+ MasterworkFrostPerk,
+ MasterworkRestorationPerk,
+ MasterworkGuardianPerk,
+ MasterworkEmber,
+ MasterworkAmethyst,
+ MasterworkJade,
+ MasterworkAmberGuard,
+ MasterworkVioletGuard,
+ MasterworkVerdantGuard,
+ MasterworkPrismaticWeapon,
+ MasterworkPrismaticArmor, Count
+};
+inline constexpr int RuneCount=static_cast<int>(Rune::Count);
+inline constexpr int MaxOwned=999;
+struct Definition { Shape Form; Target Gear; const char* Name; };
+inline constexpr Definition Catalog[RuneCount]={
+ {Shape::Locked,Target::Invalid,"Empty"},
+ {Shape::Round,Target::Weapon,"Might"},
+ {Shape::Round,Target::Weapon,"Precision"},
+ {Shape::Round,Target::Weapon,"Spellpower"},
+ {Shape::Round,Target::Armor,"Vitality"},
+ {Shape::Round,Target::Armor,"Protection"},
+ {Shape::Round,Target::Armor,"Haste"},
+ {Shape::Diamond,Target::Weapon,"Flame"},
+ {Shape::Diamond,Target::Weapon,"Frost"},
+ {Shape::Diamond,Target::Weapon,"Restoration"},
+ {Shape::Diamond,Target::Armor,"Guardian"},
+ {Shape::Round,Target::Weapon,"Ember"},
+ {Shape::Round,Target::Weapon,"Amethyst"},
+ {Shape::Round,Target::Weapon,"Jade"},
+ {Shape::Round,Target::Armor,"Amber Guard"},
+ {Shape::Round,Target::Armor,"Violet Guard"},
+ {Shape::Round,Target::Armor,"Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Prismatic Armor"},
+ {Shape::Round,Target::Weapon,"Greater Might"},
+ {Shape::Round,Target::Weapon,"Greater Precision"},
+ {Shape::Round,Target::Weapon,"Greater Spellpower"},
+ {Shape::Round,Target::Armor,"Greater Vitality"},
+ {Shape::Round,Target::Armor,"Greater Protection"},
+ {Shape::Round,Target::Armor,"Greater Haste"},
+ {Shape::Diamond,Target::Weapon,"Greater Flame"},
+ {Shape::Diamond,Target::Weapon,"Greater Frost"},
+ {Shape::Diamond,Target::Weapon,"Greater Restoration"},
+ {Shape::Diamond,Target::Armor,"Greater Guardian"},
+ {Shape::Round,Target::Weapon,"Greater Ember"},
+ {Shape::Round,Target::Weapon,"Greater Amethyst"},
+ {Shape::Round,Target::Weapon,"Greater Jade"},
+ {Shape::Round,Target::Armor,"Greater Amber Guard"},
+ {Shape::Round,Target::Armor,"Greater Violet Guard"},
+ {Shape::Round,Target::Armor,"Greater Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Greater Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Greater Prismatic Armor"},
+ {Shape::Round,Target::Weapon,"Masterwork Might"},
+ {Shape::Round,Target::Weapon,"Masterwork Precision"},
+ {Shape::Round,Target::Weapon,"Masterwork Spellpower"},
+ {Shape::Round,Target::Armor,"Masterwork Vitality"},
+ {Shape::Round,Target::Armor,"Masterwork Protection"},
+ {Shape::Round,Target::Armor,"Masterwork Haste"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Flame"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Frost"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Restoration"},
+ {Shape::Diamond,Target::Armor,"Masterwork Guardian"},
+ {Shape::Round,Target::Weapon,"Masterwork Ember"},
+ {Shape::Round,Target::Weapon,"Masterwork Amethyst"},
+ {Shape::Round,Target::Weapon,"Masterwork Jade"},
+ {Shape::Round,Target::Armor,"Masterwork Amber Guard"},
+ {Shape::Round,Target::Armor,"Masterwork Violet Guard"},
+ {Shape::Round,Target::Armor,"Masterwork Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Masterwork Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Masterwork Prismatic Armor"}
+};
+inline constexpr bool ValidRune(Rune R){return int(R)>0&&int(R)<RuneCount;}
+inline constexpr int RuneFamilies=18;
+inline constexpr int QualityCount=3;
+inline constexpr int RuneQuality(Rune R){return ValidRune(R)?1+(int(R)-1)/RuneFamilies:0;}
+inline constexpr Rune BaseRune(Rune R){return ValidRune(R)?static_cast<Rune>(1+(int(R)-1)%RuneFamilies):Rune::Empty;}
+inline constexpr Rune AtQuality(Rune R,int Quality){
+ return ValidRune(R)&&Quality>=1&&Quality<=QualityCount
+     ?static_cast<Rune>(int(BaseRune(R))+(Quality-1)*RuneFamilies):Rune::Empty;
+}
+inline constexpr float QualityMultiplier(Rune R){return RuneQuality(R)==3?1.5f:RuneQuality(R)==2?1.25f:RuneQuality(R)==1?1.f:0.f;}
+static_assert(RuneCount==1+RuneFamilies*QualityCount,"Rune quality banks must preserve IDs");
+inline constexpr bool ValidTarget(Target T){return T==Target::Weapon||T==Target::Armor;}
+inline constexpr Shape SocketShape(int Rarity,int Index,Target T,bool PerkEligible){
+ if(!ValidTarget(T)||Rarity<1||Rarity>5||Index<0||Index>2)return Shape::Locked;
+ if(Index==0)return Shape::Round;
+ if(Index==1)return Rarity>=2?Shape::Round:Shape::Locked;
+ return Rarity>=4?(PerkEligible?Shape::Diamond:Shape::Round):Shape::Locked;
+}
+inline constexpr bool Fits(int Rarity,int Index,Target T,bool PerkEligible,Rune R){
+ return ValidRune(R)&&SocketShape(Rarity,Index,T,PerkEligible)==Catalog[int(R)].Form
+     &&T==Catalog[int(R)].Gear;
+}
+// Color is independent of shape compatibility: a mismatched round rune
+// remains usable, but does not satisfy the socket bonus.
+enum class Color : uint8_t { None=0,Red=1,Yellow=2,Orange=3,Blue=4,Purple=5,Green=6,Prismatic=7,Meta=8 };
+inline constexpr Color RuneColor(Rune R){
+ switch(BaseRune(R)){
+  case Rune::Might:case Rune::Spellpower:return Color::Red;
+  case Rune::Precision:case Rune::Haste:return Color::Yellow;
+  case Rune::Vitality:case Rune::Protection:return Color::Blue;
+  case Rune::Ember:case Rune::AmberGuard:return Color::Orange;
+  case Rune::Amethyst:case Rune::VioletGuard:return Color::Purple;
+  case Rune::Jade:case Rune::VerdantGuard:return Color::Green;
+  case Rune::PrismaticWeapon:case Rune::PrismaticArmor:return Color::Prismatic;
+  case Rune::FlamePerk:case Rune::FrostPerk:case Rune::RestorationPerk:case Rune::GuardianPerk:return Color::Meta;
+  default:return Color::None;
+ }
+}
+inline constexpr bool MatchesColor(Color Socket,Color Inserted){
+ const int S=int(Socket),R=int(Inserted);
+ if(Socket==Color::Meta)return Inserted==Color::Meta;
+ return (S==1||S==2||S==4)&&R>=1&&R<=7&&(S&R)!=0;
+}
+inline constexpr Color DefaultSocketColor(int Rarity,int Index,Target T,bool PerkEligible){
+ const auto S=SocketShape(Rarity,Index,T,PerkEligible);
+ if(S==Shape::Locked)return Color::None;
+ if(S==Shape::Diamond)return Color::Meta;
+ return Index==1?Color::Yellow:Index==0?(T==Target::Weapon?Color::Red:Color::Blue)
+     :(T==Target::Weapon?Color::Blue:Color::Red);
+}
+struct Inventory {
+ int Counts[RuneCount]{};
+ bool Valid() const {
+  if(Counts[0]!=0)return false;
+  for(int I=1;I<RuneCount;++I)if(Counts[I]<0||Counts[I]>MaxOwned)return false;
+  return true;
+ }
+ bool Grant(Rune R){
+  if(!Valid()||!ValidRune(R)||Counts[int(R)]>=MaxOwned)return false;
+  ++Counts[int(R)];return true;
+ }
+};
+struct Loadout {
+ uint64_t Instance=0;
+ Rune Sockets[3]{};
+ bool Valid(int Rarity,Target T,bool PerkEligible)const{
+  if(!Instance||Rarity<0||Rarity>5||!ValidTarget(T))return false;
+  for(int I=0;I<3;++I)if(Sockets[I]!=Rune::Empty&&!Fits(Rarity,I,T,PerkEligible,Sockets[I]))return false;
+  return true;
+ }
+};
+// Optional authored primary-color pattern, with all open sockets filled.
+inline bool HasSocketBonus(const Loadout& Item,int Rarity,Target T,bool PerkEligible,const Color (&Pattern)[3]){
+ if(!Item.Valid(Rarity,T,PerkEligible))return false;
+ bool Any=false;
+ for(int I=0;I<3;++I){
+  const auto S=SocketShape(Rarity,I,T,PerkEligible);
+  if(S==Shape::Locked){if(Pattern[I]!=Color::None)return false;continue;}
+  Any=true;
+  if((S==Shape::Diamond)!=(Pattern[I]==Color::Meta)
+     ||!MatchesColor(Pattern[I],RuneColor(Item.Sockets[I])))return false;
+ }
+ return Any;
+}
+inline bool HasDefaultSocketBonus(const Loadout& Item,int Rarity,Target T,bool PerkEligible){
+ const Color Pattern[3]={DefaultSocketColor(Rarity,0,T,PerkEligible),
+  DefaultSocketColor(Rarity,1,T,PerkEligible),DefaultSocketColor(Rarity,2,T,PerkEligible)};
+ return HasSocketBonus(Item,Rarity,T,PerkEligible,Pattern);
+}
+struct ColorCounts{
+ int Red=0,Yellow=0,Blue=0;
+};
+inline constexpr bool MetaActive(Rune R,ColorCounts C){
+ if(C.Red<0||C.Yellow<0||C.Blue<0)return false;
+ switch(BaseRune(R)){
+  case Rune::FlamePerk:return C.Red>=2&&C.Yellow>=1;
+  case Rune::FrostPerk:return C.Blue>=2&&C.Red>=1;
+  case Rune::RestorationPerk:return C.Blue>=2&&C.Yellow>=1;
+  case Rune::GuardianPerk:return C.Blue>=2&&C.Red>=1&&C.Yellow>=1;
+  default:return false;
+ }
+}
+inline bool Socket(Inventory& Bag,Loadout& Item,int Rarity,Target T,bool PerkEligible,int Index,Rune R){
+ if(!Bag.Valid()||!Item.Valid(Rarity,T,PerkEligible)||!Fits(Rarity,Index,T,PerkEligible,R)
+     ||Bag.Counts[int(R)]<=0)return false;
+ const Rune Old=Item.Sockets[Index];
+ if(Old==R||(Old!=Rune::Empty&&Bag.Counts[int(Old)]>=MaxOwned))return false;
+ --Bag.Counts[int(R)];
+ if(Old!=Rune::Empty)++Bag.Counts[int(Old)];
+ Item.Sockets[Index]=R;
+ return true;
+}
+inline bool Unsocket(Inventory& Bag,Loadout& Item,int Rarity,Target T,bool PerkEligible,int Index){
+ if(!Bag.Valid()||!Item.Valid(Rarity,T,PerkEligible)||Index<0||Index>2)return false;
+ const Rune Old=Item.Sockets[Index];
+ if(!ValidRune(Old)||Bag.Counts[int(Old)]>=MaxOwned)return false;
+ ++Bag.Counts[int(Old)];Item.Sockets[Index]=Rune::Empty;
+ return true;
+}
+
+// Bounded item-instance ledger. The game must supply stable instance IDs
+// and validated rarity/gear metadata; never infer identity from a bag row.
+struct ItemRecord {
+ Loadout Item{};
+ int Rarity=0;
+ Target Gear=Target::Invalid;
+ bool PerkEligible=false;
+ bool Valid()const{return Item.Valid(Rarity,Gear,PerkEligible);}
+};
+struct Ledger {
+ // Covers the current 500-item bag plus 1,000-item vault.
+ static constexpr int Capacity=1500;
+ Inventory Bag{};
+ std::vector<ItemRecord> Items;
+ uint64_t NextId=1;
+ bool Valid()const{
+  if(!Bag.Valid()||NextId==0||Items.size()>Capacity)return false;
+  uint64_t Previous=0;
+  for(const auto& Record:Items){
+   if(!Record.Valid()||Record.Item.Instance<=Previous||Record.Item.Instance>=NextId)return false;
+   Previous=Record.Item.Instance;
+  }
+  return true;
+ }
+ ItemRecord* Find(uint64_t Id){
+  for(auto& R:Items)if(R.Item.Instance==Id)return &R;
+  return nullptr;
+ }
+ uint64_t Add(int Rarity,Target T,bool PerkEligible){
+  if(!Valid()||Items.size()>=Capacity||NextId==UINT64_MAX||Rarity<0||Rarity>5||!ValidTarget(T))return 0;
+  ItemRecord R{}; R.Item.Instance=NextId;R.Rarity=Rarity;R.Gear=T;R.PerkEligible=PerkEligible;
+  Items.push_back(R);return NextId++;
+ }
+ bool InsertRune(uint64_t Id,int Index,Rune R){
+  if(!Valid())return false;
+  auto* P=Find(Id);return P&&Socket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index,R);
+ }
+ bool RemoveRune(uint64_t Id,int Index){
+  if(!Valid())return false;
+  auto* P=Find(Id);return P&&Unsocket(Bag,P->Item,P->Rarity,P->Gear,P->PerkEligible,Index);
+ }
+ // Upgrade metadata only if every installed rune remains compatible.
+ bool UpdateQuality(uint64_t Id,int Rarity,bool PerkEligible){
+  if(!Valid())return false;
+  auto* P=Find(Id);if(!P)return false;
+  ItemRecord Candidate=*P;Candidate.Rarity=Rarity;Candidate.PerkEligible=PerkEligible;
+  if(!Candidate.Valid())return false;
+  *P=Candidate;return true;
+ }
+ // Sale/salvage returns all installed runes or fails without mutation.
+ bool RemoveItem(uint64_t Id){
+  if(!Valid())return false;
+  for(auto It=Items.begin();It!=Items.end();++It){
+   if(It->Item.Instance!=Id)continue;
+   Inventory Returned=Bag;
+   for(Rune R:It->Item.Sockets)if(R!=Rune::Empty&&!Returned.Grant(R))return false;
+   Items.erase(It);Bag=Returned;return true;
+  }
+  return false;
+ }
+ // Validate an entire decoded snapshot before replacing live state.
+ bool Restore(const Ledger& Snapshot){
+  if(!Snapshot.Valid())return false;
+  *this=Snapshot;return true;
+ }
+};
+
+
+// Resolve color counts only from distinct, explicitly equipped instances.
+inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped,ColorCounts& Out){
+ if(!L.Valid()||Equipped.size()>24)return false;
+ ColorCounts C{};
+ for(std::size_t I=0;I<Equipped.size();++I){
+  const auto Id=Equipped[I];
+  if(!Id)return false;
+  for(std::size_t J=0;J<I;++J)if(Equipped[J]==Id)return false;
+  const ItemRecord* Found=nullptr;
+  for(const auto& R:L.Items)if(R.Item.Instance==Id){Found=&R;break;}
+  if(!Found)return false;
+  for(Rune R:Found->Item.Sockets){
+   const auto Color=RuneColor(R);
+   if(MatchesColor(MoonfallRuneSockets::Color::Red,Color))++C.Red;
+   if(MatchesColor(MoonfallRuneSockets::Color::Yellow,Color))++C.Yellow;
+   if(MatchesColor(MoonfallRuneSockets::Color::Blue,Color))++C.Blue;
+  }
+ }
+ Out=C;return true;
+}
+
+
+// All values are provisional tuning inputs for the native stat pipeline.
+// Basis points are additive: 100 bps = one percentage point. Neither
+// inactive meta runes nor items outside the equipped set contribute.
+struct RuneBonuses {
+ int Strength=0,Intellect=0,Stamina=0;
+ int CritBps=0,HasteBps=0,ProtectionBps=0;
+ int FlameBps=0,FrostBps=0,HealingBps=0,GuardianBps=0;
+ int MatchedItems=0,ActiveMetas=0;
+};
+inline constexpr int BoundedAdd(int Old,int Value,int Cap){
+ return Old+Value>Cap?Cap:Old+Value;
+}
+inline constexpr int QualityValue(Rune R,int Value){
+ return Value*(RuneQuality(R)==3?6:RuneQuality(R)==2?5:RuneQuality(R)==1?4:0)/4;
+}
+inline void AddRoundBonus(RuneBonuses& B,Rune R){
+ const auto Q=[R](int V){return QualityValue(R,V);};
+ const auto Str=[&](int V){B.Strength=BoundedAdd(B.Strength,Q(V),24);};
+ const auto Int=[&](int V){B.Intellect=BoundedAdd(B.Intellect,Q(V),24);};
+ const auto Sta=[&](int V){B.Stamina=BoundedAdd(B.Stamina,Q(V),30);};
+ const auto Crit=[&](int V){B.CritBps=BoundedAdd(B.CritBps,Q(V),600);};
+ const auto Haste=[&](int V){B.HasteBps=BoundedAdd(B.HasteBps,Q(V),600);};
+ const auto Prot=[&](int V){B.ProtectionBps=BoundedAdd(B.ProtectionBps,Q(V),400);};
+ switch(BaseRune(R)){
+  case Rune::Might:Str(4);break;
+  case Rune::Precision:Crit(100);break;
+  case Rune::Spellpower:Int(4);break;
+  case Rune::Vitality:Sta(4);break;
+  case Rune::Protection:Prot(60);break;
+  case Rune::Haste:Haste(100);break;
+  case Rune::Ember:Str(2);Crit(50);break;
+  case Rune::Amethyst:Int(3);Str(1);break;
+  case Rune::Jade:Crit(50);Int(2);break;
+  case Rune::AmberGuard:Prot(30);Haste(50);break;
+  case Rune::VioletGuard:Sta(2);Prot(30);break;
+  case Rune::VerdantGuard:Sta(2);Haste(50);break;
+  case Rune::PrismaticWeapon:Str(1);Int(1);Crit(25);break;
+  case Rune::PrismaticArmor:Sta(1);Prot(15);Haste(25);break;
+  default:break;
+ }
+}
+inline bool EvaluateEquippedRunes(const Ledger& L,const std::vector<uint64_t>& Equipped,RuneBonuses& Out){
+ ColorCounts Colors{};
+ if(!EquippedColors(L,Equipped,Colors))return false;
+ RuneBonuses B{};
+ for(const auto Id:Equipped){
+  for(const auto& R:L.Items){
+   if(R.Item.Instance!=Id)continue;
+   for(Rune S:R.Item.Sockets){
+    if(!ValidRune(S))continue;
+    if(Catalog[int(S)].Form==Shape::Round)AddRoundBonus(B,S);
+    else if(MetaActive(S,Colors)){
+     ++B.ActiveMetas;
+     // Identical meta families do not stack: strongest active quality wins.
+     const int V=QualityValue(S,200);
+     int* Channel=nullptr;
+     switch(BaseRune(S)){
+      case Rune::FlamePerk:Channel=&B.FlameBps;break;
+      case Rune::FrostPerk:Channel=&B.FrostBps;break;
+      case Rune::RestorationPerk:Channel=&B.HealingBps;break;
+      case Rune::GuardianPerk:Channel=&B.GuardianBps;break;
+      default:break;
+     }
+     if(Channel&&V>*Channel)*Channel=V;
+    }
+   }
+   if(HasDefaultSocketBonus(R.Item,R.Rarity,R.Gear,R.PerkEligible)){
+    ++B.MatchedItems;
+    if(R.Gear==Target::Weapon)B.CritBps=BoundedAdd(B.CritBps,25,600);
+    else B.HasteBps=BoundedAdd(B.HasteBps,25,600);
+   }
+   break;
+  }
+ }
+ Out=B;return true;
+}
+// Separate, caller-provided rolls in [0,9999]. This policy never grants a
+// drop twice; the native caller must tie one roll to a committed reward.
+enum class DropSource : uint8_t { Enemy,Elite,Boss,Dungeon };
+inline constexpr int DropChanceBps(DropSource S){
+ return S==DropSource::Enemy?500:S==DropSource::Elite?1500:
+        S==DropSource::Boss?10000:S==DropSource::Dungeon?3500:0;
+}
+inline constexpr bool ValidRoll(int V){return V>=0&&V<10000;}
+inline Rune RollRuneDrop(DropSource S,int Level,int ChanceRoll,int QualityRoll,int FamilyRoll){
+ if(Level<1||Level>100||!ValidRoll(ChanceRoll)||!ValidRoll(QualityRoll)||!ValidRoll(FamilyRoll)
+    ||ChanceRoll>=DropChanceBps(S))return Rune::Empty;
+ const bool Premium=S==DropSource::Boss||S==DropSource::Dungeon;
+ const bool Elite=S==DropSource::Elite;
+ const int Q=Premium&&Level>=50&&QualityRoll<1000?3:
+     Level>=20&&QualityRoll<(Premium?3500:Elite?1500:500)?2:1;
+ Rune Pool[RuneFamilies]{};
+ int N=0;
+ for(int I=1;I<=RuneFamilies;++I){
+  const auto R=static_cast<Rune>(I);
+  const auto C=RuneColor(R);
+  if(C==Color::Meta&&(!Premium||Level<30))continue;
+  if(C==Color::Prismatic&&(!(Premium||Elite)||Level<20))continue;
+  Pool[N++]=R;
+ }
+ return N?AtQuality(Pool[FamilyRoll*N/10000],Q):Rune::Empty;
+}
+
+// Rune Forge recipes use only loose runes; socketed runes cannot be consumed.
+// Salvage and completed crafts are caller-owned until native integration.
+struct ForgeProgress {
+ int Crafts=0;
+ static constexpr int MaxCrafts=10000;
+ bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts;}
+ int Rank()const{return !Valid()?0:Crafts>=45?10:1+Crafts/5;}
+};
+struct Recipe {
+ Rune Output=Rune::Empty,Input=Rune::Empty;
+ int Copies=0,Salvage=0,RequiredRank=0;
+ bool Valid()const{return ValidRune(Output)&&Salvage>0&&RequiredRank>0;}
+};
+inline constexpr Recipe ForgeRecipe(Rune Output){
+ if(!ValidRune(Output))return {};
+ const int Q=RuneQuality(Output);
+ const bool Meta=RuneColor(Output)==Color::Meta,Prismatic=RuneColor(Output)==Color::Prismatic;
+ if(Q==1)return {Output,Rune::Empty,0,Meta?60:Prismatic?45:20,Meta?5:Prismatic?4:1};
+ return {Output,AtQuality(Output,Q-1),3,Q==2?30:90,
+         Q==2?(Meta?6:Prismatic?5:3):(Meta?10:Prismatic?8:7)};
+}
+inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ const Recipe R=ForgeRecipe(Output);
+ if(!Bag.Valid()||!P.Valid()||!R.Valid()||P.Rank()<R.RequiredRank||Salvage<R.Salvage
+     ||Bag.Counts[int(Output)]>=MaxOwned)return false;
+ return R.Copies==0||(ValidRune(R.Input)&&Bag.Counts[int(R.Input)]>=R.Copies);
+}
+inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
+ if(!CanForge(Bag,P,Salvage,Output))return false;
+ const Recipe R=ForgeRecipe(Output);
+ if(R.Copies>0)Bag.Counts[int(R.Input)]-=R.Copies;
+ ++Bag.Counts[int(Output)];
+ Salvage-=R.Salvage;
+ if(P.Crafts<ForgeProgress::MaxCrafts)++P.Crafts;
+ return true;
+}
+
+// Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
+// a platform save adapter must preserve their full width. No actor pointers,
+// inventory indices or compiler-dependent struct layouts enter this format.
+inline constexpr uint64_t SaveVersion=3;
+inline constexpr int V2RuneCount=19;
+inline constexpr int LegacyRuneCount=11;
+inline constexpr std::size_t SaveHeaderWords=3+RuneCount;
+inline constexpr std::size_t SaveItemWords=7;
+inline constexpr std::size_t MaxSaveWords=SaveHeaderWords+Ledger::Capacity*SaveItemWords;
+inline bool EncodeLedger(const Ledger& Source,std::vector<uint64_t>& Out){
+ if(!Source.Valid())return false;
+ std::vector<uint64_t> Words;
+ Words.reserve(SaveHeaderWords+Source.Items.size()*SaveItemWords);
+ Words.push_back(SaveVersion);Words.push_back(Source.NextId);Words.push_back(Source.Items.size());
+ for(int Count:Source.Bag.Counts)Words.push_back(static_cast<uint64_t>(Count));
+ for(const auto& R:Source.Items){
+  Words.push_back(R.Item.Instance);Words.push_back(static_cast<uint64_t>(R.Rarity));
+  Words.push_back(static_cast<uint64_t>(R.Gear));Words.push_back(R.PerkEligible?1u:0u);
+  for(Rune Id:R.Item.Sockets)Words.push_back(static_cast<uint64_t>(Id));
+ }
+ Out.swap(Words);return true;
+}
+inline bool DecodeLedger(const std::vector<uint64_t>& Words,Ledger& Out){
+ if(Words.size()<3+LegacyRuneCount||Words.size()>MaxSaveWords
+    ||(Words[0]!=1&&Words[0]!=2&&Words[0]!=SaveVersion)||Words[2]>Ledger::Capacity)return false;
+ const int StoredRuneCount=Words[0]==1?LegacyRuneCount:Words[0]==2?V2RuneCount:RuneCount;
+ const auto Count=static_cast<std::size_t>(Words[2]);
+ if(Words.size()!=3+StoredRuneCount+Count*SaveItemWords)return false;
+ Ledger Candidate;
+ Candidate.NextId=Words[1];
+ std::size_t P=3;
+ for(int I=0;I<StoredRuneCount;++I){
+  if(Words[P]>MaxOwned)return false;
+  Candidate.Bag.Counts[I]=static_cast<int>(Words[P++]);
+ }
+ Candidate.Items.reserve(Count);
+ for(std::size_t I=0;I<Count;++I){
+  ItemRecord R{};
+  R.Item.Instance=Words[P++];
+  if(Words[P]>5)return false;
+  R.Rarity=static_cast<int>(Words[P++]);
+  if(Words[P]>static_cast<uint64_t>(Target::Armor))return false;
+  R.Gear=static_cast<Target>(Words[P++]);
+  if(Words[P]>1)return false;
+  R.PerkEligible=Words[P++]!=0;
+  for(auto& Slot:R.Item.Sockets){
+   if(Words[P]>=static_cast<uint64_t>(StoredRuneCount))return false;
+   Slot=static_cast<Rune>(Words[P++]);
+  }
+  Candidate.Items.push_back(R);
+ }
+ if(!Candidate.Valid())return false;
+ Out=std::move(Candidate);return true;
+}
+
+}

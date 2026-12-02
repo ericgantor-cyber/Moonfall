@@ -128,6 +128,10 @@ automation tests:
 6. `Moonfall.Quests.ResidentSaveRoundTrip`
 7. `Moonfall.Dungeons.EquipmentSaveRoundTrip`
 8. `Moonfall.World.CelestialSaveRoundTrip`
+9. `Moonfall.Equipment.ShieldBoundary`
+10. `Moonfall.Equipment.ShieldSaveMigration`
+
+The optional isolated V19 Editor verification additionally requires `Moonfall.Equipment.V19EditorIsolation` and exact shield-boundary and migration completion records. This is not authorization to activate V19 in production or evidence of packaged gameplay.
 
 It records `MoonfallUnrealLocalBuild/DungeonAutomation/Moonfall-Dungeon-UE54.log`
 and `MoonfallUnrealLocalBuild/DungeonAutomation/Moonfall-Dungeon-TestResult.txt`.

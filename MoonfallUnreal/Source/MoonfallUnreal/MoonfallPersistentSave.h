@@ -58,6 +58,11 @@ public:
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
  UPROPERTY() TArray<int32> SkillMasteryXP;
+ // Optional tagged preview extension; absent older checkpoints start at zero.
+ UPROPERTY() TArray<int32> ElementalMasteryXP;
+ // Campaign-specific tagged record, independent of preview saves.
+ UPROPERTY() int32 CampaignElementalMasteryVersion=0;
+ UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
@@ -109,6 +114,17 @@ public:
  UPROPERTY() TArray<int32> InventoryItemCodes;
  UPROPERTY() int32 BagCapacity=100;
  UPROPERTY() TArray<int32> VaultItemCodes;
+ // Optional tagged identity extension. Version zero is a legacy save.
+ UPROPERTY() int32 InventoryIdentityVersion=0;
+ UPROPERTY() int64 NextInventoryInstanceId=1;
+ UPROPERTY() TArray<int64> BagInstanceIds;
+ UPROPERTY() TArray<int64> VaultInstanceIds;
+ // Sparse exact fixed-slot bindings; zero keeps legacy code-only resolution.
+ UPROPERTY() TArray<int64> WornRuneInstanceIds;
+ // Tagged sparse rune ledger. Zero denotes a legacy checkpoint.
+ UPROPERTY() int32 RuneLedgerVersion=0;
+ UPROPERTY() TArray<int64> RuneLedgerWords;
+ UPROPERTY() int32 JewelcraftingCompleted=0;
  UPROPERTY() int32 EquippedWeaponCode = 0;
  UPROPERTY() int32 EquippedArmorCode = 0;
  UPROPERTY() int32 EquippedAccessoryCode = 0;

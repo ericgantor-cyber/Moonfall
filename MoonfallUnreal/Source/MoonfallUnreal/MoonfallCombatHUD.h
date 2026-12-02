@@ -33,6 +33,18 @@ private:
  float DisplayXP = -1.f;
  int32 LastShownLevel = -1;
  float LevelGlowUntil = 0.f;
+ // Fixed-size presentation cache: no saved state or gameplay authority.
+ bool bCurrencyLabelsCached=false;
+ int64 CachedCurrencyCopper=0;
+ int32 CachedCurrencySalvage=0;
+ FString CachedCurrencyLabels[4];
+ // Measure only when text, font, or viewport changes; layout still resolves live.
+ bool bCurrencyMetricsCached=false;
+ TWeakObjectPtr<class UFont> CachedCurrencyFont;
+ FIntPoint CachedCurrencyViewport=FIntPoint::ZeroValue;
+ FString CachedCurrencyPrefix;
+ float CachedCurrencyWidths[5]={};
+ float CachedCurrencyTextHeight=0.f;
  // Cache only the read-only selected-gear score, not the inventory itself.
  TWeakObjectPtr<const AMoonfallHeroPawn> CachedAdvisorHero;
  bool bAdvisorScoreCached = false;

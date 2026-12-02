@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MoonfallEliteTactics.h"
+#include "MoonfallSpellBook.h"
+#include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -28,7 +30,11 @@ public:
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
+ MoonfallSpellBook::FStatusSnapshot GetElementalStatus(float Now) const;
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
+ // -1: automatic native spawn, 0: standard, 1: aggressive, 2: flanker, 3: cautious.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Tactics", meta=(ClampMin="-1", ClampMax="3"))
+ int32 TacticalPersonality = -1;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackDamage = 8.f;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackRange = 145.f;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackCooldown = 1.3f;
@@ -71,6 +77,51 @@ public:
  // Humanoid enemy ancestry, not a divine boss identity or visual asset.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Race", meta=(ClampMin="0", ClampMax="11")) int32 RaceId = 0;
  UFUNCTION(BlueprintPure, Category="Combat|Race") FString GetRaceName() const;
+
+ // Neutral by default; encounter designers may opt into elemental affinities.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 FlameResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 FrostResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 ArcaneResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 StormResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
+ // Transient combat state; no save schema changes or per-enemy timers.
+ MoonfallSpellBook::FElementMark ElementMark;
+ // Apply bounded recovery only to ordinary enemy reaction targets.
+ void DelayElementalRecovery(float Now,float Seconds){
+  if(bBoss||bElite||!FMath::IsFinite(Now)||Now<0.f||!FMath::IsFinite(Seconds)
+     ||Seconds<=0.f||Seconds>0.65f||!FMath::IsFinite(Now+Seconds))return;
+  NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,Now+Seconds);
+ }
+ MoonfallSpellBook::ReactionId LastElementReaction=MoonfallSpellBook::ReactionId::None;
+ float LastElementReactionUntil=-1.f;
+ MoonfallSpellBook::ReactionId GetRecentElementReaction(float Now) const {
+  return FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(Now)&&Now>=0.f
+    &&FMath::IsFinite(LastElementReactionUntil)&&LastElementReactionUntil>Now
+    &&LastElementReactionUntil-Now<=1.501f
+    ?LastElementReaction:MoonfallSpellBook::ReactionId::None;
+ }
+ MoonfallSpellBook::FDebuffs ElementDebuffs;
+ MoonfallSpellBook::FPeriodicState ElementPeriodic;
+ TWeakObjectPtr<AMoonfallHeroPawn> ElementPeriodicSource;
+ // Called only for native deferred dungeon spawns before BeginPlay.
+ void InitializeRegionalAffinity(int32 Zone){
+  FlameResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,0,bElite,bBoss);
+  FrostResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,1,bElite,bBoss);
+  ArcaneResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,2,bElite,bBoss);
+  StormResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,4,bElite,bBoss);
+  NatureResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,5,bElite,bBoss);
+ }
+ int32 ElementalResistanceBps(int32 School) const {
+  switch(School){
+   case 0:return FlameResistanceBps;
+   case 1:return FrostResistanceBps;
+   case 2:return ArcaneResistanceBps;
+   case 4:return StormResistanceBps;
+   case 5:return NatureResistanceBps;
+   default:return 0;
+  }
+ }
+
  // Divine world bosses are NPC encounters, never playable hero identities.
  // The exact source artwork is intentionally not recreated or modified here.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
@@ -93,6 +144,15 @@ public:
  void OnRangedProjectileFired(FVector MuzzlePoint,FVector AimPoint,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedProjectileResolved(bool bParried,bool bPerfectDodge);
+ // Optional presentation hooks; no authored art or new timer required.
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportHealTelegraphed(FVector TargetPosition,float WarningSeconds);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportHealResolved(float RestoredHealth);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportWardTelegraphed(FVector TargetPosition,float WarningSeconds);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportWardResolved(bool bApplied);
  void NotifyRangedProjectileCountered(bool bPerfectDodge);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnEnemyDefeated(bool bKillingBlowWasShatter);
  // Animation/VFX hook: fires once per successful perfect parry, not every tick.
@@ -130,6 +190,8 @@ public:
 private:
  // Blueprint combat notifications are synchronous; never resolve nested hits or breaks.
  bool bResolvingDamage = false;
+ bool bArcaneDispelHit=false;
+ bool bPeriodicDamageHit=false;
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
@@ -173,6 +235,13 @@ private:
  bool bNavigationRouteUnavailable = false;
  FVector LockedAttackDirection = FVector::ZeroVector;
  FVector LockedRangedAimPoint = FVector::ZeroVector;
+ TWeakObjectPtr<AMoonfallEnemy> LockedSupportTarget;
+ bool bSupportCastCommitted=false;
+ int32 SupportAttemptsUsed=0;
+ int32 SupportHealsReceived=0;
+ bool bSupportWardCommitted=false;
+ int32 SupportWardsReceived=0;
+ float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
@@ -185,6 +254,7 @@ private:
  FVector GuardianOrigin = FVector::ZeroVector;
  FVector GuardianTarget = FVector::ZeroVector;
  float HitReactionEndsAt = -1.f;
+ float NextSwordReactionAt = -1.f;
  float PostureRecoveryStartsAt = 0.f;
  float BasePostureAtSpawn = 100.f;
  float NextPostureBreakAllowedAt = 0.f;
@@ -200,6 +270,7 @@ private:
  int32 AttackSequence = 0;
  // Random basic boss attacks cannot repeat immediately, even after phase changes.
  int32 LastBossAttackPattern = -1;
+ MoonfallBossPhase::FBasicBag BossBasicBag;
  bool bComboSecondHitPending = false;
  bool bComboSecondHitActive = false;
  int32 BossSpecialMove = 0;
@@ -235,8 +306,14 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") float Health = 80.f;
  UFUNCTION(BlueprintCallable, Category="Combat") void BeginFinisherDefeat(int32 Style);
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
+ // Native arcane primary hit; legacy Blueprint and melee APIs remain unchanged.
+ void TakeArcaneDispelDamage(float Amount);
  // Melee resolves through the same bounded health, boss-phase, posture and loot pipeline.
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeMeleeDamage(float Amount);
+ // Confirmed sword hits only; no damage, displacement or boss phase changes.
+ void NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher,bool bReduceMotion);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Presentation")
+ void OnDirectionalSwordReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher);
  // Nonlethal companion support uses the existing damage resolution.
  bool TryCompanionSupportStrike(float Amount);
  void RememberCompanionAttacker(AMoonfallWorldNPC* Scout,float Now);

@@ -2,6 +2,7 @@
 // UE5 Omniattack direction policy. Engine-independent C++17 so CI can test
 // swing sequences without pretending to run an Unreal gameplay build.
 #include <cstdint>
+#include <cmath>
 
 namespace MoonfallOmniattack {
 struct FFlow {
@@ -24,6 +25,140 @@ inline constexpr FAttackProfile Profiles[4] = {
 inline constexpr const FAttackProfile& Profile(int Angle) noexcept {
  return Profiles[Angle >= 0 && Angle < 4 ? Angle : 1];
 }
+// Explicit authored weapon styles; no inference from rarity or affix.
+// Style 0 is the exact legacy sword. Invalid values also fail to legacy.
+struct FWeaponStyle {
+ const char* Name;
+ float Damage,Recovery,Reach,Width,Posture,Cleave;
+};
+inline constexpr FWeaponStyle WeaponStyles[]={
+ {"BALANCED SWORD",1.f,1.f,1.f,1.f,1.f,1.f},
+ {"GREATSWORD",1.18f,1.24f,1.08f,1.12f,1.15f,1.08f},
+ {"DUELIST BLADE",0.93f,0.86f,1.04f,0.80f,0.85f,0.72f},
+ {"DAGGERS",0.80f,0.72f,0.78f,0.72f,0.75f,0.65f},
+ {"STAFF",0.90f,1.12f,1.20f,1.05f,1.10f,0.90f},
+ {"WAND",0.65f,0.80f,0.70f,0.65f,0.60f,0.50f},
+ {"SPELLBLADE",1.02f,0.95f,1.03f,0.95f,0.95f,0.85f},
+ {"ARCANE FOCUS",0.70f,0.90f,0.72f,0.75f,0.70f,0.55f}
+};
+inline constexpr int WeaponStyleCount=8;
+// Native fallback for unbound Focus weapons. Exact authored bindings win.
+// Tier upgrades keep identity; rarity/affix reforges can change identity.
+inline constexpr int NativeWeaponStyle(int Trait,int Rarity,int Tier){
+ if(Trait!=3||Tier<1||Tier>25||Rarity<1||Rarity>5)return 0;
+ return Rarity==1?4:Rarity==2?5:Rarity==3?6:7;
+}
+// Four merchant offers unlock in level order. Existing stock indices remain.
+inline constexpr int MagicalVendorCount(int Level){
+ return Level<1||Level>100?0:Level<10?1:Level<20?2:Level<30?3:4;
+}
+
+static_assert(sizeof(WeaponStyles)/sizeof(WeaponStyles[0])==WeaponStyleCount,"Weapon style count");
+inline constexpr const FWeaponStyle& WeaponStyle(int Style) noexcept {
+ return WeaponStyles[Style>=0&&Style<WeaponStyleCount?Style:0];
+}
+inline constexpr FAttackProfile StyledProfile(int Angle,int Style) noexcept {
+ const auto& P=Profile(Angle);
+ const auto& S=WeaponStyle(Style);
+ return {P.Name,P.DamageScale*S.Damage,P.RecoveryScale*S.Recovery,
+     P.RangeScale*S.Reach,P.Radius*S.Width,P.PostureScale*S.Posture};
+}
+// Multiple explicit progression bindings may overlap only if they agree.
+// Ambiguous or invalid matching entries fail closed to the legacy sword.
+struct FWeaponStyleChoice {
+ int Selected=-1;
+ bool Conflicted=false;
+ void Offer(int Style) noexcept {
+  if(Style<0||Style>=WeaponStyleCount){Conflicted=true;return;}
+  if(Selected<0)Selected=Style;
+  else if(Selected!=Style)Conflicted=true;
+ }
+ int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
+};
+// Two-handed styles cannot supply simultaneous shield protection.
+inline constexpr bool ShieldCompatibleWeapon(int Style) noexcept {
+ return Style==0||Style==2||Style==5||Style==6;
+}
+// 0 (None) is an explicit opt-out, not a missing selection.
+struct FShieldStyleChoice {
+ int Selected=-1;
+ bool Conflicted=false;
+ void Offer(int Style) noexcept {
+  if(Style<0||Style>4){Conflicted=true;return;}
+  if(Selected<0)Selected=Style;
+  else if(Selected!=Style)Conflicted=true;
+ }
+ int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
+};
+// Offhand shield styles are explicitly bound, never inferred from an item
+// affix. Passive armor contribution shares the existing global armor cap.
+inline constexpr float ShieldMitigation(int Style,int Tier) noexcept {
+ if(Style<1||Style>4||Tier<1||Tier>25)return 0.f;
+ const float Base=Style==1?0.015f:Style==2?0.01f:Style==3?0.025f:0.04f;
+ const float Value=Base+Tier*0.001f;
+ return Value>0.065f?0.065f:Value;
+}
+// Bounded sweep samples: near and far arcs on each eligible side.
+// Keep total secondary damage bounded even in dense enemy packs.
+inline constexpr int CleaveSlots=4;
+inline constexpr int CleaveTargetCap(int Angle) noexcept {
+ return Angle==2?4:Angle==1||Angle==3?2:0;
+}
+inline constexpr float CleaveYaw(int Angle,int Slot) noexcept {
+ if(Slot<0||Slot>=CleaveSlots)return 0.f;
+ if(Angle==1)return Slot==0?25.f:Slot==1?50.f:0.f;
+ if(Angle==3)return Slot==0?-25.f:Slot==1?-50.f:0.f;
+ return Angle==2?(Slot==0?-25.f:Slot==1?25.f:Slot==2?-55.f:55.f):0.f;
+}
+inline constexpr float CleaveDamageScale(int Angle,int SecondaryIndex=0) noexcept {
+ if(SecondaryIndex<0||SecondaryIndex>=CleaveTargetCap(Angle))return 0.f;
+ return Angle==2?(SecondaryIndex<2?0.40f:0.20f):
+     (SecondaryIndex==0?0.55f:0.30f);
+}
+// Damage must not resolve a captured hit after a callback moved the actor.
+// Squared displacement is supplied by the engine; reject invalid inputs.
+inline bool ContactStillLocal(double DistanceSquared) noexcept {
+ return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=625.0;
+}
+// Crowd estimates are advisory; the existing collision sweeps own damage.
+struct FCrowd {
+ unsigned Left=0,Center=0,Right=0;
+ void Add(float ForwardDot,float RightDot) noexcept {
+  if(!std::isfinite(ForwardDot)||!std::isfinite(RightDot)||ForwardDot<0.5f)return;
+  unsigned& Bucket=RightDot>0.30f?Right:RightDot< -0.30f?Left:Center;
+  if(Bucket<2u)++Bucket;
+ }
+};
+inline constexpr int CrowdPreference(const FCrowd& C) noexcept {
+ return C.Left+C.Center+C.Right<2u?-1:
+     C.Left&&C.Right?2:C.Right?1:C.Left?3:-1;
+}
+inline constexpr bool ComboFinisher(int IncomingStage,bool Connected) noexcept {
+ return Connected&&(IncomingStage==3||IncomingStage==7||IncomingStage==11);
+}
+inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
+ return Finisher?1.10f:1.f;
+}
+inline constexpr float CleavePostureRate(bool Finisher) noexcept {
+ return Finisher?0.75f:0.5f;
+}
+// Short crossfades for already active authored sword chains. Presentation
+// only: never modify the accepted swing's damage, cooldown or input buffer.
+inline float ChainBlendTime(float Recovery,bool Finisher) noexcept {
+ if(!std::isfinite(Recovery)||Recovery<=0.f)return 0.06f;
+ const float Time=Recovery*(Finisher?0.22f:0.16f);
+ return Time<0.04f?0.04f:Time>0.12f?0.12f:Time;
+}
+// Distinct presentation cues retain existing damage and boss recovery.
+inline constexpr const char* ReactionCue(int Angle) noexcept {
+ return Angle==0?"Combat.Hit.Overhead":Angle==1?"Combat.Hit.Right":
+     Angle==2?"Combat.Hit.Low":Angle==3?"Combat.Hit.Left":"";
+}
+inline constexpr float ReactionDuration(int Angle,bool Secondary,bool Finisher) noexcept {
+ if(Angle<0||Angle>3)return 0.f;
+ return Secondary?(Finisher?0.23f:0.22f):
+     (Finisher||Angle==0||Angle==2?0.24f:0.22f);
+}
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
 inline void Reset(FFlow& Flow) noexcept { Flow = FFlow{}; }
@@ -44,7 +179,32 @@ inline constexpr int AnticipatedGuard(int LastAttack) noexcept {
 inline constexpr float GuardDamageScale(int Attack, int Guard, bool Riposte) noexcept {
  return !Riposte && ValidAngle(Attack) && Attack == Guard ? 0.65f : 1.f;
 }
-inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1) noexcept {
+// Prefer a high-damage overhead when exposed, or posture pressure near a
+// break. Never discard unused angles or override a known guard.
+inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Riposte) noexcept {
+ if(Exposed||Riposte)return 0;
+ if(!std::isfinite(Posture)||!std::isfinite(MaxPosture)||MaxPosture<=0.f||Posture<0.f||Posture>MaxPosture)return -1;
+ return Posture>=MaxPosture*0.75f?2:-1;
+}
+// Advisory bounding-cylinder contact estimate for an already known opponent.
+ // No extra collision queries, target movement or range extension.
+inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius,float HeightOffset=0.f,float TargetHalfHeight=0.f,int Style=0) noexcept {
+ if(!std::isfinite(Range)||!std::isfinite(Forward)||!std::isfinite(SideSquared)
+    ||!std::isfinite(TargetRadius)||!std::isfinite(HeightOffset)||!std::isfinite(TargetHalfHeight)
+    ||Range<=0.f||Forward<0.f||SideSquared<0.f||TargetRadius<0.f||TargetHalfHeight<0.f)return 0;
+ const double Vertical=std::fmax(0.0,std::abs(static_cast<double>(HeightOffset))-TargetHalfHeight);
+ unsigned Mask=0;
+ for(int Angle=0;Angle<4;++Angle){
+  const auto Attack=StyledProfile(Angle,Style);
+  float End=Range*Attack.RangeScale;
+  End=End<60.f?60.f:End>350.f?350.f:End;
+  const double Beyond=Forward>End?static_cast<double>(Forward)-End:0.0;
+  const double Horizontal=std::fmax(0.0,std::sqrt(Beyond*Beyond+SideSquared)-TargetRadius);
+  if(Horizontal*Horizontal+Vertical*Vertical<=static_cast<double>(Attack.Radius)*Attack.Radius)Mask|=1u<<Angle;
+ }
+ return Mask;
+}
+inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1, unsigned Reachable=0) noexcept {
  // Reject impossible bit masks and step counts rather than entering a stuck bag.
  if ((Flow.Remaining & 0xf0u) != 0 || Flow.Step < 0 || Flow.Step > 4
      || Flow.Last < -1 || Flow.Last > 3) Reset(Flow);
@@ -53,11 +213,17 @@ inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1) noexcept {
  // The previous cycle's last direction cannot immediately repeat.
  if (Flow.Remaining == 0x0f && Flow.Last >= 0 && Flow.Last < 4)
   Choices = static_cast<std::uint8_t>(Choices & ~(1u << Flow.Last));
+ // A likely connecting attack takes priority, but never discard unused
+ // directions or force a repeat if none of the available angles can reach.
+ const auto InReach=static_cast<std::uint8_t>(Choices & Reachable);
+ if(InReach!=0)Choices=InReach;
  // Prefer exposed angles without discarding the final unused angle.
  if (ValidAngle(Avoid)) {
   const auto Exposed = static_cast<std::uint8_t>(Choices & ~(1u << Avoid));
   if (Exposed != 0) Choices = Exposed;
  }
+ if(ValidAngle(Prefer)&&(Choices&(1u<<Prefer))!=0)
+  Choices=static_cast<std::uint8_t>(1u<<Prefer);
  unsigned Count = 0;
  for (int Angle = 0; Angle < 4; ++Angle)
   if ((Choices & (1u << Angle)) != 0) ++Count;

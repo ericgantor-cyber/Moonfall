@@ -44,6 +44,25 @@ Assert-ReportCase ($validReport + 'Moonfall.Other.Test=True') $true
 Assert-ReportCase (@()) $false
 Write-Host 'Native evidence report validator: twelve synthetic scenarios passed.'
 
+# Shield readiness requires the exact completion of both new tests, not
+# discovery output, partial names, duplicate records or legacy-only evidence.
+$shieldRequired = @('Moonfall.Equipment.ShieldBoundary','Moonfall.Equipment.ShieldSaveMigration')
+$boundary = 'LogAutomationController: Display: Test Completed. Result={Passed} Name={ShieldBoundary} Path={Moonfall.Equipment.ShieldBoundary}'
+$migration = 'LogAutomationController: Display: Test Completed. Result={Passed} Name={ShieldSaveMigration} Path={Moonfall.Equipment.ShieldSaveMigration}'
+$required = $shieldRequired
+Assert-Case ($boundary + $nl + $migration) $true
+Assert-Case $boundary $false
+Assert-Case $migration $false
+Assert-Case ($boundary + $nl + $migration + $nl + $migration) $false
+Assert-Case ($boundary + $nl + $migration.Replace('Result={Passed}','Result={Failed}')) $false
+Assert-Case ($boundary + $nl + $migration.Replace('ShieldSaveMigration}','ShieldSaveMigrationExtra}')) $false
+$shieldReport = @('EditorExitCode=0','AnyNativeTestFailed=False','Log=C:\Synthetic\Shield.log',"$($shieldRequired[0])=True","$($shieldRequired[1])=True")
+Assert-ReportCase $shieldReport $true
+Assert-ReportCase ($shieldReport[0..3]) $false
+Assert-ReportCase ($shieldReport + "$($shieldRequired[1])=True") $false
+Write-Host 'Shield native evidence: nine synthetic scenarios passed.'
+$required = @('Moonfall.Controls.CurrentInputContract', 'Moonfall.Dungeons.SeededRoomArchetypes')
+
 # Execute the actual native runner's early failure path without Unreal installed.
 # Only a uniquely owned temporary directory may be used for these fixtures.
 $nativeRunner = Join-Path $PSScriptRoot 'Test-DungeonNative.ps1'

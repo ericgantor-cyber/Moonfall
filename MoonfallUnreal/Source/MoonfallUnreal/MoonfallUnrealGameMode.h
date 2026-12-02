@@ -67,6 +67,14 @@ public:
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
  void UnregisterLivingResident(AMoonfallWorldNPC* Resident);
+ // Called only after a confirmed player-caused resident death commits.
+ void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
+ // World-local single-player status; no persistent bounty or morality coupling.
+ int32 GetWantedSeconds(const AMoonfallHeroPawn* Hero) const;
+ bool HasGuardPursuitEvidence(const AMoonfallWorldNPC* Guard) const;
+ int32 GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const;
+ // Modal entry invalidates pending warnings without clearing wanted evidence.
+ void CancelGuardWarningForModalEntry(const AMoonfallHeroPawn* Hero);
  // Explicit local recruitment; only one registered trusted scout per world.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Companion")
  bool RecruitLocalCompanion(AMoonfallHeroPawn* Hero, AMoonfallWorldNPC* Resident);
@@ -157,6 +165,26 @@ private:
  bool IsLocalCompanionOwner(const AMoonfallHeroPawn* Hero) const;
  int32 SocialSpeakerCursor = 0;
  int32 LastSocialCombatPhase = -1;
+ int32 NextResidentCrimeSerial = 0;
+ struct FPendingCrimeReport {
+  TWeakObjectPtr<AMoonfallWorldNPC> Witness;
+  FName RumorId=NAME_None;
+  TWeakObjectPtr<const AMoonfallHeroPawn> Suspect;
+  // Remember only the last failed recipient. Alternate candidates without extra traces.
+  TWeakObjectPtr<AMoonfallWorldNPC> LastBlockedGuard;
+ };
+ TWeakObjectPtr<const AMoonfallHeroPawn> WantedSuspect;
+ double WantedUntil=0.0;
+ void RecordWantedEvidence(const AMoonfallHeroPawn* Hero,double ExpiresAt);
+ TMap<FName,double> GuardPursuitExpiry;
+ void RecordGuardPursuitEvidence(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Guard,double ExpiresAt);
+ bool TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero,bool& bPursuitBudgetUsed);
+ TWeakObjectPtr<AMoonfallWorldNPC> WarnedGuard;
+ double GuardWarningAt=-1.0;
+ double LastGuardStrikeAt=-1000.0;
+ bool ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Guard);
+ TArray<FPendingCrimeReport,TInlineAllocator<32>> PendingCrimeReports;
+ void ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero);
  void ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates);
  TWeakObjectPtr<AActor> ActiveAmbientEncounter;
  // World-pulse ownership prevents the sole active encounter despawning

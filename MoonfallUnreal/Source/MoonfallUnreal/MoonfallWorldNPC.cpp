@@ -31,6 +31,12 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  DisplayName = FText::FromString(TEXT("Wayfarer"));
  Greeting = FText::FromString(TEXT("The road stretches on. Need directions?"));
 }
+namespace {
+ bool IsMerchantServiceRole(FName Role) {
+  return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
+      ||Role==FName(TEXT("Innkeeper"));
+ }
+}
 bool AMoonfallWorldNPC::IsProtectedResident() const {
  bool bQuestContract=false;
  if(!ResidentId.IsNone()){
@@ -39,7 +45,25 @@ bool AMoonfallWorldNPC::IsProtectedResident() const {
   }
  }
  return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
-     bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")));
+     bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")),
+     SocialRole==FName(TEXT("Blacksmith")),SocialRole==FName(TEXT("Innkeeper")));
+}
+float AMoonfallWorldNPC::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+                                  AController* EventInstigator, AActor* DamageCauser) {
+ // Check the current role before dispatching engine damage events.
+ // This also covers runtime role changes and point/radial damage through AActor.
+ if(IsProtectedResident())return 0.f;
+ if(bResidentDefeated)return 0.f;
+ return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);
+}
+void AMoonfallWorldNPC::RestoreRecordedResidentDeath(const AMoonfallHeroPawn* Hero) {
+ if(!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated
+    ||!IsValid(Hero)||!Hero->IsResidentDeathRecorded(this))return;
+ bResidentDefeated=true;
+ ResidentCombatHealth=0.f;
+ SetActorEnableCollision(false);
+ SetActorHiddenInGame(true);
+ Destroy();
 }
 void AMoonfallWorldNPC::BeginPlay() {
  Super::BeginPlay();
@@ -193,7 +217,7 @@ void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
- if (bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
+ if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
   return;
@@ -231,7 +255,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bHoldPost=Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost;
  using RegionRoutine=MoonfallLivingSimulation::ERegionalRoutine;
  using RegionRole=MoonfallLivingSimulation::ERole;
- const RegionRole Role=bGuard?RegionRole::Guard:SocialRole==FName(TEXT("Merchant"))?RegionRole::Merchant:
+ const RegionRole Role=bGuard?RegionRole::Guard:IsMerchantServiceRole(SocialRole)?RegionRole::Merchant:
      SocialRole==FName(TEXT("Scout"))?RegionRole::Scout:RegionRole::Citizen;
  const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
      !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
@@ -275,6 +299,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  bool bRoutineHome=false;
  LivingIntent.Reset();
  bReviewingCombatReport=false;
+ FMoonfallWorldRumor CrimeEvidence;
+ bool bInvestigatingCrime=false;
+ if(bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion){
+  if(const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>())
+   bInvestigatingCrime=Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,CrimeEvidence);
+ }
  FMoonfallWorldRumor GuardReport;
  if (bUsePersonalityRoutines && bGuard && !bInConversation && !bHoldCompanion && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
   if (const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()) {
@@ -286,7 +316,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Input Context;
   // Four existing 180-second shifts form one simulated day. Start at dawn.
   Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
-  const bool bMerchant=SocialRole==FName(TEXT("Merchant"));
+  const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
   // Stable per-resident variation, independent of tick/frame or spawn order.
   const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
@@ -304,6 +334,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // Keep the existing quest roles and guard shift rotation intact. Intent
   // names report decisions, not unimplemented activities or combat.
   if (bInConversation) LivingIntent=TEXT("Conversing");
+  else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
   else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):TEXT("On Duty");
@@ -353,6 +384,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
+ // A verified incident can redirect a guard within the established home
+ // patrol envelope, never toward the player's live position.
+ if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
+     &&!MoonfallLivingSimulation::Severe(Weather)){
+  FVector Direction=CrimeEvidence.Location-AuthoredHomeLocation;Direction.Z=0.f;
+  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f);
+ }
  if(bGuide){
   FVector Direction=HeroLocation-AuthoredHomeLocation;Direction.Z=0.f;
   const double Distance=Direction.Size2D();
@@ -364,7 +402,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport){
+  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -399,11 +437,12 @@ int32 AMoonfallWorldNPC::GetContractSalvageCost() const {
 bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
  // Match the HUD and dialogue Tick: invalid range/health must not open a
  // hidden conversation, and only actors in the same live world may interact.
- if (!IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
+ if (bResidentDefeated || !IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
      || IsActorBeingDestroyed() || Hero->IsActorBeingDestroyed()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bInventoryOpen || Hero->bOptionsOpen || Hero->bAtlasOpen
      || Hero->bTalentWebOpen || !FMath::IsFinite(InteractRange)) return false;
+ if(Hero->IsResidentDeathRecorded(this))return false;
  const FVector From = Hero->GetActorLocation();
  const FVector To = GetActorLocation();
  const float Range = FMath::Clamp(InteractRange, 50.f, 400.f);
@@ -426,7 +465,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  using ERole=MoonfallLivingSimulation::ERole;
  ERole Role=ERole::Citizen;
  if (SocialRole==FName(TEXT("Guard"))) Role=ERole::Guard;
- else if (SocialRole==FName(TEXT("Merchant"))) Role=ERole::Merchant;
+ else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;
  else if (SocialRole==FName(TEXT("Scout"))) Role=ERole::Scout;
  else if (SocialRole==FName(TEXT("Scholar"))) Role=ERole::Scholar;
  else if (SocialRole==FName(TEXT("Tinker"))) Role=ERole::Tinker;
@@ -435,6 +474,16 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
+  if(LivingIntent==TEXT("Pursuing Suspect")||LivingIntent==TEXT("Confronting Suspect")){
+   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+   if(Mode&&Mode->HasGuardPursuitEvidence(this))return LivingIntent;
+  }
+  if(const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr){
+   FMoonfallWorldRumor Evidence;
+   if(Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,Evidence))return TEXT("Investigating Crime");
+  }
+ }
  if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
@@ -546,13 +595,13 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Wary")) Reaction = FText::FromString(TEXT("Speak carefully, stranger."));
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
- if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Merchant")))
+ if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
   Reaction = FText::FromString(TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam
  // navigation or world perception. Trust/hostility overrides daily routine.
- if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Merchant"))
+ if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole)
      && (GetCurrentActivity() == TEXT("Resting")
          || GetCurrentActivity() == TEXT("Sheltering")))
   Reaction = FText::FromString(TEXT("The stall is closed while I restock."));

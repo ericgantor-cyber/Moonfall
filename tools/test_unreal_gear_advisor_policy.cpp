@@ -185,6 +185,29 @@ int main() {
  assert(!L::TryRestoreFullLoadout(Full24.data(),3,Full24.data(),16,19,OwnAll,FullRestore));
  assert(!L::TryRestoreFullLoadout(Full24.data(),3,Full24.data(),24,20,OwnAll,FullRestore));
  assert(FullRestore==Full24);
+ // Shield/offhand schema boundaries, ownership and failed restore atomicity.
+ const int ShieldSlot=static_cast<int>(L::EFullSlot::OffHand);
+ const int ShieldCode=L::EncodeFullItem(ShieldSlot,0,2,10);
+ const int ShieldSword=L::EncodeFullItem(0,0,1,5);
+ const int ShieldMirrors[]={ShieldSword,0,0};
+ L::FFullLoadout ShieldRecord{},ShieldRestore{};
+ ShieldRecord[0]=ShieldSword;
+ const std::array<int,2> ShieldBag{{ShieldSword,ShieldCode}};
+ assert(!L::ValidSavedInventoryItem(ShieldCode,17,24));
+ assert(!L::ValidSavedInventoryItem(ShieldCode,19,9));
+ assert(L::ValidSavedInventoryItem(ShieldCode,18,16));
+ assert(L::ValidSavedInventoryItem(ShieldCode,19,24));
+ assert(L::TryRestoreFlexibleFullLoadout(ShieldMirrors,3,ShieldRecord.data(),9,17,ShieldBag,ShieldRestore));
+ assert(ShieldRestore[ShieldSlot]==0);
+ ShieldRecord[ShieldSlot]=ShieldCode;
+ assert(L::TryRestoreFlexibleFullLoadout(ShieldMirrors,3,ShieldRecord.data(),16,18,ShieldBag,ShieldRestore));
+ assert(ShieldRestore==ShieldRecord);
+ assert(L::TryRestoreFlexibleFullLoadout(ShieldMirrors,3,ShieldRecord.data(),24,19,ShieldBag,ShieldRestore));
+ assert(ShieldRestore==ShieldRecord);
+ assert(!L::TryRestoreFlexibleFullLoadout(ShieldMirrors,3,ShieldRecord.data(),24,19,
+    std::array<int,1>{{ShieldSword}},ShieldRestore));
+ assert(ShieldRestore==ShieldRecord);
+ assert(!L::CanWearFullItem(ShieldCode,0,24)&&!L::CanWearFullItem(ShieldCode,8,24));
  // Full-layout crafting operations must preserve slot banks and reject
  // malformed/inactive gear. All valid slots are exercised across rarity caps.
  for(int Slot=0;Slot<24;++Slot)

@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -66,6 +67,14 @@ int32 AMoonfallEnemy::GetDirectionalWindup(float Now, const FVector& HeroPositio
       < (CurrentAttackRangeMultiplier > 1.2f ? -0.35f : 0.f)) return -1;
  return CommittedSwordAngle;
 }
+MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now) const {
+ const bool Eligible=FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()
+  &&!bBoss&&!bElite&&!ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+  &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ return MoonfallSpellBook::StatusSnapshot(ElementDebuffs,ElementPeriodic,Now,Eligible,
+    MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
+}
+
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
  const bool bWindup = bEnableProceduralAttackTell && !bBoss
@@ -251,6 +260,16 @@ void AMoonfallEnemy::BeginPlay() {
  // Practice sentries stay predictable for every character level, while
  // other enemies use the bounded encounter curve.
  const bool bSanctuaryPracticeAtSpawn = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+ // Resolve native auto personalities once, after deferred spawn tags are set.
+ // Authored Blueprint enemies retain neutral defaults unless explicitly tuned.
+ const bool bPersonalityEligible=!bBoss&&!bElite&&!bSanctuaryPracticeAtSpawn
+   &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+   &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+   &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")));
+ const int32 RequestedPersonality=TacticalPersonality==-1&&GetClass()!=AMoonfallEnemy::StaticClass()
+   ?0:TacticalPersonality;
+ TacticalPersonality=MoonfallPackTactics::SpawnPersonality(RequestedPersonality,
+   bPersonalityEligible,ActorHasTag(FName(TEXT("DungeonScout"))),GetUniqueID());
  SpawnBalanceLevel = bSanctuaryPracticeAtSpawn ? 1
    : (EncounterLevelOverride > 0 ? FMath::Clamp(EncounterLevelOverride, 1, 100)
    : (IsValid(Player) ? FMath::Clamp(Player->Level, 1, 100) : 1));
@@ -382,9 +401,37 @@ bool AMoonfallEnemy::TryCompanionSupportStrike(float Amount){
  TakeMeleeDamage(Amount);
  return Health<Before;
 }
+void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher,bool bReduceMotion) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!MoonfallOmniattack::ValidAngle(Angle)
+     ||!FMath::IsFinite(AppliedDamage)||AppliedDamage<=0.f||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return;
+ if(FMath::IsFinite(NextSwordReactionAt)&&Now<NextSwordReactionAt)return;
+ // Throttle directional reactions separately from ordinary hit feedback.
+ NextSwordReactionAt=Now+0.55f;
+ if(!bBoss&&!bElite&&FMath::IsFinite(PostureBrokenUntil)&&Now>=PostureBrokenUntil){
+  const float Duration=MoonfallOmniattack::ReactionDuration(Angle,bSecondary,bFinisher);
+  HitReactionEndsAt=FMath::Max(FMath::IsFinite(HitReactionEndsAt)?HitReactionEndsAt:Now,Now+Duration);
+ }
+ if(bReduceMotion||GetNetMode()==NM_DedicatedServer)return;
+ // Boss/elite animations and posture-break montages remain authoritative.
+ if(!bBoss&&!bElite&&Now>=PostureBrokenUntil&&IsValid(CharacterRig)){
+  const FName Cue(UTF8_TO_TCHAR(MoonfallOmniattack::ReactionCue(Angle)));
+  if(CharacterRig->HasPresentationCue(Cue))CharacterRig->PlayPresentationCue(Cue);
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
+}
+
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
  // Keep a single authoritative damage/defeat path while UE5 melee gains its
  // own hit detection, stamina cost and directional animation hook.
+ TakeSpellDamage(Amount);
+}
+
+void AMoonfallEnemy::TakeArcaneDispelDamage(float Amount) {
+ if(bResolvingDamage)return;
+ TGuardValue<bool> DispelGuard(bArcaneDispelHit,true);
  TakeSpellDamage(Amount);
 }
 
@@ -402,7 +449,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Elites briefly brace against repeated hits, but the first strike retains
   // full impact and every hit still interrupts their attack windup.
   const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
-  const bool bPostureExposed = Now < PostureBrokenUntil;
+  const bool bPostureExposed = !bPeriodicDamageHit && Now < PostureBrokenUntil;
   const float ExposureMultiplier = FMath::IsFinite(BrokenPostureDamageMultiplier)
     ? FMath::Clamp(BrokenPostureDamageMultiplier, 1.f, 3.f) : 1.f;
   const bool bShatterFinisher = bPostureExposed && bPostureFinisherAvailable;
@@ -418,11 +465,17 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Do not consume the once-only shatter opening for invalid damage.
   if (!FMath::IsFinite(EffectiveDamage) || EffectiveDamage <= 0.f) return;
   const float HealthBeforeHit = Health;
-  Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, EffectiveDamage));
+  const bool bDispelWard=!bPeriodicDamageHit&&bArcaneDispelHit&&MoonfallPackTactics::CanDispelWard(2,Now,SupportWardUntil,!bBoss&&!bElite);
+  const float WardAdjustedDamage=MoonfallPackTactics::WardDamage(EffectiveDamage,Now,SupportWardUntil,
+      !bPeriodicDamageHit&&!bBoss&&!bElite&&!bPostureExposed&&!bDispelWard);
+  Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, WardAdjustedDamage));
+  // Consume only on an actual health-changing hit; posture breaks bypass the ward.
+  if(Health<HealthBeforeHit&&(bDispelWard||WardAdjustedDamage<EffectiveDamage))SupportWardUntil=-1.f;
   const float ActualDamage = HealthBeforeHit - Health;
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
   if (bShatterFinisher) bPostureFinisherAvailable = false;
+  if (!bPeriodicDamageHit) {
   // A struck ordinary enemy investigates its attacker briefly. This does not
   // reveal the hero forever or share omniscient positions with other enemies.
   if (!bBoss && ActualDamage > 0.f && GetWorld()) {
@@ -471,23 +524,30 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const float HealthRatio = Health / FMath::Max(1.f, MaxHealthAtSpawn);
-   const int32 NewPhase = HealthRatio <= 0.33f ? 3 : (HealthRatio <= 0.66f ? 2 : 1);
+   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
-    CancelDivineSignature();
     WindupEndsAt = -1.f;
     BossWarningEndTime = -1.f;
-    // A phase transition cannot truncate an active posture-break lockout.
-    NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);
-    BossPhaseMessageUntil = Now + 1.5f;
+    bCompanionAttackCommitted=false;
+    LockedCompanionTarget.Reset();
+    LockedAttackDirection=FVector::ZeroVector;
+    CommittedSwordAngle=-1;
+    bComboSecondHitPending=false;
+    bComboSecondHitActive=false;
+    if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())AttackTellMarker->SetVisibility(false);
+    // Publish the cancelled attack and recovery before any Blueprint event.
+    NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);
+    BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds;
+    CancelDivineSignature();
+    if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
     // A divine boss opens each escalated phase with its own signature
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
     const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))
       || DivineBossId == FName(TEXT("nyra_eclipse_queen"));
-    const int32 NewDivineInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);
+    const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
     BossSpecialMove = 0;
     bDivineSignatureActive = false;
@@ -499,11 +559,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     CachedWaypoint = FVector::ZeroVector;
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
-    if (bDivinePhase) OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);
+    if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }
-  OnHitFeedback(ActualDamage, Health);
+  }
+  if (!bPeriodicDamageHit) OnHitFeedback(ActualDamage, Health);
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   // Hit feedback is now tracked by the HUD rather than persistent debug strings.
   LastHitAmount = ActualDamage;
@@ -517,6 +578,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    Entry.bKillingBlow = Health <= 0.f;
    NextDamageHistorySlot = (NextDamageHistorySlot + 1) % DamageHistorySize;
   }
+  if (!bPeriodicDamageHit) {
   // Bosses absorb ordinary hits without repeated attack interruptions; phase changes still recover safely.
   // Normal enemies retain brief hit reactions to reward offensive pressure.
   if (!bBoss) HitReactionEndsAt = FMath::Max(HitReactionEndsAt, LastHitTime + 0.22f);
@@ -534,7 +596,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
     AttackTellMarker->SetVisibility(false);
   }
+  }
   if (Health <= 0.0f) {
+   ElementPeriodic={};
+   ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
    // animations. Never leave a danger marker active on a defeated god.
    CancelDivineSignature();
@@ -693,6 +758,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  ElementPeriodic={};
+  ElementPeriodicSource.Reset();
   LearnedDefense = {};
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
@@ -711,6 +778,35 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextPathRefreshAt = 0.f;
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
+ }
+ // Periodic effects may kill through the shared defeat pipeline, but do
+ // not stagger, consume wards or build posture and on-hit resources.
+ if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
+  if(bBoss||bElite||ElementPeriodicSource.Get()!=Hero
+      ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+   ElementPeriodic={};
+   ElementPeriodicSource.Reset();
+  }else if(!bResolvingDamage){
+   const float Burn=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Burn,Now);
+   const float Poison=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Poison,Now);
+   const float Frost=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Frost,Now);
+   const float Chip=MoonfallSpellBook::PeriodicDamage(Health,Burn+Poison+Frost);
+   if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0&&ElementPeriodic.Frost.Remaining==0)
+    ElementPeriodicSource.Reset();
+   if(Chip>0.f){
+    const int VictorySchool=MoonfallSpellBook::PeriodicVictorySchool(Burn,Frost,Poison);
+    TGuardValue<bool> PeriodicGuard(bPeriodicDamageHit,true);
+    TakeSpellDamage(Chip);
+    if(IsValid(this)&&FMath::IsFinite(Health)&&Health<=0.f&&VictorySchool>=0
+        &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed())
+     Hero->AwardElementVictory(VictorySchool,MoonfallSkillMastery::Challenge::Standard);
+    // Defeat or synchronous presentation callbacks may destroy either actor.
+    // Never resume movement or attack scheduling after a lethal tick.
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+        ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+   }
+  }
  }
  // Repair invalid recovery clocks before any land or aquatic attack scheduling.
  if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;
@@ -947,6 +1043,31 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool bSanctuaryPractice = ActorHasTag(PracticeSimulationTag);
  const bool bCasterCombatRole = !bBoss && !bSanctuaryPractice && ActorHasTag(CasterRoleTag);
  const bool bRangedCombatRole = !bBoss && !bSanctuaryPractice && (ActorHasTag(RangedRoleTag)||bCasterCombatRole);
+ const auto Personality=MoonfallPackTactics::Personality(TacticalPersonality,
+     !bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice);
+ const bool bDebuffEligible=!bBoss&&!bElite&&!bSanctuaryPractice
+    &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const float Chill=MoonfallSpellBook::ChillScale(ElementDebuffs,Now,bDebuffEligible);
+ // Frost immobilizes eligible enemies and cancels committed attacks.
+ // Periodic damage and common upkeep have already run above this gate.
+ if(MoonfallSpellBook::Frozen(ElementDebuffs,Now,bDebuffEligible)){
+  WindupEndsAt=-1.f;
+  BossWarningEndTime=-1.f;
+  bComboSecondHitPending=false;
+  bComboSecondHitActive=false;
+  bCompanionAttackCommitted=false;
+  LockedCompanionTarget.Reset();
+  bSupportCastCommitted=false;
+  bSupportWardCommitted=false;
+  LockedSupportTarget.Reset();
+  CommittedSwordAngle=-1;
+  LockedAttackDirection=FVector::ZeroVector;
+  NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,
+      ElementDebuffs.FreezeUntil+0.25f);
+  if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())
+   AttackTellMarker->SetVisibility(false);
+  return;
+ }
  const float EffectiveAttackRange = bRangedCombatRole
    ? MoonfallPackTactics::RangedAttackRange : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
@@ -1091,6 +1212,55 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
   const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
+  // Resolve the committed support action instead of firing a projectile.
+  if(bSupportCastCommitted){
+   bSupportCastCommitted=false;
+   const bool bWasWard=bSupportWardCommitted;
+   bSupportWardCommitted=false;
+   auto* Target=LockedSupportTarget.Get();
+   LockedSupportTarget.Reset();
+   NextAttackAt=FMath::Max(NextAttackAt,Now+MoonfallPackTactics::SupportRecovery);
+   float Restored=0.f;
+   bool bWardApplied=false;
+   if(HasAuthority()&&HasLiveEncounterParent()&&IsValid(Target)&&Target!=this
+       &&!Target->IsActorBeingDestroyed()&&Target->HasLiveEncounterParent()
+       &&!Target->bBoss&&!Target->bElite
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+       &&IsValid(GetOwner())&&Target->GetOwner()==GetOwner()
+       &&DungeonChamberIndex>=0&&Target->DungeonChamberIndex==DungeonChamberIndex
+       &&Target->ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")))
+       &&EncounterBoss.Get()==Target->EncounterBoss.Get()){
+    const FVector From=GetActorLocation(),To=Target->GetActorLocation();
+    if(!From.ContainsNaN()&&!To.ContainsNaN()&&FVector::DistSquared2D(From,To)<FMath::Square(550.f)
+        &&FMath::Abs(From.Z-To.Z)<=100.f){
+     FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallSupportResolve),false,this);
+     FHitResult Block;
+     if(!GetWorld()->LineTraceSingleByChannel(Block,From,To,ECC_Visibility,Sight)||Block.GetActor()==Target){
+      if(bWasWard){
+       if(MoonfallPackTactics::CanSupportWard(Target->Health,Target->MaxHealthAtSpawn,
+           Target->SupportWardsReceived,Now,Target->PostureBrokenUntil)){
+        Target->SupportWardUntil=Now+MoonfallPackTactics::WardDuration;
+        ++Target->SupportWardsReceived;
+        bWardApplied=true;
+       }
+      }else{
+      const float Heal=MoonfallPackTactics::SupportHeal(Target->Health,Target->MaxHealthAtSpawn,Target->SupportHealsReceived);
+      if(Heal>0.f){
+       const float Before=Target->Health;
+       Target->Health=FMath::Min(Target->MaxHealthAtSpawn,Before+Heal);
+       Restored=Target->Health-Before;
+       if(Restored>0.f)++Target->SupportHealsReceived;
+      }
+      }
+     }
+    }
+   }
+   if(bWasWard)OnSupportWardResolved(bWardApplied);
+   else OnSupportHealResolved(Restored);
+   return;
+  }
   // A committed companion strike either hits that follower or misses.
   // Never redirect it to the hero if the follower moves, is dismissed or falls.
   if(bCompanionAttackCommitted){
@@ -1444,7 +1614,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // Each divine phase compresses the signature cycle without shortening
  // its existing readable warning. Phase 1: fourth attack, phase 2: third,
  // phase 3: every second attack. Shared by range eligibility and selection.
- const int32 DivineSignatureInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);
+ const int32 DivineSignatureInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
  // Divine bosses can begin their distinct marked-area signature from a
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
@@ -1511,7 +1681,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     FlankSign = MoonfallPackTactics::ApproachLaneSign(LaneActorId);
     FlankDistance = MoonfallPackTactics::ApproachLaneDistance(LaneActorId);
    }
-   Target += Side.GetSafeNormal() * FlankDistance * FlankSign;
+   Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;
   }
   // Solve paths only when the cache expires. Use the live hero position when
   // navigation is unavailable, and never chase an uninitialized waypoint.
@@ -1619,12 +1789,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bTacticalReengage = bElite && !bBoss
     && Now >= TacticalRetreatUntil && Now < TacticalReengageUntil;
   const float SafeChaseSpeed = FMath::Clamp(FMath::IsFinite(ChaseSpeed) ? ChaseSpeed : 0.f, 0.f, 2000.f);
-  const float ChaseMultiplier = bTacticalReengage ? 1.2f : 1.f;
+  const float ChaseMultiplier = (bTacticalReengage ? 1.2f : 1.f) * (bCanSeeHero?Personality.Chase:1.f);
   // Never walk past a nearby cached corner in one AI tick. Overshooting
   // short segments makes doorway pursuers jitter between two waypoints.
   // Keep the existing capped movement speed and single swept move.
   const float ChaseStep = FMath::Min(Direction.Size(),
-    SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);
+    FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);
   // A stationary enemy at a cached corner needs no collision sweep.
   // Keep its existing path refresh deadline and let the next tick retry.
   if (!FMath::IsFinite(ChaseStep) || ChaseStep <= 0.f) return;
@@ -1687,7 +1857,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // locked attack windups or posture breaks. A small sideways sweep keeps
   // combat mobile while preserving walls, hit arcs and dodge windows.
   if (!bDivineRangedCastReady
-      && (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2))
+      && (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2 ) || (bCanSeeHero && Personality.Strafe>1.f))
       && WindupEndsAt < 0.f && Now < NextAttackAt
       && Now >= HitReactionEndsAt && Now >= PostureBrokenUntil
       && (bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f) {
@@ -1700,7 +1870,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      && ActorHasTag(FName(TEXT("DungeonPackLeader")));
    const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));
    const FVector StrafeStep = StrafeSide.GetSafeNormal() * StrafeSign
-     * StrafeSpeed * SafeAIDelta;
+     * StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;
    if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero()) {
     FHitResult StrafeHit;
     AddActorWorldOffset(StrafeStep, true, &StrafeHit);
@@ -1712,10 +1882,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // cap work even in massive continuously explored regions.
    static const FName DungeonEncounterTag(TEXT("MoonfallDungeonEncounter"));
    const bool bDungeonRole = ActorHasTag(DungeonEncounterTag);
+   bSupportCastCommitted=false;
+   bSupportWardCommitted=false;
+   LockedSupportTarget.Reset();
+   AMoonfallEnemy* SupportCandidate=nullptr;
+   float LowestSupportRatio=1.f;
+   AMoonfallEnemy* WardCandidate=nullptr;
+   float LowestWardRatio=1.f;
+   const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
+      &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
+      &&ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
    if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {
     const AMoonfallEnemy* Parent=EncounterBoss.Get();
     const bool bParentWinding=IsValid(Parent)&&HasLiveEncounterParent()&&FMath::IsFinite(Parent->WindupEndsAt)&&Parent->WindupEndsAt>Now;
     int32 NearbyWindingAllies = 0;
+    float RemainingWarning=bParentWinding?Parent->WindupEndsAt-Now:0.f;
     int32 ScannedActors = 0;
     int32 ConsideredAllies = 0;
     const FVector PackOrigin = GetActorLocation();
@@ -1734,6 +1915,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          || Other->ActorHasTag(PracticeSimulationTag)) continue;
      // A dungeon mob only coordinates with enemies from its own dungeon.
      // Never let an adjacent room/dungeon or open-world actor consume a slot.
+     const auto* OtherParent=Other->EncounterBoss.Get();
+     if(!MoonfallPackTactics::SameParentGroup(IsValid(Parent),IsValid(OtherParent),Parent==OtherParent))continue;
      const bool bDungeonMember = bDungeonRole;
      const bool bOtherDungeonMember = Other->ActorHasTag(DungeonEncounterTag);
      if (bDungeonMember || bOtherDungeonMember) {
@@ -1750,20 +1933,39 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          || Other->GetActorLocation().ContainsNaN()
          || FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0) continue;
      ++ConsideredAllies;
+     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+         &&MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f){
+      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
+      if(Ratio<LowestSupportRatio){
+       LowestSupportRatio=Ratio;
+       SupportCandidate=*It;
+      }
+     }
+     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+         &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
+             Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
+      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
+      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=*It;}
+     }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
      if (FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now) {
+      RemainingWarning=FMath::Max(RemainingWarning,Other->WindupEndsAt-Now);
       if (++NearbyWindingAllies >= 2) break;
      }
     }
     if (bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot(NearbyWindingAllies)) {
      const bool bLeader=bElite&&bDungeonRole&&ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
        &&ActorHasTag(FName(TEXT("DungeonPackLeader")));
-     const float SlotDelay=MoonfallPackTactics::RoleAdjustedSlotDelay(
-       MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID()),bLeader);
+     const float SlotDelay=MoonfallPackTactics::CoordinatedRetry(
+       MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID()),
+       RemainingWarning,bLeader);
      NextAttackAt = Now + SlotDelay;
-     const float YieldStep=MoonfallPackTactics::YieldRepositionStep(Distance,AttackRange,SafeAIDelta,
-       !bElite&&bCanSeeHero&&Now>=HitReactionEndsAt&&Now>=PostureBrokenUntil);
+     const float YieldStep=MoonfallPackTactics::FormationYieldStep(Distance,AttackRange,SafeAIDelta,
+       !bElite&&!bRangedCombatRole&&bCanSeeHero&&Now>=HitReactionEndsAt&&Now>=PostureBrokenUntil,
+       TacticalPersonality);
      if(YieldStep>0.f){
       const FVector Side(-Difference.Y,Difference.X,0.f);
       const FVector Offset=Side.GetSafeNormal2D()*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*YieldStep;
@@ -1772,6 +1974,33 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        AddActorWorldOffset(Offset,true,&YieldHit);
       }
      }
+     return;
+    }
+   }
+   // Prefer healing critical allies; otherwise ward one moderately wounded ally.
+   const bool bChooseWard=!IsValid(SupportCandidate)&&IsValid(WardCandidate);
+   if(bChooseWard)SupportCandidate=WardCandidate;
+   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()){
+    const FVector Aim=SupportCandidate->GetActorLocation();
+    FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
+    FHitResult SupportBlock;
+    if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
+        ||SupportBlock.GetActor()==SupportCandidate)){
+     LockedSupportTarget=SupportCandidate;
+     bSupportCastCommitted=true;
+     ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
+     bSupportWardCommitted=bChooseWard;
+     CurrentWindup=bChooseWard?MoonfallPackTactics::WardWindup:MoonfallPackTactics::SupportWindup;
+     CurrentAttackMultiplier=1.f;
+     CurrentAttackRangeMultiplier=1.f;
+     bComboSecondHitPending=false;
+     bComboSecondHitActive=false;
+     bCompanionAttackCommitted=false;
+     LockedCompanionTarget.Reset();
+     CommittedSwordAngle=-1;
+     WindupEndsAt=Now+CurrentWindup;
+     if(bChooseWard)OnSupportWardTelegraphed(Aim,CurrentWindup);
+     else OnSupportHealTelegraphed(Aim,CurrentWindup);
      return;
     }
    }
@@ -1790,27 +2019,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Training sentries alternate strike/sweep; normal foes and gods don't.
    if (bSanctuaryPractice)
     Pattern = MoonfallPracticeAI::PatternFor(AttackSequence);
+   unsigned BossChoices=0;
+   bool bBossLearnedPattern=false;
    if (bBoss) {
-    // Select uniformly from all other basic patterns. No extra actor,
-    // ticker, path solve or unbounded retry loop is needed.
-    if (LastBossAttackPattern >= 0 && LastBossAttackPattern < PatternCount) {
-     Pattern = FMath::RandRange(0, PatternCount - 2);
-     if (Pattern >= LastBossAttackPattern) ++Pattern;
-    } else {
-     Pattern = FMath::RandRange(0, PatternCount - 1);
-    }
+    BossChoices=MoonfallBossPhase::BasicChoices(BossBasicBag,PatternCount,LastBossAttackPattern);
+    Pattern=MoonfallBossPhase::ChooseBasic(BossChoices,static_cast<unsigned>(FMath::RandRange(0,11)));
    }
    // Bias only a future ordinary pattern; never change an in-flight tell.
    // Preserve boss anti-repeat and the existing elite parry response.
    if (!bSanctuaryPractice && (bElite || bBoss) && !bEliteAdaptiveSweep
        && !bCompanionAttackCommitted && LearnedDefense.Ready(Now)) {
     const int32 Preferred=LearnedDefense.Kind==1?2:1;
-    if (!bBoss || Preferred!=LastBossAttackPattern) {
+    if (!bBoss || (Preferred!=LastBossAttackPattern && (BossChoices&(1u<<Preferred)))) {
      Pattern=Preferred;
-     LearnedDefense.Consume(Now);
+     if(bBoss)bBossLearnedPattern=true;
+     else LearnedDefense.Consume(Now);
     }
    }
-   if (bBoss) LastBossAttackPattern = Pattern;
    BossSpecialMove = bBoss && BossPhase >= 2 && AttackSequence % 5 == 0 ? (BossPhase >= 3 ? 2 : 1) : 0;
    if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0) BossSpecialMove = 3;
    if (bBoss && BossPhase >= 3 && AttackSequence % 9 == 0) BossSpecialMove = 4;
@@ -1919,6 +2144,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bComboSecondHitPending=false;
     BossSpecialMove=0;
    }
+   // Every fourth ordinary attack can use a role-specific readable strike.
+   // Preserve elite, boss and authored practice/aquatic attack schedules.
+   const auto Special=MoonfallPackTactics::SpecializedStrike(TacticalPersonality,AttackSequence,
+       !bBoss&&!bElite&&!bSanctuaryPractice&&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),
+       bRangedCombatRole,bCasterCombatRole);
+   if(Special.Kind>0){
+    CurrentWindup=FMath::Max(CurrentWindup,Special.Windup);
+    CurrentAttackMultiplier=Special.Damage;
+    CurrentAttackRangeMultiplier=Special.Range;
+   }
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
@@ -1936,6 +2171,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      }
     }
    }
+   // Only the actual basic attack consumes its bag entry or learned response.
+   // Authored specials, divine signatures and ranged/guardian overrides do not.
+   if(bBoss&&!bDivineSignatureActive&&BossSpecialMove==0&&ActiveGuardianFootprint<0
+       &&!bRangedCombatRole&&!bSanctuaryPractice){
+    MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);
+    LastBossAttackPattern=Pattern;
+    if(bBossLearnedPattern)LearnedDefense.Consume(Now);
+   }
+   // Snapshot weakness at commitment; do not change a published attack tell.
+   CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
      ? MoonfallOmniattack::EnemyAngle(Pattern) : -1;
    WindupEndsAt = Now + CurrentWindup;

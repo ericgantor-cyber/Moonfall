@@ -187,6 +187,23 @@ bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(FName Witness,FName Gua
  FMoonfallWorldRumor Known;if(GetRumor(Guard,RumorId,Known)&&(Known.bDirectWitness||Known.bWitnessReport))return false;
  R.LastSpeaker=Witness;R.bDirectWitness=false;R.bWitnessReport=true;R.Hops=1;R.Confidence=90;return StoreRumor(Guard,R);
 }
+bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(FName Npc,const FVector& Home,FMoonfallWorldRumor& Report) const {
+ Report=FMoonfallWorldRumor{};
+ if(Npc.IsNone()||Home.ContainsNaN())return false;
+ const auto* List=Knowledge.Find(Npc);if(!List)return false;
+ const double Time=Now();
+ if(!FMath::IsFinite(Time))return false;
+ for(const auto& R:*List){
+  if(!R.bCrime||R.ExpiresAt<=Time||R.Location.ContainsNaN()
+     ||!R.RumorId.ToString().StartsWith(TEXT("ResidentCrime_"))
+     ||FVector::DistSquared(Home,R.Location)>FMath::Square(1800.0))continue;
+  const bool bDirect=R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100;
+  const bool bReported=!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90;
+  if(!bDirect&&!bReported)continue;
+  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+ }
+ return !Report.RumorId.IsNone();
+}
 bool UMoonfallLivingWorldSubsystem::RegisterEncounter(FName Encounter,bool bRepeatable,float CooldownSeconds){
  if(!CanWrite()||Encounter.IsNone()||Encounters.Contains(Encounter)||Encounters.Num()>=1024||!FMath::IsFinite(CooldownSeconds)||CooldownSeconds<0)return false;
  FEncounter E;E.bRepeatable=bRepeatable;E.Cooldown=FMath::Clamp(CooldownSeconds,0.f,86400.f);Encounters.Add(Encounter,E);return true;

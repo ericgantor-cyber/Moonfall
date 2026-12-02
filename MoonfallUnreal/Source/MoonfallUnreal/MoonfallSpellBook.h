@@ -13,14 +13,371 @@ struct FSpell {
  bool bHealing;
 };
 inline constexpr FSpell Spells[6] = {
- {"Ember Bolt", "Flame", "Focused fire strike; light posture pressure.", 16.f, 0.8f, false},
- {"Frost Shard", "Frost", "Precise frost strike; modest posture pressure.", 13.f, 0.65f, false},
- {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
+ {"Ember Bolt", "Flame", "Fire strike; splashes one enemy and burns its primary target.", 16.f, 0.8f, false},
+ {"Frost Shard", "Frost", "Frost strike; chills, freezes on repeat hits, and inflicts frostbite.", 13.f, 0.65f, false},
+ {"Eclipse Lance", "Arcane", "Heavy arcane strike; dispels enemy protective wards.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
- {"Storm Spark", "Storm", "Powerful ranged strike; strong posture pressure.", 18.f, 1.f, false},
- {"Thorn Dart", "Nature", "Quick nature strike; moderate posture pressure.", 14.f, 0.9f, false}
+ {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
+ {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+// Existing rune identities; deterministic weapon crafting never rolls a
+// second time or writes new save fields.
+inline constexpr int NextWeaponRune(int Trait){
+ return Trait<0||Trait>3?-1:Trait==3?1:Trait+1;
+}
+inline constexpr int ReforgeSalvageCost(int Tier,int Rarity){
+ return Tier<1||Tier>25||Rarity<2||Rarity>5?0:12+Tier*2+Rarity*8;
+}
+inline constexpr bool MagicalWeaponVisualMatches(int RegisteredStyle,int WornStyle,bool ValidWeapon){
+ return ValidWeapon&&RegisteredStyle>=4&&RegisteredStyle<=7&&RegisteredStyle==WornStyle;
+}
+// Three six-school banks: left, right and dual. Only magical weapon styles
+// use authored casting slots; a malformed cast never selects an asset.
+inline constexpr int CastMontageSlot(int Style,int School,int Hand,bool Dual){
+ return Style<4||Style>7||School<0||School>=SpellCount||Hand<0||Hand>1
+     ||(Dual&&Hand!=0)?-1:School+SpellCount*(Dual?2:Hand);
+}
+// Four bounded specialization milestones, independent of the rank damage bonus.
+inline constexpr int SpecializationTier(int Rank){
+ return Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
+}
+// Next unlock rather than next ordinary rank. Zero means no further milestone.
+inline constexpr int NextSpecializationRank(int Rank){
+ return Rank<0||Rank>=10?0:Rank<3?3:Rank<5?5:Rank<7?7:10;
+}
+inline constexpr float PeriodicMasteryScale(int School,int Rank){
+ return School==0||School==5?1.f+0.05f*SpecializationTier(Rank):1.f;
+}
+inline constexpr float FrostMasterySlow(int Rank){
+ return 0.20f+0.025f*SpecializationTier(Rank);
+}
+inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
+ return School==2&&Rating>0?(Rating>125*SpecializationTier(Rank)?Rating-125*SpecializationTier(Rank):0):Rating;
+}
+inline constexpr float StormMasterySplash(int School,int Rank){
+ return School==4?1.f+0.05f*SpecializationTier(Rank):1.f;
+}
+// Focus weapons enhance critical school effects without a second crit roll.
+struct FCriticalSchoolEffect {
+ float PeriodicScale=1.f,SplashScale=1.f,RecoverySeconds=0.f;
+ bool Freeze=false;
+};
+inline constexpr FCriticalSchoolEffect CriticalSchoolEffect(int School,bool Critical,int FocusRarity,bool Eligible){
+ if(!Critical||!Eligible)return {};
+ const int Focus=MoonfallAttributes::Clamp(FocusRarity,0,5);
+ const float Bonus=0.10f+0.02f*Focus;
+ return School==0||School==5?FCriticalSchoolEffect{1.f+Bonus,1.f,0.f,false}:
+        School==1?FCriticalSchoolEffect{1.f,1.f,0.f,true}:
+        School==2?FCriticalSchoolEffect{1.f,1.f,0.45f+0.04f*Focus,false}:
+        School==4?FCriticalSchoolEffect{1.f,1.f+Bonus,0.f,false}:FCriticalSchoolEffect{};
+}
+// Magical identities derived from existing owned weapon affixes.
+// No new item codes, weapon movesets, or save fields.
+struct FWeaponAttunement {
+ float Primary=1.f,Periodic=1.f,Splash=1.f,Healing=1.f;
+};
+inline constexpr FWeaponAttunement WeaponAttunement(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ if(School<0||School>=SpellCount||Tier<=0||Tier>25||Rarity<0||Rarity>5)return {};
+ const float Strength=0.005f*Rarity;
+ const float Set=FocusPieces>=4?0.04f:FocusPieces>=2?0.02f:0.f;
+ FWeaponAttunement A{};
+ if(Trait==1&&(School==0||School==4))A.Primary+=Strength;
+ if(Trait==2&&School==3)A.Healing+=Strength;
+ if(Trait==3){
+  if(School==0||School==1||School==5)A.Periodic+=Strength+Set;
+  if(School==4)A.Splash+=Strength+Set;
+  if(School==2)A.Primary+=Strength+Set;
+  if(School==3)A.Healing+=Strength+Set;
+ }
+ return A;
+}
+// Legendary runes amplify only their existing affix channel. No extra
+// hit, resource transaction, timer or random proc is introduced.
+inline constexpr FWeaponAttunement LegendaryWeaponRune(int School,int Trait,int Tier,int Rarity){
+ if(School<0||School>=SpellCount||Tier<1||Tier>25||Rarity!=5)return {};
+ FWeaponAttunement A{};
+ if(Trait==1&&(School==0||School==4))A.Primary+=0.03f;
+ if(Trait==2&&School==3)A.Healing+=0.04f;
+ if(Trait==3){
+  if(School==0||School==1||School==5)A.Periodic+=0.02f;
+  if(School==4)A.Splash+=0.02f;
+  if(School==2)A.Primary+=0.02f;
+  if(School==3)A.Healing+=0.02f;
+ }
+ return A;
+}
+inline constexpr FWeaponAttunement TotalWeaponAttunement(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ const auto A=WeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
+ const auto L=LegendaryWeaponRune(School,Trait,Tier,Rarity);
+ return {A.Primary+L.Primary-1.f,A.Periodic+L.Periodic-1.f,
+         A.Splash+L.Splash-1.f,A.Healing+L.Healing-1.f};
+}
+// Presentation reports the largest existing attunement channel, not an
+// additional combat multiplier. No effect for an unenhanced school.
+inline constexpr float AttunementVisualStrength(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ const auto A=TotalWeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
+ const float Direct=A.Primary>A.Periodic?A.Primary:A.Periodic;
+ const float Other=A.Splash>A.Healing?A.Splash:A.Healing;
+ return (Direct>Other?Direct:Other)-1.f;
+}
+// Authored magical movesets have a bounded casting identity. Legacy melee
+// styles remain neutral, and no equipment item is inferred from its rarity.
+struct FMagicalMoveset {float Primary=1.f,Periodic=1.f,Splash=1.f,Healing=1.f;};
+inline constexpr FMagicalMoveset MagicalMoveset(int Style,int School){
+ if(School<0||School>=SpellCount)return {};
+ switch(Style){
+  case 4:return {School!=3?1.03f:1.f,1.f,1.f,School==3?1.04f:1.f};
+  case 5:return {School==2||School==4?1.04f:1.f,1.f,1.f,1.f};
+  case 6:return {School==0||School==1?1.04f:1.f,1.f,1.f,1.f};
+  case 7:return {1.f,School==0||School==1||School==5?1.04f:1.f,School==4?1.04f:1.f,School==3?1.05f:1.f};
+  default:return {};
+ }
+}
+inline constexpr float RestorationMasteryScale(int Rank){
+ return 1.f+0.01f*SpecializationTier(Rank);
+}
+
+
+// Periodic effects are independent and nonstacking. Missed ticks never burst
+// on the same update; expired effects do not catch up.
+struct FPeriodicEffect {float Next=-1.f,Until=-1.f,Damage=0.f;int Remaining=0;};
+struct FPeriodicState {FPeriodicEffect Burn,Poison,Frost;};
+inline bool PeriodicActive(const FPeriodicEffect& E,float Now){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(E.Next)
+    &&std::isfinite(E.Until)&&E.Until>Now&&E.Until-Now<=4.001f
+    &&E.Remaining>0&&E.Remaining<=3&&std::isfinite(E.Damage)&&E.Damage>0.f&&E.Damage<=8.f;
+}
+inline bool ApplyPeriodic(FPeriodicState& State,int School,float ActualDamage,float Now,bool Eligible){
+ if(!Eligible||(School!=0&&School!=1&&School!=5)||!std::isfinite(ActualDamage)||ActualDamage<=0.f
+    ||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+4.f)||Now+1.f<=Now)return false;
+ auto& E=School==0?State.Burn:School==1?State.Frost:State.Poison;
+ if(PeriodicActive(E,Now))return false;
+ const float Damage=std::fmin(School==0?8.f:School==1?5.f:6.f,
+    ActualDamage*(School==0?0.10f:School==1?0.06f:0.08f));
+ if(!std::isfinite(Damage)||Damage<=0.f)return false;
+ E={Now+1.f,Now+4.f,Damage,3};
+ return true;
+}
+inline float ConsumePeriodic(FPeriodicEffect& E,float Now){
+ if(!PeriodicActive(E,Now)){E={};return 0.f;}
+ if(Now<E.Next)return 0.f;
+ const float Damage=E.Damage;
+ if(--E.Remaining==0)E={};else E.Next=Now+1.f;
+ return Damage;
+}
+// Periodic effects may deliver a killing blow. Clamp only overkill.
+// Simultaneous lethal ticks credit the largest contributor; deterministic
+// ties prefer Flame, then Frost, then Nature. No extra hit or kill transaction.
+inline int PeriodicVictorySchool(float Burn,float Frost,float Poison){
+ if(!std::isfinite(Burn)||!std::isfinite(Frost)||!std::isfinite(Poison)
+    ||Burn<0.f||Frost<0.f||Poison<0.f||!(Burn+Frost+Poison>0.f))return -1;
+ return Burn>=Frost&&Burn>=Poison?0:Frost>=Poison?1:5;
+}
+inline float PeriodicDamage(float Health,float Damage){
+ if(!std::isfinite(Health)||!std::isfinite(Damage)||Health<=0.f||Damage<=0.f)return 0.f;
+ return std::fmin(Health,Damage);
+}
+
+
+// Two independent, nonstacking debuffs use authoritative game time.
+// Reapplication refreshes the deadline; no tick damage or extra timers.
+struct FDebuffs {
+ float ChillUntil=-1.f,WeakenUntil=-1.f,FreezeUntil=-1.f,NextFreezeAt=0.f;
+ float ChillSlow=0.20f;
+};
+inline constexpr float FreezeDuration=0.85f,FreezeCooldown=6.f;
+inline constexpr float DebuffDuration=3.f;
+inline bool DebuffActive(float Until,float Now){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
+   &&Until>Now&&Until-Now<=DebuffDuration+0.001f;
+}
+inline bool TryFreeze(FDebuffs& State,float Now,bool Eligible){
+ if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(State.NextFreezeAt)
+    ||Now<State.NextFreezeAt||!std::isfinite(Now+FreezeCooldown)
+    ||Now+FreezeDuration<=Now||Now+FreezeCooldown<=Now)return false;
+ State.FreezeUntil=Now+FreezeDuration;
+ State.NextFreezeAt=Now+FreezeCooldown;
+ return true;
+}
+inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
+ if(!Eligible||!std::isfinite(Now)||Now<0.f)return;
+ const float Until=Now+DebuffDuration;
+ if(!std::isfinite(Until)||Until<=Now)return;
+ if(School==1){
+  // A second confirmed frost hit during chill freezes the target once.
+  // The independent cooldown prevents rapid cast chains from locking AI.
+  if(DebuffActive(State.ChillUntil,Now))TryFreeze(State,Now,true);
+  State.ChillUntil=Until;
+ }
+ if(School==5)State.WeakenUntil=Until;
+}
+// A critical frost hit can trigger the same freeze immunity as a repeat hit.
+inline bool CommitCriticalFreeze(FDebuffs& State,float Now,const FCriticalSchoolEffect& E,bool Eligible){
+ return E.Freeze&&TryFreeze(State,Now,Eligible);
+}
+inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&std::isfinite(Now)&&Now>=0.f&&std::isfinite(State.FreezeUntil)
+   &&State.FreezeUntil>Now&&State.FreezeUntil-Now<=FreezeDuration+0.001f;
+}
+inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&DebuffActive(State.ChillUntil,Now)
+    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=0.300001f?State.ChillSlow:0.20f):1.f;
+}
+inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&DebuffActive(State.WeakenUntil,Now)?0.90f:1.f;
+}
+
+
+// Fixed-size read-only status projection shared by native HUD and tests.
+enum class StatusId { Freeze, Chill, Burn, Poison, Frostbite, Weakness, Ward };
+struct FStatusEntry {StatusId Id;float Seconds,Duration;};
+struct FStatusSnapshot {
+ FStatusEntry Entries[7]{};
+ int Count=0;
+ void Add(StatusId Id,float Until,float Now,float Duration){
+  if(Count>=7||!std::isfinite(Now)||Now<0.f||!std::isfinite(Until)
+      ||Until<=Now||Until-Now>Duration+0.001f)return;
+  Entries[Count++]={Id,Until-Now,Duration};
+ }
+};
+inline FStatusSnapshot StatusSnapshot(const FDebuffs& D,const FPeriodicState& P,
+ float Now,bool Eligible,bool Ward,float WardUntil){
+ FStatusSnapshot S{};
+ if(!Eligible)return S;
+ if(Frozen(D,Now,true))S.Add(StatusId::Freeze,D.FreezeUntil,Now,FreezeDuration);
+ if(DebuffActive(D.ChillUntil,Now))S.Add(StatusId::Chill,D.ChillUntil,Now,DebuffDuration);
+ if(PeriodicActive(P.Burn,Now))S.Add(StatusId::Burn,P.Burn.Until,Now,4.f);
+ if(PeriodicActive(P.Poison,Now))S.Add(StatusId::Poison,P.Poison.Until,Now,4.f);
+ if(PeriodicActive(P.Frost,Now))S.Add(StatusId::Frostbite,P.Frost.Until,Now,4.f);
+ if(DebuffActive(D.WeakenUntil,Now))S.Add(StatusId::Weakness,D.WeakenUntil,Now,DebuffDuration);
+ if(Ward)S.Add(StatusId::Ward,WardUntil,Now,4.f);
+ return S;
+}
+// A single per-enemy elemental mark. Time is authoritative world game time.
+// Same-school hits refresh; a different school replaces or consumes a mark.
+// Healing, invalid clocks, and invalid schools cannot create a reaction.
+struct FElementMark {int School=-1; float Until=-1.f;};
+inline constexpr bool IsReactionSchool(int School) {
+ return School>=0&&School<SpellCount&&School!=3;
+}
+enum class ReactionId {None,ThermalShock,ConductiveFrost,Firestorm,Wildfire,ArcaneConduit,WildGrowth};
+inline constexpr ReactionId ReactionPair(int A,int B){
+ const int Lo=A<B?A:B,Hi=A<B?B:A;
+ return Lo==0&&Hi==1?ReactionId::ThermalShock:
+        Lo==1&&Hi==4?ReactionId::ConductiveFrost:
+        Lo==0&&Hi==4?ReactionId::Firestorm:
+        Lo==0&&Hi==5?ReactionId::Wildfire:
+        Lo==2&&Hi==4?ReactionId::ArcaneConduit:
+        Lo==2&&Hi==5?ReactionId::WildGrowth:ReactionId::None;
+}
+inline constexpr const char* ReactionName(ReactionId Id){
+ switch(Id){
+  case ReactionId::ThermalShock:return "THERMAL SHOCK";
+  case ReactionId::ConductiveFrost:return "CONDUCTIVE FROST";
+  case ReactionId::Firestorm:return "FIRESTORM";
+  case ReactionId::Wildfire:return "WILDFIRE";
+  case ReactionId::ArcaneConduit:return "ARCANE CONDUIT";
+  case ReactionId::WildGrowth:return "WILD GROWTH";
+  default:return "";
+ }
+}
+// A reaction may strengthen an existing periodic effect but never refresh
+// its tick count/deadline. Base caps still apply.
+inline bool ReinforcePeriodic(FPeriodicState& P,int School,float Damage,float Now){
+ const bool Applied=ApplyPeriodic(P,School,Damage,Now,true);
+ if(Applied)return true;
+ auto& E=School==0?P.Burn:School==1?P.Frost:P.Poison;
+ if(!PeriodicActive(E,Now))return false;
+ const float Cap=School==0?8.f:School==1?5.f:6.f;
+ const float Before=E.Damage;
+ E.Damage=std::fmin(Cap,Before*1.20f);
+ return E.Damage>Before;
+}
+struct FReactionEffect {bool PeriodicChanged=false;float RecoverySeconds=0.f;};
+inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicState& P,
+ float Damage,float Now,bool Eligible){
+ FReactionEffect Out{};
+ if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!std::isfinite(Now)||Now<0.f
+    ||!std::isfinite(Now+3.f)||Now+3.f<=Now)return Out;
+ switch(Id){
+  case ReactionId::ThermalShock:
+   D.ChillUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,1,Damage,Now);break;
+  case ReactionId::ConductiveFrost:
+   D.ChillUntil=Now+DebuffDuration;
+   TryFreeze(D,Now,true);break;
+  case ReactionId::Firestorm:
+   Out.PeriodicChanged=ReinforcePeriodic(P,0,Damage,Now);break;
+  case ReactionId::Wildfire:{
+   const bool B=ReinforcePeriodic(P,0,Damage,Now);
+   const bool N=ReinforcePeriodic(P,5,Damage,Now);
+   Out.PeriodicChanged=B||N;break;
+  }
+  case ReactionId::ArcaneConduit:Out.RecoverySeconds=0.65f;break;
+  case ReactionId::WildGrowth:
+   D.WeakenUntil=Now+DebuffDuration;
+   Out.PeriodicChanged=ReinforcePeriodic(P,5,Damage,Now);break;
+  default:break;
+ }
+ return Out;
+}
+inline bool MarkActive(FElementMark Mark,float Now) {
+ return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
+   &&std::isfinite(Mark.Until)&&Mark.Until>Now&&Mark.Until-Now<=3.001f;
+}
+inline float ReactionMultiplier(FElementMark Mark,int School,float Now,bool Boss) {
+ if(!MarkActive(Mark,Now)||!IsReactionSchool(School)||School==Mark.School)return 1.f;
+ const auto Pair=ReactionPair(Mark.School,School);
+ return Pair!=ReactionId::None?(Boss?1.05f:1.10f):1.f;
+}
+inline void CommitElementMark(FElementMark& Mark,int School,float Now,bool Boss) {
+ if(!IsReactionSchool(School)||!std::isfinite(Now)||Now<0.f)return;
+ if(ReactionMultiplier(Mark,School,Now,Boss)>1.f){Mark={};return;}
+ const float Until=Now+3.f;
+ Mark=std::isfinite(Until)&&Until>Now?FElementMark{School,Until}:FElementMark{};
+}
+
+
+// Regional dungeon affinities follow the actual dungeon style index.
+// Ordinary foes have half the boss profile; elites have three quarters.
+// Restoration, invalid zones and invalid schools are always neutral.
+struct FRegionalAffinity {int Flame,Frost,Arcane,Storm,Nature;};
+inline constexpr FRegionalAffinity RegionalAffinities[6]={
+ {2000,-1500,0,0,0},       // Ashen
+ {-1500,0,0,0,2000},       // Verdant
+ {-1500,2000,0,0,0},       // Glacial
+ {0,0,-1500,2000,0},       // Storm
+ {1000,0,0,-1500,2000},    // Foundry
+ {0,0,2000,0,-1500}        // Eclipse
+};
+inline constexpr int RegionalResistance(int Zone,int School,bool Elite,bool Boss){
+ if(Zone<0||Zone>=6||School<0||School>=SpellCount||School==3)return 0;
+ const auto A=RegionalAffinities[Zone];
+ const int Base=School==0?A.Flame:School==1?A.Frost:School==2?A.Arcane:School==4?A.Storm:A.Nature;
+ return Base*(Boss?4:Elite?3:2)/4;
+}
+
+// Authored enemy affinity in basis points. Positive values resist; negative
+// values expose a weakness. No immunity, no amplification beyond 20%.
+inline constexpr float ResistanceMultiplier(int School,int Rating) {
+ if(School<0||School>=SpellCount||School==3)return 1.f;
+ return 1.f-MoonfallAttributes::Clamp(Rating,-2000,3000)*0.0001f;
+}
+
+
+// Only Flame and Storm splash. Keep mana, cooldown and primary hit unchanged.
+// The cap counts secondary enemies, not the directly targeted enemy.
+struct FSplash {int Cap;float Radius;float First;float Second;};
+inline constexpr FSplash Splash(int School) {
+ return School==0?FSplash{1,180.f,0.30f,0.f}:
+        School==4?FSplash{2,250.f,0.40f,0.20f}:FSplash{0,0.f,0.f,0.f};
+}
+inline constexpr float SplashScale(int School,int Index) {
+ const auto P=Splash(School);
+ return Index<0||Index>=P.Cap?0.f:Index==0?P.First:P.Second;
+}
+
 static_assert(sizeof(Spells) / sizeof(Spells[0]) == SpellCount, "Spell book schools must match TryCast");
 inline constexpr bool IsValid(int index) { return index >= 0 && index < SpellCount; }
 // Shared cooldown calculation for live casts and spellbook previews.
@@ -100,6 +457,8 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
 inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.EquipY; }
 // Compact windows prioritize both hand statuses over description text.
 inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.EquipY; }
+// Extra read-only information must never cover hand readiness or equip buttons.
+inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }

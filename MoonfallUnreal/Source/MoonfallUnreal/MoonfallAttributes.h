@@ -40,6 +40,30 @@ namespace MoonfallAttributes {
  constexpr int SpellBonusBps(int Intellect) {return PrimaryOffenseBps(Intellect,2000);}
  // Only earned points above the baseline contribute to existing permanent health.
  constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
+ // Existing character traits, shared by actual gameplay and the stat sheet.
+ // Preserve original float multiplication and bounds.
+ constexpr float TraitBonus(int Points,float Rate,float Ceiling) {
+  const float Raw=Points*Rate;
+  return Raw<0.f?0.f:Raw>Ceiling?Ceiling:Raw;
+ }
+ constexpr float MightSpellBonus(int Points) {return TraitBonus(Points,0.001f,0.10f);}
+ constexpr float InsightManaBonus(int Points) {return TraitBonus(Points,0.002f,0.20f);}
+ constexpr float ResolveStaminaBonus(int Points) {return TraitBonus(Points,0.003f,0.30f);}
+ // Core gear contributions shared by the equipped-item preview and gameplay.
+ // Individual terms preserve the original addition order at each call site.
+ // Keep ordinary tier progression unchanged. Elite and boss drops beyond
+ // tier 20 retain half the nominal marginal spell bonus rather than going flat.
+ constexpr float WeaponTierSpellBonus(int Tier) {
+  return TraitBonus(Tier,0.018f,0.35f)+0.009f*Clamp(Clamp(Tier,0,25)-20,0,5);
+ }
+ constexpr float WeaponRaritySpellBonus(int Rarity) {return TraitBonus(Rarity,0.015f,0.075f);}
+ constexpr float WeaponForceSpellBonus(bool Active) {return Active?0.06f:0.f;}
+ // Tier 21 preserves the original bonus; higher tiers retain half marginal gain.
+ constexpr float AccessoryTierManaBonus(int Tier) {
+  return TraitBonus(Tier,0.012f,0.25f)+0.006f*Clamp(Clamp(Tier,0,25)-21,0,4);
+ }
+ constexpr float AccessoryRarityManaBonus(int Rarity) {return TraitBonus(Rarity,0.02f,0.10f);}
+ constexpr float AccessoryFocusManaBonus(bool Active) {return Active?0.08f:0.f;}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
  // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
@@ -74,11 +98,17 @@ namespace MoonfallAttributes {
     :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
     :FGearDelta{};
  }
- // Modest intrinsic melee growth for level-scaled encounters. No new save state.
- // Slower than mana-limited spell scaling, with a soft slope after level 31.
+ // All earned and restored levels use one spell progression rule.
+ // Retain the original float operation order and legal level curve.
+ constexpr float LevelSpellPowerMultiplier(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 1.f+0.025f*Clamp(Earned,0,30)+0.012f*Clamp(Earned-30,0,69);
+ }
+ // Melee gains more dependable level progression without matching
+ // mana-limited spell burst scaling. Keep the gentler slope after level 31.
  constexpr int MeleeLevelBonusBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
-  return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
+  return 100*Clamp(Earned,0,30)+70*Clamp(Earned-30,0,69);
  }
  // Read-only build guidance. A tie deliberately leaves the next family open.
  struct FSetBuildProfile {int ActiveFamilies=0,CompleteFamilies=0,NextTrait=0,PiecesNeeded=0;};
@@ -95,6 +125,14 @@ namespace MoonfallAttributes {
    else Out.NextTrait=0;
   }
   return Out;
+ }
+ // Shared raw set rules: Force (crit/mastery), Ward (versatility/armor),
+ // Focus (haste/mana regeneration). Use the exact original float values.
+ constexpr float TwoPieceSetBonus(int Trait,int Pieces) {
+  return Pieces<2?0.f:Trait==1?0.03f:Trait==2?0.03f:Trait==3?0.04f:0.f;
+ }
+ constexpr float ThreePieceSetBonus(int Trait,int Pieces) {
+  return Pieces<3?0.f:Trait==1?0.04f:Trait==2?0.025f:Trait==3?0.06f:0.f;
  }
  // Four-piece specialization extends existing two/three-piece bonuses.
  // Force: mastery, Ward: versatility, Focus: haste. All are raw ratings.
@@ -115,6 +153,23 @@ namespace MoonfallAttributes {
  constexpr float CriticalMultiplier(bool Critical,bool Legendary) {
   return Critical?(Legendary?1.65f:1.5f):1.f;
  }
+ // Existing equipment-only mitigation ceiling. Shared by gameplay and HUD.
+ inline constexpr float EquipmentArmorCeiling=0.34f;
+ // Legendary perk values are shared by gameplay and character-sheet labels.
+ constexpr float LegendaryArmorBonus(bool Active) {return Active?0.015f:0.f;}
+ constexpr float LegendaryHasteBonus(bool Active) {return Active?0.025f:0.f;}
+
+ // One armor policy for the live character, stat sheet and engine-free tests.
+ // The original 34% equipment cap is shared by shields and armor.
+ constexpr float EquipmentMitigation(int Tier,bool Ward,int Rarity,float Versatility,int WardPieces,bool Legendary,float Shield) {
+  const float SafeVersatility=Versatility>=0.f&&Versatility<=std::numeric_limits<float>::max()?Versatility:0.f;
+  const float SafeShield=Shield>=0.f&&Shield<=0.065f?Shield:0.f;
+  const float Raw=Clamp(Tier,0,25)*0.01f+(Ward?0.06f:0.f)
+      +Clamp(Rarity,0,5)*0.005f+SafeVersatility*0.5f
+      +ThreePieceSetBonus(2,WardPieces)+LegendaryArmorBonus(Legendary)+SafeShield;
+  return Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw;
+ }
+
  // Keep the first 80 equipped tier points unchanged; later equipment still
  // contributes to mastery at a slower rate, including all 24 slots (600 tier points).
  constexpr float GearMasteryRating(int TotalTier) {
@@ -137,12 +192,12 @@ namespace MoonfallAttributes {
   const float Effective=Soft+(Raw-Soft)*0.5f;
   return Effective<Hard?Effective:Hard;
  }
- // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
- // so leveling does not turn every routine encounter into a health sponge.
+ // Preserve elite/boss vitality curves and reduce routine enemy HP inflation
+ // at both progression stages. Incoming attack damage is unchanged.
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
   const int Earned=Clamp(Level,1,100)-1;
-  return 10000+(bEliteOrBoss?350:300)*Clamp(Earned,0,30)
-      +(bEliteOrBoss?180:100)*Clamp(Earned-30,0,69);
+  return 10000+(bEliteOrBoss?350:250)*Clamp(Earned,0,30)
+      +(bEliteOrBoss?180:75)*Clamp(Earned-30,0,69);
  }
  constexpr int EnemyDamageScaleBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
@@ -174,13 +229,19 @@ namespace MoonfallAttributes {
       Elite?1+Clamp(Level-60,0,40)/20:0;
   return Clamp(Level/5+Premium,1,25);
  }
+ // Endgame rewards grow in small steps after level 60.
+ constexpr int EndgameLootStep(int Level) {return Clamp(Clamp(Level,1,100)-60,0,40)/10;}
+ constexpr int BossLegendaryChance(int Level) {return 12+EndgameLootStep(Level);}
+ constexpr int BossEpicOrBetterChance(int Level) {return 40+2*EndgameLootStep(Level);}
+ constexpr int EliteLegendaryChance(int Level) {return 3+EndgameLootStep(Level)/2;}
+ constexpr int EliteEpicOrBetterChance(int Level) {return 12+EndgameLootStep(Level);}
  // One deterministic percentile roll; Luck cannot bypass rarity level gates.
  constexpr int LootRarity(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,99);
   const int Luck=Clamp(LuckBps,0,500)/100;
   const int Bias=Clamp(L/5,0,12)+Luck;
-  if(Boss) return L>=60&&R<12+Luck?5:L>=30&&R<40+Luck?4:3;
-  if(Elite) return L>=50&&R<3+Luck/2?5:L>=20&&R<12+Luck?4:R<27+Luck?3:2;
+  if(Boss) return L>=60&&R<BossLegendaryChance(L)+Luck?5:L>=30&&R<BossEpicOrBetterChance(L)+Luck?4:3;
+  if(Elite) return L>=50&&R<EliteLegendaryChance(L)+Luck/2?5:L>=20&&R<EliteEpicOrBetterChance(L)+Luck?4:R<27+Luck?3:2;
   return L>=60&&R<1+Luck/3?5:L>=40&&R<3+Luck/2?4:
       R<3+Bias/3?3:R<18+Bias?2:R<53+Bias?1:0;
  }
@@ -188,8 +249,8 @@ namespace MoonfallAttributes {
  constexpr int LootRarityPrecise(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,9999);
   const int Luck=Clamp(LuckBps,0,800), Bias=Clamp(L/5,0,12);
-  if(Boss)return L>=60&&R<1200+Luck?5:L>=30&&R<4000+Luck?4:3;
-  if(Elite)return L>=50&&R<300+Luck*2/5?5:L>=20&&R<1200+Luck?4:R<2700+Luck?3:2;
+  if(Boss)return L>=60&&R<100*BossLegendaryChance(L)+Luck?5:L>=30&&R<100*BossEpicOrBetterChance(L)+Luck?4:3;
+  if(Elite)return L>=50&&R<100*EliteLegendaryChance(L)+Luck*2/5?5:L>=20&&R<100*EliteEpicOrBetterChance(L)+Luck?4:R<2700+Luck?3:2;
   const int Rare=100*(3+Bias/3)+Luck*((Bias+5)/3-Bias/3)/5;
   return L>=60&&R<100+Luck/5?5:L>=40&&R<300+Luck*2/5?4:
       R<Rare?3:R<100*(18+Bias)+Luck?2:R<100*(53+Bias)+Luck?1:0;

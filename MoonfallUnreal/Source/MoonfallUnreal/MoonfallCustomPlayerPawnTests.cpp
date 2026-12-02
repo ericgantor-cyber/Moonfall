@@ -58,6 +58,36 @@ bool FMoonfallCustomPlayerOptInDefaultsTest::RunTest(const FString& Parameters)
      ||Custom->MoonfallWorldSlot()==TEXT("MoonfallCustomPlayerMasteryPreviewWorldV1")));
  return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallShieldEquipmentBoundaryTest,
+ "Moonfall.Equipment.ShieldBoundary",
+ EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+
+bool FMoonfallShieldEquipmentBoundaryTest::RunTest(const FString& Parameters)
+{
+ namespace L=MoonfallEquipmentLayout;
+ constexpr int32 Slot=static_cast<int32>(L::EFullSlot::OffHand);
+ const int32 Code=L::EncodeFullItem(Slot,0,1,10);
+ TestTrue(TEXT("Canonical offhand code is valid"),L::ValidFullItem(Code,Slot));
+ TestFalse(TEXT("Shield cannot occupy main hand"),L::CanWearFullItem(Code,0,L::FullSlotCount));
+ TestFalse(TEXT("Shield cannot occupy chest"),L::CanWearFullItem(Code,1,L::FullSlotCount));
+ TestFalse(TEXT("Nine-slot release cannot equip offhand"),L::CanWearFullItem(Code,Slot,L::SlotCount));
+ TestEqual(TEXT("Active equipment layout controls shield availability"),
+  L::CanWearFullItem(Code,Slot,L::ActiveSlotCount),L::bV19EditorPreview);
+ L::FFullLoadout Worn{};
+ Worn[Slot]=Code;
+ TArray<int32> Bag;
+ TestFalse(TEXT("Unowned offhand rejected"),L::IsFullLoadoutOwned(Worn,L::FullSlotCount,Bag));
+ Bag.Add(Code);
+ TestTrue(TEXT("Owned preview offhand accepted"),L::IsFullLoadoutOwned(Worn,L::FullSlotCount,Bag));
+ TestFalse(TEXT("Owned offhand cannot leak into nine-slot release"),L::IsFullLoadoutOwned(Worn,L::SlotCount,Bag));
+ const AMoonfallHeroPawn* Stock=GetDefault<AMoonfallHeroPawn>();
+ if(!TestNotNull(TEXT("Stock pawn"),Stock))return false;
+ TestTrue(TEXT("No shield style granted by default"),Stock->GetEquippedShieldStyle()==EMoonfallShieldStyle::None);
+ TestEqual(TEXT("No free passive shield mitigation"),Stock->GetEquippedShieldProtection(),0.f);
+ TestTrue(TEXT("Tower shield remains capped"),MoonfallOmniattack::ShieldMitigation(4,25)<=0.065f);
+ return true;
+}
+
 #if MOONFALL_V19_EDITOR_PREVIEW
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallV19EditorIsolationTest,
  "Moonfall.Equipment.V19EditorIsolation",

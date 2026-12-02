@@ -7,6 +7,7 @@
 #include "MoonfallDungeonStartupPolicy.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallWorldNPC.h"
+#include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldSubsystem.h"
@@ -16,6 +17,27 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+
+namespace {
+ // Keep guard hostility out of modal UI without changing the wanted ledger.
+ bool IsGuardCombatSuspended(const AMoonfallHeroPawn* Hero){
+  if(!IsValid(Hero)||!Hero->GetWorld()||Hero->GetWorld()->IsPaused())return true;
+  return Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen
+      ||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bResidentContextOpen
+      ||Hero->bTalentWebOpen||Hero->bCharacterRacePageOpen||Hero->bCharacterRepPageOpen
+      ||Hero->bCharacterProfessionsPageOpen||Hero->bQuestLogOpen;
+ }
+ // Optional, in-place authored montages. Missing or incompatible cues never
+ // change the authoritative warning/strike outcome.
+ void PlayGuardCombatPresentation(AMoonfallWorldNPC* Guard,FName Cue){
+  if(!IsValid(Guard)||Guard->IsActorBeingDestroyed()
+     ||Guard->GetNetMode()==NM_DedicatedServer||Guard->GetResidentCombatHealth()<=0.f
+     ||!IsValid(Guard->CharacterRig)||!Guard->CharacterRig->bRigAvailable
+     ||Guard->CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)return;
+  if(Guard->CharacterRig->PresentationCues.Contains(Cue))
+   Guard->CharacterRig->PlayPresentationCue(Cue);
+ }
+}
 
 AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()
 {
@@ -558,6 +580,306 @@ bool AMoonfallUnrealGameMode::DismissLocalCompanion(AMoonfallHeroPawn* Hero){
  ReturningCompanion->bFollowerWaypointValid=false;ReturningCompanion->NextFollowerPathAt=-1.f;
  LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;return true;
 }
+int32 AMoonfallUnrealGameMode::GetWantedSeconds(const AMoonfallHeroPawn* Hero) const {
+ if(!GetWorld()||!IsValid(Hero)||WantedSuspect.Get()!=Hero
+    ||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed())return 0;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(WantedUntil)||WantedUntil<=Now)return 0;
+ return FMath::CeilToInt(FMath::Clamp(WantedUntil-Now,0.0,300.0));
+}
+void AMoonfallUnrealGameMode::RecordWantedEvidence(const AMoonfallHeroPawn* Hero,double ExpiresAt) {
+ if(!HasAuthority()||!GetWorld()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||!Hero->IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(ExpiresAt)||ExpiresAt<=Now)return;
+ if(WantedSuspect.Get()!=Hero){
+  WantedSuspect=Hero;WantedUntil=0.0;GuardPursuitExpiry.Reset();
+  WarnedGuard.Reset();GuardWarningAt=-1.0;LastGuardStrikeAt=-1000.0;
+ }
+ WantedUntil=FMath::Max(WantedUntil,FMath::Min(ExpiresAt,Now+300.0));
+}
+void AMoonfallUnrealGameMode::RecordGuardPursuitEvidence(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Guard,double ExpiresAt) {
+ if(!HasAuthority()||!GetWorld()||GetWantedSeconds(Hero)<=0||!IsValid(Guard)
+    ||Guard->GetWorld()!=GetWorld()||Guard->ResidentId.IsNone()
+    ||Guard->SocialRole!=FName(TEXT("Guard"))||!FMath::IsFinite(ExpiresAt))return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(ExpiresAt<=Now)return;
+ for(auto It=GuardPursuitExpiry.CreateIterator();It;++It)
+  if(It.Value()<=Now)It.RemoveCurrent();
+ if(!GuardPursuitExpiry.Contains(Guard->ResidentId)
+    &&GuardPursuitExpiry.Num()>=MoonfallLivingSimulation::ResidentRegistryBudget)return;
+ double& Until=GuardPursuitExpiry.FindOrAdd(Guard->ResidentId);
+ Until=FMath::Max(Until,FMath::Min(ExpiresAt,WantedUntil));
+}
+bool AMoonfallUnrealGameMode::HasGuardPursuitEvidence(const AMoonfallWorldNPC* Guard) const {
+ if(!GetWorld()||!IsValid(Guard)||Guard->GetWorld()!=GetWorld()
+    ||Guard->IsActorBeingDestroyed()||Guard->SocialRole!=FName(TEXT("Guard"))
+    ||GetWantedSeconds(WantedSuspect.Get())<=0)return false;
+ const double* Until=GuardPursuitExpiry.Find(Guard->ResidentId);
+ return Until&&FMath::IsFinite(*Until)&&*Until>GetWorld()->GetTimeSeconds();
+}
+bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero,bool& bPursuitBudgetUsed) {
+ UWorld* World=GetWorld();
+ if(bPursuitBudgetUsed||!HasAuthority()||!World||!IsValid(Hero)||IsGuardCombatSuspended(Hero)||GetWantedSeconds(Hero)<=0
+    ||!HasGuardPursuitEvidence(Guard)||Guard->bAmbientVisitor||!Guard->bUsePersonalityRoutines
+    ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
+    ||Hero->FocusedResident.Get()==Guard||Hero->Health<=0.f)return false;
+ const FVector Start=Guard->GetActorLocation(),Home=Guard->AuthoredHomeLocation,Target=Hero->GetActorLocation();
+ if(Start.ContainsNaN()||Home.ContainsNaN()||Target.ContainsNaN()
+    ||FVector::DistSquared2D(Start,Home)>FMath::Square(500.0)
+    ||FVector::DistSquared2D(Target,Home)>FMath::Square(500.0)
+    ||FVector::DistSquared2D(Start,Target)>FMath::Square(700.0)
+    ||FMath::Abs(Start.Z-Target.Z)>75.0)return false;
+ const int Region=MoonfallLivingSimulation::RegionFromWorldX(Start.X);
+ if(MoonfallLivingSimulation::Severe(MoonfallLivingSimulation::WeatherFor(Region,
+     MoonfallLivingSimulation::Phase(World->GetTimeSeconds(),360.f))))return false;
+ // Cheap eligibility failures must not consume the single traced attempt.
+ bPursuitBudgetUsed=true;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallGuardPursuit),false);
+ Params.AddIgnoredActor(Guard);Params.AddIgnoredActor(Hero);
+ FHitResult Hit;
+ const FVector Eye(0,0,55);
+ if(World->LineTraceSingleByChannel(Hit,Start+Eye,Target+Eye,ECC_Visibility,Params))return false;
+ const double Distance=FVector::Dist2D(Start,Target);
+ if(Distance<=160.0){
+  const FVector ToSuspect=Target-Start;
+  if(ToSuspect.SizeSquared2D()<=1.0)return false;
+  const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+  const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+  if(!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw))return false;
+  Guard->SetActorRotation(FRotator(0.f,FMath::FixedTurn(FacingYaw,SuspectYaw,45.f),0.f));
+  if(!IsValid(Guard)||Guard->IsActorBeingDestroyed())return false;
+  Guard->LivingIntent=TEXT("Confronting Suspect");
+  return true;
+ }
+ FVector Direction=Target-Start;Direction.Z=0.0;
+ const FVector End=Start+Direction.GetClampedToMaxSize2D(FMath::Min(100.0,Distance-160.0));
+ FHitResult Ground,OldGround;
+ if(!World->LineTraceSingleByChannel(Ground,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
+    ||!World->LineTraceSingleByChannel(OldGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
+    ||Ground.ImpactPoint.ContainsNaN()||OldGround.ImpactPoint.ContainsNaN()
+    ||Ground.ImpactNormal.ContainsNaN()||Ground.ImpactNormal.Z<0.7
+    ||FMath::Abs(Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z)>10.0)return false;
+ FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
+ Guard->AddActorWorldOffset(Move,true);
+ if(!IsValid(Guard)||Guard->IsActorBeingDestroyed())return false;
+ // A swept move may be stopped even when the centerline was clear.
+ // Report zero progress as a failed pursuit so the existing cursor can rotate.
+ const FVector ActualMove=Guard->GetActorLocation()-Start;
+ if(ActualMove.ContainsNaN()||ActualMove.SizeSquared2D()<=1.0)return false;
+ Guard->LivingIntent=TEXT("Pursuing Suspect");
+ const float CurrentYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
+ if(FMath::IsFinite(CurrentYaw)&&FMath::IsFinite(DesiredYaw))
+  Guard->SetActorRotation(FRotator(0.f,FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f),0.f));
+ return true;
+}
+void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(const AMoonfallHeroPawn* Hero) {
+ // Only the current wanted suspect can invalidate their own warning.
+ if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||WantedSuspect.Get()!=Hero||!IsGuardCombatSuspended(Hero))return;
+ WarnedGuard.Reset();GuardWarningAt=-1.0;
+}
+int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const {
+ const AMoonfallWorldNPC* Guard=WarnedGuard.Get();
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bResidentContextOpen||IsGuardCombatSuspended(Hero)||GetWantedSeconds(Hero)<=0||!IsValid(Guard)||!HasGuardPursuitEvidence(Guard)
+    ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
+    ||Hero->FocusedResident.Get()==Guard||!FMath::IsFinite(GuardWarningAt)||GuardWarningAt<0.0)return 0;
+ // This HUD accessor can run every frame: do not trace or mutate gameplay state.
+ const FVector From=Guard->GetActorLocation(),To=Hero->GetActorLocation();
+ if(From.ContainsNaN()||To.ContainsNaN()||FVector::DistSquared2D(From,To)>FMath::Square(160.0)
+    ||FMath::Abs(From.Z-To.Z)>75.0)return 0;
+ const FVector ToSuspect=To-From;
+ const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+ if(ToSuspect.SizeSquared2D()<=1.0||!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw)
+    ||FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f)return 0;
+ const double Now=GetWorld()->GetTimeSeconds();
+ const double Age=Now-GuardWarningAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>8.0)return 0;
+ return FMath::Max(1,FMath::CeilToInt(FMath::Max(GuardWarningAt+4.0,LastGuardStrikeAt+8.0)-Now));
+}
+bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Guard) {
+ UWorld* World=GetWorld();
+ const auto ResetWarning=[this](){WarnedGuard.Reset();GuardWarningAt=-1.0;};
+ if(!HasAuthority()||!World||!IsValid(Hero)||!IsValid(Guard)
+    ||GetWantedSeconds(Hero)<=0||!HasGuardPursuitEvidence(Guard)
+    ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
+    ||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bResidentContextOpen||IsGuardCombatSuspended(Hero)||Hero->FocusedResident.Get()==Guard){
+  ResetWarning();return false;
+ }
+ const FVector From=Guard->GetActorLocation(),To=Hero->GetActorLocation();
+ if(From.ContainsNaN()||To.ContainsNaN()||FVector::DistSquared2D(From,To)>FMath::Square(160.0)
+    ||FMath::Abs(From.Z-To.Z)>75.0){ResetWarning();return false;}
+ const double Now=World->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)){ResetWarning();return false;}
+ // Recheck contact after the resident loop before warning or striking.
+ // One additional visibility trace at most per confrontation pulse.
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallGuardRetaliation),false);
+ Params.AddIgnoredActor(Guard);Params.AddIgnoredActor(Hero);
+ FHitResult Hit;
+ const FVector Eye(0,0,55);
+ if(World->LineTraceSingleByChannel(Hit,From+Eye,To+Eye,ECC_Visibility,Params)){
+  ResetWarning();return false;
+ }
+ // Do not warn or hit sideways/backwards. A turning guard must first
+ // establish a new frontal warning; no extra traces or timers.
+ const FVector ToSuspect=To-From;
+ const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+ if(ToSuspect.SizeSquared2D()<=1.0||!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw)
+    ||FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f){
+  ResetWarning();return false;
+ }
+ // Never strike on the first confrontation or after interrupted contact.
+ if(WarnedGuard.Get()!=Guard||GuardWarningAt<0.0||Now<GuardWarningAt||Now-GuardWarningAt>8.0){
+  WarnedGuard=Guard;GuardWarningAt=Now;
+  // Warning state is committed before optional montage callbacks.
+  if(!Hero->bReduceMotion)PlayGuardCombatPresentation(Guard,FName(TEXT("Guard.WarnHalt")));
+  return true;
+ }
+ if(Now-GuardWarningAt<4.0||Now-LastGuardStrikeAt<8.0)return false;
+ // Consume the strike before damage callbacks. Native armor, defense and
+ // damage immunity still apply; no direct HP mutation or execution.
+ LastGuardStrikeAt=Now;ResetWarning();
+ const bool bPlayStrike=!Hero->bReduceMotion;
+ const TWeakObjectPtr<AMoonfallWorldNPC> StrikeGuard(Guard);
+ Hero->ApplyMoonfallDamageFrom(8.f,From);
+ // Damage callbacks can destroy the guard or replace the player.
+ // Reacquire only the weak guard reference; never touch the hero again.
+ if(bPlayStrike)PlayGuardCombatPresentation(StrikeGuard.Get(),FName(TEXT("Guard.Strike")));
+ return true;
+}
+void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero) {
+ UWorld* World=GetWorld();
+ if(!HasAuthority()||!World||!IsValid(Hero)||Hero->GetWorld()!=World||PendingCrimeReports.IsEmpty())return;
+ auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
+ if(!Society)return;
+ // One pending eyewitness per existing four-second pulse. Rotate failed
+ // contacts rather than blocking other witnesses behind the first entry.
+ FPendingCrimeReport Pending=PendingCrimeReports[0];
+ PendingCrimeReports.RemoveAt(0);
+ if(Pending.Suspect.Get()!=Hero)return;
+ AMoonfallWorldNPC* Witness=Pending.Witness.Get();
+ if(!IsValid(Witness)||Witness->IsActorBeingDestroyed()||Witness->bAmbientVisitor
+    ||Witness->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Witness)
+    ||Witness->ResidentId.IsNone()||Witness->SettlementId.IsNone())return;
+ FMoonfallWorldRumor Evidence;
+ if(!Society->GetRumor(Witness->ResidentId,Pending.RumorId,Evidence)
+    ||!Evidence.bCrime||!Evidence.bDirectWitness||Evidence.bWitnessReport
+    ||Evidence.Confidence!=100||Evidence.Location.ContainsNaN())return;
+ const FVector From=Witness->GetActorLocation();
+ if(From.ContainsNaN())return;
+ AMoonfallWorldNPC* Guard=nullptr;
+ AMoonfallWorldNPC* RetryGuard=nullptr;
+ AMoonfallWorldNPC* AfterBlocked=nullptr;
+ AMoonfallWorldNPC* FirstEligible=nullptr;
+ bool bPassedBlocked=false;
+ double Nearest=FMath::Square(300.0);
+ for(const auto& Ref:LivingResidents){
+  auto* Candidate=Ref.Get();
+  if(!IsValid(Candidate)||Candidate==Witness||Candidate->IsActorBeingDestroyed()
+     ||Candidate->bAmbientVisitor||Candidate->ResidentId.IsNone()
+     ||Candidate->ResidentId==Witness->ResidentId||Candidate->SettlementId!=Witness->SettlementId
+     ||Candidate->SocialRole!=FName(TEXT("Guard"))||Candidate->GetResidentCombatHealth()<=0.f
+     ||Hero->IsResidentDeathRecorded(Candidate))continue;
+  const FVector Position=Candidate->GetActorLocation();
+  if(Position.ContainsNaN())continue;
+  const double Distance=FVector::DistSquared(From,Position);
+  if(!FMath::IsFinite(Distance)||Distance>=FMath::Square(300.0))continue;
+  FMoonfallWorldRumor Known;
+  if(Society->GetRumor(Candidate->ResidentId,Pending.RumorId,Known)
+     &&(Known.bDirectWitness||Known.bWitnessReport))continue;
+  if(Pending.LastBlockedGuard.Get()==Candidate){RetryGuard=Candidate;bPassedBlocked=true;continue;}
+  if(!FirstEligible)FirstEligible=Candidate;
+  if(bPassedBlocked&&!AfterBlocked)AfterBlocked=Candidate;
+  if(Distance>=Nearest)continue;
+  Guard=Candidate;Nearest=Distance;
+ }
+ if(AfterBlocked)Guard=AfterBlocked;
+ else if(bPassedBlocked)Guard=FirstEligible?FirstEligible:RetryGuard;
+ if(Guard){
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallCrimeReportLOS),false);
+  Params.AddIgnoredActor(Witness);Params.AddIgnoredActor(Guard);
+  FHitResult Hit;
+  const FVector Eye(0,0,55);
+  if(!World->LineTraceSingleByChannel(Hit,From+Eye,Guard->GetActorLocation()+Eye,ECC_Visibility,Params)
+     &&Society->ReportWitnessToGuard(Witness->ResidentId,Guard->ResidentId,Pending.RumorId)){
+   RecordWantedEvidence(Hero,Evidence.ExpiresAt);
+   RecordGuardPursuitEvidence(Hero,Guard,Evidence.ExpiresAt);
+   Guard->WitnessNearbyDanger(World->GetTimeSeconds());
+   return;
+  }
+  Pending.LastBlockedGuard=Guard;
+ }
+ // No guard in contact yet. The original evidence expiry bounds retries.
+ PendingCrimeReports.Add(Pending);
+}
+
+void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(
+ const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim) {
+ UWorld* World=GetWorld();
+ if(!HasAuthority()||!World||!IsValid(Hero)||!IsValid(Victim)
+    ||Hero->GetWorld()!=World||Victim->GetWorld()!=World||Victim->IsProtectedResident()
+    ||Victim->GetResidentCombatHealth()!=0.f)return;
+ const float Now=World->GetTimeSeconds();
+ const FVector Crime=Victim->GetActorLocation(),Player=Hero->GetActorLocation();
+ if(!FMath::IsFinite(Now)||Now<0.f||Crime.ContainsNaN()||Player.ContainsNaN())return;
+ auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
+ if(!Society)return;
+ // At most four nearby candidates and eight LOS traces per committed death.
+ // Nearby hearsay is not direct evidence; both victim and player must be visible.
+ struct FCandidate { TWeakObjectPtr<AMoonfallWorldNPC> NPC; double Distance; };
+ TArray<FCandidate,TInlineAllocator<4>> Candidates;
+ for(const auto& Ref:LivingResidents){
+  AMoonfallWorldNPC* NPC=Ref.Get();
+  if(!IsValid(NPC)||NPC==Victim||NPC->IsActorBeingDestroyed()
+     ||NPC->bAmbientVisitor||NPC->ResidentId.IsNone()
+     ||NPC->ResidentId==Victim->ResidentId||NPC->GetResidentCombatHealth()<=0.f
+     ||Hero->IsResidentDeathRecorded(NPC))continue;
+  const FVector Position=NPC->GetActorLocation();
+  if(Position.ContainsNaN())continue;
+  const double Distance=FVector::DistSquared(Position,Crime);
+  if(!FMath::IsFinite(Distance)||Distance>FMath::Square(700.0)
+     ||FVector::DistSquared(Position,Player)>FMath::Square(700.0))continue;
+  int32 Insert=0;
+  while(Insert<Candidates.Num()&&Candidates[Insert].Distance<=Distance)++Insert;
+  if(Insert>=4)continue;
+  if(Candidates.Num()==4)Candidates.RemoveAt(3);
+  Candidates.Insert(FCandidate{NPC,Distance},Insert);
+ }
+ if(Candidates.IsEmpty())return;
+ NextResidentCrimeSerial=(NextResidentCrimeSerial%1024)+1;
+ const FName RumorId(TEXT("ResidentCrime"),NextResidentCrimeSerial);
+ const FVector EyeOffset(0,0,55);
+ for(const auto& Candidate:Candidates){
+  AMoonfallWorldNPC* NPC=Candidate.NPC.Get();
+  if(!IsValid(NPC))continue;
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentCrime),false);
+  Params.AddIgnoredActor(NPC);
+  Params.AddIgnoredActor(Victim);
+  Params.AddIgnoredActor(Hero);
+  FHitResult Hit;
+  const FVector From=NPC->GetActorLocation()+EyeOffset;
+  if(World->LineTraceSingleByChannel(Hit,From,Crime+EyeOffset,ECC_Visibility,Params)
+     ||World->LineTraceSingleByChannel(Hit,From,Player+EyeOffset,ECC_Visibility,Params))continue;
+  if(Society->PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f)){
+   NPC->WitnessNearbyDanger(Now);
+   // A guard who directly witnessed the crime already has stronger evidence.
+   if(NPC->SocialRole==FName(TEXT("Guard"))){
+    FMoonfallWorldRumor Evidence;
+    if(Society->GetRumor(NPC->ResidentId,RumorId,Evidence)){
+     RecordWantedEvidence(Hero,Evidence.ExpiresAt);
+     RecordGuardPursuitEvidence(Hero,NPC,Evidence.ExpiresAt);
+    }
+   }else if(PendingCrimeReports.Num()<32)
+    PendingCrimeReports.Add(FPendingCrimeReport{NPC,RumorId,Hero});
+  }
+ }
+}
+
 void AMoonfallUnrealGameMode::UnregisterLivingResident(AMoonfallWorldNPC* Resident) {
  if(LocalCompanion.Get()==Resident){LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;}
  LivingResidents.RemoveAll([Resident](const TWeakObjectPtr<AMoonfallWorldNPC>& Ref) {
@@ -788,6 +1110,18 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;
  }
  if (!bHeroReady) return;
+ // Reconcile saved resident deaths before social/companion processing.
+ // Snapshot matching weak refs: Destroy unregisters and mutates LivingResidents.
+ if(Hero->IsCompanionPartyRestoreReady()){
+  TArray<TWeakObjectPtr<AMoonfallWorldNPC>,TInlineAllocator<8>> Retired;
+  for(const auto& Ref:LivingResidents){
+   if(Ref.IsValid()&&Hero->IsResidentDeathRecorded(Ref.Get()))Retired.Add(Ref);
+  }
+  for(const auto& Ref:Retired){
+   if(Ref.IsValid())Ref->RestoreRecordedResidentDeath(Hero);
+  }
+ }
+ ProcessResidentCrimeReport(Hero);
  TryRestoreCompanionParty(Hero);
  // Scan a bounded registry of <=80 weak refs, but run the expensive
  // weather / movement / danger routines for no more than 20 NPCs.
@@ -803,6 +1137,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      ? FName(*FString::Printf(TEXT("NearbyCombat_%d"),CombatPhase%1024)) : NAME_None;
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
+ bool bPursuitBudgetUsed=false;
+ const int32 ResidentCountAtStart=LivingResidents.Num();
+ const int32 ResidentCursorAtStart=ResidentCountAtStart>0
+     ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
+ int32 BlockedPursuitIndex=INDEX_NONE;
+ TWeakObjectPtr<AMoonfallWorldNPC> ConfrontedGuard;
  const bool bGuideSafe=!bCombatNearby&&!Hero->bInventoryOpen&&!Hero->bOptionsOpen
      &&!Hero->bAtlasOpen&&!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen
      &&!Hero->bResidentContextOpen&&!Hero->bTalentWebOpen
@@ -830,6 +1170,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       const int32 Bond=NPC->GetBondWithHero(Hero);
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
+      if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
+       if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)){
+        if(NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;
+        return;
+       }
+       if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;
+       if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
+      }
       const bool bStanceAllowsGuide=!LocalCompanion.IsValid()
           ||(bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Follow);
       const bool bHold=bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Hold
@@ -854,6 +1202,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
+ // A full registry pass normally returns to its starting cursor. Rotate
+ // past a failed traced pursuit in that case so it cannot monopolize the
+ // next pulse. Preserve the selector's normal continuation in crowded areas.
+ if(BlockedPursuitIndex!=INDEX_NONE&&ResidentCountAtStart>0
+    &&LivingResidents.Num()==ResidentCountAtStart&&NextResidentPulseIndex==ResidentCursorAtStart)
+  NextResidentPulseIndex=MoonfallLivingSimulation::ResidentWindowIndex(BlockedPursuitIndex,1,ResidentCountAtStart);
+ // Resolve at most one warned attack after iteration: damage callbacks can
+ // destroy actors or replace the player, so do not continue this pulse after a strike.
+ if(ResolveGuardConfrontation(Hero,ConfrontedGuard.Get()))return;
  if (bCombatNearby) TryLocalCompanionStrike(Hero,Now);
  if (bPublishedCombat) LastSocialCombatPhase=CombatPhase;
  if (!bCombatNearby && !Hero->bResidentContextOpen) ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>>(SocialCandidates.GetData(),SocialCandidates.Num()));

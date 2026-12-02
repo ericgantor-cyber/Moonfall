@@ -76,7 +76,10 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertNotIn("Count > 0 ? Hero->InventoryItemCodes[Selected]", advisor)
 
     def test_primary_offense_uses_bounded_attribute_policy(self):
-        self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 1)
+        self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 2)
+        primary = self.source.split("MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("Primary.Strength+=Runes.Strength", primary)
+        self.assertIn("Primary.Intellect+=Runes.Intellect", primary)
         self.assertEqual(self.source.count("MoonfallAttributes::MeleeBonusBps(Primary)"), 1)
         spell = self.source.split("const float SpellDamage =", 1)[1].split("Enemy->TakeSpellDamage", 1)[0]
         melee = self.source.split("const float Damage = (18.f + Tier", 1)[1].split("Enemy->TakeMeleeDamage", 1)[0]
@@ -146,7 +149,8 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("Tier(3),Tier(4),Tier(6)", hero)
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("Hero->GetPrimaryAttributes()", hud)
-        self.assertIn("Str %d%s  Agi %d%s  Int %d%s  Sta %d", hud)
+        self.assertIn("Strength %d%s | Agility %d%s", hud)
+        self.assertIn("Intellect %d%s | Stamina %d", hud)
         for stat in ("Strength", "Agility", "Intellect", "Stamina"):
             self.assertIn(f"Primary.{stat}", hud)
 
@@ -509,7 +513,9 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("InventoryItemCodes.Reserve(LoadScanCount);", rebuild)
         self.assertIn("if (ValidMoonfallItemCode(Code)) InventoryItemCodes.Add(Code);", rebuild)
         self.assertLess(rebuild.index("InventoryItemCodes.Add(Code);"), rebuild.index("MarkEquipmentInventoryDirty();"))
-        self.assertIn("}\n // Invalidate once", rebuild)
+        self.assertIn("RuneLedger=std::move(LoadedRunes)", rebuild)
+        self.assertIn("RuneLedger.NextId=static_cast<uint64_t>(NextInventoryInstanceId);", rebuild)
+        self.assertLess(rebuild.index("RuneLedger=std::move(LoadedRunes)"), rebuild.index("MarkEquipmentInventoryDirty();"))
 
     def test_ring_bonus_cache_tracks_inventory_revision_and_loadout_fingerprint(self):
         header = HEADER.read_text(encoding="utf-8")

@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstddef>
 
@@ -19,9 +20,12 @@ inline constexpr int MaxXP=RankThresholds.back();
 struct State {
  std::array<int,SkillCount> XP{};
  std::array<std::uint64_t,RegionCount> Collected{};
+ std::array<int,6> ElementXP{}; // canonical spell school order
 };
 constexpr bool Valid(const State& S) {
  for(int XP:S.XP) if(XP<0||XP>MaxXP)return false;
+ for(int XP:S.ElementXP)if(XP<0||XP>MaxXP)return false;
+
  return true;
 }
 constexpr int Rank(int XP) {
@@ -156,6 +160,39 @@ inline bool TryAward(const State& Current,Action A,bool Confirmed,State& Out,Cha
  auto& XP=Next.XP[static_cast<std::size_t>(I)];
  if(XP==MaxXP)return false;
  XP=SaturatingXP(XP,Amount);
+ Out=Next;return true;
+}
+// Hostile school specialization shares the ten existing rank thresholds.
+constexpr bool IsElementSchool(int School){return School>=0&&School<6;}
+constexpr bool IsHostileSchool(int School){return IsElementSchool(School)&&School!=3;}
+constexpr int ElementRank(const State& S,int School){
+ return Valid(S)&&IsElementSchool(School)?Rank(S.ElementXP[static_cast<std::size_t>(School)]):-1;
+}
+constexpr int ElementBonusBps(const State& S,int School){
+ const int R=ElementRank(S,School);
+ return R>=0?R*50:0;
+}
+inline bool TryAwardElementVictory(const State& Current,int School,bool Confirmed,State& Out,Challenge C){
+ if(!Confirmed||!Valid(Current)||!IsHostileSchool(School))return false;
+ const int Amount=Reward(Action::SpellVictory)*VictoryMultiplier(C);
+ if(Amount<=0)return false;
+ State Next=Current;
+ auto& XP=Next.ElementXP[static_cast<std::size_t>(School)];
+ if(XP==MaxXP)return false;
+ XP=SaturatingXP(XP,Amount);
+ Out=Next;return true;
+}
+// Award only substantial effective healing during combat; no overheal XP.
+inline constexpr float RestorationAwardInterval=8.f;
+inline bool TryAwardRestoration(const State& Current,float ActualHeal,float MaxHealth,
+ bool Combat,float Now,float NextAward,State& Out){
+ if(!Valid(Current)||!Combat||!std::isfinite(ActualHeal)||!std::isfinite(MaxHealth)
+     ||MaxHealth<=0.f||ActualHeal<8.f||ActualHeal>MaxHealth||ActualHeal<MaxHealth*0.1f
+     ||!std::isfinite(Now)||Now<0.f||!std::isfinite(NextAward)||Now<NextAward
+     ||!std::isfinite(Now+RestorationAwardInterval)||Now+RestorationAwardInterval<=Now
+     ||Current.ElementXP[3]>=MaxXP)return false;
+ State Next=Current;
+ Next.ElementXP[3]=SaturatingXP(Next.ElementXP[3],4);
  Out=Next;return true;
 }
 struct Placement {int Region,Index,X,Y;Orb Kind;};

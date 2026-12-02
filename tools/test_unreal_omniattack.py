@@ -56,7 +56,91 @@ int main() {
    }
   }
  }
+ using MoonfallOmniattack::CleaveYaw;
+ using MoonfallOmniattack::CleaveDamageScale;
+ for(int angle=-1;angle<=4;++angle){
+  int samples=0;float total=0;
+  for(int slot=0;slot<MoonfallOmniattack::CleaveSlots;++slot){
+   const float yaw=CleaveYaw(angle,slot);
+   if(yaw!=0.f)++samples;
+   if(yaw<-55.f||yaw>55.f)return 30;
+   total+=CleaveDamageScale(angle,slot);
+  }
+  if(samples!=MoonfallOmniattack::CleaveTargetCap(angle)||total>1.201f)return 31;
+ }
+ if(CleaveYaw(0,0)!=0.f||CleaveYaw(1,0)!=25.f||CleaveYaw(1,1)!=50.f||
+    CleaveYaw(2,0)!=-25.f||CleaveYaw(2,1)!=25.f||CleaveYaw(2,2)!=-55.f||
+    CleaveYaw(2,3)!=55.f||CleaveYaw(3,1)!=-50.f||CleaveYaw(2,4)!=0.f||
+    CleaveDamageScale(1,0)!=0.55f||CleaveDamageScale(1,1)!=0.30f||
+    CleaveDamageScale(2,2)!=0.20f||CleaveDamageScale(2,4)!=0.f)return 32;
+ // Crowd context is bounded, rejects rear/invalid candidates and never
+ // changes the legal bag or guard precedence.
+ using namespace MoonfallOmniattack;
+ FCrowd crowd;
+ crowd.Add(-1.f,0.f);crowd.Add(std::nanf(""),1.f);
+ if(CrowdPreference(crowd)!=-1)return 33;
+ crowd.Add(0.9f,0.4f);
+ if(CrowdPreference(crowd)!=-1)return 34;
+ crowd.Add(0.9f,0.f);
+ if(CrowdPreference(crowd)!=1)return 35;
+ crowd.Add(0.8f,-0.4f);
+ if(CrowdPreference(crowd)!=2)return 36;
+ for(int i=0;i<20;++i)crowd.Add(0.8f,-0.4f);
+ if(crowd.Left!=2u)return 37;
+ FCrowd left;left.Add(0.8f,-0.4f);left.Add(0.8f,-0.5f);
+ if(CrowdPreference(left)!=3)return 38;
+ for(int i=-1;i<14;++i){
+  if(ComboFinisher(i,false)||ComboFinisher(i,true)!=(i==3||i==7||i==11))return 39;
+ }
+ if(CleaveFinisherScale(false)!=1.f||CleaveFinisherScale(true)!=1.1f||
+    CleavePostureRate(true)!=0.75f||CleavePostureRate(false)!=0.5f)return 40;
+ if(ChainBlendTime(0.f,false)!=0.06f||ChainBlendTime(std::nanf(""),true)!=0.06f||
+    ChainBlendTime(0.01f,false)!=0.04f||ChainBlendTime(5.f,true)!=0.12f||
+    !(ChainBlendTime(0.4f,true)>ChainBlendTime(0.4f,false)))return 41;
+ if(ReactionDuration(-1,false,false)!=0.f||ReactionDuration(4,false,true)!=0.f||
+    ReactionDuration(0,false,false)!=0.24f||ReactionDuration(1,false,false)!=0.22f||
+    ReactionDuration(2,true,true)!=0.23f||ReactionDuration(3,true,false)!=0.22f||
+    *ReactionCue(-1)||!*ReactionCue(0)||!*ReactionCue(3))return 42;
+ FWeaponStyleChoice styleChoice;
+ if(styleChoice.Resolve()!=0)return 46;
+ styleChoice.Offer(1);styleChoice.Offer(1);
+ if(styleChoice.Resolve()!=1)return 47;
+ styleChoice.Offer(2);styleChoice.Offer(1);
+ if(styleChoice.Resolve()!=0||!styleChoice.Conflicted)return 48;
+ FWeaponStyleChoice badChoice;badChoice.Offer(99);badChoice.Offer(3);
+ if(badChoice.Resolve()!=0)return 49;
+ for(int tier=1;tier<=25;++tier){
+  if(!(ShieldMitigation(4,tier)>ShieldMitigation(3,tier)&&ShieldMitigation(3,tier)>ShieldMitigation(1,tier)&&
+       ShieldMitigation(1,tier)>ShieldMitigation(2,tier))||ShieldMitigation(4,tier)>0.065f)return 50;
+ }
+ if(ShieldMitigation(0,25)!=0.f||ShieldMitigation(5,25)!=0.f||
+    ShieldMitigation(4,0)!=0.f||ShieldMitigation(4,26)!=0.f)return 51;
+ if(!ShieldCompatibleWeapon(0)||ShieldCompatibleWeapon(1)||!ShieldCompatibleWeapon(2)||
+    ShieldCompatibleWeapon(3)||ShieldCompatibleWeapon(99))return 52;
+ FShieldStyleChoice shieldChoice;
+ if(shieldChoice.Resolve()!=0)return 53;
+ shieldChoice.Offer(4);shieldChoice.Offer(4);
+ if(shieldChoice.Resolve()!=4)return 54;
+ shieldChoice.Offer(0);
+ if(shieldChoice.Resolve()!=0||!shieldChoice.Conflicted)return 55;
+ if(!ContactStillLocal(0.0)||!ContactStillLocal(625.0)||ContactStillLocal(625.01)||
+    ContactStillLocal(-1.0)||ContactStillLocal(INFINITY)||ContactStillLocal(NAN))return 56;
  using MoonfallOmniattack::Profile;
+ // Style zero and malformed bindings preserve the established sword.
+ for(int angle=0;angle<4;++angle){
+  const auto base=Profile(angle);
+  const auto balanced=StyledProfile(angle,0),badStyle=StyledProfile(angle,99);
+  if(balanced.DamageScale!=base.DamageScale||balanced.RecoveryScale!=base.RecoveryScale||
+     balanced.RangeScale!=base.RangeScale||balanced.Radius!=base.Radius||
+     balanced.PostureScale!=base.PostureScale||badStyle.DamageScale!=base.DamageScale)return 43;
+  const auto heavy=StyledProfile(angle,1),duelist=StyledProfile(angle,2),daggers=StyledProfile(angle,3);
+  if(!(heavy.DamageScale>base.DamageScale&&heavy.RecoveryScale>base.RecoveryScale&&
+       heavy.Radius>base.Radius&&heavy.PostureScale>base.PostureScale&&
+       daggers.RecoveryScale<duelist.RecoveryScale&&duelist.RecoveryScale<base.RecoveryScale&&
+       daggers.RangeScale<base.RangeScale&&daggers.DamageScale<base.DamageScale))return 44;
+ }
+ if(WeaponStyle(1).Cleave<=1.f||WeaponStyle(3).Cleave>=1.f||
+    WeaponStyle(-1).Cleave!=1.f||WeaponStyle(99).Cleave!=1.f)return 45;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
   if (!p.Name || p.DamageScale<0.90f || p.DamageScale>1.20f
@@ -94,6 +178,63 @@ int main() {
    if (MoonfallOmniattack::GuardDamageScale(angle,guard,true)!=1.f) return 17;
   }
  }
+ // Reach estimates favor feasible unused angles, including guarded ones
+ // if they are the only likely contact. Empty estimates leave flow unchanged.
+ using MoonfallOmniattack::ReachMask;
+ if(ReachMask(200,0,0,20)!=15 || ReachMask(200,269,0,0)!=2u ||
+    ReachMask(200,100,70.f*70.f,0)!=6u || ReachMask(200,100,0,-1)!=0 ||
+    ReachMask(200,-1,0,20)!=0 || ReachMask(200,100,-1,20)!=0 ||
+    ReachMask(200,100,std::nanf(""),20)!=0) return 26;
+ // Elevation uses the actual dry-land sweep origin and target cylinder.
+ if(ReachMask(200,100,0,20,100,50)!=6u ||
+    ReachMask(200,100,0,20,-100,50)!=6u ||
+    ReachMask(200,100,0,20,200,50)!=0 ||
+    ReachMask(200,100,0,20,50,50)!=15u ||
+    ReachMask(200,100,0,20,0,-1)!=0 ||
+    ReachMask(200,100,0,20,std::nanf(""),50)!=0 ||
+    ReachMask(200,100,79.f*79.f,20,100,50)!=4u ||
+    ReachMask(200,100,80.f*80.f,20,100,50)!=0) return 29;
+ for(unsigned mask=0;mask<16;++mask)for(int guard=-1;guard<4;++guard){
+  MoonfallOmniattack::FFlow flow;
+  int last=-1;
+  for(int cycle=0;cycle<8;++cycle){
+   unsigned seen=0;
+   for(int step=0;step<4;++step){
+    unsigned legal=flow.Remaining?flow.Remaining:15u;
+    if(legal==15u&&last>=0)legal&=~(1u<<last);
+    if(legal&mask)legal&=mask;
+    if(guard>=0&&(legal&~(1u<<guard)))legal&=~(1u<<guard);
+    const int angle=MoonfallOmniattack::Next(flow,cycle+step,guard,2,mask);
+    if(angle<0||angle>3||angle==last||!(legal&(1u<<angle))||(seen&(1u<<angle)))return 27;
+    seen|=1u<<angle;last=angle;
+   }
+   if(seen!=15)return 28;
+  }
+ }
+ // Context priority remains subordinate to guard avoidance and flow variety.
+ using MoonfallOmniattack::PreferredAngle;
+ if(PreferredAngle(74,100,false,false)!=-1 || PreferredAngle(75,100,false,false)!=2 ||
+    PreferredAngle(100,100,true,false)!=0 || PreferredAngle(0,100,false,true)!=0 ||
+    PreferredAngle(100,0,false,false)!=-1 || PreferredAngle(101,100,false,false)!=-1 ||
+    PreferredAngle(std::nanf(""),100,false,false)!=-1) return 22;
+ for(int guard=-1;guard<4;++guard) for(int prefer=-1;prefer<4;++prefer)
+  for(unsigned seed=0;seed<12;++seed){
+   MoonfallOmniattack::FFlow flow;
+   int previous=-1;
+   for(int cycle=0;cycle<8;++cycle){
+    unsigned seen=0;
+    for(int step=0;step<4;++step){
+     unsigned eligible=flow.Remaining?flow.Remaining:15u;
+     if(eligible==15u&&previous>=0)eligible&=~(1u<<previous);
+     if(guard>=0&&(eligible&~(1u<<guard)))eligible&=~(1u<<guard);
+     const int angle=MoonfallOmniattack::Next(flow,seed+step,guard,prefer);
+     if(angle<0||angle>3||angle==previous||!(eligible&(1u<<angle))||(seen&(1u<<angle)))return 23;
+     if(prefer>=0&&(eligible&(1u<<prefer))&&angle!=prefer)return 24;
+     seen|=1u<<angle;previous=angle;
+    }
+    if(seen!=15)return 25;
+   }
+  }
  if(MoonfallOmniattack::AnticipatedGuard(-1)!=-1 ||
     MoonfallOmniattack::GuardDamageScale(-1,-1,false)!=1.f) return 18;
  for(int pattern=0;pattern<4;++pattern) {
@@ -117,6 +258,191 @@ int main() {
                             str(binary)], check=True, capture_output=True, text=True)
             subprocess.run([str(binary)], check=True, capture_output=True, text=True)
 
+    def test_sword_cleave_is_bounded_and_resident_safe(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        trace = hero.split("bool TraceSwordCleave(", 1)[1].split(
+            "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
+        self.assertEqual(trace.count("SweepSingleByChannel("), 1)
+        self.assertIn("ECC_Visibility", trace)
+        self.assertIn("Cast<AMoonfallEnemy>(Out.Hit.GetActor())", trace)
+        self.assertNotIn("AMoonfallWorldNPC", trace)
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        for token in ("Tier>0.f&&!bWaterSwimming&&!bDirectResident",
+                      "Slot<MoonfallOmniattack::CleaveSlots", "CleaveContacts.ContainsByPredicate(",
+                      "if(!bLivingTarget&&CleaveContacts.Num()>0)", "CleaveContacts.RemoveAt(0)"):
+            self.assertIn(token, melee)
+        self.assertLess(melee.index("TraceSwordCleave(GetWorld()"), melee.index("Anim->Montage_PlayWithBlendIn("))
+        cleave = melee.split("// Resolve the captured contacts", 1)[1].split(
+            "if (bConnected) ApplyConfirmedLeech(Dealt);", 1)[0]
+        for token in ("SecondaryIndex>=MoonfallOmniattack::CleaveTargetCap", "Extra==Enemy",
+                      "Contact.Target.Get()", "Extra->Health<=0.f",
+                      "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
+                      "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
+                      "SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)", "OnMeleeImpact(",
+                      "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "if(!CanResolveCommittedSwing())break;"):
+            self.assertIn(token, cleave)
+        for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
+                      "CommitResidentCombatDamage(", "AddIgnoredActor(", "TraceSwordCleave("):
+            self.assertNotIn(token, cleave)
+
+    def test_crowd_selection_and_finishers_use_committed_sword_pipeline(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertEqual(melee.count("OverlapMultiByObjectType("), 1)
+        self.assertLess(melee.index("if (Stamina < Cost) return;"),
+                        melee.index("OverlapMultiByObjectType("))
+        self.assertLess(melee.index("PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);"),
+                        melee.index("MoonfallOmniattack::Next("))
+        for token in ("Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0",
+                      "Seen.Contains(Target)", "Target->Health<=0.f",
+                      "ComboFinisher(IncomingStage,bConnected)",
+                      "CleaveFinisherScale(bCleaveFinisher)",
+                      "CleavePostureRate(bCleaveFinisher)"):
+            self.assertIn(token, melee)
+        self.assertLess(melee.index("const bool bConnected = Dealt > 0.f;"),
+                        melee.index("ComboFinisher(IncomingStage,bConnected)"))
+
+    def test_directional_reactions_only_follow_confirmed_damage(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        enemy = (SRC / "MoonfallEnemy.cpp").read_text()
+        reaction = enemy.split("void AMoonfallEnemy::NotifySwordHitReaction(", 1)[1].split(
+            "void AMoonfallEnemy::TakeMeleeDamage(", 1)[0]
+        for token in ("AppliedDamage<=0.f", "Health<=0.f", "NextSwordReactionAt=Now+0.55f",
+                      "!bBoss&&!bElite", "Now>=PostureBrokenUntil", "bReduceMotion||GetNetMode()==NM_DedicatedServer",
+                      "HasPresentationCue(Cue)", "PlayPresentationCue(Cue)"):
+            self.assertIn(token, reaction)
+        for token in ("TakeSpellDamage(", "SetActorLocation(", "NextAttackAt", "WindupEndsAt"):
+            self.assertNotIn(token, reaction)
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertLess(melee.index("if(SideDealt<=0.f)continue;"),
+                        melee.index("Extra->NotifySwordHitReaction("))
+        self.assertLess(melee.index("const bool bConnected = Dealt > 0.f;"),
+                        melee.index("ReactionTarget->NotifySwordHitReaction("))
+        self.assertIn("PrimaryReactionTarget.Get()", melee)
+
+    def test_weapon_moveset_binding_is_explicit_and_validated(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        binding = hero.split("EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset()", 1)[1].split(
+            "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
+        self.assertIn("GetEquipmentSlotCode(0)", binding)
+        self.assertIn("WeaponMovesets.Find(Code)", binding)
+        self.assertIn("static_cast<uint8>(*Style)>=MoonfallOmniattack::WeaponStyleCount", binding)
+        self.assertIn("if(!DecodeEquippedItem(Code,0,Trait,Rarity,Tier))", binding)
+        self.assertIn("if(Choice.Conflicted)return EMoonfallWeaponMoveset::BalancedSword;", binding)
+        policy = (SRC / "MoonfallOmniattack.h").read_text()
+        self.assertIn("WeaponStyleCount=8;", policy)
+        self.assertIn("if(Style<0||Style>=WeaponStyleCount){Conflicted=true;return;}", policy)
+        self.assertIn("TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets", header)
+        self.assertIn("TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets", header)
+        self.assertIn("WeaponProgressionMovesets.Num()>64", binding)
+        self.assertIn("MatchesEquipmentVisualCode(0,Binding.FirstItemCode,Binding.LastItemCode,Code)", binding)
+        self.assertIn("Choice.Offer(static_cast<int32>(Binding.Moveset))", binding)
+        self.assertLess(binding.index("return *Style;"), binding.index("for(const auto& Binding:"))
+        self.assertIn("Choice.Resolve()", binding)
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("GetEquippedWeaponMoveset()", melee)
+        self.assertIn("StyledProfile(CurrentSwordAngle,WeaponStyleIndex)", melee)
+        self.assertIn("TargetHalfHeight,WeaponStyleIndex)", melee)
+        self.assertIn("WeaponStyle(WeaponStyleIndex).Cleave", melee)
+
+    def test_weapon_swap_resets_chain_without_bypassing_recovery(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        reset = melee.split("if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){", 1)[1].split("}", 1)[0]
+        for token in ("MoonfallOmniattack::Reset(SwordFlow)", "ResetMeleeHitCombo()",
+                      "LastSwingWeaponCode=SwingWeaponCode", "LastSwingWeaponStyle=WeaponStyleIndex"):
+            self.assertIn(token, reset)
+        self.assertNotIn("NextMeleeAttackAt", reset)
+        self.assertLess(melee.index("if (Stamina < Cost) return;"),
+                        melee.index("if(LastSwingWeaponCode!=SwingWeaponCode"))
+        self.assertIn("Hero->IsSwordFlowForEquippedWeapon()", hud)
+        self.assertIn("MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Name", hud)
+        self.assertIn('TEXT("UNARMED")', hud)
+
+    def test_weapon_montages_are_optional_and_preserve_legacy_fallback(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets", header)
+        anim = melee.split("if (!bReduceMotion && GetMesh())", 1)[1].split(
+            "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;", 1)[0]
+        for token in ("Tier>0.f&&!bCommittedWater?WeaponMontageSets.Find", "AngleMontages.Num()<=4",
+                      "FinisherAngleMontages.Num()<=4",
+                      "bNextSameTarget&&MoonfallOmniattack::ComboFinisher(NextSwingStage-1,true)",
+                      "WeaponMontages->AngleMontages.ContainsByPredicate",
+                      "WeaponMontages->FinisherAngleMontages.ContainsByPredicate"):
+            self.assertIn(token, anim)
+        order = ("WeaponMontages->FinisherAngleMontages[CurrentSwordAngle].Get()",
+                 "WeaponMontages->AngleMontages[CurrentSwordAngle].Get()",
+                 "SwordAngleMontages[CurrentSwordAngle].Get()",
+                 "ComboMontages[NextSwingStage - 1].Get()")
+        self.assertEqual(sorted(anim.index(token) for token in order),
+                         [anim.index(token) for token in order])
+        self.assertEqual(anim.count("Anim->Montage_PlayWithBlendIn("), 1)
+        self.assertEqual(anim.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+
+    def test_shield_protection_uses_only_explicit_valid_offhand(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        binding = hero.split("EMoonfallShieldStyle AMoonfallHeroPawn::GetEquippedShieldStyle()", 1)[1].split(
+            "EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset()", 1)[0]
+        for token in ("EFullSlot::OffHand", "Slot>=MoonfallEquipmentLayout::ActiveSlotCount",
+                      "GetEquipmentSlotCode(Slot)", "ShieldStyles.Find(Code)"):
+            self.assertIn(token, binding)
+        self.assertIn("TMap<int32,EMoonfallShieldStyle> ShieldStyles", header)
+        self.assertIn("ShieldProgressionStyles.Num()>64", binding)
+        self.assertIn("MatchesEquipmentVisualCode(Slot,Binding.FirstItemCode,Binding.LastItemCode,Code)", binding)
+        self.assertIn("ShieldCompatibleWeapon(static_cast<int32>(GetEquippedWeaponMoveset()))", binding)
+        self.assertIn("ShieldMitigation(static_cast<int32>(Style)", hero)
+        self.assertIn("const float ShieldProtection=bIncludeShield?GetEquippedShieldProtection():0.f;", hero)
+        self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", hero)
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("Hero->GetEquippedShieldProtection()", hud)
+        self.assertIn("Shield +%.1f%%", hud)
+        self.assertIn("Shield inactive (weapon)", hud)
+        self.assertIn("Shield: armor cap", hud)
+        self.assertIn("SheetArmor-Hero->GetEquipmentArmorMitigation(false)", hud)
+        self.assertIn("100.f * Hero->GetEquipmentArmorMitigation()", hud)
+        self.assertIn("const auto ShieldStyle=Hero->GetEquippedShieldStyle();", hud)
+        self.assertIn("const float ShieldProtection=Hero->GetEquippedShieldProtection();", hud)
+        attributes = (SRC / "MoonfallAttributes.h").read_text()
+        self.assertIn("EquipmentArmorCeiling=0.34f", attributes)
+        armor = hero.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,", armor)
+        self.assertIn("MoonfallAttributes::EquipmentArmorCeiling*100.f,*ShieldStatus", hud)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", armor)
+        self.assertIn("const float SafeShield=Shield>=0.f&&Shield<=0.065f?Shield:0.f;", attributes)
+        self.assertIn("LegendaryArmorBonus(Legendary)+SafeShield;", attributes)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", attributes)
+        self.assertIn("bApplyingDrowningDamage ? Amount", hero)
+
+    def test_melee_contact_transaction_revalidates_after_animation(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertLess(melee.index("CommittedContact(bBlocked?Hit.GetActor():nullptr)"),
+                        melee.index("Anim->Montage_PlayWithBlendIn("))
+        self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
+                        melee.index("if(!CanResolveCommittedSwing())return;"))
+        self.assertLess(melee.index("ContactStillLocal(FVector::DistSquared(CommittedContactPosition"),
+                        melee.index("Enemy->TakeMeleeDamage("))
+        for token in ("GetEquipmentSlotCode(0)==SwingWeaponCode",
+                      "bWaterSwimming==bCommittedWater",
+                      "CurrentSwordAngle==CommittedAngle",
+                      "!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen",
+                      "if(!CanResolveCommittedSwing())break;",
+                      "bConnected&&Tier>0.f&&!bCommittedWater&&CanResolveCommittedSwing()"):
+            self.assertIn(token, melee)
+
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         code = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
@@ -129,7 +455,11 @@ int main() {
                          "LastHitComboTarget"):
             self.assertIn(required, code)
         self.assertNotIn("TryCast(", code)
-        self.assertIn("if (!bResidentContextOpen) { RightHandAction(); return; }", hero)
+        pointer = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("void AMoonfallHeroPawn::TalkToNearestNPC()", 1)[0]
+        route = pointer.split("if (!bResidentContextOpen) {", 1)[1].split("if (!FocusedResident.IsValid())", 1)[0]
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", route)
+        self.assertLess(route.index("ResolveBagButton(W,H).Hit(X,Y)"), route.index("ToggleInventory();"))
+        self.assertLess(route.index("ToggleInventory();"), route.index("RightHandAction();"))
         self.assertIn('Input->BindAction(TEXT("RightHandAction"), IE_Pressed', hero)
         self.assertIn("void AMoonfallHeroPawn::CastLeft()", hero)
         self.assertIn("void AMoonfallHeroPawn::CastRight()", hero)
@@ -143,7 +473,7 @@ int main() {
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
         for token in ("FMath::RandHelper(MoonfallOmniattack::FairRollCount)",
-                      "MoonfallOmniattack::Profile(CurrentSwordAngle)",
+                      "MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex)",
                       "MeleeAttackCooldown * Attack.RecoveryScale",
                       "MeleeAttackRange * Attack.RangeScale",
                       "FCollisionShape::MakeSphere(Attack.Radius)",
@@ -159,6 +489,14 @@ int main() {
                         melee.index("NextMeleeAttackAt = Now +"))
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
         self.assertIn("!Enemy->IsActorBeingDestroyed()", melee)
+        self.assertIn("PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady)", melee)
+        self.assertIn("AvoidAngle, PreferAngle, ReachableAngles);", melee)
+        self.assertIn("Prior->GetSimpleCollisionCylinder(TargetRadius,TargetHalfHeight);", melee)
+        self.assertIn("ReachMask(MeleeAttackRange,Forward,SideSquared,TargetRadius,", melee)
+        self.assertIn("static_cast<float>(Delta.Z-65.f),TargetHalfHeight,WeaponStyleIndex);", melee)
+        self.assertIn("if(!bWaterSwimming)", melee)
+        self.assertIn("FMath::Square(Reach+50.f)", melee)
+        self.assertIn("FMath::IsFinite(Prior->Health) && Prior->Health>0.f", melee)
         self.assertIn("MoonfallOmniattack::Profile(Hero->CurrentSwordAngle)", hud)
         self.assertIn('TEXT("%s | FLOW %d/4")', hud)
 
@@ -226,12 +564,20 @@ int main() {
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
-        self.assertIn("const bool bLivingTarget", melee)
+        self.assertIn("bool bLivingTarget", melee)
         self.assertIn("const bool bNextSameTarget", melee)
         self.assertIn("const int32 NextSwingStage", melee)
         self.assertIn("ComboMontages.IsValidIndex(NextSwingStage - 1)", melee)
         self.assertIn("ComboMontages[NextSwingStage - 1].Get()", melee)
         self.assertEqual(melee.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+        self.assertEqual(melee.count("Anim->Montage_PlayWithBlendIn("), 1)
+        self.assertIn("if(bSwordActive&&bNextSameTarget&&NextSwingStage>1)", melee)
+        self.assertIn("FAlphaBlendArgs Blend(Montage->BlendIn);", melee)
+        self.assertIn("ChainBlendTime(NextMeleeAttackAt-Now,", melee)
+        self.assertIn("SwordAngleMontages.ContainsByPredicate", melee)
+        self.assertIn("ComboMontages.ContainsByPredicate", melee)
+        self.assertLess(melee.index("Anim->Montage_PlayWithBlendIn("),
+                        melee.index("Enemy->TakeMeleeDamage("))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
                         melee.index("if (!bLivingTarget || !IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health) || Enemy->Health <= 0.f) {"))
         self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
@@ -301,7 +647,11 @@ int main() {
                         action.index("if (bRightHandSpellReadied) CastRight();"))
         self.assertIn("else MeleeAttack();", action)
         self.assertIn('Input->BindAction(TEXT("RightHandAction"), IE_Pressed', hero)
-        self.assertIn("if (!bResidentContextOpen) { RightHandAction(); return; }", hero)
+        pointer = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("void AMoonfallHeroPawn::TalkToNearestNPC()", 1)[0]
+        route = pointer.split("if (!bResidentContextOpen) {", 1)[1].split("if (!FocusedResident.IsValid())", 1)[0]
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", route)
+        self.assertLess(route.index("ResolveBagButton(W,H).Hit(X,Y)"), route.index("ToggleInventory();"))
+        self.assertLess(route.index("ToggleInventory();"), route.index("RightHandAction();"))
 
     def test_explicit_spell_hotkeys_cannot_cast_into_focused_npc(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -418,6 +768,21 @@ int main() {
                      "NextMeleeAttackAt = 0.f;", "HitComboStage = 0;",
                      "LastHitComboTarget.Reset();"):
             self.assertIn(item, respawn)
+
+    def test_successful_respawn_clears_transient_actions(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        respawn = hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1].split(
+            "// One unified roster.", 1)[0]
+        recovered = respawn.split("if (!bFoundSafeRespawn) {", 2)[-1]
+        for token in ("StopJumping();EndSprint();EndGuard();",
+                      "CancelFishingWithFeedback();",
+                      "FinisherMomentumUntil = -1.f;",
+                      "RecentCompanionAssistTarget.Reset();RecentCompanionAssistHitAt=-100.f;"):
+            self.assertIn(token, recovered)
+        guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;"
+        for callback in ("CancelFishingWithFeedback();", "ReconcileMasteryOrbOverlaps();",
+                         "ReadyRightHandWeapon();", "RestorePendingWorldEquipmentDrops();"):
+            self.assertIn(callback + "\n " + guard, recovered)
 
     def test_character_creator_leaves_movement_arrows_unbound(self):
         creator = (SRC / "MoonfallCharacterCreationWidget.cpp").read_text()

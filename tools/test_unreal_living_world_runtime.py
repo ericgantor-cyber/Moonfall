@@ -15,6 +15,26 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
+ for(int hp=1;hp<=100;++hp){
+  for(int damage=1;damage<=125;++damage){
+   assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(float(hp),float(damage),true)==hp);
+   assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(float(hp),float(damage),false)==(damage>=hp?0.f:float(hp-damage)));
+  }
+ }
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(0.f,25.f,false)==0.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,-1.f,false)==50.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,std::numeric_limits<float>::infinity(),false)==50.f);
+ assert(MoonfallWorldPolicy::ResidentHealthAfterStrike(50.f,std::numeric_limits<float>::quiet_NaN(),false)==50.f);
+ // All 32 combinations of the five essential-service/quest flags.
+ for(unsigned flags=0;flags<32;++flags){
+  const bool protectedRole=MoonfallWorldPolicy::ProtectedResident(
+   (flags&1u)!=0,(flags&2u)!=0,(flags&4u)!=0,(flags&8u)!=0,(flags&16u)!=0);
+  assert(protectedRole==(flags!=0));
+  for(int score=-1000;score<=1000;score+=100){
+   const int expected=protectedRole?score:MoonfallWorldPolicy::ClampAlignment(score-25);
+   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,protectedRole,false,25)==expected);
+  }
+ }
  assert(!ValidCelestialWait(0)&&!ValidCelestialWait(25));
  for(int Hours=1;Hours<=24;++Hours){
   assert(ValidCelestialWait(Hours));
@@ -1576,7 +1596,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport)",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
@@ -1624,9 +1644,349 @@ int main(){
         self.assertIn("MoonfallQuestJournal::Residents",protection)
         self.assertIn('SocialRole==FName(TEXT("Merchant"))',protection)
         self.assertIn("bEssentialQuestGiver",protection)
+        for role in ("Blacksmith", "Innkeeper", "QuestGiver"):
+            self.assertIn(f'SocialRole==FName(TEXT("{role}"))',protection)
+        self.assertNotIn('SocialRole==FName(TEXT("Guard"))',protection)
+        damage=protection.split("float AMoonfallWorldNPC::TakeDamage",1)[1]
+        self.assertIn("virtual float TakeDamage(",header)
+        self.assertIn("if(IsProtectedResident())return 0.f;",damage)
+        self.assertIn("return Super::TakeDamage(DamageAmount,DamageEvent,EventInstigator,DamageCauser);",damage)
+        self.assertLess(damage.index("if(IsProtectedResident())"),damage.index("Super::TakeDamage("))
         self.assertIn("bool bEssentialQuestGiver=false;",header)
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
+
+    def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
+        resident=cast.split("if(AMoonfallWorldNPC* Resident=Cast<AMoonfallWorldNPC>(Hit.GetActor()))",1)[1].split("}else{",1)[0]
+        self.assertLess(cast.index("if (School != 3)"),cast.index("CommitResidentCombatDamage("))
+        self.assertLess(cast.index("LineTraceSingleByChannel("),cast.index("CommitResidentCombatDamage("))
+        self.assertLess(cast.index("if(Applied<=0.f)return false;"),cast.index("Mana -= Costs[School] * Multiplier;"))
+        self.assertIn("ResolvedImpactDamage=Applied;",resident)
+        self.assertIn("bResolvedKill=bResidentKill;",resident)
+        self.assertNotIn("AwardConfirmedSkillMastery",resident)
+        self.assertNotIn("ConfirmedLeechDamage =",resident)
+        self.assertEqual(cast.count("OnSpellImpact("),1)
+        primary,splash=cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)
+        self.assertEqual(primary.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(splash.count("LineTraceSingleByChannel("),1)
+        self.assertIn("if(AppliedCount>=SplashPolicy.Cap)break;",splash)
+        self.assertIn("&&Block.GetActor()!=Extra)continue;",splash)
+        self.assertIn("if(ConfirmedLeechDamage>0.f&&FMath::IsFinite(SplashBase)&&SplashBase>0.f)",splash)
+        self.assertNotIn("CommitResidentCombatDamage(",splash)
+        self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"),splash.index("Extra->TakeSpellDamage(Damage)"))
+
+    def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        melee=hero.split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[1].split("void AMoonfallHeroPawn::MeleeAttack()",1)[0]
+        self.assertEqual(melee.count("OnMeleeImpact("),1)
+        self.assertIn("ResolveResidentMeleeHit(Resident,Attack.DamageScale,Hit.ImpactPoint);",hero)
+        self.assertLess(melee.index("CommitResidentCombatDamage("),melee.index("OnMeleeSwing(Angle,Applied>0.f);"))
+        self.assertNotIn("Resident->",melee.split("OnMeleeSwing(Angle,Applied>0.f);",1)[1])
+        self.assertIn("Resident->IsProtectedResident()",hit)
+        self.assertIn("Resident->bResidentDefeated",hit)
+        self.assertIn("PreviousAlignment,true,false,false,25",hit)
+        self.assertIn("MoralityAlignment=PreviousAlignment;",hit)
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Resident->bResidentDefeated=true"))
+        self.assertLess(hit.index("Resident->bResidentDefeated=true"),hit.index("Resident->Destroy()"))
+        self.assertNotIn("AwardConfirmedSkillMastery",hit)
+        self.assertNotIn("TakeMeleeDamage",hit)
+        self.assertIn("if (bResidentDefeated || !IsValid(Hero)",npc)
+
+    def test_resident_death_ledger_is_atomic_and_reconciled_before_routines(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        query=hero.split("bool AMoonfallHeroPawn::IsResidentDeathRecorded(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        for token in ("IsCompanionPartyRestoreReady()", "Resident->bAmbientVisitor",
+                      "Resident->IsProtectedResident()", "ResidentDeath.%s",
+                      "ResolvedMoralityChoices.Find(Key)", "Id.Len()>82"):
+            self.assertIn(token,query)
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        self.assertIn("!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()",hit)
+        self.assertIn("ResolvedMoralityChoices.Num()>=1024",hit)
+        self.assertLess(hit.index("ResolvedMoralityChoices.Add(DeathKey"),hit.index("if(!SaveWorldProgress())"))
+        self.assertLess(hit.index("ResolvedMoralityChoices.Remove(DeathKey)"),hit.index("Resident->bResidentDefeated=true"))
+        self.assertIn("Save->ResolvedMoralityChoices=ResolvedMoralityChoices;",hero)
+        self.assertIn("ResolvedMoralityChoices=Save->ResolvedMoralityChoices;",hero)
+        self.assertIn("if(Hero->IsResidentDeathRecorded(this))return false;",npc)
+        restore=npc.split("void AMoonfallWorldNPC::RestoreRecordedResidentDeath(",1)[1].split("void AMoonfallWorldNPC::BeginPlay()",1)[0]
+        self.assertLess(restore.index("Hero->IsResidentDeathRecorded(this)"),restore.index("Destroy();"))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertLess(pulse.index("Retired.Add(Ref)"),pulse.index("RestoreRecordedResidentDeath(Hero)"))
+        self.assertLess(pulse.index("RestoreRecordedResidentDeath(Hero)"),pulse.index("TryRestoreCompanionParty(Hero)"))
+
+    def test_confirmed_resident_crime_uses_bounded_direct_witness_evidence(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+        self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+        self.assertLess(hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"),hit.index("Resident->Destroy()"))
+        witness=mode.split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[1].split("void AMoonfallUnrealGameMode::UnregisterLivingResident(",1)[0]
+        for token in ("Victim->IsProtectedResident()", "Victim->GetResidentCombatHealth()!=0.f",
+                      "NPC==Victim", "NPC->bAmbientVisitor", "Hero->IsResidentDeathRecorded(NPC)",
+                      "Distance>FMath::Square(700.0)", "if(Insert>=4)continue;",
+                      "if(Candidates.Num()==4)Candidates.RemoveAt(3)",
+                      "PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f)",
+                      "NPC->WitnessNearbyDanger(Now)", "NextResidentCrimeSerial%1024"):
+            self.assertIn(token,witness)
+        self.assertEqual(witness.count("LineTraceSingleByChannel("),2)
+        self.assertLess(witness.index("LineTraceSingleByChannel("),witness.index("PublishObservation("))
+        self.assertNotIn("TActorIterator",witness)
+        self.assertNotIn("ReportWitnessToGuard(",witness)
+
+    def test_guard_combat_cues_are_optional_and_follow_committed_events(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        helper=mode.split("void PlayGuardCombatPresentation(",1)[1].split("AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()",1)[0]
+        for token in ("Guard->IsActorBeingDestroyed()", "NM_DedicatedServer",
+                      "Guard->GetResidentCombatHealth()<=0.f", "bRigAvailable",
+                      "EMoonfallRigVisualTier::Minimal", "PresentationCues.Contains(Cue)",
+                      "PlayPresentationCue(Cue)"):
+            self.assertIn(token,helper)
+        self.assertNotIn("ApplyMoonfallDamage",helper)
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertLess(strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"),strike.index('TEXT("Guard.WarnHalt")'))
+        self.assertIn("if(!Hero->bReduceMotion)PlayGuardCombatPresentation",strike)
+        self.assertLess(strike.index("Hero->ApplyMoonfallDamageFrom(8.f,From);"),strike.index('TEXT("Guard.Strike")'))
+        self.assertIn("StrikeGuard.Get()",strike)
+        self.assertNotIn("Hero->",strike.split("Hero->ApplyMoonfallDamageFrom(8.f,From);",1)[1])
+
+    def test_guard_warning_visibility_and_hud_eligibility(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        read=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        for token in ("Hero->IsActorBeingDestroyed()", "!FMath::IsFinite(Hero->Health)",
+                      "Hero->Health<=0.f", "Hero->bResidentContextOpen",
+                      "Guard->GetResidentCombatHealth()<=0.f",
+                      "Hero->IsResidentDeathRecorded(Guard)", "Hero->FocusedResident.Get()==Guard",
+                      "FMath::Square(160.0)", "FMath::Abs(From.Z-To.Z)>75.0",
+                      "From.ContainsNaN()", "To.ContainsNaN()"):
+            self.assertIn(token,read)
+        self.assertNotIn("LineTrace",read)
+        self.assertNotIn("ResetWarning",read)
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"))
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("Now-GuardWarningAt<4.0"))
+
+    def test_guard_retaliation_requires_warning_contact_and_native_damage(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        for token in ("GetWantedSeconds(Hero)<=0","!HasGuardPursuitEvidence(Guard)",
+                      "Hero->IsResidentDeathRecorded(Guard)", "FMath::Square(160.0)",
+                      "WarnedGuard.Get()!=Guard","Now-GuardWarningAt>8.0",
+                      "Now-GuardWarningAt<4.0","Now-LastGuardStrikeAt<8.0",
+                      "Hero->ApplyMoonfallDamageFrom(8.f,From)"):
+            self.assertIn(token,strike)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(strike.index("LastGuardStrikeAt=Now;ResetWarning();"),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertEqual(pulse.count("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"),1)
+        self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+        self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
+
+    def test_modal_entry_immediately_cancels_only_own_guard_warning(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cancel=mode.split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        for token in ("!HasAuthority()", "Hero->GetWorld()!=GetWorld()",
+                      "WantedSuspect.Get()!=Hero", "!IsGuardCombatSuspended(Hero)",
+                      "WarnedGuard.Reset();GuardWarningAt=-1.0;"):
+            self.assertIn(token,cancel)
+        for token in ("WantedUntil=", "LastGuardStrikeAt=", "GuardPursuitExpiry.Reset"):
+            self.assertNotIn(token,cancel)
+        for token in ("if(bAtlasOpen)NotifyGuardModalEntry(this);",
+                      "if(bInventoryOpen)NotifyGuardModalEntry(this);",
+                      "if(bOptionsOpen)NotifyGuardModalEntry(this);",
+                      "bTalentWebOpen=true;"):
+            self.assertIn(token,hero)
+        self.assertEqual(hero.count("NotifyGuardModalEntry(this);"),6)
+        self.assertRegex(hero,r"bTalentWebOpen=true;\s+NotifyGuardModalEntry\(this\);")
+        import re
+        self.assertEqual(len(re.findall(r"bResidentContextOpen = true;\s+NotifyGuardModalEntry\(this\);",hero)),2)
+
+    def test_guard_combat_suspends_for_modal_panels(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=mode.split("bool IsGuardCombatSuspended(",1)[1].split("void PlayGuardCombatPresentation(",1)[0]
+        for token in ("IsPaused()", "bInventoryOpen", "bOptionsOpen", "bAtlasOpen",
+                      "bCharacterStatsOpen", "bSpellBookOpen", "bResidentContextOpen",
+                      "bTalentWebOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                      "bCharacterProfessionsPageOpen", "bQuestLogOpen"):
+            self.assertIn(token,policy)
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        warning=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        for section in (pursuit,warning,strike):
+            self.assertIn("IsGuardCombatSuspended(Hero)",section)
+        self.assertLess(pursuit.index("IsGuardCombatSuspended(Hero)"),pursuit.index("bPursuitBudgetUsed=true;"))
+        self.assertLess(strike.index("IsGuardCombatSuspended(Hero)"),strike.index("ResetWarning();return false;"))
+        self.assertNotIn("LineTrace",policy)
+
+    def test_blocked_guard_pursuit_rotates_only_after_complete_registry_pass(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("int32 BlockedPursuitIndex=INDEX_NONE;",pulse)
+        self.assertIn("ResidentCountAtStart=LivingResidents.Num()",pulse)
+        self.assertIn("ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart)",pulse)
+        failed=pulse.index("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;")
+        self.assertLess(pulse.index("if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed))"),failed)
+        self.assertLess(pulse.index("ConfrontedGuard=NPC;"),failed)
+        rotate=pulse.index("NextResidentPulseIndex=MoonfallLivingSimulation::ResidentWindowIndex(BlockedPursuitIndex,1,ResidentCountAtStart);")
+        for token in ("BlockedPursuitIndex!=INDEX_NONE", "ResidentCountAtStart>0",
+                      "LivingResidents.Num()==ResidentCountAtStart",
+                      "NextResidentPulseIndex==ResidentCursorAtStart"):
+            self.assertLess(pulse.index(token,failed),rotate)
+        self.assertLess(rotate,pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+
+    def test_guard_confrontation_turns_and_requires_frontal_contact(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[0]
+        close=pursuit.split("if(Distance<=160.0)",1)[1].split("FVector Direction=Target-Start",1)[0]
+        self.assertIn("ToSuspect.SizeSquared2D()<=1.0",close)
+        self.assertIn("FMath::FixedTurn(FacingYaw,SuspectYaw,45.f)",close)
+        self.assertLess(close.index("SetActorRotation"),close.index('TEXT("Confronting Suspect")'))
+        warning=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        gate="FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f"
+        self.assertIn(gate,warning)
+        self.assertLess(strike.index(gate),strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"))
+        self.assertLess(strike.index(gate),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertNotIn("LineTrace",warning)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+
+    def test_guard_pursuit_validates_swept_progress_and_facing(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[0]
+        move=pursuit.index("Guard->AddActorWorldOffset(Move,true);")
+        for token in ("Ground.ImpactPoint.ContainsNaN()", "OldGround.ImpactPoint.ContainsNaN()",
+                      "Ground.ImpactNormal.ContainsNaN()"):
+            self.assertLess(pursuit.index(token),move)
+        progress=pursuit.index("ActualMove.SizeSquared2D()<=1.0")
+        self.assertLess(move,pursuit.index("Guard->GetActorLocation()-Start"))
+        self.assertLess(move,progress)
+        self.assertLess(progress,pursuit.index('TEXT("Pursuing Suspect")'))
+        self.assertLess(progress,pursuit.index("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)"))
+        self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;",pulse)
+        self.assertIn("if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;",pulse)
+
+    def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        charge=pursuit.index("bPursuitBudgetUsed=true;")
+        for token in ("bPursuitBudgetUsed||", "GetWantedSeconds(Hero)<=0",
+                      "Guard->GetResidentCombatHealth()<=0.f",
+                      "FMath::Square(500.0)", "FMath::Square(700.0)",
+                      "MoonfallLivingSimulation::Severe"):
+            self.assertLess(pursuit.index(token),charge)
+        self.assertEqual(pursuit.count("bPursuitBudgetUsed=true;"),1)
+        self.assertLess(charge,pursuit.index("LineTraceSingleByChannel("))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)",pulse)
+        self.assertNotIn("bPursuitBudgetUsed=true;",pulse)
+
+    def test_guard_pursuit_requires_individual_evidence_and_bounded_safe_motion(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        for token in ("GetWantedSeconds(Hero)<=0","!HasGuardPursuitEvidence(Guard)",
+                      "Hero->IsResidentDeathRecorded(Guard)", "FMath::Square(500.0)",
+                      "FMath::Square(700.0)", "Distance<=160.0",
+                      "FMath::Min(100.0,Distance-160.0)", "Ground.ImpactNormal.Z<0.7",
+                      'TEXT("Pursuing Suspect")', 'TEXT("Confronting Suspect")'):
+            self.assertIn(token,pursuit)
+        self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
+        self.assertLess(pursuit.index("Ground.ImpactNormal.Z"),pursuit.index("Guard->AddActorWorldOffset(Move,true)"))
+        self.assertNotIn("ApplyMoonfallDamage",pursuit)
+        self.assertIn("GuardPursuitExpiry.Reset()",mode)
+        self.assertIn("RecordGuardPursuitEvidence(Hero,Guard,Evidence.ExpiresAt)",mode)
+        self.assertIn("RecordGuardPursuitEvidence(Hero,NPC,Evidence.ExpiresAt)",mode)
+        self.assertIn("bPursuitBudgetUsed=true;",mode)
+        self.assertIn("Mode->HasGuardPursuitEvidence(this)",npc)
+
+    def test_wanted_status_requires_guard_evidence_and_expires_without_morality(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        read=mode.split("int32 AMoonfallUnrealGameMode::GetWantedSeconds(",1)[1].split("void AMoonfallUnrealGameMode::RecordWantedEvidence(",1)[0]
+        self.assertIn("WantedSuspect.Get()!=Hero",read)
+        self.assertIn("WantedUntil<=Now",read)
+        self.assertIn("WantedUntil-Now,0.0,300.0",read)
+        write=mode.split("void AMoonfallUnrealGameMode::RecordWantedEvidence(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",write)
+        self.assertIn("FMath::Min(ExpiresAt,Now+300.0)",write)
+        self.assertNotIn("Morality",write+read)
+        report=mode.split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[1].split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[0]
+        self.assertIn("Pending.Suspect.Get()!=Hero",report)
+        self.assertLess(report.index("Society->ReportWitnessToGuard("),report.index("RecordWantedEvidence(Hero,Evidence.ExpiresAt)"))
+        self.assertIn('TEXT("WANTED | Guard alert %d:%02d")',hud)
+        self.assertIn("CrimeMode->GetWantedSeconds(Hero)",hud)
+
+    def test_guard_investigation_requires_crime_evidence_and_bounded_patrol(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        evidence=world.split("bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RegisterEncounter(",1)[0]
+        for token in ("!R.bCrime","R.ExpiresAt<=Time","ResidentCrime_",
+                      "R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100",
+                      "!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90",
+                      "if(!bDirect&&!bReported)continue;", "FMath::Square(1800.0)"):
+            self.assertIn(token,evidence)
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion",move)
+        self.assertIn('LivingIntent=TEXT("Investigating Crime")',move)
+        self.assertIn("CrimeEvidence.Location-AuthoredHomeLocation",move)
+        self.assertIn("Direction.GetClampedToMaxSize2D(65.f)",move)
+        self.assertIn("bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero",move)
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertIn('return TEXT("Investigating Crime")',npc)
+        self.assertNotIn("ApplyMoonfallDamage",move)
+
+    def test_crime_reports_require_direct_evidence_and_live_guard_contact(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        header=(SRC/"MoonfallUnrealGameMode.h").read_text()
+        report=mode.split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[1].split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[0]
+        for token in ("PendingCrimeReports.RemoveAt(0)", "!Evidence.bCrime",
+                      "!Evidence.bDirectWitness", "Evidence.bWitnessReport",
+                      "Evidence.Confidence!=100", 'Candidate->SocialRole!=FName(TEXT("Guard"))',
+                      "Candidate->SettlementId!=Witness->SettlementId",
+                      "Hero->IsResidentDeathRecorded(Candidate)", "FMath::Square(300.0)",
+                      "Known.bDirectWitness||Known.bWitnessReport", "PendingCrimeReports.Add(Pending)"):
+            self.assertIn(token,report)
+        self.assertIn("Pending.LastBlockedGuard=Guard;",report)
+        self.assertIn("if(AfterBlocked)Guard=AfterBlocked;",report)
+        self.assertIn("else if(bPassedBlocked)Guard=FirstEligible?FirstEligible:RetryGuard;",report)
+        self.assertIn("TWeakObjectPtr<AMoonfallWorldNPC> LastBlockedGuard;",header)
+        self.assertEqual(report.count("LineTraceSingleByChannel("),1)
+        self.assertLess(report.index("LineTraceSingleByChannel("),report.index("Society->ReportWitnessToGuard("))
+        self.assertNotIn("TActorIterator",report)
+        self.assertIn("TInlineAllocator<32>> PendingCrimeReports",header)
+        publish=mode.split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[1].split("void AMoonfallUnrealGameMode::UnregisterLivingResident(",1)[0]
+        self.assertIn("PendingCrimeReports.Num()<32",publish)
+        self.assertLess(publish.index("Society->PublishObservation("),publish.index("PendingCrimeReports.Add("))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertEqual(pulse.count("ProcessResidentCrimeReport(Hero);"),1)
+        self.assertLess(pulse.index("ProcessResidentCrimeReport(Hero);"),pulse.index("TryRestoreCompanionParty(Hero)"))
+
+    def test_crossroads_service_roles_preserve_merchant_routines(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        residents=arena.split("const FResident Residents[] = {",1)[1].split("};",1)[0]
+        self.assertIn('{TEXT("Anvilkeeper"), 3, TEXT("StoneHearth"), TEXT("Blacksmith"), FVector(-1100.f,-350.f,60.f)}',residents)
+        self.assertIn('{TEXT("Pip Hearthfoot"), 4, TEXT("Wanderers"), TEXT("Innkeeper"), FVector(-850.f,-350.f,60.f)}',residents)
+        self.assertEqual(residents.count("{TEXT("),12)
+        helper=npc.split("bool IsMerchantServiceRole(FName Role)",1)[1].split("bool AMoonfallWorldNPC::IsProtectedResident",1)[0]
+        for role in ("Merchant","Blacksmith","Innkeeper"):
+            self.assertIn(f'Role==FName(TEXT("{role}"))',helper)
+        self.assertNotIn('Role==FName(TEXT("Guard"))',helper)
+        self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
+        self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
+        self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),5)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1746,7 +2106,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport)",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))

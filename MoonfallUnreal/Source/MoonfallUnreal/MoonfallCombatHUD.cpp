@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
 #include "MoonfallLivingSimulation.h"
@@ -27,6 +28,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -213,6 +215,66 @@ void AMoonfallCombatHUD::DrawHUD()
       : FString::Printf(TEXT("LOW BREATH %ds | CLOSE MENU"),Seconds),
       FLinearColor::White,X+8.f,14.f,nullptr,0.85f);
  }
+ };
+ // One bag label policy for the inventory and live HUD.
+ const auto GetBagCurrencyLabel=[Hero](){
+  const int32 BagCount=Hero->InventoryItemCodes.Num();
+  const auto BagSpace=MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity);
+  if(BagSpace==MoonfallMoney::BagSpace::Invalid)return FString(TEXT("Bag unavailable"));
+  if(BagSpace==MoonfallMoney::BagSpace::OverCapacity)return FString(TEXT("Bag over capacity"));
+  const int32 Free=Hero->BagCapacity-BagCount;
+  return Free==0?FString(TEXT("Bag full (0 free)")):FString::Printf(TEXT("Bag %d free"),Free);
+ };
+ const auto GetBagTint=[Hero](){
+  const auto Space=MoonfallMoney::BagSpaceStatus(Hero->InventoryItemCodes.Num(),Hero->BagCapacity);
+  return Space==MoonfallMoney::BagSpace::Normal?FLinearColor(0.82f,0.84f,0.90f):
+   Space==MoonfallMoney::BagSpace::NearFull?FLinearColor(1.f,0.76f,0.32f):FLinearColor(1.f,0.40f,0.40f);
+ };
+ // Shared currency strip: explicit denomination labels, not color alone.
+ const auto DrawCurrencyStrip=[this,Hero,GetBagTint](float X,float Y,float Width,float Height,float MaxScale,const FString& Prefix,bool bRightAlign=false){
+  if(!FMath::IsFinite(Width)||Width<=0.f)return;
+  const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(Hero->WalletCopper)?Hero->WalletCopper:0};
+  if(!bCurrencyLabelsCached||CachedCurrencyCopper!=Wallet.Copper||CachedCurrencySalvage!=Hero->Salvage){
+   CachedCurrencyLabels[0]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Gold()).c_str()))+TEXT("g");
+   CachedCurrencyLabels[1]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Silver()).c_str()))+TEXT("s");
+   CachedCurrencyLabels[2]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.LooseCopper()).c_str()))+TEXT("c");
+   CachedCurrencyLabels[3]=FString(TEXT("Salvage "))+UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Hero->Salvage).c_str());
+   CachedCurrencyCopper=Wallet.Copper;
+   CachedCurrencySalvage=Hero->Salvage;
+   bCurrencyLabelsCached=true;
+   bCurrencyMetricsCached=false;
+  }
+  const FString* Labels[]={&Prefix,&CachedCurrencyLabels[0],&CachedCurrencyLabels[1],
+   &CachedCurrencyLabels[2],&CachedCurrencyLabels[3]};
+  const FLinearColor Colors[]={GetBagTint(),
+   FLinearColor(1.f,0.83f,0.38f),FLinearColor(0.82f,0.86f,0.93f),
+   FLinearColor(0.95f,0.60f,0.36f),FLinearColor(0.60f,0.90f,0.85f)};
+  UFont* Font=GEngine?GEngine->GetSmallFont():nullptr;
+  if(!IsValid(Font))return;
+  const FIntPoint Viewport(Canvas->SizeX,Canvas->SizeY);
+  const int32 First=Prefix.IsEmpty()?1:0;
+  if(!bCurrencyMetricsCached||CachedCurrencyFont.Get()!=Font||
+     CachedCurrencyViewport!=Viewport||CachedCurrencyPrefix!=Prefix){
+   CachedCurrencyTextHeight=0.f;
+   for(int32 I=0;I<5;++I)CachedCurrencyWidths[I]=0.f;
+   for(int32 I=First;I<5;++I){
+    float LabelHeight=0.f;
+    GetTextSize(*Labels[I],CachedCurrencyWidths[I],LabelHeight,Font,1.f);
+    CachedCurrencyTextHeight=FMath::Max(CachedCurrencyTextHeight,LabelHeight);
+   }
+   CachedCurrencyFont=Font;
+   CachedCurrencyViewport=Viewport;
+   CachedCurrencyPrefix=Prefix;
+   bCurrencyMetricsCached=FMath::IsFinite(CachedCurrencyTextHeight)&&CachedCurrencyTextHeight>0.f;
+   for(int32 I=First;I<5;++I)
+    bCurrencyMetricsCached=bCurrencyMetricsCached&&FMath::IsFinite(CachedCurrencyWidths[I])&&CachedCurrencyWidths[I]>0.f;
+  }
+  if(!bCurrencyMetricsCached)return;
+  const auto Layout=MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight,Width,Height,MaxScale,First==0);
+  if(!Layout.Valid)return;
+  if(bRightAlign)X+=FMath::Max(0.f,Width-Layout.Width);
+  for(int32 I=First;I<5;++I)
+   DrawText(*Labels[I],Colors[I],X+Layout.X[I],Y+Layout.Y[I],Font,Layout.Scale);
  };
  // Shared, fixed-cost panel frame for all major Unreal menus.
  // Painting accents does not change mouse hit targets, layouts, or controls.
@@ -1051,12 +1113,15 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
-   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)) DrawText(Hero->bResidentMerchantMenu ? Hero->GetWalletText() : bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
+   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
+    if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());
+    else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
        : FString::Printf(TEXT("Salvage: %d / %d"),
            Hero->Salvage, Resident->GetContractSalvageCost()),
        FLinearColor(0.76f,0.87f,0.68f), L + 18.f, T + H - 58.f, nullptr, 0.86f);
+   }
    if (bRecipeDetail) {
     FString Reagents;
     if(RecipePage==0||RecipePage==4) Reagents=FString::Printf(TEXT("Kelp %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),IslandPreview->GetAvailableOceanFish());
@@ -1946,6 +2011,97 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawLiveMenuHitCue();
    return;
   }
+  if(Hero->IsRunePanelOpen()){
+   using namespace MoonfallRuneSockets;
+   const float PW=FMath::Min(560.f,Canvas->SizeX-24.f),L=(Canvas->SizeX-PW)*0.5f,T=(Canvas->SizeY-280.f)*0.5f;
+   const float Scale=PW<400.f?0.63f:0.82f;
+   const auto Ink=[](Color C)->FLinearColor{
+    switch(C){
+     case Color::Red:return {0.94f,0.30f,0.34f};
+     case Color::Yellow:return {0.96f,0.82f,0.30f};
+     case Color::Blue:return {0.38f,0.64f,0.98f};
+     case Color::Orange:return {0.96f,0.52f,0.24f};
+     case Color::Purple:return {0.75f,0.47f,0.95f};
+     case Color::Green:return {0.40f,0.85f,0.50f};
+     case Color::Prismatic:return {0.51f,0.93f,0.89f};
+     case Color::Meta:return {0.83f,0.85f,0.94f};
+     default:return {0.38f,0.40f,0.45f};
+    }
+   };
+   DrawRect(FLinearColor(0.035f,0.04f,0.075f,0.99f),L,T,PW,280.f);
+   DrawModalChrome(L,T,PW,280.f,FLinearColor(0.55f,0.48f,0.76f,1.f));
+   DrawText(TEXT("RUNES  |  JEWELCRAFTING"),FLinearColor::White,L+12.f,T+12.f,nullptr,Scale);
+   DrawRect(FLinearColor(0.36f,0.16f,0.22f),L+PW-40.f,T+10.f,30.f,30.f);
+   DrawText(TEXT("X"),FLinearColor::White,L+PW-30.f,T+16.f,nullptr,0.8f);
+   for(int I=0;I<2;++I){
+    const float X=L+I*PW*0.5f;
+    DrawRect((Hero->bRuneForgeMode==(I==1))?FLinearColor(0.28f,0.23f,0.48f):FLinearColor(0.12f,0.15f,0.22f),X,T+46.f,PW*0.5f-2.f,32.f);
+    DrawText(I==0?TEXT("SOCKETS"):TEXT("RUNE FORGE"),FLinearColor::White,X+12.f,T+53.f,nullptr,Scale);
+   }
+   const int32 Index=Hero->GetRunePanelBagIndex();
+   if(!Hero->bRuneForgeMode){
+    for(int I=0;I<3;++I){
+     const float X=L+I*PW/3.f;
+     const auto C=static_cast<Color>(Hero->GetRunePanelSocketColor(I));
+     const auto R=static_cast<Rune>(Hero->GetBagSocketRune(Index,I));
+     const auto Tint=Ink(C);
+     DrawRect(FLinearColor(Tint.R*0.25f,Tint.G*0.25f,Tint.B*0.25f,1.f),X+3.f,T+86.f,PW/3.f-6.f,40.f);
+     if(I==Hero->RunePanelSocket)DrawRect(Tint,X+3.f,T+86.f,PW/3.f-6.f,3.f);
+     DrawText(C==Color::None?TEXT("LOCKED"):ValidRune(R)?TEXT("FILLED"):TEXT("EMPTY"),Tint,X+8.f,T+93.f,nullptr,Scale);
+     if(ValidRune(R))DrawText(FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)).Left(PW<400.f?12:22),FLinearColor::White,X+8.f,T+109.f,nullptr,Scale*0.8f);
+    }
+   }else{
+    DrawText(FString::Printf(TEXT("JEWELCRAFTING RANK %d / 10"),Hero->GetJewelcraftingRank()),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+91.f,nullptr,Scale);
+    DrawText(FString::Printf(TEXT("Salvage: %d"),Hero->Salvage),FLinearColor::White,L+12.f,T+109.f,nullptr,Scale);
+   }
+   const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
+   DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
+   DrawText(TEXT("<"),FLinearColor::White,L+12.f,T+146.f,nullptr,1.f);
+   DrawText(TEXT(">"),FLinearColor::White,L+PW-25.f,T+146.f,nullptr,1.f);
+   const FString Name=ValidRune(R)?FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)):FString(TEXT("Remove rune"));
+   DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
+   if(Hero->bRuneForgeMode&&ValidRune(R)){
+    const auto Recipe=ForgeRecipe(R);
+    DrawText(FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage,Hero->GetLooseRuneCount(int(R))),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
+    if(Recipe.Copies>0)DrawText(FString::Printf(TEXT("Requires %d %s"),Recipe.Copies,ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name)).Left(PW<400.f?36:58),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+   }else if(ValidRune(R)){
+    const auto Socket=static_cast<Color>(Hero->GetRunePanelSocketColor(Hero->RunePanelSocket));
+    const bool Match=MatchesColor(Socket,RuneColor(R));
+    DrawText(FString::Printf(TEXT("%d owned | %s"),Hero->GetLooseRuneCount(int(R)),Match?TEXT("COLOR MATCH"):TEXT("MISMATCH")),Match?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.98f,0.73f,0.42f),L+12.f,T+176.f,nullptr,Scale);
+    if(RuneColor(R)==Color::Meta){
+     const auto Base=BaseRune(R);
+     const TCHAR* Req=Base==Rune::FlamePerk?TEXT("Meta: 2 red + 1 yellow"):Base==Rune::FrostPerk?TEXT("Meta: 2 blue + 1 red"):Base==Rune::RestorationPerk?TEXT("Meta: 2 blue + 1 yellow"):TEXT("Meta: 2 blue + red + yellow");
+     const bool Active=Hero->IsRuneMetaActiveOnBagItem(Index,int(R));
+     DrawText(FString::Printf(TEXT("%s | %s"),Active?TEXT("ACTIVE"):TEXT("INACTIVE"),Req).Left(PW<400.f?42:70),Active?FLinearColor(0.50f,0.92f,0.64f):FLinearColor(0.95f,0.75f,0.45f),L+12.f,T+191.f,nullptr,Scale*0.8f);
+    }else{
+     RuneBonuses B{};AddRoundBonus(B,R);
+     FString Detail;
+     if(B.Strength)Detail+=FString::Printf(TEXT("+%d STR "),B.Strength);
+     if(B.Intellect)Detail+=FString::Printf(TEXT("+%d INT "),B.Intellect);
+     if(B.Stamina)Detail+=FString::Printf(TEXT("+%d STA "),B.Stamina);
+     if(B.CritBps)Detail+=FString::Printf(TEXT("+%.2f%% crit "),B.CritBps/100.f);
+     if(B.HasteBps)Detail+=FString::Printf(TEXT("+%.2f%% haste "),B.HasteBps/100.f);
+     if(B.ProtectionBps)Detail+=FString::Printf(TEXT("+%.2f%% prot"),B.ProtectionBps/100.f);
+     DrawText(Detail.Left(PW<400.f?40:62),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.8f);
+    }
+   }else DrawText(TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
+   DrawRect(FLinearColor(0.19f,0.37f,0.30f),L+8.f,T+210.f,PW-16.f,34.f);
+   DrawText(Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
+   const FString Help=Hero->RunePanelFeedback.IsEmpty()?FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")):Hero->RunePanelFeedback;
+   // Combat integration deliberately suppresses ambiguous duplicate codes.
+   if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
+    const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;
+    for(int32 Owned:Hero->InventoryItemCodes){if(Owned==Code&&++Copies>1)break;}
+    if(Copies>1)DrawText(Hero->IsExactRuneItemWorn(Index)?TEXT("Exact equipped copy"):TEXT("Duplicate gear: equip this copy to activate"),FLinearColor(0.97f,0.72f,0.42f),L+12.f,T+128.f,nullptr,Scale*0.66f);
+   }
+   DrawText(Help.Left(PW<400.f?42:65),FLinearColor(0.80f,0.84f,0.94f),L+12.f,T+252.f,nullptr,Scale*0.8f);
+   DrawLiveMenuHitCue();return;
+  }
+  if(Hero->CanOpenRunePanel()){
+   DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
+   DrawHoverFrame(12.f,100.f,140.f,32.f);
+   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
+  }
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
   const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
   const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, Canvas->SizeY - 24.f));
@@ -2371,43 +2527,82 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto PrimaryDRMark=[](int32 Value)->const TCHAR* {return Value>200?TEXT("*"):TEXT("");};
    const auto TertiaryDRMark=[](float Value,float Threshold)->const TCHAR* {return Value>Threshold+0.00001f?TEXT("*"):TEXT("");};
    const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
+   const auto ShieldStyle=Hero->GetEquippedShieldStyle();
+   const float ShieldProtection=Hero->GetEquippedShieldProtection();
+   const float SheetArmor=Hero->GetEquipmentArmorMitigation();
+   const float EffectiveShield=FMath::Max(0.f,SheetArmor-Hero->GetEquipmentArmorMitigation(false));
+   const FString ShieldStatus=ShieldProtection>0.f
+       ? (EffectiveShield>0.00001f
+          ? FString::Printf(TEXT(" | Shield +%.1f%%"),EffectiveShield*100.f)
+          : FString(TEXT(" | Shield: armor cap")))
+       : ShieldStyle!=EMoonfallShieldStyle::None
+         ? FString(TEXT(" | Shield inactive (weapon)")) : FString();
+   const auto ResourceCapacityLabel=[](float Value)->FString {
+    return FMath::IsFinite(Value)&&Value>0.f
+        ? FString::Printf(TEXT("%.0f"),Value) : FString(TEXT("--"));
+   };
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
+     FString::Printf(TEXT("Max health %s | Mana %s | Stamina %s"),
+       *ResourceCapacityLabel(Hero->MaxHealth),
+       *ResourceCapacityLabel(Hero->MaxMana),
+       *ResourceCapacityLabel(Hero->MaxStamina)),
      TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
-     FString::Printf(TEXT("Str %d%s  Agi %d%s  Int %d%s  Sta %d"),
-       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility),
+     FString::Printf(TEXT("Strength %d%s | Agility %d%s"),
+       Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility)),
+     FString::Printf(TEXT("Intellect %d%s | Stamina %d"),
        Primary.Intellect,PrimaryDRMark(Primary.Intellect),Primary.Stamina),
-     FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
-       Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
-     FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
-       Hero->GetInsight(), FMath::Min(Hero->GetInsight() * 0.2f, 20.f)),
-     FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
-       Hero->GetResolve(), FMath::Min(Hero->GetResolve() * 0.3f, 30.f)),
+     FString::Printf(TEXT("Armor %.1f%% / %.0f%% cap%s"),SheetArmor*100.f,
+       MoonfallAttributes::EquipmentArmorCeiling*100.f,*ShieldStatus),
      TEXT("SECONDARY STATS | * DIMINISHING RETURNS"),
-     FString::Printf(TEXT("Crit %.1f%%%s | Haste %.1f%%%s"),
+     FString::Printf(TEXT("Critical Strike %.1f%%%s | Haste %.1f%%%s"),
        SheetCrit*100.f,DRMark(SheetCrit,0.05f,0.25f),SheetHaste*100.f,DRMark(SheetHaste,0.f,0.20f)),
-     FString::Printf(TEXT("Mastery %.1f%%%s | Vers %.1f%%%s"),
+     FString::Printf(TEXT("Mastery %.1f%%%s | Versatility %.1f%%%s"),
        SheetMastery*100.f,DRMark(SheetMastery,0.f,0.16f),SheetVers*100.f,DRMark(SheetVers,0.f,0.12f)),
+     TEXT("TERTIARY STATS | * DIMINISHING RETURNS"),
      FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
        SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
        SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
+     FString::Printf(TEXT("COMBAT EFFECTS | LEVEL: MELEE +%.1f%% / SPELL POWER +%.1f%%"),
+       MoonfallAttributes::MeleeLevelBonusBps(Hero->Level)*0.01f,
+       (MoonfallAttributes::LevelSpellPowerMultiplier(Hero->Level)-1.f)*100.f),
+     FString::Printf(TEXT("Attributes: melee +%.1f%% | hostile spell +%.1f%%"),
+       MoonfallAttributes::MeleeBonusBps(Primary)*0.01f,
+       MoonfallAttributes::SpellBonusBps(Primary.Intellect)*0.01f),
+     FString::Printf(TEXT("Stamina health bonus +%d | Critical damage x%.2f"),
+       MoonfallAttributes::HealthBonus(Primary.Stamina),
+       MoonfallAttributes::CriticalMultiplier(true,Hero->HasLegendaryPerk(0))),
+     TEXT("MOONFALL TRAITS"),
+     FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
+       Hero->GetMight(), MoonfallAttributes::MightSpellBonus(Hero->GetMight())*100.f),
+     FString::Printf(TEXT("Insight: %d    |    +%.1f%% mana regeneration"),
+       Hero->GetInsight(), MoonfallAttributes::InsightManaBonus(Hero->GetInsight())*100.f),
+     FString::Printf(TEXT("Resolve: %d    |    +%.1f%% stamina regeneration"),
+       Hero->GetResolve(), MoonfallAttributes::ResolveStaminaBonus(Hero->GetResolve())*100.f),
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
-     FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
-       Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
-       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
-       Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
+     FString::Printf(TEXT("Weapon: %s  |  critical damage x%.2f"),
+       Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED"),
+       MoonfallAttributes::CriticalMultiplier(true,true)),
+     FString::Printf(TEXT("Armor: %s  |  +%.1f%% perk (%.0f%% cap)"),
+       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED"),
+       MoonfallAttributes::LegendaryArmorBonus(true)*100.f,
+       MoonfallAttributes::EquipmentArmorCeiling*100.f),
+     FString::Printf(TEXT("Accessory: %s  |  +%.1f%% raw haste"),
+       Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED"),
+       MoonfallAttributes::LegendaryHasteBonus(true)*100.f),
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
-     FString::Printf(TEXT("Force %d pieces: 2pc +3%% crit; 3/4pc +4/2%% mastery"),
-       BuildForce),
-     FString::Printf(TEXT("Ward %d pieces: 2/4pc +3/1.5%% vers; 3pc +2.5%% prot"),
-       BuildWard),
-     FString::Printf(TEXT("Focus %d pieces: 2/4pc +4/2%% haste; 3pc +6%% mana regen"),
-       BuildFocus),
+     FString::Printf(TEXT("Force %dpc | 2/3/4pc %s%s%s | raw crit +%.1f%%, mastery +%.1f%%"),
+       BuildForce,BuildForce>=2?TEXT("+"):TEXT("-"),BuildForce>=3?TEXT("+"):TEXT("-"),BuildForce>=4?TEXT("+"):TEXT("-"),
+       MoonfallAttributes::TwoPieceSetBonus(1,BuildForce)*100.f,MoonfallAttributes::ThreePieceSetBonus(1,BuildForce)*100.f+MoonfallAttributes::FourPieceSetBps(1,BuildForce)*0.01f),
+     FString::Printf(TEXT("Ward %dpc | 2/3/4pc %s%s%s | raw vers +%.1f%%, armor +%.1f%% pre-cap"),
+       BuildWard,BuildWard>=2?TEXT("+"):TEXT("-"),BuildWard>=3?TEXT("+"):TEXT("-"),BuildWard>=4?TEXT("+"):TEXT("-"),
+       MoonfallAttributes::TwoPieceSetBonus(2,BuildWard)*100.f+MoonfallAttributes::FourPieceSetBps(2,BuildWard)*0.01f,MoonfallAttributes::ThreePieceSetBonus(2,BuildWard)*100.f),
+     FString::Printf(TEXT("Focus %dpc | 2/3/4pc %s%s%s | raw haste +%.1f%%, mana regen +%.1f%%"),
+       BuildFocus,BuildFocus>=2?TEXT("+"):TEXT("-"),BuildFocus>=3?TEXT("+"):TEXT("-"),BuildFocus>=4?TEXT("+"):TEXT("-"),
+       MoonfallAttributes::TwoPieceSetBonus(3,BuildFocus)*100.f+MoonfallAttributes::FourPieceSetBps(3,BuildFocus)*0.01f,MoonfallAttributes::ThreePieceSetBonus(3,BuildFocus)*100.f),
      TEXT("DUNGEON CAMPAIGN"),
      FString::Printf(TEXT("Bosses %d / 30  |  Zones cleared %d / 6  |  Entries %d / 30"),
        Hero->GetTotalDefeatedDungeonBosses(),
@@ -2420,8 +2615,22 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
+   // Compact mode has no separate family detail rows. Keep the actual
+   // equipped counts and next milestone advice together in its existing row.
+   const FString CompactSetSummary=bCompactStats
+       ? FString::Printf(TEXT("SETS | Force %d | Ward %d | Focus %d | %s"),
+           BuildForce,BuildWard,BuildFocus,*BuildNext)
+       : FString();
+   // Keep both the combat and campaign headings with their detail rows.
+   // The compact set summary is self-contained; full layouts retain its details.
+   const auto ShowStatRow=[bCompactStats](int32 Row){
+    return !bCompactStats || Row<=13 || Row==22 || Row==26 || Row==27;
+   };
+   int32 VisibleStatRowCount=0;
+   for(int32 Row=0;Row<UE_ARRAY_COUNT(CharacterLines);++Row)
+    if(ShowStatRow(Row)) ++VisibleStatRowCount;
    // Read-only custom avatar physique. Keep the existing gear reservation intact.
-   const float MinStatsHeight=(bCompactStats?11.f:20.f)*9.f;
+   const float MinStatsHeight=float(VisibleStatRowCount)*9.f;
    const bool bShowPhysique=Hero->HasCustomPlayerPhysique()&&PanelWidth>=320.f
        &&StatsBottom-StartY>=MinStatsHeight+46.f;
    const float StatsStartY=StartY+(bShowPhysique?46.f:0.f);
@@ -2445,16 +2654,20 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StatsStartY)/(bCompactStats ? 11.f : 20.f),9.f,24.f);
+     (StatsBottom-StatsStartY)/float(FMath::Max(1,VisibleStatRowCount)),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;
-    if (bCompactStats && !(Row==0 || Row==2 || Row==3 || Row==4 || Row==5
-      || Row==6 || Row==7 || Row==8 || Row==9 || Row==14 || Row==19)) continue;
+    const bool bSection = Row == 2 || Row == 6 || Row == 9 || Row == 11 || Row == 14 || Row == 18 || Row == 22 || Row == 26;
+    // Compact layouts prioritize actual live combat attributes, not perk details.
+    if (!ShowStatRow(Row)) continue;
     const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
+    // Never leave a section heading without its first detail row.
+    // In compact mode the set summary itself contains the relevant information.
+    if (bSection && !(bCompactStats && Row==22) &&
+        RowY+2.f*StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
     DrawRect(bSection
        ? FLinearColor(0.19f,0.15f,0.10f,0.96f)
@@ -2468,10 +2681,25 @@ void AMoonfallCombatHUD::DrawHUD()
     if (bSection && PanelWidth>=470.f && StatsRowHeight>=18.f)
      DrawMoonfallSigil(Left+PanelWidth-28.f,RowY+6.f,6.f,
        FLinearColor(0.89f,0.71f,0.43f),Row/4);
-    DrawText(CharacterLines[Row],
+    // The same measured font is drawn. Fit both width and row height,
+    // including long shield-cap notices and the full stat labels.
+    const FString& StatLine=bCompactStats&&Row==22?CompactSetSummary:CharacterLines[Row];
+    UFont* StatFont=GEngine?GEngine->GetSmallFont():nullptr;
+    const float PreferredScale=PanelHeight<360.f?0.55f:(Canvas->SizeX<900.f?0.75f:0.90f);
+    float StatScale=PreferredScale;
+    if(IsValid(StatFont)){
+     float TextW=0.f,TextH=0.f;
+     GetTextSize(StatLine,TextW,TextH,StatFont,1.f);
+     const float RightReserve=bSection&&PanelWidth>=470.f&&StatsRowHeight>=18.f?27.f:8.f;
+     if(FMath::IsFinite(TextW)&&FMath::IsFinite(TextH)&&TextW>0.f&&TextH>0.f){
+      StatScale=FMath::Min(PreferredScale,FMath::Min(
+          FMath::Max(0.f,StatPanelWidth-8.f-RightReserve)/TextW,
+          FMath::Max(0.f,StatsRowHeight-2.f)/TextH));
+     }
+    }
+    if(StatScale>0.f)DrawText(StatLine,
       bSection ? FLinearColor(1.f,0.79f,0.42f) : FLinearColor(0.92f,0.94f,0.97f),
-      Left + 23.f, RowY, nullptr,
-      PanelHeight < 360.f ? 0.55f : (Canvas->SizeX < 900.f ? 0.75f : 0.90f));
+      Left + 23.f, RowY, StatFont,StatScale);
    }
    // Actual Weapon, Armor and Accessory records, validated by combat getters.
    // Read-only: all equipping and item comparison remains in Inventory.
@@ -2692,7 +2920,10 @@ void AMoonfallCombatHUD::DrawHUD()
        FLinearColor(0.69f,0.87f,0.92f),
        Book.RowX+Book.RowWidth-241.f,Y+3.f,nullptr,0.72f);
      if (Book.RowHeight >= 35.f) {
-      const FString Role = Entry.bHealing ? TEXT("RESTORE") : TEXT("DAMAGE");
+      const int Rank=Hero->GetElementMasteryRank(School);
+      const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%% %s"),Rank,
+           Hero->GetElementMasteryXP(School),Rank*0.5f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
+           :Entry.bHealing?TEXT("RESTORE"):TEXT("DAMAGE");
       DrawText(Role,FLinearColor(0.67f,0.85f,0.65f),
          Book.RowX+14.f,Y+26.f,nullptr,0.67f);
      }
@@ -2750,6 +2981,31 @@ void AMoonfallCombatHUD::DrawHUD()
       Hero->bRightHandSpellReadied && Hero->RightSpell==SelectedSpell
        ? TEXT("  [EQUIPPED]") : TEXT("")),
       StatusColor(RightStatus.State),Book.RowX,StatusY+StatusGap,nullptr,StatusScale);
+   }
+   if(MoonfallSpellBook::HasMasteryDetails(Book)){
+    namespace S=MoonfallSpellBook;
+    namespace M=MoonfallSkillMastery;
+    const int Rank=Hero->GetElementMasteryRank(SelectedSpell);
+    if(Rank>=0&&Rank<=M::MaxRank){
+     FString Effect;
+     switch(SelectedSpell){
+      case 0:Effect=FString::Printf(TEXT("BURN POWER +%.0f%% (tick cap 8 HP)"),(S::PeriodicMasteryScale(0,Rank)-1.f)*100.f);break;
+      case 1:Effect=FString::Printf(TEXT("CHILL %.1f%% | FREEZE 0.85s | FROSTBITE"),S::FrostMasterySlow(Rank)*100.f);break;
+      case 2:Effect=FString::Printf(TEXT("RESISTANCE PENETRATION %.2f%% | WARD DISPEL"),-S::ArcaneMasteryResistance(2,500,Rank)*0.01f+5.f);break;
+      case 3:Effect=FString::Printf(TEXT("ADDITIONAL HEALING +%.0f%%"),(S::RestorationMasteryScale(Rank)-1.f)*100.f);break;
+      case 4:Effect=FString::Printf(TEXT("SPLASH DAMAGE +%.0f%%"),(S::StormMasterySplash(4,Rank)-1.f)*100.f);break;
+      case 5:Effect=FString::Printf(TEXT("POISON POWER +%.0f%% (tick cap 6 HP)"),(S::PeriodicMasteryScale(5,Rank)-1.f)*100.f);break;
+     }
+     const int Next=S::NextSpecializationRank(Rank);
+     const int XP=Hero->GetElementMasteryXP(SelectedSpell);
+     const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
+          :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
+     DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
+     DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
+     const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
+     DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
+     DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
+    }
    }
    DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
@@ -2847,18 +3103,16 @@ void AMoonfallCombatHUD::DrawHUD()
   // Wheel moves only the visible window; keyboard/controller selection remains independent.
   const int32 PageStart = FMath::Clamp(Hero->InventoryViewStart, 0, FMath::Max(0, Count - PerPage));
   const int32 PageEnd = FMath::Min(Count, PageStart + PerPage);
-  DrawText(FString::Printf(TEXT("%s | %d-%d/%d | %d S"),
+  DrawText(FString::Printf(TEXT("%s | %d-%d/%d"),
     *Hero->GetInventoryFilterLabel(), Count == 0 ? 0 : PageStart + 1,
-    PageEnd, Count, Hero->Salvage), FLinearColor(0.75f,0.72f,0.91f),
+    PageEnd, Count), FLinearColor(0.75f,0.72f,0.91f),
     Left + 18.f, Top + 46.f, nullptr, PanelWidth < 440.f ? 0.48f : 0.68f);
   const float SearchX=Left+PanelWidth-112.f,SearchY=Top+44.f;
   DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
   DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
-  DrawText(FString::Printf(TEXT("Bag %d/%d | %s"), Hero->InventoryItemCodes.Num(),Hero->BagCapacity,*Hero->GetWalletText()),
-    FLinearColor(0.94f,0.82f,0.54f), Left + 18.f, Top + 60.f,
-    nullptr, PanelWidth < 440.f ? 0.65f : 0.78f);
+  DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f,nullptr,0.75f);
   if (Count == 0)
    DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
@@ -2890,8 +3144,9 @@ void AMoonfallCombatHUD::DrawHUD()
    if (Index == Selected)
     DrawSelectionRail(Left+12.f,Y-3.f,FMath::Max(3.f,RowSpacing-3.f));
    DrawHoverFrame(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);
+   const FString WeaponLabel=bValid&&Slot==0?Hero->GetWeaponItemLabel(Code):FString();
    const FString Row = bValid ? FString::Printf(TEXT("%02d  %s  T%d  %s  %s%s"),
-      DisplayPosition + 1, bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
+      DisplayPosition + 1, Slot==0?*WeaponLabel:bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
     : FString::Printf(TEXT("%02d  Invalid item"), DisplayPosition + 1);
    // Item names retain a clear text label plus a distinct quality color.
    if (bValid && PanelWidth>=440.f && RowSpacing>=23.f)
@@ -2926,21 +3181,15 @@ void AMoonfallCombatHUD::DrawHUD()
    Trait = Decoded.Trait; Rarity = Decoded.Rarity; Tier = Decoded.Tier;
   };
   int32 WeaponTrait = 0, WeaponRarity = 0, WeaponTier = 0;
-  int32 ArmorTrait = 0, ArmorRarity = 0, ArmorTier = 0;
   int32 AccessoryTrait = 0, AccessoryRarity = 0, AccessoryTier = 0;
   ReadOwnedGear(0, WeaponTrait, WeaponRarity, WeaponTier);
-  ReadOwnedGear(1, ArmorTrait, ArmorRarity, ArmorTier);
   ReadOwnedGear(2, AccessoryTrait, AccessoryRarity, AccessoryTier);
-  const float WeaponBonusPct = 100.f * (FMath::Clamp(0.018f * WeaponTier, 0.f, 0.35f)
-    + (WeaponTrait == 1 && WeaponRarity > 0 ? 0.06f : 0.f) + WeaponRarity * 0.015f);
-  const float ArmorMitigationPct = 100.f * FMath::Min(0.34f, FMath::Min(0.28f, ArmorTier * 0.01f)
-    + (ArmorTrait == 2 && ArmorRarity > 0 ? 0.06f : 0.f) + ArmorRarity * 0.005f
-    + Hero->GetVersatilityBonus() * 0.5f
-    + (Hero->GetSetPieceCount(2) >= 3 ? 0.025f : 0.f)
-    + (Hero->HasLegendaryPerk(1) ? 0.015f : 0.f));
-  const float ManaRegenBonusPct = 100.f * (FMath::Clamp(AccessoryTier * 0.012f, 0.f, 0.25f)
-    + (AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f) + AccessoryRarity * 0.02f
-    + (Hero->GetSetPieceCount(3) >= 3 ? 0.06f : 0.f));
+  const float WeaponBonusPct = 100.f * (MoonfallAttributes::WeaponTierSpellBonus(WeaponTier)
+    + MoonfallAttributes::WeaponForceSpellBonus(WeaponTrait == 1 && WeaponRarity > 0) + MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity));
+  const float ArmorMitigationPct = 100.f * Hero->GetEquipmentArmorMitigation();
+  const float ManaRegenBonusPct = 100.f * (MoonfallAttributes::AccessoryTierManaBonus(AccessoryTier)
+    + MoonfallAttributes::AccessoryFocusManaBonus(AccessoryTrait == 3 && AccessoryRarity > 0) + MoonfallAttributes::AccessoryRarityManaBonus(AccessoryRarity)
+    + MoonfallAttributes::ThreePieceSetBonus(3,Hero->GetSetPieceCount(3)));
   DrawText(FString::Printf(TEXT("Equipped: +%.1f%% spell damage  |  %.1f%% protection  |  +%.1f%% mana regen"),
     WeaponBonusPct, ArmorMitigationPct, ManaRegenBonusPct),
     FLinearColor(0.76f,0.90f,0.99f), Left + 18.f, Top + 75.f,
@@ -3058,10 +3307,16 @@ void AMoonfallCombatHUD::DrawHUD()
     FString ItemName = bValidDetail
       ? FString::Printf(TEXT("SELECTED  |  %s  |  %s  |  Tier %d  |  %s"),
           MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount
-              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot],
+              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetWeaponItemLabel(SelectedCode):InventorySlotNames[SelectedSlot],
           InventoryRarityNames[SelectedRarity], SelectedTier,
           InventoryTraitNames[SelectedAffix])
       : TEXT("SELECTED  |  Invalid equipment data");
+    if(bValidDetail&&SelectedRarity==5&&SelectedSlot==0&&SelectedAffix>=1&&SelectedAffix<=3
+        &&PanelWidth>=700.f){
+     const TCHAR* Rune=SelectedAffix==1?TEXT(" | FLAME/STORM +3%"):
+        SelectedAffix==2?TEXT(" | HEALING +4%"):TEXT(" | SCHOOL EFFECT +2%");
+     ItemName+=Rune;
+    }
     if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
         &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
      ItemName+=TEXT(" | LEGENDARY TRAIT");
@@ -3131,15 +3386,27 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    // Keep minimum-height inventory rows clear of optional crafting previews.
    if (PanelHeight >= 360.f) {
-    const int32 ReforgeCost = 12 + SelectedTier * 2 + SelectedRarity * 8;
+    const int32 ReforgeCost = MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity);
+    const int32 NextRune=SelectedSlot==0&&bReforgeable
+        ?MoonfallSpellBook::NextWeaponRune(SelectedAffix):-1;
+    FString ReforgeLabel=TEXT("Reforge trait");
+    if(NextRune>=1&&NextRune<=3){
+     const int32 ResultCode=MoonfallEquipmentLayout::FullReforgeCode(SelectedCode,NextRune,MoonfallEquipmentLayout::ActiveSlotCount);
+     if(ResultCode>0){
+      const FString NextWeapon=Hero->GetWeaponItemLabel(ResultCode);
+      ReforgeLabel=PanelWidth>=700.f
+          ?FString::Printf(TEXT("Reforge %s (%s)"),InventoryTraitNames[NextRune],*NextWeapon)
+          :FString::Printf(TEXT("Reforge %s"),InventoryTraitNames[NextRune]);
+     }
+    }
     DrawText(bCraftHealthLocked ? TEXT("Reforge: unavailable")
       : bCraftCombatLocked ? TEXT("Reforge: unavailable in combat") : bReforgeable
-      ? FString::Printf(TEXT("Reforge trait: %d salvage  [%s]"),
-          ReforgeCost, Hero->Salvage >= ReforgeCost ? TEXT("READY") : TEXT("NEED MORE"))
+      ? FString::Printf(TEXT("%s: %d salvage  [%s]"),
+          *ReforgeLabel, ReforgeCost, Hero->Salvage >= ReforgeCost ? TEXT("READY") : TEXT("NEED MORE"))
       : TEXT("Reforge trait: requires Rare or better"),
       !bCraftHealthLocked && !bCraftCombatLocked && bReforgeable && Hero->Salvage >= ReforgeCost
         ? FLinearColor(0.55f,0.92f,0.75f) : FLinearColor(0.96f,0.66f,0.46f),
-      Left + 18.f, Top + PanelHeight - 156.f, nullptr, 0.70f);
+      Left + 18.f, Top + PanelHeight - 156.f, nullptr, PanelWidth<550.f?0.60f:0.70f);
     const int32 AscendCost = 20 + SelectedTier * 3 + SelectedRarity * 15;
     DrawText(bCraftHealthLocked ? TEXT("Ascend: unavailable")
       : bCraftCombatLocked ? TEXT("Ascend: unavailable in combat") : bAscendable
@@ -3316,10 +3583,13 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   const int32 SelectedUpgradeScore = CachedAdvisorScore;
   const bool bCompactAdvisor = PanelWidth < 550.f;
+  const bool bSalvageCapped=bAdvisorHasSelection&&Hero->IsInventorySalvagePayoutCapped(Selected);
   const FString AdvisorLine = Hero->Health == 0.f
     ? TEXT("DEFEATED: equip gear, close bag to respawn")
     : Hero->IsRecentlyInCombatForAmbientAI()
     ? TEXT("IN COMBAT: weapon swaps only")
+    : bSalvageCapped
+    ? (bCompactAdvisor ? TEXT("SALVAGE CAP: ITEM KEPT") : TEXT("SALVAGE CAP: spend salvage first; item kept"))
     : Hero->InventoryItemCodes.IsEmpty()
     ? (bCompactAdvisor ? TEXT("GEAR: EMPTY BAG") : TEXT("GEAR ADVISOR: find equipment to compare"))
     : Count == 0
@@ -3331,6 +3601,7 @@ void AMoonfallCombatHUD::DrawHUD()
          : FString::Printf(TEXT("GEAR ADVISOR: selected gear is an upgrade (+%d)"), SelectedUpgradeScore))
       : (bCompactAdvisor ? TEXT("GEAR: NO UPGRADE") : TEXT("GEAR ADVISOR: selected gear is not an upgrade"));
   DrawText(AdvisorLine,
+    bSalvageCapped ? FLinearColor(0.98f,0.67f,0.45f) :
     SelectedUpgradeScore > 0 ? FLinearColor(0.50f,0.95f,0.62f)
       : FLinearColor(0.74f,0.82f,0.94f),
     Left + 18.f, Top + PanelHeight - 50.f, nullptr,
@@ -3342,7 +3613,10 @@ void AMoonfallCombatHUD::DrawHUD()
   else DrawText(TEXT("LT: equip best   U / RT: +1 tier   H / RB: forge 5   R / B: ascend   G / LB: reforge"),
      FLinearColor(0.78f,0.90f,0.95f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
   DrawText(TEXT("C/A: stats   P: spell book / Y   J/R3: atlas   B/I/Select/Esc: close"), FLinearColor::White,
-     Left + 18.f, Top + PanelHeight - 28.f, nullptr, 0.8f);
+     Left + 18.f, Top + PanelHeight - 34.f, nullptr, 0.65f);
+  // Backpack-style footer: exact coins and pinned salvage, right aligned.
+  DrawRect(FLinearColor(0.46f,0.39f,0.28f,0.8f),Left+18.f,Top+PanelHeight-19.f,PanelWidth-36.f,1.f);
+  DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f,PanelWidth-36.f,15.f,0.78f,FString(),true);
   DrawLiveMenuHitCue();
   return;
  }
@@ -3539,6 +3813,12 @@ void AMoonfallCombatHUD::DrawHUD()
  // This avoids iterating the entire enemy population twice every rendered frame.
  const AMoonfallEnemy* Boss = nullptr;
  const AMoonfallEnemy* PostureTarget = nullptr;
+ const AMoonfallEnemy* StatusTarget=nullptr;
+ MoonfallSpellBook::FStatusSnapshot ActiveStatus{};
+ double StatusDistanceSq=FMath::Square(1200.f);
+ const AMoonfallEnemy* ReactionTarget=nullptr;
+ MoonfallSpellBook::ReactionId RecentReaction=MoonfallSpellBook::ReactionId::None;
+ double ReactionDistanceSq=FMath::Square(1200.f);
  const AMoonfallEnemy* AquaticTarget = nullptr;
  double AquaticDistanceSq = FMath::Square(650.f);
  int32 NearbySwordTell = -1;
@@ -3571,6 +3851,17 @@ void AMoonfallCombatHUD::DrawHUD()
   if (bHasRecentDamage) NearbyDamageEnemies.Add(E);
   // No live combat HUD elements are visible beyond the boss alert radius.
   if (DistSq >= FMath::Square(3000.f) || !FMath::IsFinite(E->Health) || E->Health <= 0.f) continue;
+  // Reuse the existing scan, select only the nearest affected living enemy.
+  if(DistSq<ReactionDistanceSq){
+   const auto R=E->GetRecentElementReaction(WorldTime);
+   if(R!=MoonfallSpellBook::ReactionId::None){
+    RecentReaction=R;ReactionTarget=E;ReactionDistanceSq=DistSq;
+   }
+  }
+  if(DistSq<StatusDistanceSq){
+   const auto Effects=E->GetElementalStatus(WorldTime);
+   if(Effects.Count>0){StatusTarget=E;ActiveStatus=Effects;StatusDistanceSq=DistSq;}
+  }
   if (Hero->bWaterSwimming && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
       && DistSq < AquaticDistanceSq && E->GetAquaticWarningRemaining(WorldTime)>0.f) {
    AquaticTarget = E;
@@ -3708,6 +3999,43 @@ void AMoonfallCombatHUD::DrawHUD()
      Hero->GetTotalDefeatedDungeonBosses(),Hero->GetClearedDungeonZoneCount()),
      FLinearColor(0.75f,0.92f,0.83f),X,Y+112.f,nullptr,0.76f);
  }
+ // Named reaction feedback remains fixed, non-flashing and independent of
+ // color. Reuse the existing scan and avoid the boss warning region.
+ if(IsValid(ReactionTarget)&&RecentReaction!=MoonfallSpellBook::ReactionId::None
+     &&Canvas->SizeX>=760.f&&Canvas->SizeY>=520.f&&!Hero->bWaterSwimming){
+  const float W=320.f,X=(Canvas->SizeX-W)*0.5f,Y=Canvas->SizeY*0.35f+45.f;
+  DrawRect(FLinearColor(0.045f,0.035f,0.065f,0.96f),X,Y,W,25.f);
+  DrawText(FString::Printf(TEXT("REACTION: %s"),UTF8_TO_TCHAR(MoonfallSpellBook::ReactionName(RecentReaction))),
+      FLinearColor(0.95f,0.85f,0.58f),X+8.f,Y+4.f,nullptr,0.8f);
+ }
+ // Fixed screen-space status strip, not floating labels above characters.
+ // Label and countdown are redundant with color; no animation or new scan.
+ if(IsValid(StatusTarget)&&ActiveStatus.Count>0&&Canvas->SizeX>=760.f&&Canvas->SizeY>=520.f
+     &&!Hero->bWaterSwimming){
+  const float TileW=86.f, Gap=4.f, W=ActiveStatus.Count*(TileW+Gap)-Gap;
+  const float X=(Canvas->SizeX-W)*0.5f,Y=Canvas->SizeY*0.35f;
+  DrawText(TEXT("NEAREST AFFECTED ENEMY"),FLinearColor::White,X,Y-16.f,nullptr,0.74f);
+  using MoonfallSpellBook::StatusId;
+  for(int I=0;I<ActiveStatus.Count;++I){
+   const auto& E=ActiveStatus.Entries[I];
+   const TCHAR* Name=TEXT("WARD");
+   FLinearColor Ink(0.85f,0.70f,1.f);
+   switch(E.Id){
+    case StatusId::Freeze:Name=TEXT("FROZEN");Ink=FLinearColor(0.50f,0.90f,1.f);break;
+    case StatusId::Chill:Name=TEXT("CHILL");Ink=FLinearColor(0.40f,0.75f,1.f);break;
+    case StatusId::Burn:Name=TEXT("BURN");Ink=FLinearColor(1.f,0.55f,0.24f);break;
+    case StatusId::Poison:Name=TEXT("POISON");Ink=FLinearColor(0.55f,0.95f,0.40f);break;
+    case StatusId::Frostbite:Name=TEXT("FROSTBITE");Ink=FLinearColor(0.65f,0.88f,1.f);break;
+    case StatusId::Weakness:Name=TEXT("WEAKNESS");Ink=FLinearColor(0.95f,0.82f,0.42f);break;
+    case StatusId::Ward:break;
+   }
+   const float PX=X+I*(TileW+Gap);
+   DrawRect(FLinearColor(0.045f,0.035f,0.065f,0.96f),PX,Y,TileW,38.f);
+   DrawText(Name,Ink,PX+4.f,Y+3.f,nullptr,0.74f);
+   DrawText(FString::Printf(TEXT("%.1fs"),E.Seconds),FLinearColor::White,PX+4.f,Y+17.f,nullptr,0.74f);
+   DrawRect(Ink,PX,Y+34.f,TileW*FMath::Clamp(E.Seconds/E.Duration,0.f,1.f),4.f);
+  }
+ }
  // Show only the nearest engaged non-boss posture target to avoid clutter.
  if (PostureTarget && GetOwningPlayerController()) {
   FVector2D Screen;
@@ -3821,6 +4149,14 @@ void AMoonfallCombatHUD::DrawHUD()
     default: break;
    }
    Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");
+  }
+  // Keep the primary objective and existing tracker bounds unchanged.
+  // A known crime takes priority over ambient context until evidence expires.
+  if(const auto* CrimeMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
+   const int32 WantedSeconds=CrimeMode->GetWantedSeconds(Hero);
+   if(WantedSeconds>0)Context=FString::Printf(TEXT("WANTED | Guard alert %d:%02d"),WantedSeconds/60,WantedSeconds%60);
+   const int32 GuardWarning=CrimeMode->GetGuardStrikeWarningSeconds(Hero);
+   if(GuardWarning>0)Context=FString::Printf(TEXT("GUARD STRIKE | %ds"),GuardWarning);
   }
   const float Width = FMath::Min(560.f, Canvas->SizeX - 40.f);
   const float Left = 20.f;
@@ -4063,14 +4399,17 @@ void AMoonfallCombatHUD::DrawHUD()
  if (!bCompactScreen) {
   // Show the actual readied spell, not an ambiguous generic "SPELL".
   // The fourth native spell restores health; no new invented spell schools.
+  const int32 WeaponStyleIndex=static_cast<int32>(Hero->GetEquippedWeaponMoveset());
   const FString RightMode = Hero->bRightHandSpellReadied
       ? (Hero->RightSpell == 3 ? FString(TEXT("SPELL 4: HEAL"))
           : FString::Printf(TEXT("SPELL %d"), FMath::Clamp(Hero->RightSpell + 1, 1, 6)))
-      : (Hero->GetValidatedEquippedTier(0) > 0 ? TEXT("SWORD") : TEXT("UNARMED"));
+      : (Hero->GetValidatedEquippedTier(0) > 0
+          ? (WeaponStyleIndex==0?FString(TEXT("SWORD")):FString(UTF8_TO_TCHAR(MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Name)))
+          : FString(TEXT("UNARMED")));
   DrawText(FString::Printf(TEXT("RIGHT HAND: %s  |  B: choose"), *RightMode),
     FLinearColor(0.79f, 0.88f, 0.98f),
     CX + Radius + 14.f, CY + 42.f, nullptr, 0.73f * LabelScale);
-  if (!Hero->bRightHandSpellReadied && Hero->CurrentSwordAngle >= 0
+  if (!Hero->bRightHandSpellReadied && Hero->IsSwordFlowForEquippedWeapon() && Hero->CurrentSwordAngle >= 0
       && Hero->CurrentSwordAngle < 4 && Hero->SwordFlowStep >= 1 && Hero->SwordFlowStep <= 4) {
    const auto& Swing=MoonfallOmniattack::Profile(Hero->CurrentSwordAngle);
    DrawText(FString::Printf(TEXT("%s | FLOW %d/4"),UTF8_TO_TCHAR(Swing.Name),Hero->SwordFlowStep),
@@ -4097,9 +4436,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* RarityNames[] = { TEXT("COMMON"), TEXT("UNCOMMON"), TEXT("RARE"),
     TEXT("EPIC"), TEXT("EMERALD"), TEXT("LEGENDARY") };
   const int32 Rarity = FMath::Clamp(Hero->LastLootRarity, 0, 5);
-  DrawText(FString::Printf(TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d"),
+  DrawText(FString::Printf(TEXT("Gear W:%d A:%d C:%d"),
    Hero->GetValidatedEquippedTier(0), Hero->GetValidatedEquippedTier(1),
-    Hero->GetValidatedEquippedTier(2), Hero->Salvage, Hero->InventoryItemCodes.Num()),
+    Hero->GetValidatedEquippedTier(2)),
    FLinearColor(0.85f,0.84f,0.95f), 24.f, Canvas->SizeY - 75.f, nullptr, 0.8f);
   if (Hero->InventoryItemCodes.Num() > 0) {
    DrawText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
@@ -4142,6 +4481,24 @@ void AMoonfallCombatHUD::DrawHUD()
  }
  if (!bCompactScreen) DrawText(TEXT("ESC  OPTIONS"), FLinearColor(0.73f, 0.70f, 0.83f, 0.85f),
           FMath::Max(16.f, Canvas->SizeX - 142.f), Canvas->SizeY - 37.f, nullptr, 0.82f);
+ // Backpack button shares exact geometry with native mouse routing.
+ const auto BagButton=MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY);
+ if(BagButton.Valid){
+  UFont* BagFont=GEngine?GEngine->GetSmallFont():nullptr;
+  if(IsValid(BagFont)){
+   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | F10");
+   float LabelWidth=0.f,LabelHeight=0.f;
+   GetTextSize(BagLabel,LabelWidth,LabelHeight,BagFont,1.f);
+   if(FMath::IsFinite(LabelWidth)&&FMath::IsFinite(LabelHeight)&&LabelWidth>0.f&&LabelHeight>0.f){
+    const float Scale=FMath::Min(0.78f,FMath::Min((BagButton.W-12.f)/LabelWidth,(BagButton.H-4.f)/LabelHeight));
+    const FLinearColor Tint=GetBagTint();
+    DrawRect(FLinearColor(0.045f,0.055f,0.075f,0.94f),BagButton.X,BagButton.Y,BagButton.W,BagButton.H);
+    DrawRect(Tint,BagButton.X,BagButton.Y,BagButton.W,1.f);
+    DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H);
+    DrawText(BagLabel,Tint,BagButton.X+6.f,BagButton.Y+2.f,BagFont,Scale);
+   }
+  }
+ }
  // Reuse one controller lookup for every projected damage label this frame.
  const APlayerController* DamageProjectionPC = GetOwningPlayerController();
  int32 VisibleDamageNumbers = 0;

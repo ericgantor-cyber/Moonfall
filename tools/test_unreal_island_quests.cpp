@@ -1,3 +1,6 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallPackTactics.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallIslandQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAquaticRewards.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAquaticTactics.h"
@@ -12,11 +15,1592 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRuneSockets.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOmniattack.h"
 #include <limits>
 #include <cassert>
+#include <cmath>
+#include <cstdio>
+
+// Engine-free neutral encounter model, not a native playtest.
+// All swings connect and use one complete four-angle cycle. No talents,
+// crits, posture, guard, racial buffs, positioning or regeneration delays.
+// Base HP fixtures are illustrative (normal/elite/boss), not authored encounters.
+// Resource numbers are gross demand, not sustainable throughput.
+struct FBalanceCycle {
+    double Primary=0, Pack=0, Seconds=0, Stamina=0;
+};
+static FBalanceCycle NeutralMeleeCycle(int Level,int Tier,int Style) {
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    FBalanceCycle Out{};
+    const auto Stats=BuildPrimary(Level,Tier,Tier,Tier);
+    const float Base=(18.f+Tier*1.15f)
+        *(1.f+MeleeBonusBps(Stats)*0.0001f)
+        *(1.f+MeleeLevelBonusBps(Level)*0.0001f);
+    for(int Angle=0;Angle<4;++Angle){
+        const auto Attack=StyledProfile(Angle,Style);
+        const float Raw=Base*Attack.DamageScale;
+        const float Hit=MeleeHitDamage(Raw);
+        Out.Primary+=Hit;
+        Out.Pack+=Hit;
+        for(int I=0;I<CleaveTargetCap(Angle);++I)
+            Out.Pack+=MeleeHitDamage(Raw*WeaponStyle(Style).Cleave*CleaveDamageScale(Angle,I));
+        const float Recovery=0.48f*Attack.RecoveryScale;
+        Out.Seconds+=Recovery<0.1f?0.1f:Recovery>1.5f?1.5f:Recovery;
+        Out.Stamina+=8.f;
+    }
+    return Out;
+}
+static void TestCombatBalanceMatrix(){
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    const float FixtureHP[]={80.f,160.f,400.f};
+    const float ManaCosts[]={16.f,13.f,22.f,25.f,18.f,14.f};
+    const float Cooldowns[]={0.8f,0.65f,1.2f,2.f,1.f,0.9f};
+    for(int L=1;L<=100;++L){
+        const int NormalTier=LootTier(L,false,false),EliteTier=LootTier(L,true,false),BossTier=LootTier(L,false,true);
+        const int Tiers[]={NormalTier,EliteTier,BossTier};
+        for(int Tier:Tiers){
+            const auto Sword=NeutralMeleeCycle(L,Tier,0);
+            for(int Style=0;Style<4;++Style){
+                const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
+                const double DPS=Cycle.Primary/Cycle.Seconds;
+                const double PackDPS=Cycle.Pack/Cycle.Seconds;
+                const double Relative=DPS/(Sword.Primary/Sword.Seconds);
+                assert(std::isfinite(DPS)&&DPS>0);
+                assert(Relative>=0.90&&Relative<=1.20);
+                assert(PackDPS>=DPS&&PackDPS<=2.25*DPS);
+                assert(Cycle.Stamina==32.0&&Cycle.Seconds>0);
+                assert(std::isfinite(Cycle.Stamina/Cycle.Seconds));
+                for(int Rank=0;Rank<3;++Rank){
+                    const double HP=FixtureHP[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                    const double TTK=HP/DPS;
+                    assert(std::isfinite(TTK)&&TTK>0);
+                    if(Rank>0)assert(TTK>FixtureHP[0]*EnemyHealthScaleBps(L,false)*0.0001/DPS);
+                    ++Cases;
+                }
+            }
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<6;++School){
+                if(School==3)continue; // healing is not hostile DPS
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))
+                    *(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                const double DPS=SpellHitDamage(Raw,1.f)/Cooldowns[School];
+                const double ManaDemand=ManaCosts[School]/Cooldowns[School];
+                const double CombatRegen=8.f*0.5f*(1.f+AccessoryTierManaBonus(Tier));
+                assert(std::isfinite(DPS)&&DPS>0);
+                assert(ManaDemand>CombatRegen); // neutral repeated casting is mana-limited
+                assert(SpellHitDamage(Raw*2.f,2.f)==2.f*SpellHitDamage(Raw,1.f));
+                for(int Rank=0;Rank<3;++Rank){
+                    const double HP=FixtureHP[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                    assert(std::isfinite(HP/DPS)&&HP/DPS>0);
+                    ++Cases;
+                }
+            }
+        }
+    }
+    assert(Cases==8100);
+    std::printf("Neutral combat balance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Deterministic expected-value model for neutral repeated attacks. Critical
+// damage is bounded BEFORE averaging; haste uses the existing recovery policy.
+// Regeneration is estimated over a repeated four-angle cycle, not tick replay.
+static void TestCombatResourcePressure(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    struct FProfile{float RawCrit,RawHaste;bool Legendary;};
+    const FProfile ProfilesToTest[]={{0.05f,0.f,false},{0.15f,0.10f,false},{0.30f,0.30f,true}};
+    const float Costs[]={16.f,13.f,22.f,25.f,18.f,14.f};
+    const float Cooldowns[]={0.8f,0.65f,1.2f,2.f,1.f,0.9f};
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float MeleeBase=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            for(int Style=0;Style<4;++Style){
+                double PreviousDPS=0,PreviousPressure=0;
+                for(const auto& P:ProfilesToTest){
+                    const float Crit=UnitRating(SecondaryRating(P.RawCrit,0.05f,0.25f));
+                    const float Haste=UnitRating(SecondaryRating(P.RawHaste,0.f,0.20f));
+                    double Damage=0,Seconds=0,Regen=0;
+                    for(int Angle=0;Angle<4;++Angle){
+                        const auto Attack=StyledProfile(Angle,Style);
+                        const float Raw=MeleeBase*Attack.DamageScale;
+                        const float Hit=MeleeHitDamage(Raw);
+                        const float Critical=MeleeHitDamage(Raw*CriticalMultiplier(true,P.Legendary));
+                        Damage+=(1.0-Crit)*Hit+Crit*Critical;
+                        const float Recovery=0.48f*Attack.RecoveryScale/MeleeHasteRate(Haste);
+                        const float Interval=Recovery<0.1f?0.1f:Recovery>1.5f?1.5f:Recovery;
+                        Seconds+=Interval;
+                        // Default regeneration only resumes 0.35 seconds after each swing.
+                        Regen+=24.f*(Interval>0.35f?Interval-0.35f:0.f);
+                    }
+                    const double DPS=Damage/Seconds;
+                    const double NetStamina=(32.0-Regen)/Seconds;
+                    assert(std::isfinite(DPS)&&DPS>PreviousDPS);
+                    assert(NetStamina>PreviousPressure&&NetStamina<=32.0/Seconds);
+                    // Continuous approximation of time until a full 100-point pool is depleted.
+                    assert(std::isfinite(100.0/NetStamina)&&100.0/NetStamina>0);
+                    PreviousDPS=DPS;PreviousPressure=NetStamina;
+                    ++Cases;
+                }
+            }
+            for(int School=0;School<6;++School){
+                if(School==3)continue;
+                double PreviousDPS=0,PreviousPressure=0;
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                const double ManaRegen=8.f*0.5f*(1.f+AccessoryTierManaBonus(Tier));
+                for(const auto& P:ProfilesToTest){
+                    const float Crit=UnitRating(SecondaryRating(P.RawCrit,0.05f,0.25f));
+                    const float Haste=UnitRating(SecondaryRating(P.RawHaste,0.f,0.20f));
+                    float Interval=0.f;
+                    assert(MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School],0.f,0.f,Haste,Interval));
+                    assert(Interval>0.f);
+                    const double Hit=(1.0-Crit)*SpellHitDamage(Raw,1.f)
+                        +Crit*SpellHitDamage(Raw*CriticalMultiplier(true,P.Legendary),1.f);
+                    const double Burst=Hit/Interval;
+                    const double NetMana=Costs[School]/Interval-ManaRegen;
+                    // Mana-only sustained ceiling during continuous combat; not a cast scheduler.
+                    const double Sustained=Hit*ManaRegen/Costs[School];
+                    assert(Burst>PreviousDPS&&NetMana>PreviousPressure);
+                    assert(std::isfinite(Sustained)&&Sustained>0&&Sustained<Burst);
+                    assert(std::isfinite(100.0/NetMana)&&100.0/NetMana>0);
+                    PreviousDPS=Burst;PreviousPressure=NetMana;
+                    ++Cases;
+                }
+            }
+        }
+    }
+    assert(Cases==8100);
+    std::printf("Critical/haste/resource pressure matrix: %u scenario checks passed.\n",Cases);
+}
+// Neutral pack model: one primary contact plus distinct eligible secondary
+// contacts. This checks the authored cleave policy, not collision or targeting.
+static void TestCombatPackScaling(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float Base=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            for(int Style=0;Style<4;++Style){
+                const auto Reference=NeutralMeleeCycle(L,Tier,Style);
+                for(int Finisher=0;Finisher<2;++Finisher){
+                    double Previous=0;
+                    for(int Targets=1;Targets<=8;++Targets){
+                        double Primary=0,Pack=0;
+                        for(int Angle=0;Angle<4;++Angle){
+                            const float Raw=Base*StyledProfile(Angle,Style).DamageScale;
+                            const float Hit=MeleeHitDamage(Raw);
+                            Primary+=Hit;Pack+=Hit;
+                            const int Cap=CleaveTargetCap(Angle);
+                            const int Count=Targets-1<Cap?Targets-1:Cap;
+                            assert(Count>=0&&Count<=CleaveSlots);
+                            for(int Slot=0;Slot<Count;++Slot){
+                                const float Secondary=MeleeHitDamage(Raw*WeaponStyle(Style).Cleave
+                                    *CleaveDamageScale(Angle,Slot)*CleaveFinisherScale(Finisher!=0));
+                                assert(std::isfinite(Secondary)&&Secondary>0&&Secondary<=Hit);
+                                Pack+=Secondary;
+                            }
+                        }
+                        assert(std::isfinite(Pack)&&Pack>=Primary&&Primary>0);
+                        assert(Pack>=Previous);
+                        assert(Pack<=Primary*2.5);
+                        if(Targets==1)assert(Pack==Primary);
+                        if(Targets>=5&&Finisher==0)assert(std::abs(Pack-Reference.Pack)<0.001);
+                        if(Targets>5)assert(Pack==Previous);
+                        const double DamagePerStamina=Pack/Reference.Stamina;
+                        assert(std::isfinite(DamagePerStamina)&&DamagePerStamina>0);
+                        Previous=Pack;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==19200);
+    std::printf("Neutral cleave pack matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Illustrative 60-second neutral action scheduler, not an engine replay.
+// One action per 100ms scheduling slot; spells take priority when affordable,
+// otherwise melee uses its own recovery. No AoE spells, incoming damage,
+// movement, global animation lock, talent/race buffs, or crits are assumed.
+static void TestMixedCombatEndurance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    unsigned Cases=0;
+    constexpr int Steps=600;
+    constexpr double Dt=0.1, Capacity=100.0, SwingCost=8.0, StaminaRate=24.0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float Base=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            const double ManaRate=4.0*(1.f+AccessoryTierManaBonus(Tier));
+            for(int School=0;School<MoonfallSpellBook::SpellCount;++School){
+                const auto& Spell=MoonfallSpellBook::Spells[School];
+                if(Spell.bHealing)continue;
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                for(int Style=0;Style<4;++Style){
+                    for(int CastMultiplier=1;CastMultiplier<=2;++CastMultiplier){
+                        const double SpellCost=Spell.ManaCost*CastMultiplier;
+                        const double SpellDamage=SpellHitDamage(Raw*CastMultiplier,float(CastMultiplier));
+                        assert(std::abs(SpellDamage-SpellHitDamage(Raw,1.f)*CastMultiplier)<0.001);
+                        const int SpellTicks=int(std::ceil(Spell.Cooldown/Dt-0.000001));
+                        int NextSpell=0,NextSwing=0,LastSwing=-100,Angle=0;
+                        int Spells=0,Swings=0,Idle=0;
+                        double Mana=Capacity,Stamina=Capacity,Damage=0,ManaGained=0,StaminaGained=0;
+                        for(int T=0;T<Steps;++T){
+                            if(T>0){
+                                const double Room=Capacity-Mana;
+                                const double Gain=Room<ManaRate*Dt?Room:ManaRate*Dt;
+                                Mana+=Gain;ManaGained+=Gain;
+                                // 0.35s delay: integrate just the eligible part
+                                // of the previous interval, rather than a full tick.
+                                const double Age=(T-LastSwing)*Dt;
+                                const double Eligible=Age<=0.35?0.0:Age>=0.35+Dt?Dt:Age-0.35;
+                                const double SRoom=Capacity-Stamina;
+                                const double SGain=SRoom<StaminaRate*Eligible?SRoom:StaminaRate*Eligible;
+                                Stamina+=SGain;StaminaGained+=SGain;
+                            }
+                            if(T>=NextSpell&&Mana>=SpellCost){
+                                Mana-=SpellCost;Damage+=SpellDamage;
+                                NextSpell=T+SpellTicks;++Spells;
+                            }else if(T>=NextSwing&&Stamina>=SwingCost){
+                                const auto Attack=StyledProfile(Angle,Style);
+                                Damage+=MeleeHitDamage(Base*Attack.DamageScale);
+                                const float RawRecovery=0.48f*Attack.RecoveryScale;
+                                const double Recovery=RawRecovery<0.1f?0.1:RawRecovery>1.5f?1.5:RawRecovery;
+                                NextSwing=T+int(std::ceil(Recovery/Dt-0.000001));
+                                LastSwing=T;Stamina-=SwingCost;
+                                Angle=(Angle+1)%4;++Swings;
+                            }else ++Idle;
+                            assert(Mana>=0&&Mana<=Capacity+0.000001);
+                            assert(Stamina>=0&&Stamina<=Capacity+0.000001);
+                        }
+                        assert(Spells>0&&Swings>0&&Idle>0&&Spells+Swings+Idle==Steps);
+                        assert(std::isfinite(Damage)&&Damage>0);
+                        assert(std::abs(Capacity+ManaGained-Spells*SpellCost-Mana)<0.000001);
+                        assert(std::abs(Capacity+StaminaGained-Swings*SwingCost-Stamina)<0.000001);
+                        assert(Spells*SpellCost<=Capacity+ManaRate*(Steps-1)*Dt+0.000001);
+                        assert(Swings*SwingCost<=Capacity+StaminaRate*(Steps-1)*Dt+0.000001);
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==12000);
+    std::printf("Mixed melee/spell endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Passive equipment-only survivability: no guard, dodge, parry, healing,
+// race powers, damage immunity or enemy AI. Rank HP/damage are fixtures.
+static void TestDefensiveEndurance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    struct FDefense {bool Ward;int Rarity;float Versatility;int Pieces;bool Legendary;};
+    const FDefense Builds[]={{false,0,0.f,0,false},{true,3,0.06f,3,false},{true,5,0.14f,4,true}};
+    const double HealthFixtures[]={80.0,160.0,400.0};
+    const double DamageFixtures[]={8.0,16.0,32.0};
+    unsigned Cases=0;
+    static_assert(EquipmentMitigation(0,false,0,0.f,0,false,0.f)==0.f);
+    static_assert(EquipmentMitigation(25,true,5,1.f,4,true,0.065f)==EquipmentArmorCeiling);
+    assert(EquipmentMitigation(-1,false,-1,-1.f,0,false,-1.f)==0.f);
+    assert(EquipmentMitigation(0,false,0,std::numeric_limits<float>::quiet_NaN(),0,false,
+        std::numeric_limits<float>::infinity())==0.f);
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const double HeroHP=100.0+HealthBonus(Stats.Stamina);
+            for(int Style=0;Style<4;++Style){
+                const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
+                const double DPS=Cycle.Primary/Cycle.Seconds;
+                for(const auto& B:Builds){
+                    const float NoShield=EquipmentMitigation(Tier,B.Ward,B.Rarity,B.Versatility,B.Pieces,B.Legendary,0.f);
+                    for(int Shield=0;Shield<=4;++Shield){
+                        const float Protection=ShieldCompatibleWeapon(Style)?ShieldMitigation(Shield,Tier):0.f;
+                        const float Armor=EquipmentMitigation(Tier,B.Ward,B.Rarity,B.Versatility,B.Pieces,B.Legendary,Protection);
+                        assert(Armor>=NoShield&&Armor<=EquipmentArmorCeiling);
+                        assert(Armor-NoShield<=Protection+0.000001f);
+                        if(!ShieldCompatibleWeapon(Style)||Shield==0)assert(Armor==NoShield);
+                        const double EHP=HeroHP/(1.0-Armor);
+                        assert(std::isfinite(EHP)&&EHP>=HeroHP);
+                        assert(EHP<=HeroHP/(1.0-EquipmentArmorCeiling)+0.000001);
+                        double LastTTK=0,LastSurvival=0;
+                        for(int Rank=0;Rank<3;++Rank){
+                            const double EnemyHP=HealthFixtures[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                            const double Incoming=DamageFixtures[Rank]*EnemyDamageScaleBps(L)*0.0001;
+                            const double Actual=Incoming*(1.0-Armor);
+                            const double TTK=EnemyHP/DPS;
+                            const double Survival=HeroHP/Actual*1.3;
+                            assert(std::isfinite(TTK)&&TTK>LastTTK);
+                            assert(std::isfinite(Survival)&&Survival>0);
+                            if(Rank>0)assert(Survival<LastSurvival);
+                            assert(Actual>0&&Actual<=Incoming);
+                            assert(std::isfinite(Survival/TTK)&&Survival/TTK>0);
+                            LastTTK=TTK;LastSurvival=Survival;
+                            ++Cases;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==54000);
+    std::printf("Passive defense and enemy endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Spell splash policy only: actual overlap, LOS and callback safety require UE.
+static void TestSpellSplashBalance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallSpellBook;
+    static_assert(Splash(0).Cap==1&&Splash(4).Cap==2&&Splash(3).Cap==0);
+    static_assert(SplashScale(0,1)==0.f&&SplashScale(4,2)==0.f);
+    static_assert(SplashScale(-1,0)==0.f&&SplashScale(4,-1)==0.f);
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<SpellCount;++School){
+                const auto Policy=Splash(School);
+                for(int Multiplier=1;Multiplier<=2;++Multiplier){
+                    const float Raw=(18.f+School*5.f)*Multiplier*LevelSpellPowerMultiplier(L)
+                        *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                    const double Primary=Spells[School].bHealing?0.0:SpellHitDamage(Raw,float(Multiplier));
+                    double Previous=0;
+                    for(int Targets=1;Targets<=8;++Targets){
+                        double Total=Primary;
+                        for(int I=0;I<Targets-1&&I<Policy.Cap;++I)
+                            Total+=Primary*SplashScale(School,I);
+                        assert(std::isfinite(Total)&&Total>=Previous&&Total>=Primary);
+                        assert(Total<=Primary*1.600001);
+                        if(Targets==1||Policy.Cap==0)assert(Total==Primary);
+                        if(Targets>Policy.Cap+1)assert(Total==Previous);
+                        assert(Spells[School].ManaCost*Multiplier>0);
+                        Previous=Total;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==28800);
+    std::printf("Spell splash policy matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Authored affinity policy: neutral defaults preserve damage. Each target
+// has its own rating; healing and invalid school IDs never use resistances.
+static void TestElementalAffinity(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallSpellBook;
+    static_assert(ResistanceMultiplier(0,0)==1.f);
+    static_assert(ResistanceMultiplier(3,3000)==1.f);
+    static_assert(ResistanceMultiplier(-1,3000)==1.f);
+    static_assert(ResistanceMultiplier(6,-2000)==1.f);
+    const int Ratings[]={-100000,-2000,-1000,0,1000,2000,3000,100000};
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<SpellCount;++School){
+                for(int Multiplier=1;Multiplier<=2;++Multiplier){
+                    const float Raw=(18.f+School*5.f)*Multiplier*LevelSpellPowerMultiplier(L)
+                        *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                    const float Neutral=SpellHitDamage(Raw,float(Multiplier));
+                    float Previous=std::numeric_limits<float>::max();
+                    for(int Rating:Ratings){
+                        const float Factor=ResistanceMultiplier(School,Rating);
+                        assert(Factor>=0.699999f&&Factor<=1.200001f);
+                        const float Damage=SpellHitDamage(Raw*Factor,float(Multiplier));
+                        assert(std::isfinite(Damage)&&Damage>0&&Damage<=Previous);
+                        if(Rating==0||School==3)assert(Damage==Neutral);
+                        if(Rating>0)assert(Damage<=Neutral);
+                        if(Rating<0)assert(Damage>=Neutral);
+                        const float SplashDamage=SpellHitDamage(Raw*Factor,float(Multiplier));
+                        assert(SplashDamage<=650.f*Multiplier);
+                        for(int I=0;I<Splash(School).Cap;++I)
+                            assert(SplashDamage*SplashScale(School,I)<=650.f*Multiplier*SplashScale(School,I));
+                        Previous=Damage;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==28800);
+    std::printf("Elemental affinity matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Verify elemental marks over every pair of schools, timing boundary and
+// boss category. This is a pure state-machine test, not native combat.
+static void TestElementalReactions(){
+    using namespace MoonfallSpellBook;
+    const float Times[]={0.f,0.1f,2.999f,3.f,3.001f,10.f};
+    unsigned Cases=0;
+    for(int First=-1;First<=6;++First)
+        for(int Second=-1;Second<=6;++Second)
+            for(bool Boss:{false,true})
+                for(float T:Times){
+                    FElementMark Mark{};
+                    CommitElementMark(Mark,First,0.f,Boss);
+                    const int Lo=First<Second?First:Second,Hi=First<Second?Second:First;
+                    const bool Pair=(Lo==0&&(Hi==1||Hi==4||Hi==5))
+                        ||(Lo==1&&Hi==4)||(Lo==2&&(Hi==4||Hi==5));
+                    const auto Kind=ReactionPair(First,Second);
+                    assert((Kind!=ReactionId::None)==Pair);
+                    assert(Kind==ReactionPair(Second,First));
+                    assert((ReactionName(Kind)[0]!='\0')==Pair);
+                    const bool React=Pair&&T<3.f;
+                    const float Multiplier=ReactionMultiplier(Mark,Second,T,Boss);
+                    assert(Multiplier==(React?(Boss?1.05f:1.10f):1.f));
+                    CommitElementMark(Mark,Second,T,Boss);
+                    if(React)assert(Mark.School==-1&&!MarkActive(Mark,T));
+                    else if(IsReactionSchool(Second))assert(Mark.School==Second&&MarkActive(Mark,T));
+                    assert(ReactionMultiplier(Mark,Second,T,Boss)==1.f);
+                    ++Cases;
+                }
+    assert(Cases==768);
+    FElementMark Invalid{1,std::numeric_limits<float>::infinity()};
+    assert(ReactionMultiplier(Invalid,0,0.f,false)==1.f);
+    assert(!MarkActive({1,100.f},0.f));
+    FElementMark Empty{};
+    CommitElementMark(Empty,0,std::numeric_limits<float>::quiet_NaN(),false);
+    assert(Empty.School==-1);
+    std::printf("Elemental reaction state matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Boss progression policy: phases never rewind and lethal hits do not
+// schedule a new phase. Exact thresholds preserve the live float semantics.
+static void TestBossPhaseTransitions(){
+    using namespace MoonfallBossPhase;
+    static_assert(SignatureInterval(1)==4&&SignatureInterval(2)==3&&SignatureInterval(3)==2);
+    assert(Resolve(1,66.f,100.f)==2);
+    assert(Resolve(1,33.f,100.f)==3);
+    assert(Resolve(1,66.01f,100.f)==1);
+    assert(Resolve(1,33.01f,100.f)==2);
+    assert(Resolve(3,100.f,100.f)==3);
+    assert(Resolve(1,0.f,100.f)==1);
+    assert(Resolve(2,std::numeric_limits<float>::quiet_NaN(),100.f)==2);
+    assert(Resolve(1,50.f,0.f)==1);
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const float MaxHP=400.f*MoonfallAttributes::EnemyHealthScaleBps(L,true)*0.0001f;
+        for(int Current=1;Current<=3;++Current){
+            for(int Pct=0;Pct<=100;++Pct){
+                const float HP=MaxHP*Pct*0.01f;
+                const int Next=Resolve(Current,HP,MaxHP);
+                assert(Next>=Current&&Next<=3);
+                if(Pct==0||Pct>66)assert(Next==Current);
+                if(Pct>0&&Pct<33)assert(Next==3);
+                if(Pct>33&&Pct<66)assert(Next==(Current>2?Current:2));
+                ++Cases;
+            }
+        }
+    }
+    assert(Cases==30300);
+    for(float Now:{0.f,1.f,100.f,1000.f}){
+        assert(RecoveryDeadline(Now,Now-1.f,Now-1.f)==Now+TransitionSeconds);
+        assert(RecoveryDeadline(Now,Now+4.f,Now-1.f)==Now+4.f);
+        assert(RecoveryDeadline(Now,Now,Now+5.f)==Now+5.f+0.35f);
+        assert(RecoveryDeadline(Now,std::numeric_limits<float>::quiet_NaN(),Now)==Now+TransitionSeconds);
+    }
+    std::printf("Boss phase transition matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Exhaust every possible roll and preferred-pattern value over repeated
+// basic attack cycles. Special overrides are simulated by skipping commit.
+static void TestBossBasicVariety(){
+    using namespace MoonfallBossPhase;
+    unsigned Cases=0;
+    for(int Count=3;Count<=4;++Count)
+        for(unsigned Seed=0;Seed<12;++Seed)
+            for(int Preferred=-1;Preferred<4;++Preferred){
+                FBasicBag Bag{};
+                int Last=-1;
+                for(int Cycle=0;Cycle<20;++Cycle){
+                    unsigned Seen=0;
+                    for(int I=0;I<Count;++I){
+                        const unsigned Choices=BasicChoices(Bag,Count,Last);
+                        const int Pick=ChooseBasic(Choices,Seed+I+Cycle,Preferred);
+                        assert(Pick>=0&&Pick<Count&&Pick!=Last);
+                        assert((Choices&(1u<<Pick))!=0);
+                        assert((Seen&(1u<<Pick))==0);
+                        const unsigned Before=Bag.Remaining;
+                        // Merely proposing a pattern cannot spend it.
+                        assert(ChooseBasic(Choices,Seed+I+Cycle,Preferred)==Pick);
+                        assert(Bag.Remaining==Before);
+                        CommitBasic(Bag,Pick);
+                        Seen|=1u<<Pick;Last=Pick;
+                        ++Cases;
+                    }
+                    assert(Seen==(1u<<Count)-1u&&Bag.Remaining==0);
+                }
+            }
+    assert(Cases==8400);
+    FBasicBag Phase{};
+    CommitBasic(Phase,0);
+    assert((BasicChoices(Phase,3,1)&2u)==0);
+    assert((BasicChoices(Phase,4,1)&2u)==0);
+    assert(BasicChoices(Phase,2,1)==0);
+    std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Check personality multipliers and resulting swept-step budgets.
+static void TestEnemyPersonalities(){
+    using namespace MoonfallPackTactics;
+    static_assert(Personality(0,true).Chase==1.f);
+    static_assert(Personality(1,true).Chase>1.f);
+    static_assert(Personality(2,true).Flank>1.f);
+    static_assert(Personality(3,true).Strafe>1.f);
+    unsigned Cases=0;
+    for(int Kind=-1;Kind<=4;++Kind)
+        for(int Eligible=0;Eligible<2;++Eligible)
+            for(unsigned Lane=0;Lane<8;++Lane)
+                for(int Speed=0;Speed<=2000;Speed+=100)
+                    for(int Tick=0;Tick<=10;++Tick){
+                        const auto P=Personality(Kind,Eligible!=0);
+                        if(!Eligible||Kind<1||Kind>3)
+                            assert(P.Chase==1.f&&P.Flank==1.f&&P.Strafe==1.f);
+                        const double Dt=Tick*0.01;
+                        const double Step=std::fmin(2400.0,Speed*P.Chase)*Dt;
+                        const double Flank=std::fmin(220.0,ApproachLaneDistance(Lane)*P.Flank);
+                        const double Strafe=70.0*P.Strafe*Dt;
+                        assert(std::isfinite(Step)&&Step>=0&&Step<=240.00001);
+                        assert(Flank>=0&&Flank<=220);
+                        assert(Strafe>=0&&Strafe<=9.0);
+                        assert(ApproachLaneSign(Lane)==1.f||ApproachLaneSign(Lane)==-1.f);
+                        ++Cases;
+                    }
+    assert(Cases==22176);
+    std::printf("Enemy tactical personality matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Validate automatic assignment independently from UObject ID distribution.
+static void TestSpawnPersonalityDistribution(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    int Counts[4]={};
+    for(unsigned Id=0;Id<1000;++Id){
+        const int Automatic=SpawnPersonality(-1,true,false,Id);
+        assert(Automatic>=0&&Automatic<=3);
+        ++Counts[Automatic];
+        for(int Requested=-3;Requested<=5;++Requested)
+            for(int Eligible=0;Eligible<2;++Eligible)
+                for(int Scout=0;Scout<2;++Scout){
+                    const int P=SpawnPersonality(Requested,Eligible!=0,Scout!=0,Id);
+                    assert(P>=0&&P<=3);
+                    if(!Eligible||Requested<-1||Requested>3)assert(P==0);
+                    else if(Requested>=0)assert(P==Requested);
+                    else if(Scout)assert(P==2);
+                    else assert(P==Automatic);
+                    ++Cases;
+                }
+    }
+    assert(Counts[0]==400&&Counts[1]==300&&Counts[2]==200&&Counts[3]==100);
+    assert(Cases==36000);
+    std::printf("Spawn personality policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Test coordination policy independently of native overlap and actor ordering.
+static void TestPackCoordinationRecovery(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(unsigned Id=0;Id<32;++Id)
+      for(int Allies=1;Allies<=8;++Allies)
+        for(int Leader=0;Leader<=1;++Leader)
+          for(int T=0;T<=100;++T){
+            const float Base=AttackSlotDelay(Allies,Id);
+            const float Delay=CoordinatedRetry(Base,T*0.02f,Leader!=0);
+            assert(std::isfinite(Delay)&&Delay>=RoleAdjustedSlotDelay(Base,Leader!=0)&&Delay<=0.85f);
+            if(T>=40)assert(Delay>=0.80f);
+            ++Cases;
+          }
+    assert(Cases==51712);
+    assert(CoordinatedRetry(0.f,1.f,false)==0.f);
+    assert(CoordinatedRetry(0.4f,std::numeric_limits<float>::infinity(),false)==0.4f);
+    for(int Self=0;Self<2;++Self)
+      for(int Other=0;Other<2;++Other)
+        for(int Same=0;Same<2;++Same)
+          assert(SameParentGroup(Self!=0,Other!=0,Same!=0)==
+            ((!Self&&!Other)||(Self&&Other&&Same)));
+    for(int Kind=-1;Kind<=4;++Kind)
+      for(int Distance=0;Distance<=200;++Distance)
+        for(int T=0;T<=10;++T){
+          const float Step=FormationYieldStep(Distance,145.f,T*0.01f,true,Kind);
+          assert(std::isfinite(Step)&&Step>=0.f&&Step<=18.f);
+          if(Distance<=145.f*0.65f||Distance>145||T==0)assert(Step==0.f);
+          assert(FormationYieldStep(Distance,145.f,T*0.01f,false,Kind)==0.f);
+          ++Cases;
+        }
+    assert(Cases==64978);
+    std::printf("Pack coordination policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Specialized strikes are mathematical policy tests, not native combat.
+static void TestEnemySpecializedStrikes(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(int PersonalityKind=-2;PersonalityKind<=5;++PersonalityKind)
+      for(int Sequence=-1;Sequence<=100;++Sequence)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Ranged=0;Ranged<2;++Ranged)
+            for(int Caster=0;Caster<2;++Caster){
+                const auto P=SpecializedStrike(PersonalityKind,Sequence,Eligible!=0,Ranged!=0,Caster!=0);
+                const bool Active=Eligible&&Sequence>0&&Sequence%4==0
+                    &&(Ranged||(PersonalityKind>=1&&PersonalityKind<=3));
+                assert((P.Kind>0)==Active);
+                if(Active){
+                    assert(P.Windup>=0.8f&&P.Windup<=1.45f);
+                    assert(P.Damage>=0.9f&&P.Damage<=1.8f);
+                    assert(P.Range>=1.f&&P.Range<=1.35f);
+                    if(Ranged){
+                        assert(P.Kind==(Caster?5:4)&&P.Range==1.f);
+                        assert(P.Damage<=(Caster?1.f:1.1f));
+                    }else assert(P.Kind==PersonalityKind);
+                }else assert(P.Windup==0.f&&P.Damage==0.f&&P.Range==0.f);
+                ++Cases;
+            }
+    assert(Cases==6528);
+    std::printf("Specialized enemy attack policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Pure healing policy checks, not native encounter or line-of-sight tests.
+static void TestEnemySupportHealing(){
+    using namespace MoonfallPackTactics;
+    static_assert(SupportAttempts==2&&SupportWindup==1.4f&&SupportRecovery==3.f);
+    unsigned Cases=0;
+    for(int Max=20;Max<=2000;Max+=20)
+      for(int Percent=0;Percent<=110;++Percent)
+        for(int Received=-1;Received<=2;++Received){
+          const float HP=Max*Percent*0.01f;
+          const float Heal=SupportHeal(HP,float(Max),Received);
+          assert(std::isfinite(Heal)&&Heal>=0.f&&Heal<=80.f);
+          assert(Heal<=Max*0.12f+0.00001f);
+          if(Received!=0||Percent==0||Percent>55)assert(Heal==0.f);
+          if(Received==0&&Percent>0&&Percent<55)assert(Heal>0.f&&HP+Heal<=Max);
+          ++Cases;
+        }
+    assert(Cases==44400);
+    for(int Size=0;Size<=12;++Size){
+      int Supports=0;
+      for(int Member=0;Member<Size;++Member){
+        assert(!SupportSlot(Member,Size,true));
+        if(SupportSlot(Member,Size,false))++Supports;
+      }
+      assert(Supports==(Size>=6?1:0));
+    }
+    assert(SupportHeal(std::numeric_limits<float>::quiet_NaN(),100.f,0)==0.f);
+    assert(SupportHeal(20.f,std::numeric_limits<float>::infinity(),0)==0.f);
+    assert(SupportHeal(10.f,100.f,1)==0.f);
+    std::printf("Enemy support healing policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Ward policy: one reception, four seconds, bounded damage absorption.
+static void TestEnemySupportWards(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(int Max=20;Max<=2000;Max+=20)
+      for(int Percent=0;Percent<=100;++Percent)
+        for(int Received=-1;Received<=1;++Received)
+          for(int Broken=0;Broken<2;++Broken){
+            const float HP=Max*Percent*0.01f;
+            const bool Allowed=CanSupportWard(HP,float(Max),Received,10.f,Broken?11.f:9.f);
+            if(Received!=0||Broken||Percent<=54||Percent>=86)assert(!Allowed);
+            if(Received==0&&!Broken&&Percent>=56&&Percent<=84)assert(Allowed);
+            ++Cases;
+          }
+    assert(Cases==60600);
+    assert(!CanSupportWard(70.f,100.f,0,std::numeric_limits<float>::quiet_NaN(),0.f));
+    assert(!CanSupportWard(70.f,100.f,0,1.f,std::numeric_limits<float>::infinity()));
+    const float Times[]={0.f,0.01f,1.f,2.f,3.f,3.99f,4.f,4.01f,10.f};
+    for(int Damage=1;Damage<=200;++Damage)
+      for(float Now:Times)
+        for(int Eligible=0;Eligible<2;++Eligible){
+            const float Result=WardDamage(float(Damage),Now,4.f,Eligible!=0);
+            assert(std::isfinite(Result)&&Result>=Damage*0.75f-0.00001f&&Result<=Damage);
+            assert(Damage-Result<=40.f);
+            if(!Eligible||Now>=4.f)assert(Result==Damage);
+            else assert(Result<Damage);
+            ++Cases;
+        }
+    assert(Cases==64200);
+    assert(WardDamage(100.f,0.f,100.f,true)==100.f);
+    assert(WardDamage(100.f,0.f,std::numeric_limits<float>::infinity(),true)==100.f);
+    std::printf("Enemy support ward policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Debuff policy only: native movement and attack timing remain integration tests.
+static void TestElementalDebuffs(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    const float Times[]={0.f,0.1f,1.f,2.99f,3.f,3.01f,10.f};
+    for(int First=-1;First<=6;++First)
+      for(int Second=-1;Second<=6;++Second)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(float T:Times){
+            FDebuffs D{};
+            CommitDebuff(D,First,0.f,Eligible!=0);
+            assert(ChillScale(D,T,Eligible!=0)==(Eligible&&First==1&&T<3.f?0.80f:1.f));
+            assert(WeakenScale(D,T,Eligible!=0)==(Eligible&&First==5&&T<3.f?0.90f:1.f));
+            CommitDebuff(D,Second,T,Eligible!=0);
+            const bool Chill=Eligible&&(Second==1||(First==1&&T<3.f));
+            const bool Weak=Eligible&&(Second==5||(First==5&&T<3.f));
+            assert(ChillScale(D,T,Eligible!=0)==(Chill?0.80f:1.f));
+            assert(WeakenScale(D,T,Eligible!=0)==(Weak?0.90f:1.f));
+            assert(ChillScale(D,T,false)==1.f&&WeakenScale(D,T,false)==1.f);
+            assert(ChillScale(D,T+3.01f,true)==1.f&&WeakenScale(D,T+3.01f,true)==1.f);
+            ++Cases;
+          }
+    assert(Cases==896);
+    FDebuffs D{};
+    CommitDebuff(D,1,std::numeric_limits<float>::quiet_NaN(),true);
+    assert(D.ChillUntil==-1.f);
+    D.ChillUntil=100.f;
+    assert(ChillScale(D,0.f,true)==1.f);
+    D.WeakenUntil=std::numeric_limits<float>::infinity();
+    assert(WeakenScale(D,0.f,true)==1.f);
+    std::printf("Elemental debuff policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Arcane dispel only bypasses a live ward on an eligible primary hit.
+static void TestArcaneWardDispel(){
+    using namespace MoonfallPackTactics;
+    const float Times[]={0.f,0.01f,1.f,2.f,3.f,3.99f,4.f,4.01f,10.f};
+    unsigned Cases=0;
+    for(int School=-1;School<=6;++School)
+      for(float Now:Times)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Damage=1;Damage<=200;++Damage){
+            const bool Dispel=CanDispelWard(School,Now,4.f,Eligible!=0);
+            assert(Dispel==(Eligible&&School==2&&Now<4.f));
+            const float Result=WardDamage(float(Damage),Now,4.f,Eligible&&!Dispel);
+            assert(Result>0.f&&Result<=Damage);
+            if(Dispel||!Eligible||Now>=4.f)assert(Result==Damage);
+            else assert(Result<Damage);
+            ++Cases;
+          }
+    assert(Cases==28800);
+    assert(!CanDispelWard(2,0.f,100.f,true));
+    assert(!CanDispelWard(2,0.f,std::numeric_limits<float>::infinity(),true));
+    assert(!CanDispelWard(2,std::numeric_limits<float>::quiet_NaN(),4.f,true));
+    assert(!CanDispelWard(2,-1.f,4.f,true));
+    std::printf("Arcane ward dispel policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Pure periodic policy tests; not a native combat or reward integration test.
+static void TestElementalPeriodicDamage(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(int School=-1;School<=6;++School)
+      for(int Damage=1;Damage<=200;++Damage)
+        for(int Eligible=0;Eligible<2;++Eligible){
+            FPeriodicState S{};
+            const bool Applied=ApplyPeriodic(S,School,float(Damage),0.f,Eligible!=0);
+            assert(Applied==(Eligible&&(School==0||School==1||School==5)));
+            auto& E=School==0?S.Burn:School==1?S.Frost:S.Poison;
+            if(Applied){
+                const float Expected=std::fmin(School==0?8.f:School==1?5.f:6.f,Damage*(School==0?0.10f:School==1?0.06f:0.08f));
+                assert(!ApplyPeriodic(S,School,float(Damage)*2.f,0.5f,true));
+                assert(ConsumePeriodic(E,0.99f)==0.f);
+                for(int Tick=1;Tick<=3;++Tick){
+                    assert(ConsumePeriodic(E,float(Tick))==Expected);
+                    assert(ConsumePeriodic(E,float(Tick))==0.f);
+                }
+                assert(E.Remaining==0);
+                assert(ConsumePeriodic(E,3.5f)==0.f);
+                assert(ApplyPeriodic(S,School,float(Damage),4.f,true));
+            }else assert(E.Remaining==0);
+            ++Cases;
+        }
+    for(int School:{0,1,5})
+      for(int Damage=1;Damage<=200;++Damage)
+        for(int Health=1;Health<=5;++Health){
+            FPeriodicState S{};
+            assert(ApplyPeriodic(S,School,float(Damage),0.f,true));
+            auto& E=School==0?S.Burn:School==1?S.Frost:S.Poison;
+            const float Tick=ConsumePeriodic(E,2.5f);
+            assert(Tick>0.f&&E.Remaining==2);
+            assert(ConsumePeriodic(E,2.5f)==0.f);
+            const float Chip=PeriodicDamage(float(Health),Tick);
+            assert(Chip>=0.f&&Chip<=Health&&Chip<=Tick);
+            assert(ConsumePeriodic(E,4.f)==0.f&&E.Remaining==0);
+            ++Cases;
+        }
+    assert(Cases==6200);
+    FPeriodicState Both{};
+    assert(ApplyPeriodic(Both,0,100.f,0.f,true));
+    assert(ApplyPeriodic(Both,5,100.f,0.f,true));
+    assert(ApplyPeriodic(Both,1,100.f,0.f,true));
+    assert(ConsumePeriodic(Both.Burn,1.f)+ConsumePeriodic(Both.Poison,1.f)+ConsumePeriodic(Both.Frost,1.f)==19.f);
+    assert(PeriodicDamage(5.f,14.f)==5.f);
+    assert(PeriodicDamage(1.f,14.f)==1.f);
+    assert(PeriodicDamage(0.25f,14.f)==0.25f);
+    assert(PeriodicDamage(0.f,14.f)==0.f);
+    assert(PeriodicDamage(5.f,5.f)==5.f);
+    assert(PeriodicDamage(5.f,2.f)==2.f);
+    assert(PeriodicDamage(5.f,std::numeric_limits<float>::infinity())==0.f);
+    assert(!ApplyPeriodic(Both,0,std::numeric_limits<float>::infinity(),1.f,true));
+    assert(!ApplyPeriodic(Both,0,100.f,std::numeric_limits<float>::quiet_NaN(),true));
+    std::printf("Elemental periodic damage policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Freeze requires a repeat frost hit during chill, never refreshes while
+// immune, and leaves the independent frostbite budget untouched.
+static void TestFrostFreezeControl(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(int Eligible=0;Eligible<2;++Eligible)
+      for(int First=-1;First<=6;++First)
+        for(int Second=-1;Second<=6;++Second)
+          for(int Step=1;Step<=40;++Step){
+            const float Now=Step*0.1f;
+            FDebuffs D{};
+            CommitDebuff(D,First,0.f,Eligible!=0);
+            assert(!Frozen(D,0.f,true));
+            CommitDebuff(D,Second,Now,Eligible!=0);
+            const bool Expected=Eligible&&First==1&&Second==1&&Now<3.f;
+            assert(Frozen(D,Now,true)==Expected);
+            assert(!Frozen(D,Now,false));
+            assert(!Frozen(D,Now+0.86f,true));
+            if(Expected){
+              const float Deadline=D.FreezeUntil;
+              CommitDebuff(D,1,Now+0.1f,true);
+              assert(D.FreezeUntil==Deadline);
+              CommitDebuff(D,1,Now+3.f,true);
+              assert(!Frozen(D,Now+3.f,true));
+              CommitDebuff(D,1,Now+5.f,true);
+              assert(!Frozen(D,Now+5.f,true));
+              CommitDebuff(D,1,Now+6.1f,true);
+              assert(Frozen(D,Now+6.1f,true));
+            }
+            ++Cases;
+          }
+    assert(Cases==5120);
+    FDebuffs D{};
+    FPeriodicState P{};
+    CommitDebuff(D,1,0.f,true);
+    assert(ApplyPeriodic(P,1,100.f,0.f,true));
+    CommitDebuff(D,1,1.f,true);
+    assert(Frozen(D,1.f,true));
+    assert(ChillScale(D,1.f,true)==0.80f);
+    assert(ConsumePeriodic(P.Frost,1.f)==5.f);
+    assert(PeriodicDamage(2.f,5.f)==2.f);
+    assert(!ApplyPeriodic(P,1,100.f,1.f,true));
+    assert(!Frozen(D,std::numeric_limits<float>::quiet_NaN(),true));
+    std::printf("Frost freeze policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
+// Enumerate every combination of the seven status entries.
+static void TestElementalStatusSnapshot(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(unsigned Mask=0;Mask<128;++Mask)
+      for(int Eligible=0;Eligible<2;++Eligible)
+        for(int Step=0;Step<=40;++Step){
+            FDebuffs D{};
+            FPeriodicState P{};
+            if(Mask&1u)D.FreezeUntil=0.85f;
+            if(Mask&2u)D.ChillUntil=3.f;
+            if(Mask&4u)assert(ApplyPeriodic(P,0,100.f,0.f,true));
+            if(Mask&8u)assert(ApplyPeriodic(P,5,100.f,0.f,true));
+            if(Mask&16u)assert(ApplyPeriodic(P,1,100.f,0.f,true));
+            if(Mask&32u)D.WeakenUntil=3.f;
+            const float Now=Step*0.1f;
+            const auto S=StatusSnapshot(D,P,Now,Eligible!=0,(Mask&64u)!=0,4.f);
+            unsigned Expected=0;
+            if(Eligible){
+             if(Now<0.85f)Expected|=Mask&1u;
+             if(Now<3.f)Expected|=Mask&(2u|32u);
+             if(Now<4.f)Expected|=Mask&(4u|8u|16u|64u);
+            }
+            unsigned Seen=0;
+            assert(S.Count>=0&&S.Count<=7);
+            for(int I=0;I<S.Count;++I){
+             const auto& E=S.Entries[I];
+             const unsigned Bit=1u<<static_cast<unsigned>(E.Id);
+             assert(!(Seen&Bit));
+             Seen|=Bit;
+             assert(std::isfinite(E.Seconds)&&E.Seconds>0.f&&E.Seconds<=E.Duration+0.001f);
+            }
+            assert(Seen==Expected);
+            ++Cases;
+        }
+    assert(Cases==10496);
+    FDebuffs D{};
+    FPeriodicState P{};
+    D.ChillUntil=100.f;
+    assert(StatusSnapshot(D,P,0.f,true,true,100.f).Count==0);
+    assert(StatusSnapshot(D,P,std::numeric_limits<float>::quiet_NaN(),true,true,4.f).Count==0);
+    std::printf("Elemental HUD status policy: %u cases (not native rendering).\n",Cases);
+}
+// Verify pair identity and a single resistance/soft-cap pass at high raw damage.
+static void TestExpandedReactionDamage(){
+    using namespace MoonfallSpellBook;
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    for(int A=0;A<6;++A)
+      for(int B=0;B<6;++B)
+        for(int Rating=-2000;Rating<=3000;Rating+=500)
+          for(int Raw=50;Raw<=1500;Raw+=50)
+            for(int Cast=1;Cast<=2;++Cast){
+              FElementMark M{};
+              CommitElementMark(M,A,0.f,false);
+              const float R=ResistanceMultiplier(B,Rating);
+              const float Combo=ReactionMultiplier(M,B,1.f,false);
+              const float Neutral=SpellHitDamage(Raw*R,float(Cast));
+              const float Reacted=SpellHitDamage(Raw*R*Combo,float(Cast));
+              assert(Reacted>=Neutral&&Reacted<=650.f*Cast);
+              if(ReactionPair(A,B)==ReactionId::None)assert(Reacted==Neutral);
+              for(int I=0;I<Splash(B).Cap;++I){
+                const float Secondary=Neutral*SplashScale(B,I);
+                assert(Secondary>=0.f&&Secondary<=650.f*Cast*SplashScale(B,I));
+              }
+              ++Cases;
+            }
+    assert(Cases==23760);
+    std::printf("Expanded elemental reaction damage policy: %u cases.\n",Cases);
+}
+// Reaction effects respect the original periodic budget and freeze immunity.
+static void TestSpecializedReactionEffects(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(int Kind=0;Kind<=6;++Kind)
+      for(int Damage=1;Damage<=200;++Damage)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Existing=0;Existing<2;++Existing){
+            FDebuffs D{};
+            FPeriodicState P{};
+            if(Existing){
+              ApplyPeriodic(P,0,float(Damage),0.f,true);
+              ApplyPeriodic(P,1,float(Damage),0.f,true);
+              ApplyPeriodic(P,5,float(Damage),0.f,true);
+              TryFreeze(D,0.f,true);
+            }
+            const auto Before=P;
+            const auto Effect=ApplyReactionEffect(static_cast<ReactionId>(Kind),D,P,float(Damage),1.f,Eligible!=0);
+            assert(Effect.RecoverySeconds==(Eligible&&Kind==5?0.65f:0.f));
+            assert(Frozen(D,1.f,true)==(Eligible&&Kind==2&&!Existing));
+            assert(D.ChillUntil==(Eligible&&(Kind==1||Kind==2)?4.f:-1.f));
+            assert(D.WeakenUntil==(Eligible&&Kind==6?4.f:-1.f));
+            assert(P.Burn.Damage<=8.f&&P.Frost.Damage<=5.f&&P.Poison.Damage<=6.f);
+            if(Existing){
+              assert(P.Burn.Remaining==Before.Burn.Remaining&&P.Burn.Until==Before.Burn.Until);
+              assert(P.Frost.Remaining==Before.Frost.Remaining&&P.Frost.Until==Before.Frost.Until);
+              assert(P.Poison.Remaining==Before.Poison.Remaining&&P.Poison.Until==Before.Poison.Until);
+            }else{
+              assert((P.Burn.Remaining>0)==(Eligible&&(Kind==3||Kind==4)));
+              assert((P.Frost.Remaining>0)==(Eligible&&Kind==1));
+              assert((P.Poison.Remaining>0)==(Eligible&&(Kind==4||Kind==6)));
+            }
+            if(!Eligible)assert(!Effect.PeriodicChanged);
+            ++Cases;
+          }
+    assert(Cases==5600);
+    std::printf("Specialized elemental reaction policy: %u cases.\n",Cases);
+}
+// Native dungeon style profiles must keep each damage school viable.
+static void TestRegionalElementalAffinities(){
+    using namespace MoonfallSpellBook;
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    for(int Zone=-1;Zone<=6;++Zone)
+      for(int School=-1;School<=6;++School)
+        for(int Rank=0;Rank<3;++Rank)
+          for(int Raw=25;Raw<=1000;Raw+=25)
+            for(int Cast=1;Cast<=2;++Cast){
+              const int Rating=RegionalResistance(Zone,School,Rank==1,Rank==2);
+              const float Factor=ResistanceMultiplier(School,Rating);
+              assert(Rating>=-1500&&Rating<=2000);
+              assert(Factor>=0.799999f&&Factor<=1.150001f);
+              if(Zone<0||Zone>=6||School<0||School>=6||School==3)assert(Rating==0&&Factor==1.f);
+              const float Neutral=SpellHitDamage(float(Raw),float(Cast));
+              const float Hit=SpellHitDamage(Raw*Factor,float(Cast));
+              assert(Hit>0.f&&Hit<=650.f*Cast);
+              if(Rating>0)assert(Hit<=Neutral);
+              if(Rating<0)assert(Hit>=Neutral);
+              if(Rating==0)assert(Hit==Neutral);
+              ++Cases;
+            }
+    assert(Cases==15360);
+    for(int Zone=0;Zone<6;++Zone){
+      int Strong=0,Weak=0;
+      for(int School=0;School<6;++School){
+        const int Boss=RegionalResistance(Zone,School,true,true);
+        assert(RegionalResistance(Zone,School,false,false)==Boss/2);
+        assert(RegionalResistance(Zone,School,true,false)==Boss*3/4);
+        Strong+=Boss>0;Weak+=Boss<0;
+      }
+      assert(Strong>=1&&Weak==1);
+    }
+    static_assert(RegionalResistance(0,1,true,true)==-1500);
+    static_assert(RegionalResistance(2,0,true,true)==-1500);
+    std::printf("Regional elemental affinity policy: %u cases.\n",Cases);
+}
+// Separate school XP shares the existing ten-rank curve and never mutates general mastery.
+static void TestElementalSchoolMastery(){
+    using namespace MoonfallSkillMastery;
+    unsigned Cases=0;
+    for(int School=-1;School<=6;++School)
+      for(int RankIndex=0;RankIndex<=MaxRank;++RankIndex)
+        for(int ChallengeIndex=0;ChallengeIndex<3;++ChallengeIndex)
+          for(int Confirmed=0;Confirmed<2;++Confirmed){
+            State S{};
+            if(IsHostileSchool(School))S.ElementXP[School]=RankThresholds[RankIndex];
+            State Next=S;
+            const auto C=static_cast<Challenge>(ChallengeIndex);
+            const bool Expected=Confirmed&&IsHostileSchool(School)&&RankIndex<MaxRank;
+            assert(TryAwardElementVictory(S,School,Confirmed!=0,Next,C)==Expected);
+            assert(Next.XP==S.XP&&Next.Collected==S.Collected&&Valid(Next));
+            for(int I=0;I<6;++I)
+              if(I!=School||!Expected)assert(Next.ElementXP[I]==S.ElementXP[I]);
+            if(Expected)assert(Next.ElementXP[School]==SaturatingXP(S.ElementXP[School],12*VictoryMultiplier(C)));
+            if(IsHostileSchool(School))assert(ElementBonusBps(S,School)==RankIndex*50);
+            else assert(ElementBonusBps(S,School)==0);
+            ++Cases;
+          }
+    assert(Cases==528);
+    State S{};S.ElementXP[3]=MaxXP+1;assert(!Valid(S));
+    std::printf("Elemental school mastery policy: %u cases.\n",Cases);
+}
+static void TestRestorationMastery(){
+ using namespace MoonfallSkillMastery;
+ unsigned Cases=0;
+ for(int R=0;R<=MaxRank;++R)
+  for(int Max=50;Max<=500;Max+=50)
+   for(int Heal=0;Heal<=100;Heal+=2)
+    for(int Combat=0;Combat<=1;++Combat)
+     for(int Ready=0;Ready<=1;++Ready){
+      State S{};S.ElementXP[3]=RankThresholds[R];
+      State Next=S;
+      const bool Expected=Combat&&Ready&&R<MaxRank&&Heal>=8&&Heal<=Max&&Heal>=Max*0.1f;
+      assert(TryAwardRestoration(S,float(Heal),float(Max),Combat!=0,10.f,Ready?10.f:11.f,Next)==Expected);
+      assert(Next.ElementXP[3]==(Expected?SaturatingXP(S.ElementXP[3],4):S.ElementXP[3]));
+      assert(Next.XP==S.XP&&Next.Collected==S.Collected);
+      for(int I=0;I<6;++I)if(I!=3)assert(Next.ElementXP[I]==0);
+      assert(ElementBonusBps(S,3)==R*50);
+      ++Cases;
+     }
+ assert(Cases==22440);
+ State S{},Next{};
+ assert(!TryAwardRestoration(S,std::numeric_limits<float>::quiet_NaN(),100.f,true,10.f,0.f,Next));
+ assert(!TryAwardRestoration(S,20.f,100.f,true,10.f,18.f,Next));
+ assert(!TryAwardElementVictory(S,3,true,Next,Challenge::Standard));
+ std::printf("Restoration mastery policy: %u cases.\n",Cases);
+}
+static void TestElementalMasterySpecializations(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int Rank=-1;Rank<=11;++Rank)
+  for(int School=-1;School<=6;++School)
+   for(int Rating=-2000;Rating<=3000;Rating+=125){
+    const int Tier=Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
+    assert(SpecializationTier(Rank)==Tier);
+    assert(PeriodicMasteryScale(School,Rank)==(School==0||School==5?1.f+0.05f*Tier:1.f));
+    assert(StormMasterySplash(School,Rank)==(School==4?1.f+0.05f*Tier:1.f));
+    assert(FrostMasterySlow(Rank)>=0.20f&&FrostMasterySlow(Rank)<=0.300001f);
+    FDebuffs D{};CommitDebuff(D,1,0.f,true);D.ChillSlow=FrostMasterySlow(Rank);
+    assert(std::fabs(ChillScale(D,1.f,true)-(1.f-FrostMasterySlow(Rank)))<0.00001f);
+    const int Effective=ArcaneMasteryResistance(School,Rating,Rank);
+    if(School!=2||Rating<=0)assert(Effective==Rating);
+    else assert(Effective>=0&&Effective<=Rating&&Rating-Effective<=500);
+    assert(RestorationMasteryScale(Rank)==1.f+0.01f*Tier);
+    ++Cases;
+   }
+ assert(Cases==4264);
+ for(int B=0;B<=8;++B)
+  for(int F=0;F<=5;++F)
+   for(int P=0;P<=6;++P){
+    const int Winner=PeriodicVictorySchool(float(B),float(F),float(P));
+    if(B+F+P==0)assert(Winner==-1);
+    else if(B>=F&&B>=P)assert(Winner==0);
+    else if(F>=P)assert(Winner==1);
+    else assert(Winner==5);
+   }
+ assert(PeriodicVictorySchool(-1.f,0.f,0.f)==-1);
+ assert(PeriodicVictorySchool(std::numeric_limits<float>::quiet_NaN(),1.f,1.f)==-1);
+}
+static void TestSpellbookMasteryDetails(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0,Expanded=0;
+ for(int W=320;W<=2560;W+=40)
+  for(int H=280;H<=1440;H+=40)
+   for(int Open=0;Open<=1;++Open){
+    const auto L=Layout(float(W),float(H),Open!=0);
+    if(HasMasteryDetails(L)){
+     assert(HasFullDetails(L)&&HasCompactReadiness(L));
+     assert(L.DetailsY+142.f<=L.EquipY);
+     assert(ReadinessY(L)+ReadinessLineGap(L)<L.DetailsY+96.f);
+     ++Expanded;
+    }
+    ++Cases;
+   }
+ assert(Cases==3420&&Expanded>0);
+ for(int Rank=-1;Rank<=11;++Rank){
+  const int Next=NextSpecializationRank(Rank);
+  if(Rank<0||Rank>=10)assert(Next==0);
+  else {
+   assert(Next>Rank&&(Next==3||Next==5||Next==7||Next==10));
+   assert(SpecializationTier(Next)==SpecializationTier(Rank)+1);
+  }
+ }
+}
+static void TestCriticalSchoolEffects(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int School=-1;School<=6;++School)
+  for(int Critical=0;Critical<2;++Critical)
+   for(int Rarity=-1;Rarity<=6;++Rarity)
+    for(int Eligible=0;Eligible<2;++Eligible)
+     for(int Rank=0;Rank<=10;++Rank){
+      const auto E=CriticalSchoolEffect(School,Critical!=0,Rarity,Eligible!=0);
+      const bool Active=Critical&&Eligible;
+      const float Bonus=0.10f+0.02f*MoonfallAttributes::Clamp(Rarity,0,5);
+      assert(E.PeriodicScale==(Active&&(School==0||School==5)?1.f+Bonus:1.f));
+      assert(E.SplashScale==(Active&&School==4?1.f+Bonus:1.f));
+      assert(E.Freeze==(Active&&School==1));
+      assert(E.RecoverySeconds>=0.f&&E.RecoverySeconds<=0.650001f);
+      assert((E.RecoverySeconds>0.f)==(Active&&School==2));
+      FDebuffs D{};
+      assert(CommitCriticalFreeze(D,0.f,E,true)==E.Freeze);
+      assert(!CommitCriticalFreeze(D,0.5f,E,true));
+      assert(!CommitCriticalFreeze(D,1.f,E,false));
+      assert(CommitCriticalFreeze(D,6.f,E,true)==E.Freeze);
+      FPeriodicState P{};
+      if(School==0||School==5){
+       assert(ApplyPeriodic(P,School,100.f*PeriodicMasteryScale(School,Rank)*E.PeriodicScale,0.f,true));
+       assert(P.Burn.Damage<=8.f&&P.Poison.Damage<=6.f);
+       assert(!ApplyPeriodic(P,School,200.f,0.5f,true));
+      }
+      for(int I=0;I<Splash(School).Cap;++I)
+       assert(SplashScale(School,I)*StormMasterySplash(School,Rank)*E.SplashScale<=0.576001f);
+      ++Cases;
+     }
+ assert(Cases==2816);
+}
+static void TestMagicalWeaponAttunement(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int School=-1;School<=6;++School)
+  for(int Trait=-1;Trait<=4;++Trait)
+   for(int Tier:{0,1,20,25,26})
+    for(int Rarity=-1;Rarity<=6;++Rarity)
+     for(int Pieces=0;Pieces<=5;++Pieces){
+      const auto A=WeaponAttunement(School,Trait,Tier,Rarity,Pieces);
+      const bool Valid=School>=0&&School<6&&Tier>0&&Tier<=25&&Rarity>=0&&Rarity<=5;
+      const float Strength=Valid?0.005f*Rarity:0.f;
+      const float Set=Pieces>=4?0.04f:Pieces>=2?0.02f:0.f;
+      assert(std::fabs(A.Primary-(1.f+(Valid&&Trait==1&&(School==0||School==4)?Strength:Valid&&Trait==3&&School==2?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Periodic-(1.f+(Valid&&Trait==3&&(School==0||School==1||School==5)?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Splash-(1.f+(Valid&&Trait==3&&School==4?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Healing-(1.f+(Valid&&School==3?(Trait==2?Strength:Trait==3?Strength+Set:0.f):0.f)))<0.00001f);
+      assert(A.Primary<=1.065001f&&A.Periodic<=1.065001f&&A.Splash<=1.065001f&&A.Healing<=1.065001f);
+      ++Cases;
+     }
+ assert(Cases==11520);
+}
+static void TestMagicalWeaponMovesets(){
+ using namespace MoonfallOmniattack;
+ using namespace MoonfallSpellBook;
+ static_assert(WeaponStyleCount==8);
+ unsigned Cases=0;
+ for(int Style=-1;Style<=8;++Style)
+  for(int School=-1;School<=6;++School)
+   for(int Angle=0;Angle<4;++Angle)
+    for(int Rank=0;Rank<=10;++Rank){
+     const auto W=WeaponStyle(Style);
+     const auto Attack=StyledProfile(Angle,Style);
+     const auto M=MagicalMoveset(Style,School);
+     assert(W.Damage>0.f&&W.Recovery>0.f&&W.Reach>0.f);
+     assert(Attack.DamageScale>0.f&&Attack.RecoveryScale>0.f);
+     assert(M.Primary>=1.f&&M.Primary<=1.04f);
+     assert(M.Periodic>=1.f&&M.Periodic<=1.04f);
+     assert(M.Splash>=1.f&&M.Splash<=1.04f);
+     assert(M.Healing>=1.f&&M.Healing<=1.05f);
+     if(Style<4||Style>=8||School<0||School>=6)
+      assert(M.Primary==1.f&&M.Periodic==1.f&&M.Splash==1.f&&M.Healing==1.f);
+     const float Hit=MoonfallAttributes::SpellHitDamage(100.f*(1.f+Rank*0.005f)*M.Primary,1.f);
+     assert(Hit>0.f&&Hit<=650.f);
+     assert(ShieldCompatibleWeapon(Style)==(Style==0||Style==2||Style==5||Style==6));
+     ++Cases;
+    }
+ assert(Cases==3520);
+ for(int Style=0;Style<WeaponStyleCount;++Style){
+  FWeaponStyleChoice Choice{};
+  Choice.Offer(Style);Choice.Offer(Style);
+  assert(Choice.Resolve()==Style);
+  Choice.Offer((Style+1)%WeaponStyleCount);assert(Choice.Resolve()==0);
+ }
+ FWeaponStyleChoice Invalid{};Invalid.Offer(8);assert(Invalid.Conflicted&&Invalid.Resolve()==0);
+}
+static void TestNativeMagicalWeaponAcquisition(){
+ using namespace MoonfallOmniattack;
+ unsigned Cases=0;
+ for(int Trait=-1;Trait<=4;++Trait)
+  for(int Rarity=-1;Rarity<=6;++Rarity)
+   for(int Tier=0;Tier<=26;++Tier){
+    const int Style=NativeWeaponStyle(Trait,Rarity,Tier);
+    if(Trait!=3||Rarity<1||Rarity>5||Tier<1||Tier>25)assert(Style==0);
+    else {
+     assert(Style==(Rarity==1?4:Rarity==2?5:Rarity==3?6:7));
+     assert(Style==NativeWeaponStyle(Trait,Rarity,1));
+     assert(Style==NativeWeaponStyle(Trait,Rarity,25));
+    }
+    ++Cases;
+   }
+ assert(Cases==1296);
+ for(int Level=-1;Level<=101;++Level){
+  const int N=MagicalVendorCount(Level);
+  assert(N==(Level<1||Level>100?0:Level<10?1:Level<20?2:Level<30?3:4));
+  for(int R=1;R<=N;++R)assert(NativeWeaponStyle(3,R,1)==R+3);
+ }
+}
+static void TestRuneSockets(){
+ using namespace MoonfallRuneSockets;
+ for(int Rarity=-1;Rarity<=6;++Rarity)
+  for(int I=-1;I<=3;++I)
+   for(Target T:{Target::Weapon,Target::Armor,Target::Invalid})
+    for(bool Perk:{false,true}){
+     const bool Open=T!=Target::Invalid&&Rarity>=1&&Rarity<=5&&I>=0&&I<=2
+       &&(I==0||(I==1&&Rarity>=2)||(I==2&&Rarity>=4));
+     const Shape Expected=!Open?Shape::Locked:I==2&&Perk?Shape::Diamond:Shape::Round;
+     assert(SocketShape(Rarity,I,T,Perk)==Expected);
+     for(int R=0;R<=RuneCount;++R){
+      const auto Id=static_cast<Rune>(R);
+      const bool Fit=R>0&&R<RuneCount&&Open&&Catalog[R].Form==Expected&&Catalog[R].Gear==T;
+      assert(Fits(Rarity,I,T,Perk,Id)==Fit);
+     }
+    }
+ Inventory Bag;
+ Loadout First{1},Second{2};
+ assert(Bag.Grant(Rune::Might)&&Bag.Grant(Rune::FrostPerk)&&Bag.Grant(Rune::Spellpower));
+ assert(Socket(Bag,First,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Socket(Bag,Second,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Socket(Bag,First,5,Target::Weapon,true,1,Rune::FrostPerk));
+ assert(Socket(Bag,First,5,Target::Weapon,true,2,Rune::FrostPerk));
+ assert(Socket(Bag,First,5,Target::Weapon,true,0,Rune::Spellpower));
+ assert(Bag.Counts[int(Rune::Might)]==1&&First.Sockets[0]==Rune::Spellpower);
+ assert(Socket(Bag,Second,5,Target::Weapon,true,0,Rune::Might));
+ assert(Unsocket(Bag,First,5,Target::Weapon,true,2));
+ assert(Bag.Counts[int(Rune::FrostPerk)]==1);
+ assert(!Unsocket(Bag,First,5,Target::Weapon,true,2));
+ Bag.Counts[int(Rune::Might)]=MaxOwned;
+ assert(!Unsocket(Bag,Second,5,Target::Weapon,true,0));
+ assert(Second.Sockets[0]==Rune::Might);
+ Loadout Invalid{};
+ assert(!Socket(Bag,Invalid,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Fits(5,2,Target::Armor,false,Rune::GuardianPerk));
+}
+static void TestRuneInstanceLedger(){
+ using namespace MoonfallRuneSockets;
+ Ledger L;
+ auto A=L.Add(5,Target::Weapon,true),B=L.Add(5,Target::Weapon,true);
+ assert(A&&B&&A!=B&&L.Valid());
+ assert(L.Bag.Grant(Rune::Might)&&L.Bag.Grant(Rune::FrostPerk));
+ assert(L.InsertRune(A,0,Rune::Might)&&L.InsertRune(A,2,Rune::FrostPerk));
+ assert(!L.InsertRune(B,0,Rune::Might)&&L.Find(B)->Item.Sockets[0]==Rune::Empty);
+ assert(!L.UpdateQuality(A,2,true)&&L.Find(A)->Rarity==5);
+ assert(!L.UpdateQuality(A,5,false)&&L.Find(A)->PerkEligible);
+ assert(L.UpdateQuality(B,4,true));
+ const Ledger Saved=L;
+ Ledger Restored;assert(Restored.Restore(Saved));
+ assert(Restored.Find(A)->Item.Sockets[2]==Rune::FrostPerk);
+ Ledger Bad=Saved;Bad.Items[1].Item.Instance=A;
+ assert(!Restored.Restore(Bad)&&Restored.Valid()&&Restored.Find(B));
+ Bad=Saved;Bad.NextId=B;
+ assert(!Restored.Restore(Bad)&&Restored.NextId==Saved.NextId);
+ Bad=Saved;Bad.Bag.Counts[0]=1;
+ assert(!Restored.Restore(Bad));
+ L.Bag.Counts[int(Rune::FrostPerk)]=MaxOwned;
+ assert(!L.RemoveItem(A)&&L.Find(A)&&L.Bag.Counts[int(Rune::Might)]==0);
+ L.Bag.Counts[int(Rune::FrostPerk)]=MaxOwned-1;
+ assert(L.RemoveItem(A)&&!L.Find(A)&&L.Find(B));
+ assert(L.Bag.Counts[int(Rune::FrostPerk)]==MaxOwned&&L.Bag.Counts[int(Rune::Might)]==1);
+ assert(L.InsertRune(B,0,Rune::Might)&&L.RemoveRune(B,0));
+ const auto C=L.Add(0,Target::Armor,false);assert(C>B);
+ assert(!L.InsertRune(C,0,Rune::Might));
+ assert(L.UpdateQuality(C,1,false)&&L.Bag.Grant(Rune::Vitality));
+ assert(L.InsertRune(C,0,Rune::Vitality));
+ assert(!L.InsertRune(C,0,Rune::Might));
+ assert(!L.RemoveItem(A)&&!L.RemoveRune(A,0));
+ Ledger Full;
+ for(int I=0;I<Ledger::Capacity;++I)assert(Full.Add(0,Target::Weapon,false));
+ assert(!Full.Add(0,Target::Weapon,false)&&Full.Valid());
+ Ledger Exhausted;Exhausted.NextId=UINT64_MAX;
+ assert(!Exhausted.Add(0,Target::Weapon,false));
+}
+static void TestRuneSaveCodec(){
+ using namespace MoonfallRuneSockets;
+ Ledger Source;
+ const auto A=Source.Add(5,Target::Weapon,true);
+ const auto B=Source.Add(4,Target::Armor,false);
+ assert(A&&B&&Source.Bag.Grant(Rune::FrostPerk)&&Source.Bag.Grant(Rune::Vitality));
+ assert(Source.InsertRune(A,2,Rune::FrostPerk));
+ assert(Source.InsertRune(B,2,Rune::Vitality));
+ std::vector<uint64_t> Words;
+ assert(EncodeLedger(Source,Words)&&Words.size()==SaveHeaderWords+2*SaveItemWords);
+ Ledger Restored;
+ assert(DecodeLedger(Words,Restored)&&Restored.Valid());
+ assert(Restored.NextId==Source.NextId&&Restored.Find(A)->Item.Sockets[2]==Rune::FrostPerk);
+ assert(Restored.Find(B)->Item.Sockets[2]==Rune::Vitality);
+ std::vector<uint64_t> RoundTrip;
+ assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ // Every truncated record fails without modifying the destination.
+ for(std::size_t N=0;N<Words.size();++N){
+  std::vector<uint64_t> Short(Words.begin(),Words.begin()+N);
+  assert(!DecodeLedger(Short,Restored));
+  assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ }
+ auto Reject=[&](std::size_t Index,uint64_t Value){
+  auto Bad=Words;Bad[Index]=Value;
+  assert(!DecodeLedger(Bad,Restored));
+  assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ };
+ Reject(0,SaveVersion+1);Reject(1,0);Reject(2,Ledger::Capacity+1);
+ Reject(3,1);Reject(4,MaxOwned+1);
+ Reject(SaveHeaderWords,0);
+ Reject(SaveHeaderWords+1,6);Reject(SaveHeaderWords+2,2);
+ Reject(SaveHeaderWords+3,2);Reject(SaveHeaderWords+6,RuneCount);
+ Reject(SaveHeaderWords+6,static_cast<uint64_t>(Rune::Vitality));
+ Reject(SaveHeaderWords+SaveItemWords,A);
+ auto Trailing=Words;Trailing.push_back(0);assert(!DecodeLedger(Trailing,Restored));
+ Ledger Empty;assert(EncodeLedger(Empty,Words)&&DecodeLedger(Words,Restored)&&Restored.Items.empty());
+ Ledger Full;
+ for(int I=0;I<Ledger::Capacity;++I)assert(Full.Add(0,Target::Weapon,false));
+ assert(EncodeLedger(Full,Words)&&Words.size()==MaxSaveWords);
+ assert(DecodeLedger(Words,Restored)&&Restored.Items.size()==Ledger::Capacity);
+ Ledger High;High.NextId=UINT64_MAX-1;
+ assert(High.Add(5,Target::Weapon,true)==UINT64_MAX-1);
+ assert(EncodeLedger(High,Words)&&DecodeLedger(Words,Restored)&&Restored.NextId==UINT64_MAX);
+ assert(!Restored.Add(5,Target::Weapon,true));
+}
+static void TestHybridRuneColors(){
+ using namespace MoonfallRuneSockets;
+ for(int S=0;S<=9;++S)for(int R=0;R<=9;++R){
+  const bool Expected=S==8?R==8:(S==1||S==2||S==4)&&R>=1&&R<=7&&(S&R)!=0;
+  assert(MatchesColor(static_cast<Color>(S),static_cast<Color>(R))==Expected);
+ }
+ Ledger L;
+ const auto W=L.Add(5,Target::Weapon,true),A=L.Add(5,Target::Armor,false);
+ assert(W&&A);
+ for(Rune R:{Rune::Jade,Rune::Ember,Rune::FrostPerk,Rune::PrismaticArmor,Rune::VerdantGuard,Rune::VioletGuard})
+  assert(L.Bag.Grant(R));
+ assert(L.InsertRune(W,0,Rune::Jade)); // Legal mismatch.
+ assert(!HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(W,1,Rune::Ember)&&L.InsertRune(W,2,Rune::FrostPerk));
+ assert(!HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(W,0,Rune::Ember)==false); // Already socketed, not owned.
+ assert(L.Bag.Grant(Rune::Amethyst)&&L.InsertRune(W,0,Rune::Amethyst));
+ assert(L.Bag.Counts[int(Rune::Jade)]==1);
+ assert(HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(A,0,Rune::PrismaticArmor)&&L.InsertRune(A,1,Rune::VerdantGuard)&&L.InsertRune(A,2,Rune::VioletGuard));
+ assert(HasDefaultSocketBonus(L.Find(A)->Item,5,Target::Armor,false));
+ ColorCounts C{};
+ assert(EquippedColors(L,{W},C)&&C.Red==2&&C.Yellow==1&&C.Blue==1);
+ assert(!MetaActive(Rune::FrostPerk,C)&&MetaActive(Rune::FlamePerk,C));
+ assert(EquippedColors(L,{W,A},C)&&C.Red==4&&C.Yellow==3&&C.Blue==4);
+ assert(MetaActive(Rune::FrostPerk,C)&&MetaActive(Rune::GuardianPerk,C));
+ assert(!EquippedColors(L,{W,W},C)&&C.Blue==4);
+ assert(!EquippedColors(L,{W,9999},C)&&C.Blue==4);
+ assert(!MetaActive(Rune::FrostPerk,{-1,3,3}));
+ // Original V1 ledger has eleven rune counts. V2 appends new IDs.
+ std::vector<uint64_t> Old={1,2,1,0,1,0,0,0,0,0,0,0,0,0,
+    1,5,0,1,0,0,static_cast<uint64_t>(Rune::FrostPerk)};
+ Ledger Migrated;
+ assert(DecodeLedger(Old,Migrated)&&Migrated.Bag.Counts[int(Rune::Might)]==1);
+ assert(Migrated.Find(1)->Item.Sockets[2]==Rune::FrostPerk);
+ Old.back()=static_cast<uint64_t>(Rune::PrismaticWeapon);
+ assert(!DecodeLedger(Old,Migrated));
+ std::vector<uint64_t> Words;assert(EncodeLedger(L,Words));
+ assert(DecodeLedger(Words,Migrated)&&Migrated.Bag.Counts[int(Rune::Jade)]==1);
+}
+static void TestRuneForge(){
+ using namespace MoonfallRuneSockets;
+ for(int I=1;I<=RuneFamilies;++I){
+  const auto Base=static_cast<Rune>(I);
+  for(int Q=1;Q<=QualityCount;++Q){
+   const auto R=AtQuality(Base,Q);
+   assert(ValidRune(R)&&BaseRune(R)==Base&&RuneQuality(R)==Q);
+   assert(RuneColor(R)==RuneColor(Base));
+   assert(Catalog[int(R)].Form==Catalog[I].Form&&Catalog[int(R)].Gear==Catalog[I].Gear);
+   assert(MetaActive(R,{3,3,3})==MetaActive(Base,{3,3,3}));
+   const auto Recipe=ForgeRecipe(R);
+   assert(Recipe.Valid()&&Recipe.Output==R);
+   if(Q>1)assert(Recipe.Input==AtQuality(Base,Q-1)&&Recipe.Copies==3);
+   else assert(Recipe.Input==Rune::Empty&&Recipe.Copies==0);
+  }
+ }
+ assert(!ValidRune(AtQuality(Rune::Might,0))&&!ValidRune(AtQuality(Rune::Might,4)));
+ Inventory B;ForgeProgress P;int Salvage=10000;
+ assert(!ForgeRune(B,P,Salvage,Rune::GreaterMight));
+ assert(!ForgeRune(B,P,Salvage,Rune::FlamePerk));
+ for(int I=0;I<10;++I)assert(ForgeRune(B,P,Salvage,Rune::Might));
+ assert(P.Rank()==3&&B.Counts[int(Rune::Might)]==10&&Salvage==9800);
+ assert(ForgeRune(B,P,Salvage,Rune::GreaterMight));
+ assert(B.Counts[int(Rune::Might)]==7&&B.Counts[int(Rune::GreaterMight)]==1&&Salvage==9770);
+ assert(!ForgeRune(B,P,Salvage,Rune::MasterworkMight));
+ P.Crafts=45;B.Counts[int(Rune::GreaterMight)]=3;
+ assert(ForgeRune(B,P,Salvage,Rune::MasterworkMight));
+ assert(B.Counts[int(Rune::GreaterMight)]==0&&B.Counts[int(Rune::MasterworkMight)]==1);
+ const int Before=Salvage,Count=P.Crafts;
+ B.Counts[int(Rune::MasterworkMight)]=MaxOwned;
+ assert(!ForgeRune(B,P,Salvage,Rune::MasterworkMight)&&Before==Salvage&&Count==P.Crafts);
+ int Poor=0;assert(!ForgeRune(B,P,Poor,Rune::Might)&&Poor==0);
+ Ledger L;L.Bag=B;
+ const auto Id=L.Add(5,Target::Weapon,true);
+ assert(L.InsertRune(Id,0,Rune::MasterworkMight));
+ std::vector<uint64_t> Words;assert(EncodeLedger(L,Words));
+ Ledger Restored;assert(DecodeLedger(Words,Restored));
+ assert(Restored.Find(Id)->Item.Sockets[0]==Rune::MasterworkMight);
+ // V2 retained all original 18 base rune IDs.
+ std::vector<uint64_t> V2(3+V2RuneCount,0);V2[0]=2;V2[1]=1;
+ V2[3+int(Rune::PrismaticArmor)]=2;
+ assert(DecodeLedger(V2,Restored)&&Restored.Bag.Counts[int(Rune::PrismaticArmor)]==2);
+ assert(Restored.Bag.Counts[int(Rune::GreaterMight)]==0);
+}
+static void TestRuneRewardsAndBonuses(){
+ using namespace MoonfallRuneSockets;
+ Ledger L;
+ const auto W=L.Add(5,Target::Weapon,true),A=L.Add(5,Target::Armor,false);
+ for(Rune R:{Rune::MasterworkMight,Rune::GreaterPrecision,Rune::MasterworkFrostPerk,
+      Rune::PrismaticArmor,Rune::VerdantGuard,Rune::VioletGuard})assert(L.Bag.Grant(R));
+ assert(L.InsertRune(W,0,Rune::MasterworkMight)&&L.InsertRune(W,1,Rune::GreaterPrecision)
+     &&L.InsertRune(W,2,Rune::MasterworkFrostPerk));
+ assert(L.InsertRune(A,0,Rune::PrismaticArmor)&&L.InsertRune(A,1,Rune::VerdantGuard)
+     &&L.InsertRune(A,2,Rune::VioletGuard));
+ RuneBonuses B{};
+ assert(EvaluateEquippedRunes(L,{W},B)&&B.Strength==6&&B.CritBps==150&&B.FrostBps==0);
+ assert(EvaluateEquippedRunes(L,{W,A},B)&&B.FrostBps==300&&B.ActiveMetas==1&&B.MatchedItems==2);
+ assert(B.Stamina==5&&B.HasteBps==100&&B.ProtectionBps==45);
+ assert(!EvaluateEquippedRunes(L,{W,W},B)&&B.FrostBps==300);
+ assert(EvaluateEquippedRunes(L,{},B)&&B.Strength==0&&B.FrostBps==0);
+ const auto W2=L.Add(5,Target::Weapon,true);
+ assert(L.Bag.Grant(Rune::FrostPerk)&&L.InsertRune(W2,2,Rune::FrostPerk));
+ assert(EvaluateEquippedRunes(L,{W,A,W2},B)&&B.ActiveMetas==2&&B.FrostBps==300);
+ for(int I=0;I<100;++I)AddRoundBonus(B,Rune::MasterworkMight);
+ assert(B.Strength==24);
+ for(int S=0;S<4;++S){
+  const auto Source=static_cast<DropSource>(S);
+  int Drops=0;
+  for(int Roll=0;Roll<10000;++Roll)
+   if(ValidRune(RollRuneDrop(Source,100,Roll,9999,0)))++Drops;
+  assert(Drops==DropChanceBps(Source));
+  for(int Level:{1,19,20,29,30,49,50,100})
+   for(int Q:{0,499,500,999,1000,1499,1500,3499,3500,9999})
+    for(int F=0;F<10000;F+=113){
+     const Rune R=RollRuneDrop(Source,Level,0,Q,F);
+     assert(ValidRune(R));
+     const bool Premium=Source==DropSource::Boss||Source==DropSource::Dungeon;
+     if(RuneQuality(R)==3)assert(Premium&&Level>=50);
+     if(RuneQuality(R)==2)assert(Level>=20);
+     if(RuneColor(R)==Color::Meta)assert(Premium&&Level>=30);
+     if(RuneColor(R)==Color::Prismatic)assert((Premium||Source==DropSource::Elite)&&Level>=20);
+    }
+ }
+ assert(RollRuneDrop(DropSource::Boss,0,0,0,0)==Rune::Empty);
+ assert(RollRuneDrop(DropSource::Boss,100,0,-1,0)==Rune::Empty);
+ assert(RollRuneDrop(static_cast<DropSource>(99),100,0,0,0)==Rune::Empty);
+}
 int main() {
+    TestRuneRewardsAndBonuses();
+    TestRuneForge();
+    TestHybridRuneColors();
+    TestRuneSaveCodec();
+    TestRuneSockets();
+    TestRuneInstanceLedger();
+    // Check every channel and invalid combination, including the total
+    // attunement budget when legendary Focus and four-piece bonuses coexist.
+    for(int School=-1;School<=6;++School)
+     for(int Trait=-1;Trait<=4;++Trait)
+      for(int Tier : {0,1,20,25,26})
+       for(int Rarity=-1;Rarity<=6;++Rarity){
+        const bool Valid=School>=0&&School<6&&Tier>=1&&Tier<=25&&Rarity==5;
+        const auto L=MoonfallSpellBook::LegendaryWeaponRune(School,Trait,Tier,Rarity);
+        const float P=Valid&&Trait==1&&(School==0||School==4)?0.03f:Valid&&Trait==3&&School==2?0.02f:0.f;
+        const float D=Valid&&Trait==3&&(School==0||School==1||School==5)?0.02f:0.f;
+        const float S=Valid&&Trait==3&&School==4?0.02f:0.f;
+        const float H=Valid&&School==3?(Trait==2?0.04f:Trait==3?0.02f:0.f):0.f;
+        assert(std::fabs(L.Primary-1.f-P)<0.00001f);
+        assert(std::fabs(L.Periodic-1.f-D)<0.00001f);
+        assert(std::fabs(L.Splash-1.f-S)<0.00001f);
+        assert(std::fabs(L.Healing-1.f-H)<0.00001f);
+        const auto B=MoonfallSpellBook::WeaponAttunement(School,Trait,Tier,Rarity,4);
+        const auto T=MoonfallSpellBook::TotalWeaponAttunement(School,Trait,Tier,Rarity,4);
+        assert(std::fabs(T.Primary-B.Primary-P)<0.00001f&&T.Primary<=1.08501f);
+        assert(std::fabs(T.Periodic-B.Periodic-D)<0.00001f&&T.Periodic<=1.08501f);
+        assert(std::fabs(T.Splash-B.Splash-S)<0.00001f&&T.Splash<=1.08501f);
+        assert(std::fabs(T.Healing-B.Healing-H)<0.00001f&&T.Healing<=1.08501f);
+       }
+    for(int Trait=-1;Trait<=4;++Trait){
+     const int Expected=Trait<0||Trait>3?-1:Trait==3?1:Trait+1;
+     assert(MoonfallSpellBook::NextWeaponRune(Trait)==Expected);
+    }
+    for(int Start=1;Start<=3;++Start){
+     const int Second=MoonfallSpellBook::NextWeaponRune(Start);
+     const int Third=MoonfallSpellBook::NextWeaponRune(Second);
+     assert(Start!=Second&&Second!=Third&&Third!=Start);
+     assert(MoonfallSpellBook::NextWeaponRune(Third)==Start);
+    }
+    for(int Tier=-1;Tier<=26;++Tier)
+     for(int Rarity=-1;Rarity<=6;++Rarity){
+      const bool Valid=Tier>=1&&Tier<=25&&Rarity>=2&&Rarity<=5;
+      assert(MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity)==(Valid?12+Tier*2+Rarity*8:0));
+     }
+    for(int Binding=-1;Binding<=8;++Binding)
+     for(int Worn=-1;Worn<=8;++Worn)
+      for(bool Valid : {false,true})
+       assert(MoonfallSpellBook::MagicalWeaponVisualMatches(Binding,Worn,Valid)
+           ==(Valid&&Binding>=4&&Binding<=7&&Binding==Worn));
+    for(int School=-1;School<=6;++School)
+     for(int Trait=0;Trait<=4;++Trait)
+      for(int Tier : {0,1,25,26})
+       for(int Rarity=-1;Rarity<=6;++Rarity)
+        for(int Pieces : {0,1,2,4,8}){
+         const auto A=MoonfallSpellBook::TotalWeaponAttunement(School,Trait,Tier,Rarity,Pieces);
+         const float Expected=std::fmax(std::fmax(A.Primary,A.Periodic),std::fmax(A.Splash,A.Healing))-1.f;
+         const float Actual=MoonfallSpellBook::AttunementVisualStrength(School,Trait,Tier,Rarity,Pieces);
+         assert(std::fabs(Actual-Expected)<0.00001f&&Actual>=0.f&&Actual<=0.08501f);
+        }
+    // Exhaustive small domain including invalid styles, schools and hands.
+    for(int Style=-1;Style<=8;++Style)
+     for(int School=-1;School<=6;++School)
+      for(int Hand=-1;Hand<=2;++Hand)
+       for(bool Dual : {false,true}){
+        const bool Valid=Style>=4&&Style<=7&&School>=0&&School<6
+           &&Hand>=0&&Hand<=1&&(!Dual||Hand==0);
+        const int Expected=Valid?School+(Dual?12:Hand*6):-1;
+        assert(MoonfallSpellBook::CastMontageSlot(Style,School,Hand,Dual)==Expected);
+       }
+    TestCombatBalanceMatrix();
+    TestNativeMagicalWeaponAcquisition();
+    TestMagicalWeaponMovesets();
+    TestMagicalWeaponAttunement();
+    TestCriticalSchoolEffects();
+    TestSpellbookMasteryDetails();
+    TestElementalMasterySpecializations();
+    TestRestorationMastery();
+    TestElementalSchoolMastery();
+    TestRegionalElementalAffinities();
+    TestSpecializedReactionEffects();
+    TestExpandedReactionDamage();
+    TestElementalStatusSnapshot();
+    TestFrostFreezeControl();
+    TestElementalPeriodicDamage();
+    TestArcaneWardDispel();
+    TestElementalDebuffs();
+    TestEnemySupportWards();
+    TestEnemySupportHealing();
+    TestEnemySpecializedStrikes();
+    TestPackCoordinationRecovery();
+    TestSpawnPersonalityDistribution();
+    TestEnemyPersonalities();
+    TestBossBasicVariety();
+    TestBossPhaseTransitions();
+    TestElementalReactions();
+    TestElementalAffinity();
+    TestSpellSplashBalance();
+    TestDefensiveEndurance();
+    TestCombatResourcePressure();
+    TestCombatPackScaling();
+    TestMixedCombatEndurance();
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
@@ -36,6 +1620,26 @@ int main() {
                 assert(Normal==Clamp(L/5,1,25));
                 assert(Elite==Clamp(L/5+1,1,25));
                 assert(Boss==Clamp(L/5+2,1,25));
+            }
+        }
+        static_assert(BossLegendaryChance(60)==12&&BossLegendaryChance(100)==16);
+        static_assert(BossEpicOrBetterChance(60)==40&&BossEpicOrBetterChance(100)==48);
+        static_assert(EliteLegendaryChance(60)==3&&EliteLegendaryChance(100)==5);
+        static_assert(EliteEpicOrBetterChance(60)==12&&EliteEpicOrBetterChance(100)==16);
+        static_assert(LootRarityPrecise(100,false,true,1599,0)==5&&LootRarityPrecise(100,false,true,1600,0)==4);
+        static_assert(LootRarityPrecise(100,false,true,4799,0)==4&&LootRarityPrecise(100,false,true,4800,0)==3);
+        static_assert(LootRarityPrecise(100,true,false,499,0)==5&&LootRarityPrecise(100,true,false,500,0)==4);
+        static_assert(LootRarityPrecise(100,true,false,1599,0)==4&&LootRarityPrecise(100,true,false,1600,0)==3);
+        for(int L=1;L<=100;++L)for(int R=0;R<10000;++R){
+            const int OldBoss=L>=60&&R<1200?5:L>=30&&R<4000?4:3;
+            const int OldElite=L>=50&&R<300?5:L>=20&&R<1200?4:R<2700?3:2;
+            const int NewBoss=LootRarityPrecise(L,false,true,R,0);
+            const int NewElite=LootRarityPrecise(L,true,false,R,0);
+            assert(NewBoss>=OldBoss&&NewElite>=OldElite);
+            if(L<=60)assert(NewBoss==OldBoss&&NewElite==OldElite);
+            if(L>1){
+                assert(NewBoss>=LootRarityPrecise(L-1,false,true,R,0));
+                assert(NewElite>=LootRarityPrecise(L-1,true,false,R,0));
             }
         }
         static_assert(LootRarityPrecise(60,false,true,1224,25)==5);
@@ -149,6 +1753,22 @@ int main() {
         constexpr auto Complete=SetBuildProfile(4,4,4);
         static_assert(Complete.CompleteFamilies==3&&Complete.PiecesNeeded==0);
         static_assert(SetBuildProfile(-1,0,999).CompleteFamilies==1);
+        static_assert(MightSpellBonus(-1)==0.f&&MightSpellBonus(0)==0.f);
+        static_assert(MightSpellBonus(1000)==0.10f&&InsightManaBonus(1000)==0.20f&&ResolveStaminaBonus(1000)==0.30f);
+        for(int Points=-10;Points<=250;++Points){
+            const float M=Points*0.001f,I=Points*0.002f,R=Points*0.003f;
+            assert(MightSpellBonus(Points)==(M<0.f?0.f:M>0.10f?0.10f:M));
+            assert(InsightManaBonus(Points)==(I<0.f?0.f:I>0.20f?0.20f:I));
+            assert(ResolveStaminaBonus(Points)==(R<0.f?0.f:R>0.30f?0.30f:R));
+        }
+        static_assert(TwoPieceSetBonus(1,1)==0.f&&TwoPieceSetBonus(1,2)==0.03f);
+        static_assert(TwoPieceSetBonus(2,2)==0.03f&&TwoPieceSetBonus(3,2)==0.04f);
+        static_assert(ThreePieceSetBonus(1,2)==0.f&&ThreePieceSetBonus(1,3)==0.04f);
+        static_assert(ThreePieceSetBonus(2,3)==0.025f&&ThreePieceSetBonus(3,3)==0.06f);
+        for(int Trait=0;Trait<=4;++Trait)for(int Pieces=-1;Pieces<=25;++Pieces){
+            assert(TwoPieceSetBonus(Trait,Pieces)==(Pieces<2?0.f:Trait==1||Trait==2?0.03f:Trait==3?0.04f:0.f));
+            assert(ThreePieceSetBonus(Trait,Pieces)==(Pieces<3?0.f:Trait==1?0.04f:Trait==2?0.025f:Trait==3?0.06f:0.f));
+        }
         static_assert(FourPieceSetBps(1,3)==0&&FourPieceSetBps(1,4)==200);
         static_assert(FourPieceSetBps(2,4)==150&&FourPieceSetBps(3,4)==200);
         static_assert(FourPieceSetBps(0,4)==0&&FourPieceSetBps(4,24)==0);
@@ -168,6 +1788,30 @@ int main() {
         static_assert(MeleeHasteRate(1.f)==2.f&&MeleeHasteRate(2.f)==2.f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
         static_assert(CriticalMultiplier(true,true)==1.65f);
+        static_assert(WeaponForceSpellBonus(false)==0.f&&WeaponForceSpellBonus(true)==0.06f);
+        static_assert(AccessoryFocusManaBonus(false)==0.f&&AccessoryFocusManaBonus(true)==0.08f);
+        for(int N=-1;N<=30;++N){
+            const float WT=0.018f*N,WR=N*0.015f,AT=N*0.012f,AR=N*0.02f;
+            const float OldWeapon=WT<0.f?0.f:WT>0.35f?0.35f:WT;
+            const float ExpectedWeapon=OldWeapon+0.009f*Clamp(Clamp(N,0,25)-20,0,5);
+            assert(WeaponTierSpellBonus(N)==ExpectedWeapon);
+            if(N<=20)assert(WeaponTierSpellBonus(N)==OldWeapon);
+            if(N>0&&N<=25)assert(WeaponTierSpellBonus(N)>WeaponTierSpellBonus(N-1));
+            assert(WeaponRaritySpellBonus(N)==(WR<0.f?0.f:WR>0.075f?0.075f:WR));
+            const float OldAccessory=AT<0.f?0.f:AT>0.25f?0.25f:AT;
+            const float ExpectedAccessory=OldAccessory+0.006f*Clamp(Clamp(N,0,25)-21,0,4);
+            assert(AccessoryTierManaBonus(N)==ExpectedAccessory);
+            if(N<=21)assert(AccessoryTierManaBonus(N)==OldAccessory);
+            if(N>0&&N<=25)assert(AccessoryTierManaBonus(N)>AccessoryTierManaBonus(N-1));
+            assert(AccessoryRarityManaBonus(N)==(AR<0.f?0.f:AR>0.10f?0.10f:AR));
+        }
+        static_assert(WeaponTierSpellBonus(25)>0.3949f&&WeaponTierSpellBonus(25)<0.3951f);
+        static_assert(AccessoryTierManaBonus(25)>0.2739f&&AccessoryTierManaBonus(25)<0.2741f);
+        static_assert(WeaponTierSpellBonus(999)==WeaponTierSpellBonus(25));
+        static_assert(AccessoryTierManaBonus(999)==AccessoryTierManaBonus(25));
+        static_assert(EquipmentArmorCeiling==0.34f);
+        static_assert(LegendaryArmorBonus(false)==0.f&&LegendaryArmorBonus(true)==0.015f);
+        static_assert(LegendaryHasteBonus(false)==0.f&&LegendaryHasteBonus(true)==0.025f);
         static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
         static_assert(GearMasteryRating(80)>0.11999f&&GearMasteryRating(80)<0.12001f);
         static_assert(GearMasteryRating(250)>0.13999f&&GearMasteryRating(250)<0.14001f);
@@ -191,9 +1835,18 @@ int main() {
             assert(SpellHitDamage(float(D),1.f)<=650.f&&SpellHitDamage(float(D),1.f)<=float(D));
             assert(SpellHitDamage(float(D*2),2.f)==2.f*SpellHitDamage(float(D),1.f));
         }
+        static_assert(LevelSpellPowerMultiplier(1)==1.f);
+        static_assert(LevelSpellPowerMultiplier(0)==LevelSpellPowerMultiplier(1));
+        static_assert(LevelSpellPowerMultiplier(31)==1.75f);
+        static_assert(LevelSpellPowerMultiplier(100)==LevelSpellPowerMultiplier(999));
+        for(int L=1;L<=100;++L){
+            const float Original=1.f+0.025f*(L-1<30?L-1:30)+0.012f*(L>31?L-31:0);
+            assert(LevelSpellPowerMultiplier(L)==Original);
+            if(L>1)assert(LevelSpellPowerMultiplier(L)>LevelSpellPowerMultiplier(L-1));
+        }
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
-        static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
-        static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
+        static_assert(MeleeLevelBonusBps(31)==3000&&MeleeLevelBonusBps(32)==3070);
+        static_assert(MeleeLevelBonusBps(100)==7830&&MeleeLevelBonusBps(999)==7830);
         static_assert(SecondaryRating(0.f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.05f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.1f,0.f,0.2f)==0.1f);
@@ -208,18 +1861,29 @@ int main() {
             if(I>1)assert(Effective>SecondaryRating((I-1)*0.001f,0.f,0.2f));
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
-        static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
-        static_assert(EnemyHealthScaleBps(100,false)==25900&&EnemyHealthScaleBps(100,true)==32920);
-        static_assert(EnemyHealthScaleBps(32,false)==19100&&EnemyHealthScaleBps(32,true)==20680);
+        static_assert(EnemyHealthScaleBps(31,false)==17500&&EnemyHealthScaleBps(31,true)==20500);
+        static_assert(EnemyHealthScaleBps(100,false)==22675&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyHealthScaleBps(32,false)==17575&&EnemyHealthScaleBps(32,true)==20680);
         static_assert(EnemyDamageScaleBps(1)==10000&&EnemyDamageScaleBps(100)==17740);
         static_assert(EnemyHealthScaleBps(-1,false)==10000&&EnemyHealthScaleBps(999,true)==32920);
         for(int L=2;L<=100;++L) {
-            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?300:100));
+            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?250:75));
             assert(EnemyHealthScaleBps(L,true)-EnemyHealthScaleBps(L-1,true)==(L<=31?350:180));
             assert(EnemyHealthScaleBps(L,false)<=EnemyHealthScaleBps(L,true));
             assert(EnemyDamageScaleBps(L)>EnemyDamageScaleBps(L-1));
             const int Step=MeleeLevelBonusBps(L)-MeleeLevelBonusBps(L-1);
-            assert(Step==(L<=31?80:40));
+            assert(Step==(L<=31?100:70));
+            const int Early=Clamp(L-1,0,30),Late=Clamp(L-31,0,69);
+            const int OldNormal=10000+300*Early+100*Late;
+            const int OldMelee=10000+80*Early+40*Late;
+            const int NewMelee=10000+MeleeLevelBonusBps(L);
+            const int NewNormal=EnemyHealthScaleBps(L,false);
+            // Compare level-only damage / HP ratios without float rounding.
+            assert(1LL*NewMelee*OldNormal>1LL*OldMelee*NewNormal);
+            assert(NewNormal<OldNormal);
+            assert(NewMelee>OldMelee);
+            assert(EnemyHealthScaleBps(L,true)==10000+350*Early+180*Late);
+            assert(EnemyDamageScaleBps(L)==10000+120*Early+60*Late);
         }
     }
     using namespace MoonfallIslandQuest;

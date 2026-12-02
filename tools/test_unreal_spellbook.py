@@ -328,6 +328,200 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_currency_layout_portable_bounds(self):
+        compiler = shutil.which("g++") or shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("C++17 compiler unavailable")
+        code = r"""
+#include "MoonfallCurrencyLayout.h"
+#include "MoonfallMoney.h"
+#include <cassert>
+#include <limits>
+int main() {
+ using namespace MoonfallCurrencyLayout;
+ using MoonfallMoney::BagSpace;
+ for(int cap=100;cap<=500;cap+=50){
+  assert(MoonfallMoney::BagSpaceStatus(0,cap)==BagSpace::Normal);
+  assert(MoonfallMoney::BagSpaceStatus(cap-cap/10-1,cap)==BagSpace::Normal);
+  assert(MoonfallMoney::BagSpaceStatus(cap-cap/10,cap)==BagSpace::NearFull);
+  assert(MoonfallMoney::BagSpaceStatus(cap-1,cap)==BagSpace::NearFull);
+  assert(MoonfallMoney::BagSpaceStatus(cap,cap)==BagSpace::Full);
+  assert(MoonfallMoney::BagSpaceStatus(cap+1,cap)==BagSpace::OverCapacity);
+  assert(!MoonfallMoney::BagHasRoom(cap,cap));
+ }
+ assert(MoonfallMoney::BagSpaceStatus(-1,100)==BagSpace::Invalid);
+ assert(MoonfallMoney::BagSpaceStatus(0,101)==BagSpace::Invalid);
+ for(int w=320;w<=1600;w+=40)for(int h=304;h<=1000;h+=40){
+  auto button=ResolveBagButton(float(w),float(h));
+  assert(button.Valid && button.W>=64 && button.X>=0 && button.X+button.W<=w);
+  assert(button.Y>=0 && button.Y+button.H<=h);
+  assert(button.Hit(button.X,button.Y));
+  assert(!button.Hit(button.X+button.W,button.Y));
+  assert(!button.Hit(button.X,button.Y+button.H));
+  assert(!button.Hit(std::numeric_limits<float>::quiet_NaN(),button.Y));
+ }
+ assert(!ResolveBagButton(319,240).Valid);
+ assert(!ResolveBagButton(320,303).Valid);
+ assert(FormatAmount(0)=="0");
+ assert(FormatAmount(999)=="999");
+ assert(FormatAmount(1000)=="1,000");
+ assert(FormatAmount(99999999)=="99,999,999");
+ assert(FormatAmount(100000000)=="100,000,000");
+ assert(FormatAmount(std::numeric_limits<std::int64_t>::min())=="-9,223,372,036,854,775,808");
+ assert(FormatAmount(std::numeric_limits<std::int64_t>::max())=="9,223,372,036,854,775,807");
+ const float widths[Count]={140,60,35,35,120};
+ auto wide=Resolve(widths,18,550,26,.78f,true);
+ assert(wide.Valid && !wide.PrefixAbove && wide.Scale==.78f);
+ assert(wide.Spacing==Gap);
+ auto cramped=Resolve(widths,18,170,18,.78f,false);
+ assert(cramped.Valid && cramped.Spacing==CompactGap);
+ assert(cramped.Scale>170.f/(60+35+35+120+3*Gap));
+ const float noPrefix[Count]={std::numeric_limits<float>::quiet_NaN(),60,35,35,120};
+ auto ignored=Resolve(noPrefix,18,170,18,.78f,false);
+ assert(ignored.Valid && ignored.Width==cramped.Width);
+ assert(!Resolve(noPrefix,18,170,18,.78f,true).Valid);
+ auto narrow=Resolve(widths,18,245,30,.78f,true);
+ assert(narrow.Valid && narrow.PrefixAbove && narrow.Y[0]<narrow.Y[1]);
+ for(int w=100;w<=800;w+=5) for(int h=10;h<=40;h+=2)
+  for(bool prefix:{false,true}){
+   auto p=Resolve(widths,18,float(w),float(h),.86f,prefix);
+   assert(p.Valid && p.Width<=w+.001f && p.Height<=h+.001f);
+   assert(p.Spacing==Gap || p.Spacing==CompactGap);
+   for(int i=1;i<Count;++i){
+    assert(p.Y[i]==p.Y[1]);
+    assert(p.X[i]+widths[i]*p.Scale<=w+.001f);
+    if(i>1)assert(p.X[i]>=p.X[i-1]+widths[i-1]*p.Scale);
+   }
+  }
+ assert(!Resolve(widths,18,0,30,.78f,true).Valid);
+ assert(!Resolve(widths,18,300,std::numeric_limits<float>::infinity(),.78f,true).Valid);
+ const float bad[Count]={0,20,-1,20,30};
+ assert(!Resolve(bad,18,300,26,.78f,false).Valid);
+}
+"""
+        code = "#include <initializer_list>\n" + code
+        with tempfile.TemporaryDirectory() as temp:
+            source = pathlib.Path(temp) / "currency_layout.cpp"
+            binary = pathlib.Path(temp) / "currency_layout"
+            source.write_text(code)
+            subprocess.run([compiler, "-std=c++17", "-I", str(SRC), str(source), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
+
+    def test_wallet_displays_salvage_next_to_coins(self):
+        hero = HERO.read_text()
+        hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
+        wallet = hero.split("FString AMoonfallHeroPawn::GetWalletText() const", 1)[1].split("\n}", 1)[0]
+        self.assertIn('TEXT("%sg %ss %sc | Salvage %s")', wallet)
+        self.assertIn("FormatAmount(Wallet.LooseCopper())", wallet)
+        self.assertIn("FormatAmount(Salvage)", wallet)
+        self.assertIn("if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(", hud)
+        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f", hud)
+        for token in ('TEXT("Bag %d free")', 'TEXT("Bag full (0 free)")', 'TEXT("Bag over capacity")', 'TEXT("Bag unavailable")'):
+            self.assertIn(token, hud)
+        self.assertIn("Hero->BagCapacity-BagCount", hud)
+        self.assertIn("if(bRightAlign)X+=FMath::Max(0.f,Width-Layout.Width);", hud)
+        self.assertIn("MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity)", hud)
+        strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
+        for token in ('TEXT("g")', 'TEXT("s")', 'TEXT("c")', 'TEXT("Salvage ")',
+                      "FormatAmount(Wallet.Gold())", "FormatAmount(Hero->Salvage)",
+                      "GetTextSize(*Labels[I]", "MoonfallCurrencyLayout::Resolve(", "DrawText(*Labels[I],Colors[I]"):
+            self.assertIn(token, strip)
+        self.assertIn("X+Layout.X[I],Y+Layout.Y[I]", strip)
+        refresh = strip.split("if(!bCurrencyLabelsCached||CachedCurrencyCopper!=Wallet.Copper||CachedCurrencySalvage!=Hero->Salvage)", 1)[1].split("const FString* Labels[]", 1)[0]
+        self.assertEqual(refresh.count("FormatAmount("), 4)
+        self.assertIn("CachedCurrencyCopper=Wallet.Copper;", refresh)
+        self.assertIn("CachedCurrencySalvage=Hero->Salvage;", refresh)
+        self.assertIn("bCurrencyLabelsCached=true;", refresh)
+        self.assertNotIn("FormatAmount(", strip.split("const FString* Labels[]", 1)[1])
+        self.assertIn("FString CachedCurrencyLabels[4];", HUD.with_suffix(".h").read_text())
+        self.assertIn("bCurrencyMetricsCached=false;", refresh)
+        metrics = strip.split("if(!bCurrencyMetricsCached||CachedCurrencyFont.Get()!=Font||", 1)[1].split("if(!bCurrencyMetricsCached)return;", 1)[0]
+        self.assertIn("CachedCurrencyViewport!=Viewport||CachedCurrencyPrefix!=Prefix", metrics)
+        self.assertIn("GetTextSize(*Labels[I],CachedCurrencyWidths[I],LabelHeight,Font,1.f)", metrics)
+        self.assertIn("CachedCurrencyFont=Font;", metrics)
+        self.assertIn("CachedCurrencyViewport=Viewport;", metrics)
+        self.assertIn("CachedCurrencyPrefix=Prefix;", metrics)
+        self.assertIn("FMath::IsFinite(CachedCurrencyWidths[I])", metrics)
+        self.assertEqual(strip.count("GetTextSize("), 1)
+        self.assertIn("MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight", strip)
+        self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
+        self.assertIn("DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
+        self.assertIn('FString(TEXT("B: "))+GetBagCurrencyLabel()', hud)
+        self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY)", hud)
+        self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", hero)
+        self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)", hero)
+        self.assertIn('ActionName="BackpackPointer",Key=F10', (ROOT / "MoonfallUnreal" / "Config" / "DefaultInput.ini").read_text())
+        self.assertIn("!Pointer->IsInputKeyDown(EKeys::F10)", hero)
+        self.assertIn("!Pointer->bShowMouseCursor||!MoonfallCurrencyLayout::ResolveBagButton(PointerW,PointerH).Valid", hero)
+        for signature, marker in (
+            ("ToggleAtlas()", "bAtlasOpen = !bAtlasOpen;"),
+            ("ToggleInventory()", "bInventoryOpen = !bInventoryOpen;"),
+            ("OpenOptions()", "bOptionsOpen = !bOptionsOpen;"),
+            ("ToggleTalentWeb()", "bTalentWebOpen=true;"),
+            ("OpenFocusedResidentContext()", "FocusedResident = Resident;"),
+            ("CastRightMouse()", "FocusedResident = Resident;"),
+            ("RespawnAtCheckpoint()", "DefeatElapsedSeconds = 0.f;"),
+        ):
+            body = hero.split("void AMoonfallHeroPawn::" + signature, 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("ReleaseBackpackPointer();"), body.index(marker))
+        damage = hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(", 1)[1].split("\n}", 1)[0]
+        defeat = damage.split("if (Health <= 0.f) {", 1)[1]
+        self.assertLess(defeat.index("ReleaseBackpackPointer();"), defeat.index("CloseResidentContext();"))
+        self.assertIn("if (BackpackPointerOwner.IsValid()) return;", hero)
+        self.assertIn("Fishing.Stage==MoonfallFishing::EStage::Idle&&!FishingPointerOwner.IsValid()", hero)
+        self.assertIn('TEXT(" | F10")', hud)
+        release = hero.split("void AMoonfallHeroPawn::ReleaseBackpackPointer()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(release.index("BackpackPointerOwner.Reset()"), release.index("PC->SetInputMode(FInputModeGameOnly())"))
+        self.assertIn("PC->GetPawn()!=this", release)
+        click = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(click.index("if(BackpackPointerOwner.IsValid())return;"), click.index("RightHandAction();", click.index("if(BackpackPointerOwner.IsValid())return;")))
+        self.assertNotIn("DrawCurrencyStrip(CurrencyX,", hud)
+        self.assertNotIn("DrawText(BagWarning,", hud)
+        self.assertIn("PanelWidth-36.f,15.f,0.78f,FString(),true", hud)
+        self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
+        self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
+
+    def test_merchant_transactions_reject_active_world_save(self):
+        hero = HERO.read_text()
+        for signature, mutation in (
+            ("SellMerchantItem()", "InventoryItemCodes.RemoveAt(Index)"),
+            ("BuyMerchantItem()", "InventoryItemCodes.Add(Code)"),
+            ("ConfirmBagUpgrade()", "BagCapacity+=MoonfallMoney::BagStep"),
+            ("CanTransferVaultItem() const", "const auto& Source="),
+        ):
+            body = hero.split("bool AMoonfallHeroPawn::" + signature, 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+        for signature in ("IsMerchantConfirmationCurrent() const", "IsBagUpgradeConfirmationCurrent() const"):
+            body = hero.split("bool AMoonfallHeroPawn::" + signature, 1)[1].split("\n}", 1)[0]
+            self.assertIn("if(bWorldProgressSaveInProgress||", body)
+        vault = hero.split("bool AMoonfallHeroPawn::ChooseVaultAction(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(vault.index("if(!CanTransferVaultItem())"), vault.index("Destination.Add(Code)"))
+
+    def test_salvage_capacity_hint_shares_transaction_reward(self):
+        hero = HERO.read_text()
+        hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
+        hint = hero.split("bool AMoonfallHeroPawn::IsInventorySalvagePayoutCapped(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[0]
+        self.assertIn("InventorySalvageReward(InventoryItemCodes[InventoryIndex])", hint)
+        self.assertIn("Reward>0&&Reward>InventorySalvageCap-Salvage", hint)
+        salvage = hero.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split(
+            "bool AMoonfallHeroPawn::UpgradeInventoryItem(", 1)[0]
+        self.assertIn("InventorySalvageReward(Code)", salvage)
+        self.assertIn("bAdvisorHasSelection&&Hero->IsInventorySalvagePayoutCapped(Selected)", hud)
+        self.assertIn("SALVAGE CAP: ITEM KEPT", hud)
+
+    def test_salvage_rejects_truncated_rewards_before_removing_items(self):
+        hero = HERO.read_text()
+        salvage = hero.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split(
+            "bool AMoonfallHeroPawn::UpgradeInventoryItem(", 1)[0]
+        cap = salvage.index("if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;")
+        self.assertLess(salvage.index("if (Salvage < 0 || Salvage > MaxSalvage"), cap)
+        self.assertLess(cap, salvage.index("Salvage = PreviousSalvage + SalvageReward;"))
+        self.assertLess(cap, salvage.index("InventoryItemCodes.RemoveAt(InventoryIndex);"))
+        self.assertIn("InventoryItemCodes.Insert(Code,InventoryIndex);", salvage)
+        self.assertIn("Salvage=PreviousSalvage;", salvage)
+
     def test_direct_gear_mutations_reject_competing_menu_owners(self):
         hero = HERO.read_text()
         for return_type, method, mutation in (

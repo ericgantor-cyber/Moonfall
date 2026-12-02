@@ -15,12 +15,12 @@ try {
     & (Join-Path $PSScriptRoot 'Test-DungeonNative.ps1') -UnrealRoot $UnrealRoot -ReportDirectory $ReportDirectory
     if (-not $?) { throw 'Native dungeon automation failed.' }
     $log = Join-Path $ReportDirectory 'Moonfall-Dungeon-UE54.log'
-    $required = @('Moonfall.Equipment.V19EditorIsolation')
+    $required = @('Moonfall.Equipment.V19EditorIsolation','Moonfall.Equipment.ShieldBoundary','Moonfall.Equipment.ShieldSaveMigration')
     $parsed = & (Join-Path $PSScriptRoot 'Read-NativeAutomationResults.ps1') -LogText (Get-Content -LiteralPath $log -Raw) -Required $required
-    if ($parsed.AnyNativeTestFailed -or -not $parsed.Results[$required[0]]) {
-        throw 'V19 activation and isolation were not explicitly verified.'
+    if ($parsed.AnyNativeTestFailed -or ($parsed.Results.Values -contains $false)) {
+        throw 'V19 isolation, shield boundary and shield migration were not explicitly verified.'
     }
-    @('PreviewMode=V19','Moonfall.Equipment.V19EditorIsolation=True') |
+    @('PreviewMode=V19','Moonfall.Equipment.V19EditorIsolation=True','Moonfall.Equipment.ShieldBoundary=True','Moonfall.Equipment.ShieldSaveMigration=True') |
         Set-Content -LiteralPath (Join-Path $ReportDirectory 'V19-Activation.txt') -Encoding UTF8
     Write-Host 'MOONFALL_NATIVE_V19_ISOLATION_PASS'
 } finally {

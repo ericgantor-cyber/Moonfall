@@ -108,7 +108,21 @@ assert 'TEXT("ANCESTRY & PASSIVES")' in hud
 assert 'const float StatPanelWidth = PanelWidth - 30.f;' in hud
 assert 'if (RowY+StatsRowHeight > StatsBottom) break;' in hud
 assert 'if (RowY+RaceRowHeight > Top+PanelHeight-65.f) break;' in hud
-assert 'const bool bSection = Row == 1 || Row == 6 || Row == 10 || Row == 14 || Row == 18;' in hud
+# Derive expected section indices from actual stat row labels, not stale offsets.
+stat_rows = re.findall(r'^\s*(?:FString::Printf\()?TEXT\("([^"]+)"\)',
+                       section(hud, "const FString CharacterLines[] = {", "};"),
+                       re.MULTILINE)
+heading_prefixes = ("PRIMARY ATTRIBUTES", "SECONDARY STATS", "TERTIARY STATS",
+                    "MOONFALL TRAITS", "LEGENDARY EQUIPMENT PERKS",
+                    "EQUIPMENT SET BONUSES", "DUNGEON CAMPAIGN")
+for prefix in heading_prefixes:
+    assert sum(label.startswith(prefix) for label in stat_rows) == 1, prefix
+expected_sections = [i for i, label in enumerate(stat_rows)
+                     if label.startswith(heading_prefixes + ("COMBAT EFFECTS",))]
+section_match = re.search(r'const bool bSection = (Row == \d+(?: \|\| Row == \d+)*);', hud)
+assert section_match is not None
+actual_sections = [int(i) for i in re.findall(r'Row == (\d+)', section_match.group(1))]
+assert actual_sections == expected_sections, (actual_sections, expected_sections)
 assert 'const bool bSection = Row==0 || Row==2 || Row==5 || Row==7 || Row==10 || Row==12;' in hud
 assert 'TEXT("STATS & GEAR")' in hud and 'TEXT("STATS+GEAR")' in hud
 assert 'Select STATS & GEAR to view your equipment and attributes' in hud

@@ -33,6 +33,16 @@ for state in (
 assert defeat.index("bTalentWebOpen = false;") < defeat.index("bInventoryOpen = false;")
 assert 'PC->bShowMouseCursor = false;' in defeat
 
+# Defeat callbacks may synchronously respawn or destroy the pawn. Do not
+# clear the replacement gameplay state or publish health on a destroyed actor.
+defeat_guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;"
+assert defeat.count(defeat_guard) == 2
+assert defeat.index("CloseResidentContext();") < defeat.index(defeat_guard) < defeat.index("WaterVerticalIntent = 0;")
+assert defeat.index("ClearRingNavigationFocus();") < defeat.index("CloseInventorySearch();")
+assert defeat.index("ClearRingPointerDrag();") < defeat.index("CloseInventorySearch();")
+assert defeat.index("CloseInventorySearch();") < defeat.rindex(defeat_guard)
+assert re.search(r"OnDamageImpact\(DamageTaken\);[\s\S]*?if\(IsValid\(this\)&&!IsActorBeingDestroyed\(\)&&GetWorld\(\)\)\s+OnHealthChanged", defeat)
+
 respawn_start = cpp.index("void AMoonfallHeroPawn::RespawnAtCheckpoint()")
 respawn_end = cpp.index("\n}", respawn_start)
 respawn = cpp[respawn_start:respawn_end]
@@ -45,6 +55,26 @@ assert respawn.index("bTalentWebOpen = false;") < respawn.index("LoadWorldProgre
 for segment in (defeat, respawn):
     assert "bQuestLogOpen = false;" in segment
     assert "QuestLogSelection = 0;" in segment
+
+# Forced checkpoint recovery must clear modal ownership without invoking
+# a toggle that another open panel can block.
+recovery_guard = "if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;"
+assert recovery_guard in respawn
+cleanup = respawn.split(recovery_guard, 1)[1].split("ReconcileMasteryOrbOverlaps();", 1)[0]
+for state in ("bInventoryOpen=false", "bOptionsOpen=false", "bAtlasOpen=false",
+              "bCharacterStatsOpen=false", "bCharacterRacePageOpen=false",
+              "bCharacterRepPageOpen=false", "bCharacterProfessionsPageOpen=false",
+              "bSpellBookOpen=false", "bQuestLogOpen = false", "bCelestialWaitOpen=false",
+              "bInventoryScrollbarDragging=false", "ClearRingNavigationFocus()",
+              "ClearRingPointerDrag()", "CloseInventorySearch()", "CloseResidentContext()",
+              "SetInputMode(FInputModeGameOnly())", "PC->bShowMouseCursor=false"):
+    assert state in cleanup, state
+assert cleanup.index("bInventoryOpen=false") < cleanup.index("CloseInventorySearch()")
+assert cleanup.index("CloseResidentContext()") < cleanup.index("if(!IsValid(this)")
+assert "if (bInventoryOpen) ToggleInventory();" not in respawn
+assert respawn.index("if (!LoadWorldProgress())") < respawn.index(recovery_guard)
+loader = cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[0]
+assert "if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();" in loader
 
 # The hostile world is NEVER paused by browsing a menu. All menu variants
 # receive the cue, but only for a brief finite-time window.

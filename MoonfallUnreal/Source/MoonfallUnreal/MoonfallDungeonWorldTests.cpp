@@ -7,6 +7,7 @@
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallRuneSockets.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallMoney.h"
@@ -227,6 +228,60 @@ bool FMoonfallDungeonBossSaveRoundTripTest::RunTest(const FString& Parameters)
 }
 
 
+// Real native in-memory serialization, with no access to user save slots.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallShieldSaveMigrationTest,
+ "Moonfall.Equipment.ShieldSaveMigration",
+ EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMoonfallShieldSaveMigrationTest::RunTest(const FString& Parameters)
+{
+ namespace L=MoonfallEquipmentLayout;
+ constexpr int32 Offhand=static_cast<int32>(L::EFullSlot::OffHand);
+ const int32 Sword=L::EncodeFullItem(0,0,1,5);
+ const int32 Shield=L::EncodeFullItem(Offhand,0,2,10);
+ const int32 Legacy[]={Sword,0,0};
+ UMoonfallPersistentSave* Save=Cast<UMoonfallPersistentSave>(
+    UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
+ if(!TestNotNull(TEXT("Create shield migration fixture"),Save))return false;
+ Save->EquippedWeaponCode=Sword;
+ Save->EquippedArmorCode=0;
+ Save->EquippedAccessoryCode=0;
+ L::FFullLoadout Result{};
+ for(int32 Version=17;Version<=19;++Version){
+  Save->Version=Version;
+  const int32 Count=Version==17?L::SlotCount:Version==18?L::SixteenSlotCount:L::FullSlotCount;
+  Save->EquippedSlotCodes.Init(0,Count);
+  Save->EquippedSlotCodes[0]=Sword;
+  Save->InventoryItemCodes={Sword};
+  if(Version>=18){
+   Save->EquippedSlotCodes[Offhand]=Shield;
+   Save->InventoryItemCodes.Add(Shield);
+  }
+  TArray<uint8> Bytes;
+  if(!TestTrue(TEXT("Serialize shield fixture"),UGameplayStatics::SaveGameToMemory(Save,Bytes)))return false;
+  auto* Loaded=Cast<UMoonfallPersistentSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+  if(!TestNotNull(TEXT("Restore shield fixture"),Loaded))return false;
+  TestEqual(TEXT("Schema preserved"),Loaded->Version,Version);
+  TestTrue(TEXT("Exact inventory preserved"),Loaded->InventoryItemCodes==Save->InventoryItemCodes);
+  TestTrue(TEXT("Exact slot record preserved"),Loaded->EquippedSlotCodes==Save->EquippedSlotCodes);
+  const int32 Mirrors[]={Loaded->EquippedWeaponCode,Loaded->EquippedArmorCode,Loaded->EquippedAccessoryCode};
+  if(!TestTrue(TEXT("Restore validated loadout"),L::TryRestoreFlexibleFullLoadout(Mirrors,3,
+      Loaded->EquippedSlotCodes.GetData(),Loaded->EquippedSlotCodes.Num(),Loaded->Version,Loaded->InventoryItemCodes,Result)))return false;
+  TestEqual(TEXT("Shield preserved or zero-filled"),Result[Offhand],Version>=18?Shield:0);
+  TestEqual(TEXT("Main hand preserved"),Result[0],Sword);
+  if(Version>=18){
+   const auto Before=Result;
+   TArray<int32> Missing{Sword};
+   TestFalse(TEXT("Missing shield ownership rejects migration"),L::TryRestoreFlexibleFullLoadout(Legacy,3,
+      Loaded->EquippedSlotCodes.GetData(),Count,Version,Missing,Result));
+   TestTrue(TEXT("Failed migration leaves output unchanged"),Result==Before);
+  }
+ }
+ TestFalse(TEXT("V17 schema cannot carry offhand"),L::ValidSavedInventoryItem(Shield,17,L::FullSlotCount));
+ TestFalse(TEXT("Production nine-slot layout cannot carry offhand"),L::ValidSavedInventoryItem(Shield,19,L::SlotCount));
+ TestTrue(TEXT("V19 preview can carry offhand"),L::ValidSavedInventoryItem(Shield,19,L::FullSlotCount));
+ return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallEquipmentSaveRoundTripTest,
   "Moonfall.Dungeons.EquipmentSaveRoundTrip",
   EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -242,6 +297,11 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Fresh merchant stock has four faction groups"),Original->MerchantRestockUtc.Num(),4);
  for(const int64 Deadline:Original->MerchantRestockUtc)TestEqual(TEXT("Fresh specialty is ready"),Deadline,int64(0));
  TestEqual(TEXT("Default bag capacity"),Original->BagCapacity,100);
+ TestEqual(TEXT("Legacy identity version"),Original->InventoryIdentityVersion,0);
+ TestEqual(TEXT("Legacy rune ledger version"),Original->RuneLedgerVersion,0);
+ TestTrue(TEXT("Legacy rune state empty"),Original->RuneLedgerWords.IsEmpty()&&Original->JewelcraftingCompleted==0);
+ TestEqual(TEXT("Legacy next identity"),Original->NextInventoryInstanceId,int64(1));
+ TestTrue(TEXT("Legacy identity arrays empty"),Original->BagInstanceIds.IsEmpty()&&Original->VaultInstanceIds.IsEmpty());
  Original->BagCapacity=350;
  Original->WalletCopper=123456;
  Original->MerchantRestockUtc={0,1800000000LL,1800001800LL,0};
@@ -254,6 +314,27 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  auto RoundTrip = [this, Original](const TArray<int32>& Codes, int32 Version, bool bValidateMigration=false) -> bool {
   Original->Version = Version;
   Original->EquippedSlotCodes = Codes;
+  Original->InventoryIdentityVersion=1;
+  Original->BagInstanceIds.Reset();Original->VaultInstanceIds.Reset();
+  int64 NextId=4294967296LL;
+  for(int32 I=0;I<Original->InventoryItemCodes.Num();++I)Original->BagInstanceIds.Add(NextId++);
+  for(int32 I=0;I<Original->VaultItemCodes.Num();++I)Original->VaultInstanceIds.Add(NextId++);
+  Original->NextInventoryInstanceId=NextId;
+  Original->WornRuneInstanceIds.Init(0,Codes.Num());
+  for(int32 Slot=0;Slot<Codes.Num();++Slot){
+   if(Codes[Slot]<=0||!(Slot==0||Slot==1||Slot==3||Slot==4||Slot==5||Slot==6||Slot==7||Slot==10||Slot==11||Slot==12))continue;
+   const int32 I=Original->InventoryItemCodes.Find(Codes[Slot]);
+   if(Original->BagInstanceIds.IsValidIndex(I))Original->WornRuneInstanceIds[Slot]=Original->BagInstanceIds[I];
+  }
+  MoonfallRuneSockets::Ledger Runes;
+  Runes.NextId=static_cast<uint64_t>(NextId);
+  Runes.Bag.Grant(MoonfallRuneSockets::Rune::GreaterMight);
+  std::vector<uint64_t> Words;
+  if(!TestTrue(TEXT("Encode rune ledger"),MoonfallRuneSockets::EncodeLedger(Runes,Words)))return false;
+  Original->RuneLedgerVersion=1;
+  Original->JewelcraftingCompleted=17;
+  Original->RuneLedgerWords.Reset();
+  for(auto Word:Words)Original->RuneLedgerWords.Add(static_cast<int64>(Word));
   TArray<uint8> Bytes;
   if (!TestTrue(TEXT("Serialize equipment record to memory"),
         UGameplayStatics::SaveGameToMemory(Original, Bytes))) return false;
@@ -261,6 +342,14 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
     UGameplayStatics::LoadGameFromMemory(Bytes));
   if (!TestNotNull(TEXT("Deserialize equipment record from memory"), Restored)) return false;
   TestEqual(TEXT("Schema version preserved"), Restored->Version, Version);
+  TestEqual(TEXT("Identity extension version preserved"),Restored->InventoryIdentityVersion,1);
+  TestEqual(TEXT("Rune extension version preserved"),Restored->RuneLedgerVersion,1);
+  TestEqual(TEXT("Jewelcrafting progress preserved"),Restored->JewelcraftingCompleted,17);
+  TestTrue(TEXT("Rune words preserved"),Restored->RuneLedgerWords==Original->RuneLedgerWords);
+  TestEqual(TEXT("64-bit next identity preserved"),Restored->NextInventoryInstanceId,Original->NextInventoryInstanceId);
+  TestTrue(TEXT("Bag identity order preserved"),Restored->BagInstanceIds==Original->BagInstanceIds);
+  TestTrue(TEXT("Exact worn identities preserved"),Restored->WornRuneInstanceIds==Original->WornRuneInstanceIds);
+  TestTrue(TEXT("Vault identity order preserved"),Restored->VaultInstanceIds==Original->VaultInstanceIds);
   TestEqual(TEXT("Wallet copper round trips"),Restored->WalletCopper,Original->WalletCopper);
   TestEqual(TEXT("Bag capacity round trips"),Restored->BagCapacity,Original->BagCapacity);
   TestTrue(TEXT("Faction restock timestamps round trip"),Restored->MerchantRestockUtc==Original->MerchantRestockUtc);
@@ -526,6 +615,30 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  Mastery::State AfterRejectedWrite{};
  if(!TestTrue(TEXT("Rejected mastery write preserves record"),MoonfallMasterySave::Read(*MasteryRecord,AfterRejectedWrite)))return false;
  TestTrue(TEXT("Mastery record content retained"),AfterRejectedWrite.XP==Earned.XP&&AfterRejectedWrite.Collected==Earned.Collected);
+ auto* Campaign=Cast<UMoonfallPersistentSave>(
+   UGameplayStatics::CreateSaveGameObject(UMoonfallPersistentSave::StaticClass()));
+ if(!TestNotNull(TEXT("Create campaign mastery fixture"),Campaign))return false;
+ Mastery::State CampaignEarned{},CampaignDecoded{};
+ if(!TestTrue(TEXT("Absent campaign record is legacy zero"),MoonfallMasterySave::ReadCampaign(*Campaign,CampaignDecoded)))return false;
+ CampaignEarned.ElementXP={100,300,650,1100,4800,8000};
+ if(!TestTrue(TEXT("Write campaign mastery"),MoonfallMasterySave::WriteCampaign(CampaignEarned,*Campaign)))return false;
+ TArray<uint8> CampaignBytes;
+ if(!TestTrue(TEXT("Serialize campaign mastery"),UGameplayStatics::SaveGameToMemory(Campaign,CampaignBytes)))return false;
+ auto* CampaignReload=Cast<UMoonfallPersistentSave>(UGameplayStatics::LoadGameFromMemory(CampaignBytes));
+ if(!TestNotNull(TEXT("Deserialize campaign mastery"),CampaignReload))return false;
+ if(!TestTrue(TEXT("Read campaign mastery"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded)))return false;
+ TestTrue(TEXT("All school XP retained"),CampaignDecoded.ElementXP==CampaignEarned.ElementXP);
+ TestTrue(TEXT("Preview remains absent"),CampaignReload->SkillMasteryVersion==0&&CampaignReload->ElementalMasteryXP.IsEmpty());
+ CampaignReload->CampaignElementalMasteryXP[3]=Mastery::MaxXP+1;
+ TestFalse(TEXT("Invalid restoration XP rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
+ TestTrue(TEXT("Rejected read does not change output"),CampaignDecoded.ElementXP==CampaignEarned.ElementXP);
+ CampaignReload->CampaignElementalMasteryXP[3]=1100;
+ CampaignReload->CampaignElementalMasteryVersion=2;
+ TestFalse(TEXT("Future campaign record rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
+ CampaignReload->CampaignElementalMasteryVersion=1;
+ CampaignReload->CampaignElementalMasteryXP.Pop();
+ TestFalse(TEXT("Truncated campaign record rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
+
 
 
  return !HasAnyErrors();
@@ -609,6 +722,5 @@ bool FMoonfallCelestialSaveRoundTripTest::RunTest(const FString& Parameters)
  }
  return !HasAnyErrors();
 }
-
 
 #endif

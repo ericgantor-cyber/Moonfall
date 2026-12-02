@@ -10,7 +10,7 @@ func _initialize()->void:
  call_deferred("_run")
 func _run()->void:
  var items:Array[Dictionary]=CATALOG.generate_catalog()
- check(items.size()==276,"six tiers of 46 unique items")
+ check(items.size()==294,"six tiers of 49 unique items")
  var ids:Dictionary={}
  for item in items:
   check(not ids.has(item["id"]),"unique id "+str(item["id"]))
@@ -29,5 +29,15 @@ func _run()->void:
  check(CATALOG.loot_for_level(18,-7).get("tier")==3,"loot tier clamps and handles negative seed")
  check(CATALOG.weapon_damage_multiplier(CATALOG.get_item("moonsteel_sword"))>1.0,"weapon scaling")
  check(CATALOG.armor_bonus(CATALOG.get_item("ironbark_sentinel_chest"))>0,"armor stat")
+ check(CATALOG.SHIELDS.size()==4,"four shield families including legacy shield")
+ for material in CATALOG.MATERIAL_TIERS:
+  var prefix:String=material.to_lower()+"_"
+  var buckler:Dictionary=CATALOG.get_item(prefix+"buckler")
+  var kite:Dictionary=CATALOG.get_item(prefix+"kite_shield")
+  var tower:Dictionary=CATALOG.get_item(prefix+"tower_shield")
+  check(CATALOG.shield_rating(tower)>CATALOG.shield_rating(kite) and CATALOG.shield_rating(kite)>CATALOG.shield_rating(buckler),"shield family tradeoffs")
+  check(CATALOG.shield_rating(CATALOG.get_item(prefix+"shield"))>0,"legacy shield preserved")
+ check(CATALOG.shield_rating(CATALOG.get_item("moonsteel_tome"))==0,"nonshield offhand excluded")
+ check(CATALOG.shield_rating({"category":"offhand","family":"Tower Shield","id":"missing","power":999})==0,"invalid shield rejected")
  print("EQUIPMENT CATALOG "+("PASS" if failures==0 else "FAIL"))
  quit(0 if failures==0 else 1)

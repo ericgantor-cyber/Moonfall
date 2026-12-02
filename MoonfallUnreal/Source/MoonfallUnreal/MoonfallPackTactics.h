@@ -19,6 +19,71 @@ inline int RangedRepositionMode(double Distance){
  if(!std::isfinite(Distance)||Distance<0.0)return 0;
  return Distance<280.0?-1:Distance>520.0?1:0;
 }
+// Authored ordinary melee personalities. Zero preserves existing behavior.
+struct FPersonality {float Chase,Flank,Strafe;};
+constexpr FPersonality Personality(int Kind,bool Eligible){
+ if(!Eligible)return {1.f,1.f,1.f};
+ return Kind==1?FPersonality{1.12f,0.65f,0.85f}:
+        Kind==2?FPersonality{0.95f,1.35f,1.15f}:
+        Kind==3?FPersonality{0.85f,1.05f,1.25f}:FPersonality{1.f,1.f,1.f};
+}
+// Automatic assignment is a spawn-time choice, not a per-tick random roll.
+// Explicit 0..3 overrides survive; invalid values fail to the neutral profile.
+// Native scouts prefer flanking; bosses, elites, ranged and practice actors
+// are excluded by the caller. No persistence across actor recreation implied.
+constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned ActorId){
+ if(!Eligible)return 0;
+ if(Requested>=0&&Requested<=3)return Requested;
+ if(Requested!=-1)return 0;
+ if(Scout)return 2;
+ const unsigned Roll=ActorId%10u;
+ return Roll<4u?0:Roll<7u?1:Roll<9u?2:3;
+}
+// Specialized strikes reuse the existing single committed attack and tell.
+// No added hit, cooldown timer, projectile or damage callback.
+struct FSpecializedStrike {int Kind;float Windup,Damage,Range;};
+constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
+ bool Eligible,bool Ranged,bool Caster){
+ if(!Eligible||Sequence<=0||Sequence%4!=0)return {0,0.f,0.f,0.f};
+ if(Ranged)return Caster?FSpecializedStrike{5,1.45f,1.f,1.f}
+                         :FSpecializedStrike{4,1.15f,1.1f,1.f};
+ return PersonalityKind==1?FSpecializedStrike{1,1.05f,1.8f,1.f}
+       :PersonalityKind==2?FSpecializedStrike{2,0.90f,0.90f,1.35f}
+       :PersonalityKind==3?FSpecializedStrike{3,0.80f,1.05f,1.15f}
+       :FSpecializedStrike{0,0.f,0.f,0.f};
+}
+// A support cast replaces a normal attack. Limited attempts and a single
+// successful reception per ally prevent mutual healing loops.
+inline constexpr int SupportAttempts=2;
+inline constexpr float SupportWindup=1.4f,SupportRecovery=3.f;
+inline float SupportHeal(float Health,float MaxHealth,int Received){
+ if(Received!=0||!std::isfinite(Health)||!std::isfinite(MaxHealth)
+    ||Health<=0.f||MaxHealth<=0.f||Health>=MaxHealth||Health/MaxHealth>0.55f)return 0.f;
+ return std::fmin(80.f,std::fmin(MaxHealth*0.12f,MaxHealth-Health));
+}
+// Wards compete with heals for the same finite support cast budget.
+inline constexpr float WardDuration=4.f, WardWindup=1.2f;
+inline bool CanSupportWard(float Health,float MaxHealth,int Received,float Now,float PostureUntil){
+ return Received==0&&std::isfinite(Health)&&std::isfinite(MaxHealth)&&MaxHealth>0.f
+    &&Health>0.f&&Health<=MaxHealth&&Health/MaxHealth>0.55f&&Health/MaxHealth<=0.85f
+    &&std::isfinite(Now)&&Now>=0.f&&std::isfinite(PostureUntil)&&Now>=PostureUntil
+    &&std::isfinite(Now+WardDuration)&&Now+WardDuration>Now;
+}
+inline bool WardActive(float Now,float Until){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
+    &&Until>Now&&Until-Now<=WardDuration+0.001f;
+}
+inline bool CanDispelWard(int School,float Now,float Until,bool Eligible){
+ return Eligible&&School==2&&WardActive(Now,Until);
+}
+inline float WardDamage(float Damage,float Now,float Until,bool Eligible){
+ if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!WardActive(Now,Until))return Damage;
+ // Absorb at most 25% and 40 HP, never negate a hit.
+ return Damage-std::fmin(Damage*0.25f,40.f);
+}
+constexpr bool SupportSlot(int Member,int GroupSize,bool Elite){
+ return !Elite&&Member==1&&GroupSize>=6;
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
@@ -29,10 +94,30 @@ constexpr float AttackSlotDelay(int WindingAllies,unsigned int ActorId){
  return 0.25f+0.15f*static_cast<float>(Count)+0.035f*static_cast<float>(ActorId%4u);
 }
 constexpr float RoleAdjustedSlotDelay(float Delay,bool Leader){return Delay<=0.f?0.f:(Leader?Delay*0.8f:Delay);}
+// Use the observed remaining attack warning to avoid constant retry polling.
+// Keep short retries responsive and long warnings bounded, preserving turn taking.
+inline float CoordinatedRetry(float Base,float WarningRemaining,bool Leader){
+ if(!std::isfinite(Base)||Base<=0.f)return 0.f;
+ const float RoleDelay=RoleAdjustedSlotDelay(Base,Leader);
+ const float Remaining=std::isfinite(WarningRemaining)&&WarningRemaining>0.f
+   ?std::fmin(0.80f,WarningRemaining+0.05f):0.f;
+ return std::fmin(0.85f,std::fmax(RoleDelay,Remaining));
+}
+// Different active boss-minion encounters cannot reserve each other's slots.
+// Ordinary unparented packs retain their existing local coordination.
+constexpr bool SameParentGroup(bool SelfHasParent,bool OtherHasParent,bool SameParent){
+ return (!SelfHasParent&&!OtherHasParent)||(SelfHasParent&&OtherHasParent&&SameParent);
+}
 inline float YieldRepositionStep(double Distance,double Range,float Delta,bool Eligible){
  if(!Eligible||!std::isfinite(Distance)||!std::isfinite(Range)||!std::isfinite(Delta)
      ||Range<=0.0||Distance<=Range*0.65||Distance>Range||Delta<=0.f)return 0.f;
  return std::fmin(18.f,180.f*Delta);
+}
+// Yielding flankers and cautious enemies use their existing side lanes.
+inline float FormationYieldStep(double Distance,double Range,float Delta,bool Eligible,int Kind){
+ const float Base=YieldRepositionStep(Distance,Range,Delta,Eligible);
+ const auto P=Personality(Kind,true);
+ return std::fmin(18.f,Base*P.Strafe);
 }
 static_assert(ApproachLaneIndex(8u)==0u&&ApproachLaneDistance(7u)==145.f,"Lane bounds");
 static_assert(!ShouldYieldAttackSlot(0)&&ShouldYieldAttackSlot(1),"Pack turn taking");

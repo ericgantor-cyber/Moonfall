@@ -3,10 +3,30 @@
 #include "MoonfallSkillMastery.h"
 
 namespace MoonfallMasterySave {
+inline bool ReadCampaign(const UMoonfallPersistentSave& Save,MoonfallSkillMastery::State& Out){
+ namespace M=MoonfallSkillMastery;
+ M::State Next{};
+ if(Save.CampaignElementalMasteryVersion==0){
+  if(!Save.CampaignElementalMasteryXP.IsEmpty())return false;
+ }else{
+  if(Save.CampaignElementalMasteryVersion!=1||Save.CampaignElementalMasteryXP.Num()!=6)return false;
+  for(int I=0;I<6;++I)Next.ElementXP[I]=Save.CampaignElementalMasteryXP[I];
+ }
+ if(!M::Valid(Next))return false;
+ Out=Next;return true;
+}
+inline bool WriteCampaign(const MoonfallSkillMastery::State& State,UMoonfallPersistentSave& Save){
+ if(!MoonfallSkillMastery::Valid(State))return false;
+ Save.CampaignElementalMasteryXP.Reset(6);
+ for(int XP:State.ElementXP)Save.CampaignElementalMasteryXP.Add(XP);
+ Save.CampaignElementalMasteryVersion=1;
+ return true;
+}
+
 inline bool Read(const UMoonfallPersistentSave& Save,MoonfallSkillMastery::State& Out) {
  namespace M=MoonfallSkillMastery;
  if(Save.SkillMasteryVersion==0){
-  if(!Save.SkillMasteryXP.IsEmpty()||!Save.SkillMasteryOrbWords.IsEmpty())return false;
+  if(!Save.SkillMasteryXP.IsEmpty()||!Save.SkillMasteryOrbWords.IsEmpty()||!Save.ElementalMasteryXP.IsEmpty())return false;
   Out=M::State{};return true;
  }
  if(Save.SkillMasteryVersion!=M::RecordVersion||Save.SkillMasteryXP.Num()!=M::SkillCount
@@ -19,7 +39,14 @@ inline bool Read(const UMoonfallPersistentSave& Save,MoonfallSkillMastery::State
   if(Low<0||High<0||Low>0xffffffffLL||High>0xffffffffLL)return false;
   Masks[I]=static_cast<std::uint64_t>(Low)|(static_cast<std::uint64_t>(High)<<32);
  }
- return M::TryRestoreRecord(Save.SkillMasteryVersion,XP,Masks,Out);
+ M::State Next{};
+ if(!M::TryRestoreRecord(Save.SkillMasteryVersion,XP,Masks,Next))return false;
+ if(!Save.ElementalMasteryXP.IsEmpty()){
+  if(Save.ElementalMasteryXP.Num()!=6)return false;
+  for(int I=0;I<6;++I)Next.ElementXP[I]=Save.ElementalMasteryXP[I];
+ }
+ if(!M::Valid(Next))return false;
+ Out=Next;return true;
 }
 inline bool Write(const MoonfallSkillMastery::State& State,UMoonfallPersistentSave& Save) {
  namespace M=MoonfallSkillMastery;
@@ -34,6 +61,8 @@ inline bool Write(const MoonfallSkillMastery::State& State,UMoonfallPersistentSa
  }
  Save.SkillMasteryVersion=M::RecordVersion;
  Save.SkillMasteryXP=MoveTemp(XP);
+ Save.ElementalMasteryXP.Reset(6);
+ for(int Value:State.ElementXP)Save.ElementalMasteryXP.Add(Value);
  Save.SkillMasteryOrbWords=MoveTemp(Words);
  return true;
 }

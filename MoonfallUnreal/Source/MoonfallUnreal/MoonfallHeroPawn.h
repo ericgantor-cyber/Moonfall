@@ -15,6 +15,7 @@
 #include "MoonfallMoney.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallSkillMastery.h"
+#include "MoonfallRuneSockets.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
@@ -46,6 +47,7 @@ struct FMoonfallEquipmentVisualEntry
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
  int32 LastItemCode = 0;
+ int32 MagicalStyle = INDEX_NONE;
  bool bOriginalVisibility = true;
  bool bAppearanceEnabled = true;
  FName CoverageGroup = NAME_None;
@@ -85,12 +87,109 @@ enum class EMoonfallEquipmentAppearanceState : uint8
  Mixed
 };
 
+// Optional explicit item-code binding; these are not rarity or stat tiers.
+UENUM(BlueprintType)
+enum class EMoonfallWeaponMoveset : uint8
+{
+ BalancedSword=0,
+ Greatsword=1,
+ DuelistBlade=2,
+ Daggers=3,
+ Staff=4,
+ Wand=5,
+ Spellblade=6,
+ ArcaneFocus=7
+};
+
+// Inclusive tier range, restricted to the same canonical slot/trait/rarity.
+// An explicit code binding overrides a range. Conflicting ranges fall back.
+USTRUCT(BlueprintType)
+struct FMoonfallWeaponProgressionMoveset
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ int32 FirstItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ int32 LastItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ EMoonfallWeaponMoveset Moveset=EMoonfallWeaponMoveset::BalancedSword;
+};
+
+UENUM(BlueprintType)
+enum class EMoonfallShieldStyle : uint8
+{
+ None=0,
+ RoundShield=1,
+ Buckler=2,
+ KiteShield=3,
+ TowerShield=4
+};
+
+// Inclusive shield progression range, same canonical slot/trait/rarity.
+USTRUCT(BlueprintType)
+struct FMoonfallShieldProgressionStyle
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ int32 FirstItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ int32 LastItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ EMoonfallShieldStyle Style=EMoonfallShieldStyle::None;
+};
+
+// Optional authored animations indexed by the existing four attack angles.
+// Missing entries preserve the hero's existing animation assets.
+USTRUCT(BlueprintType)
+struct FMoonfallWeaponMontageSet
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> AngleMontages;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> FinisherAngleMontages;
+ // Optional: six schools each for left, right and dual casts. Null slots
+ // retain the existing hero presentation and never affect combat timing.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> CastMontages;
+ // Optional six-school burst on a validated hero mesh socket.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UNiagaraSystem>> CastBurstSystems;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ FName CastBurstSocket=NAME_None;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Only explicit valid offhand item bindings provide shield protection.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ TMap<int32,EMoonfallShieldStyle> ShieldStyles;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ TArray<FMoonfallShieldProgressionStyle> ShieldProgressionStyles;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
+ EMoonfallShieldStyle GetEquippedShieldStyle() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
+ float GetEquippedShieldProtection() const;
+ // Shared capped equipment protection; excludes transient combat defenses.
+ float GetEquipmentArmorMitigation(bool bIncludeShield=true) const;
+ // Bind only validated weapon codes in authored class defaults. Missing
+ // entries preserve legacy combat; this map does not change save formats.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon", meta=(TitleProperty="FirstItemCode"))
+ TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
+ EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
+ EMoonfallWeaponMoveset GetWeaponMovesetForCode(int32 Code) const;
+ FString GetWeaponItemLabel(int32 Code) const;
+ // UI hides the old chain when the validated equipped weapon changes.
+ bool IsSwordFlowForEquippedWeapon() const;
  // Stable native class policy, independent of possession timing or editable tags.
  virtual bool UsesCustomPlayerSaveSlot() const { return false; }
  virtual bool UsesCustomPlayerPilotSaveSlot() const { return false; }
@@ -113,6 +212,14 @@ public:
  // Both endpoints must be real valid codes for the same slot/trait/rarity.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 FirstItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority);
+
+ // Optional style-wide cosmetic binding for an existing fitted weapon mesh.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterMagicalWeaponVisual(UStaticMeshComponent* Visual, EMoonfallWeaponMoveset Style, FName CoverageGroup, int32 LayerPriority);
+
+ // Cosmetic readout of the actual existing school attunement bonus.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
+ float GetWeaponAttunementVisualStrength(int32 School) const;
 
  static bool MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode);
 
@@ -169,6 +276,8 @@ private:
  bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const;
+ bool MatchesEquipmentVisualEntryCode(const FMoonfallEquipmentVisualEntry& Entry,int32 Code) const;
+ bool RegisterEquipmentVisualEntry(UStaticMeshComponent* Visual,int32 Slot,int32 FirstCode,int32 LastCode,int32 MagicalStyle,FName CoverageGroup,int32 LayerPriority);
  bool CanAccessEquipmentAppearance() const;
  void RefreshEquipmentVisuals();
  // Optional material synchronization retries after mesh swaps and respawns.
@@ -232,6 +341,11 @@ public:
  void FishingAction();
  TWeakObjectPtr<class APlayerController> FishingPointerOwner;
  void ReleaseFishingPointer();
+ // Hold-to-show local gameplay pointer; separate from fishing and menu ownership.
+ TWeakObjectPtr<class APlayerController> BackpackPointerOwner;
+ bool CanUseBackpackPointer() const;
+ void BeginBackpackPointer();
+ void ReleaseBackpackPointer();
  void GetWaterTraversalBonuses(float& OutBreath, float& OutSwim) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Transient, Category="Moonfall|Water")
  bool bWaterSwimming = false;
@@ -410,6 +524,7 @@ public:
  // Signed morality; only verified progression transactions may change it.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Morality") int32 MoralityAlignment=0;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") int32 GetMoralityAlignment() const { return MoralityAlignment; }
+ bool IsResidentDeathRecorded(const AMoonfallWorldNPC* Resident) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Morality") bool HasResolvedMoralityChoice(FName DecisionId) const {return ResolvedMoralityChoices.Contains(DecisionId);}
 private:
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;
@@ -679,6 +794,10 @@ public:
  int32 HitTestRightHandFavorite() const;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat|Hands") void OnRightHandLoadoutChanged(bool bUsingSpell, int32 SpellSchool);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void MeleeAttack();
+private:
+ void ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint);
+ float CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,float Damage,bool& bLethal);
+public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat") void OnMeleeSwing(int32 Angle, bool bConnected);
  // Optional directional sword VFX/audio. No cue for misses or absorbed hits.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat|Presentation")
@@ -695,6 +814,10 @@ public:
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryRank(int32 SkillIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryXP(int32 School) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
+ float ElementMasteryBonus(int32 School) const;
+ void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetCompletedMasteryTrails(int32 Region) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy);
@@ -722,6 +845,28 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootSlot = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootUpgrade = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetLooseRuneCount(int32 RuneId) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
+ bool bRunePanelOpen=false,bRuneForgeMode=false;
+ int64 RunePanelInstance=0;
+ int32 RunePanelSocket=0,RunePanelChoice=0;
+ FString RunePanelFeedback;
+ bool IsRunePanelOpen() const;
+ int32 GetRunePanelBagIndex() const;
+ int32 GetRunePanelSocketColor(int32 Socket) const;
+ bool CanOpenRunePanel() const;
+ bool IsExactRuneItemWorn(int32 BagIndex) const;
+ bool IsRuneMetaActiveOnBagItem(int32 BagIndex,int32 RuneId) const;
+ void ToggleRunePanel();
+ void StepRunePanelChoice(int32 Direction);
+ void StepRunePanelSocket(int32 Direction);
+ void ToggleRuneForgeMode();
+ void ConfirmRunePanel();
+ bool HandleRunePanelPointer();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
  bool HasBagRoom() const {return MoonfallMoney::BagHasRoom(InventoryItemCodes.Num(),BagCapacity);}
  int32 PendingBagUpgradeCapacity=0;
@@ -799,6 +944,9 @@ public:
  FString InventorySearchText;
  void OpenInventorySearch();
  void ControllerSprintOrSearch();
+ void ControllerSprintOrSearchRelease();
+ bool bRuneSearchPress=false;
+ double RuneSearchPressedAt=0.0;
  bool bInventorySearchControllerEntry=false;
  void CloseInventorySearch();
  void SetInventorySearchText(const FString& Text);
@@ -843,6 +991,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void EquipSelectedInventoryItem();
  // Salvage only un-equipped entries. Returns false for invalid/protected gear.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") bool SalvageInventoryItem(int32 InventoryIndex);
+ // Read-only currency-cap hint for the selected bag item.
+ bool IsInventorySalvagePayoutCapped(int32 InventoryIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void SalvageSelectedInventoryItem();
  // Spend salvage to upgrade selected gear, including currently equipped pieces. Tier 25 cap.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Crafting") bool UpgradeInventoryItem(int32 InventoryIndex);
@@ -889,6 +1039,10 @@ public:
 private:
  friend class AMoonfallMasteryOrb;
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
+ bool CanUseCampaignElementMastery() const;
+ MoonfallSkillMastery::State CampaignElementMastery{};
+ float NextRestorationMasteryAt=0.f;
+ void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
  bool TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind);
  void ReconcileMasteryOrbOverlaps();
@@ -941,6 +1095,32 @@ private:
  mutable std::array<int8,MoonfallEquipmentLayout::RingSlotCount> RingDragTargetCache{};
  int32 GetLootComparisonTier(int32 Slot) const;
  void MarkEquipmentInventoryDirty();
+ TArray<int64> BagInstanceIds;
+ TArray<int64> VaultInstanceIds;
+ int64 NextInventoryInstanceId=1;
+ MoonfallRuneSockets::Ledger RuneLedger;
+ MoonfallRuneSockets::ForgeProgress Jewelcrafting;
+ bool CanChangeRunes() const;
+ bool HasSocketedBagItem(int32 Index) const;
+ int64 WornRuneInstanceIds[MoonfallEquipmentLayout::FullSlotCount]{};
+ bool IsExplicitlyWornBagItem(int32 Index) const;
+ void BindWornRuneInstance(int32 Slot,int32 BagIndex);
+ MoonfallRuneSockets::RuneBonuses GetEquippedRuneBonuses() const;
+ void CollectEquippedRuneIds(std::vector<uint64_t>& Out) const;
+ void RefreshRuneHealthCapacity();
+ float AppliedRuneHealthCapacity=0.f;
+ mutable uint32 CachedRuneRevision=0;
+ mutable uint64 CachedRuneLoadout=0;
+ mutable int32 CachedRuneBagCount=INDEX_NONE;
+ mutable MoonfallRuneSockets::RuneBonuses CachedRuneBonuses{};
+ static bool ValidateRuneOwnership(const MoonfallRuneSockets::Ledger& Ledger,
+     const TArray<int32>& BagCodes,const TArray<int64>& BagIds,
+     const TArray<int32>& VaultCodes,const TArray<int64>& VaultIds,int64 NextId);
+ bool HasAlignedInventoryInstances() const;
+ int64 AllocateInventoryInstanceId();
+ void InitializeLegacyInventoryInstances();
+ static bool ValidateInventoryInstances(const TArray<int64>& Bag,const TArray<int64>& Vault,
+     int32 BagCount,int32 VaultCount,int64 Next);
  uint32 EquipmentInventoryRevision=1;
  mutable uint32 CachedInventoryOrderRevision=0;
  mutable int32 CachedInventoryOrderMode=-1;
@@ -1033,6 +1213,8 @@ private:
  void UpdateNativeFinisher(float DeltaSeconds);
  void ResetMeleeHitCombo();
  MoonfallOmniattack::FFlow SwordFlow;
+ int32 LastSwingWeaponCode = INDEX_NONE;
+ int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
@@ -1147,10 +1329,11 @@ private:
  int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy);
  bool CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey);
  TArray<FMoonfallWorldLootRecord> PendingWorldLoot;
- bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops);
+ bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops,int32 RuneRewardId=0);
  void RestorePendingWorldEquipmentDrops();
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
+ bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier);
  TArray<TWeakObjectPtr<UNiagaraComponent>> ActiveSpellImpactFX;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;

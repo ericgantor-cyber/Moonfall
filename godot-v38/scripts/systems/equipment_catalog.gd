@@ -8,7 +8,8 @@ const WEAPONS:Array[String] = [
 ]
 const ARMOR_SLOTS:Array[String] = ["Helmet","Chest","Gloves","Legs","Boots"]
 const ARMOR_STYLES:Array[String] = ["Scout","Sentinel","Battlemage","Warden","Reaver"]
-const OFFHANDS:Array[String] = ["Shield","Arcane Ward","Quiver","Tome"]
+const OFFHANDS:Array[String] = ["Shield","Arcane Ward","Quiver","Tome","Buckler","Kite Shield","Tower Shield"]
+const SHIELDS:Array[String] = ["Shield","Buckler","Kite Shield","Tower Shield"]
 const ACCESSORIES:Array[String] = ["Ring","Amulet","Cloak"]
 const MATERIAL_TIERS:Array[String] = ["Ashwood","Ironbark","Moonsteel","Starforged","Voidglass","Dawnfire"]
 const RARITIES:Array[String] = ["Common","Uncommon","Rare","Epic","Legendary"]
@@ -46,7 +47,9 @@ static func _item(category:String,family:String,material:String,tier:int)->Dicti
   var slot:String=family.split(" ")[-1]
   var base_armor:int=7 if slot=="Chest" else 4 if slot in ["Helmet","Legs"] else 2
   power=base_armor+maxi(1,base_armor*tier/3)
- elif category=="offhand":power=4+2*tier
+ elif category=="offhand":
+  var base_offhand:int=3 if family=="Buckler" else 5 if family=="Kite Shield" else 7 if family=="Tower Shield" else 4
+  power=base_offhand+2*tier
  else:power=2+tier
  var element:String=ELEMENTS[(tier+family.length())%ELEMENTS.size()] if category=="weapon" else "Physical"
  return {"id":id,"name":material+" "+family,"category":category,"family":family,
@@ -77,3 +80,11 @@ static func weapon_damage_multiplier(item:Dictionary)->float:
 
 static func armor_bonus(item:Dictionary)->int:
  return int(item.get("power",0)) if item.get("category","")=="armor" else 0
+
+## Shield rating is separate from armor and weapon power. Consumers can use
+## it for bounded mitigation; the catalog alone does not equip the item.
+static func shield_rating(item:Dictionary)->int:
+ if item.get("category","")!="offhand" or not SHIELDS.has(str(item.get("family",""))):return 0
+ var canonical:Dictionary=get_item(str(item.get("id","")))
+ if canonical.is_empty() or canonical.get("family")!=item.get("family"):return 0
+ return int(canonical.get("power",0))

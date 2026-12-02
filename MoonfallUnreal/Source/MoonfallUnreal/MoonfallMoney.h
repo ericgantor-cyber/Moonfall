@@ -131,6 +131,15 @@ namespace MoonfallMoney {
  constexpr bool BagHasRoom(int Count,int Capacity) {
   return Count>=0&&ValidBagCapacity(Capacity)&&Count<Capacity;
  }
+ // Presentation-only status follows actual bag admission rules. Legacy
+ // oversized bags remain intact, but cannot accept new items.
+ enum class BagSpace { Normal, NearFull, Full, OverCapacity, Invalid };
+ constexpr BagSpace BagSpaceStatus(int Count,int Capacity) {
+  if(Count<0||!ValidBagCapacity(Capacity))return BagSpace::Invalid;
+  if(Count>Capacity)return BagSpace::OverCapacity;
+  if(Count==Capacity)return BagSpace::Full;
+  return Count>=Capacity-Capacity/10?BagSpace::NearFull:BagSpace::Normal;
+ }
  constexpr Coins BagUpgradePrice(int Capacity) {
   return ValidBagCapacity(Capacity)&&Capacity<BagMax?1000+1500*((Capacity-BagStart)/BagStep):0;
  }

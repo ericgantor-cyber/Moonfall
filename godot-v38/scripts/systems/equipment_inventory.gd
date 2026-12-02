@@ -147,8 +147,13 @@ static func _roll_strength(roll:Dictionary)->int:
   strength+=_safe_roll_number(affix.get("value",0),30)
  return strength
 
+## Two-handed equipment suppresses shield protection without deleting or
+## unequipping owned items. Returning to a one-handed weapon restores it.
+static func shield_compatible_weapon(item:Dictionary)->bool:
+ return str(item.get("family","")) not in ["Greatsword","War Axe","Warhammer","Daggers","Bow","Staff","Spear","Crossbow"]
+
 static func totals(state:Dictionary)->Dictionary:
- var stats:Dictionary={"weapon_power":0,"armor":0,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
+ var stats:Dictionary={"weapon_power":0,"armor":0,"shield":0,"shield_suppressed":false,"magic":0,"vitality":0,"haste":0,"crit":0,"ward":0,"elemental":0,"luck":0}
  var slots_value:Variant=state.get("equipped",{})
  var owned_value:Variant=state.get("items",{})
  var rolls_value:Variant=state.get("loot_rolls",[])
@@ -165,6 +170,8 @@ static func totals(state:Dictionary)->Dictionary:
   var equipped_item:Dictionary=CATALOG.get_item(equipped_id)
   if not equipped_item.is_empty() and slot_for(equipped_item)==slot:
    eligible_ids[equipped_id]=true
+ var main_id:String=str(slots.get("weapon",""))
+ var shield_compatible:bool=not eligible_ids.has(main_id) or shield_compatible_weapon(CATALOG.get_item(main_id))
  var best_by_item:Dictionary={}
  for roll in rolls:
   if not roll is Dictionary:continue
@@ -181,15 +188,28 @@ static func totals(state:Dictionary)->Dictionary:
   var item:Dictionary=CATALOG.get_item(item_id)
   if item.is_empty() or slot_for(item)!=slot:continue
   var power:int=int(item["power"])
+  var shield:int=CATALOG.shield_rating(item)
+  # Incompatible shields contribute neither base stats nor rolled affixes.
+  if shield>0 and not shield_compatible:
+   stats["shield_suppressed"]=true
+   continue
   match str(item["category"]):
    "weapon":stats["weapon_power"]+=power
    "armor":stats["armor"]+=power
-   "offhand","accessory":stats["magic"]+=power
+   "offhand":
+    if shield>0:
+     stats["shield"]+=shield
+     stats["armor"]+=shield
+    else:stats["magic"]+=power
+   "accessory":stats["magic"]+=power
   # Apply only a matching owned item's highest rolled bonus.
   var best_roll:Dictionary=best_by_item.get(item_id,{})
   var bonus:int=_safe_roll_number(best_roll.get("power_bonus",0),12)
   if str(item["category"])=="weapon":stats["weapon_power"]+=bonus
   elif str(item["category"])=="armor":stats["armor"]+=bonus
+  elif shield>0:
+   stats["shield"]+=bonus
+   stats["armor"]+=bonus
   else:stats["magic"]+=bonus
   var affixes:Variant=best_roll.get("affixes",[])
   if not affixes is Array:continue
@@ -209,6 +229,29 @@ static func totals(state:Dictionary)->Dictionary:
     "Elemental":stats["elemental"]+=value
     "Luck":stats["luck"]+=value
  return stats
+
+## Godot uses equipment ratings, not the UE5 percentage curves.
+## Keep the units explicit and never fabricate unimplemented attributes.
+static func character_stat_lines(stats:Dictionary)->String:
+ return ("[b]EQUIPMENT ATTRIBUTES[/b]\nWeapon power %d | Armor %d\nMagic %d | Vitality %d\n"
+  +"[b]SECONDARY RATINGS[/b]\nCritical Strike %d | Haste %d\nWard %d | Elemental %d\n"
+  +"[b]TERTIARY RATINGS[/b]\nLuck %d\n[b]OFF-HAND[/b]\n%s")%[
+   int(stats.get("weapon_power",0)),int(stats.get("armor",0)),int(stats.get("magic",0)),int(stats.get("vitality",0)),
+   int(stats.get("crit",0)),int(stats.get("haste",0)),int(stats.get("ward",0)),int(stats.get("elemental",0)),
+   clampi(int(stats.get("luck",0)),0,40),shield_status(stats)]
+
+## Render state derived from the very same validated stats as live damage.
+static func shield_status(stats:Dictionary)->String:
+ if bool(stats.get("shield_suppressed",false)):return "Shield inactive (weapon)"
+ var rating:int=int(stats.get("shield",0))
+ if rating<=0:return "Shield: none"
+ return "Shield %d (+%.1f%% protection)"%[rating,100.0-shield_damage(100.0,rating)]
+
+## Apply only the shield subtotal, not armor (which already includes it).
+## The existing damage pipeline owns all other defenses and health changes.
+static func shield_damage(raw:float,shield:int,bypass:bool=false)->float:
+ if bypass or not is_finite(raw) or raw<=0.0 or shield<=0:return raw
+ return raw*(1.0-minf(0.065,float(mini(shield,65))*0.003))
 
 static func normalize(saved:Dictionary)->Dictionary:
  var state:Dictionary=new_state()

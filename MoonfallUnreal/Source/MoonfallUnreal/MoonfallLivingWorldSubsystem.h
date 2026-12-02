@@ -37,6 +37,8 @@ public:
  bool HasPriorityWarning(FName Speaker) const;
  // Only recent, indirect reports from the internal combat event namespace.
  bool GetNearbyCombatReport(FName Npc, const FVector& Location, FMoonfallWorldRumor& Report) const;
+ // Direct crime evidence or authenticated witness reports, never ordinary gossip.
+ bool GetGuardCrimeEvidence(FName Npc,const FVector& Home,FMoonfallWorldRumor& Report) const;
  UFUNCTION(BlueprintPure, Category="Moonfall Living World") bool GetRumor(FName Npc, FName RumorId, FMoonfallWorldRumor& Rumor) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall Living World") bool ReportWitnessToGuard(FName Witness, FName Guard, FName RumorId);
  UFUNCTION(BlueprintCallable, Category="Moonfall Living World") bool RegisterEncounter(FName Encounter, bool bRepeatable=false, float CooldownSeconds=300.f);

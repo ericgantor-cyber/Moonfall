@@ -406,7 +406,7 @@ class TestNativeModalPanels(unittest.TestCase):
         self.assertIn("Width >= 264 && Height >= 304 && PC->bShowMouseCursor", options)
         self.assertIn("FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)", options)
         self.assertLess(options.index("Width >= 264"), options.index("AdjustOption("))
-        npc = mouse.split("if (!bResidentContextOpen) { RightHandAction(); return; }", 1)[1]
+        npc = mouse.split("if (!bResidentContextOpen) {", 1)[1].split("if (!FocusedResident.IsValid())", 1)[1]
         self.assertIn("!HasResidentContextPointerSurface(Width,Height) || !PC->bShowMouseCursor", npc)
         self.assertIn("!FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)", npc)
         self.assertLess(npc.index("!HasResidentContextPointerSurface(Width,Height)"), npc.index("ChooseResidentContextAction("))

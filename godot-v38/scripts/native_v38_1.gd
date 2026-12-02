@@ -165,7 +165,7 @@ func _refresh_realm_choices() -> void:
   key_ring_details.text = KEY_RING.display_lines(key_ring_state)
  if is_instance_valid(gear_status):
   var stats:Dictionary=EQUIPMENT.totals(gear_state)
-  gear_status.text="GOLD "+str(gear_state.get("gold",0))+" | GEAR | Weapon +"+str(stats["weapon_power"])+" • Armor "+str(stats["armor"])+" • Magic "+str(stats["magic"])+" • Luck "+str(stats["luck"])+" | Owned types "+str(gear_state.get("items",{}).size())
+  gear_status.text="GOLD "+str(gear_state.get("gold",0))+" | GEAR | Weapon +"+str(stats["weapon_power"])+" • Armor "+str(stats["armor"])+" ("+EQUIPMENT.shield_status(stats)+") • Magic "+str(stats["magic"])+" • Luck "+str(stats["luck"])+" | Owned types "+str(gear_state.get("items",{}).size())
  var decided:bool = state["choices"].has("realm_village_aid") or state["choices"].has("realm_village_betray")
  for button in realm_choice_buttons:
   if is_instance_valid(button):
@@ -181,6 +181,15 @@ func _process(delta:float) -> void:
  super._process(delta)
  if is_instance_valid(realm_panel):
   realm_panel.visible = hero_playing and not death_active and not menu_open
+
+func _apply_incoming_damage(raw:float)->void:
+ # Resolve owned shield stats only on incoming hits, not during Tick.
+ # Oxygen damage bypasses this new protection; all existing defenses stay intact.
+ if v372_applying_drowning_damage or not is_finite(raw) or raw<=0.0:
+  super._apply_incoming_damage(raw)
+  return
+ var shield:int=int(EQUIPMENT.totals(gear_state).get("shield",0))
+ super._apply_incoming_damage(EQUIPMENT.shield_damage(raw,shield))
 
 func _apply_player_hit(target:Dictionary,base_damage:float,stagger_strength:float=0.0)->void:
  # Evolving weapons use real accomplishments, not clicks or simulated kills.
@@ -248,6 +257,7 @@ func _menu_tab(which:String)->void:
  super._menu_tab(which)
  if which!="Character" or not is_instance_valid(menu_body):return
  var equipped_stats:Dictionary=EQUIPMENT.totals(gear_state)
+ menu_body.text+="\n\n"+EQUIPMENT.character_stat_lines(equipped_stats)
  var luck:int=clampi(int(equipped_stats.get("luck",0)),0,40)
  var odds:Dictionary=EQUIPMENT.RNG.rarity_odds_per_thousand(luck)
  var rare_plus:int=int(odds["Rare"])+int(odds["Epic"])+int(odds["Legendary"])
