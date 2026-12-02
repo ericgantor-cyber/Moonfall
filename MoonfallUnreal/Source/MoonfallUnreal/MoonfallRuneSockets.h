@@ -12,7 +12,43 @@ enum class Rune : uint8_t {
  Empty, Might, Precision, Spellpower, Vitality, Protection, Haste,
  FlamePerk, FrostPerk, RestorationPerk, GuardianPerk,
  Ember, Amethyst, Jade, AmberGuard, VioletGuard, VerdantGuard,
- PrismaticWeapon, PrismaticArmor, Count
+ PrismaticWeapon, PrismaticArmor,
+ GreaterMight,
+ GreaterPrecision,
+ GreaterSpellpower,
+ GreaterVitality,
+ GreaterProtection,
+ GreaterHaste,
+ GreaterFlamePerk,
+ GreaterFrostPerk,
+ GreaterRestorationPerk,
+ GreaterGuardianPerk,
+ GreaterEmber,
+ GreaterAmethyst,
+ GreaterJade,
+ GreaterAmberGuard,
+ GreaterVioletGuard,
+ GreaterVerdantGuard,
+ GreaterPrismaticWeapon,
+ GreaterPrismaticArmor,
+ MasterworkMight,
+ MasterworkPrecision,
+ MasterworkSpellpower,
+ MasterworkVitality,
+ MasterworkProtection,
+ MasterworkHaste,
+ MasterworkFlamePerk,
+ MasterworkFrostPerk,
+ MasterworkRestorationPerk,
+ MasterworkGuardianPerk,
+ MasterworkEmber,
+ MasterworkAmethyst,
+ MasterworkJade,
+ MasterworkAmberGuard,
+ MasterworkVioletGuard,
+ MasterworkVerdantGuard,
+ MasterworkPrismaticWeapon,
+ MasterworkPrismaticArmor, Count
 };
 inline constexpr int RuneCount=static_cast<int>(Rune::Count);
 inline constexpr int MaxOwned=999;
@@ -36,9 +72,55 @@ inline constexpr Definition Catalog[RuneCount]={
  {Shape::Round,Target::Armor,"Violet Guard"},
  {Shape::Round,Target::Armor,"Verdant Guard"},
  {Shape::Round,Target::Weapon,"Prismatic Weapon"},
- {Shape::Round,Target::Armor,"Prismatic Armor"}
+ {Shape::Round,Target::Armor,"Prismatic Armor"},
+ {Shape::Round,Target::Weapon,"Greater Might"},
+ {Shape::Round,Target::Weapon,"Greater Precision"},
+ {Shape::Round,Target::Weapon,"Greater Spellpower"},
+ {Shape::Round,Target::Armor,"Greater Vitality"},
+ {Shape::Round,Target::Armor,"Greater Protection"},
+ {Shape::Round,Target::Armor,"Greater Haste"},
+ {Shape::Diamond,Target::Weapon,"Greater Flame"},
+ {Shape::Diamond,Target::Weapon,"Greater Frost"},
+ {Shape::Diamond,Target::Weapon,"Greater Restoration"},
+ {Shape::Diamond,Target::Armor,"Greater Guardian"},
+ {Shape::Round,Target::Weapon,"Greater Ember"},
+ {Shape::Round,Target::Weapon,"Greater Amethyst"},
+ {Shape::Round,Target::Weapon,"Greater Jade"},
+ {Shape::Round,Target::Armor,"Greater Amber Guard"},
+ {Shape::Round,Target::Armor,"Greater Violet Guard"},
+ {Shape::Round,Target::Armor,"Greater Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Greater Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Greater Prismatic Armor"},
+ {Shape::Round,Target::Weapon,"Masterwork Might"},
+ {Shape::Round,Target::Weapon,"Masterwork Precision"},
+ {Shape::Round,Target::Weapon,"Masterwork Spellpower"},
+ {Shape::Round,Target::Armor,"Masterwork Vitality"},
+ {Shape::Round,Target::Armor,"Masterwork Protection"},
+ {Shape::Round,Target::Armor,"Masterwork Haste"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Flame"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Frost"},
+ {Shape::Diamond,Target::Weapon,"Masterwork Restoration"},
+ {Shape::Diamond,Target::Armor,"Masterwork Guardian"},
+ {Shape::Round,Target::Weapon,"Masterwork Ember"},
+ {Shape::Round,Target::Weapon,"Masterwork Amethyst"},
+ {Shape::Round,Target::Weapon,"Masterwork Jade"},
+ {Shape::Round,Target::Armor,"Masterwork Amber Guard"},
+ {Shape::Round,Target::Armor,"Masterwork Violet Guard"},
+ {Shape::Round,Target::Armor,"Masterwork Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Masterwork Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Masterwork Prismatic Armor"}
 };
 inline constexpr bool ValidRune(Rune R){return int(R)>0&&int(R)<RuneCount;}
+inline constexpr int RuneFamilies=18;
+inline constexpr int QualityCount=3;
+inline constexpr int RuneQuality(Rune R){return ValidRune(R)?1+(int(R)-1)/RuneFamilies:0;}
+inline constexpr Rune BaseRune(Rune R){return ValidRune(R)?static_cast<Rune>(1+(int(R)-1)%RuneFamilies):Rune::Empty;}
+inline constexpr Rune AtQuality(Rune R,int Quality){
+ return ValidRune(R)&&Quality>=1&&Quality<=QualityCount
+     ?static_cast<Rune>(int(BaseRune(R))+(Quality-1)*RuneFamilies):Rune::Empty;
+}
+inline constexpr float QualityMultiplier(Rune R){return RuneQuality(R)==3?1.5f:RuneQuality(R)==2?1.25f:RuneQuality(R)==1?1.f:0.f;}
+static_assert(RuneCount==1+RuneFamilies*QualityCount,"Rune quality banks must preserve IDs");
 inline constexpr bool ValidTarget(Target T){return T==Target::Weapon||T==Target::Armor;}
 inline constexpr Shape SocketShape(int Rarity,int Index,Target T,bool PerkEligible){
  if(!ValidTarget(T)||Rarity<1||Rarity>5||Index<0||Index>2)return Shape::Locked;
@@ -54,7 +136,7 @@ inline constexpr bool Fits(int Rarity,int Index,Target T,bool PerkEligible,Rune 
 // remains usable, but does not satisfy the socket bonus.
 enum class Color : uint8_t { None=0,Red=1,Yellow=2,Orange=3,Blue=4,Purple=5,Green=6,Prismatic=7,Meta=8 };
 inline constexpr Color RuneColor(Rune R){
- switch(R){
+ switch(BaseRune(R)){
   case Rune::Might:case Rune::Spellpower:return Color::Red;
   case Rune::Precision:case Rune::Haste:return Color::Yellow;
   case Rune::Vitality:case Rune::Protection:return Color::Blue;
@@ -122,7 +204,7 @@ struct ColorCounts{
 };
 inline constexpr bool MetaActive(Rune R,ColorCounts C){
  if(C.Red<0||C.Yellow<0||C.Blue<0)return false;
- switch(R){
+ switch(BaseRune(R)){
   case Rune::FlamePerk:return C.Red>=2&&C.Yellow>=1;
   case Rune::FrostPerk:return C.Blue>=2&&C.Red>=1;
   case Rune::RestorationPerk:return C.Blue>=2&&C.Yellow>=1;
@@ -239,7 +321,8 @@ inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped
 // Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
 // a platform save adapter must preserve their full width. No actor pointers,
 // inventory indices or compiler-dependent struct layouts enter this format.
-inline constexpr uint64_t SaveVersion=2;
+inline constexpr uint64_t SaveVersion=3;
+inline constexpr int V2RuneCount=19;
 inline constexpr int LegacyRuneCount=11;
 inline constexpr std::size_t SaveHeaderWords=3+RuneCount;
 inline constexpr std::size_t SaveItemWords=7;
@@ -259,8 +342,8 @@ inline bool EncodeLedger(const Ledger& Source,std::vector<uint64_t>& Out){
 }
 inline bool DecodeLedger(const std::vector<uint64_t>& Words,Ledger& Out){
  if(Words.size()<3+LegacyRuneCount||Words.size()>MaxSaveWords
-    ||(Words[0]!=1&&Words[0]!=SaveVersion)||Words[2]>Ledger::Capacity)return false;
- const int StoredRuneCount=Words[0]==1?LegacyRuneCount:RuneCount;
+    ||(Words[0]!=1&&Words[0]!=2&&Words[0]!=SaveVersion)||Words[2]>Ledger::Capacity)return false;
+ const int StoredRuneCount=Words[0]==1?LegacyRuneCount:Words[0]==2?V2RuneCount:RuneCount;
  const auto Count=static_cast<std::size_t>(Words[2]);
  if(Words.size()!=3+StoredRuneCount+Count*SaveItemWords)return false;
  Ledger Candidate;
