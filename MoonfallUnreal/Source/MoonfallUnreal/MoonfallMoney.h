@@ -77,6 +77,28 @@ namespace MoonfallMoney {
  static_assert(StockLevy(101,2)==11&&StockLevy(101,1)==0&&StockLevy(101,3)==0);
  static_assert(TreasuryCredit(MaxCoins-3,10)==3&&TreasuryCredit(0,10)==10);
  static_assert(ValidTreasury(0,0)&&!ValidTreasury(1,1)&&ValidTreasury(1,2));
+ // One funded public-works milestone per confirmed levy transaction.
+ constexpr int MaxDevelopmentRank=3;
+ constexpr bool ValidDevelopment(int rank,int ending){
+  return rank>=0&&rank<=MaxDevelopmentRank&&(rank==0||ending==2);
+ }
+ constexpr Coins DevelopmentCost(int rank){
+  return rank==0?1000:rank==1?2500:rank==2?5000:0;
+ }
+ struct FDevelopment { Coins Reserve; int Rank; };
+ constexpr FDevelopment InvestDevelopment(Coins reserve,int rank){
+  const Coins cost=DevelopmentCost(rank);
+  return Valid(reserve)&&ValidDevelopment(rank,2)&&cost>0&&reserve>=cost
+    ?FDevelopment{reserve-cost,rank+1}:FDevelopment{reserve,rank};
+ }
+ constexpr int DevelopmentWelfare(int rank,int ending){
+  return ValidDevelopment(rank,ending)?rank:0;
+ }
+ static_assert(InvestDevelopment(999,0).Rank==0);
+ static_assert(InvestDevelopment(1000,0).Reserve==0&&InvestDevelopment(1000,0).Rank==1);
+ static_assert(InvestDevelopment(8000,2).Reserve==3000&&InvestDevelopment(8000,2).Rank==3);
+ static_assert(InvestDevelopment(8000,3).Reserve==8000&&InvestDevelopment(8000,3).Rank==3);
+ static_assert(DevelopmentWelfare(3,2)==3&&DevelopmentWelfare(3,1)==0);
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {
