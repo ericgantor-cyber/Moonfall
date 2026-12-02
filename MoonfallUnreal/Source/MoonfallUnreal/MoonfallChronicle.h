@@ -186,6 +186,56 @@ constexpr const FBeat* RecordedEnding(int ending,std::uint32_t discovered,std::u
 static_assert(EndingForAlignment(250)==Ending::Dawn&&EndingForAlignment(-250)==Ending::Dominion&&EndingForAlignment(249)==Ending::Concord);
 static_assert(RecordedEnding(1,31u,31u)==nullptr&&RecordedEnding(2,ValidDungeonBits,ValidDungeonBits)!=nullptr);
 static_assert(ValidEnding(0,0u,0u)&&!ValidEnding(4,ValidDungeonBits,ValidDungeonBits));
+// Historical regional settlements derive only from the recorded campaign ending.
+// Five local epilogues complement the sixth act's existing global epilogue.
+// No additional saves, ticking actors, rewards or mutable reputation state.
+inline constexpr FBeat RegionalAftermath[3][5] = {
+ {
+  {"dawn_ash","Hearths Rebuilt","Ashen Wilds delegates form a mutual-aid council. Recovered seals protect shared shelters and rebuilding stores."},
+  {"dawn_moon","Roots of Trust","Moonveil elders restore the forest covenant and invite settlements to share its seed reserves."},
+  {"dawn_hollow","Open Deep Roads","Hollow Depths miners elect their own stewards and reopen common passage under a public charter."},
+  {"dawn_iron","Forge of Renewal","Iron Foundry workers direct repaired machinery toward bridges, homes and shared supplies."},
+  {"dawn_frost","The Thaw Accord","Frostbound elders establish a joint rescue council and share winter stores with neighboring settlements."}
+ },
+ {
+  {"dread_ash","The Ash Tribute","Ashen Wilds delegates yield to appointed overseers who claim a share of every rebuilt storehouse."},
+  {"dread_moon","The Thorn Edict","Moonveil elders retain their groves under threat; appointed wardens control access to the recovered seals."},
+  {"dread_hollow","The Iron Tithe","Hollow Depths passage falls under fearful overseers who demand tribute from the mining settlements."},
+  {"dread_iron","The Crown's Forge","Iron Foundry directors answer to a central command that prioritizes its own armories over local needs."},
+  {"dread_frost","The Frozen Oath","Frostbound leaders swear compulsory allegiance while their communities guard scarce winter supplies."}
+ },
+ {
+  {"free_ash","The Hearth Assembly","Ashen Wilds settlements elect independent delegates and negotiate a common shelter compact."},
+  {"free_moon","The Free Groves","Moonveil communities keep separate councils and agree on voluntary stewardship of their recovered seal."},
+  {"free_hollow","The Deep Charter","Hollow Depths mining settlements divide authority among autonomous stewards and negotiate road access."},
+  {"free_iron","The Guild Accord","Iron Foundry guilds retain local authority while bargaining over shared repair and trade obligations."},
+  {"free_frost","The Winter Compact","Frostbound villages retain their own leaders and sign a limited mutual-rescue agreement."}
+ }
+};
+constexpr const FBeat* RecordedRegionalAftermath(int zone,int ending,
+ std::uint32_t discovered,std::uint32_t defeated){
+ if(zone<0||zone>=ActCount||!RecordedEnding(ending,discovered,defeated))
+  return nullptr;
+ return zone==ActCount-1?RecordedEnding(ending,discovered,defeated)
+  :&RegionalAftermath[ending-1][zone];
+}
+constexpr bool AllRegionalAftermathPresent(){
+ for(int ending=1;ending<=3;++ending)
+  for(int zone=0;zone<ActCount;++zone)
+   if(!RecordedRegionalAftermath(zone,ending,ValidDungeonBits,ValidDungeonBits))
+    return false;
+ return true;
+}
+static_assert(AllRegionalAftermathPresent());
+static_assert(!RecordedRegionalAftermath(-1,1,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RecordedRegionalAftermath(6,1,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RecordedRegionalAftermath(0,0,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RecordedRegionalAftermath(0,4,ValidDungeonBits,ValidDungeonBits));
+static_assert(!RecordedRegionalAftermath(0,1,ValidDungeonBits,31u));
+static_assert(RecordedRegionalAftermath(0,1,ValidDungeonBits,ValidDungeonBits)==&RegionalAftermath[0][0]);
+static_assert(RecordedRegionalAftermath(4,2,ValidDungeonBits,ValidDungeonBits)==&RegionalAftermath[1][4]);
+static_assert(RecordedRegionalAftermath(4,3,ValidDungeonBits,ValidDungeonBits)==&RegionalAftermath[2][4]);
+static_assert(RecordedRegionalAftermath(5,3,ValidDungeonBits,ValidDungeonBits)==&EndingBeats[2]);
 constexpr const FBeat* RevealedBeat(int Zone, int Beat,
  std::uint32_t Discovered, std::uint32_t Defeated) {
  return BeatState(Zone, Beat, Discovered, Defeated) == EBeatState::Hidden
