@@ -150,13 +150,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tracker = self.hud.split("// World-wide quest tracker", 1)[1].split(
             "// Compact circular resource HUD", 1)[0]
         for required in ("Hero->GetResidentQuestState(ResidentKeys[I])",
-                         "MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount",
+                         "MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)",
                          "VisibleRows(Available,TotalRows)",
-                         "Goals.Indices[Row-Contracts.TrackedCount]",
+                         "Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)]",
                          "MoonfallQuestXP::Preview(Cost,Hero->Level,",
                          "Hero->Experience,Hero->ExperienceToNextLevel)",
                          'TEXT("MAX LEVEL")', 'TEXT(" | LEVEL UP")',
-                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated),TotalRows,Rows",
+                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0),TotalRows,Rows",
                          "2.28f*OrbRadius-40.f-ExtraTop",
                          'TEXT("SALVAGE READY")', 'TEXT("GATHER SALVAGE")'):
             self.assertIn(required, tracker)
