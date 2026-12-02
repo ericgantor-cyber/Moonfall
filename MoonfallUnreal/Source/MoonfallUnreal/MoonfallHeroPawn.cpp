@@ -9987,7 +9987,7 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentMoralMenu)return 4;
+ if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
@@ -10404,25 +10404,32 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
     ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
     ||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||!CanOfferResidentMoralChoice()||Choice<0||Choice>2)return false;
+    ||!CanOfferResidentMoralChoice()||!MoonfallWorldPolicy::ValidResidentMoralDecision(Choice))return false;
  auto* Resident=FocusedResident.Get();
  if(!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
- using MoonfallWorldPolicy::MoralityChoice;
- const auto Outcome=Choice==0?MoralityChoice::Generosity:Choice==1?MoralityChoice::Neutral:MoralityChoice::Cruelty;
- // A genuine sacrifice, not a free positive dialogue click.
- if(Choice==0&&Salvage<5)return false;
- const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Resident->ResidentId.ToString()));
+ const auto Decision=MoonfallWorldPolicy::ResidentMoralDecisionFor(Choice);
+ if(Salvage<Decision.Cost)return false;
+ const FName Id=Resident->ResidentId;
+ const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Id.ToString()));
  const int32 Before=MoralityAlignment,BeforeSalvage=Salvage;
- if(Choice==0)Salvage-=5;
- ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(Outcome));
- MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Outcome,true,false);
+ const int32* StoredBond=ResidentBonds.Find(Id);
+ const bool bHadBond=StoredBond!=nullptr;
+ const int32 BeforeBond=bHadBond?*StoredBond:0;
+ if(BeforeBond<-100||BeforeBond>100)return false;
+ const int32 NextBond=MoonfallWorldPolicy::ResidentMoralBondAfter(BeforeBond,Choice);
+ Salvage-=Decision.Cost;
+ if(NextBond!=BeforeBond)ResidentBonds.Add(Id,NextBond);
+ ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(Decision.Outcome));
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Decision.Outcome,true,false);
  if(!SaveWorldProgress()){
-  MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);return false;
+  MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);
+  if(bHadBond)ResidentBonds.Add(Id,BeforeBond);else ResidentBonds.Remove(Id);
+  return false;
  }
  bResidentMoralMenu=false;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
- const TCHAR* OutcomeText=Choice==0?TEXT("You gave 5 salvage."):Choice==1?TEXT("You chose not to intervene."):TEXT("You threatened the resident.");
- ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d."),OutcomeText,AppliedDelta);
+ static const TCHAR* OutcomeText[]={TEXT("You gave supplies."),TEXT("You chose not to intervene."),TEXT("You threatened the resident."),TEXT("You contributed emergency aid."),TEXT("You funded community relief.")};
+ ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Bond %+d."),OutcomeText[Choice],AppliedDelta,NextBond-BeforeBond);
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
  return true;
 }
@@ -10433,7 +10440,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return false;
  }
  if(bResidentMoralMenu){
-  if(Choice==3){bResidentMoralMenu=false;ResidentContextSelection=0;return true;}
+  if(Choice==MoonfallWorldPolicy::ResidentMoralDecisionCount){bResidentMoralMenu=false;ResidentContextSelection=0;return true;}
   const bool bDone=ChooseResidentMoralOutcome(Choice);
   if(!bDone){ResidentFeedbackMessage=TEXT("Choice unavailable: supplies, combat or save.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;}
   return bDone;
