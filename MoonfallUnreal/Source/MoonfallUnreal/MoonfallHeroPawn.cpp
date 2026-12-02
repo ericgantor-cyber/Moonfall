@@ -2963,13 +2963,17 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const double TargetDistanceCm = FVector::Dist(GetActorLocation(),Enemy->GetActorLocation());
   const float TalentMagicMultiplier = static_cast<float>(
       MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm));
+  const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const float Reaction=bReactionEligible
+      ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
-     * MoonfallSpellBook::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School));
+     * MoonfallSpellBook::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3028,6 +3032,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f)
+    MoonfallSpellBook::CommitElementMark(Enemy->ElementMark,School,Time,Enemy->bBoss);
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
