@@ -2889,6 +2889,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const FVector CastPosition=GetActorLocation();
  float SplashBase=0.f;
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
+ // All targets in one cast use the same mastery snapshot.
+ const int SchoolMasteryRank=GetElementMasteryRank(School);
  if (School != 3) {
   if (!IsValid(FollowCamera)) return false;
   FHitResult Hit;
@@ -2965,7 +2967,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm));
   const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
-  const int SchoolMasteryRank=GetElementMasteryRank(School);
+
   const auto ReactionKind=bReactionEligible&&MoonfallSpellBook::MarkActive(Enemy->ElementMark,Time)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
@@ -3129,7 +3131,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
- // No extra combo, leech, cast notification, or manual mastery reward.
+ // No extra combo, leech or cast notification. Each confirmed secondary defeat
+ // earns one school mastery reward, independently of the primary target.
  if(ConfirmedLeechDamage>0.f&&FMath::IsFinite(SplashBase)&&SplashBase>0.f){
   int32 AppliedCount=0;
   for(const auto& Contact:SplashContacts){
@@ -3156,8 +3159,16 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,GetElementMasteryRank(School));
-   if(FMath::IsFinite(Damage)&&Damage>0.f)Extra->TakeSpellDamage(Damage);
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank);
+   if(FMath::IsFinite(Damage)&&Damage>0.f){
+    const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
+        Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+    Extra->TakeSpellDamage(Damage);
+    const auto* Defeated=Contact.Target.Get();
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+    if(IsValid(Defeated)&&FMath::IsFinite(Defeated->Health)&&Defeated->Health<=0.f)
+     AwardElementVictory(School,Challenge);
+   }
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
