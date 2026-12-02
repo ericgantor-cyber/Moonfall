@@ -653,6 +653,12 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
  Guard->AddActorWorldOffset(Move,true);
  return true;
 }
+void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(const AMoonfallHeroPawn* Hero) {
+ // Only the current wanted suspect can invalidate their own warning.
+ if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||WantedSuspect.Get()!=Hero||!IsGuardCombatSuspended(Hero))return;
+ WarnedGuard.Reset();GuardWarningAt=-1.0;
+}
 int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const {
  const AMoonfallWorldNPC* Guard=WarnedGuard.Get();
  if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
