@@ -337,7 +337,7 @@ class EnemyPathBudgetTests(unittest.TestCase):
             "// Collision can trap packs at tight doorways.", 1
         )[0]
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", chase)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", chase)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);", chase)
         self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", chase)
         self.assertLess(chase.index("const float ChaseStep"), chase.index("AddActorWorldOffset("))
         # This is purely movement budgeting; no second collision sweep or solve.
@@ -357,7 +357,7 @@ class EnemyPathBudgetTests(unittest.TestCase):
 
     def test_combat_safety_and_existing_sweep_remain(self):
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", self.source)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", self.source)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);", self.source)
         self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", self.source)
         self.assertIn("const bool bInCombatArea = Distance < 2200.f;", self.source)
         self.assertIn("bWithinAttackArc && Distance <= AttackRange * CurrentAttackRangeMultiplier", self.source)
