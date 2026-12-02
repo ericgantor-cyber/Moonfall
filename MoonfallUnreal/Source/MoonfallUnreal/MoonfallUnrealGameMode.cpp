@@ -1272,7 +1272,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const auto BaseRelation=MoonfallLivingSimulation::BorderRelation(Region,Neighbor,Regime,Danger,
     Neighbor>=0?GetRegionalDanger(Neighbor):-1);
  const auto Relation=MoonfallLivingSimulation::TreatyRelation(BaseRelation,Hero->RegionalTreatyMask,FMath::Min(Region,Neighbor));
- const auto Event=MoonfallLivingSimulation::DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation);
+ const auto DiplomaticEvent=MoonfallLivingSimulation::DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation);
+ const bool bTradePact=Regime!=0&&MoonfallLivingSimulation::TreatyComplete(Hero->RegionalTreatyMask,FMath::Min(Region,Neighbor));
+ const auto Event=MoonfallLivingSimulation::SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -1321,7 +1323,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     TEXT("Everyone wants the shortest crossing, but nobody wants to give way.")};
    switch (Event) {
     case MoonfallLivingSimulation::EEvent::Merchant:
-     Visitor->DisplayName=FText::FromString(TEXT("Roadside Trader"));
+     Visitor->DisplayName=FText::FromString(bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
      Visitor->SocialRole=FName(TEXT("Merchant"));
      Visitor->Greeting=FText::FromString(MerchantGreetings[DialogueVariant]);
      break;
@@ -1368,6 +1370,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      else if(Relation==EDiplomacy::Strained)Story+=TEXT(" Negotiations with the neighboring province are strained.");
      else if(Relation==EDiplomacy::Rival)Story+=TEXT(" The neighboring province contests our road agreements.");
      else if(Relation==EDiplomacy::Accord)Story+=TEXT(" Both delegates signed an accord to ease tensions.");
+     if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact)
+      Story+=TEXT(" The signed trade pact keeps supplies moving.");
     }
     Visitor->Greeting=FText::FromString(Story);
    }
