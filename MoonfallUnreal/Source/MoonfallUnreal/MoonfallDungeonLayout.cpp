@@ -364,6 +364,7 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    Enemy->bBoss = false;
    Enemy->bElite = Group > 0 && Member == GroupSize - 1;
    Enemy->EncounterLevelOverride = Level;
+    Enemy->InitializeRegionalAffinity(ZoneIndex);
    Enemy->DungeonChamberIndex = ChamberIndex;
    Enemy->Health = Enemy->bElite ? 145.f : 75.f;
    Enemy->AttackDamage = Enemy->bElite ? 11.f : 7.f;
@@ -631,6 +632,7 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
   Enemy->bElite = bEliteEncounter;
   Enemy->bBoss = false;
   Enemy->EncounterLevelOverride = EncounterLevel;
+    Enemy->InitializeRegionalAffinity(ZoneIndex);
   Enemy->Health = bEliteEncounter ? 145.f : 75.f;
   Enemy->AttackDamage = bEliteEncounter ? 11.f : 7.f;
   Enemy->ChaseSpeed = bEliteEncounter ? 165.f : 185.f;
@@ -785,6 +787,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
  Boss->bElite = true;
  Boss->bBoss = true;
  Boss->EncounterLevelOverride = EncounterLevel;
+    Boss->InitializeRegionalAffinity(ZoneIndex);
  Boss->RaceId = (ZoneIndex * 5 + DungeonIndex) % 12;
  Boss->DungeonBossFamily = FName(Style.Family);
  Boss->DungeonBossRank = Rank;
@@ -854,6 +857,7 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
     Minion->RaceId=(BossRace+MinionIndex+1)%12;
     Minion->EncounterBoss=Boss;
     Minion->EncounterLevelOverride=EncounterLevel;
+    Minion->InitializeRegionalAffinity(ZoneIndex);
     Minion->DungeonChamberIndex=ChamberCount-1;
     Minion->Health=60.f*FMath::Clamp(RankScale,1.f,1.5f);
     Minion->AttackDamage=5.f*(1.f+0.05f*(Rank-3));
