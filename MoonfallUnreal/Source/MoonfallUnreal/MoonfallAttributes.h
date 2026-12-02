@@ -158,6 +158,18 @@ namespace MoonfallAttributes {
  // Legendary perk values are shared by gameplay and character-sheet labels.
  constexpr float LegendaryArmorBonus(bool Active) {return Active?0.015f:0.f;}
  constexpr float LegendaryHasteBonus(bool Active) {return Active?0.025f:0.f;}
+
+ // One armor policy for the live character, stat sheet and engine-free tests.
+ // The original 34% equipment cap is shared by shields and armor.
+ constexpr float EquipmentMitigation(int Tier,bool Ward,int Rarity,float Versatility,int WardPieces,bool Legendary,float Shield) {
+  const float SafeVersatility=Versatility>=0.f&&Versatility<=std::numeric_limits<float>::max()?Versatility:0.f;
+  const float SafeShield=Shield>=0.f&&Shield<=0.065f?Shield:0.f;
+  const float Raw=Clamp(Tier,0,25)*0.01f+(Ward?0.06f:0.f)
+      +Clamp(Rarity,0,5)*0.005f+SafeVersatility*0.5f
+      +ThreePieceSetBonus(2,WardPieces)+LegendaryArmorBonus(Legendary)+SafeShield;
+  return Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw;
+ }
+
  // Keep the first 80 equipped tier points unchanged; later equipment still
  // contributes to mastery at a slower rate, including all 24 slots (600 tier points).
  constexpr float GearMasteryRating(int TotalTier) {
