@@ -295,6 +295,43 @@ static_assert(BorderNeighbor(0,-600)==1&&BorderNeighbor(5,600)==4&&BorderNeighbo
 static_assert(DiplomaticEncounter(EEvent::Merchant,EWeather::Clear,0,EDiplomacy::Rival)==EEvent::Dispute);
 static_assert(DiplomaticEncounter(EEvent::Merchant,EWeather::Storm,0,EDiplomacy::Rival)==EEvent::Merchant);
 static_assert(DiplomaticEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Rival)==EEvent::Rescue);
+// Supply is a derived market condition, not an inventory or a second clock.
+enum class ESupply { Unknown, Stable, Connected, Scarce, Critical };
+constexpr ESupply RegionalSupply(int zone,int ending,int danger,int treaties){
+ if(zone<0||zone>=RegionCount||ending<1||ending>3||danger<0||danger>100
+    ||!ValidTreatyMask(treaties,ending))return ESupply::Unknown;
+ if(danger>=65)return ESupply::Critical;
+ if(danger>=35)return ESupply::Scarce;
+ return (TreatyComplete(treaties,zone-1)||TreatyComplete(treaties,zone))
+   ?ESupply::Connected:ESupply::Stable;
+}
+constexpr int SupplyPricePercent(ESupply supply){
+ return supply==ESupply::Critical?110:supply==ESupply::Scarce?105:100;
+}
+constexpr const char* SupplyLabel(ESupply supply){
+ switch(supply){
+ case ESupply::Stable:return "Stable";
+ case ESupply::Connected:return "Connected";
+ case ESupply::Scarce:return "Scarce";
+ case ESupply::Critical:return "Critical";
+ default:return "Unknown";
+ }
+}
+// A signed, calm route can turn a dispute into a supply caravan.
+// Never replace rescue, monster or existing patrol encounters.
+constexpr EEvent SupplyEncounter(EEvent event,EWeather weather,int danger,EDiplomacy relation,bool treaty){
+ if(Severe(weather)||danger<0||danger>=35||!treaty)return event;
+ return event==EEvent::Dispute&&(relation==EDiplomacy::Allied||relation==EDiplomacy::Accord
+    ||relation==EDiplomacy::Independent)?EEvent::Merchant:event;
+}
+static_assert(RegionalSupply(0,1,0,3)==ESupply::Connected);
+static_assert(RegionalSupply(0,1,35,3)==ESupply::Scarce);
+static_assert(RegionalSupply(0,1,65,3)==ESupply::Critical);
+static_assert(RegionalSupply(0,0,0,0)==ESupply::Unknown);
+static_assert(SupplyPricePercent(ESupply::Critical)==110&&SupplyPricePercent(ESupply::Connected)==100);
+static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Merchant);
+static_assert(SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue);
+static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Storm,0,EDiplomacy::Accord,true)==EEvent::Dispute);
 // Regional concern is distinct from personal witness memory.
 enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
 constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
