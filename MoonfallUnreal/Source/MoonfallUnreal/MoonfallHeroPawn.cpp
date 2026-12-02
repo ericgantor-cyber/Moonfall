@@ -8595,6 +8595,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9)return false;
  if(!MoonfallChronicle::ValidEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
  Save->RecordedChronicleEnding=RecordedChronicleEnding;
+ if(RegionalTreasuryCopper.Num()!=MoonfallMoney::TreasuryRegions)return false;
+ for(const int64 Balance:RegionalTreasuryCopper)
+  if(!MoonfallMoney::ValidTreasury(Balance,RecordedChronicleEnding))return false;
+ Save->RegionalTreasuryCopper=RegionalTreasuryCopper;
  Save->MoralityAlignment=MoralityAlignment;
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
@@ -8977,6 +8981,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked=true;
   return false;
  }
+ if(Save->RegionalTreasuryCopper.Num()!=MoonfallMoney::TreasuryRegions){bPersistentSaveWritesBlocked=true;return false;}
+ for(const int64 Balance:Save->RegionalTreasuryCopper)
+  if(!MoonfallMoney::ValidTreasury(Balance,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate pending/claimed rewards before applying loaded progress.
  if (Save->Version >= 9) {
   if (Save->DungeonTreasureStates.Num() > 420) {
@@ -9090,6 +9097,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
+ RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  DungeonTreasureStates = Save->Version >= 9
    ? Save->DungeonTreasureStates : TArray<int32>();
  PendingWorldLoot = Save->Version >= 11
@@ -10081,7 +10089,8 @@ int32 AMoonfallHeroPawn::GetMerchantStockCode() const {
 int32 AMoonfallHeroPawn::GetMerchantChronicleRegime() const {
  if(!CanOpenCoinMerchant())return 0;
  const auto* Resident=FocusedResident.Get();
- if(!IsValid(Resident)||Resident->SettlementId.IsNone())return 0;
+ if(!IsValid(Resident)||Resident->SettlementId.IsNone()||Resident->AuthoredHomeLocation.ContainsNaN()
+    ||MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X)<0)return 0;
  return MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
     static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))
     ?RecordedChronicleEnding:0;
@@ -10197,6 +10206,19 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
  if(!ValidMoonfallItemCode(Code)||!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,MoonfallEquipmentLayout::EInventoryOperation::Equip))return false;
  MoonfallMoney::FWallet Candidate{WalletCopper};
  if(!Candidate.Debit(GetMerchantTradeQuote()))return false;
+ // Only the extra amount in a confirmed new-stock purchase funds the
+ // merchant's home province. Buyback never creates a levy.
+ int32 TreasuryRegion=INDEX_NONE;
+ int64 PreviousTreasury=0,CollectedLevy=0;
+ if(MerchantTradeMode==1&&GetMerchantChronicleRegime()==2){
+  TreasuryRegion=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
+  if(!RegionalTreasuryCopper.IsValidIndex(TreasuryRegion))return false;
+  PreviousTreasury=RegionalTreasuryCopper[TreasuryRegion];
+  if(!MoonfallMoney::ValidTreasury(PreviousTreasury,RecordedChronicleEnding))return false;
+  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
+  const int64 Base=MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding);
+  CollectedLevy=MoonfallMoney::TreasuryCredit(PreviousTreasury,MoonfallMoney::StockLevy(Base,2));
+ }
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
  const int64 PreviousWallet=WalletCopper;
  const bool bSpecialty=IsMerchantSpecialtySelected();
@@ -10220,8 +10242,10 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
  const int32 AddedIndex=InventoryItemCodes.Add(Code);
  BagInstanceIds.Add(AllocateInventoryInstanceId());
  WalletCopper=Candidate.Copper;
+ if(TreasuryRegion!=INDEX_NONE)RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury+CollectedLevy;
  MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
+  if(TreasuryRegion!=INDEX_NONE)RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury;
   InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
   WalletCopper=PreviousWallet;
