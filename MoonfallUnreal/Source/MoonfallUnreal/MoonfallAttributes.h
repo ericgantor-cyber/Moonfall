@@ -40,6 +40,15 @@ namespace MoonfallAttributes {
  constexpr int SpellBonusBps(int Intellect) {return PrimaryOffenseBps(Intellect,2000);}
  // Only earned points above the baseline contribute to existing permanent health.
  constexpr int HealthBonus(int Stamina) {return (Clamp(Stamina,10,233)-10)*2;}
+ // Existing character traits, shared by actual gameplay and the stat sheet.
+ // Preserve original float multiplication and bounds.
+ constexpr float TraitBonus(int Points,float Rate,float Ceiling) {
+  const float Raw=Points*Rate;
+  return Raw<0.f?0.f:Raw>Ceiling?Ceiling:Raw;
+ }
+ constexpr float MightSpellBonus(int Points) {return TraitBonus(Points,0.001f,0.10f);}
+ constexpr float InsightManaBonus(int Points) {return TraitBonus(Points,0.002f,0.20f);}
+ constexpr float ResolveStaminaBonus(int Points) {return TraitBonus(Points,0.003f,0.30f);}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
  // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
