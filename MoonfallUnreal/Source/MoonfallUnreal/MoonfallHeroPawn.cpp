@@ -2876,6 +2876,19 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  int32 ResolvedComboStage = 0;
  bool bResolvedCritical = false;
  bool bResolvedKill = false;
+ // Capture a small set of enemy-only contacts before primary callbacks.
+ struct FSplashContact {
+  TWeakObjectPtr<AMoonfallEnemy> Target;
+  FVector Position;
+  double DistanceSquared;
+  uint32 Id;
+ };
+ TArray<FSplashContact,TInlineAllocator<8>> SplashContacts;
+ TWeakObjectPtr<AMoonfallEnemy> SplashPrimary;
+ FVector SplashCenter=FVector::ZeroVector;
+ const FVector CastPosition=GetActorLocation();
+ float SplashBase=0.f;
+ const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  if (School != 3) {
   if (!IsValid(FollowCamera)) return false;
   FHitResult Hit;
@@ -2958,6 +2971,46 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane));
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
+  if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+   SplashCenter=Enemy->GetActorLocation();
+   if(!SplashCenter.ContainsNaN()){
+    SplashPrimary=Enemy;
+    // Exclude critical, combo, counter and momentum bonuses from secondary hits.
+    // The primary still uses the original full damage pipeline.
+    SplashBase=MoonfallAttributes::SpellHitDamage(
+      (18.f+School*5.f)*Multiplier*SpellPowerMultiplier*WeaponDamageBonus
+      *(1.f+MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f),Multiplier);
+    TArray<FOverlapResult> Overlaps;
+    FCollisionObjectQueryParams Objects;
+    Objects.AddObjectTypesToQuery(ECC_Pawn);
+    Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+    Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallSpellSplash),false,this);
+    GetWorld()->OverlapMultiByObjectType(Overlaps,SplashCenter,FQuat::Identity,Objects,
+        FCollisionShape::MakeSphere(SplashPolicy.Radius),Query);
+    for(const auto& Overlap:Overlaps){
+     auto* Extra=Cast<AMoonfallEnemy>(Overlap.GetActor());
+     if(!IsValid(Extra)||Extra==Enemy||Extra->IsActorBeingDestroyed()
+         ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f
+         ||Extra->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+         ||Extra->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
+     const FVector P=Extra->GetActorLocation();
+     const double D=FVector::DistSquared(P,SplashCenter);
+     if(P.ContainsNaN()||!FMath::IsFinite(D)||D>FMath::Square(SplashPolicy.Radius))continue;
+     if(SplashContacts.ContainsByPredicate([Extra](const FSplashContact& C){return C.Target.Get()==Extra;}))continue;
+     const FSplashContact Contact{TWeakObjectPtr<AMoonfallEnemy>(Extra),P,D,Extra->GetUniqueID()};
+     const auto Before=[](const FSplashContact& A,const FSplashContact& B){
+      return A.DistanceSquared<B.DistanceSquared||(A.DistanceSquared==B.DistanceSquared&&A.Id<B.Id);
+     };
+     if(SplashContacts.Num()<8)SplashContacts.Add(Contact);
+     else if(Before(Contact,SplashContacts.Last()))SplashContacts.Last()=Contact;
+     else continue;
+     SplashContacts.Sort(Before);
+    }
+   }
+  }
   const float HealthBeforeSpell = Enemy->Health;
   Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -3041,6 +3094,37 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  Mana -= Costs[School] * Multiplier;
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
+ // Secondary damage is resolved only after a paid, confirmed primary hit.
+ // No extra combo, leech, cast notification, or manual mastery reward.
+ if(ConfirmedLeechDamage>0.f&&FMath::IsFinite(SplashBase)&&SplashBase>0.f){
+  int32 AppliedCount=0;
+  for(const auto& Contact:SplashContacts){
+   if(AppliedCount>=SplashPolicy.Cap)break;
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return true;
+   if(bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress
+       ||bTalentAllocationInProgress||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen
+       ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
+       ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen||bResidentContextOpen
+       ||FocusedResident.IsValid()||GetActorLocation().ContainsNaN()
+       ||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(CastPosition,GetActorLocation())))break;
+   auto* Extra=Contact.Target.Get();
+   if(!IsValid(Extra)||Extra==SplashPrimary.Get()||Extra->IsActorBeingDestroyed()
+       ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f
+       ||Extra->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+       ||Extra->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
+   const FVector P=Extra->GetActorLocation();
+   if(P.ContainsNaN()||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(P,Contact.Position))
+       ||FVector::DistSquared(P,SplashCenter)>FMath::Square(SplashPolicy.Radius))continue;
+   FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallSpellSplashSight),false,this);
+   if(auto* Primary=SplashPrimary.Get())Sight.AddIgnoredActor(Primary);
+   FHitResult Block;
+   if(GetWorld()->LineTraceSingleByChannel(Block,SplashCenter,P,ECC_Visibility,Sight)
+       &&Block.GetActor()!=Extra)continue;
+   const float Damage=SplashBase*MoonfallSpellBook::SplashScale(School,AppliedCount++);
+   if(FMath::IsFinite(Damage)&&Damage>0.f)Extra->TakeSpellDamage(Damage);
+  }
+ }
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
  if (School != 3) ApplyConfirmedLeech(ConfirmedLeechDamage);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
  if (School == 3) {
