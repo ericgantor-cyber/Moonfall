@@ -134,6 +134,17 @@ static_assert(RankForAlignment(-500)==MoralityRank::Fallen&&RankForAlignment(500
 static_assert(RankForAlignment(-250)==MoralityRank::Corrupted&&RankForAlignment(250)==MoralityRank::Virtuous,"Existing ranks");
 static_assert(RankForAlignment(-100)==MoralityRank::Awakening&&RankForAlignment(100)==MoralityRank::Awakening,"Shared transition");
 static_assert(RankForAlignment(-99)==MoralityRank::Neutral&&RankForAlignment(99)==MoralityRank::Neutral,"Neutral interval");
+// The next milestone follows the current path; neutral defaults to the good
+// direction. No new score cap, reward, or save field is introduced.
+constexpr int NextAlignmentMilestone(int score){
+ const int s=ClampAlignment(score), magnitude=s<0?-s:s;
+ const int next=magnitude<100?100:magnitude<250?250:magnitude<500?500:
+     magnitude<750?750:magnitude<900?900:1000;
+ return s<0?-next:next;
+}
+static_assert(NextAlignmentMilestone(0)==100&&NextAlignmentMilestone(-100)==-250,"Path milestones");
+static_assert(NextAlignmentMilestone(749)==750&&NextAlignmentMilestone(750)==900,"Wing and crown milestones");
+static_assert(NextAlignmentMilestone(-900)==-1000&&NextAlignmentMilestone(2000)==1000,"Bounded endpoints");
 // Reversible, continuous additive overlays. Each rank gradually builds
 // intensity; only existing authored hero material controls receive values.
 constexpr float AlignmentOverlayStrength(int score){
