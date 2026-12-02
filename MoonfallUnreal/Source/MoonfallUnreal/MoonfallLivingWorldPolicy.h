@@ -260,6 +260,35 @@ inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,
  if(bond>=15||reputation>=15)return Mood::Warm;
  return Mood::Calm;
 }
+// Personal memory derives only from existing committed dialogue and contract records.
+enum class ResidentMemory { None, Declined, Supplies, EmergencyAid, CommunityRelief, Threatened, ContractHelp, ThreatenedButHelped };
+constexpr ResidentMemory ResolveResidentMemory(int dialogueOutcome,bool contractHelp){
+ switch(dialogueOutcome){
+  case static_cast<int>(MoralityChoice::Cruelty):return contractHelp?ResidentMemory::ThreatenedButHelped:ResidentMemory::Threatened;
+  case static_cast<int>(MoralityChoice::Generosity):return ResidentMemory::Supplies;
+  case static_cast<int>(MoralityChoice::Mercy):return ResidentMemory::EmergencyAid;
+  case static_cast<int>(MoralityChoice::ProtectSettlement):return ResidentMemory::CommunityRelief;
+  case static_cast<int>(MoralityChoice::Neutral):return contractHelp?ResidentMemory::ContractHelp:ResidentMemory::Declined;
+  default:return contractHelp?ResidentMemory::ContractHelp:ResidentMemory::None;
+ }
+}
+constexpr Mood ApplyResidentMemoryMood(Mood existing,ResidentMemory memory){
+ if(existing!=Mood::Calm)return existing;
+ switch(memory){
+  case ResidentMemory::Threatened:
+  case ResidentMemory::ThreatenedButHelped:return Mood::Wary;
+  case ResidentMemory::Supplies:
+  case ResidentMemory::EmergencyAid:
+  case ResidentMemory::CommunityRelief:
+  case ResidentMemory::ContractHelp:return Mood::Warm;
+  default:return existing;
+ }
+}
+static_assert(ResolveResidentMemory(-1,false)==ResidentMemory::None,"Unknown memory");
+static_assert(ResolveResidentMemory(0,false)==ResidentMemory::Declined,"Neutral choice remembered");
+static_assert(ResolveResidentMemory(static_cast<int>(MoralityChoice::Cruelty),true)==ResidentMemory::ThreatenedButHelped,"Mixed personal history");
+static_assert(ApplyResidentMemoryMood(Mood::Afraid,ResidentMemory::Supplies)==Mood::Afraid,"Immediate danger wins");
+static_assert(ApplyResidentMemoryMood(Mood::Calm,ResidentMemory::ThreatenedButHelped)==Mood::Wary,"Help does not erase threats");
 // Morality influences ordinary social reactions, never combat or quest access.
 // Immediate danger, reports and established relationships take precedence.
 constexpr Mood ApplyMoralityMood(Mood existing,int alignment,bool guard){

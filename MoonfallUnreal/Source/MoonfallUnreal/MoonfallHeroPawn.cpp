@@ -4058,6 +4058,23 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
  // XP, loot, combo, riposte or skill-mastery rewards. A lethal hit commits
  // morality first; failed saves leave the resident alive at prior health.
 // Stable resident IDs share the bounded, already serialized morality ledger.
+int32 AMoonfallHeroPawn::GetResidentDialogueOutcome(FName ResidentId) const {
+ if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!SupportsResidentContract(ResidentId))return INDEX_NONE;
+ const FString Id=ResidentId.ToString();
+ if(Id.Len()>87)return INDEX_NONE;
+ const FName Key(*FString::Printf(TEXT("Dialogue.%s"),*Id),FNAME_Find);
+ const int32* Choice=Key.IsNone()?nullptr:ResolvedMoralityChoices.Find(Key);
+ return Choice?*Choice:INDEX_NONE;
+}
+bool AMoonfallHeroPawn::HasResidentContractMemory(FName ResidentId) const {
+ if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!SupportsResidentContract(ResidentId))return false;
+ const FString Id=ResidentId.ToString();
+ if(Id.Len()>87)return false;
+ const FName Key(*FString::Printf(TEXT("Contract.%s"),*Id),FNAME_Find);
+ const int32* Choice=Key.IsNone()?nullptr:ResolvedMoralityChoices.Find(Key);
+ return Choice&&*Choice==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::HelpResident)
+      &&GetResidentQuestState(ResidentId)==2;
+}
 bool AMoonfallHeroPawn::IsResidentDeathRecorded(const AMoonfallWorldNPC* Resident) const {
  if(!IsCompanionPartyRestoreReady()||!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
     ||Resident->bAmbientVisitor||Resident->ResidentId.IsNone()||Resident->IsProtectedResident())return false;
