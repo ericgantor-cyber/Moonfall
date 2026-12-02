@@ -142,6 +142,8 @@ public:
  TMap<int32,EMoonfallShieldStyle> ShieldStyles;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
  EMoonfallShieldStyle GetEquippedShieldStyle() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
+ float GetEquippedShieldProtection() const;
  // Bind only validated weapon codes in authored class defaults. Missing
  // entries preserve legacy combat; this map does not change save formats.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
