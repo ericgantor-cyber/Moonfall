@@ -3210,7 +3210,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float SafeChaseSpeed = FMath::Clamp(", tick)
         self.assertIn("ChaseSpeed : 0.f, 0.f, 2000.f);", tick)
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", tick)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", tick)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);", tick)
         self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", tick)
         self.assertLess(tick.index("const float SafeAIDelta"), tick.index("AddActorWorldOffset("))
 
@@ -3843,7 +3843,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_boss_resists_repeated_hit_stagger(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
         self.assertIn("if (!bBoss) HitReactionEndsAt = FMath::Max(HitReactionEndsAt, LastHitTime + 0.22f)", damage)
-        self.assertIn("BossPhaseMessageUntil = Now + 1.5f", damage)
+        self.assertIn("BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds", damage)
         self.assertIn("WindupEndsAt = -1.f", damage)
         self.assertIn("bComboSecondHitPending = false", damage)
 
@@ -3868,13 +3868,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_boss_phase_thresholds_are_ordered(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("HealthRatio <= 0.33f ? 3", damage)
-        self.assertIn("HealthRatio <= 0.66f ? 2 : 1", damage)
+        self.assertIn("MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn)", damage)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("Ratio<=0.33f?3:Ratio<=0.66f?2:1", policy)
+        self.assertIn("return Desired>Current?Desired:Current;", policy)
+        self.assertIn("Health<=0.f", policy)
         self.assertIn("if (NewPhase > BossPhase)", damage)
 
     def test_boss_phase_stops_pending_combo(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f)", damage)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil)", damage)
         self.assertIn("bComboSecondHitPending = false", damage)
         self.assertIn("bComboSecondHitActive = false", damage)
 
@@ -4315,7 +4318,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[0]
         self.assertIn("if (bShatterFinisher && ActualDamage > 0.f)", damage)
         self.assertIn("OnShatterFinisher(ActualDamage);", damage)
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);", damage)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", damage)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("TransitionSeconds=1.5f", policy)
+        self.assertIn("Existing>Result", policy)
+        self.assertIn("PostureUntil+0.35f", policy)
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("if (bPostureFinisherAvailable && Now >= PostureBrokenUntil)", tick)
         self.assertIn("bPostureFinisherAvailable = false;", tick)
@@ -4866,13 +4873,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
         self.assertIn('const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
         self.assertIn('|| DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
-        self.assertIn("const int32 NewDivineInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);", enemy)
+        self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);", enemy)
-        self.assertIn("if (bDivinePhase) OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);", enemy)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", enemy)
+        self.assertIn("if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
         phase = enemy.split("if (NewPhase > BossPhase) {", 1)[1].split("OnBossPhaseChanged(BossPhase);", 1)[0]
         self.assertLess(phase.index("CancelDivineSignature();"), phase.index("AttackSequence = bDivinePhase"))
-        self.assertLess(phase.index("NextAttackAt = FMath::Max("), phase.index("AttackSequence = bDivinePhase"))
+        self.assertLess(phase.index("NextAttackAt = MoonfallBossPhase::RecoveryDeadline("), phase.index("AttackSequence = bDivinePhase"))
         self.assertIn("DivineSignatureCastCount = 0;", phase)
         self.assertIn("bDivineAlternateGeometry = false;", phase)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", enemy)
@@ -4880,10 +4887,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_divine_spell_frequency_escalates_by_phase_without_changing_warnings(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("const int32 DivineSignatureInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);", tick)
+        self.assertIn("const int32 DivineSignatureInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == 0)", tick)
         self.assertEqual(tick.count("const int32 DivineSignatureInterval"), 1)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("return Phase>=3?2:Phase==2?3:4;", policy)
         self.assertIn("CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;", tick)
         self.assertIn("DivineSignatureCastCount % 2 == 1;", tick)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
@@ -5107,9 +5116,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 PatternCount = (bElite || (bBoss && BossPhase >= 2)) ? 4 : 3;", self.enemy_cpp)
         self.assertIn("int32 Pattern = AttackSequence++ % PatternCount;", self.enemy_cpp)
         self.assertIn("if (bBoss) {", self.enemy_cpp)
-        self.assertIn("FMath::RandRange(0, PatternCount - 2)", self.enemy_cpp)
-        self.assertIn("if (Pattern >= LastBossAttackPattern) ++Pattern;", self.enemy_cpp)
-        self.assertIn("LastBossAttackPattern = Pattern;", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::BasicChoices(BossBasicBag,PatternCount,LastBossAttackPattern)", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::ChooseBasic(BossChoices,static_cast<unsigned>(FMath::RandRange(0,11)))", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);", self.enemy_cpp)
+        self.assertIn("LastBossAttackPattern=Pattern;", self.enemy_cpp)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("Choices&=~(1u<<Last);", policy)
+        self.assertIn("Bag.Remaining&=~(1u<<Pattern);", policy)
+        commit = self.enemy_cpp.split("// Only the actual basic attack consumes its bag entry", 1)[1].split("// Snapshot weakness", 1)[0]
+        self.assertIn("!bDivineSignatureActive&&BossSpecialMove==0&&ActiveGuardianFootprint<0", commit)
+        self.assertIn("!bRangedCombatRole&&!bSanctuaryPractice", commit)
         self.assertIn("if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0)", self.enemy_cpp)
         self.assertIn("LockedAttackDirection = Difference.GetSafeNormal2D();", self.enemy_cpp)
 
@@ -5238,7 +5254,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback in ("OnShatterFinisher(ActualDamage);",
                          "ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));",
                          "OnBossPhaseChanged(BossPhase);",
-                         "OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);",
+                         "OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);",
                          "OnHitFeedback(ActualDamage, Health);"):
             with self.subTest(callback=callback):
                 self.assertTrue(damage.split(callback, 1)[1].lstrip().startswith(guard))
