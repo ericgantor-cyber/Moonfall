@@ -1788,6 +1788,24 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_moral_news_is_relayed_only_after_a_committed_choice(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
+        self.assertLess(choice.index("if(!SaveWorldProgress())"),choice.index("Society->PublishObservation"))
+        self.assertIn("if(Weight!=0)",choice)
+        self.assertIn("Resident->GetActorLocation(),false,600.f",choice)
+        read=society.split("bool UMoonfallLivingWorldSubsystem::GetRelayedMoralNews(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[0]
+        for token in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1","R.Hops>3","R.Confidence<40","R.ExpiresAt<=Time","MoralAid_","MoralThreat_"):
+            self.assertIn(token,read)
+        self.assertIn("Hero->GetResidentDialogueOutcome(News.Origin)",npc)
+        self.assertIn("!bMemorySpoken&&!bWarningSpoken",npc)
+        self.assertNotIn("SaveWorldProgress",read)
+        share=society.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split("void UMoonfallLivingWorldSubsystem::CreditUsefulNews(",1)[0]
+        self.assertIn('!BestId.ToString().StartsWith(TEXT("MoralAid_"))',share)
+        self.assertIn('!BestId.ToString().StartsWith(TEXT("MoralThreat_"))',share)
+
     def test_personal_moral_memory_reads_only_committed_resident_history(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
