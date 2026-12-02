@@ -2348,8 +2348,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "// Recovery in any menu", 1)[0]
         attack = source.split("const int32 OwnedWeaponCode =", 1)[1].split(
             "const float MomentumBonus", 1)[0]
-        defense = source.split("const int32 OwnedArmorCode =", 1)[1].split(
-            "const bool bRacialWard", 1)[0]
+        defense = source.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
         self.assertIn("ValidEquippedTier(OwnedAccessoryCode, 2)", regen)
         self.assertIn("ValidEquippedRarity(OwnedAccessoryCode, 2)", regen)
         self.assertIn("OwnedAccessoryCode = GetEquipmentSlotCode(2)", regen)
@@ -2467,14 +2467,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)", self.hero_cpp)
         self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedAccessoryCode, 2) * 0.02f, 0.f, 0.10f)", self.hero_cpp)
         self.assertIn("WeaponRarity * 0.015f", hud)
-        self.assertIn("ArmorRarity * 0.005f", hud)
+        self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
         self.assertIn("AccessoryRarity * 0.02f", hud)
         self.assertIn("Equipped: +%.1f%% spell damage", hud)
         self.assertIn("const int32 PerPage = Hero->GetInventoryVisibleRows();", hud)
         self.assertIn("FMath::Clamp(FMath::FloorToInt((PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / 25.f), 2, 20)", self.hero_cpp)
         self.assertIn("Top + 145.f + (DisplayPosition - PageStart) * RowSpacing", hud)
         self.assertIn("Top + 75.f", hud)
-        self.assertIn("ArmorTrait == 2 && ArmorRarity > 0 ? 0.06f : 0.f", hud)
+        self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
         self.assertIn("AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f", hud)
         self.assertIn("WeaponTrait == 1 && WeaponRarity > 0 ? 0.06f : 0.f", hud)
 
@@ -2964,8 +2964,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MoonfallEquipmentLayout::DecodeFullItem(Code)", preview)
         self.assertIn("!Decoded.IsValid()", preview)
         self.assertIn("MoonfallEquipmentLayout::CanWearFullItem(", preview)
-        for slot in range(3):
+        for slot in (0, 2):
             self.assertIn(f"ReadOwnedGear({slot},", preview)
+        self.assertIn("Hero->GetEquipmentArmorMitigation()", preview)
         self.assertNotIn("InventoryItemCodes.Contains", preview)
         self.assertNotIn("Code / 100000", preview)
         self.assertIn("Hero->GetValidatedEquipmentCodes(CachedValidatedEquipmentCodes)", hud)
@@ -2999,8 +3000,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("ValidEquippedTraitRarity(OwnedWeaponCode, 0, 1) > 0.f ? 0.06f : 0.f", cast)
         damage = self.hero_cpp.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
-        self.assertIn("FMath::Min(0.34f", damage)
-        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", damage)
+        self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", damage)
+        armor = self.hero_cpp.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split("void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
+        self.assertIn("FMath::Min(0.34f", armor)
+        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", armor)
         self.assertIn("ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f ? 0.08f : 0.f", self.hero_cpp)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
