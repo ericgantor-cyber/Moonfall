@@ -2336,15 +2336,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(f"TertiaryDRMark(Sheet{stat},{threshold})", hud)
         self.assertIn("EQUIPMENT SET BONUSES | %s | %s", hud)
         self.assertIn("MULTIPLE PATHS", hud)
-        self.assertIn("return !bCompactStats || Row<=12 || Row==21 || Row==25 || Row==26", hud)
+        self.assertIn("return !bCompactStats || Row<=13 || Row==22 || Row==26 || Row==27", hud)
         self.assertIn("if(ShowStatRow(Row)) ++VisibleStatRowCount", hud)
         self.assertIn("if (!ShowStatRow(Row)) continue", hud)
         self.assertIn("const float MinStatsHeight=float(VisibleStatRowCount)*9.f", hud)
-        self.assertIn("!(bCompactStats && Row==21)", hud)
+        self.assertIn("!(bCompactStats && Row==22)", hud)
         self.assertIn("RowY+2.f*StatsRowHeight > StatsBottom", hud)
-        compact_rows = [row for row in range(27) if row <= 12 or row in (21, 25, 26)]
-        self.assertEqual(len(compact_rows), 16)
-        for heading in (1, 5, 8, 10, 25):
+        self.assertIn("Max health %s | Mana %s | Stamina %s", hud)
+        self.assertIn("FMath::IsFinite(Value)&&Value>0.f", hud)
+        for resource in ("Health", "Mana", "Stamina"):
+            self.assertIn(f"ResourceCapacityLabel(Hero->Max{resource})", hud)
+        compact_rows = [row for row in range(28) if row <= 13 or row in (22, 26, 27)]
+        self.assertEqual(len(compact_rows), 17)
+        self.assertIn(1, compact_rows)
+        for heading in (2, 6, 9, 11, 26):
             self.assertIn(heading + 1, compact_rows)
         self.assertIn("TERTIARY STATS | * DIMINISHING RETURNS", hud)
         self.assertIn("MOONFALL TRAITS", hud)
