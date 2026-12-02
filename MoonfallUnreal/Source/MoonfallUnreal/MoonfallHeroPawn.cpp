@@ -3017,7 +3017,10 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    }
   }
   const float HealthBeforeSpell = Enemy->Health;
-  Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));
+  if(School==2&&bReactionEligible)
+   Enemy->TakeArcaneDispelDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));
+  else
+   Enemy->TakeSpellDamage(MoonfallAttributes::SpellHitDamage(SpellDamage,Multiplier));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
   // Damage callbacks may destroy the target or replace its resource state.
   const auto TargetUsable = [Enemy]() {
