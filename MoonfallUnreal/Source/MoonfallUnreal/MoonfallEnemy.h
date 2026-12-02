@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MoonfallEliteTactics.h"
+#include "MoonfallSpellBook.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -78,6 +79,8 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 ArcaneResistanceBps = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 StormResistanceBps = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
+ // Transient combat state; no save schema changes or per-enemy timers.
+ MoonfallSpellBook::FElementMark ElementMark;
  int32 ElementalResistanceBps(int32 School) const {
   switch(School){
    case 0:return FlameResistanceBps;
