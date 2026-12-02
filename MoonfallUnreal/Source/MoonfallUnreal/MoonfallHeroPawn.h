@@ -967,6 +967,8 @@ public:
  double StrongholdTravelConfirmAt=0.0;
  FString StrongholdTravelStatus;
  int32 StrongholdTravelStatusZone=INDEX_NONE;
+ double StrongholdTravelStatusUntil=0.0;
+ void ResetStrongholdTravelSelection();
  FString GetStrongholdTravelLabel(int32 Zone) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") float AtlasZoom = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") float AtlasPanY = -2500.f;
