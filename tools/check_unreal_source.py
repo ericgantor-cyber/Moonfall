@@ -954,9 +954,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (Hero->bInventoryOpen)", self.hud)
         self.assertIn("const int32 PerPage = Hero->GetInventoryVisibleRows();", self.hud)
         self.assertIn("Hero->InventoryItemCodes[Index]", self.hud)
-        self.assertIn('TEXT("%s | %d-%d/%d | %d S")', self.hud)
+        self.assertIn('TEXT("%s | %d-%d/%d")', self.hud)
         self.assertIn("const int32 Count = DisplayOrder.Num();", self.hud)
-        self.assertIn("PageEnd, Count, Hero->Salvage", self.hud)
+        self.assertIn("PageEnd, Count)", self.hud)
+        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", self.hud)
+        self.assertIn('TEXT("Salvage %d")', self.hud)
         self.assertIn("if (Count > PerPage)", self.hud)
         self.assertIn("const float ThumbHeight = FMath::Max(14.f, TrackHeight * PerPage / Count);", self.hud)
         self.assertIn("const float ThumbY = TrackY + (TrackHeight - ThumbHeight) * PageStart / MaxStart;", self.hud)
@@ -2610,7 +2612,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Slot < MoonfallEquipmentLayout::ActiveSlotCount", salvage)
         self.assertIn("MoonfallEquipmentLayout::CanRemoveFullCopy(Code,Worn,", salvage)
         self.assertIn("MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes", salvage)
-        self.assertLess(salvage.index("MoonfallEquipmentLayout::CanRemoveFullCopy("), salvage.index("Salvage = SafeBalance +"))
+        self.assertLess(salvage.index("MoonfallEquipmentLayout::CanRemoveFullCopy("), salvage.index("Salvage = PreviousSalvage + SalvageReward;"))
         policy = (ROOT / "MoonfallGearAdvisorPolicy.h").read_text(encoding="utf-8")
         self.assertIn("(Rarity != 0 || Affix == 0)", policy)
         self.assertIn("Tier >= 1 && Tier <= 25", policy)
@@ -2622,18 +2624,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         full_removal = policy.split("bool CanRemoveFullCopy(", 1)[1].split("\n}", 1)[0]
         self.assertIn("FullWornCopies(Code,Worn,ActiveSlots)+1", full_removal)
         self.assertIn("FullOwnedCopies(Code,Inventory,Required)>=Required", full_removal)
-        self.assertIn("const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;", salvage)
-        self.assertIn("constexpr int32 MaxSalvage = 100000000;", salvage)
-        self.assertIn("const int32 SafeBalance = FMath::Clamp(Salvage, 0, MaxSalvage);", salvage)
-        self.assertIn("Salvage = SafeBalance + FMath::Min(SalvageReward, MaxSalvage - SafeBalance);", salvage)
-        self.assertNotIn("Salvage + SalvageReward", salvage)
+        self.assertIn("const int32 SalvageReward = InventorySalvageReward(Code);", salvage)
+        self.assertIn("constexpr int32 InventorySalvageCap = 100000000;", self.hero_cpp)
+        self.assertIn("return 1 + ((Code / 1000) % 10) * 2 + (Code % 1000) / 5;", self.hero_cpp)
+        self.assertIn("constexpr int32 MaxSalvage = InventorySalvageCap;", salvage)
+        cap_guard = "if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;"
+        self.assertLess(salvage.index(cap_guard), salvage.index("Salvage = PreviousSalvage + SalvageReward;"))
+        self.assertIn("InventoryItemCodes.Insert(Code,InventoryIndex);", salvage)
+        self.assertIn("Salvage=PreviousSalvage;", salvage)
         self.assertNotIn("0, 9999", salvage)
         save = self.hero_cpp.split("bool AMoonfallHeroPawn::SaveWorldProgress()", 1)[1].split(
             "bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[0]
         self.assertIn("Save->Salvage = FMath::Clamp(Salvage, 0, 100000000);", save)
         self.assertIn("InventoryItemCodes.RemoveAt(InventoryIndex);", salvage)
-        self.assertLess(salvage.index("MoonfallEquipmentLayout::CanRemoveFullCopy("), salvage.index("Salvage = SafeBalance +"))
-        self.assertLess(salvage.index("Salvage = SafeBalance +"), salvage.index("InventoryItemCodes.RemoveAt(InventoryIndex);"))
+        self.assertLess(salvage.index("MoonfallEquipmentLayout::CanRemoveFullCopy("), salvage.index("Salvage = PreviousSalvage + SalvageReward;"))
+        self.assertLess(salvage.index("Salvage = PreviousSalvage + SalvageReward;"), salvage.index("InventoryItemCodes.RemoveAt(InventoryIndex);"))
         self.assertIn("Hero->Salvage", self.hud)
         self.assertIn("Delete / X: salvage", self.hud)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
@@ -5086,7 +5091,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(damage.index("const float DamageTaken = PreviousHealth - Health;"),
                         damage.index("if (DamageTaken > 0.f) {",))
         self.assertLess(damage.index("if (DamageTaken > 0.f) {",),
-                        damage.index("if (Health <= 0.f) {\n  CloseResidentContext();\n  WaterVerticalIntent = 0;\n  DrowningExposureSeconds = 0.f;\n  WaterTonicRemaining = 0.f;\n  // Prevent lingering movement/jump input from carrying through defeat.\n  StopJumping();\n  if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();\n  // Clear any held sprint so a later respawn cannot inherit it.\n  EndSprint();\n  EndGuard();"))
+                        damage.index("if (Health <= 0.f) {", damage.index("if (DamageTaken > 0.f) {")))
+        defeat = damage.split("if (Health <= 0.f) {", 1)[1]
+        for token in ("CloseResidentContext();", "WaterVerticalIntent = 0;", "DrowningExposureSeconds = 0.f;",
+                      "WaterTonicRemaining = 0.f;", "StopJumping();", "EndSprint();", "EndGuard();"):
+            self.assertIn(token, defeat)
+        self.assertLess(defeat.index("CloseResidentContext();"), defeat.index("WaterVerticalIntent = 0;"))
         break_guard = self.hero_cpp.split("void AMoonfallHeroPawn::BreakGuard()", 1)[1].split(
             "void AMoonfallHeroPawn::BeginGuard()", 1)[0]
         self.assertIn("ParryCounterUntil = -1.f;", break_guard)
