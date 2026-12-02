@@ -99,6 +99,16 @@ namespace MoonfallMoney {
  static_assert(InvestDevelopment(8000,2).Reserve==3000&&InvestDevelopment(8000,2).Rank==3);
  static_assert(InvestDevelopment(8000,3).Reserve==8000&&InvestDevelopment(8000,3).Rank==3);
  static_assert(DevelopmentWelfare(3,2)==3&&DevelopmentWelfare(3,1)==0);
+ // Apply the earned privilege before regime levy so the treasury receives
+ // exactly the incremental levy on the discounted stock price.
+ constexpr Coins DiplomaticStockPrice(Coins base,int discount){
+  if(!Valid(base)||base<=0||discount<0||discount>5)return 0;
+  return (base*(100-discount)+99)/100;
+ }
+ static_assert(DiplomaticStockPrice(100,5)==95&&DiplomaticStockPrice(101,2)==99);
+ static_assert(DiplomaticStockPrice(100,6)==0);
+ static_assert(StockLevy(DiplomaticStockPrice(100,5),2)==10);
+ static_assert(RegimePurchasePrice(DiplomaticStockPrice(FactionPurchasePrice(1,0,0,100),5),1)>GearSalePrice(1,0,0));
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {
