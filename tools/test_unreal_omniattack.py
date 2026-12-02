@@ -408,7 +408,12 @@ int main() {
         self.assertIn("100.f * Hero->GetEquipmentArmorMitigation()", hud)
         self.assertIn("const auto ShieldStyle=Hero->GetEquippedShieldStyle();", hud)
         self.assertIn("const float ShieldProtection=Hero->GetEquippedShieldProtection();", hud)
-        self.assertIn("FMath::Min(0.34f,", hero)
+        attributes = (SRC / "MoonfallAttributes.h").read_text()
+        self.assertIn("EquipmentArmorCeiling=0.34f", attributes)
+        armor = hero.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split(
+            "void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,", armor)
+        self.assertIn("MoonfallAttributes::EquipmentArmorCeiling*100.f,*ShieldStatus", hud)
         self.assertIn("+ ShieldProtection);", hero)
         self.assertIn("bApplyingDrowningDamage ? Amount", hero)
 
