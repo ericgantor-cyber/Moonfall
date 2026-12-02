@@ -1056,13 +1056,18 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    if(Hero->bResidentMoralMenu){
     using namespace MoonfallWorldPolicy;
+    static const TCHAR* Labels[]={TEXT("Give supplies"),TEXT("Decline"),TEXT("Threaten"),TEXT("Emergency aid"),TEXT("Community relief")};
+    static_assert(UE_ARRAY_COUNT(Labels)==ResidentMoralDecisionCount,"Moral menu labels");
     const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
-    const int32 GiftDelta=AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current;
-    const int32 ThreatDelta=AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current;
-    Names[0]=Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)"):FString::Printf(TEXT("Give 5 salvage (%+d)"),GiftDelta);
-    Names[1]=TEXT("Decline (neutral)");
-    Names[2]=FString::Printf(TEXT("Threaten (%+d)"),ThreatDelta);
-    Names[3]=TEXT("Back");
+    const int32 Bond=Hero->GetResidentBond(Resident->ResidentId);
+    for(int32 Row=0;Row<ResidentMoralDecisionCount;++Row){
+     const auto Decision=ResidentMoralDecisionFor(Row);
+     const int32 Delta=AlignmentAfterChoice(Current,Decision.Outcome,true,false)-Current;
+     const int32 BondDelta=ResidentMoralBondAfter(Bond,Row)-Bond;
+     Names[Row]=Decision.Cost>0?FString::Printf(TEXT("%s: %d salvage%s | M%+d B%+d"),Labels[Row],Decision.Cost,Hero->Salvage<Decision.Cost?TEXT(" (short)"):TEXT(""),Delta,BondDelta):
+       FString::Printf(TEXT("%s | M%+d B%+d"),Labels[Row],Delta,BondDelta);
+    }
+    Names[ResidentMoralDecisionCount]=TEXT("Back");
    }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
@@ -1122,7 +1127,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Alignment %d"),Hero->GetMoralityAlignment());
+   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Morality %d | M: morality, B: bond"),Hero->GetMoralityAlignment());
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){

@@ -156,6 +156,21 @@ int main(){
   assert(gift==(score>990?1000-score:10));
   assert(threat==(score<-975?-1000-score:-25));
  }
+ // Every dialogue row shares the same bounded preview and outcome policy.
+ const int costs[]={5,0,0,15,30},weights[]={10,0,-25,20,35},bonds[]={3,0,-10,6,10};
+ for(int row=0;row<MoonfallWorldPolicy::ResidentMoralDecisionCount;++row){
+  const auto d=MoonfallWorldPolicy::ResidentMoralDecisionFor(row);
+  assert(d.Cost==costs[row]&&d.BondDelta==bonds[row]);
+  for(int score=-1000;score<=1000;++score){
+   assert(MoonfallWorldPolicy::AlignmentAfterChoice(score,d.Outcome,true,false)==MoonfallWorldPolicy::ClampAlignment(score+weights[row]));
+   assert(MoonfallWorldPolicy::AlignmentAfterChoice(score,d.Outcome,false,false)==score);
+   assert(MoonfallWorldPolicy::AlignmentAfterChoice(score,d.Outcome,true,true)==score);
+  }
+  for(int bond=-100;bond<=100;++bond){
+   const int sum=bond+bonds[row];
+   assert(MoonfallWorldPolicy::ResidentMoralBondAfter(bond,row)==(sum<-100?-100:sum>100?100:sum));
+  }
+ }
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
@@ -1704,14 +1719,17 @@ int main(){
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
-        self.assertIn("Choice==0&&Salvage<5",choice)
-        self.assertIn("if(Choice==0)Salvage-=5;",choice)
+        self.assertIn("ValidResidentMoralDecision(Choice)",choice)
+        self.assertIn("Salvage<Decision.Cost",choice)
+        self.assertIn("Salvage-=Decision.Cost;",choice)
         self.assertLess(choice.index("ResolvedMoralityChoices.Add"),choice.index("if(!SaveWorldProgress())"))
         self.assertIn("MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove",choice)
-        self.assertIn("if(bResidentMoralMenu)return 4;",hero)
-        self.assertIn("AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current",hud)
-        self.assertIn("AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current",hud)
-        self.assertIn('Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)")',hud)
+        self.assertIn("if(bHadBond)ResidentBonds.Add(Id,BeforeBond);else ResidentBonds.Remove(Id);",choice)
+        self.assertIn("if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;",hero)
+        self.assertIn("ResidentMoralDecisionFor(Row)",hud)
+        self.assertIn("AlignmentAfterChoice(Current,Decision.Outcome,true,false)-Current",hud)
+        self.assertIn("ResidentMoralBondAfter(Bond,Row)-Bond",hud)
+        self.assertIn("Hero->Salvage<Decision.Cost",hud)
         self.assertIn("AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before)",choice)
         self.assertLess(choice.index("if(!SaveWorldProgress())"),choice.index("AppliedDelta="))
         self.assertIn("ResolvedMoralityChoices.Contains(DecisionId)",hero)
