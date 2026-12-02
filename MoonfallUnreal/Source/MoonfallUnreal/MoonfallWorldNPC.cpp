@@ -694,6 +694,28 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   }
   if(MemoryLine){Reaction=FText::FromString(Reaction.ToString()+MemoryLine);bMemorySpoken=true;}
  }
+ // Shared moral news is hearsay, not personal memory or criminal evidence.
+ // Validate the origin's saved decision before acknowledging the report.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")){
+  if(const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr){
+   FMoonfallWorldRumor News;
+   if(Society->GetRelayedMoralNews(ResidentId,News)){
+    const int32 Outcome=Hero->GetResidentDialogueOutcome(News.Origin);
+    if(Outcome>=0&&Outcome<=9){
+     const int Weight=MoonfallWorldPolicy::ChoiceAlignmentWeight(static_cast<MoonfallWorldPolicy::MoralityChoice>(Outcome));
+     const FString Id=News.RumorId.ToString();
+     const bool bAid=Weight>0&&Id==FString(TEXT("MoralAid_"))+News.Origin.ToString();
+     const bool bThreat=Weight<0&&Id==FString(TEXT("MoralThreat_"))+News.Origin.ToString();
+     if(bAid||bThreat){
+      bMemorySpoken=true;
+      Reaction=FText::FromString(Reaction.ToString()+(bAid
+       ?TEXT(" I heard you helped someone. Word travels.")
+       :TEXT(" I heard someone was threatened. I hope the story is wrong.")));
+     }
+    }
+   }
+  }
+ }
  // Alignment acknowledgement supplements quest instructions; it never changes
  // their availability, witness records or the resident's actual allegiance.
  if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")
