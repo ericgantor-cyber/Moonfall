@@ -837,8 +837,54 @@ static void TestElementalPeriodicDamage(){
     assert(!ApplyPeriodic(Both,0,100.f,std::numeric_limits<float>::quiet_NaN(),true));
     std::printf("Elemental periodic damage policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Freeze requires a repeat frost hit during chill, never refreshes while
+// immune, and leaves the independent frostbite budget untouched.
+static void TestFrostFreezeControl(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(int Eligible=0;Eligible<2;++Eligible)
+      for(int First=-1;First<=6;++First)
+        for(int Second=-1;Second<=6;++Second)
+          for(int Step=1;Step<=40;++Step){
+            const float Now=Step*0.1f;
+            FDebuffs D{};
+            CommitDebuff(D,First,0.f,Eligible!=0);
+            assert(!Frozen(D,0.f,true));
+            CommitDebuff(D,Second,Now,Eligible!=0);
+            const bool Expected=Eligible&&First==1&&Second==1&&Now<3.f;
+            assert(Frozen(D,Now,true)==Expected);
+            assert(!Frozen(D,Now,false));
+            assert(!Frozen(D,Now+0.86f,true));
+            if(Expected){
+              const float Deadline=D.FreezeUntil;
+              CommitDebuff(D,1,Now+0.1f,true);
+              assert(D.FreezeUntil==Deadline);
+              CommitDebuff(D,1,Now+3.f,true);
+              assert(!Frozen(D,Now+3.f,true));
+              CommitDebuff(D,1,Now+5.f,true);
+              assert(!Frozen(D,Now+5.f,true));
+              CommitDebuff(D,1,Now+6.1f,true);
+              assert(Frozen(D,Now+6.1f,true));
+            }
+            ++Cases;
+          }
+    assert(Cases==5120);
+    FDebuffs D{};
+    FPeriodicState P{};
+    CommitDebuff(D,1,0.f,true);
+    assert(ApplyPeriodic(P,1,100.f,0.f,true));
+    CommitDebuff(D,1,1.f,true);
+    assert(Frozen(D,1.f,true));
+    assert(ChillScale(D,1.f,true)==0.80f);
+    assert(ConsumePeriodic(P.Frost,1.f)==5.f);
+    assert(PeriodicDamage(2.f,5.f)==2.f);
+    assert(!ApplyPeriodic(P,1,100.f,1.f,true));
+    assert(!Frozen(D,std::numeric_limits<float>::quiet_NaN(),true));
+    std::printf("Frost freeze policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestFrostFreezeControl();
     TestElementalPeriodicDamage();
     TestArcaneWardDispel();
     TestElementalDebuffs();
