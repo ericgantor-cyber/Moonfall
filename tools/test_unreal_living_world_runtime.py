@@ -1717,10 +1717,28 @@ int main(){
         self.assertNotIn("TActorIterator",witness)
         self.assertNotIn("ReportWitnessToGuard(",witness)
 
+    def test_guard_retaliation_requires_warning_contact_and_native_damage(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        for token in ("GetWantedSeconds(Hero)<=0","!HasGuardPursuitEvidence(Guard)",
+                      "Hero->IsResidentDeathRecorded(Guard)", "FMath::Square(160.0)",
+                      "WarnedGuard.Get()!=Guard","Now-GuardWarningAt>8.0",
+                      "Now-GuardWarningAt<4.0","Now-LastGuardStrikeAt<8.0",
+                      "Hero->ApplyMoonfallDamageFrom(8.f,From)"):
+            self.assertIn(token,strike)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertLess(strike.index("LastGuardStrikeAt=Now;ResetWarning();"),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertEqual(pulse.count("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"),1)
+        self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+        self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
+
     def test_guard_pursuit_requires_individual_evidence_and_bounded_safe_motion(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
         for token in ("GetWantedSeconds(Hero)<=0","!HasGuardPursuitEvidence(Guard)",
                       "Hero->IsResidentDeathRecorded(Guard)", "FMath::Square(500.0)",
                       "FMath::Square(700.0)", "Distance<=160.0",
