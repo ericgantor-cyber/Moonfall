@@ -22,6 +22,14 @@ inline constexpr FSpell Spells[6] = {
 };
 inline constexpr int SpellCount = 6;
 
+// Authored enemy affinity in basis points. Positive values resist; negative
+// values expose a weakness. No immunity, no amplification beyond 20%.
+inline constexpr float ResistanceMultiplier(int School,int Rating) {
+ if(School<0||School>=SpellCount||School==3)return 1.f;
+ return 1.f-MoonfallAttributes::Clamp(Rating,-2000,3000)*0.0001f;
+}
+
+
 // Only Flame and Storm splash. Keep mana, cooldown and primary hit unchanged.
 // The cap counts secondary enemies, not the directly targeted enemy.
 struct FSplash {int Cap;float Radius;float First;float Second;};
