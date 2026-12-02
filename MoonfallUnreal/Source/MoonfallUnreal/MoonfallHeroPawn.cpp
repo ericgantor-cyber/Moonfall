@@ -4633,6 +4633,19 @@ void AMoonfallHeroPawn::InventorySalvage() {
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
 }
+namespace {
+ constexpr int32 InventorySalvageCap = 100000000;
+ int32 InventorySalvageReward(int32 Code) {
+  if(!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
+      MoonfallEquipmentLayout::EInventoryOperation::Equip))return 0;
+  return 1 + ((Code / 1000) % 10) * 2 + (Code % 1000) / 5;
+ }
+}
+bool AMoonfallHeroPawn::IsInventorySalvagePayoutCapped(int32 InventoryIndex) const {
+ if(!InventoryItemCodes.IsValidIndex(InventoryIndex)||Salvage<0||Salvage>InventorySalvageCap)return false;
+ const int32 Reward=InventorySalvageReward(InventoryItemCodes[InventoryIndex]);
+ return Reward>0&&Reward>InventorySalvageCap-Salvage;
+}
 bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
 {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized || bWorldProgressLoadInProgress
@@ -4654,14 +4667,11 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
   Worn[Slot] = GetRawEquipmentSlotCode(Slot);
  if (!MoonfallEquipmentLayout::CanRemoveFullCopy(Code,Worn,
      MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes)) return false;
- const int32 Rarity = (Code / 1000) % 10;
- const int32 Tier = Code % 1000;
- // Keep the same currency limit as SaveWorldProgress. Clamp before
- // adding to avoid overflow and never erase a legitimate saved balance.
- constexpr int32 MaxSalvage = 100000000;
+ // Use the same reward and capacity calculation as the read-only HUD hint.
+ constexpr int32 MaxSalvage = InventorySalvageCap;
  // Reject a corrupt balance rather than silently normalizing it during a sale.
  if (Salvage < 0 || Salvage > MaxSalvage || bWorldProgressSaveInProgress) return false;
- const int32 SalvageReward = 1 + Rarity * 2 + Tier / 5;
+ const int32 SalvageReward = InventorySalvageReward(Code);
  // Never destroy an item for a truncated or zero payout at the currency cap.
  // The player keeps the item until the entire reward fits in the ledger.
  if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
