@@ -984,6 +984,52 @@ class ProductionArtTests(unittest.TestCase):
                 if animation["name"] in {"Idle", "Walk", "Talk", "Patrol"}:
                     self.assertEqual(rotations[0], rotations[-1])
 
+    def test_firstlight_guard_combat_motion_preserves_original_art(self):
+        import base64
+        import struct
+        original=json.loads((ART / "Rigs/SK_MF_FirstlightCityGuard.gltf").read_text())
+        rig=json.loads((ART / "Rigs/SK_MF_FirstlightCityGuard_CombatMotion.gltf").read_text())
+        raw=base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        old=base64.b64decode(original["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        self.assertEqual(len(raw),rig["buffers"][0]["byteLength"])
+        self.assertEqual(raw[:len(old)],old)
+        for key in ("meshes","materials","skins"):
+            self.assertEqual(rig[key],original[key])
+        self.assertEqual(rig["nodes"][:17],original["nodes"][:17])
+        for key in ("accessors","bufferViews","animations"):
+            self.assertEqual(rig[key][:len(original[key])],original[key])
+        added=rig["animations"][9:]
+        self.assertEqual([a["name"] for a in added],["GuardStrike","GuardHeavyStrike","GuardRecover"])
+        self.assertEqual([len(a["channels"]) for a in added],[12,12,10])
+        def read(index,width):
+            acc=rig["accessors"][index]
+            view=rig["bufferViews"][acc["bufferView"]]
+            self.assertGreaterEqual(view["byteOffset"],len(old))
+            self.assertEqual(view["byteOffset"]%4,0)
+            self.assertEqual(acc["componentType"],5126)
+            self.assertEqual(view["byteLength"],acc["count"]*width*4)
+            self.assertLessEqual(view["byteOffset"]+view["byteLength"],len(raw))
+            values=struct.unpack_from("<"+"f"*acc["count"]*width,raw,view["byteOffset"])
+            return [values[i:i+width] for i in range(0,len(values),width)]
+        for animation,duration in zip(added,(1.2,1.65,1.05)):
+            targets=set()
+            for channel in animation["channels"]:
+                target=channel["target"]
+                self.assertEqual(target["path"],"rotation")
+                self.assertIn(target["node"],range(1,17))
+                self.assertNotIn(target["node"],targets)
+                targets.add(target["node"])
+                sampler=animation["samplers"][channel["sampler"]]
+                times=[v[0] for v in read(sampler["input"],1)]
+                rotations=read(sampler["output"],4)
+                self.assertEqual(len(times),len(rotations))
+                self.assertEqual(times[0],0)
+                self.assertAlmostEqual(times[-1],duration,places=5)
+                self.assertTrue(all(a<b for a,b in zip(times,times[1:])))
+                self.assertEqual(rotations[-1],(0.,0.,0.,1.))
+                for rotation in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in rotation),1.,places=5)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}
