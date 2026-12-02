@@ -3316,10 +3316,13 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   const int32 SelectedUpgradeScore = CachedAdvisorScore;
   const bool bCompactAdvisor = PanelWidth < 550.f;
+  const bool bSalvageCapped=bAdvisorHasSelection&&Hero->IsInventorySalvagePayoutCapped(Selected);
   const FString AdvisorLine = Hero->Health == 0.f
     ? TEXT("DEFEATED: equip gear, close bag to respawn")
     : Hero->IsRecentlyInCombatForAmbientAI()
     ? TEXT("IN COMBAT: weapon swaps only")
+    : bSalvageCapped
+    ? (bCompactAdvisor ? TEXT("SALVAGE CAP: ITEM KEPT") : TEXT("SALVAGE CAP: spend salvage first; item kept"))
     : Hero->InventoryItemCodes.IsEmpty()
     ? (bCompactAdvisor ? TEXT("GEAR: EMPTY BAG") : TEXT("GEAR ADVISOR: find equipment to compare"))
     : Count == 0
@@ -3331,6 +3334,7 @@ void AMoonfallCombatHUD::DrawHUD()
          : FString::Printf(TEXT("GEAR ADVISOR: selected gear is an upgrade (+%d)"), SelectedUpgradeScore))
       : (bCompactAdvisor ? TEXT("GEAR: NO UPGRADE") : TEXT("GEAR ADVISOR: selected gear is not an upgrade"));
   DrawText(AdvisorLine,
+    bSalvageCapped ? FLinearColor(0.98f,0.67f,0.45f) :
     SelectedUpgradeScore > 0 ? FLinearColor(0.50f,0.95f,0.62f)
       : FLinearColor(0.74f,0.82f,0.94f),
     Left + 18.f, Top + PanelHeight - 50.f, nullptr,
