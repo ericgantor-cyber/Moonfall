@@ -2830,8 +2830,8 @@ void AMoonfallCombatHUD::DrawHUD()
        Book.RowX+Book.RowWidth-241.f,Y+3.f,nullptr,0.72f);
      if (Book.RowHeight >= 35.f) {
       const int Rank=Hero->GetElementMasteryRank(School);
-      const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%%"),Rank,
-           Hero->GetElementMasteryXP(School),Rank*0.5f)
+      const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%% %s"),Rank,
+           Hero->GetElementMasteryXP(School),Rank*0.5f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
            :Entry.bHealing?TEXT("RESTORE"):TEXT("DAMAGE");
       DrawText(Role,FLinearColor(0.67f,0.85f,0.65f),
          Book.RowX+14.f,Y+26.f,nullptr,0.67f);
