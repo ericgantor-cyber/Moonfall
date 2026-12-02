@@ -7,6 +7,7 @@ class UStaticMesh;
 class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
+class AMoonfallHeroPawn;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -38,6 +39,10 @@ public:
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> RegionWeatherLights;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|World")
  bool bEnableRegionalLandmarks = true;
+ // Existing four-second world pulse updates nearby settlement architecture.
+ void UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero);
+ UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> WaystationWelfareSigns;
+ int32 AppliedWaystationWelfare[6]={INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE,INDEX_NONE};
  void UpdateRegionWeather(float WorldTime,double CelestialTime=0.0);
  void UpdateCelestialGlobalLighting(double CelestialTime);
  // A unique movable directional light must also carry the MoonfallCelestial actor tag.
