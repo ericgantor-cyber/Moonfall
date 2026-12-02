@@ -41,6 +41,20 @@ inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
 inline constexpr float StormMasterySplash(int School,int Rank){
  return School==4?1.f+0.05f*SpecializationTier(Rank):1.f;
 }
+// Focus weapons enhance critical school effects without a second crit roll.
+struct FCriticalSchoolEffect {
+ float PeriodicScale=1.f,SplashScale=1.f,RecoverySeconds=0.f;
+ bool Freeze=false;
+};
+inline constexpr FCriticalSchoolEffect CriticalSchoolEffect(int School,bool Critical,int FocusRarity,bool Eligible){
+ if(!Critical||!Eligible)return {};
+ const int Focus=MoonfallAttributes::Clamp(FocusRarity,0,5);
+ const float Bonus=0.10f+0.02f*Focus;
+ return School==0||School==5?FCriticalSchoolEffect{1.f+Bonus,1.f,0.f,false}:
+        School==1?FCriticalSchoolEffect{1.f,1.f,0.f,true}:
+        School==2?FCriticalSchoolEffect{1.f,1.f,0.45f+0.04f*Focus,false}:
+        School==4?FCriticalSchoolEffect{1.f,1.f+Bonus,0.f,false}:FCriticalSchoolEffect{};
+}
 inline constexpr float RestorationMasteryScale(int Rank){
  return 1.f+0.01f*SpecializationTier(Rank);
 }
@@ -118,6 +132,10 @@ inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
   State.ChillUntil=Until;
  }
  if(School==5)State.WeakenUntil=Until;
+}
+// A critical frost hit can trigger the same freeze immunity as a repeat hit.
+inline bool CommitCriticalFreeze(FDebuffs& State,float Now,const FCriticalSchoolEffect& E,bool Eligible){
+ return E.Freeze&&TryFreeze(State,Now,Eligible);
 }
 inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&std::isfinite(Now)&&Now>=0.f&&std::isfinite(State.FreezeUntil)
