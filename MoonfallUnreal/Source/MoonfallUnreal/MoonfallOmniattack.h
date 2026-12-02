@@ -71,6 +71,16 @@ inline float ChainBlendTime(float Recovery,bool Finisher) noexcept {
  const float Time=Recovery*(Finisher?0.22f:0.16f);
  return Time<0.04f?0.04f:Time>0.12f?0.12f:Time;
 }
+// Distinct presentation cues retain existing damage and boss recovery.
+inline constexpr const char* ReactionCue(int Angle) noexcept {
+ return Angle==0?"Combat.Hit.Overhead":Angle==1?"Combat.Hit.Right":
+     Angle==2?"Combat.Hit.Low":Angle==3?"Combat.Hit.Left":"";
+}
+inline constexpr float ReactionDuration(int Angle,bool Secondary,bool Finisher) noexcept {
+ if(Angle<0||Angle>3)return 0.f;
+ return Secondary?(Finisher?0.23f:0.22f):
+     (Finisher||Angle==0||Angle==2?0.24f:0.22f);
+}
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
 inline void Reset(FFlow& Flow) noexcept { Flow = FFlow{}; }
