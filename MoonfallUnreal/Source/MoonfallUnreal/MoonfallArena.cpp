@@ -2,6 +2,8 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallChronicle.h"
+#include "MoonfallMoney.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallMasteryOrb.h"
@@ -362,12 +364,21 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   if(FVector::DistSquared2D(LocalHero,FVector(Center,-1800.f,0.f))>FMath::Square(2400.f))continue;
   const auto Welfare=WelfareForDeeds(Hero->GetSettlementWelfareScore(FName(ResidentIds[Zone]))+Hero->GetRegionalPoliticalWelfare(Zone));
   const int32 Tier=static_cast<int32>(Welfare);
-  if(AppliedWaystationWelfare[Zone]==Tier)continue;
+  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+  const int32 Government=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+    static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))?Hero->RecordedChronicleEnding:0;
+  const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Zone)?Hero->RegionalDevelopmentRanks[Zone]:0;
+  const int32 Works=MoonfallMoney::DevelopmentWelfare(Development,Government);
+  using namespace MoonfallLivingSimulation;
+  const auto Security=RegionalSecurity(Government,Zone,IsValid(Mode)?Mode->GetRegionalDanger(Zone):-1,Hero->RegionalTreatyMask,Works,Hero->RegionalEscortRewardMask);
+  const auto Outpost=OutpostStage(TerritoryControl(Government,Zone,Security,Hero->RegionalTreatyMask,Works,Hero->RegionalEscortRewardMask));
+  const int32 OutpostTier=static_cast<int32>(Outpost);
+  if(AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier)continue;
   bool bUpdated=true;
   int32 Index=Zone*4;
   for(int32 Side=-1;Side<=1;Side+=2){
    for(int32 End=-1;End<=1;End+=2){
-    const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare);
+    const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost);
     const FTransform Pose(FRotator::ZeroRotator,FVector(Center+300.f*Side,-1800.f+290.f*End,Height*50.f),FVector(0.8f,0.8f,Height));
     bUpdated=RegionalWaystationRuins->UpdateInstanceTransform(Index,Pose,false,Index==Zone*4+3,false)&&bUpdated;
     ++Index;
@@ -375,6 +386,7 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   }
   if(!bUpdated)continue;
   AppliedWaystationWelfare[Zone]=Tier;
+  AppliedWaystationOutpost[Zone]=OutpostTier;
   if(WaystationWelfareSigns.IsValidIndex(Zone)&&IsValid(WaystationWelfareSigns[Zone])){
    const TCHAR* Label=TEXT("STABLE");
    FColor Tint(180,225,245);
@@ -385,7 +397,8 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
     case SettlementWelfare::Thriving:Label=TEXT("THRIVING");Tint=FColor(255,220,130);break;
     default:break;
    }
-   WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\\nSHRINE | RESIDENTS | CONTRACTS\\n%s"),Names[Zone],Label)));
+   const FString Status=Outpost==EOutpost::Unrecorded?FString(Label):FString::Printf(TEXT("%s | %s"),Label,UTF8_TO_TCHAR(OutpostLabel(Outpost)));
+   WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
   }
  }
