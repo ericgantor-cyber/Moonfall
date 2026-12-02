@@ -382,6 +382,28 @@ bool AMoonfallEnemy::TryCompanionSupportStrike(float Amount){
  TakeMeleeDamage(Amount);
  return Health<Before;
 }
+void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool bSecondary,bool bFinisher,bool bReduceMotion) {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!MoonfallOmniattack::ValidAngle(Angle)
+     ||!FMath::IsFinite(AppliedDamage)||AppliedDamage<=0.f||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return;
+ if(FMath::IsFinite(NextSwordReactionAt)&&Now<NextSwordReactionAt)return;
+ // Throttle directional reactions separately from ordinary hit feedback.
+ NextSwordReactionAt=Now+0.55f;
+ if(!bBoss&&!bElite&&FMath::IsFinite(PostureBrokenUntil)&&Now>=PostureBrokenUntil){
+  const float Duration=MoonfallOmniattack::ReactionDuration(Angle,bSecondary,bFinisher);
+  HitReactionEndsAt=FMath::Max(FMath::IsFinite(HitReactionEndsAt)?HitReactionEndsAt:Now,Now+Duration);
+ }
+ if(bReduceMotion||GetNetMode()==NM_DedicatedServer)return;
+ // Boss/elite animations and posture-break montages remain authoritative.
+ if(!bBoss&&!bElite&&Now>=PostureBrokenUntil&&IsValid(CharacterRig)){
+  const FName Cue(UTF8_TO_TCHAR(MoonfallOmniattack::ReactionCue(Angle)));
+  if(CharacterRig->HasPresentationCue(Cue))CharacterRig->PlayPresentationCue(Cue);
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
+}
+
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
  // Keep a single authoritative damage/defeat path while UE5 melee gains its
  // own hit detection, stamina cost and directional animation hook.
