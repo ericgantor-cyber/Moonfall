@@ -3050,6 +3050,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
     if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage,Time,true))
      Enemy->ElementPeriodicSource=this;
+    if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
+     const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
+         Enemy->ElementPeriodic,ActualSpellDamage,Time,true);
+     if(Effect.PeriodicChanged)Enemy->ElementPeriodicSource=this;
+     Enemy->DelayElementalRecovery(Time,Effect.RecoverySeconds);
+    }
    }
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
