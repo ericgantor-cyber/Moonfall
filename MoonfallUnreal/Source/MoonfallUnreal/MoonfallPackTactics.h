@@ -69,9 +69,15 @@ inline bool CanSupportWard(float Health,float MaxHealth,int Received,float Now,f
     &&std::isfinite(Now)&&Now>=0.f&&std::isfinite(PostureUntil)&&Now>=PostureUntil
     &&std::isfinite(Now+WardDuration)&&Now+WardDuration>Now;
 }
+inline bool WardActive(float Now,float Until){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
+    &&Until>Now&&Until-Now<=WardDuration+0.001f;
+}
+inline bool CanDispelWard(int School,float Now,float Until,bool Eligible){
+ return Eligible&&School==2&&WardActive(Now,Until);
+}
 inline float WardDamage(float Damage,float Now,float Until,bool Eligible){
- if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!std::isfinite(Now)||Now<0.f
-    ||!std::isfinite(Until)||Until<=Now||Until-Now>WardDuration+0.001f)return Damage;
+ if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!WardActive(Now,Until))return Damage;
  // Absorb at most 25% and 40 HP, never negate a hit.
  return Damage-std::fmin(Damage*0.25f,40.f);
 }
