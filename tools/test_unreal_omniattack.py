@@ -115,6 +115,14 @@ int main() {
  }
  if(ShieldMitigation(0,25)!=0.f||ShieldMitigation(5,25)!=0.f||
     ShieldMitigation(4,0)!=0.f||ShieldMitigation(4,26)!=0.f)return 51;
+ if(!ShieldCompatibleWeapon(0)||ShieldCompatibleWeapon(1)||!ShieldCompatibleWeapon(2)||
+    ShieldCompatibleWeapon(3)||ShieldCompatibleWeapon(99))return 52;
+ FShieldStyleChoice shieldChoice;
+ if(shieldChoice.Resolve()!=0)return 53;
+ shieldChoice.Offer(4);shieldChoice.Offer(4);
+ if(shieldChoice.Resolve()!=4)return 54;
+ shieldChoice.Offer(0);
+ if(shieldChoice.Resolve()!=0||!shieldChoice.Conflicted)return 55;
  using MoonfallOmniattack::Profile;
  // Style zero and malformed bindings preserve the established sword.
  for(int angle=0;angle<4;++angle){
@@ -383,6 +391,9 @@ int main() {
                       "GetEquipmentSlotCode(Slot)", "ShieldStyles.Find(Code)"):
             self.assertIn(token, binding)
         self.assertIn("TMap<int32,EMoonfallShieldStyle> ShieldStyles", header)
+        self.assertIn("ShieldProgressionStyles.Num()>64", binding)
+        self.assertIn("MatchesEquipmentVisualCode(Slot,Binding.FirstItemCode,Binding.LastItemCode,Code)", binding)
+        self.assertIn("ShieldCompatibleWeapon(static_cast<int32>(GetEquippedWeaponMoveset()))", binding)
         self.assertIn("ShieldMitigation(static_cast<int32>(Style)", hero)
         self.assertIn("const float ShieldProtection=GetEquippedShieldProtection();", hero)
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
