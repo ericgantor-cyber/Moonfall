@@ -60,6 +60,9 @@ public:
  UPROPERTY() TArray<int32> SkillMasteryXP;
  // Optional tagged preview extension; absent older checkpoints start at zero.
  UPROPERTY() TArray<int32> ElementalMasteryXP;
+ // Campaign-specific tagged record, independent of preview saves.
+ UPROPERTY() int32 CampaignElementalMasteryVersion=0;
+ UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
