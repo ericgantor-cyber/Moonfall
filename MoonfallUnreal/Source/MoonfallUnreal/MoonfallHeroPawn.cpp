@@ -408,12 +408,41 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  if(Y>=T+210.f&&Y<T+244.f){ConfirmRunePanel();return true;}
  return true;
 }
+MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() const{
+ using namespace MoonfallRuneSockets;
+ if(RuneLedger.Items.empty()||!HasAlignedInventoryInstances())return {};
+ const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
+ if(CachedRuneRevision==EquipmentInventoryRevision&&CachedRuneLoadout==Fingerprint
+    &&CachedRuneBagCount==InventoryItemCodes.Num())return CachedRuneBonuses;
+ TArray<int32> Worn;GetValidatedEquipmentCodes(Worn);
+ // The existing equipped references identify codes, not individual copies.
+ // Until explicit worn IDs land, only provably unique owned codes qualify.
+ TMap<int32,int32> Indices;
+ for(int32 Code:Worn)if(Code>0)Indices.Add(Code,INDEX_NONE);
+ for(int32 I=0;I<InventoryItemCodes.Num();++I)
+  if(int32* Found=Indices.Find(InventoryItemCodes[I]))
+   *Found=*Found==INDEX_NONE?I:-2;
+ std::vector<uint64_t> Equipped;
+ for(const auto& R:RuneLedger.Items){
+  if(R.Item.Instance>static_cast<uint64_t>(MAX_int64))continue;
+  const int32 I=BagInstanceIds.Find(static_cast<int64>(R.Item.Instance));
+  if(!InventoryItemCodes.IsValidIndex(I))continue;
+  const int32* Unique=Indices.Find(InventoryItemCodes[I]);
+  if(Unique&&*Unique==I)Equipped.push_back(R.Item.Instance);
+ }
+ RuneBonuses Result{};
+ if(!EvaluateEquippedRunes(RuneLedger,Equipped,Result))Result={};
+ CachedRuneRevision=EquipmentInventoryRevision;CachedRuneLoadout=Fingerprint;
+ CachedRuneBagCount=InventoryItemCodes.Num();CachedRuneBonuses=Result;
+ return Result;
+}
 void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()
 {
  ++EquipmentInventoryRevision;
  if(EquipmentInventoryRevision==0)++EquipmentInventoryRevision;
  CachedValidatedInventoryRevision=0;
  CachedRingBonusInventoryRevision=0;
+ CachedRuneRevision=0;
  CachedInventoryOrderRevision=0;
 }
 
@@ -674,8 +703,14 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
  TArray<int32> Codes;
  GetValidatedEquipmentCodes(Codes);
  const auto Tier=[this,&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;};
- return MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
+ auto Primary=MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
    Tier(3),Tier(4),Tier(6));
+ const auto Runes=GetEquippedRuneBonuses();
+ Primary.Strength+=Runes.Strength;Primary.Intellect+=Runes.Intellect;
+ // Stamina is displayed but must not mutate persisted MaxHealth until
+ // the native derived-vitals transaction is migrated.
+ Primary.Stamina+=Runes.Stamina;
+ return Primary;
 }
 
 float AMoonfallHeroPawn::GetSpeedBonus() const
@@ -785,7 +820,7 @@ float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))
-   + GetNativeRingBonuses().CritBps * 0.0001f,
+   + GetNativeRingBonuses().CritBps * 0.0001f + GetEquippedRuneBonuses().CritBps*0.0001f,
    0.05f, 0.25f));
 }
 
@@ -822,7 +857,7 @@ float AMoonfallHeroPawn::GetHasteBonus() const
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))
-   + GetNativeRingBonuses().HasteBps * 0.0001f,
+   + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f,
    0.f, 0.20f));
 }
 
@@ -3160,8 +3195,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  }
  int32 MagicTrait=0,MagicRarity=0,MagicTier=0;
  const bool bMagicWeapon=DecodeEquippedItem(GetEquipmentSlotCode(0),0,MagicTrait,MagicRarity,MagicTier);
- const auto Attunement=bMagicWeapon?MoonfallSpellBook::TotalWeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
+ auto Attunement=bMagicWeapon?MoonfallSpellBook::TotalWeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
      MagicTrait==3?GetSetPieceCount(3):0):MoonfallSpellBook::FWeaponAttunement{};
+ const auto RuneEffects=GetEquippedRuneBonuses();
+ if(School==0)Attunement.Primary+=RuneEffects.FlameBps*0.0001f;
+ if(School==1)Attunement.Primary+=RuneEffects.FrostBps*0.0001f;
+ if(School==3)Attunement.Healing+=RuneEffects.HealingBps*0.0001f;
 
  if (School != 3) {
   if (!IsValid(FollowCamera)) return false;
@@ -4864,10 +4903,12 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 {
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
  const float ShieldProtection=bIncludeShield?GetEquippedShieldProtection():0.f;
- return MoonfallAttributes::EquipmentMitigation(ValidEquippedTier(OwnedArmorCode, 1),
+ const auto Runes=GetEquippedRuneBonuses();
+ const float Base=MoonfallAttributes::EquipmentMitigation(ValidEquippedTier(OwnedArmorCode, 1),
    ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,
    ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),
    GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);
+ return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps)*0.0001f);
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
