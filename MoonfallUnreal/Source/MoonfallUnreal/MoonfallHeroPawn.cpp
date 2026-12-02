@@ -3474,6 +3474,14 @@ EMoonfallShieldStyle AMoonfallHeroPawn::GetEquippedShieldStyle() const
  return Style&&static_cast<uint8>(*Style)<=4u?*Style:EMoonfallShieldStyle::None;
 }
 
+float AMoonfallHeroPawn::GetEquippedShieldProtection() const
+{
+ const auto Style=GetEquippedShieldStyle();
+ if(Style==EMoonfallShieldStyle::None)return 0.f;
+ return MoonfallOmniattack::ShieldMitigation(static_cast<int32>(Style),
+     GetValidatedEquippedTier(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::OffHand)));
+}
+
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
 {
  const int32 Code=GetEquipmentSlotCode(0);
@@ -4373,8 +4381,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Measure this impact at its actual health mutation, after synchronous defense callbacks.
  // Ward armor affix provides a small, capped flat mitigation bonus.
  const int32 OwnedArmorCode = GetEquipmentSlotCode(1);
- const float ShieldProtection=MoonfallOmniattack::ShieldMitigation(static_cast<int32>(GetEquippedShieldStyle()),
-     GetValidatedEquippedTier(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::OffHand)));
+ const float ShieldProtection=GetEquippedShieldProtection();
  const float ArmorMitigation = FMath::Min(0.34f,
    FMath::Min(0.28f, ValidEquippedTier(OwnedArmorCode, 1) * 0.01f)
    + (ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f)
