@@ -2459,9 +2459,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DecodeFullItem(SelectedCode)", hud)
         self.assertIn("L>=60&&R<12+Luck?5", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("L>=30&&R<40+Luck?4", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
-        self.assertIn("ValidEquippedRarity(OwnedWeaponCode, 0) * 0.015f, 0.f, 0.075f)", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
         self.assertIn("0.f, 0.025f)", self.hero_cpp)
-        self.assertIn("0.f, 0.10f)", self.hero_cpp)
+        self.assertIn("TraitBonus(Rarity,0.02f,0.10f)", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
 
     def test_controller_back_closes_defeated_inventory_without_mutation(self):
         back = self.hero_cpp.split("void AMoonfallHeroPawn::ControllerBack()", 1)[1].split(
@@ -2509,23 +2509,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_equipped_rarity_adds_bounded_combat_stats_and_inventory_preview(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("ValidEquippedRarity(OwnedWeaponCode, 0) * 0.015f", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
         self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f", self.hero_cpp)
-        self.assertIn("ValidEquippedRarity(OwnedAccessoryCode, 2) * 0.02f", self.hero_cpp)
-        self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedWeaponCode, 0) * 0.015f, 0.f, 0.075f)", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
         self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)", self.hero_cpp)
-        self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedAccessoryCode, 2) * 0.02f, 0.f, 0.10f)", self.hero_cpp)
-        self.assertIn("WeaponRarity * 0.015f", hud)
+        self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity)", hud)
         self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
-        self.assertIn("AccessoryRarity * 0.02f", hud)
+        self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(AccessoryRarity)", hud)
         self.assertIn("Equipped: +%.1f%% spell damage", hud)
         self.assertIn("const int32 PerPage = Hero->GetInventoryVisibleRows();", hud)
         self.assertIn("FMath::Clamp(FMath::FloorToInt((PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / 25.f), 2, 20)", self.hero_cpp)
         self.assertIn("Top + 145.f + (DisplayPosition - PageStart) * RowSpacing", hud)
         self.assertIn("Top + 75.f", hud)
         self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
-        self.assertIn("AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f", hud)
-        self.assertIn("WeaponTrait == 1 && WeaponRarity > 0 ? 0.06f : 0.f", hud)
+        self.assertIn("MoonfallAttributes::AccessoryFocusManaBonus(AccessoryTrait == 3 && AccessoryRarity > 0)", hud)
+        self.assertIn("MoonfallAttributes::WeaponForceSpellBonus(WeaponTrait == 1 && WeaponRarity > 0)", hud)
 
     def test_forge_five_reuses_safe_single_tier_crafting_and_hud_previews_cost(self):
         inputs = (ROOT.parents[1] / "Config" / "DefaultInput.ini").read_text(encoding="utf-8")
@@ -3400,7 +3400,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f", tick)
         self.assertIn("const float StaminaDelta = SafeRecoveryDelta;", tick)
         self.assertIn("* SafeRecoveryDelta);", tick)
-        self.assertIn("FMath::Clamp(ValidEquippedTier(OwnedAccessoryCode, 2) * 0.012f, 0.f, 0.25f)", tick)
+        self.assertIn("MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))", tick)
         self.assertIn("FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f) : 0.5f", tick)
         self.assertIn("Mana >= 0.f && Mana < MaxMana", tick)
 
@@ -5181,7 +5181,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         self.assertIn("SchoolPostureWeights[6] = {0.8f, 0.65f, 1.35f, 0.f, 1.15f, 0.9f}", cast)
-        self.assertIn("FMath::Clamp(0.018f * ValidEquippedTier(OwnedWeaponCode, 0), 0.f, 0.35f)", cast)
+        self.assertIn("MoonfallAttributes::WeaponTierSpellBonus(ValidEquippedTier(OwnedWeaponCode, 0))", cast)
         self.assertIn("? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;", cast)
         self.assertIn("ActualSpellDamage > 0.f && Enemy->Health > 0.f", cast)
         self.assertIn("FMath::IsFinite(OffensiveSpellPostureMultiplier)", cast)
