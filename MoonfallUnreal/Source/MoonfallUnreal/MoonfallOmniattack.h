@@ -25,6 +25,27 @@ inline constexpr FAttackProfile Profiles[4] = {
 inline constexpr const FAttackProfile& Profile(int Angle) noexcept {
  return Profiles[Angle >= 0 && Angle < 4 ? Angle : 1];
 }
+// Explicit authored weapon styles; no inference from rarity or affix.
+// Style 0 is the exact legacy sword. Invalid values also fail to legacy.
+struct FWeaponStyle {
+ const char* Name;
+ float Damage,Recovery,Reach,Width,Posture,Cleave;
+};
+inline constexpr FWeaponStyle WeaponStyles[]={
+ {"BALANCED SWORD",1.f,1.f,1.f,1.f,1.f,1.f},
+ {"GREATSWORD",1.18f,1.24f,1.08f,1.12f,1.15f,1.08f},
+ {"DUELIST BLADE",0.93f,0.86f,1.04f,0.80f,0.85f,0.72f},
+ {"DAGGERS",0.80f,0.72f,0.78f,0.72f,0.75f,0.65f}
+};
+inline constexpr const FWeaponStyle& WeaponStyle(int Style) noexcept {
+ return WeaponStyles[Style>=0&&Style<4?Style:0];
+}
+inline constexpr FAttackProfile StyledProfile(int Angle,int Style) noexcept {
+ const auto& P=Profile(Angle);
+ const auto& S=WeaponStyle(Style);
+ return {P.Name,P.DamageScale*S.Damage,P.RecoveryScale*S.Recovery,
+     P.RangeScale*S.Reach,P.Radius*S.Width,P.PostureScale*S.Posture};
+}
 // Bounded sweep samples: near and far arcs on each eligible side.
 // Keep total secondary damage bounded even in dense enemy packs.
 inline constexpr int CleaveSlots=4;
@@ -110,14 +131,14 @@ inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Ripos
 }
 // Advisory bounding-cylinder contact estimate for an already known opponent.
  // No extra collision queries, target movement or range extension.
-inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius,float HeightOffset=0.f,float TargetHalfHeight=0.f) noexcept {
+inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius,float HeightOffset=0.f,float TargetHalfHeight=0.f,int Style=0) noexcept {
  if(!std::isfinite(Range)||!std::isfinite(Forward)||!std::isfinite(SideSquared)
     ||!std::isfinite(TargetRadius)||!std::isfinite(HeightOffset)||!std::isfinite(TargetHalfHeight)
     ||Range<=0.f||Forward<0.f||SideSquared<0.f||TargetRadius<0.f||TargetHalfHeight<0.f)return 0;
  const double Vertical=std::fmax(0.0,std::abs(static_cast<double>(HeightOffset))-TargetHalfHeight);
  unsigned Mask=0;
  for(int Angle=0;Angle<4;++Angle){
-  const auto& Attack=Profiles[Angle];
+  const auto Attack=StyledProfile(Angle,Style);
   float End=Range*Attack.RangeScale;
   End=End<60.f?60.f:End>350.f?350.f:End;
   const double Beyond=Forward>End?static_cast<double>(Forward)-End:0.0;
