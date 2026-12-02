@@ -7,6 +7,7 @@
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallRuneSockets.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallMoney.h"
@@ -297,6 +298,8 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  for(const int64 Deadline:Original->MerchantRestockUtc)TestEqual(TEXT("Fresh specialty is ready"),Deadline,int64(0));
  TestEqual(TEXT("Default bag capacity"),Original->BagCapacity,100);
  TestEqual(TEXT("Legacy identity version"),Original->InventoryIdentityVersion,0);
+ TestEqual(TEXT("Legacy rune ledger version"),Original->RuneLedgerVersion,0);
+ TestTrue(TEXT("Legacy rune state empty"),Original->RuneLedgerWords.IsEmpty()&&Original->JewelcraftingCompleted==0);
  TestEqual(TEXT("Legacy next identity"),Original->NextInventoryInstanceId,int64(1));
  TestTrue(TEXT("Legacy identity arrays empty"),Original->BagInstanceIds.IsEmpty()&&Original->VaultInstanceIds.IsEmpty());
  Original->BagCapacity=350;
@@ -317,6 +320,15 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
   for(int32 I=0;I<Original->InventoryItemCodes.Num();++I)Original->BagInstanceIds.Add(NextId++);
   for(int32 I=0;I<Original->VaultItemCodes.Num();++I)Original->VaultInstanceIds.Add(NextId++);
   Original->NextInventoryInstanceId=NextId;
+  MoonfallRuneSockets::Ledger Runes;
+  Runes.NextId=static_cast<uint64_t>(NextId);
+  Runes.Bag.Grant(MoonfallRuneSockets::Rune::GreaterMight);
+  std::vector<uint64_t> Words;
+  if(!TestTrue(TEXT("Encode rune ledger"),MoonfallRuneSockets::EncodeLedger(Runes,Words)))return false;
+  Original->RuneLedgerVersion=1;
+  Original->JewelcraftingCompleted=17;
+  Original->RuneLedgerWords.Reset();
+  for(auto Word:Words)Original->RuneLedgerWords.Add(static_cast<int64>(Word));
   TArray<uint8> Bytes;
   if (!TestTrue(TEXT("Serialize equipment record to memory"),
         UGameplayStatics::SaveGameToMemory(Original, Bytes))) return false;
@@ -325,6 +337,9 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
   if (!TestNotNull(TEXT("Deserialize equipment record from memory"), Restored)) return false;
   TestEqual(TEXT("Schema version preserved"), Restored->Version, Version);
   TestEqual(TEXT("Identity extension version preserved"),Restored->InventoryIdentityVersion,1);
+  TestEqual(TEXT("Rune extension version preserved"),Restored->RuneLedgerVersion,1);
+  TestEqual(TEXT("Jewelcrafting progress preserved"),Restored->JewelcraftingCompleted,17);
+  TestTrue(TEXT("Rune words preserved"),Restored->RuneLedgerWords==Original->RuneLedgerWords);
   TestEqual(TEXT("64-bit next identity preserved"),Restored->NextInventoryInstanceId,Original->NextInventoryInstanceId);
   TestTrue(TEXT("Bag identity order preserved"),Restored->BagInstanceIds==Original->BagInstanceIds);
   TestTrue(TEXT("Vault identity order preserved"),Restored->VaultInstanceIds==Original->VaultInstanceIds);
