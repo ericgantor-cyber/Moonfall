@@ -1806,6 +1806,24 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_recorded_ending_drives_bounded_npc_aftermath(self):
+        policy=(SRC/"MoonfallChronicle.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        self.assertIn("ResidentAftermathLines[3][4]",policy)
+        self.assertIn("index>=0&&index<4&&RecordedEnding(ending,discovered,defeated)",policy)
+        mood=npc.split("EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        self.assertIn("ResolvedMood==Mood::Calm",mood)
+        self.assertIn("!ActorHasTag(FName(TEXT(\"MoonfallIslandPreview\")))",mood)
+        self.assertIn("MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding",mood)
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1]
+        aftermath=talk.split("// Public aftermath",1)[1].split("// Alignment acknowledgement",1)[0]
+        self.assertIn("!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor",aftermath)
+        self.assertIn("Disposition!=TEXT(\"Hostile\")",aftermath)
+        self.assertIn("ResidentAftermathLine(Hero->RecordedChronicleEnding",aftermath)
+        self.assertIn("bMemorySpoken=true",aftermath)
+        for forbidden in ("SaveWorldProgress(", "RewardResidentTrust(", "SetTimer(", "TakeDamage("):
+            self.assertNotIn(forbidden,aftermath)
+
     def test_regional_aftermath_is_historical_and_gated(self):
         policy=(SRC/"MoonfallChronicle.h").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
