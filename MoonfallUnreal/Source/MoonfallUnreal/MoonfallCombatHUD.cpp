@@ -20,6 +20,7 @@
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallRegionalAtlas.h"
+#include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
@@ -1518,15 +1519,15 @@ void AMoonfallCombatHUD::DrawHUD()
   const uint32 ChronicleDefeated = static_cast<uint32>(Hero->DefeatedDungeonBossMask);
   const auto WorldChronicle = MoonfallChronicle::SummarizeWorld(
       ChronicleDiscovered, ChronicleDefeated);
-  if(Hero->IsStrongholdTravelUnlocked(Selected)){
-   DrawRect(FLinearColor(0.15f,0.32f,0.23f,0.95f),Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
-   DrawHoverFrame(Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
-   DrawText(Hero->GetStrongholdTravelLabel(Selected),
-      FLinearColor::White,Left+18.f,Top+Height-24.f,nullptr,Scale*AtlasSideTextScale*0.75f);
-  }else if (Selected>=0&&Selected<6) {
-   DrawText(Hero->GetStrongholdTravelLabel(Selected), FLinearColor(0.91f,0.80f,0.60f),
-       Left+14.f,Top+Height-24.f,nullptr,Scale*AtlasSideTextScale*0.75f);
-  }else if (WorldChronicle.Valid) {
+  const auto TravelButton=MoonfallStrongholdTravel::Button(Width,Height);
+  if(TravelButton.W>0.f){
+   const bool bTravelAction=Hero->IsStrongholdTravelUnlocked(Selected)&&!Hero->bAtlasChronicleFocus;
+   const float TX=Left+TravelButton.X,TY=Top+TravelButton.Y;
+   DrawRect(bTravelAction?FLinearColor(0.15f,0.32f,0.23f,0.95f):FLinearColor(0.16f,0.15f,0.13f,0.95f),TX,TY,TravelButton.W,TravelButton.H);
+   if(bTravelAction)DrawHoverFrame(TX,TY,TravelButton.W,TravelButton.H);
+   DrawText(Hero->GetStrongholdTravelLabel(Selected),FLinearColor::White,TX+5.f,TY+2.f,nullptr,Scale*0.70f);
+  }
+  if (WorldChronicle.Valid) {
    const FString WorldLabel = AtlasSidebarWidth < 175.f
       ? FString::Printf(TEXT("%d/42 | %d/6 ACTS"),
           WorldChronicle.ChaptersRevealed, WorldChronicle.ActsCompleted)
