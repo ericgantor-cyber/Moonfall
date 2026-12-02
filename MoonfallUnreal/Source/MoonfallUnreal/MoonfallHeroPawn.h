@@ -85,12 +85,28 @@ enum class EMoonfallEquipmentAppearanceState : uint8
  Mixed
 };
 
+// Optional explicit item-code binding; these are not rarity or stat tiers.
+UENUM(BlueprintType)
+enum class EMoonfallWeaponMoveset : uint8
+{
+ BalancedSword=0,
+ Greatsword=1,
+ DuelistBlade=2,
+ Daggers=3
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Bind only validated weapon codes in authored class defaults. Missing
+ // entries preserve legacy combat; this map does not change save formats.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
+ EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
  // Stable native class policy, independent of possession timing or editable tags.
  virtual bool UsesCustomPlayerSaveSlot() const { return false; }
  virtual bool UsesCustomPlayerPilotSaveSlot() const { return false; }
