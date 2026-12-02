@@ -1036,6 +1036,26 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool bDebuffEligible=!bBoss&&!bElite&&!bSanctuaryPractice
     &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
  const float Chill=MoonfallSpellBook::ChillScale(ElementDebuffs,Now,bDebuffEligible);
+ // Frost immobilizes eligible enemies and cancels committed attacks.
+ // Periodic damage and common upkeep have already run above this gate.
+ if(MoonfallSpellBook::Frozen(ElementDebuffs,Now,bDebuffEligible)){
+  WindupEndsAt=-1.f;
+  BossWarningEndTime=-1.f;
+  bComboSecondHitPending=false;
+  bComboSecondHitActive=false;
+  bCompanionAttackCommitted=false;
+  LockedCompanionTarget.Reset();
+  bSupportCastCommitted=false;
+  bSupportWardCommitted=false;
+  LockedSupportTarget.Reset();
+  CommittedSwordAngle=-1;
+  LockedAttackDirection=FVector::ZeroVector;
+  NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,
+      ElementDebuffs.FreezeUntil+0.25f);
+  if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())
+   AttackTellMarker->SetVisibility(false);
+  return;
+ }
  const float EffectiveAttackRange = bRangedCombatRole
    ? MoonfallPackTactics::RangedAttackRange : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
