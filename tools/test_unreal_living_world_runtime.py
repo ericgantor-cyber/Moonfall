@@ -1783,6 +1783,22 @@ int main(){
         self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
 
+    def test_blocked_guard_pursuit_rotates_only_after_complete_registry_pass(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("int32 BlockedPursuitIndex=INDEX_NONE;",pulse)
+        self.assertIn("ResidentCountAtStart=LivingResidents.Num()",pulse)
+        self.assertIn("ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart)",pulse)
+        failed=pulse.index("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;")
+        self.assertLess(pulse.index("if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed))"),failed)
+        self.assertLess(pulse.index("ConfrontedGuard=NPC;"),failed)
+        rotate=pulse.index("NextResidentPulseIndex=MoonfallLivingSimulation::ResidentWindowIndex(BlockedPursuitIndex,1,ResidentCountAtStart);")
+        for token in ("BlockedPursuitIndex!=INDEX_NONE", "ResidentCountAtStart>0",
+                      "LivingResidents.Num()==ResidentCountAtStart",
+                      "NextResidentPulseIndex==ResidentCursorAtStart"):
+            self.assertLess(pulse.index(token,failed),rotate)
+        self.assertLess(rotate,pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
+
     def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
