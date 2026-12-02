@@ -119,6 +119,8 @@ public:
  UPROPERTY() int64 NextInventoryInstanceId=1;
  UPROPERTY() TArray<int64> BagInstanceIds;
  UPROPERTY() TArray<int64> VaultInstanceIds;
+ // Sparse exact fixed-slot bindings; zero keeps legacy code-only resolution.
+ UPROPERTY() TArray<int64> WornRuneInstanceIds;
  // Tagged sparse rune ledger. Zero denotes a legacy checkpoint.
  UPROPERTY() int32 RuneLedgerVersion=0;
  UPROPERTY() TArray<int64> RuneLedgerWords;
