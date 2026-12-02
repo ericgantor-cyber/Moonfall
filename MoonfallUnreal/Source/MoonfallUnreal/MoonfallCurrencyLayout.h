@@ -24,6 +24,21 @@ namespace MoonfallCurrencyLayout {
  };
  inline float Min(float A,float B){return A<B?A:B;}
  inline float Max(float A,float B){return A>B?A:B;}
+ // Shared backpack button geometry for drawing and pointer hit testing.
+ struct BagButton {
+  float X=0.f,Y=0.f,W=0.f,H=0.f;
+  bool Valid=false;
+  bool Hit(float PX,float PY) const {
+   return Valid&&std::isfinite(PX)&&std::isfinite(PY)&&PX>=X&&PX<X+W&&PY>=Y&&PY<Y+H;
+  }
+ };
+ inline BagButton ResolveBagButton(float Width,float Height){
+  if(!std::isfinite(Width)||!std::isfinite(Height)||Width<320.f||Height<240.f)return {};
+  const float Radius=Max(50.f,Min(80.f,Min(Width,Height)*0.092f));
+  const float W=Min(180.f,Width-(2.f*Radius+61.f));
+  if(W<64.f)return {};
+  return {Width-18.f-W,Height-22.f,W,20.f,true};
+ }
  inline Plan Resolve(const float (&Widths)[Count],float TextHeight,
                      float AvailableWidth,float AvailableHeight,float MaxScale,bool HasPrefix) {
   Plan Result{};
