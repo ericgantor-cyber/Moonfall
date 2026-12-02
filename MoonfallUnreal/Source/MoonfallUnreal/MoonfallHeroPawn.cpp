@@ -4253,6 +4253,8 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  }
  if (Health <= 0.f) {
   CloseResidentContext();
+  // Closing dialogue may synchronously respawn or destroy the hero.
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;
   WaterVerticalIntent = 0;
   DrowningExposureSeconds = 0.f;
   WaterTonicRemaining = 0.f;
@@ -4269,7 +4271,10 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bTalentRespecArmed = false;
   // Defeat clears every gameplay menu so the death/respawn screen stays visible.
   bInventoryOpen = false;
+  ClearRingNavigationFocus();
+  ClearRingPointerDrag();
   CloseInventorySearch();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;
   bCharacterStatsOpen = false;
   bCharacterRacePageOpen = false;
   bCharacterRepPageOpen = false;
@@ -4298,7 +4303,9 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  if (DamageTaken>0.f && FMath::IsFinite(DamageTaken))
   BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::DamageTaken,FPlatformTime::Seconds());
  OnDamageImpact(DamageTaken);
- OnHealthChanged(Health, MaxHealth);
+ // Impact feedback may destroy the pawn or replace it during a transition.
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
+  OnHealthChanged(Health, MaxHealth);
 }
 
 
