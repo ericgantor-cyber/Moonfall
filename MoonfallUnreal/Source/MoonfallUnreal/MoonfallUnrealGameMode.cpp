@@ -759,7 +759,7 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
  if(!Society)return;
  // One pending eyewitness per existing four-second pulse. Rotate failed
  // contacts rather than blocking other witnesses behind the first entry.
- const FPendingCrimeReport Pending=PendingCrimeReports[0];
+ FPendingCrimeReport Pending=PendingCrimeReports[0];
  PendingCrimeReports.RemoveAt(0);
  if(Pending.Suspect.Get()!=Hero)return;
  AMoonfallWorldNPC* Witness=Pending.Witness.Get();
@@ -773,6 +773,10 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
  const FVector From=Witness->GetActorLocation();
  if(From.ContainsNaN())return;
  AMoonfallWorldNPC* Guard=nullptr;
+ AMoonfallWorldNPC* RetryGuard=nullptr;
+ AMoonfallWorldNPC* AfterBlocked=nullptr;
+ AMoonfallWorldNPC* FirstEligible=nullptr;
+ bool bPassedBlocked=false;
  double Nearest=FMath::Square(300.0);
  for(const auto& Ref:LivingResidents){
   auto* Candidate=Ref.Get();
@@ -784,12 +788,18 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
   const FVector Position=Candidate->GetActorLocation();
   if(Position.ContainsNaN())continue;
   const double Distance=FVector::DistSquared(From,Position);
-  if(!FMath::IsFinite(Distance)||Distance>=Nearest)continue;
+  if(!FMath::IsFinite(Distance)||Distance>=FMath::Square(300.0))continue;
   FMoonfallWorldRumor Known;
   if(Society->GetRumor(Candidate->ResidentId,Pending.RumorId,Known)
      &&(Known.bDirectWitness||Known.bWitnessReport))continue;
+  if(Pending.LastBlockedGuard.Get()==Candidate){RetryGuard=Candidate;bPassedBlocked=true;continue;}
+  if(!FirstEligible)FirstEligible=Candidate;
+  if(bPassedBlocked&&!AfterBlocked)AfterBlocked=Candidate;
+  if(Distance>=Nearest)continue;
   Guard=Candidate;Nearest=Distance;
  }
+ if(AfterBlocked)Guard=AfterBlocked;
+ else if(bPassedBlocked)Guard=FirstEligible?FirstEligible:RetryGuard;
  if(Guard){
   FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallCrimeReportLOS),false);
   Params.AddIgnoredActor(Witness);Params.AddIgnoredActor(Guard);
@@ -802,6 +812,7 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
    Guard->WitnessNearbyDanger(World->GetTimeSeconds());
    return;
   }
+  Pending.LastBlockedGuard=Guard;
  }
  // No guard in contact yet. The original evidence expiry bounds retries.
  PendingCrimeReports.Add(Pending);
