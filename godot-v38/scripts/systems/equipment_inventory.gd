@@ -219,6 +219,12 @@ static func totals(state:Dictionary)->Dictionary:
     "Luck":stats["luck"]+=value
  return stats
 
+## Apply only the shield subtotal, not armor (which already includes it).
+## The existing damage pipeline owns all other defenses and health changes.
+static func shield_damage(raw:float,shield:int,bypass:bool=false)->float:
+ if bypass or not is_finite(raw) or raw<=0.0 or shield<=0:return raw
+ return raw*(1.0-minf(0.065,float(mini(shield,65))*0.003))
+
 static func normalize(saved:Dictionary)->Dictionary:
  var state:Dictionary=new_state()
  var prior_items:Variant=saved.get("items",{})
