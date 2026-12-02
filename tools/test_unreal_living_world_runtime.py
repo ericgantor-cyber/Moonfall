@@ -1836,6 +1836,23 @@ int main(){
             self.assertLess(pulse.index(token,failed),rotate)
         self.assertLess(rotate,pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
 
+    def test_guard_pursuit_validates_swept_progress_and_facing(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[0]
+        move=pursuit.index("Guard->AddActorWorldOffset(Move,true);")
+        for token in ("Ground.ImpactPoint.ContainsNaN()", "OldGround.ImpactPoint.ContainsNaN()",
+                      "Ground.ImpactNormal.ContainsNaN()"):
+            self.assertLess(pursuit.index(token),move)
+        progress=pursuit.index("ActualMove.SizeSquared2D()<=1.0")
+        self.assertLess(move,pursuit.index("Guard->GetActorLocation()-Start"))
+        self.assertLess(move,progress)
+        self.assertLess(progress,pursuit.index('TEXT("Pursuing Suspect")'))
+        self.assertLess(progress,pursuit.index("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)"))
+        self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
+        self.assertIn("if(bPursuitBudgetUsed)BlockedPursuitIndex=Index;",pulse)
+        self.assertIn("if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;",pulse)
+
     def test_guard_pursuit_budget_only_charged_after_cheap_eligibility(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
