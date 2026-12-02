@@ -216,6 +216,17 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor::White,X+8.f,14.f,nullptr,0.85f);
  }
  };
+ // One bag label policy for the inventory and live HUD.
+ const auto GetBagCurrencyLabel=[Hero](bool bWarningsOnly){
+  const int32 BagCount=Hero->InventoryItemCodes.Num();
+  const auto BagSpace=MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity);
+  if(bWarningsOnly&&BagSpace==MoonfallMoney::BagSpace::Normal)return FString();
+  const TCHAR* BagNotice=BagSpace==MoonfallMoney::BagSpace::NearFull?TEXT(" NEAR FULL"):
+      BagSpace==MoonfallMoney::BagSpace::Full?TEXT(" FULL"):
+      BagSpace==MoonfallMoney::BagSpace::OverCapacity?TEXT(" OVER CAP"):
+      BagSpace==MoonfallMoney::BagSpace::Invalid?TEXT(" UNAVAILABLE"):TEXT("");
+  return FString::Printf(TEXT("Bag %d/%d%s"),BagCount,Hero->BagCapacity,BagNotice);
+ };
  // Shared currency strip: explicit denomination labels, not color alone.
  const auto DrawCurrencyStrip=[this,Hero](float X,float Y,float Width,float Height,float MaxScale,const FString& Prefix){
   if(!FMath::IsFinite(Width)||Width<=0.f)return;
@@ -2912,14 +2923,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
   DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
-  const int32 BagCount=Hero->InventoryItemCodes.Num();
-  const auto BagSpace=MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity);
-  const TCHAR* BagNotice=BagSpace==MoonfallMoney::BagSpace::NearFull?TEXT(" NEAR FULL"):
-      BagSpace==MoonfallMoney::BagSpace::Full?TEXT(" FULL"):
-      BagSpace==MoonfallMoney::BagSpace::OverCapacity?TEXT(" OVER CAP"):
-      BagSpace==MoonfallMoney::BagSpace::Invalid?TEXT(" UNAVAILABLE"):TEXT("");
   DrawCurrencyStrip(Left+18.f,Top+60.f,PanelWidth-36.f,26.f,PanelWidth<440.f?0.65f:0.78f,
-      FString::Printf(TEXT("Bag %d/%d%s"),BagCount,Hero->BagCapacity,BagNotice));
+      GetBagCurrencyLabel(false));
   if (Count == 0)
    DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
@@ -4221,8 +4226,26 @@ void AMoonfallCombatHUD::DrawHUD()
  const float CurrencyX=bCompactScreen?CX+Radius+18.f:
      FMath::Max(CX+Radius+234.f,Canvas->SizeX-400.f);
  const float CurrencyWidth=Canvas->SizeX-CurrencyX-18.f;
- if(Canvas->SizeY>=240.f&&CurrencyWidth>=140.f)
+ if(Canvas->SizeY>=240.f&&CurrencyWidth>=140.f){
+  // Show the warning above the live currency row, without shrinking the
+  // four balances or replacing the existing gear readout.
+  const FString BagWarning=GetBagCurrencyLabel(true);
+  if(!BagWarning.IsEmpty()){
+   UFont* WarningFont=GEngine?GEngine->GetSmallFont():nullptr;
+   if(IsValid(WarningFont)){
+    float WarningWidth=0.f,WarningHeight=0.f;
+    GetTextSize(BagWarning,WarningWidth,WarningHeight,WarningFont,1.f);
+    if(FMath::IsFinite(WarningWidth)&&FMath::IsFinite(WarningHeight)&&WarningWidth>0.f&&WarningHeight>0.f){
+     const float Scale=FMath::Min(bCompactScreen?0.65f:0.78f,FMath::Min((bCompactScreen?CurrencyWidth:FMath::Max(0.f,CurrencyWidth-140.f))/WarningWidth,16.f/WarningHeight));
+     const auto Space=MoonfallMoney::BagSpaceStatus(Hero->InventoryItemCodes.Num(),Hero->BagCapacity);
+     const FLinearColor Tint=Space==MoonfallMoney::BagSpace::NearFull?FLinearColor(1.f,0.76f,0.32f):FLinearColor(1.f,0.40f,0.40f);
+     // Reserve the existing bottom-right options label on wide layouts.
+     if(Scale>0.f)DrawText(BagWarning,Tint,CurrencyX,Canvas->SizeY-38.f,WarningFont,Scale);
+    }
+   }
+  }
   DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth,18.f,bCompactScreen?0.65f:0.78f,FString());
+ }
  // Reuse one controller lookup for every projected damage label this frame.
  const APlayerController* DamageProjectionPC = GetOwningPlayerController();
  int32 VisibleDamageNumbers = 0;
