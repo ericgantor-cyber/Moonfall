@@ -252,6 +252,16 @@ void AMoonfallEnemy::BeginPlay() {
  // Practice sentries stay predictable for every character level, while
  // other enemies use the bounded encounter curve.
  const bool bSanctuaryPracticeAtSpawn = ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+ // Resolve native auto personalities once, after deferred spawn tags are set.
+ // Authored Blueprint enemies retain neutral defaults unless explicitly tuned.
+ const bool bPersonalityEligible=!bBoss&&!bElite&&!bSanctuaryPracticeAtSpawn
+   &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+   &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Ranged")))
+   &&!ActorHasTag(FName(TEXT("MoonfallEnemyRole_Caster")));
+ const int32 RequestedPersonality=TacticalPersonality==-1&&GetClass()!=AMoonfallEnemy::StaticClass()
+   ?0:TacticalPersonality;
+ TacticalPersonality=MoonfallPackTactics::SpawnPersonality(RequestedPersonality,
+   bPersonalityEligible,ActorHasTag(FName(TEXT("DungeonScout"))),GetUniqueID());
  SpawnBalanceLevel = bSanctuaryPracticeAtSpawn ? 1
    : (EncounterLevelOverride > 0 ? FMath::Clamp(EncounterLevelOverride, 1, 100)
    : (IsValid(Player) ? FMath::Clamp(Player->Level, 1, 100) : 1));
