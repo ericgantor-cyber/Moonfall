@@ -219,6 +219,15 @@ int main() {
             assert(SpellHitDamage(float(D),1.f)<=650.f&&SpellHitDamage(float(D),1.f)<=float(D));
             assert(SpellHitDamage(float(D*2),2.f)==2.f*SpellHitDamage(float(D),1.f));
         }
+        static_assert(LevelSpellPowerMultiplier(1)==1.f);
+        static_assert(LevelSpellPowerMultiplier(0)==LevelSpellPowerMultiplier(1));
+        static_assert(LevelSpellPowerMultiplier(31)==1.75f);
+        static_assert(LevelSpellPowerMultiplier(100)==LevelSpellPowerMultiplier(999));
+        for(int L=1;L<=100;++L){
+            const float Original=1.f+0.025f*(L-1<30?L-1:30)+0.012f*(L>31?L-31:0);
+            assert(LevelSpellPowerMultiplier(L)==Original);
+            if(L>1)assert(LevelSpellPowerMultiplier(L)>LevelSpellPowerMultiplier(L-1));
+        }
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
         static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
         static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
