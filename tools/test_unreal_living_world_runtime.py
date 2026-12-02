@@ -1807,6 +1807,23 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_diplomatic_influence_requires_completed_treaties(self):
+        simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("DiplomaticInfluenceRank(1)==0",simulation)
+        self.assertIn("DiplomaticInfluenceRank(1023)==5",simulation)
+        self.assertIn("RegionalTradePrivilege(1023,2)==5",simulation)
+        self.assertIn("StockLevy(DiplomaticStockPrice(100,5),2)==10",money)
+        quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
+        self.assertIn("DiplomaticStockPrice(",quote)
+        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("DiplomaticStockPrice("))
+        buy=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
+        self.assertIn("const int64 Base=MoonfallMoney::DiplomaticStockPrice(",buy)
+        self.assertIn("StockLevy(Base,2)",buy)
+        self.assertIn("InfluenceTitle(Rank)",hud)
+
     def test_diplomatic_quest_chain_is_derived_and_bounded(self):
         journal=(SRC/"MoonfallQuestJournal.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
