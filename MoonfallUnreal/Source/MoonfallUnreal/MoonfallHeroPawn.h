@@ -844,6 +844,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootSlot = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootUpgrade = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
  bool HasBagRoom() const {return MoonfallMoney::BagHasRoom(InventoryItemCodes.Num(),BagCapacity);}
  int32 PendingBagUpgradeCapacity=0;
@@ -1069,6 +1070,14 @@ private:
  mutable std::array<int8,MoonfallEquipmentLayout::RingSlotCount> RingDragTargetCache{};
  int32 GetLootComparisonTier(int32 Slot) const;
  void MarkEquipmentInventoryDirty();
+ TArray<int64> BagInstanceIds;
+ TArray<int64> VaultInstanceIds;
+ int64 NextInventoryInstanceId=1;
+ bool HasAlignedInventoryInstances() const;
+ int64 AllocateInventoryInstanceId();
+ void InitializeLegacyInventoryInstances();
+ static bool ValidateInventoryInstances(const TArray<int64>& Bag,const TArray<int64>& Vault,
+     int32 BagCount,int32 VaultCount,int64 Next);
  uint32 EquipmentInventoryRevision=1;
  mutable uint32 CachedInventoryOrderRevision=0;
  mutable int32 CachedInventoryOrderMode=-1;
