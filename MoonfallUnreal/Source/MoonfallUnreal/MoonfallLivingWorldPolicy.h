@@ -260,6 +260,28 @@ inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,
  if(bond>=15||reputation>=15)return Mood::Warm;
  return Mood::Calm;
 }
+// Local welfare is derived from committed deeds, not global alignment.
+// Count each authored resident at most once for dialogue and once for contracts.
+constexpr int SettlementDeedWeight(int dialogueOutcome,bool completedContract){
+ int weight=0;
+ switch(dialogueOutcome){
+  case static_cast<int>(MoralityChoice::Generosity):weight=1;break;
+  case static_cast<int>(MoralityChoice::Mercy):weight=2;break;
+  case static_cast<int>(MoralityChoice::ProtectSettlement):weight=3;break;
+  case static_cast<int>(MoralityChoice::Cruelty):weight=-3;break;
+  default:break;
+ }
+ return weight+(completedContract?1:0);
+}
+enum class SettlementWelfare { Distressed, Strained, Stable, Recovering, Thriving };
+constexpr SettlementWelfare WelfareForDeeds(int score){
+ return score<=-5?SettlementWelfare::Distressed:score<=-2?SettlementWelfare::Strained:
+        score>=5?SettlementWelfare::Thriving:score>=2?SettlementWelfare::Recovering:SettlementWelfare::Stable;
+}
+static_assert(SettlementDeedWeight(-1,false)==0,"No invented deeds");
+static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::Cruelty),true)==-2,"Aid does not erase cruelty");
+static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::ProtectSettlement),true)==4,"Relief and contract counted once");
+static_assert(WelfareForDeeds(-5)==SettlementWelfare::Distressed&&WelfareForDeeds(5)==SettlementWelfare::Thriving,"Welfare endpoints");
 // Personal memory derives only from existing committed dialogue and contract records.
 enum class ResidentMemory { None, Declined, Supplies, EmergencyAid, CommunityRelief, Threatened, ContractHelp, ThreatenedButHelped };
 constexpr ResidentMemory ResolveResidentMemory(int dialogueOutcome,bool contractHelp){
