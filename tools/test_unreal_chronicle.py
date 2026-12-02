@@ -119,7 +119,7 @@ class ChronicleIntegration(unittest.TestCase):
             'TEXT("CLEARED")',
             'TEXT("DISCOVERED")',
             'TEXT("CHAPTER %d/7  |  UNDISCOVERED")',
-            "const FString Lore = ChronicleBeat",
+            "FString Lore = ChronicleBeat",
             "ChronicleBeat->Lore",
             "LoreLineLimit = MapWidth >= 480.f ? 78 : 48",
             "LoreLines = ChronicleCard.LoreLines",
