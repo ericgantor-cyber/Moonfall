@@ -1074,6 +1074,11 @@ void AMoonfallCombatHUD::DrawHUD()
     if(ValidResidentMoralDecision(Hero->PendingResidentMoralChoice)){
      const int32 Pending=Hero->PendingResidentMoralChoice;
      MoralReview=Names[Pending];
+     const int32 After=AlignmentAfterChoice(Current,ResidentMoralDecisionFor(Pending).Outcome,true,false);
+     if(RankForAlignment(After)!=RankForAlignment(Current))
+      MoralReview+=FString::Printf(TEXT(" | Rank change (%+d)"),After);
+     else if(After!=Current)
+      MoralReview+=FString::Printf(TEXT(" | Score %+d"),After);
      Names[0]=Hero->Salvage<ResidentMoralDecisionFor(Pending).Cost?TEXT("Need more salvage"):TEXT("Confirm permanent decision");
      Names[1]=TEXT("Return to choices");
     }
@@ -2295,8 +2300,17 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawRect(FLinearColor(0.16f,0.19f,0.25f,1.f),BarX,Top+45.f,BarWidth,5.f);
     if(Span>0.f)DrawRect(AlignmentColor,Alignment<0?Mid-Span:Mid,Top+45.f,Span,5.f);
     DrawRect(FLinearColor(0.85f,0.87f,0.91f),Mid-1.f,Top+43.f,2.f,9.f);
-    DrawText(FString::Printf(TEXT("Morality: %s | %+d / 1000"),TierLabel,Alignment),
-      AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
+    // Mark the wing and crown unlocks on both ends of the existing meter.
+    for(const int32 Milestone:{-900,-750,750,900}){
+     const float Marker=Mid+BarWidth*0.5f*Milestone/1000.f;
+     DrawRect(FLinearColor(0.85f,0.87f,0.91f,0.65f),Marker-0.5f,Top+44.f,1.f,7.f);
+    }
+    FString Summary=FString::Printf(TEXT("Morality: %s | %+d / 1000"),TierLabel,Alignment);
+    if(PanelWidth>=550.f){
+     const int32 Next=MoonfallWorldPolicy::NextAlignmentMilestone(Alignment);
+     Summary+=Next==Alignment?TEXT(" | MAX"):FString::Printf(TEXT(" | Next %+d"),Next);
+    }
+    DrawText(Summary,AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
    } else {
     DrawText(FString::Printf(TEXT("Level %d  |  XP %d / %d  |  Salvage %d"),
        Hero->Level, Hero->Experience, Hero->ExperienceToNextLevel, Hero->Salvage),
