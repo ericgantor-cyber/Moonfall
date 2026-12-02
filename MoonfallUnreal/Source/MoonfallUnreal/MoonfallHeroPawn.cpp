@@ -1607,7 +1607,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
         + (ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f ? 0.08f : 0.f)
         + FMath::Clamp(ValidEquippedRarity(OwnedAccessoryCode, 2) * 0.02f, 0.f, 0.10f)
         + MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))
-        + FMath::Clamp(GetInsight() * 0.002f, 0.f, 0.20f))
+        + MoonfallAttributes::InsightManaBonus(GetInsight()))
       * SafeRecoveryDelta);
  }
  // Recovery in any menu, including the Atlas, is bounded and never revives a defeated hero.
@@ -1705,7 +1705,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
-    * (1.f + FMath::Clamp(GetResolve() * 0.003f, 0.f, 0.30f))
+    * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
  }
 }
@@ -2944,7 +2944,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   // and Critical Strike provides an occasional 1.5x hostile spell hit.
   // Crit is rolled only after a valid enemy was acquired.
   const bool bCriticalSpell = FMath::FRand() < GetCriticalChance();
-  const float MightMultiplier = 1.f + FMath::Clamp(GetMight() * 0.001f, 0.f, 0.10f);
+  const float MightMultiplier = 1.f + MoonfallAttributes::MightSpellBonus(GetMight());
   // Arcana and distance-weighted Agility share a capped hostile spell bonus.
   // Healing never enters this branch; invalid allocations grant no bonus.
   const double TargetDistanceCm = FVector::Dist(GetActorLocation(),Enemy->GetActorLocation());
