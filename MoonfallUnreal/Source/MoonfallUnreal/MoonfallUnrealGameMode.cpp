@@ -98,6 +98,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
+ if (Active->ActorHasTag(FName(TEXT("MoonfallRegionalConflict"))))
+  return TEXT("REGIONAL CONFLICT | HOSTILE ROAD ENCOUNTER");
  if (Active->ActorHasTag(FName(TEXT("MoonfallAmbientEncounter"))))
   return TEXT("ROAD EVENT: HOSTILE CREATURE | DODGE OR LEAVE");
  return FString();
@@ -1345,7 +1347,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const auto Relation=MoonfallLivingSimulation::TreatyRelation(BaseRelation,Hero->RegionalTreatyMask,FMath::Min(Region,Neighbor));
  const auto DiplomaticEvent=MoonfallLivingSimulation::DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation);
  const bool bTradePact=Regime!=0&&MoonfallLivingSimulation::TreatyComplete(Hero->RegionalTreatyMask,FMath::Min(Region,Neighbor));
- const auto Event=MoonfallLivingSimulation::SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact);
+ const auto SupplyEvent=MoonfallLivingSimulation::SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact);
+ const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Region)?Hero->RegionalDevelopmentRanks[Region]:0;
+ const auto Security=MoonfallLivingSimulation::RegionalSecurity(Regime,Region,Danger,Hero->RegionalTreatyMask,
+    MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
+ const auto Event=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
+    PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -1358,6 +1365,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    Enemy->Health=35.f;
    Enemy->AttackDamage=4.f;
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallAmbientEncounter")));
+   if(SupplyEvent!=Event)Enemy->Tags.AddUnique(FName(TEXT("MoonfallRegionalConflict")));
    Enemy->FinishSpawning(SpawnTransform);
    if (IsValid(Enemy) && !Enemy->IsActorBeingDestroyed()) {
     if (FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f) Spawned=Enemy;
