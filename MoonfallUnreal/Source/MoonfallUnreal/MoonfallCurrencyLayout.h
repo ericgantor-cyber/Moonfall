@@ -1,7 +1,20 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
+#include <string>
 
 namespace MoonfallCurrencyLayout {
+ // Exact integer display, including large balances. Never abbreviate,
+ // round or modify actual wallet values.
+ inline std::string FormatAmount(std::int64_t Value) {
+  std::string Digits=std::to_string(Value);
+  const std::size_t First=Digits.front()=='-'?1u:0u;
+  for(std::size_t End=Digits.size();End>First+3u;){
+   End-=3u;
+   Digits.insert(End,1,',');
+  }
+  return Digits;
+ }
  constexpr int Count=5; // optional bag prefix, gold, silver, copper, salvage
  constexpr float Gap=12.f;
  struct Plan {
