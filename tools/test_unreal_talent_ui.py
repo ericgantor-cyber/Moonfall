@@ -132,7 +132,10 @@ for method in ("TryJump", "MoveForward", "MoveRight",
 for camera in ("Turn", "LookUp"):
     assert "&& !bTalentWebOpen && !bResidentContextOpen" in method_segment(camera), camera
 # Controller LT's Equip Best action can never apply outside the inventory.
-assert "void AMoonfallHeroPawn::EquipBestInventoryAction() { if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }" in pawn
+best_action = pawn.split("void AMoonfallHeroPawn::EquipBestInventoryAction()", 1)[1].split("int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(", 1)[0]
+assert "if(IsRunePanelOpen())return;" in best_action
+assert "if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades();" in best_action
+assert best_action.index("if(IsRunePanelOpen())return;") < best_action.index("EquipBestInventoryUpgrades();")
 best = pawn.split("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()", 1)[1].split("\n}", 1)[0]
 assert "if (!bInventoryOpen || bOptionsOpen || Health < 0.f) return 0;" in best
 assert "!FMath::IsFinite(Health)" in best
