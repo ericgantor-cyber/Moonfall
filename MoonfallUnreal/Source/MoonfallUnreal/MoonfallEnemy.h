@@ -86,6 +86,14 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
  // Transient combat state; no save schema changes or per-enemy timers.
  MoonfallSpellBook::FElementMark ElementMark;
+ MoonfallSpellBook::ReactionId LastElementReaction=MoonfallSpellBook::ReactionId::None;
+ float LastElementReactionUntil=-1.f;
+ MoonfallSpellBook::ReactionId GetRecentElementReaction(float Now) const {
+  return FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(Now)&&Now>=0.f
+    &&FMath::IsFinite(LastElementReactionUntil)&&LastElementReactionUntil>Now
+    &&LastElementReactionUntil-Now<=1.501f
+    ?LastElementReaction:MoonfallSpellBook::ReactionId::None;
+ }
  MoonfallSpellBook::FDebuffs ElementDebuffs;
  MoonfallSpellBook::FPeriodicState ElementPeriodic;
  TWeakObjectPtr<AMoonfallHeroPawn> ElementPeriodicSource;
