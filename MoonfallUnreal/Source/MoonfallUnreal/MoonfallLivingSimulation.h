@@ -203,6 +203,48 @@ static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,0,2)==EEvent::Pat
 static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Storm,0,2)==EEvent::Merchant);
 static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,35,2)==EEvent::Merchant);
 static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,0,3)==EEvent::Merchant);
+// Adjacent provinces share a road border. Relations are symmetric and
+// derived from the recorded government and existing danger, not new saves.
+enum class EDiplomacy { Unknown, Allied, Supervised, Independent, Strained, Rival };
+constexpr EDiplomacy BorderRelation(int a,int b,int ending,int dangerA,int dangerB){
+ if(a<0||a>=RegionCount||b<0||b>=RegionCount||(a-b!=1&&b-a!=1)
+    ||ending<1||ending>3||dangerA<0||dangerA>100||dangerB<0||dangerB>100)return EDiplomacy::Unknown;
+ const int danger=dangerA>dangerB?dangerA:dangerB;
+ if(danger>=65)return ending==1?EDiplomacy::Strained:EDiplomacy::Rival;
+ if(danger>=35)return EDiplomacy::Strained;
+ return ending==1?EDiplomacy::Allied:ending==2?EDiplomacy::Supervised:EDiplomacy::Independent;
+}
+constexpr const char* DiplomacyLabel(EDiplomacy relation){
+ switch(relation){
+ case EDiplomacy::Allied:return "Allied";
+ case EDiplomacy::Supervised:return "Supervised";
+ case EDiplomacy::Independent:return "Independent";
+ case EDiplomacy::Strained:return "Strained";
+ case EDiplomacy::Rival:return "Rival";
+ default:return "Unknown";
+ }
+}
+// Use the actual road travel direction; endpoints have one valid neighbor.
+constexpr int BorderNeighbor(int region,float offset){
+ if(region<0||region>=RegionCount)return -1;
+ return region==0?1:region==RegionCount-1?RegionCount-2:region+(offset<0?-1:1);
+}
+constexpr EEvent DiplomaticEncounter(EEvent event,EWeather weather,int localDanger,EDiplomacy relation){
+ if(Severe(weather)||localDanger<0||localDanger>=35)return event;
+ if(relation==EDiplomacy::Rival&&event==EEvent::Merchant)return EEvent::Dispute;
+ if(relation==EDiplomacy::Strained&&event==EEvent::Merchant)return EEvent::Patrol;
+ return event;
+}
+static_assert(BorderRelation(0,1,1,0,0)==EDiplomacy::Allied);
+static_assert(BorderRelation(1,0,1,0,65)==BorderRelation(0,1,1,65,0));
+static_assert(BorderRelation(1,2,2,0,0)==EDiplomacy::Supervised);
+static_assert(BorderRelation(1,2,3,0,65)==EDiplomacy::Rival);
+static_assert(BorderRelation(1,3,3,0,65)==EDiplomacy::Unknown);
+static_assert(BorderRelation(1,2,0,0,0)==EDiplomacy::Unknown);
+static_assert(BorderNeighbor(0,-600)==1&&BorderNeighbor(5,600)==4&&BorderNeighbor(2,-600)==1);
+static_assert(DiplomaticEncounter(EEvent::Merchant,EWeather::Clear,0,EDiplomacy::Rival)==EEvent::Dispute);
+static_assert(DiplomaticEncounter(EEvent::Merchant,EWeather::Storm,0,EDiplomacy::Rival)==EEvent::Merchant);
+static_assert(DiplomaticEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Rival)==EEvent::Rescue);
 // Regional concern is distinct from personal witness memory.
 enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
 constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){

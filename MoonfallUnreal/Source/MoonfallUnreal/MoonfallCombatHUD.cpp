@@ -1810,6 +1810,17 @@ void AMoonfallCombatHUD::DrawHUD()
        UTF8_TO_TCHAR(Delegate.Name),UTF8_TO_TCHAR(Government->Authority))+Lore;
     }
    }
+   if(ChapterIndex==6&&ChronicleBeat&&IsValid(DangerMode)
+      &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)){
+    using namespace MoonfallLivingSimulation;
+    FString Borders;
+    const int32 LocalDanger=DangerMode->GetRegionalDanger(Selected);
+    if(Selected>0)
+     Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected-1)))));
+    if(Selected<RegionCount-1)
+     Borders+=FString::Printf(TEXT("E: %s "),UTF8_TO_TCHAR(DiplomacyLabel(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected+1)))));
+    Lore=TEXT("Borders: ")+Borders+TEXT(". ")+Lore;
+   }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
    const int32 LoreLines = ChronicleCard.LoreLines;
    int32 LoreCursor = 0;
