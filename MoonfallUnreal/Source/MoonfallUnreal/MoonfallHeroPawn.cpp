@@ -616,7 +616,7 @@ float AMoonfallHeroPawn::GetHasteBonus() const
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
-   + (HasLegendaryPerk(2) ? 0.025f : 0.f)
+   + MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))
    + GetNativeRingBonuses().HasteBps * 0.0001f,
    0.f, 0.20f));
 }
@@ -2953,7 +2953,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
-    * (bCriticalSpell ? (HasLegendaryPerk(0) ? 1.65f : 1.5f) : 1.f) * MightMultiplier * TalentMagicMultiplier
+    * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane));
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
@@ -4412,7 +4412,7 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
    + FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)
    + GetVersatilityBonus() * 0.5f
    + MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))
-   + (HasLegendaryPerk(1) ? 0.015f : 0.f) + ShieldProtection);
+   + MoonfallAttributes::LegendaryArmorBonus(HasLegendaryPerk(1)) + ShieldProtection);
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
