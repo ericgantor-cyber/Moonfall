@@ -1117,8 +1117,34 @@ static void TestElementalMasterySpecializations(){
  assert(PeriodicVictorySchool(-1.f,0.f,0.f)==-1);
  assert(PeriodicVictorySchool(std::numeric_limits<float>::quiet_NaN(),1.f,1.f)==-1);
 }
+static void TestSpellbookMasteryDetails(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0,Expanded=0;
+ for(int W=320;W<=2560;W+=40)
+  for(int H=280;H<=1440;H+=40)
+   for(int Open=0;Open<=1;++Open){
+    const auto L=Layout(float(W),float(H),Open!=0);
+    if(HasMasteryDetails(L)){
+     assert(HasFullDetails(L)&&HasCompactReadiness(L));
+     assert(L.DetailsY+142.f<=L.EquipY);
+     assert(ReadinessY(L)+ReadinessLineGap(L)<L.DetailsY+96.f);
+     ++Expanded;
+    }
+    ++Cases;
+   }
+ assert(Cases==3420&&Expanded>0);
+ for(int Rank=-1;Rank<=11;++Rank){
+  const int Next=NextSpecializationRank(Rank);
+  if(Rank<0||Rank>=10)assert(Next==0);
+  else {
+   assert(Next>Rank&&(Next==3||Next==5||Next==7||Next==10));
+   assert(SpecializationTier(Next)==SpecializationTier(Rank)+1);
+  }
+ }
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestSpellbookMasteryDetails();
     TestElementalMasterySpecializations();
     TestRestorationMastery();
     TestElementalSchoolMastery();
