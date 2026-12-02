@@ -1625,6 +1625,11 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
+    ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
+    ||bCharacterProfessionsPageOpen||bSpellBookOpen||bQuestLogOpen))
+  ControllerMoralityPressedAt=-1.0;
  if(HasAuthority()&&bWorldProgressInitialized&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
     &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress){
   const float Before=MaxHealth;RefreshRuneHealthCapacity();
