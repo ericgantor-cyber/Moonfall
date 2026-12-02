@@ -168,6 +168,7 @@ private:
  // Blueprint combat notifications are synchronous; never resolve nested hits or breaks.
  bool bResolvingDamage = false;
  bool bArcaneDispelHit=false;
+ bool bPeriodicDamageHit=false;
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
