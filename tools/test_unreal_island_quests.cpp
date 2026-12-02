@@ -601,8 +601,43 @@ static void TestSpawnPersonalityDistribution(){
     assert(Cases==36000);
     std::printf("Spawn personality policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Test coordination policy independently of native overlap and actor ordering.
+static void TestPackCoordinationRecovery(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(unsigned Id=0;Id<32;++Id)
+      for(int Allies=1;Allies<=8;++Allies)
+        for(int Leader=0;Leader<=1;++Leader)
+          for(int T=0;T<=100;++T){
+            const float Base=AttackSlotDelay(Allies,Id);
+            const float Delay=CoordinatedRetry(Base,T*0.02f,Leader!=0);
+            assert(std::isfinite(Delay)&&Delay>=RoleAdjustedSlotDelay(Base,Leader!=0)&&Delay<=0.85f);
+            if(T>=40)assert(Delay>=0.80f);
+            ++Cases;
+          }
+    assert(Cases==51712);
+    assert(CoordinatedRetry(0.f,1.f,false)==0.f);
+    assert(CoordinatedRetry(0.4f,std::numeric_limits<float>::infinity(),false)==0.4f);
+    for(int Self=0;Self<2;++Self)
+      for(int Other=0;Other<2;++Other)
+        for(int Same=0;Same<2;++Same)
+          assert(SameParentGroup(Self!=0,Other!=0,Same!=0)==
+            ((!Self&&!Other)||(Self&&Other&&Same)));
+    for(int Kind=-1;Kind<=4;++Kind)
+      for(int Distance=0;Distance<=200;++Distance)
+        for(int T=0;T<=10;++T){
+          const float Step=FormationYieldStep(Distance,145.f,T*0.01f,true,Kind);
+          assert(std::isfinite(Step)&&Step>=0.f&&Step<=18.f);
+          if(Distance<=145.f*0.65f||Distance>145||T==0)assert(Step==0.f);
+          assert(FormationYieldStep(Distance,145.f,T*0.01f,false,Kind)==0.f);
+          ++Cases;
+        }
+    assert(Cases==64978);
+    std::printf("Pack coordination policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestPackCoordinationRecovery();
     TestSpawnPersonalityDistribution();
     TestEnemyPersonalities();
     TestBossBasicVariety();
