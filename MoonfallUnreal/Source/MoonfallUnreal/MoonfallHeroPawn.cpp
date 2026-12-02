@@ -7158,8 +7158,8 @@ bool AMoonfallHeroPawn::RespecTalentPoints() {
 
 FString AMoonfallHeroPawn::GetWalletText() const {
  const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(WalletCopper)?WalletCopper:0};
- return FString::Printf(TEXT("%lldg %llds %lldc"),static_cast<long long>(Wallet.Gold()),
-  static_cast<long long>(Wallet.Silver()),static_cast<long long>(Wallet.LooseCopper()));
+ return FString::Printf(TEXT("%lldg %llds %lldc | Salvage %d"),static_cast<long long>(Wallet.Gold()),
+  static_cast<long long>(Wallet.Silver()),static_cast<long long>(Wallet.LooseCopper()),Salvage);
 }
 
 bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss) {
