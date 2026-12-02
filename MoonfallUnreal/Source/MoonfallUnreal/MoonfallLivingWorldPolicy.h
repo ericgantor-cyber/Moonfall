@@ -282,6 +282,18 @@ static_assert(SettlementDeedWeight(-1,false)==0,"No invented deeds");
 static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::Cruelty),true)==-2,"Aid does not erase cruelty");
 static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::ProtectSettlement),true)==4,"Relief and contract counted once");
 static_assert(WelfareForDeeds(-5)==SettlementWelfare::Distressed&&WelfareForDeeds(5)==SettlementWelfare::Thriving,"Welfare endpoints");
+// Reversible presentation only: all original pillar bases and road clearances stay fixed.
+constexpr float WelfarePillarScale(SettlementWelfare tier){
+ switch(tier){
+  case SettlementWelfare::Distressed:return 0.55f;
+  case SettlementWelfare::Strained:return 0.80f;
+  case SettlementWelfare::Recovering:return 1.15f;
+  case SettlementWelfare::Thriving:return 1.30f;
+  default:return 1.f;
+ }
+}
+static_assert(WelfarePillarScale(SettlementWelfare::Distressed)<WelfarePillarScale(SettlementWelfare::Stable),"Deterioration");
+static_assert(WelfarePillarScale(SettlementWelfare::Thriving)>WelfarePillarScale(SettlementWelfare::Stable),"Restoration");
 // Personal memory derives only from existing committed dialogue and contract records.
 enum class ResidentMemory { None, Declined, Supplies, EmergencyAid, CommunityRelief, Threatened, ContractHelp, ThreatenedButHelped };
 constexpr ResidentMemory ResolveResidentMemory(int dialogueOutcome,bool contractHelp){
