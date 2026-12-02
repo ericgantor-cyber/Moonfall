@@ -177,9 +177,60 @@ static void TestCombatResourcePressure(){
     assert(Cases==8100);
     std::printf("Critical/haste/resource pressure matrix: %u scenario checks passed.\n",Cases);
 }
+// Neutral pack model: one primary contact plus distinct eligible secondary
+// contacts. This checks the authored cleave policy, not collision or targeting.
+static void TestCombatPackScaling(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float Base=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            for(int Style=0;Style<4;++Style){
+                const auto Reference=NeutralMeleeCycle(L,Tier,Style);
+                for(int Finisher=0;Finisher<2;++Finisher){
+                    double Previous=0;
+                    for(int Targets=1;Targets<=8;++Targets){
+                        double Primary=0,Pack=0;
+                        for(int Angle=0;Angle<4;++Angle){
+                            const float Raw=Base*StyledProfile(Angle,Style).DamageScale;
+                            const float Hit=MeleeHitDamage(Raw);
+                            Primary+=Hit;Pack+=Hit;
+                            const int Cap=CleaveTargetCap(Angle);
+                            const int Count=Targets-1<Cap?Targets-1:Cap;
+                            assert(Count>=0&&Count<=CleaveSlots);
+                            for(int Slot=0;Slot<Count;++Slot){
+                                const float Secondary=MeleeHitDamage(Raw*WeaponStyle(Style).Cleave
+                                    *CleaveDamageScale(Angle,Slot)*CleaveFinisherScale(Finisher!=0));
+                                assert(std::isfinite(Secondary)&&Secondary>0&&Secondary<=Hit);
+                                Pack+=Secondary;
+                            }
+                        }
+                        assert(std::isfinite(Pack)&&Pack>=Primary&&Primary>0);
+                        assert(Pack>=Previous);
+                        assert(Pack<=Primary*2.5);
+                        if(Targets==1)assert(Pack==Primary);
+                        if(Targets>=5&&Finisher==0)assert(std::abs(Pack-Reference.Pack)<0.001);
+                        if(Targets>5)assert(Pack==Previous);
+                        const double DamagePerStamina=Pack/Reference.Stamina;
+                        assert(std::isfinite(DamagePerStamina)&&DamagePerStamina>0);
+                        Previous=Pack;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==19200);
+    std::printf("Neutral cleave pack matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
     TestCombatResourcePressure();
+    TestCombatPackScaling();
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
