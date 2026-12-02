@@ -1807,6 +1807,20 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_moving_supply_delivery_uses_existing_ambient_slot(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("CaravanDestinationX(-20000.f,0,-1.f)==-19520.f",policy)
+        self.assertIn("!CanAdvanceCaravan(EWeather::Storm,0,false,false)",policy)
+        self.assertIn("!CanAdvanceCaravan(EWeather::Clear,0,true,false)",policy)
+        self.assertIn("DeliveredSupplyPressure(2)==0",policy)
+        self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
+        arrival=mode.split("if(Trader->AdvanceFollowerToward(ActiveSupplyDestination",1)[1].split("Trader->Greeting",1)[0]
+        self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
+        self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
+        self.assertIn("Now<ActiveAmbientExpiresAt",mode)
+        self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
+
     def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         money=(SRC/"MoonfallMoney.h").read_text()
