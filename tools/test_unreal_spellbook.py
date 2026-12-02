@@ -386,9 +386,16 @@ int main() {
         strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
         for token in ('TEXT("g")', 'TEXT("s")', 'TEXT("c")', 'TEXT("Salvage ")',
                       "FormatAmount(Wallet.Gold())", "FormatAmount(Hero->Salvage)",
-                      "GetTextSize(Labels[I]", "MoonfallCurrencyLayout::Resolve(", "DrawText(Labels[I],Colors[I]"):
+                      "GetTextSize(*Labels[I]", "MoonfallCurrencyLayout::Resolve(", "DrawText(*Labels[I],Colors[I]"):
             self.assertIn(token, strip)
         self.assertIn("X+Layout.X[I],Y+Layout.Y[I]", strip)
+        refresh = strip.split("if(!bCurrencyLabelsCached||CachedCurrencyCopper!=Wallet.Copper||CachedCurrencySalvage!=Hero->Salvage)", 1)[1].split("const FString* Labels[]", 1)[0]
+        self.assertEqual(refresh.count("FormatAmount("), 4)
+        self.assertIn("CachedCurrencyCopper=Wallet.Copper;", refresh)
+        self.assertIn("CachedCurrencySalvage=Hero->Salvage;", refresh)
+        self.assertIn("bCurrencyLabelsCached=true;", refresh)
+        self.assertNotIn("FormatAmount(", strip.split("const FString* Labels[]", 1)[1])
+        self.assertIn("FString CachedCurrencyLabels[4];", HUD.with_suffix(".h").read_text())
         self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth", hud)
         self.assertIn("Canvas->SizeY>=240.f&&CurrencyWidth>=140.f", hud)
         self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
