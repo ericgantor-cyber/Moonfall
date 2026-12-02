@@ -159,6 +159,19 @@ bool AMoonfallCombatHUD::UpdateCharacterPreview(const AMoonfallHeroPawn* Hero){
  NextCharacterCaptureAt=Now+0.25;
  return true;
 }
+static const TCHAR* MoralityRankLabel(MoonfallWorldPolicy::MoralityRank Rank)
+{
+ using MoonfallWorldPolicy::MoralityRank;
+ return Rank==MoralityRank::Abyssal?TEXT("Abyssal"):
+        Rank==MoralityRank::Celestial?TEXT("Celestial"):
+        Rank==MoralityRank::Demonic?TEXT("Demonic"):
+        Rank==MoralityRank::Fallen?TEXT("Fallen"):
+        Rank==MoralityRank::Corrupted?TEXT("Corrupted"):
+        Rank==MoralityRank::Awakening?TEXT("Awakening"):
+        Rank==MoralityRank::Divine?TEXT("Divine"):
+        Rank==MoralityRank::Ascendant?TEXT("Ascendant"):
+        Rank==MoralityRank::Virtuous?TEXT("Virtuous"):TEXT("Neutral");
+}
 void AMoonfallCombatHUD::DrawHUD()
 {
  Super::DrawHUD();
@@ -1054,7 +1067,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   FString MoralReview;
+   FString MoralReview,MoralTransition;
    if(Hero->bResidentMoralMenu){
     using namespace MoonfallWorldPolicy;
     static const TCHAR* Labels[]={TEXT("Give supplies"),TEXT("Decline"),TEXT("Threaten"),TEXT("Emergency aid"),TEXT("Community relief")};
@@ -1075,10 +1088,16 @@ void AMoonfallCombatHUD::DrawHUD()
      const int32 Pending=Hero->PendingResidentMoralChoice;
      MoralReview=Names[Pending];
      const int32 After=AlignmentAfterChoice(Current,ResidentMoralDecisionFor(Pending).Outcome,true,false);
-     if(RankForAlignment(After)!=RankForAlignment(Current))
-      MoralReview+=FString::Printf(TEXT(" | Rank change (%+d)"),After);
-     else if(After!=Current)
-      MoralReview+=FString::Printf(TEXT(" | Score %+d"),After);
+     const auto Transition=PreviewAlignmentTransition(Current,After);
+     if(Transition.RankChanged){
+      MoralTransition=FString::Printf(TEXT("%s > %s"),MoralityRankLabel(RankForAlignment(Current)),MoralityRankLabel(RankForAlignment(After)));
+      if(Transition.WingsLost)MoralTransition+=TEXT(" -Wings");
+      if(Transition.CrownLost)MoralTransition+=TEXT(" -Crown");
+      if(Transition.WingsGained)MoralTransition+=TEXT(" +Wings");
+      if(Transition.CrownGained)MoralTransition+=TEXT(" +Crown");
+     }
+     if(After!=Current&&W>=550.f)
+      MoralReview+=FString::Printf(TEXT(" | %+d"),After);
      Names[0]=Hero->Salvage<ResidentMoralDecisionFor(Pending).Cost?TEXT("Need more salvage"):TEXT("Confirm permanent decision");
      Names[1]=TEXT("Return to choices");
     }
@@ -1141,9 +1160,9 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):TEXT("REVIEW | This decision is permanent");
+   if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    DrawText(DisplayContext,
-     FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
+     FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, Hero->bResidentMoralMenu&&W<440.f?0.60f:0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());
@@ -2284,15 +2303,7 @@ void AMoonfallCombatHUD::DrawHUD()
     using MoonfallWorldPolicy::MoralityRank;
     const int32 Alignment=MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment());
     const auto Rank=MoonfallWorldPolicy::RankForAlignment(Alignment);
-    const TCHAR* TierLabel=Rank==MoralityRank::Abyssal?TEXT("Abyssal"):
-        Rank==MoralityRank::Celestial?TEXT("Celestial"):
-        Rank==MoralityRank::Demonic?TEXT("Demonic"):
-        Rank==MoralityRank::Fallen?TEXT("Fallen"):
-        Rank==MoralityRank::Corrupted?TEXT("Corrupted"):
-        Rank==MoralityRank::Awakening?TEXT("Awakening"):
-        Rank==MoralityRank::Divine?TEXT("Divine"):
-        Rank==MoralityRank::Ascendant?TEXT("Ascendant"):
-        Rank==MoralityRank::Virtuous?TEXT("Virtuous"):TEXT("Neutral");
+    const TCHAR* TierLabel=MoralityRankLabel(Rank);
     const FLinearColor AlignmentColor=Alignment<0?FLinearColor(0.95f,0.43f,0.49f):
         Alignment>0?FLinearColor(0.95f,0.83f,0.46f):FLinearColor(0.79f,0.83f,0.90f);
     const float BarX=Left+18.f,BarWidth=PanelWidth-36.f,Mid=BarX+BarWidth*0.5f;
