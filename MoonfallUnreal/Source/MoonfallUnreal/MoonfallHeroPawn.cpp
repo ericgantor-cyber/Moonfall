@@ -10395,7 +10395,7 @@ bool AMoonfallHeroPawn::CanOfferResidentMoralChoice() const {
     ||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
     ||Resident->SocialRole!=FName(TEXT("Citizen"))||!SupportsResidentContract(Resident->ResidentId))return false;
  const FString Id=Resident->ResidentId.ToString();
- if(Resident->ResidentId.IsNone()||Id.Len()>87||Resident->bResidentDefeated)return false;
+ if(Resident->ResidentId.IsNone()||Id.Len()>87||Resident->bResidentDefeated||!IsMoonfallFaction(Resident->FactionId))return false;
  const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Id));
  return !bPersistentSaveWritesBlocked&&!ResolvedMoralityChoices.Contains(DecisionId)&&ResolvedMoralityChoices.Num()<1024;
 }
@@ -10417,19 +10417,27 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  const int32 BeforeBond=bHadBond?*StoredBond:0;
  if(BeforeBond<-100||BeforeBond>100)return false;
  const int32 NextBond=MoonfallWorldPolicy::ResidentMoralBondAfter(BeforeBond,Choice);
+ const FName Faction=Resident->FactionId;
+ const int32* StoredRep=FactionReputation.Find(Faction);
+ const bool bHadRep=StoredRep!=nullptr;
+ const int32 BeforeRep=bHadRep?*StoredRep:0;
+ if(BeforeRep<-100||BeforeRep>100)return false;
+ const int32 NextRep=MoonfallWorldPolicy::ResidentMoralFactionAfter(BeforeRep,Choice);
  Salvage-=Decision.Cost;
+ if(NextRep!=BeforeRep)FactionReputation.Add(Faction,NextRep);
  if(NextBond!=BeforeBond)ResidentBonds.Add(Id,NextBond);
  ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(Decision.Outcome));
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Decision.Outcome,true,false);
  if(!SaveWorldProgress()){
   MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);
   if(bHadBond)ResidentBonds.Add(Id,BeforeBond);else ResidentBonds.Remove(Id);
+  if(bHadRep)FactionReputation.Add(Faction,BeforeRep);else FactionReputation.Remove(Faction);
   return false;
  }
  bResidentMoralMenu=false;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
  static const TCHAR* OutcomeText[]={TEXT("You gave supplies."),TEXT("You chose not to intervene."),TEXT("You threatened the resident."),TEXT("You contributed emergency aid."),TEXT("You funded community relief.")};
- ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Bond %+d."),OutcomeText[Choice],AppliedDelta,NextBond-BeforeBond);
+ ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Bond %+d | Faction %+d."),OutcomeText[Choice],AppliedDelta,NextBond-BeforeBond,NextRep-BeforeRep);
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
  return true;
 }
