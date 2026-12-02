@@ -88,7 +88,19 @@ constexpr FSummary Summarize(const int* States, int StateCount, int Salvage) {
 // remain stored separately from the active limit. Keep capacity independent of content.
 inline constexpr int MaxActive=100;
 inline constexpr int MaxStoredRecords=256;
-inline constexpr int EntryCount=ResidentCount+MoonfallWorldQuest::GoalCount;
+// Append optional path objectives after existing stable quest IDs.
+inline constexpr int PathStart=ResidentCount+MoonfallWorldQuest::GoalCount;
+inline constexpr int PathCount=3;
+inline constexpr int EntryCount=PathStart+PathCount;
+inline constexpr const char* PathTitles[PathCount]={"Hands of Mercy","Shadow of Dread","Common Ground"};
+inline constexpr const char* PathObjectives[PathCount]={"AID DECISIONS","THREAT DECISIONS","RESIDENT CONTRACTS"};
+constexpr int PathTarget(int path){return path==2?3:path>=0&&path<2?6:0;}
+constexpr int PathForAlignment(int score){return score>=100?0:score<=-100?1:2;}
+constexpr bool PathActive(int path,int score,int progress){
+ return path>=0&&path<PathCount&&PathForAlignment(score)==path&&progress>=0&&progress<PathTarget(path);
+}
+static_assert(PathForAlignment(100)==0&&PathForAlignment(-100)==1&&PathForAlignment(99)==2);
+static_assert(PathActive(0,100,5)&&!PathActive(0,100,6)&&!PathActive(0,-100,0));
 inline constexpr int MaskCapacity=MaxStoredRecords+64;
 static_assert(EntryCount<=MaskCapacity);
 struct FMask {
