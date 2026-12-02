@@ -851,6 +851,20 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
+ bool bRunePanelOpen=false,bRuneForgeMode=false;
+ int64 RunePanelInstance=0;
+ int32 RunePanelSocket=0,RunePanelChoice=0;
+ FString RunePanelFeedback;
+ bool IsRunePanelOpen() const;
+ int32 GetRunePanelBagIndex() const;
+ int32 GetRunePanelSocketColor(int32 Socket) const;
+ bool CanOpenRunePanel() const;
+ void ToggleRunePanel();
+ void StepRunePanelChoice(int32 Direction);
+ void StepRunePanelSocket(int32 Direction);
+ void ToggleRuneForgeMode();
+ void ConfirmRunePanel();
+ bool HandleRunePanelPointer();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
  bool HasBagRoom() const {return MoonfallMoney::BagHasRoom(InventoryItemCodes.Num(),BagCapacity);}
  int32 PendingBagUpgradeCapacity=0;
