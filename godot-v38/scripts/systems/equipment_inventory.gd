@@ -230,6 +230,16 @@ static func totals(state:Dictionary)->Dictionary:
     "Luck":stats["luck"]+=value
  return stats
 
+## Godot uses equipment ratings, not the UE5 percentage curves.
+## Keep the units explicit and never fabricate unimplemented attributes.
+static func character_stat_lines(stats:Dictionary)->String:
+ return ("[b]EQUIPMENT ATTRIBUTES[/b]\nWeapon power %d | Armor %d\nMagic %d | Vitality %d\n"
+  +"[b]SECONDARY RATINGS[/b]\nCritical Strike %d | Haste %d\nWard %d | Elemental %d\n"
+  +"[b]TERTIARY RATINGS[/b]\nLuck %d\n[b]OFF-HAND[/b]\n%s")%[
+   int(stats.get("weapon_power",0)),int(stats.get("armor",0)),int(stats.get("magic",0)),int(stats.get("vitality",0)),
+   int(stats.get("crit",0)),int(stats.get("haste",0)),int(stats.get("ward",0)),int(stats.get("elemental",0)),
+   clampi(int(stats.get("luck",0)),0,40),shield_status(stats)]
+
 ## Render state derived from the very same validated stats as live damage.
 static func shield_status(stats:Dictionary)->String:
  if bool(stats.get("shield_suppressed",false)):return "Shield inactive (weapon)"
