@@ -1253,6 +1253,16 @@ static void TestNativeMagicalWeaponAcquisition(){
  }
 }
 int main() {
+    // Exhaustive small domain including invalid styles, schools and hands.
+    for(int Style=-1;Style<=8;++Style)
+     for(int School=-1;School<=6;++School)
+      for(int Hand=-1;Hand<=2;++Hand)
+       for(bool Dual : {false,true}){
+        const bool Valid=Style>=4&&Style<=7&&School>=0&&School<6
+           &&Hand>=0&&Hand<=1&&(!Dual||Hand==0);
+        const int Expected=Valid?School+(Dual?12:Hand*6):-1;
+        assert(MoonfallSpellBook::CastMontageSlot(Style,School,Hand,Dual)==Expected);
+       }
     TestCombatBalanceMatrix();
     TestNativeMagicalWeaponAcquisition();
     TestMagicalWeaponMovesets();
