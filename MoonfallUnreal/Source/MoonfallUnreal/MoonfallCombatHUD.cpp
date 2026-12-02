@@ -1521,8 +1521,11 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Hero->IsStrongholdTravelUnlocked(Selected)){
    DrawRect(FLinearColor(0.15f,0.32f,0.23f,0.95f),Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
    DrawHoverFrame(Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
-   DrawText(Hero->IsStrongholdTravelArmed()?TEXT("CONFIRM TRAVEL [A]"):TEXT("FAST TRAVEL [A]"),
+   DrawText(Hero->GetStrongholdTravelLabel(Selected),
       FLinearColor::White,Left+18.f,Top+Height-24.f,nullptr,Scale*AtlasSideTextScale*0.75f);
+  }else if (Selected>=0&&Selected<6) {
+   DrawText(Hero->GetStrongholdTravelLabel(Selected), FLinearColor(0.91f,0.80f,0.60f),
+       Left+14.f,Top+Height-24.f,nullptr,Scale*AtlasSideTextScale*0.75f);
   }else if (WorldChronicle.Valid) {
    const FString WorldLabel = AtlasSidebarWidth < 175.f
       ? FString::Printf(TEXT("%d/42 | %d/6 ACTS"),
