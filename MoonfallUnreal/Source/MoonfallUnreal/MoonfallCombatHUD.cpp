@@ -3062,11 +3062,11 @@ void AMoonfallCombatHUD::DrawHUD()
   int32 AccessoryTrait = 0, AccessoryRarity = 0, AccessoryTier = 0;
   ReadOwnedGear(0, WeaponTrait, WeaponRarity, WeaponTier);
   ReadOwnedGear(2, AccessoryTrait, AccessoryRarity, AccessoryTier);
-  const float WeaponBonusPct = 100.f * (FMath::Clamp(0.018f * WeaponTier, 0.f, 0.35f)
-    + (WeaponTrait == 1 && WeaponRarity > 0 ? 0.06f : 0.f) + WeaponRarity * 0.015f);
+  const float WeaponBonusPct = 100.f * (MoonfallAttributes::WeaponTierSpellBonus(WeaponTier)
+    + MoonfallAttributes::WeaponForceSpellBonus(WeaponTrait == 1 && WeaponRarity > 0) + MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity));
   const float ArmorMitigationPct = 100.f * Hero->GetEquipmentArmorMitigation();
-  const float ManaRegenBonusPct = 100.f * (FMath::Clamp(AccessoryTier * 0.012f, 0.f, 0.25f)
-    + (AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f) + AccessoryRarity * 0.02f
+  const float ManaRegenBonusPct = 100.f * (MoonfallAttributes::AccessoryTierManaBonus(AccessoryTier)
+    + MoonfallAttributes::AccessoryFocusManaBonus(AccessoryTrait == 3 && AccessoryRarity > 0) + MoonfallAttributes::AccessoryRarityManaBonus(AccessoryRarity)
     + MoonfallAttributes::ThreePieceSetBonus(3,Hero->GetSetPieceCount(3)));
   DrawText(FString::Printf(TEXT("Equipped: +%.1f%% spell damage  |  %.1f%% protection  |  +%.1f%% mana regen"),
     WeaponBonusPct, ArmorMitigationPct, ManaRegenBonusPct),
