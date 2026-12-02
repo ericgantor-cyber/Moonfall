@@ -103,6 +103,14 @@ public:
  MoonfallSpellBook::FDebuffs ElementDebuffs;
  MoonfallSpellBook::FPeriodicState ElementPeriodic;
  TWeakObjectPtr<AMoonfallHeroPawn> ElementPeriodicSource;
+ // Called only for native deferred dungeon spawns before BeginPlay.
+ void InitializeRegionalAffinity(int32 Zone){
+  FlameResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,0,bElite,bBoss);
+  FrostResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,1,bElite,bBoss);
+  ArcaneResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,2,bElite,bBoss);
+  StormResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,4,bElite,bBoss);
+  NatureResistanceBps=MoonfallSpellBook::RegionalResistance(Zone,5,bElite,bBoss);
+ }
  int32 ElementalResistanceBps(int32 School) const {
   switch(School){
    case 0:return FlameResistanceBps;
