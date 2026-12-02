@@ -783,6 +783,21 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   }
   if(WelfareLine){Reaction=FText::FromString(Reaction.ToString()+WelfareLine);bMemorySpoken=true;}
  }
+ // Existing delegates retain their native roles and protected contracts.
+ // The office address is an optional addition to the ordinary conversation.
+ if(!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&Disposition!=TEXT("Hostile")&&!SettlementId.IsNone()
+    &&!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))){
+  for(int32 Zone=0;Zone<MoonfallChronicle::ActCount;++Zone){
+   if(ResidentId!=FName(UTF8_TO_TCHAR(MoonfallChronicle::RegionalDelegates[Zone].Id)))continue;
+   if(const auto* Government=MoonfallChronicle::RegionalGovernment(Zone,Hero->RecordedChronicleEnding,
+       static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))){
+    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Government->Address));
+    bMemorySpoken=true;
+   }
+   break;
+  }
+ }
  // Public aftermath is subordinate to immediate warnings and personal
  // history, and never replaces the existing quest instructions.
  if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
