@@ -505,6 +505,7 @@ public:
  int32 GetMerchantStockCount() const;
  FString GetMerchantStandingText() const;
  int32 GetMerchantChronicleRegime() const;
+ int32 GetMerchantDiplomaticDiscount() const;
  int32 GetMerchantStockCode() const;
  int64 GetMerchantTradeQuote() const;
  FString GetMerchantTradeItemText() const;
