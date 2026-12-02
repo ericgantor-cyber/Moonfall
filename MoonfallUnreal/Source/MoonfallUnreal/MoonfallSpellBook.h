@@ -21,6 +21,14 @@ inline constexpr FSpell Spells[6] = {
  {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+// Existing rune identities; deterministic weapon crafting never rolls a
+// second time or writes new save fields.
+inline constexpr int NextWeaponRune(int Trait){
+ return Trait<0||Trait>3?-1:Trait==3?1:Trait+1;
+}
+inline constexpr int ReforgeSalvageCost(int Tier,int Rarity){
+ return Tier<1||Tier>25||Rarity<2||Rarity>5?0:12+Tier*2+Rarity*8;
+}
 inline constexpr bool MagicalWeaponVisualMatches(int RegisteredStyle,int WornStyle,bool ValidWeapon){
  return ValidWeapon&&RegisteredStyle>=4&&RegisteredStyle<=7&&RegisteredStyle==WornStyle;
 }
