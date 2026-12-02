@@ -1716,6 +1716,11 @@ void AMoonfallCombatHUD::DrawHUD()
     ? MoonfallChronicle::RevealedBeat(Selected, ChapterIndex,
         ChronicleDiscovered, ChronicleDefeated)
     : nullptr;
+  // The final chapter uses the recorded ending only after all six acts finish.
+  if(Selected==5&&ChapterIndex==6&&ChronicleBeat){
+   if(const auto* Ending=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated))
+    ChronicleBeat=Ending;
+  }
   const bool bChroniclePointer = bAtlasPointerInsideMap
     && MoonfallChronicleUI::HitCard(ChronicleCard, AtlasPointerX, AtlasPointerY);
   if (Chronicle.Valid && ChronicleCard.Visible) {

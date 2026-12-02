@@ -166,6 +166,26 @@ constexpr FWorldProgress SummarizeWorld(std::uint32_t Discovered,
  return {true, Dungeons, Bosses, Completed, Chapters,
   Completed == ActCount};
 }
+// A completed campaign records its outcome once, rather than re-evaluating
+// historical events from the player's later alignment.
+enum class Ending : int { Unrecorded=0, Dawn=1, Dominion=2, Concord=3 };
+constexpr Ending EndingForAlignment(int score){
+ return score>=250?Ending::Dawn:score<=-250?Ending::Dominion:Ending::Concord;
+}
+constexpr bool ValidEnding(int ending,std::uint32_t discovered,std::uint32_t defeated){
+ return ending==0||(ending>=1&&ending<=3&&discovered==ValidDungeonBits&&defeated==ValidDungeonBits);
+}
+inline constexpr FBeat EndingBeats[]={
+ {"ending_dawn","Dawn of Mercy","The six roads remember your mercy. Their envoys choose to share the recovered seals and rebuild together. The gods remain themselves; the people choose their own future."},
+ {"ending_dominion","Crown of Dread","The six roads remember your cruelty. Envoys yield the recovered seals beneath a shadow of fear. The gods remain themselves; mortal allegiance is won through dread, not trust."},
+ {"ending_concord","The Free Covenant","The six roads remember your divided allegiances. Their envoys keep the recovered seals in common trust, choosing an uncertain freedom over a single ruler. The gods remain themselves."}
+};
+constexpr const FBeat* RecordedEnding(int ending,std::uint32_t discovered,std::uint32_t defeated){
+ return ending>=1&&ending<=3&&ValidEnding(ending,discovered,defeated)?&EndingBeats[ending-1]:nullptr;
+}
+static_assert(EndingForAlignment(250)==Ending::Dawn&&EndingForAlignment(-250)==Ending::Dominion&&EndingForAlignment(249)==Ending::Concord);
+static_assert(RecordedEnding(1,31u,31u)==nullptr&&RecordedEnding(2,ValidDungeonBits,ValidDungeonBits)==&EndingBeats[1]);
+static_assert(ValidEnding(0,0u,0u)&&!ValidEnding(4,ValidDungeonBits,ValidDungeonBits));
 constexpr const FBeat* RevealedBeat(int Zone, int Beat,
  std::uint32_t Discovered, std::uint32_t Defeated) {
  return BeatState(Zone, Beat, Discovered, Defeated) == EBeatState::Hidden

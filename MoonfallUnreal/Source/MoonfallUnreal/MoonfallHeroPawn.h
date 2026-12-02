@@ -641,6 +641,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon") int32 DiscoveredDungeonMask = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss")
  int32 DefeatedDungeonBossMask = 0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Chronicle") int32 RecordedChronicleEnding=0;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Boss")
  bool HasDefeatedDungeonBoss(int32 Zone, int32 Dungeon) const;
  // Internal kill-path API only: never allow a generic Blueprint event
