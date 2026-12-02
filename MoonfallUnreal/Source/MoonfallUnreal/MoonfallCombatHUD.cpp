@@ -1834,7 +1834,7 @@ void AMoonfallCombatHUD::DrawHUD()
       MoonfallMoney::DevelopmentWelfare(Development,Hero->RecordedChronicleEnding),Hero->RegionalEscortRewardMask);
     Lines[3]=Security.Capacity<0?FString(TEXT("Security unknown")):FString::Printf(TEXT("%s | Guard %d | Unrest %d"),
       UTF8_TO_TCHAR(SecurityLabel(Security)),Security.Capacity,Security.Unrest);
-    Lines[1]+=Territory.Influence<0?FString():FString::Printf(TEXT(" | %s"),UTF8_TO_TCHAR(TerritoryLabel(Territory)));
+    Lines[1]+=Territory.Influence<0?FString():FString::Printf(TEXT(" | %s"),UTF8_TO_TCHAR(OutpostLabel(OutpostStage(Territory))));
     Lines[2]+=FString::Printf(TEXT(" | W%+d"),Hero->GetRegionalPoliticalWelfare(Selected));
     if(Territory.Influence>=0)Lines[3]=FString::Printf(TEXT("%s %d | Defense %d | Unrest %d"),
        UTF8_TO_TCHAR(TerritoryLabel(Territory)),Territory.Influence,Territory.Defense,Security.Unrest);
