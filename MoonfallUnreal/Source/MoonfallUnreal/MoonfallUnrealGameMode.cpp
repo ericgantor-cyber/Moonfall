@@ -1267,7 +1267,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const int32 Regime=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
     static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
     ?Hero->RecordedChronicleEnding:0;
- const auto Event=MoonfallLivingSimulation::RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime);
+ const auto RegimeEvent=MoonfallLivingSimulation::RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime);
+ const int32 Neighbor=MoonfallLivingSimulation::BorderNeighbor(Region,CandidateOffset);
+ const auto Relation=MoonfallLivingSimulation::BorderRelation(Region,Neighbor,Regime,Danger,
+    Neighbor>=0?GetRegionalDanger(Neighbor):-1);
+ const auto Event=MoonfallLivingSimulation::DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -1355,6 +1359,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      Story+=TEXT(" Recent fighting has put this province on alert.");
     else if(Danger>=0&&Danger<35&&RegionalBossVictories[Region]==DungeonsPerZone)
      Story+=TEXT(" With the dungeon bosses defeated, the roads are quieter.");
+    if(!MoonfallLivingSimulation::Severe(CurrentWeather)&&Danger>=0&&Danger<35){
+     using EDiplomacy=MoonfallLivingSimulation::EDiplomacy;
+     if(Relation==EDiplomacy::Allied)Story+=TEXT(" The neighboring council honors our road pact.");
+     else if(Relation==EDiplomacy::Supervised)Story+=TEXT(" The overseers supervise agreements across this border.");
+     else if(Relation==EDiplomacy::Independent)Story+=TEXT(" Each council keeps its own trade agreements.");
+     else if(Relation==EDiplomacy::Strained)Story+=TEXT(" Negotiations with the neighboring province are strained.");
+     else if(Relation==EDiplomacy::Rival)Story+=TEXT(" The neighboring province contests our road agreements.");
+    }
     Visitor->Greeting=FText::FromString(Story);
    }
    Visitor->FinishSpawning(SpawnTransform);
