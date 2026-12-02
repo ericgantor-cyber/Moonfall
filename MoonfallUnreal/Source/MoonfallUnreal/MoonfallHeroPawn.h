@@ -146,6 +146,10 @@ struct FMoonfallWeaponMontageSet
  TArray<TObjectPtr<UAnimMontage>> AngleMontages;
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> FinisherAngleMontages;
+ // Optional: six schools each for left, right and dual casts. Null slots
+ // retain the existing hero presentation and never affect combat timing.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UAnimMontage>> CastMontages;
 };
 
 UCLASS()
