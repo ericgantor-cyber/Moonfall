@@ -328,6 +328,22 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_merchant_transactions_reject_active_world_save(self):
+        hero = HERO.read_text()
+        for signature, mutation in (
+            ("SellMerchantItem()", "InventoryItemCodes.RemoveAt(Index)"),
+            ("BuyMerchantItem()", "InventoryItemCodes.Add(Code)"),
+            ("ConfirmBagUpgrade()", "BagCapacity+=MoonfallMoney::BagStep"),
+            ("CanTransferVaultItem() const", "const auto& Source="),
+        ):
+            body = hero.split("bool AMoonfallHeroPawn::" + signature, 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index("bWorldProgressSaveInProgress"), body.index(mutation))
+        for signature in ("IsMerchantConfirmationCurrent() const", "IsBagUpgradeConfirmationCurrent() const"):
+            body = hero.split("bool AMoonfallHeroPawn::" + signature, 1)[1].split("\n}", 1)[0]
+            self.assertIn("if(bWorldProgressSaveInProgress||", body)
+        vault = hero.split("bool AMoonfallHeroPawn::ChooseVaultAction(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(vault.index("if(!CanTransferVaultItem())"), vault.index("Destination.Add(Code)"))
+
     def test_salvage_capacity_hint_shares_transaction_reward(self):
         hero = HERO.read_text()
         hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
