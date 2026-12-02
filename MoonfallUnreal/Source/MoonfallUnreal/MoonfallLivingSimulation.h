@@ -408,6 +408,29 @@ static_assert(TerritoryControl(0,2,{30,75},0,0,0).Defense==-1);
 static_assert(TerritorialRecovery(20,2,2,1023,2,4,false)==17);
 static_assert(TerritorialRecovery(20,2,2,1023,2,4,true)==20);
 static_assert(TerritorialRecovery(1,2,2,1023,2,4,false)==0);
+// Outposts are upgrades of the six authored waystations, not extra actors.
+enum class EOutpost { Unrecorded, Refuge, Watchpost, Bastion };
+constexpr EOutpost OutpostStage(FTerritory territory){
+ if(territory.Defense<0||territory.Defense>100||territory.Influence<0||territory.Influence>100)return EOutpost::Unrecorded;
+ if(territory.Defense>=75&&territory.Influence>=60)return EOutpost::Bastion;
+ if(territory.Defense>=45&&territory.Influence>=25)return EOutpost::Watchpost;
+ return EOutpost::Refuge;
+}
+constexpr float OutpostPillarScale(EOutpost stage){
+ return stage==EOutpost::Bastion?1.35f:stage==EOutpost::Watchpost?1.15f:1.f;
+}
+constexpr const char* OutpostLabel(EOutpost stage){
+ switch(stage){
+ case EOutpost::Bastion:return "Bastion";
+ case EOutpost::Watchpost:return "Watchpost";
+ case EOutpost::Refuge:return "Refuge";
+ default:return "Unknown";
+ }
+}
+static_assert(OutpostStage({75,60})==EOutpost::Bastion);
+static_assert(OutpostStage({75,24})==EOutpost::Refuge);
+static_assert(OutpostStage({45,25})==EOutpost::Watchpost);
+static_assert(OutpostStage({-1,-1})==EOutpost::Unrecorded);
 // Short physical delivery legs stay inside the existing road province.
 constexpr float CaravanDestinationX(float start,int zone,float direction){
  if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount)return start;
