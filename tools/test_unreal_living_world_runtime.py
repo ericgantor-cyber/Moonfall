@@ -133,6 +133,9 @@ int main(){
   assert(MoonfallWorldPolicy::WelfareForDeeds(-6)==Welfare::Distressed);
   assert(MoonfallWorldPolicy::WelfareForDeeds(-3)==Welfare::Strained);
   assert(MoonfallWorldPolicy::WelfareForDeeds(0)==Welfare::Stable);
+  assert(MoonfallWorldPolicy::WelfarePillarScale(Welfare::Stable)==1.f);
+  assert(MoonfallWorldPolicy::WelfarePillarScale(Welfare::Distressed)<MoonfallWorldPolicy::WelfarePillarScale(Welfare::Strained));
+  assert(MoonfallWorldPolicy::WelfarePillarScale(Welfare::Recovering)<MoonfallWorldPolicy::WelfarePillarScale(Welfare::Thriving));
   for(int outcome=-1;outcome<=10;++outcome){
    const int weight=MoonfallWorldPolicy::SettlementDeedWeight(outcome,false);
    assert(weight>=-3&&weight<=3);
@@ -1802,6 +1805,21 @@ int main(){
         self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
+
+    def test_waystation_architecture_and_authored_moral_roles(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        offer=hero.split("bool AMoonfallHeroPawn::CanOfferResidentMoralChoice()",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[0]
+        for role in ("Citizen","Scholar","Elder","Scout"):
+            self.assertIn('Role!=FName(TEXT("'+role+'"))',offer)
+        self.assertIn("SupportsResidentContract(Resident->ResidentId)",offer)
+        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
+        for token in ("GetInstanceCount()!=24","Zone<6","Zone*4","WelfarePillarScale(Welfare)","UpdateInstanceTransform","AppliedWaystationWelfare[Zone]==Tier","GetSettlementWelfareScore","WaystationWelfareSigns[Zone]","2400.f"):
+            self.assertIn(token,visual)
+        for forbidden in ("SpawnActor","NewObject","SetTimer","SaveWorldProgress","RegionalWaystationFloors"):
+            self.assertNotIn(forbidden,visual)
+        self.assertIn("LivingArena->UpdateWaystationWelfare(Hero)",mode)
 
     def test_local_welfare_presentation_reuses_existing_resident_budget(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
