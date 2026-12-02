@@ -8588,7 +8588,7 @@ bool AMoonfallHeroPawn::SellMerchantItem() {
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!IsValid(Resident)||!Resident->CanHeroInteract(this)
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress) return false;
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress||bWorldProgressSaveInProgress) return false;
  const int64 Price=GetMerchantSaleQuote();
  MoonfallMoney::FWallet Candidate{WalletCopper};
  if(!Candidate.Credit(Price))return false;
@@ -8691,7 +8691,7 @@ void AMoonfallHeroPawn::ClearMerchantConfirmation() {
 }
 bool AMoonfallHeroPawn::IsMerchantConfirmationCurrent() const {
  const auto* Resident=FocusedResident.Get();
- if(!bMerchantConfirmPending||!CanOpenCoinMerchant()||!bResidentMerchantMenu||bResidentVaultMenu
+ if(bWorldProgressSaveInProgress||!bMerchantConfirmPending||!CanOpenCoinMerchant()||!bResidentMerchantMenu||bResidentVaultMenu
     ||!IsValid(Resident)||!Resident->CanHeroInteract(this)||MerchantConfirmResident!=Resident->ResidentId
     ||MerchantConfirmWallet!=WalletCopper||!FMath::IsFinite(Health)||Health<=0.f
     ||IsRecentlyInCombatForAmbientAI()||MerchantConfirmLoadout!=GetEquipmentLoadoutFingerprint())return false;
@@ -8722,7 +8722,7 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!IsValid(Resident)||!Resident->CanHeroInteract(this)
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress||bWorldProgressSaveInProgress
     ||!HasBagRoom()||(MerchantTradeMode!=1&&MerchantTradeMode!=2)) return false;
  const int32 Code=MerchantTradeMode==1?GetMerchantStockCode():GetMerchantBuybackCode();
  if(!ValidMoonfallItemCode(Code)||!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,MoonfallEquipmentLayout::EInventoryOperation::Equip))return false;
@@ -8765,7 +8765,7 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
 }
 bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent() const {
  const auto* Resident=FocusedResident.Get();
- if(PendingBagUpgradeCapacity!=BagCapacity||PendingBagUpgradeWallet!=WalletCopper
+ if(bWorldProgressSaveInProgress||PendingBagUpgradeCapacity!=BagCapacity||PendingBagUpgradeWallet!=WalletCopper
     ||!CanOpenCoinMerchant()||!bResidentMerchantMenu||bResidentVaultMenu
     ||!IsValid(Resident)||!Resident->CanHeroInteract(this)
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
@@ -8787,7 +8787,7 @@ bool AMoonfallHeroPawn::ConfirmBagUpgrade() {
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||bResidentVaultMenu||!IsValid(Resident)||!Resident->CanHeroInteract(this)
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress){
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress||bWorldProgressSaveInProgress){
   ClearMerchantConfirmation();return false;
  }
  const int64 Price=MoonfallMoney::BagUpgradePrice(BagCapacity);
@@ -8815,7 +8815,7 @@ bool AMoonfallHeroPawn::CanTransferVaultItem() const {
  const auto* Resident=FocusedResident.Get();
  if(!bResidentVaultMenu||!bResidentMerchantMenu||!CanOpenCoinMerchant()||!IsValid(Resident)||!Resident->CanHeroInteract(this)
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress)return false;
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress||bWorldProgressSaveInProgress)return false;
  const auto& Source=bVaultWithdraw?VaultItemCodes:InventoryItemCodes;
  if(!Source.IsValidIndex(VaultSelection)||!ValidMoonfallItemCode(Source[VaultSelection]))return false;
  if(bVaultWithdraw)return HasBagRoom();
