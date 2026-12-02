@@ -4059,7 +4059,7 @@ void AMoonfallHeroPawn::ResetMeleeHitCombo()
  // morality first; failed saves leave the resident alive at prior health.
 // Stable resident IDs share the bounded, already serialized morality ledger.
 int32 AMoonfallHeroPawn::GetResidentDialogueOutcome(FName ResidentId) const {
- if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!IsNamedMoonfallResident(ResidentId))return INDEX_NONE;
+ if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!SupportsResidentContract(ResidentId))return INDEX_NONE;
  const FString Id=ResidentId.ToString();
  if(Id.Len()>87)return INDEX_NONE;
  const FName Key(*FString::Printf(TEXT("Dialogue.%s"),*Id),FNAME_Find);
@@ -4067,7 +4067,7 @@ int32 AMoonfallHeroPawn::GetResidentDialogueOutcome(FName ResidentId) const {
  return Choice?*Choice:INDEX_NONE;
 }
 bool AMoonfallHeroPawn::HasResidentContractMemory(FName ResidentId) const {
- if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!IsNamedMoonfallResident(ResidentId))return false;
+ if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone()||!SupportsResidentContract(ResidentId))return false;
  const FString Id=ResidentId.ToString();
  if(Id.Len()>87)return false;
  const FName Key(*FString::Printf(TEXT("Contract.%s"),*Id),FNAME_Find);
