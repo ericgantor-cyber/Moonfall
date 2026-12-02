@@ -2292,7 +2292,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("ThreePieceSetBonus(2,WardPieces)", armor_policy)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
@@ -2437,8 +2439,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!InventoryItemCodes.IsValidIndex(InventoryIndex)", body)
         self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", body)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", body)
-        self.assertIn("const int32 Cost = 12 + Tier * 2 + Rarity * 8;", body)
-        self.assertIn("if (Salvage < Cost) return false;", body)
+        self.assertIn("const int32 Cost = MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity);", body)
+        policy = (ROOT / "MoonfallSpellBook.h").read_text(encoding="utf-8")
+        self.assertIn("Tier<1||Tier>25||Rarity<2||Rarity>5?0:12+Tier*2+Rarity*8", policy)
+        self.assertIn("Slot==0?MoonfallSpellBook::NextWeaponRune(Affix)", body)
+        self.assertIn("if (Cost<=0||Salvage < Cost) return false;", body)
         self.assertIn("Affix == 0 ? FMath::RandRange(1, 3)", body)
         self.assertIn("FMath::RandRange(1, 2)) % 3", body)
         self.assertIn("const bool bReforgingEquipped = Code == EquippedCode;", body)
@@ -2447,7 +2452,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(body.index("EquipInventoryItemWithPreviousTier(InventoryIndex, PreviousEquippedTier, Slot)"), body.index("Salvage -= Cost;"))
         self.assertIn("OnEquipmentReforged(NewCode, Cost);", body)
         self.assertNotIn("InventoryItemCodes.RemoveAt(", body)
-        self.assertIn("const int32 ReforgeCost = 12 + SelectedTier * 2 + SelectedRarity * 8;", hud)
+        self.assertIn("const int32 ReforgeCost = MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity);", hud)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", hud)
         self.assertIn("G / LB: reforge", hud)
 
@@ -2470,7 +2475,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("L>=60&&R<BossLegendaryChance(L)+Luck?5", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("L>=30&&R<BossEpicOrBetterChance(L)+Luck?4", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("0.f, 0.025f)", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("Clamp(Rarity,0,5)*0.005f", armor_policy)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", armor_policy)
         self.assertIn("TraitBonus(Rarity,0.02f,0.10f)", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
 
     def test_controller_back_closes_defeated_inventory_without_mutation(self):
@@ -2520,10 +2527,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_equipped_rarity_adds_bounded_combat_stats_and_inventory_preview(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f", self.hero_cpp)
+        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("Clamp(Rarity,0,5)*0.005f", armor_policy)
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)", self.hero_cpp)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", armor_policy)
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps)*0.0001f)", self.hero_cpp)
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity)", hud)
         self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
@@ -3064,7 +3074,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", damage)
         armor = self.hero_cpp.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split("void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
         self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", armor)
-        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", armor)
+        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,", armor)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("(Ward?0.06f:0.f)", armor_policy)
         self.assertIn("MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)", self.hero_cpp)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
@@ -6915,7 +6927,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("SaveWorldProgress(", fn)
         self.assertIn("MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::LegendaryArmorBonus(HasLegendaryPerk(1))", self.hero_cpp)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("LegendaryArmorBonus(Legendary)", armor_policy)
         self.assertIn("MoonfallAttributes::CriticalMultiplier(true,true)", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryArmorBonus(true)*100.f", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryHasteBonus(true)*100.f", self.hud)
