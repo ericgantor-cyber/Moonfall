@@ -944,6 +944,7 @@ public:
  MoonfallQuestJournal::FMask ManualQuestMask{};
  int32 QuestLogSelection = 0;
  int32 GetMoralityPathQuestProgress(int32 Path) const;
+ int32 GetActiveDiplomaticQuest() const;
  MoonfallQuestJournal::FMask GetActiveQuestMask() const;
  MoonfallQuestJournal::FMask GetTrackedQuestMask() const;
  void ToggleQuestLog();
