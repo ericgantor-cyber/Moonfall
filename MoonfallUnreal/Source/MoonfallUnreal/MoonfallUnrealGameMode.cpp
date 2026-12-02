@@ -1096,9 +1096,18 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const bool bCampaignReady=bHeroReady&&Hero->IsCompanionPartyRestoreReady();
   const int32 LocalRegion=bCampaignReady&&HeroLocation.Y<=-1800.f&&!Hero->IsNearStartingSanctuary()
       ?MoonfallLivingSimulation::RegionFromWorldX(HeroLocation.X):-1;
+  const int32 RecordedGovernment=bCampaignReady&&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+     static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
+     ?Hero->RecordedChronicleEnding:0;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
    RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
        bCombatNearby&&LocalRegion==Z);
+   if(RecordedGovernment!=0){
+    const int32 Works=Hero->RegionalDevelopmentRanks.IsValidIndex(Z)?Hero->RegionalDevelopmentRanks[Z]:0;
+    RegionalPressure[Z]=MoonfallLivingSimulation::TerritorialRecovery(RegionalPressure[Z],RecordedGovernment,Z,
+       Hero->RegionalTreatyMask,MoonfallMoney::DevelopmentWelfare(Works,RecordedGovernment),Hero->RegionalEscortRewardMask,
+       bCombatNearby&&LocalRegion==Z);
+   }
    if(bCampaignReady){
     int32 Victories=0;
     for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
@@ -1353,6 +1362,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  const auto Event=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
+ const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
+    MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -1407,9 +1418,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      Visitor->Greeting=FText::FromString(MerchantGreetings[DialogueVariant]);
      break;
     case MoonfallLivingSimulation::EEvent::Patrol:
-     Visitor->DisplayName=FText::FromString(TEXT("Passing Patrol"));
+     Visitor->DisplayName=FText::FromString(Territory.Defense>=65?TEXT("Regional Defense Patrol"):TEXT("Passing Patrol"));
      Visitor->SocialRole=FName(TEXT("Guard"));
      Visitor->Greeting=FText::FromString(PatrolGreetings[DialogueVariant]);
+     if(Territory.Influence>=0&&!MoonfallLivingSimulation::Severe(CurrentWeather)){
+      const FString Report=Territory.Influence<25?TEXT(" The settlements are contested; we are securing the roads."):
+         Territory.Influence<60?TEXT(" Local authority is fragile; we are maintaining order."):TEXT(" Local administration is established and our roads are under watch.");
+      Visitor->Greeting=FText::FromString(Visitor->Greeting.ToString()+Report);
+     }
      break;
     case MoonfallLivingSimulation::EEvent::Rescue:
      Visitor->DisplayName=FText::FromString(TEXT("Stranded Wayfarer"));
