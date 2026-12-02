@@ -1740,6 +1740,26 @@ int main(){
         self.assertIn("ResolvedMoralityChoices.Contains(DecisionId)",hero)
         self.assertIn("bResidentMoralMenu=false;",hero)
 
+    def test_moral_review_requires_deliberate_confirmation_and_cancel_is_default(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        header=(SRC/"MoonfallHeroPawn.h").read_text()
+        action=hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bResidentVaultMenu)",1)[0]
+        self.assertIn("PendingResidentMoralChoice=INDEX_NONE",header)
+        self.assertIn("PendingResidentMoralChoice!=Choice",hero)
+        self.assertIn("if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;",hero)
+        self.assertIn("PendingResidentMoralChoice=Choice;ResidentContextSelection=1;",action)
+        self.assertIn("ChooseResidentMoralOutcome(PendingResidentMoralChoice)",action)
+        self.assertIn("if(Choice!=0)return false;",action)
+        self.assertLess(action.index("PendingResidentMoralChoice=INDEX_NONE;"),action.index("ChooseResidentMoralOutcome("))
+        self.assertNotIn("SaveWorldProgress(",action)
+        self.assertEqual(hero.count("PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true;"),2)
+        self.assertIn("bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;\n FocusedResident.Reset();",hero)
+        self.assertIn("Confirm permanent decision",hud)
+        self.assertIn("Return to choices",hud)
+        self.assertIn("MoralReview=Names[Pending]",hud)
+        self.assertIn("This decision is permanent",hud)
+
     def test_morality_is_persistent_and_quest_reward_is_transactional(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         schema=(SRC/"MoonfallPersistentSave.h").read_text()
