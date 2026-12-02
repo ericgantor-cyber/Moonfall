@@ -27,6 +27,18 @@ constexpr FPersonality Personality(int Kind,bool Eligible){
         Kind==2?FPersonality{0.95f,1.35f,1.15f}:
         Kind==3?FPersonality{0.85f,1.05f,1.25f}:FPersonality{1.f,1.f,1.f};
 }
+// Automatic assignment is a spawn-time choice, not a per-tick random roll.
+// Explicit 0..3 overrides survive; invalid values fail to the neutral profile.
+// Native scouts prefer flanking; bosses, elites, ranged and practice actors
+// are excluded by the caller. No persistence across actor recreation implied.
+constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned ActorId){
+ if(!Eligible)return 0;
+ if(Requested>=0&&Requested<=3)return Requested;
+ if(Requested!=-1)return 0;
+ if(Scout)return 2;
+ const unsigned Roll=ActorId%10u;
+ return Roll<4u?0:Roll<7u?1:Roll<9u?2:3;
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
