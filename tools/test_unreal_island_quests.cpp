@@ -757,8 +757,33 @@ static void TestElementalDebuffs(){
     assert(WeakenScale(D,0.f,true)==1.f);
     std::printf("Elemental debuff policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Arcane dispel only bypasses a live ward on an eligible primary hit.
+static void TestArcaneWardDispel(){
+    using namespace MoonfallPackTactics;
+    const float Times[]={0.f,0.01f,1.f,2.f,3.f,3.99f,4.f,4.01f,10.f};
+    unsigned Cases=0;
+    for(int School=-1;School<=6;++School)
+      for(float Now:Times)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Damage=1;Damage<=200;++Damage){
+            const bool Dispel=CanDispelWard(School,Now,4.f,Eligible!=0);
+            assert(Dispel==(Eligible&&School==2&&Now<4.f));
+            const float Result=WardDamage(float(Damage),Now,4.f,Eligible&&!Dispel);
+            assert(Result>0.f&&Result<=Damage);
+            if(Dispel||!Eligible||Now>=4.f)assert(Result==Damage);
+            else assert(Result<Damage);
+            ++Cases;
+          }
+    assert(Cases==28800);
+    assert(!CanDispelWard(2,0.f,100.f,true));
+    assert(!CanDispelWard(2,0.f,std::numeric_limits<float>::infinity(),true));
+    assert(!CanDispelWard(2,std::numeric_limits<float>::quiet_NaN(),4.f,true));
+    assert(!CanDispelWard(2,-1.f,4.f,true));
+    std::printf("Arcane ward dispel policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestArcaneWardDispel();
     TestElementalDebuffs();
     TestEnemySupportWards();
     TestEnemySupportHealing();
