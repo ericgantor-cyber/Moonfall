@@ -1596,7 +1596,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime)",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
@@ -1716,6 +1716,25 @@ int main(){
         self.assertLess(witness.index("LineTraceSingleByChannel("),witness.index("PublishObservation("))
         self.assertNotIn("TActorIterator",witness)
         self.assertNotIn("ReportWitnessToGuard(",witness)
+
+    def test_guard_pursuit_requires_individual_evidence_and_bounded_safe_motion(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        for token in ("GetWantedSeconds(Hero)<=0","!HasGuardPursuitEvidence(Guard)",
+                      "Hero->IsResidentDeathRecorded(Guard)", "FMath::Square(500.0)",
+                      "FMath::Square(700.0)", "Distance<=160.0",
+                      "FMath::Min(100.0,Distance-160.0)", "Ground.ImpactNormal.Z<0.7",
+                      'TEXT("Pursuing Suspect")', 'TEXT("Confronting Suspect")'):
+            self.assertIn(token,pursuit)
+        self.assertEqual(pursuit.count("LineTraceSingleByChannel("),3)
+        self.assertLess(pursuit.index("Ground.ImpactNormal.Z"),pursuit.index("Guard->AddActorWorldOffset(Move,true)"))
+        self.assertNotIn("ApplyMoonfallDamage",pursuit)
+        self.assertIn("GuardPursuitExpiry.Reset()",mode)
+        self.assertIn("RecordGuardPursuitEvidence(Hero,Guard,Evidence.ExpiresAt)",mode)
+        self.assertIn("RecordGuardPursuitEvidence(Hero,NPC,Evidence.ExpiresAt)",mode)
+        self.assertIn("bPursuitBudgetUsed=true;",mode)
+        self.assertIn("Mode->HasGuardPursuitEvidence(this)",npc)
 
     def test_wanted_status_requires_guard_evidence_and_expires_without_morality(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1909,7 +1928,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime)",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))

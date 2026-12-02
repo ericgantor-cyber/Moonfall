@@ -570,8 +570,61 @@ void AMoonfallUnrealGameMode::RecordWantedEvidence(const AMoonfallHeroPawn* Hero
     ||!Hero->IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
  const double Now=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(Now)||!FMath::IsFinite(ExpiresAt)||ExpiresAt<=Now)return;
- if(WantedSuspect.Get()!=Hero){WantedSuspect=Hero;WantedUntil=0.0;}
+ if(WantedSuspect.Get()!=Hero){WantedSuspect=Hero;WantedUntil=0.0;GuardPursuitExpiry.Reset();}
  WantedUntil=FMath::Max(WantedUntil,FMath::Min(ExpiresAt,Now+300.0));
+}
+void AMoonfallUnrealGameMode::RecordGuardPursuitEvidence(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Guard,double ExpiresAt) {
+ if(!HasAuthority()||!GetWorld()||GetWantedSeconds(Hero)<=0||!IsValid(Guard)
+    ||Guard->GetWorld()!=GetWorld()||Guard->ResidentId.IsNone()
+    ||Guard->SocialRole!=FName(TEXT("Guard"))||!FMath::IsFinite(ExpiresAt))return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(ExpiresAt<=Now)return;
+ for(auto It=GuardPursuitExpiry.CreateIterator();It;++It)
+  if(It.Value()<=Now)It.RemoveCurrent();
+ if(!GuardPursuitExpiry.Contains(Guard->ResidentId)
+    &&GuardPursuitExpiry.Num()>=MoonfallLivingSimulation::ResidentRegistryBudget)return;
+ double& Until=GuardPursuitExpiry.FindOrAdd(Guard->ResidentId);
+ Until=FMath::Max(Until,FMath::Min(ExpiresAt,WantedUntil));
+}
+bool AMoonfallUnrealGameMode::HasGuardPursuitEvidence(const AMoonfallWorldNPC* Guard) const {
+ if(!GetWorld()||!IsValid(Guard)||Guard->GetWorld()!=GetWorld()
+    ||Guard->IsActorBeingDestroyed()||Guard->SocialRole!=FName(TEXT("Guard"))
+    ||GetWantedSeconds(WantedSuspect.Get())<=0)return false;
+ const double* Until=GuardPursuitExpiry.Find(Guard->ResidentId);
+ return Until&&FMath::IsFinite(*Until)&&*Until>GetWorld()->GetTimeSeconds();
+}
+bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero) {
+ UWorld* World=GetWorld();
+ if(!HasAuthority()||!World||!IsValid(Hero)||GetWantedSeconds(Hero)<=0
+    ||!HasGuardPursuitEvidence(Guard)||Guard->bAmbientVisitor||!Guard->bUsePersonalityRoutines
+    ||Guard->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Guard)
+    ||Hero->FocusedResident.Get()==Guard||Hero->Health<=0.f)return false;
+ const FVector Start=Guard->GetActorLocation(),Home=Guard->AuthoredHomeLocation,Target=Hero->GetActorLocation();
+ if(Start.ContainsNaN()||Home.ContainsNaN()||Target.ContainsNaN()
+    ||FVector::DistSquared2D(Start,Home)>FMath::Square(500.0)
+    ||FVector::DistSquared2D(Target,Home)>FMath::Square(500.0)
+    ||FVector::DistSquared2D(Start,Target)>FMath::Square(700.0)
+    ||FMath::Abs(Start.Z-Target.Z)>75.0)return false;
+ const int Region=MoonfallLivingSimulation::RegionFromWorldX(Start.X);
+ if(MoonfallLivingSimulation::Severe(MoonfallLivingSimulation::WeatherFor(Region,
+     MoonfallLivingSimulation::Phase(World->GetTimeSeconds(),360.f))))return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallGuardPursuit),false);
+ Params.AddIgnoredActor(Guard);Params.AddIgnoredActor(Hero);
+ FHitResult Hit;
+ const FVector Eye(0,0,55);
+ if(World->LineTraceSingleByChannel(Hit,Start+Eye,Target+Eye,ECC_Visibility,Params))return false;
+ const double Distance=FVector::Dist2D(Start,Target);
+ if(Distance<=160.0){Guard->LivingIntent=TEXT("Confronting Suspect");return true;}
+ FVector Direction=Target-Start;Direction.Z=0.0;
+ const FVector End=Start+Direction.GetClampedToMaxSize2D(FMath::Min(100.0,Distance-160.0));
+ FHitResult Ground,OldGround;
+ if(!World->LineTraceSingleByChannel(Ground,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
+    ||!World->LineTraceSingleByChannel(OldGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
+    ||Ground.ImpactNormal.Z<0.7||FMath::Abs(Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z)>10.0)return false;
+ FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
+ Guard->LivingIntent=TEXT("Pursuing Suspect");
+ Guard->AddActorWorldOffset(Move,true);
+ return true;
 }
 void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero) {
  UWorld* World=GetWorld();
@@ -619,6 +672,7 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
   if(!World->LineTraceSingleByChannel(Hit,From+Eye,Guard->GetActorLocation()+Eye,ECC_Visibility,Params)
      &&Society->ReportWitnessToGuard(Witness->ResidentId,Guard->ResidentId,Pending.RumorId)){
    RecordWantedEvidence(Hero,Evidence.ExpiresAt);
+   RecordGuardPursuitEvidence(Hero,Guard,Evidence.ExpiresAt);
    Guard->WitnessNearbyDanger(World->GetTimeSeconds());
    return;
   }
@@ -679,8 +733,10 @@ void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(
    // A guard who directly witnessed the crime already has stronger evidence.
    if(NPC->SocialRole==FName(TEXT("Guard"))){
     FMoonfallWorldRumor Evidence;
-    if(Society->GetRumor(NPC->ResidentId,RumorId,Evidence))
+    if(Society->GetRumor(NPC->ResidentId,RumorId,Evidence)){
      RecordWantedEvidence(Hero,Evidence.ExpiresAt);
+     RecordGuardPursuitEvidence(Hero,NPC,Evidence.ExpiresAt);
+    }
    }else if(PendingCrimeReports.Num()<32)
     PendingCrimeReports.Add(FPendingCrimeReport{NPC,RumorId,Hero});
   }
@@ -944,6 +1000,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      ? FName(*FString::Printf(TEXT("NearbyCombat_%d"),CombatPhase%1024)) : NAME_None;
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
+ bool bPursuitBudgetUsed=false;
  const bool bGuideSafe=!bCombatNearby&&!Hero->bInventoryOpen&&!Hero->bOptionsOpen
      &&!Hero->bAtlasOpen&&!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen
      &&!Hero->bResidentContextOpen&&!Hero->bTalentWebOpen
@@ -971,6 +1028,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       const int32 Bond=NPC->GetBondWithHero(Hero);
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
+      if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
+       bPursuitBudgetUsed=true;
+       if(TryAdvanceWantedGuard(NPC,Hero))return;
+      }
       const bool bStanceAllowsGuide=!LocalCompanion.IsValid()
           ||(bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Follow);
       const bool bHold=bRecruited&&LocalCompanionStance==EMoonfallCompanionStance::Hold
