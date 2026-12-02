@@ -377,6 +377,37 @@ static_assert(SecurityEncounter(EEvent::Rescue,EWeather::Clear,{30,70},false,3)=
 static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3,true)==EEvent::Monster);
 static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3)==EEvent::Patrol);
 static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Storm,{30,70},false,3)==EEvent::Dispute);
+// Territorial control describes civilian administration, not ownership transfer.
+// Defensive strength and civil legitimacy remain distinct.
+struct FTerritory { int Defense; int Influence; };
+constexpr FTerritory TerritoryControl(int ending,int zone,FSecurity security,int treaties,int development,int escorts){
+ if(ending<1||ending>3||zone<0||zone>=RegionCount||security.Capacity<0||security.Capacity>100
+    ||security.Unrest<0||security.Unrest>100||!ValidTreatyMask(treaties,ending)
+    ||development<0||development>3||escorts<0||escorts>63)return {-1,-1};
+ const int links=(TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+ const int delivered=(escorts&(1<<zone))?1:0;
+ const int defense=ClampSecurity(security.Capacity+links*5+development*3);
+ const int influence=ClampSecurity(60-security.Unrest+(ending==1?10:ending==2?-10:0)+links*10+delivered*10);
+ return {defense,influence};
+}
+constexpr const char* TerritoryLabel(FTerritory state){
+ return state.Defense<0||state.Influence<0?"Unknown":state.Influence<25?"Contested":state.Influence<60?"Fragile":"Established";
+}
+// Durable logistical support speeds recovery only in the absence of combat.
+// Preserve the baseline combat pressure increase and cap.
+constexpr int TerritorialRecovery(int pressure,int ending,int zone,int treaties,int development,int escorts,bool combat){
+ if(combat||ending<1||ending>3||zone<0||zone>=RegionCount||!ValidTreatyMask(treaties,ending)
+    ||development<0||development>3||escorts<0||escorts>63)return ClampPressure(pressure);
+ const int links=(TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+ const int bonus=(links>0?1:0)+(development>=2?1:0)+((escorts&(1<<zone))?1:0);
+ return ClampPressure(ClampPressure(pressure)-bonus);
+}
+static_assert(TerritoryControl(1,2,{60,0},1023,0,4).Influence==100);
+static_assert(TerritoryControl(2,2,{30,75},0,0,0).Influence==0);
+static_assert(TerritoryControl(0,2,{30,75},0,0,0).Defense==-1);
+static_assert(TerritorialRecovery(20,2,2,1023,2,4,false)==17);
+static_assert(TerritorialRecovery(20,2,2,1023,2,4,true)==20);
+static_assert(TerritorialRecovery(1,2,2,1023,2,4,false)==0);
 // Short physical delivery legs stay inside the existing road province.
 constexpr float CaravanDestinationX(float start,int zone,float direction){
  if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount)return start;
