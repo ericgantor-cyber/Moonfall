@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallIslandQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAquaticRewards.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAquaticTactics.h"
@@ -471,8 +472,46 @@ static void TestElementalReactions(){
     assert(Empty.School==-1);
     std::printf("Elemental reaction state matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Boss progression policy: phases never rewind and lethal hits do not
+// schedule a new phase. Exact thresholds preserve the live float semantics.
+static void TestBossPhaseTransitions(){
+    using namespace MoonfallBossPhase;
+    static_assert(SignatureInterval(1)==4&&SignatureInterval(2)==3&&SignatureInterval(3)==2);
+    assert(Resolve(1,66.f,100.f)==2);
+    assert(Resolve(1,33.f,100.f)==3);
+    assert(Resolve(1,66.01f,100.f)==1);
+    assert(Resolve(1,33.01f,100.f)==2);
+    assert(Resolve(3,100.f,100.f)==3);
+    assert(Resolve(1,0.f,100.f)==1);
+    assert(Resolve(2,std::numeric_limits<float>::quiet_NaN(),100.f)==2);
+    assert(Resolve(1,50.f,0.f)==1);
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const float MaxHP=400.f*MoonfallAttributes::EnemyHealthScaleBps(L,true)*0.0001f;
+        for(int Current=1;Current<=3;++Current){
+            for(int Pct=0;Pct<=100;++Pct){
+                const float HP=MaxHP*Pct*0.01f;
+                const int Next=Resolve(Current,HP,MaxHP);
+                assert(Next>=Current&&Next<=3);
+                if(Pct==0||Pct>66)assert(Next==Current);
+                if(Pct>0&&Pct<33)assert(Next==3);
+                if(Pct>33&&Pct<66)assert(Next==(Current>2?Current:2));
+                ++Cases;
+            }
+        }
+    }
+    assert(Cases==30300);
+    for(float Now:{0.f,1.f,100.f,1000.f}){
+        assert(RecoveryDeadline(Now,Now-1.f,Now-1.f)==Now+TransitionSeconds);
+        assert(RecoveryDeadline(Now,Now+4.f,Now-1.f)==Now+4.f);
+        assert(RecoveryDeadline(Now,Now,Now+5.f)==Now+5.f+0.35f);
+        assert(RecoveryDeadline(Now,std::numeric_limits<float>::quiet_NaN(),Now)==Now+TransitionSeconds);
+    }
+    std::printf("Boss phase transition matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestBossPhaseTransitions();
     TestElementalReactions();
     TestElementalAffinity();
     TestSpellSplashBalance();
