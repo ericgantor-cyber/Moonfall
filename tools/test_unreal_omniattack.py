@@ -315,6 +315,22 @@ int main() {
         self.assertIn("TargetHalfHeight,WeaponStyleIndex)", melee)
         self.assertIn("WeaponStyle(WeaponStyleIndex).Cleave", melee)
 
+    def test_weapon_swap_resets_chain_without_bypassing_recovery(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        reset = melee.split("if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){", 1)[1].split("}", 1)[0]
+        for token in ("MoonfallOmniattack::Reset(SwordFlow)", "ResetMeleeHitCombo()",
+                      "LastSwingWeaponCode=SwingWeaponCode", "LastSwingWeaponStyle=WeaponStyleIndex"):
+            self.assertIn(token, reset)
+        self.assertNotIn("NextMeleeAttackAt", reset)
+        self.assertLess(melee.index("if (Stamina < Cost) return;"),
+                        melee.index("if(LastSwingWeaponCode!=SwingWeaponCode"))
+        self.assertIn("Hero->IsSwordFlowForEquippedWeapon()", hud)
+        self.assertIn("MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Name", hud)
+        self.assertIn('TEXT("UNARMED")', hud)
+
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         code = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
