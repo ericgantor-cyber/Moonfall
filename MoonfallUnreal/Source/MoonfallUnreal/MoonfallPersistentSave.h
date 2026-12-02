@@ -87,6 +87,8 @@ public:
  UPROPERTY() TMap<FName, int32> FactionReputation;
  // UTC expiration retains cooldown across quit/relaunch; no wall-clock-dependent buff duration.
  UPROPERTY() int64 RacePowerReadyUtc = 0;
+ // Additive tagged field; older saves default to no ascension cooldown.
+ UPROPERTY() int64 AscensionReadyUtc=0;
  UPROPERTY() int32 RaceId = 0;
  UPROPERTY() bool bRaceChosen = false;
  // Additive tagged fields: older saves retain the original physique.

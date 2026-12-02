@@ -8587,6 +8587,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  const float Cooldown = GetRacePowerCooldownRemaining();
  Save->RacePowerReadyUtc = Cooldown > 0.f
      ? FDateTime::UtcNow().ToUnixTimestamp() + FMath::CeilToInt64(FMath::Min(Cooldown, 45.f)) : 0;
+ const float AscensionWait=GetAscensionCooldownRemaining();
+ Save->AscensionReadyUtc=AscensionWait>0.f?FDateTime::UtcNow().ToUnixTimestamp()+FMath::CeilToInt64(AscensionWait):0;
  Save->Level = FMath::Clamp(Level, 1, 100);
  Save->TalentRanks.Reserve(MoonfallTalents::NodeCount);
  for (const int32 Rank : TalentRanks) Save->TalentRanks.Add(Rank);
@@ -9112,6 +9114,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
      ? FMath::Min<int64>(Save->RacePowerReadyUtc - NowUtc, 45) : 0;
  RacePowerReadyAt = GetWorld() ? GetWorld()->GetTimeSeconds() + static_cast<float>(Remaining) : 0.f;
  RacePowerActiveUntil = 0.f;
+ AscensionReadyAt=GetWorld()?GetWorld()->GetTimeSeconds()+static_cast<float>(MoonfallWorldPolicy::AscensionRemainingSeconds(Save->AscensionReadyUtc,NowUtc)):0.f;
  RaceId = Save->Version >= 2 ? FMath::Clamp(Save->RaceId, 0, 11) : 0;
  bRaceChosen = Save->Version >= 2 && Save->bRaceChosen;
  const float LegacyMuscle=MoonfallPhysique::Sanitize(Save->PlayerMuscle);
@@ -9559,19 +9562,28 @@ bool AMoonfallHeroPawn::ActivateMoralityAscension(){
  }
  // No empty-area casts or free resource recovery outside an enemy encounter.
  if(Contacts.IsEmpty())return false;
+ const float PreviousMana=Mana,PreviousHealth=Health,PreviousStamina=Stamina,PreviousReady=AscensionReadyAt;
  Mana-=AscensionManaCost;
  AscensionReadyAt=Now+AscensionCooldown;
+ Health=FMath::Min(MaxHealth,Health+MaxHealth*Profile.HealFraction);
+ Stamina=FMath::Min(MaxStamina,Stamina+MaxStamina*Profile.StaminaFraction);
+ // Persist the cost and shared cooldown before any irreversible enemy damage.
+ if(!SaveWorldProgress()){
+  Mana=PreviousMana;Health=PreviousHealth;Stamina=PreviousStamina;AscensionReadyAt=PreviousReady;
+  return false;
+ }
  const float Damage=Profile.Damage*FMath::Clamp(SpellPowerMultiplier,0.5f,3.f);
  CombatRecoveryEndsAt=FMath::Max(FMath::IsFinite(CombatRecoveryEndsAt)?CombatRecoveryEndsAt:0.f,Now+5.f);
  SwordBuffer.Clear();DodgeBuffer.Clear();BufferedDodgeDirection=FVector::ZeroVector;
- Health=FMath::Min(MaxHealth,Health+MaxHealth*Profile.HealFraction);
- Stamina=FMath::Min(MaxStamina,Stamina+MaxStamina*Profile.StaminaFraction);
  for(const auto& Contact:Contacts){
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return true;
   if(bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
-     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)break;
+     ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+     ||bSpellBookOpen||bQuestLogOpen||bWaterSwimming||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+     ||GetActorLocation().ContainsNaN()||!MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(Origin,GetActorLocation())))break;
   auto* Enemy=Contact.Enemy.Get();
-  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f)continue;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->GetWorld()!=GetWorld()||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))||Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
   const FVector P=Enemy->GetActorLocation();
   if(P.ContainsNaN()||FVector::DistSquared(Origin,P)>FMath::Square(Profile.Radius))continue;
   FHitResult Block;
