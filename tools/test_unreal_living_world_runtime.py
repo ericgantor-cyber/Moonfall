@@ -1806,6 +1806,18 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_diplomatic_quest_chain_is_derived_and_bounded(self):
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("DiplomacyStart=PathStart+PathCount",journal)
+        self.assertIn("NextDiplomaticQuest(1023)==-1",journal)
+        self.assertIn("NextDiplomaticQuest(RegionalTreatyMask)",hero)
+        self.assertIn("Mask.Add(J::DiplomacyStart+Diplomatic)",hero)
+        self.assertIn("C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked",hero)
+        self.assertIn("J::DiplomacyProgress(Hero->RegionalTreatyMask",hud)
+        self.assertIn("Obtain both delegate signatures",hud)
+
     def test_bilateral_treaties_require_both_distinct_delegate_signatures(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
