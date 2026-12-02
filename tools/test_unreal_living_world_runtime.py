@@ -1806,6 +1806,24 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_ascension_cooldown_persistence_and_transaction_order(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        self.assertIn("int64 AscensionReadyUtc=0",save)
+        self.assertIn("Save->AscensionReadyUtc=AscensionWait>0.f",hero)
+        self.assertIn("AscensionRemainingSeconds(Save->AscensionReadyUtc,NowUtc)",hero)
+        self.assertIn("if(now<0||deadline<=now)return 0",policy)
+        self.assertIn("deadline-now>60?60:deadline-now",policy)
+        power=hero.split("bool AMoonfallHeroPawn::ActivateMoralityAscension()",1)[1].split("bool AMoonfallHeroPawn::ActivateRacePower()",1)[0]
+        self.assertLess(power.index("Mana-=AscensionManaCost"),power.index("if(!SaveWorldProgress())"))
+        self.assertLess(power.index("if(!SaveWorldProgress())"),power.index("Enemy->TakeSpellDamage"))
+        self.assertIn("Mana=PreviousMana;Health=PreviousHealth;Stamina=PreviousStamina;AscensionReadyAt=PreviousReady",power)
+        self.assertIn("ContactStillLocal(FVector::DistSquared(Origin,GetActorLocation()))",power)
+        self.assertIn("Enemy->GetWorld()!=GetWorld()",power)
+        self.assertEqual(power.count('Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))'),2)
+        self.assertEqual(power.count('Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))'),2)
+
     def test_ascensions_are_bounded_and_share_one_cooldown(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
