@@ -1372,7 +1372,48 @@ static void TestRuneSaveCodec(){
  assert(EncodeLedger(High,Words)&&DecodeLedger(Words,Restored)&&Restored.NextId==UINT64_MAX);
  assert(!Restored.Add(5,Target::Weapon,true));
 }
+static void TestHybridRuneColors(){
+ using namespace MoonfallRuneSockets;
+ for(int S=0;S<=9;++S)for(int R=0;R<=9;++R){
+  const bool Expected=S==8?R==8:(S==1||S==2||S==4)&&R>=1&&R<=7&&(S&R)!=0;
+  assert(MatchesColor(static_cast<Color>(S),static_cast<Color>(R))==Expected);
+ }
+ Ledger L;
+ const auto W=L.Add(5,Target::Weapon,true),A=L.Add(5,Target::Armor,false);
+ assert(W&&A);
+ for(Rune R:{Rune::Jade,Rune::Ember,Rune::FrostPerk,Rune::PrismaticArmor,Rune::VerdantGuard,Rune::VioletGuard})
+  assert(L.Bag.Grant(R));
+ assert(L.InsertRune(W,0,Rune::Jade)); // Legal mismatch.
+ assert(!HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(W,1,Rune::Ember)&&L.InsertRune(W,2,Rune::FrostPerk));
+ assert(!HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(W,0,Rune::Ember)==false); // Already socketed, not owned.
+ assert(L.Bag.Grant(Rune::Amethyst)&&L.InsertRune(W,0,Rune::Amethyst));
+ assert(L.Bag.Counts[int(Rune::Jade)]==1);
+ assert(HasDefaultSocketBonus(L.Find(W)->Item,5,Target::Weapon,true));
+ assert(L.InsertRune(A,0,Rune::PrismaticArmor)&&L.InsertRune(A,1,Rune::VerdantGuard)&&L.InsertRune(A,2,Rune::VioletGuard));
+ assert(HasDefaultSocketBonus(L.Find(A)->Item,5,Target::Armor,false));
+ ColorCounts C{};
+ assert(EquippedColors(L,{W},C)&&C.Red==2&&C.Yellow==1&&C.Blue==1);
+ assert(!MetaActive(Rune::FrostPerk,C)&&MetaActive(Rune::FlamePerk,C));
+ assert(EquippedColors(L,{W,A},C)&&C.Red==4&&C.Yellow==3&&C.Blue==4);
+ assert(MetaActive(Rune::FrostPerk,C)&&MetaActive(Rune::GuardianPerk,C));
+ assert(!EquippedColors(L,{W,W},C)&&C.Blue==4);
+ assert(!EquippedColors(L,{W,9999},C)&&C.Blue==4);
+ assert(!MetaActive(Rune::FrostPerk,{-1,3,3}));
+ // Original V1 ledger has eleven rune counts. V2 appends new IDs.
+ std::vector<uint64_t> Old={1,2,1,0,1,0,0,0,0,0,0,0,0,0,
+    1,5,0,1,0,0,static_cast<uint64_t>(Rune::FrostPerk)};
+ Ledger Migrated;
+ assert(DecodeLedger(Old,Migrated)&&Migrated.Bag.Counts[int(Rune::Might)]==1);
+ assert(Migrated.Find(1)->Item.Sockets[2]==Rune::FrostPerk);
+ Old.back()=static_cast<uint64_t>(Rune::PrismaticWeapon);
+ assert(!DecodeLedger(Old,Migrated));
+ std::vector<uint64_t> Words;assert(EncodeLedger(L,Words));
+ assert(DecodeLedger(Words,Migrated)&&Migrated.Bag.Counts[int(Rune::Jade)]==1);
+}
 int main() {
+    TestHybridRuneColors();
     TestRuneSaveCodec();
     TestRuneSockets();
     TestRuneInstanceLedger();
