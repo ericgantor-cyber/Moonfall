@@ -48,7 +48,9 @@ $required = @(
     'Moonfall.Controls.CurrentInputContract',
     'Moonfall.Quests.ResidentSaveRoundTrip',
     'Moonfall.Dungeons.EquipmentSaveRoundTrip',
-    'Moonfall.World.CelestialSaveRoundTrip'
+    'Moonfall.World.CelestialSaveRoundTrip',
+    'Moonfall.Equipment.ShieldBoundary',
+    'Moonfall.Equipment.ShieldSaveMigration'
 )
 # Fail closed: exact Test Completed records, not discovery or prefix matches.
 $parsed = & (Join-Path $PSScriptRoot 'Read-NativeAutomationResults.ps1') -LogText $logText -Required $required
@@ -66,4 +68,4 @@ if ($editorExit -ne 0 -or $failedMarker -or ($results.Values -contains $false)) 
     throw "Native dungeon and control tests NOT verified as passed. Inspect $log and $report."
 }
 & (Join-Path $PSScriptRoot 'Assert-NativeAutomationReport.ps1') -Lines @(Get-Content -LiteralPath $report) -Required $required
-Write-Host 'MOONFALL_NATIVE_DUNGEON_TESTS_PASS: all eight required native tests explicitly passed in UE5.4.'
+Write-Host 'MOONFALL_NATIVE_DUNGEON_TESTS_PASS: all ten required native tests explicitly passed in UE5.4.'
