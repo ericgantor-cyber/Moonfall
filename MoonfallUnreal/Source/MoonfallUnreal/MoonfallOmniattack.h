@@ -64,6 +64,13 @@ inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
 inline constexpr float CleavePostureRate(bool Finisher) noexcept {
  return Finisher?0.75f:0.5f;
 }
+// Short crossfades for already active authored sword chains. Presentation
+// only: never modify the accepted swing's damage, cooldown or input buffer.
+inline float ChainBlendTime(float Recovery,bool Finisher) noexcept {
+ if(!std::isfinite(Recovery)||Recovery<=0.f)return 0.06f;
+ const float Time=Recovery*(Finisher?0.22f:0.16f);
+ return Time<0.04f?0.04f:Time>0.12f?0.12f:Time;
+}
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
 inline void Reset(FFlow& Flow) noexcept { Flow = FFlow{}; }
