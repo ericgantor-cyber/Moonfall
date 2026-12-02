@@ -2888,6 +2888,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  FVector SplashCenter=FVector::ZeroVector;
  const FVector CastPosition=GetActorLocation();
  float SplashBase=0.f;
+ MoonfallSpellBook::FCriticalSchoolEffect CriticalEffect{};
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  // All targets in one cast use the same mastery snapshot.
  const int SchoolMasteryRank=GetElementMasteryRank(School);
@@ -2968,6 +2969,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
 
+  CriticalEffect=MoonfallSpellBook::CriticalSchoolEffect(School,bCriticalSpell,
+      int(ValidEquippedTraitRarity(OwnedWeaponCode,0,3)),bReactionEligible);
   const auto ReactionKind=bReactionEligible&&MoonfallSpellBook::MarkActive(Enemy->ElementMark,Time)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
@@ -3053,7 +3056,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
     if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
     if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank);
-    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank),Time,true))
+    MoonfallSpellBook::CommitCriticalFreeze(Enemy->ElementDebuffs,Time,CriticalEffect,true);
+    Enemy->DelayElementalRecovery(Time,FMath::Min(0.65f,CriticalEffect.RecoverySeconds));
+    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale,Time,true))
      Enemy->ElementPeriodicSource=this;
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
      const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
@@ -3159,7 +3164,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank);
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale;
    if(FMath::IsFinite(Damage)&&Damage>0.f){
     const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
         Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
