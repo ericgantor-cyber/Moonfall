@@ -4522,6 +4522,13 @@ void AMoonfallHeroPawn::StepAtlasChronicle(int32 Direction) {
  AtlasChronicleChapter = MoonfallChronicleUI::NextChapter(
    AtlasChronicleChapter, State.Valid ? State.FeaturedBeat : 0, Direction);
 }
+namespace {
+ void NotifyGuardModalEntry(const AMoonfallHeroPawn* Hero){
+  if(!IsValid(Hero)||!Hero->GetWorld()||!Hero->HasAuthority())return;
+  if(auto* Mode=Hero->GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+   Mode->CancelGuardWarningForModalEntry(Hero);
+ }
+}
 void AMoonfallHeroPawn::ToggleAtlas() {
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen) return;
@@ -4572,6 +4579,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
   }
  }
  bAtlasOpen = !bAtlasOpen;
+ if(bAtlasOpen)NotifyGuardModalEntry(this);
  bQuestLogOpen=false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
@@ -4592,6 +4600,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
   ReconcileCraftedInventorySelection();
  }
  bInventoryOpen = !bInventoryOpen;
+ if(bInventoryOpen)NotifyGuardModalEntry(this);
  if(!bInventoryOpen)CloseInventorySearch();
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
@@ -4921,6 +4930,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   BufferedDodgeDirection = FVector::ZeroVector;
  }
  bOptionsOpen = !bOptionsOpen;
+ if(bOptionsOpen)NotifyGuardModalEntry(this);
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  if (bOptionsOpen) RefreshGraphicsMemoryAudit();
  BugBreadcrumbs.Record(bOptionsOpen?MoonfallDiagnostics::EEvent::OptionsOpened:MoonfallDiagnostics::EEvent::OptionsClosed,FPlatformTime::Seconds());
@@ -6967,6 +6977,7 @@ void AMoonfallHeroPawn::ToggleTalentWeb() {
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear();
  bTalentWebOpen=true;
+ NotifyGuardModalEntry(this);
  TalentWebBranch=FMath::Clamp(TalentWebBranch,0,2);
  TalentWebSelected=MoonfallTalentWeb::Root(TalentWebBranch);
  TalentWebFirstTier=1;
@@ -8332,7 +8343,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear();
  FocusedResident = Resident;
- bResidentContextOpen = true;
+ bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -8394,7 +8405,7 @@ void AMoonfallHeroPawn::CastRightMouse() {
     BufferedDodgeDirection = FVector::ZeroVector;
     SwordBuffer.Clear();
     FocusedResident = Resident;
-    bResidentContextOpen = true;
+    bResidentContextOpen = true;    NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
     bResidentTurnInPending = false;
        if (APlayerController* PC = Cast<APlayerController>(Controller)) {
