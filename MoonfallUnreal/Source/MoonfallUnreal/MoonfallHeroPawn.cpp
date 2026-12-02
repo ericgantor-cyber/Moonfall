@@ -1152,7 +1152,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(auto* Pointer=BackpackPointerOwner.Get()){
-  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::F10))ReleaseBackpackPointer();
+  int32 PointerW=0,PointerH=0;
+  Pointer->GetViewportSize(PointerW,PointerH);
+  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::F10)
+     ||!Pointer->bShowMouseCursor||!MoonfallCurrencyLayout::ResolveBagButton(PointerW,PointerH).Valid)
+   ReleaseBackpackPointer();
  }
  // Only explicitly registered wardrobe components incur a bounded refresh.
  // Read committed inventory state outside synchronous equipment transactions.
@@ -4259,6 +4263,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   LastSuccessfulHitAt = -100.f;
  }
  if (Health <= 0.f) {
+  ReleaseBackpackPointer();
   CloseResidentContext();
   // Closing dialogue may synchronously respawn or destroy the hero.
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;
@@ -4592,6 +4597,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
    }
   }
  }
+ if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
  bQuestLogOpen=false;
@@ -4956,6 +4962,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   DodgeBuffer.Clear();
   BufferedDodgeDirection = FVector::ZeroVector;
  }
+ if(!bOptionsOpen)ReleaseBackpackPointer();
  bOptionsOpen = !bOptionsOpen;
  if(bOptionsOpen)NotifyGuardModalEntry(this);
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
@@ -7033,6 +7040,7 @@ void AMoonfallHeroPawn::ToggleTalentWeb() {
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear();
+ ReleaseBackpackPointer();
  bTalentWebOpen=true;
  NotifyGuardModalEntry(this);
  TalentWebBranch=FMath::Clamp(TalentWebBranch,0,2);
@@ -8018,6 +8026,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
+ ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  WaterRecoveryVolume.Reset();
  WaterRecoveryShoreAt=-1.0;
@@ -8430,6 +8439,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  DodgeBuffer.Clear();
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear();
+ ReleaseBackpackPointer();
  FocusedResident = Resident;
  bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
@@ -8493,6 +8503,7 @@ void AMoonfallHeroPawn::CastRightMouse() {
     DodgeBuffer.Clear();
     BufferedDodgeDirection = FVector::ZeroVector;
     SwordBuffer.Clear();
+    ReleaseBackpackPointer();
     FocusedResident = Resident;
     bResidentContextOpen = true;    NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
