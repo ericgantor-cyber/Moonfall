@@ -5600,7 +5600,8 @@ void AMoonfallHeroPawn::StepAtlasChronicle(int32 Direction) {
    static_cast<uint32>(DiscoveredDungeonMask),
    static_cast<uint32>(DefeatedDungeonBossMask));
  AtlasChronicleChapter = MoonfallChronicleUI::NextChapter(
-   AtlasChronicleChapter, State.Valid ? State.FeaturedBeat : 0, Direction);
+   AtlasChronicleChapter, State.Valid ? State.FeaturedBeat : 0, Direction,
+   MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr);
 }
 namespace {
  void NotifyGuardModalEntry(const AMoonfallHeroPawn* Hero){
@@ -10644,7 +10645,7 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     const float ChronicleMapH = FMath::Max(74.f, PanelH - 141.f);
     const auto ChronicleCard = MoonfallChronicleUI::Layout(
       ChronicleMapL, ChronicleMapT, ChronicleMapW, ChronicleMapH,
-      bAtlasChronicleFocus);
+      bAtlasChronicleFocus,MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr);
     if (MoonfallChronicleUI::HitToggle(ChronicleCard, MouseX, MouseY)) {
      ToggleAtlasChronicleFocus();
      return;
