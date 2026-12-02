@@ -42,6 +42,28 @@ inline constexpr float CleaveDamageScale(int Angle,int SecondaryIndex=0) noexcep
  return Angle==2?(SecondaryIndex<2?0.40f:0.20f):
      (SecondaryIndex==0?0.55f:0.30f);
 }
+// Crowd estimates are advisory; the existing collision sweeps own damage.
+struct FCrowd {
+ unsigned Left=0,Center=0,Right=0;
+ void Add(float ForwardDot,float RightDot) noexcept {
+  if(!std::isfinite(ForwardDot)||!std::isfinite(RightDot)||ForwardDot<0.5f)return;
+  unsigned& Bucket=RightDot>0.30f?Right:RightDot< -0.30f?Left:Center;
+  if(Bucket<2u)++Bucket;
+ }
+};
+inline constexpr int CrowdPreference(const FCrowd& C) noexcept {
+ return C.Left+C.Center+C.Right<2u?-1:
+     C.Left&&C.Right?2:C.Right?1:C.Left?3:-1;
+}
+inline constexpr bool ComboFinisher(int IncomingStage,bool Connected) noexcept {
+ return Connected&&(IncomingStage==3||IncomingStage==7||IncomingStage==11);
+}
+inline constexpr float CleaveFinisherScale(bool Finisher) noexcept {
+ return Finisher?1.10f:1.f;
+}
+inline constexpr float CleavePostureRate(bool Finisher) noexcept {
+ return Finisher?0.75f:0.5f;
+}
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
 inline void Reset(FFlow& Flow) noexcept { Flow = FFlow{}; }
