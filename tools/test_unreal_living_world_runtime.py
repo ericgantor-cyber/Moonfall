@@ -1950,6 +1950,10 @@ int main(){
                       "Hero->IsResidentDeathRecorded(Candidate)", "FMath::Square(300.0)",
                       "Known.bDirectWitness||Known.bWitnessReport", "PendingCrimeReports.Add(Pending)"):
             self.assertIn(token,report)
+        self.assertIn("Pending.LastBlockedGuard=Guard;",report)
+        self.assertIn("if(AfterBlocked)Guard=AfterBlocked;",report)
+        self.assertIn("else if(bPassedBlocked)Guard=FirstEligible?FirstEligible:RetryGuard;",report)
+        self.assertIn("TWeakObjectPtr<AMoonfallWorldNPC> LastBlockedGuard;",header)
         self.assertEqual(report.count("LineTraceSingleByChannel("),1)
         self.assertLess(report.index("LineTraceSingleByChannel("),report.index("Society->ReportWitnessToGuard("))
         self.assertNotIn("TActorIterator",report)
