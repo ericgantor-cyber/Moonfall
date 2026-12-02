@@ -52,6 +52,18 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
        :PersonalityKind==3?FSpecializedStrike{3,0.80f,1.05f,1.15f}
        :FSpecializedStrike{0,0.f,0.f,0.f};
 }
+// A support cast replaces a normal attack. Limited attempts and a single
+// successful reception per ally prevent mutual healing loops.
+inline constexpr int SupportAttempts=2;
+inline constexpr float SupportWindup=1.4f,SupportRecovery=3.f;
+inline float SupportHeal(float Health,float MaxHealth,int Received){
+ if(Received!=0||!std::isfinite(Health)||!std::isfinite(MaxHealth)
+    ||Health<=0.f||MaxHealth<=0.f||Health>=MaxHealth||Health/MaxHealth>0.55f)return 0.f;
+ return std::fmin(80.f,std::fmin(MaxHealth*0.12f,MaxHealth-Health));
+}
+constexpr bool SupportSlot(int Member,int GroupSize,bool Elite){
+ return !Elite&&Member==1&&GroupSize>=6;
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
