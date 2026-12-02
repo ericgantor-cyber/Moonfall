@@ -2,6 +2,7 @@
 // UE5 Omniattack direction policy. Engine-independent C++17 so CI can test
 // swing sequences without pretending to run an Unreal gameplay build.
 #include <cstdint>
+#include <cmath>
 
 namespace MoonfallOmniattack {
 struct FFlow {
@@ -44,7 +45,14 @@ inline constexpr int AnticipatedGuard(int LastAttack) noexcept {
 inline constexpr float GuardDamageScale(int Attack, int Guard, bool Riposte) noexcept {
  return !Riposte && ValidAngle(Attack) && Attack == Guard ? 0.65f : 1.f;
 }
-inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1) noexcept {
+// Prefer a high-damage overhead when exposed, or posture pressure near a
+// break. Never discard unused angles or override a known guard.
+inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Riposte) noexcept {
+ if(Exposed||Riposte)return 0;
+ if(!std::isfinite(Posture)||!std::isfinite(MaxPosture)||MaxPosture<=0.f||Posture<0.f||Posture>MaxPosture)return -1;
+ return Posture>=MaxPosture*0.75f?2:-1;
+}
+inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1) noexcept {
  // Reject impossible bit masks and step counts rather than entering a stuck bag.
  if ((Flow.Remaining & 0xf0u) != 0 || Flow.Step < 0 || Flow.Step > 4
      || Flow.Last < -1 || Flow.Last > 3) Reset(Flow);
@@ -58,6 +66,8 @@ inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1) noexcept {
   const auto Exposed = static_cast<std::uint8_t>(Choices & ~(1u << Avoid));
   if (Exposed != 0) Choices = Exposed;
  }
+ if(ValidAngle(Prefer)&&(Choices&(1u<<Prefer))!=0)
+  Choices=static_cast<std::uint8_t>(1u<<Prefer);
  unsigned Count = 0;
  for (int Angle = 0; Angle < 4; ++Angle)
   if ((Choices & (1u << Angle)) != 0) ++Count;
