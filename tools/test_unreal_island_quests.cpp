@@ -1142,8 +1142,42 @@ static void TestSpellbookMasteryDetails(){
   }
  }
 }
+static void TestCriticalSchoolEffects(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int School=-1;School<=6;++School)
+  for(int Critical=0;Critical<2;++Critical)
+   for(int Rarity=-1;Rarity<=6;++Rarity)
+    for(int Eligible=0;Eligible<2;++Eligible)
+     for(int Rank=0;Rank<=10;++Rank){
+      const auto E=CriticalSchoolEffect(School,Critical!=0,Rarity,Eligible!=0);
+      const bool Active=Critical&&Eligible;
+      const float Bonus=0.10f+0.02f*MoonfallAttributes::Clamp(Rarity,0,5);
+      assert(E.PeriodicScale==(Active&&(School==0||School==5)?1.f+Bonus:1.f));
+      assert(E.SplashScale==(Active&&School==4?1.f+Bonus:1.f));
+      assert(E.Freeze==(Active&&School==1));
+      assert(E.RecoverySeconds>=0.f&&E.RecoverySeconds<=0.650001f);
+      assert((E.RecoverySeconds>0.f)==(Active&&School==2));
+      FDebuffs D{};
+      assert(CommitCriticalFreeze(D,0.f,E,true)==E.Freeze);
+      assert(!CommitCriticalFreeze(D,0.5f,E,true));
+      assert(!CommitCriticalFreeze(D,1.f,E,false));
+      assert(CommitCriticalFreeze(D,6.f,E,true)==E.Freeze);
+      FPeriodicState P{};
+      if(School==0||School==5){
+       assert(ApplyPeriodic(P,School,100.f*PeriodicMasteryScale(School,Rank)*E.PeriodicScale,0.f,true));
+       assert(P.Burn.Damage<=8.f&&P.Poison.Damage<=6.f);
+       assert(!ApplyPeriodic(P,School,200.f,0.5f,true));
+      }
+      for(int I=0;I<Splash(School).Cap;++I)
+       assert(SplashScale(School,I)*StormMasterySplash(School,Rank)*E.SplashScale<=0.576001f);
+      ++Cases;
+     }
+ assert(Cases==2816);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestCriticalSchoolEffects();
     TestSpellbookMasteryDetails();
     TestElementalMasterySpecializations();
     TestRestorationMastery();
