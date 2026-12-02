@@ -3678,6 +3678,9 @@ void AMoonfallCombatHUD::DrawHUD()
  const AMoonfallEnemy* StatusTarget=nullptr;
  MoonfallSpellBook::FStatusSnapshot ActiveStatus{};
  double StatusDistanceSq=FMath::Square(1200.f);
+ const AMoonfallEnemy* ReactionTarget=nullptr;
+ MoonfallSpellBook::ReactionId RecentReaction=MoonfallSpellBook::ReactionId::None;
+ double ReactionDistanceSq=FMath::Square(1200.f);
  const AMoonfallEnemy* AquaticTarget = nullptr;
  double AquaticDistanceSq = FMath::Square(650.f);
  int32 NearbySwordTell = -1;
@@ -3711,6 +3714,12 @@ void AMoonfallCombatHUD::DrawHUD()
   // No live combat HUD elements are visible beyond the boss alert radius.
   if (DistSq >= FMath::Square(3000.f) || !FMath::IsFinite(E->Health) || E->Health <= 0.f) continue;
   // Reuse the existing scan, select only the nearest affected living enemy.
+  if(DistSq<ReactionDistanceSq){
+   const auto R=E->GetRecentElementReaction(WorldTime);
+   if(R!=MoonfallSpellBook::ReactionId::None){
+    RecentReaction=R;ReactionTarget=E;ReactionDistanceSq=DistSq;
+   }
+  }
   if(DistSq<StatusDistanceSq){
    const auto Effects=E->GetElementalStatus(WorldTime);
    if(Effects.Count>0){StatusTarget=E;ActiveStatus=Effects;StatusDistanceSq=DistSq;}
@@ -3851,6 +3860,15 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
      Hero->GetTotalDefeatedDungeonBosses(),Hero->GetClearedDungeonZoneCount()),
      FLinearColor(0.75f,0.92f,0.83f),X,Y+112.f,nullptr,0.76f);
+ }
+ // Named reaction feedback remains fixed, non-flashing and independent of
+ // color. Reuse the existing scan and avoid the boss warning region.
+ if(IsValid(ReactionTarget)&&RecentReaction!=MoonfallSpellBook::ReactionId::None
+     &&Canvas->SizeX>=760.f&&Canvas->SizeY>=520.f&&!Hero->bWaterSwimming){
+  const float W=320.f,X=(Canvas->SizeX-W)*0.5f,Y=Canvas->SizeY*0.35f+45.f;
+  DrawRect(FLinearColor(0.045f,0.035f,0.065f,0.96f),X,Y,W,25.f);
+  DrawText(FString::Printf(TEXT("REACTION: %s"),UTF8_TO_TCHAR(MoonfallSpellBook::ReactionName(RecentReaction))),
+      FLinearColor(0.95f,0.85f,0.58f),X+8.f,Y+4.f,nullptr,0.8f);
  }
  // Fixed screen-space status strip, not floating labels above characters.
  // Label and countdown are redundant with color; no animation or new scan.
