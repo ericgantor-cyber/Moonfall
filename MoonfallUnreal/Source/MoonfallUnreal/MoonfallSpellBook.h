@@ -75,6 +75,19 @@ inline constexpr FWeaponAttunement WeaponAttunement(int School,int Trait,int Tie
  }
  return A;
 }
+// Authored magical movesets have a bounded casting identity. Legacy melee
+// styles remain neutral, and no equipment item is inferred from its rarity.
+struct FMagicalMoveset {float Primary=1.f,Periodic=1.f,Splash=1.f,Healing=1.f;};
+inline constexpr FMagicalMoveset MagicalMoveset(int Style,int School){
+ if(School<0||School>=SpellCount)return {};
+ switch(Style){
+  case 4:return {School!=3?1.03f:1.f,1.f,1.f,School==3?1.04f:1.f};
+  case 5:return {School==2||School==4?1.04f:1.f,1.f,1.f,1.f};
+  case 6:return {School==0||School==1?1.04f:1.f,1.f,1.f,1.f};
+  case 7:return {1.f,School==0||School==1||School==5?1.04f:1.f,School==4?1.04f:1.f,School==3?1.05f:1.f};
+  default:return {};
+ }
+}
 inline constexpr float RestorationMasteryScale(int Rank){
  return 1.f+0.01f*SpecializationTier(Rank);
 }
