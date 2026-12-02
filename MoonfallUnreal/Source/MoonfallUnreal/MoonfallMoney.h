@@ -117,6 +117,31 @@ namespace MoonfallMoney {
  }
  static_assert(SupplyStockPrice(100,105)==105&&SupplyStockPrice(101,110)==112);
  static_assert(SupplyStockPrice(MaxCoins,110)==0&&SupplyStockPrice(100,99)==0);
+ // One authoritative quote for the HUD, confirmation, debit and levy ledger.
+ struct FMarketQuote { Coins Base=0; Coins Price=0; Coins Levy=0; };
+ constexpr FMarketQuote MarketQuote(int tier,int rarity,int trait,int standing,int supply,int privilege,int ending){
+  const Coins base=DiplomaticStockPrice(SupplyStockPrice(FactionPurchasePrice(tier,rarity,trait,standing),supply),privilege);
+  const Coins price=RegimePurchasePrice(base,ending);
+  if(price<=0)return {};
+  return {base,price,ending==2?price-base:0};
+ }
+ constexpr bool MarketPricesSafe(){
+  for(int tier=1;tier<=25;++tier)
+   for(int rarity=0;rarity<=5;++rarity)
+    for(int trait=0;trait<=3;++trait){
+     const Coins sale=GearSalePrice(tier,rarity,trait);
+     if(sale==0)continue;
+     // Maximum discounts, and maximum surcharge/levy.
+     const auto low=MarketQuote(tier,rarity,trait,100,100,5,1);
+     const auto high=MarketQuote(tier,rarity,trait,-100,110,0,2);
+     if(low.Price<=sale||low.Levy!=0||high.Price<high.Base||high.Levy!=high.Price-high.Base)return false;
+    }
+  return true;
+ }
+ static_assert(MarketPricesSafe(),"Market discounts must never create a vendor arbitrage");
+ static_assert(MarketQuote(0,0,0,0,100,0,2).Price==0);
+ static_assert(MarketQuote(1,0,0,0,99,0,2).Price==0);
+ static_assert(MarketQuote(1,0,0,0,100,6,2).Price==0);
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {
