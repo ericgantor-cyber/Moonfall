@@ -3469,8 +3469,19 @@ EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
  const int32 Code=GetEquipmentSlotCode(0);
  if(Code<=0)return EMoonfallWeaponMoveset::BalancedSword;
  const auto* Style=WeaponMovesets.Find(Code);
- if(!Style||static_cast<uint8>(*Style)>3u)return EMoonfallWeaponMoveset::BalancedSword;
- return *Style;
+ if(Style){
+  if(static_cast<uint8>(*Style)>3u)return EMoonfallWeaponMoveset::BalancedSword;
+  return *Style;
+ }
+ // Refuse oversized authored lists rather than silently ignoring overlaps.
+ if(WeaponProgressionMovesets.Num()>64)return EMoonfallWeaponMoveset::BalancedSword;
+ MoonfallOmniattack::FWeaponStyleChoice Choice;
+ for(const auto& Binding:WeaponProgressionMovesets){
+  if(MatchesEquipmentVisualCode(0,Binding.FirstItemCode,Binding.LastItemCode,Code))
+   Choice.Offer(static_cast<int32>(Binding.Moveset));
+  if(Choice.Conflicted)break;
+ }
+ return static_cast<EMoonfallWeaponMoveset>(Choice.Resolve());
 }
 
 bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
