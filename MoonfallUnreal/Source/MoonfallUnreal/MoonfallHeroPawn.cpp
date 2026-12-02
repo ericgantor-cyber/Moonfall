@@ -408,6 +408,21 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  if(Y>=T+210.f&&Y<T+244.f){ConfirmRunePanel();return true;}
  return true;
 }
+bool AMoonfallHeroPawn::IsExplicitlyWornBagItem(int32 Index) const{
+ const int64 Id=GetBagItemInstanceId(Index);
+ if(Id<=0)return false;
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+  if(WornRuneInstanceIds[Slot]==Id&&GetRawEquipmentSlotCode(Slot)==InventoryItemCodes[Index])return true;
+ return false;
+}
+bool AMoonfallHeroPawn::IsExactRuneItemWorn(int32 BagIndex) const{return IsExplicitlyWornBagItem(BagIndex);}
+void AMoonfallHeroPawn::BindWornRuneInstance(int32 Slot,int32 BagIndex){
+ if(Slot<0||Slot>=MoonfallEquipmentLayout::ActiveSlotCount)return;
+ int Rarity=0;MoonfallRuneSockets::Target Gear=MoonfallRuneSockets::Target::Invalid;bool Perk=false;
+ WornRuneInstanceIds[Slot]=InventoryItemCodes.IsValidIndex(BagIndex)&&RuneGearMetadata(InventoryItemCodes[BagIndex],Rarity,Gear,Perk)
+     ?GetBagItemInstanceId(BagIndex):0;
+ CachedRuneRevision=0;
+}
 MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() const{
  using namespace MoonfallRuneSockets;
  if(RuneLedger.Items.empty()||!HasAlignedInventoryInstances())return {};
@@ -415,8 +430,8 @@ MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() con
  if(CachedRuneRevision==EquipmentInventoryRevision&&CachedRuneLoadout==Fingerprint
     &&CachedRuneBagCount==InventoryItemCodes.Num())return CachedRuneBonuses;
  TArray<int32> Worn;GetValidatedEquipmentCodes(Worn);
- // The existing equipped references identify codes, not individual copies.
- // Until explicit worn IDs land, only provably unique owned codes qualify.
+ // Explicit fixed-slot bindings win. Legacy code-only slots resolve
+ // only when the owned copy is unambiguous.
  TMap<int32,int32> Indices;
  for(int32 Code:Worn)if(Code>0)Indices.Add(Code,INDEX_NONE);
  for(int32 I=0;I<InventoryItemCodes.Num();++I)
@@ -5470,7 +5485,7 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(HasSocketedBagItem(InventoryIndex))return false;
+ if(HasSocketedBagItem(InventoryIndex)||IsExplicitlyWornBagItem(InventoryIndex))return false;
  const int32 PreviousSalvage=Salvage;
  Salvage = PreviousSalvage + SalvageReward;
  const int64 RemovedInstanceId=BagInstanceIds[InventoryIndex];
@@ -5504,6 +5519,8 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  const auto Decoded = MoonfallEquipmentLayout::DecodeFullItem(Code);
  const int32 Slot = GetCraftEquipmentSlot(Code);
  if(!CanCraftEquipmentCopy(Code,Slot))return false;
+ if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount&&WornRuneInstanceIds[Slot]>0
+    &&GetRawEquipmentSlotCode(Slot)==Code&&!IsExplicitlyWornBagItem(InventoryIndex))return false;
  const int32 Rarity = Decoded.Rarity;
  const int32 Tier = Decoded.Tier;
  if (!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
@@ -5558,6 +5575,8 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
  const int32 Affix = Decoded.Trait;
  const int32 Slot = GetCraftEquipmentSlot(Code);
  if(!CanCraftEquipmentCopy(Code,Slot))return false;
+ if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount&&WornRuneInstanceIds[Slot]>0
+    &&GetRawEquipmentSlotCode(Slot)==Code&&!IsExplicitlyWornBagItem(InventoryIndex))return false;
  const int32 Rarity = Decoded.Rarity;
  const int32 Tier = Decoded.Tier;
  if (!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
@@ -5619,6 +5638,8 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
  const auto Decoded = MoonfallEquipmentLayout::DecodeFullItem(Code);
  const int32 Slot = GetCraftEquipmentSlot(Code);
  if(!CanCraftEquipmentCopy(Code,Slot))return false;
+ if(Slot>=0&&Slot<MoonfallEquipmentLayout::ActiveSlotCount&&WornRuneInstanceIds[Slot]>0
+    &&GetRawEquipmentSlotCode(Slot)==Code&&!IsExplicitlyWornBagItem(InventoryIndex))return false;
  const int32 Rarity = Decoded.Rarity;
  const int32 Tier = Decoded.Tier;
  if (!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
@@ -7445,9 +7466,14 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  // The active-slot validation above rejects out-of-range codes.
  if (SlotIndex >= MoonfallEquipmentLayout::LegacySlotCount) {
   int32& ExtraCode = ExtraEquippedCodes[SlotIndex-MoonfallEquipmentLayout::LegacySlotCount];
-  if (ExtraCode == Code) return false;
+  if (ExtraCode == Code) {
+   if(Health<=0.f||GetBagItemInstanceId(InventoryIndex)<=0||WornRuneInstanceIds[SlotIndex]==GetBagItemInstanceId(InventoryIndex))return false;
+   BindWornRuneInstance(SlotIndex,InventoryIndex);
+   return WornRuneInstanceIds[SlotIndex]>0;
+  }
   if (Health == 0.f) DefeatedEquipmentSelection[SlotIndex] = Code;
   ExtraCode = Code;
+  BindWornRuneInstance(SlotIndex,InventoryIndex);
   RefreshEquipmentTier();
   return true;
  }
@@ -7455,7 +7481,11 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  int32* EquippedAffix = SlotIndex == 0 ? &WeaponAffix : (SlotIndex == 1 ? &ArmorAffix : &AccessoryAffix);
  int32* EquippedCode = SlotIndex == 0 ? &EquippedWeaponCode
      : (SlotIndex == 1 ? &EquippedArmorCode : &EquippedAccessoryCode);
- if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix) return false;
+ if (*EquippedCode == Code && *EquippedTier == Tier && *EquippedAffix == Affix) {
+  if(Health<=0.f||GetBagItemInstanceId(InventoryIndex)<=0||WornRuneInstanceIds[SlotIndex]==GetBagItemInstanceId(InventoryIndex))return false;
+  BindWornRuneInstance(SlotIndex,InventoryIndex);
+  return WornRuneInstanceIds[SlotIndex]>0;
+ }
  // The cached Blueprint tier may be stale; only owned, correctly decoded
  // equipment may influence the max-health delta when changing armor.
  const int32 PreviousTier = PreviousTierOverride >= 0
@@ -7465,6 +7495,7 @@ bool AMoonfallHeroPawn::EquipInventoryItemWithPreviousTier(int32 InventoryIndex,
  *EquippedTier = Tier;
  *EquippedAffix = Affix;
  *EquippedCode = Code;
+ BindWornRuneInstance(SlotIndex,InventoryIndex);
  // An explicitly equipped weapon becomes the active right-hand action,
  // just as explicitly equipping a spell readies the spell.
  RefreshEquipmentTier();
@@ -8355,6 +8386,14 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->EquippedSlotCodes.Init(0,SaveSlotCount);
  for(int32 Slot=0;Slot<SaveSlotCount;++Slot)
   Save->EquippedSlotCodes[Slot]=CheckedWorn[Slot];
+ Save->WornRuneInstanceIds.Init(0,SaveSlotCount);
+ for(int32 Slot=0;Slot<SaveSlotCount;++Slot){
+  const int64 Id=WornRuneInstanceIds[Slot];
+  if(Id<=0)continue;
+  const int32 I=BagInstanceIds.Find(Id);
+  if(!InventoryItemCodes.IsValidIndex(I)||InventoryItemCodes[I]!=CheckedWorn[Slot])return false;
+  Save->WornRuneInstanceIds[Slot]=Id;
+ }
  Save->LeftSpell = LeftSpell;
  Save->RightSpell = RightSpell;
  if(IsMasteryCheckpointPreview()){
@@ -8596,6 +8635,21 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save has inconsistent or inactive equipped gear; original save protected."));
   return false;
+ }
+ if(!Save->WornRuneInstanceIds.IsEmpty()){
+  if(Save->InventoryIdentityVersion!=1||Save->WornRuneInstanceIds.Num()!=Save->EquippedSlotCodes.Num()
+     ||Save->WornRuneInstanceIds.Num()>MoonfallEquipmentLayout::ActiveSlotCount){bPersistentSaveWritesBlocked=true;return false;}
+  TSet<int64> SeenWorn;
+  for(int32 Slot=0;Slot<Save->WornRuneInstanceIds.Num();++Slot){
+   const int64 Id=Save->WornRuneInstanceIds[Slot];
+   if(Id==0)continue;
+   const int32 I=Save->BagInstanceIds.Find(Id);
+   int Rarity=0;MoonfallRuneSockets::Target Gear=MoonfallRuneSockets::Target::Invalid;bool Perk=false;
+   if(Id<0||SeenWorn.Contains(Id)||!Save->InventoryItemCodes.IsValidIndex(I)
+      ||Save->InventoryItemCodes[I]!=CheckedSavedWorn[Slot]
+      ||!RuneGearMetadata(CheckedSavedWorn[Slot],Rarity,Gear,Perk)){bPersistentSaveWritesBlocked=true;return false;}
+   SeenWorn.Add(Id);
+  }
  }
  // Validate the V7 discovered-shrine ledger before touching live progress.
  // Old V1-V6 saves retain their legacy checkpoint until a shrine is found.
@@ -8850,6 +8904,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   BagInstanceIds=Save->BagInstanceIds;VaultInstanceIds=Save->VaultInstanceIds;
   NextInventoryInstanceId=Save->NextInventoryInstanceId;
  }else InitializeLegacyInventoryInstances();
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::FullSlotCount;++Slot)
+  WornRuneInstanceIds[Slot]=Save->WornRuneInstanceIds.IsValidIndex(Slot)?Save->WornRuneInstanceIds[Slot]:0;
  RuneLedger=std::move(LoadedRunes);Jewelcrafting=LoadedJewelcrafting;
  RuneLedger.NextId=static_cast<uint64_t>(NextInventoryInstanceId);
  // Invalidate once after rebuilding, even when the restored bag is empty.
@@ -8909,6 +8965,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   RecoveryWorn=Candidate;
   ExtraEquippedCodes[Slot-MoonfallEquipmentLayout::LegacySlotCount]=Code;
  }
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
+  if(DefeatedEquipmentSelection[Slot]!=0||GetRawEquipmentSlotCode(Slot)!=CheckedSavedWorn[Slot])WornRuneInstanceIds[Slot]=0;
+ CachedRuneRevision=0;
  RefreshEquipmentTier();
  LeftSpell = FMath::Clamp(Save->LeftSpell, 0, 100);
  // Six native spell schools; a stale or externally edited save must never
@@ -9570,7 +9629,7 @@ bool AMoonfallHeroPawn::SellMerchantItem() {
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
  const int64 PreviousWallet=WalletCopper;
  const int32 Index=MerchantSellIndex,Code=MerchantSellCode;
- if(HasSocketedBagItem(Index))return false;
+ if(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index))return false;
  const FName MerchantId=Resident->ResidentId;
  const auto PreviousHistory=GetMerchantBuybackHistory();
  auto NextHistory=PreviousHistory;
@@ -9806,6 +9865,7 @@ bool AMoonfallHeroPawn::CanTransferVaultItem() const {
  const auto& Source=bVaultWithdraw?VaultItemCodes:InventoryItemCodes;
  if(!Source.IsValidIndex(VaultSelection)||!ValidMoonfallItemCode(Source[VaultSelection]))return false;
  if(bVaultWithdraw)return HasBagRoom();
+ if(IsExplicitlyWornBagItem(VaultSelection))return false;
  if(!MoonfallMoney::VaultHasRoom(VaultItemCodes.Num()))return false;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)Worn[Slot]=GetRawEquipmentSlotCode(Slot);
@@ -10688,7 +10748,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
   if(Index==INDEX_NONE)return false;
  }else if(Old==0||!HasBagRoom())return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(Index!=INDEX_NONE&&HasSocketedBagItem(Index))return false;
+ if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)))return false;
  const TArray<int32> PreviousBag=InventoryItemCodes;
  const TArray<int64> PreviousBagIds=BagInstanceIds;
  FMoonfallCompanionGearRecord Next=Previous;
