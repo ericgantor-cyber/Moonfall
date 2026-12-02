@@ -50,11 +50,16 @@ public:
  // Trusted scouts may offer short-range voluntary assistance; no automatic party recruitment.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAllowLocalScoutGuidance=true;
+ // Refreshed by the existing budgeted world pulse, not per-frame Tick.
+ void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ int32 LocalWelfareScore=0;
  int32 GetLocalRegionalDanger() const;
  void WitnessNearbyDanger(float Now);
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ float NextLocalWelfareRefreshAt=-1.f;
 public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep=60.f);
