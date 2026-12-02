@@ -1102,6 +1102,10 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[1]=TEXT("Return to choices");
     }
    }
+   for(int32 Row=0;Row<Hero->GetResidentContextRowCount()&&Row<UE_ARRAY_COUNT(Names);++Row){
+    const FString TreatyLabel=Hero->GetDiplomaticChoiceText(Row);
+    if(!TreatyLabel.IsEmpty())Names[Row]=TreatyLabel;
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
@@ -1816,9 +1820,9 @@ void AMoonfallCombatHUD::DrawHUD()
     FString Borders;
     const int32 LocalDanger=DangerMode->GetRegionalDanger(Selected);
     if(Selected>0)
-     Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected-1)))));
+     Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected-1)),Hero->RegionalTreatyMask,Selected-1))));
     if(Selected<RegionCount-1)
-     Borders+=FString::Printf(TEXT("E: %s "),UTF8_TO_TCHAR(DiplomacyLabel(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected+1)))));
+     Borders+=FString::Printf(TEXT("E: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected+1)),Hero->RegionalTreatyMask,Selected))));
     Lore=TEXT("Borders: ")+Borders+TEXT(". ")+Lore;
    }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;

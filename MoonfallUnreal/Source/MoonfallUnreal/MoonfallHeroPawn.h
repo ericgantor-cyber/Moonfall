@@ -525,6 +525,10 @@ public:
  bool bResidentCompanionTraining=false;
  bool bResidentCompanionGear=false;
  int32 GetResidentContextRowCount() const;
+ int32 GetDiplomaticDelegateZone() const;
+ int32 GetDiplomaticChoiceBorder(int32 Choice) const;
+ FString GetDiplomaticChoiceText(int32 Choice) const;
+ bool EndorseRegionalTreaty(int32 Border);
  float GetResidentContextPanelHeight(float ViewportHeight) const;
  float GetResidentContextRowPitch(float PanelHeight) const;
  int32 GetResidentContextVisualRowCount() const;
@@ -645,6 +649,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Chronicle") int32 RecordedChronicleEnding=0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Chronicle") TArray<int64> RegionalTreasuryCopper={0,0,0,0,0,0};
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Chronicle") TArray<int32> RegionalDevelopmentRanks={0,0,0,0,0,0};
+ UPROPERTY() int32 RegionalTreatyMask=0;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Boss")
  bool HasDefeatedDungeonBoss(int32 Zone, int32 Dungeon) const;
  // Internal kill-path API only: never allow a generic Blueprint event

@@ -205,7 +205,7 @@ static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,35,2)==EEvent::Me
 static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,0,3)==EEvent::Merchant);
 // Adjacent provinces share a road border. Relations are symmetric and
 // derived from the recorded government and existing danger, not new saves.
-enum class EDiplomacy { Unknown, Allied, Supervised, Independent, Strained, Rival };
+enum class EDiplomacy { Unknown, Allied, Supervised, Independent, Strained, Rival, Accord };
 constexpr EDiplomacy BorderRelation(int a,int b,int ending,int dangerA,int dangerB){
  if(a<0||a>=RegionCount||b<0||b>=RegionCount||(a-b!=1&&b-a!=1)
     ||ending<1||ending>3||dangerA<0||dangerA>100||dangerB<0||dangerB>100)return EDiplomacy::Unknown;
@@ -221,9 +221,36 @@ constexpr const char* DiplomacyLabel(EDiplomacy relation){
  case EDiplomacy::Independent:return "Independent";
  case EDiplomacy::Strained:return "Strained";
  case EDiplomacy::Rival:return "Rival";
+ case EDiplomacy::Accord:return "Accord";
  default:return "Unknown";
  }
 }
+// Two independent delegate signatures per border, five borders total.
+constexpr int TreatyMaskLimit=(1<<((RegionCount-1)*2))-1;
+constexpr bool ValidTreatyMask(int mask,int ending){
+ return mask>=0&&mask<=TreatyMaskLimit&&(mask==0||(ending>=1&&ending<=3));
+}
+constexpr int TreatySignature(int zone,int border){
+ return border>=0&&border<RegionCount-1&&(zone==border||zone==border+1)
+  ?1<<(border*2+zone-border):0;
+}
+constexpr bool TreatySigned(int mask,int zone,int border){
+ return TreatySignature(zone,border)!=0&&(mask&TreatySignature(zone,border))!=0;
+}
+constexpr bool TreatyComplete(int mask,int border){
+ return ValidTreatyMask(mask,1)&&border>=0&&border<RegionCount-1
+  &&(mask&(3<<(border*2)))==(3<<(border*2));
+}
+constexpr EDiplomacy TreatyRelation(EDiplomacy relation,int mask,int border){
+ if(!TreatyComplete(mask,border))return relation;
+ return relation==EDiplomacy::Rival?EDiplomacy::Strained:
+   relation==EDiplomacy::Strained?EDiplomacy::Accord:relation;
+}
+static_assert(TreatySignature(0,0)==1&&TreatySignature(1,0)==2&&TreatySignature(2,0)==0);
+static_assert(TreatyComplete(3,0)&&!TreatyComplete(1,0)&&!TreatyComplete(3,1));
+static_assert(!ValidTreatyMask(1024,1)&&!ValidTreatyMask(1,0));
+static_assert(TreatyRelation(EDiplomacy::Rival,3,0)==EDiplomacy::Strained);
+static_assert(TreatyRelation(EDiplomacy::Strained,3,0)==EDiplomacy::Accord);
 // Use the actual road travel direction; endpoints have one valid neighbor.
 constexpr int BorderNeighbor(int region,float offset){
  if(region<0||region>=RegionCount)return -1;
