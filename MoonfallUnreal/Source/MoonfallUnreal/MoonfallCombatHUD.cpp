@@ -2462,8 +2462,10 @@ void AMoonfallCombatHUD::DrawHUD()
      TEXT("LEGENDARY EQUIPMENT PERKS | EXTRA ARMOR TRAIT DR AFTER 3 PIECES"),
      FString::Printf(TEXT("Weapon: %s  |  critical damage x1.65"),
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
-     FString::Printf(TEXT("Armor: %s  |  +1.5%% protection (34%% cap)"),
-       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED")),
+     FString::Printf(TEXT("Armor: %s  |  +1.5%% perk (34%% cap)%s"),
+       Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED"),
+       * (Hero->GetEquippedShieldProtection()>0.f
+         ? FString::Printf(TEXT(" | Shield +%.1f%%"),Hero->GetEquippedShieldProtection()*100.f) : FString())),
      FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
