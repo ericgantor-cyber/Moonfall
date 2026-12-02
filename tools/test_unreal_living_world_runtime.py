@@ -1748,6 +1748,23 @@ int main(){
         self.assertIn("StrikeGuard.Get()",strike)
         self.assertNotIn("Hero->",strike.split("Hero->ApplyMoonfallDamageFrom(8.f,From);",1)[1])
 
+    def test_guard_warning_visibility_and_hud_eligibility(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        read=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        for token in ("Hero->IsActorBeingDestroyed()", "!FMath::IsFinite(Hero->Health)",
+                      "Hero->Health<=0.f", "Hero->bResidentContextOpen",
+                      "Guard->GetResidentCombatHealth()<=0.f",
+                      "Hero->IsResidentDeathRecorded(Guard)", "Hero->FocusedResident.Get()==Guard",
+                      "FMath::Square(160.0)", "FMath::Abs(From.Z-To.Z)>75.0",
+                      "From.ContainsNaN()", "To.ContainsNaN()"):
+            self.assertIn(token,read)
+        self.assertNotIn("LineTrace",read)
+        self.assertNotIn("ResetWarning",read)
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"))
+        self.assertLess(strike.index("LineTraceSingleByChannel("),strike.index("Now-GuardWarningAt<4.0"))
+
     def test_guard_retaliation_requires_warning_contact_and_native_damage(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
