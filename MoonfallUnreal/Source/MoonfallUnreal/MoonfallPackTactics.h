@@ -49,10 +49,30 @@ constexpr float AttackSlotDelay(int WindingAllies,unsigned int ActorId){
  return 0.25f+0.15f*static_cast<float>(Count)+0.035f*static_cast<float>(ActorId%4u);
 }
 constexpr float RoleAdjustedSlotDelay(float Delay,bool Leader){return Delay<=0.f?0.f:(Leader?Delay*0.8f:Delay);}
+// Use the observed remaining attack warning to avoid constant retry polling.
+// Keep short retries responsive and long warnings bounded, preserving turn taking.
+inline float CoordinatedRetry(float Base,float WarningRemaining,bool Leader){
+ if(!std::isfinite(Base)||Base<=0.f)return 0.f;
+ const float RoleDelay=RoleAdjustedSlotDelay(Base,Leader);
+ const float Remaining=std::isfinite(WarningRemaining)&&WarningRemaining>0.f
+   ?std::fmin(0.80f,WarningRemaining+0.05f):0.f;
+ return std::fmin(0.85f,std::fmax(RoleDelay,Remaining));
+}
+// Different active boss-minion encounters cannot reserve each other's slots.
+// Ordinary unparented packs retain their existing local coordination.
+constexpr bool SameParentGroup(bool SelfHasParent,bool OtherHasParent,bool SameParent){
+ return (!SelfHasParent&&!OtherHasParent)||(SelfHasParent&&OtherHasParent&&SameParent);
+}
 inline float YieldRepositionStep(double Distance,double Range,float Delta,bool Eligible){
  if(!Eligible||!std::isfinite(Distance)||!std::isfinite(Range)||!std::isfinite(Delta)
      ||Range<=0.0||Distance<=Range*0.65||Distance>Range||Delta<=0.f)return 0.f;
  return std::fmin(18.f,180.f*Delta);
+}
+// Yielding flankers and cautious enemies use their existing side lanes.
+inline float FormationYieldStep(double Distance,double Range,float Delta,bool Eligible,int Kind){
+ const float Base=YieldRepositionStep(Distance,Range,Delta,Eligible);
+ const auto P=Personality(Kind,true);
+ return std::fmin(18.f,Base*P.Strafe);
 }
 static_assert(ApproachLaneIndex(8u)==0u&&ApproachLaneDistance(7u)==145.f,"Lane bounds");
 static_assert(!ShouldYieldAttackSlot(0)&&ShouldYieldAttackSlot(1),"Pack turn taking");
