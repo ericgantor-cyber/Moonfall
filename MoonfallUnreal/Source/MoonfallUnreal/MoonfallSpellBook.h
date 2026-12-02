@@ -14,7 +14,7 @@ struct FSpell {
 };
 inline constexpr FSpell Spells[6] = {
  {"Ember Bolt", "Flame", "Fire strike; splashes one enemy and burns its primary target.", 16.f, 0.8f, false},
- {"Frost Shard", "Frost", "Frost strike; chills and inflicts frostbite on ordinary foes.", 13.f, 0.65f, false},
+ {"Frost Shard", "Frost", "Frost strike; chills, freezes on repeat hits, and inflicts frostbite.", 13.f, 0.65f, false},
  {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
  {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
@@ -58,7 +58,10 @@ inline float PeriodicDamage(float Health,float Damage){
 
 // Two independent, nonstacking debuffs use authoritative game time.
 // Reapplication refreshes the deadline; no tick damage or extra timers.
-struct FDebuffs {float ChillUntil=-1.f,WeakenUntil=-1.f;};
+struct FDebuffs {
+ float ChillUntil=-1.f,WeakenUntil=-1.f,FreezeUntil=-1.f,NextFreezeAt=0.f;
+};
+inline constexpr float FreezeDuration=0.85f,FreezeCooldown=6.f;
 inline constexpr float DebuffDuration=3.f;
 inline bool DebuffActive(float Until,float Now){
  return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
@@ -68,8 +71,22 @@ inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
  if(!Eligible||!std::isfinite(Now)||Now<0.f)return;
  const float Until=Now+DebuffDuration;
  if(!std::isfinite(Until)||Until<=Now)return;
- if(School==1)State.ChillUntil=Until;
+ if(School==1){
+  // A second confirmed frost hit during chill freezes the target once.
+  // The independent cooldown prevents rapid cast chains from locking AI.
+  if(DebuffActive(State.ChillUntil,Now)&&std::isfinite(State.NextFreezeAt)
+      &&Now>=State.NextFreezeAt&&std::isfinite(Now+FreezeCooldown)
+      &&Now+FreezeDuration>Now&&Now+FreezeCooldown>Now){
+   State.FreezeUntil=Now+FreezeDuration;
+   State.NextFreezeAt=Now+FreezeCooldown;
+  }
+  State.ChillUntil=Until;
+ }
  if(School==5)State.WeakenUntil=Until;
+}
+inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&std::isfinite(Now)&&Now>=0.f&&std::isfinite(State.FreezeUntil)
+   &&State.FreezeUntil>Now&&State.FreezeUntil-Now<=FreezeDuration+0.001f;
 }
 inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.ChillUntil,Now)?0.80f:1.f;
