@@ -334,10 +334,23 @@ int main() {
             self.skipTest("C++17 compiler unavailable")
         code = r"""
 #include "MoonfallCurrencyLayout.h"
+#include "MoonfallMoney.h"
 #include <cassert>
 #include <limits>
 int main() {
  using namespace MoonfallCurrencyLayout;
+ using MoonfallMoney::BagSpace;
+ for(int cap=100;cap<=500;cap+=50){
+  assert(MoonfallMoney::BagSpaceStatus(0,cap)==BagSpace::Normal);
+  assert(MoonfallMoney::BagSpaceStatus(cap-cap/10-1,cap)==BagSpace::Normal);
+  assert(MoonfallMoney::BagSpaceStatus(cap-cap/10,cap)==BagSpace::NearFull);
+  assert(MoonfallMoney::BagSpaceStatus(cap-1,cap)==BagSpace::NearFull);
+  assert(MoonfallMoney::BagSpaceStatus(cap,cap)==BagSpace::Full);
+  assert(MoonfallMoney::BagSpaceStatus(cap+1,cap)==BagSpace::OverCapacity);
+  assert(!MoonfallMoney::BagHasRoom(cap,cap));
+ }
+ assert(MoonfallMoney::BagSpaceStatus(-1,100)==BagSpace::Invalid);
+ assert(MoonfallMoney::BagSpaceStatus(0,101)==BagSpace::Invalid);
  assert(FormatAmount(0)=="0");
  assert(FormatAmount(999)=="999");
  assert(FormatAmount(1000)=="1,000");
@@ -392,6 +405,9 @@ int main() {
         self.assertIn("FormatAmount(Salvage)", wallet)
         self.assertIn("if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(", hud)
         self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", hud)
+        for token in ('TEXT(" NEAR FULL")', 'TEXT(" FULL")', 'TEXT(" OVER CAP")', 'TEXT(" UNAVAILABLE")'):
+            self.assertIn(token, hud)
+        self.assertIn("MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity)", hud)
         strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
         for token in ('TEXT("g")', 'TEXT("s")', 'TEXT("c")', 'TEXT("Salvage ")',
                       "FormatAmount(Wallet.Gold())", "FormatAmount(Hero->Salvage)",
