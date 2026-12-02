@@ -2931,10 +2931,17 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
  const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
  TWeakObjectPtr<UAnimMontage> AuthoredCastMontage;
+ TWeakObjectPtr<UNiagaraSystem> AuthoredCastBurst;
+ FName CastBurstSocket=NAME_None;
+ const int32 CastWeaponCode=GetEquipmentSlotCode(0);
  if(CastSlot>=0){
   if(const auto* Set=WeaponMontageSets.Find(CastWeaponStyle)){
    if(Set->CastMontages.Num()<=18&&Set->CastMontages.IsValidIndex(CastSlot))
     AuthoredCastMontage=Set->CastMontages[CastSlot].Get();
+   if(Set->CastBurstSystems.Num()<=6&&Set->CastBurstSystems.IsValidIndex(School)){
+    AuthoredCastBurst=Set->CastBurstSystems[School].Get();
+    CastBurstSocket=Set->CastBurstSocket;
+   }
   }
  }
  int32 MagicTrait=0,MagicRarity=0,MagicTier=0;
@@ -3275,6 +3282,19 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   }
  }
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+ // Impact effects get first use of the shared budget. A cast burst is
+ // optional, once per committed cast, including Restoration and dual casts.
+ if(AuthoredCastBurst.IsValid()&&!CastBurstSocket.IsNone()
+     &&GetEquipmentSlotCode(0)==CastWeaponCode&&GetEquippedWeaponMoveset()==CastWeaponStyle
+     &&FMath::IsFinite(Health)&&Health>0.f&&!bOptionsOpen&&!bInventoryOpen
+     &&!bAtlasOpen&&!bTalentWebOpen&&!bCharacterStatsOpen&&!bCharacterRacePageOpen
+     &&!bCharacterRepPageOpen&&!bCharacterProfessionsPageOpen&&!bSpellBookOpen
+     &&!bQuestLogOpen&&!bResidentContextOpen&&!FocusedResident.IsValid()
+     &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&GetMesh()&&GetMesh()->DoesSocketExist(CastBurstSocket)){
+  TryPlayBoundedSpellFX(AuthoredCastBurst.Get(),GetMesh()->GetSocketLocation(CastBurstSocket),Multiplier);
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::SpellCast,FPlatformTime::Seconds());
  OnSpellCast(School, Hand == 0);
  if (bDualCast && IsValid(this) && !IsActorBeingDestroyed() && GetWorld())
@@ -3291,8 +3311,13 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || !GetWorld() || GetNetMode()==NM_DedicatedServer || Point.ContainsNaN()
      || !FMath::IsFinite(Multiplier) || Multiplier<=0.f
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
- UNiagaraSystem* System=SpellImpactSystems[School].Get();
- if (!IsValid(System)) return false;
+ return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
+}
+bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
+{
+ if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
+     ||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
+     ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
  ActiveSpellImpactFX.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& FX){return !FX.IsValid();});
  // At most four active components per caster; preserve the existing cue at capacity.
  if (ActiveSpellImpactFX.Num()>=4) return false;
