@@ -258,6 +258,31 @@ int main(){
             compiled = subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
             subprocess.run([str(exe)],check=True)
+    def test_morality_reactions_preserve_social_authority(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        mood=npc.split("EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        self.assertLess(mood.index("ResolveMood("),mood.index("ApplyMoralityMood(BaseMood,"))
+        self.assertIn("Hero->GetMoralityAlignment()",mood)
+        self.assertIn("if(existing!=Mood::Calm)return existing;",policy)
+        self.assertNotIn("SetTimer(",mood)
+        self.assertNotIn("ChangeFactionReputation(",mood)
+
+    def test_alignment_acknowledgement_preserves_contracts_and_warnings(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1].split("bool AMoonfallWorldNPC::OfferResidentQuest(",1)[0]
+        reaction=talk.split("// Alignment acknowledgement supplements quest instructions",1)[1].split("LastSpokenLine = Reaction;",1)[0]
+        self.assertIn('!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")',reaction)
+        self.assertIn("Bond>-15&&Bond<15",reaction)
+        self.assertEqual(talk.count("bWarningSpoken=true;"),2)
+        self.assertLess(talk.index("GetResidentQuestState(ResidentId) == 2"),talk.index("// Alignment acknowledgement"))
+        for tier in ("Demonic","Corrupted","Virtuous","Divine"):
+            self.assertIn("AlignmentTier::"+tier,reaction)
+        self.assertIn("Reaction.ToString()+AlignmentLine",reaction)
+        for token in ("SaveWorldProgress(","ChangeResidentBond(","SetTimer(","SetActorLocation("):
+            self.assertNotIn(token,reaction)
+
+
     def test_regional_crowns_and_dungeon_wall_art_are_visual_only(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
@@ -793,7 +818,8 @@ int main(){
             self.assertIn(guard,deeds)
         self.assertIn("(bRecruited&&Choice==5)||(!bRecruited&&Choice==1)",hero)
         self.assertIn('Names[5]=TEXT("Report deeds")',hud)
-        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ResolveMood",npc)
+        self.assertIn("const auto BaseMood=MoonfallWorldPolicy::ResolveMood",npc)
+        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
         self.assertIn("switch(ResolvedMood)",npc)
         self.assertNotIn("const auto Mood=MoonfallWorldPolicy::ResolveMood",npc)
         guide=mode.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]

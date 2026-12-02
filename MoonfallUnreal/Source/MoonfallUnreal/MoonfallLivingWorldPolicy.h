@@ -134,6 +134,25 @@ inline Mood ResolveMood(int bond,int reputation,bool danger,bool credibleReport,
  if(bond>=15||reputation>=15)return Mood::Warm;
  return Mood::Calm;
 }
+// Morality influences ordinary social reactions, never combat or quest access.
+// Immediate danger, reports and established relationships take precedence.
+constexpr Mood ApplyMoralityMood(Mood existing,int alignment,bool guard){
+ if(existing!=Mood::Calm)return existing;
+ switch(MoralityTier(alignment)){
+  case AlignmentTier::Demonic:return guard?Mood::Vigilant:Mood::Afraid;
+  case AlignmentTier::Corrupted:return Mood::Wary;
+  case AlignmentTier::Virtuous:
+  case AlignmentTier::Divine:return Mood::Warm;
+  default:return Mood::Calm;
+ }
+}
+static_assert(ApplyMoralityMood(Mood::Calm,-750,false)==Mood::Afraid,"Demonic civilian reaction");
+static_assert(ApplyMoralityMood(Mood::Calm,-750,true)==Mood::Vigilant,"Demonic guard reaction");
+static_assert(ApplyMoralityMood(Mood::Calm,-250,false)==Mood::Wary,"Corruption");
+static_assert(ApplyMoralityMood(Mood::Calm,250,false)==Mood::Warm,"Virtue");
+static_assert(ApplyMoralityMood(Mood::Calm,0,false)==Mood::Calm,"Neutral redemption");
+static_assert(ApplyMoralityMood(Mood::Loyal,-1000,false)==Mood::Loyal,"Preserve earned bond");
+static_assert(ApplyMoralityMood(Mood::Afraid,1000,false)==Mood::Afraid,"Preserve immediate danger");
 // Local scout assistance is not recruitment, combat assistance or long-range following.
 inline bool CanLocalGuide(int bond,int reputation,double homeDistanceSquared,double heroDistanceSquared,
                           bool safe,bool enabled){
