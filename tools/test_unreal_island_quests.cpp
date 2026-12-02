@@ -995,8 +995,47 @@ static void TestSpecializedReactionEffects(){
     assert(Cases==5600);
     std::printf("Specialized elemental reaction policy: %u cases.\n",Cases);
 }
+// Native dungeon style profiles must keep each damage school viable.
+static void TestRegionalElementalAffinities(){
+    using namespace MoonfallSpellBook;
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    for(int Zone=-1;Zone<=6;++Zone)
+      for(int School=-1;School<=6;++School)
+        for(int Rank=0;Rank<3;++Rank)
+          for(int Raw=25;Raw<=1000;Raw+=25)
+            for(int Cast=1;Cast<=2;++Cast){
+              const int Rating=RegionalResistance(Zone,School,Rank==1,Rank==2);
+              const float Factor=ResistanceMultiplier(School,Rating);
+              assert(Rating>=-1500&&Rating<=2000);
+              assert(Factor>=0.799999f&&Factor<=1.150001f);
+              if(Zone<0||Zone>=6||School<0||School>=6||School==3)assert(Rating==0&&Factor==1.f);
+              const float Neutral=SpellHitDamage(float(Raw),float(Cast));
+              const float Hit=SpellHitDamage(Raw*Factor,float(Cast));
+              assert(Hit>0.f&&Hit<=650.f*Cast);
+              if(Rating>0)assert(Hit<=Neutral);
+              if(Rating<0)assert(Hit>=Neutral);
+              if(Rating==0)assert(Hit==Neutral);
+              ++Cases;
+            }
+    assert(Cases==15360);
+    for(int Zone=0;Zone<6;++Zone){
+      int Strong=0,Weak=0;
+      for(int School=0;School<6;++School){
+        const int Boss=RegionalResistance(Zone,School,true,true);
+        assert(RegionalResistance(Zone,School,false,false)==Boss/2);
+        assert(RegionalResistance(Zone,School,true,false)==Boss*3/4);
+        Strong+=Boss>0;Weak+=Boss<0;
+      }
+      assert(Strong>=1&&Weak==1);
+    }
+    static_assert(RegionalResistance(0,1,true,true)==-1500);
+    static_assert(RegionalResistance(2,0,true,true)==-1500);
+    std::printf("Regional elemental affinity policy: %u cases.\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestRegionalElementalAffinities();
     TestSpecializedReactionEffects();
     TestExpandedReactionDamage();
     TestElementalStatusSnapshot();
