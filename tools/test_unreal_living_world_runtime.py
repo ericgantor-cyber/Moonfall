@@ -1836,6 +1836,22 @@ int main(){
             self.assertLess(pulse.index(token,failed),rotate)
         self.assertLess(rotate,pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
 
+    def test_guard_confrontation_turns_and_requires_frontal_contact(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[0]
+        close=pursuit.split("if(Distance<=160.0)",1)[1].split("FVector Direction=Target-Start",1)[0]
+        self.assertIn("ToSuspect.SizeSquared2D()<=1.0",close)
+        self.assertIn("FMath::FixedTurn(FacingYaw,SuspectYaw,45.f)",close)
+        self.assertLess(close.index("SetActorRotation"),close.index('TEXT("Confronting Suspect")'))
+        warning=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        gate="FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f"
+        self.assertIn(gate,warning)
+        self.assertLess(strike.index(gate),strike.index("WarnedGuard=Guard;GuardWarningAt=Now;"))
+        self.assertLess(strike.index(gate),strike.index("Hero->ApplyMoonfallDamageFrom("))
+        self.assertNotIn("LineTrace",warning)
+        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+
     def test_guard_pursuit_validates_swept_progress_and_facing(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[0]
