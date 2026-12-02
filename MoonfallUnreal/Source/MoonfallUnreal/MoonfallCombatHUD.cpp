@@ -4137,9 +4137,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* RarityNames[] = { TEXT("COMMON"), TEXT("UNCOMMON"), TEXT("RARE"),
     TEXT("EPIC"), TEXT("EMERALD"), TEXT("LEGENDARY") };
   const int32 Rarity = FMath::Clamp(Hero->LastLootRarity, 0, 5);
-  DrawText(FString::Printf(TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d"),
+  DrawText(FString::Printf(TEXT("Gear W:%d A:%d C:%d | Bag %d"),
    Hero->GetValidatedEquippedTier(0), Hero->GetValidatedEquippedTier(1),
-    Hero->GetValidatedEquippedTier(2), Hero->Salvage, Hero->InventoryItemCodes.Num()),
+    Hero->GetValidatedEquippedTier(2), Hero->InventoryItemCodes.Num()),
    FLinearColor(0.85f,0.84f,0.95f), 24.f, Canvas->SizeY - 75.f, nullptr, 0.8f);
   if (Hero->InventoryItemCodes.Num() > 0) {
    DrawText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
@@ -4182,6 +4182,14 @@ void AMoonfallCombatHUD::DrawHUD()
  }
  if (!bCompactScreen) DrawText(TEXT("ESC  OPTIONS"), FLinearColor(0.73f, 0.70f, 0.83f, 0.85f),
           FMath::Max(16.f, Canvas->SizeX - 142.f), Canvas->SizeY - 37.f, nullptr, 0.82f);
+ // Keep the currency strip below the companion/options area and to the
+ // right of the resource orb and hand readout. Compact HUDs omit those
+ // optional readouts, so the strip can use the remaining bottom width.
+ const float CurrencyX=bCompactScreen?CX+Radius+18.f:
+     FMath::Max(CX+Radius+234.f,Canvas->SizeX-400.f);
+ const float CurrencyWidth=Canvas->SizeX-CurrencyX-18.f;
+ if(Canvas->SizeY>=240.f&&CurrencyWidth>=140.f)
+  DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth,bCompactScreen?0.65f:0.78f,FString());
  // Reuse one controller lookup for every projected damage label this frame.
  const APlayerController* DamageProjectionPC = GetOwningPlayerController();
  int32 VisibleDamageNumbers = 0;
