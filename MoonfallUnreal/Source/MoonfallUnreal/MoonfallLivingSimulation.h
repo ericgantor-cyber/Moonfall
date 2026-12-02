@@ -332,6 +332,22 @@ static_assert(SupplyPricePercent(ESupply::Critical)==110&&SupplyPricePercent(ESu
 static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Merchant);
 static_assert(SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue);
 static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Storm,0,EDiplomacy::Accord,true)==EEvent::Dispute);
+// Short physical delivery legs stay inside the existing road province.
+constexpr float CaravanDestinationX(float start,int zone,float direction){
+ if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount)return start;
+ const float end=start+(direction<0?-480.f:480.f);
+ return RegionFromWorldX(end)==zone?end:
+   RegionFromWorldX(start-(direction<0?-480.f:480.f))==zone?start-(direction<0?-480.f:480.f):start;
+}
+constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
+ return !Severe(weather)&&danger>=0&&danger<35&&!conversation&&!combat;
+}
+constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
+static_assert(CaravanDestinationX(-20000.f,0,-1.f)==-19520.f);
+static_assert(CaravanDestinationX(0.f,3,1.f)==480.f);
+static_assert(!CanAdvanceCaravan(EWeather::Storm,0,false,false));
+static_assert(!CanAdvanceCaravan(EWeather::Clear,0,true,false));
+static_assert(DeliveredSupplyPressure(2)==0&&DeliveredSupplyPressure(20)==16);
 // Regional concern is distinct from personal witness memory.
 enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
 constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
