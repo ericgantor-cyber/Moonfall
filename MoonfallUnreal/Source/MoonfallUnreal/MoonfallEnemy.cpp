@@ -1963,6 +1963,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bComboSecondHitPending=false;
     BossSpecialMove=0;
    }
+   // Every fourth ordinary attack can use a role-specific readable strike.
+   // Preserve elite, boss and authored practice/aquatic attack schedules.
+   const auto Special=MoonfallPackTactics::SpecializedStrike(TacticalPersonality,AttackSequence,
+       !bBoss&&!bElite&&!bSanctuaryPractice&&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),
+       bRangedCombatRole,bCasterCombatRole);
+   if(Special.Kind>0){
+    CurrentWindup=FMath::Max(CurrentWindup,Special.Windup);
+    CurrentAttackMultiplier=Special.Damage;
+    CurrentAttackRangeMultiplier=Special.Range;
+   }
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
