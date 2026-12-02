@@ -248,7 +248,9 @@ bool AMoonfallHeroPawn::ValidateRuneOwnership(const MoonfallRuneSockets::Ledger&
     const TArray<int32>& VaultCodes,const TArray<int64>& VaultIds,int64 NextId){
  if(!Ledger.Valid()||NextId<=0||Ledger.NextId!=static_cast<uint64_t>(NextId)
     ||BagCodes.Num()!=BagIds.Num()||VaultCodes.Num()!=VaultIds.Num())return false;
+ if(Ledger.Items.empty())return true;
  TMap<int64,int32> Codes;
+ Codes.Reserve(BagIds.Num()+VaultIds.Num());
  for(int32 I=0;I<BagIds.Num();++I)Codes.Add(BagIds[I],BagCodes[I]);
  for(int32 I=0;I<VaultIds.Num();++I)Codes.Add(VaultIds[I],VaultCodes[I]);
  using namespace MoonfallRuneSockets;
