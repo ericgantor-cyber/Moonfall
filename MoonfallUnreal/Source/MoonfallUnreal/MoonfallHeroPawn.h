@@ -860,6 +860,7 @@ public:
  int32 GetRunePanelSocketColor(int32 Socket) const;
  bool CanOpenRunePanel() const;
  bool IsExactRuneItemWorn(int32 BagIndex) const;
+ bool IsRuneMetaActiveOnBagItem(int32 BagIndex,int32 RuneId) const;
  void ToggleRunePanel();
  void StepRunePanelChoice(int32 Direction);
  void StepRunePanelSocket(int32 Direction);
@@ -943,6 +944,9 @@ public:
  FString InventorySearchText;
  void OpenInventorySearch();
  void ControllerSprintOrSearch();
+ void ControllerSprintOrSearchRelease();
+ bool bRuneSearchPress=false;
+ double RuneSearchPressedAt=0.0;
  bool bInventorySearchControllerEntry=false;
  void CloseInventorySearch();
  void SetInventorySearchText(const FString& Text);
@@ -1102,6 +1106,9 @@ private:
  bool IsExplicitlyWornBagItem(int32 Index) const;
  void BindWornRuneInstance(int32 Slot,int32 BagIndex);
  MoonfallRuneSockets::RuneBonuses GetEquippedRuneBonuses() const;
+ void CollectEquippedRuneIds(std::vector<uint64_t>& Out) const;
+ void RefreshRuneHealthCapacity();
+ float AppliedRuneHealthCapacity=0.f;
  mutable uint32 CachedRuneRevision=0;
  mutable uint64 CachedRuneLoadout=0;
  mutable int32 CachedRuneBagCount=INDEX_NONE;
@@ -1322,7 +1329,7 @@ private:
  int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy);
  bool CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey);
  TArray<FMoonfallWorldLootRecord> PendingWorldLoot;
- bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops);
+ bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops,int32 RuneRewardId=0);
  void RestorePendingWorldEquipmentDrops();
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
