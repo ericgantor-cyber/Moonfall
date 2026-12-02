@@ -370,7 +370,10 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonBonus")));
    const auto CombatRole=MoonfallPackTactics::RoleForEncounterSlot(Member,Enemy->bElite);
-   if (CombatRole==MoonfallPackTactics::CombatRole::Scout)
+   if (MoonfallPackTactics::SupportSlot(Member,GroupSize,Enemy->bElite)){
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Caster")));
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Support")));
+   } else if (CombatRole==MoonfallPackTactics::CombatRole::Scout)
     Enemy->Tags.AddUnique(FName(TEXT("DungeonScout")));
    else if (MoonfallPackTactics::IsCasterRole(CombatRole))
     Enemy->Tags.AddUnique(FName(TEXT("MoonfallEnemyRole_Caster")));
