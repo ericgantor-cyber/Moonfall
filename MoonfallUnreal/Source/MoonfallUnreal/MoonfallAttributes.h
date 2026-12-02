@@ -51,10 +51,17 @@ namespace MoonfallAttributes {
  constexpr float ResolveStaminaBonus(int Points) {return TraitBonus(Points,0.003f,0.30f);}
  // Core gear contributions shared by the equipped-item preview and gameplay.
  // Individual terms preserve the original addition order at each call site.
- constexpr float WeaponTierSpellBonus(int Tier) {return TraitBonus(Tier,0.018f,0.35f);}
+ // Keep ordinary tier progression unchanged. Elite and boss drops beyond
+ // tier 20 retain half the nominal marginal spell bonus rather than going flat.
+ constexpr float WeaponTierSpellBonus(int Tier) {
+  return TraitBonus(Tier,0.018f,0.35f)+0.009f*Clamp(Clamp(Tier,0,25)-20,0,5);
+ }
  constexpr float WeaponRaritySpellBonus(int Rarity) {return TraitBonus(Rarity,0.015f,0.075f);}
  constexpr float WeaponForceSpellBonus(bool Active) {return Active?0.06f:0.f;}
- constexpr float AccessoryTierManaBonus(int Tier) {return TraitBonus(Tier,0.012f,0.25f);}
+ // Tier 21 preserves the original bonus; higher tiers retain half marginal gain.
+ constexpr float AccessoryTierManaBonus(int Tier) {
+  return TraitBonus(Tier,0.012f,0.25f)+0.006f*Clamp(Clamp(Tier,0,25)-21,0,4);
+ }
  constexpr float AccessoryRarityManaBonus(int Rarity) {return TraitBonus(Rarity,0.02f,0.10f);}
  constexpr float AccessoryFocusManaBonus(bool Active) {return Active?0.08f:0.f;}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
