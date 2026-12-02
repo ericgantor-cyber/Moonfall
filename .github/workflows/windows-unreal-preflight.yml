@@ -201,7 +201,9 @@ jobs:
             'Moonfall.Controls.CurrentInputContract',
             'Moonfall.Quests.ResidentSaveRoundTrip',
             'Moonfall.Dungeons.EquipmentSaveRoundTrip',
-            'Moonfall.World.CelestialSaveRoundTrip'
+            'Moonfall.World.CelestialSaveRoundTrip',
+            'Moonfall.Equipment.ShieldBoundary',
+            'Moonfall.Equipment.ShieldSaveMigration'
           )
           & ./MoonfallUnreal/Build/Assert-NativeAutomationReport.ps1 -Lines $contents -Required $requiredTests
           # The strict validator requires EditorExitCode=0 and AnyNativeTestFailed=False.
@@ -217,7 +219,7 @@ jobs:
             "LogSHA256=$((Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash)"
             'Scope=UE5.4 Editor automation; not packaged gameplay'
           ) | Set-Content -LiteralPath $proof -Encoding UTF8
-          "Native UE5.4 dungeon, control and celestial automation: all eight required tests passed for commit $env:GITHUB_SHA on runner $env:RUNNER_NAME." >> $env:GITHUB_STEP_SUMMARY
+          "Native UE5.4 dungeon, control and celestial automation: all ten required tests passed for commit $env:GITHUB_SHA on runner $env:RUNNER_NAME." >> $env:GITHUB_STEP_SUMMARY
       - name: Preserve native dungeon test evidence
         if: ${{ always() && steps.native_preflight.outcome == 'success' }}
         uses: actions/upload-artifact@v4
@@ -242,6 +244,11 @@ jobs:
           $actual = (& git rev-parse HEAD).Trim()
           if ($LASTEXITCODE -ne 0 -or $actual -cne $env:GITHUB_SHA) { throw 'V19 checkout changed during verification.' }
           $activation = Join-Path $preview 'V19-Activation.txt'
+          $activationLines = @(Get-Content -LiteralPath $activation)
+          foreach ($marker in @('PreviewMode=V19','Moonfall.Equipment.V19EditorIsolation=True','Moonfall.Equipment.ShieldBoundary=True','Moonfall.Equipment.ShieldSaveMigration=True')) {
+            if (@($activationLines | Where-Object { $_ -ceq $marker }).Count -ne 1) { throw "Missing or duplicate V19 activation evidence: $marker" }
+          }
+          'V19 isolated preview: shield boundary and save migration explicitly passed.' >> $env:GITHUB_STEP_SUMMARY
           $report = Join-Path $preview 'Moonfall-Dungeon-TestResult.txt'
           $log = Join-Path $preview 'Moonfall-Dungeon-UE54.log'
           @(
