@@ -421,6 +421,12 @@ void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
  TakeSpellDamage(Amount);
 }
 
+void AMoonfallEnemy::TakeArcaneDispelDamage(float Amount) {
+ if(bResolvingDamage)return;
+ TGuardValue<bool> DispelGuard(bArcaneDispelHit,true);
+ TakeSpellDamage(Amount);
+}
+
 void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (bResolvingDamage) return;
   TGuardValue<bool> DamageGuard(bResolvingDamage, true);
@@ -451,11 +457,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   // Do not consume the once-only shatter opening for invalid damage.
   if (!FMath::IsFinite(EffectiveDamage) || EffectiveDamage <= 0.f) return;
   const float HealthBeforeHit = Health;
+  const bool bDispelWard=bArcaneDispelHit&&MoonfallPackTactics::CanDispelWard(2,Now,SupportWardUntil,!bBoss&&!bElite);
   const float WardAdjustedDamage=MoonfallPackTactics::WardDamage(EffectiveDamage,Now,SupportWardUntil,
-      !bBoss&&!bElite&&!bPostureExposed);
+      !bBoss&&!bElite&&!bPostureExposed&&!bDispelWard);
   Health = FMath::Max(0.0f, Health - FMath::Max(0.0f, WardAdjustedDamage));
   // Consume only on an actual health-changing hit; posture breaks bypass the ward.
-  if(Health<HealthBeforeHit&&WardAdjustedDamage<EffectiveDamage)SupportWardUntil=-1.f;
+  if(Health<HealthBeforeHit&&(bDispelWard||WardAdjustedDamage<EffectiveDamage))SupportWardUntil=-1.f;
   const float ActualDamage = HealthBeforeHit - Health;
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
