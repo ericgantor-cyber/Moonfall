@@ -257,7 +257,7 @@ func _menu_tab(which:String)->void:
  super._menu_tab(which)
  if which!="Character" or not is_instance_valid(menu_body):return
  var equipped_stats:Dictionary=EQUIPMENT.totals(gear_state)
- menu_body.text+="\n\n[b]OFF-HAND[/b]\n"+EQUIPMENT.shield_status(equipped_stats)
+ menu_body.text+="\n\n"+EQUIPMENT.character_stat_lines(equipped_stats)
  var luck:int=clampi(int(equipped_stats.get("luck",0)),0,40)
  var odds:Dictionary=EQUIPMENT.RNG.rarity_odds_per_thousand(luck)
  var rare_plus:int=int(odds["Rare"])+int(odds["Epic"])+int(odds["Legendary"])
