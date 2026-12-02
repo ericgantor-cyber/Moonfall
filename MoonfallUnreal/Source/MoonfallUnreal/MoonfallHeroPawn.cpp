@@ -9215,7 +9215,27 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
   if(HitIndex!=INDEX_NONE)BeginRingPointerDrag(HitIndex,INDEX_NONE);
   return;
  }
- if (!bResidentContextOpen) { RightHandAction(); return; }
+ if (!bResidentContextOpen) {
+  // Hidden-cursor mouse look still attacks normally. A visible pointer
+  // may activate only the same backpack rectangle that the HUD draws.
+  if(IsLocallyControlled()&&GetWorld()&&!GetWorld()->IsPaused()
+     &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
+     &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&!bCharacterStatsOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!FocusedResident.IsValid()){
+   if(auto* PC=Cast<APlayerController>(Controller)){
+    int32 W=0,H=0;
+    float X=0.f,Y=0.f;
+    PC->GetViewportSize(W,H);
+    if(PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)
+       &&MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)){
+     ToggleInventory();
+     return;
+    }
+   }
+  }
+  RightHandAction();
+  return;
+ }
  if (!FocusedResident.IsValid()) { CloseResidentContext(); return; }
  if (!GetWorld() || bOptionsOpen || bInventoryOpen) { CloseResidentContext(); return; }
  APlayerController* PC = Cast<APlayerController>(Controller);
