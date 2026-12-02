@@ -8160,7 +8160,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_saved_level_restores_spell_power_without_replaying_xp(self):
         load = self.hero_cpp.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}", 1)[0]
-        formula = "SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);"
+        formula = "SpellPowerMultiplier = MoonfallAttributes::LevelSpellPowerMultiplier(Level);"
+        self.assertEqual(self.hero_cpp.count(formula), 4)
         self.assertLess(load.index("Level = FMath::Clamp(Save->Level, 1, 100);"), load.index(formula))
         self.assertLess(load.index(formula), load.index("OnHealthChanged(Health, MaxHealth);"))
         self.assertNotIn("AwardExperience(", load)
