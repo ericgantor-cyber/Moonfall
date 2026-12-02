@@ -174,7 +174,7 @@ private:
  void RecordWantedEvidence(const AMoonfallHeroPawn* Hero,double ExpiresAt);
  TMap<FName,double> GuardPursuitExpiry;
  void RecordGuardPursuitEvidence(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Guard,double ExpiresAt);
- bool TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero);
+ bool TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,const AMoonfallHeroPawn* Hero,bool& bPursuitBudgetUsed);
  TWeakObjectPtr<AMoonfallWorldNPC> WarnedGuard;
  double GuardWarningAt=-1.0;
  double LastGuardStrikeAt=-1000.0;
