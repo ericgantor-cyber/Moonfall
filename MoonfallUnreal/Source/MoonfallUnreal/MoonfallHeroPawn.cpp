@@ -230,6 +230,99 @@ void AMoonfallHeroPawn::InitializeLegacyInventoryInstances(){
 int64 AMoonfallHeroPawn::GetBagItemInstanceId(int32 Index) const{
  return HasAlignedInventoryInstances()&&BagInstanceIds.IsValidIndex(Index)?BagInstanceIds[Index]:0;
 }
+namespace {
+bool RuneGearMetadata(int32 Code,int& Rarity,MoonfallRuneSockets::Target& Gear,bool& Perk){
+ const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
+ if(!Item.IsValid())return false;
+ using namespace MoonfallRuneSockets;
+ const int Slot=Item.Slot;
+ if(Slot==0){Gear=Target::Weapon;Perk=true;}
+ else if(Slot==1||Slot==3||Slot==4||Slot==5||Slot==6||Slot==7||Slot==10||Slot==11||Slot==12){
+  Gear=Target::Armor;Perk=Slot==1||Slot==3;
+ }else return false;
+ Rarity=Item.Rarity;return Rarity>=0&&Rarity<=5;
+}
+}
+bool AMoonfallHeroPawn::ValidateRuneOwnership(const MoonfallRuneSockets::Ledger& Ledger,
+    const TArray<int32>& BagCodes,const TArray<int64>& BagIds,
+    const TArray<int32>& VaultCodes,const TArray<int64>& VaultIds,int64 NextId){
+ if(!Ledger.Valid()||NextId<=0||Ledger.NextId!=static_cast<uint64_t>(NextId)
+    ||BagCodes.Num()!=BagIds.Num()||VaultCodes.Num()!=VaultIds.Num())return false;
+ TMap<int64,int32> Codes;
+ for(int32 I=0;I<BagIds.Num();++I)Codes.Add(BagIds[I],BagCodes[I]);
+ for(int32 I=0;I<VaultIds.Num();++I)Codes.Add(VaultIds[I],VaultCodes[I]);
+ using namespace MoonfallRuneSockets;
+ for(const auto& R:Ledger.Items){
+  if(R.Item.Instance>static_cast<uint64_t>(MAX_int64))return false;
+  const int32* Code=Codes.Find(static_cast<int64>(R.Item.Instance));
+  int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+  if(!Code||!RuneGearMetadata(*Code,Rarity,Gear,Perk)
+    ||R.Rarity!=Rarity||R.Gear!=Gear||R.PerkEligible!=Perk)return false;
+  bool Occupied=false;
+  for(Rune Id:R.Item.Sockets)if(Id!=Rune::Empty)Occupied=true;
+  if(!Occupied)return false;
+ }
+ return true;
+}
+bool AMoonfallHeroPawn::HasSocketedBagItem(int32 Index) const{
+ const int64 Id=GetBagItemInstanceId(Index);
+ for(const auto& R:RuneLedger.Items)if(R.Item.Instance==static_cast<uint64_t>(Id))return true;
+ return false;
+}
+int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
+ return RuneId>0&&RuneId<MoonfallRuneSockets::RuneCount?RuneLedger.Bag.Counts[RuneId]:0;
+}
+int32 AMoonfallHeroPawn::GetJewelcraftingRank() const{return Jewelcrafting.Rank();}
+int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
+ if(SocketIndex<0||SocketIndex>2)return 0;
+ const int64 Id=GetBagItemInstanceId(Index);
+ for(const auto& R:RuneLedger.Items)if(R.Item.Instance==static_cast<uint64_t>(Id))return static_cast<int32>(R.Item.Sockets[SocketIndex]);
+ return 0;
+}
+bool AMoonfallHeroPawn::CanChangeRunes() const{
+ return HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
+  &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress&&!bPersistentSaveWritesBlocked
+  &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress
+  &&FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
+  &&!IsRecentlyInCombatForAmbientAI()&&bInventoryOpen&&!bCharacterStatsOpen&&!bSpellBookOpen
+  &&!bOptionsOpen&&!bTalentWebOpen&&!bAtlasOpen&&!bResidentContextOpen&&!FocusedResident.IsValid()
+  &&HasAlignedInventoryInstances();
+}
+bool AMoonfallHeroPawn::CraftRune(int32 RuneId){
+ using namespace MoonfallRuneSockets;
+ if(!CanChangeRunes()||RuneId<=0||RuneId>=RuneCount)return false;
+ Ledger Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
+ if(!ForgeRune(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RuneId)))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
+ MarkEquipmentInventoryDirty();return true;
+}
+bool AMoonfallHeroPawn::ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId){
+ using namespace MoonfallRuneSockets;
+ if(!CanChangeRunes()||ExpectedInstanceId<=0||GetBagItemInstanceId(Index)!=ExpectedInstanceId
+    ||SocketIndex<0||SocketIndex>2||RuneId<0||RuneId>=RuneCount)return false;
+ int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+ if(!RuneGearMetadata(InventoryItemCodes[Index],Rarity,Gear,Perk))return false;
+ Ledger Candidate=RuneLedger;
+ Candidate.NextId=static_cast<uint64_t>(NextInventoryInstanceId);
+ const auto Id=static_cast<uint64_t>(ExpectedInstanceId);
+ if(!Candidate.Find(Id)){
+  if(!RuneId||Candidate.Items.size()>=Ledger::Capacity)return false;
+  ItemRecord R{};R.Item.Instance=Id;R.Rarity=Rarity;R.Gear=Gear;R.PerkEligible=Perk;
+  auto It=Candidate.Items.begin();
+  while(It!=Candidate.Items.end()&&It->Item.Instance<Id)++It;
+  Candidate.Items.insert(It,R);
+ }
+ if(RuneId? !Candidate.InsertRune(Id,SocketIndex,static_cast<Rune>(RuneId)):!Candidate.RemoveRune(Id,SocketIndex))return false;
+ const auto* R=Candidate.Find(Id);
+ bool Occupied=false;for(Rune S:R->Item.Sockets)if(S!=Rune::Empty)Occupied=true;
+ if(!Occupied&&!Candidate.RemoveItem(Id))return false;
+ if(!ValidateRuneOwnership(Candidate,InventoryItemCodes,BagInstanceIds,VaultItemCodes,VaultInstanceIds,NextInventoryInstanceId))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ Ledger Before=std::move(RuneLedger);RuneLedger=std::move(Candidate);
+ if(!SaveWorldProgress()){RuneLedger=std::move(Before);return false;}
+ MarkEquipmentInventoryDirty();return true;
+}
 void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()
 {
  ++EquipmentInventoryRevision;
@@ -5237,6 +5330,7 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ if(HasSocketedBagItem(InventoryIndex))return false;
  const int32 PreviousSalvage=Salvage;
  Salvage = PreviousSalvage + SalvageReward;
  const int64 RemovedInstanceId=BagInstanceIds[InventoryIndex];
@@ -5378,6 +5472,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
      || bOptionsOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
      || !InventoryItemCodes.IsValidIndex(InventoryIndex)) return false;
+ if(HasSocketedBagItem(InventoryIndex))return false;
  const int32 Code = InventoryItemCodes[InventoryIndex];
  if (Code <= 0) return false;
  const auto Decoded = MoonfallEquipmentLayout::DecodeFullItem(Code);
@@ -8084,6 +8179,17 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->VaultItemCodes=VaultItemCodes;
  Save->BagCapacity=BagCapacity;
  if(!ValidateInventoryInstances(BagInstanceIds,VaultInstanceIds,InventoryItemCodes.Num(),VaultItemCodes.Num(),NextInventoryInstanceId))return false;
+ auto RuneSnapshot=RuneLedger;
+ RuneSnapshot.NextId=static_cast<uint64_t>(NextInventoryInstanceId);
+ std::vector<uint64_t> RuneWords;
+ if(!Jewelcrafting.Valid()||!ValidateRuneOwnership(RuneSnapshot,InventoryItemCodes,BagInstanceIds,VaultItemCodes,VaultInstanceIds,NextInventoryInstanceId)
+    ||!MoonfallRuneSockets::EncodeLedger(RuneSnapshot,RuneWords))return false;
+ Save->RuneLedgerVersion=1;
+ Save->JewelcraftingCompleted=Jewelcrafting.Crafts;
+ for(auto Word:RuneWords){
+  if(Word>static_cast<uint64_t>(MAX_int64))return false;
+  Save->RuneLedgerWords.Add(static_cast<int64>(Word));
+ }
  Save->InventoryIdentityVersion=1;
  Save->NextInventoryInstanceId=NextInventoryInstanceId;
  Save->BagInstanceIds=BagInstanceIds;
@@ -8302,6 +8408,24 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
      ||!ValidateInventoryInstances(Save->BagInstanceIds,Save->VaultInstanceIds,
         Save->InventoryItemCodes.Num(),Save->VaultItemCodes.Num(),Save->NextInventoryInstanceId)){
   bPersistentSaveWritesBlocked=true;return false;
+ }
+ MoonfallRuneSockets::Ledger LoadedRunes;
+ MoonfallRuneSockets::ForgeProgress LoadedJewelcrafting;
+ if(Save->RuneLedgerVersion==0){
+  if(!Save->RuneLedgerWords.IsEmpty()||Save->JewelcraftingCompleted!=0){bPersistentSaveWritesBlocked=true;return false;}
+ }else{
+  if(Save->RuneLedgerVersion!=1||Save->InventoryIdentityVersion!=1
+     ||Save->RuneLedgerWords.Num()>static_cast<int32>(MoonfallRuneSockets::MaxSaveWords)){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+  std::vector<uint64_t> Words;
+  Words.reserve(Save->RuneLedgerWords.Num());
+  for(int64 Word:Save->RuneLedgerWords){if(Word<0){bPersistentSaveWritesBlocked=true;return false;}Words.push_back(static_cast<uint64_t>(Word));}
+  LoadedJewelcrafting.Crafts=Save->JewelcraftingCompleted;
+  if(!LoadedJewelcrafting.Valid()||!MoonfallRuneSockets::DecodeLedger(Words,LoadedRunes)
+    ||!ValidateRuneOwnership(LoadedRunes,Save->InventoryItemCodes,Save->BagInstanceIds,Save->VaultItemCodes,Save->VaultInstanceIds,Save->NextInventoryInstanceId)){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
  }
  // Validate worn references before restoring anything. Otherwise RestoreGear
  // would clear an unowned or wrong-slot item and a later autosave would
@@ -8574,6 +8698,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   BagInstanceIds=Save->BagInstanceIds;VaultInstanceIds=Save->VaultInstanceIds;
   NextInventoryInstanceId=Save->NextInventoryInstanceId;
  }else InitializeLegacyInventoryInstances();
+ RuneLedger=std::move(LoadedRunes);Jewelcrafting=LoadedJewelcrafting;
+ RuneLedger.NextId=static_cast<uint64_t>(NextInventoryInstanceId);
  // Invalidate once after rebuilding, even when the restored bag is empty.
  MarkEquipmentInventoryDirty();
  const auto RestoreGear = [this](int32 Code, int32 Slot, int32& Equipped, int32& Tier, int32& Affix) {
@@ -9291,6 +9417,7 @@ bool AMoonfallHeroPawn::SellMerchantItem() {
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
  const int64 PreviousWallet=WalletCopper;
  const int32 Index=MerchantSellIndex,Code=MerchantSellCode;
+ if(HasSocketedBagItem(Index))return false;
  const FName MerchantId=Resident->ResidentId;
  const auto PreviousHistory=GetMerchantBuybackHistory();
  auto NextHistory=PreviousHistory;
@@ -10407,6 +10534,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
   if(Index==INDEX_NONE)return false;
  }else if(Old==0||!HasBagRoom())return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ if(Index!=INDEX_NONE&&HasSocketedBagItem(Index))return false;
  const TArray<int32> PreviousBag=InventoryItemCodes;
  const TArray<int64> PreviousBagIds=BagInstanceIds;
  FMoonfallCompanionGearRecord Next=Previous;
