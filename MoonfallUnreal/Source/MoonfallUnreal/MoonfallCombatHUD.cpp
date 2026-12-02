@@ -3053,8 +3053,9 @@ void AMoonfallCombatHUD::DrawHUD()
    if (Index == Selected)
     DrawSelectionRail(Left+12.f,Y-3.f,FMath::Max(3.f,RowSpacing-3.f));
    DrawHoverFrame(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);
+   const FString WeaponLabel=bValid&&Slot==0?Hero->GetWeaponItemLabel(Code):FString();
    const FString Row = bValid ? FString::Printf(TEXT("%02d  %s  T%d  %s  %s%s"),
-      DisplayPosition + 1, bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
+      DisplayPosition + 1, Slot==0?*WeaponLabel:bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
     : FString::Printf(TEXT("%02d  Invalid item"), DisplayPosition + 1);
    // Item names retain a clear text label plus a distinct quality color.
    if (bValid && PanelWidth>=440.f && RowSpacing>=23.f)
@@ -3215,7 +3216,7 @@ void AMoonfallCombatHUD::DrawHUD()
     FString ItemName = bValidDetail
       ? FString::Printf(TEXT("SELECTED  |  %s  |  %s  |  Tier %d  |  %s"),
           MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount
-              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot],
+              &&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetWeaponItemLabel(SelectedCode):InventorySlotNames[SelectedSlot],
           InventoryRarityNames[SelectedRarity], SelectedTier,
           InventoryTraitNames[SelectedAffix])
       : TEXT("SELECTED  |  Invalid equipment data");
