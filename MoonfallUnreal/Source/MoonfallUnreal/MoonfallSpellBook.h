@@ -13,14 +13,46 @@ struct FSpell {
  bool bHealing;
 };
 inline constexpr FSpell Spells[6] = {
- {"Ember Bolt", "Flame", "Fire strike; splashes one nearby enemy.", 16.f, 0.8f, false},
+ {"Ember Bolt", "Flame", "Fire strike; splashes one enemy and burns its primary target.", 16.f, 0.8f, false},
  {"Frost Shard", "Frost", "Precise frost strike; chills ordinary foes.", 13.f, 0.65f, false},
  {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
  {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
- {"Thorn Dart", "Nature", "Quick nature strike; weakens ordinary foes.", 14.f, 0.9f, false}
+ {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+
+// Periodic effects are independent and nonstacking. Missed ticks never burst
+// on the same update; expired effects do not catch up.
+struct FPeriodicEffect {float Next=-1.f,Until=-1.f,Damage=0.f;int Remaining=0;};
+struct FPeriodicState {FPeriodicEffect Burn,Poison;};
+inline bool PeriodicActive(const FPeriodicEffect& E,float Now){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(E.Next)
+    &&std::isfinite(E.Until)&&E.Until>Now&&E.Until-Now<=4.001f
+    &&E.Remaining>0&&E.Remaining<=3&&std::isfinite(E.Damage)&&E.Damage>0.f&&E.Damage<=8.f;
+}
+inline bool ApplyPeriodic(FPeriodicState& State,int School,float ActualDamage,float Now,bool Eligible){
+ if(!Eligible||(School!=0&&School!=5)||!std::isfinite(ActualDamage)||ActualDamage<=0.f
+    ||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+4.f)||Now+1.f<=Now)return false;
+ auto& E=School==0?State.Burn:State.Poison;
+ if(PeriodicActive(E,Now))return false;
+ const float Damage=std::fmin(School==0?8.f:6.f,ActualDamage*(School==0?0.10f:0.08f));
+ if(!std::isfinite(Damage)||Damage<=0.f)return false;
+ E={Now+1.f,Now+4.f,Damage,3};
+ return true;
+}
+inline float ConsumePeriodic(FPeriodicEffect& E,float Now){
+ if(!PeriodicActive(E,Now)){E={};return 0.f;}
+ if(Now<E.Next)return 0.f;
+ const float Damage=E.Damage;
+ if(--E.Remaining==0)E={};else E.Next=Now+1.f;
+ return Damage;
+}
+inline float NonlethalPeriodicDamage(float Health,float Damage){
+ if(!std::isfinite(Health)||!std::isfinite(Damage)||Health<=1.f||Damage<=0.f)return 0.f;
+ return std::fmin(Health-1.f,Damage);
+}
+
 
 // Two independent, nonstacking debuffs use authoritative game time.
 // Reapplication refreshes the deadline; no tick damage or extra timers.
