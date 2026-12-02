@@ -10559,7 +10559,12 @@ bool AMoonfallHeroPawn::CanOfferResidentMoralChoice() const {
  const auto* Resident=FocusedResident.Get();
  if(!bResidentContextOpen||!IsValid(Resident)||Resident->bAmbientVisitor
     ||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
-    ||Resident->SocialRole!=FName(TEXT("Citizen"))||!SupportsResidentContract(Resident->ResidentId))return false;
+    ||!SupportsResidentContract(Resident->ResidentId))return false;
+ // Authored settlements use scholars, elders and scouts instead of generic
+ // citizens. Service providers and guards remain excluded from moral choices.
+ const FName Role=Resident->SocialRole;
+ if(Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
+    &&Role!=FName(TEXT("Elder"))&&Role!=FName(TEXT("Scout")))return false;
  const FString Id=Resident->ResidentId.ToString();
  if(Resident->ResidentId.IsNone()||Id.Len()>87||Resident->bResidentDefeated||!IsMoonfallFaction(Resident->FactionId))return false;
  const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Id));

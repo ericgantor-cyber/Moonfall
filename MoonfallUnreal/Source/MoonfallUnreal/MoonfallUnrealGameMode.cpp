@@ -1110,6 +1110,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;
  }
  if (!bHeroReady) return;
+ if(LivingArena.IsValid())LivingArena->UpdateWaystationWelfare(Hero);
  // Reconcile saved resident deaths before social/companion processing.
  // Snapshot matching weak refs: Destroy unregisters and mutates LivingResidents.
  if(Hero->IsCompanionPartyRestoreReady()){
