@@ -351,6 +351,17 @@ int main() {
  }
  assert(MoonfallMoney::BagSpaceStatus(-1,100)==BagSpace::Invalid);
  assert(MoonfallMoney::BagSpaceStatus(0,101)==BagSpace::Invalid);
+ for(int w=320;w<=1600;w+=40)for(int h=240;h<=1000;h+=40){
+  auto button=ResolveBagButton(float(w),float(h));
+  assert(button.Valid && button.W>=64 && button.X>=0 && button.X+button.W<=w);
+  assert(button.Y>=0 && button.Y+button.H<=h);
+  assert(button.Hit(button.X,button.Y));
+  assert(!button.Hit(button.X+button.W,button.Y));
+  assert(!button.Hit(button.X,button.Y+button.H));
+  assert(!button.Hit(std::numeric_limits<float>::quiet_NaN(),button.Y));
+ }
+ assert(!ResolveBagButton(319,240).Valid);
+ assert(!ResolveBagButton(320,239).Valid);
  assert(FormatAmount(0)=="0");
  assert(FormatAmount(999)=="999");
  assert(FormatAmount(1000)=="1,000");
@@ -436,7 +447,10 @@ int main() {
         self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
         self.assertIn("DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
         self.assertIn('FString(TEXT("B: "))+GetBagCurrencyLabel()', hud)
-        self.assertIn("Canvas->SizeX-18.f-LabelWidth*Scale,Canvas->SizeY-19.f", hud)
+        self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY)", hud)
+        self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", hero)
+        self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)", hero)
         self.assertNotIn("DrawCurrencyStrip(CurrencyX,", hud)
         self.assertNotIn("DrawText(BagWarning,", hud)
         self.assertIn("PanelWidth-36.f,15.f,0.78f,FString(),true", hud)
