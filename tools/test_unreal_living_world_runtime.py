@@ -1806,6 +1806,25 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_treasury_only_records_committed_levies(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RegionalTreasuryCopper={0,0,0,0,0,0}",save)
+        self.assertIn("ValidTreasury(Balance,Save->RecordedChronicleEnding)",hero)
+        self.assertIn("RegionalTreasuryCopper=Save->RegionalTreasuryCopper",hero)
+        self.assertIn("Save->RegionalTreasuryCopper=RegionalTreasuryCopper",hero)
+        purchase=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
+        self.assertIn("MerchantTradeMode==1&&GetMerchantChronicleRegime()==2",purchase)
+        self.assertIn("RegionFromWorldX(Resident->AuthoredHomeLocation.X)",purchase)
+        self.assertIn("TreasuryCredit(PreviousTreasury,MoonfallMoney::StockLevy(Base,2))",purchase)
+        self.assertLess(purchase.index("PreviousTreasury+CollectedLevy"),purchase.index("if(!SaveWorldProgress())"))
+        self.assertIn("RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury;",purchase)
+        self.assertIn("StockLevy(101,2)==11",money)
+        self.assertIn("TreasuryCredit(MaxCoins-3,10)==3",money)
+        self.assertIn("Levy reserve:",hud)
+
     def test_chronicle_regime_prices_only_new_stock(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
