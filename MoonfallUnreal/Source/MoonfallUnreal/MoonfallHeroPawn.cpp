@@ -2946,7 +2946,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  }
  int32 MagicTrait=0,MagicRarity=0,MagicTier=0;
  const bool bMagicWeapon=DecodeEquippedItem(GetEquipmentSlotCode(0),0,MagicTrait,MagicRarity,MagicTier);
- const auto Attunement=bMagicWeapon?MoonfallSpellBook::WeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
+ const auto Attunement=bMagicWeapon?MoonfallSpellBook::TotalWeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
      MagicTrait==3?GetSetPieceCount(3):0):MoonfallSpellBook::FWeaponAttunement{};
 
  if (School != 3) {
