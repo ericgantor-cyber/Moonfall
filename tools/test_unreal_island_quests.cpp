@@ -1253,6 +1253,29 @@ static void TestNativeMagicalWeaponAcquisition(){
  }
 }
 int main() {
+    // Check every channel and invalid combination, including the total
+    // attunement budget when legendary Focus and four-piece bonuses coexist.
+    for(int School=-1;School<=6;++School)
+     for(int Trait=-1;Trait<=4;++Trait)
+      for(int Tier : {0,1,20,25,26})
+       for(int Rarity=-1;Rarity<=6;++Rarity){
+        const bool Valid=School>=0&&School<6&&Tier>=1&&Tier<=25&&Rarity==5;
+        const auto L=MoonfallSpellBook::LegendaryWeaponRune(School,Trait,Tier,Rarity);
+        const float P=Valid&&Trait==1&&(School==0||School==4)?0.03f:Valid&&Trait==3&&School==2?0.02f:0.f;
+        const float D=Valid&&Trait==3&&(School==0||School==1||School==5)?0.02f:0.f;
+        const float S=Valid&&Trait==3&&School==4?0.02f:0.f;
+        const float H=Valid&&School==3?(Trait==2?0.04f:Trait==3?0.02f:0.f):0.f;
+        assert(std::fabs(L.Primary-1.f-P)<0.00001f);
+        assert(std::fabs(L.Periodic-1.f-D)<0.00001f);
+        assert(std::fabs(L.Splash-1.f-S)<0.00001f);
+        assert(std::fabs(L.Healing-1.f-H)<0.00001f);
+        const auto B=MoonfallSpellBook::WeaponAttunement(School,Trait,Tier,Rarity,4);
+        const auto T=MoonfallSpellBook::TotalWeaponAttunement(School,Trait,Tier,Rarity,4);
+        assert(std::fabs(T.Primary-B.Primary-P)<0.00001f&&T.Primary<=1.08501f);
+        assert(std::fabs(T.Periodic-B.Periodic-D)<0.00001f&&T.Periodic<=1.08501f);
+        assert(std::fabs(T.Splash-B.Splash-S)<0.00001f&&T.Splash<=1.08501f);
+        assert(std::fabs(T.Healing-B.Healing-H)<0.00001f&&T.Healing<=1.08501f);
+       }
     for(int Trait=-1;Trait<=4;++Trait){
      const int Expected=Trait<0||Trait>3?-1:Trait==3?1:Trait+1;
      assert(MoonfallSpellBook::NextWeaponRune(Trait)==Expected);
@@ -1278,10 +1301,10 @@ int main() {
       for(int Tier : {0,1,25,26})
        for(int Rarity=-1;Rarity<=6;++Rarity)
         for(int Pieces : {0,1,2,4,8}){
-         const auto A=MoonfallSpellBook::WeaponAttunement(School,Trait,Tier,Rarity,Pieces);
+         const auto A=MoonfallSpellBook::TotalWeaponAttunement(School,Trait,Tier,Rarity,Pieces);
          const float Expected=std::fmax(std::fmax(A.Primary,A.Periodic),std::fmax(A.Splash,A.Healing))-1.f;
          const float Actual=MoonfallSpellBook::AttunementVisualStrength(School,Trait,Tier,Rarity,Pieces);
-         assert(std::fabs(Actual-Expected)<0.00001f&&Actual>=0.f&&Actual<=0.06501f);
+         assert(std::fabs(Actual-Expected)<0.00001f&&Actual>=0.f&&Actual<=0.08501f);
         }
     // Exhaustive small domain including invalid styles, schools and hands.
     for(int Style=-1;Style<=8;++Style)
