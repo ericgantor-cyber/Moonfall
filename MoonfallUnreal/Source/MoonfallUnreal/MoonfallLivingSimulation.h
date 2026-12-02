@@ -264,6 +264,17 @@ static_assert(DiplomaticInfluenceRank(1)==0&&DiplomaticInfluenceRank(3)==1);
 static_assert(DiplomaticInfluenceRank(1023)==5&&DiplomaticInfluenceRank(1024)==0);
 static_assert(RegionalTradePrivilege(3,0)==2&&RegionalTradePrivilege(3,2)==0);
 static_assert(RegionalTradePrivilege(1023,0)==3&&RegionalTradePrivilege(1023,2)==5);
+// Shared settlement and architecture score: treaties and first deliveries
+// matter permanently, but never overwrite committed personal deeds.
+constexpr int PoliticalWelfare(int ending,int zone,int treaties,int escorts,int development){
+ if(ending<1||ending>3||zone<0||zone>=RegionCount||!ValidTreatyMask(treaties,ending)
+    ||escorts<0||escorts>63||development<0||development>3)return 0;
+ const int links=(TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+ return RegimeWelfareOffset(ending)+(ending==2?development:0)+links+((escorts&(1<<zone))?1:0);
+}
+static_assert(PoliticalWelfare(1,0,3,1,0)==4);
+static_assert(PoliticalWelfare(2,2,1023,4,3)==4);
+static_assert(PoliticalWelfare(3,2,0,0,0)==0);
 constexpr EDiplomacy TreatyRelation(EDiplomacy relation,int mask,int border){
  if(!TreatyComplete(mask,border))return relation;
  return relation==EDiplomacy::Rival?EDiplomacy::Strained:
