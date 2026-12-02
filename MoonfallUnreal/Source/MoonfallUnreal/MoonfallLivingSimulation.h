@@ -343,6 +343,8 @@ constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,b
  return !Severe(weather)&&danger>=0&&danger<35&&!conversation&&!combat;
 }
 constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
+constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps*2>=totalSteps;}
+static_assert(EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)&&!EscortArrivalEligible(3,7));
 static_assert(CaravanDestinationX(-20000.f,0,-1.f)==-19520.f);
 static_assert(CaravanDestinationX(0.f,3,1.f)==480.f);
 static_assert(!CanAdvanceCaravan(EWeather::Storm,0,false,false));

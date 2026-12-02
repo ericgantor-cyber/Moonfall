@@ -1807,6 +1807,22 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_supply_escort_rewards_are_once_per_region_and_saved(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)",policy)
+        self.assertIn("RegionalEscortRewardMask=0",save)
+        self.assertIn("RegionalEscortRewardMask=Save->RegionalEscortRewardMask",hero)
+        self.assertIn("if(RegionalEscortRewardMask&Bit)return false",hero)
+        self.assertIn("if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}",hero)
+        self.assertIn("SupplyEscortOwner.Get()==Hero",mode)
+        self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",mode)
+        self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion)",mode)
+        self.assertIn("Escort supply trader",hud)
+
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1815,7 +1831,7 @@ int main(){
         self.assertIn("!CanAdvanceCaravan(EWeather::Clear,0,true,false)",policy)
         self.assertIn("DeliveredSupplyPressure(2)==0",policy)
         self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
-        arrival=mode.split("if(Trader->AdvanceFollowerToward(ActiveSupplyDestination",1)[1].split("Trader->Greeting",1)[0]
+        arrival=mode.split("if(bArrived){",1)[1].split("Trader->Greeting",1)[0]
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
         self.assertIn("Now<ActiveAmbientExpiresAt",mode)

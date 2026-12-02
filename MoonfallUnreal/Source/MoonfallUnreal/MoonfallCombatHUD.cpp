@@ -1106,6 +1106,13 @@ void AMoonfallCombatHUD::DrawHUD()
     const FString TreatyLabel=Hero->GetDiplomaticChoiceText(Row);
     if(!TreatyLabel.IsEmpty())Names[Row]=TreatyLabel;
    }
+   if(Resident->bAmbientVisitor){
+    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+    if(IsValid(Mode)){
+     if(Mode->CanOfferSupplyEscort(Resident))Names[3]=TEXT("Escort supply trader");
+     else if(Mode->IsSupplyEscortActive(Resident))Names[3]=TEXT("Escort underway");
+    }
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;

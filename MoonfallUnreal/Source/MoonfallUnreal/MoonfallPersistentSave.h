@@ -88,6 +88,7 @@ public:
  UPROPERTY() TArray<int64> RegionalTreasuryCopper={0,0,0,0,0,0};
  UPROPERTY() TArray<int32> RegionalDevelopmentRanks={0,0,0,0,0,0};
  UPROPERTY() int32 RegionalTreatyMask=0;
+ UPROPERTY() int32 RegionalEscortRewardMask=0;
  // Stable authored decision ID -> resolved outcome code. Missing legacy field is empty.
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;
  UPROPERTY() TMap<FName, int32> FactionReputation;

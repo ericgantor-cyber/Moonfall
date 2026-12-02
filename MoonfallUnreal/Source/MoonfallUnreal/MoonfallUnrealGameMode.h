@@ -63,6 +63,9 @@ public:
  // Read-only HUD hint from the single cached ambient event. Never scans
  // all actors and never changes any player quest or world-save state.
  FString GetNearbyAmbientEventHint(const FVector& HeroLocation) const;
+ bool CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const;
+ bool AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
+ bool IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const;
  // Lifecycle registration keeps late-spawned and designer-placed residents
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
@@ -192,6 +195,8 @@ private:
  float ActiveAmbientExpiresAt = -1.f;
  int32 ActiveSupplyRegion=INDEX_NONE;
  FVector ActiveSupplyDestination=FVector::ZeroVector;
+ TWeakObjectPtr<AMoonfallHeroPawn> SupplyEscortOwner;
+ int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
 };
