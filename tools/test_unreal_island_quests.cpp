@@ -1327,7 +1327,53 @@ static void TestRuneInstanceLedger(){
  Ledger Exhausted;Exhausted.NextId=UINT64_MAX;
  assert(!Exhausted.Add(0,Target::Weapon,false));
 }
+static void TestRuneSaveCodec(){
+ using namespace MoonfallRuneSockets;
+ Ledger Source;
+ const auto A=Source.Add(5,Target::Weapon,true);
+ const auto B=Source.Add(4,Target::Armor,false);
+ assert(A&&B&&Source.Bag.Grant(Rune::FrostPerk)&&Source.Bag.Grant(Rune::Vitality));
+ assert(Source.InsertRune(A,2,Rune::FrostPerk));
+ assert(Source.InsertRune(B,2,Rune::Vitality));
+ std::vector<uint64_t> Words;
+ assert(EncodeLedger(Source,Words)&&Words.size()==SaveHeaderWords+2*SaveItemWords);
+ Ledger Restored;
+ assert(DecodeLedger(Words,Restored)&&Restored.Valid());
+ assert(Restored.NextId==Source.NextId&&Restored.Find(A)->Item.Sockets[2]==Rune::FrostPerk);
+ assert(Restored.Find(B)->Item.Sockets[2]==Rune::Vitality);
+ std::vector<uint64_t> RoundTrip;
+ assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ // Every truncated record fails without modifying the destination.
+ for(std::size_t N=0;N<Words.size();++N){
+  std::vector<uint64_t> Short(Words.begin(),Words.begin()+N);
+  assert(!DecodeLedger(Short,Restored));
+  assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ }
+ auto Reject=[&](std::size_t Index,uint64_t Value){
+  auto Bad=Words;Bad[Index]=Value;
+  assert(!DecodeLedger(Bad,Restored));
+  assert(EncodeLedger(Restored,RoundTrip)&&RoundTrip==Words);
+ };
+ Reject(0,SaveVersion+1);Reject(1,0);Reject(2,Ledger::Capacity+1);
+ Reject(3,1);Reject(4,MaxOwned+1);
+ Reject(SaveHeaderWords,0);
+ Reject(SaveHeaderWords+1,6);Reject(SaveHeaderWords+2,2);
+ Reject(SaveHeaderWords+3,2);Reject(SaveHeaderWords+6,RuneCount);
+ Reject(SaveHeaderWords+6,static_cast<uint64_t>(Rune::Vitality));
+ Reject(SaveHeaderWords+SaveItemWords,A);
+ auto Trailing=Words;Trailing.push_back(0);assert(!DecodeLedger(Trailing,Restored));
+ Ledger Empty;assert(EncodeLedger(Empty,Words)&&DecodeLedger(Words,Restored)&&Restored.Items.empty());
+ Ledger Full;
+ for(int I=0;I<Ledger::Capacity;++I)assert(Full.Add(0,Target::Weapon,false));
+ assert(EncodeLedger(Full,Words)&&Words.size()==MaxSaveWords);
+ assert(DecodeLedger(Words,Restored)&&Restored.Items.size()==Ledger::Capacity);
+ Ledger High;High.NextId=UINT64_MAX-1;
+ assert(High.Add(5,Target::Weapon,true)==UINT64_MAX-1);
+ assert(EncodeLedger(High,Words)&&DecodeLedger(Words,Restored)&&Restored.NextId==UINT64_MAX);
+ assert(!Restored.Add(5,Target::Weapon,true));
+}
 int main() {
+    TestRuneSaveCodec();
     TestRuneSockets();
     TestRuneInstanceLedger();
     // Check every channel and invalid combination, including the total
