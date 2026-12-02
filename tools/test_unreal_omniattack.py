@@ -94,6 +94,30 @@ int main() {
    if (MoonfallOmniattack::GuardDamageScale(angle,guard,true)!=1.f) return 17;
   }
  }
+ // Reach estimates favor feasible unused angles, including guarded ones
+ // if they are the only likely contact. Empty estimates leave flow unchanged.
+ using MoonfallOmniattack::ReachMask;
+ if(ReachMask(200,0,0,20)!=15 || ReachMask(200,260,0,0)!=4u ||
+    ReachMask(200,100,70.f*70.f,0)!=6u || ReachMask(200,100,0,-1)!=0 ||
+    ReachMask(200,-1,0,20)!=0 || ReachMask(200,100,-1,20)!=0 ||
+    ReachMask(200,100,std::nanf(""),20)!=0) return 26;
+ for(unsigned mask=0;mask<16;++mask)for(int guard=-1;guard<4;++guard){
+  MoonfallOmniattack::FFlow flow;
+  int last=-1;
+  for(int cycle=0;cycle<8;++cycle){
+   unsigned seen=0;
+   for(int step=0;step<4;++step){
+    unsigned legal=flow.Remaining?flow.Remaining:15u;
+    if(legal==15u&&last>=0)legal&=~(1u<<last);
+    if(legal&mask)legal&=mask;
+    if(guard>=0&&(legal&~(1u<<guard)))legal&=~(1u<<guard);
+    const int angle=MoonfallOmniattack::Next(flow,cycle+step,guard,2,mask);
+    if(angle<0||angle>3||angle==last||!(legal&(1u<<angle))||(seen&(1u<<angle)))return 27;
+    seen|=1u<<angle;last=angle;
+   }
+   if(seen!=15)return 28;
+  }
+ }
  // Context priority remains subordinate to guard avoidance and flow variety.
  using MoonfallOmniattack::PreferredAngle;
  if(PreferredAngle(74,100,false,false)!=-1 || PreferredAngle(75,100,false,false)!=2 ||
@@ -188,7 +212,9 @@ int main() {
         self.assertEqual(melee.count("SweepSingleByChannel("), 1)
         self.assertIn("!Enemy->IsActorBeingDestroyed()", melee)
         self.assertIn("PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady)", melee)
-        self.assertIn("AvoidAngle, PreferAngle);", melee)
+        self.assertIn("AvoidAngle, PreferAngle, ReachableAngles);", melee)
+        self.assertIn("ReachMask(MeleeAttackRange,Forward,SideSquared,Prior->GetSimpleCollisionRadius())", melee)
+        self.assertIn("if(!bWaterSwimming)", melee)
         self.assertIn("FMath::Square(Reach+50.f)", melee)
         self.assertIn("FMath::IsFinite(Prior->Health) && Prior->Health>0.f", melee)
         self.assertIn("MoonfallOmniattack::Profile(Hero->CurrentSwordAngle)", hud)
