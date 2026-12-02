@@ -164,6 +164,31 @@ constexpr int AlignmentAdornmentStage(int score){
 static_assert(AlignmentAdornmentStage(749)==0&&AlignmentAdornmentStage(-749)==0,"No premature wings");
 static_assert(AlignmentAdornmentStage(750)==1&&AlignmentAdornmentStage(-750)==-1,"Wings threshold");
 static_assert(AlignmentAdornmentStage(900)==2&&AlignmentAdornmentStage(-900)==-2,"Crown threshold");
+// A rank crossing can gain or lose multiple independent adornments at once.
+// These flags are derived from the verified score, never persisted separately.
+struct AlignmentTransition {bool RankChanged;bool WingsGained;bool WingsLost;bool CrownGained;bool CrownLost;};
+constexpr AlignmentTransition PreviewAlignmentTransition(int before,int after){
+ const int a=AlignmentAdornmentStage(before), b=AlignmentAdornmentStage(after);
+ const bool samePath=(a>0&&b>0)||(a<0&&b<0);
+ const bool oldWings=a!=0,newWings=b!=0,oldCrown=a==2||a==-2,newCrown=b==2||b==-2;
+ return {RankForAlignment(before)!=RankForAlignment(after),
+         newWings&&(!oldWings||!samePath),oldWings&&(!newWings||!samePath),
+         newCrown&&(!oldCrown||!samePath),oldCrown&&(!newCrown||!samePath)};
+}
+static_assert(PreviewAlignmentTransition(749,750).WingsGained,"Divine wings preview");
+static_assert(PreviewAlignmentTransition(899,900).CrownGained,"Celestial crown preview");
+static_assert(PreviewAlignmentTransition(900,899).CrownLost,"Crown regression preview");
+static_assert(PreviewAlignmentTransition(1000,-1000).WingsGained&&PreviewAlignmentTransition(1000,-1000).WingsLost,"Opposite path replacement");
+static_assert(!PreviewAlignmentTransition(900,1000).RankChanged&&!PreviewAlignmentTransition(900,1000).CrownGained,"No duplicate unlock");
+// Smooth action-driven expansion over the existing finisher lifetime.
+// NaN, negative ages and expired cues produce zero without a runtime timer.
+constexpr float SeraphFinisherEnvelope(float age,bool reduceMotion){
+ if(reduceMotion||!(age>=0.f&&age<0.78f))return 0.f;
+ const float t=age/0.78f;
+ return 4.f*t*(1.f-t);
+}
+static_assert(SeraphFinisherEnvelope(0.f,false)==0.f&&SeraphFinisherEnvelope(0.78f,false)==0.f,"Flourish endpoints");
+static_assert(SeraphFinisherEnvelope(0.39f,false)==1.f&&SeraphFinisherEnvelope(0.39f,true)==0.f,"Flourish peak and accessibility");
 // Good-alignment presentation only. No combat, movement or save effects.
 struct SeraphPresentation {float WingSpread;float CrownIntensity;float Radiance;};
 constexpr SeraphPresentation SeraphVisuals(int score,bool combat,bool finisher,bool reduceMotion){
