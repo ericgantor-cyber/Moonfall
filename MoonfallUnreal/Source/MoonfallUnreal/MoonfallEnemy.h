@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
+#include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -222,6 +223,7 @@ private:
  int32 AttackSequence = 0;
  // Random basic boss attacks cannot repeat immediately, even after phase changes.
  int32 LastBossAttackPattern = -1;
+ MoonfallBossPhase::FBasicBag BossBasicBag;
  bool bComboSecondHitPending = false;
  bool bComboSecondHitActive = false;
  int32 BossSpecialMove = 0;
