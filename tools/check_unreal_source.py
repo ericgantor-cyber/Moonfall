@@ -993,7 +993,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Spread * FMath::Cos(Angle)", spawn)
         self.assertIn("Spread * FMath::Sin(Angle)", spawn)
         self.assertIn("SpawnActor<AMoonfallGroundLoot>", spawn)
-        self.assertIn("RegisterPersistentEquipmentDrops(Drops)", spawn)
+        self.assertIn("RegisterPersistentEquipmentDrops(Drops,static_cast<int32>(Reward))", spawn)
+        self.assertIn("RollRuneDrop(Source,Level", spawn)
         self.assertIn("Loot->InitializeLoot(Record.ItemCode);", spawn)
         self.assertIn("FGuid::NewGuid()", spawn)
         pickup = self.hero_cpp.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split(
@@ -1248,8 +1249,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         route = hero.split("void AMoonfallHeroPawn::ControllerSprintOrSearch()", 1)[1].split("\n}", 1)[0]
         self.assertIn("if(bInventoryOpen)", route)
         self.assertIn("if(HasRingNavigationFocus())return;", route)
-        self.assertIn("OpenInventorySearch();", route)
-        self.assertLess(route.index("OpenInventorySearch();"), route.index("BeginSprint();"))
+        self.assertIn("bRuneSearchPress=true;", route)
+        self.assertLess(route.index("bRuneSearchPress=true;"), route.index("BeginSprint();"))
+        release = hero.split("void AMoonfallHeroPawn::ControllerSprintOrSearchRelease()", 1)[1].split("\n}", 1)[0]
+        self.assertIn("OpenInventorySearch();", release)
+        self.assertIn("ToggleRunePanel();return;", release)
+        self.assertLess(release.index("ToggleRunePanel();return;"), release.index("OpenInventorySearch();"))
         self.assertIn("Mode.SetWidgetToFocus(FirstPreset)", opening)
         for preset in ("Ring", "Weapon", "Armor"):
             self.assertIn(f'ApplyPreset(TEXT("{preset}"))', opening)
@@ -1579,7 +1584,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 Code = GetRawEquipmentSlotCode(Slot);", getter)
         self.assertIn("return GetValidatedEquippedTier(Slot) > 0 ? Code : 0;", getter)
         raw = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetRawEquipmentSlotCode(", 1)[1].split(
-            "void AMoonfallHeroPawn::GetValidatedEquipmentCodes(", 1)[0]
+            "\n}", 1)[0]
         for slot, field in enumerate(("EquippedWeaponCode", "EquippedArmorCode", "EquippedAccessoryCode")):
             self.assertIn(f"case {slot}: return {field};", raw)
         self.assertIn("Slot >= MoonfallEquipmentLayout::FullSlotCount) return 0;", raw)
@@ -2102,7 +2107,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Save->Version >= 11", self.hero_cpp)
         self.assertIn("Seen.Contains(Record.DropId)", self.hero_cpp)
         self.assertIn("PendingWorldLoot = Save->Version >= 11", self.hero_cpp)
-        self.assertIn("if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before); return false; }", self.hero_cpp)
+        self.assertIn("if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before);RuneLedger.Bag=OldRunes;return false; }", self.hero_cpp)
         collect = self.hero_cpp.split(
             "bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode",1)[1].split(
             "bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl",1)[0]
@@ -2616,7 +2621,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertEqual(indices, sorted(indices))
         self.assertIn('BindAction(TEXT("EquipBest"), IE_Pressed, this, &AMoonfallHeroPawn::EquipBestInventoryAction)', self.hero_cpp)
         self.assertIn("void EquipBestInventoryAction();", self.hero_h)
-        self.assertIn("void AMoonfallHeroPawn::EquipBestInventoryAction() { if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }", self.hero_cpp)
+        action = self.hero_cpp.split("void AMoonfallHeroPawn::EquipBestInventoryAction()", 1)[1].split("}", 1)[0]
+        self.assertIn("if(IsRunePanelOpen())return;", action)
+        self.assertIn("if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades();", action)
         self.assertIn('int32 EquipBestInventoryUpgrades();', self.hero_h)
         self.assertIn('void OnBestLoadoutEquipped(int32 UpgradesEquipped);', self.hero_h)
         body = self.hero_cpp.split("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()", 1)[1].split(
@@ -8104,7 +8111,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                      "AscendInventoryItemRarity", "ForgeInventoryItemLevels",
                      "EquipBestInventoryUpgrades"):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
-            entry = body.split("{", 1)[1].split(";", 1)[0]
+            entry = body.split("{", 1)[1]
+            if entry.lstrip().startswith("if(!HasAlignedInventoryInstances())return false;"):
+                entry = entry.split(";", 1)[1]
+            entry = entry.split(";", 1)[0]
             for guard in ("!GetWorld()", "IsActorBeingDestroyed()", "bWorldProgressLoadInProgress",
                           "bTalentAllocationInProgress", "bPersistentSaveWritesBlocked"):
                 self.assertIn(guard, entry, name)
@@ -8114,7 +8124,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("int32 DefeatedEquipmentSelection[24] = {};", self.hero_h)
         extra = equip.split("if (SlotIndex >= MoonfallEquipmentLayout::LegacySlotCount)", 1)[1].split("int32* EquippedTier", 1)[0]
         self.assertIn("ExtraEquippedCodes[SlotIndex-MoonfallEquipmentLayout::LegacySlotCount]", extra)
-        self.assertIn("if (ExtraCode == Code) return false;", extra)
+        self.assertIn("if (ExtraCode == Code) {", extra)
+        self.assertIn("WornRuneInstanceIds[SlotIndex]==GetBagItemInstanceId(InventoryIndex)", extra)
+        self.assertIn("BindWornRuneInstance(SlotIndex,InventoryIndex);", extra)
         self.assertIn("DefeatedEquipmentSelection[SlotIndex] = Code;", extra)
         self.assertIn("ExtraCode = Code;", extra)
         self.assertNotIn("MaxHealth", extra)
@@ -8215,7 +8227,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(spawn.index(guard), spawn.index("RollEquipmentCode("))
         for guard in ("Record.Location.ContainsNaN()", "Record.Location.SizeSquared() >= 1.0e14f"):
             self.assertLess(spawn.index(guard), spawn.index("Drops.Add(Record)"))
-        self.assertLess(spawn.index("Drops.Add(Record)"), spawn.index("RegisterPersistentEquipmentDrops(Drops)"))
+        self.assertLess(spawn.index("Drops.Add(Record)"), spawn.index("RegisterPersistentEquipmentDrops(Drops,static_cast<int32>(Reward))"))
 
     def test_scripted_equipment_grants_roll_back_on_failed_save(self):
         grant = self.hero_cpp.split("void AMoonfallHeroPawn::AwardEquipmentDrop(", 1)[1].split("bool AMoonfallHeroPawn::CollectGroundEquipmentCode(", 1)[0]
