@@ -119,6 +119,19 @@ enum class EMoonfallShieldStyle : uint8
  TowerShield=4
 };
 
+// Inclusive shield progression range, same canonical slot/trait/rarity.
+USTRUCT(BlueprintType)
+struct FMoonfallShieldProgressionStyle
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ int32 FirstItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ int32 LastItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ EMoonfallShieldStyle Style=EMoonfallShieldStyle::None;
+};
+
 // Optional authored animations indexed by the existing four attack angles.
 // Missing entries preserve the hero's existing animation assets.
 USTRUCT(BlueprintType)
@@ -140,6 +153,8 @@ public:
  // Only explicit valid offhand item bindings provide shield protection.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
  TMap<int32,EMoonfallShieldStyle> ShieldStyles;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ TArray<FMoonfallShieldProgressionStyle> ShieldProgressionStyles;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
  EMoonfallShieldStyle GetEquippedShieldStyle() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
