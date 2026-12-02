@@ -19,6 +19,14 @@ inline int RangedRepositionMode(double Distance){
  if(!std::isfinite(Distance)||Distance<0.0)return 0;
  return Distance<280.0?-1:Distance>520.0?1:0;
 }
+// Authored ordinary melee personalities. Zero preserves existing behavior.
+struct FPersonality {float Chase,Flank,Strafe;};
+constexpr FPersonality Personality(int Kind,bool Eligible){
+ if(!Eligible)return {1.f,1.f,1.f};
+ return Kind==1?FPersonality{1.12f,0.65f,0.85f}:
+        Kind==2?FPersonality{0.95f,1.35f,1.15f}:
+        Kind==3?FPersonality{0.85f,1.05f,1.25f}:FPersonality{1.f,1.f,1.f};
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
