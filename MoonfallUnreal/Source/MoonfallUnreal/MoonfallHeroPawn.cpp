@@ -3039,6 +3039,11 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     MoonfallSpellBook::CommitElementMark(Enemy->ElementMark,School,Time,Enemy->bBoss);
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f)
     MoonfallSpellBook::CommitDebuff(Enemy->ElementDebuffs,School,Time,!Enemy->bBoss&&!Enemy->bElite);
+   if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
+    if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
+    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage,Time,true))
+     Enemy->ElementPeriodicSource=this;
+   }
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
