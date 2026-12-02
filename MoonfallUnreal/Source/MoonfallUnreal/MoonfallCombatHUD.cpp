@@ -219,11 +219,17 @@ void AMoonfallCombatHUD::DrawHUD()
  const auto DrawCurrencyStrip=[this,Hero](float X,float Y,float Width,float Height,float MaxScale,const FString& Prefix){
   if(!FMath::IsFinite(Width)||Width<=0.f)return;
   const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(Hero->WalletCopper)?Hero->WalletCopper:0};
-  const FString Labels[]={Prefix,
-   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Gold()).c_str()))+TEXT("g"),
-   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Silver()).c_str()))+TEXT("s"),
-   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.LooseCopper()).c_str()))+TEXT("c"),
-   FString(TEXT("Salvage "))+UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Hero->Salvage).c_str())};
+  if(!bCurrencyLabelsCached||CachedCurrencyCopper!=Wallet.Copper||CachedCurrencySalvage!=Hero->Salvage){
+   CachedCurrencyLabels[0]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Gold()).c_str()))+TEXT("g");
+   CachedCurrencyLabels[1]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Silver()).c_str()))+TEXT("s");
+   CachedCurrencyLabels[2]=FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.LooseCopper()).c_str()))+TEXT("c");
+   CachedCurrencyLabels[3]=FString(TEXT("Salvage "))+UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Hero->Salvage).c_str());
+   CachedCurrencyCopper=Wallet.Copper;
+   CachedCurrencySalvage=Hero->Salvage;
+   bCurrencyLabelsCached=true;
+  }
+  const FString* Labels[]={&Prefix,&CachedCurrencyLabels[0],&CachedCurrencyLabels[1],
+   &CachedCurrencyLabels[2],&CachedCurrencyLabels[3]};
   const FLinearColor Colors[]={FLinearColor(0.82f,0.84f,0.90f),
    FLinearColor(1.f,0.83f,0.38f),FLinearColor(0.82f,0.86f,0.93f),
    FLinearColor(0.95f,0.60f,0.36f),FLinearColor(0.60f,0.90f,0.85f)};
@@ -231,13 +237,13 @@ void AMoonfallCombatHUD::DrawHUD()
   const int32 First=Prefix.IsEmpty()?1:0;
   for(int32 I=First;I<5;++I){
    float LabelHeight=0.f;
-   GetTextSize(Labels[I],Widths[I],LabelHeight,nullptr,1.f);
+   GetTextSize(*Labels[I],Widths[I],LabelHeight,nullptr,1.f);
    TextHeight=FMath::Max(TextHeight,LabelHeight);
   }
   const auto Layout=MoonfallCurrencyLayout::Resolve(Widths,TextHeight,Width,Height,MaxScale,First==0);
   if(!Layout.Valid)return;
   for(int32 I=First;I<5;++I)
-   DrawText(Labels[I],Colors[I],X+Layout.X[I],Y+Layout.Y[I],nullptr,Layout.Scale);
+   DrawText(*Labels[I],Colors[I],X+Layout.X[I],Y+Layout.Y[I],nullptr,Layout.Scale);
  };
  // Shared, fixed-cost panel frame for all major Unreal menus.
  // Painting accents does not change mouse hit targets, layouts, or controls.
