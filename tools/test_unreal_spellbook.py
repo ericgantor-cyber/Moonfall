@@ -328,6 +328,17 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_salvage_rejects_truncated_rewards_before_removing_items(self):
+        hero = HERO.read_text()
+        salvage = hero.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split(
+            "bool AMoonfallHeroPawn::UpgradeInventoryItem(", 1)[0]
+        cap = salvage.index("if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;")
+        self.assertLess(salvage.index("if (Salvage < 0 || Salvage > MaxSalvage"), cap)
+        self.assertLess(cap, salvage.index("Salvage = PreviousSalvage + SalvageReward;"))
+        self.assertLess(cap, salvage.index("InventoryItemCodes.RemoveAt(InventoryIndex);"))
+        self.assertIn("InventoryItemCodes.Insert(Code,InventoryIndex);", salvage)
+        self.assertIn("Salvage=PreviousSalvage;", salvage)
+
     def test_direct_gear_mutations_reject_competing_menu_owners(self):
         hero = HERO.read_text()
         for return_type, method, mutation in (
