@@ -175,6 +175,8 @@ public:
  TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets;
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
  EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
+ EMoonfallWeaponMoveset GetWeaponMovesetForCode(int32 Code) const;
+ FString GetWeaponItemLabel(int32 Code) const;
  // UI hides the old chain when the validated equipped weapon changes.
  bool IsSwordFlowForEquippedWeapon() const;
  // Stable native class policy, independent of possession timing or editable tags.
