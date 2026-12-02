@@ -1174,7 +1174,11 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  const bool bCombat=FMath::IsFinite(WorldNow)&&FMath::IsFinite(CombatRecoveryEndsAt)&&WorldNow<CombatRecoveryEndsAt;
  const auto Seraph=MoonfallWorldPolicy::SeraphVisuals(MoralityAlignment,bCombat,bFinisher,bReduceMotion);
  const float Flourish=MoonfallWorldPolicy::SeraphFinisherEnvelope(FinisherAge,bReduceMotion);
- const float WingSpread=Seraph.WingSpread-(bFinisher&&!bReduceMotion?0.20f*(1.f-Flourish):0.f);
+ const float AscensionAge=WorldNow-AscensionPresentationStartedAt;
+ const float AscensionCue=Health>0.f&&((bRadiant&&AscensionPresentationPath==1)||(Stage<0&&AscensionPresentationPath==2))
+     ?MoonfallWorldPolicy::AscensionEnvelope(AscensionAge,bReduceMotion):0.f;
+ const float WingSpread=bRadiant?FMath::Min(1.65f,Seraph.WingSpread-(bFinisher&&!bReduceMotion?0.20f*(1.f-Flourish):0.f)+0.35f*AscensionCue)
+      :1.f+0.35f*AscensionCue;
  const double RepairNow=FPlatformTime::Seconds();
  const bool bStageChanged=Stage!=CurrentMoralityAdornmentStage;
  bool bDamagedLayout=false;
@@ -1244,7 +1248,8 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
   }
  }
  // Keep the bounded component count and adjust only the radiant wing pose.
- if(bRadiant&&CurrentMoralityAdornmentStage==Stage&&MoralityAdornmentPieces.Num()==(bCrown?18:12)){
+ if(Stage!=0&&CurrentMoralityAdornmentStage==Stage&&MoralityAdornmentPieces.Num()==(bCrown?18:12)
+     &&(bRadiant||AscensionCue>0.f||bAscensionPoseApplied)){
   for(int32 Index=0;Index<12;++Index){
    UStaticMeshComponent* Piece=MoralityAdornmentPieces[Index];
    if(!IsValid(Piece))continue;
@@ -1252,16 +1257,18 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
    const float T=(Index%6)/5.f;
    const FVector From(-30.f,Side*(13.f+25.f*T),HalfHeight*0.38f-22.f*T);
    const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T)*WingSpread,
-       HalfHeight*0.38f+82.f-T*144.f);
+       HalfHeight*0.38f+(bRadiant?82.f:60.f)-T*(bRadiant?144.f:170.f));
    const FTransform Pose(FRotationMatrix::MakeFromZ(To-From).Rotator(),
        (From+To)*0.5f,FVector((23.f-5.f*T)/100.f,12.f/100.f,(To-From).Size()/100.f));
    if(!Piece->GetRelativeTransform().Equals(Pose,0.001f))Piece->SetRelativeTransform(Pose);
   }
  }
- if(bRadiant&&bCrown&&IsValid(MoralityCrownGlow)){
-  if(!FMath::IsNearlyEqual(MoralityCrownGlow->Intensity,Seraph.CrownIntensity))
-   MoralityCrownGlow->SetIntensity(Seraph.CrownIntensity);
+ if(bCrown&&IsValid(MoralityCrownGlow)){
+  const float Intensity=(bRadiant?Seraph.CrownIntensity:350.f)+250.f*AscensionCue;
+  if(!FMath::IsNearlyEqual(MoralityCrownGlow->Intensity,Intensity))
+   MoralityCrownGlow->SetIntensity(Intensity);
  }
+ bAscensionPoseApplied=AscensionCue>0.f;
  // Authored looping fire is optional; the native crown and glow remain
  // visible even without it. Reduced-motion mode suppresses moving particles.
  UNiagaraSystem* SelectedFire=bRadiant&&IsValid(SeraphCrownFireSystem)?SeraphCrownFireSystem:CrownFireSystem;
@@ -1792,6 +1799,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  RefreshAirPocketGuide();
  RefreshSwimPose();
  RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);
+ // Smooth the short pose using the existing hero Tick, never a new timer.
+ if(GetWorld()&&!bReduceMotion&&Health>0.f){
+  const float Age=GetWorld()->GetTimeSeconds()-AscensionPresentationStartedAt;
+  if((Age>=0.f&&Age<MoonfallWorldPolicy::AscensionPresentationSeconds)||bAscensionPoseApplied)
+   RefreshMoralityAdornments();
+ }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
@@ -2245,6 +2258,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("EmergencySurface"), IE_Pressed, this, &AMoonfallHeroPawn::EmergencySurfaceAction);
  Input->BindAction(TEXT("RacePower"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerRacePower);
  Input->BindAction(TEXT("MoralityAscension"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerMoralityAscension);
+ Input->BindAction(TEXT("ControllerMoralityPower"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerMoralityPowerPressed);
+ Input->BindAction(TEXT("ControllerMoralityPower"), IE_Released, this, &AMoonfallHeroPawn::ControllerMoralityPowerReleased);
  Input->BindAction(TEXT("OptionsUp"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsUp);
  Input->BindAction(TEXT("OptionsDown"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsDown);
  Input->BindAction(TEXT("OptionsLeft"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsLeft);
@@ -9511,6 +9526,26 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
  if (!GetWorld()) return 0.f;
  return FMath::Max(0.f, RacePowerActiveUntil - GetWorld()->GetTimeSeconds());
 }
+void AMoonfallHeroPawn::ControllerMoralityPowerPressed(){
+ ControllerMoralityPressedAt=-1.0;
+ if(IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ if(bOptionsOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())return;
+ if(bInventoryOpen){TriggerRacePower();return;}
+ const double Now=FPlatformTime::Seconds();
+ if(FMath::IsFinite(Now)&&Now>=0.0)ControllerMoralityPressedAt=Now;
+}
+void AMoonfallHeroPawn::ControllerMoralityPowerReleased(){
+ const double Started=ControllerMoralityPressedAt;
+ ControllerMoralityPressedAt=-1.0;
+ if(Started<0.0||IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+    ||bSpellBookOpen||bQuestLogOpen)return;
+ const double Held=FPlatformTime::Seconds()-Started;
+ if(!FMath::IsFinite(Held)||Held<0.0||Held>10.0)return;
+ if(MoonfallWorldPolicy::IsAscensionHold(Held))ActivateMoralityAscension();
+ else ActivateRacePower();
+}
 float AMoonfallHeroPawn::GetAscensionCooldownRemaining() const {
  if(!GetWorld()||!FMath::IsFinite(AscensionReadyAt))return MoonfallWorldPolicy::AscensionCooldown;
  const float Now=GetWorld()->GetTimeSeconds();
@@ -9594,7 +9629,14 @@ bool AMoonfallHeroPawn::ActivateMoralityAscension(){
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
  if(Profile.HealFraction>0.f)OnHealthChanged(Health,MaxHealth);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
- if(!bReduceMotion)TryPlayAuthoredSpellImpact(Profile.School,Origin,1.f);
+ AscensionPresentationStartedAt=Now;
+ AscensionPresentationPath=static_cast<int32>(Profile.Path);
+ if(!bReduceMotion){
+  const int32 Index=AscensionPresentationPath-1;
+  if(AscensionImpactSystems.Num()!=3||!AscensionImpactSystems.IsValidIndex(Index)
+      ||!TryPlayBoundedSpellFX(AscensionImpactSystems[Index].Get(),Origin,1.f))
+   TryPlayAuthoredSpellImpact(Profile.School,Origin,1.f);
+ }
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
  OnMoralityAscension(FName(Profile.Path==AscensionPath::Celestial?TEXT("Celestial"):Profile.Path==AscensionPath::Abyssal?TEXT("Abyssal"):TEXT("Twilight")));
  return true;
