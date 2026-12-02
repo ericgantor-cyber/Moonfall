@@ -109,6 +109,14 @@ namespace MoonfallMoney {
  static_assert(DiplomaticStockPrice(100,6)==0);
  static_assert(StockLevy(DiplomaticStockPrice(100,5),2)==10);
  static_assert(RegimePurchasePrice(DiplomaticStockPrice(FactionPurchasePrice(1,0,0,100),5),1)>GearSalePrice(1,0,0));
+ // Shortage premium is rounded to copper before diplomatic and regime prices.
+ constexpr Coins SupplyStockPrice(Coins base,int percent){
+  if(!Valid(base)||base<=0||(percent!=100&&percent!=105&&percent!=110))return 0;
+  const Coins quote=(base*percent+99)/100;
+  return Valid(quote)?quote:0;
+ }
+ static_assert(SupplyStockPrice(100,105)==105&&SupplyStockPrice(101,110)==112);
+ static_assert(SupplyStockPrice(MaxCoins,110)==0&&SupplyStockPrice(100,99)==0);
  // Authored faction specialties: Ashen weapons, Stone armor, Wanderer rings.
  constexpr int SpecialtySlot(int Faction) {return Faction==1?0:Faction==2?1:Faction==3?8:2;}
  constexpr int SpecialtyRarity(int Level,int Standing) {

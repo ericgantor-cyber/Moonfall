@@ -1833,7 +1833,8 @@ void AMoonfallCombatHUD::DrawHUD()
      Borders+=FString::Printf(TEXT("E: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,LocalDanger,DangerMode->GetRegionalDanger(Selected+1)),Hero->RegionalTreatyMask,Selected))));
     const int Rank=DiplomaticInfluenceRank(Hero->RegionalTreatyMask);
     const int Privilege=RegionalTradePrivilege(Hero->RegionalTreatyMask,Selected);
-    Lore=FString::Printf(TEXT("%s %d/5 | Stock -%d%%. "),UTF8_TO_TCHAR(InfluenceTitle(Rank)),Rank,Privilege)
+    const auto Supply=RegionalSupply(Selected,Hero->RecordedChronicleEnding,LocalDanger,Hero->RegionalTreatyMask);
+    Lore=FString::Printf(TEXT("Supply: %s | %s %d/5 | Pact -%d%%. "),UTF8_TO_TCHAR(SupplyLabel(Supply)),UTF8_TO_TCHAR(InfluenceTitle(Rank)),Rank,Privilege)
       +TEXT("Borders: ")+Borders+TEXT(". ")+Lore;
    }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
