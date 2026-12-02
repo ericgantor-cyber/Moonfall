@@ -989,6 +989,8 @@ private:
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
+ float NextRestorationMasteryAt=0.f;
+ void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
  bool TryCollectMasteryOrb(int32 Region,int32 Index,MoonfallSkillMastery::Orb Kind);
  void ReconcileMasteryOrbOverlaps();
