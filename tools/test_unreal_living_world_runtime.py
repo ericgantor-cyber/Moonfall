@@ -12,6 +12,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
 #include <cassert>
+#include <initializer_list>
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
@@ -115,6 +116,15 @@ int main(){
   assert(v.Radiance==0.f||v.Corruption==0.f);
   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
+ }
+ // Exhaustively cover every valid alignment with boundary and extreme deltas.
+ for(int score=-1000;score<=1000;++score){
+  for(int delta : {std::numeric_limits<int>::min(),-2001,-2000,-1500,-1001,-1000,-25,-1,0,1,25,1000,1001,1500,2000,2001,std::numeric_limits<int>::max()}){
+   const long long sum=static_cast<long long>(score)+delta;
+   const int expected=sum<-1000?-1000:sum>1000?1000:static_cast<int>(sum);
+   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,delta,true)==expected);
+   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,delta,false)==score);
+  }
  }
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
@@ -245,7 +255,8 @@ int main(){
         with tempfile.TemporaryDirectory() as d:
             source=Path(d)/"sim.cpp";exe=Path(d)/"sim"
             source.write_text(code)
-            subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True,check=True)
+            compiled = subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True)
+            self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
             subprocess.run([str(exe)],check=True)
     def test_regional_crowns_and_dungeon_wall_art_are_visual_only(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
