@@ -220,10 +220,10 @@ void AMoonfallCombatHUD::DrawHUD()
   if(!FMath::IsFinite(Width)||Width<=0.f)return;
   const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(Hero->WalletCopper)?Hero->WalletCopper:0};
   const FString Labels[]={Prefix,
-   FString::Printf(TEXT("%lldg"),static_cast<long long>(Wallet.Gold())),
-   FString::Printf(TEXT("%llds"),static_cast<long long>(Wallet.Silver())),
-   FString::Printf(TEXT("%lldc"),static_cast<long long>(Wallet.LooseCopper())),
-   FString::Printf(TEXT("Salvage %d"),Hero->Salvage)};
+   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Gold()).c_str()))+TEXT("g"),
+   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.Silver()).c_str()))+TEXT("s"),
+   FString(UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Wallet.LooseCopper()).c_str()))+TEXT("c"),
+   FString(TEXT("Salvage "))+UTF8_TO_TCHAR(MoonfallCurrencyLayout::FormatAmount(Hero->Salvage).c_str())};
   const FLinearColor Colors[]={FLinearColor(0.82f,0.84f,0.90f),
    FLinearColor(1.f,0.83f,0.38f),FLinearColor(0.82f,0.86f,0.93f),
    FLinearColor(0.95f,0.60f,0.36f),FLinearColor(0.60f,0.90f,0.85f)};
