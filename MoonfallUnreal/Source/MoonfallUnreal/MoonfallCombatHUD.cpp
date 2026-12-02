@@ -1518,7 +1518,12 @@ void AMoonfallCombatHUD::DrawHUD()
   const uint32 ChronicleDefeated = static_cast<uint32>(Hero->DefeatedDungeonBossMask);
   const auto WorldChronicle = MoonfallChronicle::SummarizeWorld(
       ChronicleDiscovered, ChronicleDefeated);
-  if (WorldChronicle.Valid) {
+  if(Hero->IsStrongholdTravelUnlocked(Selected)){
+   DrawRect(FLinearColor(0.15f,0.32f,0.23f,0.95f),Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
+   DrawHoverFrame(Left+13.f,Top+Height-27.f,AtlasSidebarWidth-22.f,21.f);
+   DrawText(Hero->IsStrongholdTravelArmed()?TEXT("CONFIRM TRAVEL [A]"):TEXT("FAST TRAVEL [A]"),
+      FLinearColor::White,Left+18.f,Top+Height-24.f,nullptr,Scale*AtlasSideTextScale*0.75f);
+  }else if (WorldChronicle.Valid) {
    const FString WorldLabel = AtlasSidebarWidth < 175.f
       ? FString::Printf(TEXT("%d/42 | %d/6 ACTS"),
           WorldChronicle.ChaptersRevealed, WorldChronicle.ActsCompleted)
