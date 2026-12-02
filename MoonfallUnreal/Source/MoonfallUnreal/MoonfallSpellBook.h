@@ -21,6 +21,12 @@ inline constexpr FSpell Spells[6] = {
  {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+// Three six-school banks: left, right and dual. Only magical weapon styles
+// use authored casting slots; a malformed cast never selects an asset.
+inline constexpr int CastMontageSlot(int Style,int School,int Hand,bool Dual){
+ return Style<4||Style>7||School<0||School>=SpellCount||Hand<0||Hand>1
+     ||(Dual&&Hand!=0)?-1:School+SpellCount*(Dual?2:Hand);
+}
 // Four bounded specialization milestones, independent of the rank damage bonus.
 inline constexpr int SpecializationTier(int Rank){
  return Rank<3||Rank>10?0:Rank>=10?4:Rank>=7?3:Rank>=5?2:1;
