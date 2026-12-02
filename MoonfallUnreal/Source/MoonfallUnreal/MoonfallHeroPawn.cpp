@@ -233,7 +233,8 @@ int64 AMoonfallHeroPawn::GetBagItemInstanceId(int32 Index) const{
 namespace {
 bool RuneGearMetadata(int32 Code,int& Rarity,MoonfallRuneSockets::Target& Gear,bool& Perk){
  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
- if(!Item.IsValid())return false;
+ if(!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
+      MoonfallEquipmentLayout::EInventoryOperation::Equip))return false;
  using namespace MoonfallRuneSockets;
  const int Slot=Item.Slot;
  if(Slot==0){Gear=Target::Weapon;Perk=true;}
@@ -465,7 +466,7 @@ void AMoonfallHeroPawn::RefreshRuneHealthCapacity(){
  if(Desired==AppliedRuneHealthCapacity)return;
  MaxHealth=Base+Desired;AppliedRuneHealthCapacity=Desired;
  // Equipping vitality cannot heal; removing it can only clamp current HP.
- if(Health>0.f)Health=FMath::Clamp(Health,1.f,MaxHealth);
+ if(Health>0.f)Health=FMath::Min(Health,MaxHealth);
 }
 MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() const{
  using namespace MoonfallRuneSockets;
@@ -1474,6 +1475,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
     &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress){
   const float Before=MaxHealth;RefreshRuneHealthCapacity();
   if(Before!=MaxHealth)OnHealthChanged(Health,MaxHealth);
+  if(IsActorBeingDestroyed())return;
  }
  if(auto* Pointer=BackpackPointerOwner.Get()){
   int32 PointerW=0,PointerH=0;
