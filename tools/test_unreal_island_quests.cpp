@@ -427,7 +427,7 @@ static void TestElementalAffinity(){
                         if(Rating==0||School==3)assert(Damage==Neutral);
                         if(Rating>0)assert(Damage<=Neutral);
                         if(Rating<0)assert(Damage>=Neutral);
-                        const float SplashDamage=SpellHitDamage(Neutral*Factor,float(Multiplier));
+                        const float SplashDamage=SpellHitDamage(Raw*Factor,float(Multiplier));
                         assert(SplashDamage<=650.f*Multiplier);
                         for(int I=0;I<Splash(School).Cap;++I)
                             assert(SplashDamage*SplashScale(School,I)<=650.f*Multiplier*SplashScale(School,I));
@@ -453,8 +453,13 @@ static void TestElementalReactions(){
                 for(float T:Times){
                     FElementMark Mark{};
                     CommitElementMark(Mark,First,0.f,Boss);
-                    const bool Pair=(First==0&&Second==1)||(First==1&&Second==0)
-                        ||(First==1&&Second==4)||(First==4&&Second==1);
+                    const int Lo=First<Second?First:Second,Hi=First<Second?Second:First;
+                    const bool Pair=(Lo==0&&(Hi==1||Hi==4||Hi==5))
+                        ||(Lo==1&&Hi==4)||(Lo==2&&(Hi==4||Hi==5));
+                    const auto Kind=ReactionPair(First,Second);
+                    assert((Kind!=ReactionId::None)==Pair);
+                    assert(Kind==ReactionPair(Second,First));
+                    assert((ReactionName(Kind)[0]!='\0')==Pair);
                     const bool React=Pair&&T<3.f;
                     const float Multiplier=ReactionMultiplier(Mark,Second,T,Boss);
                     assert(Multiplier==(React?(Boss?1.05f:1.10f):1.f));
@@ -925,8 +930,36 @@ static void TestElementalStatusSnapshot(){
     assert(StatusSnapshot(D,P,std::numeric_limits<float>::quiet_NaN(),true,true,4.f).Count==0);
     std::printf("Elemental HUD status policy: %u cases (not native rendering).\n",Cases);
 }
+// Verify pair identity and a single resistance/soft-cap pass at high raw damage.
+static void TestExpandedReactionDamage(){
+    using namespace MoonfallSpellBook;
+    using namespace MoonfallAttributes;
+    unsigned Cases=0;
+    for(int A=0;A<6;++A)
+      for(int B=0;B<6;++B)
+        for(int Rating=-2000;Rating<=3000;Rating+=500)
+          for(int Raw=50;Raw<=1500;Raw+=50)
+            for(int Cast=1;Cast<=2;++Cast){
+              FElementMark M{};
+              CommitElementMark(M,A,0.f,false);
+              const float R=ResistanceMultiplier(B,Rating);
+              const float Combo=ReactionMultiplier(M,B,1.f,false);
+              const float Neutral=SpellHitDamage(Raw*R,float(Cast));
+              const float Reacted=SpellHitDamage(Raw*R*Combo,float(Cast));
+              assert(Reacted>=Neutral&&Reacted<=650.f*Cast);
+              if(ReactionPair(A,B)==ReactionId::None)assert(Reacted==Neutral);
+              for(int I=0;I<Splash(B).Cap;++I){
+                const float Secondary=Neutral*SplashScale(B,I);
+                assert(Secondary>=0.f&&Secondary<=650.f*Cast*SplashScale(B,I));
+              }
+              ++Cases;
+            }
+    assert(Cases==23760);
+    std::printf("Expanded elemental reaction damage policy: %u cases.\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestExpandedReactionDamage();
     TestElementalStatusSnapshot();
     TestFrostFreezeControl();
     TestElementalPeriodicDamage();
