@@ -97,6 +97,10 @@ int main() {
  if(ChainBlendTime(0.f,false)!=0.06f||ChainBlendTime(std::nanf(""),true)!=0.06f||
     ChainBlendTime(0.01f,false)!=0.04f||ChainBlendTime(5.f,true)!=0.12f||
     !(ChainBlendTime(0.4f,true)>ChainBlendTime(0.4f,false)))return 41;
+ if(ReactionDuration(-1,false,false)!=0.f||ReactionDuration(4,false,true)!=0.f||
+    ReactionDuration(0,false,false)!=0.24f||ReactionDuration(1,false,false)!=0.22f||
+    ReactionDuration(2,true,true)!=0.23f||ReactionDuration(3,true,false)!=0.22f||
+    *ReactionCue(-1)||!*ReactionCue(0)||!*ReactionCue(3))return 42;
  using MoonfallOmniattack::Profile;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
@@ -260,6 +264,25 @@ int main() {
             self.assertIn(token, melee)
         self.assertLess(melee.index("const bool bConnected = Dealt > 0.f;"),
                         melee.index("ComboFinisher(IncomingStage,bConnected)"))
+
+    def test_directional_reactions_only_follow_confirmed_damage(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        enemy = (SRC / "MoonfallEnemy.cpp").read_text()
+        reaction = enemy.split("void AMoonfallEnemy::NotifySwordHitReaction(", 1)[1].split(
+            "void AMoonfallEnemy::TakeMeleeDamage(", 1)[0]
+        for token in ("AppliedDamage<=0.f", "Health<=0.f", "NextSwordReactionAt=Now+0.55f",
+                      "!bBoss&&!bElite", "Now>=PostureBrokenUntil", "bReduceMotion||GetNetMode()==NM_DedicatedServer",
+                      "HasPresentationCue(Cue)", "PlayPresentationCue(Cue)"):
+            self.assertIn(token, reaction)
+        for token in ("TakeSpellDamage(", "SetActorLocation(", "NextAttackAt", "WindupEndsAt"):
+            self.assertNotIn(token, reaction)
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertLess(melee.index("if(SideDealt<=0.f)continue;"),
+                        melee.index("Extra->NotifySwordHitReaction("))
+        self.assertLess(melee.index("const bool bConnected = Dealt > 0.f;"),
+                        melee.index("ReactionTarget->NotifySwordHitReaction("))
+        self.assertIn("PrimaryReactionTarget.Get()", melee)
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
