@@ -3675,6 +3675,9 @@ void AMoonfallCombatHUD::DrawHUD()
  // This avoids iterating the entire enemy population twice every rendered frame.
  const AMoonfallEnemy* Boss = nullptr;
  const AMoonfallEnemy* PostureTarget = nullptr;
+ const AMoonfallEnemy* StatusTarget=nullptr;
+ MoonfallSpellBook::FStatusSnapshot ActiveStatus{};
+ double StatusDistanceSq=FMath::Square(1200.f);
  const AMoonfallEnemy* AquaticTarget = nullptr;
  double AquaticDistanceSq = FMath::Square(650.f);
  int32 NearbySwordTell = -1;
@@ -3707,6 +3710,11 @@ void AMoonfallCombatHUD::DrawHUD()
   if (bHasRecentDamage) NearbyDamageEnemies.Add(E);
   // No live combat HUD elements are visible beyond the boss alert radius.
   if (DistSq >= FMath::Square(3000.f) || !FMath::IsFinite(E->Health) || E->Health <= 0.f) continue;
+  // Reuse the existing scan, select only the nearest affected living enemy.
+  if(DistSq<StatusDistanceSq){
+   const auto Effects=E->GetElementalStatus(WorldTime);
+   if(Effects.Count>0){StatusTarget=E;ActiveStatus=Effects;StatusDistanceSq=DistSq;}
+  }
   if (Hero->bWaterSwimming && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
       && DistSq < AquaticDistanceSq && E->GetAquaticWarningRemaining(WorldTime)>0.f) {
    AquaticTarget = E;
@@ -3843,6 +3851,34 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
      Hero->GetTotalDefeatedDungeonBosses(),Hero->GetClearedDungeonZoneCount()),
      FLinearColor(0.75f,0.92f,0.83f),X,Y+112.f,nullptr,0.76f);
+ }
+ // Fixed screen-space status strip, not floating labels above characters.
+ // Label and countdown are redundant with color; no animation or new scan.
+ if(IsValid(StatusTarget)&&ActiveStatus.Count>0&&Canvas->SizeX>=760.f&&Canvas->SizeY>=520.f
+     &&!Hero->bWaterSwimming){
+  const float TileW=86.f, Gap=4.f, W=ActiveStatus.Count*(TileW+Gap)-Gap;
+  const float X=(Canvas->SizeX-W)*0.5f,Y=Canvas->SizeY*0.35f;
+  DrawText(TEXT("NEAREST AFFECTED ENEMY"),FLinearColor::White,X,Y-16.f,nullptr,0.74f);
+  using MoonfallSpellBook::StatusId;
+  for(int I=0;I<ActiveStatus.Count;++I){
+   const auto& E=ActiveStatus.Entries[I];
+   const TCHAR* Name=TEXT("WARD");
+   FLinearColor Ink(0.85f,0.70f,1.f);
+   switch(E.Id){
+    case StatusId::Freeze:Name=TEXT("FROZEN");Ink=FLinearColor(0.50f,0.90f,1.f);break;
+    case StatusId::Chill:Name=TEXT("CHILL");Ink=FLinearColor(0.40f,0.75f,1.f);break;
+    case StatusId::Burn:Name=TEXT("BURN");Ink=FLinearColor(1.f,0.55f,0.24f);break;
+    case StatusId::Poison:Name=TEXT("POISON");Ink=FLinearColor(0.55f,0.95f,0.40f);break;
+    case StatusId::Frostbite:Name=TEXT("FROSTBITE");Ink=FLinearColor(0.65f,0.88f,1.f);break;
+    case StatusId::Weakness:Name=TEXT("WEAKNESS");Ink=FLinearColor(0.95f,0.82f,0.42f);break;
+    case StatusId::Ward:break;
+   }
+   const float PX=X+I*(TileW+Gap);
+   DrawRect(FLinearColor(0.045f,0.035f,0.065f,0.96f),PX,Y,TileW,38.f);
+   DrawText(Name,Ink,PX+4.f,Y+3.f,nullptr,0.74f);
+   DrawText(FString::Printf(TEXT("%.1fs"),E.Seconds),FLinearColor::White,PX+4.f,Y+17.f,nullptr,0.74f);
+   DrawRect(Ink,PX,Y+34.f,TileW*FMath::Clamp(E.Seconds/E.Duration,0.f,1.f),4.f);
+  }
  }
  // Show only the nearest engaged non-boss posture target to avoid clutter.
  if (PostureTarget && GetOwningPlayerController()) {
