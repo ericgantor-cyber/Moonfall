@@ -1230,8 +1230,31 @@ static void TestMagicalWeaponMovesets(){
  }
  FWeaponStyleChoice Invalid{};Invalid.Offer(8);assert(Invalid.Conflicted&&Invalid.Resolve()==0);
 }
+static void TestNativeMagicalWeaponAcquisition(){
+ using namespace MoonfallOmniattack;
+ unsigned Cases=0;
+ for(int Trait=-1;Trait<=4;++Trait)
+  for(int Rarity=-1;Rarity<=6;++Rarity)
+   for(int Tier=0;Tier<=26;++Tier){
+    const int Style=NativeWeaponStyle(Trait,Rarity,Tier);
+    if(Trait!=3||Rarity<1||Rarity>5||Tier<1||Tier>25)assert(Style==0);
+    else {
+     assert(Style==(Rarity==1?4:Rarity==2?5:Rarity==3?6:7));
+     assert(Style==NativeWeaponStyle(Trait,Rarity,1));
+     assert(Style==NativeWeaponStyle(Trait,Rarity,25));
+    }
+    ++Cases;
+   }
+ assert(Cases==1296);
+ for(int Level=-1;Level<=101;++Level){
+  const int N=MagicalVendorCount(Level);
+  assert(N==(Level<1||Level>100?0:Level<10?1:Level<20?2:Level<30?3:4));
+  for(int R=1;R<=N;++R)assert(NativeWeaponStyle(3,R,1)==R+3);
+ }
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestNativeMagicalWeaponAcquisition();
     TestMagicalWeaponMovesets();
     TestMagicalWeaponAttunement();
     TestCriticalSchoolEffects();
