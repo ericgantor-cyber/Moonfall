@@ -618,6 +618,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier", code_match)
         for code in ("FirstItemCode", "LastItemCode", "WornCode"):
             self.assertIn("CanWearFullItem(" + code + ", Slot", code_match)
+        visual_match = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualEntryCode(",1)[1].split("float AMoonfallHeroPawn::GetWeaponAttunementVisualStrength",1)[0]
+        for guard in ("Entry.MagicalStyle==INDEX_NONE", "MatchesEquipmentVisualCode(Entry.Slot,Entry.ItemCode,Entry.LastItemCode,Code)", "Entry.Slot!=0||!MoonfallEquipmentLayout::CanWearFullItem(Code,0,MoonfallEquipmentLayout::ActiveSlotCount)", "MoonfallSpellBook::MagicalWeaponVisualMatches(Entry.MagicalStyle,static_cast<int32>(GetWeaponMovesetForCode(Code)),true)"):
+            self.assertIn(guard, visual_match)
         self.assertIn("RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode", register)
         self.assertIn("Entry.LastItemCode = LastItemCode", register)
         self.assertIn("!MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode)", register)
@@ -632,7 +635,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         refresh = hero.split("void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[1].split(
             "void AMoonfallHeroPawn::Tick(", 1)[0]
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
-        self.assertIn("MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])", refresh)
+        self.assertIn("MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot])", refresh)
         self.assertIn("!IsOwnedEquipmentVisual(Visual)", refresh)
         self.assertIn("Entry.FittedPiece.Get() != Visual->GetStaticMesh()", refresh)
         self.assertIn("Entry.FittedSocket != Visual->GetAttachSocketName()", refresh)
@@ -652,7 +655,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", refit)
         self.assertNotIn("Entry->bOriginalVisibility =", refit)
         self.assertNotIn("Entry->ItemCode =", refit)
-        self.assertLess(refresh.index("!MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
+        self.assertLess(refresh.index("!MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
         self.assertLess(refresh.index("!Entry.bAppearanceEnabled"), refresh.index("Layers.Offer"))
         self.assertIn("Entry.bAppearanceEnabled && Layers.Shows", refresh)
@@ -679,9 +682,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("CanAccessEquipmentAppearance()", action)
             self.assertIn("GetValidatedEquipmentCodes(Codes)", action)
             self.assertIn("MatchesEquipmentVisualFit(Entry)", action)
-            self.assertIn("MatchesEquipmentVisualCode", action)
+            self.assertIn("MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])", action)
         self.assertIn("State::Mixed", slot_query)
-        self.assertLess(slot_toggle.index("MatchesEquipmentVisualCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertLess(slot_toggle.index("MatchesEquipmentVisualEntryCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
         self.assertIn("RefreshEquipmentVisuals();", slot_toggle)
         self.assertLess(slot_toggle.index("if (Entry.bAppearanceEnabled == bEnabled) continue;"),
                         slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
@@ -1175,7 +1178,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("DecodeFullItem(", sort.split("Order.Sort(", 1)[1])
         self.assertIn("const FSortKey& KA=Keys[A]", sort)
         self.assertIn("const FSortKey& KB=Keys[B]", sort)
-        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot]', self.hud)
+        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetWeaponItemLabel(SelectedCode):InventorySlotNames[SelectedSlot]', self.hud)
         self.assertIn("return A < B;", sort)
         self.assertIn("if(CachedInventoryOrderRevision==EquipmentInventoryRevision", sort)
         self.assertNotIn("if (InventorySortMode == 0&&InventoryRarityFilter==-1&&InventorySearchText.IsEmpty()) return Order;", sort)
@@ -2325,7 +2328,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
         self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
-        self.assertIn("GetVersatilityBonus() * 0.5f", self.hero_cpp)
+        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
+        self.assertIn("SafeVersatility*0.5f", armor_policy)
         self.assertIn("GetSetPieceCount(1)", hud)
         self.assertIn("GetSetPieceCount(2)", hud)
         self.assertIn("GetSetPieceCount(3)", hud)
@@ -3204,7 +3208,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                           "if (bDualCast) LastCastTime[1] = Time;"):
             self.assertLess(cast.index(committed), cast.index("TryPlayAuthoredSpellImpact("))
         self.assertLess(cast.index("ResolvedImpactOrigin = Origin;"), cast.index("TryPlayAuthoredSpellImpact("))
-        self.assertEqual(cast.count("LineTraceSingleByChannel("), 1)
+        primary, splash = cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)
+        self.assertEqual(primary.count("LineTraceSingleByChannel("), 1)
+        self.assertIn("LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params)", primary)
+        self.assertEqual(splash.count("LineTraceSingleByChannel("), 1)
+        self.assertLess(splash.index("if(AppliedCount>=SplashPolicy.Cap)break;"), splash.index("LineTraceSingleByChannel("))
+        self.assertIn("LineTraceSingleByChannel(Block,SplashCenter,P,ECC_Visibility,Sight)", splash)
+        self.assertIn("&&Block.GetActor()!=Extra)continue;", splash)
+        self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"), splash.index("Extra->TakeSpellDamage(Damage)"))
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
@@ -6829,7 +6840,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
         for guard in ("CanAccessEquipmentAppearance()", "GetValidatedEquipmentCodes(Codes)",
                       "OutStates.IsValidIndex(Slot)", "MatchesEquipmentVisualFit(Entry)",
-                      "MatchesEquipmentVisualCode", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
+                      "MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
             self.assertIn(guard, snapshot)
         self.assertEqual(snapshot.count("GetValidatedEquipmentCodes(Codes)"), 1)
         self.assertNotIn("SetVisibility", snapshot)
