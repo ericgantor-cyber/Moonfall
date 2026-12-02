@@ -227,10 +227,85 @@ static void TestCombatPackScaling(){
     assert(Cases==19200);
     std::printf("Neutral cleave pack matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Illustrative 60-second neutral action scheduler, not an engine replay.
+// One action per 100ms scheduling slot; spells take priority when affordable,
+// otherwise melee uses its own recovery. No AoE spells, incoming damage,
+// movement, global animation lock, talent/race buffs, or crits are assumed.
+static void TestMixedCombatEndurance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    unsigned Cases=0;
+    constexpr int Steps=600;
+    constexpr double Dt=0.1, Capacity=100.0, SwingCost=8.0, StaminaRate=24.0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const float Base=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
+                *(1.f+MeleeLevelBonusBps(L)*0.0001f);
+            const double ManaRate=4.0*(1.f+AccessoryTierManaBonus(Tier));
+            for(int School=0;School<MoonfallSpellBook::SpellCount;++School){
+                const auto& Spell=MoonfallSpellBook::Spells[School];
+                if(Spell.bHealing)continue;
+                const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
+                    *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                for(int Style=0;Style<4;++Style){
+                    for(int CastMultiplier=1;CastMultiplier<=2;++CastMultiplier){
+                        const double SpellCost=Spell.ManaCost*CastMultiplier;
+                        const double SpellDamage=SpellHitDamage(Raw*CastMultiplier,float(CastMultiplier));
+                        assert(std::abs(SpellDamage-SpellHitDamage(Raw,1.f)*CastMultiplier)<0.001);
+                        const int SpellTicks=int(std::ceil(Spell.Cooldown/Dt-0.000001));
+                        int NextSpell=0,NextSwing=0,LastSwing=-100,Angle=0;
+                        int Spells=0,Swings=0,Idle=0;
+                        double Mana=Capacity,Stamina=Capacity,Damage=0,ManaGained=0,StaminaGained=0;
+                        for(int T=0;T<Steps;++T){
+                            if(T>0){
+                                const double Room=Capacity-Mana;
+                                const double Gain=Room<ManaRate*Dt?Room:ManaRate*Dt;
+                                Mana+=Gain;ManaGained+=Gain;
+                                // 0.35s delay: integrate just the eligible part
+                                // of the previous interval, rather than a full tick.
+                                const double Age=(T-LastSwing)*Dt;
+                                const double Eligible=Age<=0.35?0.0:Age>=0.35+Dt?Dt:Age-0.35;
+                                const double SRoom=Capacity-Stamina;
+                                const double SGain=SRoom<StaminaRate*Eligible?SRoom:StaminaRate*Eligible;
+                                Stamina+=SGain;StaminaGained+=SGain;
+                            }
+                            if(T>=NextSpell&&Mana>=SpellCost){
+                                Mana-=SpellCost;Damage+=SpellDamage;
+                                NextSpell=T+SpellTicks;++Spells;
+                            }else if(T>=NextSwing&&Stamina>=SwingCost){
+                                const auto Attack=StyledProfile(Angle,Style);
+                                Damage+=MeleeHitDamage(Base*Attack.DamageScale);
+                                const float RawRecovery=0.48f*Attack.RecoveryScale;
+                                const double Recovery=RawRecovery<0.1f?0.1:RawRecovery>1.5f?1.5:RawRecovery;
+                                NextSwing=T+int(std::ceil(Recovery/Dt-0.000001));
+                                LastSwing=T;Stamina-=SwingCost;
+                                Angle=(Angle+1)%4;++Swings;
+                            }else ++Idle;
+                            assert(Mana>=0&&Mana<=Capacity+0.000001);
+                            assert(Stamina>=0&&Stamina<=Capacity+0.000001);
+                        }
+                        assert(Spells>0&&Swings>0&&Idle>0&&Spells+Swings+Idle==Steps);
+                        assert(std::isfinite(Damage)&&Damage>0);
+                        assert(std::abs(Capacity+ManaGained-Spells*SpellCost-Mana)<0.000001);
+                        assert(std::abs(Capacity+StaminaGained-Swings*SwingCost-Stamina)<0.000001);
+                        assert(Spells*SpellCost<=Capacity+ManaRate*(Steps-1)*Dt+0.000001);
+                        assert(Swings*SwingCost<=Capacity+StaminaRate*(Steps-1)*Dt+0.000001);
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==12000);
+    std::printf("Mixed melee/spell endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
     TestCombatResourcePressure();
     TestCombatPackScaling();
+    TestMixedCombatEndurance();
     {
         using namespace MoonfallAttributes;
         constexpr auto Start=BuildPrimary(1,0,0,0);
