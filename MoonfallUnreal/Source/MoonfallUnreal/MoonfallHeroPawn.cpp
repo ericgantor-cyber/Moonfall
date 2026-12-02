@@ -3464,6 +3464,15 @@ bool TraceSwordCleave(UWorld* World,const FVector& Start,
 }
 }
 
+EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
+{
+ const int32 Code=GetEquipmentSlotCode(0);
+ if(Code<=0)return EMoonfallWeaponMoveset::BalancedSword;
+ const auto* Style=WeaponMovesets.Find(Code);
+ if(!Style||static_cast<uint8>(*Style)>3u)return EMoonfallWeaponMoveset::BalancedSword;
+ return *Style;
+}
+
 void AMoonfallHeroPawn::MeleeAttack()
 {
  if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -3507,6 +3516,7 @@ void AMoonfallHeroPawn::MeleeAttack()
    return -1;
   return MoonfallOmniattack::ValidAngle(Target->SwordGuardAngle) ? Target->SwordGuardAngle : -1;
  };
+ const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  // Recent actual target gives priority to openings and known reach.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
  int32 AvoidAngle = -1, PreferAngle = -1;
@@ -3526,7 +3536,7 @@ void AMoonfallHeroPawn::MeleeAttack()
     float TargetRadius=0.f, TargetHalfHeight=0.f;
     Prior->GetSimpleCollisionCylinder(TargetRadius,TargetHalfHeight);
     ReachableAngles=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,TargetRadius,
-        static_cast<float>(Delta.Z-65.f),TargetHalfHeight);
+        static_cast<float>(Delta.Z-65.f),TargetHalfHeight,WeaponStyleIndex);
    }
    // Bias only a recent, nearby target; the real sweep remains authoritative.
    const float Reach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
@@ -3571,7 +3581,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
      static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle, ReachableAngles);
  SwordFlowStep = SwordFlow.Step;
- const auto& Attack = MoonfallOmniattack::Profile(CurrentSwordAngle);
+ const auto Attack = MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
@@ -3787,7 +3797,8 @@ void AMoonfallHeroPawn::MeleeAttack()
  // A single strike has one stamina charge, combo, critical roll and leech.
  const bool bCleaveFinisher=MoonfallOmniattack::ComboFinisher(IncomingStage,bConnected);
  const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)
-     *MoonfallOmniattack::CleaveFinisherScale(bCleaveFinisher);
+     *MoonfallOmniattack::CleaveFinisherScale(bCleaveFinisher)
+     *MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Cleave;
  if(FMath::IsFinite(CleaveBase)&&CleaveBase>0.f){
   int32 SecondaryIndex=0;
   for(const auto& Contact:CleaveContacts){
