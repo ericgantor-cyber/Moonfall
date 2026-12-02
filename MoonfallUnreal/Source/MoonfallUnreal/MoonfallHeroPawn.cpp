@@ -3506,7 +3506,7 @@ void AMoonfallHeroPawn::MeleeAttack()
    return -1;
   return MoonfallOmniattack::ValidAngle(Target->SwordGuardAngle) ? Target->SwordGuardAngle : -1;
  };
- // Recent actual target only; no homing or additional collision queries.
+ // Recent actual target gives priority to openings and known reach.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
  int32 AvoidAngle = -1, PreferAngle = -1;
  unsigned ReachableAngles=0;
@@ -3534,6 +3534,38 @@ void AMoonfallHeroPawn::MeleeAttack()
     PreferAngle=MoonfallOmniattack::PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady);
    }
   }
+ }
+ // One local broadphase query per accepted armed land swing, only when
+ // there is no stronger known guard/posture or riposte preference.
+ const float Tier = static_cast<float>(GetValidatedEquippedTier(0));
+ if(Tier>0.f&&!bWaterSwimming&&!bCounterReady&&PreferAngle<0){
+  const float CrowdReach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
+  TArray<FOverlapResult> CrowdHits;
+  FCollisionObjectQueryParams CrowdObjects;
+  CrowdObjects.AddObjectTypesToQuery(ECC_WorldStatic);
+  CrowdObjects.AddObjectTypesToQuery(ECC_WorldDynamic);
+  CrowdObjects.AddObjectTypesToQuery(ECC_Pawn);
+  FCollisionQueryParams CrowdQuery(SCENE_QUERY_STAT(MoonfallSwordCrowd),false,this);
+  GetWorld()->OverlapMultiByObjectType(CrowdHits,Position,FQuat::Identity,CrowdObjects,
+      FCollisionShape::MakeSphere(CrowdReach+80.f),CrowdQuery);
+  MoonfallOmniattack::FCrowd Crowd;
+  TSet<AMoonfallEnemy*> Seen;
+  const FVector Right=FVector::CrossProduct(FVector::UpVector,Facing);
+  for(const auto& Candidate:CrowdHits){
+   auto* Target=Cast<AMoonfallEnemy>(Candidate.GetActor());
+   if(!IsValid(Target)||Target->IsActorBeingDestroyed()||Seen.Contains(Target)
+       ||!FMath::IsFinite(Target->Health)||Target->Health<=0.f)continue;
+   const FVector Offset=Target->GetActorLocation()-Position;
+   if(Offset.ContainsNaN()||FMath::Abs(Offset.Z)>140.f
+       ||Offset.SizeSquared2D()>FMath::Square(CrowdReach+80.f))continue;
+   const FVector Direction=Offset.GetSafeNormal2D();
+   if(Direction.IsNearlyZero())continue;
+   Seen.Add(Target);
+   Crowd.Add(static_cast<float>(FVector::DotProduct(Facing,Direction)),
+       static_cast<float>(FVector::DotProduct(Right,Direction)));
+   if(Crowd.Left==2u&&Crowd.Center==2u&&Crowd.Right==2u)break;
+  }
+  PreferAngle=MoonfallOmniattack::CrowdPreference(Crowd);
  }
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
      static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle, ReachableAngles);
@@ -3572,7 +3604,6 @@ void AMoonfallHeroPawn::MeleeAttack()
  AMoonfallEnemy* Enemy = bBlocked ? Cast<AMoonfallEnemy>(Hit.GetActor()) : nullptr;
  bool bLivingTarget = IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && FMath::IsFinite(Enemy->Health)
      && Enemy->Health > 0.f;
- const float Tier = static_cast<float>(GetValidatedEquippedTier(0));
  // Snapshot all contact queries before montage or damage callbacks can move
  // targets, destroy an obstruction, or change the player's equipped weapon.
  TArray<FSwordCleaveContact,TInlineAllocator<MoonfallOmniattack::CleaveSlots>> CleaveContacts;
@@ -3738,7 +3769,9 @@ void AMoonfallHeroPawn::MeleeAttack()
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
  // Resolve the captured contacts, even if the primary absorbed the hit.
  // A single strike has one stamina charge, combo, critical roll and leech.
- const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier);
+ const bool bCleaveFinisher=MoonfallOmniattack::ComboFinisher(IncomingStage,bConnected);
+ const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)
+     *MoonfallOmniattack::CleaveFinisherScale(bCleaveFinisher);
  if(FMath::IsFinite(CleaveBase)&&CleaveBase>0.f){
   int32 SecondaryIndex=0;
   for(const auto& Contact:CleaveContacts){
@@ -3765,7 +3798,7 @@ void AMoonfallHeroPawn::MeleeAttack()
    const float SideDealt=FMath::Clamp(SideBefore-Extra->Health,0.f,SideBefore);
    if(SideDealt<=0.f)continue;
    // Secondary posture pressure is half the primary per-damage rate.
-   if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*0.5f);
+   if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher));
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    Extra=Contact.Target.Get();
    if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)
