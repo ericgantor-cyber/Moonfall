@@ -3677,7 +3677,21 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 NextSwingStage = bNextSameTarget && HitComboStage >= 1
      && HitComboStage < 12 ? HitComboStage + 1 : 1;
  if (!bReduceMotion && GetMesh()) {
-  UAnimMontage* Montage = SwordAngleMontages.IsValidIndex(CurrentSwordAngle)
+  // Style-specific authored assets are optional. Finisher anticipation
+  // affects presentation only; actual finisher bonuses require damage.
+  const auto* WeaponMontages=Tier>0.f?WeaponMontageSets.Find(static_cast<EMoonfallWeaponMoveset>(WeaponStyleIndex)):nullptr;
+  const bool bValidWeaponMontages=WeaponMontages&&WeaponMontages->AngleMontages.Num()<=4
+      &&WeaponMontages->FinisherAngleMontages.Num()<=4;
+  UAnimMontage* Montage=nullptr;
+  if(bValidWeaponMontages){
+   if(bNextSameTarget&&MoonfallOmniattack::ComboFinisher(NextSwingStage-1,true)
+       &&WeaponMontages->FinisherAngleMontages.IsValidIndex(CurrentSwordAngle))
+    Montage=WeaponMontages->FinisherAngleMontages[CurrentSwordAngle].Get();
+   if(!IsValid(Montage)&&WeaponMontages->AngleMontages.IsValidIndex(CurrentSwordAngle))
+    Montage=WeaponMontages->AngleMontages[CurrentSwordAngle].Get();
+  }
+  if(!IsValid(Montage))
+   Montage = SwordAngleMontages.IsValidIndex(CurrentSwordAngle)
       ? SwordAngleMontages[CurrentSwordAngle].Get() : nullptr;
   if (!Montage && ComboMontages.IsValidIndex(NextSwingStage - 1))
    Montage = ComboMontages[NextSwingStage - 1].Get();
@@ -3686,7 +3700,11 @@ void AMoonfallHeroPawn::MeleeAttack()
     const UAnimMontage* Active=Anim->GetCurrentActiveMontage();
     const bool bSwordActive=IsValid(Active)&&Anim->Montage_IsPlaying(Active)
         &&(SwordAngleMontages.ContainsByPredicate([Active](const auto& Entry){return Entry.Get()==Active;})
-           ||ComboMontages.ContainsByPredicate([Active](const auto& Entry){return Entry.Get()==Active;}));
+           ||ComboMontages.ContainsByPredicate([Active](const auto& Entry){return Entry.Get()==Active;})
+           ||(bValidWeaponMontages&&(WeaponMontages->AngleMontages.ContainsByPredicate(
+               [Active](const auto& Entry){return Entry.Get()==Active;})
+              ||WeaponMontages->FinisherAngleMontages.ContainsByPredicate(
+               [Active](const auto& Entry){return Entry.Get()==Active;}))));
     if(bSwordActive&&bNextSameTarget&&NextSwingStage>1){
      // Keep the authored curve; override only the blend time of this play.
      FAlphaBlendArgs Blend(Montage->BlendIn);
