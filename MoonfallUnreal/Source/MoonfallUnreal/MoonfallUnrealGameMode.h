@@ -73,6 +73,8 @@ public:
  int32 GetWantedSeconds(const AMoonfallHeroPawn* Hero) const;
  bool HasGuardPursuitEvidence(const AMoonfallWorldNPC* Guard) const;
  int32 GetGuardStrikeWarningSeconds(const AMoonfallHeroPawn* Hero) const;
+ // Modal entry invalidates pending warnings without clearing wanted evidence.
+ void CancelGuardWarningForModalEntry(const AMoonfallHeroPawn* Hero);
  // Explicit local recruitment; only one registered trusted scout per world.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Companion")
  bool RecruitLocalCompanion(AMoonfallHeroPawn* Hero, AMoonfallWorldNPC* Resident);
