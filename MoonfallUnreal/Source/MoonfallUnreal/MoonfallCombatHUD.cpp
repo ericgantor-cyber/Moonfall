@@ -2279,7 +2279,9 @@ void AMoonfallCombatHUD::DrawHUD()
     using MoonfallWorldPolicy::MoralityRank;
     const int32 Alignment=MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment());
     const auto Rank=MoonfallWorldPolicy::RankForAlignment(Alignment);
-    const TCHAR* TierLabel=Rank==MoralityRank::Demonic?TEXT("Demonic"):
+    const TCHAR* TierLabel=Rank==MoralityRank::Abyssal?TEXT("Abyssal"):
+        Rank==MoralityRank::Celestial?TEXT("Celestial"):
+        Rank==MoralityRank::Demonic?TEXT("Demonic"):
         Rank==MoralityRank::Fallen?TEXT("Fallen"):
         Rank==MoralityRank::Corrupted?TEXT("Corrupted"):
         Rank==MoralityRank::Awakening?TEXT("Awakening"):
