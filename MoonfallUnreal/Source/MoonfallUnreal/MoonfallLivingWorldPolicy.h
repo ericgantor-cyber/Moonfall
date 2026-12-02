@@ -189,6 +189,22 @@ constexpr float SeraphFinisherEnvelope(float age,bool reduceMotion){
 }
 static_assert(SeraphFinisherEnvelope(0.f,false)==0.f&&SeraphFinisherEnvelope(0.78f,false)==0.f,"Flourish endpoints");
 static_assert(SeraphFinisherEnvelope(0.39f,false)==1.f&&SeraphFinisherEnvelope(0.39f,true)==0.f,"Flourish peak and accessibility");
+// One shared cooldown prevents switching alignment to chain ascensions.
+// Three bounded profiles: restoration, destructive focus, and wider balance.
+enum class AscensionPath { Locked, Celestial, Abyssal, Twilight };
+struct AscensionProfile {AscensionPath Path;int School;float Radius;float Damage;int Cap;float HealFraction;float StaminaFraction;};
+constexpr AscensionProfile AscensionFor(int score,int level){
+ if(level<10||level>100)return {AscensionPath::Locked,0,0.f,0.f,0,0.f,0.f};
+ if(score>=750)return {AscensionPath::Celestial,2,550.f,52.f,4,0.12f,0.f};
+ if(score<=-750)return {AscensionPath::Abyssal,0,500.f,68.f,4,0.f,0.f};
+ if(score>-100&&score<100)return {AscensionPath::Twilight,4,650.f,48.f,5,0.f,0.20f};
+ return {AscensionPath::Locked,0,0.f,0.f,0,0.f,0.f};
+}
+inline constexpr float AscensionManaCost=35.f;
+inline constexpr float AscensionCooldown=60.f;
+static_assert(AscensionFor(749,10).Path==AscensionPath::Locked&&AscensionFor(750,10).Path==AscensionPath::Celestial,"Celestial gate");
+static_assert(AscensionFor(-750,10).Path==AscensionPath::Abyssal&&AscensionFor(-749,10).Path==AscensionPath::Locked,"Abyssal gate");
+static_assert(AscensionFor(0,9).Path==AscensionPath::Locked&&AscensionFor(99,10).Path==AscensionPath::Twilight,"Twilight gate");
 // Good-alignment presentation only. No combat, movement or save effects.
 struct SeraphPresentation {float WingSpread;float CrownIntensity;float Radiance;};
 constexpr SeraphPresentation SeraphVisuals(int score,bool combat,bool finisher,bool reduceMotion){
