@@ -589,6 +589,10 @@ public:
  // The already-bound controller Y button opens the spell book ONLY inside
  // inventory; gameplay still activates the same ancestry power.
  void TriggerRacePower() { if (bInventoryOpen) ToggleSpellBook(); else ActivateRacePower(); }
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Morality") bool ActivateMoralityAscension();
+ UFUNCTION(BlueprintPure, Category="Moonfall|Morality") float GetAscensionCooldownRemaining() const;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Morality") void OnMoralityAscension(FName Path);
+ void TriggerMoralityAscension(){ActivateMoralityAscension();}
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") FString GetRacePowerName() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") float GetRacePowerCooldownRemaining() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Race") float GetRacePowerDurationRemaining() const;
@@ -1213,6 +1217,7 @@ private:
  // Delay routine checkpoint overwrites after respawning into danger.
  float NextSafeCheckpointAt = 0.f;
  float RacePowerReadyAt = 0.f;
+ float AscensionReadyAt=0.f;
  float RacePowerActiveUntil = 0.f;
  UPROPERTY(VisibleAnywhere) USpringArmComponent* CameraBoom;
  UPROPERTY(VisibleAnywhere) UCameraComponent* FollowCamera;
