@@ -86,6 +86,8 @@ public:
  // Transient combat state; no save schema changes or per-enemy timers.
  MoonfallSpellBook::FElementMark ElementMark;
  MoonfallSpellBook::FDebuffs ElementDebuffs;
+ MoonfallSpellBook::FPeriodicState ElementPeriodic;
+ TWeakObjectPtr<AMoonfallHeroPawn> ElementPeriodicSource;
  int32 ElementalResistanceBps(int32 School) const {
   switch(School){
    case 0:return FlameResistanceBps;
