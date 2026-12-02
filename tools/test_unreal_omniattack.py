@@ -109,6 +109,12 @@ int main() {
  if(styleChoice.Resolve()!=0||!styleChoice.Conflicted)return 48;
  FWeaponStyleChoice badChoice;badChoice.Offer(99);badChoice.Offer(3);
  if(badChoice.Resolve()!=0)return 49;
+ for(int tier=1;tier<=25;++tier){
+  if(!(ShieldMitigation(4,tier)>ShieldMitigation(3,tier)&&ShieldMitigation(3,tier)>ShieldMitigation(1,tier)&&
+       ShieldMitigation(1,tier)>ShieldMitigation(2,tier))||ShieldMitigation(4,tier)>0.065f)return 50;
+ }
+ if(ShieldMitigation(0,25)!=0.f||ShieldMitigation(5,25)!=0.f||
+    ShieldMitigation(4,0)!=0.f||ShieldMitigation(4,26)!=0.f)return 51;
  using MoonfallOmniattack::Profile;
  // Style zero and malformed bindings preserve the established sword.
  for(int angle=0;angle<4;++angle){
@@ -367,6 +373,20 @@ int main() {
                          [anim.index(token) for token in order])
         self.assertEqual(anim.count("Anim->Montage_PlayWithBlendIn("), 1)
         self.assertEqual(anim.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+
+    def test_shield_protection_uses_only_explicit_valid_offhand(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        binding = hero.split("EMoonfallShieldStyle AMoonfallHeroPawn::GetEquippedShieldStyle()", 1)[1].split(
+            "EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset()", 1)[0]
+        for token in ("EFullSlot::OffHand", "Slot>=MoonfallEquipmentLayout::ActiveSlotCount",
+                      "GetEquipmentSlotCode(Slot)", "ShieldStyles.Find(Code)"):
+            self.assertIn(token, binding)
+        self.assertIn("TMap<int32,EMoonfallShieldStyle> ShieldStyles", header)
+        self.assertIn("ShieldMitigation(static_cast<int32>(GetEquippedShieldStyle())", hero)
+        self.assertIn("FMath::Min(0.34f,", hero)
+        self.assertIn("+ ShieldProtection);", hero)
+        self.assertIn("bApplyingDrowningDamage ? Amount", hero)
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
