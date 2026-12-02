@@ -662,8 +662,39 @@ static void TestEnemySpecializedStrikes(){
     assert(Cases==6528);
     std::printf("Specialized enemy attack policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Pure healing policy checks, not native encounter or line-of-sight tests.
+static void TestEnemySupportHealing(){
+    using namespace MoonfallPackTactics;
+    static_assert(SupportAttempts==2&&SupportWindup==1.4f&&SupportRecovery==3.f);
+    unsigned Cases=0;
+    for(int Max=20;Max<=2000;Max+=20)
+      for(int Percent=0;Percent<=110;++Percent)
+        for(int Received=-1;Received<=2;++Received){
+          const float HP=Max*Percent*0.01f;
+          const float Heal=SupportHeal(HP,float(Max),Received);
+          assert(std::isfinite(Heal)&&Heal>=0.f&&Heal<=80.f);
+          assert(Heal<=Max*0.12f+0.00001f);
+          if(Received!=0||Percent==0||Percent>55)assert(Heal==0.f);
+          if(Received==0&&Percent>0&&Percent<55)assert(Heal>0.f&&HP+Heal<=Max);
+          ++Cases;
+        }
+    assert(Cases==44400);
+    for(int Size=0;Size<=12;++Size){
+      int Supports=0;
+      for(int Member=0;Member<Size;++Member){
+        assert(!SupportSlot(Member,Size,true));
+        if(SupportSlot(Member,Size,false))++Supports;
+      }
+      assert(Supports==(Size>=6?1:0));
+    }
+    assert(SupportHeal(std::numeric_limits<float>::quiet_NaN(),100.f,0)==0.f);
+    assert(SupportHeal(20.f,std::numeric_limits<float>::infinity(),0)==0.f);
+    assert(SupportHeal(10.f,100.f,1)==0.f);
+    std::printf("Enemy support healing policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestEnemySupportHealing();
     TestEnemySpecializedStrikes();
     TestPackCoordinationRecovery();
     TestSpawnPersonalityDistribution();
