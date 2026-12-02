@@ -960,10 +960,44 @@ bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(UStaticMeshComponent*
      || LayerPriority < 0 || LayerPriority > 255 || (CoverageGroup.IsNone() && LayerPriority != 0)
      || !MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode))
   return false;
+ return RegisterEquipmentVisualEntry(Visual,Slot,ItemCode,LastItemCode,INDEX_NONE,CoverageGroup,LayerPriority);
+}
+
+bool AMoonfallHeroPawn::RegisterMagicalWeaponVisual(UStaticMeshComponent* Visual,EMoonfallWeaponMoveset Style,FName CoverageGroup,int32 LayerPriority)
+{
+ const int32 StyleId=static_cast<int32>(Style);
+ if(!IsInGameThread()||IsTemplate()||IsActorBeingDestroyed()||!IsSafeEquipmentVisual(Visual)
+     ||!MoonfallSpellBook::MagicalWeaponVisualMatches(StyleId,StyleId,true)
+     ||LayerPriority<0||LayerPriority>255||(CoverageGroup.IsNone()&&LayerPriority!=0))return false;
+ return RegisterEquipmentVisualEntry(Visual,0,0,0,StyleId,CoverageGroup,LayerPriority);
+}
+
+bool AMoonfallHeroPawn::MatchesEquipmentVisualEntryCode(const FMoonfallEquipmentVisualEntry& Entry,int32 Code) const
+{
+ if(Entry.MagicalStyle==INDEX_NONE)
+  return MatchesEquipmentVisualCode(Entry.Slot,Entry.ItemCode,Entry.LastItemCode,Code);
+ if(Entry.Slot!=0||!MoonfallEquipmentLayout::CanWearFullItem(Code,0,MoonfallEquipmentLayout::ActiveSlotCount))return false;
+ return MoonfallSpellBook::MagicalWeaponVisualMatches(Entry.MagicalStyle,static_cast<int32>(GetWeaponMovesetForCode(Code)),true);
+}
+
+float AMoonfallHeroPawn::GetWeaponAttunementVisualStrength(int32 School) const
+{
+ if(!IsInGameThread()||IsTemplate()||IsActorBeingDestroyed()||!bWorldProgressInitialized
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress
+     ||bEquipBestInProgress||bMerchantSaleInProgress||bTalentAllocationInProgress
+     ||bReduceMotion||GetNetMode()==NM_DedicatedServer)return 0.f;
+ int32 Trait=0,Rarity=0,Tier=0;
+ if(!DecodeEquippedItem(GetEquipmentSlotCode(0),0,Trait,Rarity,Tier))return 0.f;
+ return MoonfallSpellBook::AttunementVisualStrength(School,Trait,Tier,Rarity,Trait==3?GetSetPieceCount(3):0);
+}
+
+bool AMoonfallHeroPawn::RegisterEquipmentVisualEntry(UStaticMeshComponent* Visual,int32 Slot,int32 ItemCode,int32 LastItemCode,int32 MagicalStyle,FName CoverageGroup,int32 LayerPriority)
+{
  EquipmentVisualEntries.RemoveAll([](const FMoonfallEquipmentVisualEntry& Entry) { return !Entry.Component.IsValid(); });
  for (const auto& Entry : EquipmentVisualEntries)
   if (Entry.Component.Get() == Visual)
    return Entry.Slot == Slot && Entry.ItemCode == ItemCode && Entry.LastItemCode == LastItemCode
+       && Entry.MagicalStyle == MagicalStyle
        && Entry.CoverageGroup == CoverageGroup && Entry.LayerPriority == LayerPriority
        && MatchesEquipmentVisualFit(Entry);
  // Hard cap keeps wardrobe work bounded, even with many accessory variants.
@@ -976,6 +1010,7 @@ bool AMoonfallHeroPawn::RegisterProgressionEquipmentVisual(UStaticMeshComponent*
  Entry.Slot = Slot;
  Entry.ItemCode = ItemCode;
  Entry.LastItemCode = LastItemCode;
+ Entry.MagicalStyle = MagicalStyle;
  Entry.bOriginalVisibility = Visual->IsVisible();
  Entry.CoverageGroup = CoverageGroup;
  Entry.LayerPriority = LayerPriority;
@@ -1032,7 +1067,7 @@ void AMoonfallHeroPawn::GetEquipmentAppearanceSnapshot(TArray<EMoonfallEquipment
   const int32 Slot = Entry.Slot;
   if (!OutStates.IsValidIndex(Slot) || !Codes.IsValidIndex(Slot) || Codes[Slot] <= 0
       || !MatchesEquipmentVisualFit(Entry)
-      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+      || !MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])) continue;
   OutStates[Slot] = AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled);
  }
 }
@@ -1059,7 +1094,7 @@ EMoonfallEquipmentAppearanceState AMoonfallHeroPawn::GetEquipmentSlotAppearanceS
  for (const auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
-      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+      || !MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])) continue;
   Current = AccumulateAppearanceState(Current, Entry.bAppearanceEnabled);
   if (Current == State::Mixed) break;
  }
@@ -1078,7 +1113,7 @@ bool AMoonfallHeroPawn::SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnab
  for (auto& Entry : EquipmentVisualEntries)
  {
   if (Entry.Slot != Slot || !MatchesEquipmentVisualFit(Entry)
-      || !MatchesEquipmentVisualCode(Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Slot])) continue;
+      || !MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])) continue;
   bMatched = true;
   if (Entry.bAppearanceEnabled == bEnabled) continue;
   Entry.bAppearanceEnabled = bEnabled;
@@ -1125,7 +1160,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
  for (const auto& Entry : EquipmentVisualEntries)
  {
   if (!Entry.bAppearanceEnabled || Entry.CoverageGroup.IsNone() || !MatchesEquipmentVisualFit(Entry)
-      || !Codes.IsValidIndex(Entry.Slot) || !MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])) continue;
+      || !Codes.IsValidIndex(Entry.Slot) || !MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot])) continue;
   Layers.Offer(Entry.CoverageGroup, Entry.LayerPriority, true);
  }
  for (const auto& Entry : EquipmentVisualEntries)
@@ -1135,7 +1170,7 @@ void AMoonfallHeroPawn::RefreshEquipmentVisuals()
   // attachment on a different body must stay hidden until refitted.
   if (!IsOwnedEquipmentVisual(Visual) || Entry.FittedPiece.Get() != Visual->GetStaticMesh()
       || Entry.FittedSocket != Visual->GetAttachSocketName()) continue;
-  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot]);
+  const bool bWorn = MatchesEquipmentVisualFit(Entry) && Codes.IsValidIndex(Entry.Slot) && MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot]);
   const bool bVisible = Entry.bAppearanceEnabled && Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn);
   if (Visual->IsVisible() != bVisible) Visual->SetVisibility(bVisible, false);
  }
