@@ -92,7 +92,11 @@ enum class EMoonfallWeaponMoveset : uint8
  BalancedSword=0,
  Greatsword=1,
  DuelistBlade=2,
- Daggers=3
+ Daggers=3,
+ Staff=4,
+ Wand=5,
+ Spellblade=6,
+ ArcaneFocus=7
 };
 
 // Inclusive tier range, restricted to the same canonical slot/trait/rarity.
