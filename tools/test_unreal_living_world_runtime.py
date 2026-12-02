@@ -544,7 +544,9 @@ int main(){
             "FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[0]
         self.assertIn("const bool bAlreadyKnown=GetRumor(Listener,BestId,Previous)",share)
         self.assertIn("if(!RelayRumor(Speaker,Listener,BestId))return false;",share)
-        self.assertIn("if(!bAlreadyKnown&&GetRumor(Listener,BestId,Received))",share)
+        self.assertIn("if(!bAlreadyKnown&&GetRumor(Listener,BestId,Received)",share)
+        self.assertIn('!BestId.ToString().StartsWith(TEXT("MoralAid_"))',share)
+        self.assertIn('!BestId.ToString().StartsWith(TEXT("MoralThreat_"))',share)
         self.assertLess(share.index("if(!RelayRumor"),share.index("CreditUsefulNews("))
         session=(SRC/"MoonfallNpcSocialSessionSubsystem.h").read_text()
         self.assertIn("LastAmbientTrustAt=-1.0",session)
