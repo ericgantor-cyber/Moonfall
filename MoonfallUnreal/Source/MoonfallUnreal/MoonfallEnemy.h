@@ -85,6 +85,7 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
  // Transient combat state; no save schema changes or per-enemy timers.
  MoonfallSpellBook::FElementMark ElementMark;
+ MoonfallSpellBook::FDebuffs ElementDebuffs;
  int32 ElementalResistanceBps(int32 School) const {
   switch(School){
    case 0:return FlameResistanceBps;
