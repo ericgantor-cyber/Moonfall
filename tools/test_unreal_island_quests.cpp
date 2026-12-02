@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallPackTactics.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallIslandQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAquaticRewards.h"
@@ -546,8 +547,38 @@ static void TestBossBasicVariety(){
     assert(BasicChoices(Phase,2,1)==0);
     std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Check personality multipliers and resulting swept-step budgets.
+static void TestEnemyPersonalities(){
+    using namespace MoonfallPackTactics;
+    static_assert(Personality(0,true).Chase==1.f);
+    static_assert(Personality(1,true).Chase>1.f);
+    static_assert(Personality(2,true).Flank>1.f);
+    static_assert(Personality(3,true).Strafe>1.f);
+    unsigned Cases=0;
+    for(int Kind=-1;Kind<=4;++Kind)
+        for(int Eligible=0;Eligible<2;++Eligible)
+            for(unsigned Lane=0;Lane<8;++Lane)
+                for(int Speed=0;Speed<=2000;Speed+=100)
+                    for(int Tick=0;Tick<=10;++Tick){
+                        const auto P=Personality(Kind,Eligible!=0);
+                        if(!Eligible||Kind<1||Kind>3)
+                            assert(P.Chase==1.f&&P.Flank==1.f&&P.Strafe==1.f);
+                        const double Dt=Tick*0.01;
+                        const double Step=std::fmin(2400.0,Speed*P.Chase)*Dt;
+                        const double Flank=std::fmin(220.0,ApproachLaneDistance(Lane)*P.Flank);
+                        const double Strafe=70.0*P.Strafe*Dt;
+                        assert(std::isfinite(Step)&&Step>=0&&Step<=240.00001);
+                        assert(Flank>=0&&Flank<=220);
+                        assert(Strafe>=0&&Strafe<=9.0);
+                        assert(ApproachLaneSign(Lane)==1.f||ApproachLaneSign(Lane)==-1.f);
+                        ++Cases;
+                    }
+    assert(Cases==22176);
+    std::printf("Enemy tactical personality matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestEnemyPersonalities();
     TestBossBasicVariety();
     TestBossPhaseTransitions();
     TestElementalReactions();
