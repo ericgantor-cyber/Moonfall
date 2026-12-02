@@ -176,8 +176,15 @@ for method, action in (("OptionsUp", "TalentMove(0,-1)"),
 for method in ("ZoomCameraIn", "ZoomCameraOut"):
     assert "if (bTalentWebOpen)" in method_segment(method)
     assert "MoonfallTalentWeb::ForViewport(" in method_segment(method)
-    zoom = method_segment(method).split("if (bAtlasOpen)", 1)[0]
-    assert zoom.index("bTalentRespecArmed=false;") < zoom.index("return;")
+    zoom = method_segment(method)
+    rune_route, talent_route = zoom.split("if (bTalentWebOpen) {", 1)
+    direction = -1 if method == "ZoomCameraIn" else 1
+    assert f"if(IsRunePanelOpen()){{StepRunePanelChoice({direction});return;}}" in rune_route
+    talent_route = talent_route.split("\n }", 1)[0]
+    assert talent_route.index("bTalentRespecArmed=false;") < talent_route.index("return;")
+    assert "MoonfallTalentWeb::ForViewport(" in talent_route
+    assert "TalentWebFirstTier=FMath::Clamp(" in talent_route
+    assert "CameraDistance =" not in talent_route
 move = pawn.split("void AMoonfallHeroPawn::TalentMove(", 1)[1].split("void AMoonfallHeroPawn::TalentChangeBranch(", 1)[0]
 assert "bTalentRespecArmed=false;" in move
 npc = method_segment("OpenFocusedResidentContext", "void") + pawn[
