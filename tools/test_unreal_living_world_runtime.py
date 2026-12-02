@@ -1806,6 +1806,25 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_bilateral_treaties_require_both_distinct_delegate_signatures(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("TreatyComplete(3,0)&&!TreatyComplete(1,0)&&!TreatyComplete(3,1)",policy)
+        self.assertIn("!ValidTreatyMask(1024,1)&&!ValidTreatyMask(1,0)",policy)
+        self.assertIn("RegionalTreatyMask=0",save)
+        self.assertIn("ValidTreatyMask(Save->RegionalTreatyMask,Save->RecordedChronicleEnding)",hero)
+        self.assertIn("RegionalTreatyMask=Save->RegionalTreatyMask",hero)
+        sign=hero.split("bool AMoonfallHeroPawn::EndorseRegionalTreaty(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()",1)[0]
+        self.assertIn("if(RegionalTreatyMask&Signature)return false",sign)
+        self.assertIn("if(!SaveWorldProgress()){RegionalTreatyMask=Previous;return false;}",sign)
+        self.assertIn("!Resident->CanHeroInteract(this)",sign)
+        self.assertIn("TreatyRelation(BaseRelation,Hero->RegionalTreatyMask",mode)
+        self.assertIn("GetDiplomaticChoiceText(Row)",hud)
+        self.assertIn("TreatyRelation(BorderRelation(Selected,Selected-1",hud)
+
     def test_diplomacy_uses_existing_danger_and_encounter_budget(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
