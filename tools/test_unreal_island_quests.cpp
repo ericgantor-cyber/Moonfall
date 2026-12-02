@@ -1253,6 +1253,21 @@ static void TestNativeMagicalWeaponAcquisition(){
  }
 }
 int main() {
+    for(int Trait=-1;Trait<=4;++Trait){
+     const int Expected=Trait<0||Trait>3?-1:Trait==3?1:Trait+1;
+     assert(MoonfallSpellBook::NextWeaponRune(Trait)==Expected);
+    }
+    for(int Start=1;Start<=3;++Start){
+     const int Second=MoonfallSpellBook::NextWeaponRune(Start);
+     const int Third=MoonfallSpellBook::NextWeaponRune(Second);
+     assert(Start!=Second&&Second!=Third&&Third!=Start);
+     assert(MoonfallSpellBook::NextWeaponRune(Third)==Start);
+    }
+    for(int Tier=-1;Tier<=26;++Tier)
+     for(int Rarity=-1;Rarity<=6;++Rarity){
+      const bool Valid=Tier>=1&&Tier<=25&&Rarity>=2&&Rarity<=5;
+      assert(MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity)==(Valid?12+Tier*2+Rarity*8:0));
+     }
     for(int Binding=-1;Binding<=8;++Binding)
      for(int Worn=-1;Worn<=8;++Worn)
       for(bool Valid : {false,true})
