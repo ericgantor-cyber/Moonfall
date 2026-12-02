@@ -25,6 +25,15 @@ inline constexpr FAttackProfile Profiles[4] = {
 inline constexpr const FAttackProfile& Profile(int Angle) noexcept {
  return Profiles[Angle >= 0 && Angle < 4 ? Angle : 1];
 }
+// Bounded extra arcs: side slashes cleave to their own side, low sweeps
+// cleave both sides, overhead stays focused. No arc extends forward reach.
+inline constexpr float CleaveYaw(int Angle,int Slot) noexcept {
+ return Slot==0?(Angle==1?32.f:Angle==2?-40.f:Angle==3?-32.f:0.f)
+     :Slot==1&&Angle==2?40.f:0.f;
+}
+inline constexpr float CleaveDamageScale(int Angle) noexcept {
+ return Angle==2?0.45f:Angle==1||Angle==3?0.55f:0.f;
+}
 // Twelve equally likely rolls divide evenly into 1, 2, 3 or 4 choices.
 inline constexpr int FairRollCount = 12;
 inline void Reset(FFlow& Flow) noexcept { Flow = FFlow{}; }
