@@ -330,7 +330,12 @@ int main() {
             "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
         self.assertIn("GetEquipmentSlotCode(0)", binding)
         self.assertIn("WeaponMovesets.Find(Code)", binding)
-        self.assertIn("static_cast<uint8>(*Style)>3u", binding)
+        self.assertIn("static_cast<uint8>(*Style)>=MoonfallOmniattack::WeaponStyleCount", binding)
+        self.assertIn("if(!DecodeEquippedItem(Code,0,Trait,Rarity,Tier))", binding)
+        self.assertIn("if(Choice.Conflicted)return EMoonfallWeaponMoveset::BalancedSword;", binding)
+        policy = (SRC / "MoonfallOmniattack.h").read_text()
+        self.assertIn("WeaponStyleCount=8;", policy)
+        self.assertIn("if(Style<0||Style>=WeaponStyleCount){Conflicted=true;return;}", policy)
         self.assertIn("TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets", header)
         self.assertIn("TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets", header)
         self.assertIn("WeaponProgressionMovesets.Num()>64", binding)
@@ -414,7 +419,10 @@ int main() {
             "void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
         self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,", armor)
         self.assertIn("MoonfallAttributes::EquipmentArmorCeiling*100.f,*ShieldStatus", hud)
-        self.assertIn("+ ShieldProtection);", hero)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", armor)
+        self.assertIn("const float SafeShield=Shield>=0.f&&Shield<=0.065f?Shield:0.f;", attributes)
+        self.assertIn("LegendaryArmorBonus(Legendary)+SafeShield;", attributes)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", attributes)
         self.assertIn("bApplyingDrowningDamage ? Amount", hero)
 
     def test_melee_contact_transaction_revalidates_after_animation(self):
