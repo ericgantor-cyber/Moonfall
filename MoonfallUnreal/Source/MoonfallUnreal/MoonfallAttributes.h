@@ -97,11 +97,11 @@ namespace MoonfallAttributes {
   const int Earned=Clamp(Level,1,100)-1;
   return 1.f+0.025f*Clamp(Earned,0,30)+0.012f*Clamp(Earned-30,0,69);
  }
- // Modest intrinsic melee growth for level-scaled encounters. No new save state.
- // Slower than mana-limited spell scaling, with a soft slope after level 31.
+ // Melee gains more dependable level progression without matching
+ // mana-limited spell burst scaling. Keep the gentler slope after level 31.
  constexpr int MeleeLevelBonusBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
-  return 80*Clamp(Earned,0,30)+40*Clamp(Earned-30,0,69);
+  return 100*Clamp(Earned,0,30)+70*Clamp(Earned-30,0,69);
  }
  // Read-only build guidance. A tie deliberately leaves the next family open.
  struct FSetBuildProfile {int ActiveFamilies=0,CompleteFamilies=0,NextTrait=0,PiecesNeeded=0;};
@@ -173,12 +173,12 @@ namespace MoonfallAttributes {
   const float Effective=Soft+(Raw-Soft)*0.5f;
   return Effective<Hard?Effective:Hard;
  }
- // Preserve elite/boss vitality curves. Ordinary enemies gain less late-game HP
- // so leveling does not turn every routine encounter into a health sponge.
+ // Preserve elite/boss vitality curves and reduce routine enemy HP inflation
+ // at both progression stages. Incoming attack damage is unchanged.
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
   const int Earned=Clamp(Level,1,100)-1;
-  return 10000+(bEliteOrBoss?350:300)*Clamp(Earned,0,30)
-      +(bEliteOrBoss?180:100)*Clamp(Earned-30,0,69);
+  return 10000+(bEliteOrBoss?350:250)*Clamp(Earned,0,30)
+      +(bEliteOrBoss?180:75)*Clamp(Earned-30,0,69);
  }
  constexpr int EnemyDamageScaleBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
