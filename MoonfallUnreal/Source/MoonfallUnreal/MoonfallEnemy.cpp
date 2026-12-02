@@ -768,7 +768,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // Periodic chip damage uses the existing AI tick and original living hero.
  // It cannot kill, interrupt attacks, consume wards or posture finishers,
  // or grant hit-triggered resources and rewards.
- if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0)){
+ if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
   if(bBoss||bElite||ElementPeriodicSource.Get()!=Hero
       ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
@@ -777,7 +777,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }else if(!bResolvingDamage){
    const float Burn=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Burn,Now);
    const float Poison=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Poison,Now);
-   const float Chip=MoonfallSpellBook::NonlethalPeriodicDamage(Health,Burn+Poison);
+   const float Frost=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Frost,Now);
+   const float Chip=MoonfallSpellBook::NonlethalPeriodicDamage(Health,Burn+Poison+Frost);
    if(Chip>0.f){
     TGuardValue<bool> PeriodicGuard(bResolvingDamage,true);
     const float Before=Health;
@@ -795,7 +796,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      NextDamageHistorySlot=(NextDamageHistorySlot+1)%DamageHistorySize;
     }
    }
-   if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0)
+   if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0&&ElementPeriodic.Frost.Remaining==0)
     ElementPeriodicSource.Reset();
   }
  }
