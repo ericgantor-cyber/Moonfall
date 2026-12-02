@@ -232,7 +232,13 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   const FString* Labels[]={&Prefix,&CachedCurrencyLabels[0],&CachedCurrencyLabels[1],
    &CachedCurrencyLabels[2],&CachedCurrencyLabels[3]};
-  const FLinearColor Colors[]={FLinearColor(0.82f,0.84f,0.90f),
+  FLinearColor BagTint(0.82f,0.84f,0.90f);
+  if(!Prefix.IsEmpty()){
+   const auto Space=MoonfallMoney::BagSpaceStatus(Hero->InventoryItemCodes.Num(),Hero->BagCapacity);
+   if(Space==MoonfallMoney::BagSpace::NearFull)BagTint=FLinearColor(1.f,0.76f,0.32f);
+   else if(Space!=MoonfallMoney::BagSpace::Normal)BagTint=FLinearColor(1.f,0.40f,0.40f);
+  }
+  const FLinearColor Colors[]={BagTint,
    FLinearColor(1.f,0.83f,0.38f),FLinearColor(0.82f,0.86f,0.93f),
    FLinearColor(0.95f,0.60f,0.36f),FLinearColor(0.60f,0.90f,0.85f)};
   UFont* Font=GEngine?GEngine->GetSmallFont():nullptr;
@@ -2906,8 +2912,14 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
   DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
+  const int32 BagCount=Hero->InventoryItemCodes.Num();
+  const auto BagSpace=MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity);
+  const TCHAR* BagNotice=BagSpace==MoonfallMoney::BagSpace::NearFull?TEXT(" NEAR FULL"):
+      BagSpace==MoonfallMoney::BagSpace::Full?TEXT(" FULL"):
+      BagSpace==MoonfallMoney::BagSpace::OverCapacity?TEXT(" OVER CAP"):
+      BagSpace==MoonfallMoney::BagSpace::Invalid?TEXT(" UNAVAILABLE"):TEXT("");
   DrawCurrencyStrip(Left+18.f,Top+60.f,PanelWidth-36.f,26.f,PanelWidth<440.f?0.65f:0.78f,
-      FString::Printf(TEXT("Bag %d/%d"),Hero->InventoryItemCodes.Num(),Hero->BagCapacity));
+      FString::Printf(TEXT("Bag %d/%d%s"),BagCount,Hero->BagCapacity,BagNotice));
   if (Count == 0)
    DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
