@@ -1806,6 +1806,19 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_chronicle_regime_respects_existing_simulation_budget(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("if(Severe(weather)||danger<0||danger>=35)return event",policy)
+        self.assertIn("RegimeWelfareOffset(CachedChronicleRegime)",npc)
+        self.assertIn("CachedChronicleRegime=0",npc)
+        self.assertIn("RegimeGuardWatch(CachedChronicleRegime,GetLocalRegionalDanger()",npc)
+        self.assertIn("if((bRegionalWatch||bRegimeWatch)&&Watch==WatchPoint::Unchanged)",npc)
+        self.assertIn("bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork",npc)
+        self.assertIn("RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime)",mode)
+        self.assertIn("RecordedEnding(Hero->RecordedChronicleEnding",mode)
+
     def test_recorded_ending_drives_bounded_npc_aftermath(self):
         policy=(SRC/"MoonfallChronicle.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
