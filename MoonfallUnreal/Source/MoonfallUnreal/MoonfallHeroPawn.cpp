@@ -2975,6 +2975,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
+     * (1.f+ElementMasteryBonus(School))
      * MoonfallSpellBook::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
@@ -3060,8 +3061,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
-    AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SpellVictory,
-      Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard);
+    const auto Challenge=Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+    AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::SpellVictory,Challenge);
+    AwardElementVictory(School,Challenge);
    }
    ConfirmedLeechDamage = ActualSpellDamage;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
@@ -5953,6 +5955,25 @@ void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action 
    Mode->bMasteryLedgerRestored=true;
  }
 }
+int32 AMoonfallHeroPawn::GetElementMasteryXP(int32 School) const{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode&&MoonfallSkillMastery::IsHostileSchool(School)&&MoonfallSkillMastery::Valid(Mode->MasterySessionLedger)
+    ?Mode->MasterySessionLedger.ElementXP[School]:-1;
+}
+int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
+ return MoonfallSkillMastery::Rank(GetElementMasteryXP(School));
+}
+float AMoonfallHeroPawn::ElementMasteryBonus(int32 School) const{
+ const auto* Mode=GetMasteryPreviewOwner();
+ return Mode?MoonfallSkillMastery::ElementBonusBps(Mode->MasterySessionLedger,School)*0.0001f:0.f;
+}
+void AMoonfallHeroPawn::AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge){
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
+ if(auto* Mode=GetMasteryPreviewOwner()){
+  if(MoonfallSkillMastery::TryAwardElementVictory(Mode->MasterySessionLedger,School,true,Mode->MasterySessionLedger,Challenge))
+   Mode->bMasteryLedgerRestored=true;
+ }
+}
 int32 AMoonfallHeroPawn::GetSkillMasteryXP(int32 SkillIndex) const
 {
  const auto* Mode=GetMasteryPreviewOwner();
@@ -7933,7 +7954,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
    bPersistentSaveWritesBlocked=true;return false;
   }
  }else if(Save->SkillMasteryVersion!=0||!Save->SkillMasteryXP.IsEmpty()
-           ||!Save->SkillMasteryOrbWords.IsEmpty()){
+           ||!Save->SkillMasteryOrbWords.IsEmpty()||!Save->ElementalMasteryXP.IsEmpty()){
   // Never overwrite a preview record accidentally copied into a campaign slot.
   bPersistentSaveWritesBlocked=true;return false;
  }
