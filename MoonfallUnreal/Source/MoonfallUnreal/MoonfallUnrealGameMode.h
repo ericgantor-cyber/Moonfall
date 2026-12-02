@@ -190,6 +190,8 @@ private:
  // World-pulse ownership prevents the sole active encounter despawning
  // during an open NPC conversation or an active nearby monster battle.
  float ActiveAmbientExpiresAt = -1.f;
+ int32 ActiveSupplyRegion=INDEX_NONE;
+ FVector ActiveSupplyDestination=FVector::ZeroVector;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
 };
