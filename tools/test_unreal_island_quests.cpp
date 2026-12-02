@@ -957,8 +957,47 @@ static void TestExpandedReactionDamage(){
     assert(Cases==23760);
     std::printf("Expanded elemental reaction damage policy: %u cases.\n",Cases);
 }
+// Reaction effects respect the original periodic budget and freeze immunity.
+static void TestSpecializedReactionEffects(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    for(int Kind=0;Kind<=6;++Kind)
+      for(int Damage=1;Damage<=200;++Damage)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Existing=0;Existing<2;++Existing){
+            FDebuffs D{};
+            FPeriodicState P{};
+            if(Existing){
+              ApplyPeriodic(P,0,float(Damage),0.f,true);
+              ApplyPeriodic(P,1,float(Damage),0.f,true);
+              ApplyPeriodic(P,5,float(Damage),0.f,true);
+              TryFreeze(D,0.f,true);
+            }
+            const auto Before=P;
+            const auto Effect=ApplyReactionEffect(static_cast<ReactionId>(Kind),D,P,float(Damage),1.f,Eligible!=0);
+            assert(Effect.RecoverySeconds==(Eligible&&Kind==5?0.65f:0.f));
+            assert(Frozen(D,1.f,true)==(Eligible&&Kind==2&&!Existing));
+            assert(D.ChillUntil==(Eligible&&(Kind==1||Kind==2)?4.f:-1.f));
+            assert(D.WeakenUntil==(Eligible&&Kind==6?4.f:-1.f));
+            assert(P.Burn.Damage<=8.f&&P.Frost.Damage<=5.f&&P.Poison.Damage<=6.f);
+            if(Existing){
+              assert(P.Burn.Remaining==Before.Burn.Remaining&&P.Burn.Until==Before.Burn.Until);
+              assert(P.Frost.Remaining==Before.Frost.Remaining&&P.Frost.Until==Before.Frost.Until);
+              assert(P.Poison.Remaining==Before.Poison.Remaining&&P.Poison.Until==Before.Poison.Until);
+            }else{
+              assert((P.Burn.Remaining>0)==(Eligible&&(Kind==3||Kind==4)));
+              assert((P.Frost.Remaining>0)==(Eligible&&Kind==1));
+              assert((P.Poison.Remaining>0)==(Eligible&&(Kind==4||Kind==6)));
+            }
+            if(!Eligible)assert(!Effect.PeriodicChanged);
+            ++Cases;
+          }
+    assert(Cases==5600);
+    std::printf("Specialized elemental reaction policy: %u cases.\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestSpecializedReactionEffects();
     TestExpandedReactionDamage();
     TestElementalStatusSnapshot();
     TestFrostFreezeControl();
