@@ -343,6 +343,40 @@ static_assert(SupplyPricePercent(ESupply::Critical)==110&&SupplyPricePercent(ESu
 static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Merchant);
 static_assert(SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue);
 static_assert(SupplyEncounter(EEvent::Dispute,EWeather::Storm,0,EDiplomacy::Accord,true)==EEvent::Dispute);
+// Security capacity and unrest are derived, never independent military actors.
+// Committed treaties and public works improve stability without changing
+// personal faction standing or the historical ending.
+struct FSecurity { int Capacity; int Unrest; };
+constexpr int ClampSecurity(int value){return value<0?0:value>100?100:value;}
+constexpr FSecurity RegionalSecurity(int ending,int zone,int danger,int treaties,int development,int escorts){
+ if(ending<1||ending>3||zone<0||zone>=RegionCount||danger<0||danger>100
+    ||!ValidTreatyMask(treaties,ending)||development<0||development>3||escorts<0||escorts>63)return {-1,-1};
+ const int links=(TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+ const int delivery=(escorts&(1<<zone))?1:0;
+ const int capacity=ClampSecurity(35+(ending==2?15:ending==1?5:0)+links*10+development*5+delivery*5-danger/3);
+ const int unrest=ClampSecurity(danger+(ending==2?15:ending==1?-10:0)-links*10-development*5-delivery*5);
+ return {capacity,unrest};
+}
+constexpr const char* SecurityLabel(FSecurity state){
+ return state.Capacity<0||state.Unrest<0?"Unknown":state.Unrest>=65?"Conflict":state.Unrest>=35?"Tense":"Stable";
+}
+// Single existing road event may become a security patrol or hostile encounter.
+// A signed treaty prevents escalation to hostile encounters on its border.
+constexpr EEvent SecurityEncounter(EEvent event,EWeather weather,FSecurity security,bool treaty,int phase,bool wasDispute=false){
+ if(Severe(weather)||security.Unrest<35||security.Capacity<0||phase<0
+    ||(event!=EEvent::Dispute&&!(event==EEvent::Patrol&&wasDispute)))return event;
+ if(security.Unrest>=65&&security.Capacity<45&&!treaty&&(phase/5)%3==0)return EEvent::Monster;
+ return EEvent::Patrol;
+}
+static_assert(RegionalSecurity(0,0,0,0,0,0).Capacity==-1);
+static_assert(RegionalSecurity(2,2,60,0,0,0).Unrest==75);
+static_assert(RegionalSecurity(1,2,40,1023,0,4).Unrest==5);
+static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Clear,{30,70},false,3)==EEvent::Monster);
+static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Clear,{30,70},true,3)==EEvent::Patrol);
+static_assert(SecurityEncounter(EEvent::Rescue,EWeather::Clear,{30,70},false,3)==EEvent::Rescue);
+static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3,true)==EEvent::Monster);
+static_assert(SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3)==EEvent::Patrol);
+static_assert(SecurityEncounter(EEvent::Dispute,EWeather::Storm,{30,70},false,3)==EEvent::Dispute);
 // Short physical delivery legs stay inside the existing road province.
 constexpr float CaravanDestinationX(float start,int zone,float direction){
  if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount)return start;

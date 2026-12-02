@@ -1807,6 +1807,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_security_preserves_event_budget_and_protected_residents(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RegionalSecurity(2,2,60,0,0,0).Unrest==75",policy)
+        self.assertIn("RegionalSecurity(1,2,40,1023,0,4).Unrest==5",policy)
+        self.assertIn("SecurityEncounter(EEvent::Dispute,EWeather::Clear,{30,70},true,3)==EEvent::Patrol",policy)
+        self.assertIn("SecurityEncounter(EEvent::Rescue,EWeather::Clear,{30,70},false,3)==EEvent::Rescue",policy)
+        self.assertIn("SecurityEncounter(EEvent::Patrol,EWeather::Clear,{30,70},false,3)==EEvent::Patrol",policy)
+        self.assertIn("SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase",mode)
+        self.assertIn("PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute",mode)
+        self.assertIn("MoonfallRegionalConflict",mode)
+        self.assertIn("SecurityLabel(Security)",hud)
+        self.assertIn("Guard %d | Unrest %d",hud)
+
     def test_integrated_political_market_and_government_reader(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
