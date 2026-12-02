@@ -795,8 +795,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0&&ElementPeriodic.Frost.Remaining==0)
     ElementPeriodicSource.Reset();
    if(Chip>0.f){
+    const int VictorySchool=MoonfallSpellBook::PeriodicVictorySchool(Burn,Frost,Poison);
     TGuardValue<bool> PeriodicGuard(bPeriodicDamageHit,true);
     TakeSpellDamage(Chip);
+    if(IsValid(this)&&FMath::IsFinite(Health)&&Health<=0.f&&VictorySchool>=0
+        &&IsValid(Hero)&&!Hero->IsActorBeingDestroyed())
+     Hero->AwardElementVictory(VictorySchool,MoonfallSkillMastery::Challenge::Standard);
     // Defeat or synchronous presentation callbacks may destroy either actor.
     // Never resume movement or attack scheduling after a lethal tick.
     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
