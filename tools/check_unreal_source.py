@@ -1852,7 +1852,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_npc_close_restores_cursor_and_defeat_clears_menu_transients(self):
         close = self.hero_cpp.split("void AMoonfallHeroPawn::CloseResidentContext()", 1)[1].split("\n}", 1)[0]
         escape = self.hero_cpp.split("void AMoonfallHeroPawn::OpenOptions()", 1)[1].split("\n}", 1)[0]
-        defeat = self.hero_cpp.split("if (Health <= 0.f) {\n  CloseResidentContext();", 1)[1].split("\n }", 1)[0]
+        damage = self.hero_cpp.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(", 1)[1].split("\n}", 1)[0]
+        defeat = damage.split("if (Health <= 0.f) {", 1)[1].split("\n }", 1)[0]
+        self.assertLess(defeat.index("ReleaseBackpackPointer();"), defeat.index("CloseResidentContext();"))
         self.assertIn("PC->bShowMouseCursor = bOptionsOpen || bInventoryOpen || bAtlasOpen;", close)
         self.assertIn("if (bResidentContextOpen || FocusedResident.IsValid())", escape)
         self.assertIn("bInventoryOpen = false;", defeat)
