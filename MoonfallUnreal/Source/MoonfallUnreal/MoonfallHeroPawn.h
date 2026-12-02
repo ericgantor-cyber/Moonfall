@@ -787,6 +787,10 @@ public:
  // Read-only preview progression, distinct from the equipment Mastery stat.
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryXP(int32 SkillIndex) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetSkillMasteryRank(int32 SkillIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryXP(int32 School) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
+ float ElementMasteryBonus(int32 School) const;
+ void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetCompletedMasteryTrails(int32 Region) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Loot") void AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy);
