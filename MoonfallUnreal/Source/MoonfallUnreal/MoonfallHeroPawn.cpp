@@ -3443,6 +3443,7 @@ namespace {
 // obstruction is a protected resident. Only hostile enemy actors can cleave.
 struct FSwordCleaveContact {
  TWeakObjectPtr<AMoonfallEnemy> Target;
+ FVector CapturedPosition=FVector::ZeroVector;
  FHitResult Hit;
 };
 bool TraceSwordCleave(UWorld* World,const FVector& Start,
@@ -3455,6 +3456,8 @@ bool TraceSwordCleave(UWorld* World,const FVector& Start,
  auto* Extra=Cast<AMoonfallEnemy>(Out.Hit.GetActor());
  if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()
      ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)return false;
+ Out.CapturedPosition=Extra->GetActorLocation();
+ if(Out.CapturedPosition.ContainsNaN())return false;
  Out.Target=Extra;
  return true;
 }
@@ -3743,15 +3746,15 @@ void AMoonfallHeroPawn::MeleeAttack()
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
        ||!FMath::IsFinite(Health)||Health<=0.f)return;
    if(GetActorLocation().ContainsNaN()||FVector::DistSquared(Position,GetActorLocation())>FMath::Square(25.f)
-       ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)break;
+       ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bOptionsOpen||bInventoryOpen
+       ||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())break;
    AMoonfallEnemy* Extra=Contact.Target.Get();
    if(!IsValid(Extra)||Extra==Enemy||Extra->IsActorBeingDestroyed()
        ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)continue;
    // A target that teleported away since contact commitment cannot be hit.
    const FVector ExtraPosition=Extra->GetActorLocation();
-   if(ExtraPosition.ContainsNaN()||!FMath::IsFinite(Extra->GetSimpleCollisionRadius())
-       ||FVector::DistSquared(ExtraPosition,Contact.Hit.Location)>
-          FMath::Square(FMath::Clamp(Extra->GetSimpleCollisionRadius(),0.f,350.f)+Attack.Radius+100.f))continue;
+   if(ExtraPosition.ContainsNaN()||FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)>
+          FMath::Square(25.f))continue;
    const float SideDamage=CleaveBase*MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex++)
        *MoonfallOmniattack::GuardDamageScale(ResolvedSwordAngle,ReadSwordGuard(Extra),false);
    const float SideBefore=Extra->Health;
