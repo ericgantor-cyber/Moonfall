@@ -92,10 +92,31 @@ inline constexpr FWeaponAttunement WeaponAttunement(int School,int Trait,int Tie
  }
  return A;
 }
+// Legendary runes amplify only their existing affix channel. No extra
+// hit, resource transaction, timer or random proc is introduced.
+inline constexpr FWeaponAttunement LegendaryWeaponRune(int School,int Trait,int Tier,int Rarity){
+ if(School<0||School>=SpellCount||Tier<1||Tier>25||Rarity!=5)return {};
+ FWeaponAttunement A{};
+ if(Trait==1&&(School==0||School==4))A.Primary+=0.03f;
+ if(Trait==2&&School==3)A.Healing+=0.04f;
+ if(Trait==3){
+  if(School==0||School==1||School==5)A.Periodic+=0.02f;
+  if(School==4)A.Splash+=0.02f;
+  if(School==2)A.Primary+=0.02f;
+  if(School==3)A.Healing+=0.02f;
+ }
+ return A;
+}
+inline constexpr FWeaponAttunement TotalWeaponAttunement(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ const auto A=WeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
+ const auto L=LegendaryWeaponRune(School,Trait,Tier,Rarity);
+ return {A.Primary+L.Primary-1.f,A.Periodic+L.Periodic-1.f,
+         A.Splash+L.Splash-1.f,A.Healing+L.Healing-1.f};
+}
 // Presentation reports the largest existing attunement channel, not an
 // additional combat multiplier. No effect for an unenhanced school.
 inline constexpr float AttunementVisualStrength(int School,int Trait,int Tier,int Rarity,int FocusPieces){
- const auto A=WeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
+ const auto A=TotalWeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
  const float Direct=A.Primary>A.Periodic?A.Primary:A.Periodic;
  const float Other=A.Splash>A.Healing?A.Splash:A.Healing;
  return (Direct>Other?Direct:Other)-1.f;
