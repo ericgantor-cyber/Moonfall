@@ -96,6 +96,14 @@ namespace MoonfallAttributes {
   }
   return Out;
  }
+ // Shared raw set rules: Force (crit/mastery), Ward (versatility/armor),
+ // Focus (haste/mana regeneration). Use the exact original float values.
+ constexpr float TwoPieceSetBonus(int Trait,int Pieces) {
+  return Pieces<2?0.f:Trait==1?0.03f:Trait==2?0.03f:Trait==3?0.04f:0.f;
+ }
+ constexpr float ThreePieceSetBonus(int Trait,int Pieces) {
+  return Pieces<3?0.f:Trait==1?0.04f:Trait==2?0.025f:Trait==3?0.06f:0.f;
+ }
  // Four-piece specialization extends existing two/three-piece bonuses.
  // Force: mastery, Ward: versatility, Focus: haste. All are raw ratings.
  constexpr int FourPieceSetBps(int Trait,int Pieces) {
