@@ -123,6 +123,10 @@ public:
  void OnSupportHealTelegraphed(FVector TargetPosition,float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
  void OnSupportHealResolved(float RestoredHealth);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportWardTelegraphed(FVector TargetPosition,float WarningSeconds);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportWardResolved(bool bApplied);
  void NotifyRangedProjectileCountered(bool bPerfectDodge);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnEnemyDefeated(bool bKillingBlowWasShatter);
  // Animation/VFX hook: fires once per successful perfect parry, not every tick.
@@ -207,6 +211,9 @@ private:
  bool bSupportCastCommitted=false;
  int32 SupportAttemptsUsed=0;
  int32 SupportHealsReceived=0;
+ bool bSupportWardCommitted=false;
+ int32 SupportWardsReceived=0;
+ float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
