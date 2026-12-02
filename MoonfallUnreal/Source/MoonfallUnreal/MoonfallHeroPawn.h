@@ -859,6 +859,7 @@ public:
  int32 GetRunePanelBagIndex() const;
  int32 GetRunePanelSocketColor(int32 Socket) const;
  bool CanOpenRunePanel() const;
+ bool IsExactRuneItemWorn(int32 BagIndex) const;
  void ToggleRunePanel();
  void StepRunePanelChoice(int32 Direction);
  void StepRunePanelSocket(int32 Direction);
@@ -1097,6 +1098,9 @@ private:
  MoonfallRuneSockets::ForgeProgress Jewelcrafting;
  bool CanChangeRunes() const;
  bool HasSocketedBagItem(int32 Index) const;
+ int64 WornRuneInstanceIds[MoonfallEquipmentLayout::FullSlotCount]{};
+ bool IsExplicitlyWornBagItem(int32 Index) const;
+ void BindWornRuneInstance(int32 Slot,int32 BagIndex);
  MoonfallRuneSockets::RuneBonuses GetEquippedRuneBonuses() const;
  mutable uint32 CachedRuneRevision=0;
  mutable uint64 CachedRuneLoadout=0;
