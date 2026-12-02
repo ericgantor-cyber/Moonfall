@@ -91,7 +91,26 @@ inline constexpr int MaxStoredRecords=256;
 // Append optional path objectives after existing stable quest IDs.
 inline constexpr int PathStart=ResidentCount+MoonfallWorldQuest::GoalCount;
 inline constexpr int PathCount=3;
-inline constexpr int EntryCount=PathStart+PathCount;
+// Append five diplomatic objectives; old quest IDs and mask width stay stable.
+inline constexpr int DiplomacyStart=PathStart+PathCount;
+inline constexpr int DiplomacyCount=5;
+inline constexpr int EntryCount=DiplomacyStart+DiplomacyCount;
+inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
+ "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
+};
+constexpr int DiplomacyProgress(int mask,int border){
+ if(mask<0||mask>1023||border<0||border>=DiplomacyCount)return -1;
+ const int bits=(mask>>(border*2))&3;
+ return (bits&1)+((bits>>1)&1);
+}
+constexpr int NextDiplomaticQuest(int mask){
+ if(mask<0||mask>1023)return -1;
+ for(int b=0;b<DiplomacyCount;++b)if(DiplomacyProgress(mask,b)<2)return b;
+ return -1;
+}
+static_assert(DiplomacyProgress(1,0)==1&&DiplomacyProgress(3,0)==2);
+static_assert(NextDiplomaticQuest(0)==0&&NextDiplomaticQuest(3)==1&&NextDiplomaticQuest(1023)==-1);
+static_assert(NextDiplomaticQuest(15)==2&&NextDiplomaticQuest(1024)==-1);
 inline constexpr const char* PathTitles[PathCount]={"Hands of Mercy","Shadow of Dread","Common Ground"};
 inline constexpr const char* PathObjectives[PathCount]={"AID DECISIONS","THREAT DECISIONS","RESIDENT CONTRACTS"};
 constexpr int PathTarget(int path){return path==2?3:path>=0&&path<2?6:0;}
