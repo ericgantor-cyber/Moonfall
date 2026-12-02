@@ -2506,8 +2506,16 @@ void AMoonfallCombatHUD::DrawHUD()
    const float GearReserve=90.f+GearRows*13.f+(PanelHeight>=760.f?60.f:0.f);
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
+   // Keep both the combat and campaign headings with their detail rows.
+   // The compact set summary is self-contained; full layouts retain its details.
+   const auto ShowStatRow=[bCompactStats](int32 Row){
+    return !bCompactStats || Row<=12 || Row==21 || Row==25 || Row==26;
+   };
+   int32 VisibleStatRowCount=0;
+   for(int32 Row=0;Row<UE_ARRAY_COUNT(CharacterLines);++Row)
+    if(ShowStatRow(Row)) ++VisibleStatRowCount;
    // Read-only custom avatar physique. Keep the existing gear reservation intact.
-   const float MinStatsHeight=(bCompactStats?14.f:float(UE_ARRAY_COUNT(CharacterLines)))*9.f;
+   const float MinStatsHeight=float(VisibleStatRowCount)*9.f;
    const bool bShowPhysique=Hero->HasCustomPlayerPhysique()&&PanelWidth>=320.f
        &&StatsBottom-StartY>=MinStatsHeight+46.f;
    const float StatsStartY=StartY+(bShowPhysique?46.f:0.f);
@@ -2531,16 +2539,20 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StatsStartY)/(bCompactStats ? 14.f : float(UE_ARRAY_COUNT(CharacterLines))),9.f,24.f);
+     (StatsBottom-StatsStartY)/float(FMath::Max(1,VisibleStatRowCount)),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
     const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 10 || Row == 13 || Row == 17 || Row == 21 || Row == 25;
     // Compact layouts prioritize actual live combat attributes, not perk details.
-    if (bCompactStats && !(Row<=9 || Row==11 || Row==12 || Row==21 || Row==26)) continue;
+    if (!ShowStatRow(Row)) continue;
     const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
+    // Never leave a section heading without its first detail row.
+    // In compact mode the set summary itself contains the relevant information.
+    if (bSection && !(bCompactStats && Row==21) &&
+        RowY+2.f*StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
     DrawRect(bSection
        ? FLinearColor(0.19f,0.15f,0.10f,0.96f)
