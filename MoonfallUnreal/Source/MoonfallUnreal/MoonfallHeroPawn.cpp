@@ -3438,6 +3438,20 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
   OnMeleeImpact(Angle,ConfirmedPoint,Applied,false,bLethal);
 }
 
+namespace {
+// Each extra arc stops at its first visibility obstruction, even if that
+// obstruction is a protected resident. Only hostile enemy actors can cleave.
+TWeakObjectPtr<AMoonfallEnemy> TraceSwordCleave(UWorld* World,const FVector& Start,
+    const FVector& Facing,float Reach,float Radius,float Yaw,const FCollisionQueryParams& Params) {
+ if(!World||Yaw==0.f)return {};
+ FHitResult SideHit;
+ const FVector SideEnd=Start+Facing.RotateAngleAxis(Yaw,FVector::UpVector)*Reach;
+ if(!World->SweepSingleByChannel(SideHit,Start,SideEnd,FQuat::Identity,ECC_Visibility,
+     FCollisionShape::MakeSphere(Radius),Params))return {};
+ return TWeakObjectPtr<AMoonfallEnemy>(Cast<AMoonfallEnemy>(SideHit.GetActor()));
+}
+}
+
 void AMoonfallHeroPawn::MeleeAttack()
 {
  if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -3686,6 +3700,34 @@ void AMoonfallHeroPawn::MeleeAttack()
   ResetMeleeHitCombo();
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+ // A confirmed armed land strike can cleave, without multiplying combo,
+ // riposte, leech or the primary critical roll into separate procs.
+ if (bConnected && Tier>0.f && !bWaterSwimming
+     && FMath::IsFinite(Health) && Health>0.f
+     && MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle)>0.f) {
+  const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)
+      * MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle);
+  const float CleaveReach=FMath::Clamp(MeleeAttackRange*Attack.RangeScale,60.f,350.f);
+  if(FMath::IsFinite(CleaveBase)&&CleaveBase>0.f){
+   TWeakObjectPtr<AMoonfallEnemy> PreviousSide;
+   for(int32 Slot=0;Slot<2;++Slot){
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+       ||!FMath::IsFinite(Health)||Health<=0.f||GetActorLocation().ContainsNaN()
+       ||FVector::DistSquared(Position,GetActorLocation())>FMath::Square(25.f))return;
+    const float Yaw=MoonfallOmniattack::CleaveYaw(ResolvedSwordAngle,Slot);
+    if(Yaw==0.f)continue;
+    const auto Side=TraceSwordCleave(GetWorld(),Start,Facing,CleaveReach,Attack.Radius,Yaw,Params);
+    AMoonfallEnemy* Extra=Side.Get();
+    if(!IsValid(Extra)||Extra==Enemy||Side==PreviousSide||Extra->IsActorBeingDestroyed()
+       ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)continue;
+    PreviousSide=Side;
+    const float SideDamage=CleaveBase*MoonfallOmniattack::GuardDamageScale(
+        ResolvedSwordAngle,ReadSwordGuard(Extra),false);
+    Extra->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(SideDamage));
+   }
+  }
+ }
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health) || Health<=0.f) return;
  if (bConnected) ApplyConfirmedLeech(Dealt);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
  OnMeleeSwing(CurrentSwordAngle, bConnected);
