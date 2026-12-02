@@ -423,28 +423,57 @@ void AMoonfallHeroPawn::BindWornRuneInstance(int32 Slot,int32 BagIndex){
      ?GetBagItemInstanceId(BagIndex):0;
  CachedRuneRevision=0;
 }
+void AMoonfallHeroPawn::CollectEquippedRuneIds(std::vector<uint64_t>& Out) const{
+ using namespace MoonfallRuneSockets;
+ Out.clear();
+ if(RuneLedger.Items.empty()||!HasAlignedInventoryInstances())return;
+ TArray<int32> Worn;GetValidatedEquipmentCodes(Worn);
+ TMap<int32,int32> Indices;
+ for(int32 Code:Worn)if(Code>0)Indices.Add(Code,INDEX_NONE);
+ for(int32 I=0;I<InventoryItemCodes.Num();++I)
+  if(int32* Found=Indices.Find(InventoryItemCodes[I]))*Found=*Found==INDEX_NONE?I:-2;
+ for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot){
+  const int32 Code=Worn[Slot];
+  int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+  if(Code<=0||!RuneGearMetadata(Code,Rarity,Gear,Perk))continue;
+  const int64 Bound=WornRuneInstanceIds[Slot];const int32* Unique=Indices.Find(Code);
+  const int32 I=Bound>0?BagInstanceIds.Find(Bound):(Unique?*Unique:INDEX_NONE);
+  if(!BagInstanceIds.IsValidIndex(I)||InventoryItemCodes[I]!=Code||BagInstanceIds[I]<=0)continue;
+  const uint64 Id=static_cast<uint64_t>(BagInstanceIds[I]);
+  for(const auto& R:RuneLedger.Items)if(R.Item.Instance==Id){Out.push_back(Id);break;}
+ }
+}
+bool AMoonfallHeroPawn::IsRuneMetaActiveOnBagItem(int32 BagIndex,int32 RuneId) const{
+ using namespace MoonfallRuneSockets;
+ if(RuneId<=0||RuneId>=RuneCount||RuneColor(static_cast<Rune>(RuneId))!=Color::Meta)return false;
+ const int64 Id=GetBagItemInstanceId(BagIndex);
+ if(Id<=0)return false;
+ std::vector<uint64_t> Equipped;CollectEquippedRuneIds(Equipped);
+ bool Worn=false,Installed=false;
+ for(auto E:Equipped)if(E==static_cast<uint64_t>(Id))Worn=true;
+ if(!Worn)return false;
+ for(const auto& R:RuneLedger.Items)if(R.Item.Instance==static_cast<uint64_t>(Id))
+  for(Rune S:R.Item.Sockets)if(int(S)==RuneId)Installed=true;
+ ColorCounts Colors{};
+ return Installed&&EquippedColors(RuneLedger,Equipped,Colors)&&MetaActive(static_cast<Rune>(RuneId),Colors);
+}
+void AMoonfallHeroPawn::RefreshRuneHealthCapacity(){
+ if(!FMath::IsFinite(MaxHealth)||!FMath::IsFinite(Health)||MaxHealth<1.f)return;
+ const float Base=MaxHealth-AppliedRuneHealthCapacity;
+ if(Base<1.f||Base>100000.f)return;
+ const float Desired=FMath::Min(100000.f-Base,2.f*GetEquippedRuneBonuses().Stamina);
+ if(Desired==AppliedRuneHealthCapacity)return;
+ MaxHealth=Base+Desired;AppliedRuneHealthCapacity=Desired;
+ // Equipping vitality cannot heal; removing it can only clamp current HP.
+ if(Health>0.f)Health=FMath::Clamp(Health,1.f,MaxHealth);
+}
 MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() const{
  using namespace MoonfallRuneSockets;
  if(RuneLedger.Items.empty()||!HasAlignedInventoryInstances())return {};
  const uint64 Fingerprint=GetEquipmentLoadoutFingerprint();
  if(CachedRuneRevision==EquipmentInventoryRevision&&CachedRuneLoadout==Fingerprint
     &&CachedRuneBagCount==InventoryItemCodes.Num())return CachedRuneBonuses;
- TArray<int32> Worn;GetValidatedEquipmentCodes(Worn);
- // Explicit fixed-slot bindings win. Legacy code-only slots resolve
- // only when the owned copy is unambiguous.
- TMap<int32,int32> Indices;
- for(int32 Code:Worn)if(Code>0)Indices.Add(Code,INDEX_NONE);
- for(int32 I=0;I<InventoryItemCodes.Num();++I)
-  if(int32* Found=Indices.Find(InventoryItemCodes[I]))
-   *Found=*Found==INDEX_NONE?I:-2;
- std::vector<uint64_t> Equipped;
- for(const auto& Entry:Indices){
-  const int32 I=Entry.Value;
-  if(!BagInstanceIds.IsValidIndex(I)||BagInstanceIds[I]<=0)continue;
-  const uint64 Id=static_cast<uint64>(BagInstanceIds[I]);
-  for(const auto& R:RuneLedger.Items)
-   if(R.Item.Instance==Id){Equipped.push_back(Id);break;}
- }
+ std::vector<uint64_t> Equipped;CollectEquippedRuneIds(Equipped);
  RuneBonuses Result{};
  if(!EvaluateEquippedRunes(RuneLedger,Equipped,Result))Result={};
  CachedRuneRevision=EquipmentInventoryRevision;CachedRuneLoadout=Fingerprint;
@@ -722,8 +751,6 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
    Tier(3),Tier(4),Tier(6));
  const auto Runes=GetEquippedRuneBonuses();
  Primary.Strength+=Runes.Strength;Primary.Intellect+=Runes.Intellect;
- // Stamina is displayed but must not mutate persisted MaxHealth until
- // the native derived-vitals transaction is migrated.
  Primary.Stamina+=Runes.Stamina;
  return Primary;
 }
@@ -1443,6 +1470,11 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(HasAuthority()&&bWorldProgressInitialized&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+    &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress){
+  const float Before=MaxHealth;RefreshRuneHealthCapacity();
+  if(Before!=MaxHealth)OnHealthChanged(Health,MaxHealth);
+ }
  if(auto* Pointer=BackpackPointerOwner.Get()){
   int32 PointerW=0,PointerH=0;
   Pointer->GetViewportSize(PointerW,PointerH);
@@ -2031,7 +2063,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("Sprint"), IE_Pressed, this, &AMoonfallHeroPawn::BeginSprint);
  Input->BindAction(TEXT("Sprint"), IE_Released, this, &AMoonfallHeroPawn::EndSprint);
  Input->BindAction(TEXT("ControllerSprintOrSearch"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerSprintOrSearch);
- Input->BindAction(TEXT("ControllerSprintOrSearch"), IE_Released, this, &AMoonfallHeroPawn::EndSprint);
+ Input->BindAction(TEXT("ControllerSprintOrSearch"), IE_Released, this, &AMoonfallHeroPawn::ControllerSprintOrSearchRelease);
  Input->BindAction(TEXT("Guard"), IE_Pressed, this, &AMoonfallHeroPawn::BeginGuard);
  Input->BindAction(TEXT("Guard"), IE_Released, this, &AMoonfallHeroPawn::EndGuard);
  Input->BindAction(TEXT("ControllerRightStick"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerRightStickPress);
@@ -2083,13 +2115,21 @@ void AMoonfallHeroPawn::SetInventorySearchText(const FString& Text) {
  KeepInventorySelectionVisible();
 }
 void AMoonfallHeroPawn::ControllerSprintOrSearch() {
+ bRuneSearchPress=false;
  if(bInventoryOpen){
   if(HasRingNavigationFocus())return;
-  TGuardValue<bool> Entry(bInventorySearchControllerEntry,true);
-  OpenInventorySearch();
-  return;
+  bRuneSearchPress=true;RuneSearchPressedAt=FPlatformTime::Seconds();return;
  }
  BeginSprint();
+}
+void AMoonfallHeroPawn::ControllerSprintOrSearchRelease(){
+ EndSprint();
+ if(!bRuneSearchPress)return;
+ bRuneSearchPress=false;
+ if(!bInventoryOpen||HasRingNavigationFocus())return;
+ if(FPlatformTime::Seconds()-RuneSearchPressedAt>=0.45){ToggleRunePanel();return;}
+ TGuardValue<bool> Entry(bInventorySearchControllerEntry,true);
+ OpenInventorySearch();
 }
 void AMoonfallHeroPawn::OpenInventorySearch() {
  if(IsRunePanelOpen())return;
@@ -5394,7 +5434,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
- bRunePanelOpen=false;
+ bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
@@ -6661,7 +6701,13 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  LastLootTier = Tier;
  const int32 EquippedTier = GetLootComparisonTier(SlotIndex);
  LastLootUpgrade = Tier - EquippedTier;
+ const auto OldRunes=RuneLedger.Bag;
+ if(DungeonTreasureKey!=INDEX_NONE){
+  using namespace MoonfallRuneSockets;
+  RuneLedger.Bag.Grant(RollRuneDrop(DropSource::Dungeon,Level,FMath::RandRange(0,9999),FMath::RandRange(0,9999),FMath::RandRange(0,9999)));
+ }
  if (!SaveWorldProgress()) {
+  RuneLedger.Bag=OldRunes;
   InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
   MarkEquipmentInventoryDirty();
@@ -6679,7 +6725,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  return true;
 }
 
-bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops)
+bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops,int32 RuneRewardId)
 {
  if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
@@ -6700,8 +6746,11 @@ bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallW
  {
   TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
   const int32 Before = PendingWorldLoot.Num();
+  const auto OldRunes=RuneLedger.Bag;
+  if(RuneRewardId>0&&RuneRewardId<MoonfallRuneSockets::RuneCount)
+   RuneLedger.Bag.Grant(static_cast<MoonfallRuneSockets::Rune>(RuneRewardId));
   PendingWorldLoot.Append(Drops);
-  if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before); return false; }
+  if (!SaveWorldProgress()) { PendingWorldLoot.SetNum(Before);RuneLedger.Bag=OldRunes;return false; }
  }
  for (const FMoonfallWorldLootRecord& Record : Drops) {
   FActorSpawnParameters Params;
@@ -6796,7 +6845,11 @@ void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEne
   if (Record.Location.ContainsNaN() || Record.Location.SizeSquared() >= 1.0e14f) continue;
   Drops.Add(Record);
  }
- if (Drops.IsEmpty() || RegisterPersistentEquipmentDrops(Drops)) return;
+ if(Drops.IsEmpty())return;
+ using namespace MoonfallRuneSockets;
+ const auto Source=bBossEnemy?DropSource::Boss:bEliteEnemy?DropSource::Elite:DropSource::Enemy;
+ const auto Reward=RollRuneDrop(Source,Level,FMath::RandRange(0,9999),FMath::RandRange(0,9999),FMath::RandRange(0,9999));
+ if(RegisterPersistentEquipmentDrops(Drops,static_cast<int32>(Reward)))return;
  // Failed disk writes retain temporary drops in the current session.
  UE_LOG(LogTemp, Warning, TEXT("Moonfall durable loot save failed; spawning temporary loot."));
  for (const FMoonfallWorldLootRecord& Record : Drops) {
@@ -8186,7 +8239,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  // The save stores permanent health capacity only. Talent capacity is
  // restored from validated ranks and must never stack across reloads.
  const double BaseHealthCap = static_cast<double>(MaxHealth)
-     - ValidTalentSnapshot.Flat[static_cast<int>(MoonfallTalents::Stat::Health)];
+     - ValidTalentSnapshot.Flat[static_cast<int>(MoonfallTalents::Stat::Health)] - AppliedRuneHealthCapacity;
  if (!std::isfinite(BaseHealthCap) || BaseHealthCap < 1.0 || BaseHealthCap > 100000.0)
   return false;
  // Existing saves have no V12 fog grid; initialize it without erasing other data.
@@ -8885,7 +8938,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MerchantBuybackRecords=MoveTemp(LoadedBuyback);MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
  Salvage = FMath::Clamp(Save->Salvage, 0, 100000000);
- MaxHealth = static_cast<float>(LoadedHealthCap);
+ MaxHealth = static_cast<float>(LoadedHealthCap);AppliedRuneHealthCapacity=0.f;
  MaxMana = static_cast<float>(LoadedManaCap);
  MaxStamina = static_cast<float>(LoadedStaminaCap);
  VaultItemCodes=Save->VaultItemCodes;
@@ -8973,6 +9026,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Six native spell schools; a stale or externally edited save must never
  // restore an unusable right-hand spell while magic is selected.
  RightSpell = FMath::Clamp(Save->RightSpell, 0, 5);
+ RefreshRuneHealthCapacity();
  Health = MaxHealth;
  Mana = FMath::Max(0.f, MaxMana);
  Stamina = FMath::Max(0.f, MaxStamina);
