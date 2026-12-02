@@ -56,5 +56,8 @@ func _run()->void:
  check(GEAR.totals(shields)["shield"]==shield_stats["shield"],"shield protection returns after weapon swap")
  check(GEAR.shield_status(GEAR.totals(shields)).contains("protection"),"active protection shown")
  check(GEAR.shield_status(GEAR.totals(GEAR.new_state()))=="Shield: none","empty offhand status")
+ var sheet:String=GEAR.character_stat_lines(GEAR.totals(shields))
+ check(sheet.contains("EQUIPMENT ATTRIBUTES") and sheet.contains("SECONDARY RATINGS") and sheet.contains("TERTIARY RATINGS"),"grouped character stat sheet")
+ check(sheet.contains("Critical Strike") and sheet.contains("OFF-HAND"),"readable stat names and shield status")
  print("GEAR INVENTORY "+("PASS" if errors==0 else "FAIL"))
  quit(0 if errors==0 else 1)
