@@ -439,8 +439,41 @@ static void TestElementalAffinity(){
     assert(Cases==28800);
     std::printf("Elemental affinity matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Verify elemental marks over every pair of schools, timing boundary and
+// boss category. This is a pure state-machine test, not native combat.
+static void TestElementalReactions(){
+    using namespace MoonfallSpellBook;
+    const float Times[]={0.f,0.1f,2.999f,3.f,3.001f,10.f};
+    unsigned Cases=0;
+    for(int First=-1;First<=6;++First)
+        for(int Second=-1;Second<=6;++Second)
+            for(bool Boss:{false,true})
+                for(float T:Times){
+                    FElementMark Mark{};
+                    CommitElementMark(Mark,First,0.f,Boss);
+                    const bool Pair=(First==0&&Second==1)||(First==1&&Second==0)
+                        ||(First==1&&Second==4)||(First==4&&Second==1);
+                    const bool React=Pair&&T<3.f;
+                    const float Multiplier=ReactionMultiplier(Mark,Second,T,Boss);
+                    assert(Multiplier==(React?(Boss?1.05f:1.10f):1.f));
+                    CommitElementMark(Mark,Second,T,Boss);
+                    if(React)assert(Mark.School==-1&&!MarkActive(Mark,T));
+                    else if(IsReactionSchool(Second))assert(Mark.School==Second&&MarkActive(Mark,T));
+                    assert(ReactionMultiplier(Mark,Second,T,Boss)==1.f);
+                    ++Cases;
+                }
+    assert(Cases==768);
+    FElementMark Invalid{1,std::numeric_limits<float>::infinity()};
+    assert(ReactionMultiplier(Invalid,0,0.f,false)==1.f);
+    assert(!MarkActive({1,100.f},0.f));
+    FElementMark Empty{};
+    CommitElementMark(Empty,0,std::numeric_limits<float>::quiet_NaN(),false);
+    assert(Empty.School==-1);
+    std::printf("Elemental reaction state matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalReactions();
     TestElementalAffinity();
     TestSpellSplashBalance();
     TestDefensiveEndurance();
