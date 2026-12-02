@@ -3483,17 +3483,25 @@ void AMoonfallHeroPawn::MeleeAttack()
  };
  // Recent actual target only; no homing or additional collision queries.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
- int32 AvoidAngle = -1;
- if (!bCounterReady && IsValid(Prior) && !Prior->IsActorBeingDestroyed()
+ int32 AvoidAngle = -1, PreferAngle = -1;
+ if (IsValid(Prior) && !Prior->IsActorBeingDestroyed()
+     && FMath::IsFinite(Prior->Health) && Prior->Health>0.f
      && FMath::IsFinite(LastSuccessfulHitAt) && Now >= LastSuccessfulHitAt
      && Now - LastSuccessfulHitAt <= 2.f) {
   const FVector Delta = Prior->GetActorLocation() - Position;
   if (!Delta.ContainsNaN() && Delta.SizeSquared() <= FMath::Square(430.f)
-      && FVector::DotProduct(Facing, Delta.GetSafeNormal2D()) >= 0.5f)
-   AvoidAngle = ReadSwordGuard(Prior);
+      && FVector::DotProduct(Facing, Delta.GetSafeNormal2D()) >= 0.5f){
+   if(!bCounterReady)AvoidAngle = ReadSwordGuard(Prior);
+   // Bias only a recent, nearby target; the real sweep remains authoritative.
+   const float Reach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
+   if(Delta.SizeSquared()<=FMath::Square(Reach+50.f)){
+    const bool bExposed=FMath::IsFinite(Prior->PostureBrokenUntil)&&Now<Prior->PostureBrokenUntil;
+    PreferAngle=MoonfallOmniattack::PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady);
+   }
+  }
  }
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
-     static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle);
+     static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle);
  SwordFlowStep = SwordFlow.Step;
  const auto& Attack = MoonfallOmniattack::Profile(CurrentSwordAngle);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
