@@ -15,6 +15,7 @@
 #include "MoonfallMoney.h"
 #include "MoonfallAttributes.h"
 #include "MoonfallSkillMastery.h"
+#include "MoonfallRuneSockets.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
@@ -845,6 +846,11 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootUpgrade = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetLooseRuneCount(int32 RuneId) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
  bool HasBagRoom() const {return MoonfallMoney::BagHasRoom(InventoryItemCodes.Num(),BagCapacity);}
  int32 PendingBagUpgradeCapacity=0;
@@ -1073,6 +1079,13 @@ private:
  TArray<int64> BagInstanceIds;
  TArray<int64> VaultInstanceIds;
  int64 NextInventoryInstanceId=1;
+ MoonfallRuneSockets::Ledger RuneLedger;
+ MoonfallRuneSockets::ForgeProgress Jewelcrafting;
+ bool CanChangeRunes() const;
+ bool HasSocketedBagItem(int32 Index) const;
+ static bool ValidateRuneOwnership(const MoonfallRuneSockets::Ledger& Ledger,
+     const TArray<int32>& BagCodes,const TArray<int64>& BagIds,
+     const TArray<int32>& VaultCodes,const TArray<int64>& VaultIds,int64 NextId);
  bool HasAlignedInventoryInstances() const;
  int64 AllocateInventoryInstanceId();
  void InitializeLegacyInventoryInstances();
