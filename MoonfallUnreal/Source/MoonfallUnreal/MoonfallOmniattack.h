@@ -35,10 +35,16 @@ inline constexpr FWeaponStyle WeaponStyles[]={
  {"BALANCED SWORD",1.f,1.f,1.f,1.f,1.f,1.f},
  {"GREATSWORD",1.18f,1.24f,1.08f,1.12f,1.15f,1.08f},
  {"DUELIST BLADE",0.93f,0.86f,1.04f,0.80f,0.85f,0.72f},
- {"DAGGERS",0.80f,0.72f,0.78f,0.72f,0.75f,0.65f}
+ {"DAGGERS",0.80f,0.72f,0.78f,0.72f,0.75f,0.65f},
+ {"STAFF",0.90f,1.12f,1.20f,1.05f,1.10f,0.90f},
+ {"WAND",0.65f,0.80f,0.70f,0.65f,0.60f,0.50f},
+ {"SPELLBLADE",1.02f,0.95f,1.03f,0.95f,0.95f,0.85f},
+ {"ARCANE FOCUS",0.70f,0.90f,0.72f,0.75f,0.70f,0.55f}
 };
+inline constexpr int WeaponStyleCount=8;
+static_assert(sizeof(WeaponStyles)/sizeof(WeaponStyles[0])==WeaponStyleCount,"Weapon style count");
 inline constexpr const FWeaponStyle& WeaponStyle(int Style) noexcept {
- return WeaponStyles[Style>=0&&Style<4?Style:0];
+ return WeaponStyles[Style>=0&&Style<WeaponStyleCount?Style:0];
 }
 inline constexpr FAttackProfile StyledProfile(int Angle,int Style) noexcept {
  const auto& P=Profile(Angle);
@@ -52,7 +58,7 @@ struct FWeaponStyleChoice {
  int Selected=-1;
  bool Conflicted=false;
  void Offer(int Style) noexcept {
-  if(Style<0||Style>3){Conflicted=true;return;}
+  if(Style<0||Style>=WeaponStyleCount){Conflicted=true;return;}
   if(Selected<0)Selected=Style;
   else if(Selected!=Style)Conflicted=true;
  }
@@ -60,7 +66,7 @@ struct FWeaponStyleChoice {
 };
 // Two-handed styles cannot supply simultaneous shield protection.
 inline constexpr bool ShieldCompatibleWeapon(int Style) noexcept {
- return Style==0||Style==2;
+ return Style==0||Style==2||Style==5||Style==6;
 }
 // 0 (None) is an explicit opt-out, not a missing selection.
 struct FShieldStyleChoice {
