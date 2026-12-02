@@ -1799,6 +1799,9 @@ void AMoonfallCombatHUD::DrawHUD()
      Lore=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc. "),
        static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),
        static_cast<long long>(Reserve.LooseCopper()))+Lore;
+    if(Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)
+       &&MoonfallMoney::ValidDevelopment(Hero->RegionalDevelopmentRanks[Selected],2))
+     Lore=FString::Printf(TEXT("Public works: %d/3. "),Hero->RegionalDevelopmentRanks[Selected])+Lore;
    }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
    const int32 LoreLines = ChronicleCard.LoreLines;

@@ -1807,6 +1807,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_provincial_development_spends_only_funded_reserves(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("DevelopmentCost(int rank)",money)
+        self.assertIn("InvestDevelopment(999,0).Rank==0",money)
+        self.assertIn("ValidDevelopment(Rank,Save->RecordedChronicleEnding)",hero)
+        self.assertIn("RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks",hero)
+        purchase=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
+        self.assertLess(purchase.index("InvestDevelopment(PreviousTreasury+CollectedLevy,PreviousDevelopmentRank)"),purchase.index("if(!SaveWorldProgress())"))
+        self.assertIn("RegionalDevelopmentRanks[TreasuryRegion]=PreviousDevelopmentRank",purchase)
+        self.assertIn("DevelopmentWelfare(Hero->RegionalDevelopmentRanks[Province]",npc)
+        self.assertIn("Public works: %d/3",hud)
+
     def test_regional_treasury_only_records_committed_levies(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()

@@ -86,6 +86,7 @@ public:
  UPROPERTY() int32 RecordedChronicleEnding=0;
  // Tagged additive provincial levy ledger; legacy saves initialize to zero.
  UPROPERTY() TArray<int64> RegionalTreasuryCopper={0,0,0,0,0,0};
+ UPROPERTY() TArray<int32> RegionalDevelopmentRanks={0,0,0,0,0,0};
  // Stable authored decision ID -> resolved outcome code. Missing legacy field is empty.
  UPROPERTY() TMap<FName,int32> ResolvedMoralityChoices;
  UPROPERTY() TMap<FName, int32> FactionReputation;

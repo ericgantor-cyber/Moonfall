@@ -8599,6 +8599,10 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  for(const int64 Balance:RegionalTreasuryCopper)
   if(!MoonfallMoney::ValidTreasury(Balance,RecordedChronicleEnding))return false;
  Save->RegionalTreasuryCopper=RegionalTreasuryCopper;
+ if(RegionalDevelopmentRanks.Num()!=MoonfallMoney::TreasuryRegions)return false;
+ for(const int32 Rank:RegionalDevelopmentRanks)
+  if(!MoonfallMoney::ValidDevelopment(Rank,RecordedChronicleEnding))return false;
+ Save->RegionalDevelopmentRanks=RegionalDevelopmentRanks;
  Save->MoralityAlignment=MoralityAlignment;
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
@@ -8984,6 +8988,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->RegionalTreasuryCopper.Num()!=MoonfallMoney::TreasuryRegions){bPersistentSaveWritesBlocked=true;return false;}
  for(const int64 Balance:Save->RegionalTreasuryCopper)
   if(!MoonfallMoney::ValidTreasury(Balance,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
+ if(Save->RegionalDevelopmentRanks.Num()!=MoonfallMoney::TreasuryRegions){bPersistentSaveWritesBlocked=true;return false;}
+ for(const int32 Rank:Save->RegionalDevelopmentRanks)
+  if(!MoonfallMoney::ValidDevelopment(Rank,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate pending/claimed rewards before applying loaded progress.
  if (Save->Version >= 9) {
   if (Save->DungeonTreasureStates.Num() > 420) {
@@ -9098,6 +9105,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
+ RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  DungeonTreasureStates = Save->Version >= 9
    ? Save->DungeonTreasureStates : TArray<int32>();
  PendingWorldLoot = Save->Version >= 11
@@ -10210,9 +10218,12 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
  // merchant's home province. Buyback never creates a levy.
  int32 TreasuryRegion=INDEX_NONE;
  int64 PreviousTreasury=0,CollectedLevy=0;
+ int32 PreviousDevelopmentRank=0;
  if(MerchantTradeMode==1&&GetMerchantChronicleRegime()==2){
   TreasuryRegion=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
-  if(!RegionalTreasuryCopper.IsValidIndex(TreasuryRegion))return false;
+  if(!RegionalTreasuryCopper.IsValidIndex(TreasuryRegion)||!RegionalDevelopmentRanks.IsValidIndex(TreasuryRegion))return false;
+  PreviousDevelopmentRank=RegionalDevelopmentRanks[TreasuryRegion];
+  if(!MoonfallMoney::ValidDevelopment(PreviousDevelopmentRank,RecordedChronicleEnding))return false;
   PreviousTreasury=RegionalTreasuryCopper[TreasuryRegion];
   if(!MoonfallMoney::ValidTreasury(PreviousTreasury,RecordedChronicleEnding))return false;
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
@@ -10242,10 +10253,17 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
  const int32 AddedIndex=InventoryItemCodes.Add(Code);
  BagInstanceIds.Add(AllocateInventoryInstanceId());
  WalletCopper=Candidate.Copper;
- if(TreasuryRegion!=INDEX_NONE)RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury+CollectedLevy;
+ if(TreasuryRegion!=INDEX_NONE){
+  const auto Development=MoonfallMoney::InvestDevelopment(PreviousTreasury+CollectedLevy,PreviousDevelopmentRank);
+  RegionalTreasuryCopper[TreasuryRegion]=Development.Reserve;
+  RegionalDevelopmentRanks[TreasuryRegion]=Development.Rank;
+ }
  MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
-  if(TreasuryRegion!=INDEX_NONE)RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury;
+  if(TreasuryRegion!=INDEX_NONE){
+   RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury;
+   RegionalDevelopmentRanks[TreasuryRegion]=PreviousDevelopmentRank;
+  }
   InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
   WalletCopper=PreviousWallet;
