@@ -212,7 +212,8 @@ int main() {
                       "Contact.Target.Get()", "Extra->Health<=0.f",
                       "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
                       "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
-                      "SideDealt*Attack.PostureScale*0.5f", "OnMeleeImpact("):
+                      "SideDealt*Attack.PostureScale*0.5f", "OnMeleeImpact(",
+                      "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "||bAtlasOpen||bTalentWebOpen||bResidentContextOpen"):
             self.assertIn(token, cleave)
         for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
                       "CommitResidentCombatDamage(", "AddIgnoredActor(", "TraceSwordCleave("):
@@ -339,7 +340,7 @@ int main() {
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
-        self.assertIn("const bool bLivingTarget", melee)
+        self.assertIn("bool bLivingTarget", melee)
         self.assertIn("const bool bNextSameTarget", melee)
         self.assertIn("const int32 NextSwingStage", melee)
         self.assertIn("ComboMontages.IsValidIndex(NextSwingStage - 1)", melee)
