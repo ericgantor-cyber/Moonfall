@@ -345,6 +345,29 @@ int main() {
         self.assertIn("MoonfallOmniattack::WeaponStyle(WeaponStyleIndex).Name", hud)
         self.assertIn('TEXT("UNARMED")', hud)
 
+    def test_weapon_montages_are_optional_and_preserve_legacy_fallback(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets", header)
+        anim = melee.split("if (!bReduceMotion && GetMesh())", 1)[1].split(
+            "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;", 1)[0]
+        for token in ("Tier>0.f?WeaponMontageSets.Find", "AngleMontages.Num()<=4",
+                      "FinisherAngleMontages.Num()<=4",
+                      "bNextSameTarget&&MoonfallOmniattack::ComboFinisher(NextSwingStage-1,true)",
+                      "WeaponMontages->AngleMontages.ContainsByPredicate",
+                      "WeaponMontages->FinisherAngleMontages.ContainsByPredicate"):
+            self.assertIn(token, anim)
+        order = ("WeaponMontages->FinisherAngleMontages[CurrentSwordAngle].Get()",
+                 "WeaponMontages->AngleMontages[CurrentSwordAngle].Get()",
+                 "SwordAngleMontages[CurrentSwordAngle].Get()",
+                 "ComboMontages[NextSwingStage - 1].Get()")
+        self.assertEqual(sorted(anim.index(token) for token in order),
+                         [anim.index(token) for token in order])
+        self.assertEqual(anim.count("Anim->Montage_PlayWithBlendIn("), 1)
+        self.assertEqual(anim.count("Anim->Montage_Play(Montage, MeleeRate);"), 1)
+
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         code = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
