@@ -540,8 +540,12 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
   }
  }
  const bool bGuard=SocialRole==FName(TEXT("Guard"));
- const auto BaseMood=MoonfallWorldPolicy::ResolveMood(GetBondWithHero(Hero),
+ const auto SocialMood=MoonfallWorldPolicy::ResolveMood(GetBondWithHero(Hero),
      IsValid(Hero)?Hero->GetFactionReputation(FactionId):0,bDanger,bReport,bGuard);
+ const auto Memory=IsValid(Hero)&&!bAmbientVisitor&&Hero->GetWorld()==GetWorld()
+     ?MoonfallWorldPolicy::ResolveResidentMemory(Hero->GetResidentDialogueOutcome(ResidentId),Hero->HasResidentContractMemory(ResidentId))
+     :MoonfallWorldPolicy::ResidentMemory::None;
+ const auto BaseMood=MoonfallWorldPolicy::ApplyResidentMemoryMood(SocialMood,Memory);
  const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,
      IsValid(Hero)?Hero->GetMoralityAlignment():0,bGuard);
  using MoonfallWorldPolicy::Mood;
@@ -669,9 +673,30 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    }
   }
  }
+ // Personal history survives changing alignment and respawning. Actual
+ // warnings and hostile dialogue retain precedence; no reputation is awarded.
+ bool bMemorySpoken=false;
+ if(!bWarningSpoken&&!bAmbientVisitor&&Disposition!=TEXT("Hostile")){
+  using MoonfallWorldPolicy::ResidentMemory;
+  const auto Memory=MoonfallWorldPolicy::ResolveResidentMemory(Hero->GetResidentDialogueOutcome(ResidentId),Hero->HasResidentContractMemory(ResidentId));
+  const TCHAR* MemoryLine=nullptr;
+  switch(Memory){
+   case ResidentMemory::Supplies:MemoryLine=TEXT(" I remember the supplies you shared.");break;
+   case ResidentMemory::EmergencyAid:MemoryLine=TEXT(" Your aid came when I needed it most.");break;
+   case ResidentMemory::CommunityRelief:MemoryLine=TEXT(" Our community remembers your relief efforts.");break;
+   case ResidentMemory::Threatened:MemoryLine=TEXT(" I have not forgotten your threat.");break;
+   case ResidentMemory::ThreatenedButHelped:MemoryLine=TEXT(" You helped me, but I still remember your threat.");break;
+   case ResidentMemory::Declined:MemoryLine=TEXT(" I remember that you chose not to intervene.");break;
+   case ResidentMemory::ContractHelp:
+    if(Hero->GetResidentQuestState(ResidentId)!=2)MemoryLine=TEXT(" I remember your help.");
+    break;
+   default:break;
+  }
+  if(MemoryLine){Reaction=FText::FromString(Reaction.ToString()+MemoryLine);bMemorySpoken=true;}
+ }
  // Alignment acknowledgement supplements quest instructions; it never changes
  // their availability, witness records or the resident's actual allegiance.
- if(!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")
     &&Bond>-15&&Bond<15){
   using MoonfallWorldPolicy::AlignmentTier;
   const auto Tier=MoonfallWorldPolicy::MoralityTier(Hero->GetMoralityAlignment());
