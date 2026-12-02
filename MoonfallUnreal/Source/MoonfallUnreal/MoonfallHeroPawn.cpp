@@ -5902,7 +5902,7 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
   ++Level;
   ExperienceToNextLevel = 100 + (Level - 1) * 55;
   MaxHealth += MoonfallAttributes::LevelHealthGain(1);
-  SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
+  SpellPowerMultiplier = MoonfallAttributes::LevelSpellPowerMultiplier(Level);
   Health = FMath::Min(MaxHealth, Health + 12.f);
   Mana = FMath::Min(MaxMana, Mana + 10.f);
  }
@@ -7249,7 +7249,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
    MaxHealth += MoonfallAttributes::LevelHealthGain(Reward.LevelsGained);
    Health = FMath::Min(MaxHealth, Health + 12.f * Reward.LevelsGained);
    Mana = FMath::Min(MaxMana, Mana + 10.f * Reward.LevelsGained);
-   SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
+   SpellPowerMultiplier = MoonfallAttributes::LevelSpellPowerMultiplier(Level);
   }
  }
  // No callbacks until the durable discovery and XP have both committed.
@@ -8197,7 +8197,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ExperienceToNextLevel = 100 + (Level - 1) * 55;
  // Restore the same level-derived spell power used by earned level-ups.
  // Do not replay XP awards or add health already recorded in the save.
- SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
+ SpellPowerMultiplier = MoonfallAttributes::LevelSpellPowerMultiplier(Level);
  WalletCopper=Save->WalletCopper;
  MerchantRestockUtc=Save->MerchantRestockUtc;
  MerchantBuybackRecords=MoveTemp(LoadedBuyback);MerchantBuybackIndex=0;
@@ -10203,7 +10203,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
    MaxHealth += MoonfallAttributes::LevelHealthGain(Reward.LevelsGained);
    Health = FMath::Min(MaxHealth, Health + 12.f * Reward.LevelsGained);
    Mana = FMath::Min(MaxMana, Mana + 10.f * Reward.LevelsGained);
-   SpellPowerMultiplier = 1.f + 0.025f * FMath::Min(Level - 1, 30) + 0.012f * FMath::Max(0, Level - 31);
+   SpellPowerMultiplier = MoonfallAttributes::LevelSpellPowerMultiplier(Level);
   }
  }
  if (!SaveWorldProgress()) {
