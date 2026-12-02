@@ -58,6 +58,14 @@ struct FWeaponStyleChoice {
  }
  int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
 };
+// Offhand shield styles are explicitly bound, never inferred from an item
+// affix. Passive armor contribution shares the existing global armor cap.
+inline constexpr float ShieldMitigation(int Style,int Tier) noexcept {
+ if(Style<1||Style>4||Tier<1||Tier>25)return 0.f;
+ const float Base=Style==1?0.015f:Style==2?0.01f:Style==3?0.025f:0.04f;
+ const float Value=Base+Tier*0.001f;
+ return Value>0.065f?0.065f:Value;
+}
 // Bounded sweep samples: near and far arcs on each eligible side.
 // Keep total secondary damage bounded even in dense enemy packs.
 inline constexpr int CleaveSlots=4;
