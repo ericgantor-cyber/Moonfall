@@ -3473,6 +3473,12 @@ EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
  return *Style;
 }
 
+bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
+{
+ return LastSwingWeaponCode==GetEquipmentSlotCode(0)
+     &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset());
+}
+
 void AMoonfallHeroPawn::MeleeAttack()
 {
  if (IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -3517,6 +3523,15 @@ void AMoonfallHeroPawn::MeleeAttack()
   return MoonfallOmniattack::ValidAngle(Target->SwordGuardAngle) ? Target->SwordGuardAngle : -1;
  };
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
+ const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
+ if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
+  MoonfallOmniattack::Reset(SwordFlow);
+  ResetMeleeHitCombo();
+  CurrentSwordAngle=-1;
+  SwordFlowStep=0;
+  LastSwingWeaponCode=SwingWeaponCode;
+  LastSwingWeaponStyle=WeaponStyleIndex;
+ }
  // Recent actual target gives priority to openings and known reach.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
  int32 AvoidAngle = -1, PreferAngle = -1;
@@ -8307,6 +8322,8 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  ParryWindowEndsAt = -1.f;
  SwordBuffer.Clear();
  MoonfallOmniattack::Reset(SwordFlow);
+ LastSwingWeaponCode=INDEX_NONE;
+ LastSwingWeaponStyle=INDEX_NONE;
  CurrentSwordAngle = -1;
  SwordFlowStep = 0;
  NextMeleeAttackAt = 0.f;
