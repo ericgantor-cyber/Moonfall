@@ -1783,6 +1783,23 @@ int main(){
         self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
 
+    def test_guard_combat_suspends_for_modal_panels(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=mode.split("bool IsGuardCombatSuspended(",1)[1].split("void PlayGuardCombatPresentation(",1)[0]
+        for token in ("IsPaused()", "bInventoryOpen", "bOptionsOpen", "bAtlasOpen",
+                      "bCharacterStatsOpen", "bSpellBookOpen", "bResidentContextOpen",
+                      "bTalentWebOpen", "bCharacterRacePageOpen", "bCharacterRepPageOpen",
+                      "bCharacterProfessionsPageOpen", "bQuestLogOpen"):
+            self.assertIn(token,policy)
+        pursuit=mode.split("bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        warning=mode.split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[1].split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[0]
+        strike=mode.split("bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        for section in (pursuit,warning,strike):
+            self.assertIn("IsGuardCombatSuspended(Hero)",section)
+        self.assertLess(pursuit.index("IsGuardCombatSuspended(Hero)"),pursuit.index("bPursuitBudgetUsed=true;"))
+        self.assertLess(strike.index("IsGuardCombatSuspended(Hero)"),strike.index("ResetWarning();return false;"))
+        self.assertNotIn("LineTrace",policy)
+
     def test_blocked_guard_pursuit_rotates_only_after_complete_registry_pass(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
