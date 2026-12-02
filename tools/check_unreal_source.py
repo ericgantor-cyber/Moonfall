@@ -152,11 +152,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for required in ("Hero->GetResidentQuestState(ResidentKeys[I])",
                          "MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)",
                          "VisibleRows(Available,TotalRows)",
-                         "Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)]",
+                         "Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0)",
+                         "if(bTrackDiplomatic&&Row==Contracts.TrackedCount+(bTrackPath?1:0))",
+                         "Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)]",
                          "MoonfallQuestXP::Preview(Cost,Hero->Level,",
                          "Hero->Experience,Hero->ExperienceToNextLevel)",
                          'TEXT("MAX LEVEL")', 'TEXT(" | LEVEL UP")',
-                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0),TotalRows,Rows",
+                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows",
                          "2.28f*OrbRadius-40.f-ExtraTop",
                          'TEXT("SALVAGE READY")', 'TEXT("GATHER SALVAGE")'):
             self.assertIn(required, tracker)
