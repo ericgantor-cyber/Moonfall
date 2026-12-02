@@ -202,6 +202,13 @@ constexpr AscensionProfile AscensionFor(int score,int level){
 }
 inline constexpr float AscensionManaCost=35.f;
 inline constexpr float AscensionCooldown=60.f;
+// Clamp future timestamps before subtraction; malformed or distant deadlines
+// cannot overflow or lock a character out indefinitely.
+constexpr long long AscensionRemainingSeconds(long long deadline,long long now){
+ if(now<0||deadline<=now)return 0;
+ return deadline-now>60?60:deadline-now;
+}
+static_assert(AscensionRemainingSeconds(100,90)==10&&AscensionRemainingSeconds(1000,90)==60&&AscensionRemainingSeconds(90,100)==0,"Cooldown restoration bounds");
 static_assert(AscensionFor(749,10).Path==AscensionPath::Locked&&AscensionFor(750,10).Path==AscensionPath::Celestial,"Celestial gate");
 static_assert(AscensionFor(-750,10).Path==AscensionPath::Abyssal&&AscensionFor(-749,10).Path==AscensionPath::Locked,"Abyssal gate");
 static_assert(AscensionFor(0,9).Path==AscensionPath::Locked&&AscensionFor(99,10).Path==AscensionPath::Twilight,"Twilight gate");
