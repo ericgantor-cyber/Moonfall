@@ -30,6 +30,7 @@ class AMoonfallCheckpointShrine;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
+class UMaterialInterface;
 class UMoonfallActorRigComponent;
 class USkeletalMeshComponent;
 class UPointLightComponent;
@@ -283,6 +284,17 @@ private:
  // Optional material synchronization retries after mesh swaps and respawns.
  double NextImmersionVisualRefreshAt = 0.0;
  void RefreshImmersionVisual(bool bForce);
+ // Independent, non-colliding cosmetic components; never replace the hero rig.
+ UPROPERTY(Transient) UStaticMesh* MoralityAdornmentMesh=nullptr;
+ UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces;
+ UPROPERTY(Transient) UPointLightComponent* MoralityCrownGlow=nullptr;
+ UPROPERTY(Transient) UNiagaraComponent* MoralityCrownFire=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UMaterialInterface* RadiantAdornmentMaterial=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UMaterialInterface* AbyssalAdornmentMaterial=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UNiagaraSystem* CrownFireSystem=nullptr;
+ int32 CurrentMoralityAdornmentStage=0;
+ void RefreshMoralityAdornments();
+ void ClearMoralityAdornments();
 
 public:
  // Runtime navigation generated near the player, not over the full 30-dungeon
