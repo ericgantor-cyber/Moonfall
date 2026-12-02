@@ -396,8 +396,52 @@ static void TestSpellSplashBalance(){
     assert(Cases==28800);
     std::printf("Spell splash policy matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Authored affinity policy: neutral defaults preserve damage. Each target
+// has its own rating; healing and invalid school IDs never use resistances.
+static void TestElementalAffinity(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallSpellBook;
+    static_assert(ResistanceMultiplier(0,0)==1.f);
+    static_assert(ResistanceMultiplier(3,3000)==1.f);
+    static_assert(ResistanceMultiplier(-1,3000)==1.f);
+    static_assert(ResistanceMultiplier(6,-2000)==1.f);
+    const int Ratings[]={-100000,-2000,-1000,0,1000,2000,3000,100000};
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<SpellCount;++School){
+                for(int Multiplier=1;Multiplier<=2;++Multiplier){
+                    const float Raw=(18.f+School*5.f)*Multiplier*LevelSpellPowerMultiplier(L)
+                        *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                    const float Neutral=SpellHitDamage(Raw,float(Multiplier));
+                    float Previous=std::numeric_limits<float>::max();
+                    for(int Rating:Ratings){
+                        const float Factor=ResistanceMultiplier(School,Rating);
+                        assert(Factor>=0.699999f&&Factor<=1.200001f);
+                        const float Damage=SpellHitDamage(Raw*Factor,float(Multiplier));
+                        assert(std::isfinite(Damage)&&Damage>0&&Damage<=Previous);
+                        if(Rating==0||School==3)assert(Damage==Neutral);
+                        if(Rating>0)assert(Damage<=Neutral);
+                        if(Rating<0)assert(Damage>=Neutral);
+                        const float SplashDamage=SpellHitDamage(Neutral*Factor,float(Multiplier));
+                        assert(SplashDamage<=650.f*Multiplier);
+                        for(int I=0;I<Splash(School).Cap;++I)
+                            assert(SplashDamage*SplashScale(School,I)<=650.f*Multiplier*SplashScale(School,I));
+                        Previous=Damage;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==28800);
+    std::printf("Elemental affinity matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalAffinity();
     TestSpellSplashBalance();
     TestDefensiveEndurance();
     TestCombatResourcePressure();
