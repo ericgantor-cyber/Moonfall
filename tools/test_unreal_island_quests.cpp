@@ -1289,8 +1289,47 @@ static void TestRuneSockets(){
  assert(!Socket(Bag,Invalid,5,Target::Weapon,true,0,Rune::Might));
  assert(!Fits(5,2,Target::Armor,false,Rune::GuardianPerk));
 }
+static void TestRuneInstanceLedger(){
+ using namespace MoonfallRuneSockets;
+ Ledger L;
+ auto A=L.Add(5,Target::Weapon,true),B=L.Add(5,Target::Weapon,true);
+ assert(A&&B&&A!=B&&L.Valid());
+ assert(L.Bag.Grant(Rune::Might)&&L.Bag.Grant(Rune::FrostPerk));
+ assert(L.InsertRune(A,0,Rune::Might)&&L.InsertRune(A,2,Rune::FrostPerk));
+ assert(!L.InsertRune(B,0,Rune::Might)&&L.Find(B)->Item.Sockets[0]==Rune::Empty);
+ assert(!L.UpdateQuality(A,2,true)&&L.Find(A)->Rarity==5);
+ assert(!L.UpdateQuality(A,5,false)&&L.Find(A)->PerkEligible);
+ assert(L.UpdateQuality(B,4,true));
+ const Ledger Saved=L;
+ Ledger Restored;assert(Restored.Restore(Saved));
+ assert(Restored.Find(A)->Item.Sockets[2]==Rune::FrostPerk);
+ Ledger Bad=Saved;Bad.Items[1].Item.Instance=A;
+ assert(!Restored.Restore(Bad)&&Restored.Valid()&&Restored.Find(B));
+ Bad=Saved;Bad.NextId=B;
+ assert(!Restored.Restore(Bad)&&Restored.NextId==Saved.NextId);
+ Bad=Saved;Bad.Bag.Counts[0]=1;
+ assert(!Restored.Restore(Bad));
+ L.Bag.Counts[int(Rune::FrostPerk)]=MaxOwned;
+ assert(!L.RemoveItem(A)&&L.Find(A)&&L.Bag.Counts[int(Rune::Might)]==0);
+ L.Bag.Counts[int(Rune::FrostPerk)]=MaxOwned-1;
+ assert(L.RemoveItem(A)&&!L.Find(A)&&L.Find(B));
+ assert(L.Bag.Counts[int(Rune::FrostPerk)]==MaxOwned&&L.Bag.Counts[int(Rune::Might)]==1);
+ assert(L.InsertRune(B,0,Rune::Might)&&L.RemoveRune(B,0));
+ const auto C=L.Add(0,Target::Armor,false);assert(C>B);
+ assert(!L.InsertRune(C,0,Rune::Might));
+ assert(L.UpdateQuality(C,1,false)&&L.Bag.Grant(Rune::Vitality));
+ assert(L.InsertRune(C,0,Rune::Vitality));
+ assert(!L.InsertRune(C,0,Rune::Might));
+ assert(!L.RemoveItem(A)&&!L.RemoveRune(A,0));
+ Ledger Full;
+ for(int I=0;I<Ledger::Capacity;++I)assert(Full.Add(0,Target::Weapon,false));
+ assert(!Full.Add(0,Target::Weapon,false)&&Full.Valid());
+ Ledger Exhausted;Exhausted.NextId=UINT64_MAX;
+ assert(!Exhausted.Add(0,Target::Weapon,false));
+}
 int main() {
     TestRuneSockets();
+    TestRuneInstanceLedger();
     // Check every channel and invalid combination, including the total
     // attunement budget when legendary Focus and four-piece bonuses coexist.
     for(int School=-1;School<=6;++School)
