@@ -1656,7 +1656,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // short segments makes doorway pursuers jitter between two waypoints.
   // Keep the existing capped movement speed and single swept move.
   const float ChaseStep = FMath::Min(Direction.Size(),
-    SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);
+    FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta);
   // A stationary enemy at a cached corner needs no collision sweep.
   // Keep its existing path refresh deadline and let the next tick retry.
   if (!FMath::IsFinite(ChaseStep) || ChaseStep <= 0.f) return;
@@ -1719,7 +1719,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // locked attack windups or posture breaks. A small sideways sweep keeps
   // combat mobile while preserving walls, hit arcs and dodge windows.
   if (!bDivineRangedCastReady
-      && (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2))
+      && (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2 ) || (bCanSeeHero && Personality.Strafe>1.f))
       && WindupEndsAt < 0.f && Now < NextAttackAt
       && Now >= HitReactionEndsAt && Now >= PostureBrokenUntil
       && (bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f) {
