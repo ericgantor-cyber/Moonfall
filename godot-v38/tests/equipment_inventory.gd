@@ -41,5 +41,11 @@ func _run()->void:
  check(tome_stats["shield"]==0 and tome_stats["armor"]==0 and tome_stats["magic"]>0,"shield protection removed on swap")
  shields["equipped"]["offhand"]="dawnfire_tower_shield"
  check(GEAR.totals(shields)["shield"]==0,"unowned saved shield gives no protection")
+ check(is_equal_approx(GEAR.shield_damage(100.0,0),100.0),"empty shield does not mitigate")
+ check(is_equal_approx(GEAR.shield_damage(100.0,10),97.0),"shield scales incoming damage")
+ check(is_equal_approx(GEAR.shield_damage(100.0,9999),93.5),"shield protection capped at 6.5 percent")
+ check(is_equal_approx(GEAR.shield_damage(100.0,9999,true),100.0),"drowning bypass")
+ check(is_equal_approx(GEAR.shield_damage(0.0,10),0.0),"zero damage unchanged")
+ check(is_nan(GEAR.shield_damage(NAN,10)),"invalid damage retains existing validation path")
  print("GEAR INVENTORY "+("PASS" if errors==0 else "FAIL"))
  quit(0 if errors==0 else 1)
