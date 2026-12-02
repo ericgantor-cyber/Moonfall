@@ -14,13 +14,36 @@ struct FSpell {
 };
 inline constexpr FSpell Spells[6] = {
  {"Ember Bolt", "Flame", "Fire strike; splashes one nearby enemy.", 16.f, 0.8f, false},
- {"Frost Shard", "Frost", "Precise frost strike; modest posture pressure.", 13.f, 0.65f, false},
+ {"Frost Shard", "Frost", "Precise frost strike; chills ordinary foes.", 13.f, 0.65f, false},
  {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
  {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
- {"Thorn Dart", "Nature", "Quick nature strike; moderate posture pressure.", 14.f, 0.9f, false}
+ {"Thorn Dart", "Nature", "Quick nature strike; weakens ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+
+// Two independent, nonstacking debuffs use authoritative game time.
+// Reapplication refreshes the deadline; no tick damage or extra timers.
+struct FDebuffs {float ChillUntil=-1.f,WeakenUntil=-1.f;};
+inline constexpr float DebuffDuration=3.f;
+inline bool DebuffActive(float Until,float Now){
+ return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
+   &&Until>Now&&Until-Now<=DebuffDuration+0.001f;
+}
+inline void CommitDebuff(FDebuffs& State,int School,float Now,bool Eligible){
+ if(!Eligible||!std::isfinite(Now)||Now<0.f)return;
+ const float Until=Now+DebuffDuration;
+ if(!std::isfinite(Until)||Until<=Now)return;
+ if(School==1)State.ChillUntil=Until;
+ if(School==5)State.WeakenUntil=Until;
+}
+inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&DebuffActive(State.ChillUntil,Now)?0.80f:1.f;
+}
+inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&DebuffActive(State.WeakenUntil,Now)?0.90f:1.f;
+}
+
 
 // A single per-enemy elemental mark. Time is authoritative world game time.
 // Same-school hits refresh; a different school replaces or consumes a mark.
