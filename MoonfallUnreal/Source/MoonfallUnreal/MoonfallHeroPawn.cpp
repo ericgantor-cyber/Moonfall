@@ -8028,15 +8028,24 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
  CloseInventorySearch();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ // Recovery ends held movement/defense and fishing input, including forced
+ // checkpoint travel before the ordinary defeat cleanup has run.
+ StopJumping();EndSprint();EndGuard();
+ CancelFishingWithFeedback();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(APlayerController* PC=Cast<APlayerController>(Controller)){
   if(PC->GetPawn()==this){PC->SetInputMode(FInputModeGameOnly());PC->bShowMouseCursor=false;}
  }
  ReconcileMasteryOrbOverlaps();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  const bool bReadyDefeatedWeapon = DefeatedEquipmentSelection[0] != 0
      && DefeatedEquipmentSelection[0] == EquippedWeaponCode;
  for (int32& Code : DefeatedEquipmentSelection) Code = 0;
  if (bReadyDefeatedWeapon) ReadyRightHandWeapon();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if (!bPersistentSaveWritesBlocked) RestorePendingWorldEquipmentDrops();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  Oxygen = MoonfallWaterRules::MaxAir;
  WaterVerticalIntent = 0;
  DrowningExposureSeconds = 0.f;
@@ -8066,6 +8075,8 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  HitComboStage = 0;
  LastHitComboTarget.Reset();
  LastSuccessfulHitAt = -100.f;
+ FinisherMomentumUntil = -1.f;
+ RecentCompanionAssistTarget.Reset();RecentCompanionAssistHitAt=-100.f;
  if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
  if (GetWorld()) {
   const float Now = GetWorld()->GetTimeSeconds();
