@@ -2244,6 +2244,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("Fishing"), IE_Pressed, this, &AMoonfallHeroPawn::FishingAction);
  Input->BindAction(TEXT("EmergencySurface"), IE_Pressed, this, &AMoonfallHeroPawn::EmergencySurfaceAction);
  Input->BindAction(TEXT("RacePower"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerRacePower);
+ Input->BindAction(TEXT("MoralityAscension"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerMoralityAscension);
  Input->BindAction(TEXT("OptionsUp"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsUp);
  Input->BindAction(TEXT("OptionsDown"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsDown);
  Input->BindAction(TEXT("OptionsLeft"), IE_Pressed, this, &AMoonfallHeroPawn::OptionsLeft);
@@ -9506,6 +9507,85 @@ float AMoonfallHeroPawn::GetRacePowerCooldownRemaining() const {
 float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
  if (!GetWorld()) return 0.f;
  return FMath::Max(0.f, RacePowerActiveUntil - GetWorld()->GetTimeSeconds());
+}
+float AMoonfallHeroPawn::GetAscensionCooldownRemaining() const {
+ if(!GetWorld()||!FMath::IsFinite(AscensionReadyAt))return MoonfallWorldPolicy::AscensionCooldown;
+ const float Now=GetWorld()->GetTimeSeconds();
+ return FMath::IsFinite(Now)?FMath::Clamp(AscensionReadyAt-Now,0.f,MoonfallWorldPolicy::AscensionCooldown):MoonfallWorldPolicy::AscensionCooldown;
+}
+bool AMoonfallHeroPawn::ActivateMoralityAscension(){
+ using namespace MoonfallWorldPolicy;
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!IsCompanionPartyRestoreReady()
+    ||bWorldProgressSaveInProgress||bResolvingCombatAction||bMerchantSaleInProgress
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bCharacterStatsOpen
+    ||bCharacterRacePageOpen||bCharacterRepPageOpen||bCharacterProfessionsPageOpen
+    ||bSpellBookOpen||bQuestLogOpen||bResidentContextOpen||FocusedResident.IsValid()||bWaterSwimming
+    ||!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)||Health<=0.f||Health>MaxHealth
+    ||!FMath::IsFinite(Mana)||!FMath::IsFinite(MaxMana)||Mana<AscensionManaCost||Mana>MaxMana
+    ||!FMath::IsFinite(Stamina)||!FMath::IsFinite(MaxStamina)||Stamina<0.f||Stamina>MaxStamina
+    ||!FMath::IsFinite(SpellPowerMultiplier)||SpellPowerMultiplier<=0.f)return false;
+ const auto Profile=AscensionFor(MoralityAlignment,Level);
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(Profile.Path==AscensionPath::Locked||!FMath::IsFinite(Now)||!FMath::IsFinite(AscensionReadyAt)||Now<AscensionReadyAt||Now+AscensionCooldown<=Now)return false;
+ TGuardValue<bool> CombatActionGuard(bResolvingCombatAction,true);
+ const FVector Origin=GetActorLocation();
+ if(Origin.ContainsNaN())return false;
+ struct FContact {TWeakObjectPtr<AMoonfallEnemy> Enemy;double Distance;uint32 Id;};
+ TArray<FContact,TInlineAllocator<5>> Contacts;
+ TArray<FOverlapResult> Overlaps;
+ FCollisionObjectQueryParams Objects;
+ Objects.AddObjectTypesToQuery(ECC_Pawn);
+ Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+ Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallAscension),false,this);
+ GetWorld()->OverlapMultiByObjectType(Overlaps,Origin,FQuat::Identity,Objects,FCollisionShape::MakeSphere(Profile.Radius),Query);
+ const auto Before=[](const FContact& A,const FContact& B){return A.Distance<B.Distance||(A.Distance==B.Distance&&A.Id<B.Id);};
+ for(const auto& Overlap:Overlaps){
+  auto* Enemy=Cast<AMoonfallEnemy>(Overlap.GetActor());
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f
+     ||Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))||Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))continue;
+  const FVector P=Enemy->GetActorLocation();
+  const double D=FVector::DistSquared(Origin,P);
+  if(P.ContainsNaN()||!FMath::IsFinite(D)||D>FMath::Square(Profile.Radius))continue;
+  if(Contacts.ContainsByPredicate([Enemy](const FContact& Contact){return Contact.Enemy.Get()==Enemy;}))continue;
+  FHitResult Block;
+  if(GetWorld()->LineTraceSingleByChannel(Block,Origin,P,ECC_Visibility,Query)&&Block.GetActor()!=Enemy)continue;
+  const FContact Contact{TWeakObjectPtr<AMoonfallEnemy>(Enemy),D,Enemy->GetUniqueID()};
+  if(Contacts.Num()<Profile.Cap)Contacts.Add(Contact);
+  else if(Before(Contact,Contacts.Last()))Contacts.Last()=Contact;
+  else continue;
+  Contacts.Sort(Before);
+ }
+ // No empty-area casts or free resource recovery outside an enemy encounter.
+ if(Contacts.IsEmpty())return false;
+ Mana-=AscensionManaCost;
+ AscensionReadyAt=Now+AscensionCooldown;
+ const float Damage=Profile.Damage*FMath::Clamp(SpellPowerMultiplier,0.5f,3.f);
+ CombatRecoveryEndsAt=FMath::Max(FMath::IsFinite(CombatRecoveryEndsAt)?CombatRecoveryEndsAt:0.f,Now+5.f);
+ SwordBuffer.Clear();DodgeBuffer.Clear();BufferedDodgeDirection=FVector::ZeroVector;
+ Health=FMath::Min(MaxHealth,Health+MaxHealth*Profile.HealFraction);
+ Stamina=FMath::Min(MaxStamina,Stamina+MaxStamina*Profile.StaminaFraction);
+ for(const auto& Contact:Contacts){
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return true;
+  if(bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)break;
+  auto* Enemy=Contact.Enemy.Get();
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||!FMath::IsFinite(Enemy->Health)||Enemy->Health<=0.f)continue;
+  const FVector P=Enemy->GetActorLocation();
+  if(P.ContainsNaN()||FVector::DistSquared(Origin,P)>FMath::Square(Profile.Radius))continue;
+  FHitResult Block;
+  if(GetWorld()->LineTraceSingleByChannel(Block,Origin,P,ECC_Visibility,Query)&&Block.GetActor()!=Enemy)continue;
+  const float Resolved=Damage*MoonfallSpellBook::ResistanceMultiplier(Profile.School,Enemy->ElementalResistanceBps(Profile.School));
+  if(FMath::IsFinite(Resolved)&&Resolved>0.f)Enemy->TakeSpellDamage(Resolved);
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+ if(Profile.HealFraction>0.f)OnHealthChanged(Health,MaxHealth);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+ if(!bReduceMotion)TryPlayAuthoredSpellImpact(Profile.School,Origin,1.f);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return true;
+ OnMoralityAscension(FName(Profile.Path==AscensionPath::Celestial?TEXT("Celestial"):Profile.Path==AscensionPath::Abyssal?TEXT("Abyssal"):TEXT("Twilight")));
+ return true;
 }
 bool AMoonfallHeroPawn::ActivateRacePower() {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
