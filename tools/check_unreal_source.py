@@ -957,7 +957,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("%s | %d-%d/%d")', self.hud)
         self.assertIn("const int32 Count = DisplayOrder.Num();", self.hud)
         self.assertIn("PageEnd, Count)", self.hud)
-        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", self.hud)
+        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f", self.hud)
         self.assertIn('TEXT("Salvage ")', self.hud)
         self.assertIn("FormatAmount(Hero->Salvage)", self.hud)
         self.assertIn("if (Count > PerPage)", self.hud)
