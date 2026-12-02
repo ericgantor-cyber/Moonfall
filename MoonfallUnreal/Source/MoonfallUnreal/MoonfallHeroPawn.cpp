@@ -81,6 +81,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallWorldNPC.h"
 #include "MoonfallUnrealGameMode.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallGroundLoot.h"
 #include "EngineUtils.h"
@@ -10598,6 +10599,17 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
   if(bHadBond)ResidentBonds.Add(Id,BeforeBond);else ResidentBonds.Remove(Id);
   if(bHadRep)FactionReputation.Add(Faction,BeforeRep);else FactionReputation.Remove(Faction);
   return false;
+ }
+ // Publish only after the durable transaction succeeds. A declined choice
+ // is private; no rumors can modify morality, player bonds or faction standing.
+ if(IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&Resident->GetWorld()==GetWorld()&&GetWorld()){
+  const int Weight=MoonfallWorldPolicy::ChoiceAlignmentWeight(Decision.Outcome);
+  if(Weight!=0){
+   if(auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()){
+    const FName NewsId(*FString::Printf(TEXT("%s%s"),Weight>0?TEXT("MoralAid_"):TEXT("MoralThreat_"),*Id.ToString()));
+    Society->PublishObservation(Id,NewsId,Resident->GetActorLocation(),false,600.f);
+   }
+  }
  }
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);

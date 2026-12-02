@@ -35,6 +35,8 @@ public:
  // Read-only selection lets the director skip neighbors who already know the news.
  FName FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority=nullptr) const;
  bool HasPriorityWarning(FName Speaker) const;
+ // Recent relayed moral news only; never crime evidence or direct witness memory.
+ bool GetRelayedMoralNews(FName Npc, FMoonfallWorldRumor& Report) const;
  // Only recent, indirect reports from the internal combat event namespace.
  bool GetNearbyCombatReport(FName Npc, const FVector& Location, FMoonfallWorldRumor& Report) const;
  // Direct crime evidence or authenticated witness reports, never ordinary gossip.
