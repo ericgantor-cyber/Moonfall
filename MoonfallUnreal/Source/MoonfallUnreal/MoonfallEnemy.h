@@ -118,6 +118,11 @@ public:
  void OnRangedProjectileFired(FVector MuzzlePoint,FVector AimPoint,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedProjectileResolved(bool bParried,bool bPerfectDodge);
+ // Optional presentation hooks; no authored art or new timer required.
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportHealTelegraphed(FVector TargetPosition,float WarningSeconds);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Support")
+ void OnSupportHealResolved(float RestoredHealth);
  void NotifyRangedProjectileCountered(bool bPerfectDodge);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnEnemyDefeated(bool bKillingBlowWasShatter);
  // Animation/VFX hook: fires once per successful perfect parry, not every tick.
@@ -198,6 +203,10 @@ private:
  bool bNavigationRouteUnavailable = false;
  FVector LockedAttackDirection = FVector::ZeroVector;
  FVector LockedRangedAimPoint = FVector::ZeroVector;
+ TWeakObjectPtr<AMoonfallEnemy> LockedSupportTarget;
+ bool bSupportCastCommitted=false;
+ int32 SupportAttemptsUsed=0;
+ int32 SupportHealsReceived=0;
  float WindupEndsAt = -1.f;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
