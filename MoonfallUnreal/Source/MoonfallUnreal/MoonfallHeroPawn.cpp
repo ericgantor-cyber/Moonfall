@@ -579,7 +579,7 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
- return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + (GetSetPieceCount(1) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))
    + GetNativeRingBonuses().CritBps * 0.0001f,
    0.05f, 0.25f));
 }
@@ -614,7 +614,7 @@ void AMoonfallHeroPawn::GetWaterTraversalBonuses(float& OutBreath, float& OutSwi
 float AMoonfallHeroPawn::GetHasteBonus() const
 {
  const float TraitHaste = ValidEquippedTraitRarity(GetEquipmentSlotCode(2), 2, 3) * 0.006f;
- return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + (GetSetPieceCount(3) >= 2 ? 0.04f : 0.f)
+ return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + (HasLegendaryPerk(2) ? 0.025f : 0.f)
    + GetNativeRingBonuses().HasteBps * 0.0001f,
@@ -638,7 +638,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
   PrimaryTierTotal=GetValidatedEquippedTier(0)+GetValidatedEquippedTier(1)+GetValidatedEquippedTier(2);
  }
  const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
- return MoonfallAttributes::SecondaryRating(GearMastery + (GetSetPieceCount(1) >= 3 ? 0.04f : 0.f)
+ return MoonfallAttributes::SecondaryRating(GearMastery + MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))
    + MoonfallAttributes::FourPieceSetBps(1,GetSetPieceCount(1))*0.0001f
    + GetNativeRingBonuses().MasteryBps * 0.0001f,
    0.f, 0.16f);
@@ -647,7 +647,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
 float AMoonfallHeroPawn::GetVersatilityBonus() const
 {
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
- return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + (GetSetPieceCount(2) >= 2 ? 0.03f : 0.f)
+ return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))
    + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
    + GetNativeRingBonuses().VersatilityBps * 0.0001f,
    0.f, 0.12f);
@@ -1606,7 +1606,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
       * (1.f + FMath::Clamp(ValidEquippedTier(OwnedAccessoryCode, 2) * 0.012f, 0.f, 0.25f)
         + (ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f ? 0.08f : 0.f)
         + FMath::Clamp(ValidEquippedRarity(OwnedAccessoryCode, 2) * 0.02f, 0.f, 0.10f)
-        + (GetSetPieceCount(3) >= 3 ? 0.06f : 0.f)
+        + MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))
         + FMath::Clamp(GetInsight() * 0.002f, 0.f, 0.20f))
       * SafeRecoveryDelta);
  }
@@ -4411,7 +4411,7 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
    + (ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f)
    + FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)
    + GetVersatilityBonus() * 0.5f
-   + (GetSetPieceCount(2) >= 3 ? 0.025f : 0.f)
+   + MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))
    + (HasLegendaryPerk(1) ? 0.015f : 0.f) + ShieldProtection);
 }
  
