@@ -690,6 +690,11 @@ int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(const AMoonfallHeroP
  const FVector From=Guard->GetActorLocation(),To=Hero->GetActorLocation();
  if(From.ContainsNaN()||To.ContainsNaN()||FVector::DistSquared2D(From,To)>FMath::Square(160.0)
     ||FMath::Abs(From.Z-To.Z)>75.0)return 0;
+ const FVector ToSuspect=To-From;
+ const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+ if(ToSuspect.SizeSquared2D()<=1.0||!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw)
+    ||FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f)return 0;
  const double Now=GetWorld()->GetTimeSeconds();
  const double Age=Now-GuardWarningAt;
  if(!FMath::IsFinite(Age)||Age<0.0||Age>8.0)return 0;
