@@ -151,6 +151,11 @@ struct FMoonfallWeaponMontageSet
  // retain the existing hero presentation and never affect combat timing.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TArray<TObjectPtr<UAnimMontage>> CastMontages;
+ // Optional six-school burst on a validated hero mesh socket.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ TArray<TObjectPtr<UNiagaraSystem>> CastBurstSystems;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ FName CastBurstSocket=NAME_None;
 };
 
 UCLASS()
@@ -1276,6 +1281,7 @@ private:
  void RestorePendingWorldEquipmentDrops();
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
+ bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier);
  TArray<TWeakObjectPtr<UNiagaraComponent>> ActiveSpellImpactFX;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
