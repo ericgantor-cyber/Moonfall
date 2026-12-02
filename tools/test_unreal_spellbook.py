@@ -341,6 +341,9 @@ int main() {
                       "GetTextSize(Labels[I]", "Width/FMath::Max(1.f,Total)", "DrawText(Labels[I],Colors[I]"):
             self.assertIn(token, strip)
         self.assertIn("X+=(Widths[I]+Gap)*Scale;", strip)
+        self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth", hud)
+        self.assertIn("Canvas->SizeY>=240.f&&CurrencyWidth>=140.f", hud)
+        self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
         self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
 
     def test_merchant_transactions_reject_active_world_save(self):
