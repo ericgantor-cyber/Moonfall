@@ -17,6 +17,7 @@
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallQuestJournal.h"
+#include "MoonfallChronicle.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -567,9 +568,21 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
      ?MoonfallWorldPolicy::ResolveResidentMemory(Hero->GetResidentDialogueOutcome(ResidentId),Hero->HasResidentContractMemory(ResidentId))
      :MoonfallWorldPolicy::ResidentMemory::None;
  const auto BaseMood=MoonfallWorldPolicy::ApplyResidentMemoryMood(SocialMood,Memory);
- const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,
+ auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,
      IsValid(Hero)?Hero->GetMoralityAlignment():0,bGuard);
  using MoonfallWorldPolicy::Mood;
+ // The historical regime colors only otherwise calm reactions. Current
+ // danger, reputation, memory, trust and alignment retain precedence.
+ if(ResolvedMood==Mood::Calm&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()
+    &&!bAmbientVisitor&&bUsePersonalityRoutines&&!SettlementId.IsNone()
+    &&!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))){
+  if(Hero->RecordedChronicleEnding==static_cast<int32>(MoonfallChronicle::Ending::Dawn))
+   ResolvedMood=Mood::Warm;
+  else if(Hero->RecordedChronicleEnding==static_cast<int32>(MoonfallChronicle::Ending::Dominion))
+   ResolvedMood=bGuard?Mood::Vigilant:Mood::Wary;
+ }
  switch(ResolvedMood){
   case Mood::Uneasy:return EMoonfallNpcMood::Uneasy;
   case Mood::Afraid:return EMoonfallNpcMood::Afraid;
@@ -751,6 +764,20 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    default:break;
   }
   if(WelfareLine){Reaction=FText::FromString(Reaction.ToString()+WelfareLine);bMemorySpoken=true;}
+ }
+ // Public aftermath is subordinate to immediate warnings and personal
+ // history, and never replaces the existing quest instructions.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&Disposition!=TEXT("Hostile")&&!SettlementId.IsNone()){
+  using MoonfallChronicle::ResidentAftermathRole;
+  const auto Role=SocialRole==FName(TEXT("Guard"))?ResidentAftermathRole::Guard:
+   IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service:
+   SocialRole==FName(TEXT("Scout"))?ResidentAftermathRole::Scout:ResidentAftermathRole::Citizen;
+  if(const char* Line=MoonfallChronicle::ResidentAftermathLine(Hero->RecordedChronicleEnding,Role,
+      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))){
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
+   bMemorySpoken=true;
+  }
  }
  // Alignment acknowledgement supplements quest instructions; it never changes
  // their availability, witness records or the resident's actual allegiance.
