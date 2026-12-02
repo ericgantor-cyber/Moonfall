@@ -114,9 +114,32 @@ int main(){
   assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
   assert(v.Radiance>=0.f&&v.Radiance<=1.f&&v.Corruption>=0.f&&v.Corruption<=1.f);
   assert(v.Radiance==0.f||v.Corruption==0.f);
+  const int magnitude=score<0?-score:score;
+  const float strength=MoonfallWorldPolicy::AlignmentOverlayStrength(score);
+  assert(strength>=0.f&&strength<=1.f);
+  assert((strength==0.f)==(magnitude<100));
+  assert(v.Radiance==(score>0?strength:0.f));
+  assert(v.Corruption==(score<0?strength:0.f));
+  assert((v.Angelic>0.f)==(score>=750));
+  assert((v.Demonic>0.f)==(score<=-750));
+  if(magnitude<1000)
+   assert(MoonfallWorldPolicy::AlignmentOverlayStrength(magnitude+1)>=strength);
+  if(magnitude>0)
+   assert(MoonfallWorldPolicy::AlignmentOverlayStrength(magnitude-1)<=strength);
+
   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
  }
+ using MR=MoonfallWorldPolicy::MoralityRank;
+ for(int score=-1000;score<=1000;++score){
+  const MR expected=score<=-750?MR::Demonic:score<=-500?MR::Fallen:
+      score<=-250?MR::Corrupted:score<=-100?MR::Awakening:
+      score<100?MR::Neutral:score<250?MR::Awakening:
+      score<500?MR::Virtuous:score<750?MR::Ascendant:MR::Divine;
+  assert(MoonfallWorldPolicy::RankForAlignment(score)==expected);
+ }
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::min())==MR::Demonic);
+ assert(MoonfallWorldPolicy::RankForAlignment(std::numeric_limits<int>::max())==MR::Divine);
  // Exhaustively cover every valid alignment with boundary and extreme deltas.
  for(int score=-1000;score<=1000;++score){
   for(int delta : {std::numeric_limits<int>::min(),-2001,-2000,-1500,-1001,-1000,-25,-1,0,1,25,1000,1001,1500,2000,2001,std::numeric_limits<int>::max()}){
@@ -281,6 +304,22 @@ int main(){
         self.assertIn("Reaction.ToString()+AlignmentLine",reaction)
         for token in ("SaveWorldProgress(","ChangeResidentBond(","SetTimer(","SetActorLocation("):
             self.assertNotIn(token,reaction)
+
+
+    def test_morality_summary_uses_existing_reputation_header(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        summary=hud.split("// Moral alignment is distinct from faction standing.",1)[1].split("// Three clickable tabs",1)[0]
+        self.assertIn("ClampAlignment(Hero->GetMoralityAlignment())",summary)
+        self.assertIn("RankForAlignment(Alignment)",summary)
+        self.assertIn("Alignment<0?Mid-Span:Mid",summary)
+        self.assertIn("FMath::Abs(Alignment)/1000.f",summary)
+        for label in ("Demonic","Fallen","Corrupted","Awakening","Neutral","Virtuous","Ascendant","Divine"):
+            self.assertIn('TEXT("'+label+'")',summary)
+        self.assertIn('Morality: %s | %+d / 1000',summary)
+        self.assertNotIn("SaveWorldProgress",summary)
+        self.assertNotIn("SetTimer",summary)
+        self.assertIn("const float PageTabTop = Top + 77.f;",hud)
+        self.assertIn("const float StartY = Top + 123.f;",hud)
 
 
     def test_regional_crowns_and_dungeon_wall_art_are_visual_only(self):

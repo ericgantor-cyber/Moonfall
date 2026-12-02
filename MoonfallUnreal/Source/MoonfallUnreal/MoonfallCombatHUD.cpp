@@ -2243,9 +2243,33 @@ void AMoonfallCombatHUD::DrawHUD()
        : (PanelWidth < 550.f ? TEXT("CHARACTER") : TEXT("MOONFALL  |  CHARACTER"));
    DrawText(CharacterTitle, FLinearColor::White,
      Left + 18.f, Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f);
-   DrawText(FString::Printf(TEXT("Level %d  |  XP %d / %d  |  Salvage %d"),
-      Hero->Level, Hero->Experience, Hero->ExperienceToNextLevel, Hero->Salvage),
-      FLinearColor(0.78f,0.83f,1.f), Left + 18.f, Top + 57.f, nullptr, 0.95f);
+   if(!bProfessions&&Hero->bCharacterRepPageOpen){
+    // Moral alignment is distinct from faction standing. Read-only summary
+    // uses the existing reputation header; all tab and row hitboxes stay put.
+    using MoonfallWorldPolicy::MoralityRank;
+    const int32 Alignment=MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment());
+    const auto Rank=MoonfallWorldPolicy::RankForAlignment(Alignment);
+    const TCHAR* TierLabel=Rank==MoralityRank::Demonic?TEXT("Demonic"):
+        Rank==MoralityRank::Fallen?TEXT("Fallen"):
+        Rank==MoralityRank::Corrupted?TEXT("Corrupted"):
+        Rank==MoralityRank::Awakening?TEXT("Awakening"):
+        Rank==MoralityRank::Divine?TEXT("Divine"):
+        Rank==MoralityRank::Ascendant?TEXT("Ascendant"):
+        Rank==MoralityRank::Virtuous?TEXT("Virtuous"):TEXT("Neutral");
+    const FLinearColor AlignmentColor=Alignment<0?FLinearColor(0.95f,0.43f,0.49f):
+        Alignment>0?FLinearColor(0.95f,0.83f,0.46f):FLinearColor(0.79f,0.83f,0.90f);
+    const float BarX=Left+18.f,BarWidth=PanelWidth-36.f,Mid=BarX+BarWidth*0.5f;
+    const float Span=BarWidth*0.5f*FMath::Abs(Alignment)/1000.f;
+    DrawRect(FLinearColor(0.16f,0.19f,0.25f,1.f),BarX,Top+45.f,BarWidth,5.f);
+    if(Span>0.f)DrawRect(AlignmentColor,Alignment<0?Mid-Span:Mid,Top+45.f,Span,5.f);
+    DrawRect(FLinearColor(0.85f,0.87f,0.91f),Mid-1.f,Top+43.f,2.f,9.f);
+    DrawText(FString::Printf(TEXT("Morality: %s | %+d / 1000"),TierLabel,Alignment),
+      AlignmentColor,Left+18.f,Top+57.f,nullptr,PanelWidth<440.f?0.65f:0.85f);
+   } else {
+    DrawText(FString::Printf(TEXT("Level %d  |  XP %d / %d  |  Salvage %d"),
+       Hero->Level, Hero->Experience, Hero->ExperienceToNextLevel, Hero->Salvage),
+       FLinearColor(0.78f,0.83f,1.f), Left + 18.f, Top + 57.f, nullptr, 0.95f);
+   }
    // Three clickable tabs: combined Stats & Gear, Ancestry, Reputation.
    const int32 PageCount=Hero->HasWaterProfessionsPage()?4:3;
    const float PageTabWidth = PageCount==3?(PanelWidth - 60.f) / 3.f:(PanelWidth-68.f)/4.f;
