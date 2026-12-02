@@ -111,7 +111,9 @@ bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(FName Speaker,FName Listene
  const bool bAlreadyKnown=GetRumor(Listener,BestId,Previous);
  if(!RelayRumor(Speaker,Listener,BestId))return false;
  FMoonfallWorldRumor Received;
- if(!bAlreadyKnown&&GetRumor(Listener,BestId,Received))
+ if(!bAlreadyKnown&&GetRumor(Listener,BestId,Received)
+    &&!BestId.ToString().StartsWith(TEXT("MoralAid_"))
+    &&!BestId.ToString().StartsWith(TEXT("MoralThreat_")))
   CreditUsefulNews(Listener,Speaker,Received.Confidence);
  return true;
 }
@@ -167,6 +169,21 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
  }
  if(OutPriority)*OutPriority=BestPriority;
  return BestId;
+}
+bool UMoonfallLivingWorldSubsystem::GetRelayedMoralNews(FName Npc,FMoonfallWorldRumor& Report) const {
+ Report=FMoonfallWorldRumor{};
+ if(Npc.IsNone())return false;
+ const auto* List=Knowledge.Find(Npc);if(!List)return false;
+ const double Time=Now();if(!FMath::IsFinite(Time))return false;
+ for(const auto& R:*List){
+  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops<1||R.Hops>3
+     ||R.Confidence<40||R.Confidence>75||R.ExpiresAt<=Time||R.Origin.IsNone()
+     ||R.Origin==Npc||R.Location.ContainsNaN())continue;
+  const FString Id=R.RumorId.ToString();
+  if(!Id.StartsWith(TEXT("MoralAid_"))&&!Id.StartsWith(TEXT("MoralThreat_")))continue;
+  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+ }
+ return !Report.RumorId.IsNone();
 }
 bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(FName Npc,const FVector& Location,FMoonfallWorldRumor& Report) const {
  Report=FMoonfallWorldRumor{};
