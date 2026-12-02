@@ -1783,6 +1783,26 @@ int main(){
         self.assertLess(pulse.index("SocialCandidates.Add(NPC);"),pulse.index("ResolveGuardConfrontation(Hero,ConfrontedGuard.Get())"))
         self.assertIn('TEXT("GUARD STRIKE | %ds")',hud)
 
+    def test_modal_entry_immediately_cancels_only_own_guard_warning(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        cancel=mode.split("void AMoonfallUnrealGameMode::CancelGuardWarningForModalEntry(",1)[1].split("int32 AMoonfallUnrealGameMode::GetGuardStrikeWarningSeconds(",1)[0]
+        for token in ("!HasAuthority()", "Hero->GetWorld()!=GetWorld()",
+                      "WantedSuspect.Get()!=Hero", "!IsGuardCombatSuspended(Hero)",
+                      "WarnedGuard.Reset();GuardWarningAt=-1.0;"):
+            self.assertIn(token,cancel)
+        for token in ("WantedUntil=", "LastGuardStrikeAt=", "GuardPursuitExpiry.Reset"):
+            self.assertNotIn(token,cancel)
+        for token in ("if(bAtlasOpen)NotifyGuardModalEntry(this);",
+                      "if(bInventoryOpen)NotifyGuardModalEntry(this);",
+                      "if(bOptionsOpen)NotifyGuardModalEntry(this);",
+                      "bTalentWebOpen=true;"):
+            self.assertIn(token,hero)
+        self.assertEqual(hero.count("NotifyGuardModalEntry(this);"),6)
+        self.assertRegex(hero,r"bTalentWebOpen=true;\s+NotifyGuardModalEntry\(this\);")
+        import re
+        self.assertEqual(len(re.findall(r"bResidentContextOpen = true;\s+NotifyGuardModalEntry\(this\);",hero)),2)
+
     def test_guard_combat_suspends_for_modal_panels(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=mode.split("bool IsGuardCombatSuspended(",1)[1].split("void PlayGuardCombatPresentation(",1)[0]
