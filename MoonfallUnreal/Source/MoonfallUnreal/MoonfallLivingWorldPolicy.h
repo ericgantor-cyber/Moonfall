@@ -44,7 +44,12 @@ inline float ResidentHealthAfterStrike(float health,float damage,bool protectedR
 // Signed alignment is reversible. Only verified deeds can move it.
 constexpr int ClampAlignment(int score){return score<-1000?-1000:score>1000?1000:score;}
 constexpr int AlignmentAfterDeed(int score,int delta,bool verified){
- return verified?ClampAlignment(ClampAlignment(score)+ClampAlignment(delta)):ClampAlignment(score);
+ const int current=ClampAlignment(score);
+ if(!verified)return current;
+ // Saturate against remaining headroom before adding, even for extreme int deltas.
+ if(delta>1000-current)return 1000;
+ if(delta<-1000-current)return -1000;
+ return current+delta;
 }
 constexpr int AlignmentAfterResidentKill(int score,bool confirmed,bool protectedResident,bool hostile,int penalty){
  return AlignmentAfterDeed(score,penalty>0?-ClampAlignment(penalty):0,
@@ -103,6 +108,10 @@ static_assert(AlignmentAfterDeed(-800,900,true)==100,"Redemption");
 static_assert(AlignmentAfterDeed(800,-900,true)==-100,"Corruption");
 static_assert(AlignmentAfterDeed(999,25,true)==1000,"Good cap");
 static_assert(AlignmentAfterDeed(0,500,false)==0,"Unverified deed");
+static_assert(AlignmentAfterDeed(-1000,2000,true)==1000,"Full redemption saturation");
+static_assert(AlignmentAfterDeed(1000,-2000,true)==-1000,"Full corruption saturation");
+static_assert(AlignmentAfterDeed(-1000,1500,true)==500,"Cross-neutral positive deed");
+static_assert(AlignmentAfterDeed(1000,-1500,true)==-500,"Cross-neutral negative deed");
 static_assert(AlignmentVisuals(1000).Angelic==1.f&&AlignmentVisuals(-1000).Demonic==1.f,"Extreme visuals");
 static_assert(AlignmentVisuals(249).Radiance==0.f&&AlignmentVisuals(-249).Corruption==0.f,"Neutral visuals");
 static_assert(MoralityTier(-750)==AlignmentTier::Demonic&&MoralityTier(750)==AlignmentTier::Divine,"Extreme tiers");
