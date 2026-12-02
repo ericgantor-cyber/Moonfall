@@ -1269,8 +1269,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     ?Hero->RecordedChronicleEnding:0;
  const auto RegimeEvent=MoonfallLivingSimulation::RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime);
  const int32 Neighbor=MoonfallLivingSimulation::BorderNeighbor(Region,CandidateOffset);
- const auto Relation=MoonfallLivingSimulation::BorderRelation(Region,Neighbor,Regime,Danger,
+ const auto BaseRelation=MoonfallLivingSimulation::BorderRelation(Region,Neighbor,Regime,Danger,
     Neighbor>=0?GetRegionalDanger(Neighbor):-1);
+ const auto Relation=MoonfallLivingSimulation::TreatyRelation(BaseRelation,Hero->RegionalTreatyMask,FMath::Min(Region,Neighbor));
  const auto Event=MoonfallLivingSimulation::DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
@@ -1366,6 +1367,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      else if(Relation==EDiplomacy::Independent)Story+=TEXT(" Each council keeps its own trade agreements.");
      else if(Relation==EDiplomacy::Strained)Story+=TEXT(" Negotiations with the neighboring province are strained.");
      else if(Relation==EDiplomacy::Rival)Story+=TEXT(" The neighboring province contests our road agreements.");
+     else if(Relation==EDiplomacy::Accord)Story+=TEXT(" Both delegates signed an accord to ease tensions.");
     }
     Visitor->Greeting=FText::FromString(Story);
    }
