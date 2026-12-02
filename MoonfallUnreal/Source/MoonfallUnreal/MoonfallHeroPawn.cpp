@@ -2965,6 +2965,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm));
   const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const auto ReactionKind=bReactionEligible&&MoonfallSpellBook::MarkActive(Enemy->ElementMark,Time)
+      ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
@@ -3035,8 +3037,13 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
-   if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f)
+   if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
+    if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
+     Enemy->LastElementReaction=ReactionKind;
+     Enemy->LastElementReactionUntil=Time+1.5f;
+    }
     MoonfallSpellBook::CommitElementMark(Enemy->ElementMark,School,Time,Enemy->bBoss);
+   }
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f)
     MoonfallSpellBook::CommitDebuff(Enemy->ElementDebuffs,School,Time,!Enemy->bBoss&&!Enemy->bElite);
    if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
