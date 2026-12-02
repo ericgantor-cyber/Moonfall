@@ -159,6 +159,8 @@ public:
  EMoonfallShieldStyle GetEquippedShieldStyle() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
  float GetEquippedShieldProtection() const;
+ // Shared capped equipment protection; excludes transient combat defenses.
+ float GetEquipmentArmorMitigation(bool bIncludeShield=true) const;
  // Bind only validated weapon codes in authored class defaults. Missing
  // entries preserve legacy combat; this map does not change save formats.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
