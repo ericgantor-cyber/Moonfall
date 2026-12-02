@@ -101,6 +101,14 @@ int main() {
     ReachMask(200,100,70.f*70.f,0)!=6u || ReachMask(200,100,0,-1)!=0 ||
     ReachMask(200,-1,0,20)!=0 || ReachMask(200,100,-1,20)!=0 ||
     ReachMask(200,100,std::nanf(""),20)!=0) return 26;
+ // Elevation uses the actual dry-land sweep origin and target cylinder.
+ if(ReachMask(200,100,0,20,100,50)!=6u ||
+    ReachMask(200,100,0,20,-100,50)!=6u ||
+    ReachMask(200,100,0,20,200,50)!=0 ||
+    ReachMask(200,100,0,20,50,50)!=15u ||
+    ReachMask(200,100,0,20,0,-1)!=0 ||
+    ReachMask(200,100,0,20,std::nanf(""),50)!=0 ||
+    ReachMask(200,100,80.f*80.f,20,100,50)!=4u) return 29;
  for(unsigned mask=0;mask<16;++mask)for(int guard=-1;guard<4;++guard){
   MoonfallOmniattack::FFlow flow;
   int last=-1;
@@ -213,7 +221,9 @@ int main() {
         self.assertIn("!Enemy->IsActorBeingDestroyed()", melee)
         self.assertIn("PreferredAngle(Prior->Posture,Prior->MaxPosture,bExposed,bCounterReady)", melee)
         self.assertIn("AvoidAngle, PreferAngle, ReachableAngles);", melee)
-        self.assertIn("ReachMask(MeleeAttackRange,Forward,SideSquared,Prior->GetSimpleCollisionRadius())", melee)
+        self.assertIn("Prior->GetSimpleCollisionCylinder(TargetRadius,TargetHalfHeight);", melee)
+        self.assertIn("ReachMask(MeleeAttackRange,Forward,SideSquared,TargetRadius,", melee)
+        self.assertIn("static_cast<float>(Delta.Z-65.f),TargetHalfHeight);", melee)
         self.assertIn("if(!bWaterSwimming)", melee)
         self.assertIn("FMath::Square(Reach+50.f)", melee)
         self.assertIn("FMath::IsFinite(Prior->Health) && Prior->Health>0.f", melee)
