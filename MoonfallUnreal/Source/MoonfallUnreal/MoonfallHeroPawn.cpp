@@ -3441,14 +3441,22 @@ void AMoonfallHeroPawn::ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,floa
 namespace {
 // Each extra arc stops at its first visibility obstruction, even if that
 // obstruction is a protected resident. Only hostile enemy actors can cleave.
-TWeakObjectPtr<AMoonfallEnemy> TraceSwordCleave(UWorld* World,const FVector& Start,
-    const FVector& Facing,float Reach,float Radius,float Yaw,const FCollisionQueryParams& Params) {
- if(!World||Yaw==0.f)return {};
- FHitResult SideHit;
+struct FSwordCleaveContact {
+ TWeakObjectPtr<AMoonfallEnemy> Target;
+ FHitResult Hit;
+};
+bool TraceSwordCleave(UWorld* World,const FVector& Start,
+    const FVector& Facing,float Reach,float Radius,float Yaw,const FCollisionQueryParams& Params,
+    FSwordCleaveContact& Out) {
+ if(!World||Yaw==0.f)return false;
  const FVector SideEnd=Start+Facing.RotateAngleAxis(Yaw,FVector::UpVector)*Reach;
- if(!World->SweepSingleByChannel(SideHit,Start,SideEnd,FQuat::Identity,ECC_Visibility,
-     FCollisionShape::MakeSphere(Radius),Params))return {};
- return TWeakObjectPtr<AMoonfallEnemy>(Cast<AMoonfallEnemy>(SideHit.GetActor()));
+ if(!World->SweepSingleByChannel(Out.Hit,Start,SideEnd,FQuat::Identity,ECC_Visibility,
+     FCollisionShape::MakeSphere(Radius),Params))return false;
+ auto* Extra=Cast<AMoonfallEnemy>(Out.Hit.GetActor());
+ if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()
+     ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)return false;
+ Out.Target=Extra;
+ return true;
 }
 }
 
@@ -3555,12 +3563,38 @@ void AMoonfallHeroPawn::MeleeAttack()
  FHitResult Hit;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallMelee), false, this);
  Params.AddIgnoredActor(this);
- const bool bBlocked = GetWorld()->SweepSingleByChannel(
+ bool bBlocked = GetWorld()->SweepSingleByChannel(
      Hit, Start, End, FQuat::Identity, ECC_Visibility,
      FCollisionShape::MakeSphere(Attack.Radius), Params);
  AMoonfallEnemy* Enemy = bBlocked ? Cast<AMoonfallEnemy>(Hit.GetActor()) : nullptr;
- const bool bLivingTarget = IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && FMath::IsFinite(Enemy->Health)
+ bool bLivingTarget = IsValid(Enemy) && !Enemy->IsActorBeingDestroyed() && FMath::IsFinite(Enemy->Health)
      && Enemy->Health > 0.f;
+ const float Tier = static_cast<float>(GetValidatedEquippedTier(0));
+ // Snapshot all contact queries before montage or damage callbacks can move
+ // targets, destroy an obstruction, or change the player's equipped weapon.
+ TArray<FSwordCleaveContact,TInlineAllocator<MoonfallOmniattack::CleaveSlots>> CleaveContacts;
+ const bool bDirectResident=bBlocked&&IsValid(Cast<AMoonfallWorldNPC>(Hit.GetActor()));
+ if(Tier>0.f&&!bWaterSwimming&&!bDirectResident){
+  const float CleaveReach=FMath::Clamp(MeleeAttackRange*Attack.RangeScale,60.f,350.f);
+  for(int32 Slot=0;Slot<MoonfallOmniattack::CleaveSlots;++Slot){
+   FSwordCleaveContact Contact;
+   if(!TraceSwordCleave(GetWorld(),Start,Facing,CleaveReach,Attack.Radius,
+       MoonfallOmniattack::CleaveYaw(CurrentSwordAngle,Slot),Params,Contact))continue;
+   if(Contact.Target.Get()==Enemy||CleaveContacts.ContainsByPredicate(
+       [&](const FSwordCleaveContact& Item){return Item.Target==Contact.Target;}))continue;
+   CleaveContacts.Add(MoveTemp(Contact));
+  }
+  // A side contact can become the full-strength primary. An intentional
+  // direct NPC interaction remains on its original protected damage path.
+  if(!bLivingTarget&&CleaveContacts.Num()>0){
+   Enemy=CleaveContacts[0].Target.Get();
+   Hit=CleaveContacts[0].Hit;
+   CleaveContacts.RemoveAt(0);
+   bBlocked=true;
+   bLivingTarget=IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()
+       &&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f;
+  }
+ }
  // A committed melee attack should animate even on a miss or killing blow.
  // Predict the next connected combo animation without granting a combo stage:
  // only TakeMeleeDamage below may advance combat progress or posture.
@@ -3593,7 +3627,6 @@ void AMoonfallHeroPawn::MeleeAttack()
   OnMeleeSwing(CurrentSwordAngle, false);
   return;
  }
- const float Tier = static_cast<float>(GetValidatedEquippedTier(0));
  const float Might = static_cast<float>(GetMight());
  // Might MELEE bonuses apply to every connected melee attack, including
  // unarmed hits (Tier 0), not just sword-equipped attacks. Existing angle,
@@ -3700,31 +3733,41 @@ void AMoonfallHeroPawn::MeleeAttack()
   ResetMeleeHitCombo();
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
- // A confirmed armed land strike can cleave, without multiplying combo,
- // riposte, leech or the primary critical roll into separate procs.
- if (bConnected && Tier>0.f && !bWaterSwimming
-     && FMath::IsFinite(Health) && Health>0.f
-     && MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle)>0.f) {
-  const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)
-      * MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle);
-  const float CleaveReach=FMath::Clamp(MeleeAttackRange*Attack.RangeScale,60.f,350.f);
-  if(FMath::IsFinite(CleaveBase)&&CleaveBase>0.f){
-   TWeakObjectPtr<AMoonfallEnemy> PreviousSide;
-   for(int32 Slot=0;Slot<2;++Slot){
-    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
-       ||!FMath::IsFinite(Health)||Health<=0.f||GetActorLocation().ContainsNaN()
-       ||FVector::DistSquared(Position,GetActorLocation())>FMath::Square(25.f))return;
-    const float Yaw=MoonfallOmniattack::CleaveYaw(ResolvedSwordAngle,Slot);
-    if(Yaw==0.f)continue;
-    const auto Side=TraceSwordCleave(GetWorld(),Start,Facing,CleaveReach,Attack.Radius,Yaw,Params);
-    AMoonfallEnemy* Extra=Side.Get();
-    if(!IsValid(Extra)||Extra==Enemy||Side==PreviousSide||Extra->IsActorBeingDestroyed()
+ // Resolve the captured contacts, even if the primary absorbed the hit.
+ // A single strike has one stamina charge, combo, critical roll and leech.
+ const float CleaveBase=Damage/(HitComboMultiplier*GuardScale*CounterMultiplier);
+ if(FMath::IsFinite(CleaveBase)&&CleaveBase>0.f){
+  int32 SecondaryIndex=0;
+  for(const auto& Contact:CleaveContacts){
+   if(SecondaryIndex>=MoonfallOmniattack::CleaveTargetCap(ResolvedSwordAngle))break;
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+       ||!FMath::IsFinite(Health)||Health<=0.f)return;
+   if(GetActorLocation().ContainsNaN()||FVector::DistSquared(Position,GetActorLocation())>FMath::Square(25.f)
+       ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)break;
+   AMoonfallEnemy* Extra=Contact.Target.Get();
+   if(!IsValid(Extra)||Extra==Enemy||Extra->IsActorBeingDestroyed()
        ||!FMath::IsFinite(Extra->Health)||Extra->Health<=0.f)continue;
-    PreviousSide=Side;
-    const float SideDamage=CleaveBase*MoonfallOmniattack::GuardDamageScale(
-        ResolvedSwordAngle,ReadSwordGuard(Extra),false);
-    Extra->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(SideDamage));
-   }
+   // A target that teleported away since contact commitment cannot be hit.
+   const FVector ExtraPosition=Extra->GetActorLocation();
+   if(ExtraPosition.ContainsNaN()||!FMath::IsFinite(Extra->GetSimpleCollisionRadius())
+       ||FVector::DistSquared(ExtraPosition,Contact.Hit.Location)>
+          FMath::Square(FMath::Clamp(Extra->GetSimpleCollisionRadius(),0.f,350.f)+Attack.Radius+100.f))continue;
+   const float SideDamage=CleaveBase*MoonfallOmniattack::CleaveDamageScale(ResolvedSwordAngle,SecondaryIndex++)
+       *MoonfallOmniattack::GuardDamageScale(ResolvedSwordAngle,ReadSwordGuard(Extra),false);
+   const float SideBefore=Extra->Health;
+   Extra->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(SideDamage));
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+   Extra=Contact.Target.Get();
+   if(!IsValid(Extra)||Extra->IsActorBeingDestroyed()||!FMath::IsFinite(Extra->Health))continue;
+   const float SideDealt=FMath::Clamp(SideBefore-Extra->Health,0.f,SideBefore);
+   if(SideDealt<=0.f)continue;
+   // Secondary posture pressure is half the primary per-damage rate.
+   if(Extra->Health>0.f)Extra->ApplyPostureDamage(SideDealt*Attack.PostureScale*0.5f);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
+   Extra=Contact.Target.Get();
+   if(IsValid(Extra)&&!Extra->IsActorBeingDestroyed()&&FMath::IsFinite(Extra->Health)
+       &&!Contact.Hit.ImpactPoint.ContainsNaN())
+    OnMeleeImpact(ResolvedSwordAngle,Contact.Hit.ImpactPoint,SideDealt,false,Extra->Health<=0.f);
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health) || Health<=0.f) return;
