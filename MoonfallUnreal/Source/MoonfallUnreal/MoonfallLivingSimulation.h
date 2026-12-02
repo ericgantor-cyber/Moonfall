@@ -241,6 +241,29 @@ constexpr bool TreatyComplete(int mask,int border){
  return ValidTreatyMask(mask,1)&&border>=0&&border<RegionCount-1
   &&(mask&(3<<(border*2)))==(3<<(border*2));
 }
+// Influence is derived only from completed bilateral agreements.
+constexpr int DiplomaticInfluenceRank(int mask){
+ if(!ValidTreatyMask(mask,1))return 0;
+ int rank=0;
+ for(int b=0;b<RegionCount-1;++b)if(TreatyComplete(mask,b))++rank;
+ return rank;
+}
+constexpr int RegionalTradePrivilege(int mask,int zone){
+ if(zone<0||zone>=RegionCount||!ValidTreatyMask(mask,1))return 0;
+ const int local=(TreatyComplete(mask,zone-1)?1:0)+(TreatyComplete(mask,zone)?1:0);
+ return local*2+(DiplomaticInfluenceRank(mask)==RegionCount-1?1:0);
+}
+constexpr const char* InfluenceTitle(int rank){
+ switch(rank){
+ case 1:return "Envoy";case 2:return "Mediator";case 3:return "Diplomat";
+ case 4:return "Ambassador";case 5:return "Alliance Master";
+ default:return "Unranked";
+ }
+}
+static_assert(DiplomaticInfluenceRank(1)==0&&DiplomaticInfluenceRank(3)==1);
+static_assert(DiplomaticInfluenceRank(1023)==5&&DiplomaticInfluenceRank(1024)==0);
+static_assert(RegionalTradePrivilege(3,0)==2&&RegionalTradePrivilege(3,2)==0);
+static_assert(RegionalTradePrivilege(1023,0)==3&&RegionalTradePrivilege(1023,2)==5);
 constexpr EDiplomacy TreatyRelation(EDiplomacy relation,int mask,int border){
  if(!TreatyComplete(mask,border))return relation;
  return relation==EDiplomacy::Rival?EDiplomacy::Strained:
