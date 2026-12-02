@@ -955,7 +955,8 @@ int main(){
         self.assertIn('Names[5]=TEXT("Report deeds")',hud)
         self.assertIn("const auto SocialMood=MoonfallWorldPolicy::ResolveMood",npc)
         self.assertIn("const auto BaseMood=MoonfallWorldPolicy::ApplyResidentMemoryMood(SocialMood,Memory)",npc)
-        self.assertIn("const auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
+        self.assertIn("auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,",npc)
+        self.assertIn("if(ResolvedMood==Mood::Calm&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()",npc)
         self.assertIn("switch(ResolvedMood)",npc)
         self.assertNotIn("const auto Mood=MoonfallWorldPolicy::ResolveMood",npc)
         guide=mode.split("const bool bGuideSafe=",1)[1].split("NextResidentPulseIndex=",1)[0]
@@ -2426,7 +2427,8 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),5)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),6)
+        self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
