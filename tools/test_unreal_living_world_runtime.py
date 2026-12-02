@@ -1815,7 +1815,7 @@ int main(){
         self.assertIn("HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]))",hero)
         self.assertIn("if(Now<StrongholdTravelConfirmAt)return false",travel)
         self.assertIn("IsRecentlyInCombatForAmbientAI()",travel)
-        self.assertIn("if(Destination)return false",travel)
+        self.assertIn('if(Destination)return Reject(TEXT("INVALID DESTINATION"))',travel)
         self.assertIn("Enemy->GetActorLocation(),Target",travel)
         self.assertIn("OverlapBlockingTestByChannel(Target",travel)
         self.assertIn("TeleportTo(Target,GetActorRotation(),false,false)",travel)
