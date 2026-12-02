@@ -938,7 +938,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 ContractCost=bNoContract?0:Resident->GetContractSalvageCost();
    const auto QuestReward=MoonfallQuestXP::Preview(ContractCost,Hero->Level,
        Hero->Experience,Hero->ExperienceToNextLevel);
-   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
+   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
    const bool bIslandTrader=IsValid(IslandPreview) && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
        && Resident->ResidentId==FName(TEXT("MoonwatchTrader"));
@@ -1054,6 +1054,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
+   FString MoralReview;
    if(Hero->bResidentMoralMenu){
     using namespace MoonfallWorldPolicy;
     static const TCHAR* Labels[]={TEXT("Give supplies"),TEXT("Decline"),TEXT("Threaten"),TEXT("Emergency aid"),TEXT("Community relief")};
@@ -1070,6 +1071,12 @@ void AMoonfallCombatHUD::DrawHUD()
        FString::Printf(TEXT("%s | M%+d B%+d F%+d"),Labels[Row],Delta,BondDelta,RepDelta);
     }
     Names[ResidentMoralDecisionCount]=TEXT("Back");
+    if(ValidResidentMoralDecision(Hero->PendingResidentMoralChoice)){
+     const int32 Pending=Hero->PendingResidentMoralChoice;
+     MoralReview=Names[Pending];
+     Names[0]=Hero->Salvage<ResidentMoralDecisionFor(Pending).Cost?TEXT("Need more salvage"):TEXT("Confirm permanent decision");
+     Names[1]=TEXT("Return to choices");
+    }
    }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
@@ -1129,11 +1136,12 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("Alignment %d | Cost: salvage | M / Bond / Faction"),Hero->GetMoralityAlignment());
+   if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):TEXT("REVIEW | This decision is permanent");
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
-    if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());
+    if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
+    else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
@@ -1165,6 +1173,9 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     else if(Hero->bResidentMerchantMenu) {
     DrawText(Hero->GetMerchantTradeStatusText(),FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,W<390.f?0.60f:0.72f);
+   }
+   else if(Hero->bResidentMoralMenu){
+    DrawText(MoralReview.IsEmpty()?FString(TEXT("Choose an outcome to review")):MoralReview,FLinearColor(0.96f,0.82f,0.58f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
    }
    else if (bQuestRewardVisible) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);

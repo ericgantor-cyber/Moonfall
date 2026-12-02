@@ -9430,7 +9430,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  MerchantTradeMode=0;MerchantStockIndex=0;MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
  bResidentContextOpen = false;
- bResidentMoralMenu=false;
+ bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;
  FocusedResident.Reset();
  SwordBuffer.Clear();
  // Return cursor ownership to whichever native modal is still active.
@@ -9476,7 +9476,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  SwordBuffer.Clear();
  ReleaseBackpackPointer();
  FocusedResident = Resident;
- bResidentMoralMenu=false; bResidentContextOpen = true; NotifyGuardModalEntry(this);
+ bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -9541,7 +9541,7 @@ void AMoonfallHeroPawn::CastRightMouse() {
     SwordBuffer.Clear();
     ReleaseBackpackPointer();
     FocusedResident = Resident;
-    bResidentMoralMenu=false; bResidentContextOpen = true;    NotifyGuardModalEntry(this);
+    bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true;    NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
     bResidentTurnInPending = false;
        if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -9987,6 +9987,7 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
@@ -10404,7 +10405,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
     ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
     ||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI()
-    ||!CanOfferResidentMoralChoice()||!MoonfallWorldPolicy::ValidResidentMoralDecision(Choice))return false;
+    ||!CanOfferResidentMoralChoice()||PendingResidentMoralChoice!=Choice||!MoonfallWorldPolicy::ValidResidentMoralDecision(Choice))return false;
  auto* Resident=FocusedResident.Get();
  if(!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
  const auto Decision=MoonfallWorldPolicy::ResidentMoralDecisionFor(Choice);
@@ -10434,7 +10435,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
   if(bHadRep)FactionReputation.Add(Faction,BeforeRep);else FactionReputation.Remove(Faction);
   return false;
  }
- bResidentMoralMenu=false;ResidentContextSelection=0;
+ bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
  static const TCHAR* OutcomeText[]={TEXT("You gave supplies."),TEXT("You chose not to intervene."),TEXT("You threatened the resident."),TEXT("You contributed emergency aid."),TEXT("You funded community relief.")};
  ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Bond %+d | Faction %+d."),OutcomeText[Choice],AppliedDelta,NextBond-BeforeBond,NextRep-BeforeRep);
@@ -10448,10 +10449,32 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return false;
  }
  if(bResidentMoralMenu){
-  if(Choice==MoonfallWorldPolicy::ResidentMoralDecisionCount){bResidentMoralMenu=false;ResidentContextSelection=0;return true;}
-  const bool bDone=ChooseResidentMoralOutcome(Choice);
-  if(!bDone){ResidentFeedbackMessage=TEXT("Choice unavailable: supplies, combat or save.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;}
-  return bDone;
+  using namespace MoonfallWorldPolicy;
+  if(PendingResidentMoralChoice!=INDEX_NONE){
+   if(Choice==1){
+    ResidentContextSelection=PendingResidentMoralChoice;
+    PendingResidentMoralChoice=INDEX_NONE;
+    ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;
+    return true;
+   }
+   if(Choice!=0)return false;
+   const bool bDone=ChooseResidentMoralOutcome(PendingResidentMoralChoice);
+   if(!bDone){
+    ResidentContextSelection=1; // Explicitly reselect commit after a failed attempt.
+    ResidentFeedbackMessage=TEXT("Decision not saved. Retry or return.");
+    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
+   }
+   return bDone;
+  }
+  if(Choice==ResidentMoralDecisionCount){bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;return true;}
+  if(!ValidResidentMoralDecision(Choice)||!CanOfferResidentMoralChoice())return false;
+  if(Salvage<ResidentMoralDecisionFor(Choice).Cost){
+   ResidentFeedbackMessage=TEXT("Not enough salvage.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+  }
+  // Review is non-mutating, with cancel selected and no timed input requirement.
+  PendingResidentMoralChoice=Choice;ResidentContextSelection=1;
+  ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;
+  return true;
  }
  if(bResidentVaultMenu)return ChooseVaultAction(Choice);
  if(bResidentMerchantMenu){
@@ -10650,7 +10673,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   SelectMerchantSaleItem(0);ResidentContextSelection=0;return true;
  }
  if(Choice==3&&CanOfferResidentMoralChoice()){
-  bResidentTurnInPending=false;bResidentMoralMenu=true;ResidentContextSelection=0;return true;
+  bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
  }
  if(Choice==3&&GetResidentContextRowCount()==4){
   bResidentTurnInPending=false;bResidentCompanionMenu=true;ResidentContextSelection=0;return true;

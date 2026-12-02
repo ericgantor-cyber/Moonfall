@@ -463,6 +463,7 @@ public:
  UPROPERTY(Transient) TWeakObjectPtr<AMoonfallWorldNPC> FocusedResident;
  bool bResidentContextOpen = false;
  bool bResidentMoralMenu=false;
+ int32 PendingResidentMoralChoice=INDEX_NONE;
  bool CanOfferResidentMoralChoice() const;
  bool ChooseResidentMoralOutcome(int32 Choice);
  bool bResidentCompanionMenu=false;
