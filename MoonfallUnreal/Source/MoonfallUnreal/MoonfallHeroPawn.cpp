@@ -1167,6 +1167,11 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  const bool bRadiant=Stage>0;
  const float HalfHeight=GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
  const FVector CrownCenter(0.f,0.f,HalfHeight+18.f);
+ const float WorldNow=GetWorld()->GetTimeSeconds();
+ const float FinisherAge=WorldNow-NativeFinisherStartedAt;
+ const bool bFinisher=FMath::IsFinite(FinisherAge)&&FinisherAge>=0.f&&FinisherAge<0.78f;
+ const bool bCombat=FMath::IsFinite(WorldNow)&&FMath::IsFinite(CombatRecoveryEndsAt)&&WorldNow<CombatRecoveryEndsAt;
+ const auto Seraph=MoonfallWorldPolicy::SeraphVisuals(MoralityAlignment,bCombat,bFinisher,bReduceMotion);
  if(Stage!=CurrentMoralityAdornmentStage){
   ClearMoralityAdornments();
   if(Stage!=0&&IsValid(MoralityAdornmentMesh)){
@@ -1211,7 +1216,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
      MoralityCrownGlow->SetupAttachment(GetRootComponent());
      MoralityCrownGlow->SetMobility(EComponentMobility::Movable);
      MoralityCrownGlow->SetRelativeLocation(CrownCenter+FVector(0.f,0.f,10.f));
-     MoralityCrownGlow->SetLightColor(bRadiant?FLinearColor(1.f,0.64f,0.17f):FLinearColor(1.f,0.06f,0.015f));
+     MoralityCrownGlow->SetLightColor(bRadiant?FLinearColor(1.f,0.82f,0.45f):FLinearColor(1.f,0.06f,0.015f));
      MoralityCrownGlow->SetAttenuationRadius(190.f);
      MoralityCrownGlow->SetIntensity(350.f);
      MoralityCrownGlow->SetCastShadows(false);
@@ -1219,6 +1224,25 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
     }
    }
   }
+ }
+ // Keep the bounded component count and adjust only the radiant wing pose.
+ if(bRadiant&&CurrentMoralityAdornmentStage==Stage&&MoralityAdornmentPieces.Num()==(bCrown?18:12)){
+  for(int32 Index=0;Index<12;++Index){
+   UStaticMeshComponent* Piece=MoralityAdornmentPieces[Index];
+   if(!IsValid(Piece))continue;
+   const int32 Side=Index<6?-1:1;
+   const float T=(Index%6)/5.f;
+   const FVector From(-30.f,Side*(13.f+25.f*T),HalfHeight*0.38f-22.f*T);
+   const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T)*Seraph.WingSpread,
+       HalfHeight*0.38f+82.f-T*144.f);
+   const FTransform Pose(FRotationMatrix::MakeFromZ(To-From).Rotator(),
+       (From+To)*0.5f,FVector((23.f-5.f*T)/100.f,12.f/100.f,(To-From).Size()/100.f));
+   if(!Piece->GetRelativeTransform().Equals(Pose,0.001f))Piece->SetRelativeTransform(Pose);
+  }
+ }
+ if(bRadiant&&bCrown&&IsValid(MoralityCrownGlow)){
+  if(!FMath::IsNearlyEqual(MoralityCrownGlow->Intensity,Seraph.CrownIntensity))
+   MoralityCrownGlow->SetIntensity(Seraph.CrownIntensity);
  }
  // Authored looping fire is optional; the native crown and glow remain
  // visible even without it. Reduced-motion mode suppresses moving particles.
@@ -1262,7 +1286,14 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
  const bool bCorruption=CharacterRig->MaterialScalars.Contains(CorruptionControl);
  const bool bAngelic=CharacterRig->MaterialScalars.Contains(AngelicControl);
  const bool bDemonic=CharacterRig->MaterialScalars.Contains(DemonicControl);
- if (!bImmersion && !bWear && !bFatigue && !bRadiance && !bCorruption && !bAngelic && !bDemonic) return;
+ static const FName SeraphEyesControl(TEXT("Morality.SeraphEyes"));
+ static const FName SeraphRunesControl(TEXT("Morality.SeraphRunes"));
+ const bool bSeraphEyes=CharacterRig->MaterialScalars.Contains(SeraphEyesControl);
+ const bool bSeraphRunes=CharacterRig->MaterialScalars.Contains(SeraphRunesControl);
+ if (!bImmersion && !bWear && !bFatigue && !bRadiance && !bCorruption && !bAngelic && !bDemonic && !bSeraphEyes && !bSeraphRunes) return;
+ const float SeraphRadiance=Health>0.f&&FMath::IsFinite(Health)?MoonfallWorldPolicy::SeraphVisuals(MoralityAlignment,false,false,true).Radiance:0.f;
+ if(bSeraphEyes)CharacterRig->SetRigMaterialScalar(SeraphEyesControl,SeraphRadiance);
+ if(bSeraphRunes)CharacterRig->SetRigMaterialScalar(SeraphRunesControl,SeraphRadiance);
  // Re-resolve changed rigs and retry authored parameters even without a
  // swim-state transition. Identical scalar writes are already suppressed.
  if (bImmersion)
