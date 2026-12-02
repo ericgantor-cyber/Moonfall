@@ -15,6 +15,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRuneSockets.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGearAdvisorPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestXP.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOmniattack.h"
@@ -1252,7 +1253,44 @@ static void TestNativeMagicalWeaponAcquisition(){
   for(int R=1;R<=N;++R)assert(NativeWeaponStyle(3,R,1)==R+3);
  }
 }
+static void TestRuneSockets(){
+ using namespace MoonfallRuneSockets;
+ for(int Rarity=-1;Rarity<=6;++Rarity)
+  for(int I=-1;I<=3;++I)
+   for(Target T:{Target::Weapon,Target::Armor,Target::Invalid})
+    for(bool Perk:{false,true}){
+     const bool Open=T!=Target::Invalid&&Rarity>=1&&Rarity<=5&&I>=0&&I<=2
+       &&(I==0||(I==1&&Rarity>=2)||(I==2&&Rarity>=4));
+     const Shape Expected=!Open?Shape::Locked:I==2&&Perk?Shape::Diamond:Shape::Round;
+     assert(SocketShape(Rarity,I,T,Perk)==Expected);
+     for(int R=0;R<=RuneCount;++R){
+      const auto Id=static_cast<Rune>(R);
+      const bool Fit=R>0&&R<RuneCount&&Open&&Catalog[R].Form==Expected&&Catalog[R].Gear==T;
+      assert(Fits(Rarity,I,T,Perk,Id)==Fit);
+     }
+    }
+ Inventory Bag;
+ Loadout First{1},Second{2};
+ assert(Bag.Grant(Rune::Might)&&Bag.Grant(Rune::FrostPerk)&&Bag.Grant(Rune::Spellpower));
+ assert(Socket(Bag,First,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Socket(Bag,Second,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Socket(Bag,First,5,Target::Weapon,true,1,Rune::FrostPerk));
+ assert(Socket(Bag,First,5,Target::Weapon,true,2,Rune::FrostPerk));
+ assert(Socket(Bag,First,5,Target::Weapon,true,0,Rune::Spellpower));
+ assert(Bag.Counts[int(Rune::Might)]==1&&First.Sockets[0]==Rune::Spellpower);
+ assert(Socket(Bag,Second,5,Target::Weapon,true,0,Rune::Might));
+ assert(Unsocket(Bag,First,5,Target::Weapon,true,2));
+ assert(Bag.Counts[int(Rune::FrostPerk)]==1);
+ assert(!Unsocket(Bag,First,5,Target::Weapon,true,2));
+ Bag.Counts[int(Rune::Might)]=MaxOwned;
+ assert(!Unsocket(Bag,Second,5,Target::Weapon,true,0));
+ assert(Second.Sockets[0]==Rune::Might);
+ Loadout Invalid{};
+ assert(!Socket(Bag,Invalid,5,Target::Weapon,true,0,Rune::Might));
+ assert(!Fits(5,2,Target::Armor,false,Rune::GuardianPerk));
+}
 int main() {
+    TestRuneSockets();
     // Check every channel and invalid combination, including the total
     // attunement budget when legendary Focus and four-piece bonuses coexist.
     for(int School=-1;School<=6;++School)
