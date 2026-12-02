@@ -119,6 +119,10 @@ public:
  UPROPERTY() int64 NextInventoryInstanceId=1;
  UPROPERTY() TArray<int64> BagInstanceIds;
  UPROPERTY() TArray<int64> VaultInstanceIds;
+ // Tagged sparse rune ledger. Zero denotes a legacy checkpoint.
+ UPROPERTY() int32 RuneLedgerVersion=0;
+ UPROPERTY() TArray<int64> RuneLedgerWords;
+ UPROPERTY() int32 JewelcraftingCompleted=0;
  UPROPERTY() int32 EquippedWeaponCode = 0;
  UPROPERTY() int32 EquippedArmorCode = 0;
  UPROPERTY() int32 EquippedAccessoryCode = 0;
