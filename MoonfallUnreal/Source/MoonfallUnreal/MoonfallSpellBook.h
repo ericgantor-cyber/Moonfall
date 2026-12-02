@@ -21,6 +21,9 @@ inline constexpr FSpell Spells[6] = {
  {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+inline constexpr bool MagicalWeaponVisualMatches(int RegisteredStyle,int WornStyle,bool ValidWeapon){
+ return ValidWeapon&&RegisteredStyle>=4&&RegisteredStyle<=7&&RegisteredStyle==WornStyle;
+}
 // Three six-school banks: left, right and dual. Only magical weapon styles
 // use authored casting slots; a malformed cast never selects an asset.
 inline constexpr int CastMontageSlot(int Style,int School,int Hand,bool Dual){
@@ -80,6 +83,14 @@ inline constexpr FWeaponAttunement WeaponAttunement(int School,int Trait,int Tie
   if(School==3)A.Healing+=Strength+Set;
  }
  return A;
+}
+// Presentation reports the largest existing attunement channel, not an
+// additional combat multiplier. No effect for an unenhanced school.
+inline constexpr float AttunementVisualStrength(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ const auto A=WeaponAttunement(School,Trait,Tier,Rarity,FocusPieces);
+ const float Direct=A.Primary>A.Periodic?A.Primary:A.Periodic;
+ const float Other=A.Splash>A.Healing?A.Splash:A.Healing;
+ return (Direct>Other?Direct:Other)-1.f;
 }
 // Authored magical movesets have a bounded casting identity. Legacy melee
 // styles remain neutral, and no equipment item is inferred from its rarity.
