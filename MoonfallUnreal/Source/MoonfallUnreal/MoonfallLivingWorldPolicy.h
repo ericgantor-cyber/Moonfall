@@ -116,17 +116,19 @@ constexpr AlignmentTier MoralityTier(int score){
  return score<=-750?AlignmentTier::Demonic:score<=-250?AlignmentTier::Corrupted:
         score>=750?AlignmentTier::Divine:score>=250?AlignmentTier::Virtuous:AlignmentTier::Neutral;
 }
-// Eight named progression ranks. The transitional Awakening rank is shared
+// Ten named progression ranks. The transitional Awakening rank is shared
 // by both paths, so good and evil retain mirrored thresholds. Broad behavior
 // tiers remain unchanged for existing dialogue and visual integrations.
-enum class MoralityRank { Demonic, Fallen, Corrupted, Awakening, Neutral, Virtuous, Ascendant, Divine };
+enum class MoralityRank { Demonic, Fallen, Corrupted, Awakening, Neutral, Virtuous, Ascendant, Divine, Abyssal, Celestial };
 constexpr MoralityRank RankForAlignment(int score){
  const int s=ClampAlignment(score);
- return s<=-750?MoralityRank::Demonic:s<=-500?MoralityRank::Fallen:
+ return s<=-900?MoralityRank::Abyssal:s<=-750?MoralityRank::Demonic:s<=-500?MoralityRank::Fallen:
         s<=-250?MoralityRank::Corrupted:s<=-100?MoralityRank::Awakening:
         s<100?MoralityRank::Neutral:s<250?MoralityRank::Awakening:
-        s<500?MoralityRank::Virtuous:s<750?MoralityRank::Ascendant:MoralityRank::Divine;
+        s<500?MoralityRank::Virtuous:s<750?MoralityRank::Ascendant:s<900?MoralityRank::Divine:MoralityRank::Celestial;
 }
+static_assert(RankForAlignment(-900)==MoralityRank::Abyssal&&RankForAlignment(900)==MoralityRank::Celestial,"Ultimate ranks");
+static_assert(RankForAlignment(-899)==MoralityRank::Demonic&&RankForAlignment(899)==MoralityRank::Divine,"Ultimate threshold neighbors");
 static_assert(RankForAlignment(-750)==MoralityRank::Demonic&&RankForAlignment(750)==MoralityRank::Divine,"Extreme ranks");
 static_assert(RankForAlignment(-500)==MoralityRank::Fallen&&RankForAlignment(500)==MoralityRank::Ascendant,"Advanced ranks");
 static_assert(RankForAlignment(-250)==MoralityRank::Corrupted&&RankForAlignment(250)==MoralityRank::Virtuous,"Existing ranks");
