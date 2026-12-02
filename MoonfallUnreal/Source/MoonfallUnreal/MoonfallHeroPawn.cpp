@@ -203,6 +203,33 @@ int32 AMoonfallHeroPawn::GetRawEquipmentSlotCode(int32 Slot) const
  return ExtraEquippedCodes[Slot-MoonfallEquipmentLayout::LegacySlotCount];
 }
 
+bool AMoonfallHeroPawn::ValidateInventoryInstances(const TArray<int64>& Bag,const TArray<int64>& Vault,
+    int32 BagCount,int32 VaultCount,int64 Next)
+{
+ if(Next<1||Bag.Num()!=BagCount||Vault.Num()!=VaultCount||BagCount>10000||VaultCount>MoonfallMoney::VaultMax)return false;
+ TSet<int64> Seen;
+ Seen.Reserve(BagCount+VaultCount);
+ for(const auto* List:{&Bag,&Vault})
+  for(int64 Id:*List){
+   if(Id<=0||Id>=Next||Seen.Contains(Id))return false;
+   Seen.Add(Id);
+  }
+ return true;
+}
+bool AMoonfallHeroPawn::HasAlignedInventoryInstances() const{
+ return BagInstanceIds.Num()==InventoryItemCodes.Num()&&VaultInstanceIds.Num()==VaultItemCodes.Num();
+}
+int64 AMoonfallHeroPawn::AllocateInventoryInstanceId(){
+ return NextInventoryInstanceId>0&&NextInventoryInstanceId<MAX_int64?NextInventoryInstanceId++:0;
+}
+void AMoonfallHeroPawn::InitializeLegacyInventoryInstances(){
+ BagInstanceIds.Reset();VaultInstanceIds.Reset();NextInventoryInstanceId=1;
+ for(int32 I=0;I<InventoryItemCodes.Num();++I)BagInstanceIds.Add(AllocateInventoryInstanceId());
+ for(int32 I=0;I<VaultItemCodes.Num();++I)VaultInstanceIds.Add(AllocateInventoryInstanceId());
+}
+int64 AMoonfallHeroPawn::GetBagItemInstanceId(int32 Index) const{
+ return HasAlignedInventoryInstances()&&BagInstanceIds.IsValidIndex(Index)?BagInstanceIds[Index]:0;
+}
 void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()
 {
  ++EquipmentInventoryRevision;
@@ -838,6 +865,7 @@ void AMoonfallHeroPawn::BeginPlay() {
   GetWorldTimerManager().SetTimerForNextTick(
     this, &AMoonfallHeroPawn::TryPlaceNewCharacterAtSanctuary);
  }
+ if(!bLoadedWorldProgress&&!bPersistentSaveWritesBlocked)InitializeLegacyInventoryInstances();
  bWorldProgressInitialized = true;
  if(IsMasteryCheckpointPreview()&&GetWorld()){
   ReconcileMasteryOrbOverlaps();
@@ -5179,6 +5207,7 @@ bool AMoonfallHeroPawn::IsInventorySalvagePayoutCapped(int32 InventoryIndex) con
 }
 bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
 {
+ if(!HasAlignedInventoryInstances())return false;
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bPersistentSaveWritesBlocked) return false;
  if (bEquipmentCraftInProgress) return false;
@@ -5210,9 +5239,12 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 PreviousSalvage=Salvage;
  Salvage = PreviousSalvage + SalvageReward;
+ const int64 RemovedInstanceId=BagInstanceIds[InventoryIndex];
+ BagInstanceIds.RemoveAt(InventoryIndex);
  InventoryItemCodes.RemoveAt(InventoryIndex);
  MarkEquipmentInventoryDirty();
  if (!SaveWorldProgress()) {
+  BagInstanceIds.Insert(RemovedInstanceId,InventoryIndex);
   InventoryItemCodes.Insert(Code,InventoryIndex);
   Salvage=PreviousSalvage;
   MarkEquipmentInventoryDirty();
@@ -6234,6 +6266,7 @@ int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
 // instead spawn a ground actor, so equipment is not auto-collected on kills.
 void AMoonfallHeroPawn::AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy)
 {
+ if(!HasAlignedInventoryInstances())return;
  if (!HasAuthority() || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return;
  if (!FMath::IsFinite(Health) || Health <= 0.f || !GetWorld() || IsActorBeingDestroyed()
@@ -6254,9 +6287,11 @@ void AMoonfallHeroPawn::AwardEquipmentDrop(bool bEliteEnemy, bool bBossEnemy)
  // Keep every valid scripted reward in the bag without equipping it.
  // The paginated inventory supports growth beyond the former 30-slot limit.
  const int32 AddedIndex = InventoryItemCodes.Add(ItemCode);
+ BagInstanceIds.Add(AllocateInventoryInstanceId());
  MarkEquipmentInventoryDirty();
  if (!SaveWorldProgress()) {
   InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
   MarkEquipmentInventoryDirty();
   InventorySelection = OldSelection;
   LastLootAffix = OldLootAffix;
@@ -6309,6 +6344,7 @@ bool AMoonfallHeroPawn::CollectPersistedGroundEquipmentCode(int32 ItemCode, cons
 
 bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey)
 {
+ if(!HasAlignedInventoryInstances())return false;
  if (!HasAuthority() || bWorldProgressSaveInProgress || bMerchantSaleInProgress || bEquipmentCraftInProgress
      || bEquipBestInProgress || bTalentAllocationInProgress) return false;
  if (Health <= 0.f || ItemCode <= 0) return false;
@@ -6338,6 +6374,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  const int32 OldLootTier = LastLootTier;
  const int32 OldLootUpgrade = LastLootUpgrade;
  const int32 AddedIndex = InventoryItemCodes.Add(ItemCode);
+ BagInstanceIds.Add(AllocateInventoryInstanceId());
  MarkEquipmentInventoryDirty();
  // Dungeon treasure is claimed in the SAME synchronous save as inventory.
  // If writing fails, restore both fields before another pickup attempt.
@@ -6347,6 +6384,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  if (DungeonTreasureKey != INDEX_NONE) {
   if (PreviousTreasureState != ItemCode) {
    InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
   MarkEquipmentInventoryDirty();
    return false;
   }
@@ -6360,6 +6398,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  LastLootUpgrade = Tier - EquippedTier;
  if (!SaveWorldProgress()) {
   InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
   MarkEquipmentInventoryDirty();
   if (DungeonTreasureKey != INDEX_NONE)
    DungeonTreasureStates[DungeonTreasureKey] = PreviousTreasureState;
@@ -8044,6 +8083,11 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  for(const int32 Code:VaultItemCodes)if(!ValidMoonfallItemCode(Code))return false;
  Save->VaultItemCodes=VaultItemCodes;
  Save->BagCapacity=BagCapacity;
+ if(!ValidateInventoryInstances(BagInstanceIds,VaultInstanceIds,InventoryItemCodes.Num(),VaultItemCodes.Num(),NextInventoryInstanceId))return false;
+ Save->InventoryIdentityVersion=1;
+ Save->NextInventoryInstanceId=NextInventoryInstanceId;
+ Save->BagInstanceIds=BagInstanceIds;
+ Save->VaultInstanceIds=VaultInstanceIds;
  Save->InventoryItemCodes = InventoryItemCodes;
  Save->EquippedWeaponCode = EquippedWeaponCode;
  Save->EquippedArmorCode = EquippedArmorCode;
@@ -8248,6 +8292,16 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
    UE_LOG(LogTemp, Warning, TEXT("Moonfall save contains invalid equipment; original inventory protected."));
    return false;
   }
+ }
+ // Validate tagged identity data before mutating live inventory.
+ if(Save->InventoryIdentityVersion==0){
+  if(!Save->BagInstanceIds.IsEmpty()||!Save->VaultInstanceIds.IsEmpty()||Save->NextInventoryInstanceId!=1){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+ }else if(Save->InventoryIdentityVersion!=1
+     ||!ValidateInventoryInstances(Save->BagInstanceIds,Save->VaultInstanceIds,
+        Save->InventoryItemCodes.Num(),Save->VaultItemCodes.Num(),Save->NextInventoryInstanceId)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  // Validate worn references before restoring anything. Otherwise RestoreGear
  // would clear an unowned or wrong-slot item and a later autosave would
@@ -8516,6 +8570,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   const int32 Code = Save->InventoryItemCodes[Index];
   if (ValidMoonfallItemCode(Code)) InventoryItemCodes.Add(Code);
  }
+ if(Save->InventoryIdentityVersion==1){
+  BagInstanceIds=Save->BagInstanceIds;VaultInstanceIds=Save->VaultInstanceIds;
+  NextInventoryInstanceId=Save->NextInventoryInstanceId;
+ }else InitializeLegacyInventoryInstances();
  // Invalidate once after rebuilding, even when the restored bag is empty.
  MarkEquipmentInventoryDirty();
  const auto RestoreGear = [this](int32 Code, int32 Slot, int32& Equipped, int32& Tier, int32& Affix) {
@@ -9221,6 +9279,7 @@ FString AMoonfallHeroPawn::GetMerchantSaleItemText() const {
  return FString::Printf(TEXT("%d/%d %s"),MerchantSellIndex+1,InventoryItemCodes.Num(),*InventoryDisplay::Describe(MerchantSellCode));
 }
 bool AMoonfallHeroPawn::SellMerchantItem() {
+ if(!HasAlignedInventoryInstances())return false;
  if(MerchantTradeMode!=0||!IsMerchantConfirmationCurrent()||FPlatformTime::Seconds()<MerchantConfirmAfter)return false;
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!IsValid(Resident)||!Resident->CanHeroInteract(this)
@@ -9237,10 +9296,13 @@ bool AMoonfallHeroPawn::SellMerchantItem() {
  auto NextHistory=PreviousHistory;
  if(!NextHistory.Push(Code,Price))return false;
  MerchantBuybackRecords.Add(MerchantId,NextHistory);
+ const int64 RemovedInstanceId=BagInstanceIds[Index];
+ BagInstanceIds.RemoveAt(Index);
  InventoryItemCodes.RemoveAt(Index);
  WalletCopper=Candidate.Copper;
  MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
+  BagInstanceIds.Insert(RemovedInstanceId,Index);
   InventoryItemCodes.Insert(Code,Index);
   WalletCopper=PreviousWallet;
   if(PreviousHistory.Count)MerchantBuybackRecords.Add(MerchantId,PreviousHistory);else MerchantBuybackRecords.Remove(MerchantId);
@@ -9360,6 +9422,7 @@ FString AMoonfallHeroPawn::GetMerchantTradeStatusText() const {
  return MerchantTradeMode==1?GetMerchantStandingText():FString(TEXT("Ready to review trade"));
 }
 bool AMoonfallHeroPawn::BuyMerchantItem() {
+ if(!HasAlignedInventoryInstances())return false;
  if(!IsMerchantConfirmationCurrent()||FPlatformTime::Seconds()<MerchantConfirmAfter)return false;
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!IsValid(Resident)||!Resident->CanHeroInteract(this)
@@ -9391,10 +9454,12 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
   if(NextHistory.Count)MerchantBuybackRecords.Add(MerchantId,NextHistory);else MerchantBuybackRecords.Remove(MerchantId);
  }
  const int32 AddedIndex=InventoryItemCodes.Add(Code);
+ BagInstanceIds.Add(AllocateInventoryInstanceId());
  WalletCopper=Candidate.Copper;
  MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
   InventoryItemCodes.RemoveAt(AddedIndex);
+  BagInstanceIds.RemoveAt(AddedIndex);
   WalletCopper=PreviousWallet;
   if(bSpecialty)MerchantRestockUtc[StockGroup]=PreviousDeadline;
   if(bBuyback)MerchantBuybackRecords.Add(MerchantId,PreviousHistory);
@@ -9490,6 +9555,7 @@ FString AMoonfallHeroPawn::GetVaultSelectionText() const {
  return FString::Printf(TEXT("%d/%d %s"),VaultSelection+1,Source.Num(),*InventoryDisplay::Describe(Source[VaultSelection]));
 }
 bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
+ if(!HasAlignedInventoryInstances())return false;
  const auto* Resident=FocusedResident.Get();
  if(!CanOpenCoinMerchant()||!IsValid(Resident)||!Resident->CanHeroInteract(this)||!bResidentMerchantMenu||!bResidentVaultMenu){CloseResidentContext();return false;}
  if(Choice==4){ClearMerchantConfirmation();bResidentVaultMenu=false;ResidentContextSelection=0;return true;}
@@ -9510,9 +9576,13 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  const int32 Index=VaultSelection,Code=Source[Index];
  ClearMerchantConfirmation();
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
+ auto& SourceIds=bVaultWithdraw?VaultInstanceIds:BagInstanceIds;
+ auto& DestinationIds=bVaultWithdraw?BagInstanceIds:VaultInstanceIds;
+ const int64 MovedId=SourceIds[Index];
  const int32 Added=Destination.Add(Code);Source.RemoveAt(Index);
+ DestinationIds.Add(MovedId);SourceIds.RemoveAt(Index);
  MarkEquipmentInventoryDirty();
- if(!SaveWorldProgress()){Destination.RemoveAt(Added);Source.Insert(Code,Index);MarkEquipmentInventoryDirty();ResidentFeedbackMessage=TEXT("Storage save failed; item restored.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;}
+ if(!SaveWorldProgress()){Destination.RemoveAt(Added);Source.Insert(Code,Index);DestinationIds.RemoveAt(Added);SourceIds.Insert(MovedId,Index);MarkEquipmentInventoryDirty();ResidentFeedbackMessage=TEXT("Storage save failed; item restored.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;}
  VaultSelection=FMath::Clamp(VaultSelection,0,FMath::Max(0,Source.Num()-1));
  ReconcileRemovedInventorySelection(bVaultWithdraw?INDEX_NONE:Index);
  ResidentFeedbackMessage=bVaultWithdraw?TEXT("Item withdrawn and saved."):TEXT("Item stored and saved.");
@@ -10295,6 +10365,7 @@ int32 AMoonfallHeroPawn::GetCompanionGearTier(FName ResidentId,int32 Slot) const
  return GetCompanionGearCode(ResidentId,Slot)%1000;
 }
 bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn){
+ if(!HasAlignedInventoryInstances())return false;
  // Do not stage a companion trade during another inventory/save transaction.
  if(!GetWorld()||IsActorBeingDestroyed()||!HasAuthority()
     ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
@@ -10337,16 +10408,20 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
  }else if(Old==0||!HasBagRoom())return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const TArray<int32> PreviousBag=InventoryItemCodes;
+ const TArray<int64> PreviousBagIds=BagInstanceIds;
  FMoonfallCompanionGearRecord Next=Previous;
  const int32 NewCode=bReturn?0:InventoryItemCodes[Index];
- if(Index!=INDEX_NONE)InventoryItemCodes.RemoveAt(Index);
- if(Old!=0)InventoryItemCodes.Add(Old);
+ // Companion-owned gear is not yet instance-aware. Returned equipment
+ // receives a new ID; rune attachment must remain disabled until integrated.
+ if(Index!=INDEX_NONE){InventoryItemCodes.RemoveAt(Index);BagInstanceIds.RemoveAt(Index);}
+ if(Old!=0){InventoryItemCodes.Add(Old);BagInstanceIds.Add(AllocateInventoryInstanceId());}
  MarkEquipmentInventoryDirty();
  Next.Set(Slot,NewCode);
  if(Next.Weapon==0&&Next.Armor==0&&Next.Accessory==0)CompanionGear.Remove(Id);
  else CompanionGear.Add(Id,Next);
  if(!SaveWorldProgress()){
   InventoryItemCodes=PreviousBag;
+  BagInstanceIds=PreviousBagIds;
   MarkEquipmentInventoryDirty();
   if(Previous.Weapon==0&&Previous.Armor==0&&Previous.Accessory==0)CompanionGear.Remove(Id);
   else CompanionGear.Add(Id,Previous);
