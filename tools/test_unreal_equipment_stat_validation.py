@@ -146,7 +146,8 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("Tier(3),Tier(4),Tier(6)", hero)
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("Hero->GetPrimaryAttributes()", hud)
-        self.assertIn("Str %d%s  Agi %d%s  Int %d%s  Sta %d", hud)
+        self.assertIn("Strength %d%s | Agility %d%s", hud)
+        self.assertIn("Intellect %d%s | Stamina %d", hud)
         for stat in ("Strength", "Agility", "Intellect", "Stamina"):
             self.assertIn(f"Primary.{stat}", hud)
 
