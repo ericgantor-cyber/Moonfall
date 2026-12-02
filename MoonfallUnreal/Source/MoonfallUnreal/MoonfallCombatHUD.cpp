@@ -1769,7 +1769,8 @@ void AMoonfallCombatHUD::DrawHUD()
      FLinearColor::White, ChronicleCard.ToggleLeft + 8.f,
      ChronicleCard.ToggleTop + 2.f, nullptr, Scale * 0.66f);
    for (int32 Chapter = 0; Chapter < ChronicleCard.TabCount; ++Chapter) {
-    const auto ChapterState = MoonfallChronicle::BeatState(
+    const auto ChapterState = Chapter==MoonfallChronicle::BeatsPerAct
+      ?MoonfallChronicle::EBeatState::Cleared:MoonfallChronicle::BeatState(
       Selected, Chapter, ChronicleDiscovered, ChronicleDefeated);
     const bool bSelected = bPoliticalPage?Chapter==MoonfallChronicle::BeatsPerAct:Chapter==ChapterIndex;
     const FLinearColor ChapterInk =
@@ -1826,7 +1827,12 @@ void AMoonfallCombatHUD::DrawHUD()
     if(Selected>0)Borders+=FString::Printf(TEXT("W: %s "),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected-1,Hero->RecordedChronicleEnding,Danger,IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected-1):-1),Hero->RegionalTreatyMask,Selected-1))));
     if(Selected<RegionCount-1)Borders+=FString::Printf(TEXT("E: %s"),UTF8_TO_TCHAR(DiplomacyLabel(TreatyRelation(BorderRelation(Selected,Selected+1,Hero->RecordedChronicleEnding,Danger,IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected+1):-1),Hero->RegionalTreatyMask,Selected))));
     Lines[2]=Borders+FString::Printf(TEXT(" | Pact -%d%%"),Privilege);
-    Lines[3]=FString::Printf(TEXT("Welfare %+d | Escort %s"),Hero->GetRegionalPoliticalWelfare(Selected),(Hero->RegionalEscortRewardMask&(1<<Selected))?TEXT("completed"):TEXT("available"));
+    const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)?Hero->RegionalDevelopmentRanks[Selected]:0;
+    const auto Security=RegionalSecurity(Hero->RecordedChronicleEnding,Selected,Danger,Hero->RegionalTreatyMask,
+      MoonfallMoney::DevelopmentWelfare(Development,Hero->RecordedChronicleEnding),Hero->RegionalEscortRewardMask);
+    Lines[3]=Security.Capacity<0?FString(TEXT("Security unknown")):FString::Printf(TEXT("%s | Guard %d | Unrest %d"),
+      UTF8_TO_TCHAR(SecurityLabel(Security)),Security.Capacity,Security.Unrest);
+    Lines[2]+=FString::Printf(TEXT(" | W%+d"),Hero->GetRegionalPoliticalWelfare(Selected));
     Lines[4]=UTF8_TO_TCHAR(Government->Authority);
     if(Hero->RecordedChronicleEnding==2&&Hero->RegionalTreasuryCopper.IsValidIndex(Selected)&&Hero->RegionalDevelopmentRanks.IsValidIndex(Selected)){
      const MoonfallMoney::FWallet Reserve{Hero->RegionalTreasuryCopper[Selected]};
