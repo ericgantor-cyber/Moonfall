@@ -182,6 +182,15 @@ func _process(delta:float) -> void:
  if is_instance_valid(realm_panel):
   realm_panel.visible = hero_playing and not death_active and not menu_open
 
+func _apply_incoming_damage(raw:float)->void:
+ # Resolve owned shield stats only on incoming hits, not during Tick.
+ # Oxygen damage bypasses this new protection; all existing defenses stay intact.
+ if v372_applying_drowning_damage or not is_finite(raw) or raw<=0.0:
+  super._apply_incoming_damage(raw)
+  return
+ var shield:int=int(EQUIPMENT.totals(gear_state).get("shield",0))
+ super._apply_incoming_damage(EQUIPMENT.shield_damage(raw,shield))
+
 func _apply_player_hit(target:Dictionary,base_damage:float,stagger_strength:float=0.0)->void:
  # Evolving weapons use real accomplishments, not clicks or simulated kills.
  var was_alive:bool=bool(target.get("alive",false))
