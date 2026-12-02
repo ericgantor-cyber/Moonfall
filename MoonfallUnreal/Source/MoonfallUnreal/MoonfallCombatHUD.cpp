@@ -1721,6 +1721,11 @@ void AMoonfallCombatHUD::DrawHUD()
    if(const auto* Ending=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated))
     ChronicleBeat=Ending;
   }
+  // Local chapter-seven aftermath is visible only with a validated recorded ending.
+  if(Selected>=0&&Selected<5&&ChapterIndex==6&&ChronicleBeat){
+   if(const auto* Aftermath=MoonfallChronicle::RecordedRegionalAftermath(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated))
+    ChronicleBeat=Aftermath;
+  }
   const bool bChroniclePointer = bAtlasPointerInsideMap
     && MoonfallChronicleUI::HitCard(ChronicleCard, AtlasPointerX, AtlasPointerY);
   if (Chronicle.Valid && ChronicleCard.Visible) {
