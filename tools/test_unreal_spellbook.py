@@ -404,9 +404,11 @@ int main() {
         self.assertIn("FormatAmount(Wallet.LooseCopper())", wallet)
         self.assertIn("FormatAmount(Salvage)", wallet)
         self.assertIn("if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(", hud)
-        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", hud)
-        for token in ('TEXT(" NEAR FULL")', 'TEXT(" FULL")', 'TEXT(" OVER CAP")', 'TEXT(" UNAVAILABLE")'):
+        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f", hud)
+        for token in ('TEXT("Bag %d free")', 'TEXT("Bag full (0 free)")', 'TEXT("Bag over capacity")', 'TEXT("Bag unavailable")'):
             self.assertIn(token, hud)
+        self.assertIn("Hero->BagCapacity-BagCount", hud)
+        self.assertIn("if(bRightAlign)X+=FMath::Max(0.f,Width-Layout.Width);", hud)
         self.assertIn("MoonfallMoney::BagSpaceStatus(BagCount,Hero->BagCapacity)", hud)
         strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
         for token in ('TEXT("g")', 'TEXT("s")', 'TEXT("c")', 'TEXT("Salvage ")',
@@ -432,14 +434,12 @@ int main() {
         self.assertEqual(strip.count("GetTextSize("), 1)
         self.assertIn("MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight", strip)
         self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
-        self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth", hud)
-        self.assertIn("Canvas->SizeY>=240.f&&CurrencyWidth>=140.f", hud)
-        self.assertIn("GetBagCurrencyLabel(false)", hud)
-        self.assertIn("GetBagCurrencyLabel(true)", hud)
-        self.assertIn("if(bWarningsOnly&&BagSpace==MoonfallMoney::BagSpace::Normal)return FString();", hud)
-        self.assertIn("if(Scale>0.f)DrawText(BagWarning,Tint,CurrencyX,Canvas->SizeY-38.f", hud)
-        self.assertIn("FMath::Max(0.f,CurrencyWidth-140.f)", hud)
-        self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth,18.f,bCompactScreen?0.65f:0.78f,FString());", hud)
+        self.assertIn("DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
+        self.assertIn('FString(TEXT("B: "))+GetBagCurrencyLabel()', hud)
+        self.assertIn("Canvas->SizeX-18.f-LabelWidth*Scale,Canvas->SizeY-19.f", hud)
+        self.assertNotIn("DrawCurrencyStrip(CurrencyX,", hud)
+        self.assertNotIn("DrawText(BagWarning,", hud)
+        self.assertIn("PanelWidth-36.f,15.f,0.78f,FString(),true", hud)
         self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
         self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
 
