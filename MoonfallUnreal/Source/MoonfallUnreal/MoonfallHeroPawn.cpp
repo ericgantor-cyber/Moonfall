@@ -423,12 +423,12 @@ MoonfallRuneSockets::RuneBonuses AMoonfallHeroPawn::GetEquippedRuneBonuses() con
   if(int32* Found=Indices.Find(InventoryItemCodes[I]))
    *Found=*Found==INDEX_NONE?I:-2;
  std::vector<uint64_t> Equipped;
- for(const auto& R:RuneLedger.Items){
-  if(R.Item.Instance>static_cast<uint64_t>(MAX_int64))continue;
-  const int32 I=BagInstanceIds.Find(static_cast<int64>(R.Item.Instance));
-  if(!InventoryItemCodes.IsValidIndex(I))continue;
-  const int32* Unique=Indices.Find(InventoryItemCodes[I]);
-  if(Unique&&*Unique==I)Equipped.push_back(R.Item.Instance);
+ for(const auto& Entry:Indices){
+  const int32 I=Entry.Value;
+  if(!BagInstanceIds.IsValidIndex(I)||BagInstanceIds[I]<=0)continue;
+  const uint64 Id=static_cast<uint64>(BagInstanceIds[I]);
+  for(const auto& R:RuneLedger.Items)
+   if(R.Item.Instance==Id){Equipped.push_back(Id);break;}
  }
  RuneBonuses Result{};
  if(!EvaluateEquippedRunes(RuneLedger,Equipped,Result))Result={};
