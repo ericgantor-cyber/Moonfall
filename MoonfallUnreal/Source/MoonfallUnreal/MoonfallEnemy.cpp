@@ -977,6 +977,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool bSanctuaryPractice = ActorHasTag(PracticeSimulationTag);
  const bool bCasterCombatRole = !bBoss && !bSanctuaryPractice && ActorHasTag(CasterRoleTag);
  const bool bRangedCombatRole = !bBoss && !bSanctuaryPractice && (ActorHasTag(RangedRoleTag)||bCasterCombatRole);
+ const auto Personality=MoonfallPackTactics::Personality(TacticalPersonality,
+     !bBoss&&!bElite&&!bRangedCombatRole&&!bSanctuaryPractice);
  const float EffectiveAttackRange = bRangedCombatRole
    ? MoonfallPackTactics::RangedAttackRange : AttackRange;
  const int32 RangedPositionMode = bRangedCombatRole
@@ -1541,7 +1543,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     FlankSign = MoonfallPackTactics::ApproachLaneSign(LaneActorId);
     FlankDistance = MoonfallPackTactics::ApproachLaneDistance(LaneActorId);
    }
-   Target += Side.GetSafeNormal() * FlankDistance * FlankSign;
+   Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;
   }
   // Solve paths only when the cache expires. Use the live hero position when
   // navigation is unavailable, and never chase an uninitialized waypoint.
@@ -1649,7 +1651,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bTacticalReengage = bElite && !bBoss
     && Now >= TacticalRetreatUntil && Now < TacticalReengageUntil;
   const float SafeChaseSpeed = FMath::Clamp(FMath::IsFinite(ChaseSpeed) ? ChaseSpeed : 0.f, 0.f, 2000.f);
-  const float ChaseMultiplier = bTacticalReengage ? 1.2f : 1.f;
+  const float ChaseMultiplier = (bTacticalReengage ? 1.2f : 1.f) * (bCanSeeHero?Personality.Chase:1.f);
   // Never walk past a nearby cached corner in one AI tick. Overshooting
   // short segments makes doorway pursuers jitter between two waypoints.
   // Keep the existing capped movement speed and single swept move.
@@ -1730,7 +1732,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      && ActorHasTag(FName(TEXT("DungeonPackLeader")));
    const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));
    const FVector StrafeStep = StrafeSide.GetSafeNormal() * StrafeSign
-     * StrafeSpeed * SafeAIDelta;
+     * StrafeSpeed * Personality.Strafe * SafeAIDelta;
    if (!bSanctuaryPractice && !StrafeStep.IsNearlyZero()) {
     FHitResult StrafeHit;
     AddActorWorldOffset(StrafeStep, true, &StrafeHit);
