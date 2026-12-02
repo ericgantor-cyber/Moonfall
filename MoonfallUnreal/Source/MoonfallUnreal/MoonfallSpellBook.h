@@ -55,6 +55,26 @@ inline constexpr FCriticalSchoolEffect CriticalSchoolEffect(int School,bool Crit
         School==2?FCriticalSchoolEffect{1.f,1.f,0.45f+0.04f*Focus,false}:
         School==4?FCriticalSchoolEffect{1.f,1.f+Bonus,0.f,false}:FCriticalSchoolEffect{};
 }
+// Magical identities derived from existing owned weapon affixes.
+// No new item codes, weapon movesets, or save fields.
+struct FWeaponAttunement {
+ float Primary=1.f,Periodic=1.f,Splash=1.f,Healing=1.f;
+};
+inline constexpr FWeaponAttunement WeaponAttunement(int School,int Trait,int Tier,int Rarity,int FocusPieces){
+ if(School<0||School>=SpellCount||Tier<=0||Tier>25||Rarity<0||Rarity>5)return {};
+ const float Strength=0.005f*Rarity;
+ const float Set=FocusPieces>=4?0.04f:FocusPieces>=2?0.02f:0.f;
+ FWeaponAttunement A{};
+ if(Trait==1&&(School==0||School==4))A.Primary+=Strength;
+ if(Trait==2&&School==3)A.Healing+=Strength;
+ if(Trait==3){
+  if(School==0||School==1||School==5)A.Periodic+=Strength+Set;
+  if(School==4)A.Splash+=Strength+Set;
+  if(School==2)A.Primary+=Strength+Set;
+  if(School==3)A.Healing+=Strength+Set;
+ }
+ return A;
+}
 inline constexpr float RestorationMasteryScale(int Rank){
  return 1.f+0.01f*SpecializationTier(Rank);
 }
