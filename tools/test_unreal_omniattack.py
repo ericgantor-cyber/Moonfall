@@ -56,6 +56,13 @@ int main() {
    }
   }
  }
+ using MoonfallOmniattack::CleaveYaw;
+ using MoonfallOmniattack::CleaveDamageScale;
+ if(CleaveYaw(0,0)!=0.f||CleaveYaw(0,1)!=0.f||CleaveYaw(1,0)!=32.f||
+    CleaveYaw(1,1)!=0.f||CleaveYaw(2,0)!=-40.f||CleaveYaw(2,1)!=40.f||
+    CleaveYaw(3,0)!=-32.f||CleaveYaw(3,1)!=0.f||CleaveYaw(2,2)!=0.f||
+    CleaveYaw(-1,0)!=0.f||CleaveDamageScale(0)!=0.f||CleaveDamageScale(2)!=0.45f||
+    CleaveDamageScale(1)!=0.55f||CleaveDamageScale(3)!=0.55f||CleaveDamageScale(4)!=0.f)return 30;
  using MoonfallOmniattack::Profile;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
@@ -173,6 +180,25 @@ int main() {
                             "-Werror", "-I", str(SRC), str(source), "-o",
                             str(binary)], check=True, capture_output=True, text=True)
             subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
+    def test_sword_cleave_is_bounded_and_resident_safe(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        trace = hero.split("TWeakObjectPtr<AMoonfallEnemy> TraceSwordCleave(", 1)[1].split(
+            "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
+        self.assertEqual(trace.count("SweepSingleByChannel("), 1)
+        self.assertIn("ECC_Visibility", trace)
+        self.assertIn("Cast<AMoonfallEnemy>(SideHit.GetActor())", trace)
+        self.assertNotIn("AMoonfallWorldNPC", trace)
+        cleave = hero.split("// A confirmed armed land strike can cleave", 1)[1].split(
+            "if (bConnected) ApplyConfirmedLeech(Dealt);", 1)[0]
+        for token in ("bConnected && Tier>0.f && !bWaterSwimming", "Slot<2",
+                      "Extra==Enemy", "Side==PreviousSide", "Extra->Health<=0.f",
+                      "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
+                      "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage("):
+            self.assertIn(token, cleave)
+        for token in ("ApplyConfirmedLeech(", "ApplyPostureDamage(", "OnSuccessfulHitCombo(",
+                      "CommitResidentCombatDamage(", "AddIgnoredActor("):
+            self.assertNotIn(token, cleave)
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
