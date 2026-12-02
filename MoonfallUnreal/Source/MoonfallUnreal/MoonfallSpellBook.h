@@ -209,6 +209,25 @@ inline void CommitElementMark(FElementMark& Mark,int School,float Now,bool Boss)
 }
 
 
+// Regional dungeon affinities follow the actual dungeon style index.
+// Ordinary foes have half the boss profile; elites have three quarters.
+// Restoration, invalid zones and invalid schools are always neutral.
+struct FRegionalAffinity {int Flame,Frost,Arcane,Storm,Nature;};
+inline constexpr FRegionalAffinity RegionalAffinities[6]={
+ {2000,-1500,0,0,0},       // Ashen
+ {-1500,0,0,0,2000},       // Verdant
+ {-1500,2000,0,0,0},       // Glacial
+ {0,0,-1500,2000,0},       // Storm
+ {1000,0,0,-1500,2000},    // Foundry
+ {0,0,2000,0,-1500}        // Eclipse
+};
+inline constexpr int RegionalResistance(int Zone,int School,bool Elite,bool Boss){
+ if(Zone<0||Zone>=6||School<0||School>=SpellCount||School==3)return 0;
+ const auto A=RegionalAffinities[Zone];
+ const int Base=School==0?A.Flame:School==1?A.Frost:School==2?A.Arcane:School==4?A.Storm:A.Nature;
+ return Base*(Boss?4:Elite?3:2)/4;
+}
+
 // Authored enemy affinity in basis points. Positive values resist; negative
 // values expose a weakness. No immunity, no amplification beyond 20%.
 inline constexpr float ResistanceMultiplier(int School,int Rating) {
