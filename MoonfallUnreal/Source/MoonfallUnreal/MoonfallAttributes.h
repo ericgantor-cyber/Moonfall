@@ -217,13 +217,19 @@ namespace MoonfallAttributes {
       Elite?1+Clamp(Level-60,0,40)/20:0;
   return Clamp(Level/5+Premium,1,25);
  }
+ // Endgame rewards grow in small steps after level 60.
+ constexpr int EndgameLootStep(int Level) {return Clamp(Clamp(Level,1,100)-60,0,40)/10;}
+ constexpr int BossLegendaryChance(int Level) {return 12+EndgameLootStep(Level);}
+ constexpr int BossEpicOrBetterChance(int Level) {return 40+2*EndgameLootStep(Level);}
+ constexpr int EliteLegendaryChance(int Level) {return 3+EndgameLootStep(Level)/2;}
+ constexpr int EliteEpicOrBetterChance(int Level) {return 12+EndgameLootStep(Level);}
  // One deterministic percentile roll; Luck cannot bypass rarity level gates.
  constexpr int LootRarity(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,99);
   const int Luck=Clamp(LuckBps,0,500)/100;
   const int Bias=Clamp(L/5,0,12)+Luck;
-  if(Boss) return L>=60&&R<12+Luck?5:L>=30&&R<40+Luck?4:3;
-  if(Elite) return L>=50&&R<3+Luck/2?5:L>=20&&R<12+Luck?4:R<27+Luck?3:2;
+  if(Boss) return L>=60&&R<BossLegendaryChance(L)+Luck?5:L>=30&&R<BossEpicOrBetterChance(L)+Luck?4:3;
+  if(Elite) return L>=50&&R<EliteLegendaryChance(L)+Luck/2?5:L>=20&&R<EliteEpicOrBetterChance(L)+Luck?4:R<27+Luck?3:2;
   return L>=60&&R<1+Luck/3?5:L>=40&&R<3+Luck/2?4:
       R<3+Bias/3?3:R<18+Bias?2:R<53+Bias?1:0;
  }
@@ -231,8 +237,8 @@ namespace MoonfallAttributes {
  constexpr int LootRarityPrecise(int Level,bool Elite,bool Boss,int Roll,int LuckBps) {
   const int L=Clamp(Level,1,100), R=Clamp(Roll,0,9999);
   const int Luck=Clamp(LuckBps,0,800), Bias=Clamp(L/5,0,12);
-  if(Boss)return L>=60&&R<1200+Luck?5:L>=30&&R<4000+Luck?4:3;
-  if(Elite)return L>=50&&R<300+Luck*2/5?5:L>=20&&R<1200+Luck?4:R<2700+Luck?3:2;
+  if(Boss)return L>=60&&R<100*BossLegendaryChance(L)+Luck?5:L>=30&&R<100*BossEpicOrBetterChance(L)+Luck?4:3;
+  if(Elite)return L>=50&&R<100*EliteLegendaryChance(L)+Luck*2/5?5:L>=20&&R<100*EliteEpicOrBetterChance(L)+Luck?4:R<2700+Luck?3:2;
   const int Rare=100*(3+Bias/3)+Luck*((Bias+5)/3-Bias/3)/5;
   return L>=60&&R<100+Luck/5?5:L>=40&&R<300+Luck*2/5?4:
       R<Rare?3:R<100*(18+Bias)+Luck?2:R<100*(53+Bias)+Luck?1:0;
