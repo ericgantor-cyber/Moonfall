@@ -95,6 +95,20 @@ enum class EMoonfallWeaponMoveset : uint8
  Daggers=3
 };
 
+// Inclusive tier range, restricted to the same canonical slot/trait/rarity.
+// An explicit code binding overrides a range. Conflicting ranges fall back.
+USTRUCT(BlueprintType)
+struct FMoonfallWeaponProgressionMoveset
+{
+ GENERATED_BODY()
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ int32 FirstItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ int32 LastItemCode=0;
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
+ EMoonfallWeaponMoveset Moveset=EMoonfallWeaponMoveset::BalancedSword;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
 {
@@ -105,6 +119,8 @@ public:
  // entries preserve legacy combat; this map does not change save formats.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
  TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets;
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon", meta=(TitleProperty="FirstItemCode"))
+ TArray<FMoonfallWeaponProgressionMoveset> WeaponProgressionMovesets;
  UFUNCTION(BlueprintPure, Category="Moonfall|Combat|Weapon")
  EMoonfallWeaponMoveset GetEquippedWeaponMoveset() const;
  // UI hides the old chain when the validated equipped weapon changes.
