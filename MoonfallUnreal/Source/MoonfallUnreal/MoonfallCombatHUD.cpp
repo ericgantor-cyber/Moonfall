@@ -952,6 +952,7 @@ void AMoonfallCombatHUD::DrawHUD()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Companion"), TEXT("Talents") };
+   if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
@@ -1053,6 +1054,16 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
+   if(Hero->bResidentMoralMenu){
+    using namespace MoonfallWorldPolicy;
+    const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
+    const int32 GiftDelta=AlignmentAfterChoice(Current,MoralityChoice::Generosity,true,false)-Current;
+    const int32 ThreatDelta=AlignmentAfterChoice(Current,MoralityChoice::Cruelty,true,false)-Current;
+    Names[0]=Hero->Salvage<5?TEXT("Give 5 salvage (need supplies)"):FString::Printf(TEXT("Give 5 salvage (%+d)"),GiftDelta);
+    Names[1]=TEXT("Decline (neutral)");
+    Names[2]=FString::Printf(TEXT("Threaten (%+d)"),ThreatDelta);
+    Names[3]=TEXT("Back");
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
@@ -1070,7 +1081,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1111,6 +1122,7 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
+   if(Hero->bResidentMoralMenu)DisplayContext=FString::Printf(TEXT("MORAL DECISION | Alignment %d"),Hero->GetMoralityAlignment());
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, 0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
