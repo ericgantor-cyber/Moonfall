@@ -91,6 +91,12 @@ namespace MoonfallAttributes {
     :Slot==11?FGearDelta{0,0,0,0,0,LeechBonusBps(After)-LeechBonusBps(Before)}
     :FGearDelta{};
  }
+ // All earned and restored levels use one spell progression rule.
+ // Retain the original float operation order and legal level curve.
+ constexpr float LevelSpellPowerMultiplier(int Level) {
+  const int Earned=Clamp(Level,1,100)-1;
+  return 1.f+0.025f*Clamp(Earned,0,30)+0.012f*Clamp(Earned-30,0,69);
+ }
  // Modest intrinsic melee growth for level-scaled encounters. No new save state.
  // Slower than mana-limited spell scaling, with a soft slope after level 31.
  constexpr int MeleeLevelBonusBps(int Level) {
