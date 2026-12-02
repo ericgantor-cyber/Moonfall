@@ -3162,7 +3162,10 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if (School != 3) ApplyConfirmedLeech(ConfirmedLeechDamage);
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
  if (School == 3) {
-  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier);
+  const float Before=Health;
+  const bool bCombat=IsRecentlyInCombatForAmbientAI();
+  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3)));
+  AwardRestorationMastery(Health-Before,Time,bCombat);
   OnHealthChanged(Health, MaxHealth);
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -5964,7 +5967,7 @@ bool AMoonfallHeroPawn::CanUseCampaignElementMastery() const{
  return IsValid(Mode)&&!Mode->IsActorBeingDestroyed()&&!Mode->IsA(AMoonfallNorthPreviewGameMode::StaticClass());
 }
 int32 AMoonfallHeroPawn::GetElementMasteryXP(int32 School) const{
- if(!MoonfallSkillMastery::IsHostileSchool(School))return -1;
+ if(!MoonfallSkillMastery::IsElementSchool(School))return -1;
  if(const auto* Mode=GetMasteryPreviewOwner())
   return MoonfallSkillMastery::Valid(Mode->MasterySessionLedger)?Mode->MasterySessionLedger.ElementXP[School]:-1;
  return CanUseCampaignElementMastery()&&MoonfallSkillMastery::Valid(CampaignElementMastery)
@@ -5985,6 +5988,19 @@ void AMoonfallHeroPawn::AwardElementVictory(int32 School,MoonfallSkillMastery::C
  }else if(CanUseCampaignElementMastery()){
   MoonfallSkillMastery::TryAwardElementVictory(CampaignElementMastery,School,true,CampaignElementMastery,Challenge);
  }
+}
+void AMoonfallHeroPawn::AwardRestorationMastery(float ActualHeal,float Now,bool Combat){
+ if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
+ bool Earned=false;
+ if(auto* Mode=GetMasteryPreviewOwner()){
+  Earned=MoonfallSkillMastery::TryAwardRestoration(Mode->MasterySessionLedger,ActualHeal,MaxHealth,
+       Combat,Now,NextRestorationMasteryAt,Mode->MasterySessionLedger);
+  if(Earned)Mode->bMasteryLedgerRestored=true;
+ }else if(CanUseCampaignElementMastery()){
+  Earned=MoonfallSkillMastery::TryAwardRestoration(CampaignElementMastery,ActualHeal,MaxHealth,
+       Combat,Now,NextRestorationMasteryAt,CampaignElementMastery);
+ }
+ if(Earned)NextRestorationMasteryAt=Now+MoonfallSkillMastery::RestorationAwardInterval;
 }
 int32 AMoonfallHeroPawn::GetSkillMasteryXP(int32 SkillIndex) const
 {
