@@ -3087,6 +3087,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  if (bTalentWebOpen) { TalentSpendSelected(); return; }
  if (bOptionsOpen) { ConfirmCelestialWait(); return; }
  if (bAtlasOpen&&bQuestLogOpen) { ToggleSelectedQuestTracking(); return; }
+ if (bAtlasOpen&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)){RequestStrongholdTravel();return;}
  if (bResidentContextOpen) { TryJump(); return; }
  if (bOptionsOpen || bAtlasOpen || FocusedResident.IsValid()) return;
  // Spellbook already owns D-pad hand assignment. A must not swap panels.
@@ -5610,7 +5611,66 @@ namespace {
    Mode->CancelGuardWarningForModalEntry(Hero);
  }
 }
+namespace {
+ const TCHAR* StrongholdShrineIds[6]={TEXT("waystation_ashen"),TEXT("waystation_moonveil"),TEXT("waystation_hollows"),TEXT("waystation_foundry"),TEXT("waystation_frost"),TEXT("waystation_eclipse")};
+}
+bool AMoonfallHeroPawn::IsStrongholdTravelUnlocked(int32 Zone) const {
+ return Zone>=0&&Zone<6&&IsCompanionPartyRestoreReady()&&GetDefeatedDungeonBossCount(Zone)==5
+   &&HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]));
+}
+bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const {
+ return PendingStrongholdTravelZone==AtlasSelectedRegion&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)
+   &&FPlatformTime::Seconds()<StrongholdTravelConfirmAt+5.0;
+}
+bool AMoonfallHeroPawn::RequestStrongholdTravel(){
+ const int32 Zone=AtlasSelectedRegion;
+ const auto* Movement=GetCharacterMovement();
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsLocallyControlled()
+    ||GetNetMode()!=NM_Standalone||UGameplayStatics::GetPlayerPawn(this,0)!=this
+    ||!bAtlasOpen||bQuestLogOpen||bOptionsOpen||bInventoryOpen||bTalentWebOpen||bResidentContextOpen
+    ||FocusedResident.IsValid()||bWaterSwimming||bPersistentSaveWritesBlocked
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress
+    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
+    ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return false;
+ const double Now=FPlatformTime::Seconds();
+ if(!IsStrongholdTravelArmed()){
+  PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+0.35;return true;
+ }
+ if(Now<StrongholdTravelConfirmAt)return false;
+ PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
+ const AMoonfallCheckpointShrine* Destination=nullptr;
+ for(TActorIterator<AMoonfallCheckpointShrine> It(GetWorld());It;++It){
+  if(IsValid(*It)&&!It->IsActorBeingDestroyed()&&It->ShrineId==FName(StrongholdShrineIds[Zone])){
+   if(Destination)return false;
+   Destination=*It;
+  }
+ }
+ if(!IsValid(Destination))return false;
+ const FVector Target=Destination->GetRespawnLocation(),Origin=GetActorLocation();
+ if(Target.ContainsNaN()||Origin.ContainsNaN()||Target.SizeSquared()>=1.0e14
+    ||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return false;
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Enemy->GetActorLocation(),Origin)<=FMath::Square(1200.f)
+    ||FVector::DistSquared(Enemy->GetActorLocation(),Target)<=FMath::Square(1200.f))return false;
+ }
+ const auto* Capsule=GetCapsuleComponent();
+ if(!IsValid(Capsule)||GetActorQuat().ContainsNaN())return false;
+ float Radius=0.f,HalfHeight=0.f;
+ Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
+ if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallStrongholdTravel),false,this);
+ if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
+ if(!TeleportTo(Target,GetActorRotation(),false,false))return false;
+ GetCharacterMovement()->StopMovementImmediately();
+ ToggleAtlas();
+ return true;
+}
 void AMoonfallHeroPawn::ToggleAtlas() {
+ PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
  bRunePanelOpen=false;
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen) return;
@@ -6236,7 +6296,7 @@ void AMoonfallHeroPawn::OptionsUp() {
   const int32 PreviousRegion = AtlasSelectedRegion;
   if(HasWaterProfessionsPage()) { StepRegionalWaypoint(-1); return; }
   AtlasSelectedRegion = FMath::Clamp(AtlasSelectedRegion - 1, 0, 5);
-  if (AtlasSelectedRegion != PreviousRegion) AtlasChronicleChapter = -1;
+  if (AtlasSelectedRegion != PreviousRegion) {AtlasChronicleChapter = -1;PendingStrongholdTravelZone=INDEX_NONE;}
   return;
  }
  if (bResidentContextOpen) {
@@ -6287,7 +6347,7 @@ void AMoonfallHeroPawn::OptionsDown() {
   const int32 PreviousRegion = AtlasSelectedRegion;
   if(HasWaterProfessionsPage()) { StepRegionalWaypoint(1); return; }
   AtlasSelectedRegion = FMath::Clamp(AtlasSelectedRegion + 1, 0, 5);
-  if (AtlasSelectedRegion != PreviousRegion) AtlasChronicleChapter = -1;
+  if (AtlasSelectedRegion != PreviousRegion) {AtlasChronicleChapter = -1;PendingStrongholdTravelZone=INDEX_NONE;}
   return;
  }
  if (bResidentContextOpen) {
@@ -10625,12 +10685,14 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     }
     const float SidebarWidth = FMath::Clamp(PanelW * 0.27f, 132.f, 238.f);
     const float RowGap = FMath::Clamp((PanelH - 145.f) / 6.f, 24.f, 78.f);
+    if(IsStrongholdTravelUnlocked(AtlasSelectedRegion)&&MouseX>=PanelL+13.f&&MouseX<=PanelL+SidebarWidth-9.f
+       &&MouseY>=PanelT+PanelH-27.f&&MouseY<=PanelT+PanelH-6.f){RequestStrongholdTravel();return;}
     // Region selections are confined to the sidebar, never the painted map.
     if (MouseX >= PanelL + 13.f && MouseX <= PanelL + SidebarWidth - 9.f) {
      for (int32 Zone = 0; Zone < 6; ++Zone) {
       const float RowY = PanelT + 110.f + Zone * RowGap;
       if (MouseY >= RowY - 4.f && MouseY < RowY - 4.f + FMath::Max(20.f, RowGap - 4.f)) {
-       if (AtlasSelectedRegion != Zone) AtlasChronicleChapter = -1;
+       if (AtlasSelectedRegion != Zone) {AtlasChronicleChapter = -1;PendingStrongholdTravelZone=INDEX_NONE;}
        AtlasSelectedRegion = Zone;
        return;
       }

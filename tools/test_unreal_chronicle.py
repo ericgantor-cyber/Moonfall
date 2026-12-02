@@ -200,14 +200,14 @@ class ChronicleIntegration(unittest.TestCase):
             self.hero,
         )
         self.assertIn("AtlasChronicleChapter = -1;", self.pawn)
-        self.assertIn("if (AtlasSelectedRegion != Zone) AtlasChronicleChapter = -1",
+        self.assertIn("if (AtlasSelectedRegion != Zone) {AtlasChronicleChapter = -1;PendingStrongholdTravelZone=INDEX_NONE;}",
                       self.pawn)
         self.assertIn(
             "if (AtlasSelectedRegion != Slot / 5) AtlasChronicleChapter = -1",
             self.pawn,
         )
         self.assertIn(
-            "if (AtlasSelectedRegion != PreviousRegion) AtlasChronicleChapter = -1",
+            "if (AtlasSelectedRegion != PreviousRegion) {AtlasChronicleChapter = -1;PendingStrongholdTravelZone=INDEX_NONE;}",
             self.pawn,
         )
         self.assertIn("NextChapter(", self.ui)

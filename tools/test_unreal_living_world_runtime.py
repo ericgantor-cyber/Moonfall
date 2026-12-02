@@ -1807,6 +1807,25 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_stronghold_travel_requires_clearance_discovery_and_safe_confirmation(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        travel=hero.split("bool AMoonfallHeroPawn::RequestStrongholdTravel()",1)[1].split("void AMoonfallHeroPawn::ToggleAtlas()",1)[0]
+        self.assertIn("GetDefeatedDungeonBossCount(Zone)==5",hero)
+        self.assertIn("HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]))",hero)
+        self.assertIn("if(Now<StrongholdTravelConfirmAt)return false",travel)
+        self.assertIn("IsRecentlyInCombatForAmbientAI()",travel)
+        self.assertIn("if(Destination)return false",travel)
+        self.assertIn("Enemy->GetActorLocation(),Target",travel)
+        self.assertIn("OverlapBlockingTestByChannel(Target",travel)
+        self.assertIn("TeleportTo(Target,GetActorRotation(),false,false)",travel)
+        self.assertNotIn("RespawnCheckpointLocation=",travel)
+        self.assertIn("CONFIRM TRAVEL [A]",hud)
+        for site in ("waystation_ashen","waystation_moonveil","waystation_hollows","waystation_foundry","waystation_frost","waystation_eclipse"):
+            self.assertIn(site,hero)
+            self.assertIn(site,arena)
+
     def test_regional_outposts_reuse_nonblocking_waystation_geometry(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         arena=(SRC/"MoonfallArena.cpp").read_text()
