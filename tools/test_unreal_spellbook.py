@@ -328,6 +328,45 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_currency_layout_portable_bounds(self):
+        compiler = shutil.which("g++") or shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("C++17 compiler unavailable")
+        code = r"""
+#include "MoonfallCurrencyLayout.h"
+#include <cassert>
+#include <limits>
+int main() {
+ using namespace MoonfallCurrencyLayout;
+ const float widths[Count]={140,60,35,35,120};
+ auto wide=Resolve(widths,18,550,26,.78f,true);
+ assert(wide.Valid && !wide.PrefixAbove && wide.Scale==.78f);
+ auto narrow=Resolve(widths,18,245,30,.78f,true);
+ assert(narrow.Valid && narrow.PrefixAbove && narrow.Y[0]<narrow.Y[1]);
+ for(int w=100;w<=800;w+=5) for(int h=10;h<=40;h+=2)
+  for(bool prefix:{false,true}){
+   auto p=Resolve(widths,18,float(w),float(h),.86f,prefix);
+   assert(p.Valid && p.Width<=w+.001f && p.Height<=h+.001f);
+   for(int i=1;i<Count;++i){
+    assert(p.Y[i]==p.Y[1]);
+    assert(p.X[i]+widths[i]*p.Scale<=w+.001f);
+    if(i>1)assert(p.X[i]>=p.X[i-1]+widths[i-1]*p.Scale);
+   }
+  }
+ assert(!Resolve(widths,18,0,30,.78f,true).Valid);
+ assert(!Resolve(widths,18,300,std::numeric_limits<float>::infinity(),.78f,true).Valid);
+ const float bad[Count]={0,20,-1,20,30};
+ assert(!Resolve(bad,18,300,26,.78f,false).Valid);
+}
+"""
+        code = "#include <initializer_list>\n" + code
+        with tempfile.TemporaryDirectory() as temp:
+            source = pathlib.Path(temp) / "currency_layout.cpp"
+            binary = pathlib.Path(temp) / "currency_layout"
+            source.write_text(code)
+            subprocess.run([compiler, "-std=c++17", "-I", str(SRC), str(source), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
+
     def test_wallet_displays_salvage_next_to_coins(self):
         hero = HERO.read_text()
         hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
@@ -338,9 +377,9 @@ int main() {
         self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", hud)
         strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
         for token in ('TEXT("%lldg")', 'TEXT("%llds")', 'TEXT("%lldc")', 'TEXT("Salvage %d")',
-                      "GetTextSize(Labels[I]", "Width/FMath::Max(1.f,Total)", "DrawText(Labels[I],Colors[I]"):
+                      "GetTextSize(Labels[I]", "MoonfallCurrencyLayout::Resolve(", "DrawText(Labels[I],Colors[I]"):
             self.assertIn(token, strip)
-        self.assertIn("X+=(Widths[I]+Gap)*Scale;", strip)
+        self.assertIn("X+Layout.X[I],Y+Layout.Y[I]", strip)
         self.assertIn("DrawCurrencyStrip(CurrencyX,Canvas->SizeY-19.f,CurrencyWidth", hud)
         self.assertIn("Canvas->SizeY>=240.f&&CurrencyWidth>=140.f", hud)
         self.assertNotIn('TEXT("Gear W:%d A:%d C:%d | Salvage %d | Bag %d")', hud)
