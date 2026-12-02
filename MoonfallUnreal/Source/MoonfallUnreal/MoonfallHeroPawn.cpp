@@ -10117,9 +10117,19 @@ int32 AMoonfallHeroPawn::GetMerchantChronicleRegime() const {
     static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))
     ?RecordedChronicleEnding:0;
 }
+int32 AMoonfallHeroPawn::GetMerchantDiplomaticDiscount() const {
+ if(GetMerchantChronicleRegime()==0)return 0;
+ const auto* Resident=FocusedResident.Get();
+ if(!IsValid(Resident))return 0;
+ return MoonfallLivingSimulation::RegionalTradePrivilege(RegionalTreatyMask,
+    MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X));
+}
 FString AMoonfallHeroPawn::GetMerchantStandingText() const {
  const int32 Percent=MoonfallMoney::ReputationPricePercent(MerchantStockStanding);
  const int32 Regime=GetMerchantChronicleRegime();
+ const int32 Privilege=GetMerchantDiplomaticDiscount();
+ if(Privilege>0)return FString::Printf(TEXT("Faction %d%% | Pact -%d%% | %s"),
+    Percent,Privilege,Regime==1?TEXT("Relief -10%"):Regime==2?TEXT("Levy +10%"):TEXT("Neutral"));
  // Show both modifiers in the existing status line; the exact rounded
  // copper quote remains authoritative in the confirmation.
  if(Regime==1||Regime==2)
@@ -10158,8 +10168,8 @@ int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const {
  if(IsMerchantSpecialtySelected()&&GetMerchantSpecialtyWait()!=0)return 0;
  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(GetMerchantStockCode());
  return Item.IsValid()?MoonfallMoney::RegimePurchasePrice(
-   MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),
-   GetMerchantChronicleRegime()):0;
+   MoonfallMoney::DiplomaticStockPrice(MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),
+      GetMerchantDiplomaticDiscount()),GetMerchantChronicleRegime()):0;
 }
 FString AMoonfallHeroPawn::GetMerchantTradeItemText() const {
  if(MerchantTradeMode==0)return GetMerchantSaleItemText();
@@ -10241,7 +10251,9 @@ bool AMoonfallHeroPawn::BuyMerchantItem() {
   PreviousTreasury=RegionalTreasuryCopper[TreasuryRegion];
   if(!MoonfallMoney::ValidTreasury(PreviousTreasury,RecordedChronicleEnding))return false;
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
-  const int64 Base=MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding);
+  const int64 Base=MoonfallMoney::DiplomaticStockPrice(
+    MoonfallMoney::FactionPurchasePrice(Item.Tier,Item.Rarity,Item.Trait,MerchantStockStanding),
+    GetMerchantDiplomaticDiscount());
   CollectedLevy=MoonfallMoney::TreasuryCredit(PreviousTreasury,MoonfallMoney::StockLevy(Base,2));
  }
  TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
