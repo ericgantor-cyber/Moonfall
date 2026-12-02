@@ -348,12 +348,21 @@ int main() {
  const float widths[Count]={140,60,35,35,120};
  auto wide=Resolve(widths,18,550,26,.78f,true);
  assert(wide.Valid && !wide.PrefixAbove && wide.Scale==.78f);
+ assert(wide.Spacing==Gap);
+ auto cramped=Resolve(widths,18,170,18,.78f,false);
+ assert(cramped.Valid && cramped.Spacing==CompactGap);
+ assert(cramped.Scale>170.f/(60+35+35+120+3*Gap));
+ const float noPrefix[Count]={std::numeric_limits<float>::quiet_NaN(),60,35,35,120};
+ auto ignored=Resolve(noPrefix,18,170,18,.78f,false);
+ assert(ignored.Valid && ignored.Width==cramped.Width);
+ assert(!Resolve(noPrefix,18,170,18,.78f,true).Valid);
  auto narrow=Resolve(widths,18,245,30,.78f,true);
  assert(narrow.Valid && narrow.PrefixAbove && narrow.Y[0]<narrow.Y[1]);
  for(int w=100;w<=800;w+=5) for(int h=10;h<=40;h+=2)
   for(bool prefix:{false,true}){
    auto p=Resolve(widths,18,float(w),float(h),.86f,prefix);
    assert(p.Valid && p.Width<=w+.001f && p.Height<=h+.001f);
+   assert(p.Spacing==Gap || p.Spacing==CompactGap);
    for(int i=1;i<Count;++i){
     assert(p.Y[i]==p.Y[1]);
     assert(p.X[i]+widths[i]*p.Scale<=w+.001f);
