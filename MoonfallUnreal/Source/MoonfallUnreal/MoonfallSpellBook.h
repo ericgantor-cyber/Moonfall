@@ -13,14 +13,27 @@ struct FSpell {
  bool bHealing;
 };
 inline constexpr FSpell Spells[6] = {
- {"Ember Bolt", "Flame", "Focused fire strike; light posture pressure.", 16.f, 0.8f, false},
+ {"Ember Bolt", "Flame", "Fire strike; splashes one nearby enemy.", 16.f, 0.8f, false},
  {"Frost Shard", "Frost", "Precise frost strike; modest posture pressure.", 13.f, 0.65f, false},
  {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
- {"Storm Spark", "Storm", "Powerful ranged strike; strong posture pressure.", 18.f, 1.f, false},
+ {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
  {"Thorn Dart", "Nature", "Quick nature strike; moderate posture pressure.", 14.f, 0.9f, false}
 };
 inline constexpr int SpellCount = 6;
+
+// Only Flame and Storm splash. Keep mana, cooldown and primary hit unchanged.
+// The cap counts secondary enemies, not the directly targeted enemy.
+struct FSplash {int Cap;float Radius;float First;float Second;};
+inline constexpr FSplash Splash(int School) {
+ return School==0?FSplash{1,180.f,0.30f,0.f}:
+        School==4?FSplash{2,250.f,0.40f,0.20f}:FSplash{0,0.f,0.f,0.f};
+}
+inline constexpr float SplashScale(int School,int Index) {
+ const auto P=Splash(School);
+ return Index<0||Index>=P.Cap?0.f:Index==0?P.First:P.Second;
+}
+
 static_assert(sizeof(Spells) / sizeof(Spells[0]) == SpellCount, "Spell book schools must match TryCast");
 inline constexpr bool IsValid(int index) { return index >= 0 && index < SpellCount; }
 // Shared cooldown calculation for live casts and spellbook previews.
