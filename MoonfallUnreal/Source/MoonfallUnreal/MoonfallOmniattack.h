@@ -98,6 +98,11 @@ inline constexpr float CleaveDamageScale(int Angle,int SecondaryIndex=0) noexcep
  return Angle==2?(SecondaryIndex<2?0.40f:0.20f):
      (SecondaryIndex==0?0.55f:0.30f);
 }
+// Damage must not resolve a captured hit after a callback moved the actor.
+// Squared displacement is supplied by the engine; reject invalid inputs.
+inline bool ContactStillLocal(double DistanceSquared) noexcept {
+ return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=625.0;
+}
 // Crowd estimates are advisory; the existing collision sweeps own damage.
 struct FCrowd {
  unsigned Left=0,Center=0,Right=0;
