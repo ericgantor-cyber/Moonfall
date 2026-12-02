@@ -744,6 +744,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  ElementPeriodic={};
+  ElementPeriodicSource.Reset();
   LearnedDefense = {};
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
@@ -762,6 +764,40 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextPathRefreshAt = 0.f;
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, Now + 0.35f);
   return;
+ }
+ // Periodic chip damage uses the existing AI tick and original living hero.
+ // It cannot kill, interrupt attacks, consume wards or posture finishers,
+ // or grant hit-triggered resources and rewards.
+ if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0)){
+  if(bBoss||bElite||ElementPeriodicSource.Get()!=Hero
+      ||ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      ||ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
+   ElementPeriodic={};
+   ElementPeriodicSource.Reset();
+  }else if(!bResolvingDamage){
+   const float Burn=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Burn,Now);
+   const float Poison=MoonfallSpellBook::ConsumePeriodic(ElementPeriodic.Poison,Now);
+   const float Chip=MoonfallSpellBook::NonlethalPeriodicDamage(Health,Burn+Poison);
+   if(Chip>0.f){
+    TGuardValue<bool> PeriodicGuard(bResolvingDamage,true);
+    const float Before=Health;
+    Health=FMath::Max(1.f,Health-Chip);
+    const float Applied=Before-Health;
+    if(Applied>0.f){
+     LastHitAmount=Applied;
+     LastHitTime=Now;
+     bLastHitWasShatter=false;
+     auto& Entry=DamageHistory[NextDamageHistorySlot];
+     Entry.Amount=Applied;
+     Entry.Time=Now;
+     Entry.bShatter=false;
+     Entry.bKillingBlow=false;
+     NextDamageHistorySlot=(NextDamageHistorySlot+1)%DamageHistorySize;
+    }
+   }
+   if(ElementPeriodic.Burn.Remaining==0&&ElementPeriodic.Poison.Remaining==0)
+    ElementPeriodicSource.Reset();
+  }
  }
  // Repair invalid recovery clocks before any land or aquatic attack scheduling.
  if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;
