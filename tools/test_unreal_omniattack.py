@@ -129,7 +129,11 @@ int main() {
                          "LastHitComboTarget"):
             self.assertIn(required, code)
         self.assertNotIn("TryCast(", code)
-        self.assertIn("if (!bResidentContextOpen) { RightHandAction(); return; }", hero)
+        pointer = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("void AMoonfallHeroPawn::TalkToNearestNPC()", 1)[0]
+        route = pointer.split("if (!bResidentContextOpen) {", 1)[1].split("if (!FocusedResident.IsValid())", 1)[0]
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", route)
+        self.assertLess(route.index("ResolveBagButton(W,H).Hit(X,Y)"), route.index("ToggleInventory();"))
+        self.assertLess(route.index("ToggleInventory();"), route.index("RightHandAction();"))
         self.assertIn('Input->BindAction(TEXT("RightHandAction"), IE_Pressed', hero)
         self.assertIn("void AMoonfallHeroPawn::CastLeft()", hero)
         self.assertIn("void AMoonfallHeroPawn::CastRight()", hero)
@@ -301,7 +305,11 @@ int main() {
                         action.index("if (bRightHandSpellReadied) CastRight();"))
         self.assertIn("else MeleeAttack();", action)
         self.assertIn('Input->BindAction(TEXT("RightHandAction"), IE_Pressed', hero)
-        self.assertIn("if (!bResidentContextOpen) { RightHandAction(); return; }", hero)
+        pointer = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("void AMoonfallHeroPawn::TalkToNearestNPC()", 1)[0]
+        route = pointer.split("if (!bResidentContextOpen) {", 1)[1].split("if (!FocusedResident.IsValid())", 1)[0]
+        self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", route)
+        self.assertLess(route.index("ResolveBagButton(W,H).Hit(X,Y)"), route.index("ToggleInventory();"))
+        self.assertLess(route.index("ToggleInventory();"), route.index("RightHandAction();"))
 
     def test_explicit_spell_hotkeys_cannot_cast_into_focused_npc(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
