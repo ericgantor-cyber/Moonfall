@@ -84,17 +84,17 @@ static_assert(AlignmentAfterChoice(50,MoralityChoice::Mercy,true,true)==50,"No r
 static_assert(AlignmentAfterChoice(990,MoralityChoice::ProtectSettlement,true,false)==1000,"Good cap");
 static_assert(AlignmentAfterChoice(-990,MoralityChoice::TerrorizeSettlement,true,false)==-1000,"Evil cap");
 // Resident dialogue rows share one portable policy for UI and transactions.
-struct ResidentMoralDecision { MoralityChoice Outcome; int Cost; int BondDelta; };
+struct ResidentMoralDecision { MoralityChoice Outcome; int Cost; int BondDelta; int FactionDelta; };
 constexpr int ResidentMoralDecisionCount=5;
 constexpr bool ValidResidentMoralDecision(int row){return row>=0&&row<ResidentMoralDecisionCount;}
 constexpr ResidentMoralDecision ResidentMoralDecisionFor(int row){
  switch(row){
-  case 0:return {MoralityChoice::Generosity,5,3};
-  case 1:return {MoralityChoice::Neutral,0,0};
-  case 2:return {MoralityChoice::Cruelty,0,-10};
-  case 3:return {MoralityChoice::Mercy,15,6};
-  case 4:return {MoralityChoice::ProtectSettlement,30,10};
-  default:return {MoralityChoice::Neutral,0,0};
+  case 0:return {MoralityChoice::Generosity,5,3,1};
+  case 1:return {MoralityChoice::Neutral,0,0,0};
+  case 2:return {MoralityChoice::Cruelty,0,-10,-3};
+  case 3:return {MoralityChoice::Mercy,15,6,3};
+  case 4:return {MoralityChoice::ProtectSettlement,30,10,6};
+  default:return {MoralityChoice::Neutral,0,0,0};
  }
 }
 constexpr int ResidentMoralBondAfter(int current,int row){
@@ -102,6 +102,12 @@ constexpr int ResidentMoralBondAfter(int current,int row){
  const int next=bounded+ResidentMoralDecisionFor(row).BondDelta;
  return next<-100?-100:next>100?100:next;
 }
+constexpr int ResidentMoralFactionAfter(int current,int row){
+ const int bounded=current<-100?-100:current>100?100:current;
+ const int next=bounded+ResidentMoralDecisionFor(row).FactionDelta;
+ return next<-100?-100:next>100?100:next;
+}
+static_assert(ResidentMoralFactionAfter(98,4)==100&&ResidentMoralFactionAfter(-99,2)==-100,"Faction bounds");
 static_assert(ResidentMoralDecisionFor(0).Cost==5&&ResidentMoralDecisionFor(3).Cost==15&&ResidentMoralDecisionFor(4).Cost==30,"Relief costs");
 static_assert(!ValidResidentMoralDecision(-1)&&!ValidResidentMoralDecision(ResidentMoralDecisionCount),"Invalid rows");
 static_assert(ResidentMoralBondAfter(98,0)==100&&ResidentMoralBondAfter(-98,2)==-100,"Bond bounds");
