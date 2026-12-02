@@ -1456,7 +1456,51 @@ static void TestRuneForge(){
  assert(DecodeLedger(V2,Restored)&&Restored.Bag.Counts[int(Rune::PrismaticArmor)]==2);
  assert(Restored.Bag.Counts[int(Rune::GreaterMight)]==0);
 }
+static void TestRuneRewardsAndBonuses(){
+ using namespace MoonfallRuneSockets;
+ Ledger L;
+ const auto W=L.Add(5,Target::Weapon,true),A=L.Add(5,Target::Armor,false);
+ for(Rune R:{Rune::MasterworkMight,Rune::GreaterPrecision,Rune::MasterworkFrostPerk,
+      Rune::PrismaticArmor,Rune::VerdantGuard,Rune::VioletGuard})assert(L.Bag.Grant(R));
+ assert(L.InsertRune(W,0,Rune::MasterworkMight)&&L.InsertRune(W,1,Rune::GreaterPrecision)
+     &&L.InsertRune(W,2,Rune::MasterworkFrostPerk));
+ assert(L.InsertRune(A,0,Rune::PrismaticArmor)&&L.InsertRune(A,1,Rune::VerdantGuard)
+     &&L.InsertRune(A,2,Rune::VioletGuard));
+ RuneBonuses B{};
+ assert(EvaluateEquippedRunes(L,{W},B)&&B.Strength==6&&B.CritBps==150&&B.FrostBps==0);
+ assert(EvaluateEquippedRunes(L,{W,A},B)&&B.FrostBps==300&&B.ActiveMetas==1&&B.MatchedItems==2);
+ assert(B.Stamina==5&&B.HasteBps==100&&B.ProtectionBps==45);
+ assert(!EvaluateEquippedRunes(L,{W,W},B)&&B.FrostBps==300);
+ assert(EvaluateEquippedRunes(L,{},B)&&B.Strength==0&&B.FrostBps==0);
+ const auto W2=L.Add(5,Target::Weapon,true);
+ assert(L.Bag.Grant(Rune::FrostPerk)&&L.InsertRune(W2,2,Rune::FrostPerk));
+ assert(EvaluateEquippedRunes(L,{W,A,W2},B)&&B.ActiveMetas==2&&B.FrostBps==300);
+ for(int I=0;I<100;++I)AddRoundBonus(B,Rune::MasterworkMight);
+ assert(B.Strength==24);
+ for(int S=0;S<4;++S){
+  const auto Source=static_cast<DropSource>(S);
+  int Drops=0;
+  for(int Roll=0;Roll<10000;++Roll)
+   if(ValidRune(RollRuneDrop(Source,100,Roll,9999,0)))++Drops;
+  assert(Drops==DropChanceBps(Source));
+  for(int Level:{1,19,20,29,30,49,50,100})
+   for(int Q:{0,499,500,999,1000,1499,1500,3499,3500,9999})
+    for(int F=0;F<10000;F+=113){
+     const Rune R=RollRuneDrop(Source,Level,0,Q,F);
+     assert(ValidRune(R));
+     const bool Premium=Source==DropSource::Boss||Source==DropSource::Dungeon;
+     if(RuneQuality(R)==3)assert(Premium&&Level>=50);
+     if(RuneQuality(R)==2)assert(Level>=20);
+     if(RuneColor(R)==Color::Meta)assert(Premium&&Level>=30);
+     if(RuneColor(R)==Color::Prismatic)assert((Premium||Source==DropSource::Elite)&&Level>=20);
+    }
+ }
+ assert(RollRuneDrop(DropSource::Boss,0,0,0,0)==Rune::Empty);
+ assert(RollRuneDrop(DropSource::Boss,100,0,-1,0)==Rune::Empty);
+ assert(RollRuneDrop(static_cast<DropSource>(99),100,0,0,0)==Rune::Empty);
+}
 int main() {
+    TestRuneRewardsAndBonuses();
     TestRuneForge();
     TestHybridRuneColors();
     TestRuneSaveCodec();
