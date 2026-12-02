@@ -325,6 +325,89 @@ bool AMoonfallHeroPawn::ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32
  if(!SaveWorldProgress()){RuneLedger=std::move(Before);return false;}
  MarkEquipmentInventoryDirty();return true;
 }
+bool AMoonfallHeroPawn::IsRunePanelOpen() const{
+ return bRunePanelOpen&&bInventoryOpen&&!bCharacterStatsOpen&&!bSpellBookOpen&&!bOptionsOpen&&!bAtlasOpen&&!bTalentWebOpen&&!bResidentContextOpen;
+}
+int32 AMoonfallHeroPawn::GetRunePanelBagIndex() const{
+ return RunePanelInstance>0&&HasAlignedInventoryInstances()?BagInstanceIds.Find(RunePanelInstance):INDEX_NONE;
+}
+int32 AMoonfallHeroPawn::GetRunePanelSocketColor(int32 Socket) const{
+ const int32 Index=GetRunePanelBagIndex();
+ int Rarity=0;MoonfallRuneSockets::Target Gear=MoonfallRuneSockets::Target::Invalid;bool Perk=false;
+ if(!InventoryItemCodes.IsValidIndex(Index)||!RuneGearMetadata(InventoryItemCodes[Index],Rarity,Gear,Perk))return 0;
+ return static_cast<int32>(MoonfallRuneSockets::DefaultSocketColor(Rarity,Socket,Gear,Perk));
+}
+bool AMoonfallHeroPawn::CanOpenRunePanel() const{
+ return CanChangeRunes()&&!InventorySearchOverlay.IsValid();
+}
+void AMoonfallHeroPawn::ToggleRunePanel(){
+ if(IsRunePanelOpen()){bRunePanelOpen=false;RunePanelFeedback.Reset();return;}
+ if(!CanOpenRunePanel())return;
+ ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
+ RunePanelInstance=IsInventorySelectionVisible()?GetBagItemInstanceId(InventorySelection):0;
+ RunePanelSocket=0;RunePanelChoice=0;bRuneForgeMode=GetRunePanelSocketColor(0)==0;
+ if(bRuneForgeMode)RunePanelChoice=1;
+ RunePanelFeedback.Reset();bRunePanelOpen=true;
+}
+void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
+ if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
+ using namespace MoonfallRuneSockets;
+ for(int I=0;I<RuneCount;++I){
+  RunePanelChoice=(RunePanelChoice+RuneCount+Direction)%RuneCount;
+  if(bRuneForgeMode){if(RunePanelChoice>0)break;}
+  else if(RunePanelChoice==0)break;
+  else{
+   int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+   const int32 Index=GetRunePanelBagIndex();
+   if(InventoryItemCodes.IsValidIndex(Index)&&RuneGearMetadata(InventoryItemCodes[Index],Rarity,Gear,Perk)
+    &&Fits(Rarity,RunePanelSocket,Gear,Perk,static_cast<Rune>(RunePanelChoice)))break;
+  }
+ }
+ RunePanelFeedback.Reset();
+}
+void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
+ if(!IsRunePanelOpen()||bRuneForgeMode||(Direction!=1&&Direction!=-1))return;
+ for(int I=0;I<3;++I){
+  RunePanelSocket=(RunePanelSocket+3+Direction)%3;
+  if(GetRunePanelSocketColor(RunePanelSocket)!=0)break;
+ }
+ RunePanelChoice=0;RunePanelFeedback.Reset();
+}
+void AMoonfallHeroPawn::ToggleRuneForgeMode(){
+ if(!IsRunePanelOpen())return;
+ bRuneForgeMode=!bRuneForgeMode;RunePanelChoice=bRuneForgeMode?1:0;RunePanelFeedback.Reset();
+}
+void AMoonfallHeroPawn::ConfirmRunePanel(){
+ if(!IsRunePanelOpen())return;
+ const bool Ok=bRuneForgeMode?CraftRune(RunePanelChoice):
+  ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
+ RunePanelFeedback=Ok?TEXT("Saved successfully"):TEXT("Unavailable / requirements not met");
+}
+bool AMoonfallHeroPawn::HandleRunePanelPointer(){
+ const bool Open=IsRunePanelOpen();
+ if(!Open&&!CanOpenRunePanel())return false;
+ const auto* PC=Cast<APlayerController>(Controller);
+ int32 W=0,H=0;float X=0.f,Y=0.f;
+ if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return Open;
+ PC->GetViewportSize(W,H);
+ if(W<304||H<304||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return Open;
+ if(!Open){
+  if(X>=12.f&&X<=152.f&&Y>=100.f&&Y<=132.f){ToggleRunePanel();return true;}
+  return false;
+ }
+ const float PW=FMath::Min(560.f,float(W)-24.f),L=(float(W)-PW)*0.5f,T=(float(H)-280.f)*0.5f;
+ if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
+ if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
+ if(Y>=T+46.f&&Y<T+78.f){if(X<L+PW*0.5f){if(bRuneForgeMode)ToggleRuneForgeMode();}else if(!bRuneForgeMode)ToggleRuneForgeMode();return true;}
+ if(Y>=T+86.f&&Y<T+126.f&&!bRuneForgeMode){
+  const int32 S=FMath::Clamp(int32((X-L)*3.f/PW),0,2);
+  if(GetRunePanelSocketColor(S)!=0){RunePanelSocket=S;RunePanelChoice=0;RunePanelFeedback.Reset();}
+  return true;
+ }
+ if(Y>=T+138.f&&Y<T+172.f){if(X<L+45.f)StepRunePanelChoice(-1);else if(X>L+PW-45.f)StepRunePanelChoice(1);return true;}
+ if(Y>=T+210.f&&Y<T+244.f){ConfirmRunePanel();return true;}
+ return true;
+}
 void AMoonfallHeroPawn::MarkEquipmentInventoryDirty()
 {
  ++EquipmentInventoryRevision;
@@ -1921,6 +2004,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("TalentBranchNext"), IE_Pressed, this, &AMoonfallHeroPawn::TalentNextBranch);
  Input->BindAction(TEXT("InventorySalvage"), IE_Pressed, this, &AMoonfallHeroPawn::InventorySalvage);
  Input->BindAction(TEXT("UpgradeGear"), IE_Pressed, this, &AMoonfallHeroPawn::UpgradeSelectedInventoryItem);
+ Input->BindAction(TEXT("RunePanel"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleRunePanel);
  Input->BindAction(TEXT("ForgeFive"), IE_Pressed, this, &AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem);
  Input->BindAction(TEXT("AscendGear"), IE_Pressed, this, &AMoonfallHeroPawn::AscendSelectedInventoryItem);
  Input->BindAction(TEXT("ReforgeGear"), IE_Pressed, this, &AMoonfallHeroPawn::ReforgeSelectedInventoryItem);
@@ -1958,6 +2042,7 @@ void AMoonfallHeroPawn::ControllerSprintOrSearch() {
  BeginSprint();
 }
 void AMoonfallHeroPawn::OpenInventorySearch() {
+ if(IsRunePanelOpen())return;
  if(!CanOpenInventorySearch()||InventorySearchOverlay.IsValid()||!GetWorld())return;
  auto* PC=Cast<APlayerController>(Controller);
  auto* Viewport=GetWorld()->GetGameViewport();
@@ -2581,6 +2666,7 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
 }
 
 void AMoonfallHeroPawn::ZoomCameraIn() {
+ if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
   int ViewW=1280,ViewH=720;
@@ -2603,6 +2689,7 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  CameraDistance = FMath::Clamp((FMath::IsFinite(CameraDistance) ? CameraDistance : 450.f) - 65.f, 250.f, 850.f);
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
+ if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
   int ViewW=1280,ViewH=720;
@@ -2628,6 +2715,7 @@ void AMoonfallHeroPawn::ZoomCameraOut() {
 }
 void AMoonfallHeroPawn::ControllerLeftShoulder()
 {
+ if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -2648,6 +2736,7 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
 }
 void AMoonfallHeroPawn::ControllerRightShoulder()
 {
+ if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -2710,6 +2799,7 @@ void AMoonfallHeroPawn::ControllerRightTrigger()
 }
 void AMoonfallHeroPawn::ControllerBack()
 {
+ if(IsRunePanelOpen()){ToggleRunePanel();return;}
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -2726,6 +2816,7 @@ void AMoonfallHeroPawn::ControllerBack()
 }
 void AMoonfallHeroPawn::ControllerConfirm()
 {
+ if(IsRunePanelOpen()){ConfirmRunePanel();return;}
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3581,6 +3672,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 // the entire overlay so the user returns to play. No movement key is reused.
 void AMoonfallHeroPawn::ToggleSpellBookShortcut()
 {
+ bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  // The Atlas owns map input. A P press must not silently close the map
  // through ToggleInventory() and open an unrelated modal behind it.
@@ -5037,6 +5129,7 @@ void AMoonfallHeroPawn::ToggleCharacterRacePage()
 
 void AMoonfallHeroPawn::ToggleCharacterStats()
 {
+ bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || Health <= 0.f || !FMath::IsFinite(Health)) return;
  // The C character sheet must open directly, without first pressing B.
@@ -5189,6 +5282,7 @@ namespace {
  }
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
+ bRunePanelOpen=false;
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (Health <= 0.f || !FMath::IsFinite(Health) || bOptionsOpen) return;
  // Blueprint and corrupt transient values must never poison projected map pixels.
@@ -5244,6 +5338,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ bRunePanelOpen=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
@@ -5277,6 +5372,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  }
 }
 void AMoonfallHeroPawn::EquipSelectedInventoryItem() {
+ if(IsRunePanelOpen())return;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || !InventoryItemCodes.IsValidIndex(InventorySelection)) return;
  if(IsInventorySelectionVisible())EquipInventoryItem(InventorySelection);
 }
@@ -5284,6 +5380,7 @@ void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
 }
 void AMoonfallHeroPawn::InventorySalvage() {
+ if(IsRunePanelOpen())return;
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
 }
@@ -5459,6 +5556,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::ReforgeSelectedInventoryItem()
 {
+ if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ReforgeInventoryItemAffix(InventorySelection);
 }
@@ -5511,6 +5609,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::AscendSelectedInventoryItem()
 {
+ if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())AscendInventoryItemRarity(InventorySelection);
 }
@@ -5554,12 +5653,14 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
 
 void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 {
+ if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ForgeInventoryItemLevels(InventorySelection, 5);
 }
 
 void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
 {
+ if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())UpgradeInventoryItem(InventorySelection);
 }
@@ -5579,6 +5680,7 @@ void AMoonfallHeroPawn::AdjustCelestialWait(int32 Direction){
  CelestialWaitStatus.Reset();
 }
 void AMoonfallHeroPawn::OpenOptions() {
+ if(IsRunePanelOpen()){ToggleRunePanel();return;}
  if(bOptionsOpen&&bCelestialWaitOpen){bCelestialWaitOpen=false;CelestialWaitStatus.Reset();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
@@ -5787,6 +5889,7 @@ void AMoonfallHeroPawn::RefreshGraphicsMemoryAudit() {
  if (Stats.TexturePoolSize>0) AuditTexturePool=Stats.TexturePoolSize;
 }
 void AMoonfallHeroPawn::OptionsUp() {
+ if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -5837,6 +5940,7 @@ void AMoonfallHeroPawn::OptionsUp() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
 }
 void AMoonfallHeroPawn::OptionsDown() {
+ if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -5882,6 +5986,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % 8;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
+ if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -5906,6 +6011,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  AdjustOption(-1);
 }
 void AMoonfallHeroPawn::OptionsRight() {
+ if(IsRunePanelOpen()){StepRunePanelSocket(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -6994,7 +7100,8 @@ void AMoonfallHeroPawn::SetAutoLootEnabled(bool bEnabled)
  }
 }
 
-void AMoonfallHeroPawn::EquipBestInventoryAction() { if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }
+void AMoonfallHeroPawn::EquipBestInventoryAction() {
+ if(IsRunePanelOpen())return; if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }
 
 int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(int32 InventoryIndex) const
 {
@@ -7721,6 +7828,7 @@ void AMoonfallHeroPawn::RevealAtlasAtWorldLocation()
 }
 
 void AMoonfallHeroPawn::ToggleTalentWeb() {
+ bRunePanelOpen=false;
  if (bTalentWebOpen) {
   bTalentWebOpen=false;
   bTalentRespecArmed=false;
@@ -7781,6 +7889,7 @@ void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentSpendSelected() {
+ if(IsRunePanelOpen()){ConfirmRunePanel();return;}
  if(bOptionsOpen&&!bTalentWebOpen){ConfirmCelestialWait();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
  if (!bTalentWebOpen || Health<=0.f || !FMath::IsFinite(Health)
@@ -9222,6 +9331,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
      GetResidentQuestState(Resident->ResidentId), Resident->GetContractSalvageCost());
 }
 void AMoonfallHeroPawn::CastRightMouse() {
+ if(IsRunePanelOpen())return;
  if(BackpackPointerOwner.IsValid()&&CanUseBackpackPointer())return;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
@@ -9776,6 +9886,7 @@ bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, fl
      && GetResidentContextRowPitch(GetResidentContextPanelHeight(ViewportHeight)) >= 32.f;
 }
 void AMoonfallHeroPawn::ResidentContextMouseClick() {
+ if(HandleRunePanelPointer())return;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
  if (bTalentWebOpen) { TalentPointerClick(); return; }
