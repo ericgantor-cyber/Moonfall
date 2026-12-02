@@ -102,6 +102,21 @@ int main() {
     ReactionDuration(2,true,true)!=0.23f||ReactionDuration(3,true,false)!=0.22f||
     *ReactionCue(-1)||!*ReactionCue(0)||!*ReactionCue(3))return 42;
  using MoonfallOmniattack::Profile;
+ // Style zero and malformed bindings preserve the established sword.
+ for(int angle=0;angle<4;++angle){
+  const auto base=Profile(angle);
+  const auto balanced=StyledProfile(angle,0),badStyle=StyledProfile(angle,99);
+  if(balanced.DamageScale!=base.DamageScale||balanced.RecoveryScale!=base.RecoveryScale||
+     balanced.RangeScale!=base.RangeScale||balanced.Radius!=base.Radius||
+     balanced.PostureScale!=base.PostureScale||badStyle.DamageScale!=base.DamageScale)return 43;
+  const auto heavy=StyledProfile(angle,1),duelist=StyledProfile(angle,2),daggers=StyledProfile(angle,3);
+  if(!(heavy.DamageScale>base.DamageScale&&heavy.RecoveryScale>base.RecoveryScale&&
+       heavy.Radius>base.Radius&&heavy.PostureScale>base.PostureScale&&
+       daggers.RecoveryScale<duelist.RecoveryScale&&duelist.RecoveryScale<base.RecoveryScale&&
+       daggers.RangeScale<base.RangeScale&&daggers.DamageScale<base.DamageScale))return 44;
+ }
+ if(WeaponStyle(1).Cleave<=1.f||WeaponStyle(3).Cleave>=1.f||
+    WeaponStyle(-1).Cleave!=1.f||WeaponStyle(99).Cleave!=1.f)return 45;
  for(int angle=0;angle<4;++angle) {
   const auto& p=Profile(angle);
   if (!p.Name || p.DamageScale<0.90f || p.DamageScale>1.20f
@@ -284,6 +299,22 @@ int main() {
                         melee.index("ReactionTarget->NotifySwordHitReaction("))
         self.assertIn("PrimaryReactionTarget.Get()", melee)
 
+    def test_weapon_moveset_binding_is_explicit_and_validated(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        header = (SRC / "MoonfallHeroPawn.h").read_text()
+        binding = hero.split("EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset()", 1)[1].split(
+            "void AMoonfallHeroPawn::MeleeAttack()", 1)[0]
+        self.assertIn("GetEquipmentSlotCode(0)", binding)
+        self.assertIn("WeaponMovesets.Find(Code)", binding)
+        self.assertIn("static_cast<uint8>(*Style)>3u", binding)
+        self.assertIn("TMap<int32,EMoonfallWeaponMoveset> WeaponMovesets", header)
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertIn("GetEquippedWeaponMoveset()", melee)
+        self.assertIn("StyledProfile(CurrentSwordAngle,WeaponStyleIndex)", melee)
+        self.assertIn("TargetHalfHeight,WeaponStyleIndex)", melee)
+        self.assertIn("WeaponStyle(WeaponStyleIndex).Cleave", melee)
+
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         code = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
@@ -314,7 +345,7 @@ int main() {
         melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
             "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
         for token in ("FMath::RandHelper(MoonfallOmniattack::FairRollCount)",
-                      "MoonfallOmniattack::Profile(CurrentSwordAngle)",
+                      "MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex)",
                       "MeleeAttackCooldown * Attack.RecoveryScale",
                       "MeleeAttackRange * Attack.RangeScale",
                       "FCollisionShape::MakeSphere(Attack.Radius)",
@@ -334,7 +365,7 @@ int main() {
         self.assertIn("AvoidAngle, PreferAngle, ReachableAngles);", melee)
         self.assertIn("Prior->GetSimpleCollisionCylinder(TargetRadius,TargetHalfHeight);", melee)
         self.assertIn("ReachMask(MeleeAttackRange,Forward,SideSquared,TargetRadius,", melee)
-        self.assertIn("static_cast<float>(Delta.Z-65.f),TargetHalfHeight);", melee)
+        self.assertIn("static_cast<float>(Delta.Z-65.f),TargetHalfHeight,WeaponStyleIndex);", melee)
         self.assertIn("if(!bWaterSwimming)", melee)
         self.assertIn("FMath::Square(Reach+50.f)", melee)
         self.assertIn("FMath::IsFinite(Prior->Health) && Prior->Health>0.f", melee)
