@@ -1412,7 +1412,52 @@ static void TestHybridRuneColors(){
  std::vector<uint64_t> Words;assert(EncodeLedger(L,Words));
  assert(DecodeLedger(Words,Migrated)&&Migrated.Bag.Counts[int(Rune::Jade)]==1);
 }
+static void TestRuneForge(){
+ using namespace MoonfallRuneSockets;
+ for(int I=1;I<=RuneFamilies;++I){
+  const auto Base=static_cast<Rune>(I);
+  for(int Q=1;Q<=QualityCount;++Q){
+   const auto R=AtQuality(Base,Q);
+   assert(ValidRune(R)&&BaseRune(R)==Base&&RuneQuality(R)==Q);
+   assert(RuneColor(R)==RuneColor(Base));
+   assert(Catalog[int(R)].Form==Catalog[I].Form&&Catalog[int(R)].Gear==Catalog[I].Gear);
+   assert(MetaActive(R,{3,3,3})==MetaActive(Base,{3,3,3}));
+   const auto Recipe=ForgeRecipe(R);
+   assert(Recipe.Valid()&&Recipe.Output==R);
+   if(Q>1)assert(Recipe.Input==AtQuality(Base,Q-1)&&Recipe.Copies==3);
+   else assert(Recipe.Input==Rune::Empty&&Recipe.Copies==0);
+  }
+ }
+ assert(!ValidRune(AtQuality(Rune::Might,0))&&!ValidRune(AtQuality(Rune::Might,4)));
+ Inventory B;ForgeProgress P;int Salvage=10000;
+ assert(!ForgeRune(B,P,Salvage,Rune::GreaterMight));
+ assert(!ForgeRune(B,P,Salvage,Rune::FlamePerk));
+ for(int I=0;I<10;++I)assert(ForgeRune(B,P,Salvage,Rune::Might));
+ assert(P.Rank()==3&&B.Counts[int(Rune::Might)]==10&&Salvage==9800);
+ assert(ForgeRune(B,P,Salvage,Rune::GreaterMight));
+ assert(B.Counts[int(Rune::Might)]==7&&B.Counts[int(Rune::GreaterMight)]==1&&Salvage==9770);
+ assert(!ForgeRune(B,P,Salvage,Rune::MasterworkMight));
+ P.Crafts=45;B.Counts[int(Rune::GreaterMight)]=3;
+ assert(ForgeRune(B,P,Salvage,Rune::MasterworkMight));
+ assert(B.Counts[int(Rune::GreaterMight)]==0&&B.Counts[int(Rune::MasterworkMight)]==1);
+ const int Before=Salvage,Count=P.Crafts;
+ B.Counts[int(Rune::MasterworkMight)]=MaxOwned;
+ assert(!ForgeRune(B,P,Salvage,Rune::MasterworkMight)&&Before==Salvage&&Count==P.Crafts);
+ int Poor=0;assert(!ForgeRune(B,P,Poor,Rune::Might)&&Poor==0);
+ Ledger L;L.Bag=B;
+ const auto Id=L.Add(5,Target::Weapon,true);
+ assert(L.InsertRune(Id,0,Rune::MasterworkMight));
+ std::vector<uint64_t> Words;assert(EncodeLedger(L,Words));
+ Ledger Restored;assert(DecodeLedger(Words,Restored));
+ assert(Restored.Find(Id)->Item.Sockets[0]==Rune::MasterworkMight);
+ // V2 retained all original 18 base rune IDs.
+ std::vector<uint64_t> V2(3+V2RuneCount,0);V2[0]=2;V2[1]=1;
+ V2[3+int(Rune::PrismaticArmor)]=2;
+ assert(DecodeLedger(V2,Restored)&&Restored.Bag.Counts[int(Rune::PrismaticArmor)]==2);
+ assert(Restored.Bag.Counts[int(Rune::GreaterMight)]==0);
+}
 int main() {
+    TestRuneForge();
     TestHybridRuneColors();
     TestRuneSaveCodec();
     TestRuneSockets();
