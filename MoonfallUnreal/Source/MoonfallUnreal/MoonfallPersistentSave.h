@@ -114,6 +114,11 @@ public:
  UPROPERTY() TArray<int32> InventoryItemCodes;
  UPROPERTY() int32 BagCapacity=100;
  UPROPERTY() TArray<int32> VaultItemCodes;
+ // Optional tagged identity extension. Version zero is a legacy save.
+ UPROPERTY() int32 InventoryIdentityVersion=0;
+ UPROPERTY() int64 NextInventoryInstanceId=1;
+ UPROPERTY() TArray<int64> BagInstanceIds;
+ UPROPERTY() TArray<int64> VaultInstanceIds;
  UPROPERTY() int32 EquippedWeaponCode = 0;
  UPROPERTY() int32 EquippedArmorCode = 0;
  UPROPERTY() int32 EquippedAccessoryCode = 0;
