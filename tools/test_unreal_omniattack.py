@@ -123,6 +123,8 @@ int main() {
  if(shieldChoice.Resolve()!=4)return 54;
  shieldChoice.Offer(0);
  if(shieldChoice.Resolve()!=0||!shieldChoice.Conflicted)return 55;
+ if(!ContactStillLocal(0.0)||!ContactStillLocal(625.0)||ContactStillLocal(625.01)||
+    ContactStillLocal(-1.0)||ContactStillLocal(INFINITY)||ContactStillLocal(NAN))return 56;
  using MoonfallOmniattack::Profile;
  // Style zero and malformed bindings preserve the established sword.
  for(int angle=0;angle<4;++angle){
@@ -278,7 +280,7 @@ int main() {
                       "Damage/(HitComboMultiplier*GuardScale*CounterMultiplier)",
                       "ReadSwordGuard(Extra),false", "Extra->TakeMeleeDamage(",
                       "SideDealt*Attack.PostureScale*MoonfallOmniattack::CleavePostureRate(bCleaveFinisher)", "OnMeleeImpact(",
-                      "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "||bAtlasOpen||bTalentWebOpen||bResidentContextOpen"):
+                      "FVector::DistSquared(ExtraPosition,Contact.CapturedPosition)", "if(!CanResolveCommittedSwing())break;"):
             self.assertIn(token, cleave)
         for token in ("ApplyConfirmedLeech(", "OnSuccessfulHitCombo(",
                       "CommitResidentCombatDamage(", "AddIgnoredActor(", "TraceSwordCleave("):
@@ -367,7 +369,7 @@ int main() {
         self.assertIn("TMap<EMoonfallWeaponMoveset,FMoonfallWeaponMontageSet> WeaponMontageSets", header)
         anim = melee.split("if (!bReduceMotion && GetMesh())", 1)[1].split(
             "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;", 1)[0]
-        for token in ("Tier>0.f?WeaponMontageSets.Find", "AngleMontages.Num()<=4",
+        for token in ("Tier>0.f&&!bCommittedWater?WeaponMontageSets.Find", "AngleMontages.Num()<=4",
                       "FinisherAngleMontages.Num()<=4",
                       "bNextSameTarget&&MoonfallOmniattack::ComboFinisher(NextSwingStage-1,true)",
                       "WeaponMontages->AngleMontages.ContainsByPredicate",
@@ -409,6 +411,24 @@ int main() {
         self.assertIn("FMath::Min(0.34f,", hero)
         self.assertIn("+ ShieldProtection);", hero)
         self.assertIn("bApplyingDrowningDamage ? Amount", hero)
+
+    def test_melee_contact_transaction_revalidates_after_animation(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        melee = hero.split("void AMoonfallHeroPawn::MeleeAttack()", 1)[1].split(
+            "void AMoonfallHeroPawn::BreakGuard()", 1)[0]
+        self.assertLess(melee.index("CommittedContact(bBlocked?Hit.GetActor():nullptr)"),
+                        melee.index("Anim->Montage_PlayWithBlendIn("))
+        self.assertLess(melee.index("Anim->Montage_Play(Montage, MeleeRate);"),
+                        melee.index("if(!CanResolveCommittedSwing())return;"))
+        self.assertLess(melee.index("ContactStillLocal(FVector::DistSquared(CommittedContactPosition"),
+                        melee.index("Enemy->TakeMeleeDamage("))
+        for token in ("GetEquipmentSlotCode(0)==SwingWeaponCode",
+                      "bWaterSwimming==bCommittedWater",
+                      "CurrentSwordAngle==CommittedAngle",
+                      "!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen",
+                      "if(!CanResolveCommittedSwing())break;",
+                      "bConnected&&Tier>0.f&&!bCommittedWater&&CanResolveCommittedSwing()"):
+            self.assertIn(token, melee)
 
     def test_native_melee_has_real_collision_and_no_spell_cast(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
