@@ -39,6 +39,19 @@ constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned A
  const unsigned Roll=ActorId%10u;
  return Roll<4u?0:Roll<7u?1:Roll<9u?2:3;
 }
+// Specialized strikes reuse the existing single committed attack and tell.
+// No added hit, cooldown timer, projectile or damage callback.
+struct FSpecializedStrike {int Kind;float Windup,Damage,Range;};
+constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
+ bool Eligible,bool Ranged,bool Caster){
+ if(!Eligible||Sequence<=0||Sequence%4!=0)return {0,0.f,0.f,0.f};
+ if(Ranged)return Caster?FSpecializedStrike{5,1.45f,1.f,1.f}
+                         :FSpecializedStrike{4,1.15f,1.1f,1.f};
+ return PersonalityKind==1?FSpecializedStrike{1,1.05f,1.8f,1.f}
+       :PersonalityKind==2?FSpecializedStrike{2,0.90f,0.90f,1.35f}
+       :PersonalityKind==3?FSpecializedStrike{3,0.80f,1.05f,1.15f}
+       :FSpecializedStrike{0,0.f,0.f,0.f};
+}
 constexpr unsigned int ApproachLaneIndex(unsigned int ActorId){return ActorId%8u;}
 constexpr float ApproachLaneSign(unsigned int ActorId){return ApproachLaneIndex(ActorId)%2u==0u?-1.f:1.f;}
 constexpr float ApproachLaneDistance(unsigned int ActorId){return 70.f+25.f*static_cast<float>(ApproachLaneIndex(ActorId)/2u);}
