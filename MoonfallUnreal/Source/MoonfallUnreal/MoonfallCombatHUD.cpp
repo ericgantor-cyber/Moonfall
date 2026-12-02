@@ -2436,6 +2436,12 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto PrimaryDRMark=[](int32 Value)->const TCHAR* {return Value>200?TEXT("*"):TEXT("");};
    const auto TertiaryDRMark=[](float Value,float Threshold)->const TCHAR* {return Value>Threshold+0.00001f?TEXT("*"):TEXT("");};
    const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
+   const auto ShieldStyle=Hero->GetEquippedShieldStyle();
+   const float ShieldProtection=Hero->GetEquippedShieldProtection();
+   const FString ShieldStatus=ShieldProtection>0.f
+       ? FString::Printf(TEXT(" | Shield +%.1f%%"),ShieldProtection*100.f)
+       : ShieldStyle!=EMoonfallShieldStyle::None
+         ? FString(TEXT(" | Shield inactive (weapon)")) : FString();
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
@@ -2464,8 +2470,7 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->HasLegendaryPerk(0) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("Armor: %s  |  +1.5%% perk (34%% cap)%s"),
        Hero->HasLegendaryPerk(1) ? TEXT("ACTIVE") : TEXT("LOCKED"),
-       * (Hero->GetEquippedShieldProtection()>0.f
-         ? FString::Printf(TEXT(" | Shield +%.1f%%"),Hero->GetEquippedShieldProtection()*100.f) : FString())),
+       *ShieldStatus),
      FString::Printf(TEXT("Accessory: %s  |  +2.5%% raw haste"),
        Hero->HasLegendaryPerk(2) ? TEXT("ACTIVE") : TEXT("LOCKED")),
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
