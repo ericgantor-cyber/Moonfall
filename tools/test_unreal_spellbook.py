@@ -328,6 +328,19 @@ int main() {
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("InventoryItemCodes.RemoveAt"))
         self.assertLess(salvage.index("bSpellBookOpen"), salvage.index("Salvage ="))
 
+    def test_salvage_capacity_hint_shares_transaction_reward(self):
+        hero = HERO.read_text()
+        hud = HERO.with_name("MoonfallCombatHUD.cpp").read_text()
+        hint = hero.split("bool AMoonfallHeroPawn::IsInventorySalvagePayoutCapped(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[0]
+        self.assertIn("InventorySalvageReward(InventoryItemCodes[InventoryIndex])", hint)
+        self.assertIn("Reward>0&&Reward>InventorySalvageCap-Salvage", hint)
+        salvage = hero.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split(
+            "bool AMoonfallHeroPawn::UpgradeInventoryItem(", 1)[0]
+        self.assertIn("InventorySalvageReward(Code)", salvage)
+        self.assertIn("bAdvisorHasSelection&&Hero->IsInventorySalvagePayoutCapped(Selected)", hud)
+        self.assertIn("SALVAGE CAP: ITEM KEPT", hud)
+
     def test_salvage_rejects_truncated_rewards_before_removing_items(self):
         hero = HERO.read_text()
         salvage = hero.split("bool AMoonfallHeroPawn::SalvageInventoryItem(", 1)[1].split(
