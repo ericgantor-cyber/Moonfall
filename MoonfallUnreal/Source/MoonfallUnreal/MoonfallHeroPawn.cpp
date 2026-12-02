@@ -5955,23 +5955,35 @@ void AMoonfallHeroPawn::AwardConfirmedSkillMastery(MoonfallSkillMastery::Action 
    Mode->bMasteryLedgerRestored=true;
  }
 }
+bool AMoonfallHeroPawn::CanUseCampaignElementMastery() const{
+ if(IsMasteryCheckpointPreview()||!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone
+    ||IsActorBeingDestroyed()||!IsPlayerControlled()||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked)return false;
+ const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+ return IsValid(Mode)&&!Mode->IsActorBeingDestroyed()&&!Mode->IsA(AMoonfallNorthPreviewGameMode::StaticClass());
+}
 int32 AMoonfallHeroPawn::GetElementMasteryXP(int32 School) const{
- const auto* Mode=GetMasteryPreviewOwner();
- return Mode&&MoonfallSkillMastery::IsHostileSchool(School)&&MoonfallSkillMastery::Valid(Mode->MasterySessionLedger)
-    ?Mode->MasterySessionLedger.ElementXP[School]:-1;
+ if(!MoonfallSkillMastery::IsHostileSchool(School))return -1;
+ if(const auto* Mode=GetMasteryPreviewOwner())
+  return MoonfallSkillMastery::Valid(Mode->MasterySessionLedger)?Mode->MasterySessionLedger.ElementXP[School]:-1;
+ return CanUseCampaignElementMastery()&&MoonfallSkillMastery::Valid(CampaignElementMastery)
+     ?CampaignElementMastery.ElementXP[School]:-1;
 }
 int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
  return MoonfallSkillMastery::Rank(GetElementMasteryXP(School));
 }
 float AMoonfallHeroPawn::ElementMasteryBonus(int32 School) const{
- const auto* Mode=GetMasteryPreviewOwner();
- return Mode?MoonfallSkillMastery::ElementBonusBps(Mode->MasterySessionLedger,School)*0.0001f:0.f;
+ const int Rank=GetElementMasteryRank(School);
+ return Rank>=0?Rank*0.005f:0.f;
 }
 void AMoonfallHeroPawn::AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge){
  if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
  if(auto* Mode=GetMasteryPreviewOwner()){
   if(MoonfallSkillMastery::TryAwardElementVictory(Mode->MasterySessionLedger,School,true,Mode->MasterySessionLedger,Challenge))
    Mode->bMasteryLedgerRestored=true;
+ }else if(CanUseCampaignElementMastery()){
+  MoonfallSkillMastery::TryAwardElementVictory(CampaignElementMastery,School,true,CampaignElementMastery,Challenge);
  }
 }
 int32 AMoonfallHeroPawn::GetSkillMasteryXP(int32 SkillIndex) const
@@ -7906,6 +7918,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!Mode||!IsPlayerControlled()||!IsLocallyControlled()
      ||UGameplayStatics::GetPlayerPawn(this,0)!=this
      ||!MoonfallMasterySave::Write(Mode->MasterySessionLedger,*Save))return false;
+ }else{
+  if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
  }
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
@@ -7948,6 +7962,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
+ MoonfallSkillMastery::State LoadedCampaignMastery{};
  if(IsMasteryCheckpointPreview()){
   MasteryMode=MasteryPreviewMode(GetWorld());
   if(!MasteryMode||!MoonfallMasterySave::Read(*Save,LoadedMastery)){
@@ -7956,6 +7971,13 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }else if(Save->SkillMasteryVersion!=0||!Save->SkillMasteryXP.IsEmpty()
            ||!Save->SkillMasteryOrbWords.IsEmpty()||!Save->ElementalMasteryXP.IsEmpty()){
   // Never overwrite a preview record accidentally copied into a campaign slot.
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(IsMasteryCheckpointPreview()){
+  if(Save->CampaignElementalMasteryVersion!=0||!Save->CampaignElementalMasteryXP.IsEmpty()){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+ }else if(!MoonfallMasterySave::ReadCampaign(*Save,LoadedCampaignMastery)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->MerchantRestockUtc.Num()!=MoonfallMoney::StockGroups){bPersistentSaveWritesBlocked=true;return false;}
@@ -8427,6 +8449,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(IsValid(MasteryMode)&&!MasteryMode->IsActorBeingDestroyed()&&!MasteryMode->bMasteryLedgerRestored){
   MasteryMode->MasterySessionLedger=LoadedMastery;
   MasteryMode->bMasteryLedgerRestored=true;
+ }
+ // Preserve unsaved mastery earned since the last checkpoint during respawn.
+ if(!IsMasteryCheckpointPreview()){
+  if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
+  else for(int I=0;I<6;++I)
+   CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
  }
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
