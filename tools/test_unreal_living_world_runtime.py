@@ -1806,6 +1806,28 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_integrated_political_market_and_government_reader(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        ui=(SRC/"MoonfallChronicleUI.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("static_assert(MarketPricesSafe()",money)
+        self.assertIn("Price!=MerchantConfirmPrice||!Candidate.Debit(Price)",hero)
+        self.assertIn("TreasuryCredit(PreviousTreasury,Market.Levy)",hero)
+        self.assertIn("PoliticalWelfare(2,2,1023,4,3)==4",policy)
+        self.assertIn("GetRegionalPoliticalWelfare(",npc)
+        self.assertIn("GetRegionalPoliticalWelfare(Zone)",arena)
+        self.assertIn("NextChapter(6,0,1,true)==7",ui)
+        self.assertIn("Card.TabWidth*Card.TabCount",ui)
+        self.assertIn("if(bPoliticalPage)",hud)
+        self.assertIn("REGIONAL GOVERNMENT",hud)
+        self.assertIn("Now-SupplyEscortLastNearbyAt>=20.f",mode)
+        self.assertIn("SUPPLY ESCORT %d%%",mode)
+
     def test_supply_escort_rewards_are_once_per_region_and_saved(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1847,10 +1869,10 @@ int main(){
         self.assertIn("SupplyStockPrice(MaxCoins,110)==0",money)
         quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
         buy=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
-        for section in (quote,buy):
-            self.assertIn("DiplomaticStockPrice(MoonfallMoney::SupplyStockPrice(",section)
-            self.assertIn("MerchantStockStanding),GetMerchantSupplyPercent()",section)
-        self.assertIn("StockLevy(Base,2)",buy)
+        self.assertIn("GetMerchantMarketQuote(GetMerchantStockCode()).Price",quote)
+        self.assertIn("GetMerchantMarketQuote(Code)",buy)
+        self.assertIn("GetMerchantSupplyPercent(),GetMerchantDiplomaticDiscount(),GetMerchantChronicleRegime()",hero)
+        self.assertIn("TreasuryCredit(PreviousTreasury,Market.Levy)",buy)
         self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
         self.assertIn("SupplyLabel(Supply)",hud)
 
@@ -1864,11 +1886,11 @@ int main(){
         self.assertIn("RegionalTradePrivilege(1023,2)==5",simulation)
         self.assertIn("StockLevy(DiplomaticStockPrice(100,5),2)==10",money)
         quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
-        self.assertIn("DiplomaticStockPrice(",quote)
-        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("DiplomaticStockPrice("))
+        self.assertIn("GetMerchantMarketQuote(",quote)
+        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("GetMerchantMarketQuote("))
         buy=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
-        self.assertIn("const int64 Base=MoonfallMoney::DiplomaticStockPrice(",buy)
-        self.assertIn("StockLevy(Base,2)",buy)
+        self.assertIn("GetMerchantMarketQuote(Code)",buy)
+        self.assertIn("TreasuryCredit(PreviousTreasury,Market.Levy)",buy)
         self.assertIn("InfluenceTitle(Rank)",hud)
 
     def test_diplomatic_quest_chain_is_derived_and_bounded(self):
@@ -1948,7 +1970,8 @@ int main(){
         purchase=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
         self.assertLess(purchase.index("InvestDevelopment(PreviousTreasury+CollectedLevy,PreviousDevelopmentRank)"),purchase.index("if(!SaveWorldProgress())"))
         self.assertIn("RegionalDevelopmentRanks[TreasuryRegion]=PreviousDevelopmentRank",purchase)
-        self.assertIn("DevelopmentWelfare(Hero->RegionalDevelopmentRanks[Province]",npc)
+        self.assertIn("GetRegionalPoliticalWelfare(MoonfallLivingSimulation::RegionFromWorldX",npc)
+        self.assertIn("DevelopmentWelfare(Development,RecordedChronicleEnding)",hero)
         self.assertIn("Public works: %d/3",hud)
 
     def test_regional_treasury_only_records_committed_levies(self):
@@ -1963,7 +1986,7 @@ int main(){
         purchase=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
         self.assertIn("MerchantTradeMode==1&&GetMerchantChronicleRegime()==2",purchase)
         self.assertIn("RegionFromWorldX(Resident->AuthoredHomeLocation.X)",purchase)
-        self.assertIn("TreasuryCredit(PreviousTreasury,MoonfallMoney::StockLevy(Base,2))",purchase)
+        self.assertIn("TreasuryCredit(PreviousTreasury,Market.Levy)",purchase)
         self.assertLess(purchase.index("PreviousTreasury+CollectedLevy"),purchase.index("if(!SaveWorldProgress())"))
         self.assertIn("RegionalTreasuryCopper[TreasuryRegion]=PreviousTreasury;",purchase)
         self.assertIn("StockLevy(101,2)==11",money)
@@ -1974,8 +1997,8 @@ int main(){
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
-        self.assertIn("RegimePurchasePrice(",quote)
-        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("RegimePurchasePrice("))
+        self.assertIn("GetMerchantMarketQuote(",quote)
+        self.assertLess(quote.index("MerchantTradeMode==2"),quote.index("GetMerchantMarketQuote("))
         self.assertIn("MoonfallMoney::Valid(Entry.Price)?Entry.Price:0",quote)
         self.assertIn("MerchantTradeMode==0)return GetMerchantSaleQuote()",quote)
         self.assertIn("RecordedEnding(RecordedChronicleEnding",hero)
@@ -1983,14 +2006,14 @@ int main(){
         self.assertIn("Levy +10%",hero)
         self.assertIn("RegimePurchasePrice(MaxCoins,2)==0",money)
         self.assertIn("GetMerchantTradeQuote(),EquipmentInventoryRevision",hero)
-        self.assertIn("Candidate.Debit(GetMerchantTradeQuote())",hero)
+        self.assertIn("Price!=MerchantConfirmPrice||!Candidate.Debit(Price)",hero)
 
     def test_chronicle_regime_respects_existing_simulation_budget(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         self.assertIn("if(Severe(weather)||danger<0||danger>=35)return event",policy)
-        self.assertIn("RegimeWelfareOffset(CachedChronicleRegime)",npc)
+        self.assertIn("GetRegionalPoliticalWelfare(MoonfallLivingSimulation::RegionFromWorldX",npc)
         self.assertIn("CachedChronicleRegime=0",npc)
         self.assertIn("RegimeGuardWatch(CachedChronicleRegime,GetLocalRegionalDanger()",npc)
         self.assertIn("if((bRegionalWatch||bRegimeWatch)&&Watch==WatchPoint::Unchanged)",npc)
