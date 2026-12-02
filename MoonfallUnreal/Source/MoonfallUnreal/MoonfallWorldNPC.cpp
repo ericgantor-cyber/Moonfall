@@ -716,6 +716,21 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    }
   }
  }
+ // Local welfare is independent of the player's current moral appearance.
+ // Reports and personal history remain the higher-priority conversation.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition!=TEXT("Hostile")){
+  using MoonfallWorldPolicy::SettlementWelfare;
+  const auto Welfare=MoonfallWorldPolicy::WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId));
+  const TCHAR* WelfareLine=nullptr;
+  switch(Welfare){
+   case SettlementWelfare::Distressed:WelfareLine=TEXT(" Our community is struggling after recent threats.");break;
+   case SettlementWelfare::Strained:WelfareLine=TEXT(" People here are uneasy about what has happened.");break;
+   case SettlementWelfare::Recovering:WelfareLine=TEXT(" Things are looking brighter for our community.");break;
+   case SettlementWelfare::Thriving:WelfareLine=TEXT(" Our community has reason to celebrate the support it has received.");break;
+   default:break;
+  }
+  if(WelfareLine){Reaction=FText::FromString(Reaction.ToString()+WelfareLine);bMemorySpoken=true;}
+ }
  // Alignment acknowledgement supplements quest instructions; it never changes
  // their availability, witness records or the resident's actual allegiance.
  if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")

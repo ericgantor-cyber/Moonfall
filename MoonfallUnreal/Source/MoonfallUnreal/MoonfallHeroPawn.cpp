@@ -10998,6 +10998,24 @@ bool IsNamedMoonfallResident(FName Id) {
 bool AMoonfallHeroPawn::SupportsResidentContract(FName ResidentId) const {
  return IsNamedMoonfallResident(ResidentId);
 }
+int32 AMoonfallHeroPawn::GetSettlementWelfareScore(FName ResidentId) const {
+ if(!IsCompanionPartyRestoreReady()||ResidentId.IsNone())return 0;
+ const char* Location=nullptr;
+ for(const auto& Entry:MoonfallQuestJournal::Residents){
+  if(FName(UTF8_TO_TCHAR(Entry.Id),FNAME_Find)==ResidentId){Location=Entry.Location;break;}
+ }
+ if(!Location)return 0;
+ int32 Score=0;
+ // The authored catalogue is bounded; only conversation or explicit queries
+ // evaluate welfare. No actor scans, new ledger entries or repeated rewards.
+ for(const auto& Entry:MoonfallQuestJournal::Residents){
+  if(FCStringAnsi::Strcmp(Location,Entry.Location)!=0)continue;
+  const FName Id(UTF8_TO_TCHAR(Entry.Id),FNAME_Find);
+  if(Id.IsNone())continue;
+  Score+=MoonfallWorldPolicy::SettlementDeedWeight(GetResidentDialogueOutcome(Id),HasResidentContractMemory(Id));
+ }
+ return Score;
+}
 int32 AMoonfallHeroPawn::GetResidentBond(FName ResidentId) const {
  if (!IsNamedMoonfallResident(ResidentId)) return 0;
  if (const int32* Value = ResidentBonds.Find(ResidentId))
