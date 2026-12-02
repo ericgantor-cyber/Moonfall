@@ -165,6 +165,7 @@ public:
 private:
  // Blueprint combat notifications are synchronous; never resolve nested hits or breaks.
  bool bResolvingDamage = false;
+ bool bArcaneDispelHit=false;
  bool bResolvingPosture = false;
  int32 CommittedSwordAngle = -1;
  void RefreshAttackTellMarker(float Now, bool bReduceMotion);
@@ -279,6 +280,8 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") float Health = 80.f;
  UFUNCTION(BlueprintCallable, Category="Combat") void BeginFinisherDefeat(int32 Style);
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeSpellDamage(float Amount);
+ // Native arcane primary hit; legacy Blueprint and melee APIs remain unchanged.
+ void TakeArcaneDispelDamage(float Amount);
  // Melee resolves through the same bounded health, boss-phase, posture and loot pipeline.
  UFUNCTION(BlueprintCallable, Category="Combat") void TakeMeleeDamage(float Amount);
  // Confirmed sword hits only; no damage, displacement or boss phase changes.
