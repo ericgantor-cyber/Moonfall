@@ -30,6 +30,7 @@ public:
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
+ MoonfallSpellBook::FStatusSnapshot GetElementalStatus(float Now) const;
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
  // -1: automatic native spawn, 0: standard, 1: aggressive, 2: flanker, 3: cautious.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Tactics", meta=(ClampMin="-1", ClampMax="3"))
