@@ -725,8 +725,41 @@ static void TestEnemySupportWards(){
     assert(WardDamage(100.f,0.f,std::numeric_limits<float>::infinity(),true)==100.f);
     std::printf("Enemy support ward policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Debuff policy only: native movement and attack timing remain integration tests.
+static void TestElementalDebuffs(){
+    using namespace MoonfallSpellBook;
+    unsigned Cases=0;
+    const float Times[]={0.f,0.1f,1.f,2.99f,3.f,3.01f,10.f};
+    for(int First=-1;First<=6;++First)
+      for(int Second=-1;Second<=6;++Second)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(float T:Times){
+            FDebuffs D{};
+            CommitDebuff(D,First,0.f,Eligible!=0);
+            assert(ChillScale(D,T,Eligible!=0)==(Eligible&&First==1&&T<3.f?0.80f:1.f));
+            assert(WeakenScale(D,T,Eligible!=0)==(Eligible&&First==5&&T<3.f?0.90f:1.f));
+            CommitDebuff(D,Second,T,Eligible!=0);
+            const bool Chill=Eligible&&(Second==1||(First==1&&T<3.f));
+            const bool Weak=Eligible&&(Second==5||(First==5&&T<3.f));
+            assert(ChillScale(D,T,Eligible!=0)==(Chill?0.80f:1.f));
+            assert(WeakenScale(D,T,Eligible!=0)==(Weak?0.90f:1.f));
+            assert(ChillScale(D,T,false)==1.f&&WeakenScale(D,T,false)==1.f);
+            assert(ChillScale(D,T+3.01f,true)==1.f&&WeakenScale(D,T+3.01f,true)==1.f);
+            ++Cases;
+          }
+    assert(Cases==896);
+    FDebuffs D{};
+    CommitDebuff(D,1,std::numeric_limits<float>::quiet_NaN(),true);
+    assert(D.ChillUntil==-1.f);
+    D.ChillUntil=100.f;
+    assert(ChillScale(D,0.f,true)==1.f);
+    D.WeakenUntil=std::numeric_limits<float>::infinity();
+    assert(WeakenScale(D,0.f,true)==1.f);
+    std::printf("Elemental debuff policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalDebuffs();
     TestEnemySupportWards();
     TestEnemySupportHealing();
     TestEnemySpecializedStrikes();
