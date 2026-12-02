@@ -1806,6 +1806,24 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RegionalSupply(0,1,65,3)==ESupply::Critical",policy)
+        self.assertIn("SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue",policy)
+        self.assertIn("SupplyStockPrice(MaxCoins,110)==0",money)
+        quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]
+        buy=hero.split("bool AMoonfallHeroPawn::BuyMerchantItem()",1)[1].split("bool AMoonfallHeroPawn::IsBagUpgradeConfirmationCurrent()",1)[0]
+        for section in (quote,buy):
+            self.assertIn("DiplomaticStockPrice(MoonfallMoney::SupplyStockPrice(",section)
+            self.assertIn("MerchantStockStanding),GetMerchantSupplyPercent()",section)
+        self.assertIn("StockLevy(Base,2)",buy)
+        self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
+        self.assertIn("SupplyLabel(Supply)",hud)
+
     def test_diplomatic_influence_requires_completed_treaties(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
         money=(SRC/"MoonfallMoney.h").read_text()
