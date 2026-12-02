@@ -236,6 +236,24 @@ static_assert(RecordedRegionalAftermath(0,1,ValidDungeonBits,ValidDungeonBits)==
 static_assert(RecordedRegionalAftermath(4,2,ValidDungeonBits,ValidDungeonBits)==&RegionalAftermath[1][4]);
 static_assert(RecordedRegionalAftermath(4,3,ValidDungeonBits,ValidDungeonBits)==&RegionalAftermath[2][4]);
 static_assert(RecordedRegionalAftermath(5,3,ValidDungeonBits,ValidDungeonBits)==&EndingBeats[2]);
+// Role-specific public reactions to the permanent six-road settlement.
+// These describe the recorded political outcome, not current player allegiance.
+enum class ResidentAftermathRole : int { Citizen=0, Guard=1, Service=2, Scout=3 };
+inline constexpr const char* ResidentAftermathLines[3][4]={
+ {"The councils are rebuilding our homes together.","Our orders now come from the shared councils.","The rebuilding councils share supplies between settlements.","The councils ask us to keep the six roads open."},
+ {"The new overseers demand tribute. People speak carefully.","The new overseers issue our orders. We must answer to them.","The new rulers claim tribute from our stores.","The overseers demand reports on movement along the six roads."},
+ {"Our settlement chooses its own delegates now.","We answer to our local council under the free covenant.","Our guilds negotiate trade with independent settlements.","Each council negotiates its own road agreements."}
+};
+constexpr const char* ResidentAftermathLine(int ending,ResidentAftermathRole role,
+ std::uint32_t discovered,std::uint32_t defeated){
+ const int index=static_cast<int>(role);
+ return index>=0&&index<4&&RecordedEnding(ending,discovered,defeated)
+  ?ResidentAftermathLines[ending-1][index]:nullptr;
+}
+static_assert(ResidentAftermathLine(1,ResidentAftermathRole::Guard,ValidDungeonBits,ValidDungeonBits)!=nullptr);
+static_assert(!ResidentAftermathLine(0,ResidentAftermathRole::Citizen,ValidDungeonBits,ValidDungeonBits));
+static_assert(!ResidentAftermathLine(2,ResidentAftermathRole::Service,ValidDungeonBits,31u));
+static_assert(!ResidentAftermathLine(3,static_cast<ResidentAftermathRole>(4),ValidDungeonBits,ValidDungeonBits));
 constexpr const FBeat* RevealedBeat(int Zone, int Beat,
  std::uint32_t Discovered, std::uint32_t Defeated) {
  return BeatState(Zone, Beat, Discovered, Defeated) == EBeatState::Hidden
