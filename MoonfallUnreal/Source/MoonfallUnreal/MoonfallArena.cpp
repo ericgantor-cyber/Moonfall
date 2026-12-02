@@ -1,6 +1,8 @@
 #include "MoonfallArena.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
+#include "MoonfallHeroPawn.h"
+#include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallMasteryOrb.h"
 #include "MoonfallSkillMastery.h"
@@ -39,6 +41,7 @@ AMoonfallArena::AMoonfallArena() {
  RegionalWaystationFloors->SetCullDistances(16000, 26000);
  RegionalWaystationRuins = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalWaystationRuins"));
  RegionalWaystationRuins->SetupAttachment(GetRootComponent());
+ RegionalWaystationRuins->SetMobility(EComponentMobility::Movable);
  RegionalWaystationRuins->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  RegionalWaystationRuins->SetGenerateOverlapEvents(false);
  RegionalWaystationRuins->SetCastShadow(false);
@@ -343,6 +346,50 @@ void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  CelestialDirectionalLight.Reset();
  Super::EndPlay(EndPlayReason);
 }
+void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
+ if(GetNetMode()==NM_DedicatedServer||!bEnableRegionalWaystations||!IsValid(Hero)
+    ||Hero->GetWorld()!=GetWorld()||!Hero->IsCompanionPartyRestoreReady()
+    ||!IsValid(RegionalWaystationRuins)||RegionalWaystationRuins->GetInstanceCount()!=24)return;
+ static const TCHAR* ResidentIds[6]={TEXT("waystation_ashen_scout"),TEXT("waystation_moonveil_scout"),
+    TEXT("waystation_hollows_scout"),TEXT("waystation_foundry_scout"),TEXT("waystation_frost_scout"),TEXT("waystation_eclipse_scout")};
+ static const TCHAR* Names[6]={TEXT("EMBERWATCH CAMP"),TEXT("SILVERLEAF REFUGE"),TEXT("DEEPSTONE HAVEN"),
+    TEXT("SPARKFALL RELAY"),TEXT("WINTERGLASS LODGE"),TEXT("DUSKWATCH REFUGE")};
+ const FVector LocalHero=GetActorTransform().InverseTransformPosition(Hero->GetActorLocation());
+ if(LocalHero.ContainsNaN())return;
+ using namespace MoonfallWorldPolicy;
+ for(int32 Zone=0;Zone<6;++Zone){
+  const float Center=(static_cast<float>(Zone*5+2)-14.5f)*1350.f;
+  if(FVector::DistSquared2D(LocalHero,FVector(Center,-1800.f,0.f))>FMath::Square(2400.f))continue;
+  const auto Welfare=WelfareForDeeds(Hero->GetSettlementWelfareScore(FName(ResidentIds[Zone])));
+  const int32 Tier=static_cast<int32>(Welfare);
+  if(AppliedWaystationWelfare[Zone]==Tier)continue;
+  bool bUpdated=true;
+  int32 Index=Zone*4;
+  for(int32 Side=-1;Side<=1;Side+=2){
+   for(int32 End=-1;End<=1;End+=2){
+    const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare);
+    const FTransform Pose(FRotator::ZeroRotator,FVector(Center+300.f*Side,-1800.f+290.f*End,Height*50.f),FVector(0.8f,0.8f,Height));
+    bUpdated=RegionalWaystationRuins->UpdateInstanceTransform(Index,Pose,false,Index==Zone*4+3,false)&&bUpdated;
+    ++Index;
+   }
+  }
+  if(!bUpdated)continue;
+  AppliedWaystationWelfare[Zone]=Tier;
+  if(WaystationWelfareSigns.IsValidIndex(Zone)&&IsValid(WaystationWelfareSigns[Zone])){
+   const TCHAR* Label=TEXT("STABLE");
+   FColor Tint(180,225,245);
+   switch(Welfare){
+    case SettlementWelfare::Distressed:Label=TEXT("DISTRESSED");Tint=FColor(235,120,110);break;
+    case SettlementWelfare::Strained:Label=TEXT("STRAINED");Tint=FColor(240,175,100);break;
+    case SettlementWelfare::Recovering:Label=TEXT("RECOVERING");Tint=FColor(150,220,170);break;
+    case SettlementWelfare::Thriving:Label=TEXT("THRIVING");Tint=FColor(255,220,130);break;
+    default:break;
+   }
+   WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\\nSHRINE | RESIDENTS | CONTRACTS\\n%s"),Names[Zone],Label)));
+   WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
+  }
+ }
+}
 void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
  if (!FMath::IsFinite(WorldTime) || WorldTime<0.f) return;
  const int32 Phase=MoonfallLivingSimulation::Phase(WorldTime,360.f);
@@ -515,6 +562,8 @@ void AMoonfallArena::BeginPlay() {
   };
   RegionalWaystationFloors->ClearInstances();
   RegionalWaystationRuins->ClearInstances();
+  WaystationWelfareSigns.SetNum(6);
+  for(int32& Tier:AppliedWaystationWelfare)Tier=INDEX_NONE;
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.
@@ -546,6 +595,7 @@ void AMoonfallArena::BeginPlay() {
     Sign->SetRelativeLocation(FVector(ZoneCenterX, -1590.f, 155.f));
     Sign->RegisterComponent();
     RegionalWaystationSigns.Add(Sign);
+    WaystationWelfareSigns[Zone]=Sign;
    }
    // A separate road-facing cue is visible before the player turns north.
    // It never blocks movement or relies on a colored map pin.
