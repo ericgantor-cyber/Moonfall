@@ -184,6 +184,8 @@ int main() {
         static_assert(MeleeHasteRate(1.f)==2.f&&MeleeHasteRate(2.f)==2.f);
         static_assert(CriticalMultiplier(false,true)==1.f&&CriticalMultiplier(true,false)==1.5f);
         static_assert(CriticalMultiplier(true,true)==1.65f);
+        static_assert(LegendaryArmorBonus(false)==0.f&&LegendaryArmorBonus(true)==0.015f);
+        static_assert(LegendaryHasteBonus(false)==0.f&&LegendaryHasteBonus(true)==0.025f);
         static_assert(GearMasteryRating(-1)==0.f&&GearMasteryRating(0)==0.f);
         static_assert(GearMasteryRating(80)>0.11999f&&GearMasteryRating(80)<0.12001f);
         static_assert(GearMasteryRating(250)>0.13999f&&GearMasteryRating(250)<0.14001f);
