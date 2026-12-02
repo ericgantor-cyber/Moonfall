@@ -351,7 +351,7 @@ int main() {
  }
  assert(MoonfallMoney::BagSpaceStatus(-1,100)==BagSpace::Invalid);
  assert(MoonfallMoney::BagSpaceStatus(0,101)==BagSpace::Invalid);
- for(int w=320;w<=1600;w+=40)for(int h=240;h<=1000;h+=40){
+ for(int w=320;w<=1600;w+=40)for(int h=304;h<=1000;h+=40){
   auto button=ResolveBagButton(float(w),float(h));
   assert(button.Valid && button.W>=64 && button.X>=0 && button.X+button.W<=w);
   assert(button.Y>=0 && button.Y+button.H<=h);
@@ -361,7 +361,7 @@ int main() {
   assert(!button.Hit(std::numeric_limits<float>::quiet_NaN(),button.Y));
  }
  assert(!ResolveBagButton(319,240).Valid);
- assert(!ResolveBagButton(320,239).Valid);
+ assert(!ResolveBagButton(320,303).Valid);
  assert(FormatAmount(0)=="0");
  assert(FormatAmount(999)=="999");
  assert(FormatAmount(1000)=="1,000");
@@ -451,6 +451,16 @@ int main() {
         self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)
         self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", hero)
         self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)", hero)
+        self.assertIn('ActionName="BackpackPointer",Key=F10', (ROOT / "MoonfallUnreal" / "Config" / "DefaultInput.ini").read_text())
+        self.assertIn("!Pointer->IsInputKeyDown(EKeys::F10)", hero)
+        self.assertIn("if (BackpackPointerOwner.IsValid()) return;", hero)
+        self.assertIn("Fishing.Stage==MoonfallFishing::EStage::Idle&&!FishingPointerOwner.IsValid()", hero)
+        self.assertIn('TEXT(" | F10")', hud)
+        release = hero.split("void AMoonfallHeroPawn::ReleaseBackpackPointer()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(release.index("BackpackPointerOwner.Reset()"), release.index("PC->SetInputMode(FInputModeGameOnly())"))
+        self.assertIn("PC->GetPawn()!=this", release)
+        click = hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
+        self.assertLess(click.index("if(BackpackPointerOwner.IsValid())return;"), click.index("RightHandAction();", click.index("if(BackpackPointerOwner.IsValid())return;")))
         self.assertNotIn("DrawCurrencyStrip(CurrencyX,", hud)
         self.assertNotIn("DrawText(BagWarning,", hud)
         self.assertIn("PanelWidth-36.f,15.f,0.78f,FString(),true", hud)
