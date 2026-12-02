@@ -58,6 +58,8 @@ public:
  // Optional independent mastery record; absent in existing V17 checkpoints.
  UPROPERTY() int32 SkillMasteryVersion = 0;
  UPROPERTY() TArray<int32> SkillMasteryXP;
+ // Optional tagged preview extension; absent older checkpoints start at zero.
+ UPROPERTY() TArray<int32> ElementalMasteryXP;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
