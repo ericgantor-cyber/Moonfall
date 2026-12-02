@@ -109,6 +109,16 @@ struct FMoonfallWeaponProgressionMoveset
  EMoonfallWeaponMoveset Moveset=EMoonfallWeaponMoveset::BalancedSword;
 };
 
+UENUM(BlueprintType)
+enum class EMoonfallShieldStyle : uint8
+{
+ None=0,
+ RoundShield=1,
+ Buckler=2,
+ KiteShield=3,
+ TowerShield=4
+};
+
 // Optional authored animations indexed by the existing four attack angles.
 // Missing entries preserve the hero's existing animation assets.
 USTRUCT(BlueprintType)
@@ -127,6 +137,11 @@ class MOONFALLUNREAL_API AMoonfallHeroPawn : public ACharacter
  GENERATED_BODY()
 public:
  AMoonfallHeroPawn();
+ // Only explicit valid offhand item bindings provide shield protection.
+ UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Equipment|Shield")
+ TMap<int32,EMoonfallShieldStyle> ShieldStyles;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Shield")
+ EMoonfallShieldStyle GetEquippedShieldStyle() const;
  // Bind only validated weapon codes in authored class defaults. Missing
  // entries preserve legacy combat; this map does not change save formats.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Combat|Weapon")
