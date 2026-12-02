@@ -10,7 +10,9 @@ enum class Shape : uint8_t { Locked, Round, Diamond };
 enum class Target : uint8_t { Weapon, Armor, Invalid };
 enum class Rune : uint8_t {
  Empty, Might, Precision, Spellpower, Vitality, Protection, Haste,
- FlamePerk, FrostPerk, RestorationPerk, GuardianPerk, Count
+ FlamePerk, FrostPerk, RestorationPerk, GuardianPerk,
+ Ember, Amethyst, Jade, AmberGuard, VioletGuard, VerdantGuard,
+ PrismaticWeapon, PrismaticArmor, Count
 };
 inline constexpr int RuneCount=static_cast<int>(Rune::Count);
 inline constexpr int MaxOwned=999;
@@ -26,7 +28,15 @@ inline constexpr Definition Catalog[RuneCount]={
  {Shape::Diamond,Target::Weapon,"Flame"},
  {Shape::Diamond,Target::Weapon,"Frost"},
  {Shape::Diamond,Target::Weapon,"Restoration"},
- {Shape::Diamond,Target::Armor,"Guardian"}
+ {Shape::Diamond,Target::Armor,"Guardian"},
+ {Shape::Round,Target::Weapon,"Ember"},
+ {Shape::Round,Target::Weapon,"Amethyst"},
+ {Shape::Round,Target::Weapon,"Jade"},
+ {Shape::Round,Target::Armor,"Amber Guard"},
+ {Shape::Round,Target::Armor,"Violet Guard"},
+ {Shape::Round,Target::Armor,"Verdant Guard"},
+ {Shape::Round,Target::Weapon,"Prismatic Weapon"},
+ {Shape::Round,Target::Armor,"Prismatic Armor"}
 };
 inline constexpr bool ValidRune(Rune R){return int(R)>0&&int(R)<RuneCount;}
 inline constexpr bool ValidTarget(Target T){return T==Target::Weapon||T==Target::Armor;}
@@ -39,6 +49,34 @@ inline constexpr Shape SocketShape(int Rarity,int Index,Target T,bool PerkEligib
 inline constexpr bool Fits(int Rarity,int Index,Target T,bool PerkEligible,Rune R){
  return ValidRune(R)&&SocketShape(Rarity,Index,T,PerkEligible)==Catalog[int(R)].Form
      &&T==Catalog[int(R)].Gear;
+}
+// Color is independent of shape compatibility: a mismatched round rune
+// remains usable, but does not satisfy the socket bonus.
+enum class Color : uint8_t { None=0,Red=1,Yellow=2,Orange=3,Blue=4,Purple=5,Green=6,Prismatic=7,Meta=8 };
+inline constexpr Color RuneColor(Rune R){
+ switch(R){
+  case Rune::Might:case Rune::Spellpower:return Color::Red;
+  case Rune::Precision:case Rune::Haste:return Color::Yellow;
+  case Rune::Vitality:case Rune::Protection:return Color::Blue;
+  case Rune::Ember:case Rune::AmberGuard:return Color::Orange;
+  case Rune::Amethyst:case Rune::VioletGuard:return Color::Purple;
+  case Rune::Jade:case Rune::VerdantGuard:return Color::Green;
+  case Rune::PrismaticWeapon:case Rune::PrismaticArmor:return Color::Prismatic;
+  case Rune::FlamePerk:case Rune::FrostPerk:case Rune::RestorationPerk:case Rune::GuardianPerk:return Color::Meta;
+  default:return Color::None;
+ }
+}
+inline constexpr bool MatchesColor(Color Socket,Color Inserted){
+ const int S=int(Socket),R=int(Inserted);
+ if(Socket==Color::Meta)return Inserted==Color::Meta;
+ return (S==1||S==2||S==4)&&R>=1&&R<=7&&(S&R)!=0;
+}
+inline constexpr Color DefaultSocketColor(int Rarity,int Index,Target T,bool PerkEligible){
+ const auto S=SocketShape(Rarity,Index,T,PerkEligible);
+ if(S==Shape::Locked)return Color::None;
+ if(S==Shape::Diamond)return Color::Meta;
+ return Index==1?Color::Yellow:Index==0?(T==Target::Weapon?Color::Red:Color::Blue)
+     :(T==Target::Weapon?Color::Blue:Color::Red);
 }
 struct Inventory {
  int Counts[RuneCount]{};
@@ -61,6 +99,37 @@ struct Loadout {
   return true;
  }
 };
+// Optional authored primary-color pattern, with all open sockets filled.
+inline bool HasSocketBonus(const Loadout& Item,int Rarity,Target T,bool PerkEligible,const Color (&Pattern)[3]){
+ if(!Item.Valid(Rarity,T,PerkEligible))return false;
+ bool Any=false;
+ for(int I=0;I<3;++I){
+  const auto S=SocketShape(Rarity,I,T,PerkEligible);
+  if(S==Shape::Locked){if(Pattern[I]!=Color::None)return false;continue;}
+  Any=true;
+  if((S==Shape::Diamond)!=(Pattern[I]==Color::Meta)
+     ||!MatchesColor(Pattern[I],RuneColor(Item.Sockets[I])))return false;
+ }
+ return Any;
+}
+inline bool HasDefaultSocketBonus(const Loadout& Item,int Rarity,Target T,bool PerkEligible){
+ const Color Pattern[3]={DefaultSocketColor(Rarity,0,T,PerkEligible),
+  DefaultSocketColor(Rarity,1,T,PerkEligible),DefaultSocketColor(Rarity,2,T,PerkEligible)};
+ return HasSocketBonus(Item,Rarity,T,PerkEligible,Pattern);
+}
+struct ColorCounts{
+ int Red=0,Yellow=0,Blue=0;
+};
+inline constexpr bool MetaActive(Rune R,ColorCounts C){
+ if(C.Red<0||C.Yellow<0||C.Blue<0)return false;
+ switch(R){
+  case Rune::FlamePerk:return C.Red>=2&&C.Yellow>=1;
+  case Rune::FrostPerk:return C.Blue>=2&&C.Red>=1;
+  case Rune::RestorationPerk:return C.Blue>=2&&C.Yellow>=1;
+  case Rune::GuardianPerk:return C.Blue>=2&&C.Red>=1&&C.Yellow>=1;
+  default:return false;
+ }
+}
 inline bool Socket(Inventory& Bag,Loadout& Item,int Rarity,Target T,bool PerkEligible,int Index,Rune R){
  if(!Bag.Valid()||!Item.Valid(Rarity,T,PerkEligible)||!Fits(Rarity,Index,T,PerkEligible,R)
      ||Bag.Counts[int(R)]<=0)return false;
@@ -147,10 +216,31 @@ struct Ledger {
 };
 
 
+// Resolve color counts only from distinct, explicitly equipped instances.
+inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped,ColorCounts& Out){
+ if(!L.Valid()||Equipped.size()>24)return false;
+ ColorCounts C{};
+ for(std::size_t I=0;I<Equipped.size();++I){
+  const auto Id=Equipped[I];
+  if(!Id)return false;
+  for(std::size_t J=0;J<I;++J)if(Equipped[J]==Id)return false;
+  const ItemRecord* Found=nullptr;
+  for(const auto& R:L.Items)if(R.Item.Instance==Id){Found=&R;break;}
+  if(!Found)return false;
+  for(Rune R:Found->Item.Sockets){
+   const auto Color=RuneColor(R);
+   if(MatchesColor(MoonfallRuneSockets::Color::Red,Color))++C.Red;
+   if(MatchesColor(MoonfallRuneSockets::Color::Yellow,Color))++C.Yellow;
+   if(MatchesColor(MoonfallRuneSockets::Color::Blue,Color))++C.Blue;
+  }
+ }
+ Out=C;return true;
+}
 // Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
 // a platform save adapter must preserve their full width. No actor pointers,
 // inventory indices or compiler-dependent struct layouts enter this format.
-inline constexpr uint64_t SaveVersion=1;
+inline constexpr uint64_t SaveVersion=2;
+inline constexpr int LegacyRuneCount=11;
 inline constexpr std::size_t SaveHeaderWords=3+RuneCount;
 inline constexpr std::size_t SaveItemWords=7;
 inline constexpr std::size_t MaxSaveWords=SaveHeaderWords+Ledger::Capacity*SaveItemWords;
@@ -168,16 +258,17 @@ inline bool EncodeLedger(const Ledger& Source,std::vector<uint64_t>& Out){
  Out.swap(Words);return true;
 }
 inline bool DecodeLedger(const std::vector<uint64_t>& Words,Ledger& Out){
- if(Words.size()<SaveHeaderWords||Words.size()>MaxSaveWords||Words[0]!=SaveVersion
-    ||Words[2]>Ledger::Capacity)return false;
+ if(Words.size()<3+LegacyRuneCount||Words.size()>MaxSaveWords
+    ||(Words[0]!=1&&Words[0]!=SaveVersion)||Words[2]>Ledger::Capacity)return false;
+ const int StoredRuneCount=Words[0]==1?LegacyRuneCount:RuneCount;
  const auto Count=static_cast<std::size_t>(Words[2]);
- if(Words.size()!=SaveHeaderWords+Count*SaveItemWords)return false;
+ if(Words.size()!=3+StoredRuneCount+Count*SaveItemWords)return false;
  Ledger Candidate;
  Candidate.NextId=Words[1];
  std::size_t P=3;
- for(auto& Owned:Candidate.Bag.Counts){
+ for(int I=0;I<StoredRuneCount;++I){
   if(Words[P]>MaxOwned)return false;
-  Owned=static_cast<int>(Words[P++]);
+  Candidate.Bag.Counts[I]=static_cast<int>(Words[P++]);
  }
  Candidate.Items.reserve(Count);
  for(std::size_t I=0;I<Count;++I){
@@ -190,7 +281,7 @@ inline bool DecodeLedger(const std::vector<uint64_t>& Words,Ledger& Out){
   if(Words[P]>1)return false;
   R.PerkEligible=Words[P++]!=0;
   for(auto& Slot:R.Item.Sockets){
-   if(Words[P]>=RuneCount)return false;
+   if(Words[P]>=static_cast<uint64_t>(StoredRuneCount))return false;
    Slot=static_cast<Rune>(Words[P++]);
   }
   Candidate.Items.push_back(R);
