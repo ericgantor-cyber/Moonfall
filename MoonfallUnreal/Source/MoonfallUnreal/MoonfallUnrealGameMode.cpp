@@ -70,6 +70,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
+  if(ActiveSupplyRegion!=INDEX_NONE)return TEXT("ROAD EVENT: SUPPLY DELIVERY | APPROACH TO TALK");
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
  }
@@ -1086,6 +1087,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {
    ActiveAmbientEncounter.Reset();
    ActiveAmbientExpiresAt=-1.f;
+   ActiveSupplyRegion=INDEX_NONE;
   } else {
    // Conversations and active nearby battles hold their event open.
    // A missing/dead hero cannot hold an expired event indefinitely.
@@ -1096,15 +1098,34 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        && !Active->GetActorLocation().ContainsNaN()
        && FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())
            < FMath::Square(1200.f);
+   if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&bHeroReady
+      &&!ActiveSupplyDestination.ContainsNaN()&&Now<ActiveAmbientExpiresAt){
+    if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
+     const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
+     if(Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
+        GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby)
+        &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f)){
+      Trader->LivingIntent=TEXT("Delivering supplies");
+      if(Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)){
+       RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion]);
+       ActiveSupplyRegion=INDEX_NONE;
+       Trader->LivingIntent=TEXT("Delivery complete");
+       Trader->Greeting=FText::FromString(TEXT("The supplies have arrived safely. The province can breathe a little easier."));
+      }
+     }
+    }
+   }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
     Active->Destroy();
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
+    ActiveSupplyRegion=INDEX_NONE;
    }
   }
  } else {
   ActiveAmbientExpiresAt=-1.f;
+  ActiveSupplyRegion=INDEX_NONE;
  }
  if(!LocalCompanion.IsValid()||!CompanionOwner.IsValid()
      ||(bHeroReady&&CompanionOwner.Get()!=Hero)){
@@ -1386,6 +1407,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
  ActiveAmbientEncounter=Spawned;
+ ActiveSupplyRegion=INDEX_NONE;
+ ActiveSupplyDestination=FVector::ZeroVector;
+ if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact&&
+    MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
+  const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
+  if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
+   ActiveSupplyRegion=Region;
+   ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
+  }
+ }
  ActiveAmbientExpiresAt=Now+100.f;
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;
