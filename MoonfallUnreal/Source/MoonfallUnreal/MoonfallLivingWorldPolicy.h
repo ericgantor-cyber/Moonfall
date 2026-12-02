@@ -145,6 +145,14 @@ constexpr float AlignmentOverlayStrength(int score){
  if(magnitude<750)return 0.45f+0.30f*(magnitude-500)/250.f;
  return 0.75f+0.25f*(magnitude-750)/250.f;
 }
+// Cosmetic only: signed stage selects radiant or abyssal adornments.
+constexpr int AlignmentAdornmentStage(int score){
+ const int s=ClampAlignment(score);
+ return s<=-900?-2:s<=-750?-1:s>=900?2:s>=750?1:0;
+}
+static_assert(AlignmentAdornmentStage(749)==0&&AlignmentAdornmentStage(-749)==0,"No premature wings");
+static_assert(AlignmentAdornmentStage(750)==1&&AlignmentAdornmentStage(-750)==-1,"Wings threshold");
+static_assert(AlignmentAdornmentStage(900)==2&&AlignmentAdornmentStage(-900)==-2,"Crown threshold");
 struct MoralityVisuals {float Radiance;float Corruption;float Angelic;float Demonic;};
 constexpr MoralityVisuals AlignmentVisuals(int score){
  const int s=ClampAlignment(score);
