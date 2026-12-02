@@ -1786,11 +1786,20 @@ void AMoonfallCombatHUD::DrawHUD()
      FLinearColor::White, CL + 10.f, CT + 51.f, nullptr, Scale * 0.77f);
    // Never touch Acts[][] for unrevealed chapters. The text must not leak
    // via titles, labels, pointer tooltips or automatic next-page selection.
-   const FString Lore = ChronicleBeat
+   FString Lore = ChronicleBeat
      ? FString(UTF8_TO_TCHAR(ChronicleBeat->Lore))
      : ChapterIndex == 6
        ? FString(TEXT("Defeat all five regional dungeon bosses to reveal this chapter."))
        : FString(TEXT("Discover the corresponding dungeon entrance to reveal this chapter."));
+   if(ChapterIndex==6&&ChronicleBeat&&Hero->RecordedChronicleEnding==2
+      &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)
+      &&Hero->RegionalTreasuryCopper.IsValidIndex(Selected)){
+    const MoonfallMoney::FWallet Reserve{Hero->RegionalTreasuryCopper[Selected]};
+    if(MoonfallMoney::Valid(Reserve.Copper))
+     Lore=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc. "),
+       static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),
+       static_cast<long long>(Reserve.LooseCopper()))+Lore;
+   }
    const int32 LoreLineLimit = MapWidth >= 480.f ? 78 : 48;
    const int32 LoreLines = ChronicleCard.LoreLines;
    int32 LoreCursor = 0;
