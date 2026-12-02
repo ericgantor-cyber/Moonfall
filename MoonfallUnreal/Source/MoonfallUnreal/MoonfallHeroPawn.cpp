@@ -3484,6 +3484,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  // Recent actual target only; no homing or additional collision queries.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
  int32 AvoidAngle = -1, PreferAngle = -1;
+ unsigned ReachableAngles=0;
  if (IsValid(Prior) && !Prior->IsActorBeingDestroyed()
      && FMath::IsFinite(Prior->Health) && Prior->Health>0.f
      && FMath::IsFinite(LastSuccessfulHitAt) && Now >= LastSuccessfulHitAt
@@ -3492,6 +3493,12 @@ void AMoonfallHeroPawn::MeleeAttack()
   if (!Delta.ContainsNaN() && Delta.SizeSquared() <= FMath::Square(430.f)
       && FVector::DotProduct(Facing, Delta.GetSafeNormal2D()) >= 0.5f){
    if(!bCounterReady)AvoidAngle = ReadSwordGuard(Prior);
+   // Underwater attacks use pitch; keep their original selection policy.
+   if(!bWaterSwimming){
+    const float Forward=FVector::DotProduct(Facing,Delta);
+    const float SideSquared=FMath::Max(0.f,static_cast<float>(Delta.SizeSquared2D())-Forward*Forward);
+    ReachableAngles=MoonfallOmniattack::ReachMask(MeleeAttackRange,Forward,SideSquared,Prior->GetSimpleCollisionRadius());
+   }
    // Bias only a recent, nearby target; the real sweep remains authoritative.
    const float Reach=FMath::Clamp(MeleeAttackRange,60.f,350.f);
    if(Delta.SizeSquared()<=FMath::Square(Reach+50.f)){
@@ -3501,7 +3508,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
  }
  CurrentSwordAngle = MoonfallOmniattack::Next(SwordFlow,
-     static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle);
+     static_cast<unsigned>(FMath::RandHelper(MoonfallOmniattack::FairRollCount)), AvoidAngle, PreferAngle, ReachableAngles);
  SwordFlowStep = SwordFlow.Step;
  const auto& Attack = MoonfallOmniattack::Profile(CurrentSwordAngle);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
