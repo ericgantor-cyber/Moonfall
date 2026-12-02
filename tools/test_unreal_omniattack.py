@@ -404,7 +404,7 @@ int main() {
         self.assertIn("Shield +%.1f%%", hud)
         self.assertIn("Shield inactive (weapon)", hud)
         self.assertIn("Shield: armor cap", hud)
-        self.assertIn("Hero->GetEquipmentArmorMitigation()-Hero->GetEquipmentArmorMitigation(false)", hud)
+        self.assertIn("SheetArmor-Hero->GetEquipmentArmorMitigation(false)", hud)
         self.assertIn("100.f * Hero->GetEquipmentArmorMitigation()", hud)
         self.assertIn("const auto ShieldStyle=Hero->GetEquippedShieldStyle();", hud)
         self.assertIn("const float ShieldProtection=Hero->GetEquippedShieldProtection();", hud)
