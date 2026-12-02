@@ -22,7 +22,7 @@ NAMES = {"SM_MF_FirstlightSword", "SM_MF_LunarReliquary", "SM_MF_GothicColumn",
          "SM_MF_CavernCrystalCluster",
          "SM_MF_FerryMooringPost",
          "SM_MF_BossTotem",
-         "SM_MF_RitualFocus"}
+         "SM_MF_RitualFocus", "SM_MF_FirstlightGuardSword"}
 
 def run():
     if not (PROJECT / "MoonfallUnreal.uproject").is_file():

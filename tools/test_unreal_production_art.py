@@ -10,7 +10,7 @@ class ProductionArtTests(unittest.TestCase):
     def test_meshes_have_valid_uvs_faces_and_material_slots(self):
         manifest = json.loads((ART / "manifest.json").read_text())
         self.assertEqual(manifest["destination"], "/Game/MoonfallProduction/Meshes")
-        self.assertEqual(len(manifest["assets"]), 18)
+        self.assertEqual(len(manifest["assets"]), 19)
         self.assertEqual({a["name"] for a in manifest["assets"]}, {
             "SM_MF_FirstlightSword", "SM_MF_LunarReliquary", "SM_MF_GothicColumn",
             "SM_MF_FirstlightShield", "SM_MF_FirstlightCuirass", "SM_MF_EclipseAmulet",
@@ -25,7 +25,7 @@ class ProductionArtTests(unittest.TestCase):
          "SM_MF_CavernCrystalCluster",
          "SM_MF_FerryMooringPost",
          "SM_MF_BossTotem",
-         "SM_MF_RitualFocus"})
+         "SM_MF_RitualFocus", "SM_MF_FirstlightGuardSword"})
         materials = {l.split()[1] for l in (ART / "Meshes" / "moonfall_relics.mtl").read_text().splitlines() if l.startswith("newmtl ")}
         for asset in manifest["assets"]:
             name = asset["name"]
@@ -1029,6 +1029,21 @@ class ProductionArtTests(unittest.TestCase):
                 self.assertEqual(rotations[-1],(0.,0.,0.,1.))
                 for rotation in rotations:
                     self.assertAlmostEqual(sum(x*x for x in rotation),1.,places=5)
+
+    def test_guard_sword_grip_pivot_and_attachment_contract(self):
+        source=(ART/"Meshes/SM_MF_FirstlightGuardSword.obj").read_text()
+        vertices=[tuple(map(float,line.split()[1:])) for line in source.splitlines() if line.startswith("v ")]
+        self.assertEqual(len(vertices),324)
+        self.assertEqual(min(v[2] for v in vertices),-12.)
+        self.assertEqual(max(v[2] for v in vertices),80.)
+        self.assertEqual(max(abs(v[0]) for v in vertices),9.)
+        self.assertEqual({l.split()[1] for l in source.splitlines() if l.startswith("usemtl ")},{"steel","bronze","leather"})
+        binding=json.loads((ART/"Rigs/FirstlightGuardSwordAttachment.json").read_text())
+        self.assertEqual(binding["bone"],"hand_R")
+        self.assertEqual(binding["grip_origin_cm"],[0,0,0])
+        self.assertEqual(binding["blade_axis"],"+Z")
+        self.assertEqual(binding["collision"],"disabled")
+        self.assertFalse(binding["native_binding_verified"])
 
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
