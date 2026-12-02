@@ -8394,6 +8394,24 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
+bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
+ if(Region<0||Region>=MoonfallLivingSimulation::RegionCount||!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
+    ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
+ const int32 Bit=1<<Region;
+ if(RegionalEscortRewardMask&Bit)return false;
+ const int64 Before=WalletCopper;
+ MoonfallMoney::FWallet Wallet{Before};
+ const int64 Reward=MoonfallMoney::BoundedRewardCredit(500,Before);
+ if(!Wallet.Credit(Reward))return false;
+ WalletCopper=Wallet.Copper;
+ RegionalEscortRewardMask|=Bit;
+ if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}
+ return true;
+}
+
 double AMoonfallHeroPawn::GetCelestialClockSeconds() const {
  const double Now=GetWorld()?GetWorld()->GetTimeSeconds():CelestialSessionAnchor;
  return MoonfallLivingSimulation::AdvanceCelestialClock(CelestialSavedPhase,CelestialSessionAnchor,Now);
@@ -8615,6 +8633,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->RegionalDevelopmentRanks=RegionalDevelopmentRanks;
  if(!MoonfallLivingSimulation::ValidTreatyMask(RegionalTreatyMask,RecordedChronicleEnding))return false;
  Save->RegionalTreatyMask=RegionalTreatyMask;
+ if(RegionalEscortRewardMask<0||RegionalEscortRewardMask>63||(RegionalEscortRewardMask!=0&&RecordedChronicleEnding==0))return false;
+ Save->RegionalEscortRewardMask=RegionalEscortRewardMask;
  Save->MoralityAlignment=MoralityAlignment;
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
@@ -9004,6 +9024,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  for(const int32 Rank:Save->RegionalDevelopmentRanks)
   if(!MoonfallMoney::ValidDevelopment(Rank,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
  if(!MoonfallLivingSimulation::ValidTreatyMask(Save->RegionalTreatyMask,Save->RecordedChronicleEnding)){bPersistentSaveWritesBlocked=true;return false;}
+ if(Save->RegionalEscortRewardMask<0||Save->RegionalEscortRewardMask>63
+    ||(Save->RegionalEscortRewardMask!=0&&Save->RecordedChronicleEnding==0)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate pending/claimed rewards before applying loaded progress.
  if (Save->Version >= 9) {
   if (Save->DungeonTreasureStates.Num() > 420) {
@@ -9120,6 +9142,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  RegionalTreatyMask=Save->RegionalTreatyMask;
+ RegionalEscortRewardMask=Save->RegionalEscortRewardMask;
  DungeonTreasureStates = Save->Version >= 9
    ? Save->DungeonTreasureStates : TArray<int32>();
  PendingWorldLoot = Save->Version >= 11
@@ -10493,6 +10516,10 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?4:OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
+ if(IsValid(Resident)&&Resident->bAmbientVisitor){
+  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+  if(IsValid(Mode)&&(Mode->CanOfferSupplyEscort(Resident)||Mode->IsSupplyEscortActive(Resident)))return 4;
+ }
  const int32 DelegateZone=GetDiplomaticDelegateZone();
  if(DelegateZone!=INDEX_NONE)
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
@@ -11173,6 +11200,11 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
    return bDelivered;
   }
+ }
+ if(Choice==3&&Resident->bAmbientVisitor){
+  auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+  if(!IsValid(Mode)||!Mode->AcceptSupplyEscort(this,Resident))return false;
+  CloseResidentContext();return true;
  }
  const int32 TreatyBorder=GetDiplomaticChoiceBorder(Choice);
  if(TreatyBorder!=INDEX_NONE){
