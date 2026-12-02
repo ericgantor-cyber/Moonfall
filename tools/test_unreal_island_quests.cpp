@@ -358,8 +358,47 @@ static void TestDefensiveEndurance(){
     assert(Cases==54000);
     std::printf("Passive defense and enemy endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Spell splash policy only: actual overlap, LOS and callback safety require UE.
+static void TestSpellSplashBalance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallSpellBook;
+    static_assert(Splash(0).Cap==1&&Splash(4).Cap==2&&Splash(3).Cap==0);
+    static_assert(SplashScale(0,1)==0.f&&SplashScale(4,2)==0.f);
+    static_assert(SplashScale(-1,0)==0.f&&SplashScale(4,-1)==0.f);
+    unsigned Cases=0;
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            for(int School=0;School<SpellCount;++School){
+                const auto Policy=Splash(School);
+                for(int Multiplier=1;Multiplier<=2;++Multiplier){
+                    const float Raw=(18.f+School*5.f)*Multiplier*LevelSpellPowerMultiplier(L)
+                        *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
+                    const double Primary=Spells[School].bHealing?0.0:SpellHitDamage(Raw,float(Multiplier));
+                    double Previous=0;
+                    for(int Targets=1;Targets<=8;++Targets){
+                        double Total=Primary;
+                        for(int I=0;I<Targets-1&&I<Policy.Cap;++I)
+                            Total+=Primary*SplashScale(School,I);
+                        assert(std::isfinite(Total)&&Total>=Previous&&Total>=Primary);
+                        assert(Total<=Primary*1.600001);
+                        if(Targets==1||Policy.Cap==0)assert(Total==Primary);
+                        if(Targets>Policy.Cap+1)assert(Total==Previous);
+                        assert(Spells[School].ManaCost*Multiplier>0);
+                        Previous=Total;
+                        ++Cases;
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==28800);
+    std::printf("Spell splash policy matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestSpellSplashBalance();
     TestDefensiveEndurance();
     TestCombatResourcePressure();
     TestCombatPackScaling();
