@@ -1806,6 +1806,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_ascensions_are_bounded_and_share_one_cooldown(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        power=hero.split("bool AMoonfallHeroPawn::ActivateMoralityAscension()",1)[1].split("bool AMoonfallHeroPawn::ActivateRacePower()",1)[0]
+        for token in ("HasAuthority()","IsCompanionPartyRestoreReady()","bResolvingCombatAction","bResidentContextOpen","Profile.Path==AscensionPath::Locked","Now<AscensionReadyAt","TInlineAllocator<5>","Cast<AMoonfallEnemy>","Contacts.Num()<Profile.Cap","LineTraceSingleByChannel","Contacts.IsEmpty()","Mana-=AscensionManaCost","AscensionReadyAt=Now+AscensionCooldown","Enemy->TakeSpellDamage","!bReduceMotion"):
+            self.assertIn(token,power)
+        self.assertLess(power.index("Contacts.IsEmpty()"),power.index("Mana-=AscensionManaCost"))
+        self.assertLess(power.index("AscensionReadyAt=Now+AscensionCooldown"),power.index("Enemy->TakeSpellDamage"))
+        for forbidden in ("CommitResidentCombatDamage","ResolvedMoralityChoices.Add","SpawnActor","SetTimer","TActorIterator"):
+            self.assertNotIn(forbidden,power)
+        self.assertIn("AscensionCooldown=60.f",policy)
+        self.assertIn("AscensionManaCost=35.f",policy)
+        self.assertIn("GetAscensionCooldownRemaining()",hud)
+
     def test_alignment_path_objectives_preserve_existing_quest_slots(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
