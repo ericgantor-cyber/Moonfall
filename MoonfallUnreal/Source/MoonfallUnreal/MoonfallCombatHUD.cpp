@@ -2891,6 +2891,31 @@ void AMoonfallCombatHUD::DrawHUD()
        ? TEXT("  [EQUIPPED]") : TEXT("")),
       StatusColor(RightStatus.State),Book.RowX,StatusY+StatusGap,nullptr,StatusScale);
    }
+   if(MoonfallSpellBook::HasMasteryDetails(Book)){
+    namespace S=MoonfallSpellBook;
+    namespace M=MoonfallSkillMastery;
+    const int Rank=Hero->GetElementMasteryRank(SelectedSpell);
+    if(Rank>=0&&Rank<=M::MaxRank){
+     FString Effect;
+     switch(SelectedSpell){
+      case 0:Effect=FString::Printf(TEXT("BURN POWER +%.0f%% (tick cap 8 HP)"),(S::PeriodicMasteryScale(0,Rank)-1.f)*100.f);break;
+      case 1:Effect=FString::Printf(TEXT("CHILL %.1f%% | FREEZE 0.85s | FROSTBITE"),S::FrostMasterySlow(Rank)*100.f);break;
+      case 2:Effect=FString::Printf(TEXT("RESISTANCE PENETRATION %.2f%% | WARD DISPEL"),-S::ArcaneMasteryResistance(2,500,Rank)*0.01f+5.f);break;
+      case 3:Effect=FString::Printf(TEXT("ADDITIONAL HEALING +%.0f%%"),(S::RestorationMasteryScale(Rank)-1.f)*100.f);break;
+      case 4:Effect=FString::Printf(TEXT("SPLASH DAMAGE +%.0f%%"),(S::StormMasterySplash(4,Rank)-1.f)*100.f);break;
+      case 5:Effect=FString::Printf(TEXT("POISON POWER +%.0f%% (tick cap 6 HP)"),(S::PeriodicMasteryScale(5,Rank)-1.f)*100.f);break;
+     }
+     const int Next=S::NextSpecializationRank(Rank);
+     const int XP=Hero->GetElementMasteryXP(SelectedSpell);
+     const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
+          :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
+     DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
+     DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
+     const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
+     DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
+     DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
+    }
+   }
    DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
