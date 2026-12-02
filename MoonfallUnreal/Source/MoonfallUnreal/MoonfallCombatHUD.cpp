@@ -3304,8 +3304,8 @@ void AMoonfallCombatHUD::DrawHUD()
      if(ResultCode>0){
       const FString NextWeapon=Hero->GetWeaponItemLabel(ResultCode);
       ReforgeLabel=PanelWidth>=700.f
-          ?FString::Printf(TEXT("Enchant %s (%s)"),InventoryTraitNames[NextRune],*NextWeapon)
-          :FString::Printf(TEXT("Enchant %s"),InventoryTraitNames[NextRune]);
+          ?FString::Printf(TEXT("Reforge %s (%s)"),InventoryTraitNames[NextRune],*NextWeapon)
+          :FString::Printf(TEXT("Reforge %s"),InventoryTraitNames[NextRune]);
      }
     }
     DrawText(bCraftHealthLocked ? TEXT("Reforge: unavailable")
