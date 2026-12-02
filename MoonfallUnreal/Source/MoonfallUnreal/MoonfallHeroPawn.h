@@ -46,6 +46,7 @@ struct FMoonfallEquipmentVisualEntry
  int32 Slot = INDEX_NONE;
  int32 ItemCode = 0;
  int32 LastItemCode = 0;
+ int32 MagicalStyle = INDEX_NONE;
  bool bOriginalVisibility = true;
  bool bAppearanceEnabled = true;
  FName CoverageGroup = NAME_None;
@@ -206,6 +207,14 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool RegisterProgressionEquipmentVisual(UStaticMeshComponent* Visual, int32 Slot, int32 FirstItemCode, int32 LastItemCode, FName CoverageGroup, int32 LayerPriority);
 
+ // Optional style-wide cosmetic binding for an existing fitted weapon mesh.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool RegisterMagicalWeaponVisual(UStaticMeshComponent* Visual, EMoonfallWeaponMoveset Style, FName CoverageGroup, int32 LayerPriority);
+
+ // Cosmetic readout of the actual existing school attunement bonus.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
+ float GetWeaponAttunementVisualStrength(int32 School) const;
+
  static bool MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode);
 
  // Release management; restore the original visibility when still safe.
@@ -261,6 +270,8 @@ private:
  bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool IsSafeEquipmentVisual(const UStaticMeshComponent* Visual) const;
  bool MatchesEquipmentVisualFit(const FMoonfallEquipmentVisualEntry& Entry) const;
+ bool MatchesEquipmentVisualEntryCode(const FMoonfallEquipmentVisualEntry& Entry,int32 Code) const;
+ bool RegisterEquipmentVisualEntry(UStaticMeshComponent* Visual,int32 Slot,int32 FirstCode,int32 LastCode,int32 MagicalStyle,FName CoverageGroup,int32 LayerPriority);
  bool CanAccessEquipmentAppearance() const;
  void RefreshEquipmentVisuals();
  // Optional material synchronization retries after mesh swaps and respawns.
