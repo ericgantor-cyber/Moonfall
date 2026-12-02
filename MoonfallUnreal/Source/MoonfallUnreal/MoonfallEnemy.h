@@ -31,9 +31,9 @@ public:
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
- // 0: standard, 1: aggressive, 2: flanker, 3: cautious. Ordinary melee only.
- UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Tactics", meta=(ClampMin="0", ClampMax="3"))
- int32 TacticalPersonality = 0;
+ // -1: automatic native spawn, 0: standard, 1: aggressive, 2: flanker, 3: cautious.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Tactics", meta=(ClampMin="-1", ClampMax="3"))
+ int32 TacticalPersonality = -1;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackDamage = 8.f;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackRange = 145.f;
  UPROPERTY(EditAnywhere, Category="Combat") float AttackCooldown = 1.3f;
