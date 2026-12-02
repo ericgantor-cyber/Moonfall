@@ -2281,12 +2281,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         # Canonical slot reads establish ownership, never bag-wide set bonuses.
         self.assertNotIn("InventoryItemCodes.Contains(", set_body)
         self.assertNotIn("for (int32 Code : InventoryItemCodes)", sets)
-        self.assertIn("GetSetPieceCount(1) >= 2 ? 0.03f", self.hero_cpp)
-        self.assertIn("GetSetPieceCount(1) >= 3 ? 0.04f", self.hero_cpp)
-        self.assertIn("GetSetPieceCount(2) >= 2 ? 0.03f", self.hero_cpp)
-        self.assertIn("GetSetPieceCount(2) >= 3 ? 0.025f", self.hero_cpp)
-        self.assertIn("GetSetPieceCount(3) >= 2 ? 0.04f", self.hero_cpp)
-        self.assertIn("GetSetPieceCount(3) >= 3 ? 0.06f", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         self.assertIn("const float Haste = GetHasteBonus();", cast)
@@ -2340,6 +2340,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             for threshold in (2, 3, 4):
                 self.assertIn(f'Build{family}>={threshold}?TEXT("+"):TEXT("-")', hud)
             self.assertIn(f"FourPieceSetBps({trait},Build{family})*0.01f", hud)
+            self.assertIn(f"TwoPieceSetBonus({trait},Build{family})*100.f", hud)
+            self.assertIn(f"ThreePieceSetBonus({trait},Build{family})*100.f", hud)
+        self.assertIn("ThreePieceSetBonus(3,Hero->GetSetPieceCount(3))", hud)
         self.assertIn("raw crit +%.1f%%, mastery +%.1f%%", hud)
         self.assertIn("raw vers +%.1f%%, armor +%.1f%% pre-cap", hud)
         self.assertIn("raw haste +%.1f%%, mana regen +%.1f%%", hud)
