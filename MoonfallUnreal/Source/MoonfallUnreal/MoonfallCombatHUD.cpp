@@ -2446,11 +2446,19 @@ void AMoonfallCombatHUD::DrawHUD()
           : FString(TEXT(" | Shield: armor cap")))
        : ShieldStyle!=EMoonfallShieldStyle::None
          ? FString(TEXT(" | Shield inactive (weapon)")) : FString();
+   const auto ResourceCapacityLabel=[](float Value)->FString {
+    return FMath::IsFinite(Value)&&Value>0.f
+        ? FString::Printf(TEXT("%.0f"),Value) : FString(TEXT("--"));
+   };
    const FString CharacterLines[] = {
      FString::Printf(TEXT("Equipment power: %d  |  W %d / A %d / T %d"),
        Hero->GetEquipmentPower(), Hero->GetItemPower(Hero->GetEquipmentSlotCode(0)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(1)),
        Hero->GetItemPower(Hero->GetEquipmentSlotCode(2))),
+     FString::Printf(TEXT("Max health %s | Mana %s | Stamina %s"),
+       *ResourceCapacityLabel(Hero->MaxHealth),
+       *ResourceCapacityLabel(Hero->MaxMana),
+       *ResourceCapacityLabel(Hero->MaxStamina)),
      TEXT("PRIMARY ATTRIBUTES | * DIMINISHING RETURNS"),
      FString::Printf(TEXT("Strength %d%s | Agility %d%s"),
        Primary.Strength,PrimaryDRMark(Primary.Strength),Primary.Agility,PrimaryDRMark(Primary.Agility)),
@@ -2509,7 +2517,7 @@ void AMoonfallCombatHUD::DrawHUD()
    // Keep both the combat and campaign headings with their detail rows.
    // The compact set summary is self-contained; full layouts retain its details.
    const auto ShowStatRow=[bCompactStats](int32 Row){
-    return !bCompactStats || Row<=12 || Row==21 || Row==25 || Row==26;
+    return !bCompactStats || Row<=13 || Row==22 || Row==26 || Row==27;
    };
    int32 VisibleStatRowCount=0;
    for(int32 Row=0;Row<UE_ARRAY_COUNT(CharacterLines);++Row)
@@ -2544,14 +2552,14 @@ void AMoonfallCombatHUD::DrawHUD()
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 10 || Row == 13 || Row == 17 || Row == 21 || Row == 25;
+    const bool bSection = Row == 2 || Row == 6 || Row == 9 || Row == 11 || Row == 14 || Row == 18 || Row == 22 || Row == 26;
     // Compact layouts prioritize actual live combat attributes, not perk details.
     if (!ShowStatRow(Row)) continue;
     const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     // Never leave a section heading without its first detail row.
     // In compact mode the set summary itself contains the relevant information.
-    if (bSection && !(bCompactStats && Row==21) &&
+    if (bSection && !(bCompactStats && Row==22) &&
         RowY+2.f*StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
     DrawRect(bSection
