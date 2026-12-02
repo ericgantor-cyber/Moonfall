@@ -42,6 +42,17 @@ inline constexpr FWeaponStyle WeaponStyles[]={
  {"ARCANE FOCUS",0.70f,0.90f,0.72f,0.75f,0.70f,0.55f}
 };
 inline constexpr int WeaponStyleCount=8;
+// Native fallback for unbound Focus weapons. Exact authored bindings win.
+// Tier upgrades keep identity; rarity/affix reforges can change identity.
+inline constexpr int NativeWeaponStyle(int Trait,int Rarity,int Tier){
+ if(Trait!=3||Tier<1||Tier>25||Rarity<1||Rarity>5)return 0;
+ return Rarity==1?4:Rarity==2?5:Rarity==3?6:7;
+}
+// Four merchant offers unlock in level order. Existing stock indices remain.
+inline constexpr int MagicalVendorCount(int Level){
+ return Level<1||Level>100?0:Level<10?1:Level<20?2:Level<30?3:4;
+}
+
 static_assert(sizeof(WeaponStyles)/sizeof(WeaponStyles[0])==WeaponStyleCount,"Weapon style count");
 inline constexpr const FWeaponStyle& WeaponStyle(int Style) noexcept {
  return WeaponStyles[Style>=0&&Style<WeaponStyleCount?Style:0];
