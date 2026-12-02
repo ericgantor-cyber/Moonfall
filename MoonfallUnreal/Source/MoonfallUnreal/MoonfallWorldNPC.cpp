@@ -299,6 +299,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  bool bRoutineHome=false;
  LivingIntent.Reset();
  bReviewingCombatReport=false;
+ FMoonfallWorldRumor CrimeEvidence;
+ bool bInvestigatingCrime=false;
+ if(bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion){
+  if(const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>())
+   bInvestigatingCrime=Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,CrimeEvidence);
+ }
  FMoonfallWorldRumor GuardReport;
  if (bUsePersonalityRoutines && bGuard && !bInConversation && !bHoldCompanion && Alert==MoonfallLivingSimulation::EAlertReaction::Normal) {
   if (const auto* Society=GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>()) {
@@ -328,6 +334,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // Keep the existing quest roles and guard shift rotation intact. Intent
   // names report decisions, not unimplemented activities or combat.
   if (bInConversation) LivingIntent=TEXT("Conversing");
+  else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
   else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):TEXT("On Duty");
@@ -377,6 +384,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
+ // A verified incident can redirect a guard within the established home
+ // patrol envelope, never toward the player's live position.
+ if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
+     &&!MoonfallLivingSimulation::Severe(Weather)){
+  FVector Direction=CrimeEvidence.Location-AuthoredHomeLocation;Direction.Z=0.f;
+  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f);
+ }
  if(bGuide){
   FVector Direction=HeroLocation-AuthoredHomeLocation;Direction.Z=0.f;
   const double Distance=Direction.Size2D();
@@ -388,7 +402,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport){
+  if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -460,6 +474,12 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
+  if(const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr){
+   FMoonfallWorldRumor Evidence;
+   if(Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,Evidence))return TEXT("Investigating Crime");
+  }
+ }
  if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||

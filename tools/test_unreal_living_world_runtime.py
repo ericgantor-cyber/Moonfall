@@ -1717,6 +1717,25 @@ int main(){
         self.assertNotIn("TActorIterator",witness)
         self.assertNotIn("ReportWitnessToGuard(",witness)
 
+    def test_guard_investigation_requires_crime_evidence_and_bounded_patrol(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        evidence=world.split("bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RegisterEncounter(",1)[0]
+        for token in ("!R.bCrime","R.ExpiresAt<=Time","ResidentCrime_",
+                      "R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100",
+                      "!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90",
+                      "if(!bDirect&&!bReported)continue;", "FMath::Square(1800.0)"):
+            self.assertIn(token,evidence)
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion",move)
+        self.assertIn('LivingIntent=TEXT("Investigating Crime")',move)
+        self.assertIn("CrimeEvidence.Location-AuthoredHomeLocation",move)
+        self.assertIn("Direction.GetClampedToMaxSize2D(65.f)",move)
+        self.assertIn("bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero",move)
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertIn('return TEXT("Investigating Crime")',npc)
+        self.assertNotIn("ApplyMoonfallDamage",move)
+
     def test_crime_reports_require_direct_evidence_and_live_guard_contact(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         header=(SRC/"MoonfallUnrealGameMode.h").read_text()
