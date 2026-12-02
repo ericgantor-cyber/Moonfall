@@ -1806,6 +1806,23 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_morality_epilogue_commits_once_and_preserves_legacy_saves(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        policy=(SRC/"MoonfallChronicle.h").read_text()
+        self.assertIn("int32 RecordedChronicleEnding=0",save)
+        self.assertIn("EndingForAlignment(int score)",policy)
+        self.assertIn("discovered==ValidDungeonBits&&defeated==ValidDungeonBits",policy)
+        self.assertIn("ValidEnding(Save->RecordedChronicleEnding",hero)
+        self.assertIn("RecordedChronicleEnding=Save->RecordedChronicleEnding",hero)
+        victory=hero.split("bool AMoonfallHeroPawn::MarkDungeonBossDefeated(",1)[1].split("bool AMoonfallHeroPawn::HasDiscoveredDungeon(",1)[0]
+        self.assertIn("if(bCompletesWorld&&RecordedChronicleEnding==0)",victory)
+        self.assertLess(victory.index("EndingForAlignment(MoralityAlignment)"),victory.index("if (!SaveWorldProgress())"))
+        self.assertIn("RecordedChronicleEnding=PreviousEnding",victory)
+        self.assertIn("Selected==5&&ChapterIndex==6&&ChronicleBeat",hud)
+        self.assertIn("RecordedEnding(Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated)",hud)
+
     def test_ascension_controller_and_bounded_presentation(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         header=(SRC/"MoonfallHeroPawn.h").read_text()
