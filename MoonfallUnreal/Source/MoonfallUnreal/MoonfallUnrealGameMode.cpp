@@ -12,6 +12,7 @@
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallChronicle.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -1261,8 +1262,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const auto PlannedEvent=MoonfallLivingSimulation::EncounterForWeather(
      Region,Phase,CurrentWeather);
  const int32 Danger=GetRegionalDanger(Region);
- const auto Event=Danger>=0?MoonfallLivingSimulation::ReactiveEncounter(
+ const auto ReactiveEvent=Danger>=0?MoonfallLivingSimulation::ReactiveEncounter(
      PlannedEvent,CurrentWeather,Danger,RegionalBossVictories[Region]):PlannedEvent;
+ const int32 Regime=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+    static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
+    ?Hero->RecordedChronicleEnding:0;
+ const auto Event=MoonfallLivingSimulation::RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.

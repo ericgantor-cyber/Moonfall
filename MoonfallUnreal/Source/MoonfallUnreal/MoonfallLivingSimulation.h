@@ -184,6 +184,25 @@ constexpr EEvent ReactiveEncounter(EEvent Planned,EWeather Weather,int Danger,in
  if(Danger<35&&DefeatedBosses==5&&Planned==EEvent::Monster)return EEvent::Merchant;
  return Planned;
 }
+// The caller supplies only a validated recorded Chronicle outcome (0 otherwise).
+// These modifiers never manufacture danger or override weather and safety.
+constexpr int RegimeWelfareOffset(int ending){return ending==1?2:ending==2?-2:0;}
+constexpr bool RegimeGuardWatch(int ending,int danger,bool eligible){
+ return eligible&&ending==2&&danger>=0&&danger<35;
+}
+constexpr EEvent RegimeEncounter(EEvent event,EWeather weather,int danger,int ending){
+ if(Severe(weather)||danger<0||danger>=35)return event;
+ if(ending==1&&event==EEvent::Dispute)return EEvent::Merchant;
+ if(ending==2&&event==EEvent::Merchant)return EEvent::Patrol;
+ return event;
+}
+static_assert(RegimeWelfareOffset(1)==2&&RegimeWelfareOffset(2)==-2&&RegimeWelfareOffset(3)==0);
+static_assert(RegimeGuardWatch(2,0,true)&&!RegimeGuardWatch(2,35,true)&&!RegimeGuardWatch(2,0,false));
+static_assert(RegimeEncounter(EEvent::Dispute,EWeather::Clear,0,1)==EEvent::Merchant);
+static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,0,2)==EEvent::Patrol);
+static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Storm,0,2)==EEvent::Merchant);
+static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,35,2)==EEvent::Merchant);
+static_assert(RegimeEncounter(EEvent::Merchant,EWeather::Clear,0,3)==EEvent::Merchant);
 // Regional concern is distinct from personal witness memory.
 enum class ERegionalRoutine { Normal, CautiousWork, GuardWatch, ReturnHome };
 constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){

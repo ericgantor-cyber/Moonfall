@@ -60,6 +60,7 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  float NextLocalWelfareRefreshAt=-1.f;
+ int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep=60.f);

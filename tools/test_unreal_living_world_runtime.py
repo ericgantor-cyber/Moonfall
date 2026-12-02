@@ -1770,7 +1770,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
@@ -1806,6 +1806,19 @@ int main(){
         self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
+
+    def test_chronicle_regime_respects_existing_simulation_budget(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("if(Severe(weather)||danger<0||danger>=35)return event",policy)
+        self.assertIn("RegimeWelfareOffset(CachedChronicleRegime)",npc)
+        self.assertIn("CachedChronicleRegime=0",npc)
+        self.assertIn("RegimeGuardWatch(CachedChronicleRegime,GetLocalRegionalDanger()",npc)
+        self.assertIn("if((bRegionalWatch||bRegimeWatch)&&Watch==WatchPoint::Unchanged)",npc)
+        self.assertIn("bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork",npc)
+        self.assertIn("RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime)",mode)
+        self.assertIn("RecordedEnding(Hero->RecordedChronicleEnding",mode)
 
     def test_recorded_ending_drives_bounded_npc_aftermath(self):
         policy=(SRC/"MoonfallChronicle.h").read_text()
@@ -2469,7 +2482,7 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
-        self.assertIn("(bReviewingCombatReport||bRegionalWatch)",move)
+        self.assertIn("(bReviewingCombatReport||bRegionalWatch||bRegimeWatch)",move)
         self.assertIn("GuardReport.Confidence,bReviewingCombatReport)",move)
         self.assertIn("RegionalWatchSector(GetTypeHash(ResidentId))",move)
         self.assertIn("AuthoredHomeLocation+FVector(Side,Front,0.f)",move)
@@ -2548,7 +2561,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
