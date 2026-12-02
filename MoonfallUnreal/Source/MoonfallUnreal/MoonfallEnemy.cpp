@@ -1133,6 +1133,42 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
   const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
+  // Resolve the committed support action instead of firing a projectile.
+  if(bSupportCastCommitted){
+   bSupportCastCommitted=false;
+   auto* Target=LockedSupportTarget.Get();
+   LockedSupportTarget.Reset();
+   NextAttackAt=FMath::Max(NextAttackAt,Now+MoonfallPackTactics::SupportRecovery);
+   float Restored=0.f;
+   if(HasAuthority()&&HasLiveEncounterParent()&&IsValid(Target)&&Target!=this
+       &&!Target->IsActorBeingDestroyed()&&Target->HasLiveEncounterParent()
+       &&!Target->bBoss&&!Target->bElite
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+       &&!Target->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+       &&IsValid(GetOwner())&&Target->GetOwner()==GetOwner()
+       &&DungeonChamberIndex>=0&&Target->DungeonChamberIndex==DungeonChamberIndex
+       &&Target->ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")))
+       &&EncounterBoss.Get()==Target->EncounterBoss.Get()){
+    const FVector From=GetActorLocation(),To=Target->GetActorLocation();
+    if(!From.ContainsNaN()&&!To.ContainsNaN()&&FVector::DistSquared2D(From,To)<FMath::Square(550.f)
+        &&FMath::Abs(From.Z-To.Z)<=100.f){
+     FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallSupportResolve),false,this);
+     FHitResult Block;
+     if(!GetWorld()->LineTraceSingleByChannel(Block,From,To,ECC_Visibility,Sight)||Block.GetActor()==Target){
+      const float Heal=MoonfallPackTactics::SupportHeal(Target->Health,Target->MaxHealthAtSpawn,Target->SupportHealsReceived);
+      if(Heal>0.f){
+       const float Before=Target->Health;
+       Target->Health=FMath::Min(Target->MaxHealthAtSpawn,Before+Heal);
+       Restored=Target->Health-Before;
+       if(Restored>0.f)++Target->SupportHealsReceived;
+      }
+     }
+    }
+   }
+   OnSupportHealResolved(Restored);
+   return;
+  }
   // A committed companion strike either hits that follower or misses.
   // Never redirect it to the hero if the follower moves, is dismissed or falls.
   if(bCompanionAttackCommitted){
@@ -1754,6 +1790,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // cap work even in massive continuously explored regions.
    static const FName DungeonEncounterTag(TEXT("MoonfallDungeonEncounter"));
    const bool bDungeonRole = ActorHasTag(DungeonEncounterTag);
+   bSupportCastCommitted=false;
+   LockedSupportTarget.Reset();
+   AMoonfallEnemy* SupportCandidate=nullptr;
+   float LowestSupportRatio=1.f;
+   const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
+      &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
+      &&ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
    if (!bBoss && !bSanctuaryPractice && (!bElite || bDungeonRole)) {
     const AMoonfallEnemy* Parent=EncounterBoss.Get();
     const bool bParentWinding=IsValid(Parent)&&HasLiveEncounterParent()&&FMath::IsFinite(Parent->WindupEndsAt)&&Parent->WindupEndsAt>Now;
@@ -1795,6 +1838,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          || Other->GetActorLocation().ContainsNaN()
          || FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0) continue;
      ++ConsideredAllies;
+     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
+         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+         &&MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f){
+      const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
+      if(Ratio<LowestSupportRatio){
+       LowestSupportRatio=Ratio;
+       SupportCandidate=*It;
+      }
+     }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
      if (FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now) {
@@ -1820,6 +1872,28 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        AddActorWorldOffset(Offset,true,&YieldHit);
       }
      }
+     return;
+    }
+   }
+   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()){
+    const FVector Aim=SupportCandidate->GetActorLocation();
+    FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
+    FHitResult SupportBlock;
+    if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
+        ||SupportBlock.GetActor()==SupportCandidate)){
+     LockedSupportTarget=SupportCandidate;
+     bSupportCastCommitted=true;
+     ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
+     CurrentWindup=MoonfallPackTactics::SupportWindup;
+     CurrentAttackMultiplier=1.f;
+     CurrentAttackRangeMultiplier=1.f;
+     bComboSecondHitPending=false;
+     bComboSecondHitActive=false;
+     bCompanionAttackCommitted=false;
+     LockedCompanionTarget.Reset();
+     CommittedSwordAngle=-1;
+     WindupEndsAt=Now+CurrentWindup;
+     OnSupportHealTelegraphed(Aim,CurrentWindup);
      return;
     }
    }
