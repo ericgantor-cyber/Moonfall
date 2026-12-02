@@ -2968,7 +2968,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
-     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane));
+     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
+     * MoonfallSpellBook::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School));
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3120,7 +3121,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    FHitResult Block;
    if(GetWorld()->LineTraceSingleByChannel(Block,SplashCenter,P,ECC_Visibility,Sight)
        &&Block.GetActor()!=Extra)continue;
-   const float Damage=SplashBase*MoonfallSpellBook::SplashScale(School,AppliedCount++);
+   const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
+       *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++);
    if(FMath::IsFinite(Damage)&&Damage>0.f)Extra->TakeSpellDamage(Damage);
   }
  }
