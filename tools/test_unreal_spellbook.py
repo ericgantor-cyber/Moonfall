@@ -334,9 +334,13 @@ int main() {
         wallet = hero.split("FString AMoonfallHeroPawn::GetWalletText() const", 1)[1].split("\n}", 1)[0]
         self.assertIn('TEXT("%lldg %llds %lldc | Salvage %d")', wallet)
         self.assertIn("Wallet.LooseCopper()),Salvage", wallet)
-        self.assertIn("Hero->bResidentMerchantMenu ? Hero->GetWalletText()", hud)
-        self.assertIn("BagWalletLine=FString::Printf", hud)
-        self.assertIn("GetTextSize(BagWalletLine", hud)
+        self.assertIn("if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(", hud)
+        self.assertIn("DrawCurrencyStrip(Left+18.f,Top+60.f", hud)
+        strip = hud.split("const auto DrawCurrencyStrip=", 1)[1].split("// Shared, fixed-cost panel frame", 1)[0]
+        for token in ('TEXT("%lldg")', 'TEXT("%llds")', 'TEXT("%lldc")', 'TEXT("Salvage %d")',
+                      "GetTextSize(Labels[I]", "Width/FMath::Max(1.f,Total)", "DrawText(Labels[I],Colors[I]"):
+            self.assertIn(token, strip)
+        self.assertIn("X+=(Widths[I]+Gap)*Scale;", strip)
         self.assertNotIn('TEXT("%s | %d-%d/%d | %d S")', hud)
 
     def test_merchant_transactions_reject_active_world_save(self):
