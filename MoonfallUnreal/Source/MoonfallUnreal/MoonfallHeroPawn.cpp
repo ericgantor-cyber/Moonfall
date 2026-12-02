@@ -89,6 +89,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "Components/PointLightComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Math/RotationMatrix.h"
 #include "Math/RandomStream.h"
 #include "Animation/AnimInstance.h"
@@ -989,6 +990,8 @@ AMoonfallHeroPawn::AMoonfallHeroPawn()
  FinisherSlashB = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FinisherSlashB"));
  FinisherSlashB->SetupAttachment(GetRootComponent());
  static ConstructorHelpers::FObjectFinder<UStaticMesh> SlashMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> AdornmentMesh(TEXT("/Engine/BasicShapes/Cone.Cone"));
+ if(AdornmentMesh.Succeeded())MoralityAdornmentMesh=AdornmentMesh.Object;
  for (UStaticMeshComponent* Slash : {FinisherSlashA, FinisherSlashB}) {
   if (SlashMesh.Succeeded()) Slash->SetStaticMesh(SlashMesh.Object);
   Slash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -1144,10 +1147,107 @@ void AMoonfallHeroPawn::BeginPlay() {
    if (IsValid(*It)) It->CheckHeroAtSpawn(this);
  }
 }
+void AMoonfallHeroPawn::ClearMoralityAdornments()
+{
+ if(IsValid(MoralityCrownFire))MoralityCrownFire->DestroyComponent();
+ MoralityCrownFire=nullptr;
+ if(IsValid(MoralityCrownGlow))MoralityCrownGlow->DestroyComponent();
+ MoralityCrownGlow=nullptr;
+ for(UStaticMeshComponent* Piece:MoralityAdornmentPieces)
+  if(IsValid(Piece))Piece->DestroyComponent();
+ MoralityAdornmentPieces.Reset();
+ CurrentMoralityAdornmentStage=0;
+}
+
+void AMoonfallHeroPawn::RefreshMoralityAdornments()
+{
+ if(IsActorBeingDestroyed()||GetNetMode()==NM_DedicatedServer||!GetWorld()||!GetRootComponent())return;
+ const int32 Stage=Health>0.f&&FMath::IsFinite(Health)?MoonfallWorldPolicy::AlignmentAdornmentStage(MoralityAlignment):0;
+ const bool bCrown=FMath::Abs(Stage)==2;
+ const bool bRadiant=Stage>0;
+ const float HalfHeight=GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+ const FVector CrownCenter(0.f,0.f,HalfHeight+18.f);
+ if(Stage!=CurrentMoralityAdornmentStage){
+  ClearMoralityAdornments();
+  if(Stage!=0&&IsValid(MoralityAdornmentMesh)){
+   CurrentMoralityAdornmentStage=Stage;
+   UMaterialInterface* Material=bRadiant?RadiantAdornmentMaterial:AbyssalAdornmentMaterial;
+   const auto AddPiece=[&](const FVector& From,const FVector& To,float Width,float Depth){
+    UStaticMeshComponent* Piece=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+    if(!IsValid(Piece))return;
+    Piece->SetupAttachment(GetRootComponent());
+    Piece->SetMobility(EComponentMobility::Movable);
+    Piece->SetStaticMesh(MoralityAdornmentMesh);
+    if(IsValid(Material))Piece->SetMaterial(0,Material);
+    Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Piece->SetGenerateOverlapEvents(false);
+    Piece->SetCanEverAffectNavigation(false);
+    Piece->SetCastShadow(false);
+    Piece->SetRelativeLocation((From+To)*0.5f);
+    Piece->SetRelativeRotation(FRotationMatrix::MakeFromZ(To-From).Rotator());
+    Piece->SetRelativeScale3D(FVector(Width/100.f,Depth/100.f,(To-From).Size()/100.f));
+    MoralityAdornmentPieces.Add(Piece);
+    Piece->RegisterComponent();
+   };
+   // Twelve separate tapered feathers form mirrored wings behind the shoulders.
+   // The abyssal silhouette sweeps lower; the celestial silhouette rises higher.
+   for(int32 Side=-1;Side<=1;Side+=2){
+    for(int32 Feather=0;Feather<6;++Feather){
+     const float T=Feather/5.f;
+     const FVector From(-30.f,Side*(13.f+25.f*T),HalfHeight*0.38f-22.f*T);
+     const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T),HalfHeight*0.38f+(bRadiant?82.f:60.f)-T*(bRadiant?144.f:170.f));
+     AddPiece(From,To,23.f-5.f*T,12.f);
+    }
+   }
+   if(bCrown){
+    // Six rising flame-shaped spires arranged around an open, floating crown.
+    for(int32 Index=0;Index<6;++Index){
+     const float Angle=Index*PI/3.f;
+     const FVector Radial(FMath::Cos(Angle),FMath::Sin(Angle),0.f);
+     AddPiece(CrownCenter+Radial*17.f,CrownCenter+Radial*23.f+FVector(0.f,0.f,22.f+(Index%2)*9.f),14.f,14.f);
+    }
+    MoralityCrownGlow=NewObject<UPointLightComponent>(this,NAME_None,RF_Transient);
+    if(IsValid(MoralityCrownGlow)){
+     MoralityCrownGlow->SetupAttachment(GetRootComponent());
+     MoralityCrownGlow->SetMobility(EComponentMobility::Movable);
+     MoralityCrownGlow->SetRelativeLocation(CrownCenter+FVector(0.f,0.f,10.f));
+     MoralityCrownGlow->SetLightColor(bRadiant?FLinearColor(1.f,0.64f,0.17f):FLinearColor(1.f,0.06f,0.015f));
+     MoralityCrownGlow->SetAttenuationRadius(190.f);
+     MoralityCrownGlow->SetIntensity(350.f);
+     MoralityCrownGlow->SetCastShadows(false);
+     MoralityCrownGlow->RegisterComponent();
+    }
+   }
+  }
+ }
+ // Authored looping fire is optional; the native crown and glow remain
+ // visible even without it. Reduced-motion mode suppresses moving particles.
+ const bool bFire=bCrown&&CurrentMoralityAdornmentStage==Stage&&!bReduceMotion&&IsValid(CrownFireSystem);
+ if(!bFire&&IsValid(MoralityCrownFire)){
+  MoralityCrownFire->DestroyComponent();MoralityCrownFire=nullptr;
+ }
+ if(bFire&&!IsValid(MoralityCrownFire)){
+  MoralityCrownFire=NewObject<UNiagaraComponent>(this,NAME_None,RF_Transient);
+  if(IsValid(MoralityCrownFire)){
+   MoralityCrownFire->SetupAttachment(GetRootComponent());
+   MoralityCrownFire->SetRelativeLocation(CrownCenter);
+   MoralityCrownFire->SetAutoActivate(false);
+   MoralityCrownFire->SetAsset(CrownFireSystem);
+   MoralityCrownFire->RegisterComponent();
+   MoralityCrownFire->Activate(true);
+  }
+ }
+}
+
 void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
 {
- if (IsActorBeingDestroyed() || GetNetMode() == NM_DedicatedServer || !IsValid(CharacterRig))
+ if (IsActorBeingDestroyed() || GetNetMode() == NM_DedicatedServer)
   return;
+ const double Now = FPlatformTime::Seconds();
+ if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
+ NextImmersionVisualRefreshAt = Now + 0.25;
+ RefreshMoralityAdornments();
+ if(!IsValid(CharacterRig))return;
  static const FName ImmersionControl(TEXT("WaterImmersion"));
  static const FName WearControl(TEXT("Combat.DamageWear"));
  static const FName FatigueControl(TEXT("Combat.Fatigue"));
@@ -1163,9 +1263,6 @@ void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
  const bool bAngelic=CharacterRig->MaterialScalars.Contains(AngelicControl);
  const bool bDemonic=CharacterRig->MaterialScalars.Contains(DemonicControl);
  if (!bImmersion && !bWear && !bFatigue && !bRadiance && !bCorruption && !bAngelic && !bDemonic) return;
- const double Now = FPlatformTime::Seconds();
- if (!FMath::IsFinite(Now) || (!bForce && Now < NextImmersionVisualRefreshAt)) return;
- NextImmersionVisualRefreshAt = Now + 0.25;
  // Re-resolve changed rigs and retry authored parameters even without a
  // swim-state transition. Identical scalar writes are already suppressed.
  if (bImmersion)
@@ -5888,6 +5985,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ClearMoralityAdornments();
  ReleaseBackpackPointer();
  CloseInventorySearch();
  ReleaseFishingPointer();
