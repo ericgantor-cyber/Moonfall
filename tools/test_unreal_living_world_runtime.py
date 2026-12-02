@@ -1806,6 +1806,20 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_diplomacy_uses_existing_danger_and_encounter_budget(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("BorderRelation(1,0,1,0,65)==BorderRelation(0,1,1,65,0)",policy)
+        self.assertIn("BorderRelation(1,3,3,0,65)==EDiplomacy::Unknown",policy)
+        self.assertIn("DiplomaticEncounter(EEvent::Merchant,EWeather::Storm,0,EDiplomacy::Rival)==EEvent::Merchant",policy)
+        self.assertIn("DiplomaticEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Rival)==EEvent::Rescue",policy)
+        self.assertIn("RegimeEncounter(ReactiveEvent,CurrentWeather,Danger,Regime)",mode)
+        self.assertIn("DiplomaticEncounter(RegimeEvent,CurrentWeather,Danger,Relation)",mode)
+        self.assertIn("BorderNeighbor(Region,CandidateOffset)",mode)
+        self.assertIn("BorderRelation(Selected,Selected-1",hud)
+        self.assertIn("BorderRelation(Selected,Selected+1",hud)
+
     def test_regional_leadership_reuses_protected_authored_residents(self):
         policy=(SRC/"MoonfallChronicle.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
