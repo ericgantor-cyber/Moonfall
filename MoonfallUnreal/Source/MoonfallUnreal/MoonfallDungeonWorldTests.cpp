@@ -585,7 +585,7 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  if(!TestNotNull(TEXT("Create campaign mastery fixture"),Campaign))return false;
  Mastery::State CampaignEarned{},CampaignDecoded{};
  if(!TestTrue(TEXT("Absent campaign record is legacy zero"),MoonfallMasterySave::ReadCampaign(*Campaign,CampaignDecoded)))return false;
- CampaignEarned.ElementXP={100,300,650,0,4800,8000};
+ CampaignEarned.ElementXP={100,300,650,1100,4800,8000};
  if(!TestTrue(TEXT("Write campaign mastery"),MoonfallMasterySave::WriteCampaign(CampaignEarned,*Campaign)))return false;
  TArray<uint8> CampaignBytes;
  if(!TestTrue(TEXT("Serialize campaign mastery"),UGameplayStatics::SaveGameToMemory(Campaign,CampaignBytes)))return false;
@@ -594,10 +594,10 @@ bool FMoonfallEquipmentSaveRoundTripTest::RunTest(const FString& Parameters)
  if(!TestTrue(TEXT("Read campaign mastery"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded)))return false;
  TestTrue(TEXT("All school XP retained"),CampaignDecoded.ElementXP==CampaignEarned.ElementXP);
  TestTrue(TEXT("Preview remains absent"),CampaignReload->SkillMasteryVersion==0&&CampaignReload->ElementalMasteryXP.IsEmpty());
- CampaignReload->CampaignElementalMasteryXP[3]=1;
- TestFalse(TEXT("Invalid reserved restoration XP rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
+ CampaignReload->CampaignElementalMasteryXP[3]=Mastery::MaxXP+1;
+ TestFalse(TEXT("Invalid restoration XP rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
  TestTrue(TEXT("Rejected read does not change output"),CampaignDecoded.ElementXP==CampaignEarned.ElementXP);
- CampaignReload->CampaignElementalMasteryXP[3]=0;
+ CampaignReload->CampaignElementalMasteryXP[3]=1100;
  CampaignReload->CampaignElementalMasteryVersion=2;
  TestFalse(TEXT("Future campaign record rejected"),MoonfallMasterySave::ReadCampaign(*CampaignReload,CampaignDecoded));
  CampaignReload->CampaignElementalMasteryVersion=1;
