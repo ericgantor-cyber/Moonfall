@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallPackTactics.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallIslandQuest.h"
@@ -1033,8 +1034,35 @@ static void TestRegionalElementalAffinities(){
     static_assert(RegionalResistance(2,0,true,true)==-1500);
     std::printf("Regional elemental affinity policy: %u cases.\n",Cases);
 }
+// Separate school XP shares the existing ten-rank curve and never mutates general mastery.
+static void TestElementalSchoolMastery(){
+    using namespace MoonfallSkillMastery;
+    unsigned Cases=0;
+    for(int School=-1;School<=6;++School)
+      for(int RankIndex=0;RankIndex<=MaxRank;++RankIndex)
+        for(int ChallengeIndex=0;ChallengeIndex<3;++ChallengeIndex)
+          for(int Confirmed=0;Confirmed<2;++Confirmed){
+            State S{};
+            if(IsHostileSchool(School))S.ElementXP[School]=RankThresholds[RankIndex];
+            State Next=S;
+            const auto C=static_cast<Challenge>(ChallengeIndex);
+            const bool Expected=Confirmed&&IsHostileSchool(School)&&RankIndex<MaxRank;
+            assert(TryAwardElementVictory(S,School,Confirmed!=0,Next,C)==Expected);
+            assert(Next.XP==S.XP&&Next.Collected==S.Collected&&Valid(Next));
+            for(int I=0;I<6;++I)
+              if(I!=School||!Expected)assert(Next.ElementXP[I]==S.ElementXP[I]);
+            if(Expected)assert(Next.ElementXP[School]==SaturatingXP(S.ElementXP[School],12*VictoryMultiplier(C)));
+            if(IsHostileSchool(School))assert(ElementBonusBps(S,School)==RankIndex*50);
+            else assert(ElementBonusBps(S,School)==0);
+            ++Cases;
+          }
+    assert(Cases==528);
+    State S{};S.ElementXP[3]=1;assert(!Valid(S));
+    std::printf("Elemental school mastery policy: %u cases.\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestElementalSchoolMastery();
     TestRegionalElementalAffinities();
     TestSpecializedReactionEffects();
     TestExpandedReactionDamage();
