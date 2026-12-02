@@ -46,6 +46,18 @@ inline constexpr FAttackProfile StyledProfile(int Angle,int Style) noexcept {
  return {P.Name,P.DamageScale*S.Damage,P.RecoveryScale*S.Recovery,
      P.RangeScale*S.Reach,P.Radius*S.Width,P.PostureScale*S.Posture};
 }
+// Multiple explicit progression bindings may overlap only if they agree.
+// Ambiguous or invalid matching entries fail closed to the legacy sword.
+struct FWeaponStyleChoice {
+ int Selected=-1;
+ bool Conflicted=false;
+ void Offer(int Style) noexcept {
+  if(Style<0||Style>3){Conflicted=true;return;}
+  if(Selected<0)Selected=Style;
+  else if(Selected!=Style)Conflicted=true;
+ }
+ int Resolve() const noexcept {return Conflicted||Selected<0?0:Selected;}
+};
 // Bounded sweep samples: near and far arcs on each eligible side.
 // Keep total secondary damage bounded even in dense enemy packs.
 inline constexpr int CleaveSlots=4;
