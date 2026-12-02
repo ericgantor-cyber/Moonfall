@@ -3,6 +3,26 @@
 #include "MoonfallSkillMastery.h"
 
 namespace MoonfallMasterySave {
+inline bool ReadCampaign(const UMoonfallPersistentSave& Save,MoonfallSkillMastery::State& Out){
+ namespace M=MoonfallSkillMastery;
+ M::State Next{};
+ if(Save.CampaignElementalMasteryVersion==0){
+  if(!Save.CampaignElementalMasteryXP.IsEmpty())return false;
+ }else{
+  if(Save.CampaignElementalMasteryVersion!=1||Save.CampaignElementalMasteryXP.Num()!=6)return false;
+  for(int I=0;I<6;++I)Next.ElementXP[I]=Save.CampaignElementalMasteryXP[I];
+ }
+ if(!M::Valid(Next))return false;
+ Out=Next;return true;
+}
+inline bool WriteCampaign(const MoonfallSkillMastery::State& State,UMoonfallPersistentSave& Save){
+ if(!MoonfallSkillMastery::Valid(State))return false;
+ Save.CampaignElementalMasteryXP.Reset(6);
+ for(int XP:State.ElementXP)Save.CampaignElementalMasteryXP.Add(XP);
+ Save.CampaignElementalMasteryVersion=1;
+ return true;
+}
+
 inline bool Read(const UMoonfallPersistentSave& Save,MoonfallSkillMastery::State& Out) {
  namespace M=MoonfallSkillMastery;
  if(Save.SkillMasteryVersion==0){
