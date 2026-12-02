@@ -4220,18 +4220,21 @@ void AMoonfallCombatHUD::DrawHUD()
  }
  if (!bCompactScreen) DrawText(TEXT("ESC  OPTIONS"), FLinearColor(0.73f, 0.70f, 0.83f, 0.85f),
           FMath::Max(16.f, Canvas->SizeX - 142.f), Canvas->SizeY - 37.f, nullptr, 0.82f);
- // Compact backpack status, not a permanent money or warning banner.
- // B remains the existing inventory key; this text has no new click target.
- if(Canvas->SizeX>=320.f&&Canvas->SizeY>=240.f){
-  const float BagWidth=FMath::Min(180.f,Canvas->SizeX-(CX+Radius+36.f));
+ // Backpack button shares exact geometry with native mouse routing.
+ const auto BagButton=MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY);
+ if(BagButton.Valid){
   UFont* BagFont=GEngine?GEngine->GetSmallFont():nullptr;
-  if(BagWidth>0.f&&IsValid(BagFont)){
+  if(IsValid(BagFont)){
    const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel();
    float LabelWidth=0.f,LabelHeight=0.f;
    GetTextSize(BagLabel,LabelWidth,LabelHeight,BagFont,1.f);
    if(FMath::IsFinite(LabelWidth)&&FMath::IsFinite(LabelHeight)&&LabelWidth>0.f&&LabelHeight>0.f){
-    const float Scale=FMath::Min(0.78f,FMath::Min(BagWidth/LabelWidth,16.f/LabelHeight));
-    DrawText(BagLabel,GetBagTint(),Canvas->SizeX-18.f-LabelWidth*Scale,Canvas->SizeY-19.f,BagFont,Scale);
+    const float Scale=FMath::Min(0.78f,FMath::Min((BagButton.W-12.f)/LabelWidth,(BagButton.H-4.f)/LabelHeight));
+    const FLinearColor Tint=GetBagTint();
+    DrawRect(FLinearColor(0.045f,0.055f,0.075f,0.94f),BagButton.X,BagButton.Y,BagButton.W,BagButton.H);
+    DrawRect(Tint,BagButton.X,BagButton.Y,BagButton.W,1.f);
+    DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H);
+    DrawText(BagLabel,Tint,BagButton.X+6.f,BagButton.Y+2.f,BagFont,Scale);
    }
   }
  }
