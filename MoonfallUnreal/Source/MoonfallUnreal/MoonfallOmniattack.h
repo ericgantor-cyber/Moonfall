@@ -52,7 +52,23 @@ inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Ripos
  if(!std::isfinite(Posture)||!std::isfinite(MaxPosture)||MaxPosture<=0.f||Posture<0.f||Posture>MaxPosture)return -1;
  return Posture>=MaxPosture*0.75f?2:-1;
 }
-inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1) noexcept {
+// Advisory horizontal contact estimate for an already known opponent.
+ // No extra collision queries, target movement or range extension.
+inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius) noexcept {
+ if(!std::isfinite(Range)||!std::isfinite(Forward)||!std::isfinite(SideSquared)
+    ||!std::isfinite(TargetRadius)||Range<=0.f||Forward<0.f||SideSquared<0.f||TargetRadius<0.f)return 0;
+ unsigned Mask=0;
+ for(int Angle=0;Angle<4;++Angle){
+  const auto& Attack=Profiles[Angle];
+  float End=Range*Attack.RangeScale;
+  End=End<60.f?60.f:End>350.f?350.f:End;
+  const float Beyond=Forward>End?Forward-End:0.f;
+  const float Contact=Attack.Radius+TargetRadius;
+  if(Beyond*Beyond+SideSquared<=Contact*Contact)Mask|=1u<<Angle;
+ }
+ return Mask;
+}
+inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1, unsigned Reachable=0) noexcept {
  // Reject impossible bit masks and step counts rather than entering a stuck bag.
  if ((Flow.Remaining & 0xf0u) != 0 || Flow.Step < 0 || Flow.Step > 4
      || Flow.Last < -1 || Flow.Last > 3) Reset(Flow);
@@ -61,6 +77,10 @@ inline int Next(FFlow& Flow, unsigned Roll, int Avoid = -1, int Prefer = -1) noe
  // The previous cycle's last direction cannot immediately repeat.
  if (Flow.Remaining == 0x0f && Flow.Last >= 0 && Flow.Last < 4)
   Choices = static_cast<std::uint8_t>(Choices & ~(1u << Flow.Last));
+ // A likely connecting attack takes priority, but never discard unused
+ // directions or force a repeat if none of the available angles can reach.
+ const auto InReach=static_cast<std::uint8_t>(Choices & Reachable);
+ if(InReach!=0)Choices=InReach;
  // Prefer exposed angles without discarding the final unused angle.
  if (ValidAngle(Avoid)) {
   const auto Exposed = static_cast<std::uint8_t>(Choices & ~(1u << Avoid));
