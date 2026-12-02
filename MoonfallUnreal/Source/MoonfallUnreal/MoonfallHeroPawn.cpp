@@ -8038,6 +8038,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  // The 30-bit permanent victory ledger doubles as the idempotency key for
  // completion salvage. No extra save schema or one-shot reward flags needed.
  const int32 PreviousMask = DefeatedDungeonBossMask;
+ const int32 PreviousEnding=RecordedChronicleEnding;
  const int32 PreviousSalvage = Salvage;
  const bool bCompletesZone = GetDefeatedDungeonBossCount(Zone) == 4;
  const bool bCompletesWorld = GetTotalDefeatedDungeonBosses() == 29;
@@ -8050,11 +8051,14 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  const int32 SafeSalvage = FMath::Clamp(Salvage, 0, MaxSalvage);
  const int32 SalvageEarned = FMath::Min(CompletionReward, MaxSalvage - SafeSalvage);
  DefeatedDungeonBossMask |= static_cast<int32>(1u << (Zone * 5 + Dungeon));
+ if(bCompletesWorld&&RecordedChronicleEnding==0)
+  RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
  Salvage = SafeSalvage + SalvageEarned;
  // Save BOTH new ledger and salvage in a single world-save write. A failing
  // save rolls both fields back. Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
+  RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
   return false;
  }
@@ -8589,6 +8593,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(ResolvedMoralityChoices.Num()>1024)return false;
  for(const auto& Pair:ResolvedMoralityChoices)
   if(Pair.Key.IsNone()||Pair.Key.ToString().Len()>96||Pair.Value<0||Pair.Value>9)return false;
+ if(!MoonfallChronicle::ValidEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
+ Save->RecordedChronicleEnding=RecordedChronicleEnding;
  Save->MoralityAlignment=MoralityAlignment;
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
@@ -8965,6 +8971,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   return false;
  }
+ if(!MoonfallChronicle::ValidEnding(Save->RecordedChronicleEnding,
+      Save->Version>=8?static_cast<uint32>(Save->DiscoveredDungeonMask):0u,
+      Save->Version>=10?static_cast<uint32>(Save->DefeatedDungeonBossMask):0u)){
+  bPersistentSaveWritesBlocked=true;
+  return false;
+ }
  // Validate pending/claimed rewards before applying loaded progress.
  if (Save->Version >= 9) {
   if (Save->DungeonTreasureStates.Num() > 420) {
@@ -9077,6 +9089,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ExploredZoneFogMasks = Save->Version >= 12 ? Save->ExploredZoneFogMasks : TArray<int64>();
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
+ RecordedChronicleEnding=Save->RecordedChronicleEnding;
  DungeonTreasureStates = Save->Version >= 9
    ? Save->DungeonTreasureStates : TArray<int32>();
  PendingWorldLoot = Save->Version >= 11
