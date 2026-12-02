@@ -2335,6 +2335,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for stat, threshold in (("Speed", "0.10f"), ("Leech", "0.05f"), ("Luck", "0.05f")):
             self.assertIn(f"TertiaryDRMark(Sheet{stat},{threshold})", hud)
         self.assertIn("EQUIPMENT SET BONUSES | %s | %s", hud)
+        for family, trait in (("Force", 1), ("Ward", 2), ("Focus", 3)):
+            self.assertIn(f"{family} %dpc | 2/3/4pc %s%s%s", hud)
+            for threshold in (2, 3, 4):
+                self.assertIn(f'Build{family}>={threshold}?TEXT("+"):TEXT("-")', hud)
+            self.assertIn(f"FourPieceSetBps({trait},Build{family})*0.01f", hud)
+        self.assertIn("raw crit +%.1f%%, mastery +%.1f%%", hud)
+        self.assertIn("raw vers +%.1f%%, armor +%.1f%% pre-cap", hud)
+        self.assertIn("raw haste +%.1f%%, mana regen +%.1f%%", hud)
         self.assertIn("MULTIPLE PATHS", hud)
         self.assertIn("return !bCompactStats || Row<=13 || Row==22 || Row==26 || Row==27", hud)
         self.assertIn("if(ShowStatRow(Row)) ++VisibleStatRowCount", hud)
