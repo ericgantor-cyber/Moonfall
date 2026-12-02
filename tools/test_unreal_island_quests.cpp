@@ -188,11 +188,23 @@ int main() {
         static_assert(AccessoryFocusManaBonus(false)==0.f&&AccessoryFocusManaBonus(true)==0.08f);
         for(int N=-1;N<=30;++N){
             const float WT=0.018f*N,WR=N*0.015f,AT=N*0.012f,AR=N*0.02f;
-            assert(WeaponTierSpellBonus(N)==(WT<0.f?0.f:WT>0.35f?0.35f:WT));
+            const float OldWeapon=WT<0.f?0.f:WT>0.35f?0.35f:WT;
+            const float ExpectedWeapon=OldWeapon+0.009f*Clamp(Clamp(N,0,25)-20,0,5);
+            assert(WeaponTierSpellBonus(N)==ExpectedWeapon);
+            if(N<=20)assert(WeaponTierSpellBonus(N)==OldWeapon);
+            if(N>0&&N<=25)assert(WeaponTierSpellBonus(N)>WeaponTierSpellBonus(N-1));
             assert(WeaponRaritySpellBonus(N)==(WR<0.f?0.f:WR>0.075f?0.075f:WR));
-            assert(AccessoryTierManaBonus(N)==(AT<0.f?0.f:AT>0.25f?0.25f:AT));
+            const float OldAccessory=AT<0.f?0.f:AT>0.25f?0.25f:AT;
+            const float ExpectedAccessory=OldAccessory+0.006f*Clamp(Clamp(N,0,25)-21,0,4);
+            assert(AccessoryTierManaBonus(N)==ExpectedAccessory);
+            if(N<=21)assert(AccessoryTierManaBonus(N)==OldAccessory);
+            if(N>0&&N<=25)assert(AccessoryTierManaBonus(N)>AccessoryTierManaBonus(N-1));
             assert(AccessoryRarityManaBonus(N)==(AR<0.f?0.f:AR>0.10f?0.10f:AR));
         }
+        static_assert(WeaponTierSpellBonus(25)>0.3949f&&WeaponTierSpellBonus(25)<0.3951f);
+        static_assert(AccessoryTierManaBonus(25)>0.2739f&&AccessoryTierManaBonus(25)<0.2741f);
+        static_assert(WeaponTierSpellBonus(999)==WeaponTierSpellBonus(25));
+        static_assert(AccessoryTierManaBonus(999)==AccessoryTierManaBonus(25));
         static_assert(EquipmentArmorCeiling==0.34f);
         static_assert(LegendaryArmorBonus(false)==0.f&&LegendaryArmorBonus(true)==0.015f);
         static_assert(LegendaryHasteBonus(false)==0.f&&LegendaryHasteBonus(true)==0.025f);
