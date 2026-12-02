@@ -229,8 +229,8 @@ int main() {
             if(L>1)assert(LevelSpellPowerMultiplier(L)>LevelSpellPowerMultiplier(L-1));
         }
         static_assert(MeleeLevelBonusBps(1)==0&&MeleeLevelBonusBps(0)==0);
-        static_assert(MeleeLevelBonusBps(31)==2400&&MeleeLevelBonusBps(32)==2440);
-        static_assert(MeleeLevelBonusBps(100)==5160&&MeleeLevelBonusBps(999)==5160);
+        static_assert(MeleeLevelBonusBps(31)==3000&&MeleeLevelBonusBps(32)==3070);
+        static_assert(MeleeLevelBonusBps(100)==7830&&MeleeLevelBonusBps(999)==7830);
         static_assert(SecondaryRating(0.f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.05f,0.05f,0.25f)==0.05f);
         static_assert(SecondaryRating(0.1f,0.f,0.2f)==0.1f);
@@ -245,18 +245,29 @@ int main() {
             if(I>1)assert(Effective>SecondaryRating((I-1)*0.001f,0.f,0.2f));
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
-        static_assert(EnemyHealthScaleBps(31,false)==19000&&EnemyHealthScaleBps(31,true)==20500);
-        static_assert(EnemyHealthScaleBps(100,false)==25900&&EnemyHealthScaleBps(100,true)==32920);
-        static_assert(EnemyHealthScaleBps(32,false)==19100&&EnemyHealthScaleBps(32,true)==20680);
+        static_assert(EnemyHealthScaleBps(31,false)==17500&&EnemyHealthScaleBps(31,true)==20500);
+        static_assert(EnemyHealthScaleBps(100,false)==22675&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyHealthScaleBps(32,false)==17575&&EnemyHealthScaleBps(32,true)==20680);
         static_assert(EnemyDamageScaleBps(1)==10000&&EnemyDamageScaleBps(100)==17740);
         static_assert(EnemyHealthScaleBps(-1,false)==10000&&EnemyHealthScaleBps(999,true)==32920);
         for(int L=2;L<=100;++L) {
-            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?300:100));
+            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?250:75));
             assert(EnemyHealthScaleBps(L,true)-EnemyHealthScaleBps(L-1,true)==(L<=31?350:180));
             assert(EnemyHealthScaleBps(L,false)<=EnemyHealthScaleBps(L,true));
             assert(EnemyDamageScaleBps(L)>EnemyDamageScaleBps(L-1));
             const int Step=MeleeLevelBonusBps(L)-MeleeLevelBonusBps(L-1);
-            assert(Step==(L<=31?80:40));
+            assert(Step==(L<=31?100:70));
+            const int Early=Clamp(L-1,0,30),Late=Clamp(L-31,0,69);
+            const int OldNormal=10000+300*Early+100*Late;
+            const int OldMelee=10000+80*Early+40*Late;
+            const int NewMelee=10000+MeleeLevelBonusBps(L);
+            const int NewNormal=EnemyHealthScaleBps(L,false);
+            // Compare level-only damage / HP ratios without float rounding.
+            assert(1LL*NewMelee*OldNormal>1LL*OldMelee*NewNormal);
+            assert(NewNormal<OldNormal);
+            assert(NewMelee>OldMelee);
+            assert(EnemyHealthScaleBps(L,true)==10000+350*Early+180*Late);
+            assert(EnemyDamageScaleBps(L)==10000+120*Early+60*Late);
         }
     }
     using namespace MoonfallIslandQuest;
