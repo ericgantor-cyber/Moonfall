@@ -15,7 +15,7 @@ struct FSpell {
 inline constexpr FSpell Spells[6] = {
  {"Ember Bolt", "Flame", "Fire strike; splashes one enemy and burns its primary target.", 16.f, 0.8f, false},
  {"Frost Shard", "Frost", "Frost strike; chills, freezes on repeat hits, and inflicts frostbite.", 13.f, 0.65f, false},
- {"Eclipse Lance", "Arcane", "Heavy arcane strike; strong posture pressure.", 22.f, 1.2f, false},
+ {"Eclipse Lance", "Arcane", "Heavy arcane strike; dispels enemy protective wards.", 22.f, 1.2f, false},
  {"Mending Light", "Restoration", "Restores 24 health times spell power. No cast at full health.", 25.f, 2.f, true},
  {"Storm Spark", "Storm", "Storm strike; splashes up to two nearby enemies.", 18.f, 1.f, false},
  {"Thorn Dart", "Nature", "Nature strike; weakens and poisons ordinary foes.", 14.f, 0.9f, false}
@@ -96,6 +96,31 @@ inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
 }
 
 
+// Fixed-size read-only status projection shared by native HUD and tests.
+enum class StatusId { Freeze, Chill, Burn, Poison, Frostbite, Weakness, Ward };
+struct FStatusEntry {StatusId Id;float Seconds,Duration;};
+struct FStatusSnapshot {
+ FStatusEntry Entries[7]{};
+ int Count=0;
+ void Add(StatusId Id,float Until,float Now,float Duration){
+  if(Count>=7||!std::isfinite(Now)||Now<0.f||!std::isfinite(Until)
+      ||Until<=Now||Until-Now>Duration+0.001f)return;
+  Entries[Count++]={Id,Until-Now,Duration};
+ }
+};
+inline FStatusSnapshot StatusSnapshot(const FDebuffs& D,const FPeriodicState& P,
+ float Now,bool Eligible,bool Ward,float WardUntil){
+ FStatusSnapshot S{};
+ if(!Eligible)return S;
+ if(Frozen(D,Now,true))S.Add(StatusId::Freeze,D.FreezeUntil,Now,FreezeDuration);
+ if(DebuffActive(D.ChillUntil,Now))S.Add(StatusId::Chill,D.ChillUntil,Now,DebuffDuration);
+ if(PeriodicActive(P.Burn,Now))S.Add(StatusId::Burn,P.Burn.Until,Now,4.f);
+ if(PeriodicActive(P.Poison,Now))S.Add(StatusId::Poison,P.Poison.Until,Now,4.f);
+ if(PeriodicActive(P.Frost,Now))S.Add(StatusId::Frostbite,P.Frost.Until,Now,4.f);
+ if(DebuffActive(D.WeakenUntil,Now))S.Add(StatusId::Weakness,D.WeakenUntil,Now,DebuffDuration);
+ if(Ward)S.Add(StatusId::Ward,WardUntil,Now,4.f);
+ return S;
+}
 // A single per-enemy elemental mark. Time is authoritative world game time.
 // Same-school hits refresh; a different school replaces or consumes a mark.
 // Healing, invalid clocks, and invalid schools cannot create a reaction.
