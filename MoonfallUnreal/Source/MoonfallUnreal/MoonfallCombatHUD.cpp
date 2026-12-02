@@ -2438,8 +2438,11 @@ void AMoonfallCombatHUD::DrawHUD()
    const float SheetSpeed=Hero->GetSpeedBonus(),SheetLeech=Hero->GetLeechBonus(),SheetLuck=Hero->GetRingLuckBonus();
    const auto ShieldStyle=Hero->GetEquippedShieldStyle();
    const float ShieldProtection=Hero->GetEquippedShieldProtection();
+   const float EffectiveShield=FMath::Max(0.f,Hero->GetEquipmentArmorMitigation()-Hero->GetEquipmentArmorMitigation(false));
    const FString ShieldStatus=ShieldProtection>0.f
-       ? FString::Printf(TEXT(" | Shield +%.1f%%"),ShieldProtection*100.f)
+       ? (EffectiveShield>0.00001f
+          ? FString::Printf(TEXT(" | Shield +%.1f%%"),EffectiveShield*100.f)
+          : FString(TEXT(" | Shield: armor cap")))
        : ShieldStyle!=EMoonfallShieldStyle::None
          ? FString(TEXT(" | Shield inactive (weapon)")) : FString();
    const FString CharacterLines[] = {
@@ -2996,18 +2999,12 @@ void AMoonfallCombatHUD::DrawHUD()
    Trait = Decoded.Trait; Rarity = Decoded.Rarity; Tier = Decoded.Tier;
   };
   int32 WeaponTrait = 0, WeaponRarity = 0, WeaponTier = 0;
-  int32 ArmorTrait = 0, ArmorRarity = 0, ArmorTier = 0;
   int32 AccessoryTrait = 0, AccessoryRarity = 0, AccessoryTier = 0;
   ReadOwnedGear(0, WeaponTrait, WeaponRarity, WeaponTier);
-  ReadOwnedGear(1, ArmorTrait, ArmorRarity, ArmorTier);
   ReadOwnedGear(2, AccessoryTrait, AccessoryRarity, AccessoryTier);
   const float WeaponBonusPct = 100.f * (FMath::Clamp(0.018f * WeaponTier, 0.f, 0.35f)
     + (WeaponTrait == 1 && WeaponRarity > 0 ? 0.06f : 0.f) + WeaponRarity * 0.015f);
-  const float ArmorMitigationPct = 100.f * FMath::Min(0.34f, FMath::Min(0.28f, ArmorTier * 0.01f)
-    + (ArmorTrait == 2 && ArmorRarity > 0 ? 0.06f : 0.f) + ArmorRarity * 0.005f
-    + Hero->GetVersatilityBonus() * 0.5f
-    + (Hero->GetSetPieceCount(2) >= 3 ? 0.025f : 0.f)
-    + (Hero->HasLegendaryPerk(1) ? 0.015f : 0.f));
+  const float ArmorMitigationPct = 100.f * Hero->GetEquipmentArmorMitigation();
   const float ManaRegenBonusPct = 100.f * (FMath::Clamp(AccessoryTier * 0.012f, 0.f, 0.25f)
     + (AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f) + AccessoryRarity * 0.02f
     + (Hero->GetSetPieceCount(3) >= 3 ? 0.06f : 0.f));
