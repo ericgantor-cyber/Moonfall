@@ -1717,6 +1717,23 @@ int main(){
         self.assertNotIn("TActorIterator",witness)
         self.assertNotIn("ReportWitnessToGuard(",witness)
 
+    def test_wanted_status_requires_guard_evidence_and_expires_without_morality(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        read=mode.split("int32 AMoonfallUnrealGameMode::GetWantedSeconds(",1)[1].split("void AMoonfallUnrealGameMode::RecordWantedEvidence(",1)[0]
+        self.assertIn("WantedSuspect.Get()!=Hero",read)
+        self.assertIn("WantedUntil<=Now",read)
+        self.assertIn("WantedUntil-Now,0.0,300.0",read)
+        write=mode.split("void AMoonfallUnrealGameMode::RecordWantedEvidence(",1)[1].split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[0]
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",write)
+        self.assertIn("FMath::Min(ExpiresAt,Now+300.0)",write)
+        self.assertNotIn("Morality",write+read)
+        report=mode.split("void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(",1)[1].split("void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(",1)[0]
+        self.assertIn("Pending.Suspect.Get()!=Hero",report)
+        self.assertLess(report.index("Society->ReportWitnessToGuard("),report.index("RecordWantedEvidence(Hero,Evidence.ExpiresAt)"))
+        self.assertIn('TEXT("WANTED | Guard alert %d:%02d")',hud)
+        self.assertIn("CrimeMode->GetWantedSeconds(Hero)",hud)
+
     def test_guard_investigation_requires_crime_evidence_and_bounded_patrol(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()

@@ -69,6 +69,8 @@ public:
  void UnregisterLivingResident(AMoonfallWorldNPC* Resident);
  // Called only after a confirmed player-caused resident death commits.
  void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
+ // World-local single-player status; no persistent bounty or morality coupling.
+ int32 GetWantedSeconds(const AMoonfallHeroPawn* Hero) const;
  // Explicit local recruitment; only one registered trusted scout per world.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Companion")
  bool RecruitLocalCompanion(AMoonfallHeroPawn* Hero, AMoonfallWorldNPC* Resident);
@@ -163,7 +165,11 @@ private:
  struct FPendingCrimeReport {
   TWeakObjectPtr<AMoonfallWorldNPC> Witness;
   FName RumorId=NAME_None;
+  TWeakObjectPtr<const AMoonfallHeroPawn> Suspect;
  };
+ TWeakObjectPtr<const AMoonfallHeroPawn> WantedSuspect;
+ double WantedUntil=0.0;
+ void RecordWantedEvidence(const AMoonfallHeroPawn* Hero,double ExpiresAt);
  TArray<FPendingCrimeReport,TInlineAllocator<32>> PendingCrimeReports;
  void ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero);
  void ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates);

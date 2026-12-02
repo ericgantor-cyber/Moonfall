@@ -558,6 +558,21 @@ bool AMoonfallUnrealGameMode::DismissLocalCompanion(AMoonfallHeroPawn* Hero){
  ReturningCompanion->bFollowerWaypointValid=false;ReturningCompanion->NextFollowerPathAt=-1.f;
  LocalCompanion.Reset();CompanionOwner.Reset();LocalCompanionStance=EMoonfallCompanionStance::Passive;LocalCompanionRole=EMoonfallCompanionRole::Balanced;LocalCompanionTraining=0;return true;
 }
+int32 AMoonfallUnrealGameMode::GetWantedSeconds(const AMoonfallHeroPawn* Hero) const {
+ if(!GetWorld()||!IsValid(Hero)||WantedSuspect.Get()!=Hero
+    ||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed())return 0;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(WantedUntil)||WantedUntil<=Now)return 0;
+ return FMath::CeilToInt(FMath::Clamp(WantedUntil-Now,0.0,300.0));
+}
+void AMoonfallUnrealGameMode::RecordWantedEvidence(const AMoonfallHeroPawn* Hero,double ExpiresAt) {
+ if(!HasAuthority()||!GetWorld()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||!Hero->IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(ExpiresAt)||ExpiresAt<=Now)return;
+ if(WantedSuspect.Get()!=Hero){WantedSuspect=Hero;WantedUntil=0.0;}
+ WantedUntil=FMath::Max(WantedUntil,FMath::Min(ExpiresAt,Now+300.0));
+}
 void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn* Hero) {
  UWorld* World=GetWorld();
  if(!HasAuthority()||!World||!IsValid(Hero)||Hero->GetWorld()!=World||PendingCrimeReports.IsEmpty())return;
@@ -567,6 +582,7 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
  // contacts rather than blocking other witnesses behind the first entry.
  const FPendingCrimeReport Pending=PendingCrimeReports[0];
  PendingCrimeReports.RemoveAt(0);
+ if(Pending.Suspect.Get()!=Hero)return;
  AMoonfallWorldNPC* Witness=Pending.Witness.Get();
  if(!IsValid(Witness)||Witness->IsActorBeingDestroyed()||Witness->bAmbientVisitor
     ||Witness->GetResidentCombatHealth()<=0.f||Hero->IsResidentDeathRecorded(Witness)
@@ -602,6 +618,7 @@ void AMoonfallUnrealGameMode::ProcessResidentCrimeReport(const AMoonfallHeroPawn
   const FVector Eye(0,0,55);
   if(!World->LineTraceSingleByChannel(Hit,From+Eye,Guard->GetActorLocation()+Eye,ECC_Visibility,Params)
      &&Society->ReportWitnessToGuard(Witness->ResidentId,Guard->ResidentId,Pending.RumorId)){
+   RecordWantedEvidence(Hero,Evidence.ExpiresAt);
    Guard->WitnessNearbyDanger(World->GetTimeSeconds());
    return;
   }
@@ -660,8 +677,12 @@ void AMoonfallUnrealGameMode::PublishResidentKillWitnesses(
   if(Society->PublishObservation(NPC->ResidentId,RumorId,Crime,true,300.f)){
    NPC->WitnessNearbyDanger(Now);
    // A guard who directly witnessed the crime already has stronger evidence.
-   if(NPC->SocialRole!=FName(TEXT("Guard"))&&PendingCrimeReports.Num()<32)
-    PendingCrimeReports.Add(FPendingCrimeReport{NPC,RumorId});
+   if(NPC->SocialRole==FName(TEXT("Guard"))){
+    FMoonfallWorldRumor Evidence;
+    if(Society->GetRumor(NPC->ResidentId,RumorId,Evidence))
+     RecordWantedEvidence(Hero,Evidence.ExpiresAt);
+   }else if(PendingCrimeReports.Num()<32)
+    PendingCrimeReports.Add(FPendingCrimeReport{NPC,RumorId,Hero});
   }
  }
 }

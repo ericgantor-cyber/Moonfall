@@ -3822,6 +3822,12 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");
   }
+  // Keep the primary objective and existing tracker bounds unchanged.
+  // A known crime takes priority over ambient context until evidence expires.
+  if(const auto* CrimeMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
+   const int32 WantedSeconds=CrimeMode->GetWantedSeconds(Hero);
+   if(WantedSeconds>0)Context=FString::Printf(TEXT("WANTED | Guard alert %d:%02d"),WantedSeconds/60,WantedSeconds%60);
+  }
   const float Width = FMath::Min(560.f, Canvas->SizeX - 40.f);
   const float Left = 20.f;
   // The quest tracker must not cover the centered boss health/attack HUD.
