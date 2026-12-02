@@ -49,6 +49,14 @@ namespace MoonfallAttributes {
  constexpr float MightSpellBonus(int Points) {return TraitBonus(Points,0.001f,0.10f);}
  constexpr float InsightManaBonus(int Points) {return TraitBonus(Points,0.002f,0.20f);}
  constexpr float ResolveStaminaBonus(int Points) {return TraitBonus(Points,0.003f,0.30f);}
+ // Core gear contributions shared by the equipped-item preview and gameplay.
+ // Individual terms preserve the original addition order at each call site.
+ constexpr float WeaponTierSpellBonus(int Tier) {return TraitBonus(Tier,0.018f,0.35f);}
+ constexpr float WeaponRaritySpellBonus(int Rarity) {return TraitBonus(Rarity,0.015f,0.075f);}
+ constexpr float WeaponForceSpellBonus(bool Active) {return Active?0.06f:0.f;}
+ constexpr float AccessoryTierManaBonus(int Tier) {return TraitBonus(Tier,0.012f,0.25f);}
+ constexpr float AccessoryRarityManaBonus(int Rarity) {return TraitBonus(Rarity,0.02f,0.10f);}
+ constexpr float AccessoryFocusManaBonus(bool Active) {return Active?0.08f:0.f;}
  // Owned boots grant 0.4% ground movement speed per tier, capped at 10%.
  constexpr int SpeedBonusBps(int FeetTier) {return 40*Clamp(FeetTier,0,25);}
  // Owned bracers convert 0.2% of confirmed damage per tier into health, capped at 5%.
