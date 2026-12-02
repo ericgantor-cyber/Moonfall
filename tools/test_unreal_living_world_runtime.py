@@ -116,6 +116,15 @@ int main(){
   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,0,true)==score);
   assert(MoonfallWorldPolicy::AlignmentAfterResidentKill(score,true,true,false,25)==score);
  }
+ // Exhaustively cover every valid alignment with boundary and extreme deltas.
+ for(int score=-1000;score<=1000;++score){
+  for(int delta : {std::numeric_limits<int>::min(),-2001,-2000,-1500,-1001,-1000,-25,-1,0,1,25,1000,1001,1500,2000,2001,std::numeric_limits<int>::max()}){
+   const long long sum=static_cast<long long>(score)+delta;
+   const int expected=sum<-1000?-1000:sum>1000?1000:static_cast<int>(sum);
+   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,delta,true)==expected);
+   assert(MoonfallWorldPolicy::AlignmentAfterDeed(score,delta,false)==score);
+  }
+ }
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::max(),true)==1000);
  assert(MoonfallWorldPolicy::AlignmentAfterDeed(0,std::numeric_limits<int>::min(),true)==-1000);
  assert(MoonfallWorldPolicy::NewsPriority(56,true,30)>MoonfallWorldPolicy::NewsPriority(75,false,180));
