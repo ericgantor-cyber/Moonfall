@@ -2892,6 +2892,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  // All targets in one cast use the same mastery snapshot.
  const int SchoolMasteryRank=GetElementMasteryRank(School);
+ const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(GetEquippedWeaponMoveset()),School);
  int32 MagicTrait=0,MagicRarity=0,MagicTier=0;
  const bool bMagicWeapon=DecodeEquippedItem(GetEquipmentSlotCode(0),0,MagicTrait,MagicRarity,MagicTier);
  const auto Attunement=bMagicWeapon?MoonfallSpellBook::WeaponAttunement(School,MagicTrait,MagicTier,MagicRarity,
@@ -2986,7 +2987,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
-     * (1.f+ElementMasteryBonus(School)) * Attunement.Primary
+     * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
      * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
@@ -3063,7 +3064,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank);
     MoonfallSpellBook::CommitCriticalFreeze(Enemy->ElementDebuffs,Time,CriticalEffect,true);
     Enemy->DelayElementalRecovery(Time,FMath::Min(0.65f,CriticalEffect.RecoverySeconds));
-    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic,Time,true))
+    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic,Time,true))
      Enemy->ElementPeriodicSource=this;
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
      const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
@@ -3169,7 +3170,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash;
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash;
    if(FMath::IsFinite(Damage)&&Damage>0.f){
     const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
         Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
@@ -3187,7 +3188,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if (School == 3) {
   const float Before=Health;
   const bool bCombat=IsRecentlyInCombatForAmbientAI();
-  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing);
+  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing);
   AwardRestorationMastery(Health-Before,Time,bCombat);
   OnHealthChanged(Health, MaxHealth);
  }
@@ -3640,7 +3641,7 @@ EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
  if(Code<=0)return EMoonfallWeaponMoveset::BalancedSword;
  const auto* Style=WeaponMovesets.Find(Code);
  if(Style){
-  if(static_cast<uint8>(*Style)>3u)return EMoonfallWeaponMoveset::BalancedSword;
+  if(static_cast<uint8>(*Style)>=MoonfallOmniattack::WeaponStyleCount)return EMoonfallWeaponMoveset::BalancedSword;
   return *Style;
  }
  // Refuse oversized authored lists rather than silently ignoring overlaps.
