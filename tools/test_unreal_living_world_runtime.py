@@ -109,6 +109,10 @@ int main(){
  assert(!MoonfallWorldPolicy::CompanionTravelFormation(250000,0,true,true));
  assert(MoonfallWorldPolicy::CompanionTravelStepCap(550,900*900)==100);
  for(int score=-1000;score<=1000;++score){
+  const int stage=MoonfallWorldPolicy::AlignmentAdornmentStage(score);
+  const int expectedStage=score<=-900?-2:score<=-750?-1:score>=900?2:score>=750?1:0;
+  assert(stage==expectedStage);
+  assert(stage==-MoonfallWorldPolicy::AlignmentAdornmentStage(-score));
   const auto v=MoonfallWorldPolicy::AlignmentVisuals(score);
   const auto mirror=MoonfallWorldPolicy::AlignmentVisuals(-score);
   assert(v.Radiance==mirror.Corruption&&v.Angelic==mirror.Demonic);
@@ -1726,6 +1730,22 @@ int main(){
         self.assertIn("AlignmentVisuals(MoralityAlignment)",refresh)
         self.assertNotIn("SetTimer(",refresh)
         self.assertNotIn("SetSkeletalMesh",refresh)
+
+    def test_native_morality_adornments_are_cosmetic_bounded_and_reversible(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        header=(SRC/"MoonfallHeroPawn.h").read_text()
+        visual=hero.split("void AMoonfallHeroPawn::RefreshMoralityAdornments()",1)[1].split("void AMoonfallHeroPawn::RefreshImmersionVisual",1)[0]
+        cleanup=hero.split("void AMoonfallHeroPawn::ClearMoralityAdornments()",1)[1].split("void AMoonfallHeroPawn::RefreshMoralityAdornments",1)[0]
+        for token in ("AlignmentAdornmentStage(MoralityAlignment)", "Stage!=CurrentMoralityAdornmentStage", "Feather<6", "Index<6", "ECollisionEnabled::NoCollision", "SetGenerateOverlapEvents(false)", "SetCanEverAffectNavigation(false)", "GetNetMode()==NM_DedicatedServer", "!bReduceMotion", "CrownFireSystem"):
+            self.assertIn(token,visual)
+        self.assertIn("MoralityAdornmentPieces.Reset()",cleanup)
+        self.assertIn("MoralityCrownFire->DestroyComponent()",cleanup)
+        self.assertIn("MoralityCrownGlow->DestroyComponent()",cleanup)
+        self.assertIn("ClearMoralityAdornments();",visual)
+        self.assertIn("RefreshMoralityAdornments();",hero)
+        self.assertIn("UPROPERTY(Transient) TArray<UStaticMeshComponent*> MoralityAdornmentPieces",header)
+        for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
+            self.assertNotIn(forbidden,visual)
 
     def test_resident_moral_dialogue_saves_cost_and_choice_together(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
