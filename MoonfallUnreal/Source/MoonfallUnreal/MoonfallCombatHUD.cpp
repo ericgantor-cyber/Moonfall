@@ -2498,13 +2498,13 @@ void AMoonfallCombatHUD::DrawHUD()
      FString::Printf(TEXT("EQUIPMENT SET BONUSES | %s | %s"),BuildStyle,*BuildNext),
      FString::Printf(TEXT("Force %dpc | 2/3/4pc %s%s%s | raw crit +%.1f%%, mastery +%.1f%%"),
        BuildForce,BuildForce>=2?TEXT("+"):TEXT("-"),BuildForce>=3?TEXT("+"):TEXT("-"),BuildForce>=4?TEXT("+"):TEXT("-"),
-       BuildForce>=2?3.f:0.f,(BuildForce>=3?4.f:0.f)+MoonfallAttributes::FourPieceSetBps(1,BuildForce)*0.01f),
+       MoonfallAttributes::TwoPieceSetBonus(1,BuildForce)*100.f,MoonfallAttributes::ThreePieceSetBonus(1,BuildForce)*100.f+MoonfallAttributes::FourPieceSetBps(1,BuildForce)*0.01f),
      FString::Printf(TEXT("Ward %dpc | 2/3/4pc %s%s%s | raw vers +%.1f%%, armor +%.1f%% pre-cap"),
        BuildWard,BuildWard>=2?TEXT("+"):TEXT("-"),BuildWard>=3?TEXT("+"):TEXT("-"),BuildWard>=4?TEXT("+"):TEXT("-"),
-       (BuildWard>=2?3.f:0.f)+MoonfallAttributes::FourPieceSetBps(2,BuildWard)*0.01f,BuildWard>=3?2.5f:0.f),
+       MoonfallAttributes::TwoPieceSetBonus(2,BuildWard)*100.f+MoonfallAttributes::FourPieceSetBps(2,BuildWard)*0.01f,MoonfallAttributes::ThreePieceSetBonus(2,BuildWard)*100.f),
      FString::Printf(TEXT("Focus %dpc | 2/3/4pc %s%s%s | raw haste +%.1f%%, mana regen +%.1f%%"),
        BuildFocus,BuildFocus>=2?TEXT("+"):TEXT("-"),BuildFocus>=3?TEXT("+"):TEXT("-"),BuildFocus>=4?TEXT("+"):TEXT("-"),
-       (BuildFocus>=2?4.f:0.f)+MoonfallAttributes::FourPieceSetBps(3,BuildFocus)*0.01f,BuildFocus>=3?6.f:0.f),
+       MoonfallAttributes::TwoPieceSetBonus(3,BuildFocus)*100.f+MoonfallAttributes::FourPieceSetBps(3,BuildFocus)*0.01f,MoonfallAttributes::ThreePieceSetBonus(3,BuildFocus)*100.f),
      TEXT("DUNGEON CAMPAIGN"),
      FString::Printf(TEXT("Bosses %d / 30  |  Zones cleared %d / 6  |  Entries %d / 30"),
        Hero->GetTotalDefeatedDungeonBosses(),
@@ -3062,7 +3062,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float ArmorMitigationPct = 100.f * Hero->GetEquipmentArmorMitigation();
   const float ManaRegenBonusPct = 100.f * (FMath::Clamp(AccessoryTier * 0.012f, 0.f, 0.25f)
     + (AccessoryTrait == 3 && AccessoryRarity > 0 ? 0.08f : 0.f) + AccessoryRarity * 0.02f
-    + (Hero->GetSetPieceCount(3) >= 3 ? 0.06f : 0.f));
+    + MoonfallAttributes::ThreePieceSetBonus(3,Hero->GetSetPieceCount(3)));
   DrawText(FString::Printf(TEXT("Equipped: +%.1f%% spell damage  |  %.1f%% protection  |  +%.1f%% mana regen"),
     WeaponBonusPct, ArmorMitigationPct, ManaRegenBonusPct),
     FLinearColor(0.76f,0.90f,0.99f), Left + 18.f, Top + 75.f,
