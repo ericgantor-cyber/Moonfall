@@ -318,6 +318,44 @@ inline bool EquippedColors(const Ledger& L,const std::vector<uint64_t>& Equipped
  }
  Out=C;return true;
 }
+
+// Rune Forge recipes use only loose runes; socketed runes cannot be consumed.
+// Salvage and completed crafts are caller-owned until native integration.
+struct ForgeProgress {
+ int Crafts=0;
+ static constexpr int MaxCrafts=10000;
+ bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts;}
+ int Rank()const{return !Valid()?0:Crafts>=45?10:1+Crafts/5;}
+};
+struct Recipe {
+ Rune Output=Rune::Empty,Input=Rune::Empty;
+ int Copies=0,Salvage=0,RequiredRank=0;
+ bool Valid()const{return ValidRune(Output)&&Salvage>0&&RequiredRank>0;}
+};
+inline constexpr Recipe ForgeRecipe(Rune Output){
+ if(!ValidRune(Output))return {};
+ const int Q=RuneQuality(Output);
+ const bool Meta=RuneColor(Output)==Color::Meta,Prismatic=RuneColor(Output)==Color::Prismatic;
+ if(Q==1)return {Output,Rune::Empty,0,Meta?60:Prismatic?45:20,Meta?5:Prismatic?4:1};
+ return {Output,AtQuality(Output,Q-1),3,Q==2?30:90,
+         Q==2?(Meta?6:Prismatic?5:3):(Meta?10:Prismatic?8:7)};
+}
+inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ const Recipe R=ForgeRecipe(Output);
+ if(!Bag.Valid()||!P.Valid()||!R.Valid()||P.Rank()<R.RequiredRank||Salvage<R.Salvage
+     ||Bag.Counts[int(Output)]>=MaxOwned)return false;
+ return R.Copies==0||(ValidRune(R.Input)&&Bag.Counts[int(R.Input)]>=R.Copies);
+}
+inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
+ if(!CanForge(Bag,P,Salvage,Output))return false;
+ const Recipe R=ForgeRecipe(Output);
+ if(R.Copies>0)Bag.Counts[int(R.Input)]-=R.Copies;
+ ++Bag.Counts[int(Output)];
+ Salvage-=R.Salvage;
+ if(P.Crafts<ForgeProgress::MaxCrafts)++P.Crafts;
+ return true;
+}
+
 // Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
 // a platform save adapter must preserve their full width. No actor pointers,
 // inventory indices or compiler-dependent struct layouts enter this format.
