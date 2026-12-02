@@ -33,7 +33,7 @@ namespace MoonfallCurrencyLayout {
   }
  };
  inline BagButton ResolveBagButton(float Width,float Height){
-  if(!std::isfinite(Width)||!std::isfinite(Height)||Width<320.f||Height<240.f)return {};
+  if(!std::isfinite(Width)||!std::isfinite(Height)||Width<320.f||Height<304.f)return {};
   const float Radius=Max(50.f,Min(80.f,Min(Width,Height)*0.092f));
   const float W=Min(180.f,Width-(2.f*Radius+61.f));
   if(W<64.f)return {};
