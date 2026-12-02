@@ -2466,6 +2466,13 @@ void AMoonfallCombatHUD::DrawHUD()
      FString::Printf(TEXT("Speed: +%.1f%%%s | Leech: %.1f%%%s | Luck: %.1f%%%s"),
        SheetSpeed*100.f,TertiaryDRMark(SheetSpeed,0.10f),SheetLeech*100.f,TertiaryDRMark(SheetLeech,0.05f),
        SheetLuck*100.f,TertiaryDRMark(SheetLuck,0.05f)),
+     TEXT("COMBAT EFFECTS | PRIMARY ATTRIBUTES"),
+     FString::Printf(TEXT("Melee +%.1f%% | Spell +%.1f%%"),
+       MoonfallAttributes::MeleeBonusBps(Primary)*0.01f,
+       MoonfallAttributes::SpellBonusBps(Primary.Intellect)*0.01f),
+     FString::Printf(TEXT("Stamina health bonus +%d | Critical damage x%.2f"),
+       MoonfallAttributes::HealthBonus(Primary.Stamina),
+       MoonfallAttributes::CriticalMultiplier(true,Hero->HasLegendaryPerk(0))),
      TEXT("MOONFALL TRAITS"),
      FString::Printf(TEXT("Might: %d    |    +%.1f%% hostile spell power"),
        Hero->GetMight(), FMath::Min(Hero->GetMight() * 0.1f, 10.f)),
@@ -2500,7 +2507,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bCompactStats = PanelHeight < 570.f || MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount;
    const float StatsBottom = Top + PanelHeight - FMath::Max(bCompactStats ? 130.f : 144.f,GearReserve);
    // Read-only custom avatar physique. Keep the existing gear reservation intact.
-   const float MinStatsHeight=(bCompactStats?11.f:20.f)*9.f;
+   const float MinStatsHeight=(bCompactStats?14.f:float(UE_ARRAY_COUNT(CharacterLines)))*9.f;
    const bool bShowPhysique=Hero->HasCustomPlayerPhysique()&&PanelWidth>=320.f
        &&StatsBottom-StartY>=MinStatsHeight+46.f;
    const float StatsStartY=StartY+(bShowPhysique?46.f:0.f);
@@ -2524,14 +2531,14 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    const float StatsRowHeight = FMath::Clamp(
-     (StatsBottom-StatsStartY)/(bCompactStats ? 12.f : float(UE_ARRAY_COUNT(CharacterLines))),9.f,24.f);
+     (StatsBottom-StatsStartY)/(bCompactStats ? 14.f : float(UE_ARRAY_COUNT(CharacterLines))),9.f,24.f);
    int32 ShownStatsRows = 0;
    const float StatPanelLeft = Left + 15.f;
    const float StatPanelWidth = PanelWidth - 30.f;
    for (int32 Row = 0; Row < UE_ARRAY_COUNT(CharacterLines); ++Row) {
-    const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 10 || Row == 14 || Row == 18 || Row == 22;
+    const bool bSection = Row == 1 || Row == 5 || Row == 8 || Row == 10 || Row == 13 || Row == 17 || Row == 21 || Row == 25;
     // Compact layouts prioritize actual live combat attributes, not perk details.
-    if (bCompactStats && !(Row<=9 || Row==18 || Row==23)) continue;
+    if (bCompactStats && !(Row<=9 || Row==11 || Row==12 || Row==21 || Row==26)) continue;
     const float RowY = StatsStartY + ShownStatsRows * StatsRowHeight;
     if (RowY+StatsRowHeight > StatsBottom) break;
     ++ShownStatsRows;
@@ -2547,10 +2554,24 @@ void AMoonfallCombatHUD::DrawHUD()
     if (bSection && PanelWidth>=470.f && StatsRowHeight>=18.f)
      DrawMoonfallSigil(Left+PanelWidth-28.f,RowY+6.f,6.f,
        FLinearColor(0.89f,0.71f,0.43f),Row/4);
-    DrawText(CharacterLines[Row],
+    // The same measured font is drawn. Fit both width and row height,
+    // including long shield-cap notices and the full stat labels.
+    UFont* StatFont=GEngine?GEngine->GetSmallFont():nullptr;
+    const float PreferredScale=PanelHeight<360.f?0.55f:(Canvas->SizeX<900.f?0.75f:0.90f);
+    float StatScale=PreferredScale;
+    if(IsValid(StatFont)){
+     float TextW=0.f,TextH=0.f;
+     GetTextSize(CharacterLines[Row],TextW,TextH,StatFont,1.f);
+     const float RightReserve=bSection&&PanelWidth>=470.f&&StatsRowHeight>=18.f?27.f:8.f;
+     if(FMath::IsFinite(TextW)&&FMath::IsFinite(TextH)&&TextW>0.f&&TextH>0.f){
+      StatScale=FMath::Min(PreferredScale,FMath::Min(
+          FMath::Max(0.f,StatPanelWidth-8.f-RightReserve)/TextW,
+          FMath::Max(0.f,StatsRowHeight-2.f)/TextH));
+     }
+    }
+    if(StatScale>0.f)DrawText(CharacterLines[Row],
       bSection ? FLinearColor(1.f,0.79f,0.42f) : FLinearColor(0.92f,0.94f,0.97f),
-      Left + 23.f, RowY, nullptr,
-      PanelHeight < 360.f ? 0.55f : (Canvas->SizeX < 900.f ? 0.75f : 0.90f));
+      Left + 23.f, RowY, StatFont,StatScale);
    }
    // Actual Weapon, Armor and Accessory records, validated by combat getters.
    // Read-only: all equipping and item comparison remains in Inventory.
