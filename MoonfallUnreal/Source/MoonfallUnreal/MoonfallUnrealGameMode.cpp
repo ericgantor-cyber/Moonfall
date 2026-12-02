@@ -641,7 +641,17 @@ bool AMoonfallUnrealGameMode::TryAdvanceWantedGuard(AMoonfallWorldNPC* Guard,con
  const FVector Eye(0,0,55);
  if(World->LineTraceSingleByChannel(Hit,Start+Eye,Target+Eye,ECC_Visibility,Params))return false;
  const double Distance=FVector::Dist2D(Start,Target);
- if(Distance<=160.0){Guard->LivingIntent=TEXT("Confronting Suspect");return true;}
+ if(Distance<=160.0){
+  const FVector ToSuspect=Target-Start;
+  if(ToSuspect.SizeSquared2D()<=1.0)return false;
+  const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+  const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+  if(!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw))return false;
+  Guard->SetActorRotation(FRotator(0.f,FMath::FixedTurn(FacingYaw,SuspectYaw,45.f),0.f));
+  if(!IsValid(Guard)||Guard->IsActorBeingDestroyed())return false;
+  Guard->LivingIntent=TEXT("Confronting Suspect");
+  return true;
+ }
  FVector Direction=Target-Start;Direction.Z=0.0;
  const FVector End=Start+Direction.GetClampedToMaxSize2D(FMath::Min(100.0,Distance-160.0));
  FHitResult Ground,OldGround;
@@ -707,6 +717,15 @@ bool AMoonfallUnrealGameMode::ResolveGuardConfrontation(AMoonfallHeroPawn* Hero,
  FHitResult Hit;
  const FVector Eye(0,0,55);
  if(World->LineTraceSingleByChannel(Hit,From+Eye,To+Eye,ECC_Visibility,Params)){
+  ResetWarning();return false;
+ }
+ // Do not warn or hit sideways/backwards. A turning guard must first
+ // establish a new frontal warning; no extra traces or timers.
+ const FVector ToSuspect=To-From;
+ const float FacingYaw=static_cast<float>(Guard->GetActorRotation().Yaw);
+ const float SuspectYaw=static_cast<float>(ToSuspect.Rotation().Yaw);
+ if(ToSuspect.SizeSquared2D()<=1.0||!FMath::IsFinite(FacingYaw)||!FMath::IsFinite(SuspectYaw)
+    ||FMath::Abs(FMath::FindDeltaAngleDegrees(FacingYaw,SuspectYaw))>60.f){
   ResetWarning();return false;
  }
  // Never strike on the first confrontation or after interrupted contact.
