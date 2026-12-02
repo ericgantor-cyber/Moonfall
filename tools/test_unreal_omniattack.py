@@ -97,7 +97,7 @@ int main() {
  // Reach estimates favor feasible unused angles, including guarded ones
  // if they are the only likely contact. Empty estimates leave flow unchanged.
  using MoonfallOmniattack::ReachMask;
- if(ReachMask(200,0,0,20)!=15 || ReachMask(200,260,0,0)!=4u ||
+ if(ReachMask(200,0,0,20)!=15 || ReachMask(200,269,0,0)!=2u ||
     ReachMask(200,100,70.f*70.f,0)!=6u || ReachMask(200,100,0,-1)!=0 ||
     ReachMask(200,-1,0,20)!=0 || ReachMask(200,100,-1,20)!=0 ||
     ReachMask(200,100,std::nanf(""),20)!=0) return 26;
