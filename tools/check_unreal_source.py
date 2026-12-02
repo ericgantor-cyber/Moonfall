@@ -2408,9 +2408,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("ValidEquippedTier(OwnedArmorCode, 1)", defense)
         self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1)", defense)
         self.assertIn("GetEquipmentSlotCode(1)", defense)
-        for block, unsafe in ((regen, "AccessoryTier *"), (attack, "WeaponTier"),
-                              (defense, "ArmorTier *")):
-            self.assertNotIn(unsafe, block)
+        # Match complete identifiers, not the names of validated bonus helpers.
+        for block, unsafe in ((regen, "AccessoryTier"), (attack, "WeaponTier"),
+                              (defense, "ArmorTier")):
+            self.assertNotRegex(block, r"\b" + unsafe + r"\b")
 
     def test_rare_and_higher_affix_reforging_preserves_equipped_stats_and_costs(self):
         inputs = (ROOT.parents[1] / "Config" / "DefaultInput.ini").read_text(encoding="utf-8")
@@ -3046,14 +3047,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertNotIn(unsafe, award)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
-        self.assertIn("ValidEquippedTraitRarity(OwnedWeaponCode, 0, 1) > 0.f ? 0.06f : 0.f", cast)
+        self.assertIn("MoonfallAttributes::WeaponForceSpellBonus(ValidEquippedTraitRarity(OwnedWeaponCode, 0, 1) > 0.f)", cast)
         damage = self.hero_cpp.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
         self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", damage)
         armor = self.hero_cpp.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split("void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
         self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", armor)
         self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", armor)
-        self.assertIn("ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f ? 0.08f : 0.f", self.hero_cpp)
+        self.assertIn("MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)", self.hero_cpp)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
 
