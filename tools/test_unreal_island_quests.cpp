@@ -576,8 +576,34 @@ static void TestEnemyPersonalities(){
     assert(Cases==22176);
     std::printf("Enemy tactical personality matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Validate automatic assignment independently from UObject ID distribution.
+static void TestSpawnPersonalityDistribution(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    int Counts[4]={};
+    for(unsigned Id=0;Id<1000;++Id){
+        const int Automatic=SpawnPersonality(-1,true,false,Id);
+        assert(Automatic>=0&&Automatic<=3);
+        ++Counts[Automatic];
+        for(int Requested=-3;Requested<=5;++Requested)
+            for(int Eligible=0;Eligible<2;++Eligible)
+                for(int Scout=0;Scout<2;++Scout){
+                    const int P=SpawnPersonality(Requested,Eligible!=0,Scout!=0,Id);
+                    assert(P>=0&&P<=3);
+                    if(!Eligible||Requested<-1||Requested>3)assert(P==0);
+                    else if(Requested>=0)assert(P==Requested);
+                    else if(Scout)assert(P==2);
+                    else assert(P==Automatic);
+                    ++Cases;
+                }
+    }
+    assert(Counts[0]==400&&Counts[1]==300&&Counts[2]==200&&Counts[3]==100);
+    assert(Cases==36000);
+    std::printf("Spawn personality policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestSpawnPersonalityDistribution();
     TestEnemyPersonalities();
     TestBossBasicVariety();
     TestBossPhaseTransitions();
