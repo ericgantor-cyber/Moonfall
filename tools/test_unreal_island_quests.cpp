@@ -1057,11 +1057,37 @@ static void TestElementalSchoolMastery(){
             ++Cases;
           }
     assert(Cases==528);
-    State S{};S.ElementXP[3]=1;assert(!Valid(S));
+    State S{};S.ElementXP[3]=MaxXP+1;assert(!Valid(S));
     std::printf("Elemental school mastery policy: %u cases.\n",Cases);
+}
+static void TestRestorationMastery(){
+ using namespace MoonfallSkillMastery;
+ unsigned Cases=0;
+ for(int R=0;R<=MaxRank;++R)
+  for(int Max=50;Max<=500;Max+=50)
+   for(int Heal=0;Heal<=100;Heal+=2)
+    for(int Combat=0;Combat<=1;++Combat)
+     for(int Ready=0;Ready<=1;++Ready){
+      State S{};S.ElementXP[3]=RankThresholds[R];
+      State Next=S;
+      const bool Expected=Combat&&Ready&&R<MaxRank&&Heal>=8&&Heal<=Max&&Heal>=Max*0.1f;
+      assert(TryAwardRestoration(S,float(Heal),float(Max),Combat!=0,10.f,Ready?10.f:11.f,Next)==Expected);
+      assert(Next.ElementXP[3]==(Expected?SaturatingXP(S.ElementXP[3],4):S.ElementXP[3]));
+      assert(Next.XP==S.XP&&Next.Collected==S.Collected);
+      for(int I=0;I<6;++I)if(I!=3)assert(Next.ElementXP[I]==0);
+      assert(ElementBonusBps(S,3)==R*50);
+      ++Cases;
+     }
+ assert(Cases==22440);
+ State S{},Next{};
+ assert(!TryAwardRestoration(S,std::numeric_limits<float>::quiet_NaN(),100.f,true,10.f,0.f,Next));
+ assert(!TryAwardRestoration(S,20.f,100.f,true,10.f,18.f,Next));
+ assert(!TryAwardElementVictory(S,3,true,Next,Challenge::Standard));
+ std::printf("Restoration mastery policy: %u cases.\n",Cases);
 }
 int main() {
     TestCombatBalanceMatrix();
+    TestRestorationMastery();
     TestElementalSchoolMastery();
     TestRegionalElementalAffinities();
     TestSpecializedReactionEffects();
