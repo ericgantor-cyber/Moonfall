@@ -202,6 +202,16 @@ constexpr AscensionProfile AscensionFor(int score,int level){
 }
 inline constexpr float AscensionManaCost=35.f;
 inline constexpr float AscensionCooldown=60.f;
+inline constexpr float AscensionPresentationSeconds=1.2f;
+inline constexpr double AscensionHoldSeconds=0.65;
+constexpr bool IsAscensionHold(double seconds){return seconds>=AscensionHoldSeconds&&seconds<=10.0;}
+constexpr float AscensionEnvelope(float age,bool reduceMotion){
+ if(reduceMotion||!(age>=0.f&&age<AscensionPresentationSeconds))return 0.f;
+ const float t=age/AscensionPresentationSeconds;
+ return 4.f*t*(1.f-t);
+}
+static_assert(!IsAscensionHold(0.64)&&IsAscensionHold(0.65)&&!IsAscensionHold(11.0),"Hold bounds");
+static_assert(AscensionEnvelope(0.6f,false)==1.f&&AscensionEnvelope(0.6f,true)==0.f,"Presentation peak");
 // Clamp future timestamps before subtraction; malformed or distant deadlines
 // cannot overflow or lock a character out indefinitely.
 constexpr long long AscensionRemainingSeconds(long long deadline,long long now){
