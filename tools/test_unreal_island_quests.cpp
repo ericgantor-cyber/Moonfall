@@ -635,8 +635,36 @@ static void TestPackCoordinationRecovery(){
     assert(Cases==64978);
     std::printf("Pack coordination policy: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Specialized strikes are mathematical policy tests, not native combat.
+static void TestEnemySpecializedStrikes(){
+    using namespace MoonfallPackTactics;
+    unsigned Cases=0;
+    for(int PersonalityKind=-2;PersonalityKind<=5;++PersonalityKind)
+      for(int Sequence=-1;Sequence<=100;++Sequence)
+        for(int Eligible=0;Eligible<2;++Eligible)
+          for(int Ranged=0;Ranged<2;++Ranged)
+            for(int Caster=0;Caster<2;++Caster){
+                const auto P=SpecializedStrike(PersonalityKind,Sequence,Eligible!=0,Ranged!=0,Caster!=0);
+                const bool Active=Eligible&&Sequence>0&&Sequence%4==0
+                    &&(Ranged||(PersonalityKind>=1&&PersonalityKind<=3));
+                assert((P.Kind>0)==Active);
+                if(Active){
+                    assert(P.Windup>=0.8f&&P.Windup<=1.45f);
+                    assert(P.Damage>=0.9f&&P.Damage<=1.8f);
+                    assert(P.Range>=1.f&&P.Range<=1.35f);
+                    if(Ranged){
+                        assert(P.Kind==(Caster?5:4)&&P.Range==1.f);
+                        assert(P.Damage<=(Caster?1.f:1.1f));
+                    }else assert(P.Kind==PersonalityKind);
+                }else assert(P.Windup==0.f&&P.Damage==0.f&&P.Range==0.f);
+                ++Cases;
+            }
+    assert(Cases==6528);
+    std::printf("Specialized enemy attack policy: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestEnemySpecializedStrikes();
     TestPackCoordinationRecovery();
     TestSpawnPersonalityDistribution();
     TestEnemyPersonalities();
