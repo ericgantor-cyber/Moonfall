@@ -184,7 +184,7 @@ constexpr const FBeat* RecordedEnding(int ending,std::uint32_t discovered,std::u
  return ending>=1&&ending<=3&&ValidEnding(ending,discovered,defeated)?&EndingBeats[ending-1]:nullptr;
 }
 static_assert(EndingForAlignment(250)==Ending::Dawn&&EndingForAlignment(-250)==Ending::Dominion&&EndingForAlignment(249)==Ending::Concord);
-static_assert(RecordedEnding(1,31u,31u)==nullptr&&RecordedEnding(2,ValidDungeonBits,ValidDungeonBits)!=nullptr);
+static_assert(RecordedEnding(1,31u,31u)==nullptr&&RecordedEnding(2,ValidDungeonBits,ValidDungeonBits)==&EndingBeats[1]);
 static_assert(ValidEnding(0,0u,0u)&&!ValidEnding(4,ValidDungeonBits,ValidDungeonBits));
 // Historical regional settlements derive only from the recorded campaign ending.
 // Five local epilogues complement the sixth act's existing global epilogue.
