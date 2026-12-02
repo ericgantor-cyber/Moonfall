@@ -1175,8 +1175,30 @@ static void TestCriticalSchoolEffects(){
      }
  assert(Cases==2816);
 }
+static void TestMagicalWeaponAttunement(){
+ using namespace MoonfallSpellBook;
+ unsigned Cases=0;
+ for(int School=-1;School<=6;++School)
+  for(int Trait=-1;Trait<=4;++Trait)
+   for(int Tier:{0,1,20,25,26})
+    for(int Rarity=-1;Rarity<=6;++Rarity)
+     for(int Pieces=0;Pieces<=5;++Pieces){
+      const auto A=WeaponAttunement(School,Trait,Tier,Rarity,Pieces);
+      const bool Valid=School>=0&&School<6&&Tier>0&&Tier<=25&&Rarity>=0&&Rarity<=5;
+      const float Strength=Valid?0.005f*Rarity:0.f;
+      const float Set=Pieces>=4?0.04f:Pieces>=2?0.02f:0.f;
+      assert(std::fabs(A.Primary-(1.f+(Valid&&Trait==1&&(School==0||School==4)?Strength:Valid&&Trait==3&&School==2?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Periodic-(1.f+(Valid&&Trait==3&&(School==0||School==1||School==5)?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Splash-(1.f+(Valid&&Trait==3&&School==4?Strength+Set:0.f)))<0.00001f);
+      assert(std::fabs(A.Healing-(1.f+(Valid&&School==3?(Trait==2?Strength:Trait==3?Strength+Set:0.f):0.f)))<0.00001f);
+      assert(A.Primary<=1.065001f&&A.Periodic<=1.065001f&&A.Splash<=1.065001f&&A.Healing<=1.065001f);
+      ++Cases;
+     }
+ assert(Cases==11520);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestMagicalWeaponAttunement();
     TestCriticalSchoolEffects();
     TestSpellbookMasteryDetails();
     TestElementalMasterySpecializations();
