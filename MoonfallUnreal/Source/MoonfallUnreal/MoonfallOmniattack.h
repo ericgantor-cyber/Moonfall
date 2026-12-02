@@ -52,19 +52,21 @@ inline int PreferredAngle(float Posture,float MaxPosture,bool Exposed,bool Ripos
  if(!std::isfinite(Posture)||!std::isfinite(MaxPosture)||MaxPosture<=0.f||Posture<0.f||Posture>MaxPosture)return -1;
  return Posture>=MaxPosture*0.75f?2:-1;
 }
-// Advisory horizontal contact estimate for an already known opponent.
+// Advisory bounding-cylinder contact estimate for an already known opponent.
  // No extra collision queries, target movement or range extension.
-inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius) noexcept {
+inline unsigned ReachMask(float Range,float Forward,float SideSquared,float TargetRadius,float HeightOffset=0.f,float TargetHalfHeight=0.f) noexcept {
  if(!std::isfinite(Range)||!std::isfinite(Forward)||!std::isfinite(SideSquared)
-    ||!std::isfinite(TargetRadius)||Range<=0.f||Forward<0.f||SideSquared<0.f||TargetRadius<0.f)return 0;
+    ||!std::isfinite(TargetRadius)||!std::isfinite(HeightOffset)||!std::isfinite(TargetHalfHeight)
+    ||Range<=0.f||Forward<0.f||SideSquared<0.f||TargetRadius<0.f||TargetHalfHeight<0.f)return 0;
+ const double Vertical=std::fmax(0.0,std::abs(static_cast<double>(HeightOffset))-TargetHalfHeight);
  unsigned Mask=0;
  for(int Angle=0;Angle<4;++Angle){
   const auto& Attack=Profiles[Angle];
   float End=Range*Attack.RangeScale;
   End=End<60.f?60.f:End>350.f?350.f:End;
-  const float Beyond=Forward>End?Forward-End:0.f;
-  const float Contact=Attack.Radius+TargetRadius;
-  if(Beyond*Beyond+SideSquared<=Contact*Contact)Mask|=1u<<Angle;
+  const double Beyond=Forward>End?static_cast<double>(Forward)-End:0.0;
+  const double Horizontal=std::fmax(0.0,std::sqrt(Beyond*Beyond+SideSquared)-TargetRadius);
+  if(Horizontal*Horizontal+Vertical*Vertical<=static_cast<double>(Attack.Radius)*Attack.Radius)Mask|=1u<<Angle;
  }
  return Mask;
 }
