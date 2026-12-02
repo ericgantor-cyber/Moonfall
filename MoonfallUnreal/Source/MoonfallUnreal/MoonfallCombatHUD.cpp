@@ -1161,8 +1161,24 @@ void AMoonfallCombatHUD::DrawHUD()
     }
    }
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
+   const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
+      &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
+      &&!Hero->bResidentCompanionMenu&&DisplayContext==ContextStatus;
+   if(bShowLocalWelfare){
+    using MoonfallWorldPolicy::SettlementWelfare;
+    const TCHAR* WelfareLabel=TEXT("Stable");
+    switch(MoonfallWorldPolicy::WelfareForDeeds(Resident->LocalWelfareScore)){
+     case SettlementWelfare::Distressed:WelfareLabel=TEXT("Distressed");break;
+     case SettlementWelfare::Strained:WelfareLabel=TEXT("Strained");break;
+     case SettlementWelfare::Recovering:WelfareLabel=TEXT("Recovering");break;
+     case SettlementWelfare::Thriving:WelfareLabel=TEXT("Thriving");break;
+     default:break;
+    }
+    DisplayContext=W>=580.f?DisplayContext+FString::Printf(TEXT(" | Local: %s"),WelfareLabel)
+      :FString::Printf(TEXT("Contract: %s | Local: %s"),*ContractStatus,WelfareLabel);
+   }
    DrawText(DisplayContext,
-     FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, Hero->bResidentMoralMenu&&W<440.f?0.60f:0.76f);
+     FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, (Hero->bResidentMoralMenu||bShowLocalWelfare)&&W<440.f?0.60f:0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());

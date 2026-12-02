@@ -215,6 +215,19 @@ void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
     Society->RememberResidentDanger(ResidentId,MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
  }
 }
+void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now){
+ if(bAmbientVisitor||bResidentDefeated||!bUsePersonalityRoutines||!IsValid(Hero)
+    ||Hero->GetWorld()!=GetWorld()||!FMath::IsFinite(Now))return;
+ if(Now<NextLocalWelfareRefreshAt)return;
+ NextLocalWelfareRefreshAt=Now+5.f;
+ LocalWelfareScore=Hero->GetSettlementWelfareScore(ResidentId);
+ if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
+    &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
+  static const FName WelfareControl(TEXT("Environment.SettlementWelfare"));
+  if(CharacterRig->MaterialScalars.Contains(WelfareControl))
+   CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
+ }
+}
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
@@ -340,6 +353,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):TEXT("On Duty");
   else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
   else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
+  else if (!bMerchant&&!bScout&&SocialRole==FName(TEXT("Citizen"))
+       &&!bHoldCompanion&&MoonfallWorldPolicy::WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Distressed
+       &&(Intent==Action::Socialize||Intent==Action::Idle)){
+   LivingIntent=TEXT("Staying Near Home");bRoutineHome=true;
+  }
+  else if (!bMerchant&&!bScout&&SocialRole==FName(TEXT("Citizen"))
+       &&!bHoldCompanion&&MoonfallWorldPolicy::WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Thriving
+       &&Intent==Action::Idle) LivingIntent=TEXT("Socializing");
   else switch(Intent) {
    case Action::Sleep: LivingIntent=TEXT("Resting"); bRoutineHome=true; break;
    case Action::Eat: LivingIntent=TEXT("Meal Break"); bRoutineHome=true; break;

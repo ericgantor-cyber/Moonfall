@@ -1190,6 +1190,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
              FVector::DistSquared(HeroLocation,NPC->AuthoredHomeLocation),
              FVector::DistSquared(HeroLocation,NPC->GetActorLocation()),bGuideSafe,true);
       if(bGuide)bGuideBudgetUsed=true;
+      NPC->RefreshLocalWelfare(Hero,Now);
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
           Bond,bGuide,bHold);

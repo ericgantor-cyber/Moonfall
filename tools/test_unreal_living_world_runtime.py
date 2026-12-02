@@ -1803,6 +1803,21 @@ int main(){
         for forbidden in ("SetSkeletalMesh", "SetTimer(", "LaunchCharacter(", "MoralityAlignment=", "SaveWorldProgress("):
             self.assertNotIn(forbidden,visual)
 
+    def test_local_welfare_presentation_reuses_existing_resident_budget(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        refresh=npc.split("void AMoonfallWorldNPC::RefreshLocalWelfare(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        for token in ("NextLocalWelfareRefreshAt=Now+5.f","GetSettlementWelfareScore(ResidentId)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
+            self.assertIn(token,refresh)
+        for forbidden in ("SetTimer","SpawnActor","SaveWorldProgress","TActorIterator"):
+            self.assertNotIn(forbidden,refresh)
+        self.assertLess(mode.index("NPC->RefreshLocalWelfare(Hero,Now)"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
+        self.assertIn("WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Distressed",npc)
+        self.assertIn("WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Thriving",npc)
+        self.assertIn("WelfareForDeeds(Resident->LocalWelfareScore)",hud)
+        self.assertIn("!Hero->bResidentCompanionMenu&&DisplayContext==ContextStatus",hud)
+
     def test_local_settlement_welfare_uses_saved_deeds_only(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
