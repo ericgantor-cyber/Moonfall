@@ -301,8 +301,66 @@ static void TestMixedCombatEndurance(){
     assert(Cases==12000);
     std::printf("Mixed melee/spell endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
+// Passive equipment-only survivability: no guard, dodge, parry, healing,
+// race powers, damage immunity or enemy AI. Rank HP/damage are fixtures.
+static void TestDefensiveEndurance(){
+    using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
+    struct FDefense {bool Ward;int Rarity;float Versatility;int Pieces;bool Legendary;};
+    const FDefense Builds[]={{false,0,0.f,0,false},{true,3,0.06f,3,false},{true,5,0.14f,4,true}};
+    const double HealthFixtures[]={80.0,160.0,400.0};
+    const double DamageFixtures[]={8.0,16.0,32.0};
+    unsigned Cases=0;
+    static_assert(EquipmentMitigation(0,false,0,0.f,0,false,0.f)==0.f);
+    static_assert(EquipmentMitigation(25,true,5,1.f,4,true,0.065f)==EquipmentArmorCeiling);
+    assert(EquipmentMitigation(-1,false,-1,-1.f,0,false,-1.f)==0.f);
+    assert(EquipmentMitigation(0,false,0,std::numeric_limits<float>::quiet_NaN(),0,false,
+        std::numeric_limits<float>::infinity())==0.f);
+    for(int L=1;L<=100;++L){
+        const int Tiers[]={LootTier(L,false,false),LootTier(L,true,false),LootTier(L,false,true)};
+        for(int Tier:Tiers){
+            const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
+            const double HeroHP=100.0+HealthBonus(Stats.Stamina);
+            for(int Style=0;Style<4;++Style){
+                const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
+                const double DPS=Cycle.Primary/Cycle.Seconds;
+                for(const auto& B:Builds){
+                    const float NoShield=EquipmentMitigation(Tier,B.Ward,B.Rarity,B.Versatility,B.Pieces,B.Legendary,0.f);
+                    for(int Shield=0;Shield<=4;++Shield){
+                        const float Protection=ShieldCompatibleWeapon(Style)?ShieldMitigation(Shield,Tier):0.f;
+                        const float Armor=EquipmentMitigation(Tier,B.Ward,B.Rarity,B.Versatility,B.Pieces,B.Legendary,Protection);
+                        assert(Armor>=NoShield&&Armor<=EquipmentArmorCeiling);
+                        assert(Armor-NoShield<=Protection+0.000001f);
+                        if(!ShieldCompatibleWeapon(Style)||Shield==0)assert(Armor==NoShield);
+                        const double EHP=HeroHP/(1.0-Armor);
+                        assert(std::isfinite(EHP)&&EHP>=HeroHP);
+                        assert(EHP<=HeroHP/(1.0-EquipmentArmorCeiling)+0.000001);
+                        double LastTTK=0,LastSurvival=0;
+                        for(int Rank=0;Rank<3;++Rank){
+                            const double EnemyHP=HealthFixtures[Rank]*EnemyHealthScaleBps(L,Rank!=0)*0.0001;
+                            const double Incoming=DamageFixtures[Rank]*EnemyDamageScaleBps(L)*0.0001;
+                            const double Actual=Incoming*(1.0-Armor);
+                            const double TTK=EnemyHP/DPS;
+                            const double Survival=HeroHP/Actual*1.3;
+                            assert(std::isfinite(TTK)&&TTK>LastTTK);
+                            assert(std::isfinite(Survival)&&Survival>0);
+                            if(Rank>0)assert(Survival<LastSurvival);
+                            assert(Actual>0&&Actual<=Incoming);
+                            assert(std::isfinite(Survival/TTK)&&Survival/TTK>0);
+                            LastTTK=TTK;LastSurvival=Survival;
+                            ++Cases;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert(Cases==54000);
+    std::printf("Passive defense and enemy endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
+}
 int main() {
     TestCombatBalanceMatrix();
+    TestDefensiveEndurance();
     TestCombatResourcePressure();
     TestCombatPackScaling();
     TestMixedCombatEndurance();
