@@ -71,6 +71,24 @@ public:
  // Humanoid enemy ancestry, not a divine boss identity or visual asset.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Race", meta=(ClampMin="0", ClampMax="11")) int32 RaceId = 0;
  UFUNCTION(BlueprintPure, Category="Combat|Race") FString GetRaceName() const;
+
+ // Neutral by default; encounter designers may opt into elemental affinities.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 FlameResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 FrostResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 ArcaneResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 StormResistanceBps = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Elements", meta=(ClampMin="-2000", ClampMax="3000")) int32 NatureResistanceBps = 0;
+ int32 ElementalResistanceBps(int32 School) const {
+  switch(School){
+   case 0:return FlameResistanceBps;
+   case 1:return FrostResistanceBps;
+   case 2:return ArcaneResistanceBps;
+   case 4:return StormResistanceBps;
+   case 5:return NatureResistanceBps;
+   default:return 0;
+  }
+ }
+
  // Divine world bosses are NPC encounters, never playable hero identities.
  // The exact source artwork is intentionally not recreated or modified here.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
