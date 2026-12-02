@@ -12,6 +12,7 @@ class LivingWorldPolicyTests(unittest.TestCase):
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallRoadLandmarks.h"
 #include <cassert>
+#include <initializer_list>
 #include <limits>
 using namespace MoonfallLivingSimulation;
 int main(){
@@ -254,7 +255,8 @@ int main(){
         with tempfile.TemporaryDirectory() as d:
             source=Path(d)/"sim.cpp";exe=Path(d)/"sim"
             source.write_text(code)
-            subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True,check=True)
+            compiled = subprocess.run([compiler,"-std=c++17","-Wall","-Wextra","-Werror","-I",str(SRC),str(source),"-o",str(exe)],capture_output=True,text=True)
+            self.assertEqual(compiled.returncode,0,compiled.stdout+"\n"+compiled.stderr)
             subprocess.run([str(exe)],check=True)
     def test_regional_crowns_and_dungeon_wall_art_are_visual_only(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
