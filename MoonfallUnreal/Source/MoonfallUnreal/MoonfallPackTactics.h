@@ -61,6 +61,20 @@ inline float SupportHeal(float Health,float MaxHealth,int Received){
     ||Health<=0.f||MaxHealth<=0.f||Health>=MaxHealth||Health/MaxHealth>0.55f)return 0.f;
  return std::fmin(80.f,std::fmin(MaxHealth*0.12f,MaxHealth-Health));
 }
+// Wards compete with heals for the same finite support cast budget.
+inline constexpr float WardDuration=4.f, WardWindup=1.2f;
+inline bool CanSupportWard(float Health,float MaxHealth,int Received,float Now,float PostureUntil){
+ return Received==0&&std::isfinite(Health)&&std::isfinite(MaxHealth)&&MaxHealth>0.f
+    &&Health>0.f&&Health<=MaxHealth&&Health/MaxHealth>0.55f&&Health/MaxHealth<=0.85f
+    &&std::isfinite(Now)&&Now>=0.f&&std::isfinite(PostureUntil)&&Now>=PostureUntil
+    &&std::isfinite(Now+WardDuration)&&Now+WardDuration>Now;
+}
+inline float WardDamage(float Damage,float Now,float Until,bool Eligible){
+ if(!Eligible||!std::isfinite(Damage)||Damage<=0.f||!std::isfinite(Now)||Now<0.f
+    ||!std::isfinite(Until)||Until<=Now||Until-Now>WardDuration+0.001f)return Damage;
+ // Absorb at most 25% and 40 HP, never negate a hit.
+ return Damage-std::fmin(Damage*0.25f,40.f);
+}
 constexpr bool SupportSlot(int Member,int GroupSize,bool Elite){
  return !Elite&&Member==1&&GroupSize>=6;
 }
