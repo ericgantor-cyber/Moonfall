@@ -618,6 +618,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("First.Tier <= Worn.Tier && Worn.Tier <= Last.Tier", code_match)
         for code in ("FirstItemCode", "LastItemCode", "WornCode"):
             self.assertIn("CanWearFullItem(" + code + ", Slot", code_match)
+        visual_match = hero.split("bool AMoonfallHeroPawn::MatchesEquipmentVisualEntryCode(",1)[1].split("float AMoonfallHeroPawn::GetWeaponAttunementVisualStrength",1)[0]
+        for guard in ("Entry.MagicalStyle==INDEX_NONE", "MatchesEquipmentVisualCode(Entry.Slot,Entry.ItemCode,Entry.LastItemCode,Code)", "Entry.Slot!=0||!MoonfallEquipmentLayout::CanWearFullItem(Code,0,MoonfallEquipmentLayout::ActiveSlotCount)", "MoonfallSpellBook::MagicalWeaponVisualMatches(Entry.MagicalStyle,static_cast<int32>(GetWeaponMovesetForCode(Code)),true)"):
+            self.assertIn(guard, visual_match)
         self.assertIn("RegisterProgressionEquipmentVisual(Visual, Slot, ItemCode, ItemCode", register)
         self.assertIn("Entry.LastItemCode = LastItemCode", register)
         self.assertIn("!MatchesEquipmentVisualCode(Slot, ItemCode, LastItemCode, ItemCode)", register)
@@ -632,7 +635,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         refresh = hero.split("void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[1].split(
             "void AMoonfallHeroPawn::Tick(", 1)[0]
         self.assertLess(refresh.index("bWorldProgressSaveInProgress"), refresh.index("GetValidatedEquipmentCodes"))
-        self.assertIn("MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])", refresh)
+        self.assertIn("MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot])", refresh)
         self.assertIn("!IsOwnedEquipmentVisual(Visual)", refresh)
         self.assertIn("Entry.FittedPiece.Get() != Visual->GetStaticMesh()", refresh)
         self.assertIn("Entry.FittedSocket != Visual->GetAttachSocketName()", refresh)
@@ -652,7 +655,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("NextEquipmentVisualRefreshAt = 0.0;", refit)
         self.assertNotIn("Entry->bOriginalVisibility =", refit)
         self.assertNotIn("Entry->ItemCode =", refit)
-        self.assertLess(refresh.index("!MatchesEquipmentVisualCode(Entry.Slot, Entry.ItemCode, Entry.LastItemCode, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
+        self.assertLess(refresh.index("!MatchesEquipmentVisualEntryCode(Entry, Codes[Entry.Slot])"), refresh.index("Layers.Offer"))
         self.assertIn("Layers.Shows(Entry.CoverageGroup, Entry.LayerPriority, bWorn)", refresh)
         self.assertLess(refresh.index("!Entry.bAppearanceEnabled"), refresh.index("Layers.Offer"))
         self.assertIn("Entry.bAppearanceEnabled && Layers.Shows", refresh)
@@ -679,9 +682,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("CanAccessEquipmentAppearance()", action)
             self.assertIn("GetValidatedEquipmentCodes(Codes)", action)
             self.assertIn("MatchesEquipmentVisualFit(Entry)", action)
-            self.assertIn("MatchesEquipmentVisualCode", action)
+            self.assertIn("MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])", action)
         self.assertIn("State::Mixed", slot_query)
-        self.assertLess(slot_toggle.index("MatchesEquipmentVisualCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
+        self.assertLess(slot_toggle.index("MatchesEquipmentVisualEntryCode"), slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
         self.assertIn("RefreshEquipmentVisuals();", slot_toggle)
         self.assertLess(slot_toggle.index("if (Entry.bAppearanceEnabled == bEnabled) continue;"),
                         slot_toggle.index("Entry.bAppearanceEnabled = bEnabled"))
@@ -1174,7 +1177,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("DecodeFullItem(", sort.split("Order.Sort(", 1)[1])
         self.assertIn("const FSortKey& KA=Keys[A]", sort)
         self.assertIn("const FSortKey& KB=Keys[B]", sort)
-        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):InventorySlotNames[SelectedSlot]', self.hud)
+        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetWeaponItemLabel(SelectedCode):InventorySlotNames[SelectedSlot]', self.hud)
         self.assertIn("return A < B;", sort)
         self.assertIn("if(CachedInventoryOrderRevision==EquipmentInventoryRevision", sort)
         self.assertNotIn("if (InventorySortMode == 0&&InventoryRarityFilter==-1&&InventorySearchText.IsEmpty()) return Order;", sort)
@@ -2287,7 +2290,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::ThreePieceSetBonus(2,GetSetPieceCount(2))", self.hero_cpp)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("ThreePieceSetBonus(2,WardPieces)", armor_policy)
         self.assertIn("MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::ThreePieceSetBonus(3,GetSetPieceCount(3))", self.hero_cpp)
         cast = self.hero_cpp.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split(
@@ -2318,7 +2323,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         rings = self.hero_cpp.split("AMoonfallHeroPawn::GetNativeRingBonuses() const", 1)[1].split("float AMoonfallHeroPawn::GetRingLuckBonus()", 1)[0]
         self.assertIn("ActiveSlotCount<=MoonfallEquipmentLayout::LegacySlotCount", rings)
         self.assertIn("GetValidatedEquipmentCodes(ValidatedCodes)", rings)
-        self.assertIn("GetVersatilityBonus() * 0.5f", self.hero_cpp)
+        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
+        self.assertIn("SafeVersatility*0.5f", armor_policy)
         self.assertIn("GetSetPieceCount(1)", hud)
         self.assertIn("GetSetPieceCount(2)", hud)
         self.assertIn("GetSetPieceCount(3)", hud)
@@ -2432,8 +2438,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!InventoryItemCodes.IsValidIndex(InventoryIndex)", body)
         self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", body)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", body)
-        self.assertIn("const int32 Cost = 12 + Tier * 2 + Rarity * 8;", body)
-        self.assertIn("if (Salvage < Cost) return false;", body)
+        self.assertIn("const int32 Cost = MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity);", body)
+        policy = (ROOT / "MoonfallSpellBook.h").read_text(encoding="utf-8")
+        self.assertIn("Tier<1||Tier>25||Rarity<2||Rarity>5?0:12+Tier*2+Rarity*8", policy)
+        self.assertIn("Slot==0?MoonfallSpellBook::NextWeaponRune(Affix)", body)
+        self.assertIn("if (Cost<=0||Salvage < Cost) return false;", body)
         self.assertIn("Affix == 0 ? FMath::RandRange(1, 3)", body)
         self.assertIn("FMath::RandRange(1, 2)) % 3", body)
         self.assertIn("const bool bReforgingEquipped = Code == EquippedCode;", body)
@@ -2442,7 +2451,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(body.index("EquipInventoryItemWithPreviousTier(InventoryIndex, PreviousEquippedTier, Slot)"), body.index("Salvage -= Cost;"))
         self.assertIn("OnEquipmentReforged(NewCode, Cost);", body)
         self.assertNotIn("InventoryItemCodes.RemoveAt(", body)
-        self.assertIn("const int32 ReforgeCost = 12 + SelectedTier * 2 + SelectedRarity * 8;", hud)
+        self.assertIn("const int32 ReforgeCost = MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity);", hud)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", hud)
         self.assertIn("G / LB: reforge", hud)
 
@@ -2465,7 +2474,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("L>=60&&R<BossLegendaryChance(L)+Luck?5", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("L>=30&&R<BossEpicOrBetterChance(L)+Luck?4", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("0.f, 0.025f)", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("Clamp(Rarity,0,5)*0.005f", armor_policy)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", armor_policy)
         self.assertIn("TraitBonus(Rarity,0.02f,0.10f)", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
 
     def test_controller_back_closes_defeated_inventory_without_mutation(self):
@@ -2515,10 +2526,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_equipped_rarity_adds_bounded_combat_stats_and_inventory_preview(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f", self.hero_cpp)
+        self.assertIn("ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("Clamp(Rarity,0,5)*0.005f", armor_policy)
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
-        self.assertIn("FMath::Clamp(ValidEquippedRarity(OwnedArmorCode, 1) * 0.005f, 0.f, 0.025f)", self.hero_cpp)
+        self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", armor_policy)
+        self.assertIn("return MoonfallAttributes::EquipmentMitigation(", self.hero_cpp)
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity)", hud)
         self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
@@ -3056,8 +3070,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
         self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", damage)
         armor = self.hero_cpp.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split("void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
-        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", armor)
-        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", armor)
+        self.assertIn("return MoonfallAttributes::EquipmentMitigation(", armor)
+        self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,", armor)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("(Ward?0.06f:0.f)", armor_policy)
         self.assertIn("MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)", self.hero_cpp)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
@@ -3185,7 +3201,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                           "if (bDualCast) LastCastTime[1] = Time;"):
             self.assertLess(cast.index(committed), cast.index("TryPlayAuthoredSpellImpact("))
         self.assertLess(cast.index("ResolvedImpactOrigin = Origin;"), cast.index("TryPlayAuthoredSpellImpact("))
-        self.assertEqual(cast.count("LineTraceSingleByChannel("), 1)
+        primary, splash = cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)
+        self.assertEqual(primary.count("LineTraceSingleByChannel("), 1)
+        self.assertIn("LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Params)", primary)
+        self.assertEqual(splash.count("LineTraceSingleByChannel("), 1)
+        self.assertLess(splash.index("if(AppliedCount>=SplashPolicy.Cap)break;"), splash.index("LineTraceSingleByChannel("))
+        self.assertIn("LineTraceSingleByChannel(Block,SplashCenter,P,ECC_Visibility,Sight)", splash)
+        self.assertIn("&&Block.GetActor()!=Extra)continue;", splash)
+        self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"), splash.index("Extra->TakeSpellDamage(Damage)"))
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
@@ -3203,7 +3226,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const float SafeChaseSpeed = FMath::Clamp(", tick)
         self.assertIn("ChaseSpeed : 0.f, 0.f, 2000.f);", tick)
         self.assertIn("const float ChaseStep = FMath::Min(Direction.Size(),", tick)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta);", tick)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill);", tick)
         self.assertIn("AddActorWorldOffset(ChaseDirection * ChaseStep, true, &Hit)", tick)
         self.assertLess(tick.index("const float SafeAIDelta"), tick.index("AddActorWorldOffset("))
 
@@ -3836,7 +3859,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_boss_resists_repeated_hit_stagger(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
         self.assertIn("if (!bBoss) HitReactionEndsAt = FMath::Max(HitReactionEndsAt, LastHitTime + 0.22f)", damage)
-        self.assertIn("BossPhaseMessageUntil = Now + 1.5f", damage)
+        self.assertIn("BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds", damage)
         self.assertIn("WindupEndsAt = -1.f", damage)
         self.assertIn("bComboSecondHitPending = false", damage)
 
@@ -3861,13 +3884,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_boss_phase_thresholds_are_ordered(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("HealthRatio <= 0.33f ? 3", damage)
-        self.assertIn("HealthRatio <= 0.66f ? 2 : 1", damage)
+        self.assertIn("MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn)", damage)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("Ratio<=0.33f?3:Ratio<=0.66f?2:1", policy)
+        self.assertIn("return Desired>Current?Desired:Current;", policy)
+        self.assertIn("Health<=0.f", policy)
         self.assertIn("if (NewPhase > BossPhase)", damage)
 
     def test_boss_phase_stops_pending_combo(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f)", damage)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil)", damage)
         self.assertIn("bComboSecondHitPending = false", damage)
         self.assertIn("bComboSecondHitActive = false", damage)
 
@@ -4308,7 +4334,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[0]
         self.assertIn("if (bShatterFinisher && ActualDamage > 0.f)", damage)
         self.assertIn("OnShatterFinisher(ActualDamage);", damage)
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);", damage)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", damage)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("TransitionSeconds=1.5f", policy)
+        self.assertIn("Existing>Result", policy)
+        self.assertIn("PostureUntil+0.35f", policy)
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("if (bPostureFinisherAvailable && Now >= PostureBrokenUntil)", tick)
         self.assertIn("bPostureFinisherAvailable = false;", tick)
@@ -4696,8 +4726,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bRetreatFlankLeft = !bRetreatFlankLeft;", self.enemy_cpp)
         self.assertIn("Now >= TacticalRetreatUntil && Now < TacticalReengageUntil", self.enemy_cpp)
         self.assertIn("FlankSign = bRetreatFlankLeft ? -1.f : 1.f;", self.enemy_cpp)
-        self.assertIn("const float ChaseMultiplier = bTacticalReengage ? 1.2f : 1.f;", self.enemy_cpp)
-        self.assertIn("SafeChaseSpeed * ChaseMultiplier * SafeAIDelta", self.enemy_cpp)
+        self.assertIn("const float ChaseMultiplier = (bTacticalReengage ? 1.2f : 1.f) * (bCanSeeHero?Personality.Chase:1.f);", self.enemy_cpp)
+        self.assertIn("FMath::Min(2400.f,SafeChaseSpeed * ChaseMultiplier) * SafeAIDelta * Chill", self.enemy_cpp)
         self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, TacticalRetreatUntil + 0.25f);", self.enemy_cpp)
         self.assertIn("if (bElite && !bBoss && Now < TacticalRetreatUntil", self.enemy_cpp)
         self.assertIn("Now >= HitReactionEndsAt && Now >= PostureBrokenUntil", self.enemy_cpp)
@@ -4710,12 +4740,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_elites_and_late_bosses_strafe_only_during_attack_recovery(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("&& (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2))", tick)
+        self.assertIn("&& (bRangedCombatRole || bElite || (bBoss && BossPhase >= 2 ) || (bCanSeeHero && Personality.Strafe>1.f))", tick)
         self.assertIn("WindupEndsAt < 0.f && Now < NextAttackAt", tick)
         self.assertIn("Now >= HitReactionEndsAt && Now >= PostureBrokenUntil", tick)
         self.assertIn("(bRangedCombatRole || Distance > AttackRange * 0.45f) && Distance > 1.f", tick)
         self.assertIn("const float StrafeSpeed = bRangedCombatRole ? 45.f : (bBoss ? 95.f : (bDungeonPackLeader ? 100.f : 70.f));", tick)
-        self.assertIn("StrafeSpeed * SafeAIDelta;", tick)
+        self.assertIn("StrafeSpeed * Personality.Strafe * SafeAIDelta * Chill;", tick)
         self.assertIn("AddActorWorldOffset(StrafeStep, true, &StrafeHit);", tick)
         self.assertLess(tick.index("AddActorWorldOffset(StrafeStep, true, &StrafeHit);"),
                         tick.index("if ((bBoss || bCanSeeHero) && WindupEndsAt < 0.f && Now >= NextAttackAt) {"))
@@ -4859,13 +4889,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
         self.assertIn('const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
         self.assertIn('|| DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
-        self.assertIn("const int32 NewDivineInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);", enemy)
+        self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
-        self.assertIn("NextAttackAt = FMath::Max(NextAttackAt, Now + 1.5f);", enemy)
-        self.assertIn("if (bDivinePhase) OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);", enemy)
+        self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", enemy)
+        self.assertIn("if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
         phase = enemy.split("if (NewPhase > BossPhase) {", 1)[1].split("OnBossPhaseChanged(BossPhase);", 1)[0]
         self.assertLess(phase.index("CancelDivineSignature();"), phase.index("AttackSequence = bDivinePhase"))
-        self.assertLess(phase.index("NextAttackAt = FMath::Max("), phase.index("AttackSequence = bDivinePhase"))
+        self.assertLess(phase.index("NextAttackAt = MoonfallBossPhase::RecoveryDeadline("), phase.index("AttackSequence = bDivinePhase"))
         self.assertIn("DivineSignatureCastCount = 0;", phase)
         self.assertIn("bDivineAlternateGeometry = false;", phase)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", enemy)
@@ -4873,10 +4903,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_divine_spell_frequency_escalates_by_phase_without_changing_warnings(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("const int32 DivineSignatureInterval = BossPhase >= 3 ? 2 : (BossPhase == 2 ? 3 : 4);", tick)
+        self.assertIn("const int32 DivineSignatureInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == 0)", tick)
         self.assertEqual(tick.count("const int32 DivineSignatureInterval"), 1)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("return Phase>=3?2:Phase==2?3:4;", policy)
         self.assertIn("CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;", tick)
         self.assertIn("DivineSignatureCastCount % 2 == 1;", tick)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
@@ -5071,7 +5103,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (BossPhase >= 2)", tick)
         self.assertIn("FlankDistance = 175.f;", tick)
         self.assertIn("FlankDistance = 125.f;", tick)
-        self.assertIn("Target += Side.GetSafeNormal() * FlankDistance * FlankSign;", tick)
+        self.assertIn("Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;", tick)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertEqual(tick.count("Nav->ProjectPointToNavigation("), 1)
         self.assertIn("const FVector ChaseDirection = Direction.GetSafeNormal();", tick)
@@ -5089,7 +5121,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         movement.index("} else if (bDungeonScout) {"))
         self.assertLess(movement.index("} else if (bDungeonScout) {"),
                         movement.index("} else {"))
-        self.assertIn("Target += Side.GetSafeNormal() * FlankDistance * FlankSign;", movement)
+        self.assertIn("Target += Side.GetSafeNormal() * FMath::Min(220.f,FlankDistance*Personality.Flank) * FlankSign;", movement)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertEqual(tick.count("Nav->ProjectPointToNavigation("), 1)
         self.assertIn("const FVector ChaseDirection = Direction.GetSafeNormal();", tick)
@@ -5100,9 +5132,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 PatternCount = (bElite || (bBoss && BossPhase >= 2)) ? 4 : 3;", self.enemy_cpp)
         self.assertIn("int32 Pattern = AttackSequence++ % PatternCount;", self.enemy_cpp)
         self.assertIn("if (bBoss) {", self.enemy_cpp)
-        self.assertIn("FMath::RandRange(0, PatternCount - 2)", self.enemy_cpp)
-        self.assertIn("if (Pattern >= LastBossAttackPattern) ++Pattern;", self.enemy_cpp)
-        self.assertIn("LastBossAttackPattern = Pattern;", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::BasicChoices(BossBasicBag,PatternCount,LastBossAttackPattern)", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::ChooseBasic(BossChoices,static_cast<unsigned>(FMath::RandRange(0,11)))", self.enemy_cpp)
+        self.assertIn("MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);", self.enemy_cpp)
+        self.assertIn("LastBossAttackPattern=Pattern;", self.enemy_cpp)
+        policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
+        self.assertIn("Choices&=~(1u<<Last);", policy)
+        self.assertIn("Bag.Remaining&=~(1u<<Pattern);", policy)
+        commit = self.enemy_cpp.split("// Only the actual basic attack consumes its bag entry", 1)[1].split("// Snapshot weakness", 1)[0]
+        self.assertIn("!bDivineSignatureActive&&BossSpecialMove==0&&ActiveGuardianFootprint<0", commit)
+        self.assertIn("!bRangedCombatRole&&!bSanctuaryPractice", commit)
         self.assertIn("if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0)", self.enemy_cpp)
         self.assertIn("LockedAttackDirection = Difference.GetSafeNormal2D();", self.enemy_cpp)
 
@@ -5231,7 +5270,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback in ("OnShatterFinisher(ActualDamage);",
                          "ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));",
                          "OnBossPhaseChanged(BossPhase);",
-                         "OnDivinePhaseEntered(DivineBossId, BossPhase, 1.5f);",
+                         "OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);",
                          "OnHitFeedback(ActualDamage, Health);"):
             with self.subTest(callback=callback):
                 self.assertTrue(damage.split(callback, 1)[1].lstrip().startswith(guard))
@@ -6794,7 +6833,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "bool AMoonfallHeroPawn::CanAccessEquipmentAppearance()", 1)[0]
         for guard in ("CanAccessEquipmentAppearance()", "GetValidatedEquipmentCodes(Codes)",
                       "OutStates.IsValidIndex(Slot)", "MatchesEquipmentVisualFit(Entry)",
-                      "MatchesEquipmentVisualCode", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
+                      "MatchesEquipmentVisualEntryCode(Entry, Codes[Slot])", "AccumulateAppearanceState(OutStates[Slot], Entry.bAppearanceEnabled)"):
             self.assertIn(guard, snapshot)
         self.assertEqual(snapshot.count("GetValidatedEquipmentCodes(Codes)"), 1)
         self.assertNotIn("SetVisibility", snapshot)
@@ -6892,11 +6931,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("SaveWorldProgress(", fn)
         self.assertIn("MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))", self.hero_cpp)
-        self.assertIn("MoonfallAttributes::LegendaryArmorBonus(HasLegendaryPerk(1))", self.hero_cpp)
+        self.assertIn("GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);", self.hero_cpp)
+        armor_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split("constexpr float EquipmentMitigation(",1)[1].split("\n }",1)[0]
+        self.assertIn("LegendaryArmorBonus(Legendary)", armor_policy)
         self.assertIn("MoonfallAttributes::CriticalMultiplier(true,true)", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryArmorBonus(true)*100.f", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryHasteBonus(true)*100.f", self.hud)
-        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", self.hero_cpp)
+        self.assertIn("return MoonfallAttributes::EquipmentMitigation(", self.hero_cpp)
         self.assertIn("0.f, 0.20f", self.hero_cpp)
         self.assertIn("LEGENDARY EQUIPMENT PERKS", self.hud)
         for slot in range(3):

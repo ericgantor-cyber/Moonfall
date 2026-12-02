@@ -1668,7 +1668,14 @@ int main(){
         self.assertNotIn("AwardConfirmedSkillMastery",resident)
         self.assertNotIn("ConfirmedLeechDamage =",resident)
         self.assertEqual(cast.count("OnSpellImpact("),1)
-        self.assertEqual(cast.count("LineTraceSingleByChannel("),1)
+        primary,splash=cast.split("// Secondary damage is resolved only after a paid, confirmed primary hit.",1)
+        self.assertEqual(primary.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(splash.count("LineTraceSingleByChannel("),1)
+        self.assertIn("if(AppliedCount>=SplashPolicy.Cap)break;",splash)
+        self.assertIn("&&Block.GetActor()!=Extra)continue;",splash)
+        self.assertIn("if(ConfirmedLeechDamage>0.f&&FMath::IsFinite(SplashBase)&&SplashBase>0.f)",splash)
+        self.assertNotIn("CommitResidentCombatDamage(",splash)
+        self.assertLess(splash.index("&&Block.GetActor()!=Extra)continue;"),splash.index("Extra->TakeSpellDamage(Damage)"))
 
     def test_resident_melee_uses_protection_and_commits_morality_before_death(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()

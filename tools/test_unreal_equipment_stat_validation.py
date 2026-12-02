@@ -76,7 +76,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertNotIn("Count > 0 ? Hero->InventoryItemCodes[Selected]", advisor)
 
     def test_primary_offense_uses_bounded_attribute_policy(self):
-        self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 1)
+        self.assertEqual(self.source.count("MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)"), 2)
         self.assertEqual(self.source.count("MoonfallAttributes::MeleeBonusBps(Primary)"), 1)
         spell = self.source.split("const float SpellDamage =", 1)[1].split("Enemy->TakeSpellDamage", 1)[0]
         melee = self.source.split("const float Damage = (18.f + Tier", 1)[1].split("Enemy->TakeMeleeDamage", 1)[0]
