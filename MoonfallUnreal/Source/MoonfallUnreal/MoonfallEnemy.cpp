@@ -1758,6 +1758,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const AMoonfallEnemy* Parent=EncounterBoss.Get();
     const bool bParentWinding=IsValid(Parent)&&HasLiveEncounterParent()&&FMath::IsFinite(Parent->WindupEndsAt)&&Parent->WindupEndsAt>Now;
     int32 NearbyWindingAllies = 0;
+    float RemainingWarning=bParentWinding?Parent->WindupEndsAt-Now:0.f;
     int32 ScannedActors = 0;
     int32 ConsideredAllies = 0;
     const FVector PackOrigin = GetActorLocation();
@@ -1776,6 +1777,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          || Other->ActorHasTag(PracticeSimulationTag)) continue;
      // A dungeon mob only coordinates with enemies from its own dungeon.
      // Never let an adjacent room/dungeon or open-world actor consume a slot.
+     const auto* OtherParent=Other->EncounterBoss.Get();
+     if(!MoonfallPackTactics::SameParentGroup(IsValid(Parent),IsValid(OtherParent),Parent==OtherParent))continue;
      const bool bDungeonMember = bDungeonRole;
      const bool bOtherDungeonMember = Other->ActorHasTag(DungeonEncounterTag);
      if (bDungeonMember || bOtherDungeonMember) {
@@ -1795,17 +1798,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
      if (FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now) {
+      RemainingWarning=FMath::Max(RemainingWarning,Other->WindupEndsAt-Now);
       if (++NearbyWindingAllies >= 2) break;
      }
     }
     if (bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot(NearbyWindingAllies)) {
      const bool bLeader=bElite&&bDungeonRole&&ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
        &&ActorHasTag(FName(TEXT("DungeonPackLeader")));
-     const float SlotDelay=MoonfallPackTactics::RoleAdjustedSlotDelay(
-       MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID()),bLeader);
+     const float SlotDelay=MoonfallPackTactics::CoordinatedRetry(
+       MoonfallPackTactics::AttackSlotDelay(FMath::Max(NearbyWindingAllies,bParentWinding?1:0),GetUniqueID()),
+       RemainingWarning,bLeader);
      NextAttackAt = Now + SlotDelay;
-     const float YieldStep=MoonfallPackTactics::YieldRepositionStep(Distance,AttackRange,SafeAIDelta,
-       !bElite&&bCanSeeHero&&Now>=HitReactionEndsAt&&Now>=PostureBrokenUntil);
+     const float YieldStep=MoonfallPackTactics::FormationYieldStep(Distance,AttackRange,SafeAIDelta,
+       !bElite&&!bRangedCombatRole&&bCanSeeHero&&Now>=HitReactionEndsAt&&Now>=PostureBrokenUntil,
+       TacticalPersonality);
      if(YieldStep>0.f){
       const FVector Side(-Difference.Y,Difference.X,0.f);
       const FVector Offset=Side.GetSafeNormal2D()*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*YieldStep;
