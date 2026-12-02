@@ -3220,6 +3220,12 @@ void AMoonfallCombatHUD::DrawHUD()
           InventoryRarityNames[SelectedRarity], SelectedTier,
           InventoryTraitNames[SelectedAffix])
       : TEXT("SELECTED  |  Invalid equipment data");
+    if(bValidDetail&&SelectedRarity==5&&SelectedSlot==0&&SelectedAffix>=1&&SelectedAffix<=3
+        &&PanelWidth>=700.f){
+     const TCHAR* Rune=SelectedAffix==1?TEXT(" | FLAME/STORM +3%"):
+        SelectedAffix==2?TEXT(" | HEALING +4%"):TEXT(" | SCHOOL EFFECT +2%");
+     ItemName+=Rune;
+    }
     if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
         &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
      ItemName+=TEXT(" | LEGENDARY TRAIT");
