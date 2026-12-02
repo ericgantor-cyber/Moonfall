@@ -2984,9 +2984,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     SplashPrimary=Enemy;
     // Exclude critical, combo, counter and momentum bonuses from secondary hits.
     // The primary still uses the original full damage pipeline.
-    SplashBase=MoonfallAttributes::SpellHitDamage(
-      (18.f+School*5.f)*Multiplier*SpellPowerMultiplier*WeaponDamageBonus
-      *(1.f+MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f),Multiplier);
+    // Apply the spell soft cap only once, after each secondary's resistance.
+    SplashBase=(18.f+School*5.f)*Multiplier*SpellPowerMultiplier*WeaponDamageBonus
+      *(1.f+MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f);
     TArray<FOverlapResult> Overlaps;
     FCollisionObjectQueryParams Objects;
     Objects.AddObjectTypesToQuery(ECC_Pawn);
