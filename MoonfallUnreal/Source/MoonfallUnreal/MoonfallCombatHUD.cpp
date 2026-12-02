@@ -1302,7 +1302,8 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33.f,Top+16.f,nullptr,0.9f);
    const int Accepted=J::CountContracts(Active);
    const int ActivePath=J::PathForAlignment(Hero->GetMoralityAlignment());
-   const int PathQuests=Active.Has(J::PathStart+ActivePath)?1:0;
+   const int Diplomatic=Hero->GetActiveDiplomaticQuest();
+   const int PathQuests=(Active.Has(J::PathStart+ActivePath)?1:0)+(Diplomatic>=0?1:0);
    DrawText(FString::Printf(TEXT("%d/%d CONTRACTS | %d REGIONAL | %d PATH | %d/7 TRACKED"),
        Accepted,J::MaxActive,Count-Accepted-PathQuests,PathQuests,J::Count(Tracked)),
        FLinearColor(0.82f,0.9f,0.95f),Left+18.f,Top+36.f,nullptr,Scale*0.72f);
@@ -1346,7 +1347,14 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
-    } else if(Id>=J::PathStart) {
+    } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
+     const int Border=Id-J::DiplomacyStart;
+     Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
+     Detail=FString::Printf(TEXT("%d/2 signatures | %s / %s"),
+       J::DiplomacyProgress(Hero->RegionalTreatyMask,Border),
+       UTF8_TO_TCHAR(MoonfallChronicle::RegionalDelegates[Border].Name),
+       UTF8_TO_TCHAR(MoonfallChronicle::RegionalDelegates[Border+1].Name));
+    } else if(Id>=J::PathStart&&Id<J::DiplomacyStart) {
      const int Path=Id-J::PathStart;
      Title=FString::Printf(TEXT("MORAL PATH | %s"),UTF8_TO_TCHAR(J::PathTitles[Path]));
      Detail=FString::Printf(TEXT("%d/%d %s"),Hero->GetMoralityPathQuestProgress(Path),J::PathTarget(Path),UTF8_TO_TCHAR(J::PathObjectives[Path]));
@@ -4409,8 +4417,11 @@ void AMoonfallCombatHUD::DrawHUD()
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
    auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
       MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
-   if(Hero->bManualQuestTracking) {
+   const int Diplomatic=Hero->GetActiveDiplomaticQuest();
+   bool bTrackDiplomatic=false;
+   if(Hero->bManualQuestTracking||Diplomatic>=0) {
     const auto Mask=Hero->GetTrackedQuestMask();
+    bTrackDiplomatic=Diplomatic>=0&&Mask.Has(J::DiplomacyStart+Diplomatic);
     Contracts.TrackedCount=0; Goals.Count=0;
     bTrackPath=bPathActive&&Mask.Has(J::PathStart+Path);
     for(int Id=0;Id<J::PathStart;++Id) if(Mask.Has(Id)) {
@@ -4418,7 +4429,7 @@ void AMoonfallCombatHUD::DrawHUD()
      else Goals.Indices[Goals.Count++]=Id-J::ResidentCount;
     }
    }
-   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0);
+   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0);
    static_assert(MoonfallQuestJournal::MaxTracked==MoonfallWorldQuest::MaxVisible);
    const float ExtraTop=Top+132.f;
    const float OrbRadius=FMath::Clamp(FMath::Min(Canvas->SizeX,Canvas->SizeY)*0.092f,50.f,80.f);
@@ -4431,7 +4442,7 @@ void AMoonfallCombatHUD::DrawHUD()
     // A matching etched top rail ties the quest ledger to the main tracker.
     DrawRect(FLinearColor(0.48f,0.65f,0.76f,0.80f),Left,ExtraTop,Width,1.f);
     DrawRect(FLinearColor(0.30f,0.72f,0.92f,0.95f),Left,ExtraTop,3.f,Height);
-    DrawText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0),TotalRows,Rows),
+    DrawText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows),
       FLinearColor(0.72f,0.92f,1.f),Left+14.f,ExtraTop+4.f,nullptr,0.76f);
     for (int Row=0; Row<Rows; ++Row) {
      const float Y=ExtraTop+MoonfallWorldQuest::HeaderHeight+Row*MoonfallWorldQuest::RowHeight;
@@ -4462,7 +4473,13 @@ void AMoonfallCombatHUD::DrawHUD()
       DrawText(UTF8_TO_TCHAR(J::PathObjectives[Path]),FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
       continue;
      }
-     const int Goal=Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)];
+     if(bTrackDiplomatic&&Row==Contracts.TrackedCount+(bTrackPath?1:0)){
+      DrawText(FString::Printf(TEXT("%s | %d/2"),UTF8_TO_TCHAR(J::DiplomacyTitles[Diplomatic]),
+        J::DiplomacyProgress(Hero->RegionalTreatyMask,Diplomatic)),FLinearColor(0.95f,0.80f,0.51f),Left+14.f,Y+1.f,nullptr,0.70f);
+      DrawText(TEXT("Obtain both delegate signatures"),FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
+      continue;
+     }
+     const int Goal=Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)];
      const int Progress=MoonfallWorldQuest::Progress(Goal,Seen,Defeated);
      DrawText(FString::Printf(TEXT("%s  |  %d/5 %s"),UTF8_TO_TCHAR(MoonfallWorldQuest::GoalTitles[Goal]),
         Progress,UTF8_TO_TCHAR(MoonfallWorldQuest::Type(Goal))),
