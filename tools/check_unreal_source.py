@@ -2371,7 +2371,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Mastery %.1f%%%s | Versatility %.1f%%%s", hud)
         self.assertIn("Strength %d%s | Agility %d%s", hud)
         self.assertIn("Intellect %d%s | Stamina %d", hud)
-        self.assertIn("Armor %.1f%% / 34%% cap%s", hud)
+        self.assertIn("Armor %.1f%% / %.0f%% cap%s", hud)
+        self.assertIn("MoonfallAttributes::EquipmentArmorCeiling*100.f,*ShieldStatus", hud)
+        self.assertIn("MoonfallAttributes::LegendaryArmorBonus(true)*100.f,", hud)
         self.assertIn("(StatsBottom-StatsStartY)/float(FMath::Max(1,VisibleStatRowCount))", hud)
         self.assertIn("MoonfallAttributes::MeleeBonusBps(Primary)*0.01f", hud)
         self.assertIn("MoonfallAttributes::SpellBonusBps(Primary.Intellect)*0.01f", hud)
@@ -3049,7 +3051,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
         self.assertIn("const float ArmorMitigation=GetEquipmentArmorMitigation();", damage)
         armor = self.hero_cpp.split("float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const", 1)[1].split("void AMoonfallHeroPawn::ApplyMoonfallDamage", 1)[0]
-        self.assertIn("FMath::Min(0.34f", armor)
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", armor)
         self.assertIn("ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f ? 0.06f : 0.f", armor)
         self.assertIn("ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f ? 0.08f : 0.f", self.hero_cpp)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
@@ -6889,7 +6891,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MoonfallAttributes::CriticalMultiplier(true,true)", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryArmorBonus(true)*100.f", self.hud)
         self.assertIn("MoonfallAttributes::LegendaryHasteBonus(true)*100.f", self.hud)
-        self.assertIn("FMath::Min(0.34f", self.hero_cpp)
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling", self.hero_cpp)
         self.assertIn("0.f, 0.20f", self.hero_cpp)
         self.assertIn("LEGENDARY EQUIPMENT PERKS", self.hud)
         for slot in range(3):
