@@ -322,12 +322,7 @@ func _power_modifier(zone: int) -> float:
  return HERO_RULES.power_modifier(_current_power(), _recommended_power(zone))
 
 func _cycle_companion_stance() -> void:
- match companion_stance:
-  "Guard":companion_stance="Follow"
-  "Follow":companion_stance="Passive"
-  _:companion_stance="Guard"
- _show_message("Companion stance: " + companion_stance, 1.5)
- if menu_open:_menu_tab("Tamer")
+ pass
 
 func _toggle_minimap() -> void:
  minimap_visible = not minimap_visible
@@ -1409,10 +1404,7 @@ func _menu_tab(which: String) -> void:
     var current:=int(learned_talents.get(str(perk["id"]),0))
     text+="[color="+_branch_hex(str(perk["branch"]))+"]"+str(perk["name"])+"[/color]  "+str(current)+"/3  • "+str(perk["tip"])+"\n"
     if current<3:_atlas_action("LEARN: "+str(perk["name"]),"talent:"+str(i),str(perk["tip"]))
-   text+="\nCompanion stance: "+companion_stance+" (Guard attacks nearby enemies, Follow attacks only engaged threats, Passive avoids combat)."
-   _atlas_action("CYCLE COMPANION STANCE","stance","Guard -> Follow -> Passive; H key or gamepad D-pad Up")
-   text+="\nCompanion: "+(str(companion.get("kind","None")).capitalize() if not companion.is_empty() else "None")+"\nSpecies learned: "+str(discovered_species.size())
-   if not companion.is_empty():text+="\nCompanion health: "+str(int(companion.get("hp",0)))+" / "+str(int(companion.get("max",80)))
+   text+="\nSpecies learned: "+str(discovered_species.size())
    menu_body.text=text
   "Professions":
    var text:="[b]PROFESSIONS / RECIPE BOOK[/b]\nSkinning "+str(skinning_skill)+" / 300 • "+_craft_skill_rank(skinning_skill)
@@ -2676,36 +2668,10 @@ func _set_boss_telegraph(beast:Dictionary,active:bool) -> void:
    node.position=Vector3(area.x,0.03,area.z)
 
 func _update_companion(delta: float) -> void:
- if companion.is_empty():return
- if not is_instance_valid(companion_node):
-  companion_node=_add_sphere(player.position+Vector3(1,0.4,1),0.37,Color("91d8a7"),false,true)
- var at:=player.position+Vector3(1.1,0.2,1.0)
- companion_node.position=companion_node.position.lerp(at,minf(1.0,delta*(4.0+float(learned_talents.get("stride",0)))))
- var heal_rank:=float(learned_talents.get("soulbond",0))+float(learned_talents.get("recover",0))
- if heal_rank>0:
-  companion["hp"]=minf(float(companion.get("max",80)),float(companion.get("hp",80))+delta*heal_rank*0.6)
- if mounted or companion_attack_timer>0 or map_time<pet_stunned_until:return
- var target:Dictionary={}
- if companion_stance=="Passive":return
- var distance:float=(3.8 if companion_stance=="Follow" else 5.0)+float(learned_talents.get("guardian",0))*0.5
- for candidate in zone_beast_lists[region_index]:
-  if not bool(candidate.get("alive",false)) or not bool(candidate.get("hostile",false)):continue
-  if companion_stance=="Follow" and not bool(candidate.get("engaged",false)):continue
-  var body:CharacterBody3D=candidate["body"]
-  if not is_instance_valid(body):continue
-  if body.global_position.distance_to(companion_node.global_position)>=distance:continue
-  if not _has_clear_sight(player,body):continue
-  target=candidate
-  break
- if target.is_empty():return
- var dmg:=9.0+float(learned_talents.get("sharp",0))*2.0+float(learned_talents.get("kinship",0))
- if bool(target.get("boss",false)) or str(target.get("variant","normal"))!="normal":dmg*=1.0+0.10*float(learned_talents.get("predator",0))
- if float(learned_talents.get("apex",0))>0 and rng.randf()<0.06*float(learned_talents.get("apex",0)):dmg*=1.75
- if int(learned_talents.get("alpha",0))>0 and rng.randf()<0.06*float(learned_talents.get("alpha",0)):target["attack"]=maxf(float(target.get("attack",0)),0.75)
- target["hp"]=float(target["hp"])-dmg
- _refresh_boss_phase(target)
- companion_attack_timer=maxf(0.5,1.35-0.14*float(learned_talents.get("frenzy",0)))
- if float(target["hp"])<=0:_defeat_beast(target,true)
+ # Legacy save fields cannot spawn or update a companion.
+ companion={}
+ if is_instance_valid(companion_node):companion_node.queue_free()
+ companion_node=null
 
 func _nearest_beast(radius: float,hostile_only: bool=false,require_sight: bool=false) -> Dictionary:
  var nearest:Dictionary={}
@@ -3154,24 +3120,8 @@ func _interact() -> void:
  _show_message("Nothing nearby. G interacts with rifts, world events, loot and shrines.",1.5)
 
 func _tame() -> void:
- if mounted:_show_message("Dismount before taming.",1.6);return
- if not companion.is_empty():_show_message("You already have an active companion. Use the Tamer menu.",2);return
- var reach:=2.6+float(learned_talents.get("gentle",0))*0.4
- var beast:=_nearest_beast(reach,false,true)
- if beast.is_empty():_show_message("No nearby creature to tame.",1.7);return
- var threshold:=0.35+float(learned_talents.get("wildspeak",0))*0.13
- if float(beast["hp"])/float(beast["max"])>threshold:
-  _show_message("Weaken the creature before taming (or unlock Wildspeaker).",2)
-  return
- var kind:=str(beast["kind"])
- var rarity:=str(beast["variant"])
- _despawn_native_beast(beast,NORMAL_RESPAWN_SECONDS)
- companion={"kind":kind,"variant":rarity,"hp":80.0+float(learned_talents.get("familiar",0))*8.0,"max":80.0+float(learned_talents.get("familiar",0))*8.0}
- if not (kind in discovered_species):
-  discovered_species.append(kind)
-  tamer_points+=2 if discovered_species.size()==1 else 1
- _show_message("Tamed "+rarity+" "+kind+"! Companion joined. +Tamer points.",3)
- _save_game()
+ # Compatibility hook: creatures are no longer recruitable companions.
+ pass
 
 func _take_contract(zone: int) -> void:
  if zone<0 or zone>=REGIONS.size() or zone in contracts_done:return
@@ -3493,9 +3443,6 @@ func _restore_data(data: Dictionary) -> void:
  companion_stance=str(data.get("pet_stance","Guard"))
  if not (companion_stance in ["Guard","Follow","Passive"]):companion_stance="Guard"
  companion={}
- var pet:Variant=data.get("companion",{})
- if pet is Dictionary and BEASTS.has(str(pet.get("kind",""))):
-  companion={"kind":str(pet["kind"]),"variant":str(pet.get("variant","normal")) if str(pet.get("variant","normal")) in ["normal","moon","dusk","elder"] else "normal","hp":clampf(float(pet.get("hp",80)),1.0,300.0),"max":clampf(float(pet.get("max",80)),1.0,300.0)}
  if is_instance_valid(companion_node):companion_node.queue_free()
  companion_node=null
  bag_capacity=INVENTORY_RULES.valid_capacity(int(data.get("bag_capacity",INVENTORY_RULES.BAG_START_CAPACITY)))
