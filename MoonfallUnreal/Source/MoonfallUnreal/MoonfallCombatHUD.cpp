@@ -3283,11 +3283,19 @@ void AMoonfallCombatHUD::DrawHUD()
             int Best=-1;float BestScale=0.f;
             for(int School=0;School<S::SpellCount;++School){
              if(S::Spells[School].bHealing)continue;
-             const float Scale=S::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School));
+             const int AppRank=Hero->GetElementMasteryRank(School);
+             const int AppPartner=M::SynthesisPartner(School);
+             const int AppRegion=Hero->GetDefeatedDungeonBossCount(M::EchoRegion(School));
+             const auto AppEcho=M::EvolvedEcho(School,AppRank,AppRegion);
+             const auto AppEvolution=M::AnalyzeEvolution(School,AppRank,Hero->GetElementMasteryRank(AppPartner),AppRegion,
+              Hero->GetDefeatedDungeonBossCount(M::EchoRegion(AppPartner)),Hero->GetTotalDefeatedDungeonBosses());
+             const auto AppEffects=M::EvolutionFor(School,AppEvolution);
+             const int EffectiveResistance=M::TotalEchoPenetration(S::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),AppRank),AppEcho.PenetrationBps,AppEffects.Penetration);
+             const float Scale=S::ResistanceMultiplier(School,EffectiveResistance);
              if(Scale>BestScale){Best=School;BestScale=Scale;}
             }
             if(Best>=0){
-             Appraisal=FString::Printf(TEXT("APPRAISAL: %s | LOWEST BASE RESISTANCE: %s (%+.0f%% damage)"),
+             Appraisal=FString::Printf(TEXT("APPRAISAL: %s | LOWEST EFFECTIVE RESISTANCE: %s (%+.0f%% damage)"),
               Enemy->bBoss?TEXT("BOSS"):Enemy->bElite?TEXT("ELITE"):TEXT("ENEMY"),
               ANSI_TO_TCHAR(S::Spells[Best].School),(BestScale-1.f)*100.f);
              if(Enemy->bBoss||Enemy->bElite)Appraisal+=TEXT(" | CONTROL LIMITED");
