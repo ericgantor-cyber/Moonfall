@@ -3327,6 +3327,28 @@ void AMoonfallCombatHUD::DrawHUD()
        }
       }
      }
+     if(S::HasSageDetails(Book)&&Book.DetailsY+285.f<=Book.EquipY){
+      namespace T=MoonfallFirstlightTutorial;
+      int Mastered=0;
+      for(int I=0;I<S::SpellCount;++I)if(Hero->GetElementMasteryRank(I)>=M::MaxRank)++Mastered;
+      const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
+      const auto Current=T::SageStage(Hero->SageAdvancedLessons,Bosses,Mastered);
+      const auto Goal=T::SageNext(Current);
+      FString Path=TEXT("INTELLIGENCE: FINAL STAGE REACHED");
+      if(Current!=T::ESageStage::Sovereign){
+       Path=FString::Printf(TEXT("NEXT INTELLIGENCE: LESSONS %u/%u | BOSSES %d/%d | MASTERED %d/%d"),
+        T::LessonCount(Hero->SageAdvancedLessons),Goal.Lessons,Bosses,Goal.Bosses,Mastered,Goal.Mastered);
+       if(Goal.Spell&&!Hero->HasSageLesson(T::EAdvanced::SpellHit))Path+=TEXT(" | SPELL HIT");
+       if(Goal.Reaction&&!Hero->HasSageLesson(T::EAdvanced::Reaction))Path+=TEXT(" | REACTION");
+      }
+      float PathW=0.f,PathH=0.f;
+      GetTextSize(*Path,PathW,PathH,nullptr,0.55f);
+      if(PathW<=Book.RowWidth)DrawText(Path,FLinearColor(0.66f,0.86f,0.98f),Book.RowX,Book.DetailsY+244.f,nullptr,0.55f);
+      const FString Voice=ANSI_TO_TCHAR(T::SageVoice(Current));
+      float VoiceW=0.f,VoiceH=0.f;
+      GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
+      if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
+     }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
