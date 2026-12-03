@@ -3226,11 +3226,11 @@ void AMoonfallCombatHUD::DrawHUD()
        switch(Evo.Goal){
         case M::SageGoal::TrainSchool:{
          const int Target=Rank+Evo.Remaining;
-         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[SelectedSpell],Rank,Target,FMath::Max(0,M::RankThresholds[Target]-XP));break;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[SelectedSpell],Rank,Target,M::SageXPRemaining(XP,Target));break;
         }
         case M::SageGoal::TrainPartner:{
          const int Target=PartnerRank+Evo.Remaining;
-         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[Partner],PartnerRank,Target,FMath::Max(0,M::RankThresholds[Target]-PartnerXP));break;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[Partner],PartnerRank,Target,M::SageXPRemaining(PartnerXP,Target));break;
         }
         case M::SageGoal::DefeatRegionalBosses:Advice=FString::Printf(TEXT("%s echo bosses %d/%d"),EchoNames[SelectedSpell],Regional,Regional+Evo.Remaining);break;
         case M::SageGoal::CompletePartnerRegion:Advice=FString::Printf(TEXT("%s echo bosses %d/5"),EchoNames[Partner],PartnerRegional);break;
