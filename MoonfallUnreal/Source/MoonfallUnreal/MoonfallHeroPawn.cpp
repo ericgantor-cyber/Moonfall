@@ -5829,7 +5829,10 @@ void AMoonfallHeroPawn::ToggleInventory() {
 void AMoonfallHeroPawn::EquipSelectedInventoryItem() {
  if(IsRunePanelOpen())return;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || !InventoryItemCodes.IsValidIndex(InventorySelection)) return;
- if(IsInventorySelectionVisible()&&EquipInventoryItem(InventorySelection))LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Equipment);
+ if(IsInventorySelectionVisible()){
+  const bool bEquipped=EquipInventoryItem(InventorySelection);
+  if(bEquipped)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Equipment);
+ }
 }
 void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
