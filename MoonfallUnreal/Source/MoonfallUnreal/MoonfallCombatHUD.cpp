@@ -3261,6 +3261,15 @@ void AMoonfallCombatHUD::DrawHUD()
        GetTextSize(*Reactions,TW,TH,nullptr,0.55f);
        if(TW>Book.RowWidth)Reactions=TEXT("Select compatible schools to review individual spell effects");
        DrawText(Reactions,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+185.f,nullptr,0.55f);
+       if(Book.DetailsY+226.f<=Book.EquipY){
+        const auto Style=S::MagicalMoveset(static_cast<int32>(Hero->GetEquippedWeaponMoveset()),SelectedSpell);
+        const float Attune=Hero->GetWeaponAttunementVisualStrength(SelectedSpell);
+        const FString WeaponAdvice=FString::Printf(TEXT("WEAPON STYLE: HIT +%.0f%% | DOT +%.0f%% | AOE +%.0f%% | HEAL +%.0f%% | TOP ATTUNEMENT +%.1f%%"),
+         (Style.Primary-1.f)*100.f,(Style.Periodic-1.f)*100.f,(Style.Splash-1.f)*100.f,(Style.Healing-1.f)*100.f,Attune*100.f);
+        float WW=0.f,WH=0.f;
+        GetTextSize(*WeaponAdvice,WW,WH,nullptr,0.55f);
+        if(WW<=Book.RowWidth)DrawText(WeaponAdvice,FLinearColor(0.91f,0.82f,0.64f),Book.RowX,Book.DetailsY+204.f,nullptr,0.55f);
+       }
       }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
