@@ -37,9 +37,9 @@ inline constexpr FWeaponStyle WeaponStyles[]={
  {"DUELIST BLADE",0.93f,0.86f,1.04f,0.80f,0.85f,0.72f},
  {"DAGGERS",0.80f,0.72f,0.78f,0.72f,0.75f,0.65f},
  {"STAFF",0.90f,1.12f,1.20f,1.05f,1.10f,0.90f},
- {"WAND",0.65f,0.80f,0.70f,0.65f,0.60f,0.50f},
+ {"WAND",0.70f,0.80f,0.70f,0.65f,0.60f,0.50f},
  {"SPELLBLADE",1.02f,0.95f,1.03f,0.95f,0.95f,0.85f},
- {"ARCANE FOCUS",0.70f,0.90f,0.72f,0.75f,0.70f,0.55f}
+ {"ARCANE FOCUS",0.75f,0.90f,0.72f,0.75f,0.70f,0.55f}
 };
 inline constexpr int WeaponStyleCount=8;
 // Native fallback for unbound Focus weapons. Exact authored bindings win.

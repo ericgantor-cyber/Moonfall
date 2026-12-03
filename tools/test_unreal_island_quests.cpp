@@ -56,6 +56,7 @@ static FBalanceCycle NeutralMeleeCycle(int Level,int Tier,int Style) {
 }
 static void TestCombatBalanceMatrix(){
     using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
     unsigned Cases=0;
     const float FixtureHP[]={80.f,160.f,400.f};
     const float ManaCosts[]={16.f,13.f,22.f,25.f,18.f,14.f};
@@ -65,13 +66,17 @@ static void TestCombatBalanceMatrix(){
         const int Tiers[]={NormalTier,EliteTier,BossTier};
         for(int Tier:Tiers){
             const auto Sword=NeutralMeleeCycle(L,Tier,0);
-            for(int Style=0;Style<4;++Style){
+            for(int Style=0;Style<WeaponStyleCount;++Style){
                 const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
                 const double DPS=Cycle.Primary/Cycle.Seconds;
                 const double PackDPS=Cycle.Pack/Cycle.Seconds;
                 const double Relative=DPS/(Sword.Primary/Sword.Seconds);
                 assert(std::isfinite(DPS)&&DPS>0);
-                assert(Relative>=0.90&&Relative<=1.20);
+                // Dedicated melee retains its original budget. Casting-focused
+                // weapons deliberately sacrifice some fallback damage for their identity.
+                assert(Relative>=(Style<4?0.90:0.75)&&Relative<=1.20);
+                if(Style==4||Style==5||Style==7)assert(Relative<1.0);
+                if(Style==6)assert(Relative>=0.90);
                 assert(PackDPS>=DPS&&PackDPS<=2.25*DPS);
                 assert(Cycle.Stamina==32.0&&Cycle.Seconds>0);
                 assert(std::isfinite(Cycle.Stamina/Cycle.Seconds));
@@ -103,7 +108,7 @@ static void TestCombatBalanceMatrix(){
             }
         }
     }
-    assert(Cases==8100);
+    assert(Cases==11700);
     std::printf("Neutral combat balance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Deterministic expected-value model for neutral repeated attacks. Critical
@@ -123,7 +128,7 @@ static void TestCombatResourcePressure(){
             const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
             const float MeleeBase=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
                 *(1.f+MeleeLevelBonusBps(L)*0.0001f);
-            for(int Style=0;Style<4;++Style){
+            for(int Style=0;Style<WeaponStyleCount;++Style){
                 double PreviousDPS=0,PreviousPressure=0;
                 for(const auto& P:ProfilesToTest){
                     const float Crit=UnitRating(SecondaryRating(P.RawCrit,0.05f,0.25f));
@@ -178,7 +183,7 @@ static void TestCombatResourcePressure(){
             }
         }
     }
-    assert(Cases==8100);
+    assert(Cases==11700);
     std::printf("Critical/haste/resource pressure matrix: %u scenario checks passed.\n",Cases);
 }
 // Neutral pack model: one primary contact plus distinct eligible secondary
@@ -193,7 +198,7 @@ static void TestCombatPackScaling(){
             const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
             const float Base=(18.f+Tier*1.15f)*(1.f+MeleeBonusBps(Stats)*0.0001f)
                 *(1.f+MeleeLevelBonusBps(L)*0.0001f);
-            for(int Style=0;Style<4;++Style){
+            for(int Style=0;Style<WeaponStyleCount;++Style){
                 const auto Reference=NeutralMeleeCycle(L,Tier,Style);
                 for(int Finisher=0;Finisher<2;++Finisher){
                     double Previous=0;
@@ -228,7 +233,7 @@ static void TestCombatPackScaling(){
             }
         }
     }
-    assert(Cases==19200);
+    assert(Cases==38400);
     std::printf("Neutral cleave pack matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Illustrative 60-second neutral action scheduler, not an engine replay.
@@ -253,7 +258,7 @@ static void TestMixedCombatEndurance(){
                 if(Spell.bHealing)continue;
                 const float Raw=(18.f+School*5.f)*LevelSpellPowerMultiplier(L)
                     *(1.f+WeaponTierSpellBonus(Tier))*(1.f+SpellBonusBps(Stats.Intellect)*0.0001f);
-                for(int Style=0;Style<4;++Style){
+                for(int Style=0;Style<WeaponStyleCount;++Style){
                     for(int CastMultiplier=1;CastMultiplier<=2;++CastMultiplier){
                         const double SpellCost=Spell.ManaCost*CastMultiplier;
                         const double SpellDamage=SpellHitDamage(Raw*CastMultiplier,float(CastMultiplier));
@@ -302,7 +307,7 @@ static void TestMixedCombatEndurance(){
             }
         }
     }
-    assert(Cases==12000);
+    assert(Cases==24000);
     std::printf("Mixed melee/spell endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Passive equipment-only survivability: no guard, dodge, parry, healing,
@@ -325,7 +330,7 @@ static void TestDefensiveEndurance(){
         for(int Tier:Tiers){
             const auto Stats=BuildPrimary(L,Tier,Tier,Tier);
             const double HeroHP=100.0+HealthBonus(Stats.Stamina);
-            for(int Style=0;Style<4;++Style){
+            for(int Style=0;Style<WeaponStyleCount;++Style){
                 const auto Cycle=NeutralMeleeCycle(L,Tier,Style);
                 const double DPS=Cycle.Primary/Cycle.Seconds;
                 for(const auto& B:Builds){
@@ -359,7 +364,7 @@ static void TestDefensiveEndurance(){
             }
         }
     }
-    assert(Cases==54000);
+    assert(Cases==108000);
     std::printf("Passive defense and enemy endurance matrix: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Spell splash policy only: actual overlap, LOS and callback safety require UE.
