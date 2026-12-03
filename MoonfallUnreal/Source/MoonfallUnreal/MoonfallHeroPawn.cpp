@@ -3527,12 +3527,6 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
-  // Snapshot before this hit: the reaction cannot unlock its own technique.
-  const auto ResearchTechnique=Reaction>1.f&&HasAuthority()&&!Enemy->bBoss&&!Enemy->bElite
-      ?MoonfallSkillMastery::TechniqueFor(static_cast<int>(ReactionKind),SchoolMasteryRank,
-       GetElementMasteryRank(Enemy->ElementMark.School),GetTotalDefeatedDungeonBosses(),
-       MoonfallSkillMastery::SageTechniqueResearch(SageObservations),SageObservations.DiscoveredReactions)
-      :MoonfallSkillMastery::ResearchTechnique::None;
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
@@ -3634,7 +3628,6 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
          Enemy->ElementPeriodic,ActualSpellDamage,Time,true);
      if(Effect.PeriodicChanged)Enemy->ElementPeriodicSource=this;
      Enemy->DelayElementalRecovery(Time,Effect.RecoverySeconds);
-     MoonfallSpellBook::ApplyResearchTechnique(ResearchTechnique,Enemy->ElementDebuffs,Time,true);
     }
    }
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
