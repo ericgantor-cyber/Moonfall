@@ -158,6 +158,21 @@ int main(){
  assert(M::SageKnownCandidates(VictoryMemory,0,2)==3);
  const auto Evidence=M::SageTechniqueResearch(Research);
  assert(Evidence.BossClasses==12&&Evidence.BossPatterns==108);
+ M::State RestoredMastery{};
+ for(int& XP:RestoredMastery.ElementXP)XP=M::MaxXP;
+ M::SageLearning RestoredMemory=Research;
+ RestoredMemory.DiscoveredReactions=126u;
+ for(int Id=1;Id<=6;++Id){
+  const int School=B::TechniqueSchool(Id);
+  const unsigned Mask=B::TechniqueMaskFor(School,RestoredMastery,30,RestoredMemory);
+  assert((Mask&(1u<<Id))!=0u);
+  assert(B::RestorableTechnique(Id,School,Mask)==Id);
+  assert(B::TechniqueMaskFor(School,M::State{},30,RestoredMemory)==0u);
+  assert(B::TechniqueMaskFor(School,RestoredMastery,0,RestoredMemory)==0u);
+ }
+ assert(B::TechniqueMaskFor(3,RestoredMastery,30,RestoredMemory)==0u);
+ RestoredMastery.ElementXP[0]=-1;
+ assert(B::TechniqueMaskFor(1,RestoredMastery,30,RestoredMemory)==0u);
  for(int R=0;R<=7;++R)for(int A=0;A<=11;++A)for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
   const bool Ready=A>=8&&A<=10&&D>=8&&D<=10&&Bosses>=10&&Bosses<=30;
   const bool Advanced=A>=9&&D>=9&&Bosses>=15;
