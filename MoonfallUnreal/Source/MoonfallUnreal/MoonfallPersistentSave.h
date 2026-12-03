@@ -154,4 +154,8 @@ public:
  UPROPERTY() TArray<int32> EquippedSlotCodes = {0,0,0,0,0,0,0,0,0};
  UPROPERTY() int32 LeftSpell = 0;
  UPROPERTY() int32 RightSpell = 1;
+ // Independent optional tagged loadout. Missing fields in legacy saves
+ // default to ordinary spells; no change to the equipment save version.
+ UPROPERTY() int32 SageLeftTechnique = 0;
+ UPROPERTY() int32 SageRightTechnique = 0;
 };
