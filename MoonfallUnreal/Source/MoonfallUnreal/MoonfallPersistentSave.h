@@ -67,6 +67,7 @@ public:
  UPROPERTY() int32 SageMemoryVersion=0;
  UPROPERTY() TArray<int32> SageMemoryHits;
  UPROPERTY() TArray<int32> SageMemoryVictories;
+ UPROPERTY() TArray<int32> SageMemoryReactions;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
