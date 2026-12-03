@@ -250,9 +250,21 @@ int main(){
   }
  }
 
+ // Archive progress is bounded, deterministic and uses the current rank interval.
+ for(int Rank=1;Rank<10;++Rank){
+  const int Start=M::SageArchiveThresholds[Rank-1],End=M::SageArchiveThresholds[Rank];
+  assert(M::SageArchiveFraction({Rank,Start,End-Start})==0.f);
+  assert(M::SageArchiveFraction({Rank,End,0})==1.f);
+  for(int K=Start;K<End;++K)assert(M::SageArchiveFraction({Rank,K,End-K})>=0.f&&M::SageArchiveFraction({Rank,K,End-K})<1.f);
+ }
+ assert(M::SageArchiveFraction({10,200,0})==1.f&&M::SageArchiveFraction({0,0,0})==0.f);
+ for(int Entry=-1;Entry<=12;++Entry)for(unsigned Mask=0;Mask<=128u;++Mask){
+  const bool Expected=Entry>=0&&Entry<12&&(Entry<6||((Mask&~126u)==0u&&(Mask&(1u<<(Entry-5)))!=0u));
+  assert(B::CanEquipEntry(Entry,Mask)==Expected);
+ }
  // Mastery screen uses identical geometry for rendering and input.
  for(int W=320;W<=1920;W+=40)for(int H=360;H<=1080;H+=40){
-  const auto L=B::Layout(float(W),float(H),true);
+  const auto L=B::Layout(float(W),float(H),true,true);
   for(int Id=1;Id<=6;++Id){
    const auto N=B::MasteryNode(L,Id);
    if(B::MasteryGrid(L)){
