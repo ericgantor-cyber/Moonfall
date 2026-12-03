@@ -1362,7 +1362,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_mastery_preview_identifies_isolated_save(self):
         panel = self.hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("struct FSkillRow", 1)[0]
-        self.assertIn('TEXT("ISOLATED PREVIEW SAVE")', panel)
+        self.assertIn('TEXT("ISOLATED PREVIEW SAVE | bonuses active")', panel)
 
     def test_mastery_agility_jump_bonus_is_grounded_and_scoped(self):
         jump = self.hero_cpp.split("void AMoonfallHeroPawn::CheckJumpInput(", 1)[1].split("void AMoonfallHeroPawn::TryJump(", 1)[0]
@@ -1425,7 +1425,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         from pathlib import Path
         hud = (Path(__file__).resolve().parent.parent / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         profile = hud.split('TEXT("CHARACTER MASTERY")', 1)[1].split("// Character sheet is a read-only page.", 1)[0]
-        for token in ("PREVIEW | passive bonuses active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
+        for token in ("ISOLATED PREVIEW SAVE | bonuses active", "M::ProfileFor", "P.RequiredXP-P.RankXP",
                       "P.NextBps", "M::MaxRank", "GetRegionMasteryOrbCount", "GetCompletedMasteryTrails"):
             self.assertIn(token, profile)
         self.assertNotIn("M::Skill::Defense", profile)
