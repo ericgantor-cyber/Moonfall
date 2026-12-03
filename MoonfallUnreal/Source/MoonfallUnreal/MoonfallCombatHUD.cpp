@@ -3296,8 +3296,9 @@ void AMoonfallCombatHUD::DrawHUD()
         // No live enemy appraisal, affinity lookup, targeting or tactical hints.
         if(Book.DetailsY+245.f<=Book.EquipY){
          const auto Record=M::SageJournalFor(Hero->GetSageLearning());
-         FString Journal=Record.Valid?FString::Printf(TEXT("SAGE JOURNAL: %d studied classes | %d patterns | %d notes"),
-          Record.StudiedClasses,Record.RecordedPatterns,Record.ResearchNotes):FString(TEXT("SAGE JOURNAL: unavailable"));
+         const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
+         FString Journal=Record.Valid?FString::Printf(TEXT("ARCHIVE %d/10: %s | %d knowledge | %d notes"),
+          Archive.Rank,ANSI_TO_TCHAR(M::SageArchiveTitle(Archive.Rank)),Archive.Knowledge,Record.ResearchNotes):FString(TEXT("SAGE JOURNAL: unavailable"));
          float JW=0.f,JH=0.f;GetTextSize(*Journal,JW,JH,nullptr,0.55f);
          if(JW>Book.RowWidth&&Record.Valid){Journal=FString::Printf(TEXT("JOURNAL: %d research notes"),Record.ResearchNotes);GetTextSize(*Journal,JW,JH,nullptr,0.55f);}
          if(JW<=Book.RowWidth)DrawText(Journal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
@@ -3329,11 +3330,14 @@ void AMoonfallCombatHUD::DrawHUD()
       GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
       if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
       if(Book.DetailsY+303.f<=Book.EquipY){
-       const auto Record=M::SageJournalFor(Memory);
-       if(Record.Valid){
-        const FString Notes=FString::Printf(TEXT("ARCHIVE: %d elite studies | %d boss studies | %d discoveries"),Record.EliteStudies,Record.BossStudies,Record.Reactions);
-        float NW=0.f,NH=0.f;GetTextSize(*Notes,NW,NH,nullptr,0.55f);
-        if(NW<=Book.RowWidth)DrawText(Notes,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+       const auto Archive=M::SageArchiveFor(Memory);
+       if(Archive.Rank>0){
+        const FString Notes=Archive.Rank==10?FString(TEXT("ARCHIVE RANK 10 | Complete")):
+          FString::Printf(TEXT("NEXT ARCHIVE RANK: %d knowledge remaining"),Archive.Next);
+        const FString Reflection=Notes+TEXT(" | ")+ANSI_TO_TCHAR(T::SageArchiveVoice(Archive.Rank));
+        float NW=0.f,NH=0.f;GetTextSize(*Reflection,NW,NH,nullptr,0.55f);
+        if(NW<=Book.RowWidth)DrawText(Reflection,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+        else {GetTextSize(*Notes,NW,NH,nullptr,0.55f);if(NW<=Book.RowWidth)DrawText(Notes,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);}
        }
       }
      }
@@ -3348,7 +3352,10 @@ void AMoonfallCombatHUD::DrawHUD()
     if(Learned!=0u){
      Line=TEXT("LEARNED: ");
      if(Learned&2u)Line+=TEXT("Glacial Rupture ");
+     if(Learned&4u)Line+=TEXT("Thunder Seal ");
      if(Learned&8u)Line+=TEXT("Ashen Seal ");
+     if(Learned&16u)Line+=TEXT("Cinder Winter ");
+     if(Learned&32u)Line+=TEXT("Nullbind ");
      if(Learned&64u)Line+=TEXT("Verdant Frost");
     }
     float LW=0.f,LH=0.f;GetTextSize(*Line,LW,LH,nullptr,0.55f);
