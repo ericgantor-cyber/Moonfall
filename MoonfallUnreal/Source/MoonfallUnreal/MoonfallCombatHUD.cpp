@@ -3281,6 +3281,7 @@ void AMoonfallCombatHUD::DrawHUD()
            const auto* Enemy=Cast<AMoonfallEnemy>(Hit.GetActor());
            if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f){
             int Best=-1;float BestScale=0.f;
+            int Efficient=-1;float Efficiency=0.f;
             for(int School=0;School<S::SpellCount;++School){
              if(S::Spells[School].bHealing)continue;
              const int AppRank=Hero->GetElementMasteryRank(School);
@@ -3293,11 +3294,17 @@ void AMoonfallCombatHUD::DrawHUD()
              const int EffectiveResistance=M::TotalEchoPenetration(S::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),AppRank),AppEcho.PenetrationBps,AppEffects.Penetration);
              const float Scale=S::ResistanceMultiplier(School,EffectiveResistance);
              if(Scale>BestScale){Best=School;BestScale=Scale;}
+             // Relative primary-hit potency per base mana, excluding transient buffs,
+             // crits, target mitigation, splash, periodic damage and resource discounts.
+             const auto AppStyle=S::MagicalMoveset(static_cast<int32>(Hero->GetEquippedWeaponMoveset()),School);
+             const float Score=(18.f+School*5.f)*(1.f+Hero->ElementMasteryBonus(School))*AppStyle.Primary*Scale/S::Spells[School].ManaCost;
+             if(FMath::IsFinite(Score)&&Score>Efficiency){Efficient=School;Efficiency=Score;}
             }
             if(Best>=0){
              Appraisal=FString::Printf(TEXT("APPRAISAL: %s | LOWEST EFFECTIVE RESISTANCE: %s (%+.0f%% damage)"),
               Enemy->bBoss?TEXT("BOSS"):Enemy->bElite?TEXT("ELITE"):TEXT("ENEMY"),
               ANSI_TO_TCHAR(S::Spells[Best].School),(BestScale-1.f)*100.f);
+             if(Efficient>=0)Appraisal+=FString::Printf(TEXT(" | BASE MANA PICK: %s"),ANSI_TO_TCHAR(S::Spells[Efficient].School));
              if(Enemy->bBoss||Enemy->bElite)Appraisal+=TEXT(" | CONTROL LIMITED");
             }
            }
