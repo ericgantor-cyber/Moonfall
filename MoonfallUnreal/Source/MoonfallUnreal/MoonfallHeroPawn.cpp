@@ -3588,8 +3588,11 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
-   if(HasAuthority()&&bReactionEligible&&TargetUsable())
+   if(HasAuthority()&&bReactionEligible&&TargetUsable()){
     MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f,Reaction>1.f?static_cast<int>(ReactionKind):0);
+    LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::SpellHit);
+    if(Reaction>1.f)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Reaction);
+   }
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
@@ -5722,6 +5725,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
  if(!IsValid(this)||IsActorBeingDestroyed())return true;
  GetCharacterMovement()->StopMovementImmediately();
+ LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Travel);
  ToggleAtlas();
  return true;
 }
@@ -5801,7 +5805,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
   ReconcileCraftedInventorySelection();
  }
  bInventoryOpen = !bInventoryOpen;
- if(bInventoryOpen)NotifyGuardModalEntry(this);
+ if(bInventoryOpen){LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Inventory);NotifyGuardModalEntry(this);}
  if(!bInventoryOpen)CloseInventorySearch();
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
@@ -5819,7 +5823,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
 void AMoonfallHeroPawn::EquipSelectedInventoryItem() {
  if(IsRunePanelOpen())return;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || !InventoryItemCodes.IsValidIndex(InventorySelection)) return;
- if(IsInventorySelectionVisible())EquipInventoryItem(InventorySelection);
+ if(IsInventorySelectionVisible()&&EquipInventoryItem(InventorySelection))LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Equipment);
 }
 void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
@@ -8485,7 +8489,9 @@ bool AMoonfallHeroPawn::SpendTalentPoint(int32 NodeIndex) {
  MoonfallTalents::Ranks Candidate = TalentRanks;
  if (MoonfallTalents::Spend(Level, Candidate, NodeIndex) != MoonfallTalents::Result::Ok)
   return false;
- return CommitTalentAllocation(Candidate);
+ if(!CommitTalentAllocation(Candidate))return false;
+ LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Talent);
+ return true;
 }
 
 bool AMoonfallHeroPawn::RespecTalentPoints() {
@@ -8852,6 +8858,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(!MoonfallSkillMastery::SageLearningValid(SageObservations))return false;
  if((FirstlightTutorial.Mask&~31u)!=0u)return false;
  Save->SageTutorialMask=static_cast<int32>(FirstlightTutorial.Mask);
+ if((SageAdvancedLessons&~MoonfallFirstlightTutorial::AdvancedMask)!=0u)return false;
+ Save->SageAdvancedLessonMask=static_cast<int32>(SageAdvancedLessons);
  Save->SageMemoryVersion=2;
  for(int R:SageObservations.Reactions)Save->SageMemoryReactions.Add(R);
  for(int I=0;I<6;++I){
@@ -8902,6 +8910,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MoonfallSkillMastery::State LoadedCampaignMastery{};
  if(Save->SageTutorialMask<0||Save->SageTutorialMask>31){bPersistentSaveWritesBlocked=true;return false;}
  const unsigned LoadedSageTutorial=static_cast<unsigned>(Save->SageTutorialMask);
+ if(Save->SageAdvancedLessonMask<0||(static_cast<unsigned>(Save->SageAdvancedLessonMask)&~MoonfallFirstlightTutorial::AdvancedMask)!=0u){bPersistentSaveWritesBlocked=true;return false;}
  MoonfallSkillMastery::SageLearning LoadedSage{};
  if(Save->SageMemoryVersion==0){
   if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()||!Save->SageMemoryReactions.IsEmpty()){ 
@@ -9491,6 +9500,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(!bWorldProgressInitialized)SageObservations=LoadedSage;
  // Monotonic completion: respawn cannot undo lessons learned since autosave.
  FirstlightTutorial.Mask|=LoadedSageTutorial;
+ SageAdvancedLessons|=static_cast<unsigned>(Save->SageAdvancedLessonMask);
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
