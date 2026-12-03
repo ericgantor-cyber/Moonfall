@@ -10,7 +10,7 @@ class ProductionArtTests(unittest.TestCase):
     def test_meshes_have_valid_uvs_faces_and_material_slots(self):
         manifest = json.loads((ART / "manifest.json").read_text())
         self.assertEqual(manifest["destination"], "/Game/MoonfallProduction/Meshes")
-        self.assertEqual(len(manifest["assets"]), 18)
+        self.assertEqual(len(manifest["assets"]), 19)
         self.assertEqual({a["name"] for a in manifest["assets"]}, {
             "SM_MF_FirstlightSword", "SM_MF_LunarReliquary", "SM_MF_GothicColumn",
             "SM_MF_FirstlightShield", "SM_MF_FirstlightCuirass", "SM_MF_EclipseAmulet",
@@ -25,7 +25,7 @@ class ProductionArtTests(unittest.TestCase):
          "SM_MF_CavernCrystalCluster",
          "SM_MF_FerryMooringPost",
          "SM_MF_BossTotem",
-         "SM_MF_RitualFocus"})
+         "SM_MF_RitualFocus", "SM_MF_FirstlightGuardSword"})
         materials = {l.split()[1] for l in (ART / "Meshes" / "moonfall_relics.mtl").read_text().splitlines() if l.startswith("newmtl ")}
         for asset in manifest["assets"]:
             name = asset["name"]
@@ -108,6 +108,841 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token, art)
         self.assertLess(art.index("Shields->AddInstance("), art.index("Shields->RegisterComponent()"))
         self.assertNotIn("SpawnActor", art)
+
+    def test_expanded_warden_motion_preserves_original_geometry_and_clips(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        original = json.loads((rigs / "SK_MF_FirstlightWarden.gltf").read_text())
+        expanded = json.loads((rigs / "SK_MF_FirstlightWarden_ExpandedMotion.gltf").read_text())
+        for key in ("meshes", "skins", "materials"):
+            self.assertEqual(original[key], expanded[key])
+        self.assertEqual(original["nodes"][:17], expanded["nodes"][:17])
+        self.assertEqual(original["animations"], expanded["animations"][:5])
+        self.assertEqual(original["accessors"], expanded["accessors"][:len(original["accessors"])])
+        self.assertEqual(original["bufferViews"], expanded["bufferViews"][:len(original["bufferViews"])])
+        def buffer(asset):
+            return base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        old, data = buffer(original), buffer(expanded)
+        self.assertEqual(data[:len(old)], old)
+        self.assertEqual(len(data), expanded["buffers"][0]["byteLength"])
+        def values(index):
+            acc = expanded["accessors"][index]
+            view = expanded["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC4": 4}[acc["type"]]
+            self.assertEqual(acc["componentType"], 5126)
+            offset = view["byteOffset"]
+            self.assertEqual(offset % 4, 0)
+            self.assertGreaterEqual(offset, len(old))
+            self.assertLessEqual(offset + view["byteLength"], len(data))
+            self.assertEqual(view["byteLength"], acc["count"] * width * 4)
+            raw = struct.unpack_from("<" + "f" * (acc["count"] * width), data, offset)
+            return [raw[i:i+width] for i in range(0, len(raw), width)]
+        clips = expanded["animations"][5:]
+        self.assertEqual([clip["name"] for clip in clips], ["Run", "HeavyAttack", "Stagger", "Defeat"])
+        self.assertEqual(sum(len(clip["channels"]) for clip in clips), 30)
+        for clip in clips:
+            targets = set()
+            for channel in clip["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, expanded["skins"][0]["joints"])
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = clip["samplers"][channel["sampler"]]
+                times = [v[0] for v in values(sampler["input"])]
+                rotations = values(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(math.isfinite(t) for t in times))
+                self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+                for rotation in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in rotation), 1, places=5)
+                if clip["name"] == "Run":
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_ashen_warden_preserves_skeleton_and_adds_weighted_geometry(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        original = json.loads((rigs / "SK_MF_FirstlightWarden_ExpandedMotion.gltf").read_text())
+        variant = json.loads((rigs / "SK_MF_AshenWarden.gltf").read_text())
+        self.assertEqual(variant["skins"], original["skins"])
+        self.assertEqual(variant["nodes"][:17], original["nodes"][:17])
+        self.assertEqual(variant["animations"], original["animations"])
+        self.assertEqual(variant["meshes"][0]["primitives"][:3], original["meshes"][0]["primitives"])
+        self.assertEqual(variant["accessors"][:len(original["accessors"])], original["accessors"])
+        self.assertEqual(variant["bufferViews"][:len(original["bufferViews"])], original["bufferViews"])
+        old = base64.b64decode(original["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        data = base64.b64decode(variant["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(data[:len(old)], old)
+        self.assertEqual(len(data), variant["buffers"][0]["byteLength"])
+        self.assertEqual(len(variant["materials"]), 4)
+        primitive = variant["meshes"][0]["primitives"][3]
+        self.assertEqual(primitive["material"], 3)
+        def read(index):
+            acc = variant["accessors"][index]
+            view = variant["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+            code = {5126: "f", 5123: "H"}[acc["componentType"]]
+            self.assertGreaterEqual(view["byteOffset"], len(old))
+            self.assertEqual(view["byteOffset"] % 4, 0)
+            self.assertEqual(view["byteLength"], struct.calcsize("<" + code) * width * acc["count"])
+            self.assertLessEqual(view["byteOffset"] + view["byteLength"], len(data))
+            raw = struct.unpack_from("<" + code * width * acc["count"], data, view["byteOffset"])
+            return [raw[i:i+width] for i in range(0, len(raw), width)]
+        attrs = primitive["attributes"]
+        positions = read(attrs["POSITION"])
+        normals = read(attrs["NORMAL"])
+        uv = read(attrs["TEXCOORD_0"])
+        joints = read(attrs["JOINTS_0"])
+        weights = read(attrs["WEIGHTS_0"])
+        indices = [x[0] for x in read(primitive["indices"])]
+        self.assertEqual(len(positions), 378)
+        self.assertEqual(len(indices), 126 * 3)
+        self.assertEqual(len(normals), len(positions))
+        self.assertEqual(len(joints), len(weights))
+        self.assertEqual(len(joints), len(positions))
+        self.assertEqual(len(uv), len(positions))
+        self.assertTrue(all(0 <= i < len(positions) for i in indices))
+        self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+            self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+            self.assertTrue(all(0 <= x < 17 for x in joint))
+            self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+            self.assertTrue(all(0 <= x <= 1 for x in coord))
+        self.assertGreater(max(v[1] for v in positions), 2.1)
+
+    def test_frostbound_warden_preserves_skeleton_and_adds_weighted_geometry(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        original = json.loads((rigs / "SK_MF_FirstlightWarden_ExpandedMotion.gltf").read_text())
+        variant = json.loads((rigs / "SK_MF_FrostboundWarden.gltf").read_text())
+        self.assertEqual(variant["skins"], original["skins"])
+        self.assertEqual(variant["nodes"][:17], original["nodes"][:17])
+        self.assertEqual(variant["animations"], original["animations"])
+        self.assertEqual(variant["meshes"][0]["primitives"][:3], original["meshes"][0]["primitives"])
+        self.assertEqual(variant["accessors"][:len(original["accessors"])], original["accessors"])
+        self.assertEqual(variant["bufferViews"][:len(original["bufferViews"])], original["bufferViews"])
+        old = base64.b64decode(original["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        data = base64.b64decode(variant["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(data[:len(old)], old)
+        self.assertEqual(len(data), variant["buffers"][0]["byteLength"])
+        self.assertEqual(len(variant["materials"]), 4)
+        primitive = variant["meshes"][0]["primitives"][3]
+        self.assertEqual(primitive["material"], 3)
+        def read(index):
+            acc = variant["accessors"][index]
+            view = variant["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
+            code = {5126: "f", 5123: "H"}[acc["componentType"]]
+            self.assertGreaterEqual(view["byteOffset"], len(old))
+            self.assertEqual(view["byteOffset"] % 4, 0)
+            self.assertEqual(view["byteLength"], struct.calcsize("<" + code) * width * acc["count"])
+            self.assertLessEqual(view["byteOffset"] + view["byteLength"], len(data))
+            raw = struct.unpack_from("<" + code * width * acc["count"], data, view["byteOffset"])
+            return [raw[i:i+width] for i in range(0, len(raw), width)]
+        attrs = primitive["attributes"]
+        positions = read(attrs["POSITION"])
+        normals = read(attrs["NORMAL"])
+        uv = read(attrs["TEXCOORD_0"])
+        joints = read(attrs["JOINTS_0"])
+        weights = read(attrs["WEIGHTS_0"])
+        indices = [x[0] for x in read(primitive["indices"])]
+        self.assertEqual(len(positions), 612)
+        self.assertEqual(len(indices), 204 * 3)
+        self.assertEqual(len(normals), len(positions))
+        self.assertEqual(len(joints), len(weights))
+        self.assertEqual(len(joints), len(positions))
+        self.assertEqual(len(uv), len(positions))
+        self.assertTrue(all(0 <= i < len(positions) for i in indices))
+        self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+            self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+            self.assertTrue(all(0 <= x < 17 for x in joint))
+            self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+            self.assertTrue(all(0 <= x <= 1 for x in coord))
+        self.assertGreater(max(v[1] for v in positions), 2.2)
+
+    def test_warden_import_preflight_is_read_only_and_rejects_incompatible_assets(self):
+        import ast
+        script = (ROOT / "Content/Python/validate_warden_production_rigs.py").read_text()
+        tree = ast.parse(script)
+        constants = [node for node in tree.body if isinstance(node, ast.Assign)
+                     and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id in {"ROOT", "VARIANTS", "CLIPS"}]
+        validator = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                         and node.name == "validate")
+        env = {}
+        exec(compile(ast.Module(body=constants+[validator], type_ignores=[]), "<rig preflight>", "exec"), env)
+        class Mesh:
+            def __init__(self, skeleton): self.skeleton = skeleton
+            def get_editor_property(self, name): return getattr(self, name)
+        class Sequence(Mesh):
+            enable_root_motion = False
+        assets = {}
+        for variant in env["VARIANTS"]:
+            skeleton = object()
+            folder = env["ROOT"] + "/" + variant
+            assets[folder + "/SK_MF_" + variant] = Mesh(skeleton)
+            for clip in env["CLIPS"]:
+                assets[folder + "/A_MF_" + variant + "_" + clip] = Sequence(skeleton)
+        validate = env["validate"]
+        self.assertEqual(len(assets), 30)
+        self.assertEqual(validate(assets.get, Mesh, Sequence), [])
+        folder = env["ROOT"] + "/AshenWarden"
+        path = folder + "/A_MF_AshenWarden_Run"
+        assets[path].enable_root_motion = True
+        assets[path].skeleton = object()
+        errors = validate(assets.get, Mesh, Sequence)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("skeleton mismatch" in error for error in errors))
+        self.assertTrue(any("Root motion" in error for error in errors))
+        self.assertTrue(assets[path].enable_root_motion)
+        del assets[path]
+        self.assertEqual(len(validate(assets.get, Mesh, Sequence)), 1)
+        self.assertEqual(len(validate(lambda path: None, Mesh, Sequence)), 3)
+        for token in ("save_loaded_asset(", "delete_asset(", "set_editor_property(", "import_asset_tasks("):
+            self.assertNotIn(token, script)
+
+    def test_moonfang_quadruped_rig_geometry_and_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_Moonfang.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(12)))
+        self.assertEqual(len(rig["nodes"]), 13)
+        self.assertEqual(len(rig["materials"]), 3)
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:12]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 12)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:12]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 12)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 12 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 1356)
+        self.assertEqual(weighted, set(range(1, 12)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Bite", "HitReact", "Sprint", "Alert", "Lunge", "Defeat"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"][4:]), 35)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"][4:]], [8, 6, 10, 11])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 12))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Idle", "Walk", "Sprint"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_veilwing_flying_rig_geometry_and_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_Veilwing.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(11)))
+        self.assertEqual(len(rig["nodes"]), 12)
+        self.assertEqual(len(rig["materials"]), 3)
+        self.assertTrue(rig["materials"][1]["doubleSided"])
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:11]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 11)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:11]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 11)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 11 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 618)
+        self.assertEqual(weighted, set(range(1, 11)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Flap", "Glide", "Dive", "HitReact", "PerchIdle"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"]), 27)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"]], [6, 5, 6, 5, 5])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 11))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Flap", "Glide", "PerchIdle"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_ashen_boss_motion_preserves_source_and_validates_new_clips(self):
+        import base64
+        import struct
+        rigs = ART / "Rigs"
+        source = json.loads((rigs / "SK_MF_AshenWarden.gltf").read_text())
+        boss = json.loads((rigs / "SK_MF_AshenWarden_BossMotion.gltf").read_text())
+        for key in ("meshes", "skins", "materials"):
+            self.assertEqual(source[key], boss[key])
+        self.assertEqual(source["nodes"][:17], boss["nodes"][:17])
+        self.assertEqual(source["animations"], boss["animations"][:9])
+        for key in ("accessors", "bufferViews"):
+            self.assertEqual(source[key], boss[key][:len(source[key])])
+        def buffer(asset):
+            return base64.b64decode(asset["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        original, data = buffer(source), buffer(boss)
+        self.assertEqual(data[:len(original)], original)
+        self.assertEqual(len(data), boss["buffers"][0]["byteLength"])
+        def read(i):
+            acc = boss["accessors"][i]
+            view = boss["bufferViews"][acc["bufferView"]]
+            width = {"SCALAR": 1, "VEC4": 4}[acc["type"]]
+            self.assertEqual(acc["componentType"], 5126)
+            offset = view["byteOffset"]
+            self.assertEqual(offset % 4, 0)
+            self.assertGreaterEqual(offset, len(original))
+            self.assertLessEqual(offset + view["byteLength"], len(data))
+            self.assertEqual(view["byteLength"], acc["count"] * width * 4)
+            raw = struct.unpack_from("<" + "f" * acc["count"] * width, data, offset)
+            return [raw[j:j+width] for j in range(0, len(raw), width)]
+        clips = boss["animations"][9:]
+        self.assertEqual([a["name"] for a in clips], ["BossOverheadSlam", "BossSweepingStrike", "BossPhaseRoar", "BossKneelingRecovery"])
+        self.assertEqual([len(a["channels"]) for a in clips], [11, 9, 8, 10])
+        for clip in clips:
+            targets = set()
+            for channel in clip["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = clip["samplers"][channel["sampler"]]
+                times = [t[0] for t in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(math.isfinite(t) for t in times))
+                self.assertTrue(all(a < b for a, b in zip(times, times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                self.assertEqual(rotations[0], rotations[-1])
+
+    def test_firstlight_civilian_rig_geometry_and_social_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_FirstlightCivilian.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(17)))
+        self.assertEqual(len(rig["nodes"]), 18)
+        self.assertEqual(len(rig["materials"]), 5)
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:17]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 17)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:17]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 17)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 17 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 1132)
+        self.assertEqual(weighted, set(range(1, 17)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Greet", "Talk", "Fear"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"]), 30)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"]], [4, 7, 5, 6, 8])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Idle", "Walk", "Talk"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_firstlight_merchant_rig_geometry_and_trade_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_FirstlightMerchant.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        source = json.loads((ART / "Rigs/SK_MF_FirstlightCivilian.gltf").read_text())
+        old = base64.b64decode(source["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(raw[:len(old)], old)
+        self.assertEqual(rig["skins"], source["skins"])
+        self.assertEqual(rig["nodes"][:17], source["nodes"][:17])
+        self.assertEqual(rig["animations"][:5], source["animations"])
+        self.assertEqual(rig["meshes"][0]["primitives"][:5], source["meshes"][0]["primitives"])
+        self.assertEqual(rig["accessors"][:len(source["accessors"])], source["accessors"])
+        self.assertEqual(rig["bufferViews"][:len(source["bufferViews"])], source["bufferViews"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(17)))
+        self.assertEqual(len(rig["nodes"]), 18)
+        self.assertEqual(len(rig["materials"]), 6)
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:17]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 17)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:17]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 17)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 17 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 1240)
+        self.assertEqual(weighted, set(range(1, 17)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Greet", "Talk", "Fear", "PresentGoods", "CountCoins", "ThankCustomer"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"]), 46)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"]], [4, 7, 5, 6, 8, 6, 6, 4])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Idle", "Walk", "Talk"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_firstlight_questkeeper_rig_geometry_and_quest_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_FirstlightQuestkeeper.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        source = json.loads((ART / "Rigs/SK_MF_FirstlightCivilian.gltf").read_text())
+        old = base64.b64decode(source["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(raw[:len(old)], old)
+        self.assertEqual(rig["skins"], source["skins"])
+        self.assertEqual(rig["nodes"][:17], source["nodes"][:17])
+        self.assertEqual(rig["animations"][:5], source["animations"])
+        self.assertEqual(rig["meshes"][0]["primitives"][:5], source["meshes"][0]["primitives"])
+        self.assertEqual(rig["accessors"][:len(source["accessors"])], source["accessors"])
+        self.assertEqual(rig["bufferViews"][:len(source["bufferViews"])], source["bufferViews"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(17)))
+        self.assertEqual(len(rig["nodes"]), 18)
+        self.assertEqual(len(rig["materials"]), 7)
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:17]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 17)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:17]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 17)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 17 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 1252)
+        self.assertEqual(weighted, set(range(1, 17)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Greet", "Talk", "Fear", "OfferQuest", "PointDirection", "AcknowledgeCompletion"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"]), 46)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"]], [4, 7, 5, 6, 8, 6, 4, 6])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Idle", "Walk", "Talk"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_firstlight_city_guard_rig_geometry_and_patrol_motion(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs/SK_MF_FirstlightCityGuard.gltf").read_text())
+        raw = base64.b64decode(rig["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(len(raw), rig["buffers"][0]["byteLength"])
+        source = json.loads((ART / "Rigs/SK_MF_FirstlightCivilian.gltf").read_text())
+        old = base64.b64decode(source["buffers"][0]["uri"].split(",", 1)[1], validate=True)
+        self.assertEqual(raw[:len(old)], old)
+        self.assertEqual(rig["skins"], source["skins"])
+        self.assertEqual(rig["nodes"][:17], source["nodes"][:17])
+        self.assertEqual(rig["animations"][:5], source["animations"])
+        self.assertEqual(rig["meshes"][0]["primitives"][:5], source["meshes"][0]["primitives"])
+        self.assertEqual(rig["accessors"][:len(source["accessors"])], source["accessors"])
+        self.assertEqual(rig["bufferViews"][:len(source["bufferViews"])], source["bufferViews"])
+        self.assertEqual(rig["skins"][0]["joints"], list(range(17)))
+        self.assertEqual(len(rig["nodes"]), 18)
+        self.assertEqual(len(rig["materials"]), 7)
+        def read(i):
+            a = rig["accessors"][i]
+            v = rig["bufferViews"][a["bufferView"]]
+            width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+            code = {5126: "f", 5123: "H"}[a["componentType"]]
+            self.assertEqual(v["byteOffset"] % 4, 0)
+            self.assertEqual(v["byteLength"], a["count"] * width * struct.calcsize(code))
+            self.assertLessEqual(v["byteOffset"] + v["byteLength"], len(raw))
+            data = struct.unpack_from("<" + code * a["count"] * width, raw, v["byteOffset"])
+            return [data[k:k+width] for k in range(0, len(data), width)]
+        parents = {}
+        for i, node in enumerate(rig["nodes"][:17]):
+            for child in node.get("children", []):
+                self.assertNotIn(child, parents)
+                parents[child] = i
+                self.assertGreater(child, i)
+        self.assertEqual(set(parents), set(range(1, 17)))
+        translations = []
+        for i, node in enumerate(rig["nodes"][:17]):
+            origin = translations[parents[i]] if i else (0, 0, 0)
+            translations.append(tuple(a+b for a,b in zip(origin, node["translation"])))
+        matrices = read(rig["skins"][0]["inverseBindMatrices"])
+        self.assertEqual(len(matrices), 17)
+        for pos, matrix in zip(translations, matrices):
+            for actual, expected in zip(matrix, (1,0,0,0,0,1,0,0,0,0,1,0,-pos[0],-pos[1],-pos[2],1)):
+                self.assertAlmostEqual(actual, expected, places=5)
+        triangles = 0
+        weighted = set()
+        for primitive in rig["meshes"][0]["primitives"]:
+            attrs = primitive["attributes"]
+            positions = read(attrs["POSITION"])
+            normals = read(attrs["NORMAL"])
+            joints = read(attrs["JOINTS_0"])
+            weights = read(attrs["WEIGHTS_0"])
+            uv = read(attrs["TEXCOORD_0"])
+            indices = [v[0] for v in read(primitive["indices"])]
+            self.assertEqual(len(indices) % 3, 0)
+            triangles += len(indices) // 3
+            self.assertTrue(all(0 <= i < len(positions) for i in indices))
+            self.assertEqual(len(positions), len(normals))
+            self.assertEqual(len(positions), len(joints))
+            self.assertEqual(len(positions), len(weights))
+            self.assertEqual(len(positions), len(uv))
+            for normal, joint, weight, coord in zip(normals, joints, weights, uv):
+                self.assertAlmostEqual(sum(x*x for x in normal), 1, places=5)
+                self.assertTrue(all(0 <= x < 17 for x in joint))
+                self.assertEqual(weight, (1.0, 0.0, 0.0, 0.0))
+                self.assertTrue(all(0 <= x <= 1 for x in coord))
+                weighted.add(joint[0])
+            self.assertTrue(all(math.isfinite(x) for pos in positions for x in pos))
+        self.assertEqual(triangles, 1344)
+        self.assertEqual(weighted, set(range(1, 17)))
+        self.assertEqual([a["name"] for a in rig["animations"]], ["Idle", "Walk", "Greet", "Talk", "Fear", "Patrol", "WarnHalt", "Lookout", "Salute"])
+        self.assertEqual(sum(len(a["channels"]) for a in rig["animations"]), 51)
+        self.assertEqual([len(a["channels"]) for a in rig["animations"]], [4, 7, 5, 6, 8, 8, 5, 4, 4])
+        for animation in rig["animations"]:
+            targets = set()
+            for channel in animation["channels"]:
+                node = channel["target"]["node"]
+                self.assertIn(node, range(1, 17))
+                self.assertNotIn(node, targets)
+                targets.add(node)
+                self.assertEqual(channel["target"]["path"], "rotation")
+                sampler = animation["samplers"][channel["sampler"]]
+                times = [x[0] for x in read(sampler["input"])]
+                rotations = read(sampler["output"])
+                self.assertEqual(len(times), len(rotations))
+                self.assertEqual(times[0], 0)
+                self.assertTrue(all(a < b for a,b in zip(times,times[1:])))
+                for q in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in q), 1, places=5)
+                if animation["name"] in {"Idle", "Walk", "Talk", "Patrol"}:
+                    self.assertEqual(rotations[0], rotations[-1])
+
+    def test_firstlight_guard_combat_motion_preserves_original_art(self):
+        import base64
+        import struct
+        original=json.loads((ART / "Rigs/SK_MF_FirstlightCityGuard.gltf").read_text())
+        rig=json.loads((ART / "Rigs/SK_MF_FirstlightCityGuard_CombatMotion.gltf").read_text())
+        raw=base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        old=base64.b64decode(original["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        self.assertEqual(len(raw),rig["buffers"][0]["byteLength"])
+        self.assertEqual(raw[:len(old)],old)
+        for key in ("meshes","materials","skins"):
+            self.assertEqual(rig[key],original[key])
+        self.assertEqual(rig["nodes"][:17],original["nodes"][:17])
+        for key in ("accessors","bufferViews","animations"):
+            self.assertEqual(rig[key][:len(original[key])],original[key])
+        added=rig["animations"][9:]
+        self.assertEqual([a["name"] for a in added],["GuardStrike","GuardHeavyStrike","GuardRecover"])
+        self.assertEqual([len(a["channels"]) for a in added],[12,12,10])
+        def read(index,width):
+            acc=rig["accessors"][index]
+            view=rig["bufferViews"][acc["bufferView"]]
+            self.assertGreaterEqual(view["byteOffset"],len(old))
+            self.assertEqual(view["byteOffset"]%4,0)
+            self.assertEqual(acc["componentType"],5126)
+            self.assertEqual(view["byteLength"],acc["count"]*width*4)
+            self.assertLessEqual(view["byteOffset"]+view["byteLength"],len(raw))
+            values=struct.unpack_from("<"+"f"*acc["count"]*width,raw,view["byteOffset"])
+            return [values[i:i+width] for i in range(0,len(values),width)]
+        for animation,duration in zip(added,(1.2,1.65,1.05)):
+            targets=set()
+            for channel in animation["channels"]:
+                target=channel["target"]
+                self.assertEqual(target["path"],"rotation")
+                self.assertIn(target["node"],range(1,17))
+                self.assertNotIn(target["node"],targets)
+                targets.add(target["node"])
+                sampler=animation["samplers"][channel["sampler"]]
+                times=[v[0] for v in read(sampler["input"],1)]
+                rotations=read(sampler["output"],4)
+                self.assertEqual(len(times),len(rotations))
+                self.assertEqual(times[0],0)
+                self.assertAlmostEqual(times[-1],duration,places=5)
+                self.assertTrue(all(a<b for a,b in zip(times,times[1:])))
+                self.assertEqual(rotations[-1],(0.,0.,0.,1.))
+                for rotation in rotations:
+                    self.assertAlmostEqual(sum(x*x for x in rotation),1.,places=5)
+
+    def test_guard_sword_grip_pivot_and_attachment_contract(self):
+        source=(ART/"Meshes/SM_MF_FirstlightGuardSword.obj").read_text()
+        vertices=[tuple(map(float,line.split()[1:])) for line in source.splitlines() if line.startswith("v ")]
+        self.assertEqual(len(vertices),324)
+        self.assertEqual(min(v[2] for v in vertices),-12.)
+        self.assertEqual(max(v[2] for v in vertices),80.)
+        self.assertEqual(max(abs(v[0]) for v in vertices),9.)
+        self.assertEqual({l.split()[1] for l in source.splitlines() if l.startswith("usemtl ")},{"steel","bronze","leather"})
+        binding=json.loads((ART/"Rigs/FirstlightGuardSwordAttachment.json").read_text())
+        self.assertEqual(binding["bone"],"hand_R")
+        self.assertEqual(binding["grip_origin_cm"],[0,0,0])
+        self.assertEqual(binding["blade_axis"],"+Z")
+        self.assertEqual(binding["collision"],"disabled")
+        self.assertFalse(binding["native_binding_verified"])
 
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
