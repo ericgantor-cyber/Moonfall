@@ -4075,7 +4075,7 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  if (W <= 0 || H <= 0 || !PC->GetMousePosition(X,Y)
      || !FMath::IsFinite(X) || !FMath::IsFinite(Y)) return false;
  const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen);
- const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen);
+ const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection));
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
@@ -6442,7 +6442,8 @@ void AMoonfallHeroPawn::OptionsUp() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Max(0, SpellBookSelection - 1);
+   SpellBookSelection = MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)
+    ?MoonfallSpellBook::StepMasterySelection(SpellBookSelection,-1):FMath::Max(0, SpellBookSelection - 1);
    return;
   }
   if (bCharacterStatsOpen) {
@@ -6569,7 +6570,8 @@ void AMoonfallHeroPawn::OptionsDown() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Min(MoonfallSpellBook::BookEntryCount - 1, SpellBookSelection + 1);
+   SpellBookSelection = MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)
+    ?MoonfallSpellBook::StepMasterySelection(SpellBookSelection,1):FMath::Min(MoonfallSpellBook::BookEntryCount - 1, SpellBookSelection + 1);
    return;
   }
   if (bCharacterStatsOpen) {
