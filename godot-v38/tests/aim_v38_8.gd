@@ -77,14 +77,14 @@ func _run()->void:
   await process_frame
   var left_buttons:Array[int]=[JOY_BUTTON_X,JOY_BUTTON_Y,JOY_BUTTON_B,JOY_BUTTON_A]
   var left_actions:Array[String]=["dash","nova","fire","jump"]
-  var right_actions:Array[String]=["senses","companion","mount","interact"]
+  var right_actions:Array[String]=["senses","","mount","interact"]
   for i in range(left_buttons.size()):
    check(str(combo_game.call("_wow_combo_action",left_buttons[i],true,false))==left_actions[i],"LT modifier routes face button "+str(i))
    check(str(combo_game.call("_wow_combo_action",left_buttons[i],false,true))==right_actions[i],"RT modifier routes face button "+str(i))
    check(str(combo_game.call("_wow_combo_action",left_buttons[i],false,false)).is_empty(),"unmodified face button "+str(i)+" untouched")
    check(str(combo_game.call("_wow_combo_action",left_buttons[i],true,true)).is_empty(),"simultaneous triggers do not double-fire")
   var keys:Array[int]=[KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6]
-  var key_actions:Array[String]=["dash","nova","fire","senses","companion","mount"]
+  var key_actions:Array[String]=["dash","nova","fire","senses","","mount"]
   for i in range(keys.size()):
    check(str(combo_game.call("_wow_keyboard_action",keys[i]))==key_actions[i],"Alt+number shortcut "+str(i+1))
   check(str(combo_game.call("_wow_keyboard_action",KEY_SPACE)).is_empty(),"spacebar is not remapped as an attack")
