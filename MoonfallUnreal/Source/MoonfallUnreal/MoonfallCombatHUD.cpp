@@ -4456,18 +4456,23 @@ void AMoonfallCombatHUD::DrawHUD()
    using EAction = MoonfallFirstlightTutorial::EAction;
    switch (Hero->FirstlightTutorial.Next()) {
     case EAction::DiscoverShrine:
-     Objective = TEXT("Approach the Firstlight Shrine"); break;
+     Objective = TEXT("Approach the Firstlight Shrine");
+     Context = TEXT("I will help you establish a safe return point."); break;
     case EAction::SpeakToGuide:
-     Objective = TEXT("Speak to the Guide (right-click / D-pad Up, then Talk)"); break;
+     Objective = TEXT("Speak to the Guide (right-click / D-pad Up, then Talk)");
+     Context = TEXT("The Guide can introduce you to local quests."); break;
     case EAction::SwingSword:
-     Objective = TEXT("Try your sword (left-click / RT)"); break;
+     Objective = TEXT("Try your sword (left-click / RT)");
+     Context = TEXT("Practice your weapon. I learn from successful spell hits."); break;
     case EAction::PerformDodge:
-     Objective = TEXT("Dodge (Q / Pad B) near northern practice sentries"); break;
+     Objective = TEXT("Dodge (Q / Pad B) near northern practice sentries");
+     Context = TEXT("Watch incoming attacks and move out of danger."); break;
     case EAction::OpenSpellbook:
-     Objective = TEXT("Open Spell Book (P / Select then Y)"); break;
+     Objective = TEXT("Open Spell Book (P / Select then Y)");
+     Context = TEXT("You can find my elemental analysis in your spell book."); break;
     default: break;
    }
-   Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");
+   // Moon Sage teaches through the existing optional action-driven lessons.
   }
   // Keep the primary objective and existing tracker bounds unchanged.
   // A known crime takes priority over ambient context until evidence expires.
@@ -4504,7 +4509,7 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(QuestFoil,Left+Width-10.f,Top+119.f,6.f,1.f);
   // The tracker uses the real current-region seal below, not a generic icon.
   DrawText(bSanctuaryObjective
-      ? TEXT("SHATTERED SANCTUARY  |  FIRST STEPS")
+      ? (bFirstlightLessons?TEXT("MOON SAGE | GUIDANCE"):TEXT("SHATTERED SANCTUARY | FIRST STEPS"))
       : TEXT("WORLD QUEST TRACKER  |  EXPLORATION"),
     FLinearColor(0.72f, 0.92f, 1.f), Left + 14.f, Top + 7.f, nullptr, 0.86f);
   // Region climate is a pure policy sample. Do not scan weather actors
@@ -4530,13 +4535,15 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 81.f, TrackWidth, 5.f);
   DrawRect(FLinearColor(0.27f, 0.74f, 0.90f),
-    Left + 14.f, Top + 81.f, TrackWidth * (static_cast<float>(Discovered) / 30.f), 5.f);
-  DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
+    Left + 14.f, Top + 81.f, TrackWidth * (bFirstlightLessons?static_cast<float>(Hero->FirstlightTutorial.Count())/5.f:static_cast<float>(Discovered)/30.f), 5.f);
+  if(!bFirstlightLessons){
+   DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 92.f, TrackWidth, 5.f);
-  DrawRect(FLinearColor(0.84f, 0.56f, 0.98f),
+   DrawRect(FLinearColor(0.84f, 0.56f, 0.98f),
     Left + 14.f, Top + 92.f, TrackWidth * (static_cast<float>(Cleared) / 30.f), 5.f);
+  }
   if (bFirstlightLessons)
-   DrawText(FString::Printf(TEXT("FIRST STEPS %u/5  |  OPTIONAL"), Hero->FirstlightTutorial.Count()),
+   DrawText(FString::Printf(TEXT("LESSONS %u/5 | OPTIONAL | SOUTH GATE TO EXIT"), Hero->FirstlightTutorial.Count()),
      FLinearColor(0.82f, 0.91f, 0.96f), Left + 14.f, Top + 102.f, nullptr,
      Canvas->SizeX < 1050.f ? 0.65f : 0.74f);
   else
