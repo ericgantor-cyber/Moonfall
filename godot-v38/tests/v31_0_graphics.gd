@@ -34,7 +34,8 @@ func _run()->void:
  setting["upscaler"]="FSR 1.0"
  game.set("gfx_settings",setting)
  game.call("_gfx_apply",false)
- check(get_root().get_viewport().scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR,"FSR 1.0 native viewport mode")
+ var expected_fsr1:int=Viewport.SCALING_3D_MODE_FSR if RenderingServer.get_current_rendering_method()!="gl_compatibility" else Viewport.SCALING_3D_MODE_BILINEAR
+ check(get_root().get_viewport().scaling_3d_mode==expected_fsr1,"FSR 1.0 native viewport mode or compatible fallback")
  check(is_equal_approx(get_root().get_viewport().scaling_3d_scale,0.67),"Custom render scale retained")
  setting=(game.get("gfx_settings") as Dictionary).duplicate(true)
  setting["upscaler"]="Bilinear"
