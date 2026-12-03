@@ -936,7 +936,14 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    DrawText(Resident->DisplayName.ToString(), FLinearColor::White,
      L + 18.f, T + 16.f, nullptr, Canvas->SizeX < 900.f ? 0.95f : 1.25f);
-   if (!(Hero->OceanRecipePage>=0 && Hero->OceanRecipePage<MoonfallOceanCrafting::RecipeCount &&
+   // Keep absolute values visible in both the choice list and confirmation.
+   // Use the same bounded values as the consequence previews below.
+   if(Hero->bResidentMoralMenu){
+    DrawText(FString::Printf(TEXT("Morality %+d | Trust %+d"),
+      MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment()),
+      Hero->GetResidentBond(Resident->ResidentId)),FLinearColor(0.70f,0.83f,0.98f),
+      L+18.f,T+53.f,nullptr,W<440.f?0.76f:0.90f);
+   } else if (!(Hero->OceanRecipePage>=0 && Hero->OceanRecipePage<MoonfallOceanCrafting::RecipeCount &&
        Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview"))) &&
        Resident->ResidentId==FName(TEXT("MoonwatchTrader"))))
    DrawText(FString::Printf(TEXT("%s  |  %s  |  Trust %d"),
@@ -2328,7 +2335,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawRect(FLinearColor(0.04f,0.035f,0.10f,0.96f),MX,MY,MW,MH);
      DrawModalChrome(MX,MY,MW,MH,FLinearColor(0.46f,0.61f,0.58f,1.f));
      DrawText(TEXT("CHARACTER MASTERY"),FLinearColor::White,MX+14,MY+13,nullptr,0.92f);
-     DrawText(TEXT("PREVIEW | passive bonuses active"),FLinearColor(1.f,0.79f,0.43f),MX+14,MY+35,nullptr,0.70f);
+     DrawText(TEXT("ISOLATED PREVIEW SAVE | bonuses active"),FLinearColor(1.f,0.79f,0.43f),MX+14,MY+35,nullptr,0.60f);
      struct FSkillRow {M::Skill Skill;const TCHAR* Name;const TCHAR* Symbol;const TCHAR* Effect;const TCHAR* Source;FLinearColor Tint;};
      const FSkillRow Rows[]={
       {M::Skill::Swordsmanship,TEXT("Swordsmanship"),TEXT("SW"),TEXT("melee damage"),TEXT("Sword victories"),FLinearColor(0.90f,0.56f,0.40f)},

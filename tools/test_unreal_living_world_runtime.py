@@ -2335,6 +2335,19 @@ int main(){
         self.assertIn("ResolvedMoralityChoices.Contains(DecisionId)",hero)
         self.assertIn("bResidentMoralMenu=false;",hero)
 
+    def test_moral_dialogue_displays_absolute_morality_and_trust(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        header=hud.split("// Keep absolute values visible in both the choice list and confirmation.",1)[1].split("// Story-only, designer-placed residents",1)[0]
+        moral=header.split("if(Hero->bResidentMoralMenu){",1)[1].split("} else if",1)[0]
+        self.assertIn('TEXT("Morality %+d | Trust %+d")',moral)
+        self.assertIn("MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment())",moral)
+        self.assertIn("Hero->GetResidentBond(Resident->ResidentId)",moral)
+        self.assertNotIn("PendingResidentMoralChoice",moral)
+        self.assertNotIn("SaveWorldProgress",moral)
+        self.assertIn("Resident->GetSocialDisposition(Hero)",header)
+        self.assertIn("ResidentMoralBondAfter(Bond,Row)-Bond",hud)
+        self.assertIn("MoralReview=Names[Pending]",hud)
+
     def test_moral_review_requires_deliberate_confirmation_and_cancel_is_default(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
@@ -2724,7 +2737,9 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),6)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),8)
+        self.assertIn('Welcome=IsMerchantServiceRole(SocialRole)?TEXT(" Your good name',npc)
+        self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
