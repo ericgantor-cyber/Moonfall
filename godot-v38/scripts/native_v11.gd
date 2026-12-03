@@ -927,7 +927,7 @@ func _build_ui() -> void:
  quick_header.text="QUICK ACTIONS"
  quick_header.add_theme_font_size_override("font_size",17)
  quick_column.add_child(quick_header)
- for entry in [["INTERACT / LOOT","interact"],["TAME","tame"],["PET STANCE","stance"],["DODGE","dodge"],["SAVE CHECKPOINT","save"]]:
+ for entry in [["INTERACT / LOOT","interact"],["DODGE","dodge"],["SAVE CHECKPOINT","save"]]:
   var button:=Button.new()
   button.text=str(entry[0])
   button.custom_minimum_size=Vector2(280,30)
@@ -1395,15 +1395,6 @@ func _menu_tab(which: String) -> void:
    if found==0:text+="No matching materials.\n"
    text+="\nCraft items in the Professions tab."
    menu_body.text=text
-  "Tamer":
-   var text:="[b]TAMER CONSTELLATION[/b]   Points: "+str(tamer_points)+"\n\n18 perks, each with 3 ranks. Invest in Wild Bond, Hunt, or Warden.\n\n"
-   for i in range(TALENTS.size()):
-    var perk:Dictionary=TALENTS[i]
-    var current:=int(learned_talents.get(str(perk["id"]),0))
-    text+="[color="+_branch_hex(str(perk["branch"]))+"]"+str(perk["name"])+"[/color]  "+str(current)+"/3  • "+str(perk["tip"])+"\n"
-    if current<3:_atlas_action("LEARN: "+str(perk["name"]),"talent:"+str(i),str(perk["tip"]))
-   text+="\nSpecies learned: "+str(discovered_species.size())
-   menu_body.text=text
   "Professions":
    var text:="[b]PROFESSIONS / RECIPE BOOK[/b]\nSkinning "+str(skinning_skill)+" / 300 • "+_craft_skill_rank(skinning_skill)
    text+="\nLeatherworking "+str(crafting_skill)+" / 300 • "+_craft_skill_rank(crafting_skill)
@@ -1480,7 +1471,6 @@ func _menu_tab(which: String) -> void:
    _atlas_action("LOAD NATIVE CHECKPOINT","load")
    _atlas_action("SHOW WORLD DIAGNOSTICS","diagnostics")
    _atlas_action("TOGGLE CIRCULAR MINIMAP","minimap")
-   _atlas_action("CYCLE PET STANCE","stance")
    _atlas_action("SMOOTH GRAPHICS (LOW POWER)","smooth")
    _atlas_action("FULL GRAPHICS","full")
    _atlas_action("RESUME GAME","resume")
