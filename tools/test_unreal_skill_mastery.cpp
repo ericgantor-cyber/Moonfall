@@ -63,6 +63,32 @@ int main(){
  assert(!M::SageLearningValid(Learning)&&M::SageFavorite(Learning)==-1);
  assert(!M::SageObserve(Learning,4,10.f,true));
 
+ // Research cannot unlock unseen attacks, ordinary enemies, or duplicate candidates.
+ M::SageLearning Research{};
+ for(int R=0;R<12;++R)for(int Threat=0;Threat<3;++Threat){
+  assert(!M::SageDiscoverAbilities(Research,R,Threat,1));
+  for(int P=0;P<9;++P){
+   assert(M::SageObserveAttack(Research,R,Threat,P));
+   assert(M::SageDiscoverAbilities(Research,R,Threat,1<<P)==(Threat>0));
+   assert(!M::SageDiscoverAbilities(Research,R,Threat,1<<P));
+   assert(M::SageKnownCandidates(Research,R,Threat)==(Threat>0?P+1:0));
+   assert(M::SageLearningValid(Research));
+  }
+ }
+ assert(M::SageCandidateCount(Research)==216);
+ assert(!M::SageDiscoverAbilities(Research,-1,2,1));
+ assert(!M::SageDiscoverAbilities(Research,0,2,512));
+ M::SageLearning PartialResearch{};
+ assert(M::SageObserveAttack(PartialResearch,0,2,1));
+ assert(!M::SageDiscoverAbilities(PartialResearch,0,2,3));
+ assert(M::SageCandidateCount(PartialResearch)==0);
+ assert(M::SageDiscoverAbilities(PartialResearch,0,2,2));
+ assert(M::SageKnownCandidates(PartialResearch,0,2)==1);
+ PartialResearch.AbilityCandidates[2]=4;
+ assert(!M::SageLearningValid(PartialResearch));
+ assert(M::SageKnownCandidates(PartialResearch,0,2)==0);
+ assert(!M::SageDiscoverAbilities(PartialResearch,0,2,2));
+
  // Exact Moon Sage guidance must agree with every valid XP and target rank.
  for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
   const int Expected=M::RankThresholds[Target]>XP?M::RankThresholds[Target]-XP:0;
