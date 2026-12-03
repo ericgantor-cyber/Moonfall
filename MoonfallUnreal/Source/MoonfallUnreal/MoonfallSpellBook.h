@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include "MoonfallAttributes.h"
+#include "MoonfallSkillMastery.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
 // all six entries correspond to existing TryCast schools and their exact costs.
 namespace MoonfallSpellBook {
@@ -322,6 +323,20 @@ inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicSt
  }
  return Out;
 }
+// Techniques extend the same paid reaction, only on living ordinary enemies.
+// All control uses existing expiry and freeze immunity; no damage or extra cast.
+inline bool ApplyResearchTechnique(MoonfallSkillMastery::ResearchTechnique T,FDebuffs& D,float Now,bool Eligible){
+ using E=MoonfallSkillMastery::ResearchTechnique;
+ if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+DebuffDuration)||Now+DebuffDuration<=Now)return false;
+ switch(T){
+  case E::GlacialRupture:return TryFreeze(D,Now,true);
+  case E::AshenSeal:D.WeakenUntil=Now+DebuffDuration;return true;
+  case E::VerdantFrost:
+   if(!DebuffActive(D.ChillUntil,Now))D.ChillSlow=0.20f;
+   D.ChillUntil=Now+DebuffDuration;return true;
+  default:return false;
+ }
+}
 inline bool MarkActive(FElementMark Mark,float Now) {
  return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
    &&std::isfinite(Mark.Until)&&Mark.Until>Now&&Mark.Until-Now<=3.001f;
@@ -470,13 +485,17 @@ inline constexpr int EquipLeft = 6;
 inline constexpr int EquipRight = 7;
 inline constexpr int Tab = 8;
 inline constexpr int Close = 9;
+inline constexpr int PrepareTechnique = 10;
 inline constexpr int None = -1;
+inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
+inline float TechniqueWidth(const FLayout& g){return Min(190.f,g.Left+g.Width-18.f-TechniqueX(g));}
 inline bool Inside(float x, float y, float left, float top, float width, float height) {
  return x >= left && x < left+width && y >= top && y < top+height;
 }
 inline int Hit(const FLayout& g, float x, float y, bool bBookOpen) {
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
+ if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return PrepareTechnique;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
  for (int i=0;i<SpellCount;++i)
   if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
