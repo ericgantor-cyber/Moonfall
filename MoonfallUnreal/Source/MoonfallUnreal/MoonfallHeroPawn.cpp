@@ -4395,6 +4395,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  const auto Attack = MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
+ // Commit to the first 60% of the actual weapon-specific recovery.
+ // Reuse the dodge readiness timestamp so buffered input respects the lock.
+ if(!bWaterSwimming)NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,
+     Now+0.6f*(NextMeleeAttackAt-Now));
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
