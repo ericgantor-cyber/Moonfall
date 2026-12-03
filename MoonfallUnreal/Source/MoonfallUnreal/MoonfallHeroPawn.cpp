@@ -2254,7 +2254,6 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("InventorySearch"), IE_Pressed, this, &AMoonfallHeroPawn::OpenInventorySearch);
  Input->BindAction(TEXT("CharacterStats"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleCharacterStats);
  Input->BindAction(TEXT("SpellBook"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleSpellBookShortcut);
- Input->BindAction(TEXT("PrepareSageTechnique"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleSageTechniquePreparation);
  Input->BindAction(TEXT("TalentWeb"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleTalentWeb);
  Input->BindAction(TEXT("TalentSpend"), IE_Pressed, this, &AMoonfallHeroPawn::TalentSpendSelected);
  Input->BindAction(TEXT("TalentClose"), IE_Pressed, this, &AMoonfallHeroPawn::TalentCloseWeb);
@@ -3033,7 +3032,6 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
- if (bSpellBookOpen) { ToggleSageTechniquePreparation(); return; }
  if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bQuestLogOpen) return;
  if (bTalentWebOpen || bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bInventoryOpen) { InventorySalvage(); return; }
@@ -3388,7 +3386,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[1], Haste, Remaining)
      || Remaining > 0.f)) return false;
  if (School == 3 && Health >= MaxHealth) return false;
- const unsigned PreparedMask=HasAuthority()?SagePreparation.Take(School,Multiplier==1.f):0u;
+
  // Capture presentation data before combo/posture callbacks can mutate the
  // target. Emit after committing mana and cooldown, without retaining it.
  FVector ResolvedImpactPoint = FVector::ZeroVector;
@@ -3530,10 +3528,11 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
-  // Player prepared this exact school before the cast. No independent Sage
-  // action, extra cast, or spontaneous research-based combat effect.
+  // Only the player's selected, equipped technique may modify a paid cast.
+  // No independent Sage action, extra cast or bonus to ordinary spells.
   const auto ResearchTechnique=Reaction>1.f&&HasAuthority()&&!Enemy->bBoss&&!Enemy->bElite
-      &&MoonfallSkillMastery::PreparedReaction(PreparedMask,static_cast<int>(ReactionKind))
+      &&SageTechniques.Matches(Hand,static_cast<int>(ReactionKind),Multiplier==1.f)
+      &&MoonfallSpellBook::TechniqueSchool(static_cast<int>(ReactionKind))==School
       ?MoonfallSkillMastery::TechniqueFor(static_cast<int>(ReactionKind),SchoolMasteryRank,
        GetElementMasteryRank(Enemy->ElementMark.School),GetTotalDefeatedDungeonBosses(),
        MoonfallSkillMastery::SageTechniqueResearch(SageObservations),SageObservations.DiscoveredReactions)
@@ -3950,6 +3949,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
      || bOptionsOpen || bAtlasOpen || bResidentContextOpen) return false;
  RightSpell = School;
+ SageTechniques.Equip(1,0,0u);
  SwordBuffer.Clear();
  bRightHandSpellReadied = true;
  if (GConfig) {
@@ -3970,6 +3970,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
  // Changing the equipped hand must not inherit a queued old sword swing.
  SwordBuffer.Clear();
  bRightHandSpellReadied = false;
+ SageTechniques.Equip(1,0,0u);
  if (GConfig) {
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), false, GGameUserSettingsIni);
   GConfig->Flush(false, GGameUserSettingsIni);
@@ -4011,7 +4012,7 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
-  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::SpellCount - 1);
+  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::BookEntryCount - 1);
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
  bInventoryScrollbarDragging = false;
@@ -4025,14 +4026,17 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
-     || !MoonfallSpellBook::IsValid(SpellBookSelection)) return false;
+     || !MoonfallSpellBook::IsBookEntry(SpellBookSelection)) return false;
+ const int School=MoonfallSpellBook::EntrySchool(SpellBookSelection);
+ const int Reaction=MoonfallSpellBook::EntryReaction(SpellBookSelection);
+ const unsigned Unlocked=Reaction>0?GetSageTechniqueMask(School):0u;
+ if(Reaction>0&&(!HasAuthority()||!(Unlocked&(1u<<Reaction))))return false;
  if (bLeftHand) {
-  LeftSpell = SpellBookSelection;
-  // Already persisted in the existing world-save format; normal autosave
-  // handles the change. No spell can be cast while this panel is visible.
-  return true;
+  LeftSpell = School;
+  return SageTechniques.Equip(0,Reaction,Unlocked);
  }
- return ReadyRightHandSpell(SpellBookSelection);
+ if(!ReadyRightHandSpell(School))return false;
+ return SageTechniques.Equip(1,Reaction,Unlocked);
 }
 
 MoonfallSpellBook::FCastState AMoonfallHeroPawn::GetSpellBookCastState(
@@ -4059,15 +4063,6 @@ unsigned AMoonfallHeroPawn::GetSageTechniqueMask(int32 School) const {
  }
  return Mask;
 }
-void AMoonfallHeroPawn::ToggleSageTechniquePreparation(){
- if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
-    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bResolvingCombatAction
-    ||!bInventoryOpen||!bSpellBookOpen||bCharacterStatsOpen||bOptionsOpen||bAtlasOpen
-    ||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
-    ||!FMath::IsFinite(Health)||Health<=0.f)return;
- if(IsSageTechniquePrepared()){SagePreparation.Clear();return;}
- SagePreparation.Arm(SpellBookSelection,GetSageTechniqueMask(SpellBookSelection));
-}
 bool AMoonfallHeroPawn::HandleSpellBookPointer()
 {
  if (!bInventoryOpen || bCharacterStatsOpen || bOptionsOpen || bAtlasOpen
@@ -4084,10 +4079,13 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
- else if (MoonfallSpellBook::IsValid(Hit)) SpellBookSelection = Hit;
+ else if (MoonfallSpellBook::IsValid(Hit)) {
+  if(MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection))SpellBookSelection=6+Hit;
+  else SpellBookSelection = Hit;
+ }
  else if (Hit == MoonfallSpellBook::EquipLeft) EquipSpellBookSelection(true);
  else if (Hit == MoonfallSpellBook::EquipRight) EquipSpellBookSelection(false);
- else if (Hit == MoonfallSpellBook::PrepareTechnique) ToggleSageTechniquePreparation();
+ else if (Hit == MoonfallSpellBook::TechniquePage) SpellBookSelection=MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)?0:6;
  return true;
 }
 
@@ -6571,7 +6569,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Min(MoonfallSpellBook::SpellCount - 1, SpellBookSelection + 1);
+   SpellBookSelection = FMath::Min(MoonfallSpellBook::BookEntryCount - 1, SpellBookSelection + 1);
    return;
   }
   if (bCharacterStatsOpen) {
@@ -9673,7 +9671,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
  }
- SagePreparation.Clear(); // Player preparation never survives load or revival.
+ SageTechniques.Clear(); // Technique variants are session loadout; ordinary spell schools persist.
  // Restore Sage memory only on initial load, never rewind recent observations on respawn.
  if(!bWorldProgressInitialized)SageObservations=LoadedSage;
  // Monotonic completion: respawn cannot undo lessons learned since autosave.
@@ -9751,7 +9749,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- SagePreparation.Clear();
+ SageTechniques.Clear();
  bQuestLogOpen = false;QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
