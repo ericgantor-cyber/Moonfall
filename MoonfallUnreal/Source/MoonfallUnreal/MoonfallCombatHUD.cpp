@@ -3244,11 +3244,14 @@ void AMoonfallCombatHUD::DrawHUD()
       const auto Intelligence=MoonfallFirstlightTutorial::SageStage(Hero->SageAdvancedLessons,Total,MasteredSchools);
       const FString Stage=ANSI_TO_TCHAR(MoonfallFirstlightTutorial::SageStageName(Intelligence));
       const int Favorite=M::SageFavorite(Hero->GetSageLearning());
-      if(Favorite>=0&&Favorite<S::SpellCount)Advice+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
-      const FString SageLine=Stage+TEXT(" | ")+(Evo.Ultimate?TEXT("ULTIMATE DISCOVERED"):Evo.Hidden?TEXT("HIDDEN EVOLUTION DISCOVERED"):TEXT("RESEARCH ONGOING"));
+      const FString Guidance=Stage+TEXT(" | ")+Advice;
+      FString SageLine=Guidance;
+      if(Favorite>=0&&Favorite<S::SpellCount)SageLine+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
       float SageW=0.f,SageH=0.f;
       GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);
-      DrawText(SageW<=Book.RowWidth?SageLine:Stage+TEXT(" | ")+(Evo.Ultimate?TEXT("ULTIMATE MASTERED"):TEXT("Review evolution goals")),FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
+      if(SageW>Book.RowWidth){SageLine=Guidance;GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);}
+      if(SageW>Book.RowWidth){SageLine=Advice;GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);}
+      if(SageW<=Book.RowWidth)DrawText(SageLine,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
      if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
       const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
@@ -3299,9 +3302,10 @@ void AMoonfallCombatHUD::DrawHUD()
             const auto& Memory=Hero->GetSageLearning();
             const int Seen=M::SageKnownAffinity(Memory,Enemy->RaceId,Threat,SelectedSpell);
             const TCHAR* MemoryLabel=Seen==0?TEXT("UNSTUDIED"):Seen==1?TEXT("WEAKNESS"):Seen==2?TEXT("NEUTRAL"):Seen==4?TEXT("RESISTANCE"):TEXT("VARIES");
-            Appraisal=FString::Printf(TEXT("APPRAISAL: %s | %s | RECORDED PATTERNS: %d"),
+            Appraisal=FString::Printf(TEXT("APPRAISAL: %s | %s | PATTERNS %d/9"),
              *Enemy->GetRaceName(),Enemy->bBoss?TEXT("BOSS"):Enemy->bElite?TEXT("ELITE"):TEXT("ENEMY"),
              M::SageKnownAttacks(Memory,Enemy->RaceId,Threat));
+            if(Threat>0)Appraisal+=FString::Printf(TEXT(" | RESEARCH %d"),M::SageKnownCandidates(Memory,Enemy->RaceId,Threat));
             if(!Selected.bHealing)Known=FString::Printf(TEXT("PAST ENCOUNTERS | %s: %s"),
              ANSI_TO_TCHAR(S::Spells[SelectedSpell].School),MemoryLabel);
             if(!Known.IsEmpty())Appraisal+=TEXT(" | ")+Known;
