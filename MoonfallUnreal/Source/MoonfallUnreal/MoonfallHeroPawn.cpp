@@ -1642,7 +1642,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(auto* Pointer=BackpackPointerOwner.Get()){
   int32 PointerW=0,PointerH=0;
   Pointer->GetViewportSize(PointerW,PointerH);
-  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::F10)
+  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::RightBracket)
      ||!Pointer->bShowMouseCursor||!MoonfallCurrencyLayout::ResolveBagButton(PointerW,PointerH).Valid)
    ReleaseBackpackPointer();
  }
