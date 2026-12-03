@@ -1079,7 +1079,7 @@ func _build_ui() -> void:
  var tabs:=HBoxContainer.new()
  tabs.add_theme_constant_override("separation",3)
  tab_scroll.add_child(tabs)
- for tab in ["Character","World","Wallet","Inventory","Materials","Hero Skills","Tamer","Professions","Hunter","Bestiary","System"]:
+ for tab in ["Character","World","Wallet","Inventory","Materials","Hero Skills","Professions","Hunter","Bestiary","System"]:
   var tab_button:=Button.new()
   tab_button.text=tab
   tab_button.custom_minimum_size=Vector2(82,34)
@@ -1234,11 +1234,9 @@ func _quick_action(action:String) -> void:
  if not hero_playing or menu_open:return
  match action:
   "interact":_interact()
-  "tame":_tame()
   "senses":_toggle_senses()
   "dodge":_dodge()
   "save":_save_game()
-  "stance":_cycle_companion_stance()
 
 func _menu_tab(which: String) -> void:
  current_tab=which
@@ -2109,7 +2107,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
     _set_wait_display()
    else:_show_message("Cannot wait while enemies are nearby.",2.0)
   KEY_G:_interact()
-  KEY_T:_tame()
   KEY_M:_toggle_mount()
   KEY_F:_toggle_senses()
   KEY_Q:_spell("nova")
@@ -2117,7 +2114,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
   KEY_R:_spell("fire")
   KEY_SPACE:_jump()
   KEY_CTRL:_dodge()
-  KEY_H:_cycle_companion_stance()
   KEY_TAB:_toggle_minimap()
  get_viewport().set_input_as_handled()
 
@@ -2151,10 +2147,8 @@ func _unhandled_input(event: InputEvent) -> void:
    JOY_BUTTON_X:_attack()
    JOY_BUTTON_A:_dodge()
    JOY_BUTTON_B:_interact()
-   JOY_BUTTON_Y:_tame()
    JOY_BUTTON_LEFT_SHOULDER:_spell("nova")
    JOY_BUTTON_RIGHT_SHOULDER:_spell("fire")
-   JOY_BUTTON_DPAD_UP:_cycle_companion_stance()
    JOY_BUTTON_DPAD_DOWN:_toggle_minimap()
    JOY_BUTTON_DPAD_LEFT:_toggle_senses()
    JOY_BUTTON_DPAD_RIGHT:_toggle_mount()
@@ -2341,21 +2335,10 @@ func _apply_incoming_damage(raw:float) -> void:
  reduction+=0.006*float(_equipment_power())
  reduction+=0.04*float(_perk_rank("ward"))
  reduction+=_gear_affix_value("Aegis")
- if not companion.is_empty():
-  reduction+=0.035*float(learned_talents.get("ironhide",0))
-  reduction+=0.025*float(learned_talents.get("oath",0))
+
  # Power disparity matters without creating one-hit death spikes.
  var disparity:float = 1.0 / _power_modifier(region_index)
  var incoming:=raw*maxf(0.28,1.0-reduction)*clampf(disparity,0.80,1.38)
- # Guardian Call can intercept attacks, with its own bounded cooldown.
- if not companion.is_empty() and map_time>=pet_stunned_until and rng.randf()<0.09*float(learned_talents.get("guardian",0)):
-  var pet_loss:=incoming*maxf(0.25,1.0-0.08*float(learned_talents.get("ironhide",0))-0.05*float(learned_talents.get("oath",0)))
-  companion["hp"]=maxf(0.0,float(companion.get("hp",80.0))-pet_loss)
-  if float(companion["hp"])<=0.0:
-   pet_stunned_until=map_time+8.0
-   companion["hp"]=maxf(1.0,float(companion.get("max",80.0))*0.2)
-  _show_message("Your companion intercepted the hit!",0.7)
-  return
  hp=maxf(0.0,hp-incoming)
  if hp<=0.0:_respawn_player()
 
