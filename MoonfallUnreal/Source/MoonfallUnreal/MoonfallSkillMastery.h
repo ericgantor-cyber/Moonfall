@@ -237,20 +237,32 @@ struct SageLearning {
  std::array<int,6> Hits{};
  std::array<int,6> Victories{};
 };
+constexpr int SageObservationCap=1024;
+constexpr bool SageLearningValid(const SageLearning& L){
+ for(int I=0;I<6;++I){
+  if(L.Hits[I]<0||L.Hits[I]>SageObservationCap||L.Victories[I]<0||L.Victories[I]>L.Hits[I])return false;
+  if(I==3&&L.Hits[I]!=0)return false;
+ }
+ return true;
+}
 inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated){
- if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f)return false;
- auto& H=L.Hits[static_cast<std::size_t>(School)];
- auto& V=L.Victories[static_cast<std::size_t>(School)];
- // Age the history together so a new playstyle can eventually overtake old habits.
- if(H>=1024){H/=2;V/=2;}
- ++H;if(Defeated)++V;
+ if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||!SageLearningValid(L))return false;
+ // Age every school together, preserving relative usage while allowing new habits.
+ int Total=0;
+ for(int H:L.Hits)Total+=H;
+ if(Total>=SageObservationCap){
+  for(int I=0;I<6;++I){L.Hits[I]/=2;L.Victories[I]/=2;}
+ }
+ ++L.Hits[School];if(Defeated)++L.Victories[School];
  return true;
 }
 constexpr int SageFavorite(const SageLearning& L){
+ if(!SageLearningValid(L))return -1;
  int Best=-1,Count=0;
  for(int School=0;School<6;++School){
   if(School==3)continue;
   if(L.Hits[School]>Count){Best=School;Count=L.Hits[School];}
+  else if(L.Hits[School]==Count)Best=-1;
  }
  return Count>=3?Best:-1;
 }
