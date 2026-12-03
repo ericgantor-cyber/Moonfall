@@ -2724,7 +2724,9 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),6)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),8)
+        self.assertIn('Welcome=IsMerchantServiceRole(SocialRole)?TEXT(" Your good name',npc)
+        self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
     def test_warning_recipients_prioritize_eligible_guards(self):
