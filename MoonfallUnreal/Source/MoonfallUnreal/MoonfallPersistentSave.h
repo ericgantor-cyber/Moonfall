@@ -70,6 +70,7 @@ public:
  UPROPERTY() TArray<int32> SageMemoryReactions;
  // Optional tagged lesson completion mask; legacy saves begin at zero.
  UPROPERTY() int32 SageTutorialMask=0;
+ UPROPERTY() int32 SageAdvancedLessonMask=0;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
