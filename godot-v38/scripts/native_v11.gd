@@ -307,7 +307,7 @@ func _award_experience(zone: int, variant: String, boss: bool) -> void:
  if hero_level >= 100:hero_xp = mini(hero_xp,hero_xp_to_next)
  if levels_gained > 0:
   hp = minf(max_hp,hp + 20.0 * levels_gained)
-  _show_message("LEVEL UP! Level " + str(hero_level) + " • +" + str(levels_gained) + " Tamer point(s)",3.0)
+  _show_message("LEVEL UP! Level " + str(hero_level),3.0)
 
 func _hero_damage_multiplier() -> float:
  return HERO_RULES.damage_multiplier(hero_level, combat_combo, map_time <= combat_combo_until)
@@ -912,7 +912,7 @@ func _build_ui() -> void:
  var controls:=_ui_label(root,Vector2(18,0),15,Color("d4d7e7"))
  controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
  controls.position=Vector2(18,-68)
- controls.text="P wait • WASD move • Mouse attack • Space dodge • Q/E/R spells • G interact • T tame • M mount • H pet stance • Tab map • Esc atlas"
+ controls.text="P wait • WASD move • Mouse attack • Space dodge • Q/E/R spells • G interact • M mount • Tab map • Esc atlas"
  quick_actions=PanelContainer.new()
  quick_actions.name="QuickActions"
  quick_actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -1270,7 +1270,7 @@ func _menu_tab(which: String) -> void:
    else:text+="Travel to Hearthstone Outpost's shrine and leave combat to trade.\n"
    menu_body.text=text
   "Hero Skills":
-   var text:="[b]HERO SPECIALIZATIONS[/b]   Unspent points: "+str(hero_points)+"\nAssault, Survival and Arcana • 3 ranks per talent.\nEvery level grants 1 Hero point and 1 Tamer point.\n\n"
+   var text:="[b]HERO SPECIALIZATIONS[/b]   Unspent points: "+str(hero_points)+"\nAssault, Survival and Arcana • 3 ranks per talent.\nEvery level grants 1 Hero point.\n\n"
    for i in range(HERO_PERKS.size()):
     var perk:Dictionary=HERO_PERKS[i]
     var rank:=_perk_rank(str(perk["id"]))
@@ -1475,7 +1475,7 @@ func _menu_tab(which: String) -> void:
    menu_body.text=text
    for k in PORTRAITS.keys():_atlas_action(str(k).replace("_"," ").capitalize(),"portrait:"+str(k))
   "System":
-   menu_body.text="[b]MOONFALL NATIVE v13 OPTIONS[/b]\nGodot 4.7.2 native Windows build uses Direct3D 12 where supported, with rendering fallbacks.\nNative Godot project: no browser or WebGL dependency.\n\nSimple controls:\nWASD / arrows move, left click attack, Space dodge, Q/E/R spells, G loot/events/shrine, T tame, M mount, F senses, H pet stance, Tab map, Esc menu.\nController: left stick move, X attack, A dodge, B interact, Y tame, shoulders spells, D-pad up pet stance, D-pad down minimap, Start menu.\n\nNative save schema 2 is separate from browser v104."
+   menu_body.text="[b]MOONFALL NATIVE v13 OPTIONS[/b]\nGodot 4.7.2 native Windows build uses Direct3D 12 where supported, with rendering fallbacks.\nNative Godot project: no browser or WebGL dependency.\n\nSimple controls:\nWASD / arrows move, left click attack, Space dodge, Q/E/R spells, G loot/events/shrine, M mount, F senses, Tab map, Esc menu.\nController: left stick move, X attack, A dodge, B interact, shoulders spells, D-pad down minimap, Start menu.\n\nNative save schema 2 is separate from browser v104."
    _atlas_action("SAVE NATIVE CHECKPOINT","save")
    _atlas_action("LOAD NATIVE CHECKPOINT","load")
    _atlas_action("SHOW WORLD DIAGNOSTICS","diagnostics")
@@ -3237,7 +3237,7 @@ func _update_hud() -> void:
  hud.text="MOONFALL NATIVE "+_release_label()+"  •  "+display_hero+"  ♥ "+str(int(hp))+"/"+str(int(max_hp))+"  ◆ "+_wallet_text()+"  ⚔ "+str(kills_total)+" defeats  ✦ LV "+str(hero_level)+"  XP "+str(hero_xp)+"/"+str(hero_xp_to_next)
  hint.text="📍 "+str(REGIONS[region_index]["name"])+"  • Day "+str(world_day)+" "+_wait_clock_text(world_clock)+" "+_day_phase()+"  • "+weather_name+("  •  MOUNTED" if mounted else "  •  SENSES" if senses_on else "")
  status.text=status_message
- world_hud.text="CRITS "+str(critical_hits)+"  | STAGGERS "+str(stagger_events)+"  | COMBO "+str(combat_combo if map_time<=combat_combo_until else 0)+"  | HERO PTS "+str(hero_points)+"  | TAMER PTS "+str(tamer_points)+"  | POWER "+str(_current_power())+"/"+str(_recommended_power(region_index))+"  | PET "+companion_stance+"  | RIFTS "+str(rifts_cleared.size())+"/3  | EVENTS "+str(events_completed.size())+"/6  | LOOT "+str(gear_drops.size())+("  | SKIN "+str(snappedf(skinning_left,0.1))+"s" if skinning_left>0 else "")
+ world_hud.text="CRITS "+str(critical_hits)+"  | STAGGERS "+str(stagger_events)+"  | COMBO "+str(combat_combo if map_time<=combat_combo_until else 0)+"  | HERO PTS "+str(hero_points)+"  | POWER "+str(_current_power())+"/"+str(_recommended_power(region_index))+"  | RIFTS "+str(rifts_cleared.size())+"/3  | EVENTS "+str(events_completed.size())+"/6  | LOOT "+str(gear_drops.size())+("  | SKIN "+str(snappedf(skinning_left,0.1))+"s" if skinning_left>0 else "")
 
 func _checkpoint_extra_data()->Dictionary:
  return {}
