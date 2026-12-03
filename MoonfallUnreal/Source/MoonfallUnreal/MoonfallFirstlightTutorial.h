@@ -8,6 +8,9 @@ enum class EAction : unsigned char {
  PerformDodge = 3, OpenSpellbook = 4, Complete = 5
 };
 inline constexpr unsigned Total = 5u;
+// Sage is a passive observer. Tutorial and research presentation is silent
+// during combat; it does not grant or activate combat effects.
+constexpr bool CanPresentSage(bool InCombat,bool Alive){return Alive&&!InCombat;}
 // Independent permanent advanced lessons; introductory completion stays unchanged.
 enum class EAdvanced : unsigned { SpellHit, Reaction, Inventory, Equipment, Talent, Travel, Boss, Count };
 inline constexpr unsigned AdvancedMask=(1u<<static_cast<unsigned>(EAdvanced::Count))-1u;
@@ -62,12 +65,12 @@ constexpr const char* SageVoice(ESageStage Stage){
 // resources, issue combat commands or claim that a milestone was earned.
 constexpr const char* SageContextVoice(ESageStage Stage,unsigned Lessons,int Bosses,int Mastered,bool HasFavorite,bool HasReaction){
  if((Lessons&~AdvancedMask)!=0u||Bosses<0||Bosses>30||Mastered<0||Mastered>6)return SageVoice(Stage);
- if(Stage==ESageStage::Sovereign)return "We have mastered every school. Your next path is yours to choose.";
+ if(Stage==ESageStage::Sovereign)return "You have mastered every school. Your next path is yours to choose.";
  if(Mastered>=2&&Stage==ESageStage::Wisdom)return "Multiple schools mastered. New research has become possible.";
  if(Bosses>0&&Stage==ESageStage::Oracle)return "Your victories have revealed elemental echoes.";
  if(HasReaction)return "I have observed your preferred reaction.";
  if(HasFavorite)return "I recognize your preferred element.";
- if(!(Lessons&AdvancedBit(EAdvanced::SpellHit)))return "Equip a spell and strike a hostile enemy. I will study the result.";
+ if(!(Lessons&AdvancedBit(EAdvanced::SpellHit)))return "No spell observations recorded yet.";
  if(!(Lessons&AdvancedBit(EAdvanced::Reaction)))return "Elemental reactions remain unstudied. I will record confirmed observations.";
  return SageVoice(Stage);
 }
