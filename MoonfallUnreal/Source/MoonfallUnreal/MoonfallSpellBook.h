@@ -519,12 +519,23 @@ inline constexpr int StepMasterySelection(int Entry,int Delta){
 }
 struct FMasteryNode {float X,Y,W,H;};
 inline bool MasteryGrid(const FLayout& G){return G.Width>=650.f&&G.DetailsY-G.RowY>=180.f;}
+// Three research constellations: Frost/Storm, Flame/Nature, Arcane/Nature.
+// Connections are visual research groupings, not additional unlock gates.
+inline constexpr int MasteryBranch(int Id){return Id==1||Id==2?0:Id==3||Id==4?1:Id==6||Id==5?2:-1;}
+inline constexpr int MasteryInner(int Branch){return Branch==0?1:Branch==1?3:Branch==2?6:0;}
+inline constexpr int MasteryOuter(int Branch){return Branch==0?2:Branch==1?4:Branch==2?5:0;}
+inline FMasteryNode MasteryCenter(const FLayout& G){
+ const float H=G.DetailsY-G.RowY,Size=Min(44.f,H*0.20f);
+ return {G.RowX+G.RowWidth*.5f-Size*.5f,G.RowY+H*.47f-Size*.5f,Size,Size};
+}
 inline FMasteryNode MasteryNode(const FLayout& G,int Id){
  const int Slot=MasterySlot(Id);if(Slot<0)return {};
  if(!MasteryGrid(G))return {G.RowX,G.RowY+Slot*G.RowGap,G.RowWidth,G.RowHeight};
- const float W=(G.RowWidth-20.f)/3.f;
- const float H=Min(66.f,(G.DetailsY-G.RowY-56.f)*0.5f);
- return {G.RowX+(Slot%3)*(W+10.f),G.RowY+20.f+(Slot/3)*(H+28.f),W,H};
+ const int Branch=MasteryBranch(Id);const bool Outer=MasteryTier(Id)==2;
+ const float H=G.DetailsY-G.RowY,Size=Min(42.f,H*.17f);
+ const float X=Branch==0?(Outer?.13f:.32f):Branch==1?(Outer?.87f:.68f):.5f;
+ const float Y=Branch==2?(Outer?.88f:.67f):(Outer?.14f:.32f);
+ return {G.RowX+G.RowWidth*X-Size*.5f,G.RowY+H*Y-Size*.5f,Size,Size};
 }
 inline constexpr int None = -1;
 inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
