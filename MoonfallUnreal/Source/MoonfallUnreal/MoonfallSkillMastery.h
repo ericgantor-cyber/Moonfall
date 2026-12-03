@@ -231,6 +231,29 @@ constexpr Evolution AnalyzeEvolution(int School,int Rank,int PartnerRank,int Reg
  else {E.Goal=SageGoal::CompleteWorld;E.Remaining=30-Total;}
  return E;
 }
+// Session-local observations: confirmed primary hits only, bounded counters,
+// no rewards, random decisions, or claim that correlation predicts damage.
+struct SageLearning {
+ std::array<int,6> Hits{};
+ std::array<int,6> Victories{};
+};
+inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated){
+ if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f)return false;
+ auto& H=L.Hits[static_cast<std::size_t>(School)];
+ auto& V=L.Victories[static_cast<std::size_t>(School)];
+ // Age the history together so a new playstyle can eventually overtake old habits.
+ if(H>=1024){H/=2;V/=2;}
+ ++H;if(Defeated)++V;
+ return true;
+}
+constexpr int SageFavorite(const SageLearning& L){
+ int Best=-1,Count=0;
+ for(int School=0;School<6;++School){
+  if(School==3)continue;
+  if(L.Hits[School]>Count){Best=School;Count=L.Hits[School];}
+ }
+ return Count>=3?Best:-1;
+}
 // Read-only exact XP deficit; invalid data cannot index rank thresholds.
 constexpr int SageXPRemaining(int XP,int TargetRank){
  if(XP<0||XP>MaxXP||TargetRank<0||TargetRank>MaxRank)return -1;
