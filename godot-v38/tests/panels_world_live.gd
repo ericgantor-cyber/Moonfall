@@ -61,6 +61,12 @@ func _run()->void:
  check(root_viewport.msaa_3d==Viewport.MSAA_2X,"Inherited quality adjustment cannot overwrite chosen MSAA")
  if expected_mode==Viewport.SCALING_3D_MODE_FSR2:
   check(not root_viewport.use_taa,"FSR 2.2 supplies its own temporal anti-aliasing")
+ # Exercise the same live scale transition used by dynamic resolution.
+ game.call("_gfx_apply_render_scale",1.25)
+ check(root_viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_BILINEAR and is_equal_approx(root_viewport.scaling_3d_scale,1.25),"Adaptive supersampling switches to bilinear")
+ game.call("_gfx_apply_render_scale",0.75)
+ check(root_viewport.scaling_3d_mode==expected_mode and is_equal_approx(root_viewport.scaling_3d_scale,0.75),"Adaptive scale re-enters FSR2 or safe fallback")
+ check(str((game.get("gfx_settings") as Dictionary)["upscaler"])=="FSR 2.2","Adaptive scaling preserves requested upscaler")
  fsr_graphics["upscaler"]="Bilinear"
  game.set("gfx_settings",fsr_graphics)
  game.call("_gfx_apply",false)

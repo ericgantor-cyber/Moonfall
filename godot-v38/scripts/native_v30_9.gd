@@ -61,6 +61,20 @@ func _gfx_environment()->void:
  living_environment.adjustment_brightness={"Low":0.8,"Normal":1.0,"High":1.2}.get(str(gfx_settings.get("brightness","Normal")),1.0)
  living_environment.adjustment_contrast={"Low":0.85,"Normal":1.0,"High":1.18}.get(str(gfx_settings.get("contrast","Normal")),1.0)
 
+func _gfx_apply_render_scale(scale:float)->void:
+ # Use the same renderer policy for fixed and adaptive resolution.
+ var vp:Viewport=get_viewport()
+ var effective:String=GRAPHICS_RULES.effective_upscaler(str(gfx_settings["upscaler"]),RenderingServer.get_current_rendering_method(),scale)
+ var mode:Viewport.Scaling3DMode=Viewport.SCALING_3D_MODE_FSR2 if effective=="FSR 2.2" else Viewport.SCALING_3D_MODE_FSR if effective=="FSR 1.0" else Viewport.SCALING_3D_MODE_BILINEAR
+ # Leave temporal/spatial upscaling before applying supersampling; enter it
+ # only after the new compatible scale is in place.
+ if mode==Viewport.SCALING_3D_MODE_BILINEAR and vp.scaling_3d_mode!=mode:vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
+ if not is_equal_approx(vp.scaling_3d_scale,scale):vp.scaling_3d_scale=scale
+ if vp.scaling_3d_mode!=mode:vp.scaling_3d_mode=mode
+ # FSR2 supplies temporal AA. Restore separate TAA when leaving FSR2.
+ var taa:bool=str(gfx_settings["aa"])=="TAA" and effective!="FSR 2.2"
+ if vp.use_taa!=taa:vp.use_taa=taa
+
 func _gfx_apply(apply_display:bool=true)->void:
  if not gfx_ready:return
  gfx_settings=GRAPHICS_RULES.normalize(gfx_settings)
@@ -70,16 +84,10 @@ func _gfx_apply(apply_display:bool=true)->void:
  # Inherited quality also changes viewport MSAA. Apply requested graphics
  # settings AFTER it, or the user's anti-aliasing choice gets overwritten.
  super._apply_graphics_quality("Smooth" if detail<=2 else "Full")
- vp.scaling_3d_scale=scale
- var selected_upscaler:String=str(gfx_settings["upscaler"])
- var rendering_method:String=RenderingServer.get_current_rendering_method()
- var effective:String=GRAPHICS_RULES.effective_upscaler(selected_upscaler,rendering_method,scale)
- vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2 if effective=="FSR 2.2" else Viewport.SCALING_3D_MODE_FSR if effective=="FSR 1.0" else Viewport.SCALING_3D_MODE_BILINEAR
+ _gfx_apply_render_scale(scale)
  var aa:String=str(gfx_settings["aa"])
  vp.msaa_3d=Viewport.MSAA_2X if aa=="MSAA 2x" else Viewport.MSAA_4X if aa=="MSAA 4x" else Viewport.MSAA_DISABLED
  vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if aa=="FXAA" else Viewport.SCREEN_SPACE_AA_DISABLED
- # FSR2 supplies its own temporal AA; do not stack Godot's separate TAA.
- vp.use_taa=aa=="TAA" and effective!="FSR 2.2"
  var light:DirectionalLight3D=get_node_or_null("TwinMoonlight")
  var shadow:String=str(gfx_settings["shadow_quality"])
  if is_instance_valid(light):

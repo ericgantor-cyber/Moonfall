@@ -66,4 +66,4 @@ func _process(delta:float)->void:
  var desired:float=float(str(gfx_settings["render_scale"]).trim_suffix("%"))/100.0
  if fps<target*0.89:gfx31_dynamic_scale=maxf(0.50,gfx31_dynamic_scale-0.05)
  elif fps>target*1.12:gfx31_dynamic_scale=minf(desired,gfx31_dynamic_scale+0.05)
- get_viewport().scaling_3d_scale=gfx31_dynamic_scale
+ _gfx_apply_render_scale(gfx31_dynamic_scale)
