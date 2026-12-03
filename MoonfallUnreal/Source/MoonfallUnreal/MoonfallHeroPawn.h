@@ -1010,6 +1010,7 @@ public:
  bool HandleSpellBookPointer();
  unsigned GetSageTechniqueMask(int32 School) const;
  bool IsSageTechniquePrepared() const {return SagePreparation.Mask!=0u;}
+ int32 GetPreparedSageSchool() const {return SagePreparation.School;}
  void ToggleSageTechniquePreparation();
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void ToggleCharacterStats();
