@@ -3316,11 +3316,7 @@ void AMoonfallCombatHUD::DrawHUD()
          GetTextSize(*Appraisal,AW,AH,nullptr,0.55f);
          if(AW<=Book.RowWidth)DrawText(Appraisal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
          else DrawText(TEXT("APPRAISAL: Target identified; detailed summary exceeds available width"),FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
-         if(!Known.IsEmpty()&&Book.DetailsY+303.f<=Book.EquipY){
-          float KW=0.f,KH=0.f;
-          GetTextSize(*Known,KW,KH,nullptr,0.55f);
-          if(KW<=Book.RowWidth)DrawText(Known,FLinearColor(0.76f,0.89f,0.73f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
-         }
+
         }
        }
       }
@@ -3348,6 +3344,24 @@ void AMoonfallCombatHUD::DrawHUD()
       float VoiceW=0.f,VoiceH=0.f;
       GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
       if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
+      if(Book.DetailsY+303.f<=Book.EquipY){
+       const auto Research=M::SageTechniqueResearch(Memory);
+       FString Techniques;
+       for(int Other=0;Other<S::SpellCount;++Other){
+        const auto Pair=S::ReactionPair(SelectedSpell,Other);
+        const auto Technique=M::TechniqueFor(static_cast<int>(Pair),Rank,Hero->GetElementMasteryRank(Other),Bosses,Research,Memory.DiscoveredReactions);
+        const TCHAR* Name=Technique==M::ResearchTechnique::GlacialRupture?TEXT("Glacial Rupture"):
+          Technique==M::ResearchTechnique::AshenSeal?TEXT("Ashen Seal"):
+          Technique==M::ResearchTechnique::VerdantFrost?TEXT("Verdant Frost"):nullptr;
+        if(Name){if(!Techniques.IsEmpty())Techniques+=TEXT(" | ");Techniques+=Name;}
+       }
+       if(Techniques.IsEmpty())Techniques=FString::Printf(TEXT("TECHNIQUE RESEARCH: BOSS CLASSES %d/%d | PATTERNS %d/%d | BOSSES %d/%d"),
+        Research.BossClasses,M::TechniqueClasses,Research.BossPatterns,M::TechniquePatterns,Bosses,M::TechniqueBosses);
+       else Techniques=TEXT("EARNED TECHNIQUES: ")+Techniques;
+       float TW=0.f,TH=0.f;GetTextSize(*Techniques,TW,TH,nullptr,0.55f);
+       if(TW>Book.RowWidth){Techniques=FString::Printf(TEXT("RESEARCH: %d classes | %d patterns"),Research.BossClasses,Research.BossPatterns);GetTextSize(*Techniques,TW,TH,nullptr,0.55f);}
+       if(TW<=Book.RowWidth)DrawText(Techniques,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+      }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
