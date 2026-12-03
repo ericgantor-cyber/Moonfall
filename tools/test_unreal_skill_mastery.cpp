@@ -193,10 +193,23 @@ int main(){
   const auto L=B::Layout(float(W),float(H),true);
   for(int Id=1;Id<=6;++Id){
    const auto N=B::MasteryNode(L,Id);
+   if(B::MasteryGrid(L)){
+    const auto Hub=B::MasteryCenter(L);
+    assert(N.X+N.W<=Hub.X||Hub.X+Hub.W<=N.X||N.Y+N.H<=Hub.Y||Hub.Y+Hub.H<=N.Y);
+    for(int Other=1;Other<Id;++Other){
+     const auto Q=B::MasteryNode(L,Other);
+     assert(N.X+N.W<=Q.X||Q.X+Q.W<=N.X||N.Y+N.H<=Q.Y||Q.Y+Q.H<=N.Y);
+    }
+   }
    assert(N.W>0&&N.H>0&&N.X>=L.RowX&&N.X+N.W<=L.RowX+L.RowWidth+0.01f);
    assert(N.Y>=L.RowY&&N.Y+N.H<=L.DetailsY);
    assert(B::Hit(L,N.X+N.W*.5f,N.Y+N.H*.5f,true,true)==Id-1);
   }
+ }
+ for(int Branch=0;Branch<3;++Branch){
+  assert(B::MasteryBranch(B::MasteryInner(Branch))==Branch);
+  assert(B::MasteryBranch(B::MasteryOuter(Branch))==Branch);
+  assert(B::MasteryTier(B::MasteryInner(Branch))==1&&B::MasteryTier(B::MasteryOuter(Branch))==2);
  }
  assert(B::StepMasterySelection(6,1)==8);
  assert(B::StepMasterySelection(8,1)==11);
