@@ -1290,6 +1290,7 @@ private:
  int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
+ float CombatCommitmentEndsAt = 0.f; // transient attack/cast recovery, not a saved stat
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;
  TMap<FName,int32> CompanionProfiles;
