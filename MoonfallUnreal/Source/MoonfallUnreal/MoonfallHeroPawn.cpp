@@ -3588,6 +3588,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(HasAuthority()&&bReactionEligible&&TargetUsable())
+    MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f);
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
