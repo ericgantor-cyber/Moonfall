@@ -253,7 +253,7 @@ int main() {
     def test_book_is_drawn_using_shared_geometry_with_actual_spell_details(self):
         book = (SRC / "MoonfallSpellBook.h").read_text()
         hud = HUD.read_text()
-        self.assertIn("MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen)", hud)
+        self.assertIn("MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection))", hud)
         self.assertIn("0.f,0.f,Canvas->SizeX,Canvas->SizeY", hud)
         self.assertIn("THE GRIMOIRE", hud)
         self.assertIn("GetSpellBookCastState(SelectedSpell,true)", hud)
