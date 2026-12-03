@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCharacterPresentation.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include <cassert>
 #include <limits>
 #ifdef NDEBUG
@@ -88,6 +89,39 @@ int main(){
  assert(!M::SageLearningValid(PartialResearch));
  assert(M::SageKnownCandidates(PartialResearch,0,2)==0);
  assert(!M::SageDiscoverAbilities(PartialResearch,0,2,2));
+
+ // Earned techniques require independent boss research and a prior reaction.
+ namespace B=MoonfallSpellBook;
+ using T=M::ResearchTechnique;
+ static_assert(static_cast<int>(B::ReactionId::ThermalShock)==1);
+ static_assert(static_cast<int>(B::ReactionId::Firestorm)==3);
+ static_assert(static_cast<int>(B::ReactionId::WildGrowth)==6);
+ const auto Evidence=M::SageTechniqueResearch(Research);
+ assert(Evidence.BossClasses==12&&Evidence.BossPatterns==108);
+ assert(M::SageTechniqueResearch(PartialResearch).BossClasses==0);
+ for(int Reaction=0;Reaction<=7;++Reaction)for(int A=0;A<=11;++A)
+ for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
+  const bool Ready=A>=8&&A<=10&&D>=8&&D<=10&&Bosses>=10&&Bosses<=30;
+  const T Expected=!Ready?T::None:Reaction==1?T::GlacialRupture:Reaction==3?T::AshenSeal:Reaction==6?T::VerdantFrost:T::None;
+  assert(M::TechniqueFor(Reaction,A,D,Bosses,Evidence,126u)==Expected);
+ }
+ assert(M::TechniqueFor(1,8,8,10,{1,8},2u)==T::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,7},2u)==T::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,19},2u)==T::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,8},0u)==T::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,8},2u)==T::GlacialRupture);
+ B::FDebuffs Debuffs{};
+ assert(!B::ApplyResearchTechnique(T::GlacialRupture,Debuffs,0.f,false));
+ assert(!B::ApplyResearchTechnique(T::GlacialRupture,Debuffs,std::numeric_limits<float>::quiet_NaN(),true));
+ assert(B::ApplyResearchTechnique(T::GlacialRupture,Debuffs,0.f,true));
+ assert(B::Frozen(Debuffs,0.1f,true));
+ assert(!B::ApplyResearchTechnique(T::GlacialRupture,Debuffs,1.f,true));
+ assert(B::ApplyResearchTechnique(T::GlacialRupture,Debuffs,6.f,true));
+ assert(B::ApplyResearchTechnique(T::AshenSeal,Debuffs,7.f,true));
+ assert(Debuffs.WeakenUntil==10.f);
+ assert(B::ApplyResearchTechnique(T::VerdantFrost,Debuffs,8.f,true));
+ assert(Debuffs.ChillUntil==11.f&&Debuffs.ChillSlow==0.20f);
+ assert(!B::ApplyResearchTechnique(T::None,Debuffs,9.f,true));
 
  // Exact Moon Sage guidance must agree with every valid XP and target rank.
  for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
