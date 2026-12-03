@@ -3248,6 +3248,20 @@ void AMoonfallCombatHUD::DrawHUD()
       const FString EchoAdvice=Echo.Tier==3?(bEvolved?FString(TEXT("ECHO EVOLVED")):FString(TEXT("ECHO: REACH RANK 5"))):
        FString::Printf(TEXT("ECHO BOSSES %d/%d"),Hero->GetDefeatedDungeonBossCount(EchoZone),Echo.NextVictories);
       DrawText(FusionAdvice+TEXT(" | ")+EchoAdvice,FLinearColor(0.72f,0.83f,0.95f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
+      if(Book.DetailsY+207.f<=Book.EquipY){
+       FString Reactions;
+       for(int Other=0;Other<S::SpellCount;++Other){
+        const auto Reaction=S::ReactionPair(SelectedSpell,Other);
+        if(Reaction==S::ReactionId::None)continue;
+        if(!Reactions.IsEmpty())Reactions+=TEXT(" | ");
+        Reactions+=FString(ANSI_TO_TCHAR(S::Spells[Other].School))+TEXT(": ")+ANSI_TO_TCHAR(S::ReactionName(Reaction));
+       }
+       if(Reactions.IsEmpty())Reactions=Selected.bHealing?TEXT("Restoration: effective combat healing earns mastery"):TEXT("No direct elemental reactions");
+       float TW=0.f,TH=0.f;
+       GetTextSize(*Reactions,TW,TH,nullptr,0.55f);
+       if(TW>Book.RowWidth)Reactions=TEXT("Select compatible schools to review individual spell effects");
+       DrawText(Reactions,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+185.f,nullptr,0.55f);
+      }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
