@@ -936,7 +936,14 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    DrawText(Resident->DisplayName.ToString(), FLinearColor::White,
      L + 18.f, T + 16.f, nullptr, Canvas->SizeX < 900.f ? 0.95f : 1.25f);
-   if (!(Hero->OceanRecipePage>=0 && Hero->OceanRecipePage<MoonfallOceanCrafting::RecipeCount &&
+   // Keep absolute values visible in both the choice list and confirmation.
+   // Use the same bounded values as the consequence previews below.
+   if(Hero->bResidentMoralMenu){
+    DrawText(FString::Printf(TEXT("Morality %+d | Trust %+d"),
+      MoonfallWorldPolicy::ClampAlignment(Hero->GetMoralityAlignment()),
+      Hero->GetResidentBond(Resident->ResidentId)),FLinearColor(0.70f,0.83f,0.98f),
+      L+18.f,T+53.f,nullptr,W<440.f?0.76f:0.90f);
+   } else if (!(Hero->OceanRecipePage>=0 && Hero->OceanRecipePage<MoonfallOceanCrafting::RecipeCount &&
        Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview"))) &&
        Resident->ResidentId==FName(TEXT("MoonwatchTrader"))))
    DrawText(FString::Printf(TEXT("%s  |  %s  |  Trust %d"),
