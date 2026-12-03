@@ -60,6 +60,31 @@ int main(){
  assert(M::ElementSynthesisBonusBps(0,10,10,30)==800);
  assert(M::ElementSynthesisBonusBps(0,10,-1,30)==500);
  assert(M::ElementSynthesisBonusBps(0,11,10,30)==0);
+ // Boss echoes use unique regional completions; invalid indices grant no bonus.
+ int EchoRegions=0;
+ for(int School=0;School<6;++School){
+  const int Region=M::EchoRegion(School);
+  assert(Region>=0&&Region<6&&!(EchoRegions&(1<<Region)));
+  EchoRegions|=1<<Region;
+  for(int Victories=0;Victories<=5;++Victories){
+   const auto Echo=M::BossEcho(School,Victories);
+   const int Expected=Victories==5?3:Victories>=3?2:Victories>=1?1:0;
+   assert(Echo.Tier==Expected&&Echo.BonusBps==Expected*50);
+   assert(Echo.NextVictories==(Expected==3?0:Expected==2?5:Expected==1?3:1));
+   for(int Rank=0;Rank<=10;++Rank)for(int Fusion=0;Fusion<=300;Fusion+=100){
+    const int Bonus=M::CombinedElementBonusBps(Rank,Fusion,Echo.BonusBps);
+    assert(Bonus==Rank*50+Fusion+Expected*50&&Bonus<=950);
+   }
+  }
+ }
+ assert(EchoRegions==63);
+ assert(M::BossEcho(-1,5).BonusBps==0&&M::BossEcho(6,5).BonusBps==0);
+ assert(M::BossEcho(0,-1).BonusBps==0&&M::BossEcho(0,6).BonusBps==0);
+ assert(M::CombinedElementBonusBps(10,300,150)==950);
+ assert(M::CombinedElementBonusBps(11,300,150)==0);
+ assert(M::CombinedElementBonusBps(10,301,150)==0);
+ assert(M::CombinedElementBonusBps(10,300,151)==0);
+
 
  for(int R=0;R<=M::MaxRank;++R){
   assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)])==R);
