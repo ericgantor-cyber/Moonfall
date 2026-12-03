@@ -4734,6 +4734,8 @@ void AMoonfallCombatHUD::DrawHUD()
  const float HealthFraction = DisplayHealth;
  const float ManaFraction = DisplayMana;
  const float XpFraction = DisplayXP;
+ if(Hero->Health>0.f)DrawText(FString::Printf(TEXT("FLASK %d/%d | %s"),Hero->GetGourdCharges(),AMoonfallHeroPawn::GourdCapacity,
+     Hero->IsDrinkingGourd()?TEXT("DRINKING"):TEXT("M / D-PAD DOWN")),FLinearColor(0.91f,0.82f,0.64f),25.f,CY-Radius*1.65f,nullptr,0.65f);
  // Keep critical health unmistakable without flashing the entire screen.
  const bool bCriticalHealth = Hero->Health > 0.f && ActualHealth <= 0.25f;
  const float LowHealthPulse = bCriticalHealth && !Hero->bReduceMotion && GetWorld()
