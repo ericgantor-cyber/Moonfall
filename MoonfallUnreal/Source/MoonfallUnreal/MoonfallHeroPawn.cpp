@@ -2093,7 +2093,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
-  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
+  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * (bInCombatRecoveryWindow ? 1.f : MenuRecoveryBoost) * CombatManaFactor
       * (1.f + MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))
         + MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)
         + MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))
@@ -3367,6 +3367,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !FMath::IsFinite(Multiplier) || Multiplier <= 0.f
      || Multiplier > 2.f) return false;
  const float Time = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(CombatCommitmentEndsAt)||Time<CombatCommitmentEndsAt||bGuarding)return false;
  if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana > MaxMana || Mana < Costs[School] * Multiplier) return false;
  const float Haste = GetHasteBonus();
  float Remaining = 0.f;
@@ -3692,6 +3693,11 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 
  }
  Mana -= Costs[School] * Multiplier;
+ // Paid casts commit the hero briefly; restoration and dual casts demand more.
+ const float CastCommitment=School==3?0.65f:(bDualCast?0.45f:0.25f);
+ CombatCommitmentEndsAt=Time+CastCommitment;
+ if(!bWaterSwimming)NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Time,CombatCommitmentEndsAt);
+ NextMeleeAttackAt=FMath::Max(FMath::IsFinite(NextMeleeAttackAt)?NextMeleeAttackAt:Time,CombatCommitmentEndsAt);
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
@@ -4397,8 +4403,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
  // Commit to the first 60% of the actual weapon-specific recovery.
  // Reuse the dodge readiness timestamp so buffered input respects the lock.
- if(!bWaterSwimming)NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,
-     Now+0.6f*(NextMeleeAttackAt-Now));
+ if(!bWaterSwimming){
+  CombatCommitmentEndsAt=Now+0.6f*(NextMeleeAttackAt-Now);
+  NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,CombatCommitmentEndsAt);
+ }
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
@@ -4756,6 +4764,7 @@ void AMoonfallHeroPawn::BeginGuard()
  if (bTalentWebOpen) return;
  // Guard and parry cooldown timestamps must be finite before committing stamina or stance.
  const float GuardNow = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(CombatCommitmentEndsAt)||GuardNow<CombatCommitmentEndsAt)return;
  if (!FMath::IsFinite(GuardNow) || !FMath::IsFinite(DamageImmunityUntil)
      || !FMath::IsFinite(GuardBrokenUntil) || !FMath::IsFinite(NextParryAt)) return;
  // Blocking/parrying supersedes queued actions.
@@ -9658,6 +9667,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  CurrentSwordAngle = -1;
  SwordFlowStep = 0;
  NextMeleeAttackAt = 0.f;
+ CombatCommitmentEndsAt = 0.f;
  HitComboStage = 0;
  LastHitComboTarget.Reset();
  LastSuccessfulHitAt = -100.f;
