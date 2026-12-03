@@ -5811,7 +5811,8 @@ void AMoonfallHeroPawn::ToggleInventory() {
   ReconcileCraftedInventorySelection();
  }
  bInventoryOpen = !bInventoryOpen;
- if(bInventoryOpen){LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Inventory);NotifyGuardModalEntry(this);}
+ if(bInventoryOpen)NotifyGuardModalEntry(this);
+ if(bInventoryOpen)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Inventory);
  if(!bInventoryOpen)CloseInventorySearch();
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
@@ -8472,6 +8473,10 @@ bool AMoonfallHeroPawn::CommitTalentAllocation(const MoonfallTalents::Ranks& Can
  MoonfallTalents::Resources UpdatedResources = PreviousResources;
  if (!MoonfallTalents::ApplyResourceDelta(UpdatedResources, Before, After)) return false;
  const MoonfallTalents::Ranks PreviousRanks = TalentRanks;
+ const unsigned PreviousSageLessons=SageAdvancedLessons;
+ for(int I=0;I<MoonfallTalents::NodeCount;++I)if(Candidate[I]>PreviousRanks[I]){
+  LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Talent);break;
+ }
  TalentRanks = Candidate;
  MaxHealth = static_cast<float>(UpdatedResources.MaxHealth);
  Health = static_cast<float>(UpdatedResources.Health);
@@ -8482,6 +8487,7 @@ bool AMoonfallHeroPawn::CommitTalentAllocation(const MoonfallTalents::Ranks& Can
  // No points or resource changes survive a failed synchronous save.
  if (!SaveWorldProgress()) {
   TalentRanks = PreviousRanks;
+  SageAdvancedLessons=PreviousSageLessons;
   MaxHealth = static_cast<float>(PreviousResources.MaxHealth);
   Health = static_cast<float>(PreviousResources.Health);
   MaxMana = static_cast<float>(PreviousResources.MaxMana);
@@ -8498,9 +8504,7 @@ bool AMoonfallHeroPawn::SpendTalentPoint(int32 NodeIndex) {
  MoonfallTalents::Ranks Candidate = TalentRanks;
  if (MoonfallTalents::Spend(Level, Candidate, NodeIndex) != MoonfallTalents::Result::Ok)
   return false;
- if(!CommitTalentAllocation(Candidate))return false;
- LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Talent);
- return true;
+ return CommitTalentAllocation(Candidate);
 }
 
 bool AMoonfallHeroPawn::RespecTalentPoints() {
