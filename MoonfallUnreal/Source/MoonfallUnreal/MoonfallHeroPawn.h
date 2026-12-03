@@ -870,6 +870,7 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
  float ElementMasteryBonus(int32 School) const;
  const MoonfallSkillMastery::SageLearning& GetSageLearning() const { return SageObservations; }
+ void ObserveSageAttack(int Race,int Threat,int Pattern){if(HasAuthority())MoonfallSkillMastery::SageObserveAttack(SageObservations,Race,Threat,Pattern);}
  void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetCompletedMasteryTrails(int32 Region) const;
