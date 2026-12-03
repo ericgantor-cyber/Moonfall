@@ -134,61 +134,18 @@ bool AMoonfallUnrealGameMode::IsLocalCompanionOwner(const AMoonfallHeroPawn* Her
      &&!Hero->IsActorBeingDestroyed()&&FMath::IsFinite(Hero->Health)&&Hero->IsPlayerControlled();
 }
 bool AMoonfallUnrealGameMode::RecruitLocalCompanion(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Resident){
- if(!HasAuthority()||!IsValid(Hero)||!IsValid(Resident)||Resident->IsActorBeingDestroyed()
-     ||Hero->GetWorld()!=GetWorld()||Resident->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()
-     ||Resident->bAmbientVisitor||Resident->ResidentId.IsNone()||!Resident->bUsePersonalityRoutines
-     ||!Resident->bAllowLocalScoutGuidance||Resident->SocialRole!=FName(TEXT("Scout"))
-     ||Hero->IsRecentlyInCombatForAmbientAI()||!Resident->CanHeroInteract(Hero)
-     ||Resident->GetBondWithHero(Hero)<60||Hero->GetFactionReputation(Resident->FactionId)<0
-     ||!LivingResidents.ContainsByPredicate([Resident](const auto& Ref){return Ref.Get()==Resident;}))return false;
- if(LocalCompanion.IsValid())return LocalCompanion.Get()==Resident&&IsLocalCompanionOwner(Hero);
- // The party save stores only ResidentId; reject ambiguous authored identities before writing it.
- if(LivingResidents.ContainsByPredicate([Resident](const auto& Ref){
-  const auto* Other=Ref.Get();
-  return IsValid(Other)&&Other!=Resident&&!Other->IsActorBeingDestroyed()&&Other->ResidentId==Resident->ResidentId;
- }))return false;
- FMoonfallCompanionPartyRecord Next=Hero->GetCompanionParty();
- // A streamed-out companion still occupies the persisted party slot.
- // Never replace that save merely because its weak actor reference is absent.
- if(!Hero->IsCompanionPartyRestoreReady()||(!Next.ResidentId.IsNone()&&Next.ResidentId!=Resident->ResidentId))return false;
- Next.Health=Next.ResidentId==Resident->ResidentId?Next.Health:Resident->CompanionHealth;
- Next.ResidentId=Resident->ResidentId;Next.Stance=static_cast<int32>(EMoonfallCompanionStance::Follow);
- if(!Hero->CommitCompanionParty(Next))return false;
- AttachCompanionParty(Hero,Resident,Next.Stance,Next.Health);
- return true;
+ // Moonfall is a solo adventure; residents remain ordinary NPCs.
+ return false;
 }
 void AMoonfallUnrealGameMode::AttachCompanionParty(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Resident,int32 Stance,float Health){
- if(ReturningCompanion.Get()==Resident)ReturningCompanion.Reset();
- Resident->bFollowerWaypointValid=false;Resident->NextFollowerPathAt=-1.f;
- LocalCompanion=Resident;CompanionOwner=Hero;LocalCompanionStance=static_cast<EMoonfallCompanionStance>(Stance);
- CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;
- Resident->CompanionHealth=Health;Resident->bCompanionDowned=Health<=0.f;
- bFollowerMoveOrdered=false;FollowerSeparatedAt=-1.f;NextFollowerCatchupAt=-1.f;CompanionThreat.Reset();CompanionThreatAt=-1000.f;CompanionAbilityEndsAt=-1000.f;
- CompanionAbilityReadyUtc=Hero->GetCompanionParty().AbilityReadyUtc;
- const int64 Remaining=FMath::Clamp<int64>(CompanionAbilityReadyUtc-FDateTime::UtcNow().ToUnixTimestamp(),0,30);
- CompanionAbilityReadyAt=GetWorld()->GetTimeSeconds()+static_cast<float>(Remaining);
- GetWorldTimerManager().SetTimer(FollowerPulseTimer,this,&AMoonfallUnrealGameMode::PulseFollower,0.2f,true);
- const uint32 Profile=Hero->GetCompanionProfile(Resident->ResidentId);
- LocalCompanionRole=static_cast<EMoonfallCompanionRole>(MoonfallWorldPolicy::EffectiveCompanionRole(
-      MoonfallWorldPolicy::CompanionRank(Resident->GetBondWithHero(Hero)),static_cast<int>(Profile>>18)));
- LocalCompanionTraining=Profile&MoonfallWorldPolicy::CompanionTrainingMask;
+ // No follower attachment in solo gameplay.
 }
 void AMoonfallUnrealGameMode::TryRestoreCompanionParty(AMoonfallHeroPawn* Hero){
- if(!HasAuthority()||!IsValid(Hero)||!Hero->IsPlayerControlled()||!Hero->IsCompanionPartyRestoreReady()
-     ||LocalCompanion.IsValid()||Hero->IsRecentlyInCombatForAmbientAI())return;
- const auto& Saved=Hero->GetCompanionParty();
- if(Saved.ResidentId.IsNone())return;
- AMoonfallWorldNPC* Match=nullptr;
- for(const auto& Ref:LivingResidents){
-  auto* Resident=Ref.Get();
-  if(!IsValid(Resident)||Resident->IsActorBeingDestroyed()||Resident->ResidentId!=Saved.ResidentId)continue;
-  if(Match)return; // Ambiguous authored identities must never duplicate followers.
-  Match=Resident;
+ // Old saves remain readable, but never restore a follower.
+ if(HasAuthority()&&IsValid(Hero)&&Hero->IsPlayerControlled()&&Hero->IsCompanionPartyRestoreReady()&&!Hero->GetCompanionParty().ResidentId.IsNone()){
+  FMoonfallCompanionPartyRecord Empty;
+  Hero->CommitCompanionParty(Empty);
  }
- if(!IsValid(Match)||Match->GetWorld()!=GetWorld()||Match->bAmbientVisitor||!Match->bUsePersonalityRoutines
-     ||!Match->bAllowLocalScoutGuidance||Match->SocialRole!=FName(TEXT("Scout"))
-     ||Match->GetBondWithHero(Hero)<60||Hero->GetFactionReputation(Match->FactionId)<0)return;
- AttachCompanionParty(Hero,Match,Saved.Stance,Saved.Health);
 }
 void AMoonfallUnrealGameMode::SyncCompanionVitals(AMoonfallHeroPawn* Hero){
  if(IsLocalCompanionOwner(Hero)&&LocalCompanion.IsValid()
