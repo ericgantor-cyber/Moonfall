@@ -3214,7 +3214,8 @@ void AMoonfallCombatHUD::DrawHUD()
      const TCHAR* UltimateNames[]={TEXT("ETERNAL PYRE"),TEXT("ABSOLUTE WINTER"),TEXT("ECLIPSE SOVEREIGN"),TEXT("DAWN ETERNAL"),TEXT("SKY SOVEREIGN"),TEXT("VERDANT ETERNITY")};
      const FString Identity=Evo.Ultimate?UltimateNames[SelectedSpell]:Evo.Hidden?HiddenNames[SelectedSpell]:TEXT("HIDDEN EVOLUTION");
      DrawText(Progress+TEXT(" | ")+EchoLabel+TEXT(" | ")+Identity,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
-     if(S::HasSageDetails(Book)){
+     const bool bSageQuiet=MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f);
+     if(bSageQuiet&&S::HasSageDetails(Book)){
       const TCHAR* Schools[]={TEXT("Flame"),TEXT("Frost"),TEXT("Arcane"),TEXT("Restoration"),TEXT("Storm"),TEXT("Nature")};
       const int PartnerRank=Hero->GetElementMasteryRank(Partner);
       const int PartnerXP=Hero->GetElementMasteryXP(Partner);
@@ -3253,7 +3254,7 @@ void AMoonfallCombatHUD::DrawHUD()
       if(SageW>Book.RowWidth){SageLine=Advice;GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);}
       if(SageW<=Book.RowWidth)DrawText(SageLine,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
-     if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
+     if(bSageQuiet&&S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
       const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
        FString::Printf(TEXT("FUSION RESEARCH: TIER %d/3"),Fusion.Tier);
       const FString EchoAdvice=Echo.Tier==3?(bEvolved?FString(TEXT("ECHO EVOLVED")):FString(TEXT("ECHO: REACH RANK 5"))):
@@ -3284,44 +3285,16 @@ void AMoonfallCombatHUD::DrawHUD()
         float WW=0.f,WH=0.f;
         GetTextSize(*WeaponAdvice,WW,WH,nullptr,0.55f);
         if(WW<=Book.RowWidth)DrawText(WeaponAdvice,FLinearColor(0.91f,0.82f,0.64f),Book.RowX,Book.DetailsY+204.f,nullptr,0.55f);
-        if(Book.DetailsY+245.f<=Book.EquipY&&GetWorld()&&GetOwningPlayerController()){
-         FVector ViewOrigin;FRotator ViewRotation;
-         GetOwningPlayerController()->GetPlayerViewPoint(ViewOrigin,ViewRotation);
-         const FVector ViewEnd=ViewOrigin+ViewRotation.Vector()*1800.f;
-         FString Appraisal=TEXT("APPRAISAL: Aim at a visible enemy within spell range");
-         FString Known;
-         if(!ViewOrigin.ContainsNaN()&&!ViewEnd.ContainsNaN()){
-          FHitResult Hit;
-          FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonSageAppraisal),false,Hero);
-          if(GetWorld()->LineTraceSingleByChannel(Hit,ViewOrigin,ViewEnd,ECC_Visibility,Params)){
-           const auto* Enemy=Cast<AMoonfallEnemy>(Hit.GetActor());
-           if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f){
-            // Report observed knowledge only: never rank spells, reveal unseen
-            // affinities, calculate a winning attack, or predict the next move.
-            const int Threat=Enemy->bBoss?2:Enemy->bElite?1:0;
-            const auto& Memory=Hero->GetSageLearning();
-            const int Seen=M::SageKnownAffinity(Memory,Enemy->RaceId,Threat,SelectedSpell);
-            const TCHAR* MemoryLabel=Seen==0?TEXT("UNSTUDIED"):Seen==1?TEXT("WEAKNESS"):Seen==2?TEXT("NEUTRAL"):Seen==4?TEXT("RESISTANCE"):TEXT("VARIES");
-            Appraisal=FString::Printf(TEXT("APPRAISAL: %s | %s | PATTERNS %d/9"),
-             *Enemy->GetRaceName(),Enemy->bBoss?TEXT("BOSS"):Enemy->bElite?TEXT("ELITE"):TEXT("ENEMY"),
-             M::SageKnownAttacks(Memory,Enemy->RaceId,Threat));
-            if(Threat>0)Appraisal+=FString::Printf(TEXT(" | RESEARCH %d"),M::SageKnownCandidates(Memory,Enemy->RaceId,Threat));
-            if(!Selected.bHealing)Known=FString::Printf(TEXT("PAST ENCOUNTERS | %s: %s"),
-             ANSI_TO_TCHAR(S::Spells[SelectedSpell].School),MemoryLabel);
-            if(!Known.IsEmpty())Appraisal+=TEXT(" | ")+Known;
-           }
-          }
-         }
-         float AW=0.f,AH=0.f;
-         GetTextSize(*Appraisal,AW,AH,nullptr,0.55f);
-         if(AW<=Book.RowWidth)DrawText(Appraisal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
-         else DrawText(TEXT("APPRAISAL: Target identified; detailed summary exceeds available width"),FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
-
+        // No live enemy appraisal, affinity lookup, targeting or tactical hints.
+        if(Book.DetailsY+245.f<=Book.EquipY){
+         const FString Journal=FString::Printf(TEXT("RESEARCH JOURNAL: %d recorded candidates"),M::SageCandidateCount(Hero->GetSageLearning()));
+         float JW=0.f,JH=0.f;GetTextSize(*Journal,JW,JH,nullptr,0.55f);
+         if(JW<=Book.RowWidth)DrawText(Journal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
         }
        }
       }
      }
-     if(S::HasSageDetails(Book)&&Book.DetailsY+285.f<=Book.EquipY){
+     if(bSageQuiet&&S::HasSageDetails(Book)&&Book.DetailsY+285.f<=Book.EquipY){
       namespace T=MoonfallFirstlightTutorial;
       int Mastered=0;
       for(int I=0;I<S::SpellCount;++I)if(Hero->GetElementMasteryRank(I)>=M::MaxRank)++Mastered;
@@ -3344,24 +3317,6 @@ void AMoonfallCombatHUD::DrawHUD()
       float VoiceW=0.f,VoiceH=0.f;
       GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
       if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
-      if(Book.DetailsY+303.f<=Book.EquipY){
-       const auto Research=M::SageTechniqueResearch(Memory);
-       FString Techniques;
-       for(int Other=0;Other<S::SpellCount;++Other){
-        const auto Pair=S::ReactionPair(SelectedSpell,Other);
-        const auto Technique=M::TechniqueFor(static_cast<int>(Pair),Rank,Hero->GetElementMasteryRank(Other),Bosses,Research,Memory.DiscoveredReactions);
-        const TCHAR* Name=Technique==M::ResearchTechnique::GlacialRupture?TEXT("Glacial Rupture"):
-          Technique==M::ResearchTechnique::AshenSeal?TEXT("Ashen Seal"):
-          Technique==M::ResearchTechnique::VerdantFrost?TEXT("Verdant Frost"):nullptr;
-        if(Name){if(!Techniques.IsEmpty())Techniques+=TEXT(" | ");Techniques+=Name;}
-       }
-       if(Techniques.IsEmpty())Techniques=FString::Printf(TEXT("TECHNIQUE RESEARCH: BOSS CLASSES %d/%d | PATTERNS %d/%d | BOSSES %d/%d"),
-        Research.BossClasses,M::TechniqueClasses,Research.BossPatterns,M::TechniquePatterns,Bosses,M::TechniqueBosses);
-       else Techniques=TEXT("EARNED TECHNIQUES: ")+Techniques;
-       float TW=0.f,TH=0.f;GetTextSize(*Techniques,TW,TH,nullptr,0.55f);
-       if(TW>Book.RowWidth){Techniques=FString::Printf(TEXT("RESEARCH: %d classes | %d patterns"),Research.BossClasses,Research.BossPatterns);GetTextSize(*Techniques,TW,TH,nullptr,0.55f);}
-       if(TW<=Book.RowWidth)DrawText(Techniques,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
-      }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
@@ -4418,7 +4373,8 @@ void AMoonfallCombatHUD::DrawHUD()
  // No per-frame actor scans, no new saved fields, and no forced tutorial screens.
  const bool bSanctuaryObjective = Hero->IsNearStartingSanctuary();
  const bool bFirstlightLessons = bSanctuaryObjective && Hero->bStartingSanctuaryPlaced
-   && !Hero->FirstlightTutorial.Finished();
+   && !Hero->FirstlightTutorial.Finished()
+   && MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f);
  const bool bCanShowQuestTracker = Canvas->SizeX >= 760.f && Canvas->SizeY >= 520.f;
  if (bCanShowQuestTracker) {
   const int32 Discovered = FMath::Clamp(Hero->GetTotalDiscoveredDungeons(), 0, 30);
@@ -4505,10 +4461,10 @@ void AMoonfallCombatHUD::DrawHUD()
      Context = TEXT("The Guide can introduce you to local quests."); break;
     case EAction::SwingSword:
      Objective = TEXT("Try your sword (left-click / RT)");
-     Context = TEXT("Practice your weapon. I learn from successful spell hits."); break;
+     Context = TEXT("Optional weapon control lesson."); break;
     case EAction::PerformDodge:
-     Objective = TEXT("Dodge (Q / Pad B) near northern practice sentries");
-     Context = TEXT("Watch incoming attacks and move out of danger."); break;
+     Objective = TEXT("Practice the dodge control (Q / Pad B)");
+     Context = TEXT("Optional movement control lesson."); break;
     case EAction::OpenSpellbook:
      Objective = TEXT("Open Spell Book (P / Select then Y)");
      Context = TEXT("You can find my elemental analysis in your spell book."); break;
@@ -4520,7 +4476,7 @@ void AMoonfallCombatHUD::DrawHUD()
   // Contextual advanced lessons derive from saved combat and world milestones.
   // Never replace the primary objective or a live ambient event.
   bool bSageAdvanced=false;
-  if(!bSanctuaryObjective&&!Hero->IsRecentlyInCombatForAmbientAI()){
+  if(!bSanctuaryObjective&&MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f)){
    using LessonId=MoonfallFirstlightTutorial::EAdvanced;
    FString Lesson;
    if(!Hero->HasSageLesson(LessonId::Inventory))
@@ -4529,12 +4485,6 @@ void AMoonfallCombatHUD::DrawHUD()
     Lesson=TEXT("Select an owned item in your bag and equip it.");
    else if(!Hero->HasSageLesson(LessonId::Talent)&&Hero->GetAvailableTalentPoints()>0)
     Lesson=TEXT("Spend a talent point to develop your character.");
-   else if(!Hero->HasSageLesson(LessonId::SpellHit)&&Cleared==0)
-    Lesson=TEXT("P: Equip a spell, then hit a hostile enemy.");
-   else if(!Hero->HasSageLesson(LessonId::Reaction)&&Cleared==0)
-    Lesson=TEXT("Elemental reactions occur between compatible schools.");
-   else if(Cleared==0&&Discovered>0)
-    Lesson=TEXT("Elemental echoes are recorded through boss encounters.");
    else if(!Hero->HasSageLesson(LessonId::Travel)){
     for(int Zone=0;Zone<6;++Zone)if(Hero->IsStrongholdTravelUnlocked(Zone)){
      Lesson=TEXT("J: Select an unlocked stronghold for fast travel.");break;
