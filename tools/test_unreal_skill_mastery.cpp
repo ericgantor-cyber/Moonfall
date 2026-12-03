@@ -152,21 +152,24 @@ int main(){
  assert(M::TechniqueFor(1,8,8,10,{1,8},2u)==Technique::None);
  assert(M::TechniqueFor(1,8,8,10,{2,7},2u)==Technique::None);
  assert(M::TechniqueFor(1,8,8,10,{2,8},0u)==Technique::None);
- M::TechniquePreparation Prep{};
- assert(Prep.Take(0,true)==0u);
- assert(!Prep.Arm(3,2u)&&!Prep.Arm(0,0u)&&!Prep.Arm(0,128u));
- assert(Prep.Arm(4,126u)&&Prep.Take(4,true)==126u);
+ M::SageLoadout Loadout{};
+ assert(!Loadout.Matches(0,1,true));
+ assert(!Loadout.Equip(0,1,0u)&&!Loadout.Equip(2,1,2u));
+ assert(Loadout.Equip(0,1,2u)&&Loadout.Matches(0,1,true));
+ assert(!Loadout.Matches(1,1,true)&&!Loadout.Matches(0,1,false)&&!Loadout.Matches(0,2,true));
+ assert(Loadout.Equip(1,6,64u)&&Loadout.Matches(1,6,true));
+ assert(Loadout.Equip(0,0,0u)&&!Loadout.Matches(0,1,true));
+ Loadout.Clear();assert(!Loadout.Matches(1,6,true));
  assert(M::TechniqueFor(2,9,9,15,{2,12},4u)==Technique::None);
  assert(M::TechniqueFor(2,9,9,15,{3,11},4u)==Technique::None);
  assert(M::TechniqueFor(2,9,9,15,{3,12},4u)==Technique::ThunderSeal);
- assert(Prep.Arm(0,10u)&&Prep.Take(1,true)==0u&&Prep.Mask==10u);
- assert(Prep.Take(0,true)==10u&&Prep.Mask==0u);
- assert(Prep.Arm(0,10u)&&Prep.Take(0,false)==0u&&Prep.Mask==0u);
- assert(Prep.Arm(0,10u));
- const unsigned Ready=Prep.Take(0,true);
- assert(M::PreparedReaction(Ready,1)&&M::PreparedReaction(Ready,3)&&!M::PreparedReaction(Ready,6));
- assert(Prep.Take(0,true)==0u);
- assert(!M::PreparedReaction(128u,1));
+ for(int Id=1;Id<=6;++Id){
+  assert(B::EntryReaction(Id+5)==Id&&B::EntrySchool(Id+5)==B::TechniqueSchool(Id));
+  assert(B::IsValid(B::TechniqueSchool(Id)));
+  bool Pair=false;for(int Other=0;Other<6;++Other)if(static_cast<int>(B::ReactionPair(B::TechniqueSchool(Id),Other))==Id)Pair=true;
+  assert(Pair);
+ }
+ assert(!B::IsBookEntry(-1)&&!B::IsBookEntry(12));
  B::FDebuffs D{};
  assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,false));
  assert(B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,true));
@@ -180,7 +183,7 @@ int main(){
  for(int W=280;W<=1920;W+=20){
   const auto L=B::Layout(float(W),720.f,true);
   if(B::TechniqueWidth(L)>=70.f){
-   assert(B::Hit(L,B::TechniqueX(L)+1.f,L.TabY+1.f,true)==B::PrepareTechnique);
+   assert(B::Hit(L,B::TechniqueX(L)+1.f,L.TabY+1.f,true)==B::TechniquePage);
    assert(B::Hit(L,L.TabX+1.f,L.TabY+1.f,true)==B::Tab);
   }
  }
