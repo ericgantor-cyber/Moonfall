@@ -4301,7 +4301,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
-     || Now < NextMeleeAttackAt) return;
+     || Now < NextMeleeAttackAt || !FMath::IsFinite(CombatCommitmentEndsAt)
+     || Now < CombatCommitmentEndsAt) return;
  const float Cost = FMath::Clamp(MeleeStaminaCost, 0.f, 50.f);
  if (Stamina < Cost) return;
  const FVector Facing = GetActorForwardVector().GetSafeNormal2D();
@@ -5108,6 +5109,9 @@ void AMoonfallHeroPawn::Dodge()
  // inside the 0.24s immunity window or schedule a nonfinite cooldown.
  NextDodgeAt = Now + FMath::Clamp(DodgeCooldown, 0.24f, 5.f);
  DamageImmunityUntil = Now + 0.24f;
+ // A dodge is defensive commitment, not a free invulnerable attack window.
+ CombatCommitmentEndsAt=FMath::Max(FMath::IsFinite(CombatCommitmentEndsAt)?CombatCommitmentEndsAt:Now,DamageImmunityUntil);
+ NextMeleeAttackAt=FMath::Max(FMath::IsFinite(NextMeleeAttackAt)?NextMeleeAttackAt:Now,CombatCommitmentEndsAt);
  PerfectDodgeWindowUntil = Now + 0.14f;
  LaunchCharacter(Direction * FMath::Clamp(DodgeLaunchSpeed, 250.f, 1200.f), true, false);
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::PerformDodge);
