@@ -42,6 +42,27 @@ int main(){
  assert(M::Valid(S)&&M::RankFor(S,M::Skill::Agility)==0);
  assert(M::Rank(-1)==-1&&M::Rank(M::MaxXP+1)==-1);
  static_assert(M::MaxRank==10);
+ // Moon Sage learns only from valid confirmed primary hit observations.
+ M::SageLearning Learning{};
+ assert(M::SageFavorite(Learning)==-1);
+ assert(!M::SageObserve(Learning,3,10.f,true));
+ assert(!M::SageObserve(Learning,-1,10.f,true));
+ assert(!M::SageObserve(Learning,6,10.f,true));
+ assert(!M::SageObserve(Learning,0,0.f,true));
+ assert(!M::SageObserve(Learning,0,std::numeric_limits<float>::quiet_NaN(),true));
+ for(int I=0;I<3;++I)assert(M::SageObserve(Learning,0,10.f,I==2));
+ assert(M::SageFavorite(Learning)==0&&Learning.Victories[0]==1);
+ for(int I=0;I<3;++I)assert(M::SageObserve(Learning,1,10.f,false));
+ assert(M::SageFavorite(Learning)==-1);
+ for(int I=0;I<4096;++I)assert(M::SageObserve(Learning,4,10.f,I%4==0));
+ assert(M::SageFavorite(Learning)==4&&M::SageLearningValid(Learning));
+ int SampleTotal=0;
+ for(int H:Learning.Hits)SampleTotal+=H;
+ assert(SampleTotal<=M::SageObservationCap);
+ Learning.Victories[4]=Learning.Hits[4]+1;
+ assert(!M::SageLearningValid(Learning)&&M::SageFavorite(Learning)==-1);
+ assert(!M::SageObserve(Learning,4,10.f,true));
+
  // Exact Moon Sage guidance must agree with every valid XP and target rank.
  for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
   const int Expected=M::RankThresholds[Target]>XP?M::RankThresholds[Target]-XP:0;
