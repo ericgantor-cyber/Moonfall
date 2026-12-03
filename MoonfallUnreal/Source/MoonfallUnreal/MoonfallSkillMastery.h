@@ -231,8 +231,9 @@ constexpr Evolution AnalyzeEvolution(int School,int Rank,int PartnerRank,int Reg
  else {E.Goal=SageGoal::CompleteWorld;E.Remaining=30-Total;}
  return E;
 }
-// Session-local observations: confirmed primary hits only, bounded counters,
-// no rewards, random decisions, or claim that correlation predicts damage.
+// Saved passive observations: confirmed primary hits and visible attack commitments.
+// Recent habit counters age; permanent discovery masks never decay.
+// No rewards, combat modifiers, or tactical predictions.
 struct SageLearning {
  std::array<int,6> Hits{};
  std::array<int,6> Victories{};
@@ -250,7 +251,9 @@ constexpr int SageAttackIndex(int Race,int Threat){return Race>=0&&Race<12&&Thre
 inline bool SageObserveAttack(SageLearning& L,int Race,int Threat,int Pattern){
  const int I=SageAttackIndex(Race,Threat);
  if(I<0||Pattern<0||Pattern>=9)return false;
- L.AttackPatterns[I]|=1<<Pattern;return true;
+ const int Previous=L.AttackPatterns[I];
+ if(Previous<0||Previous>511)return false;
+ L.AttackPatterns[I]=Previous|(1<<Pattern);return true;
 }
 inline bool SageDiscoverAbilities(SageLearning& L,int Race,int Threat,int ObservedPatterns){
  const int I=SageAttackIndex(Race,Threat);
@@ -304,6 +307,27 @@ constexpr bool SageLearningValid(const SageLearning& L){
  for(int I=1;I<7;++I)if(L.Reactions[I]>0&&!(L.DiscoveredReactions&(1u<<I)))return false;
  for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
  return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
+}
+// Journal totals are aggregate historical knowledge only. No enemy identities,
+// current targets, affinities, attack instructions, or combat-effect outputs.
+struct SageJournal {
+ bool Valid=false;
+ int StudiedClasses=0,RecordedPatterns=0,EliteStudies=0,BossStudies=0,ResearchNotes=0,Reactions=0;
+};
+constexpr SageJournal SageJournalFor(const SageLearning& L){
+ if(!SageLearningValid(L))return {};
+ SageJournal J{};J.Valid=true;
+ for(int Race=0;Race<12;++Race)for(int Threat=0;Threat<3;++Threat){
+  const int Patterns=SageKnownAttacks(L,Race,Threat);
+  if(Patterns>0)++J.StudiedClasses;
+  J.RecordedPatterns+=Patterns;
+  const int Notes=SageKnownCandidates(L,Race,Threat);
+  J.ResearchNotes+=Notes;
+  if(Notes>0&&Threat==1)++J.EliteStudies;
+  if(Notes>0&&Threat==2)++J.BossStudies;
+ }
+ for(int I=1;I<7;++I)if(L.DiscoveredReactions&(1u<<I))++J.Reactions;
+ return J;
 }
 inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated,int Reaction=0){
  if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||Reaction<0||Reaction>=7||!SageLearningValid(L))return false;
