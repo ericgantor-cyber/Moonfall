@@ -39,6 +39,25 @@ constexpr const char* SageStageName(ESageStage Stage){
   default:return "MOON SAGE";
  }
 }
+struct FSageNext {unsigned Lessons;int Bosses;int Mastered;bool Spell;bool Reaction;};
+constexpr FSageNext SageNext(ESageStage Stage){
+ switch(Stage){
+  case ESageStage::MoonSage:return {3,0,0,true,false};
+  case ESageStage::Awakened:return {4,1,0,true,true};
+  case ESageStage::Oracle:return {5,10,2,true,true};
+  case ESageStage::Wisdom:return {6,30,6,true,true};
+  default:return {0,0,0,false,false};
+ }
+}
+constexpr const char* SageVoice(ESageStage Stage){
+ switch(Stage){
+  case ESageStage::Awakened:return "I recognize your habits. We are learning together.";
+  case ESageStage::Oracle:return "Patterns are emerging. Shall we test a new strategy?";
+  case ESageStage::Wisdom:return "Your mastery opens possibilities we have not yet explored.";
+  case ESageStage::Sovereign:return "Our knowledge is vast. The choice remains yours.";
+  default:return "I am here to guide you. Let us learn together.";
+ }
+}
 struct FProgress {
  unsigned Mask = 0u;
  bool Mark(EAction Action) noexcept {
