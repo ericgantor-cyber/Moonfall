@@ -3106,7 +3106,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool bDrawSchoolIcon=Book.RowHeight>=25.f && Book.RowWidth>=350.f;
     if (bDrawSchoolIcon) DrawSpellGlyph(Book.RowX+19.f,
       Y+FMath::Min(13.f,Book.RowHeight*0.5f),9.f,School);
-    const FString Name(ANSI_TO_TCHAR(Entry.Name));
+    const FString Name=FString(ANSI_TO_TCHAR(Entry.Name))+(Hero->GetPreparedSageSchool()==School?TEXT(" [ARMED]"):TEXT(""));
     DrawText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
         bSelected ? FLinearColor::White : FLinearColor(0.86f,0.88f,0.96f),
         Book.RowX+(bDrawSchoolIcon?37.f:12.f),Y+2.f,nullptr,
@@ -3341,6 +3341,18 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
     }
+   }
+   if(Book.DetailsY+323.f<=Book.EquipY){
+    const unsigned Learned=Hero->GetSageTechniqueMask(SelectedSpell);
+    FString Line=TEXT("SAGE TECHNIQUES: locked");
+    if(Learned!=0u){
+     Line=TEXT("LEARNED: ");
+     if(Learned&2u)Line+=TEXT("Glacial Rupture ");
+     if(Learned&8u)Line+=TEXT("Ashen Seal ");
+     if(Learned&64u)Line+=TEXT("Verdant Frost");
+    }
+    float LW=0.f,LH=0.f;GetTextSize(*Line,LW,LH,nullptr,0.55f);
+    if(LW<=Book.RowWidth)DrawText(Line,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+303.f,nullptr,0.55f);
    }
    DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
