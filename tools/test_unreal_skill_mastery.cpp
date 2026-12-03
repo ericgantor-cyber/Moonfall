@@ -82,6 +82,25 @@ int main(){
   }
  }
  assert(M::SageCandidateCount(Research)==216);
+ const auto FullJournal=M::SageJournalFor(Research);
+ assert(FullJournal.Valid&&FullJournal.StudiedClasses==36&&FullJournal.RecordedPatterns==324);
+ assert(FullJournal.EliteStudies==12&&FullJournal.BossStudies==12&&FullJournal.ResearchNotes==216);
+ assert(FullJournal.Reactions==0);
+ const auto EmptyJournal=M::SageJournalFor(M::SageLearning{});
+ assert(EmptyJournal.Valid&&EmptyJournal.RecordedPatterns==0&&EmptyJournal.ResearchNotes==0);
+ M::SageLearning JournalMemory{};
+ assert(M::SageObserveAttack(JournalMemory,0,2,3));
+ assert(M::SageObserveAttack(JournalMemory,0,2,3));
+ assert(M::SageDiscoverAbilities(JournalMemory,0,2,8));
+ assert(M::SageObserve(JournalMemory,0,12.f,false,1));
+ for(int I=0;I<4096;++I)assert(M::SageObserve(JournalMemory,4,10.f,false));
+ const auto AgedJournal=M::SageJournalFor(JournalMemory);
+ assert(AgedJournal.Valid&&AgedJournal.StudiedClasses==1&&AgedJournal.RecordedPatterns==1);
+ assert(AgedJournal.ResearchNotes==1&&AgedJournal.BossStudies==1&&AgedJournal.Reactions==1);
+ JournalMemory.AttackPatterns[2]=512;
+ assert(!M::SageObserveAttack(JournalMemory,0,2,0));
+ assert(JournalMemory.AttackPatterns[2]==512);
+ assert(!M::SageJournalFor(JournalMemory).Valid);
  assert(!M::SageDiscoverAbilities(Research,-1,2,1));
  assert(!M::SageDiscoverAbilities(Research,0,2,512));
  M::SageLearning PartialResearch{};
