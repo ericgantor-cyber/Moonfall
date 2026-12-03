@@ -4496,6 +4496,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Context = TEXT("You can find my elemental analysis in your spell book."); break;
     default: break;
    }
+   Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");
    // Moon Sage teaches through the existing optional action-driven lessons.
   }
   // Contextual advanced lessons derive from saved combat and world milestones.
@@ -4596,7 +4597,7 @@ void AMoonfallCombatHUD::DrawHUD()
     Left + 14.f, Top + 92.f, TrackWidth * (static_cast<float>(Cleared) / 30.f), 5.f);
   }
   if (bFirstlightLessons)
-   DrawText(FString::Printf(TEXT("LESSONS %u/5 | OPTIONAL | SOUTH GATE TO EXIT"), Hero->FirstlightTutorial.Count()),
+   DrawText(FString::Printf(TEXT("MOON SAGE | FIRST STEPS %u/5"), Hero->FirstlightTutorial.Count()),
      FLinearColor(0.82f, 0.91f, 0.96f), Left + 14.f, Top + 102.f, nullptr,
      Canvas->SizeX < 1050.f ? 0.65f : 0.74f);
   else
