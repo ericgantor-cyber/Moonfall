@@ -266,6 +266,12 @@ inline bool SageDiscoverAbilities(SageLearning& L,int Race,int Threat,int Observ
  if(Next==Previous)return false; // no duplicate research unlock
  L.AbilityCandidates[I]=Next;return true;
 }
+// Confirmed victories preserve only already observed attack patterns.
+// The weapon used for the final blow does not determine Sage knowledge.
+inline bool SageRecordVictory(SageLearning& L,int Race,int Threat){
+ const int I=SageAttackIndex(Race,Threat);
+ return I>=0&&Threat>0&&SageDiscoverAbilities(L,Race,Threat,L.AttackPatterns[I]);
+}
 // Research progress is evidence only, never a learned combat ability.
 constexpr int SageKnownCandidates(const SageLearning& L,int Race,int Threat){
  const int I=SageAttackIndex(Race,Threat);
