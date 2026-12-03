@@ -358,7 +358,8 @@ constexpr ResearchTechnique TechniqueFor(int Reaction,int RankA,int RankB,int Bo
  }
 }
 // Transient player intent, never saved or granted automatically. Every
-// attempted cast reaching target acquisition spends the preparation.
+// attempted cast of the selected school reaching target acquisition spends
+// the preparation. Other schools may establish the player's reaction mark.
 struct TechniquePreparation {
  int School=-1;unsigned Mask=0;
  constexpr void Clear(){School=-1;Mask=0;}
@@ -367,7 +368,8 @@ struct TechniquePreparation {
   School=Selected;Mask=Unlocked;return true;
  }
  constexpr unsigned Take(int Selected,bool Single){
-  const unsigned Ready=Single&&Selected==School?Mask:0u;Clear();return Ready;
+  if(Selected!=School)return 0u;
+  const unsigned Ready=Single?Mask:0u;Clear();return Ready;
  }
 };
 constexpr bool PreparedReaction(unsigned Mask,int Reaction){
