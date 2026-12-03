@@ -491,7 +491,21 @@ inline constexpr int EquipLeft = 6;
 inline constexpr int EquipRight = 7;
 inline constexpr int Tab = 8;
 inline constexpr int Close = 9;
-inline constexpr int PrepareTechnique = 10;
+inline constexpr int TechniquePage = 10;
+inline constexpr int BookEntryCount=12;
+inline constexpr bool IsBookEntry(int I){return I>=0&&I<BookEntryCount;}
+inline constexpr bool IsTechniqueEntry(int I){return I>=6&&I<BookEntryCount;}
+inline constexpr int EntryReaction(int I){return IsTechniqueEntry(I)?I-5:0;}
+inline constexpr int TechniqueSchool(int Id){
+ switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
+}
+inline constexpr int EntrySchool(int I){return IsTechniqueEntry(I)?TechniqueSchool(EntryReaction(I)):IsValid(I)?I:-1;}
+inline constexpr const char* TechniqueName(int Id){
+ switch(Id){case 1:return "Glacial Rupture";case 2:return "Thunder Seal";case 3:return "Ashen Seal";case 4:return "Cinder Winter";case 5:return "Nullbind";case 6:return "Verdant Frost";default:return "";}
+}
+inline constexpr const char* TechniqueDescription(int Id){
+ switch(Id){case 1:return "Thermal Shock: freeze";case 2:return "Conductive Frost: weaken";case 3:return "Firestorm: weaken";case 4:return "Wildfire: chill";case 5:return "Arcane Conduit: chill and weaken";case 6:return "Wild Growth: chill";default:return "";}
+}
 inline constexpr int None = -1;
 inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
 inline float TechniqueWidth(const FLayout& g){return Min(190.f,g.Left+g.Width-18.f-TechniqueX(g));}
@@ -501,7 +515,7 @@ inline bool Inside(float x, float y, float left, float top, float width, float h
 inline int Hit(const FLayout& g, float x, float y, bool bBookOpen) {
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
- if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return PrepareTechnique;
+ if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return TechniquePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
  for (int i=0;i<SpellCount;++i)
   if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
