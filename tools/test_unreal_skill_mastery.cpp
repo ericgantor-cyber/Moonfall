@@ -182,6 +182,12 @@ int main(){
   assert(Pair);
  }
  assert(!B::IsBookEntry(-1)&&!B::IsBookEntry(12));
+ // Tagged legacy defaults, corrupt IDs, mismatched schools and unearned
+ // variants must restore ordinary spells rather than activate an effect.
+ for(int Id=-1;Id<=8;++Id)for(int School=-1;School<=6;++School)for(unsigned Mask=0;Mask<=128u;++Mask){
+  const bool Valid=Id>=1&&Id<=6&&B::TechniqueSchool(Id)==School&&(Mask&~126u)==0u&&(Mask&(1u<<Id))!=0u;
+  assert(B::RestorableTechnique(Id,School,Mask)==(Valid?Id:0));
+ }
  B::FDebuffs D{};
  assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,false));
  assert(B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,true));
