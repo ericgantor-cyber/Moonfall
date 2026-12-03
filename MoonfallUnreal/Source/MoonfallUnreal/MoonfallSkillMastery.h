@@ -237,8 +237,20 @@ struct SageLearning {
  std::array<int,6> Hits{};
  std::array<int,6> Victories{};
  std::array<int,7> Reactions{}; // canonical ReactionId values 1–6; zero reserved
+ // 12 races x 3 threat classes x 6 schools. Bits: weakness, neutral, resistance.
+ std::array<int,216> Affinity{};
 };
 constexpr int SageObservationCap=1024;
+constexpr int SageAffinityIndex(int Race,int Threat,int School){return Race>=0&&Race<12&&Threat>=0&&Threat<3&&School>=0&&School<6&&School!=3?(Race*3+Threat)*6+School:-1;}
+inline bool SageObserveAffinity(SageLearning& L,int Race,int Threat,int School,int Resistance){
+ const int I=SageAffinityIndex(Race,Threat,School);
+ if(I<0||Resistance< -2000||Resistance>3000)return false;
+ L.Affinity[I]|=Resistance<0?1:Resistance>0?4:2;
+ return true;
+}
+constexpr int SageKnownAffinity(const SageLearning& L,int Race,int Threat,int School){
+ const int I=SageAffinityIndex(Race,Threat,School);return I<0?0:L.Affinity[I];
+}
 constexpr bool SageLearningValid(const SageLearning& L){
  for(int I=0;I<6;++I){
   if(L.Hits[I]<0||L.Hits[I]>SageObservationCap||L.Victories[I]<0||L.Victories[I]>L.Hits[I])return false;
@@ -246,6 +258,7 @@ constexpr bool SageLearningValid(const SageLearning& L){
  }
  int Total=0,ReactionTotal=0;
  for(int H:L.Hits)Total+=H;
+ for(int I=0;I<216;++I)if(L.Affinity[I]<0||L.Affinity[I]>7||(I%6==3&&L.Affinity[I]!=0))return false;
  if(L.Reactions[0]!=0)return false;
  for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
  return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
