@@ -9688,6 +9688,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Restore Sage memory only on initial load, never rewind recent observations on respawn.
  if(!bWorldProgressInitialized)SageObservations=LoadedSage;
+ // Mastery getters deliberately deny reads during loading and initial BeginPlay.
+ // Use the validated, already-published ledger directly; never relax those guards.
+ const auto& RestoredMastery=IsValid(MasteryMode)?MasteryMode->MasterySessionLedger:CampaignElementMastery;
  // On initial load restore only earned, school-matching variants. On respawn
  // retain the current intentional loadout (including explicit unequipping),
  // rather than reviving a stale variant from a previous autosave.
@@ -9699,7 +9702,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   const int Id=bWorldProgressInitialized?PreviousSageTechniques.Reaction[Hand]:
    (Hand==0?Save->SageLeftTechnique:Save->SageRightTechnique);
   const int CandidateSchool=bWorldProgressInitialized?PreviousSchool:School;
-  const unsigned Learned=GetSageTechniqueMask(CandidateSchool);
+  const unsigned Learned=MoonfallSpellBook::TechniqueMaskFor(CandidateSchool,RestoredMastery,GetTotalDefeatedDungeonBosses(),SageObservations);
   const int Restored=MoonfallSpellBook::RestorableTechnique(Id,CandidateSchool,Learned);
   if(Restored>0&&SageTechniques.Equip(Hand,Restored,Learned))School=CandidateSchool;
  }
