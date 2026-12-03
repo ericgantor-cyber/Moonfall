@@ -53,6 +53,15 @@ inline constexpr float PeriodicMasteryScale(int School,int Rank){
 inline constexpr float FrostMasterySlow(int Rank){
  return 0.20f+0.025f*SpecializationTier(Rank);
 }
+// The previously authored maximum is .30 mastery + .05 echo + .05
+// ultimate evolution. Do not mistake earned bonuses for corrupt input.
+inline constexpr float MaxEarnedChill=0.40f;
+inline constexpr float CombinedFrostSlow(int Rank,float Echo,float Evolution){
+ const float E=Echo==0.05f?Echo:0.f;
+ const float U=Evolution==0.025f||Evolution==0.05f?Evolution:0.f;
+ const float Slow=FrostMasterySlow(Rank)+E+U;
+ return Slow>MaxEarnedChill?MaxEarnedChill:Slow;
+}
 inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
  return School==2&&Rating>0?(Rating>125*SpecializationTier(Rank)?Rating-125*SpecializationTier(Rank):0):Rating;
 }
@@ -223,7 +232,7 @@ inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
 }
 inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.ChillUntil,Now)
-    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=0.300001f?State.ChillSlow:0.20f):1.f;
+    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=MaxEarnedChill+0.000001f?State.ChillSlow:0.20f):1.f;
 }
 inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.WeakenUntil,Now)?0.90f:1.f;
