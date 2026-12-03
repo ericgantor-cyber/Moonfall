@@ -3284,6 +3284,7 @@ void AMoonfallCombatHUD::DrawHUD()
          GetOwningPlayerController()->GetPlayerViewPoint(ViewOrigin,ViewRotation);
          const FVector ViewEnd=ViewOrigin+ViewRotation.Vector()*1800.f;
          FString Appraisal=TEXT("APPRAISAL: Aim at a visible enemy within spell range");
+         FString Known;
          if(!ViewOrigin.ContainsNaN()&&!ViewEnd.ContainsNaN()){
           FHitResult Hit;
           FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonSageAppraisal),false,Hero);
@@ -3291,6 +3292,11 @@ void AMoonfallCombatHUD::DrawHUD()
            const auto* Enemy=Cast<AMoonfallEnemy>(Hit.GetActor());
            if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f){
             int Best=-1;float BestScale=0.f;
+            const int Threat=Enemy->bBoss?2:Enemy->bElite?1:0;
+            const int Seen=M::SageKnownAffinity(Hero->GetSageLearning(),Enemy->RaceId,Threat,SelectedSpell);
+            const TCHAR* MemoryLabel=Seen==0?TEXT("UNSTUDIED"):Seen==1?TEXT("WEAKNESS"):Seen==2?TEXT("NEUTRAL"):Seen==4?TEXT("RESISTANCE"):TEXT("VARIES");
+            if(!Selected.bHealing)Known=FString::Printf(TEXT("PAST ENCOUNTERS | %s | %s: %s"),
+             *Enemy->GetRaceName(),ANSI_TO_TCHAR(S::Spells[SelectedSpell].School),MemoryLabel);
             int Efficient=-1;float Efficiency=0.f;
             for(int School=0;School<S::SpellCount;++School){
              if(S::Spells[School].bHealing)continue;
@@ -3323,6 +3329,12 @@ void AMoonfallCombatHUD::DrawHUD()
          float AW=0.f,AH=0.f;
          GetTextSize(*Appraisal,AW,AH,nullptr,0.55f);
          if(AW<=Book.RowWidth)DrawText(Appraisal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
+         else DrawText(TEXT("APPRAISAL: Target identified; detailed summary exceeds available width"),FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
+         if(!Known.IsEmpty()&&Book.DetailsY+303.f<=Book.EquipY){
+          float KW=0.f,KH=0.f;
+          GetTextSize(*Known,KW,KH,nullptr,0.55f);
+          if(KW<=Book.RowWidth)DrawText(Known,FLinearColor(0.76f,0.89f,0.73f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+         }
         }
        }
       }
