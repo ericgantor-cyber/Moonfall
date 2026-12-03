@@ -237,6 +237,7 @@ struct SageLearning {
  std::array<int,6> Hits{};
  std::array<int,6> Victories{};
  std::array<int,7> Reactions{}; // canonical ReactionId values 1–6; zero reserved
+ unsigned DiscoveredReactions=0u; // permanent, independent of habit aging
  // 12 races x 3 threat classes x 6 schools. Bits: weakness, neutral, resistance.
  std::array<int,216> Affinity{};
  // Observed visible attack commitments: four basic and five special patterns.
@@ -284,7 +285,8 @@ constexpr bool SageLearningValid(const SageLearning& L){
  for(int I=0;I<216;++I)if(L.Affinity[I]<0||L.Affinity[I]>7||(I%6==3&&L.Affinity[I]!=0))return false;
  for(int A:L.AttackPatterns)if(A<0||A>511)return false;
  for(int I=0;I<36;++I)if(L.AbilityCandidates[I]<0||L.AbilityCandidates[I]>511||(I%3==0&&L.AbilityCandidates[I]!=0)||(L.AbilityCandidates[I]&~L.AttackPatterns[I])!=0)return false;
- if(L.Reactions[0]!=0)return false;
+ if((L.DiscoveredReactions&~126u)!=0u||L.Reactions[0]!=0)return false;
+ for(int I=1;I<7;++I)if(L.Reactions[I]>0&&!(L.DiscoveredReactions&(1u<<I)))return false;
  for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
  return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
 }
@@ -302,6 +304,7 @@ inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defea
   int RT=0;for(int R:L.Reactions)RT+=R;
   if(RT>=SageObservationCap)for(int& R:L.Reactions)R/=2;
   ++L.Reactions[Reaction];
+  L.DiscoveredReactions|=1u<<Reaction;
  }
  return true;
 }
