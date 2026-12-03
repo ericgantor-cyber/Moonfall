@@ -3090,10 +3090,38 @@ void AMoonfallCombatHUD::DrawHUD()
     namespace M=MoonfallSkillMastery;
     const bool Grid=S::MasteryGrid(Book);
     const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
+    const FLinearColor BranchInk[3]={FLinearColor(.35f,.70f,.98f),FLinearColor(.93f,.49f,.30f),FLinearColor(.65f,.50f,.94f)};
+    const auto Center=[](const S::FMasteryNode& N){return FVector2D(N.X+N.W*.5f,N.Y+N.H*.5f);};
+    const auto Star=[&](FVector2D C,float R,FLinearColor Color,float Thickness){
+     for(int I=0;I<8;++I){
+      const float A=I*PI/4.f,B=(I+1)*PI/4.f;
+      Canvas->K2_DrawLine(C+FVector2D(FMath::Cos(A)*R,FMath::Sin(A)*R),
+       C+FVector2D(FMath::Cos(B)*R,FMath::Sin(B)*R),Thickness,Color);
+     }
+    };
     if(Grid){
-     const auto Tier2=S::MasteryNode(Book,2);
-     DrawText(TEXT("I  |  ELEMENTAL RESEARCH"),FLinearColor(0.76f,0.82f,0.97f),Book.RowX,Book.RowY,nullptr,0.70f);
-     DrawText(TEXT("II  |  ADVANCED SYNTHESIS"),FLinearColor(0.89f,0.77f,0.50f),Book.RowX,Tier2.Y-20.f,nullptr,0.70f);
+     const auto Hub=S::MasteryCenter(Book);
+     const auto C=Center(Hub);
+     for(int I=0;I<56;++I){
+      const float X=Book.RowX+Book.RowWidth*float((I*47+13)%101)/101.f;
+      const float Y=Book.RowY+(Book.DetailsY-Book.RowY)*float((I*29+7)%103)/103.f;
+      DrawRect(FLinearColor(.55f,.64f,.86f,.26f),X,Y,I%7==0?2.f:1.f,I%7==0?2.f:1.f);
+     }
+     for(int B=0;B<3;++B){
+      const int Inner=S::MasteryInner(B),Outer=S::MasteryOuter(B);
+      const auto A=Center(S::MasteryNode(Book,Inner)),Z=Center(S::MasteryNode(Book,Outer));
+      const bool InnerKnown=(Hero->GetSageTechniqueMask(S::TechniqueSchool(Inner))&(1u<<Inner))!=0u;
+      const bool OuterKnown=(Hero->GetSageTechniqueMask(S::TechniqueSchool(Outer))&(1u<<Outer))!=0u;
+      const FLinearColor Dim(BranchInk[B].R,BranchInk[B].G,BranchInk[B].B,.28f);
+      Canvas->K2_DrawLine(C,A,InnerKnown?2.f:1.f,InnerKnown?BranchInk[B]:Dim);
+      Canvas->K2_DrawLine(A,Z,OuterKnown?2.f:1.f,OuterKnown?BranchInk[B]:Dim);
+      for(int J=1;J<4;++J){
+       const auto P=A+(Z-A)*(J*.25f);Star(P,2.5f,OuterKnown?BranchInk[B]:Dim,1.f);
+      }
+     }
+     Star(C,Hub.W*.50f,FLinearColor(.85f,.77f,.97f),1.6f);
+     Star(C,Hub.W*.36f,FLinearColor(.65f,.53f,.87f),1.f);
+     DrawMoonfallSigil(C.X,C.Y,Hub.W*.23f,FLinearColor(.90f,.83f,1.f),3);
     }
     for(int Id=1;Id<=6;++Id){
      const int School=S::TechniqueSchool(Id);
@@ -3101,12 +3129,24 @@ void AMoonfallCombatHUD::DrawHUD()
      const bool Selected=Hero->SpellBookSelection==Id+5;
      const auto N=S::MasteryNode(Book,Id);
      const FLinearColor Accent=Unlocked?FLinearColor(0.54f,0.80f,0.69f):FLinearColor(0.40f,0.40f,0.48f);
+     if(Grid){
+      const auto C=Center(N);
+      const auto Ink=Unlocked?BranchInk[S::MasteryBranch(Id)]:FLinearColor(.36f,.39f,.50f);
+      DrawRect(FLinearColor(.055f,.055f,.10f,.95f),N.X+3.f,N.Y+3.f,N.W-6.f,N.H-6.f);
+      Star(C,N.W*.43f,Ink,Unlocked?2.f:1.f);
+      if(Selected)Star(C,N.W*.50f,FLinearColor(.94f,.83f,.57f),2.f);
+      if(Unlocked)DrawSpellGlyph(C.X,C.Y,N.W*.22f,School);
+      else DrawText(TEXT("?"),Ink,C.X-4.f,C.Y-8.f,nullptr,.72f);
+      if(Hero->GetEquippedSageTechnique(true)==Id||Hero->GetEquippedSageTechnique(false)==Id)
+       DrawRect(FLinearColor(.64f,.94f,.72f),C.X-5.f,N.Y+N.H-3.f,10.f,3.f);
+      continue;
+     }
      DrawRect(Selected?FLinearColor(0.31f,0.30f,0.48f):FLinearColor(0.10f,0.12f,0.21f),N.X,N.Y,N.W,N.H);
      DrawRect(Accent,N.X,N.Y,3.f,N.H);
      if(Selected)DrawSelectionRail(N.X,N.Y,N.H);
      DrawHoverFrame(N.X,N.Y,N.W,N.H);
-     FString Name=FString(ANSI_TO_TCHAR(S::TechniqueName(Id)));
-     if(!Grid)Name=FString::Printf(TEXT("%s  %s"),S::MasteryTier(Id)==1?TEXT("I"):TEXT("II"),*Name);
+     FString Name=Unlocked||S::MasteryTier(Id)==1||Archive.Rank>=5?FString(ANSI_TO_TCHAR(S::TechniqueName(Id))):FString(TEXT("Undiscovered star"));
+     Name=FString::Printf(TEXT("%s  %s"),S::MasteryTier(Id)==1?TEXT("I"):TEXT("II"),*Name);
      FString State=Unlocked?TEXT("LEARNED"):TEXT("LOCKED");
      if(Hero->GetEquippedSageTechnique(true)==Id)State+=TEXT(" [L]");
      if(Hero->GetEquippedSageTechnique(false)==Id)State+=TEXT(" [R]");
@@ -3132,8 +3172,10 @@ void AMoonfallCombatHUD::DrawHUD()
     };
     const FLinearColor Ink(0.83f,0.85f,0.95f),Gold(0.90f,0.77f,0.52f);
     DrawLine(FString::Printf(TEXT("KNOWLEDGE RANK %d/10 | %s"),Archive.Rank,ANSI_TO_TCHAR(M::SageArchiveTitle(Archive.Rank))),D,Gold,0.78f);
-    DrawLine(FString::Printf(TEXT("%s | %s"),ANSI_TO_TCHAR(S::TechniqueName(Id)),Unlocked?TEXT("LEARNED"):TEXT("LOCKED")),D+19.f,Ink,0.75f);
-    DrawLine(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),D+38.f,Ink,0.65f);
+    const bool Revealed=Unlocked||!Advanced||Archive.Rank>=5;
+    const FString Title=Revealed?FString(ANSI_TO_TCHAR(S::TechniqueName(Id))):FString(TEXT("UNDISCOVERED STAR"));
+    DrawLine(FString::Printf(TEXT("%s | %s"),*Title,Unlocked?TEXT("LEARNED"):TEXT("LOCKED")),D+19.f,Ink,0.75f);
+    DrawLine(Revealed?FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))):FString(TEXT("Further research will reveal this constellation.")),D+38.f,Ink,0.65f);
     if(!Unlocked){
      const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
      DrawLine(FString::Printf(TEXT("MASTERY: both schools rank %d | BOSSES: %d/%d"),Advanced?9:8,Hero->GetTotalDefeatedDungeonBosses(),Advanced?15:10),D+57.f,Ink,0.60f);
