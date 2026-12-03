@@ -4588,7 +4588,7 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 81.f, TrackWidth, 5.f);
   DrawRect(FLinearColor(0.27f, 0.74f, 0.90f),
-    Left + 14.f, Top + 81.f, TrackWidth * (bFirstlightLessons?static_cast<float>(Hero->FirstlightTutorial.Count())/5.f:static_cast<float>(Discovered)/30.f), 5.f);
+    Left + 14.f, Top + 81.f, TrackWidth * (bFirstlightLessons?static_cast<float>(Hero->FirstlightTutorial.Count())/5.f:static_cast<float>(Discovered) / 30.f), 5.f);
   if(!bFirstlightLessons){
    DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 92.f, TrackWidth, 5.f);
