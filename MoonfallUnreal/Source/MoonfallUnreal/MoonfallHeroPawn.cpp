@@ -9268,7 +9268,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ManualQuestMask=ManualQuestMask&RestoredActiveQuests;
  QuestLogSelection=FMath::Clamp(QuestLogSelection,0,FMath::Max(0,MoonfallQuestJournal::Count(RestoredActiveQuests)-1));
  // Old saves begin with no personal bonds. Only named settlement residents are restored.
- CompanionParty=Save->Version>=16?Save->CompanionParty:FMoonfallCompanionPartyRecord{};
+ // Restore solo progression, never a legacy active follower.
+ CompanionParty=FMoonfallCompanionPartyRecord{};
  CompanionGear.Reset();
  if(Save->Version>=15)CompanionGear=Save->CompanionGear;
  CompanionProfiles.Reset();
@@ -9411,6 +9412,36 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)
   if(DefeatedEquipmentSelection[Slot]!=0||GetRawEquipmentSlotCode(Slot)!=CheckedSavedWorn[Slot])WornRuneInstanceIds[Slot]=0;
+ // Reclaim companion-owned copies only after validating and restoring the
+ // original worn loadout. New instance IDs cannot steal existing rune links.
+ // Prefer ordinary bag space, then vault; an over-capacity legacy bag is
+ // supported and prevents new loot until the player makes room.
+ bool bRecoveredLegacyGear=false;
+ for(const FName& Id:NamedMoonfallResidentIds()){
+  auto* Record=CompanionGear.Find(Id);
+  if(!Record)continue;
+  for(int32 Slot=0;Slot<3;++Slot){
+   const int32 Code=Record->Get(Slot);
+   if(Code==0)continue;
+   const bool bBagRoom=HasBagRoom();
+   const bool bVaultRoom=MoonfallMoney::VaultHasRoom(VaultItemCodes.Num());
+   const bool bUseVault=!bBagRoom&&bVaultRoom;
+   // Preserve unclaimed copies in the old ledger if hard limits or ID
+   // exhaustion prevent recovery. A later load can retry without duplication.
+   if(!bUseVault&&InventoryItemCodes.Num()>=10000)continue;
+   const int64 NewId=AllocateInventoryInstanceId();
+   if(NewId<=0)continue;
+   if(bUseVault){VaultItemCodes.Add(Code);VaultInstanceIds.Add(NewId);}
+   else{InventoryItemCodes.Add(Code);BagInstanceIds.Add(NewId);}
+   Record->Set(Slot,0);
+   bRecoveredLegacyGear=true;
+  }
+  if(Record->Weapon==0&&Record->Armor==0&&Record->Accessory==0)CompanionGear.Remove(Id);
+ }
+ if(bRecoveredLegacyGear){
+  RuneLedger.NextId=static_cast<uint64_t>(NextInventoryInstanceId);
+  MarkEquipmentInventoryDirty();
+ }
  CachedRuneRevision=0;
  RefreshEquipmentTier();
  LeftSpell = FMath::Clamp(Save->LeftSpell, 0, 100);
