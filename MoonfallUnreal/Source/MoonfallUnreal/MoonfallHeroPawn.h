@@ -870,6 +870,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
  float ElementMasteryBonus(int32 School) const;
  const MoonfallSkillMastery::SageLearning& GetSageLearning() const { return SageObservations; }
+ static constexpr int32 GourdCapacity=4;
+ int32 GetGourdCharges() const {return GourdCharges;}
+ bool IsDrinkingGourd() const {return GourdDrinkEndsAt>=0.f;}
+ void RefillGourdAtShrine(AMoonfallCheckpointShrine* Shrine);
  void ObserveSageAttack(int Race,int Threat,int Pattern){if(HasAuthority())MoonfallSkillMastery::SageObserveAttack(SageObservations,Race,Threat,Pattern);}
  void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
@@ -1290,6 +1294,11 @@ private:
  int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
+ int32 GourdCharges=GourdCapacity;
+ float GourdDrinkEndsAt=-1.f;
+ void BeginGourdDrink();
+ void TickGourdDrink();
+ void ControllerGourdOrDown();
  float CombatCommitmentEndsAt = 0.f; // transient attack/cast recovery, not a saved stat
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;
