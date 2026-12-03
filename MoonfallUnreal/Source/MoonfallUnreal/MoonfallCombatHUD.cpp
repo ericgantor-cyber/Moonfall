@@ -3239,10 +3239,16 @@ void AMoonfallCombatHUD::DrawHUD()
         default:break;
        }
       }
-      const FString Stage=Evo.Ultimate?TEXT("MASTERED"):Evo.Hidden?TEXT("ULTIMATE PATH"):TEXT("AWAKENING");
+      int MasteredSchools=0;
+      for(int I=0;I<S::SpellCount;++I)if(Hero->GetElementMasteryRank(I)>=M::MaxRank)++MasteredSchools;
+      const auto Intelligence=MoonfallFirstlightTutorial::SageStage(Hero->SageAdvancedLessons,Total,MasteredSchools);
+      const FString Stage=ANSI_TO_TCHAR(MoonfallFirstlightTutorial::SageStageName(Intelligence));
       const int Favorite=M::SageFavorite(Hero->GetSageLearning());
       if(Favorite>=0&&Favorite<S::SpellCount)Advice+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
-      DrawText(TEXT("MOON SAGE | ")+Stage+TEXT(" | ")+Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
+      const FString SageLine=Stage+TEXT(" | ")+Advice;
+      float SageW=0.f,SageH=0.f;
+      GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);
+      DrawText(SageW<=Book.RowWidth?SageLine:Stage+TEXT(" | ")+(Evo.Ultimate?TEXT("ULTIMATE MASTERED"):TEXT("Review evolution goals")),FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
      if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
       const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
