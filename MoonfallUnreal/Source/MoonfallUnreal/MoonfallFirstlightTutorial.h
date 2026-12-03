@@ -74,6 +74,23 @@ constexpr const char* SageContextVoice(ESageStage Stage,unsigned Lessons,int Bos
  if(!(Lessons&AdvancedBit(EAdvanced::Reaction)))return "Elemental reactions remain unstudied. I will record confirmed observations.";
  return SageVoice(Stage);
 }
+// More personal reflections remain historical and non-directive. No combat
+// commands, predictions, recommendations, rewards or synthesized voice claims.
+constexpr const char* SageArchiveVoice(int Rank){
+ switch(Rank){
+  case 1:return "My first memories are fragments. I will preserve what you discover.";
+  case 2:return "I remember more than I did yesterday.";
+  case 3:return "Our archive is taking shape, one observation at a time.";
+  case 4:return "I can distinguish old discoveries from recent experiences.";
+  case 5:return "Your journey is becoming a history of its own.";
+  case 6:return "The world is vast. I have much more to learn.";
+  case 7:return "I keep the record; the victories belong to you.";
+  case 8:return "Knowledge grows without rewriting the past.";
+  case 9:return "I remember how far you have traveled.";
+  case 10:return "I am your archive, not your blade. Your choices remain yours.";
+  default:return "My archive is unavailable.";
+ }
+}
 struct FProgress {
  unsigned Mask = 0u;
  bool Mark(EAction Action) noexcept {
