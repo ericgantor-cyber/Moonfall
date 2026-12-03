@@ -70,6 +70,7 @@ public:
  UPROPERTY() TArray<int32> SageMemoryReactions;
  UPROPERTY() int32 SageDiscoveredReactions=0;
  UPROPERTY() int32 GourdCharges=4; // legacy saves start with a full flask
+ UPROPERTY() int32 GourdDrink=0;
  UPROPERTY() TArray<int32> SageMemoryAffinity;
  UPROPERTY() TArray<int32> SageMemoryAttackPatterns;
  UPROPERTY() TArray<int32> SageMemoryAbilityCandidates;
