@@ -14,8 +14,11 @@ class AllPanelsRemainLive(unittest.TestCase):
     def test_raven_atlas_still_has_all_tabs(self):
         source = function("native_v11.gd", "_build_ui")
         for tab in ("Character", "World", "Wallet", "Inventory", "Materials",
-                    "Hero Skills", "Tamer", "Professions", "Hunter", "Bestiary", "System"):
+                    "Hero Skills", "Professions", "Hunter", "Bestiary", "System"):
             self.assertIn('"' + tab + '"', source)
+        self.assertNotIn('"Tamer"', source)
+        self.assertNotIn('"TAME"', source)
+        self.assertNotIn('"PET STANCE"', source)
 
     def test_open_menu_does_not_cancel_scheduling(self):
         toggle = function("native_v11.gd", "_toggle_menu")
