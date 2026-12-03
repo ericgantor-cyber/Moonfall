@@ -134,7 +134,8 @@ int main(){
  M::TechniquePreparation Prep{};
  assert(Prep.Take(0,true)==0u);
  assert(!Prep.Arm(3,2u)&&!Prep.Arm(0,0u)&&!Prep.Arm(0,4u));
- assert(Prep.Arm(0,10u)&&Prep.Take(1,true)==0u&&Prep.Mask==0u);
+ assert(Prep.Arm(0,10u)&&Prep.Take(1,true)==0u&&Prep.Mask==10u);
+ assert(Prep.Take(0,true)==10u&&Prep.Mask==0u);
  assert(Prep.Arm(0,10u)&&Prep.Take(0,false)==0u&&Prep.Mask==0u);
  assert(Prep.Arm(0,10u));
  const unsigned Ready=Prep.Take(0,true);
