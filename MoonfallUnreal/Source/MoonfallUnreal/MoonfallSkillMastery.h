@@ -182,6 +182,24 @@ inline bool TryAwardElementVictory(const State& Current,int School,bool Confirme
  XP=SaturatingXP(XP,Amount);
  Out=Next;return true;
 }
+// Earned synthesis is derived from existing persisted elemental XP and
+// distinct defeated dungeon bosses; no additional ledger or repeat farming.
+struct SynthesisProgress {int Tier=0,BonusBps=0,NextRank=3,NextBosses=1;};
+constexpr int SynthesisPartner(int School){
+ switch(School){case 0:return 5;case 5:return 0;case 1:return 2;case 2:return 1;case 3:return 4;case 4:return 3;default:return -1;}
+}
+constexpr SynthesisProgress Synthesis(int School,int RankA,int RankB,int Bosses){
+ if(SynthesisPartner(School)<0||RankA<0||RankA>MaxRank||RankB<0||RankB>MaxRank||Bosses<0||Bosses>30)return {};
+ if(RankA>=10&&RankB>=10&&Bosses>=15)return {3,300,0,0};
+ if(RankA>=6&&RankB>=6&&Bosses>=5)return {2,200,10,15};
+ if(RankA>=3&&RankB>=3&&Bosses>=1)return {1,100,6,5};
+ return {};
+}
+// Preserve the existing rank bonus; synthesis adds at most 300 basis points.
+constexpr int ElementSynthesisBonusBps(int School,int Rank,int PartnerRank,int Bosses){
+ if(!IsElementSchool(School)||Rank<0||Rank>MaxRank)return 0;
+ return Rank*50+Synthesis(School,Rank,PartnerRank,Bosses).BonusBps;
+}
 // Award only substantial effective healing during combat; no overheal XP.
 inline constexpr float RestorationAwardInterval=8.f;
 inline bool TryAwardRestoration(const State& Current,float ActualHeal,float MaxHealth,
