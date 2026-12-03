@@ -347,6 +347,14 @@ constexpr SageArchiveProgress SageArchiveFor(const SageLearning& L){
  for(int I=1;I<10;++I)if(Knowledge>=SageArchiveThresholds[I])++Rank;
  return {Rank,Knowledge,Rank==10?0:SageArchiveThresholds[Rank]-Knowledge};
 }
+// Ten-rank archive meter measures the current interval, not total lifetime
+// knowledge divided by the final threshold. It never grants combat power.
+constexpr float SageArchiveFraction(const SageArchiveProgress& A){
+ if(A.Rank<1||A.Rank>10||A.Knowledge<SageArchiveThresholds[A.Rank-1])return 0.f;
+ if(A.Rank==10)return 1.f;
+ const int Start=SageArchiveThresholds[A.Rank-1],End=SageArchiveThresholds[A.Rank];
+ return A.Knowledge>=End?1.f:float(A.Knowledge-Start)/float(End-Start);
+}
 constexpr const char* SageArchiveTitle(int Rank){
  switch(Rank){
   case 1:return "Initiate";case 2:return "Observer";case 3:return "Archivist";
