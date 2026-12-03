@@ -1,6 +1,7 @@
 #pragma once
-// Optional tutorial is event-driven and session-only. No save migration,
-// modal progression lock, actor search, or keyboard/controller remapping.
+// Optional tutorial is event-driven. Its five-bit completion mask is saved
+// by the hero's existing world transaction. No modal progression lock,
+// actor search, or keyboard/controller remapping.
 namespace MoonfallFirstlightTutorial {
 enum class EAction : unsigned char {
  DiscoverShrine = 0, SpeakToGuide = 1, SwingSword = 2,
