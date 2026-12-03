@@ -204,6 +204,7 @@ int main(){
    assert(N.W>0&&N.H>0&&N.X>=L.RowX&&N.X+N.W<=L.RowX+L.RowWidth+0.01f);
    assert(N.Y>=L.RowY&&N.Y+N.H<=L.DetailsY);
    assert(B::Hit(L,N.X+N.W*.5f,N.Y+N.H*.5f,true,true)==Id-1);
+   if(B::MasteryGrid(L))assert(B::MasteryHitNode(L,N.X-1.f,N.Y+N.H*.5f)==Id);
   }
  }
  for(int Branch=0;Branch<3;++Branch){
@@ -211,6 +212,16 @@ int main(){
   assert(B::MasteryBranch(B::MasteryOuter(Branch))==Branch);
   assert(B::MasteryTier(B::MasteryInner(Branch))==1&&B::MasteryTier(B::MasteryOuter(Branch))==2);
  }
+ for(unsigned Mask=0;Mask<128u;++Mask){
+  if(Mask&1u){assert(B::MasteryLearnedCount(Mask)==0);continue;}
+  int Sum=0;for(int Branch=0;Branch<3;++Branch)Sum+=B::MasteryBranchLearned(Branch,Mask);
+  assert(Sum==B::MasteryLearnedCount(Mask)&&Sum<=6);
+ }
+ for(int Id=1;Id<=6;++Id)for(int Rank=1;Rank<=10;++Rank){
+  assert(B::MasteryRevealed(Id,Rank,true));
+  assert(B::MasteryRevealed(Id,Rank,false)==(B::MasteryTier(Id)==1||Rank>=5));
+ }
+ assert(B::MasteryHitNode(B::Layout(1280,800,true),-1.f,-1.f)==0);
  assert(B::StepMasterySelection(6,1)==8);
  assert(B::StepMasterySelection(8,1)==11);
  assert(B::StepMasterySelection(11,1)==7);
