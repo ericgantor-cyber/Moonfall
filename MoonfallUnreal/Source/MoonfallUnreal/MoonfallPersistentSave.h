@@ -69,6 +69,8 @@ public:
  UPROPERTY() TArray<int32> SageMemoryVictories;
  UPROPERTY() TArray<int32> SageMemoryReactions;
  UPROPERTY() TArray<int32> SageMemoryAffinity;
+ UPROPERTY() TArray<int32> SageMemoryAttackPatterns;
+ UPROPERTY() TArray<int32> SageMemoryAbilityCandidates;
  // Optional tagged lesson completion mask; legacy saves begin at zero.
  UPROPERTY() int32 SageTutorialMask=0;
  UPROPERTY() int32 SageAdvancedLessonMask=0;
