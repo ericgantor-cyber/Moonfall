@@ -6773,7 +6773,10 @@ int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
 }
 float AMoonfallHeroPawn::ElementMasteryBonus(int32 School) const{
  const int Rank=GetElementMasteryRank(School);
- return Rank>=0?Rank*0.005f:0.f;
+ const int Partner=MoonfallSkillMastery::SynthesisPartner(School);
+ if(Partner<0)return 0.f;
+ return MoonfallSkillMastery::ElementSynthesisBonusBps(School,Rank,
+     GetElementMasteryRank(Partner),GetTotalDefeatedDungeonBosses())*0.0001f;
 }
 void AMoonfallHeroPawn::AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge){
  if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
