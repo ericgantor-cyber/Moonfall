@@ -15,6 +15,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Misc/PackageName.h"
 #include "Components/TextRenderComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
@@ -39,6 +41,35 @@ AMoonfallNorthFerryGate::AMoonfallNorthFerryGate() {
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(
      TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) DeckMarker->SetStaticMesh(Cube.Object);
+ // Optional Volume II decoration: two posts outside the boarding sphere.
+ // Create the same default subobject with or without installed art.
+ auto* Posts=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FerryMooringArt"));
+ Posts->SetupAttachment(BoardingVolume);
+ Posts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Posts->SetCollisionResponseToAllChannels(ECR_Ignore);
+ Posts->SetGenerateOverlapEvents(false);
+ Posts->SetCanEverAffectNavigation(false);
+ Posts->SetCastShadow(false);
+ Posts->SetCullDistances(6000,10000);
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FerryMooringPost"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Post(
+      TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FerryMooringPost.SM_MF_FerryMooringPost"));
+  if(UStaticMesh* Mesh=Post.Get()){
+   const FBox Bounds=Mesh->GetBoundingBox();
+   const FVector Size=Bounds.GetSize();
+   const double Span=Size.GetMax();
+   if(Bounds.IsValid&&!Bounds.Min.ContainsNaN()&&!Bounds.Max.ContainsNaN()
+      &&!Size.ContainsNaN()&&Size.GetMin()>0.1f&&FMath::IsFinite(Span)&&Span<100000.f
+      &&Posts->SetStaticMesh(Mesh)){
+    const float Scale=90.f/static_cast<float>(Span);
+    const FVector Center=Bounds.GetCenter();
+    for(float Y:{-260.f,260.f}){
+     const FVector Location(-Center.X*Scale,Y-Center.Y*Scale,10.f-Bounds.Min.Z*Scale);
+     Posts->AddInstance(FTransform(FRotator::ZeroRotator,Location,FVector(Scale)));
+    }
+   }
+  }
+ }
 
  ArrivalMarker = CreateDefaultSubobject<USceneComponent>(TEXT("SafeDisembarkAnchor"));
  ArrivalMarker->SetupAttachment(BoardingVolume);

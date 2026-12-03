@@ -34,6 +34,8 @@ private:
  UPROPERTY() UStaticMesh* ProductionSword = nullptr;
  UPROPERTY() UStaticMesh* ProductionCuirass = nullptr;
  UPROPERTY() UStaticMesh* ProductionAmulet = nullptr;
+ UPROPERTY() UStaticMesh* ProductionHelm = nullptr;
+ UPROPERTY() UStaticMesh* ProductionShield = nullptr;
  // Distinct sword, cuirass and amulet silhouettes. Components are created once,
  // with no per-frame tick, extra loot actors, or gameplay collisions.
  UPROPERTY(VisibleAnywhere) UStaticMeshComponent* PickupDetailA;
