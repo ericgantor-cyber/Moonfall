@@ -37,6 +37,78 @@
       "file": "SM_MF_EclipseAmulet.obj",
       "triangles": 1344,
       "role": "equipment"
+    },
+    {
+      "name": "SM_MF_MoonwardenStaff",
+      "file": "SM_MF_MoonwardenStaff.obj",
+      "triangles": 496,
+      "role": "equipment"
+    },
+    {
+      "name": "SM_MF_AshenWarhammer",
+      "file": "SM_MF_AshenWarhammer.obj",
+      "triangles": 280,
+      "role": "equipment"
+    },
+    {
+      "name": "SM_MF_WardenHelm",
+      "file": "SM_MF_WardenHelm.obj",
+      "triangles": 304,
+      "role": "armor_display"
+    },
+    {
+      "name": "SM_MF_MoonlitLantern",
+      "file": "SM_MF_MoonlitLantern.obj",
+      "triangles": 528,
+      "role": "prop"
+    },
+    {
+      "name": "SM_MF_SanctuaryBrazier",
+      "file": "SM_MF_SanctuaryBrazier.obj",
+      "triangles": 608,
+      "role": "architecture"
+    },
+    {
+      "name": "SM_MF_MoonstoneObelisk",
+      "file": "SM_MF_MoonstoneObelisk.obj",
+      "triangles": 368,
+      "role": "architecture"
+    },
+    {
+      "name": "SM_MF_RelicUrn",
+      "file": "SM_MF_RelicUrn.obj",
+      "triangles": 736,
+      "role": "loot_prop"
+    },
+    {
+      "name": "SM_MF_EclipseAltar",
+      "file": "SM_MF_EclipseAltar.obj",
+      "triangles": 608,
+      "role": "shrine"
+    },
+    {
+      "name": "SM_MF_CavernCrystalCluster",
+      "file": "SM_MF_CavernCrystalCluster.obj",
+      "triangles": 392,
+      "role": "environment"
+    },
+    {
+      "name": "SM_MF_FerryMooringPost",
+      "file": "SM_MF_FerryMooringPost.obj",
+      "triangles": 624,
+      "role": "travel_prop"
+    },
+    {
+      "name": "SM_MF_BossTotem",
+      "file": "SM_MF_BossTotem.obj",
+      "triangles": 576,
+      "role": "boss_prop"
+    },
+    {
+      "name": "SM_MF_RitualFocus",
+      "file": "SM_MF_RitualFocus.obj",
+      "triangles": 664,
+      "role": "spell_prop"
     }
   ],
   "protected": "No edits to Z or Nyra or existing Content packages",
