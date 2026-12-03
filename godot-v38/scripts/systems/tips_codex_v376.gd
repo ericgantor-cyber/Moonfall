@@ -1,13 +1,13 @@
 extends RefCounted
 ## Small read-only tips database; no runtime file I/O or new save keys.
 const PAGE_SIZE:int=8
-const CATEGORIES:Array[String]=["All","Getting Started","Combat","Heroes & Upgrades","Bosses & Invasions","World & Exploration","Water & Diving","Professions & Crafting","Gear & Economy","Creatures & Companions","Death & Recovery","Controls & Accessibility","Performance & Saves"]
+const CATEGORIES:Array[String]=["All","Getting Started","Combat","Heroes & Upgrades","Bosses & Invasions","World & Exploration","Water & Diving","Professions & Crafting","Gear & Economy","Creatures & Wildlife","Death & Recovery","Controls & Accessibility","Performance & Saves"]
 const ENTRIES:Array[Dictionary]=[
  {"category":"Getting Started","title":"Create your hero","tip":"Create a Wanderer to explore Moonfall. Z and Nyra are gods and future boss encounters, not new-game playable avatars. Older checkpoints remain readable."},
  {"category":"Getting Started","title":"Learn the controls","tip":"WASD or arrows move. Left click attacks, right click guards, Space jumps, Ctrl dodges, Q/E/R cast spells, and G interacts."},
  {"category":"Getting Started","title":"Controller basics","tip":"Left stick moves. Right stick moves the camera. X attacks, A dodges, B interacts, and Start opens the Atlas."},
- {"category":"Controls & Accessibility","title":"WoW-style controller ability layers","tip":"Hold LT + X/Y/B/A for Dash, Nova, Fire, or Jump. Hold RT + X/Y/B/A for Senses, Companion stance, Mount, or Interact. Release triggers to keep the original Xbox controls."},
- {"category":"Controls & Accessibility","title":"Optional keyboard action bar","tip":"Alt+1 Dash, Alt+2 Nova, Alt+3 Fire, Alt+4 Senses, Alt+5 Companion stance, Alt+6 Mount. Existing Q/E/R spells and mouse attacks still work."},
+ {"category":"Controls & Accessibility","title":"WoW-style controller ability layers","tip":"Hold LT + X/Y/B/A for Dash, Nova, Fire, or Jump. Hold RT + X/Y/B/A for Senses, Mount, or Interact (RT+X, RT+B, RT+A). Release triggers to keep the original Xbox controls."},
+ {"category":"Controls & Accessibility","title":"Optional keyboard action bar","tip":"Alt+1 Dash, Alt+2 Nova, Alt+3 Fire, Alt+4 Senses, Alt+6 Mount. Existing Q/E/R spells and mouse attacks still work."},
  {"category":"Controls & Accessibility","title":"Camera and Atlas shortcuts","tip":"F6 sensitivity, F7 vertical invert, F8 horizontal invert, F9 recenter. Open Atlas > System > Camera Settings for FOV plus/minus and inversion. Esc opens the Atlas; mouse wheel or PageUp/PageDown zoom."},
  {"category":"Getting Started","title":"Open your Atlas","tip":"Esc opens the Raven Atlas. F1 opens this searchable Tips Codex directly during play."},
  {"category":"Getting Started","title":"Read the status messages","tip":"Short messages explain pickups, combat hazards, new discoveries, and nearby interactions."},
@@ -81,16 +81,11 @@ const ENTRIES:Array[Dictionary]=[
  {"category":"Gear & Economy","title":"Coin exchange","tip":"100 copper make one silver, and 100 silver make one gold."},
  {"category":"Gear & Economy","title":"Find merchants","tip":"Visit Hearthstone Outpost away from combat for healing supplies and trading."},
  {"category":"Gear & Economy","title":"Collect drops","tip":"Pick up loot after fights and keep crafting ingredients for profession recipes."},
- {"category":"Creatures & Companions","title":"Hunter Senses","tip":"Toggle senses with F to help track wildlife and nearby points of interest."},
- {"category":"Creatures & Companions","title":"Hunting contracts","tip":"Accept regional hunts from the Hunter tab and defeat the required hostile beasts."},
- {"category":"Creatures & Companions","title":"Tame a companion","tip":"Try T near an eligible creature to attempt taming."},
- {"category":"Creatures & Companions","title":"Choose companion stance","tip":"H cycles Guard, Follow and Passive, changing how your companion handles threats."},
- {"category":"Creatures & Companions","title":"Guard stance","tip":"Guard fights nearby dangers more actively, useful when traveling through hostile areas."},
- {"category":"Creatures & Companions","title":"Follow stance","tip":"Follow supports fights you start instead of attacking every potential threat."},
- {"category":"Creatures & Companions","title":"Passive stance","tip":"Passive avoids engaging in combat while you explore."},
- {"category":"Creatures & Companions","title":"Mount safely","tip":"M mounts or dismounts where available. Sustained hostile combat can force a dismount."},
- {"category":"Creatures & Companions","title":"Use the Bestiary","tip":"The Bestiary lists creature families, hostility, skins and possible trophies."},
- {"category":"Creatures & Companions","title":"Wildlife reactions","tip":"Some roaming creatures flee approaching players. Move gently while tracking them."},
+ {"category":"Creatures & Wildlife","title":"Hunter Senses","tip":"Toggle senses with F to help track wildlife and nearby points of interest."},
+ {"category":"Creatures & Wildlife","title":"Hunting contracts","tip":"Accept regional hunts from the Hunter tab and defeat the required hostile beasts."},
+ {"category":"Creatures & Wildlife","title":"Mount safely","tip":"M mounts or dismounts where available. Sustained hostile combat can force a dismount."},
+ {"category":"Creatures & Wildlife","title":"Use the Bestiary","tip":"The Bestiary lists creature families, hostility, skins and possible trophies."},
+ {"category":"Creatures & Wildlife","title":"Wildlife reactions","tip":"Some roaming creatures flee approaching players. Move gently while tracking them."},
  {"category":"Death & Recovery","title":"Resurrection","tip":"If you fall, use the resurrection screen to return to a sanctuary."},
  {"category":"Death & Recovery","title":"Persistent progress","tip":"Moonfall preserves key character, gear, material and progression information across death."},
  {"category":"Death & Recovery","title":"Phoenix Feather","tip":"A Phoenix Feather can allow revival when available, but may affect flawless-boss rewards."},
@@ -133,7 +128,6 @@ static func menu_tip(tab:String)->String:
   "Inventory":return "View, equip, search, sort, deposit and withdraw equipment."
   "Materials":return "Inspect the crafting resources stored separately from your gear."
   "Hero Skills":return "Spend level-up points in Assault, Survival and Arcana."
-  "Tamer":return "Improve your animal companion and its preferred combat behavior."
   "Professions":return "Fish, gather, skin, cook, brew, forge and craft."
   "Hunter":return "Accept hunts, track animals and prepare for dangerous encounters."
   "Bestiary":return "Identify wildlife, bosses, trophies and creature families."
@@ -158,7 +152,6 @@ static func action_tip(action:String,label:String)->String:
  if "save" in action:return "Write your current checkpoint and progression."
  if "load" in action:return "Restore your most recent compatible checkpoint."
  if "senses" in action:return "Toggle Hunter Senses to help locate wildlife or nearby targets."
- if "stance" in action:return "Change your companion behavior: Guard, Follow or Passive."
  if "interact" in action:return "Interact with the nearby item, shrine, loot, gathering site or event."
  if "minimap" in action:return "Toggle the circular minimap."
  if "graphics" in action or action in ["smooth","full"]:return "Change display quality. Lower settings can reduce GPU load."
