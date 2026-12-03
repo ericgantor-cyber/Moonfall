@@ -1009,9 +1009,7 @@ public:
  MoonfallSpellBook::FCastState GetSpellBookCastState(int32 School, bool bLeftHand) const;
  bool HandleSpellBookPointer();
  unsigned GetSageTechniqueMask(int32 School) const;
- bool IsSageTechniquePrepared() const {return SagePreparation.Mask!=0u;}
- int32 GetPreparedSageSchool() const {return SagePreparation.School;}
- void ToggleSageTechniquePreparation();
+ int32 GetEquippedSageTechnique(bool bLeftHand) const {return SageTechniques.Reaction[bLeftHand?0:1];}
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void ToggleCharacterStats();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") int32 InventorySelection = 0;
@@ -1121,7 +1119,7 @@ private:
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
  MoonfallSkillMastery::SageLearning SageObservations{};
- MoonfallSkillMastery::TechniquePreparation SagePreparation{};
+ MoonfallSkillMastery::SageLoadout SageTechniques{};
  float NextRestorationMasteryAt=0.f;
  void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
