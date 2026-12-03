@@ -58,6 +58,19 @@ constexpr const char* SageVoice(ESageStage Stage){
   default:return "I am here to guide you. Let us learn together.";
  }
 }
+// Contextual text is deterministic and read-only. No dialogue can spend
+// resources, issue combat commands or claim that a milestone was earned.
+constexpr const char* SageContextVoice(ESageStage Stage,unsigned Lessons,int Bosses,int Mastered,bool HasFavorite,bool HasReaction){
+ if((Lessons&~AdvancedMask)!=0u||Bosses<0||Bosses>30||Mastered<0||Mastered>6)return SageVoice(Stage);
+ if(Stage==ESageStage::Sovereign)return "We have mastered every school. Your next path is yours to choose.";
+ if(Mastered>=2&&Stage==ESageStage::Wisdom)return "Two or more schools mastered. Consider their fusion possibilities.";
+ if(Bosses>0&&Stage==ESageStage::Oracle)return "Your victories reveal elemental echoes. I can guide their evolution.";
+ if(HasReaction)return "I have observed your preferred reaction. Try another compatible pairing.";
+ if(HasFavorite)return "I recognize your preferred element. Other schools may answer different threats.";
+ if(!(Lessons&AdvancedBit(EAdvanced::SpellHit)))return "Equip a spell and strike a hostile enemy. I will study the result.";
+ if(!(Lessons&AdvancedBit(EAdvanced::Reaction)))return "Combine compatible elements. I will remember confirmed reactions.";
+ return SageVoice(Stage);
+}
 struct FProgress {
  unsigned Mask = 0u;
  bool Mark(EAction Action) noexcept {
