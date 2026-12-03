@@ -219,6 +219,19 @@ int main(){
   const bool Valid=Id>=1&&Id<=6&&B::TechniqueSchool(Id)==School&&(Mask&~126u)==0u&&(Mask&(1u<<Id))!=0u;
   assert(B::RestorableTechnique(Id,School,Mask)==(Valid?Id:0));
  }
+ // Previously earned Frost echo/evolution effects must not reset slow
+ // to the untrained default when combined with rank-ten mastery.
+ for(int Rank=0;Rank<=10;++Rank)for(float Echo:{0.f,0.05f})for(float Evolution:{0.f,0.025f,0.05f}){
+  B::FDebuffs Chill{};
+  Chill.ChillUntil=5.f;Chill.ChillSlow=B::CombinedFrostSlow(Rank,Echo,Evolution);
+  assert(Chill.ChillSlow>=0.20f&&Chill.ChillSlow<=B::MaxEarnedChill);
+  assert(std::fabs(B::ChillScale(Chill,1.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  assert(B::ChillScale(Chill,5.f,true)==1.f&&B::ChillScale(Chill,1.f,false)==1.f);
+ }
+ assert(std::fabs(B::CombinedFrostSlow(10,.05f,.05f)-.40f)<.00001f);
+ assert(B::CombinedFrostSlow(10,100.f,-100.f)==B::FrostMasterySlow(10));
+ B::FDebuffs CorruptChill{};CorruptChill.ChillUntil=5.f;CorruptChill.ChillSlow=100.f;
+ assert(std::fabs(B::ChillScale(CorruptChill,1.f,true)-.80f)<.00001f);
  B::FDebuffs D{};
  assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,false));
  assert(B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,true));
