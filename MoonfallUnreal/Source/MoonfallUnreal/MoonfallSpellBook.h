@@ -506,18 +506,43 @@ inline constexpr const char* TechniqueName(int Id){
 inline constexpr const char* TechniqueDescription(int Id){
  switch(Id){case 1:return "Thermal Shock: freeze";case 2:return "Conductive Frost: weaken";case 3:return "Firestorm: weaken";case 4:return "Wildfire: chill";case 5:return "Arcane Conduit: chill and weaken";case 6:return "Wild Growth: chill";default:return "";}
 }
+// Mastery page groups the six abilities by their actual unlock tier.
+// Geometry and hit tests share this order, including the compact fallback.
+inline constexpr int MasteryOrder[6]={1,3,6,2,4,5};
+inline constexpr int MasteryTier(int Id){return Id==1||Id==3||Id==6?1:Id==2||Id==4||Id==5?2:0;}
+inline constexpr int MasterySlot(int Id){for(int I=0;I<6;++I)if(MasteryOrder[I]==Id)return I;return -1;}
+inline constexpr int StepMasterySelection(int Entry,int Delta){
+ const int Slot=MasterySlot(EntryReaction(Entry));
+ if(Slot<0||Delta==0)return Entry;
+ const int Next=Slot+(Delta>0?1:-1);
+ return Next<0?5:Next>=6?Entry:MasteryOrder[Next]+5;
+}
+struct FMasteryNode {float X,Y,W,H;};
+inline bool MasteryGrid(const FLayout& G){return G.Width>=650.f&&G.DetailsY-G.RowY>=180.f;}
+inline FMasteryNode MasteryNode(const FLayout& G,int Id){
+ const int Slot=MasterySlot(Id);if(Slot<0)return {};
+ if(!MasteryGrid(G))return {G.RowX,G.RowY+Slot*G.RowGap,G.RowWidth,G.RowHeight};
+ const float W=(G.RowWidth-20.f)/3.f;
+ const float H=Min(66.f,(G.DetailsY-G.RowY-56.f)*0.5f);
+ return {G.RowX+(Slot%3)*(W+10.f),G.RowY+20.f+(Slot/3)*(H+28.f),W,H};
+}
 inline constexpr int None = -1;
 inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
 inline float TechniqueWidth(const FLayout& g){return Min(190.f,g.Left+g.Width-18.f-TechniqueX(g));}
 inline bool Inside(float x, float y, float left, float top, float width, float height) {
  return x >= left && x < left+width && y >= top && y < top+height;
 }
-inline int Hit(const FLayout& g, float x, float y, bool bBookOpen) {
+inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bMastery=false) {
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
  if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return TechniquePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
- for (int i=0;i<SpellCount;++i)
+ if(bMastery){
+  for(int Id=1;Id<=6;++Id){
+   const auto N=MasteryNode(g,Id);
+   if(Inside(x,y,N.X,N.Y,N.W,N.H))return Id-1;
+  }
+ }else for (int i=0;i<SpellCount;++i)
   if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
  if (Inside(x,y,g.EquipLeftX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipLeft;
  if (Inside(x,y,g.EquipRightX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipRight;
