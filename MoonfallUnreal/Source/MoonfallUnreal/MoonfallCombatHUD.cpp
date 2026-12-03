@@ -3198,8 +3198,12 @@ void AMoonfallCombatHUD::DrawHUD()
      const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
      const FString Progress=Fusion.Tier==3?FString::Printf(TEXT("%s III | MAX SYNTHESIS"),FusionName)
           :FString::Printf(TEXT("%s %d/3 | both rank %d + %d bosses"),FusionName,Fusion.Tier,Fusion.NextRank,Fusion.NextBosses);
+     const int EchoZone=M::EchoRegion(SelectedSpell);
+     const auto Echo=M::BossEcho(SelectedSpell,Hero->GetDefeatedDungeonBossCount(EchoZone));
+     const TCHAR* EchoNames[]={TEXT("ASHEN"),TEXT("GLACIAL"),TEXT("ECLIPSE"),TEXT("FORGE"),TEXT("STORM"),TEXT("VERDANT")};
+     const FString EchoLabel=FString::Printf(TEXT("%s ECHO %d/3 | +%.1f%% power"),EchoNames[SelectedSpell],Echo.Tier,Echo.BonusBps/100.f);
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
-     DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
+     DrawText(Progress+TEXT(" | ")+EchoLabel,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);

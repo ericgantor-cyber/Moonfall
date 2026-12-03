@@ -57,6 +57,23 @@ int main(){
  assert(M::Synthesis(0,-1,10,30).BonusBps==0);
  assert(M::Synthesis(0,10,11,30).BonusBps==0);
  assert(M::Synthesis(0,10,10,31).BonusBps==0);
+ int Regions=0;
+ for(int School=0;School<6;++School){
+  const int Zone=M::EchoRegion(School);
+  assert(Zone>=0&&Zone<6&&!(Regions&(1<<Zone)));
+  Regions|=1<<Zone;
+  for(int Victories=0;Victories<=5;++Victories){
+   const auto E=M::BossEcho(School,Victories);
+   const int Tier=Victories==5?3:Victories>=3?2:Victories>=1?1:0;
+   assert(E.Tier==Tier&&E.BonusBps==Tier*50);
+   for(int Rank=0;Rank<=10;++Rank)for(int Fusion=0;Fusion<=300;Fusion+=100)
+    assert(M::CombinedElementBonusBps(Rank,Fusion,E.BonusBps)==Rank*50+Fusion+Tier*50);
+  }
+ }
+ assert(Regions==63);
+ assert(M::BossEcho(-1,5).BonusBps==0&&M::BossEcho(0,6).BonusBps==0&&M::BossEcho(0,-1).BonusBps==0);
+ assert(M::CombinedElementBonusBps(10,300,150)==950);
+ assert(M::CombinedElementBonusBps(-1,300,150)==0&&M::CombinedElementBonusBps(10,301,150)==0);
  for(int R=0;R<=M::MaxRank;++R){
   assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)])==R);
   if(R>0)assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)]-1)==R-1);

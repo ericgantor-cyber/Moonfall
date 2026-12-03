@@ -175,6 +175,23 @@ constexpr SynthesisProgress Synthesis(int School,int RankA,int RankB,int Bosses)
  if(RankA>=3&&RankB>=3&&Bosses>=1)return {1,100,6,5};
  return {};
 }
+// Boss echoes use the canonical six-region, five-dungeon victory ledger.
+// No new save record, kill counter, random reward, or repeat-kill stacking.
+constexpr int EchoRegion(int School){
+ switch(School){case 0:return 0;case 1:return 2;case 2:return 5;case 3:return 4;case 4:return 3;case 5:return 1;default:return -1;}
+}
+struct EchoProgress {int Tier=0,BonusBps=0,NextVictories=1;};
+constexpr EchoProgress BossEcho(int School,int Victories){
+ if(EchoRegion(School)<0||Victories<0||Victories>5)return {};
+ if(Victories==5)return {3,150,0};
+ if(Victories>=3)return {2,100,5};
+ if(Victories>=1)return {1,50,3};
+ return {};
+}
+constexpr int CombinedElementBonusBps(int Rank,int SynthesisBps,int EchoBps){
+ if(Rank<0||Rank>MaxRank||SynthesisBps<0||SynthesisBps>300||EchoBps<0||EchoBps>150)return 0;
+ return Rank*50+SynthesisBps+EchoBps;
+}
 // Hostile school specialization shares the ten existing rank thresholds.
 constexpr bool IsElementSchool(int School){return School>=0&&School<6;}
 constexpr bool IsHostileSchool(int School){return IsElementSchool(School)&&School!=3;}
