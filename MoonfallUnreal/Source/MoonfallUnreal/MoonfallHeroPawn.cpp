@@ -8998,6 +8998,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  }
  Save->LeftSpell = LeftSpell;
  Save->RightSpell = RightSpell;
+ Save->SageLeftTechnique=MoonfallSpellBook::RestorableTechnique(SageTechniques.Reaction[0],LeftSpell,GetSageTechniqueMask(LeftSpell));
+ Save->SageRightTechnique=bRightHandSpellReadied?MoonfallSpellBook::RestorableTechnique(SageTechniques.Reaction[1],RightSpell,GetSageTechniqueMask(RightSpell)):0;
  if(IsMasteryCheckpointPreview()){
   const auto* Mode=MasteryPreviewMode(GetWorld());
   if(!Mode||!IsPlayerControlled()||!IsLocallyControlled()
@@ -9648,6 +9650,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   if(DefeatedEquipmentSelection[Slot]!=0||GetRawEquipmentSlotCode(Slot)!=CheckedSavedWorn[Slot])WornRuneInstanceIds[Slot]=0;
  CachedRuneRevision=0;
  RefreshEquipmentTier();
+ // Remember current explicitly equipped variants before restoring checkpoint
+ // schools. Revalidate against the restored progress before publishing them.
+ const auto PreviousSageTechniques=SageTechniques;
+ const int PreviousSageLeftSchool=LeftSpell,PreviousSageRightSchool=RightSpell;
  LeftSpell = FMath::Clamp(Save->LeftSpell, 0, 100);
  // Six native spell schools; a stale or externally edited save must never
  // restore an unusable right-hand spell while magic is selected.
@@ -9673,9 +9679,23 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
  }
- SageTechniques.Clear(); // Technique variants are session loadout; ordinary spell schools persist.
  // Restore Sage memory only on initial load, never rewind recent observations on respawn.
  if(!bWorldProgressInitialized)SageObservations=LoadedSage;
+ // On initial load restore only earned, school-matching variants. On respawn
+ // retain the current intentional loadout (including explicit unequipping),
+ // rather than reviving a stale variant from a previous autosave.
+ SageTechniques.Clear();
+ for(int Hand=0;Hand<2;++Hand){
+  if(Hand==1&&!bRightHandSpellReadied)continue;
+  int& School=Hand==0?LeftSpell:RightSpell;
+  const int PreviousSchool=Hand==0?PreviousSageLeftSchool:PreviousSageRightSchool;
+  const int Id=bWorldProgressInitialized?PreviousSageTechniques.Reaction[Hand]:
+   (Hand==0?Save->SageLeftTechnique:Save->SageRightTechnique);
+  const int CandidateSchool=bWorldProgressInitialized?PreviousSchool:School;
+  const unsigned Learned=GetSageTechniqueMask(CandidateSchool);
+  const int Restored=MoonfallSpellBook::RestorableTechnique(Id,CandidateSchool,Learned);
+  if(Restored>0&&SageTechniques.Equip(Hand,Restored,Learned))School=CandidateSchool;
+ }
  // Monotonic completion: respawn cannot undo lessons learned since autosave.
  FirstlightTutorial.Mask|=LoadedSageTutorial;
  SageAdvancedLessons|=static_cast<unsigned>(Save->SageAdvancedLessonMask);
@@ -9751,7 +9771,6 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- SageTechniques.Clear();
  bQuestLogOpen = false;QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
