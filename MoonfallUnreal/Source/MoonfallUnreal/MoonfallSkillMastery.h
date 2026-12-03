@@ -305,34 +305,6 @@ constexpr bool SageLearningValid(const SageLearning& L){
  for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
  return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
 }
-// Earned techniques need distinct boss-class evidence rather than repeat kills.
-enum class ResearchTechnique : int {None,GlacialRupture,AshenSeal,VerdantFrost};
-struct TechniqueResearch {int BossClasses=0,BossPatterns=0;};
-constexpr TechniqueResearch SageTechniqueResearch(const SageLearning& L){
- if(!SageLearningValid(L))return {};
- TechniqueResearch R{};
- for(int Race=0;Race<12;++Race){
-  const int N=SageKnownCandidates(L,Race,2);
-  if(N>0)++R.BossClasses;
-  R.BossPatterns+=N;
- }
- return R;
-}
-inline constexpr int TechniqueRank=8,TechniqueBosses=10,TechniqueClasses=2,TechniquePatterns=8;
-constexpr ResearchTechnique TechniqueFor(int Reaction,int RankA,int RankB,int Bosses,
- TechniqueResearch R,unsigned Discovered){
- if(RankA<TechniqueRank||RankA>MaxRank||RankB<TechniqueRank||RankB>MaxRank
-    ||Bosses<TechniqueBosses||Bosses>30||R.BossClasses<TechniqueClasses||R.BossClasses>12
-    ||R.BossPatterns<TechniquePatterns||R.BossPatterns>R.BossClasses*9
-    ||R.BossPatterns<R.BossClasses||(Discovered&~126u)!=0u
-    ||Reaction<1||Reaction>6||!(Discovered&(1u<<Reaction)))return ResearchTechnique::None;
- switch(Reaction){
-  case 1:return ResearchTechnique::GlacialRupture;
-  case 3:return ResearchTechnique::AshenSeal;
-  case 6:return ResearchTechnique::VerdantFrost;
-  default:return ResearchTechnique::None;
- }
-}
 inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated,int Reaction=0){
  if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||Reaction<0||Reaction>=7||!SageLearningValid(L))return false;
  // Age every school together, preserving relative usage while allowing new habits.
