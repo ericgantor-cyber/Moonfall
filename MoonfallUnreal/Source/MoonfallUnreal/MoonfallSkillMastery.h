@@ -329,8 +329,28 @@ constexpr SageJournal SageJournalFor(const SageLearning& L){
  for(int I=1;I<7;++I)if(L.DiscoveredReactions&(1u<<I))++J.Reactions;
  return J;
 }
+// Ten archive ranks come only from permanent unique discoveries, not repeat hits,
+// aged habit counts, time played or a second XP currency.
+inline constexpr std::array<int,10> SageArchiveThresholds{{0,5,12,24,40,60,85,115,150,200}};
+struct SageArchiveProgress {int Rank=0,Knowledge=0,Next=0;};
+constexpr SageArchiveProgress SageArchiveFor(const SageLearning& L){
+ const auto J=SageJournalFor(L);
+ if(!J.Valid)return {};
+ const int Knowledge=J.RecordedPatterns+2*J.ResearchNotes+5*J.Reactions;
+ int Rank=1;
+ for(int I=1;I<10;++I)if(Knowledge>=SageArchiveThresholds[I])++Rank;
+ return {Rank,Knowledge,Rank==10?0:SageArchiveThresholds[Rank]-Knowledge};
+}
+constexpr const char* SageArchiveTitle(int Rank){
+ switch(Rank){
+  case 1:return "Initiate";case 2:return "Observer";case 3:return "Archivist";
+  case 4:return "Scholar";case 5:return "Interpreter";case 6:return "Lunar Seer";
+  case 7:return "Lorekeeper";case 8:return "Astral Scholar";case 9:return "Grand Oracle";
+  case 10:return "Eternal Archive";default:return "Unavailable";
+ }
+}
 // Earned techniques need distinct boss-class evidence rather than repeat kills.
-enum class ResearchTechnique : int {None,GlacialRupture,AshenSeal,VerdantFrost};
+enum class ResearchTechnique : int {None,GlacialRupture,AshenSeal,VerdantFrost,ThunderSeal,CinderWinter,Nullbind};
 struct TechniqueResearch {int BossClasses=0,BossPatterns=0;};
 constexpr TechniqueResearch SageTechniqueResearch(const SageLearning& L){
  if(!SageLearningValid(L))return {};
@@ -350,9 +370,14 @@ constexpr ResearchTechnique TechniqueFor(int Reaction,int RankA,int RankB,int Bo
     ||R.BossPatterns<TechniquePatterns||R.BossPatterns>R.BossClasses*9
     ||R.BossPatterns<R.BossClasses||(Discovered&~126u)!=0u
     ||Reaction<1||Reaction>6||!(Discovered&(1u<<Reaction)))return ResearchTechnique::None;
+ // Advanced techniques preserve the original unlocks and demand more mastery.
+ const bool Advanced=RankA>=9&&RankB>=9&&Bosses>=15&&R.BossClasses>=3&&R.BossPatterns>=12;
  switch(Reaction){
   case 1:return ResearchTechnique::GlacialRupture;
+  case 2:return Advanced?ResearchTechnique::ThunderSeal:ResearchTechnique::None;
   case 3:return ResearchTechnique::AshenSeal;
+  case 4:return Advanced?ResearchTechnique::CinderWinter:ResearchTechnique::None;
+  case 5:return Advanced?ResearchTechnique::Nullbind:ResearchTechnique::None;
   case 6:return ResearchTechnique::VerdantFrost;
   default:return ResearchTechnique::None;
  }
@@ -364,7 +389,7 @@ struct TechniquePreparation {
  int School=-1;unsigned Mask=0;
  constexpr void Clear(){School=-1;Mask=0;}
  constexpr bool Arm(int Selected,unsigned Unlocked){
-  if(Selected<0||Selected>=6||Selected==3||Unlocked==0u||(Unlocked&~74u)!=0u)return false;
+  if(Selected<0||Selected>=6||Selected==3||Unlocked==0u||(Unlocked&~126u)!=0u)return false;
   School=Selected;Mask=Unlocked;return true;
  }
  constexpr unsigned Take(int Selected,bool Single){
@@ -373,7 +398,7 @@ struct TechniquePreparation {
  }
 };
 constexpr bool PreparedReaction(unsigned Mask,int Reaction){
- return (Mask&~74u)==0u&&Reaction>=1&&Reaction<=6&&(Mask&(1u<<Reaction))!=0u;
+ return (Mask&~126u)==0u&&Reaction>=1&&Reaction<=6&&(Mask&(1u<<Reaction))!=0u;
 }
 inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated,int Reaction=0){
  if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||Reaction<0||Reaction>=7||!SageLearningValid(L))return false;
