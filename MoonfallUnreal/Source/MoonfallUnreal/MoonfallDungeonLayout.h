@@ -83,6 +83,14 @@ public:
  // Optional visual-only wall crowns, separate from collision and hazard plates.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
  UInstancedStaticMeshComponent* WallCrownArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* ChamberCrystalArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* BossTotemArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* TreasureUrnArt;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Art")
+ UInstancedStaticMeshComponent* ShrineFocusArt;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Art")
  bool bEnableWallCrownArt = true;
 

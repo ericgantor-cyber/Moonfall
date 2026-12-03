@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Misc/PackageName.h"
 
 AMoonfallDungeonLayout::AMoonfallDungeonLayout()
 {
@@ -35,6 +36,41 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  WallCrownArt->SetCastShadow(false);
  WallCrownArt->SetCanEverAffectNavigation(false);
  WallCrownArt->SetCullDistances(8000, 12000);
+
+ // Imported decor never replaces blocking geometry or hazard indicators.
+ ChamberCrystalArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonCrystalArt"));
+ BossTotemArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonBossTotemArt"));
+ TreasureUrnArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonTreasureUrnArt"));
+ ShrineFocusArt=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonShrineFocusArt"));
+ for(auto* Art:{ChamberCrystalArt,BossTotemArt,TreasureUrnArt,ShrineFocusArt}){
+  Art->SetupAttachment(Root);
+  Art->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Art->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Art->SetGenerateOverlapEvents(false);
+  Art->SetCanEverAffectNavigation(false);
+  Art->SetCastShadow(false);
+  Art->SetCullDistances(6000,10000);
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_CavernCrystalCluster"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Crystals(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_CavernCrystalCluster.SM_MF_CavernCrystalCluster"));
+  if(Crystals.Succeeded())ChamberCrystalArt->SetStaticMesh(Crystals.Get());
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Totem(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem.SM_MF_BossTotem"));
+  if(Totem.Succeeded())BossTotemArt->SetStaticMesh(Totem.Get());
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Urn(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn.SM_MF_RelicUrn"));
+  if(Urn.Succeeded())TreasureUrnArt->SetStaticMesh(Urn.Get());
+ }
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Focus(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus.SM_MF_RitualFocus"));
+  if(Focus.Succeeded())ShrineFocusArt->SetStaticMesh(Focus.Get());
+ }
  // Visual-only instanced-mesh distance fade. Distant chambers do not need
  // rendering from the arena or neighboring zones. Keep collision intact:
  // actors, traps, loot and world traversal are never disabled by culling.
@@ -159,6 +195,32 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  Walls->ClearInstances();
  HazardPlates->ClearInstances();
  WallCrownArt->ClearInstances();
+
+ ChamberCrystalArt->ClearInstances();
+ BossTotemArt->ClearInstances();
+ TreasureUrnArt->ClearInstances();
+ ShrineFocusArt->ClearInstances();
+ // A bounded overhead ornament fits entirely within the 40 cm side-wall
+ // footprint. It cannot intrude into a hazard plate or chamber center.
+ const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X){
+  if(!IsValid(Art)||!IsValid(Art->GetStaticMesh())||ZoneIndex<0||ZoneIndex>=6)return;
+  const FBox Bounds=Art->GetStaticMesh()->GetBoundingBox();
+  const FVector Size=Bounds.GetSize();
+  const double Span=Size.GetMax();
+  if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
+     ||Size.ContainsNaN()||Size.GetMin()<=0.1f||!FMath::IsFinite(Span)||Span>=100000.f)return;
+  const FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z);
+  const FVector Center=Bounds.GetCenter();
+  for(float Side:{-1.f,1.f}){
+   const FVector Location(X+160.f-Center.X*Scale.X,Side*ChamberWidth*0.5f-Center.Y*Scale.Y,
+       300.f-Bounds.Min.Z*Scale.Z);
+   Art->AddInstance(FTransform(FRotator::ZeroRotator,Location,Scale));
+  }
+ };
+ ChamberCrystalArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
+ BossTotemArt->PreAllocateInstancesMemory(2);
+ TreasureUrnArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
+ ShrineFocusArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
  // Reserve exactly the authored instance counts before building geometry.
  Floors->PreAllocateInstancesMemory(ChamberCount);
  Walls->PreAllocateInstancesMemory(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
@@ -182,6 +244,13 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  // All fourteen chambers share a continuous floor and central door opening.
  for (int32 Chamber = 0; Chamber < ChamberCount; ++Chamber) {
   const float X = Chamber * ChamberLength;
+  if(Chamber==ChamberCount-1)AddWallOrnaments(BossTotemArt,X);
+  else if(Chamber>0 && Chamber%2==0)AddWallOrnaments(ChamberCrystalArt,X);
+  // Use the existing independent room-type calculation; no additional
+  // draws from LayoutRandom and no changes to actual reward or shrine logic.
+  const int32 RoomType=GetChamberType(Chamber);
+  if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
+  else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   Floors->AddInstance(FTransform(FRotator::ZeroRotator,
     FVector(X, 0.f, -20.f),
     FVector(ChamberLength / 100.f, ChamberWidth / 100.f, 0.4f)));

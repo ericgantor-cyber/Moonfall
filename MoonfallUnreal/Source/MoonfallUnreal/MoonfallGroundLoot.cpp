@@ -54,6 +54,16 @@ AMoonfallGroundLoot::AMoonfallGroundLoot()
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet.SM_MF_EclipseAmulet"));
   ProductionAmulet=ImportedAmulet.Get();
  }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_WardenHelm"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedHelm(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_WardenHelm.SM_MF_WardenHelm"));
+  ProductionHelm=ImportedHelm.Get();
+ }
+ if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield"))) {
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedShield(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield.SM_MF_FirstlightShield"));
+  ProductionShield=ImportedShield.Get();
+ }
  PickupMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  RarityBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  PickupDetailA->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -141,14 +151,16 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
  // Prefer a reviewed imported mesh, but reject empty or corrupt bounds.
  // Scale into the existing loot display footprint regardless of import units.
  bool bUsingProductionMesh=false;
- UStaticMesh* Imported=Slot==0?ProductionSword:Slot==1?ProductionCuirass:Slot==2?ProductionAmulet:nullptr;
+ UStaticMesh* Imported=Slot==0?ProductionSword:Slot==1?ProductionCuirass:
+     (Slot==2||Slot==9)?ProductionAmulet:Slot==3?ProductionHelm:Slot==15?ProductionShield:nullptr;
  if (IsValid(Imported)) {
   const FBox Bounds=Imported->GetBoundingBox();
   const FVector Size=Bounds.GetSize();
   const float Span=static_cast<float>(Size.GetMax());
   if (Bounds.IsValid && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
       && FMath::IsFinite(Span) && Span>0.1f && Span<100000.f) {
-   const float Scale=Slot==0?65.f/Span:Slot==1?58.f/Span:42.f/Span;
+   const float DisplaySpan=Slot==0?65.f:Slot==1?58.f:Slot==15?52.f:42.f;
+   const float Scale=DisplaySpan/Span;
    if (PickupMesh->SetStaticMesh(Imported)) {
     PickupMesh->SetRelativeRotation(FRotator::ZeroRotator);
     PickupMesh->SetRelativeScale3D(FVector(Scale));

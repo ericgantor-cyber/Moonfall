@@ -109,6 +109,107 @@ class ProductionArtTests(unittest.TestCase):
         self.assertLess(art.index("Shields->AddInstance("), art.index("Shields->RegisterComponent()"))
         self.assertNotIn("SpawnActor", art)
 
+    def test_optional_sanctuary_ornaments_are_bounded_and_display_only(self):
+        arena = (ROOT / "Source/MoonfallUnreal/MoonfallArena.cpp").read_text()
+        ornaments = arena.split("// Optional static ornament batches", 1)[1].split("for (const FVector& Position : Lanterns)", 1)[0]
+        for token in ("Count>4", "Bounds.IsValid", "FMath::IsFinite(Span)",
+                      "Ornaments->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Ornaments->SetGenerateOverlapEvents(false)",
+                      "Ornaments->SetCanEverAffectNavigation(false)",
+                      "Ornaments->SetCastShadow(false)", "Ornaments->SetCullDistances(8000,12000)",
+                      "SanctuaryProductionLanterns", "SanctuaryProductionObelisks"):
+            self.assertIn(token, ornaments)
+        self.assertLess(ornaments.index("Ornaments->AddInstance("), ornaments.index("Ornaments->RegisterComponent()"))
+        self.assertNotIn("SpawnActor", ornaments)
+        self.assertNotIn("SetTimer", ornaments)
+        self.assertIn("SM_MF_MoonlitLantern.SM_MF_MoonlitLantern", arena)
+        self.assertIn("SM_MF_MoonstoneObelisk.SM_MF_MoonstoneObelisk", arena)
+        self.assertIn("SM_MF_SanctuaryBrazier.SM_MF_SanctuaryBrazier", arena)
+        self.assertIn("SanctuaryProductionBraziers", ornaments)
+        self.assertIn("Braziers,UE_ARRAY_COUNT(Braziers),90.f", ornaments)
+        self.assertNotIn("NewObject<UPointLightComponent>", ornaments)
+        self.assertNotIn("SpawnSystem", ornaments)
+
+    def test_ferry_mooring_art_preserves_boarding_and_landing(self):
+        gate = (ROOT / "Source/MoonfallUnreal/MoonfallNorthFerryGate.cpp").read_text()
+        art = gate.split("// Optional Volume II decoration:", 1)[1].split("ArrivalMarker =", 1)[0]
+        for token in ('FerryMooringArt', 'SM_MF_FerryMooringPost',
+                      "Posts->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Posts->SetGenerateOverlapEvents(false)",
+                      "Posts->SetCanEverAffectNavigation(false)",
+                      "Posts->SetCastShadow(false)", "Posts->SetCullDistances(6000,10000)",
+                      "FMath::IsFinite(Span)", "Posts->SetStaticMesh(Mesh)", "{-260.f,260.f}"):
+            self.assertIn(token, art)
+        self.assertLess(art.index("CreateDefaultSubobject"), art.index("DoesPackageExist"))
+        self.assertIn("BoardingVolume->InitSphereRadius(190.f)", gate)
+        self.assertIn("ArrivalMarker->SetRelativeLocation(FVector(650.f, 0.f, 130.f))", gate)
+        self.assertNotIn("SetTimer", art)
+
+    def test_eclipse_altar_is_opt_in_and_independent_of_checkpoint(self):
+        src = ROOT / "Source/MoonfallUnreal"
+        shrine = (src / "MoonfallCheckpointShrine.cpp").read_text()
+        header = (src / "MoonfallCheckpointShrine.h").read_text()
+        art = shrine.split("// Optional altar ornament.", 1)[1].split("// Dark-fantasy beacon lighting", 1)[0]
+        for token in ("SM_MF_EclipseAltar", "EclipseAltarArt->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "EclipseAltarArt->SetGenerateOverlapEvents(false)",
+                      "EclipseAltarArt->SetCanEverAffectNavigation(false)",
+                      "EclipseAltarArt->SetCastShadow(false)", "FMath::IsFinite(Span)",
+                      "EclipseAltarArt->SetVisibility(false)", "80.f/static_cast<float>(Span)"):
+            self.assertIn(token, art)
+        self.assertIn("bool bShowEclipseAltar = false", header)
+        self.assertIn("bShowEclipseAltar&&IsValid(EclipseAltarArt->GetStaticMesh())", shrine)
+        self.assertIn("DiscoveryRange->InitSphereRadius(220.f)", shrine)
+        self.assertIn("GetActorLocation() + FVector(0.f, 0.f, 130.f)", header)
+        self.assertNotIn("SetTimer", art)
+        self.assertNotIn("ShrineBase->SetStaticMesh", art)
+
+    def test_equipment_loot_uses_optional_slot_specific_art(self):
+        loot = (ROOT / "Source/MoonfallUnreal/MoonfallGroundLoot.cpp").read_text()
+        art = loot.split("// Prefer a reviewed imported mesh", 1)[1].split("// Visual variation", 1)[0]
+        for token in ("Slot==3?ProductionHelm", "Slot==15?ProductionShield",
+                      "(Slot==2||Slot==9)?ProductionAmulet", "FMath::IsFinite(Span)",
+                      "PickupMesh->SetStaticMesh(Imported)", "bUsingProductionMesh=true"):
+            self.assertIn(token, art)
+        self.assertIn("SM_MF_WardenHelm.SM_MF_WardenHelm", loot)
+        self.assertIn("SM_MF_FirstlightShield.SM_MF_FirstlightShield", loot)
+        self.assertIn("PickupDetailA->SetHiddenInGame(bUsingProductionMesh", loot)
+        self.assertIn("PickupMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision)", loot)
+        self.assertNotIn("DoesPackageExist", art)
+
+    def test_dungeon_crystals_and_boss_totems_preserve_combat_space(self):
+        dungeon = (ROOT / "Source/MoonfallUnreal/MoonfallDungeonLayout.cpp").read_text()
+        setup = dungeon.split("// Imported decor never replaces blocking geometry", 1)[1].split("// Visual-only instanced-mesh distance fade", 1)[0]
+        for token in ("SM_MF_CavernCrystalCluster", "SM_MF_BossTotem",
+                      "Art->SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "Art->SetGenerateOverlapEvents(false)",
+                      "Art->SetCanEverAffectNavigation(false)",
+                      "Art->SetCastShadow(false)", "Art->SetCullDistances(6000,10000)"):
+            self.assertIn(token, setup)
+        self.assertIn("ChamberCrystalArt->ClearInstances()", dungeon)
+        self.assertIn("BossTotemArt->ClearInstances()", dungeon)
+        self.assertIn("FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z)", dungeon)
+        self.assertIn("X+160.f-Center.X*Scale.X", dungeon)
+        self.assertIn("300.f-Bounds.Min.Z*Scale.Z", dungeon)
+        self.assertIn("if(Chamber==ChamberCount-1)AddWallOrnaments(BossTotemArt,X)", dungeon)
+        self.assertIn("else if(Chamber>0 && Chamber%2==0)AddWallOrnaments(ChamberCrystalArt,X)", dungeon)
+        self.assertNotIn("SpawnActor", setup)
+
+    def test_treasure_and_shrine_room_art_follows_existing_room_types(self):
+        dungeon = (ROOT / "Source/MoonfallUnreal/MoonfallDungeonLayout.cpp").read_text()
+        setup = dungeon.split("// Imported decor never replaces blocking geometry", 1)[1].split("// Visual-only instanced-mesh distance fade", 1)[0]
+        self.assertIn("SM_MF_RelicUrn.SM_MF_RelicUrn", setup)
+        self.assertIn("SM_MF_RitualFocus.SM_MF_RitualFocus", setup)
+        self.assertIn("ChamberCrystalArt,BossTotemArt,TreasureUrnArt,ShrineFocusArt", setup)
+        for name in ("TreasureUrnArt", "ShrineFocusArt"):
+            self.assertIn(name + "->ClearInstances()", dungeon)
+            self.assertIn(name + "->PreAllocateInstancesMemory(2*(ChamberCount-2))", dungeon)
+        art = dungeon.split("// Use the existing independent room-type calculation", 1)[1].split("Floors->AddInstance", 1)[0]
+        self.assertIn("const int32 RoomType=GetChamberType(Chamber)", art)
+        self.assertIn("if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f)", art)
+        self.assertIn("else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f)", art)
+        self.assertNotIn("LayoutRandom.", art)
+        self.assertNotIn("SpawnActor", art)
+
     def test_pbr_profiles_and_non_destructive_material_installer(self):
         catalog = json.loads((ART / "materials.json").read_text())
         slots = {"bronze", "leather", "steel", "stone", "moonstone"}

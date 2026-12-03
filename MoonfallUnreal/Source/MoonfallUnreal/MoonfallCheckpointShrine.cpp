@@ -72,6 +72,36 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  ShrineBase->SetCanEverAffectNavigation(false);
  ShrineBeacon->SetCanEverAffectNavigation(false);
 
+ // Optional altar ornament. Separate component keeps the original shrine and
+ // its discovery, respawn and state cues independent of the imported asset.
+ EclipseAltarArt=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EclipseAltarArt"));
+ EclipseAltarArt->SetupAttachment(SceneRoot);
+ EclipseAltarArt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ EclipseAltarArt->SetCollisionResponseToAllChannels(ECR_Ignore);
+ EclipseAltarArt->SetGenerateOverlapEvents(false);
+ EclipseAltarArt->SetCanEverAffectNavigation(false);
+ EclipseAltarArt->SetCastShadow(false);
+ EclipseAltarArt->SetCullDistance(10000.f);
+ EclipseAltarArt->SetVisibility(false);
+ if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAltar"))){
+  static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Altar(
+    TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAltar.SM_MF_EclipseAltar"));
+  if(UStaticMesh* Mesh=Altar.Get()){
+   const FBox Bounds=Mesh->GetBoundingBox();
+   const FVector Size=Bounds.GetSize();
+   const double Span=Size.GetMax();
+   if(Bounds.IsValid&&!Bounds.Min.ContainsNaN()&&!Bounds.Max.ContainsNaN()
+      &&!Size.ContainsNaN()&&Size.GetMin()>0.1f&&FMath::IsFinite(Span)&&Span<100000.f
+      &&EclipseAltarArt->SetStaticMesh(Mesh)){
+    const float Scale=80.f/static_cast<float>(Span);
+    const FVector Center=Bounds.GetCenter();
+    EclipseAltarArt->SetRelativeScale3D(FVector(Scale));
+    EclipseAltarArt->SetRelativeLocation(FVector(120.f-Center.X*Scale,-Center.Y*Scale,-12.5f-Bounds.Min.Z*Scale));
+   }
+  }
+ }
+
+
  // Dark-fantasy beacon lighting without Tick, dynamic shadow casting,
  // extra animated effects, or changes to Z and Nyra's original artwork.
  ShrineLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("ShrineLight"));
@@ -100,6 +130,17 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  DiscoveryRange->SetGenerateOverlapEvents(true);
  DiscoveryRange->OnComponentBeginOverlap.AddDynamic(this, &AMoonfallCheckpointShrine::OnDiscoveryOverlap);
  DiscoveryRange->OnComponentEndOverlap.AddDynamic(this, &AMoonfallCheckpointShrine::OnDiscoveryEndOverlap);
+}
+
+void AMoonfallCheckpointShrine::RefreshEclipseAltarArt()
+{
+ if(IsValid(EclipseAltarArt))
+  EclipseAltarArt->SetVisibility(bShowEclipseAltar&&IsValid(EclipseAltarArt->GetStaticMesh()));
+}
+void AMoonfallCheckpointShrine::OnConstruction(const FTransform& Transform)
+{
+ Super::OnConstruction(Transform);
+ RefreshEclipseAltarArt();
 }
 
 FString AMoonfallCheckpointShrine::GetMapDisplayName() const
@@ -229,6 +270,7 @@ void AMoonfallCheckpointShrine::RetryPendingDiscovery()
 void AMoonfallCheckpointShrine::BeginPlay()
 {
  Super::BeginPlay();
+ RefreshEclipseAltarArt();
  // Actors created after the hero loads should show saved status immediately.
  // Actors created during startup will respond when the player enters overlap.
  AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
