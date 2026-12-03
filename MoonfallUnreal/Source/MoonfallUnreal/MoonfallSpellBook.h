@@ -500,6 +500,10 @@ inline constexpr int TechniqueSchool(int Id){
  switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
 }
 inline constexpr int EntrySchool(int I){return IsTechniqueEntry(I)?TechniqueSchool(EntryReaction(I)):IsValid(I)?I:-1;}
+// Invalid or no-longer-earned variants degrade to the saved ordinary school.
+inline constexpr int RestorableTechnique(int Id,int School,unsigned Unlocked){
+ return Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&(Unlocked&~126u)==0u&&(Unlocked&(1u<<Id))!=0u?Id:0;
+}
 inline constexpr int TechniquePartner(int Id){
  const int School=TechniqueSchool(Id);
  if(!IsValid(School))return -1;
