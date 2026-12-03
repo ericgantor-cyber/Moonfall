@@ -1626,6 +1626,8 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ TickGourdDrink();
+ if(IsActorBeingDestroyed())return;
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -2208,6 +2210,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAxis(TEXT("MoveRight"), this, &AMoonfallHeroPawn::MoveRight);
  Input->BindAxis(TEXT("Turn"), this, &AMoonfallHeroPawn::Turn);
  Input->BindAxis(TEXT("LookUp"), this, &AMoonfallHeroPawn::LookUp);
+ Input->BindAction(TEXT("GourdDrink"), IE_Pressed, this, &AMoonfallHeroPawn::BeginGourdDrink);
+ Input->BindAction(TEXT("ControllerGourdOrDown"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerGourdOrDown);
  Input->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &AMoonfallHeroPawn::ZoomCameraIn);
  Input->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &AMoonfallHeroPawn::ZoomCameraOut);
  Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AMoonfallHeroPawn::TryJump);
@@ -5294,6 +5298,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Fully blocked/parried hits leave it intact.
  const float DamageTaken = PreviousHealth - Health;
  if (DamageTaken > 0.f) {
+  GourdDrinkEndsAt=-1.f;
   LastRealDamageAt = Now; // Real HP damage only; not a parry, miss or blocked blow.
   CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
@@ -6422,6 +6427,61 @@ void AMoonfallHeroPawn::OptionsUp() {
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
+}
+void AMoonfallHeroPawn::ControllerGourdOrDown(){
+ if(bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()||IsRunePanelOpen())OptionsDown();
+ else BeginGourdDrink();
+}
+void AMoonfallHeroPawn::BeginGourdDrink(){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!bWorldProgressInitialized||bPersistentSaveWritesBlocked
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress||bMerchantSaleInProgress
+     ||bTalentAllocationInProgress||bEquipBestInProgress||bResolvingCombatAction||bGuarding
+     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+     ||bCharacterStatsOpen||bSpellBookOpen||bQuestLogOpen||bWaterSwimming
+     ||GourdCharges<=0||GourdCharges>GourdCapacity||IsDrinkingGourd()
+     ||!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)||Health<=0.f||Health>=MaxHealth)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(CombatCommitmentEndsAt)||Now<CombatCommitmentEndsAt
+     ||!FMath::IsFinite(NextMeleeAttackAt)||Now<NextMeleeAttackAt
+     ||!FMath::IsFinite(DamageImmunityUntil)||Now<DamageImmunityUntil)return;
+ EndSprint();SwordBuffer.Clear();DodgeBuffer.Clear();BufferedDodgeDirection=FVector::ZeroVector;
+ GourdDrinkEndsAt=Now+0.85f;
+ CombatCommitmentEndsAt=GourdDrinkEndsAt+0.15f;
+ NextMeleeAttackAt=FMath::Max(NextMeleeAttackAt,CombatCommitmentEndsAt);
+ NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,CombatCommitmentEndsAt);
+}
+void AMoonfallHeroPawn::TickGourdDrink(){
+ if(!IsDrinkingGourd())return;
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)
+     ||Health<=0.f||Health>=MaxHealth||bWaterSwimming||bOptionsOpen||bInventoryOpen||bAtlasOpen
+     ||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()||bWorldProgressLoadInProgress){
+  GourdDrinkEndsAt=-1.f;return;
+ }
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(GourdDrinkEndsAt)){GourdDrinkEndsAt=-1.f;return;}
+ if(Now<GourdDrinkEndsAt)return;
+ GourdDrinkEndsAt=-1.f;
+ if(GourdCharges<=0||GourdCharges>GourdCapacity||bWorldProgressSaveInProgress||bTalentAllocationInProgress
+    ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bEquipBestInProgress||bPersistentSaveWritesBlocked)return;
+ const float Before=Health;
+ --GourdCharges;
+ Health=FMath::Min(MaxHealth,Health+MaxHealth*0.30f);
+ if(!SaveWorldProgress()){++GourdCharges;Health=Before;return;}
+ OnHealthChanged(Health,MaxHealth);
+}
+void AMoonfallHeroPawn::RefillGourdAtShrine(AMoonfallCheckpointShrine* Shrine){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!IsValid(Shrine)||Shrine->IsActorBeingDestroyed()
+     ||Shrine->GetWorld()!=GetWorld()||!HasDiscoveredShrine(Shrine->ShrineId)||!FMath::IsFinite(Health)||Health<=0.f
+     ||IsRecentlyInCombatForAmbientAI()||IsDrinkingGourd()||GourdCharges<0||GourdCharges>=GourdCapacity
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+     ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bTalentAllocationInProgress||bEquipBestInProgress)return;
+ const FVector P=GetActorLocation(),S=Shrine->GetActorLocation();
+ if(P.ContainsNaN()||S.ContainsNaN()||FVector::DistSquared(P,S)>FMath::Square(220.f))return;
+ FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallGourdRefill),false,this);
+ Sight.AddIgnoredActor(Shrine);
+ if(GetWorld()->LineTraceTestByChannel(P,S+FVector(0.f,0.f,80.f),ECC_Visibility,Sight))return;
+ const int32 Before=GourdCharges;GourdCharges=GourdCapacity;
+ if(!SaveWorldProgress())GourdCharges=Before;
 }
 void AMoonfallHeroPawn::OptionsDown() {
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
@@ -8891,6 +8951,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->SageTutorialMask=static_cast<int32>(FirstlightTutorial.Mask);
  if((SageAdvancedLessons&~MoonfallFirstlightTutorial::AdvancedMask)!=0u)return false;
  Save->SageAdvancedLessonMask=static_cast<int32>(SageAdvancedLessons);
+ if(GourdCharges<0||GourdCharges>GourdCapacity)return false;
+ Save->GourdCharges=GourdCharges;
  Save->SageMemoryVersion=5;
  Save->SageDiscoveredReactions=static_cast<int32>(SageObservations.DiscoveredReactions);
  for(int P:SageObservations.AttackPatterns)Save->SageMemoryAttackPatterns.Add(P);
@@ -8946,6 +9008,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(Save->SageTutorialMask<0||Save->SageTutorialMask>31){bPersistentSaveWritesBlocked=true;return false;}
  const unsigned LoadedSageTutorial=static_cast<unsigned>(Save->SageTutorialMask);
  if(Save->SageAdvancedLessonMask<0||(static_cast<unsigned>(Save->SageAdvancedLessonMask)&~MoonfallFirstlightTutorial::AdvancedMask)!=0u){bPersistentSaveWritesBlocked=true;return false;}
+ if(Save->GourdCharges<0||Save->GourdCharges>GourdCapacity){bPersistentSaveWritesBlocked=true;return false;}
  MoonfallSkillMastery::SageLearning LoadedSage{};
  if(Save->SageMemoryVersion==4||Save->SageMemoryVersion==5){
   if(Save->SageMemoryAttackPatterns.Num()!=36||Save->SageMemoryAbilityCandidates.Num()!=36){bPersistentSaveWritesBlocked=true;return false;}
@@ -9552,6 +9615,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Monotonic completion: respawn cannot undo lessons learned since autosave.
  FirstlightTutorial.Mask|=LoadedSageTutorial;
  SageAdvancedLessons|=static_cast<unsigned>(Save->SageAdvancedLessonMask);
+ GourdCharges=Save->GourdCharges;
+ GourdDrinkEndsAt=-1.f;
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
@@ -9673,6 +9738,8 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  SwordFlowStep = 0;
  NextMeleeAttackAt = 0.f;
  CombatCommitmentEndsAt = 0.f;
+ GourdDrinkEndsAt=-1.f;
+ GourdCharges=GourdCapacity;
  HitComboStage = 0;
  LastHitComboTarget.Reset();
  LastSuccessfulHitAt = -100.f;
