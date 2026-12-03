@@ -4474,6 +4474,24 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    // Moon Sage teaches through the existing optional action-driven lessons.
   }
+  // Contextual advanced lessons derive from saved combat and world milestones.
+  // Never replace the primary objective or a live ambient event.
+  bool bSageAdvanced=false;
+  if(!bSanctuaryObjective){
+   const auto& Learning=Hero->GetSageLearning();
+   int Hits=0,Reactions=0;
+   if(MoonfallSkillMastery::SageLearningValid(Learning)){
+    for(int H:Learning.Hits)Hits+=H;
+    for(int R:Learning.Reactions)Reactions+=R;
+    FString Lesson;
+    if(Hits==0&&Cleared==0)Lesson=TEXT("P: Equip a spell, then land a hit on a hostile enemy.");
+    else if(Reactions==0&&Cleared==0)Lesson=TEXT("Combine Flame and Frost to trigger Thermal Shock.");
+    else if(Cleared==0&&Discovered>0)Lesson=TEXT("Defeat dungeon bosses to unlock elemental echoes.");
+    if(!Lesson.IsEmpty()&&Context.StartsWith(TEXT("J: atlas"))){
+     Context=TEXT("MOON SAGE: ")+Lesson;bSageAdvanced=true;
+    }
+   }
+  }
   // Keep the primary objective and existing tracker bounds unchanged.
   // A known crime takes priority over ambient context until evidence expires.
   if(const auto* CrimeMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
@@ -4482,6 +4500,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 GuardWarning=CrimeMode->GetGuardStrikeWarningSeconds(Hero);
    if(GuardWarning>0)Context=FString::Printf(TEXT("GUARD STRIKE | %ds"),GuardWarning);
   }
+  // Guard warnings always supersede optional teaching.
+  if(!Context.StartsWith(TEXT("MOON SAGE: ")))bSageAdvanced=false;
   const float Width = FMath::Min(560.f, Canvas->SizeX - 40.f);
   const float Left = 20.f;
   // The quest tracker must not cover the centered boss health/attack HUD.
@@ -4510,7 +4530,7 @@ void AMoonfallCombatHUD::DrawHUD()
   // The tracker uses the real current-region seal below, not a generic icon.
   DrawText(bSanctuaryObjective
       ? (bFirstlightLessons?TEXT("MOON SAGE | GUIDANCE"):TEXT("SHATTERED SANCTUARY | FIRST STEPS"))
-      : TEXT("WORLD QUEST TRACKER  |  EXPLORATION"),
+      : (bSageAdvanced?TEXT("WORLD QUEST | MOON SAGE"):TEXT("WORLD QUEST TRACKER  |  EXPLORATION")),
     FLinearColor(0.72f, 0.92f, 1.f), Left + 14.f, Top + 7.f, nullptr, 0.86f);
   // Region climate is a pure policy sample. Do not scan weather actors
   // or nearby residents from the frequently drawn HUD.
