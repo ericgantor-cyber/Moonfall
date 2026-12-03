@@ -1,7 +1,6 @@
 #pragma once
 #include <cmath>
 #include "MoonfallAttributes.h"
-#include "MoonfallSkillMastery.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
 // all six entries correspond to existing TryCast schools and their exact costs.
 namespace MoonfallSpellBook {
@@ -322,20 +321,6 @@ inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicSt
   default:break;
  }
  return Out;
-}
-// Techniques extend the same paid reaction, only on living ordinary enemies.
-// All control uses existing expiry and freeze immunity; no damage or extra cast.
-inline bool ApplyResearchTechnique(MoonfallSkillMastery::ResearchTechnique T,FDebuffs& D,float Now,bool Eligible){
- using E=MoonfallSkillMastery::ResearchTechnique;
- if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+DebuffDuration)||Now+DebuffDuration<=Now)return false;
- switch(T){
-  case E::GlacialRupture:return TryFreeze(D,Now,true);
-  case E::AshenSeal:D.WeakenUntil=Now+DebuffDuration;return true;
-  case E::VerdantFrost:
-   if(!DebuffActive(D.ChillUntil,Now))D.ChillSlow=0.20f;
-   D.ChillUntil=Now+DebuffDuration;return true;
-  default:return false;
- }
 }
 inline bool MarkActive(FElementMark Mark,float Now) {
  return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
