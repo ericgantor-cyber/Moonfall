@@ -3258,6 +3258,8 @@ void AMoonfallCombatHUD::DrawHUD()
         if(!Reactions.IsEmpty())Reactions+=TEXT(" | ");
         Reactions+=FString(ANSI_TO_TCHAR(S::Spells[Other].School))+TEXT(": ")+ANSI_TO_TCHAR(S::ReactionName(Reaction));
        }
+       const int LearnedReaction=M::SageFavoriteReaction(Hero->GetSageLearning());
+       if(LearnedReaction>0&&LearnedReaction<7)Reactions+=FString::Printf(TEXT(" | HABIT: %s"),ANSI_TO_TCHAR(S::ReactionName(static_cast<S::ReactionId>(LearnedReaction))));
        if(Reactions.IsEmpty())Reactions=Selected.bHealing?TEXT("Restoration: effective combat healing earns mastery"):TEXT("No direct elemental reactions");
        float TW=0.f,TH=0.f;
        GetTextSize(*Reactions,TW,TH,nullptr,0.55f);
