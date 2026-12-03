@@ -382,24 +382,20 @@ constexpr ResearchTechnique TechniqueFor(int Reaction,int RankA,int RankB,int Bo
   default:return ResearchTechnique::None;
  }
 }
-// Transient player intent, never saved or granted automatically. Every
-// attempted cast of the selected school reaching target acquisition spends
-// the preparation. Other schools may establish the player's reaction mark.
-struct TechniquePreparation {
- int School=-1;unsigned Mask=0;
- constexpr void Clear(){School=-1;Mask=0;}
- constexpr bool Arm(int Selected,unsigned Unlocked){
-  if(Selected<0||Selected>=6||Selected==3||Unlocked==0u||(Unlocked&~126u)!=0u)return false;
-  School=Selected;Mask=Unlocked;return true;
+// A technique is an explicitly equipped variant of a normal spell, not a
+// separate preparation action. The player must cast and form its reaction.
+struct SageLoadout {
+ int Reaction[2]{0,0};
+ constexpr void Clear(){Reaction[0]=Reaction[1]=0;}
+ constexpr bool Equip(int Hand,int Id,unsigned Unlocked){
+  if(Hand<0||Hand>1||Id<0||Id>6||(Unlocked&~126u)!=0u)return false;
+  if(Id!=0&&!(Unlocked&(1u<<Id)))return false;
+  Reaction[Hand]=Id;return true;
  }
- constexpr unsigned Take(int Selected,bool Single){
-  if(Selected!=School)return 0u;
-  const unsigned Ready=Single?Mask:0u;Clear();return Ready;
+ constexpr bool Matches(int Hand,int Id,bool Single)const{
+  return Single&&Hand>=0&&Hand<=1&&Id>=1&&Id<=6&&Reaction[Hand]==Id;
  }
 };
-constexpr bool PreparedReaction(unsigned Mask,int Reaction){
- return (Mask&~126u)==0u&&Reaction>=1&&Reaction<=6&&(Mask&(1u<<Reaction))!=0u;
-}
 inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated,int Reaction=0){
  if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||Reaction<0||Reaction>=7||!SageLearningValid(L))return false;
  // Age every school together, preserving relative usage while allowing new habits.
