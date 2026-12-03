@@ -188,6 +188,23 @@ int main(){
   }
  }
 
+ // Mastery screen uses identical geometry for rendering and input.
+ for(int W=320;W<=1920;W+=40)for(int H=360;H<=1080;H+=40){
+  const auto L=B::Layout(float(W),float(H),true);
+  for(int Id=1;Id<=6;++Id){
+   const auto N=B::MasteryNode(L,Id);
+   assert(N.W>0&&N.H>0&&N.X>=L.RowX&&N.X+N.W<=L.RowX+L.RowWidth+0.01f);
+   assert(N.Y>=L.RowY&&N.Y+N.H<=L.DetailsY);
+   assert(B::Hit(L,N.X+N.W*.5f,N.Y+N.H*.5f,true,true)==Id-1);
+  }
+ }
+ assert(B::StepMasterySelection(6,1)==8);
+ assert(B::StepMasterySelection(8,1)==11);
+ assert(B::StepMasterySelection(11,1)==7);
+ assert(B::StepMasterySelection(7,1)==9);
+ assert(B::StepMasterySelection(9,1)==10);
+ assert(B::StepMasterySelection(10,1)==10);
+ assert(B::StepMasterySelection(6,-1)==5);
  // Exact Moon Sage guidance must agree with every valid XP and target rank.
  for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
   const int Expected=M::RankThresholds[Target]>XP?M::RankThresholds[Target]-XP:0;
