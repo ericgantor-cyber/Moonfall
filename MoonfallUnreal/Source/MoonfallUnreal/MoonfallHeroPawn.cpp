@@ -8850,6 +8850,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
  }
  if(!MoonfallSkillMastery::SageLearningValid(SageObservations))return false;
+ if((FirstlightTutorial.Mask&~31u)!=0u)return false;
+ Save->SageTutorialMask=static_cast<int32>(FirstlightTutorial.Mask);
  Save->SageMemoryVersion=2;
  for(int R:SageObservations.Reactions)Save->SageMemoryReactions.Add(R);
  for(int I=0;I<6;++I){
@@ -8898,6 +8900,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
  MoonfallSkillMastery::State LoadedCampaignMastery{};
+ if(Save->SageTutorialMask<0||Save->SageTutorialMask>31){bPersistentSaveWritesBlocked=true;return false;}
+ const unsigned LoadedSageTutorial=static_cast<unsigned>(Save->SageTutorialMask);
  MoonfallSkillMastery::SageLearning LoadedSage{};
  if(Save->SageMemoryVersion==0){
   if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()||!Save->SageMemoryReactions.IsEmpty()){ 
@@ -9485,6 +9489,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Restore Sage memory only on initial load, never rewind recent observations on respawn.
  if(!bWorldProgressInitialized)SageObservations=LoadedSage;
+ // Monotonic completion: respawn cannot undo lessons learned since autosave.
+ FirstlightTutorial.Mask|=LoadedSageTutorial;
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
