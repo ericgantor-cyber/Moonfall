@@ -3589,7 +3589,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
    if(HasAuthority()&&bReactionEligible&&TargetUsable())
-    MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f);
+    MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f,Reaction>1.f?static_cast<int>(ReactionKind):0);
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
@@ -8850,7 +8850,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
  }
  if(!MoonfallSkillMastery::SageLearningValid(SageObservations))return false;
- Save->SageMemoryVersion=1;
+ Save->SageMemoryVersion=2;
+ for(int R:SageObservations.Reactions)Save->SageMemoryReactions.Add(R);
  for(int I=0;I<6;++I){
   Save->SageMemoryHits.Add(SageObservations.Hits[I]);
   Save->SageMemoryVictories.Add(SageObservations.Victories[I]);
@@ -8899,10 +8900,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MoonfallSkillMastery::State LoadedCampaignMastery{};
  MoonfallSkillMastery::SageLearning LoadedSage{};
  if(Save->SageMemoryVersion==0){
-  if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()){
+  if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()||!Save->SageMemoryReactions.IsEmpty()){ 
    bPersistentSaveWritesBlocked=true;return false;
   }
- }else if(Save->SageMemoryVersion==1&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
+ }else if((Save->SageMemoryVersion==1||Save->SageMemoryVersion==2)&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
+  if(Save->SageMemoryVersion==2){
+   if(Save->SageMemoryReactions.Num()!=7){bPersistentSaveWritesBlocked=true;return false;}
+   for(int I=0;I<7;++I)LoadedSage.Reactions[I]=Save->SageMemoryReactions[I];
+  }else if(!Save->SageMemoryReactions.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
   for(int I=0;I<6;++I){
    LoadedSage.Hits[I]=Save->SageMemoryHits[I];
    LoadedSage.Victories[I]=Save->SageMemoryVictories[I];
