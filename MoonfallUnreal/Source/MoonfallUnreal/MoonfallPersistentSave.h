@@ -68,6 +68,7 @@ public:
  UPROPERTY() TArray<int32> SageMemoryHits;
  UPROPERTY() TArray<int32> SageMemoryVictories;
  UPROPERTY() TArray<int32> SageMemoryReactions;
+ UPROPERTY() int32 SageDiscoveredReactions=0;
  UPROPERTY() TArray<int32> SageMemoryAffinity;
  UPROPERTY() TArray<int32> SageMemoryAttackPatterns;
  UPROPERTY() TArray<int32> SageMemoryAbilityCandidates;
