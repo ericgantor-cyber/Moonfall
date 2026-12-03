@@ -209,6 +209,47 @@ constexpr EchoSignature EvolvedEcho(int School,int Rank,int Victories){
 constexpr int EchoPenetration(int Resistance,int Penetration){
  return Resistance>0&&Penetration==200?(Resistance>Penetration?Resistance-Penetration:0):Resistance;
 }
+// Moon Sage is a read-only projection of the same saved progression used by combat.
+enum class SageGoal {Unavailable,TrainSchool,DefeatRegionalBosses,TrainPartner,DefeatWorldBosses,CompletePartnerRegion,CompleteWorld,Complete};
+struct Evolution {bool Valid=false,Hidden=false,Ultimate=false;SageGoal Goal=SageGoal::Unavailable;int Remaining=0;};
+constexpr Evolution AnalyzeEvolution(int School,int Rank,int PartnerRank,int Regional,int PartnerRegional,int Total){
+ if(SynthesisPartner(School)<0||Rank<0||Rank>MaxRank||PartnerRank<0||PartnerRank>MaxRank
+    ||Regional<0||Regional>5||PartnerRegional<0||PartnerRegional>5||Total<Regional+PartnerRegional||Total>30)return {};
+ const bool Hidden=Rank>=7&&PartnerRank>=3&&Regional>=3;
+ const bool Ultimate=Rank==10&&PartnerRank==10&&Regional==5&&PartnerRegional==5&&Total==30;
+ Evolution E{true,Hidden,Ultimate,SageGoal::Complete,0};
+ if(Ultimate)return E;
+ if(Rank<3){E.Goal=SageGoal::TrainSchool;E.Remaining=3-Rank;}
+ else if(Regional<1){E.Goal=SageGoal::DefeatRegionalBosses;E.Remaining=1-Regional;}
+ else if(PartnerRank<3){E.Goal=SageGoal::TrainPartner;E.Remaining=3-PartnerRank;}
+ else if(Rank<7){E.Goal=SageGoal::TrainSchool;E.Remaining=7-Rank;}
+ else if(Regional<3){E.Goal=SageGoal::DefeatRegionalBosses;E.Remaining=3-Regional;}
+ else if(Rank<10){E.Goal=SageGoal::TrainSchool;E.Remaining=10-Rank;}
+ else if(Regional<5){E.Goal=SageGoal::DefeatRegionalBosses;E.Remaining=5-Regional;}
+ else if(PartnerRank<10){E.Goal=SageGoal::TrainPartner;E.Remaining=10-PartnerRank;}
+ else if(PartnerRegional<5){E.Goal=SageGoal::CompletePartnerRegion;E.Remaining=5-PartnerRegional;}
+ else {E.Goal=SageGoal::CompleteWorld;E.Remaining=30-Total;}
+ return E;
+}
+// Secret and ultimate evolutions alter one existing paid cast; no extra damage event.
+struct EvolutionEffects {float Primary=1.f,Periodic=1.f,Healing=1.f,Splash=1.f;float Slow=0.f;int Penetration=0;};
+constexpr EvolutionEffects EvolutionFor(int School,const Evolution& E){
+ if(!E.Valid||!E.Hidden||School<0||School>=6)return {};
+ const float U=E.Ultimate?2.f:1.f;
+ switch(School){
+  case 0:case 5:return {1.f,1.f+0.05f*U,1.f,1.f,0.f,0};
+  case 1:return {1.f,1.f,1.f,1.f,0.025f*U,0};
+  case 2:return {1.f,1.f,1.f,1.f,0.f,E.Ultimate?200:100};
+  case 3:return {1.f,1.f,1.f+0.03f*U,1.f,0.f,0};
+  case 4:return {1.f,1.f,1.f,1.f+0.05f*U,0.f,0};
+  default:return {};
+ }
+}
+constexpr int TotalEchoPenetration(int Resistance,int Echo,int Secret){
+ if(Resistance<=0)return Resistance;
+ const int Amount=(Echo==200?200:0)+(Secret==100||Secret==200?Secret:0);
+ return Resistance>Amount?Resistance-Amount:0;
+}
 // Hostile school specialization shares the ten existing rank thresholds.
 constexpr bool IsElementSchool(int School){return School>=0&&School<6;}
 constexpr bool IsHostileSchool(int School){return IsElementSchool(School)&&School!=3;}

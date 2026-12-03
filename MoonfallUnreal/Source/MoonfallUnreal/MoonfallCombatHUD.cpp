@@ -3196,8 +3196,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const int Partner=M::SynthesisPartner(SelectedSpell);
      const auto Fusion=M::Synthesis(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),Hero->GetTotalDefeatedDungeonBosses());
      const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
-     const FString Progress=Fusion.Tier==3?FString::Printf(TEXT("%s III | MAX SYNTHESIS"),FusionName)
-          :FString::Printf(TEXT("%s %d/3 | both rank %d + %d bosses"),FusionName,Fusion.Tier,Fusion.NextRank,Fusion.NextBosses);
+     const FString Progress=FString::Printf(TEXT("%s %d/3"),FusionName,Fusion.Tier);
      const int EchoZone=M::EchoRegion(SelectedSpell);
      const auto Echo=M::BossEcho(SelectedSpell,Hero->GetDefeatedDungeonBossCount(EchoZone));
      const TCHAR* EchoNames[]={TEXT("ASHEN"),TEXT("GLACIAL"),TEXT("ECLIPSE"),TEXT("FORGE"),TEXT("STORM"),TEXT("VERDANT")};
@@ -3208,7 +3207,28 @@ void AMoonfallCombatHUD::DrawHUD()
       Effect+=FString(TEXT(" | "))+SignatureNames[SelectedSpell];
      }
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
-     DrawText(Progress+TEXT(" | ")+EchoLabel,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
+     const auto Evo=M::AnalyzeEvolution(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),
+         Hero->GetDefeatedDungeonBossCount(EchoZone),Hero->GetDefeatedDungeonBossCount(M::EchoRegion(Partner)),
+         Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* HiddenNames[]={TEXT("CINDER HEART"),TEXT("WINTER SOUL"),TEXT("VOID KEY"),TEXT("LIVING LIGHT"),TEXT("TEMPEST HEART"),TEXT("THORN SOUL")};
+     const TCHAR* UltimateNames[]={TEXT("ETERNAL PYRE"),TEXT("ABSOLUTE WINTER"),TEXT("ECLIPSE SOVEREIGN"),TEXT("DAWN ETERNAL"),TEXT("SKY SOVEREIGN"),TEXT("VERDANT ETERNITY")};
+     const FString Identity=Evo.Ultimate?UltimateNames[SelectedSpell]:Evo.Hidden?HiddenNames[SelectedSpell]:TEXT("HIDDEN EVOLUTION");
+     DrawText(Progress+TEXT(" | ")+EchoLabel+TEXT(" | ")+Identity,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
+     if(S::HasSageDetails(Book)){
+      const TCHAR* Goal=TEXT("Progress unavailable");
+      switch(Evo.Goal){
+       case M::SageGoal::TrainSchool:Goal=TEXT("School ranks needed");break;
+       case M::SageGoal::DefeatRegionalBosses:Goal=TEXT("Regional bosses needed");break;
+       case M::SageGoal::TrainPartner:Goal=TEXT("Partner school ranks needed");break;
+       case M::SageGoal::CompletePartnerRegion:Goal=TEXT("Partner region bosses needed");break;
+       case M::SageGoal::CompleteWorld:Goal=TEXT("World dungeon bosses needed");break;
+       case M::SageGoal::Complete:Goal=TEXT("Ultimate evolution achieved");break;
+       default:break;
+      }
+      const FString Advice=Evo.Ultimate?FString(TEXT("MOON SAGE: Ultimate evolution achieved"))
+          :FString::Printf(TEXT("MOON SAGE: %s %d"),Goal,Evo.Remaining);
+      DrawText(Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.65f);
+     }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);

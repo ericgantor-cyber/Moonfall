@@ -86,6 +86,24 @@ int main(){
  assert(M::EchoPenetration(125,200)==0);
  assert(M::EchoPenetration(3000,200)==2800);
  assert(M::EchoPenetration(3000,201)==3000);
+ for(int School=0;School<6;++School)for(int A=0;A<=10;++A)for(int B=0;B<=10;++B)
+ for(int R=0;R<=5;++R)for(int P=0;P<=5;++P)for(int T=0;T<=30;++T){
+  const auto E=M::AnalyzeEvolution(School,A,B,R,P,T);
+  if(T<R+P){assert(!E.Valid&&!E.Hidden&&!E.Ultimate);continue;}
+  assert(E.Valid);
+  assert(E.Hidden==(A>=7&&B>=3&&R>=3));
+  assert(E.Ultimate==(A==10&&B==10&&R==5&&P==5&&T==30));
+  assert(E.Ultimate?E.Goal==M::SageGoal::Complete:E.Remaining>0);
+  const auto F=M::EvolutionFor(School,E);
+  assert(F.Periodic>=1.f&&F.Periodic<=1.1f&&F.Healing>=1.f&&F.Healing<=1.06f);
+  assert(F.Slow>=0.f&&F.Slow<=0.05f&&F.Penetration>=0&&F.Penetration<=200);
+  assert(F.Splash>=1.f&&F.Splash<=1.1f);
+ }
+ assert(!M::AnalyzeEvolution(0,11,10,5,5,30).Valid);
+ assert(!M::AnalyzeEvolution(6,10,10,5,5,30).Valid);
+ assert(M::TotalEchoPenetration(3000,200,200)==2600);
+ assert(M::TotalEchoPenetration(50,200,100)==0);
+ assert(M::TotalEchoPenetration(-1500,200,200)==-1500);
  assert(M::CombinedElementBonusBps(-1,300,150)==0&&M::CombinedElementBonusBps(10,301,150)==0);
  for(int R=0;R<=M::MaxRank;++R){
   assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)])==R);
