@@ -1,6 +1,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCharacterPresentation.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallFirstlightTutorial.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include <cassert>
 #include <limits>
 #ifdef NDEBUG
@@ -113,6 +114,46 @@ int main(){
  assert(!M::SageLearningValid(PartialResearch));
  assert(M::SageKnownCandidates(PartialResearch,0,2)==0);
  assert(!M::SageDiscoverAbilities(PartialResearch,0,2,2));
+
+ // Sage grants knowledge, never automatic combat effects. Player intent is one-shot.
+ namespace B=MoonfallSpellBook;
+ using Technique=M::ResearchTechnique;
+ static_assert(static_cast<int>(B::ReactionId::ThermalShock)==1);
+ static_assert(static_cast<int>(B::ReactionId::Firestorm)==3);
+ static_assert(static_cast<int>(B::ReactionId::WildGrowth)==6);
+ const auto Evidence=M::SageTechniqueResearch(Research);
+ assert(Evidence.BossClasses==12&&Evidence.BossPatterns==108);
+ for(int R=0;R<=7;++R)for(int A=0;A<=11;++A)for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
+  const bool Ready=A>=8&&A<=10&&D>=8&&D<=10&&Bosses>=10&&Bosses<=30;
+  const auto Expected=!Ready?Technique::None:R==1?Technique::GlacialRupture:R==3?Technique::AshenSeal:R==6?Technique::VerdantFrost:Technique::None;
+  assert(M::TechniqueFor(R,A,D,Bosses,Evidence,126u)==Expected);
+ }
+ assert(M::TechniqueFor(1,8,8,10,{1,8},2u)==Technique::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,7},2u)==Technique::None);
+ assert(M::TechniqueFor(1,8,8,10,{2,8},0u)==Technique::None);
+ M::TechniquePreparation Prep{};
+ assert(Prep.Take(0,true)==0u);
+ assert(!Prep.Arm(3,2u)&&!Prep.Arm(0,0u)&&!Prep.Arm(0,4u));
+ assert(Prep.Arm(0,10u)&&Prep.Take(1,true)==0u&&Prep.Mask==0u);
+ assert(Prep.Arm(0,10u)&&Prep.Take(0,false)==0u&&Prep.Mask==0u);
+ assert(Prep.Arm(0,10u));
+ const unsigned Ready=Prep.Take(0,true);
+ assert(M::PreparedReaction(Ready,1)&&M::PreparedReaction(Ready,3)&&!M::PreparedReaction(Ready,6));
+ assert(Prep.Take(0,true)==0u);
+ assert(!M::PreparedReaction(128u,1));
+ B::FDebuffs D{};
+ assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,false));
+ assert(B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,true));
+ assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,1.f,true));
+ assert(B::ApplyResearchTechnique(Technique::AshenSeal,D,7.f,true)&&D.WeakenUntil==10.f);
+ assert(B::ApplyResearchTechnique(Technique::VerdantFrost,D,8.f,true)&&D.ChillUntil==11.f);
+ for(int W=280;W<=1920;W+=20){
+  const auto L=B::Layout(float(W),720.f,true);
+  if(B::TechniqueWidth(L)>=70.f){
+   assert(B::Hit(L,B::TechniqueX(L)+1.f,L.TabY+1.f,true)==B::PrepareTechnique);
+   assert(B::Hit(L,L.TabX+1.f,L.TabY+1.f,true)==B::Tab);
+  }
+ }
 
  // Exact Moon Sage guidance must agree with every valid XP and target rank.
  for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
