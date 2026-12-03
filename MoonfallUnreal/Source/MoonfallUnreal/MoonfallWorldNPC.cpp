@@ -683,6 +683,16 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   else if(LastConversationMood==EMoonfallNpcMood::Wary)
    Reaction=FText::FromString(TEXT("I would rather keep our distance for now."));
  }
+ // Friendly faction standing is meaningful even before the trusted tier.
+ // Preserve authored greetings, ancestry, strong bonds and contract priority.
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Friendly")
+     &&Bond>-60&&Bond<60){
+  const TCHAR* Welcome=IsMerchantServiceRole(SocialRole)?TEXT(" Your good name is known among our traders."):
+      SocialRole==FName(TEXT("Guard"))?TEXT(" You have earned the goodwill of our watch."):
+      SocialRole==FName(TEXT("Scout"))?TEXT(" Our scouts speak well of you."):
+      TEXT(" You are welcome among our people.");
+  Reaction=FText::FromString(Reaction.ToString()+Welcome);
+ }
  // Accepted one-time contracts have useful, contextual status.
  if (!bAmbientVisitor && Disposition != TEXT("Hostile")
      && Hero->SupportsResidentContract(ResidentId)
@@ -826,6 +836,43 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   else if(Tier==AlignmentTier::Virtuous&&LastConversationMood==EMoonfallNpcMood::Warm)
    AlignmentLine=TEXT(" It is good to see a kind face.");
   if(AlignmentLine)Reaction=FText::FromString(Reaction.ToString()+AlignmentLine);
+ }
+ // Only the actual recruited companion may speak about active party orders.
+ // This is read-only dialogue: it cannot change stance, bond or health.
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ const bool bActiveCompanion=!bAmbientVisitor&&IsValid(Mode)&&Mode->GetLocalCompanionForHero(Hero)==this;
+ if(bActiveCompanion&&Disposition!=TEXT("Hostile")&&Bond>=60){
+  const TCHAR* PartyLine=nullptr;
+  if(bCompanionDowned)PartyLine=TEXT(" I need help before I can travel again.");
+  else if(Mode->LocalCompanionStance==EMoonfallCompanionStance::Hold)PartyLine=TEXT(" I will hold this position until you give another order.");
+  else if(Mode->LocalCompanionStance==EMoonfallCompanionStance::Passive)PartyLine=TEXT(" I will stay out of the fighting unless you change my orders.");
+  else if(Mode->LocalCompanionStance==EMoonfallCompanionStance::Follow){
+   PartyLine=Mode->LocalCompanionRole==EMoonfallCompanionRole::Protector?TEXT(" I will watch your flank as we travel."):
+       Mode->LocalCompanionRole==EMoonfallCompanionRole::Striker?TEXT(" I am ready to support your next fight."):
+       TEXT(" I am ready to travel with you.");
+  }
+  if(PartyLine)Reaction=FText::FromString(Reaction.ToString()+PartyLine);
+  // A calm, following companion can comment on existing campaign progress.
+  // These records describe the hero's achievements, not shared eyewitness memory.
+  if(!bCompanionDowned&&Mode->LocalCompanionStance==EMoonfallCompanionStance::Follow
+      &&!Hero->IsRecentlyInCombatForAmbientAI()){
+   const int32 Victories=Hero->GetTotalDefeatedDungeonBosses();
+   const int32 Discovered=Hero->GetTotalDiscoveredDungeons();
+   const TCHAR* ProgressLine=nullptr;
+   if(Victories==30)ProgressLine=TEXT(" You have defeated every mainland dungeon boss.");
+   else if(Victories>=5&&Victories<30)ProgressLine=TEXT(" Your victories are making a difference across the mainland.");
+   else if(Victories>0&&Victories<5)ProgressLine=TEXT(" You have already faced a dungeon boss and prevailed.");
+   else if(Victories==0&&Discovered>=5&&Discovered<=30)ProgressLine=TEXT(" You have found several dungeon entrances. There is much left to explore.");
+   if(ProgressLine)Reaction=FText::FromString(Reaction.ToString()+ProgressLine);
+  }
+ }
+ const int32 RegionalDanger=GetLocalRegionalDanger();
+ if(!bWarningSpoken&&!bMemorySpoken&&!bAmbientVisitor&&!bActiveCompanion&&Disposition!=TEXT("Hostile")&&RegionalDanger>=65&&RegionalDanger<=100){
+  const TCHAR* RegionalWarning=SocialRole==FName(TEXT("Guard"))?TEXT(" The province is on alert. We are keeping close to our posts."):
+      IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues, but I am staying close to my stall."):
+      SocialRole==FName(TEXT("Scout"))?TEXT(" The roads are dangerous. I am staying near the settlement."):
+      TEXT(" The province is on alert. I am staying close to home.");
+  Reaction=FText::FromString(Reaction.ToString()+RegionalWarning);
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood
