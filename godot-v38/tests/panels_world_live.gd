@@ -274,9 +274,9 @@ func _run()->void:
  game.call("_toggle_menu")
 
  # A real physical wall reached during a locked guardian tell blocks impact.
- var guardian_body:CharacterBody3D=enemy.get("body") as CharacterBody3D
- if is_instance_valid(guardian_body):
-  var original_guard_pos:Vector3=guardian_body.global_position
+ var cover_guardian_body:CharacterBody3D=enemy.get("body") as CharacterBody3D
+ if is_instance_valid(cover_guardian_body):
+  var original_guard_pos:Vector3=cover_guardian_body.global_position
   var saved_hero_position:Vector3=player.global_position
   var saved_hero_hp:float=float(game.get("hp"))
   var saved_mounted:bool=bool(game.get("mounted"))
@@ -285,11 +285,11 @@ func _run()->void:
   var saved_actors:Dictionary=game.get("atlas_regional_guardian_actors")
   var was_physics_active:bool=game.is_physics_processing()
   game.set_physics_process(false)
-  guardian_body.global_position=Vector3(-40.0,80.0,0.0)
+  cover_guardian_body.global_position=Vector3(-40.0,80.0,0.0)
   player.global_position=Vector3(-36.0,80.0,0.0)
   var test_guardian:Dictionary={
-   "alive":true,"zone":int(game.get("region_index")),"body":guardian_body,
-   "regional_guardian_trait":0,"trait_origin":guardian_body.global_position,
+   "alive":true,"zone":int(game.get("region_index")),"body":cover_guardian_body,
+   "regional_guardian_trait":0,"trait_origin":cover_guardian_body.global_position,
    "trait_target":player.global_position,"trait_facing":Vector2.RIGHT,
    "trait_warning_until":float(game.get("map_time"))+1.0
   }
@@ -305,7 +305,7 @@ func _run()->void:
   game.add_child(wall)
   wall.global_position=Vector3(-38.0,80.45,0.0)
   await physics_frame
-  check(not bool(game.call("_has_clear_sight",guardian_body,player)),"Physical cover breaks guardian sight")
+  check(not bool(game.call("_has_clear_sight",cover_guardian_body,player)),"Physical cover breaks guardian sight")
   test_guardian["trait_warning_until"]=float(game.get("map_time"))-0.001
   game.set("mounted",false)
   game.set("dodge_time",0.0)
@@ -317,13 +317,13 @@ func _run()->void:
   check(int(game.get("guardian_trait_counters"))==counters_before+1,"Cover counts as a guardian counter")
   wall.queue_free()
   await physics_frame
-  check(bool(game.call("_has_clear_sight",guardian_body,player)),"Removing cover restores guardian sight")
+  check(bool(game.call("_has_clear_sight",cover_guardian_body,player)),"Removing cover restores guardian sight")
   test_guardian["trait_warning_until"]=float(game.get("map_time"))-0.001
   game.set("hp",float(game.get("max_hp")))
   game.set("guardian_trait_attack_clock",0.0)
   game.call("_guardian_update_trait_attacks",0.12)
   check(int(game.get("guardian_trait_hits"))==hits_before+1,"Unobstructed marked guardian strike still lands")
-  guardian_body.global_position=original_guard_pos
+  cover_guardian_body.global_position=original_guard_pos
   player.global_position=saved_hero_position
   game.set("hp",saved_hero_hp)
   game.set("mounted",saved_mounted)
