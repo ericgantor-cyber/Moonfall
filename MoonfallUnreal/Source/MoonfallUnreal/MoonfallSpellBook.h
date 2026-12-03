@@ -500,6 +500,21 @@ inline constexpr int TechniqueSchool(int Id){
  switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
 }
 inline constexpr int EntrySchool(int I){return IsTechniqueEntry(I)?TechniqueSchool(EntryReaction(I)):IsValid(I)?I:-1;}
+// Evaluate from a validated progression snapshot rather than the gameplay
+// getter, which intentionally rejects reads during a save/load transaction.
+inline constexpr unsigned TechniqueMaskFor(int School,const MoonfallSkillMastery::State& Mastery,
+ int Bosses,const MoonfallSkillMastery::SageLearning& Memory){
+ namespace M=MoonfallSkillMastery;
+ if(!IsValid(School)||School==3||!M::Valid(Mastery)||!M::SageLearningValid(Memory))return 0u;
+ const auto R=M::SageTechniqueResearch(Memory);
+ unsigned Mask=0u;
+ for(int Other=0;Other<SpellCount;++Other){
+  const int Pair=static_cast<int>(ReactionPair(School,Other));
+  if(M::TechniqueFor(Pair,M::Rank(Mastery.ElementXP[School]),M::Rank(Mastery.ElementXP[Other]),Bosses,R,Memory.DiscoveredReactions)!=M::ResearchTechnique::None)
+   Mask|=1u<<Pair;
+ }
+ return Mask;
+}
 // Invalid or no-longer-earned variants degrade to the saved ordinary school.
 inline constexpr int RestorableTechnique(int Id,int School,unsigned Unlocked){
  return Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&(Unlocked&~126u)==0u&&(Unlocked&(1u<<Id))!=0u?Id:0;
