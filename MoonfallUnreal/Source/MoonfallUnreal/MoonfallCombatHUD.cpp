@@ -3083,32 +3083,63 @@ void AMoonfallCombatHUD::DrawHUD()
     const float TX=MoonfallSpellBook::TechniqueX(Book),TW=MoonfallSpellBook::TechniqueWidth(Book);
     DrawRect(FLinearColor(0.29f,0.30f,0.48f),TX,Book.TabY,TW,Book.TabHeight);
     DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
-    DrawText(bTechniquePage?TEXT("SPELLS"):TEXT("SAGE ABILITIES"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,TW<120.f?0.49f:0.70f);
+    DrawText(bTechniquePage?TEXT("SPELLS"):TEXT("SAGE MASTERY"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,TW<120.f?0.49f:0.70f);
    }
    if(bTechniquePage){
     namespace S=MoonfallSpellBook;
+    namespace M=MoonfallSkillMastery;
+    const bool Grid=S::MasteryGrid(Book);
+    const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
+    if(Grid){
+     const auto Tier2=S::MasteryNode(Book,2);
+     DrawText(TEXT("I  |  ELEMENTAL RESEARCH"),FLinearColor(0.76f,0.82f,0.97f),Book.RowX,Book.RowY,nullptr,0.70f);
+     DrawText(TEXT("II  |  ADVANCED SYNTHESIS"),FLinearColor(0.89f,0.77f,0.50f),Book.RowX,Tier2.Y-20.f,nullptr,0.70f);
+    }
     for(int Id=1;Id<=6;++Id){
      const int School=S::TechniqueSchool(Id);
      const bool Unlocked=(Hero->GetSageTechniqueMask(School)&(1u<<Id))!=0u;
      const bool Selected=Hero->SpellBookSelection==Id+5;
-     const float Y=Book.RowY+(Id-1)*Book.RowGap;
-     DrawRect(Selected?FLinearColor(0.31f,0.30f,0.48f):FLinearColor(0.10f,0.12f,0.21f),Book.RowX,Y,Book.RowWidth,Book.RowHeight);
-     DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
-     FString Label=FString(ANSI_TO_TCHAR(S::TechniqueName(Id)));
-     if(Hero->GetEquippedSageTechnique(true)==Id)Label+=TEXT(" [L]");
-     if(Hero->GetEquippedSageTechnique(false)==Id)Label+=TEXT(" [R]");
-     if(!Unlocked)Label+=TEXT(" - LOCKED");
-     DrawText(Label,Unlocked?FLinearColor::White:FLinearColor(0.65f,0.65f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.58f:0.83f);
-     if(Book.RowHeight>=35.f&&Book.Width>=500.f)
-      DrawText(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),FLinearColor(0.75f,0.84f,0.95f),Book.RowX+12.f,Y+19.f,nullptr,0.66f);
+     const auto N=S::MasteryNode(Book,Id);
+     const FLinearColor Accent=Unlocked?FLinearColor(0.54f,0.80f,0.69f):FLinearColor(0.40f,0.40f,0.48f);
+     DrawRect(Selected?FLinearColor(0.31f,0.30f,0.48f):FLinearColor(0.10f,0.12f,0.21f),N.X,N.Y,N.W,N.H);
+     DrawRect(Accent,N.X,N.Y,3.f,N.H);
+     if(Selected)DrawSelectionRail(N.X,N.Y,N.H);
+     DrawHoverFrame(N.X,N.Y,N.W,N.H);
+     FString Name=FString(ANSI_TO_TCHAR(S::TechniqueName(Id)));
+     if(!Grid)Name=FString::Printf(TEXT("%s  %s"),S::MasteryTier(Id)==1?TEXT("I"):TEXT("II"),*Name);
+     FString State=Unlocked?TEXT("LEARNED"):TEXT("LOCKED");
+     if(Hero->GetEquippedSageTechnique(true)==Id)State+=TEXT(" [L]");
+     if(Hero->GetEquippedSageTechnique(false)==Id)State+=TEXT(" [R]");
+     if(N.H<35.f)Name+=TEXT(" | ")+State;
+     float W=0.f,H=0.f;float Scale=Grid?0.72f:Book.Width<500.f?0.55f:0.83f;
+     GetTextSize(*Name,W,H,nullptr,Scale);
+     if(W>N.W-20.f){Scale=0.50f;GetTextSize(*Name,W,H,nullptr,Scale);}
+     if(W<=N.W-20.f)DrawText(Name,Unlocked?FLinearColor::White:FLinearColor(0.65f,0.65f,0.70f),N.X+10.f,N.Y+2.f,nullptr,Scale);
+     if(N.H>=35.f)DrawText(State,Accent,N.X+10.f,N.Y+20.f,nullptr,0.60f);
+     if(Grid&&N.H>=55.f)DrawSpellGlyph(N.X+N.W-18.f,N.Y+N.H-15.f,8.f,School);
     }
     const int Id=S::EntryReaction(Hero->SpellBookSelection);
     const int School=S::TechniqueSchool(Id);
-    if(S::HasCompactReadiness(Book)){
-     const bool Unlocked=(Hero->GetSageTechniqueMask(School)&(1u<<Id))!=0u;
-     DrawText(Unlocked?TEXT("Equip in either hand. Cast using normal controls."):TEXT("Not yet learned."),FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY,nullptr,Book.Width<500.f?0.51f:0.73f);
-     if(S::HasFullDetails(Book))DrawText(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),FLinearColor::White,Book.RowX,Book.DetailsY+20.f,nullptr,0.65f);
-    }
+    const bool Unlocked=(Hero->GetSageTechniqueMask(School)&(1u<<Id))!=0u;
+    const bool Advanced=S::MasteryTier(Id)==2;
+    // No enemy appraisal or combat advice; only owned ability requirements.
+    const float D=Book.DetailsY;
+    const auto DrawLine=[&](const FString& Line,float Y,FLinearColor Color,float Size){
+     if(Y+15.f>Book.EquipY)return;
+     float W=0.f,H=0.f;GetTextSize(*Line,W,H,nullptr,Size);
+     if(W>Book.RowWidth){Size=0.49f;GetTextSize(*Line,W,H,nullptr,Size);}
+     if(W<=Book.RowWidth&&Y+H<=Book.EquipY)DrawText(Line,Color,Book.RowX,Y,nullptr,Size);
+    };
+    const FLinearColor Ink(0.83f,0.85f,0.95f),Gold(0.90f,0.77f,0.52f);
+    DrawLine(FString::Printf(TEXT("KNOWLEDGE RANK %d/10 | %s"),Archive.Rank,ANSI_TO_TCHAR(M::SageArchiveTitle(Archive.Rank))),D,Gold,0.78f);
+    DrawLine(FString::Printf(TEXT("%s | %s"),ANSI_TO_TCHAR(S::TechniqueName(Id)),Unlocked?TEXT("LEARNED"):TEXT("LOCKED")),D+19.f,Ink,0.75f);
+    DrawLine(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),D+38.f,Ink,0.65f);
+    if(!Unlocked){
+     const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
+     DrawLine(FString::Printf(TEXT("MASTERY: both schools rank %d | BOSSES: %d/%d"),Advanced?9:8,Hero->GetTotalDefeatedDungeonBosses(),Advanced?15:10),D+57.f,Ink,0.60f);
+     DrawLine(FString::Printf(TEXT("RESEARCH: classes %d/%d | patterns %d/%d"),Research.BossClasses,Advanced?3:2,Research.BossPatterns,Advanced?12:8),D+76.f,Ink,0.60f);
+    }else DrawLine(TEXT("Equip in either hand. Use existing spell controls."),D+57.f,Ink,0.65f);
+    if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),D+95.f,Gold,0.60f);
    }else{
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
