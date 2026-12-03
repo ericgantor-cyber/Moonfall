@@ -3240,6 +3240,8 @@ void AMoonfallCombatHUD::DrawHUD()
        }
       }
       const FString Stage=Evo.Ultimate?TEXT("MASTERED"):Evo.Hidden?TEXT("ULTIMATE PATH"):TEXT("AWAKENING");
+      const int Favorite=M::SageFavorite(Hero->GetSageLearning());
+      if(Favorite>=0&&Favorite<S::SpellCount)Advice+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
       DrawText(TEXT("MOON SAGE | ")+Stage+TEXT(" | ")+Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
      if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
