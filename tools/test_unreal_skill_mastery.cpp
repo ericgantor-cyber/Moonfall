@@ -42,6 +42,16 @@ int main(){
  assert(M::Valid(S)&&M::RankFor(S,M::Skill::Agility)==0);
  assert(M::Rank(-1)==-1&&M::Rank(M::MaxXP+1)==-1);
  static_assert(M::MaxRank==10);
+ // Exact Moon Sage guidance must agree with every valid XP and target rank.
+ for(int XP=0;XP<=M::MaxXP;++XP)for(int Target=0;Target<=M::MaxRank;++Target){
+  const int Expected=M::RankThresholds[Target]>XP?M::RankThresholds[Target]-XP:0;
+  assert(M::SageXPRemaining(XP,Target)==Expected);
+ }
+ assert(M::SageXPRemaining(-1,3)==-1);
+ assert(M::SageXPRemaining(M::MaxXP+1,3)==-1);
+ assert(M::SageXPRemaining(0,-1)==-1);
+ assert(M::SageXPRemaining(0,M::MaxRank+1)==-1);
+
  // Synthesis has no mutation, no extra XP, and no uncapped stacking.
  for(int School=0;School<6;++School){
   const int Partner=M::SynthesisPartner(School);
