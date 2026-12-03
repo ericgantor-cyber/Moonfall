@@ -871,6 +871,10 @@ public:
  float ElementMasteryBonus(int32 School) const;
  const MoonfallSkillMastery::SageLearning& GetSageLearning() const { return SageObservations; }
  static constexpr int32 GourdCapacity=4;
+ static constexpr int32 GourdCapacityFor(int32 Bosses){return GourdCapacity+(Bosses>=5?1:0)+(Bosses>=15?1:0)+(Bosses>=25?1:0);}
+ static constexpr int32 GourdDrinkCountFor(int32 Bosses){return 1+(Bosses>=3?1:0)+(Bosses>=10?1:0);}
+ int32 GetGourdCapacity() const {return GourdCapacityFor(GetTotalDefeatedDungeonBosses());}
+ const TCHAR* GetGourdDrinkName() const {return GourdDrink==1?TEXT("MOONDEW"):GourdDrink==2?TEXT("IRONROOT"):TEXT("FIRSTLIGHT");}
  int32 GetGourdCharges() const {return GourdCharges;}
  bool IsDrinkingGourd() const {return GourdDrinkEndsAt>=0.f;}
  void RefillGourdAtShrine(AMoonfallCheckpointShrine* Shrine);
@@ -1295,6 +1299,9 @@ private:
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
  int32 GourdCharges=GourdCapacity;
+ int32 GourdDrink=0;
+ void CycleGourdDrink();
+ void ControllerGourdOrLeft();
  float GourdDrinkEndsAt=-1.f;
  void BeginGourdDrink();
  void TickGourdDrink();
