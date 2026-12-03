@@ -3215,19 +3215,32 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString Identity=Evo.Ultimate?UltimateNames[SelectedSpell]:Evo.Hidden?HiddenNames[SelectedSpell]:TEXT("HIDDEN EVOLUTION");
      DrawText(Progress+TEXT(" | ")+EchoLabel+TEXT(" | ")+Identity,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
      if(S::HasSageDetails(Book)){
-      const TCHAR* Goal=TEXT("Progress unavailable");
-      switch(Evo.Goal){
-       case M::SageGoal::TrainSchool:Goal=TEXT("School ranks needed");break;
-       case M::SageGoal::DefeatRegionalBosses:Goal=TEXT("Regional bosses needed");break;
-       case M::SageGoal::TrainPartner:Goal=TEXT("Partner school ranks needed");break;
-       case M::SageGoal::CompletePartnerRegion:Goal=TEXT("Partner region bosses needed");break;
-       case M::SageGoal::CompleteWorld:Goal=TEXT("World dungeon bosses needed");break;
-       case M::SageGoal::Complete:Goal=TEXT("Ultimate evolution achieved");break;
-       default:break;
+      const TCHAR* Schools[]={TEXT("Flame"),TEXT("Frost"),TEXT("Arcane"),TEXT("Restoration"),TEXT("Storm"),TEXT("Nature")};
+      const int PartnerRank=Hero->GetElementMasteryRank(Partner);
+      const int PartnerXP=Hero->GetElementMasteryXP(Partner);
+      const int Regional=Hero->GetDefeatedDungeonBossCount(EchoZone);
+      const int PartnerRegional=Hero->GetDefeatedDungeonBossCount(M::EchoRegion(Partner));
+      const int Total=Hero->GetTotalDefeatedDungeonBosses();
+      FString Advice=TEXT("Progress unavailable");
+      if(Evo.Valid){
+       switch(Evo.Goal){
+        case M::SageGoal::TrainSchool:{
+         const int Target=Rank+Evo.Remaining;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[SelectedSpell],Rank,Target,FMath::Max(0,M::RankThresholds[Target]-XP));break;
+        }
+        case M::SageGoal::TrainPartner:{
+         const int Target=PartnerRank+Evo.Remaining;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[Partner],PartnerRank,Target,FMath::Max(0,M::RankThresholds[Target]-PartnerXP));break;
+        }
+        case M::SageGoal::DefeatRegionalBosses:Advice=FString::Printf(TEXT("%s echo bosses %d/%d"),EchoNames[SelectedSpell],Regional,Regional+Evo.Remaining);break;
+        case M::SageGoal::CompletePartnerRegion:Advice=FString::Printf(TEXT("%s echo bosses %d/5"),EchoNames[Partner],PartnerRegional);break;
+        case M::SageGoal::CompleteWorld:Advice=FString::Printf(TEXT("World dungeon bosses %d/30"),Total);break;
+        case M::SageGoal::Complete:Advice=TEXT("Ultimate evolution achieved");break;
+        default:break;
+       }
       }
-      const FString Advice=Evo.Ultimate?FString(TEXT("MOON SAGE: Ultimate evolution achieved"))
-          :FString::Printf(TEXT("MOON SAGE: %s %d"),Goal,Evo.Remaining);
-      DrawText(Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.65f);
+      const FString Stage=Evo.Ultimate?TEXT("MASTERED"):Evo.Hidden?TEXT("ULTIMATE PATH"):TEXT("AWAKENING");
+      DrawText(TEXT("MOON SAGE | ")+Stage+TEXT(" | ")+Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
