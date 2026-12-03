@@ -56,6 +56,7 @@ static FBalanceCycle NeutralMeleeCycle(int Level,int Tier,int Style) {
 }
 static void TestCombatBalanceMatrix(){
     using namespace MoonfallAttributes;
+    using namespace MoonfallOmniattack;
     unsigned Cases=0;
     const float FixtureHP[]={80.f,160.f,400.f};
     const float ManaCosts[]={16.f,13.f,22.f,25.f,18.f,14.f};
