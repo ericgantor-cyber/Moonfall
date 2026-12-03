@@ -1138,7 +1138,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('BindAction(TEXT("ResidentContext"), IE_Pressed', self.hero_cpp)
         resident_up = self.hero_cpp.split("void AMoonfallHeroPawn::OpenFocusedResidentContext()", 1)[1].split("\n}", 1)[0]
         self.assertIn("if (bOptionsOpen || bInventoryOpen || bAtlasOpen) { OptionsUp(); return; }", resident_up)
-        self.assertIn('ActionName="OptionsDown",Key=Gamepad_DPad_Down', inputs)
+        self.assertIn('ActionName="ControllerGourdOrDown",Key=Gamepad_DPad_Down', inputs)
+        route = self.hero_cpp.split("void AMoonfallHeroPawn::ControllerGourdOrDown()",1)[1].split("\n}",1)[0]
+        self.assertIn("bInventoryOpen",route)
+        self.assertIn("OptionsDown();",route)
+        self.assertIn("else BeginGourdDrink();",route)
+        self.assertNotIn('ActionName="OptionsDown",Key=Gamepad_DPad_Down', inputs)
         self.assertNotIn('ActionName="InventoryConfirm"', inputs)
         self.assertIn('ActionName="ControllerMoralityPower",Key=Gamepad_FaceButton_Top', inputs)
         self.assertIn('ActionName="RacePower",Key=T', inputs)
@@ -1251,7 +1256,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("KeepInventorySelectionVisible();", setter)
         self.assertNotIn("SaveWorldProgress", setter)
         self.assertIn("if (HitTestInventorySearchButton()) {OpenInventorySearch();return;}", hero)
-        self.assertIn("F9/L3: SEARCH", self.hud)
+        self.assertIn("SLASH/L3: SEARCH", self.hud)
+        self.assertIn('ActionName="InventorySearch",Key=Slash', (ROOT.parents[2] / "MoonfallUnreal" / "Config" / "DefaultInput.ini").read_text(encoding="utf-8"))
         route = hero.split("void AMoonfallHeroPawn::ControllerSprintOrSearch()", 1)[1].split("\n}", 1)[0]
         self.assertIn("if(bInventoryOpen)", route)
         self.assertIn("if(HasRingNavigationFocus())return;", route)
@@ -2758,7 +2764,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_spell_loadout_and_cast_preflight(self):
         for method, mutation in (
-            ("EquipSpellBookSelection", "LeftSpell = SpellBookSelection"),
+            ("EquipSpellBookSelection", "LeftSpell = School"),
             ("EquipRightHandFavorite", "ReadyRightHandWeapon()"),
             ("ReadyRightHandSpell", "RightSpell = School"),
             ("ReadyRightHandWeapon", "SwordBuffer.Clear()"),
