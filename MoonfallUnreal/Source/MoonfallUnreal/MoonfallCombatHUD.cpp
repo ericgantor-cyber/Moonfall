@@ -2015,7 +2015,7 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),ReportX,MenuTop+42.f,140.f,18.f);
   DrawHoverFrame(ReportX,MenuTop+42.f,140.f,18.f);
   const FString ReportLabel=Hero->GetBugReportStatus().IsEmpty()
-      ? TEXT("REPORT [F8/R3]") : Hero->GetBugReportStatus();
+      ? TEXT("REPORT [SEMICOLON/R3]") : Hero->GetBugReportStatus();
   DrawText(ReportLabel,FLinearColor::White,ReportX+5.f,MenuTop+43.f,nullptr,0.65f);
   UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
   if (Settings) {
@@ -2260,7 +2260,7 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Hero->CanOpenRunePanel()){
    DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
    DrawHoverFrame(12.f,100.f,140.f,32.f);
-   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
+   DrawText(TEXT("RUNES: LEFT BRACKET / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
   }
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
   const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
@@ -3085,7 +3085,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool Armed=Hero->IsSageTechniquePrepared(),Unlocked=Hero->GetSageTechniqueMask(SelectedSpell)!=0u;
     DrawRect(Armed?FLinearColor(0.35f,0.32f,0.59f):Unlocked?FLinearColor(0.25f,0.39f,0.33f):FLinearColor(0.19f,0.19f,0.24f),TX,Book.TabY,TW,Book.TabHeight);
     DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
-    DrawText(Armed?(TW>=150.f?TEXT("CANCEL ARM [F2/X]"):TEXT("CANCEL")):Unlocked?(TW>=150.f?TEXT("ARM TECHNIQUE [F2/X]"):TEXT("ARM")):TEXT("LOCKED"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,0.62f);
+    DrawText(Armed?(TW>=150.f?TEXT("CANCEL ARM [APOSTROPHE/X]"):TEXT("CANCEL")):Unlocked?(TW>=150.f?TEXT("ARM [APOSTROPHE/X]"):TEXT("ARM")):TEXT("LOCKED"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,0.62f);
    }
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
@@ -3464,11 +3464,11 @@ void AMoonfallCombatHUD::DrawHUD()
   const float SearchX=Left+PanelWidth-112.f,SearchY=Top+44.f;
   DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
-  DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
+  DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("SLASH/L3: SEARCH")):FString::Printf(TEXT("/: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
   DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f,nullptr,0.75f);
   if (Count == 0)
-   DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
+   DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. Slash search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
   const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / PerPage);
   for (int32 DisplayPosition = PageStart; DisplayPosition < PageEnd; ++DisplayPosition) {
@@ -4143,7 +4143,7 @@ void AMoonfallCombatHUD::DrawHUD()
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
   if (!bCritical && !bRefilling && Hero->CanRequestEmergencySurface())
-   WaterTip=TEXT("F1 / D-pad Up: shore rescue if safe");
+   WaterTip=TEXT("O / D-pad Up: shore rescue if safe");
   DrawText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
   if (bGuide) {
    const FRotator Yaw(0.f,Hero->GetControlRotation().Yaw,0.f);
@@ -4894,7 +4894,7 @@ void AMoonfallCombatHUD::DrawHUD()
  if(BagButton.Valid){
   UFont* BagFont=GEngine?GEngine->GetSmallFont():nullptr;
   if(IsValid(BagFont)){
-   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | F10");
+   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | ]");
    float LabelWidth=0.f,LabelHeight=0.f;
    GetTextSize(BagLabel,LabelWidth,LabelHeight,BagFont,1.f);
    if(FMath::IsFinite(LabelWidth)&&FMath::IsFinite(LabelHeight)&&LabelWidth>0.f&&LabelHeight>0.f){
