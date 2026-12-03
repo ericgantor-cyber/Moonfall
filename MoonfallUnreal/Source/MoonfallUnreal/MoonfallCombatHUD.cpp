@@ -3245,14 +3245,14 @@ void AMoonfallCombatHUD::DrawHUD()
       const FString Stage=ANSI_TO_TCHAR(MoonfallFirstlightTutorial::SageStageName(Intelligence));
       const int Favorite=M::SageFavorite(Hero->GetSageLearning());
       if(Favorite>=0&&Favorite<S::SpellCount)Advice+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
-      const FString SageLine=Stage+TEXT(" | ")+Advice;
+      const FString SageLine=Stage+TEXT(" | ")+(Evo.Ultimate?TEXT("ULTIMATE DISCOVERED"):Evo.Hidden?TEXT("HIDDEN EVOLUTION DISCOVERED"):TEXT("RESEARCH ONGOING"));
       float SageW=0.f,SageH=0.f;
       GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);
       DrawText(SageW<=Book.RowWidth?SageLine:Stage+TEXT(" | ")+(Evo.Ultimate?TEXT("ULTIMATE MASTERED"):TEXT("Review evolution goals")),FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
      if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
       const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
-       FString::Printf(TEXT("NEXT FUSION: BOTH RANK %d | WORLD BOSSES %d/%d"),Fusion.NextRank,Hero->GetTotalDefeatedDungeonBosses(),Fusion.NextBosses);
+       FString::Printf(TEXT("FUSION RESEARCH: TIER %d/3"),Fusion.Tier);
       const FString EchoAdvice=Echo.Tier==3?(bEvolved?FString(TEXT("ECHO EVOLVED")):FString(TEXT("ECHO: REACH RANK 5"))):
        FString::Printf(TEXT("ECHO BOSSES %d/%d"),Hero->GetDefeatedDungeonBossCount(EchoZone),Echo.NextVictories);
       DrawText(FusionAdvice+TEXT(" | ")+EchoAdvice,FLinearColor(0.72f,0.83f,0.95f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
@@ -3261,15 +3261,17 @@ void AMoonfallCombatHUD::DrawHUD()
        for(int Other=0;Other<S::SpellCount;++Other){
         const auto Reaction=S::ReactionPair(SelectedSpell,Other);
         if(Reaction==S::ReactionId::None)continue;
+        const int ReactionIndex=static_cast<int>(Reaction);
+        if(ReactionIndex<=0||ReactionIndex>=7||!(Hero->GetSageLearning().DiscoveredReactions&(1u<<ReactionIndex)))continue;
         if(!Reactions.IsEmpty())Reactions+=TEXT(" | ");
         Reactions+=FString(ANSI_TO_TCHAR(S::Spells[Other].School))+TEXT(": ")+ANSI_TO_TCHAR(S::ReactionName(Reaction));
        }
        const int LearnedReaction=M::SageFavoriteReaction(Hero->GetSageLearning());
        if(LearnedReaction>0&&LearnedReaction<7)Reactions+=FString::Printf(TEXT(" | HABIT: %s"),ANSI_TO_TCHAR(S::ReactionName(static_cast<S::ReactionId>(LearnedReaction))));
-       if(Reactions.IsEmpty())Reactions=Selected.bHealing?TEXT("Restoration: effective combat healing earns mastery"):TEXT("No direct elemental reactions");
+       if(Reactions.IsEmpty())Reactions=Selected.bHealing?TEXT("Restoration: effective combat healing earns mastery"):TEXT("No recorded reactions for this school");
        float TW=0.f,TH=0.f;
        GetTextSize(*Reactions,TW,TH,nullptr,0.55f);
-       if(TW>Book.RowWidth)Reactions=TEXT("Select compatible schools to review individual spell effects");
+       if(TW>Book.RowWidth)Reactions=TEXT("Recorded reactions exceed available display width");
        DrawText(Reactions,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+185.f,nullptr,0.55f);
        if(Book.DetailsY+226.f<=Book.EquipY){
         const auto Style=S::MagicalMoveset(static_cast<int32>(Hero->GetEquippedWeaponMoveset()),SelectedSpell);
