@@ -417,6 +417,9 @@ public:
  bool bStartingSanctuaryPlaced = false;
  // Fresh-character, optional onboarding only; not persisted in world saves.
  MoonfallFirstlightTutorial::FProgress FirstlightTutorial;
+ unsigned SageAdvancedLessons=0u;
+ bool HasSageLesson(MoonfallFirstlightTutorial::EAdvanced A) const {return (SageAdvancedLessons&MoonfallFirstlightTutorial::AdvancedBit(A))!=0u;}
+ void LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced A){if(HasAuthority())SageAdvancedLessons|=MoonfallFirstlightTutorial::AdvancedBit(A);}
  void RecordFirstlightAction(MoonfallFirstlightTutorial::EAction Action);
  // Cache the authored sanctuary world position once on load, not per HUD frame.
  void CacheStartingSanctuaryAnchor();
