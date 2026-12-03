@@ -231,6 +231,12 @@ constexpr Evolution AnalyzeEvolution(int School,int Rank,int PartnerRank,int Reg
  else {E.Goal=SageGoal::CompleteWorld;E.Remaining=30-Total;}
  return E;
 }
+// Read-only exact XP deficit; invalid data cannot index rank thresholds.
+constexpr int SageXPRemaining(int XP,int TargetRank){
+ if(XP<0||XP>MaxXP||TargetRank<0||TargetRank>MaxRank)return -1;
+ const int Missing=RankThresholds[static_cast<std::size_t>(TargetRank)]-XP;
+ return Missing>0?Missing:0;
+}
 // Secret and ultimate evolutions alter one existing paid cast; no extra damage event.
 struct EvolutionEffects {float Primary=1.f,Periodic=1.f,Healing=1.f,Splash=1.f;float Slow=0.f;int Penetration=0;};
 constexpr EvolutionEffects EvolutionFor(int School,const Evolution& E){
