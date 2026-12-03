@@ -3242,6 +3242,13 @@ void AMoonfallCombatHUD::DrawHUD()
       const FString Stage=Evo.Ultimate?TEXT("MASTERED"):Evo.Hidden?TEXT("ULTIMATE PATH"):TEXT("AWAKENING");
       DrawText(TEXT("MOON SAGE | ")+Stage+TEXT(" | ")+Advice,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
      }
+     if(S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
+      const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
+       FString::Printf(TEXT("NEXT FUSION: BOTH RANK %d | WORLD BOSSES %d/%d"),Fusion.NextRank,Hero->GetTotalDefeatedDungeonBosses(),Fusion.NextBosses);
+      const FString EchoAdvice=Echo.Tier==3?(bEvolved?FString(TEXT("ECHO EVOLVED")):FString(TEXT("ECHO: REACH RANK 5"))):
+       FString::Printf(TEXT("ECHO BOSSES %d/%d"),Hero->GetDefeatedDungeonBossCount(EchoZone),Echo.NextVictories);
+      DrawText(FusionAdvice+TEXT(" | ")+EchoAdvice,FLinearColor(0.72f,0.83f,0.95f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
+     }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
