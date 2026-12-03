@@ -4027,7 +4027,7 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
  const int School=MoonfallSpellBook::EntrySchool(SpellBookSelection);
  const int Reaction=MoonfallSpellBook::EntryReaction(SpellBookSelection);
  const unsigned Unlocked=Reaction>0?GetSageTechniqueMask(School):0u;
- if(Reaction>0&&(!HasAuthority()||!(Unlocked&(1u<<Reaction))))return false;
+ if(!MoonfallSpellBook::CanEquipEntry(SpellBookSelection,Unlocked)||(Reaction>0&&!HasAuthority()))return false;
  if (bLeftHand) {
   LeftSpell = School;
   return SageTechniques.Equip(0,Reaction,Unlocked);
@@ -4065,7 +4065,7 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  PC->GetViewportSize(W,H);
  if (W <= 0 || H <= 0 || !PC->GetMousePosition(X,Y)
      || !FMath::IsFinite(X) || !FMath::IsFinite(Y)) return false;
- const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen);
+ const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection));
  const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection));
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
