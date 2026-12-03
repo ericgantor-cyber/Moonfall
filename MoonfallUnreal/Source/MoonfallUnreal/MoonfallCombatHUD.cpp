@@ -3169,7 +3169,12 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     const int Id=S::EntryReaction(Hero->SpellBookSelection);
     const bool Unlocked=(LearnedMask&(1u<<Id))!=0u;
-    const bool Advanced=S::MasteryTier(Id)==2;
+    const int School=S::TechniqueSchool(Id),Partner=S::TechniquePartner(Id);
+    const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
+    const auto Req=M::RequirementsFor(Id);
+    const int Rank=Hero->GetElementMasteryRank(School),PartnerRank=Hero->GetElementMasteryRank(Partner);
+    const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
+    const auto Progress=M::TechniqueProgressFor(Id,Rank,PartnerRank,Bosses,Research,Hero->GetSageLearning().DiscoveredReactions);
     // No enemy appraisal or combat advice; only owned ability requirements.
     const float D=Book.DetailsY;
     const auto DrawLine=[&](const FString& Line,float Y,FLinearColor Color,float Size){
@@ -3185,14 +3190,18 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawLine(FString::Printf(TEXT("%s | %s"),*Title,Unlocked?TEXT("LEARNED"):TEXT("LOCKED")),D+19.f,Ink,0.75f);
     DrawLine(Revealed?FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))):FString(TEXT("Further research will reveal this constellation.")),D+38.f,Ink,0.65f);
     if(!Unlocked){
-     const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
-     DrawLine(FString::Printf(TEXT("MASTERY: both schools rank %d | BOSSES: %d/%d"),Advanced?9:8,Hero->GetTotalDefeatedDungeonBosses(),Advanced?15:10),D+57.f,Ink,0.60f);
-     DrawLine(FString::Printf(TEXT("RESEARCH: classes %d/%d | patterns %d/%d"),Research.BossClasses,Advanced?3:2,Research.BossPatterns,Advanced?12:8),D+76.f,Ink,0.60f);
+     if(Progress.Valid&&Revealed){
+      DrawLine(FString::Printf(TEXT("MASTERY: %s %d/%d | %s %d/%d"),ANSI_TO_TCHAR(S::Spells[School].Name),Rank,Req.Rank,
+       ANSI_TO_TCHAR(S::Spells[Partner].Name),PartnerRank,Req.Rank),D+57.f,Ink,0.60f);
+      DrawLine(FString::Printf(TEXT("BOSSES %d/%d | CLASSES %d/%d | PATTERNS %d/%d"),Bosses,Req.Bosses,Research.BossClasses,Req.Classes,Research.BossPatterns,Req.Patterns),D+76.f,Ink,0.60f);
+      DrawLine(FString::Printf(TEXT("DISCOVERY: %s | REQUIREMENTS %d/6"),Progress.Discovered?TEXT("RECORDED"):TEXT("UNRECORDED"),Progress.Completed()),D+95.f,Ink,0.60f);
+     }else if(Progress.Valid)DrawLine(FString::Printf(TEXT("RESEARCH REQUIREMENTS %d/6"),Progress.Completed()),D+57.f,Ink,0.60f);
+     else DrawLine(TEXT("Research record unavailable."),D+57.f,Ink,0.60f);
     }else{
      const bool L=Hero->GetEquippedSageTechnique(true)==Id,R=Hero->GetEquippedSageTechnique(false)==Id;
      DrawLine(L&&R?TEXT("EQUIPPED: BOTH HANDS"):L?TEXT("EQUIPPED: LEFT HAND"):R?TEXT("EQUIPPED: RIGHT HAND"):TEXT("LEARNED | Equip in either hand."),D+57.f,Ink,0.65f);
     }
-    if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),D+95.f,Gold,0.60f);
+    if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),D+(Unlocked?76.f:114.f),Gold,0.60f);
    }else{
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
