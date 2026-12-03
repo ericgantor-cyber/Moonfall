@@ -241,6 +241,8 @@ struct SageLearning {
  std::array<int,216> Affinity{};
  // Observed visible attack commitments: four basic and five special patterns.
  std::array<int,36> AttackPatterns{};
+ // Spell victories against previously studied enemy classes unlock research candidates.
+ std::array<int,36> AbilityCandidates{};
 };
 constexpr int SageObservationCap=1024;
 constexpr int SageAttackIndex(int Race,int Threat){return Race>=0&&Race<12&&Threat>=0&&Threat<3?Race*3+Threat:-1;}
@@ -248,6 +250,15 @@ inline bool SageObserveAttack(SageLearning& L,int Race,int Threat,int Pattern){
  const int I=SageAttackIndex(Race,Threat);
  if(I<0||Pattern<0||Pattern>=9)return false;
  L.AttackPatterns[I]|=1<<Pattern;return true;
+}
+inline bool SageDiscoverAbilities(SageLearning& L,int Race,int Threat,int ObservedPatterns){
+ const int I=SageAttackIndex(Race,Threat);
+ if(I<0||Threat==0||ObservedPatterns<=0||ObservedPatterns>511)return false;
+ L.AbilityCandidates[I]|=ObservedPatterns;return true;
+}
+constexpr int SageCandidateCount(const SageLearning& L){
+ int Count=0;for(int Mask:L.AbilityCandidates)for(int P=0;P<9;++P)if(Mask&(1<<P))++Count;
+ return Count;
 }
 constexpr int SageKnownAttacks(const SageLearning& L,int Race,int Threat){
  const int I=SageAttackIndex(Race,Threat);if(I<0)return 0;
@@ -272,6 +283,7 @@ constexpr bool SageLearningValid(const SageLearning& L){
  for(int H:L.Hits)Total+=H;
  for(int I=0;I<216;++I)if(L.Affinity[I]<0||L.Affinity[I]>7||(I%6==3&&L.Affinity[I]!=0))return false;
  for(int A:L.AttackPatterns)if(A<0||A>511)return false;
+ for(int I=0;I<36;++I)if(L.AbilityCandidates[I]<0||L.AbilityCandidates[I]>511||(I%3==0&&L.AbilityCandidates[I]!=0)||(L.AbilityCandidates[I]&~L.AttackPatterns[I])!=0)return false;
  if(L.Reactions[0]!=0)return false;
  for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
  return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
