@@ -1360,6 +1360,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("|| bTalentAllocationInProgress", save.split("SaveGuard", 1)[0])
         self.assertNotIn("bMerchantSaleInProgress", save.split("SaveGuard", 1)[0])
 
+    def test_recovered_resident_dialogue_is_read_only(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text(encoding="utf-8")
+        talk = npc.split("bool AMoonfallWorldNPC::TryTalk(", 1)[1].split("LastSpokenLine = Reaction;", 1)[0]
+        self.assertLess(talk.index('Disposition==TEXT("Friendly")'), talk.index("SupportsResidentContract"))
+        recovered = talk.split("// Only the actual recruited companion", 1)[1]
+        for token in ("GetLocalCompanionForHero(Hero)==this", "Bond>=60", "bCompanionDowned",
+                      "EMoonfallCompanionStance::Hold", "EMoonfallCompanionStance::Passive",
+                      "EMoonfallCompanionStance::Follow", "GetTotalDefeatedDungeonBosses()",
+                      "GetTotalDiscoveredDungeons()", "!Hero->IsRecentlyInCombatForAmbientAI()",
+                      "!bWarningSpoken&&!bMemorySpoken", "RegionalDanger>=65&&RegionalDanger<=100"):
+            self.assertIn(token, recovered)
+        for mutation in ("ChangeResidentBond(", "SetLocalCompanionStance(", "SetLocalCompanionRole(",
+                         "AwardExperience(", "SaveWorldProgress("):
+            self.assertNotIn(mutation, recovered)
+
     def test_mastery_agility_jump_bonus_is_grounded_and_scoped(self):
         jump = self.hero_cpp.split("void AMoonfallHeroPawn::CheckJumpInput(", 1)[1].split("void AMoonfallHeroPawn::TryJump(", 1)[0]
         for guard in ("bPressedJump", "IsValid(Movement)", "Movement->IsMovingOnGround()",
