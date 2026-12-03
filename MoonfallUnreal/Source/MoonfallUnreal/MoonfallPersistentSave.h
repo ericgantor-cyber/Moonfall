@@ -63,6 +63,10 @@ public:
  // Campaign-specific tagged record, independent of preview saves.
  UPROPERTY() int32 CampaignElementalMasteryVersion=0;
  UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
+ // Independent tagged Moon Sage memory; legacy saves have no observations.
+ UPROPERTY() int32 SageMemoryVersion=0;
+ UPROPERTY() TArray<int32> SageMemoryHits;
+ UPROPERTY() TArray<int32> SageMemoryVictories;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
