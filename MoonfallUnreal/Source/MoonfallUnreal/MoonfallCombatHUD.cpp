@@ -4477,19 +4477,28 @@ void AMoonfallCombatHUD::DrawHUD()
   // Contextual advanced lessons derive from saved combat and world milestones.
   // Never replace the primary objective or a live ambient event.
   bool bSageAdvanced=false;
-  if(!bSanctuaryObjective){
-   const auto& Learning=Hero->GetSageLearning();
-   int Hits=0,Reactions=0;
-   if(MoonfallSkillMastery::SageLearningValid(Learning)){
-    for(int H:Learning.Hits)Hits+=H;
-    for(int R:Learning.Reactions)Reactions+=R;
-    FString Lesson;
-    if(Hits==0&&Cleared==0)Lesson=TEXT("P: Equip a spell, then land a hit on a hostile enemy.");
-    else if(Reactions==0&&Cleared==0)Lesson=TEXT("Combine Flame and Frost to trigger Thermal Shock.");
-    else if(Cleared==0&&Discovered>0)Lesson=TEXT("Defeat dungeon bosses to unlock elemental echoes.");
-    if(!Lesson.IsEmpty()&&Context.StartsWith(TEXT("J: atlas"))){
-     Context=TEXT("MOON SAGE: ")+Lesson;bSageAdvanced=true;
+  if(!bSanctuaryObjective&&!Hero->IsRecentlyInCombatForAmbientAI()){
+   using LessonId=MoonfallFirstlightTutorial::EAdvanced;
+   FString Lesson;
+   if(!Hero->HasSageLesson(LessonId::Inventory))
+    Lesson=TEXT("Open your bag (B) to inspect your equipment.");
+   else if(!Hero->HasSageLesson(LessonId::Equipment)&&Hero->InventoryItemCodes.Num()>0)
+    Lesson=TEXT("Select an owned item in your bag and equip it.");
+   else if(!Hero->HasSageLesson(LessonId::Talent)&&Hero->GetAvailableTalentPoints()>0)
+    Lesson=TEXT("Spend a talent point to develop your character.");
+   else if(!Hero->HasSageLesson(LessonId::SpellHit)&&Cleared==0)
+    Lesson=TEXT("P: Equip a spell, then hit a hostile enemy.");
+   else if(!Hero->HasSageLesson(LessonId::Reaction)&&Cleared==0)
+    Lesson=TEXT("Combine Flame and Frost to trigger Thermal Shock.");
+   else if(Cleared==0&&Discovered>0)
+    Lesson=TEXT("Defeat dungeon bosses to unlock elemental echoes.");
+   else if(!Hero->HasSageLesson(LessonId::Travel)){
+    for(int Zone=0;Zone<6;++Zone)if(Hero->IsStrongholdTravelUnlocked(Zone)){
+     Lesson=TEXT("J: Select an unlocked stronghold for fast travel.");break;
     }
+   }
+   if(!Lesson.IsEmpty()&&Context.StartsWith(TEXT("J: atlas"))){
+    Context=TEXT("MOON SAGE: ")+Lesson;bSageAdvanced=true;
    }
   }
   // Keep the primary objective and existing tracker bounds unchanged.
