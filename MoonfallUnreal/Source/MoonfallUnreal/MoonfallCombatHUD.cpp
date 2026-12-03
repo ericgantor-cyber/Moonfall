@@ -3079,6 +3079,14 @@ void AMoonfallCombatHUD::DrawHUD()
   if (Hero->bSpellBookOpen) {
    const int32 SelectedSpell = FMath::Clamp(Hero->SpellBookSelection,
        0,MoonfallSpellBook::SpellCount-1);
+   // This is the player's explicit preparation control, not Sage dialogue.
+   if(MoonfallSpellBook::TechniqueWidth(Book)>=70.f){
+    const float TX=MoonfallSpellBook::TechniqueX(Book),TW=MoonfallSpellBook::TechniqueWidth(Book);
+    const bool Armed=Hero->IsSageTechniquePrepared(),Unlocked=Hero->GetSageTechniqueMask(SelectedSpell)!=0u;
+    DrawRect(Armed?FLinearColor(0.35f,0.32f,0.59f):Unlocked?FLinearColor(0.25f,0.39f,0.33f):FLinearColor(0.19f,0.19f,0.24f),TX,Book.TabY,TW,Book.TabHeight);
+    DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
+    DrawText(Armed?(TW>=150.f?TEXT("CANCEL ARM [F2/X]"):TEXT("CANCEL")):Unlocked?(TW>=150.f?TEXT("ARM TECHNIQUE [F2/X]"):TEXT("ARM")):TEXT("LOCKED"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,0.62f);
+   }
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
     const float Y = Book.RowY + School*Book.RowGap;
