@@ -451,8 +451,11 @@ int main() {
         self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)
         self.assertIn("PC->bShowMouseCursor&&PC->GetMousePosition(X,Y)", hero)
         self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(W,H).Hit(X,Y)", hero)
-        self.assertIn('ActionName="BackpackPointer",Key=F10', (ROOT / "MoonfallUnreal" / "Config" / "DefaultInput.ini").read_text())
-        self.assertIn("!Pointer->IsInputKeyDown(EKeys::F10)", hero)
+        bindings = (ROOT / "MoonfallUnreal" / "Config" / "DefaultInput.ini").read_text()
+        self.assertNotRegex(bindings, r"\bKey=F(?:[1-9]|1[0-2])\b")
+        self.assertIn('ActionName="PrepareSageTechnique",Key=Apostrophe', bindings)
+        self.assertIn('ActionName="BackpackPointer",Key=RightBracket', bindings)
+        self.assertIn("!Pointer->IsInputKeyDown(EKeys::RightBracket)", hero)
         self.assertIn("!Pointer->bShowMouseCursor||!MoonfallCurrencyLayout::ResolveBagButton(PointerW,PointerH).Valid", hero)
         for signature, marker in (
             ("ToggleAtlas()", "bAtlasOpen = !bAtlasOpen;"),
@@ -470,7 +473,7 @@ int main() {
         self.assertLess(defeat.index("ReleaseBackpackPointer();"), defeat.index("CloseResidentContext();"))
         self.assertIn("if (BackpackPointerOwner.IsValid()) return;", hero)
         self.assertIn("Fishing.Stage==MoonfallFishing::EStage::Idle&&!FishingPointerOwner.IsValid()", hero)
-        self.assertIn('TEXT(" | F10")', hud)
+        self.assertIn('TEXT(" | ]")', hud)
         release = hero.split("void AMoonfallHeroPawn::ReleaseBackpackPointer()", 1)[1].split("\n}", 1)[0]
         self.assertLess(release.index("BackpackPointerOwner.Reset()"), release.index("PC->SetInputMode(FInputModeGameOnly())"))
         self.assertIn("PC->GetPawn()!=this", release)
