@@ -3044,7 +3044,7 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   // The closed book's tab lives in the bag. The open book expands into a
   // centered, readable grimoire. Geometry is shared with mouse hit testing.
-  const auto Book = MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen);
+  const auto Book = MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection));
   if (Hero->bSpellBookOpen) {
    // Mask the underlying bag; clicks cannot leak through the book modal.
    DrawRect(FLinearColor(0.009f,0.010f,0.025f,0.94f),
@@ -3079,6 +3079,7 @@ void AMoonfallCombatHUD::DrawHUD()
   if (Hero->bSpellBookOpen) {
    const bool bTechniquePage=MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection);
    const int32 SelectedSpell=FMath::Clamp(Hero->SpellBookSelection,0,MoonfallSpellBook::SpellCount-1);
+   bool bCanEquipSelection=true;
    if(MoonfallSpellBook::TechniqueWidth(Book)>=70.f){
     const float TX=MoonfallSpellBook::TechniqueX(Book),TW=MoonfallSpellBook::TechniqueWidth(Book);
     DrawRect(FLinearColor(0.29f,0.30f,0.48f),TX,Book.TabY,TW,Book.TabHeight);
@@ -3092,7 +3093,15 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
     // Resolve the six ownership states once for all constellation drawing.
     unsigned LearnedMask=0u;
-    for(int Id=1;Id<=6;++Id)if(Hero->GetSageTechniqueMask(S::TechniqueSchool(Id))&(1u<<Id))LearnedMask|=1u<<Id;
+    const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
+    const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
+    M::TechniqueProgress NodeProgress[7]{};
+    for(int Id=1;Id<=6;++Id){
+     const int School=S::TechniqueSchool(Id),Partner=S::TechniquePartner(Id);
+     NodeProgress[Id]=M::TechniqueProgressFor(Id,Hero->GetElementMasteryRank(School),Hero->GetElementMasteryRank(Partner),Bosses,Research,Hero->GetSageLearning().DiscoveredReactions);
+     if(NodeProgress[Id].Complete())LearnedMask|=1u<<Id;
+    }
+    bCanEquipSelection=S::CanEquipEntry(Hero->SpellBookSelection,LearnedMask);
     const FLinearColor BranchInk[3]={FLinearColor(.35f,.70f,.98f),FLinearColor(.93f,.49f,.30f),FLinearColor(.65f,.50f,.94f)};
     const auto Center=[](const S::FMasteryNode& N){return FVector2D(N.X+N.W*.5f,N.Y+N.H*.5f);};
     const auto Star=[&](FVector2D C,float R,FLinearColor Color,float Thickness){
@@ -3131,6 +3140,13 @@ void AMoonfallCombatHUD::DrawHUD()
      Star(C,Hub.W*.50f,FLinearColor(.85f,.77f,.97f),1.6f);
      Star(C,Hub.W*.36f,FLinearColor(.65f,.53f,.87f),1.f);
      DrawMoonfallSigil(C.X,C.Y,Hub.W*.23f,FLinearColor(.90f,.83f,1.f),3);
+     // Ten distinct knowledge milestones orbit the central archive seal.
+     for(int I=0;I<10;++I){
+      const float A=-PI*.5f+I*2.f*PI/10.f;
+      const FVector2D P=C+FVector2D(FMath::Cos(A),FMath::Sin(A))*Hub.W*.60f;
+      const FLinearColor Ink=I<Archive.Rank?FLinearColor(.94f,.81f,.48f):FLinearColor(.32f,.30f,.42f);
+      Star(P,2.2f,Ink,1.5f);
+     }
     }
     for(int Id=1;Id<=6;++Id){
      const int School=S::TechniqueSchool(Id);
@@ -3146,7 +3162,13 @@ void AMoonfallCombatHUD::DrawHUD()
       if(Selected)Star(C,N.W*.50f,FLinearColor(.94f,.83f,.57f),2.f);
       if(S::MasteryRevealed(Id,Archive.Rank,Unlocked))DrawSpellGlyph(C.X,C.Y,N.W*.22f,School);
       else DrawText(TEXT("?"),Ink,C.X-4.f,C.Y-8.f,nullptr,.72f);
-      if(!Unlocked)DrawRect(FLinearColor(.12f,.12f,.17f,.9f),C.X-4.f,N.Y+N.H-8.f,8.f,5.f);
+      if(!Unlocked){
+       const int Done=NodeProgress[Id].Completed();
+       for(int I=0;I<6;++I){
+        const float X=C.X-12.f+I*4.f;
+        DrawRect(I<Done?FLinearColor(.70f,.67f,.91f):FLinearColor(.24f,.24f,.33f),X,N.Y+N.H-5.f,3.f,3.f);
+       }
+      }
       if(Hero->GetEquippedSageTechnique(true)==Id||Hero->GetEquippedSageTechnique(false)==Id)
        DrawRect(FLinearColor(.64f,.94f,.72f),C.X-5.f,N.Y+N.H-3.f,10.f,3.f);
       continue;
@@ -3170,11 +3192,9 @@ void AMoonfallCombatHUD::DrawHUD()
     const int Id=S::EntryReaction(Hero->SpellBookSelection);
     const bool Unlocked=(LearnedMask&(1u<<Id))!=0u;
     const int School=S::TechniqueSchool(Id),Partner=S::TechniquePartner(Id);
-    const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
     const auto Req=M::RequirementsFor(Id);
     const int Rank=Hero->GetElementMasteryRank(School),PartnerRank=Hero->GetElementMasteryRank(Partner);
-    const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
-    const auto Progress=M::TechniqueProgressFor(Id,Rank,PartnerRank,Bosses,Research,Hero->GetSageLearning().DiscoveredReactions);
+    const auto Progress=NodeProgress[Id];
     // No enemy appraisal or combat advice; only owned ability requirements.
     const float D=Book.DetailsY;
     const auto DrawLine=[&](const FString& Line,float Y,FLinearColor Color,float Size){
@@ -3201,7 +3221,12 @@ void AMoonfallCombatHUD::DrawHUD()
      const bool L=Hero->GetEquippedSageTechnique(true)==Id,R=Hero->GetEquippedSageTechnique(false)==Id;
      DrawLine(L&&R?TEXT("EQUIPPED: BOTH HANDS"):L?TEXT("EQUIPPED: LEFT HAND"):R?TEXT("EQUIPPED: RIGHT HAND"):TEXT("LEARNED | Equip in either hand."),D+57.f,Ink,0.65f);
     }
-    if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),D+(Unlocked?76.f:114.f),Gold,0.60f);
+    const float MeterY=D+(Unlocked?76.f:114.f);
+    if(Archive.Rank>0&&MeterY+37.f<=Book.EquipY){
+     DrawLine(Archive.Rank<10?FString::Printf(TEXT("KNOWLEDGE %d | NEXT RANK: %d more"),Archive.Knowledge,Archive.Next):FString(TEXT("ETERNAL ARCHIVE | MAX RANK")),MeterY,Gold,0.60f);
+     DrawRect(FLinearColor(.17f,.16f,.24f),Book.RowX,MeterY+20.f,Book.RowWidth,5.f);
+     DrawRect(Gold,Book.RowX,MeterY+20.f,Book.RowWidth*M::SageArchiveFraction(Archive),5.f);
+    }else if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),MeterY,Gold,0.60f);
    }else{
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
@@ -3478,16 +3503,17 @@ void AMoonfallCombatHUD::DrawHUD()
     if(LW<=Book.RowWidth)DrawText(Line,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+303.f,nullptr,0.55f);
    }
    } // ordinary spell page; both pages share the existing equip controls.
-   DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
+   const FLinearColor Disabled(.20f,.20f,.25f,.98f);
+   DrawRect(bCanEquipSelection?FLinearColor(0.22f,0.32f,0.46f,0.98f):Disabled,
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawRect(FLinearColor(0.24f,0.43f,0.34f,0.98f),
+   if(bCanEquipSelection)DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   DrawRect(bCanEquipSelection?FLinearColor(0.24f,0.43f,0.34f,0.98f):Disabled,
       Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawText(TEXT("EQUIP LEFT"),FLinearColor::White,
+   if(bCanEquipSelection)DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   DrawText(bCanEquipSelection?TEXT("EQUIP LEFT"):TEXT("LOCKED"),bCanEquipSelection?FLinearColor::White:FLinearColor(.65f,.65f,.70f),
       Book.EquipLeftX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
-   DrawText(TEXT("EQUIP RIGHT"),FLinearColor::White,
+   DrawText(bCanEquipSelection?TEXT("EQUIP RIGHT"):TEXT("LOCKED"),bCanEquipSelection?FLinearColor::White:FLinearColor(.65f,.65f,.70f),
       Book.EquipRightX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
    if (Book.Width >= 440.f)
