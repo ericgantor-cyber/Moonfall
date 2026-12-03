@@ -109,6 +109,12 @@
       "file": "SM_MF_RitualFocus.obj",
       "triangles": 664,
       "role": "spell_prop"
+    },
+    {
+      "name": "SM_MF_FirstlightGuardSword",
+      "file": "SM_MF_FirstlightGuardSword.obj",
+      "triangles": 616,
+      "role": "equipment"
     }
   ],
   "protected": "No edits to Z or Nyra or existing Content packages",

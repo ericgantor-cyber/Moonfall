@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "mesh": "SM_MF_FirstlightGuardSword",
+  "rig": "SK_MF_FirstlightCityGuard_CombatMotion",
+  "bone": "hand_R",
+  "grip_origin_cm": [
+    0,
+    0,
+    0
+  ],
+  "blade_axis": "+Z",
+  "source_units": "centimeters",
+  "collision": "disabled",
+  "native_binding_verified": false,
+  "notes": "Source grip pivot only. Author a socket after native import, review hand orientation, clearance, scale, and strike clipping. Cosmetic mesh only; no damage authority."
+}

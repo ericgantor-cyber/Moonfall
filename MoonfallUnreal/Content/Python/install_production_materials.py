@@ -1,7 +1,7 @@
 """UE5 editor-only material installer; no runtime generation or hero edits.
 
 Creates five PBR-parameter materials and fills default/unassigned slots on
-the eighteen allowlisted production meshes. Existing authored materials are kept.
+the nineteen allowlisted production meshes. Existing authored materials are kept.
 Run after importing the production meshes.
 """
 import json
@@ -27,7 +27,7 @@ MESH_NAMES = {"SM_MF_FirstlightSword", "SM_MF_FirstlightCuirass",
          "SM_MF_CavernCrystalCluster",
          "SM_MF_FerryMooringPost",
          "SM_MF_BossTotem",
-         "SM_MF_RitualFocus"}
+         "SM_MF_RitualFocus", "SM_MF_FirstlightGuardSword"}
 DEFAULT = "/Engine/EngineMaterials/DefaultMaterial.DefaultMaterial"
 
 def load_profiles():
