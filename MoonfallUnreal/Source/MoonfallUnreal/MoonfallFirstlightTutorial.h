@@ -12,6 +12,33 @@ inline constexpr unsigned Total = 5u;
 enum class EAdvanced : unsigned { SpellHit, Reaction, Inventory, Equipment, Talent, Travel, Boss, Count };
 inline constexpr unsigned AdvancedMask=(1u<<static_cast<unsigned>(EAdvanced::Count))-1u;
 constexpr unsigned AdvancedBit(EAdvanced A){return static_cast<unsigned>(A)<static_cast<unsigned>(EAdvanced::Count)?1u<<static_cast<unsigned>(A):0u;}
+// Intelligence is earned from permanent milestones, not decaying habit counters.
+enum class ESageStage : unsigned { MoonSage=1, Awakened, Oracle, Wisdom, Sovereign };
+constexpr unsigned LessonCount(unsigned Mask){
+ unsigned Count=0;
+ for(unsigned I=0;I<static_cast<unsigned>(EAdvanced::Count);++I)if(Mask&(1u<<I))++Count;
+ return Count;
+}
+constexpr ESageStage SageStage(unsigned Lessons,int Bosses,int MasteredSchools){
+ if((Lessons&~AdvancedMask)!=0u||Bosses<0||Bosses>30||MasteredSchools<0||MasteredSchools>6)return ESageStage::MoonSage;
+ const unsigned Count=LessonCount(Lessons);
+ const bool Spell=(Lessons&AdvancedBit(EAdvanced::SpellHit))!=0;
+ const bool Reaction=(Lessons&AdvancedBit(EAdvanced::Reaction))!=0;
+ if(!Spell||Count<3)return ESageStage::MoonSage;
+ if(!Reaction||Bosses<1||Count<4)return ESageStage::Awakened;
+ if(Bosses<10||MasteredSchools<2||Count<5)return ESageStage::Oracle;
+ if(Bosses<30||MasteredSchools<6||Count<6)return ESageStage::Wisdom;
+ return ESageStage::Sovereign;
+}
+constexpr const char* SageStageName(ESageStage Stage){
+ switch(Stage){
+  case ESageStage::Awakened:return "AWAKENED SAGE";
+  case ESageStage::Oracle:return "LUNAR ORACLE";
+  case ESageStage::Wisdom:return "CELESTIAL WISDOM";
+  case ESageStage::Sovereign:return "SOVEREIGN INTELLIGENCE";
+  default:return "MOON SAGE";
+ }
+}
 struct FProgress {
  unsigned Mask = 0u;
  bool Mark(EAction Action) noexcept {
