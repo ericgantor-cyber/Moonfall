@@ -463,7 +463,7 @@ struct FLayout {
  float DetailsY;
  float CloseX, CloseY, CloseSize;
 };
-inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
+inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false,bool bMastery=false) {
  // Inventory remains right-docked. Opening the grimoire creates a wider
  // centered reading surface without altering any keyboard movement bindings.
  const float w = bBookOpen
@@ -473,7 +473,7 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
  const float l = bBookOpen ? (screenWidth-w)*0.5f : screenWidth-w-12.f;
  const float t = (screenHeight-h)*0.5f;
  // Reserve space for hand readiness before expanding decorative row height.
- const float gap = bBookOpen ? Clamp((h-(w>=650.f&&h>=620.f?465.f:w>=650.f&&h>=560.f?350.f:280.f))/6.f,15.f,67.f)
+ const float gap = bBookOpen ? Clamp((h-(bMastery&&w>=650.f&&h>=620.f?395.f:w>=650.f&&h>=620.f?465.f:w>=650.f&&h>=560.f?350.f:280.f))/6.f,15.f,67.f)
   : Clamp((h-198.f)/6.f,15.f,48.f);
  const float equipW = Min(195.f,(w-48.f)*0.5f);
  const float rowY = t+123.f;
@@ -563,6 +563,10 @@ inline constexpr const char* MasteryBranchName(int Branch){
 }
 inline constexpr bool MasteryRevealed(int Id,int ArchiveRank,bool Learned){
  return MasteryTier(Id)>0&&(Learned||MasteryTier(Id)==1||ArchiveRank>=5);
+}
+inline constexpr bool CanEquipEntry(int Entry,unsigned LearnedMask){
+ return IsBookEntry(Entry)&&(!IsTechniqueEntry(Entry)||
+  ((LearnedMask&~126u)==0u&&(LearnedMask&(1u<<EntryReaction(Entry)))!=0u));
 }
 inline constexpr int MasteryLearnedCount(unsigned Mask){
  if((Mask&~126u)!=0u)return 0;
