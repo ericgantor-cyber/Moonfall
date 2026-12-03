@@ -53,9 +53,12 @@ inline constexpr float FrostMasterySlow(int Rank){
  return 0.20f+0.025f*SpecializationTier(Rank);
 }
 // Preserve rank slow and admit only the earned five-point echo increment.
-inline constexpr float MaxEarnedChill=0.35f;
+inline constexpr float MaxEarnedChill=0.40f;
 inline constexpr float EchoFrostSlow(int Rank,float ExtraSlow){
  return FrostMasterySlow(Rank)+(ExtraSlow==0.05f?0.05f:0.f);
+}
+inline constexpr float CombinedFrostSlow(int Rank,float Echo,float Secret){
+ return EchoFrostSlow(Rank,Echo)+(Secret==0.025f||Secret==0.05f?Secret:0.f);
 }
 inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
  return School==2&&Rating>0?(Rating>125*SpecializationTier(Rank)?Rating-125*SpecializationTier(Rank):0):Rating;
