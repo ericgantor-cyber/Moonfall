@@ -255,10 +255,25 @@ inline bool SageObserveAttack(SageLearning& L,int Race,int Threat,int Pattern){
 inline bool SageDiscoverAbilities(SageLearning& L,int Race,int Threat,int ObservedPatterns){
  const int I=SageAttackIndex(Race,Threat);
  if(I<0||Threat==0||ObservedPatterns<=0||ObservedPatterns>511)return false;
- L.AbilityCandidates[I]|=ObservedPatterns;return true;
+ const int Known=L.AttackPatterns[I];
+ if(Known<0||Known>511||(ObservedPatterns&~Known)!=0)return false;
+ const int Previous=L.AbilityCandidates[I];
+ if(Previous<0||Previous>511||(Previous&~Known)!=0)return false;
+ const int Next=Previous|ObservedPatterns;
+ if(Next==Previous)return false; // no duplicate research unlock
+ L.AbilityCandidates[I]=Next;return true;
+}
+// Research progress is evidence only, never a learned combat ability.
+constexpr int SageKnownCandidates(const SageLearning& L,int Race,int Threat){
+ const int I=SageAttackIndex(Race,Threat);
+ if(I<0||Threat==0)return 0;
+ const int A=L.AbilityCandidates[I],K=L.AttackPatterns[I];
+ if(A<0||A>511||K<0||K>511||(A&~K)!=0)return 0;
+ int Count=0;for(int P=0;P<9;++P)if(A&(1<<P))++Count;
+ return Count;
 }
 constexpr int SageCandidateCount(const SageLearning& L){
- int Count=0;for(int Mask:L.AbilityCandidates)for(int P=0;P<9;++P)if(Mask&(1<<P))++Count;
+ int Count=0;for(int R=0;R<12;++R)for(int T=1;T<=2;++T)Count+=SageKnownCandidates(L,R,T);
  return Count;
 }
 constexpr int SageKnownAttacks(const SageLearning& L,int Race,int Threat){
