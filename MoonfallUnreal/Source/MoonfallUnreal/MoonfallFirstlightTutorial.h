@@ -52,7 +52,7 @@ constexpr FSageNext SageNext(ESageStage Stage){
 constexpr const char* SageVoice(ESageStage Stage){
  switch(Stage){
   case ESageStage::Awakened:return "I recognize your habits. We are learning together.";
-  case ESageStage::Oracle:return "Patterns are emerging. Shall we test a new strategy?";
+  case ESageStage::Oracle:return "Patterns are emerging. I have recorded our observations.";
   case ESageStage::Wisdom:return "Your mastery opens possibilities we have not yet explored.";
   case ESageStage::Sovereign:return "Our knowledge is vast. The choice remains yours.";
   default:return "I am here to guide you. Let us learn together.";
@@ -63,12 +63,12 @@ constexpr const char* SageVoice(ESageStage Stage){
 constexpr const char* SageContextVoice(ESageStage Stage,unsigned Lessons,int Bosses,int Mastered,bool HasFavorite,bool HasReaction){
  if((Lessons&~AdvancedMask)!=0u||Bosses<0||Bosses>30||Mastered<0||Mastered>6)return SageVoice(Stage);
  if(Stage==ESageStage::Sovereign)return "We have mastered every school. Your next path is yours to choose.";
- if(Mastered>=2&&Stage==ESageStage::Wisdom)return "Two or more schools mastered. Consider their fusion possibilities.";
- if(Bosses>0&&Stage==ESageStage::Oracle)return "Your victories reveal elemental echoes. I can guide their evolution.";
- if(HasReaction)return "I have observed your preferred reaction. Try another compatible pairing.";
- if(HasFavorite)return "I recognize your preferred element. Other schools may answer different threats.";
+ if(Mastered>=2&&Stage==ESageStage::Wisdom)return "Multiple schools mastered. New research has become possible.";
+ if(Bosses>0&&Stage==ESageStage::Oracle)return "Your victories have revealed elemental echoes.";
+ if(HasReaction)return "I have observed your preferred reaction.";
+ if(HasFavorite)return "I recognize your preferred element.";
  if(!(Lessons&AdvancedBit(EAdvanced::SpellHit)))return "Equip a spell and strike a hostile enemy. I will study the result.";
- if(!(Lessons&AdvancedBit(EAdvanced::Reaction)))return "Combine compatible elements. I will remember confirmed reactions.";
+ if(!(Lessons&AdvancedBit(EAdvanced::Reaction)))return "Elemental reactions remain unstudied. I will record confirmed observations.";
  return SageVoice(Stage);
 }
 struct FProgress {
