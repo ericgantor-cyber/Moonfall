@@ -8849,6 +8849,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  }else{
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
  }
+ if(!MoonfallSkillMastery::SageLearningValid(SageObservations))return false;
+ Save->SageMemoryVersion=1;
+ for(int I=0;I<6;++I){
+  Save->SageMemoryHits.Add(SageObservations.Hits[I]);
+  Save->SageMemoryVictories.Add(SageObservations.Victories[I]);
+ }
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
 bool AMoonfallHeroPawn::LoadWorldProgress() {
@@ -8891,6 +8897,18 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
  MoonfallSkillMastery::State LoadedCampaignMastery{};
+ MoonfallSkillMastery::SageLearning LoadedSage{};
+ if(Save->SageMemoryVersion==0){
+  if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()){
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+ }else if(Save->SageMemoryVersion==1&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
+  for(int I=0;I<6;++I){
+   LoadedSage.Hits[I]=Save->SageMemoryHits[I];
+   LoadedSage.Victories[I]=Save->SageMemoryVictories[I];
+  }
+  if(!MoonfallSkillMastery::SageLearningValid(LoadedSage)){bPersistentSaveWritesBlocked=true;return false;}
+ }else{bPersistentSaveWritesBlocked=true;return false;}
  if(IsMasteryCheckpointPreview()){
   MasteryMode=MasteryPreviewMode(GetWorld());
   if(!MasteryMode||!MoonfallMasterySave::Read(*Save,LoadedMastery)){
@@ -9460,6 +9478,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
  }
+ // Restore Sage memory only on initial load, never rewind recent observations on respawn.
+ if(!bWorldProgressInitialized)SageObservations=LoadedSage;
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
