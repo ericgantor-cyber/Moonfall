@@ -524,6 +524,20 @@ inline bool MasteryGrid(const FLayout& G){return G.Width>=650.f&&G.DetailsY-G.Ro
 inline constexpr int MasteryBranch(int Id){return Id==1||Id==2?0:Id==3||Id==4?1:Id==6||Id==5?2:-1;}
 inline constexpr int MasteryInner(int Branch){return Branch==0?1:Branch==1?3:Branch==2?6:0;}
 inline constexpr int MasteryOuter(int Branch){return Branch==0?2:Branch==1?4:Branch==2?5:0;}
+inline constexpr const char* MasteryBranchName(int Branch){
+ return Branch==0?"FROST & STORM":Branch==1?"FLAME & NATURE":Branch==2?"ARCANE & NATURE":"";
+}
+inline constexpr bool MasteryRevealed(int Id,int ArchiveRank,bool Learned){
+ return MasteryTier(Id)>0&&(Learned||MasteryTier(Id)==1||ArchiveRank>=5);
+}
+inline constexpr int MasteryLearnedCount(unsigned Mask){
+ if((Mask&~126u)!=0u)return 0;
+ int Count=0;for(int Id=1;Id<=6;++Id)if(Mask&(1u<<Id))++Count;return Count;
+}
+inline constexpr int MasteryBranchLearned(int Branch,unsigned Mask){
+ if(Branch<0||Branch>=3||(Mask&~126u)!=0u)return 0;
+ return int((Mask&(1u<<MasteryInner(Branch)))!=0u)+int((Mask&(1u<<MasteryOuter(Branch)))!=0u);
+}
 inline FMasteryNode MasteryCenter(const FLayout& G){
  const float H=G.DetailsY-G.RowY,Size=Min(44.f,H*0.20f);
  return {G.RowX+G.RowWidth*.5f-Size*.5f,G.RowY+H*.47f-Size*.5f,Size,Size};
@@ -532,10 +546,24 @@ inline FMasteryNode MasteryNode(const FLayout& G,int Id){
  const int Slot=MasterySlot(Id);if(Slot<0)return {};
  if(!MasteryGrid(G))return {G.RowX,G.RowY+Slot*G.RowGap,G.RowWidth,G.RowHeight};
  const int Branch=MasteryBranch(Id);const bool Outer=MasteryTier(Id)==2;
- const float H=G.DetailsY-G.RowY,Size=Min(42.f,H*.17f);
+ const float H=G.DetailsY-G.RowY,Size=Min(50.f,H*.17f);
  const float X=Branch==0?(Outer?.13f:.32f):Branch==1?(Outer?.87f:.68f):.5f;
  const float Y=Branch==2?(Outer?.88f:.67f):(Outer?.14f:.32f);
  return {G.RowX+G.RowWidth*X-Size*.5f,G.RowY+H*Y-Size*.5f,Size,Size};
+}
+// Expand mouse targets without changing the painted node or colliding with
+// its neighbors. The nearest center wins if padded regions ever intersect.
+inline int MasteryHitNode(const FLayout& G,float X,float Y){
+ if(!std::isfinite(X)||!std::isfinite(Y)||X<G.RowX||X>=G.RowX+G.RowWidth||Y<G.RowY||Y>=G.DetailsY)return 0;
+ int HitId=0;float Best=0.f;
+ for(int Id=1;Id<=6;++Id){
+  const auto N=MasteryNode(G,Id);
+  const float P=MasteryGrid(G)?Min(6.f,N.W*.12f):0.f;
+  if(X<N.X-P||X>=N.X+N.W+P||Y<N.Y-P||Y>=N.Y+N.H+P)continue;
+  const float DX=X-(N.X+N.W*.5f),DY=Y-(N.Y+N.H*.5f),Dist=DX*DX+DY*DY;
+  if(HitId==0||Dist<Best){HitId=Id;Best=Dist;}
+ }
+ return HitId;
 }
 inline constexpr int None = -1;
 inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
@@ -549,10 +577,8 @@ inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bMastery=
  if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return TechniquePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
  if(bMastery){
-  for(int Id=1;Id<=6;++Id){
-   const auto N=MasteryNode(g,Id);
-   if(Inside(x,y,N.X,N.Y,N.W,N.H))return Id-1;
-  }
+  const int Id=MasteryHitNode(g,x,y);
+  if(Id>0)return Id-1;
  }else for (int i=0;i<SpellCount;++i)
   if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
  if (Inside(x,y,g.EquipLeftX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipLeft;
