@@ -331,9 +331,15 @@ inline bool ApplyResearchTechnique(MoonfallSkillMastery::ResearchTechnique T,FDe
  switch(T){
   case E::GlacialRupture:return TryFreeze(D,Now,true);
   case E::AshenSeal:D.WeakenUntil=Now+DebuffDuration;return true;
+  case E::ThunderSeal: // Conductive Frost already uses normal freeze immunity.
+   D.WeakenUntil=Now+DebuffDuration;return true;
   case E::VerdantFrost:
+  case E::CinderWinter:
+  case E::Nullbind:
    if(!DebuffActive(D.ChillUntil,Now))D.ChillSlow=0.20f;
-   D.ChillUntil=Now+DebuffDuration;return true;
+   D.ChillUntil=Now+DebuffDuration;
+   if(T==E::Nullbind)D.WeakenUntil=Now+DebuffDuration;
+   return true;
   default:return false;
  }
 }
