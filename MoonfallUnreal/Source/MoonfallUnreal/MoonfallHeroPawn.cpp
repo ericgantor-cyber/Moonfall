@@ -5243,15 +5243,6 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Defense callbacks may synchronously defeat or destroy the hero.
  if (IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)
      || Health <= 0.f || !FMath::IsFinite(DamageAfterGuard) || DamageAfterGuard < 0.f) return;
- // A recruited nearby scout may cover part of an ordinary directional hit.
- // Never consume support on a parry, dodge-only strike or sourceless hazard.
- if(DamageAfterGuard>0.f&&bHasIncomingDamageSource&&!bIncomingDamageDodgeOnly){
-  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
-   DamageAfterGuard=FMath::Max(0.f,DamageAfterGuard-Mode->ConsumeLocalCompanionCover(this,DamageAfterGuard,IncomingDamageSource));
- }
- // Companion cover can also invoke synchronous gameplay callbacks.
- if (IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)
-     || Health <= 0.f || !FMath::IsFinite(DamageAfterGuard) || DamageAfterGuard < 0.f) return;
  const float PreviousHealth = Health;
  Health = FMath::Max(0.f, Health - DamageAfterGuard);
  // Taking actual health damage interrupts the perfect-parry offensive opening.
@@ -10615,12 +10606,6 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
- if(bResidentCompanionMenu){
-  if(bResidentCompanionGear)return 7;
-  if(bResidentCompanionTalents)return 5;
-  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-  return Mode&&IsValid(Resident)&&Mode->GetLocalCompanion()==Resident?9:3;
- }
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
@@ -11183,95 +11168,6 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
   return bTraded;
  }
- if(bResidentCompanionMenu){
-  if(bResidentCompanionGear){
-   if(Choice==6){bResidentCompanionGear=false;ResidentContextSelection=0;return true;}
-   if(Choice<0||Choice>5)return false;
-   const bool bTraded=TradeCompanionGear(Resident,Choice%3,Choice>=3);
-   ResidentFeedbackMessage=bTraded?TEXT("Equipment saved."):TEXT("No eligible item, no bag space, or save failed.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bTraded;
-  }
-  if(bResidentCompanionTalents){
-   if(bResidentCompanionTraining){
-    if(Choice==4){bResidentCompanionTraining=false;ResidentContextSelection=0;return true;}
-    if(Choice<0||Choice>3)return false;
-    auto* TrainingMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    const bool bTrained=TrainingMode&&TrainingMode->GetLocalCompanion()==Resident&&
-       (Choice==3?TrainingMode->ResetLocalCompanionTalents(this):
-        TrainingMode->TrainLocalCompanionTalent(this,3*static_cast<int>(TrainingMode->LocalCompanionRole)+Choice));
-    ResidentFeedbackMessage=bTrained?(Choice==3?TEXT("Training points refunded."):TEXT("Talent rank trained.")):
-       TEXT("Training unavailable: check points, rank and prerequisite.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    return bTrained;
-   }
-   if(Choice==4){bResidentCompanionTraining=true;ResidentContextSelection=0;return true;}
-   if(Choice==3){bResidentCompanionTalents=false;bResidentCompanionTraining=false;ResidentContextSelection=0;return true;}
-   if(Choice<0||Choice>2)return false;
-   auto* TalentMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-   const bool bSelected=TalentMode&&TalentMode->GetLocalCompanion()==Resident
-       &&TalentMode->SetLocalCompanionRole(this,static_cast<EMoonfallCompanionRole>(Choice));
-   ResidentFeedbackMessage=bSelected?TEXT("Companion path selected."):TEXT("Requires trust, proximity and no active combat.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bSelected;
-  }
-  if(Choice==2){bResidentCompanionMenu=false;bResidentCompanionTalents=false;bResidentCompanionTraining=false;bResidentCompanionGear=false;ResidentContextSelection=0;return true;}
-  if(Choice<0||Choice>=GetResidentContextRowCount())return false;
-  auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-  bool bSuccess=false;
-  FString Notice=TEXT("Companion unavailable.");
-  const bool bRecruited=Mode&&Mode->GetLocalCompanion()==Resident;
-  if((bRecruited&&Choice==5)||(!bRecruited&&Choice==1)){
-   bSuccess=ReportScoutDeeds(Resident);
-   ResidentFeedbackMessage=bSuccess?FString::Printf(TEXT("Trust earned: %d"),GetResidentBond(Resident->ResidentId)):
-      TEXT("Complete contract + 1/3/5 dungeons; no combat.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bSuccess;
-  }
-  if(Mode&&Mode->GetLocalCompanion()==Resident){
-   if(Choice==8){
-    bSuccess=Mode->ActivateLocalCompanionAbility(this);
-    ResidentFeedbackMessage=bSuccess?TEXT("Companion ability activated."):TEXT("Requires 80 trust, Follow, range and a ready ability.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    if(bSuccess)CloseResidentContext();
-    return bSuccess;
-   }
-   if(Choice==7){bResidentCompanionGear=true;ResidentContextSelection=0;return true;}
-   if(Choice==6){
-    const bool bWasDowned=Resident->bCompanionDowned;
-    bSuccess=bWasDowned?Mode->ReviveLocalCompanion(this):
-       Mode->OrderCompanionMove(this,GetActorLocation()+GetActorForwardVector().GetSafeNormal2D()*450.f);
-    ResidentFeedbackMessage=bSuccess?(bWasDowned?TEXT("Revived"):TEXT("Order accepted")):TEXT("Command unavailable.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    if(bSuccess&&!Resident->bCompanionDowned)CloseResidentContext();
-    return bSuccess;
-   }
-   if(Choice==4){bResidentCompanionTalents=true;ResidentContextSelection=0;return true;}
-   if(Choice==1){bSuccess=Mode->DismissLocalCompanion(this);if(bSuccess){Notice=TEXT("Companion dismissed.");ResidentContextSelection=0;}}
-   else if(Choice==3){
-    const auto Current=Mode->LocalCompanionRole;
-    const auto Next=Current==EMoonfallCompanionRole::Balanced?EMoonfallCompanionRole::Protector:
-      Current==EMoonfallCompanionRole::Protector?EMoonfallCompanionRole::Striker:EMoonfallCompanionRole::Balanced;
-    bSuccess=Mode->SetLocalCompanionRole(this,Next);
-    Notice=bSuccess?(Next==EMoonfallCompanionRole::Protector?TEXT("Protector"):Next==EMoonfallCompanionRole::Striker?TEXT("Striker"):TEXT("Balanced")):
-      TEXT("Specialization requires 80 trust and no active combat.");
-   }
-   else {
-    const auto Current=Mode->LocalCompanionStance;
-    const auto Next=Current==EMoonfallCompanionStance::Follow?EMoonfallCompanionStance::Hold:
-      Current==EMoonfallCompanionStance::Hold?EMoonfallCompanionStance::Passive:EMoonfallCompanionStance::Follow;
-    bSuccess=Mode->SetLocalCompanionStance(this,Next);
-    if(bSuccess)Notice=Next==EMoonfallCompanionStance::Follow?TEXT("Follow"):
-      Next==EMoonfallCompanionStance::Hold?TEXT("Hold position"):TEXT("Passive");
-   }
-  }else if(Mode&&Choice==0){
-   bSuccess=Mode->RecruitLocalCompanion(this,Resident);
-   Notice=bSuccess?TEXT("Companion recruited."):TEXT("Need 60 trust, friendly standing and an open party slot.");
-  }
-  ResidentFeedbackMessage=Notice;
-  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-  return bSuccess;
- }
  if (Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
@@ -11342,8 +11238,11 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if(Choice==3&&CanOfferResidentMoralChoice()){
   bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
  }
- if(Choice==3&&GetResidentContextRowCount()==4){
-  bResidentTurnInPending=false;bResidentCompanionMenu=true;ResidentContextSelection=0;return true;
+ if(Choice==3&&!Resident->bAmbientVisitor&&Resident->SocialRole==FName(TEXT("Scout"))&&GetResidentContextRowCount()==4){
+  const bool bReported=ReportScoutDeeds(Resident);
+  ResidentFeedbackMessage=bReported?FString::Printf(TEXT("Trust earned: %d"),GetResidentBond(Resident->ResidentId)):TEXT("Complete contract + 1/3/5 dungeons; no combat.");
+  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
+  return bReported;
  }
  if (Choice == 2) { CloseResidentContext(); return true; }
  if (Choice == 0) {
