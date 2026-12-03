@@ -89,6 +89,25 @@ int main(){
  assert(FullJournal.Reactions==0);
  const auto EmptyJournal=M::SageJournalFor(M::SageLearning{});
  assert(EmptyJournal.Valid&&EmptyJournal.RecordedPatterns==0&&EmptyJournal.ResearchNotes==0);
+ const auto EmptyArchive=M::SageArchiveFor(M::SageLearning{});
+ assert(EmptyArchive.Rank==1&&EmptyArchive.Knowledge==0&&EmptyArchive.Next==5);
+ const auto CompleteArchive=M::SageArchiveFor(Research);
+ assert(CompleteArchive.Rank==10&&CompleteArchive.Knowledge==756&&CompleteArchive.Next==0);
+ M::SageLearning ArchiveMemory{};
+ int LastRank=1,LastKnowledge=0;
+ for(int Race=0;Race<12;++Race)for(int Threat=0;Threat<3;++Threat)for(int Pattern=0;Pattern<9;++Pattern){
+  assert(M::SageObserveAttack(ArchiveMemory,Race,Threat,Pattern));
+  if(Threat>0)assert(M::SageDiscoverAbilities(ArchiveMemory,Race,Threat,1<<Pattern));
+  const auto A=M::SageArchiveFor(ArchiveMemory);
+  assert(A.Rank>=LastRank&&A.Rank<=10&&A.Knowledge>LastKnowledge);
+  assert(A.Rank==10?A.Next==0:A.Next>0);
+  assert(M::SageObserveAttack(ArchiveMemory,Race,Threat,Pattern));
+  assert(M::SageArchiveFor(ArchiveMemory).Knowledge==A.Knowledge);
+  LastRank=A.Rank;LastKnowledge=A.Knowledge;
+ }
+ assert(LastRank==10);
+ ArchiveMemory.AttackPatterns[0]=512;
+ assert(M::SageArchiveFor(ArchiveMemory).Rank==0);
  M::SageLearning JournalMemory{};
  assert(M::SageObserveAttack(JournalMemory,0,2,3));
  assert(M::SageObserveAttack(JournalMemory,0,2,3));
@@ -125,7 +144,9 @@ int main(){
  assert(Evidence.BossClasses==12&&Evidence.BossPatterns==108);
  for(int R=0;R<=7;++R)for(int A=0;A<=11;++A)for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
   const bool Ready=A>=8&&A<=10&&D>=8&&D<=10&&Bosses>=10&&Bosses<=30;
-  const auto Expected=!Ready?Technique::None:R==1?Technique::GlacialRupture:R==3?Technique::AshenSeal:R==6?Technique::VerdantFrost:Technique::None;
+  const bool Advanced=A>=9&&D>=9&&Bosses>=15;
+  const auto Expected=!Ready?Technique::None:R==1?Technique::GlacialRupture:R==3?Technique::AshenSeal:R==6?Technique::VerdantFrost:
+   R==2&&Advanced?Technique::ThunderSeal:R==4&&Advanced?Technique::CinderWinter:R==5&&Advanced?Technique::Nullbind:Technique::None;
   assert(M::TechniqueFor(R,A,D,Bosses,Evidence,126u)==Expected);
  }
  assert(M::TechniqueFor(1,8,8,10,{1,8},2u)==Technique::None);
@@ -133,7 +154,11 @@ int main(){
  assert(M::TechniqueFor(1,8,8,10,{2,8},0u)==Technique::None);
  M::TechniquePreparation Prep{};
  assert(Prep.Take(0,true)==0u);
- assert(!Prep.Arm(3,2u)&&!Prep.Arm(0,0u)&&!Prep.Arm(0,4u));
+ assert(!Prep.Arm(3,2u)&&!Prep.Arm(0,0u)&&!Prep.Arm(0,128u));
+ assert(Prep.Arm(4,126u)&&Prep.Take(4,true)==126u);
+ assert(M::TechniqueFor(2,9,9,15,{2,12},4u)==Technique::None);
+ assert(M::TechniqueFor(2,9,9,15,{3,11},4u)==Technique::None);
+ assert(M::TechniqueFor(2,9,9,15,{3,12},4u)==Technique::ThunderSeal);
  assert(Prep.Arm(0,10u)&&Prep.Take(1,true)==0u&&Prep.Mask==10u);
  assert(Prep.Take(0,true)==10u&&Prep.Mask==0u);
  assert(Prep.Arm(0,10u)&&Prep.Take(0,false)==0u&&Prep.Mask==0u);
@@ -148,6 +173,10 @@ int main(){
  assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,1.f,true));
  assert(B::ApplyResearchTechnique(Technique::AshenSeal,D,7.f,true)&&D.WeakenUntil==10.f);
  assert(B::ApplyResearchTechnique(Technique::VerdantFrost,D,8.f,true)&&D.ChillUntil==11.f);
+ assert(B::ApplyResearchTechnique(Technique::ThunderSeal,D,9.f,true)&&D.WeakenUntil==12.f);
+ assert(B::ApplyResearchTechnique(Technique::CinderWinter,D,10.f,true)&&D.ChillUntil==13.f);
+ assert(B::ApplyResearchTechnique(Technique::Nullbind,D,11.f,true)&&D.ChillUntil==14.f&&D.WeakenUntil==14.f);
+ assert(!B::ApplyResearchTechnique(Technique::Nullbind,D,12.f,false)&&D.WeakenUntil==14.f);
  for(int W=280;W<=1920;W+=20){
   const auto L=B::Layout(float(W),720.f,true);
   if(B::TechniqueWidth(L)>=70.f){
