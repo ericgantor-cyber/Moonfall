@@ -35,7 +35,7 @@ class DeepWatersLayoutTests(unittest.TestCase):
             self.assertLess(rescue.index(token), teleport)
         self.assertGreater(rescue.index("WaterRecoveryVolume.Reset()"), teleport)
         self.assertNotIn("Oxygen =", rescue)
-        self.assertIn('ActionName="EmergencySurface",Key=F1', bindings)
+        self.assertIn('ActionName="EmergencySurface",Key=O', bindings)
         self.assertIn('if (bWaterSwimming) TryEmergencySurface();', source)
         self.assertIn("shore rescue if safe", hud)
         self.assertIn("LOW AIR: rise or find an air pocket", hud)
