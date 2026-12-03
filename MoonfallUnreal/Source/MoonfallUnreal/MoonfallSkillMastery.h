@@ -236,6 +236,7 @@ constexpr Evolution AnalyzeEvolution(int School,int Rank,int PartnerRank,int Reg
 struct SageLearning {
  std::array<int,6> Hits{};
  std::array<int,6> Victories{};
+ std::array<int,7> Reactions{}; // canonical ReactionId values 1–6; zero reserved
 };
 constexpr int SageObservationCap=1024;
 constexpr bool SageLearningValid(const SageLearning& L){
@@ -243,17 +244,27 @@ constexpr bool SageLearningValid(const SageLearning& L){
   if(L.Hits[I]<0||L.Hits[I]>SageObservationCap||L.Victories[I]<0||L.Victories[I]>L.Hits[I])return false;
   if(I==3&&L.Hits[I]!=0)return false;
  }
- return true;
+ int Total=0,ReactionTotal=0;
+ for(int H:L.Hits)Total+=H;
+ if(L.Reactions[0]!=0)return false;
+ for(int R:L.Reactions){if(R<0||R>SageObservationCap)return false;ReactionTotal+=R;}
+ return Total<=SageObservationCap&&ReactionTotal<=SageObservationCap;
 }
-inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated){
- if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||!SageLearningValid(L))return false;
+inline bool SageObserve(SageLearning& L,int School,float ActualDamage,bool Defeated,int Reaction=0){
+ if(School<0||School>=6||School==3||!std::isfinite(ActualDamage)||ActualDamage<=0.f||Reaction<0||Reaction>=7||!SageLearningValid(L))return false;
  // Age every school together, preserving relative usage while allowing new habits.
  int Total=0;
  for(int H:L.Hits)Total+=H;
  if(Total>=SageObservationCap){
   for(int I=0;I<6;++I){L.Hits[I]/=2;L.Victories[I]/=2;}
+  for(int& R:L.Reactions)R/=2;
  }
  ++L.Hits[School];if(Defeated)++L.Victories[School];
+ if(Reaction>0){
+  int RT=0;for(int R:L.Reactions)RT+=R;
+  if(RT>=SageObservationCap)for(int& R:L.Reactions)R/=2;
+  ++L.Reactions[Reaction];
+ }
  return true;
 }
 constexpr int SageFavorite(const SageLearning& L){
@@ -265,6 +276,12 @@ constexpr int SageFavorite(const SageLearning& L){
   else if(L.Hits[School]==Count)Best=-1;
  }
  return Count>=3?Best:-1;
+}
+constexpr int SageFavoriteReaction(const SageLearning& L){
+ if(!SageLearningValid(L))return 0;
+ int Best=0,Count=0;
+ for(int I=1;I<7;++I){if(L.Reactions[I]>Count){Best=I;Count=L.Reactions[I];}else if(L.Reactions[I]==Count)Best=0;}
+ return Count>=3?Best:0;
 }
 // Read-only exact XP deficit; invalid data cannot index rank thresholds.
 constexpr int SageXPRemaining(int XP,int TargetRank){
