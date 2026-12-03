@@ -8,6 +8,10 @@ enum class EAction : unsigned char {
  PerformDodge = 3, OpenSpellbook = 4, Complete = 5
 };
 inline constexpr unsigned Total = 5u;
+// Independent permanent advanced lessons; introductory completion stays unchanged.
+enum class EAdvanced : unsigned { SpellHit, Reaction, Inventory, Equipment, Talent, Travel, Boss, Count };
+inline constexpr unsigned AdvancedMask=(1u<<static_cast<unsigned>(EAdvanced::Count))-1u;
+constexpr unsigned AdvancedBit(EAdvanced A){return static_cast<unsigned>(A)<static_cast<unsigned>(EAdvanced::Count)?1u<<static_cast<unsigned>(A):0u;}
 struct FProgress {
  unsigned Mask = 0u;
  bool Mark(EAction Action) noexcept {
