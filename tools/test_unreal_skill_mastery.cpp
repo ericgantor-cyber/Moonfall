@@ -148,10 +148,20 @@ int main(){
   const auto Expected=!Ready?Technique::None:R==1?Technique::GlacialRupture:R==3?Technique::AshenSeal:R==6?Technique::VerdantFrost:
    R==2&&Advanced?Technique::ThunderSeal:R==4&&Advanced?Technique::CinderWinter:R==5&&Advanced?Technique::Nullbind:Technique::None;
   assert(M::TechniqueFor(R,A,D,Bosses,Evidence,126u)==Expected);
+  const auto Progress=M::TechniqueProgressFor(R,A,D,Bosses,Evidence,126u);
+  assert(Progress.Complete()==(Expected!=Technique::None));
+  assert(Progress.Completed()>=0&&Progress.Completed()<=6);
+  if(Progress.Complete())assert(Progress.Completed()==6);
  }
  assert(M::TechniqueFor(1,8,8,10,{1,8},2u)==Technique::None);
  assert(M::TechniqueFor(1,8,8,10,{2,7},2u)==Technique::None);
  assert(M::TechniqueFor(1,8,8,10,{2,8},0u)==Technique::None);
+ const auto Partial=M::TechniqueProgressFor(2,8,7,11,{2,8},0u);
+ assert(Partial.Valid&&!Partial.Discovered&&Partial.RankA==1&&Partial.RankB==2&&Partial.Bosses==4&&Partial.Classes==1&&Partial.Patterns==4&&Partial.Completed()==0);
+ assert(!M::TechniqueProgressFor(0,8,8,10,{2,8},126u).Valid);
+ assert(!M::TechniqueProgressFor(1,8,8,10,{0,1},126u).Valid);
+ assert(!M::TechniqueProgressFor(1,8,8,10,{2,8},128u).Valid);
+ assert(M::TechniqueProgressFor(1,8,8,10,{2,8},0u).Completed()==5);
  M::SageLoadout Loadout{};
  assert(!Loadout.Matches(0,1,true));
  assert(!Loadout.Equip(0,1,0u)&&!Loadout.Equip(2,1,2u));
@@ -166,6 +176,8 @@ int main(){
  for(int Id=1;Id<=6;++Id){
   assert(B::EntryReaction(Id+5)==Id&&B::EntrySchool(Id+5)==B::TechniqueSchool(Id));
   assert(B::IsValid(B::TechniqueSchool(Id)));
+  assert(B::IsValid(B::TechniquePartner(Id)));
+  assert(static_cast<int>(B::ReactionPair(B::TechniqueSchool(Id),B::TechniquePartner(Id)))==Id);
   bool Pair=false;for(int Other=0;Other<6;++Other)if(static_cast<int>(B::ReactionPair(B::TechniqueSchool(Id),Other))==Id)Pair=true;
   assert(Pair);
  }
