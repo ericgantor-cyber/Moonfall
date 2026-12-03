@@ -1862,12 +1862,12 @@ int main() {
         }
         static_assert(EnemyHealthScaleBps(1,false)==10000&&EnemyHealthScaleBps(1,true)==10000);
         static_assert(EnemyHealthScaleBps(31,false)==17500&&EnemyHealthScaleBps(31,true)==20500);
-        static_assert(EnemyHealthScaleBps(100,false)==22675&&EnemyHealthScaleBps(100,true)==32920);
-        static_assert(EnemyHealthScaleBps(32,false)==17575&&EnemyHealthScaleBps(32,true)==20680);
+        static_assert(EnemyHealthScaleBps(100,false)==20950&&EnemyHealthScaleBps(100,true)==32920);
+        static_assert(EnemyHealthScaleBps(32,false)==17550&&EnemyHealthScaleBps(32,true)==20680);
         static_assert(EnemyDamageScaleBps(1)==10000&&EnemyDamageScaleBps(100)==17740);
         static_assert(EnemyHealthScaleBps(-1,false)==10000&&EnemyHealthScaleBps(999,true)==32920);
         for(int L=2;L<=100;++L) {
-            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?250:75));
+            assert(EnemyHealthScaleBps(L,false)-EnemyHealthScaleBps(L-1,false)==(L<=31?250:50));
             assert(EnemyHealthScaleBps(L,true)-EnemyHealthScaleBps(L-1,true)==(L<=31?350:180));
             assert(EnemyHealthScaleBps(L,false)<=EnemyHealthScaleBps(L,true));
             assert(EnemyDamageScaleBps(L)>EnemyDamageScaleBps(L-1));
@@ -1881,6 +1881,11 @@ int main() {
             // Compare level-only damage / HP ratios without float rounding.
             assert(1LL*NewMelee*OldNormal>1LL*OldMelee*NewNormal);
             assert(NewNormal<OldNormal);
+            const int PreviousNormal=10000+250*Early+75*Late;
+            assert(NewNormal==10000+250*Early+50*Late);
+            assert(NewNormal==PreviousNormal-25*Late);
+            assert(L<=31?NewNormal==PreviousNormal:NewNormal<PreviousNormal);
+            assert(100LL*NewNormal>=92LL*PreviousNormal); // under 8% routine HP reduction
             assert(NewMelee>OldMelee);
             assert(EnemyHealthScaleBps(L,true)==10000+350*Early+180*Late);
             assert(EnemyDamageScaleBps(L)==10000+120*Early+60*Late);

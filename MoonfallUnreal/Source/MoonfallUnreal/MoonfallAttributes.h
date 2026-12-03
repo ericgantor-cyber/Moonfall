@@ -192,12 +192,12 @@ namespace MoonfallAttributes {
   const float Effective=Soft+(Raw-Soft)*0.5f;
   return Effective<Hard?Effective:Hard;
  }
- // Preserve elite/boss vitality curves and reduce routine enemy HP inflation
- // at both progression stages. Incoming attack damage is unchanged.
+ // Preserve elite/boss vitality and levels 1–31. Slow ordinary enemy HP
+ // growth after level 31 to improve routine encounter pacing without reducing incoming damage.
  constexpr int EnemyHealthScaleBps(int Level,bool bEliteOrBoss) {
   const int Earned=Clamp(Level,1,100)-1;
   return 10000+(bEliteOrBoss?350:250)*Clamp(Earned,0,30)
-      +(bEliteOrBoss?180:75)*Clamp(Earned-30,0,69);
+      +(bEliteOrBoss?180:50)*Clamp(Earned-30,0,69);
  }
  constexpr int EnemyDamageScaleBps(int Level) {
   const int Earned=Clamp(Level,1,100)-1;
