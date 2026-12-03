@@ -3077,22 +3077,45 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor::White,Book.TabX+9.f,Book.TabY+5.f,
       nullptr,Book.Width<500.f ? 0.67f : 0.79f);
   if (Hero->bSpellBookOpen) {
-   const int32 SelectedSpell = FMath::Clamp(Hero->SpellBookSelection,
-       0,MoonfallSpellBook::SpellCount-1);
-   // This is the player's explicit preparation control, not Sage dialogue.
+   const bool bTechniquePage=MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection);
+   const int32 SelectedSpell=FMath::Clamp(Hero->SpellBookSelection,0,MoonfallSpellBook::SpellCount-1);
    if(MoonfallSpellBook::TechniqueWidth(Book)>=70.f){
     const float TX=MoonfallSpellBook::TechniqueX(Book),TW=MoonfallSpellBook::TechniqueWidth(Book);
-    const bool Armed=Hero->IsSageTechniquePrepared(),Unlocked=Hero->GetSageTechniqueMask(SelectedSpell)!=0u;
-    DrawRect(Armed?FLinearColor(0.35f,0.32f,0.59f):Unlocked?FLinearColor(0.25f,0.39f,0.33f):FLinearColor(0.19f,0.19f,0.24f),TX,Book.TabY,TW,Book.TabHeight);
+    DrawRect(FLinearColor(0.29f,0.30f,0.48f),TX,Book.TabY,TW,Book.TabHeight);
     DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
-    DrawText(Armed?(TW>=150.f?TEXT("CANCEL ARM [APOSTROPHE/X]"):TEXT("CANCEL")):Unlocked?(TW>=150.f?TEXT("ARM [APOSTROPHE/X]"):TEXT("ARM")):TEXT("LOCKED"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,0.62f);
+    DrawText(bTechniquePage?TEXT("SPELLS"):TEXT("SAGE ABILITIES"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,TW<120.f?0.49f:0.70f);
    }
+   if(bTechniquePage){
+    namespace S=MoonfallSpellBook;
+    for(int Id=1;Id<=6;++Id){
+     const int School=S::TechniqueSchool(Id);
+     const bool Unlocked=(Hero->GetSageTechniqueMask(School)&(1u<<Id))!=0u;
+     const bool Selected=Hero->SpellBookSelection==Id+5;
+     const float Y=Book.RowY+(Id-1)*Book.RowGap;
+     DrawRect(Selected?FLinearColor(0.31f,0.30f,0.48f):FLinearColor(0.10f,0.12f,0.21f),Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     FString Label=FString(ANSI_TO_TCHAR(S::TechniqueName(Id)));
+     if(Hero->GetEquippedSageTechnique(true)==Id)Label+=TEXT(" [L]");
+     if(Hero->GetEquippedSageTechnique(false)==Id)Label+=TEXT(" [R]");
+     if(!Unlocked)Label+=TEXT(" - LOCKED");
+     DrawText(Label,Unlocked?FLinearColor::White:FLinearColor(0.65f,0.65f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.58f:0.83f);
+     if(Book.RowHeight>=35.f&&Book.Width>=500.f)
+      DrawText(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),FLinearColor(0.75f,0.84f,0.95f),Book.RowX+12.f,Y+19.f,nullptr,0.66f);
+    }
+    const int Id=S::EntryReaction(Hero->SpellBookSelection);
+    const int School=S::TechniqueSchool(Id);
+    if(S::HasCompactReadiness(Book)){
+     const bool Unlocked=(Hero->GetSageTechniqueMask(School)&(1u<<Id))!=0u;
+     DrawText(Unlocked?TEXT("Equip in either hand. Cast using normal controls."):TEXT("Not yet learned."),FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY,nullptr,Book.Width<500.f?0.51f:0.73f);
+     if(S::HasFullDetails(Book))DrawText(FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))),FLinearColor::White,Book.RowX,Book.DetailsY+20.f,nullptr,0.65f);
+    }
+   }else{
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
     const float Y = Book.RowY + School*Book.RowGap;
     const bool bSelected = SelectedSpell == School;
-    const bool bLeft = Hero->LeftSpell == School;
-    const bool bRight = Hero->bRightHandSpellReadied && Hero->RightSpell == School;
+    const bool bLeft = Hero->LeftSpell == School&&Hero->GetEquippedSageTechnique(true)==0;
+    const bool bRight = Hero->bRightHandSpellReadied && Hero->RightSpell == School&&Hero->GetEquippedSageTechnique(false)==0;
     DrawRect(bSelected ? FLinearColor(0.31f,0.30f,0.48f,0.99f)
         : FLinearColor(0.10f,0.12f,0.21f,0.96f),
         Book.RowX,Y,Book.RowWidth,Book.RowHeight);
@@ -3106,7 +3129,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool bDrawSchoolIcon=Book.RowHeight>=25.f && Book.RowWidth>=350.f;
     if (bDrawSchoolIcon) DrawSpellGlyph(Book.RowX+19.f,
       Y+FMath::Min(13.f,Book.RowHeight*0.5f),9.f,School);
-    const FString Name=FString(ANSI_TO_TCHAR(Entry.Name))+(Hero->GetPreparedSageSchool()==School?TEXT(" [ARMED]"):TEXT(""));
+    const FString Name(ANSI_TO_TCHAR(Entry.Name));
     DrawText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
         bSelected ? FLinearColor::White : FLinearColor(0.86f,0.88f,0.96f),
         Book.RowX+(bDrawSchoolIcon?37.f:12.f),Y+2.f,nullptr,
@@ -3361,6 +3384,7 @@ void AMoonfallCombatHUD::DrawHUD()
     float LW=0.f,LH=0.f;GetTextSize(*Line,LW,LH,nullptr,0.55f);
     if(LW<=Book.RowWidth)DrawText(Line,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+303.f,nullptr,0.55f);
    }
+   } // ordinary spell page; both pages share the existing equip controls.
    DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
