@@ -363,21 +363,40 @@ constexpr TechniqueResearch SageTechniqueResearch(const SageLearning& L){
  return R;
 }
 inline constexpr int TechniqueRank=8,TechniqueBosses=10,TechniqueClasses=2,TechniquePatterns=8;
+struct TechniqueRequirements {int Rank=0,Bosses=0,Classes=0,Patterns=0;};
+constexpr TechniqueRequirements RequirementsFor(int Reaction){
+ switch(Reaction){
+  case 1:case 3:case 6:return {TechniqueRank,TechniqueBosses,TechniqueClasses,TechniquePatterns};
+  case 2:case 4:case 5:return {9,15,3,12};
+  default:return {};
+ }
+}
+struct TechniqueProgress {
+ bool Valid=false,Discovered=false;
+ int RankA=0,RankB=0,Bosses=0,Classes=0,Patterns=0;
+ constexpr bool Complete()const{return Valid&&Discovered&&RankA==0&&RankB==0&&Bosses==0&&Classes==0&&Patterns==0;}
+ constexpr int Completed()const{return Valid?int(Discovered)+int(RankA==0)+int(RankB==0)+int(Bosses==0)+int(Classes==0)+int(Patterns==0):0;}
+};
+constexpr int MissingRequirement(int Target,int Actual){return Actual<Target?Target-Actual:0;}
+constexpr TechniqueProgress TechniqueProgressFor(int Reaction,int RankA,int RankB,int Bosses,TechniqueResearch R,unsigned Discovered){
+ const auto Q=RequirementsFor(Reaction);
+ if(Q.Rank==0||RankA<0||RankA>MaxRank||RankB<0||RankB>MaxRank
+    ||Bosses<0||Bosses>30||R.BossClasses<0||R.BossClasses>12
+    ||R.BossPatterns<0||R.BossPatterns>R.BossClasses*9||R.BossPatterns<R.BossClasses
+    ||(Discovered&~126u)!=0u)return {};
+ return {true,(Discovered&(1u<<Reaction))!=0u,
+  MissingRequirement(Q.Rank,RankA),MissingRequirement(Q.Rank,RankB),MissingRequirement(Q.Bosses,Bosses),
+  MissingRequirement(Q.Classes,R.BossClasses),MissingRequirement(Q.Patterns,R.BossPatterns)};
+}
 constexpr ResearchTechnique TechniqueFor(int Reaction,int RankA,int RankB,int Bosses,
  TechniqueResearch R,unsigned Discovered){
- if(RankA<TechniqueRank||RankA>MaxRank||RankB<TechniqueRank||RankB>MaxRank
-    ||Bosses<TechniqueBosses||Bosses>30||R.BossClasses<TechniqueClasses||R.BossClasses>12
-    ||R.BossPatterns<TechniquePatterns||R.BossPatterns>R.BossClasses*9
-    ||R.BossPatterns<R.BossClasses||(Discovered&~126u)!=0u
-    ||Reaction<1||Reaction>6||!(Discovered&(1u<<Reaction)))return ResearchTechnique::None;
- // Advanced techniques preserve the original unlocks and demand more mastery.
- const bool Advanced=RankA>=9&&RankB>=9&&Bosses>=15&&R.BossClasses>=3&&R.BossPatterns>=12;
+ if(!TechniqueProgressFor(Reaction,RankA,RankB,Bosses,R,Discovered).Complete())return ResearchTechnique::None;
  switch(Reaction){
   case 1:return ResearchTechnique::GlacialRupture;
-  case 2:return Advanced?ResearchTechnique::ThunderSeal:ResearchTechnique::None;
+  case 2:return ResearchTechnique::ThunderSeal;
   case 3:return ResearchTechnique::AshenSeal;
-  case 4:return Advanced?ResearchTechnique::CinderWinter:ResearchTechnique::None;
-  case 5:return Advanced?ResearchTechnique::Nullbind:ResearchTechnique::None;
+  case 4:return ResearchTechnique::CinderWinter;
+  case 5:return ResearchTechnique::Nullbind;
   case 6:return ResearchTechnique::VerdantFrost;
   default:return ResearchTechnique::None;
  }
