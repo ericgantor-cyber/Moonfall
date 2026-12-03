@@ -3287,8 +3287,11 @@ void AMoonfallCombatHUD::DrawHUD()
         if(WW<=Book.RowWidth)DrawText(WeaponAdvice,FLinearColor(0.91f,0.82f,0.64f),Book.RowX,Book.DetailsY+204.f,nullptr,0.55f);
         // No live enemy appraisal, affinity lookup, targeting or tactical hints.
         if(Book.DetailsY+245.f<=Book.EquipY){
-         const FString Journal=FString::Printf(TEXT("RESEARCH JOURNAL: %d recorded candidates"),M::SageCandidateCount(Hero->GetSageLearning()));
+         const auto Record=M::SageJournalFor(Hero->GetSageLearning());
+         FString Journal=Record.Valid?FString::Printf(TEXT("SAGE JOURNAL: %d studied classes | %d patterns | %d notes"),
+          Record.StudiedClasses,Record.RecordedPatterns,Record.ResearchNotes):FString(TEXT("SAGE JOURNAL: unavailable"));
          float JW=0.f,JH=0.f;GetTextSize(*Journal,JW,JH,nullptr,0.55f);
+         if(JW>Book.RowWidth&&Record.Valid){Journal=FString::Printf(TEXT("JOURNAL: %d research notes"),Record.ResearchNotes);GetTextSize(*Journal,JW,JH,nullptr,0.55f);}
          if(JW<=Book.RowWidth)DrawText(Journal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
         }
        }
@@ -3317,6 +3320,14 @@ void AMoonfallCombatHUD::DrawHUD()
       float VoiceW=0.f,VoiceH=0.f;
       GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
       if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
+      if(Book.DetailsY+303.f<=Book.EquipY){
+       const auto Record=M::SageJournalFor(Memory);
+       if(Record.Valid){
+        const FString Notes=FString::Printf(TEXT("ARCHIVE: %d elite studies | %d boss studies | %d discoveries"),Record.EliteStudies,Record.BossStudies,Record.Reactions);
+        float NW=0.f,NH=0.f;GetTextSize(*Notes,NW,NH,nullptr,0.55f);
+        if(NW<=Book.RowWidth)DrawText(Notes,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+       }
+      }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
