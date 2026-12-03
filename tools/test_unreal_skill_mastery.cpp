@@ -140,6 +140,22 @@ int main(){
  static_assert(static_cast<int>(B::ReactionId::ThermalShock)==1);
  static_assert(static_cast<int>(B::ReactionId::Firestorm)==3);
  static_assert(static_cast<int>(B::ReactionId::WildGrowth)==6);
+ // A confirmed victory is independent of sword or spell finishing blows.
+ M::SageLearning VictoryMemory{};
+ assert(!M::SageRecordVictory(VictoryMemory,0,2));
+ assert(M::SageObserveAttack(VictoryMemory,0,2,4));
+ assert(M::SageObserveAttack(VictoryMemory,0,2,7));
+ assert(M::SageRecordVictory(VictoryMemory,0,2));
+ assert(!M::SageRecordVictory(VictoryMemory,0,2));
+ assert(M::SageKnownCandidates(VictoryMemory,0,2)==2);
+ assert(M::SageTechniqueResearch(VictoryMemory).BossPatterns==2);
+ assert(M::SageObserveAttack(VictoryMemory,1,1,2));
+ assert(M::SageRecordVictory(VictoryMemory,1,1));
+ assert(M::SageTechniqueResearch(VictoryMemory).BossPatterns==2);
+ assert(!M::SageRecordVictory(VictoryMemory,1,0)&&!M::SageRecordVictory(VictoryMemory,12,2));
+ assert(M::SageObserveAttack(VictoryMemory,0,2,8));
+ assert(M::SageRecordVictory(VictoryMemory,0,2));
+ assert(M::SageKnownCandidates(VictoryMemory,0,2)==3);
  const auto Evidence=M::SageTechniqueResearch(Research);
  assert(Evidence.BossClasses==12&&Evidence.BossPatterns==108);
  for(int R=0;R<=7;++R)for(int A=0;A<=11;++A)for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
