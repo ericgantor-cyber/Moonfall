@@ -3201,7 +3201,12 @@ void AMoonfallCombatHUD::DrawHUD()
      const int EchoZone=M::EchoRegion(SelectedSpell);
      const auto Echo=M::BossEcho(SelectedSpell,Hero->GetDefeatedDungeonBossCount(EchoZone));
      const TCHAR* EchoNames[]={TEXT("ASHEN"),TEXT("GLACIAL"),TEXT("ECLIPSE"),TEXT("FORGE"),TEXT("STORM"),TEXT("VERDANT")};
-     const FString EchoLabel=FString::Printf(TEXT("%s ECHO %d/3 | +%.1f%% power"),EchoNames[SelectedSpell],Echo.Tier,Echo.BonusBps/100.f);
+     const bool bEvolved=Echo.Tier==3&&Rank>=5;
+     const FString EchoLabel=FString::Printf(TEXT("%s ECHO %d/3%s"),EchoNames[SelectedSpell],Echo.Tier,bEvolved?TEXT(" EVOLVED"):TEXT(""));
+     if(bEvolved){
+      const TCHAR* SignatureNames[]={TEXT("BURN +10%"),TEXT("CHILL +5pp"),TEXT("PENETRATION +2pp"),TEXT("HEAL +5%"),TEXT("SPLASH +10%"),TEXT("POISON +10%")};
+      Effect+=FString(TEXT(" | "))+SignatureNames[SelectedSpell];
+     }
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
      DrawText(Progress+TEXT(" | ")+EchoLabel,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;

@@ -3403,6 +3403,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  // All targets in one cast use the same mastery snapshot.
  const int SchoolMasteryRank=GetElementMasteryRank(School);
+ const auto EchoSignature=MoonfallSkillMastery::EvolvedEcho(School,SchoolMasteryRank,
+     GetDefeatedDungeonBossCount(MoonfallSkillMastery::EchoRegion(School)));
  const auto CastWeaponStyle=GetEquippedWeaponMoveset();
  const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
  const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
@@ -3519,7 +3521,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
-     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank)) * Reaction;
+     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::EchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3592,10 +3594,10 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     MoonfallSpellBook::CommitDebuff(Enemy->ElementDebuffs,School,Time,!Enemy->bBoss&&!Enemy->bElite);
    if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
     if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
-    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank);
+    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank)+EchoSignature.ExtraSlow;
     MoonfallSpellBook::CommitCriticalFreeze(Enemy->ElementDebuffs,Time,CriticalEffect,true);
     Enemy->DelayElementalRecovery(Time,FMath::Min(0.65f,CriticalEffect.RecoverySeconds));
-    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic,Time,true))
+    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic*EchoSignature.Periodic,Time,true))
      Enemy->ElementPeriodicSource=this;
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
      const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
@@ -3705,7 +3707,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash;
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash*EchoSignature.Splash;
    if(FMath::IsFinite(Damage)&&Damage>0.f){
     const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
         Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
@@ -3723,7 +3725,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if (School == 3) {
   const float Before=Health;
   const bool bCombat=IsRecentlyInCombatForAmbientAI();
-  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing);
+  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing*EchoSignature.Healing);
   AwardRestorationMastery(Health-Before,Time,bCombat);
   OnHealthChanged(Health, MaxHealth);
  }

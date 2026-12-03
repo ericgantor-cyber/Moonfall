@@ -73,6 +73,19 @@ int main(){
  assert(Regions==63);
  assert(M::BossEcho(-1,5).BonusBps==0&&M::BossEcho(0,6).BonusBps==0&&M::BossEcho(0,-1).BonusBps==0);
  assert(M::CombinedElementBonusBps(10,300,150)==950);
+ for(int School=-1;School<=6;++School)for(int Rank=-1;Rank<=11;++Rank)for(int Bosses=-1;Bosses<=6;++Bosses){
+  const auto E=M::EvolvedEcho(School,Rank,Bosses);
+  const bool Active=School>=0&&School<6&&Rank>=5&&Rank<=10&&Bosses==5;
+  assert(E.Periodic==(Active&&(School==0||School==5)?1.10f:1.f));
+  assert(E.ExtraSlow==(Active&&School==1?0.05f:0.f));
+  assert(E.Healing==(Active&&School==3?1.05f:1.f));
+  assert(E.Splash==(Active&&School==4?1.10f:1.f));
+  assert(E.PenetrationBps==(Active&&School==2?200:0));
+ }
+ assert(M::EchoPenetration(-1500,200)==-1500);
+ assert(M::EchoPenetration(125,200)==0);
+ assert(M::EchoPenetration(3000,200)==2800);
+ assert(M::EchoPenetration(3000,201)==3000);
  assert(M::CombinedElementBonusBps(-1,300,150)==0&&M::CombinedElementBonusBps(10,301,150)==0);
  for(int R=0;R<=M::MaxRank;++R){
   assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)])==R);

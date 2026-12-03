@@ -192,6 +192,23 @@ constexpr int CombinedElementBonusBps(int Rank,int SynthesisBps,int EchoBps){
  if(Rank<0||Rank>MaxRank||SynthesisBps<0||SynthesisBps>300||EchoBps<0||EchoBps>150)return 0;
  return Rank*50+SynthesisBps+EchoBps;
 }
+// Fully absorbed regional echoes evolve a school's existing cast effect.
+// The signature is derived from saved progression, not an extra proc or cast.
+struct EchoSignature {float Periodic=1.f,ExtraSlow=0.f,Healing=1.f,Splash=1.f;int PenetrationBps=0;};
+constexpr EchoSignature EvolvedEcho(int School,int Rank,int Victories){
+ if(Rank<5||Rank>MaxRank||BossEcho(School,Victories).Tier!=3)return {};
+ switch(School){
+  case 0:case 5:return {1.10f,0.f,1.f,1.f,0};
+  case 1:return {1.f,0.05f,1.f,1.f,0};
+  case 2:return {1.f,0.f,1.f,1.f,200};
+  case 3:return {1.f,0.f,1.05f,1.f,0};
+  case 4:return {1.f,0.f,1.f,1.10f,0};
+  default:return {};
+ }
+}
+constexpr int EchoPenetration(int Resistance,int Penetration){
+ return Resistance>0&&Penetration==200?(Resistance>Penetration?Resistance-Penetration:0):Resistance;
+}
 // Hostile school specialization shares the ten existing rank thresholds.
 constexpr bool IsElementSchool(int School){return School>=0&&School<6;}
 constexpr bool IsHostileSchool(int School){return IsElementSchool(School)&&School!=3;}
