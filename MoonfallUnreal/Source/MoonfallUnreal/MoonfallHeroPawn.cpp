@@ -3625,7 +3625,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     MoonfallSpellBook::CommitDebuff(Enemy->ElementDebuffs,School,Time,!Enemy->bBoss&&!Enemy->bElite);
    if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
     if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
-    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank)+EchoSignature.ExtraSlow+EvolutionEffects.Slow;
+    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::CombinedFrostSlow(SchoolMasteryRank,EchoSignature.ExtraSlow,EvolutionEffects.Slow);
     MoonfallSpellBook::CommitCriticalFreeze(Enemy->ElementDebuffs,Time,CriticalEffect,true);
     Enemy->DelayElementalRecovery(Time,FMath::Min(0.65f,CriticalEffect.RecoverySeconds));
     if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic*EchoSignature.Periodic*EvolutionEffects.Periodic,Time,true))
@@ -4047,18 +4047,12 @@ MoonfallSpellBook::FCastState AMoonfallHeroPawn::GetSpellBookCastState(
 }
 
 unsigned AMoonfallHeroPawn::GetSageTechniqueMask(int32 School) const {
- namespace M=MoonfallSkillMastery;
- namespace S=MoonfallSpellBook;
- if(!S::IsValid(School)||School==3)return 0u;
- const auto Research=M::SageTechniqueResearch(SageObservations);
- const int Rank=GetElementMasteryRank(School),Bosses=GetTotalDefeatedDungeonBosses();
- unsigned Mask=0u;
- for(int Other=0;Other<S::SpellCount;++Other){
-  const int Pair=static_cast<int>(S::ReactionPair(School,Other));
-  if(M::TechniqueFor(Pair,Rank,GetElementMasteryRank(Other),Bosses,Research,SageObservations.DiscoveredReactions)!=M::ResearchTechnique::None)
-   Mask|=1u<<Pair;
- }
- return Mask;
+ // Use the same pure evaluator as restoration, but keep normal gameplay
+ // ownership/transaction guards on access to the progression ledger.
+ if(const auto* Mode=GetMasteryPreviewOwner())
+  return MoonfallSpellBook::TechniqueMaskFor(School,Mode->MasterySessionLedger,GetTotalDefeatedDungeonBosses(),SageObservations);
+ if(!CanUseCampaignElementMastery())return 0u;
+ return MoonfallSpellBook::TechniqueMaskFor(School,CampaignElementMastery,GetTotalDefeatedDungeonBosses(),SageObservations);
 }
 bool AMoonfallHeroPawn::HandleSpellBookPointer()
 {
