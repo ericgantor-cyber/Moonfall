@@ -3609,11 +3609,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
    if(HasAuthority()&&bReactionEligible&&TargetUsable()){
     MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f,Reaction>1.f?static_cast<int>(ReactionKind):0);
     MoonfallSkillMastery::SageObserveAffinity(SageObservations,Enemy->RaceId,Enemy->bBoss?2:Enemy->bElite?1:0,School,Enemy->ElementalResistanceBps(School));
-    if(Enemy->Health<=0.f&&(Enemy->bBoss||Enemy->bElite)){
-     const int Threat=Enemy->bBoss?2:1;
-     const int I=MoonfallSkillMastery::SageAttackIndex(Enemy->RaceId,Threat);
-     if(I>=0)MoonfallSkillMastery::SageDiscoverAbilities(SageObservations,Enemy->RaceId,Threat,SageObservations.AttackPatterns[I]);
-    }
+    if(Enemy->Health<=0.f&&(Enemy->bBoss||Enemy->bElite))
+     MoonfallSkillMastery::SageRecordVictory(SageObservations,Enemy->RaceId,Enemy->bBoss?2:1);
     LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::SpellHit);
     if(Reaction>1.f)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Reaction);
    }
@@ -4651,6 +4648,8 @@ void AMoonfallHeroPawn::MeleeAttack()
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
   const auto Challenge=Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+  if(HasAuthority()&&(Enemy->bBoss||Enemy->bElite))
+   MoonfallSkillMastery::SageRecordVictory(SageObservations,Enemy->RaceId,Enemy->bBoss?2:1);
   AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::MeleeVictory,Challenge);
   if(ResolvedSwordAngle==0)AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::HeavyVictory,Challenge);
  }
@@ -8323,6 +8322,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  const int32 PreviousMask = DefeatedDungeonBossMask;
  const int32 PreviousEnding=RecordedChronicleEnding;
  const int32 PreviousSalvage = Salvage;
+ const auto PreviousSageMemory=SageObservations;
  const bool bCompletesZone = GetDefeatedDungeonBossCount(Zone) == 4;
  const bool bCompletesWorld = GetTotalDefeatedDungeonBosses() == 29;
  // Base reward grows by region, not framerate or RNG; one final-boss
@@ -8337,12 +8337,19 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
  Salvage = SafeSalvage + SalvageEarned;
- // Save BOTH new ledger and salvage in a single world-save write. A failing
- // save rolls both fields back. Do not notify Blueprint before persistence.
+ // Record previously observed patterns before the permanent boss checkpoint.
+ // Otherwise a sword kill or a callback-driven actor removal can lose
+ // irreplaceable research from a boss that will never respawn.
+ if(!DefeatedBoss->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    &&!DefeatedBoss->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))
+  MoonfallSkillMastery::SageRecordVictory(SageObservations,DefeatedBoss->RaceId,2);
+ // Save ledger, salvage and Sage evidence together. Roll back on failure.
+ // Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
+  SageObservations=PreviousSageMemory;
   return false;
  }
  OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);
