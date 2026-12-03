@@ -1449,10 +1449,10 @@ class ProductionArtTests(unittest.TestCase):
         for token in ("LoadFileToString", "GetUserName", "GetComputerName", "HttpModule",
                       "LaunchURL", "SaveGameToSlot", "ApplySettings"):
             self.assertNotIn(token, audit)
-        self.assertIn('ActionName="BugReport",Key=F8', (ROOT / "Config/DefaultInput.ini").read_text())
+        self.assertIn('ActionName="BugReport",Key=Semicolon', (ROOT / "Config/DefaultInput.ini").read_text())
         self.assertIn('if (bOptionsOpen) { ExportBugReport(); return; }', pawn)
         self.assertIn('MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f', pawn)
-        self.assertIn('REPORT [F8/R3]', hud)
+        self.assertIn('REPORT [SEMICOLON/R3]', hud)
         self.assertIn('MenuTop+42.f,140.f,18.f', hud)
 
     def test_crash_recovery_snapshots_are_local_throttled_and_lifecycle_scoped(self):
