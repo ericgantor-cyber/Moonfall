@@ -3117,7 +3117,7 @@ void AMoonfallCombatHUD::DrawHUD()
      if (Book.RowHeight >= 35.f) {
       const int Rank=Hero->GetElementMasteryRank(School);
       const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%% %s"),Rank,
-           Hero->GetElementMasteryXP(School),Rank*0.5f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
+           Hero->GetElementMasteryXP(School),Hero->ElementMasteryBonus(School)*100.f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
            :Entry.bHealing?TEXT("RESTORE"):TEXT("DAMAGE");
       DrawText(Role,FLinearColor(0.67f,0.85f,0.65f),
          Book.RowX+14.f,Y+26.f,nullptr,0.67f);
@@ -3193,8 +3193,11 @@ void AMoonfallCombatHUD::DrawHUD()
      }
      const int Next=S::NextSpecializationRank(Rank);
      const int XP=Hero->GetElementMasteryXP(SelectedSpell);
-     const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
-          :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
+     const int Partner=M::SynthesisPartner(SelectedSpell);
+     const auto Fusion=M::Synthesis(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
+     const FString Progress=Fusion.Tier==3?FString::Printf(TEXT("%s III | MAX SYNTHESIS"),FusionName)
+          :FString::Printf(TEXT("%s %d/3 | both rank %d + %d bosses"),FusionName,Fusion.Tier,Fusion.NextRank,Fusion.NextBosses);
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
      DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;

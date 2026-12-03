@@ -42,6 +42,21 @@ int main(){
  assert(M::Valid(S)&&M::RankFor(S,M::Skill::Agility)==0);
  assert(M::Rank(-1)==-1&&M::Rank(M::MaxXP+1)==-1);
  static_assert(M::MaxRank==10);
+ // Synthesis has no mutation, no extra XP, and no uncapped stacking.
+ for(int School=0;School<6;++School){
+  const int Partner=M::SynthesisPartner(School);
+  assert(Partner!=School&&M::SynthesisPartner(Partner)==School);
+  for(int A=0;A<=10;++A)for(int B=0;B<=10;++B)for(int Bosses=0;Bosses<=30;++Bosses){
+   const auto P=M::Synthesis(School,A,B,Bosses);
+   const int Expected=A>=10&&B>=10&&Bosses>=15?3:A>=6&&B>=6&&Bosses>=5?2:A>=3&&B>=3&&Bosses>=1?1:0;
+   assert(P.Tier==Expected&&P.BonusBps==Expected*100);
+   assert(M::Synthesis(Partner,B,A,Bosses).Tier==Expected);
+  }
+ }
+ assert(M::Synthesis(-1,10,10,30).BonusBps==0);
+ assert(M::Synthesis(0,-1,10,30).BonusBps==0);
+ assert(M::Synthesis(0,10,11,30).BonusBps==0);
+ assert(M::Synthesis(0,10,10,31).BonusBps==0);
  for(int R=0;R<=M::MaxRank;++R){
   assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)])==R);
   if(R>0)assert(M::Rank(M::RankThresholds[static_cast<std::size_t>(R)]-1)==R-1);
