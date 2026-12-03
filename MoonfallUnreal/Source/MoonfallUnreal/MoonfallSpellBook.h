@@ -500,6 +500,12 @@ inline constexpr int TechniqueSchool(int Id){
  switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
 }
 inline constexpr int EntrySchool(int I){return IsTechniqueEntry(I)?TechniqueSchool(EntryReaction(I)):IsValid(I)?I:-1;}
+inline constexpr int TechniquePartner(int Id){
+ const int School=TechniqueSchool(Id);
+ if(!IsValid(School))return -1;
+ for(int Other=0;Other<SpellCount;++Other)if(static_cast<int>(ReactionPair(School,Other))==Id)return Other;
+ return -1;
+}
 inline constexpr const char* TechniqueName(int Id){
  switch(Id){case 1:return "Glacial Rupture";case 2:return "Thunder Seal";case 3:return "Ashen Seal";case 4:return "Cinder Winter";case 5:return "Nullbind";case 6:return "Verdant Frost";default:return "";}
 }
