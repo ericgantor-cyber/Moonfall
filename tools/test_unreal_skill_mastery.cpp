@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSkillMastery.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCharacterPresentation.h"
 #include <cassert>
@@ -84,6 +85,31 @@ int main(){
  assert(M::CombinedElementBonusBps(11,300,150)==0);
  assert(M::CombinedElementBonusBps(10,301,150)==0);
  assert(M::CombinedElementBonusBps(10,300,151)==0);
+ // Signature effects unlock only at mastery rank five and five distinct bosses.
+ for(int School=-1;School<=6;++School)for(int Rank=-1;Rank<=11;++Rank)for(int Bosses=-1;Bosses<=6;++Bosses){
+  const auto E=M::EvolvedEcho(School,Rank,Bosses);
+  const bool Active=School>=0&&School<6&&Rank>=5&&Rank<=10&&Bosses==5;
+  assert(E.Periodic==(Active&&(School==0||School==5)?1.10f:1.f));
+  assert(E.ExtraSlow==(Active&&School==1?0.05f:0.f));
+  assert(E.Healing==(Active&&School==3?1.05f:1.f));
+  assert(E.Splash==(Active&&School==4?1.10f:1.f));
+  assert(E.PenetrationBps==(Active&&School==2?200:0));
+ }
+ assert(M::EchoPenetration(-1500,200)==-1500);
+ assert(M::EchoPenetration(125,200)==0);
+ assert(M::EchoPenetration(3000,200)==2800);
+ assert(M::EchoPenetration(3000,201)==3000);
+ namespace EB=MoonfallSpellBook;
+ for(int Rank=0;Rank<=10;++Rank){
+  EB::FDebuffs Chill{};
+  Chill.ChillUntil=5.f;
+  Chill.ChillSlow=EB::EchoFrostSlow(Rank,0.05f);
+  assert(Chill.ChillSlow<=EB::MaxEarnedChill+0.000001f);
+  assert(std::fabs(EB::ChillScale(Chill,1.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  assert(EB::ChillScale(Chill,5.f,true)==1.f);
+  assert(EB::EchoFrostSlow(Rank,100.f)==EB::FrostMasterySlow(Rank));
+ }
+
 
 
  for(int R=0;R<=M::MaxRank;++R){
