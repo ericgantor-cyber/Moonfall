@@ -2420,12 +2420,12 @@ func _update_beast_step(beast:Dictionary, delta:float) -> void:
   var perception:float=AI_RULES.perception(map_time<float(beast.get("alert_until",0.0)),weather_name,_day_phase()=="Night")
   engaged=distance<perception and _has_clear_sight(body,player)
  beast["engaged"]=engaged
- if melee_tell_until>0.0 and (not engaged or staggered):
-  # Losing sight or being staggered cancels the promised ordinary strike.
-  # Do not postpone guaranteed damage behind a wall or into a new encounter.
+ if melee_tell_until>0.0 and (not engaged or staggered or map_time<react_until):
+  # Lost sight, stagger or hit recoil cancels the ordinary strike.
   beast["melee_windup_until"]=0.0
   melee_tell_until=0.0
-  if not engaged:
+  beast["attack"]=maxf(float(beast.get("attack",0.0)),V383_FEEDBACK.MELEE_CANCEL_COOLDOWN)
+  if map_time>=react_until and map_time>=swing_until:
    var tell_mesh:MeshInstance3D=beast.get("hit_visual") as MeshInstance3D
    if is_instance_valid(tell_mesh):tell_mesh.rotation_degrees=Vector3(0.0,0.0,90.0)
  # v38.3: role-aware low-health retreat for live hostile fauna.
@@ -2793,6 +2793,10 @@ func _apply_player_hit(target:Dictionary, base_damage:float, stagger_strength:fl
    target["hit_flash_until"]=map_time+0.18
   target["hit_react_until"]=map_time+V383_FEEDBACK.REACTION_SECONDS
   target["hit_react_critical"]=critical
+  # Cancel a committed ordinary strike at hit time, even between AI updates.
+  if bool(target.get("hostile",false)) and str(target.get("variant","normal"))=="normal" and float(target.get("melee_windup_until",0.0))>0.0:
+   target["melee_windup_until"]=0.0
+   target["attack"]=maxf(float(target.get("attack",0.0)),V383_FEEDBACK.MELEE_CANCEL_COOLDOWN)
  last_hit_damage=int(round(damage))
  _show_floating_damage(target,last_hit_damage,critical)
  if critical:
@@ -3259,7 +3263,17 @@ func _equip(index: int) -> void:
 func _equipment_power() -> int:
  return INVENTORY_RULES.equipment_power(equipped)
 
+func _cancel_native_melee_tells()->void:
+ # Only ordinary anticipation; preserve boss attacks and longer cooldowns.
+ for creature in beasts:
+  if float(creature.get("melee_windup_until",0.0))<=0.0:continue
+  creature["melee_windup_until"]=0.0
+  if map_time<float(creature.get("hit_react_until",0.0)) or map_time<float(creature.get("attack_swing_until",0.0)):continue
+  var tell_mesh:MeshInstance3D=creature.get("hit_visual") as MeshInstance3D
+  if is_instance_valid(tell_mesh):tell_mesh.rotation_degrees=Vector3(0.0,0.0,90.0)
+
 func _respawn_player() -> void:
+ _cancel_native_melee_tells()
  hp=max_hp
  mounted=false
  mount_combat_time=0
