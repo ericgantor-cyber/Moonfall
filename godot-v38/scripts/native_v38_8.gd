@@ -56,7 +56,6 @@ func _wow_combo_action(button:int,left:bool,right:bool)->String:
  else:
   match button:
    JOY_BUTTON_X:return "senses"
-   JOY_BUTTON_Y:return "companion"
    JOY_BUTTON_B:return "mount"
    JOY_BUTTON_A:return "interact"
  return ""
@@ -67,7 +66,6 @@ func _wow_keyboard_action(key:int)->String:
   KEY_2:return "nova"
   KEY_3:return "fire"
   KEY_4:return "senses"
-  KEY_5:return "companion"
   KEY_6:return "mount"
  return ""
 
@@ -78,7 +76,6 @@ func _wow_perform_action(action:String)->void:
   "fire":_spell("fire")
   "jump":_jump()
   "senses":_toggle_senses()
-  "companion":_cycle_companion_stance()
   "mount":_toggle_mount()
   "interact":_interact()
 

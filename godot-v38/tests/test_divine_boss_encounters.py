@@ -103,8 +103,9 @@ class DivineBossIntegrationTests(unittest.TestCase):
     def test_wow_style_keyboard_and_controller_layers_preserve_base_controls(self):
         self.assertIn('func _wow_combo_action(button:int,left:bool,right:bool)->String:', LIVE)
         self.assertIn('if left==right:return ""', LIVE)
-        for action in ('dash', 'nova', 'fire', 'jump', 'senses', 'companion', 'mount', 'interact'):
+        for action in ('dash', 'nova', 'fire', 'jump', 'senses', 'mount', 'interact'):
             self.assertIn('return "' + action + '"', LIVE)
+        self.assertNotIn('return "companion"', LIVE)
         self.assertIn('JOY_AXIS_TRIGGER_LEFT', LIVE)
         self.assertIn('JOY_AXIS_TRIGGER_RIGHT', LIVE)
         self.assertIn('func _unhandled_key_input(event:InputEvent)->void:', LIVE)

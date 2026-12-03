@@ -307,7 +307,7 @@ func _award_experience(zone: int, variant: String, boss: bool) -> void:
  if hero_level >= 100:hero_xp = mini(hero_xp,hero_xp_to_next)
  if levels_gained > 0:
   hp = minf(max_hp,hp + 20.0 * levels_gained)
-  _show_message("LEVEL UP! Level " + str(hero_level) + " • +" + str(levels_gained) + " Tamer point(s)",3.0)
+  _show_message("LEVEL UP! Level " + str(hero_level),3.0)
 
 func _hero_damage_multiplier() -> float:
  return HERO_RULES.damage_multiplier(hero_level, combat_combo, map_time <= combat_combo_until)
@@ -322,12 +322,7 @@ func _power_modifier(zone: int) -> float:
  return HERO_RULES.power_modifier(_current_power(), _recommended_power(zone))
 
 func _cycle_companion_stance() -> void:
- match companion_stance:
-  "Guard":companion_stance="Follow"
-  "Follow":companion_stance="Passive"
-  _:companion_stance="Guard"
- _show_message("Companion stance: " + companion_stance, 1.5)
- if menu_open:_menu_tab("Tamer")
+ pass
 
 func _toggle_minimap() -> void:
  minimap_visible = not minimap_visible
@@ -917,7 +912,7 @@ func _build_ui() -> void:
  var controls:=_ui_label(root,Vector2(18,0),15,Color("d4d7e7"))
  controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
  controls.position=Vector2(18,-68)
- controls.text="P wait • WASD move • Mouse attack • Space dodge • Q/E/R spells • G interact • T tame • M mount • H pet stance • Tab map • Esc atlas"
+ controls.text="P wait • WASD move • Mouse attack • Space dodge • Q/E/R spells • G interact • M mount • Tab map • Esc atlas"
  quick_actions=PanelContainer.new()
  quick_actions.name="QuickActions"
  quick_actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -932,7 +927,7 @@ func _build_ui() -> void:
  quick_header.text="QUICK ACTIONS"
  quick_header.add_theme_font_size_override("font_size",17)
  quick_column.add_child(quick_header)
- for entry in [["INTERACT / LOOT","interact"],["TAME","tame"],["PET STANCE","stance"],["DODGE","dodge"],["SAVE CHECKPOINT","save"]]:
+ for entry in [["INTERACT / LOOT","interact"],["DODGE","dodge"],["SAVE CHECKPOINT","save"]]:
   var button:=Button.new()
   button.text=str(entry[0])
   button.custom_minimum_size=Vector2(280,30)
@@ -1084,7 +1079,7 @@ func _build_ui() -> void:
  var tabs:=HBoxContainer.new()
  tabs.add_theme_constant_override("separation",3)
  tab_scroll.add_child(tabs)
- for tab in ["Character","World","Wallet","Inventory","Materials","Hero Skills","Tamer","Professions","Hunter","Bestiary","System"]:
+ for tab in ["Character","World","Wallet","Inventory","Materials","Hero Skills","Professions","Hunter","Bestiary","System"]:
   var tab_button:=Button.new()
   tab_button.text=tab
   tab_button.custom_minimum_size=Vector2(82,34)
@@ -1239,11 +1234,9 @@ func _quick_action(action:String) -> void:
  if not hero_playing or menu_open:return
  match action:
   "interact":_interact()
-  "tame":_tame()
   "senses":_toggle_senses()
   "dodge":_dodge()
   "save":_save_game()
-  "stance":_cycle_companion_stance()
 
 func _menu_tab(which: String) -> void:
  current_tab=which
@@ -1277,7 +1270,7 @@ func _menu_tab(which: String) -> void:
    else:text+="Travel to Hearthstone Outpost's shrine and leave combat to trade.\n"
    menu_body.text=text
   "Hero Skills":
-   var text:="[b]HERO SPECIALIZATIONS[/b]   Unspent points: "+str(hero_points)+"\nAssault, Survival and Arcana • 3 ranks per talent.\nEvery level grants 1 Hero point and 1 Tamer point.\n\n"
+   var text:="[b]HERO SPECIALIZATIONS[/b]   Unspent points: "+str(hero_points)+"\nAssault, Survival and Arcana • 3 ranks per talent.\nEvery level grants 1 Hero point.\n\n"
    for i in range(HERO_PERKS.size()):
     var perk:Dictionary=HERO_PERKS[i]
     var rank:=_perk_rank(str(perk["id"]))
@@ -1402,18 +1395,6 @@ func _menu_tab(which: String) -> void:
    if found==0:text+="No matching materials.\n"
    text+="\nCraft items in the Professions tab."
    menu_body.text=text
-  "Tamer":
-   var text:="[b]TAMER CONSTELLATION[/b]   Points: "+str(tamer_points)+"\n\n18 perks, each with 3 ranks. Invest in Wild Bond, Hunt, or Warden.\n\n"
-   for i in range(TALENTS.size()):
-    var perk:Dictionary=TALENTS[i]
-    var current:=int(learned_talents.get(str(perk["id"]),0))
-    text+="[color="+_branch_hex(str(perk["branch"]))+"]"+str(perk["name"])+"[/color]  "+str(current)+"/3  • "+str(perk["tip"])+"\n"
-    if current<3:_atlas_action("LEARN: "+str(perk["name"]),"talent:"+str(i),str(perk["tip"]))
-   text+="\nCompanion stance: "+companion_stance+" (Guard attacks nearby enemies, Follow attacks only engaged threats, Passive avoids combat)."
-   _atlas_action("CYCLE COMPANION STANCE","stance","Guard -> Follow -> Passive; H key or gamepad D-pad Up")
-   text+="\nCompanion: "+(str(companion.get("kind","None")).capitalize() if not companion.is_empty() else "None")+"\nSpecies learned: "+str(discovered_species.size())
-   if not companion.is_empty():text+="\nCompanion health: "+str(int(companion.get("hp",0)))+" / "+str(int(companion.get("max",80)))
-   menu_body.text=text
   "Professions":
    var text:="[b]PROFESSIONS / RECIPE BOOK[/b]\nSkinning "+str(skinning_skill)+" / 300 • "+_craft_skill_rank(skinning_skill)
    text+="\nLeatherworking "+str(crafting_skill)+" / 300 • "+_craft_skill_rank(crafting_skill)
@@ -1485,12 +1466,11 @@ func _menu_tab(which: String) -> void:
    menu_body.text=text
    for k in PORTRAITS.keys():_atlas_action(str(k).replace("_"," ").capitalize(),"portrait:"+str(k))
   "System":
-   menu_body.text="[b]MOONFALL NATIVE v13 OPTIONS[/b]\nGodot 4.7.2 native Windows build uses Direct3D 12 where supported, with rendering fallbacks.\nNative Godot project: no browser or WebGL dependency.\n\nSimple controls:\nWASD / arrows move, left click attack, Space dodge, Q/E/R spells, G loot/events/shrine, T tame, M mount, F senses, H pet stance, Tab map, Esc menu.\nController: left stick move, X attack, A dodge, B interact, Y tame, shoulders spells, D-pad up pet stance, D-pad down minimap, Start menu.\n\nNative save schema 2 is separate from browser v104."
+   menu_body.text="[b]MOONFALL NATIVE v13 OPTIONS[/b]\nGodot 4.7.2 native Windows build uses Direct3D 12 where supported, with rendering fallbacks.\nNative Godot project: no browser or WebGL dependency.\n\nSimple controls:\nWASD / arrows move, left click attack, Space dodge, Q/E/R spells, G loot/events/shrine, M mount, F senses, Tab map, Esc menu.\nController: left stick move, X attack, A dodge, B interact, shoulders spells, D-pad down minimap, Start menu.\n\nNative save schema 2 is separate from browser v104."
    _atlas_action("SAVE NATIVE CHECKPOINT","save")
    _atlas_action("LOAD NATIVE CHECKPOINT","load")
    _atlas_action("SHOW WORLD DIAGNOSTICS","diagnostics")
    _atlas_action("TOGGLE CIRCULAR MINIMAP","minimap")
-   _atlas_action("CYCLE PET STANCE","stance")
    _atlas_action("SMOOTH GRAPHICS (LOW POWER)","smooth")
    _atlas_action("FULL GRAPHICS","full")
    _atlas_action("RESUME GAME","resume")
@@ -2117,7 +2097,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
     _set_wait_display()
    else:_show_message("Cannot wait while enemies are nearby.",2.0)
   KEY_G:_interact()
-  KEY_T:_tame()
   KEY_M:_toggle_mount()
   KEY_F:_toggle_senses()
   KEY_Q:_spell("nova")
@@ -2125,7 +2104,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
   KEY_R:_spell("fire")
   KEY_SPACE:_jump()
   KEY_CTRL:_dodge()
-  KEY_H:_cycle_companion_stance()
   KEY_TAB:_toggle_minimap()
  get_viewport().set_input_as_handled()
 
@@ -2159,10 +2137,8 @@ func _unhandled_input(event: InputEvent) -> void:
    JOY_BUTTON_X:_attack()
    JOY_BUTTON_A:_dodge()
    JOY_BUTTON_B:_interact()
-   JOY_BUTTON_Y:_tame()
    JOY_BUTTON_LEFT_SHOULDER:_spell("nova")
    JOY_BUTTON_RIGHT_SHOULDER:_spell("fire")
-   JOY_BUTTON_DPAD_UP:_cycle_companion_stance()
    JOY_BUTTON_DPAD_DOWN:_toggle_minimap()
    JOY_BUTTON_DPAD_LEFT:_toggle_senses()
    JOY_BUTTON_DPAD_RIGHT:_toggle_mount()
@@ -2349,21 +2325,10 @@ func _apply_incoming_damage(raw:float) -> void:
  reduction+=0.006*float(_equipment_power())
  reduction+=0.04*float(_perk_rank("ward"))
  reduction+=_gear_affix_value("Aegis")
- if not companion.is_empty():
-  reduction+=0.035*float(learned_talents.get("ironhide",0))
-  reduction+=0.025*float(learned_talents.get("oath",0))
+
  # Power disparity matters without creating one-hit death spikes.
  var disparity:float = 1.0 / _power_modifier(region_index)
  var incoming:=raw*maxf(0.28,1.0-reduction)*clampf(disparity,0.80,1.38)
- # Guardian Call can intercept attacks, with its own bounded cooldown.
- if not companion.is_empty() and map_time>=pet_stunned_until and rng.randf()<0.09*float(learned_talents.get("guardian",0)):
-  var pet_loss:=incoming*maxf(0.25,1.0-0.08*float(learned_talents.get("ironhide",0))-0.05*float(learned_talents.get("oath",0)))
-  companion["hp"]=maxf(0.0,float(companion.get("hp",80.0))-pet_loss)
-  if float(companion["hp"])<=0.0:
-   pet_stunned_until=map_time+8.0
-   companion["hp"]=maxf(1.0,float(companion.get("max",80.0))*0.2)
-  _show_message("Your companion intercepted the hit!",0.7)
-  return
  hp=maxf(0.0,hp-incoming)
  if hp<=0.0:_respawn_player()
 
@@ -2676,36 +2641,10 @@ func _set_boss_telegraph(beast:Dictionary,active:bool) -> void:
    node.position=Vector3(area.x,0.03,area.z)
 
 func _update_companion(delta: float) -> void:
- if companion.is_empty():return
- if not is_instance_valid(companion_node):
-  companion_node=_add_sphere(player.position+Vector3(1,0.4,1),0.37,Color("91d8a7"),false,true)
- var at:=player.position+Vector3(1.1,0.2,1.0)
- companion_node.position=companion_node.position.lerp(at,minf(1.0,delta*(4.0+float(learned_talents.get("stride",0)))))
- var heal_rank:=float(learned_talents.get("soulbond",0))+float(learned_talents.get("recover",0))
- if heal_rank>0:
-  companion["hp"]=minf(float(companion.get("max",80)),float(companion.get("hp",80))+delta*heal_rank*0.6)
- if mounted or companion_attack_timer>0 or map_time<pet_stunned_until:return
- var target:Dictionary={}
- if companion_stance=="Passive":return
- var distance:float=(3.8 if companion_stance=="Follow" else 5.0)+float(learned_talents.get("guardian",0))*0.5
- for candidate in zone_beast_lists[region_index]:
-  if not bool(candidate.get("alive",false)) or not bool(candidate.get("hostile",false)):continue
-  if companion_stance=="Follow" and not bool(candidate.get("engaged",false)):continue
-  var body:CharacterBody3D=candidate["body"]
-  if not is_instance_valid(body):continue
-  if body.global_position.distance_to(companion_node.global_position)>=distance:continue
-  if not _has_clear_sight(player,body):continue
-  target=candidate
-  break
- if target.is_empty():return
- var dmg:=9.0+float(learned_talents.get("sharp",0))*2.0+float(learned_talents.get("kinship",0))
- if bool(target.get("boss",false)) or str(target.get("variant","normal"))!="normal":dmg*=1.0+0.10*float(learned_talents.get("predator",0))
- if float(learned_talents.get("apex",0))>0 and rng.randf()<0.06*float(learned_talents.get("apex",0)):dmg*=1.75
- if int(learned_talents.get("alpha",0))>0 and rng.randf()<0.06*float(learned_talents.get("alpha",0)):target["attack"]=maxf(float(target.get("attack",0)),0.75)
- target["hp"]=float(target["hp"])-dmg
- _refresh_boss_phase(target)
- companion_attack_timer=maxf(0.5,1.35-0.14*float(learned_talents.get("frenzy",0)))
- if float(target["hp"])<=0:_defeat_beast(target,true)
+ # Legacy save fields cannot spawn or update a companion.
+ companion={}
+ if is_instance_valid(companion_node):companion_node.queue_free()
+ companion_node=null
 
 func _nearest_beast(radius: float,hostile_only: bool=false,require_sight: bool=false) -> Dictionary:
  var nearest:Dictionary={}
@@ -3154,24 +3093,8 @@ func _interact() -> void:
  _show_message("Nothing nearby. G interacts with rifts, world events, loot and shrines.",1.5)
 
 func _tame() -> void:
- if mounted:_show_message("Dismount before taming.",1.6);return
- if not companion.is_empty():_show_message("You already have an active companion. Use the Tamer menu.",2);return
- var reach:=2.6+float(learned_talents.get("gentle",0))*0.4
- var beast:=_nearest_beast(reach,false,true)
- if beast.is_empty():_show_message("No nearby creature to tame.",1.7);return
- var threshold:=0.35+float(learned_talents.get("wildspeak",0))*0.13
- if float(beast["hp"])/float(beast["max"])>threshold:
-  _show_message("Weaken the creature before taming (or unlock Wildspeaker).",2)
-  return
- var kind:=str(beast["kind"])
- var rarity:=str(beast["variant"])
- _despawn_native_beast(beast,NORMAL_RESPAWN_SECONDS)
- companion={"kind":kind,"variant":rarity,"hp":80.0+float(learned_talents.get("familiar",0))*8.0,"max":80.0+float(learned_talents.get("familiar",0))*8.0}
- if not (kind in discovered_species):
-  discovered_species.append(kind)
-  tamer_points+=2 if discovered_species.size()==1 else 1
- _show_message("Tamed "+rarity+" "+kind+"! Companion joined. +Tamer points.",3)
- _save_game()
+ # Compatibility hook: creatures are no longer recruitable companions.
+ pass
 
 func _take_contract(zone: int) -> void:
  if zone<0 or zone>=REGIONS.size() or zone in contracts_done:return
@@ -3304,7 +3227,7 @@ func _update_hud() -> void:
  hud.text="MOONFALL NATIVE "+_release_label()+"  •  "+display_hero+"  ♥ "+str(int(hp))+"/"+str(int(max_hp))+"  ◆ "+_wallet_text()+"  ⚔ "+str(kills_total)+" defeats  ✦ LV "+str(hero_level)+"  XP "+str(hero_xp)+"/"+str(hero_xp_to_next)
  hint.text="📍 "+str(REGIONS[region_index]["name"])+"  • Day "+str(world_day)+" "+_wait_clock_text(world_clock)+" "+_day_phase()+"  • "+weather_name+("  •  MOUNTED" if mounted else "  •  SENSES" if senses_on else "")
  status.text=status_message
- world_hud.text="CRITS "+str(critical_hits)+"  | STAGGERS "+str(stagger_events)+"  | COMBO "+str(combat_combo if map_time<=combat_combo_until else 0)+"  | HERO PTS "+str(hero_points)+"  | TAMER PTS "+str(tamer_points)+"  | POWER "+str(_current_power())+"/"+str(_recommended_power(region_index))+"  | PET "+companion_stance+"  | RIFTS "+str(rifts_cleared.size())+"/3  | EVENTS "+str(events_completed.size())+"/6  | LOOT "+str(gear_drops.size())+("  | SKIN "+str(snappedf(skinning_left,0.1))+"s" if skinning_left>0 else "")
+ world_hud.text="CRITS "+str(critical_hits)+"  | STAGGERS "+str(stagger_events)+"  | COMBO "+str(combat_combo if map_time<=combat_combo_until else 0)+"  | HERO PTS "+str(hero_points)+"  | POWER "+str(_current_power())+"/"+str(_recommended_power(region_index))+"  | RIFTS "+str(rifts_cleared.size())+"/3  | EVENTS "+str(events_completed.size())+"/6  | LOOT "+str(gear_drops.size())+("  | SKIN "+str(snappedf(skinning_left,0.1))+"s" if skinning_left>0 else "")
 
 func _checkpoint_extra_data()->Dictionary:
  return {}
@@ -3493,9 +3416,6 @@ func _restore_data(data: Dictionary) -> void:
  companion_stance=str(data.get("pet_stance","Guard"))
  if not (companion_stance in ["Guard","Follow","Passive"]):companion_stance="Guard"
  companion={}
- var pet:Variant=data.get("companion",{})
- if pet is Dictionary and BEASTS.has(str(pet.get("kind",""))):
-  companion={"kind":str(pet["kind"]),"variant":str(pet.get("variant","normal")) if str(pet.get("variant","normal")) in ["normal","moon","dusk","elder"] else "normal","hp":clampf(float(pet.get("hp",80)),1.0,300.0),"max":clampf(float(pet.get("max",80)),1.0,300.0)}
  if is_instance_valid(companion_node):companion_node.queue_free()
  companion_node=null
  bag_capacity=INVENTORY_RULES.valid_capacity(int(data.get("bag_capacity",INVENTORY_RULES.BAG_START_CAPACITY)))

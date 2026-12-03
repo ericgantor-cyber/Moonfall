@@ -84,8 +84,6 @@ func _build_realm_choice_panel() -> void:
  realm_progress=Label.new()
  realm_progress.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  layout.add_child(realm_progress)
- realm_companion=Label.new()
- layout.add_child(realm_companion)
  gear_status=Label.new()
  gear_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  layout.add_child(gear_status)
@@ -101,10 +99,6 @@ func _build_realm_choice_panel() -> void:
  equip_button.text="EQUIP BEST OWNED WEAPON"
  equip_button.pressed.connect(_equip_best_realm_weapon)
  layout.add_child(equip_button)
- var companion_swap:Button=Button.new()
- companion_swap.text="SWITCH COMPANION ETHIC"
- companion_swap.pressed.connect(_swap_realm_companion)
- layout.add_child(companion_swap)
  for entry in [
   {"id":"realm_village_aid","text":"PROTECT THE VILLAGE","moral":35,"factions":{"Villagers":40,"Wardens":20}},
   {"id":"realm_village_betray","text":"BETRAY THE VILLAGE","moral":-40,"factions":{"Villagers":-45,"Outlaws":30}}
@@ -154,10 +148,7 @@ func _refresh_realm_choices() -> void:
  realm_status.text = "REALM CHOICES | " + REALM_ETHICS.alignment(int(state["morality"])) + "\nVillagers: " + REALM_ETHICS.standing(int(state["factions"].get("Villagers",0))) + " | Wardens: " + REALM_ETHICS.standing(int(state["factions"].get("Wardens",0))) + "\nOutlaws: " + REALM_ETHICS.standing(int(state["factions"].get("Outlaws",0)))
  if is_instance_valid(realm_progress):
   var evolving:Dictionary=REALM_ETHICS.weapon_evolution(state,realm_victories,realm_elemental_kills)
-  realm_progress.text="WEAPON: "+str(evolving["alignment"])+" • Rank "+str(evolving["rank"])+" • Bonus "+str(evolving["bonus_percent"])+"% | Companion loyalty: "+str(REALM_ETHICS.companion_loyalty(state,"Good"))+" (Good), "+str(REALM_ETHICS.companion_loyalty(state,"Evil"))+" (Evil)"
- if is_instance_valid(realm_companion):
-  var loyalty:int=REALM_ETHICS.companion_loyalty(state,realm_companion_ethic)
-  realm_companion.text="ACTIVE COMPANION: "+realm_companion_ethic+" | Loyalty "+str(loyalty)+" | "+("Loyal" if loyalty>=55 else "Uncertain")
+  realm_progress.text="WEAPON: "+str(evolving["alignment"])+" • Rank "+str(evolving["rank"])+" • Bonus "+str(evolving["bonus_percent"])+"% "
  if is_instance_valid(key_ring_button):
   key_ring_button.text = ("▼ " if key_ring_expanded else "▶ ")+"KEY RING ("+str(key_ring_state.get("keys",[]).size())+")"
  if is_instance_valid(key_ring_details):
