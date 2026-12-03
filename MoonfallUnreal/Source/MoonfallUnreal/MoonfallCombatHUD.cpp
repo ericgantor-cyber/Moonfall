@@ -3269,6 +3269,36 @@ void AMoonfallCombatHUD::DrawHUD()
         float WW=0.f,WH=0.f;
         GetTextSize(*WeaponAdvice,WW,WH,nullptr,0.55f);
         if(WW<=Book.RowWidth)DrawText(WeaponAdvice,FLinearColor(0.91f,0.82f,0.64f),Book.RowX,Book.DetailsY+204.f,nullptr,0.55f);
+        if(Book.DetailsY+245.f<=Book.EquipY&&GetWorld()&&GetOwningPlayerController()){
+         FVector ViewOrigin;FRotator ViewRotation;
+         GetOwningPlayerController()->GetPlayerViewPoint(ViewOrigin,ViewRotation);
+         const FVector ViewEnd=ViewOrigin+ViewRotation.Vector()*1800.f;
+         FString Appraisal=TEXT("APPRAISAL: Aim at a visible enemy within spell range");
+         if(!ViewOrigin.ContainsNaN()&&!ViewEnd.ContainsNaN()){
+          FHitResult Hit;
+          FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonSageAppraisal),false,Hero);
+          if(GetWorld()->LineTraceSingleByChannel(Hit,ViewOrigin,ViewEnd,ECC_Visibility,Params)){
+           const auto* Enemy=Cast<AMoonfallEnemy>(Hit.GetActor());
+           if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()&&FMath::IsFinite(Enemy->Health)&&Enemy->Health>0.f){
+            int Best=-1;float BestScale=0.f;
+            for(int School=0;School<S::SpellCount;++School){
+             if(S::Spells[School].bHealing)continue;
+             const float Scale=S::ResistanceMultiplier(School,Enemy->ElementalResistanceBps(School));
+             if(Scale>BestScale){Best=School;BestScale=Scale;}
+            }
+            if(Best>=0){
+             Appraisal=FString::Printf(TEXT("APPRAISAL: %s | LOWEST BASE RESISTANCE: %s (%+.0f%% damage)"),
+              Enemy->bBoss?TEXT("BOSS"):Enemy->bElite?TEXT("ELITE"):TEXT("ENEMY"),
+              ANSI_TO_TCHAR(S::Spells[Best].School),(BestScale-1.f)*100.f);
+             if(Enemy->bBoss||Enemy->bElite)Appraisal+=TEXT(" | CONTROL LIMITED");
+            }
+           }
+          }
+         }
+         float AW=0.f,AH=0.f;
+         GetTextSize(*Appraisal,AW,AH,nullptr,0.55f);
+         if(AW<=Book.RowWidth)DrawText(Appraisal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
+        }
        }
       }
      }
