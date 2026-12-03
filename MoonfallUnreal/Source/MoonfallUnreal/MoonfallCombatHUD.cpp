@@ -3344,7 +3344,9 @@ void AMoonfallCombatHUD::DrawHUD()
       float PathW=0.f,PathH=0.f;
       GetTextSize(*Path,PathW,PathH,nullptr,0.55f);
       if(PathW<=Book.RowWidth)DrawText(Path,FLinearColor(0.66f,0.86f,0.98f),Book.RowX,Book.DetailsY+244.f,nullptr,0.55f);
-      const FString Voice=ANSI_TO_TCHAR(T::SageVoice(Current));
+      const auto& Memory=Hero->GetSageLearning();
+      const FString Voice=ANSI_TO_TCHAR(T::SageContextVoice(Current,Hero->SageAdvancedLessons,Bosses,Mastered,
+       M::SageFavorite(Memory)>=0,M::SageFavoriteReaction(Memory)>0));
       float VoiceW=0.f,VoiceH=0.f;
       GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
       if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
