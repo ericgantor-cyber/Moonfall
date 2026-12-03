@@ -1626,6 +1626,8 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ TickGourdDrink();
+ if(IsActorBeingDestroyed())return;
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -1640,7 +1642,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(auto* Pointer=BackpackPointerOwner.Get()){
   int32 PointerW=0,PointerH=0;
   Pointer->GetViewportSize(PointerW,PointerH);
-  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::F10)
+  if(Pointer!=Controller||!CanUseBackpackPointer()||!Pointer->IsInputKeyDown(EKeys::RightBracket)
      ||!Pointer->bShowMouseCursor||!MoonfallCurrencyLayout::ResolveBagButton(PointerW,PointerH).Valid)
    ReleaseBackpackPointer();
  }
@@ -2083,10 +2085,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  }
  // Mana regenerates during gameplay and while a menu is open.
  const float SafeRecoveryDelta = FMath::IsFinite(DeltaSeconds) ? FMath::Clamp(DeltaSeconds, 0.f, 0.1f) : 0.f;
- const float MenuRecoveryBoost = (bOptionsOpen || bInventoryOpen || bAtlasOpen) && FMath::IsFinite(MenuRecoveryMultiplier)
+ // Combat recovery never receives the menu-rest bonus.
+ const bool bInCombatRecoveryWindow = GetWorld() && GetWorld()->GetTimeSeconds() < CombatRecoveryEndsAt;
+ const float MenuRecoveryBoost = !bInCombatRecoveryWindow && (bOptionsOpen || bInventoryOpen || bAtlasOpen) && FMath::IsFinite(MenuRecoveryMultiplier)
      ? FMath::Clamp(MenuRecoveryMultiplier, 1.f, 2.f) : 1.f;
  // WoW-style pacing: combat mana regenerates more slowly; resting restores full pace.
- const bool bInCombatRecoveryWindow = GetWorld() && GetWorld()->GetTimeSeconds() < CombatRecoveryEndsAt;
  const float CombatManaFactor = bInCombatRecoveryWindow
      ? (FMath::IsFinite(CombatManaRegenMultiplier)
          ? FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f) : 0.5f) : 1.f;
@@ -2207,6 +2210,10 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAxis(TEXT("MoveRight"), this, &AMoonfallHeroPawn::MoveRight);
  Input->BindAxis(TEXT("Turn"), this, &AMoonfallHeroPawn::Turn);
  Input->BindAxis(TEXT("LookUp"), this, &AMoonfallHeroPawn::LookUp);
+ Input->BindAction(TEXT("GourdDrink"), IE_Pressed, this, &AMoonfallHeroPawn::BeginGourdDrink);
+ Input->BindAction(TEXT("GourdCycle"), IE_Pressed, this, &AMoonfallHeroPawn::CycleGourdDrink);
+ Input->BindAction(TEXT("ControllerGourdOrLeft"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerGourdOrLeft);
+ Input->BindAction(TEXT("ControllerGourdOrDown"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerGourdOrDown);
  Input->BindAction(TEXT("ZoomIn"), IE_Pressed, this, &AMoonfallHeroPawn::ZoomCameraIn);
  Input->BindAction(TEXT("ZoomOut"), IE_Pressed, this, &AMoonfallHeroPawn::ZoomCameraOut);
  Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AMoonfallHeroPawn::TryJump);
@@ -3026,7 +3033,6 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
  if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
- if (bTalentWebOpen || bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bInventoryOpen) { InventorySalvage(); return; }
  if (!bWaterSwimming && TryFishingAction()) return;
  PickupNearestGroundLoot();
@@ -3367,6 +3373,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !FMath::IsFinite(Multiplier) || Multiplier <= 0.f
      || Multiplier > 2.f) return false;
  const float Time = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(CombatCommitmentEndsAt)||Time<CombatCommitmentEndsAt||bGuarding)return false;
  if (!FMath::IsFinite(Health) || !FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || Health > MaxHealth || !FMath::IsFinite(MaxMana) || MaxMana <= 0.f || !FMath::IsFinite(Mana) || !FMath::IsFinite(SpellPowerMultiplier) || SpellPowerMultiplier <= 0.f || Mana > MaxMana || Mana < Costs[School] * Multiplier) return false;
  const float Haste = GetHasteBonus();
  float Remaining = 0.f;
@@ -3378,6 +3385,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      || !MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[1], Haste, Remaining)
      || Remaining > 0.f)) return false;
  if (School == 3 && Health >= MaxHealth) return false;
+
  // Capture presentation data before combo/posture callbacks can mutate the
  // target. Emit after committing mana and cooldown, without retaining it.
  FVector ResolvedImpactPoint = FVector::ZeroVector;
@@ -3403,6 +3411,13 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  const auto SplashPolicy=MoonfallSpellBook::Splash(School);
  // All targets in one cast use the same mastery snapshot.
  const int SchoolMasteryRank=GetElementMasteryRank(School);
+ const int EchoZone=MoonfallSkillMastery::EchoRegion(School);
+ const int PartnerSchool=MoonfallSkillMastery::SynthesisPartner(School);
+ const int RegionVictories=GetDefeatedDungeonBossCount(EchoZone);
+ const auto EchoSignature=MoonfallSkillMastery::EvolvedEcho(School,SchoolMasteryRank,RegionVictories);
+ const auto Evolution=MoonfallSkillMastery::AnalyzeEvolution(School,SchoolMasteryRank,GetElementMasteryRank(PartnerSchool),
+     RegionVictories,GetDefeatedDungeonBossCount(MoonfallSkillMastery::EchoRegion(PartnerSchool)),GetTotalDefeatedDungeonBosses());
+ const auto EvolutionEffects=MoonfallSkillMastery::EvolutionFor(School,Evolution);
  const auto CastWeaponStyle=GetEquippedWeaponMoveset();
  const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
  const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
@@ -3512,6 +3527,15 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
       ?MoonfallSpellBook::ReactionPair(Enemy->ElementMark.School,School):MoonfallSpellBook::ReactionId::None;
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
+  // Only the player's selected, equipped technique may modify a paid cast.
+  // No independent Sage action, extra cast or bonus to ordinary spells.
+  const auto ResearchTechnique=Reaction>1.f&&HasAuthority()&&!Enemy->bBoss&&!Enemy->bElite
+      &&SageTechniques.Matches(Hand,static_cast<int>(ReactionKind),Multiplier==1.f)
+      &&MoonfallSpellBook::TechniqueSchool(static_cast<int>(ReactionKind))==School
+      ?MoonfallSkillMastery::TechniqueFor(static_cast<int>(ReactionKind),SchoolMasteryRank,
+       GetElementMasteryRank(Enemy->ElementMark.School),GetTotalDefeatedDungeonBosses(),
+       MoonfallSkillMastery::SageTechniqueResearch(SageObservations),SageObservations.DiscoveredReactions)
+      :MoonfallSkillMastery::ResearchTechnique::None;
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
@@ -3519,7 +3543,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
-     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank)) * Reaction;
+     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3581,6 +3605,14 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(HasAuthority()&&bReactionEligible&&TargetUsable()){
+    MoonfallSkillMastery::SageObserve(SageObservations,School,ActualSpellDamage,Enemy->Health<=0.f,Reaction>1.f?static_cast<int>(ReactionKind):0);
+    MoonfallSkillMastery::SageObserveAffinity(SageObservations,Enemy->RaceId,Enemy->bBoss?2:Enemy->bElite?1:0,School,Enemy->ElementalResistanceBps(School));
+    if(Enemy->Health<=0.f&&(Enemy->bBoss||Enemy->bElite))
+     MoonfallSkillMastery::SageRecordVictory(SageObservations,Enemy->RaceId,Enemy->bBoss?2:1);
+    LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::SpellHit);
+    if(Reaction>1.f)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Reaction);
+   }
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
@@ -3592,16 +3624,17 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     MoonfallSpellBook::CommitDebuff(Enemy->ElementDebuffs,School,Time,!Enemy->bBoss&&!Enemy->bElite);
    if(HasAuthority()&&bReactionEligible&&TargetUsable()&&Enemy->Health>0.f&&!Enemy->bBoss&&!Enemy->bElite){
     if(Enemy->ElementPeriodicSource.Get()!=this)Enemy->ElementPeriodic={};
-    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::FrostMasterySlow(SchoolMasteryRank);
+    if(School==1)Enemy->ElementDebuffs.ChillSlow=MoonfallSpellBook::CombinedFrostSlow(SchoolMasteryRank,EchoSignature.ExtraSlow,EvolutionEffects.Slow);
     MoonfallSpellBook::CommitCriticalFreeze(Enemy->ElementDebuffs,Time,CriticalEffect,true);
     Enemy->DelayElementalRecovery(Time,FMath::Min(0.65f,CriticalEffect.RecoverySeconds));
-    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic,Time,true))
+    if(MoonfallSpellBook::ApplyPeriodic(Enemy->ElementPeriodic,School,ActualSpellDamage*MoonfallSpellBook::PeriodicMasteryScale(School,SchoolMasteryRank)*CriticalEffect.PeriodicScale*Attunement.Periodic*MagicMoveset.Periodic*EchoSignature.Periodic*EvolutionEffects.Periodic,Time,true))
      Enemy->ElementPeriodicSource=this;
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
      const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
          Enemy->ElementPeriodic,ActualSpellDamage,Time,true);
      if(Effect.PeriodicChanged)Enemy->ElementPeriodicSource=this;
      Enemy->DelayElementalRecovery(Time,Effect.RecoverySeconds);
+     MoonfallSpellBook::ApplyResearchTechnique(ResearchTechnique,Enemy->ElementDebuffs,Time,true);
     }
    }
    if(HealthBeforeSpell>0.f&&Enemy->Health<=0.f
@@ -3674,6 +3707,11 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 
  }
  Mana -= Costs[School] * Multiplier;
+ // Paid casts commit the hero briefly; restoration and dual casts demand more.
+ const float CastCommitment=School==3?0.65f:(bDualCast?0.45f:0.25f);
+ CombatCommitmentEndsAt=Time+CastCommitment;
+ if(!bWaterSwimming)NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Time,CombatCommitmentEndsAt);
+ NextMeleeAttackAt=FMath::Max(FMath::IsFinite(NextMeleeAttackAt)?NextMeleeAttackAt:Time,CombatCommitmentEndsAt);
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
@@ -3705,7 +3743,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
        &&Block.GetActor()!=Extra)continue;
    const float Damage=MoonfallAttributes::SpellHitDamage(SplashBase
        *MoonfallSpellBook::ResistanceMultiplier(School,Extra->ElementalResistanceBps(School)),Multiplier)
-       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash;
+       *MoonfallSpellBook::SplashScale(School,AppliedCount++)*MoonfallSpellBook::StormMasterySplash(School,SchoolMasteryRank)*CriticalEffect.SplashScale*Attunement.Splash*MagicMoveset.Splash*EchoSignature.Splash*EvolutionEffects.Splash;
    if(FMath::IsFinite(Damage)&&Damage>0.f){
     const auto Challenge=Extra->bBoss?MoonfallSkillMastery::Challenge::Boss:
         Extra->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
@@ -3723,7 +3761,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if (School == 3) {
   const float Before=Health;
   const bool bCombat=IsRecentlyInCombatForAmbientAI();
-  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing);
+  Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing*EchoSignature.Healing*EvolutionEffects.Healing);
   AwardRestorationMastery(Health-Before,Time,bCombat);
   OnHealthChanged(Health, MaxHealth);
  }
@@ -3907,6 +3945,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
      || bOptionsOpen || bAtlasOpen || bResidentContextOpen) return false;
  RightSpell = School;
+ SageTechniques.Equip(1,0,0u);
  SwordBuffer.Clear();
  bRightHandSpellReadied = true;
  if (GConfig) {
@@ -3927,6 +3966,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
  // Changing the equipped hand must not inherit a queued old sword swing.
  SwordBuffer.Clear();
  bRightHandSpellReadied = false;
+ SageTechniques.Equip(1,0,0u);
  if (GConfig) {
   GConfig->SetBool(TEXT("Moonfall.Gameplay"), TEXT("RightHandSpellReadied"), false, GGameUserSettingsIni);
   GConfig->Flush(false, GGameUserSettingsIni);
@@ -3968,7 +4008,7 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
-  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::SpellCount - 1);
+  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::BookEntryCount - 1);
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
  bInventoryScrollbarDragging = false;
@@ -3982,14 +4022,17 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
-     || !MoonfallSpellBook::IsValid(SpellBookSelection)) return false;
+     || !MoonfallSpellBook::IsBookEntry(SpellBookSelection)) return false;
+ const int School=MoonfallSpellBook::EntrySchool(SpellBookSelection);
+ const int Reaction=MoonfallSpellBook::EntryReaction(SpellBookSelection);
+ const unsigned Unlocked=Reaction>0?GetSageTechniqueMask(School):0u;
+ if(!MoonfallSpellBook::CanEquipEntry(SpellBookSelection,Unlocked)||(Reaction>0&&!HasAuthority()))return false;
  if (bLeftHand) {
-  LeftSpell = SpellBookSelection;
-  // Already persisted in the existing world-save format; normal autosave
-  // handles the change. No spell can be cast while this panel is visible.
-  return true;
+  LeftSpell = School;
+  return SageTechniques.Equip(0,Reaction,Unlocked);
  }
- return ReadyRightHandSpell(SpellBookSelection);
+ if(!ReadyRightHandSpell(School))return false;
+ return SageTechniques.Equip(1,Reaction,Unlocked);
 }
 
 MoonfallSpellBook::FCastState AMoonfallHeroPawn::GetSpellBookCastState(
@@ -4002,6 +4045,14 @@ MoonfallSpellBook::FCastState AMoonfallHeroPawn::GetSpellBookCastState(
      LastCastTime[bLeftHand ? 0 : 1],GetHasteBonus());
 }
 
+unsigned AMoonfallHeroPawn::GetSageTechniqueMask(int32 School) const {
+ // Use the same pure evaluator as restoration, but keep normal gameplay
+ // ownership/transaction guards on access to the progression ledger.
+ if(const auto* Mode=GetMasteryPreviewOwner())
+  return MoonfallSpellBook::TechniqueMaskFor(School,Mode->MasterySessionLedger,GetTotalDefeatedDungeonBosses(),SageObservations);
+ if(!CanUseCampaignElementMastery())return 0u;
+ return MoonfallSpellBook::TechniqueMaskFor(School,CampaignElementMastery,GetTotalDefeatedDungeonBosses(),SageObservations);
+}
 bool AMoonfallHeroPawn::HandleSpellBookPointer()
 {
  if (!bInventoryOpen || bCharacterStatsOpen || bOptionsOpen || bAtlasOpen
@@ -4013,14 +4064,18 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  PC->GetViewportSize(W,H);
  if (W <= 0 || H <= 0 || !PC->GetMousePosition(X,Y)
      || !FMath::IsFinite(X) || !FMath::IsFinite(Y)) return false;
- const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen);
- const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen);
+ const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection));
+ const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection));
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
- else if (MoonfallSpellBook::IsValid(Hit)) SpellBookSelection = Hit;
+ else if (MoonfallSpellBook::IsValid(Hit)) {
+  if(MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection))SpellBookSelection=6+Hit;
+  else SpellBookSelection = Hit;
+ }
  else if (Hit == MoonfallSpellBook::EquipLeft) EquipSpellBookSelection(true);
  else if (Hit == MoonfallSpellBook::EquipRight) EquipSpellBookSelection(false);
+ else if (Hit == MoonfallSpellBook::TechniquePage) SpellBookSelection=MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)?0:6;
  return true;
 }
 
@@ -4276,7 +4331,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  const float Now = GetWorld()->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || !FMath::IsFinite(NextMeleeAttackAt)
-     || Now < NextMeleeAttackAt) return;
+     || Now < NextMeleeAttackAt || !FMath::IsFinite(CombatCommitmentEndsAt)
+     || Now < CombatCommitmentEndsAt) return;
  const float Cost = FMath::Clamp(MeleeStaminaCost, 0.f, 50.f);
  if (Stamina < Cost) return;
  const FVector Facing = GetActorForwardVector().GetSafeNormal2D();
@@ -4377,12 +4433,18 @@ void AMoonfallHeroPawn::MeleeAttack()
  const auto Attack = MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
+ // Commit to the first 60% of the actual weapon-specific recovery.
+ // Reuse the dodge readiness timestamp so buffered input respects the lock.
+ if(!bWaterSwimming){
+  CombatCommitmentEndsAt=Now+0.6f*(NextMeleeAttackAt-Now);
+  NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,CombatCommitmentEndsAt);
+ }
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
  StaminaRegenStartsAt = FMath::Max(
      FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : 0.f,
-     Now + 0.35f);
+     Now + 0.8f);
  CombatRecoveryEndsAt = FMath::Max(
      FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
      Now + 3.f);
@@ -4579,6 +4641,8 @@ void AMoonfallHeroPawn::MeleeAttack()
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))){
   const auto Challenge=Enemy->bBoss?MoonfallSkillMastery::Challenge::Boss:Enemy->bElite?MoonfallSkillMastery::Challenge::Elite:MoonfallSkillMastery::Challenge::Standard;
+  if(HasAuthority()&&(Enemy->bBoss||Enemy->bElite))
+   MoonfallSkillMastery::SageRecordVictory(SageObservations,Enemy->RaceId,Enemy->bBoss?2:1);
   AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::MeleeVictory,Challenge);
   if(ResolvedSwordAngle==0)AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::HeavyVictory,Challenge);
  }
@@ -4734,6 +4798,7 @@ void AMoonfallHeroPawn::BeginGuard()
  if (bTalentWebOpen) return;
  // Guard and parry cooldown timestamps must be finite before committing stamina or stance.
  const float GuardNow = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(CombatCommitmentEndsAt)||GuardNow<CombatCommitmentEndsAt)return;
  if (!FMath::IsFinite(GuardNow) || !FMath::IsFinite(DamageImmunityUntil)
      || !FMath::IsFinite(GuardBrokenUntil) || !FMath::IsFinite(NextParryAt)) return;
  // Blocking/parrying supersedes queued actions.
@@ -4996,9 +5061,9 @@ void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  }
 }
 void AMoonfallHeroPawn::BeginSprint() {
-
  // Menu and defeat inputs must not latch a sprint for later gameplay.
  if (bOptionsOpen || bInventoryOpen || bAtlasOpen || Health <= 0.f || bResidentContextOpen) return;
+ if(IsDrinkingGourd())return;
  if (!FMath::IsFinite(Health) || FocusedResident.IsValid() || IsActorBeingDestroyed()) return;
  if (bTalentWebOpen) return;
  if (!GetWorld() || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -5076,6 +5141,9 @@ void AMoonfallHeroPawn::Dodge()
  // inside the 0.24s immunity window or schedule a nonfinite cooldown.
  NextDodgeAt = Now + FMath::Clamp(DodgeCooldown, 0.24f, 5.f);
  DamageImmunityUntil = Now + 0.24f;
+ // A dodge is defensive commitment, not a free invulnerable attack window.
+ CombatCommitmentEndsAt=FMath::Max(FMath::IsFinite(CombatCommitmentEndsAt)?CombatCommitmentEndsAt:Now,DamageImmunityUntil);
+ NextMeleeAttackAt=FMath::Max(FMath::IsFinite(NextMeleeAttackAt)?NextMeleeAttackAt:Now,CombatCommitmentEndsAt);
  PerfectDodgeWindowUntil = Now + 0.14f;
  LaunchCharacter(Direction * FMath::Clamp(DodgeLaunchSpeed, 250.f, 1200.f), true, false);
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::PerformDodge);
@@ -5258,6 +5326,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Fully blocked/parried hits leave it intact.
  const float DamageTaken = PreviousHealth - Health;
  if (DamageTaken > 0.f) {
+  GourdDrinkEndsAt=-1.f;
   LastRealDamageAt = Now; // Real HP damage only; not a parry, miss or blocked blow.
   CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
@@ -5713,6 +5782,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
  if(!IsValid(this)||IsActorBeingDestroyed())return true;
  GetCharacterMovement()->StopMovementImmediately();
+ LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Travel);
  ToggleAtlas();
  return true;
 }
@@ -5793,6 +5863,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  }
  bInventoryOpen = !bInventoryOpen;
  if(bInventoryOpen)NotifyGuardModalEntry(this);
+ if(bInventoryOpen)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Inventory);
  if(!bInventoryOpen)CloseInventorySearch();
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
@@ -5810,7 +5881,10 @@ void AMoonfallHeroPawn::ToggleInventory() {
 void AMoonfallHeroPawn::EquipSelectedInventoryItem() {
  if(IsRunePanelOpen())return;
  if (!bInventoryOpen || bCharacterStatsOpen || bSpellBookOpen || !InventoryItemCodes.IsValidIndex(InventorySelection)) return;
- if(IsInventorySelectionVisible())EquipInventoryItem(InventorySelection);
+ if(IsInventorySelectionVisible()){
+  const bool bEquipped=EquipInventoryItem(InventorySelection);
+  if(bEquipped)LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Equipment);
+ }
 }
 void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
@@ -6359,7 +6433,8 @@ void AMoonfallHeroPawn::OptionsUp() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Max(0, SpellBookSelection - 1);
+   SpellBookSelection = MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)
+    ?MoonfallSpellBook::StepMasterySelection(SpellBookSelection,-1):FMath::Max(0, SpellBookSelection - 1);
    return;
   }
   if (bCharacterStatsOpen) {
@@ -6381,6 +6456,82 @@ void AMoonfallHeroPawn::OptionsUp() {
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
+}
+void AMoonfallHeroPawn::ControllerGourdOrDown(){
+ if(bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()||IsRunePanelOpen())OptionsDown();
+ else BeginGourdDrink();
+}
+void AMoonfallHeroPawn::ControllerGourdOrLeft(){
+ if(bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()||IsRunePanelOpen())OptionsLeft();
+ else CycleGourdDrink();
+}
+void AMoonfallHeroPawn::CycleGourdDrink(){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!bWorldProgressInitialized||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bTalentAllocationInProgress||bEquipBestInProgress
+    ||bResolvingCombatAction||IsDrinkingGourd()||IsRecentlyInCombatForAmbientAI()||bWaterSwimming
+    ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||bCharacterStatsOpen||bSpellBookOpen||bQuestLogOpen)return;
+ const int32 Count=GourdDrinkCountFor(GetTotalDefeatedDungeonBosses());
+ if(Count<=1||GourdDrink<0||GourdDrink>=Count)return;
+ const int32 Before=GourdDrink;GourdDrink=(Before+1)%Count;
+ if(!SaveWorldProgress())GourdDrink=Before;
+}
+void AMoonfallHeroPawn::BeginGourdDrink(){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!bWorldProgressInitialized||bPersistentSaveWritesBlocked
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bEquipmentCraftInProgress||bMerchantSaleInProgress
+     ||bTalentAllocationInProgress||bEquipBestInProgress||bResolvingCombatAction||bGuarding
+     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()
+     ||bCharacterStatsOpen||bSpellBookOpen||bQuestLogOpen||bWaterSwimming
+     ||GourdCharges<=0||GourdCharges>GetGourdCapacity()||IsDrinkingGourd()
+     ||GourdDrink<0||GourdDrink>=GourdDrinkCountFor(GetTotalDefeatedDungeonBosses())
+     ||!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)||Health<=0.f||Health>=MaxHealth)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(CombatCommitmentEndsAt)||Now<CombatCommitmentEndsAt
+     ||!FMath::IsFinite(NextMeleeAttackAt)||Now<NextMeleeAttackAt
+     ||!FMath::IsFinite(DamageImmunityUntil)||Now<DamageImmunityUntil)return;
+ EndSprint();SwordBuffer.Clear();DodgeBuffer.Clear();BufferedDodgeDirection=FVector::ZeroVector;
+ GourdDrinkEndsAt=Now+(GourdDrink==2?1.05f:0.85f);
+ CombatCommitmentEndsAt=GourdDrinkEndsAt+0.15f;
+ NextMeleeAttackAt=FMath::Max(NextMeleeAttackAt,CombatCommitmentEndsAt);
+ NextDodgeAt=FMath::Max(FMath::IsFinite(NextDodgeAt)?NextDodgeAt:Now,CombatCommitmentEndsAt);
+}
+void AMoonfallHeroPawn::TickGourdDrink(){
+ if(!IsDrinkingGourd())return;
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)
+     ||Health<=0.f||Health>=MaxHealth||bWaterSwimming||bOptionsOpen||bInventoryOpen||bAtlasOpen
+     ||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid()||bWorldProgressLoadInProgress){
+  GourdDrinkEndsAt=-1.f;return;
+ }
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(GourdDrinkEndsAt)){GourdDrinkEndsAt=-1.f;return;}
+ if(Now<GourdDrinkEndsAt)return;
+ GourdDrinkEndsAt=-1.f;
+ if(GourdCharges<=0||GourdCharges>GetGourdCapacity()||GourdDrink<0||GourdDrink>=GourdDrinkCountFor(GetTotalDefeatedDungeonBosses())||bWorldProgressSaveInProgress||bTalentAllocationInProgress
+    ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bEquipBestInProgress||bPersistentSaveWritesBlocked)return;
+ const float Before=Health,BeforeMana=Mana,BeforeStamina=Stamina;
+ if(!FMath::IsFinite(Mana)||!FMath::IsFinite(MaxMana)||MaxMana<0.f||!FMath::IsFinite(Stamina)||!FMath::IsFinite(MaxStamina)||MaxStamina<0.f)return;
+ --GourdCharges;
+ const float HealFraction=GourdDrink==1?0.20f:GourdDrink==2?0.24f:0.30f;
+ Health=FMath::Min(MaxHealth,Health+MaxHealth*HealFraction);
+ if(GourdDrink==1)Mana=FMath::Clamp(Mana+MaxMana*0.12f,0.f,MaxMana);
+ if(GourdDrink==2)Stamina=FMath::Clamp(Stamina+MaxStamina*0.20f,0.f,MaxStamina);
+ if(!SaveWorldProgress()){++GourdCharges;Health=Before;Mana=BeforeMana;Stamina=BeforeStamina;return;}
+ OnHealthChanged(Health,MaxHealth);
+}
+void AMoonfallHeroPawn::RefillGourdAtShrine(AMoonfallCheckpointShrine* Shrine){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!IsValid(Shrine)||Shrine->IsActorBeingDestroyed()
+     ||Shrine->GetWorld()!=GetWorld()||!HasDiscoveredShrine(Shrine->ShrineId)||!FMath::IsFinite(Health)||Health<=0.f
+     ||IsRecentlyInCombatForAmbientAI()||IsDrinkingGourd()||GourdCharges<0||GourdCharges>=GetGourdCapacity()
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+     ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bTalentAllocationInProgress||bEquipBestInProgress)return;
+ const FVector P=GetActorLocation(),S=Shrine->GetActorLocation();
+ if(P.ContainsNaN()||S.ContainsNaN()||FVector::DistSquared(P,S)>FMath::Square(220.f))return;
+ FCollisionQueryParams Sight(SCENE_QUERY_STAT(MoonfallGourdRefill),false,this);
+ Sight.AddIgnoredActor(Shrine);
+ if(GetWorld()->LineTraceTestByChannel(P,S+FVector(0.f,0.f,80.f),ECC_Visibility,Sight))return;
+ const int32 Before=GourdCharges;GourdCharges=GetGourdCapacity();
+ if(!SaveWorldProgress())GourdCharges=Before;
 }
 void AMoonfallHeroPawn::OptionsDown() {
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
@@ -6410,7 +6561,8 @@ void AMoonfallHeroPawn::OptionsDown() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Min(MoonfallSpellBook::SpellCount - 1, SpellBookSelection + 1);
+   SpellBookSelection = MoonfallSpellBook::IsTechniqueEntry(SpellBookSelection)
+    ?MoonfallSpellBook::StepMasterySelection(SpellBookSelection,1):FMath::Min(MoonfallSpellBook::BookEntryCount - 1, SpellBookSelection + 1);
    return;
   }
   if (bCharacterStatsOpen) {
@@ -6782,7 +6934,11 @@ int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
 }
 float AMoonfallHeroPawn::ElementMasteryBonus(int32 School) const{
  const int Rank=GetElementMasteryRank(School);
- return Rank>=0?Rank*0.005f:0.f;
+ if(Rank<0)return 0.f;
+ const int Partner=MoonfallSkillMastery::SynthesisPartner(School);
+ const auto Synthesis=MoonfallSkillMastery::Synthesis(School,Rank,GetElementMasteryRank(Partner),GetTotalDefeatedDungeonBosses());
+ const auto Echo=MoonfallSkillMastery::BossEcho(School,GetDefeatedDungeonBossCount(MoonfallSkillMastery::EchoRegion(School)));
+ return MoonfallSkillMastery::CombinedElementBonusBps(Rank,Synthesis.BonusBps,Echo.BonusBps)*0.0001f;
 }
 void AMoonfallHeroPawn::AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge){
  if(!FMath::IsFinite(Health)||Health<=0.f||bWorldProgressSaveInProgress)return;
@@ -8158,6 +8314,7 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  const int32 PreviousMask = DefeatedDungeonBossMask;
  const int32 PreviousEnding=RecordedChronicleEnding;
  const int32 PreviousSalvage = Salvage;
+ const auto PreviousSageMemory=SageObservations;
  const bool bCompletesZone = GetDefeatedDungeonBossCount(Zone) == 4;
  const bool bCompletesWorld = GetTotalDefeatedDungeonBosses() == 29;
  // Base reward grows by region, not framerate or RNG; one final-boss
@@ -8172,12 +8329,19 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
  Salvage = SafeSalvage + SalvageEarned;
- // Save BOTH new ledger and salvage in a single world-save write. A failing
- // save rolls both fields back. Do not notify Blueprint before persistence.
+ // Record previously observed patterns before the permanent boss checkpoint.
+ // Otherwise a sword kill or a callback-driven actor removal can lose
+ // irreplaceable research from a boss that will never respawn.
+ if(!DefeatedBoss->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+    &&!DefeatedBoss->ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))
+  MoonfallSkillMastery::SageRecordVictory(SageObservations,DefeatedBoss->RaceId,2);
+ // Save ledger, salvage and Sage evidence together. Roll back on failure.
+ // Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
+  SageObservations=PreviousSageMemory;
   return false;
  }
  OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);
@@ -8446,6 +8610,10 @@ bool AMoonfallHeroPawn::CommitTalentAllocation(const MoonfallTalents::Ranks& Can
  MoonfallTalents::Resources UpdatedResources = PreviousResources;
  if (!MoonfallTalents::ApplyResourceDelta(UpdatedResources, Before, After)) return false;
  const MoonfallTalents::Ranks PreviousRanks = TalentRanks;
+ const unsigned PreviousSageLessons=SageAdvancedLessons;
+ for(int I=0;I<MoonfallTalents::NodeCount;++I)if(Candidate[I]>PreviousRanks[I]){
+  LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced::Talent);break;
+ }
  TalentRanks = Candidate;
  MaxHealth = static_cast<float>(UpdatedResources.MaxHealth);
  Health = static_cast<float>(UpdatedResources.Health);
@@ -8456,6 +8624,7 @@ bool AMoonfallHeroPawn::CommitTalentAllocation(const MoonfallTalents::Ranks& Can
  // No points or resource changes survive a failed synchronous save.
  if (!SaveWorldProgress()) {
   TalentRanks = PreviousRanks;
+  SageAdvancedLessons=PreviousSageLessons;
   MaxHealth = static_cast<float>(PreviousResources.MaxHealth);
   Health = static_cast<float>(PreviousResources.Health);
   MaxMana = static_cast<float>(PreviousResources.MaxMana);
@@ -8747,9 +8916,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
- Save->CompanionProfiles = CompanionProfiles;
+ Save->CompanionProfiles.Reset();
  Save->CompanionGear = CompanionGear;
- Save->CompanionParty = CompanionParty;
+ Save->CompanionParty = FMoonfallCompanionPartyRecord{};
  Save->ResidentQuestStates = ResidentQuestStates;
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
@@ -8828,6 +8997,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  }
  Save->LeftSpell = LeftSpell;
  Save->RightSpell = RightSpell;
+ Save->SageLeftTechnique=MoonfallSpellBook::RestorableTechnique(SageTechniques.Reaction[0],LeftSpell,GetSageTechniqueMask(LeftSpell));
+ Save->SageRightTechnique=bRightHandSpellReadied?MoonfallSpellBook::RestorableTechnique(SageTechniques.Reaction[1],RightSpell,GetSageTechniqueMask(RightSpell)):0;
  if(IsMasteryCheckpointPreview()){
   const auto* Mode=MasteryPreviewMode(GetWorld());
   if(!Mode||!IsPlayerControlled()||!IsLocallyControlled()
@@ -8835,6 +9006,24 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
      ||!MoonfallMasterySave::Write(Mode->MasterySessionLedger,*Save))return false;
  }else{
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
+ }
+ if(!MoonfallSkillMastery::SageLearningValid(SageObservations))return false;
+ if((FirstlightTutorial.Mask&~31u)!=0u)return false;
+ Save->SageTutorialMask=static_cast<int32>(FirstlightTutorial.Mask);
+ if((SageAdvancedLessons&~MoonfallFirstlightTutorial::AdvancedMask)!=0u)return false;
+ Save->SageAdvancedLessonMask=static_cast<int32>(SageAdvancedLessons);
+ if(GourdCharges<0||GourdCharges>GetGourdCapacity()||GourdDrink<0||GourdDrink>=GourdDrinkCountFor(GetTotalDefeatedDungeonBosses()))return false;
+ Save->GourdCharges=GourdCharges;
+ Save->GourdDrink=GourdDrink;
+ Save->SageMemoryVersion=5;
+ Save->SageDiscoveredReactions=static_cast<int32>(SageObservations.DiscoveredReactions);
+ for(int P:SageObservations.AttackPatterns)Save->SageMemoryAttackPatterns.Add(P);
+ for(int P:SageObservations.AbilityCandidates)Save->SageMemoryAbilityCandidates.Add(P);
+ for(int A:SageObservations.Affinity)Save->SageMemoryAffinity.Add(A);
+ for(int R:SageObservations.Reactions)Save->SageMemoryReactions.Add(R);
+ for(int I=0;I<6;++I){
+  Save->SageMemoryHits.Add(SageObservations.Hits[I]);
+  Save->SageMemoryVictories.Add(SageObservations.Victories[I]);
  }
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
@@ -8878,6 +9067,44 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  MoonfallSkillMastery::State LoadedMastery{};
  AMoonfallUnrealGameMode* MasteryMode=nullptr;
  MoonfallSkillMastery::State LoadedCampaignMastery{};
+ if(Save->SageTutorialMask<0||Save->SageTutorialMask>31){bPersistentSaveWritesBlocked=true;return false;}
+ const unsigned LoadedSageTutorial=static_cast<unsigned>(Save->SageTutorialMask);
+ if(Save->SageAdvancedLessonMask<0||(static_cast<unsigned>(Save->SageAdvancedLessonMask)&~MoonfallFirstlightTutorial::AdvancedMask)!=0u){bPersistentSaveWritesBlocked=true;return false;}
+ int32 SavedGourdBosses=0;
+ if(Save->Version>=10)for(int I=0;I<30;++I)if(static_cast<uint32>(Save->DefeatedDungeonBossMask)&(1u<<I))++SavedGourdBosses;
+ if(Save->GourdCharges<0||Save->GourdCharges>GourdCapacityFor(SavedGourdBosses)||Save->GourdDrink<0||Save->GourdDrink>=GourdDrinkCountFor(SavedGourdBosses)){bPersistentSaveWritesBlocked=true;return false;}
+ MoonfallSkillMastery::SageLearning LoadedSage{};
+ if(Save->SageMemoryVersion==4||Save->SageMemoryVersion==5){
+  if(Save->SageMemoryAttackPatterns.Num()!=36||Save->SageMemoryAbilityCandidates.Num()!=36){bPersistentSaveWritesBlocked=true;return false;}
+  for(int I=0;I<36;++I){LoadedSage.AttackPatterns[I]=Save->SageMemoryAttackPatterns[I];LoadedSage.AbilityCandidates[I]=Save->SageMemoryAbilityCandidates[I];}
+ }else if(!Save->SageMemoryAttackPatterns.IsEmpty()||!Save->SageMemoryAbilityCandidates.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+ if(Save->SageMemoryVersion>=3&&Save->SageMemoryVersion<=5){
+  if(Save->SageMemoryAffinity.Num()!=216){bPersistentSaveWritesBlocked=true;return false;}
+  for(int I=0;I<216;++I)LoadedSage.Affinity[I]=Save->SageMemoryAffinity[I];
+ }else if(!Save->SageMemoryAffinity.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+ if(Save->SageMemoryVersion==0){
+  if(Save->SageDiscoveredReactions!=0){bPersistentSaveWritesBlocked=true;return false;}
+  if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()||!Save->SageMemoryReactions.IsEmpty()){ 
+   bPersistentSaveWritesBlocked=true;return false;
+  }
+ }else if((Save->SageMemoryVersion==1||Save->SageMemoryVersion==2||Save->SageMemoryVersion==3||Save->SageMemoryVersion==4||Save->SageMemoryVersion==5)&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
+  if(Save->SageMemoryVersion>=2){
+   if(Save->SageMemoryReactions.Num()!=7){bPersistentSaveWritesBlocked=true;return false;}
+   for(int I=0;I<7;++I)LoadedSage.Reactions[I]=Save->SageMemoryReactions[I];
+  }else if(!Save->SageMemoryReactions.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
+  for(int I=0;I<6;++I){
+   LoadedSage.Hits[I]=Save->SageMemoryHits[I];
+   LoadedSage.Victories[I]=Save->SageMemoryVictories[I];
+  }
+  if(Save->SageMemoryVersion==5){
+   if(Save->SageDiscoveredReactions<0||(static_cast<unsigned>(Save->SageDiscoveredReactions)&~126u)!=0u){bPersistentSaveWritesBlocked=true;return false;}
+   LoadedSage.DiscoveredReactions=static_cast<unsigned>(Save->SageDiscoveredReactions);
+  }else{
+   if(Save->SageDiscoveredReactions!=0){bPersistentSaveWritesBlocked=true;return false;}
+   for(int I=1;I<7;++I)if(LoadedSage.Reactions[I]>0)LoadedSage.DiscoveredReactions|=1u<<I;
+  }
+  if(!MoonfallSkillMastery::SageLearningValid(LoadedSage)){bPersistentSaveWritesBlocked=true;return false;}
+ }else{bPersistentSaveWritesBlocked=true;return false;}
  if(IsMasteryCheckpointPreview()){
   MasteryMode=MasteryPreviewMode(GetWorld());
   if(!MasteryMode||!MoonfallMasterySave::Read(*Save,LoadedMastery)){
@@ -9277,11 +9504,11 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ManualQuestMask=ManualQuestMask&RestoredActiveQuests;
  QuestLogSelection=FMath::Clamp(QuestLogSelection,0,FMath::Max(0,MoonfallQuestJournal::Count(RestoredActiveQuests)-1));
  // Old saves begin with no personal bonds. Only named settlement residents are restored.
- CompanionParty=Save->Version>=16?Save->CompanionParty:FMoonfallCompanionPartyRecord{};
+ CompanionParty=FMoonfallCompanionPartyRecord{}; // Legacy parties are retired; residents remain.
  CompanionGear.Reset();
  if(Save->Version>=15)CompanionGear=Save->CompanionGear;
  CompanionProfiles.Reset();
- if(Save->Version>=14)CompanionProfiles=Save->CompanionProfiles;
+
  ResidentBonds.Reset();
  if (Save->Version >= 5) {
   for (FName Key : NamedMoonfallResidentIds()) {
@@ -9357,6 +9584,21 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   BagInstanceIds=Save->BagInstanceIds;VaultInstanceIds=Save->VaultInstanceIds;
   NextInventoryInstanceId=Save->NextInventoryInstanceId;
  }else InitializeLegacyInventoryInstances();
+ // Return previously gifted equipment without exceeding capacity or
+ // duplicating item identities. Unreturned overflow remains serialized
+ // in the legacy gear map and can be recovered on a later load.
+ for(auto It=CompanionGear.CreateIterator();It;++It){
+  auto& Gear=It.Value();
+  for(int32 Slot=0;Slot<3;++Slot){
+   const int32 Code=Gear.Get(Slot);
+   if(Code==0||(!HasBagRoom()&&!MoonfallMoney::VaultHasRoom(VaultItemCodes.Num())))continue;
+   const int64 Id=AllocateInventoryInstanceId();if(Id<=0)continue;
+   if(HasBagRoom()){InventoryItemCodes.Add(Code);BagInstanceIds.Add(Id);}
+   else{VaultItemCodes.Add(Code);VaultInstanceIds.Add(Id);}
+   Gear.Set(Slot,0);
+  }
+  if(Gear.Weapon==0&&Gear.Armor==0&&Gear.Accessory==0)It.RemoveCurrent();
+ }
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::FullSlotCount;++Slot)
   WornRuneInstanceIds[Slot]=Save->WornRuneInstanceIds.IsValidIndex(Slot)?Save->WornRuneInstanceIds[Slot]:0;
  RuneLedger=std::move(LoadedRunes);Jewelcrafting=LoadedJewelcrafting;
@@ -9422,6 +9664,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   if(DefeatedEquipmentSelection[Slot]!=0||GetRawEquipmentSlotCode(Slot)!=CheckedSavedWorn[Slot])WornRuneInstanceIds[Slot]=0;
  CachedRuneRevision=0;
  RefreshEquipmentTier();
+ // Remember current explicitly equipped variants before restoring checkpoint
+ // schools. Revalidate against the restored progress before publishing them.
+ const auto PreviousSageTechniques=SageTechniques;
+ const int PreviousSageLeftSchool=LeftSpell,PreviousSageRightSchool=RightSpell;
  LeftSpell = FMath::Clamp(Save->LeftSpell, 0, 100);
  // Six native spell schools; a stale or externally edited save must never
  // restore an unusable right-hand spell while magic is selected.
@@ -9447,6 +9693,32 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
  }
+ // Restore Sage memory only on initial load, never rewind recent observations on respawn.
+ if(!bWorldProgressInitialized)SageObservations=LoadedSage;
+ // Mastery getters deliberately deny reads during loading and initial BeginPlay.
+ // Use the validated, already-published ledger directly; never relax those guards.
+ const auto& RestoredMastery=IsValid(MasteryMode)?MasteryMode->MasterySessionLedger:CampaignElementMastery;
+ // On initial load restore only earned, school-matching variants. On respawn
+ // retain the current intentional loadout (including explicit unequipping),
+ // rather than reviving a stale variant from a previous autosave.
+ SageTechniques.Clear();
+ for(int Hand=0;Hand<2;++Hand){
+  if(Hand==1&&!bRightHandSpellReadied)continue;
+  int& School=Hand==0?LeftSpell:RightSpell;
+  const int PreviousSchool=Hand==0?PreviousSageLeftSchool:PreviousSageRightSchool;
+  const int Id=bWorldProgressInitialized?PreviousSageTechniques.Reaction[Hand]:
+   (Hand==0?Save->SageLeftTechnique:Save->SageRightTechnique);
+  const int CandidateSchool=bWorldProgressInitialized?PreviousSchool:School;
+  const unsigned Learned=MoonfallSpellBook::TechniqueMaskFor(CandidateSchool,RestoredMastery,GetTotalDefeatedDungeonBosses(),SageObservations);
+  const int Restored=MoonfallSpellBook::RestorableTechnique(Id,CandidateSchool,Learned);
+  if(Restored>0&&SageTechniques.Equip(Hand,Restored,Learned))School=CandidateSchool;
+ }
+ // Monotonic completion: respawn cannot undo lessons learned since autosave.
+ FirstlightTutorial.Mask|=LoadedSageTutorial;
+ SageAdvancedLessons|=static_cast<unsigned>(Save->SageAdvancedLessonMask);
+ GourdCharges=Save->GourdCharges;
+ GourdDrink=Save->GourdDrink;
+ GourdDrinkEndsAt=-1.f;
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
@@ -9567,6 +9839,9 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  CurrentSwordAngle = -1;
  SwordFlowStep = 0;
  NextMeleeAttackAt = 0.f;
+ CombatCommitmentEndsAt = 0.f;
+ GourdDrinkEndsAt=-1.f;
+ GourdCharges=GetGourdCapacity();
  HitComboStage = 0;
  LastHitComboTarget.Reset();
  LastSuccessfulHitAt = -100.f;
@@ -10615,12 +10890,6 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
- if(bResidentCompanionMenu){
-  if(bResidentCompanionGear)return 7;
-  if(bResidentCompanionTalents)return 5;
-  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-  return Mode&&IsValid(Resident)&&Mode->GetLocalCompanion()==Resident?9:3;
- }
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
@@ -10634,8 +10903,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
- return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
-     &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
+ return 3;
 }
 bool AMoonfallHeroPawn::NavigateResidentContextHorizontal(int32 Direction) {
  if(!bResidentContextOpen||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen)return false;
@@ -11183,95 +11451,6 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
   return bTraded;
  }
- if(bResidentCompanionMenu){
-  if(bResidentCompanionGear){
-   if(Choice==6){bResidentCompanionGear=false;ResidentContextSelection=0;return true;}
-   if(Choice<0||Choice>5)return false;
-   const bool bTraded=TradeCompanionGear(Resident,Choice%3,Choice>=3);
-   ResidentFeedbackMessage=bTraded?TEXT("Equipment saved."):TEXT("No eligible item, no bag space, or save failed.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bTraded;
-  }
-  if(bResidentCompanionTalents){
-   if(bResidentCompanionTraining){
-    if(Choice==4){bResidentCompanionTraining=false;ResidentContextSelection=0;return true;}
-    if(Choice<0||Choice>3)return false;
-    auto* TrainingMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    const bool bTrained=TrainingMode&&TrainingMode->GetLocalCompanion()==Resident&&
-       (Choice==3?TrainingMode->ResetLocalCompanionTalents(this):
-        TrainingMode->TrainLocalCompanionTalent(this,3*static_cast<int>(TrainingMode->LocalCompanionRole)+Choice));
-    ResidentFeedbackMessage=bTrained?(Choice==3?TEXT("Training points refunded."):TEXT("Talent rank trained.")):
-       TEXT("Training unavailable: check points, rank and prerequisite.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    return bTrained;
-   }
-   if(Choice==4){bResidentCompanionTraining=true;ResidentContextSelection=0;return true;}
-   if(Choice==3){bResidentCompanionTalents=false;bResidentCompanionTraining=false;ResidentContextSelection=0;return true;}
-   if(Choice<0||Choice>2)return false;
-   auto* TalentMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-   const bool bSelected=TalentMode&&TalentMode->GetLocalCompanion()==Resident
-       &&TalentMode->SetLocalCompanionRole(this,static_cast<EMoonfallCompanionRole>(Choice));
-   ResidentFeedbackMessage=bSelected?TEXT("Companion path selected."):TEXT("Requires trust, proximity and no active combat.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bSelected;
-  }
-  if(Choice==2){bResidentCompanionMenu=false;bResidentCompanionTalents=false;bResidentCompanionTraining=false;bResidentCompanionGear=false;ResidentContextSelection=0;return true;}
-  if(Choice<0||Choice>=GetResidentContextRowCount())return false;
-  auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-  bool bSuccess=false;
-  FString Notice=TEXT("Companion unavailable.");
-  const bool bRecruited=Mode&&Mode->GetLocalCompanion()==Resident;
-  if((bRecruited&&Choice==5)||(!bRecruited&&Choice==1)){
-   bSuccess=ReportScoutDeeds(Resident);
-   ResidentFeedbackMessage=bSuccess?FString::Printf(TEXT("Trust earned: %d"),GetResidentBond(Resident->ResidentId)):
-      TEXT("Complete contract + 1/3/5 dungeons; no combat.");
-   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-   return bSuccess;
-  }
-  if(Mode&&Mode->GetLocalCompanion()==Resident){
-   if(Choice==8){
-    bSuccess=Mode->ActivateLocalCompanionAbility(this);
-    ResidentFeedbackMessage=bSuccess?TEXT("Companion ability activated."):TEXT("Requires 80 trust, Follow, range and a ready ability.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    if(bSuccess)CloseResidentContext();
-    return bSuccess;
-   }
-   if(Choice==7){bResidentCompanionGear=true;ResidentContextSelection=0;return true;}
-   if(Choice==6){
-    const bool bWasDowned=Resident->bCompanionDowned;
-    bSuccess=bWasDowned?Mode->ReviveLocalCompanion(this):
-       Mode->OrderCompanionMove(this,GetActorLocation()+GetActorForwardVector().GetSafeNormal2D()*450.f);
-    ResidentFeedbackMessage=bSuccess?(bWasDowned?TEXT("Revived"):TEXT("Order accepted")):TEXT("Command unavailable.");
-    ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-    if(bSuccess&&!Resident->bCompanionDowned)CloseResidentContext();
-    return bSuccess;
-   }
-   if(Choice==4){bResidentCompanionTalents=true;ResidentContextSelection=0;return true;}
-   if(Choice==1){bSuccess=Mode->DismissLocalCompanion(this);if(bSuccess){Notice=TEXT("Companion dismissed.");ResidentContextSelection=0;}}
-   else if(Choice==3){
-    const auto Current=Mode->LocalCompanionRole;
-    const auto Next=Current==EMoonfallCompanionRole::Balanced?EMoonfallCompanionRole::Protector:
-      Current==EMoonfallCompanionRole::Protector?EMoonfallCompanionRole::Striker:EMoonfallCompanionRole::Balanced;
-    bSuccess=Mode->SetLocalCompanionRole(this,Next);
-    Notice=bSuccess?(Next==EMoonfallCompanionRole::Protector?TEXT("Protector"):Next==EMoonfallCompanionRole::Striker?TEXT("Striker"):TEXT("Balanced")):
-      TEXT("Specialization requires 80 trust and no active combat.");
-   }
-   else {
-    const auto Current=Mode->LocalCompanionStance;
-    const auto Next=Current==EMoonfallCompanionStance::Follow?EMoonfallCompanionStance::Hold:
-      Current==EMoonfallCompanionStance::Hold?EMoonfallCompanionStance::Passive:EMoonfallCompanionStance::Follow;
-    bSuccess=Mode->SetLocalCompanionStance(this,Next);
-    if(bSuccess)Notice=Next==EMoonfallCompanionStance::Follow?TEXT("Follow"):
-      Next==EMoonfallCompanionStance::Hold?TEXT("Hold position"):TEXT("Passive");
-   }
-  }else if(Mode&&Choice==0){
-   bSuccess=Mode->RecruitLocalCompanion(this,Resident);
-   Notice=bSuccess?TEXT("Companion recruited."):TEXT("Need 60 trust, friendly standing and an open party slot.");
-  }
-  ResidentFeedbackMessage=Notice;
-  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+4.f:0.f;
-  return bSuccess;
- }
  if (Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
@@ -11341,9 +11520,6 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(Choice==3&&CanOfferResidentMoralChoice()){
   bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
- }
- if(Choice==3&&GetResidentContextRowCount()==4){
-  bResidentTurnInPending=false;bResidentCompanionMenu=true;ResidentContextSelection=0;return true;
  }
  if (Choice == 2) { CloseResidentContext(); return true; }
  if (Choice == 0) {
@@ -11540,119 +11716,12 @@ int32 AMoonfallHeroPawn::GetCompanionGearCode(FName ResidentId,int32 Slot) const
 int32 AMoonfallHeroPawn::GetCompanionGearTier(FName ResidentId,int32 Slot) const{
  return GetCompanionGearCode(ResidentId,Slot)%1000;
 }
-bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn){
- if(!HasAlignedInventoryInstances())return false;
- // Do not stage a companion trade during another inventory/save transaction.
- if(!GetWorld()||IsActorBeingDestroyed()||!HasAuthority()
-    ||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
-    ||bWorldProgressLoadInProgress||bPersistentSaveWritesBlocked
-    ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress||bMerchantSaleInProgress)return false;
- if(!IsValid(Resident)||Resident->GetWorld()!=GetWorld()
-    ||!Resident->CanHeroInteract(this)||IsRecentlyInCombatForAmbientAI()
-    ||Slot<0||Slot>2||!IsNamedMoonfallResident(Resident->ResidentId))return false;
- const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
- if(!Mode||Mode->GetLocalCompanion()!=Resident)return false;
- const FName Id=Resident->ResidentId;
- const auto* Prior=CompanionGear.Find(Id);
- const FMoonfallCompanionGearRecord Previous=Prior?*Prior:FMoonfallCompanionGearRecord{};
- const int32 Old=Previous.Get(Slot);
- if(Old!=0&&!MoonfallGearAdvisor::Valid(Old,Slot))return false;
- // Reserve every raw equipped reference, but allow genuinely spare copies.
- // Evaluate ownership only once per distinct worn candidate, never per bag row.
- int32 Index=INDEX_NONE,BestScore=GetItemPower(Old);
- if(!bReturn){
-  MoonfallEquipmentLayout::FFullLoadout Worn{};
-  for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I)
-   Worn[I]=GetRawEquipmentSlotCode(I);
-  TSet<int32> ProtectedCodes,CheckedCodes;
-  for(int32 I=0;I<MoonfallEquipmentLayout::ActiveSlotCount;++I){
-   const int32 Code=Worn[I];
-   if(!MoonfallGearAdvisor::Valid(Code,Slot)||CheckedCodes.Contains(Code))continue;
-   CheckedCodes.Add(Code);
-   if(!MoonfallEquipmentLayout::CanRemoveFullCopy(Code,Worn,
-       MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes))
-    ProtectedCodes.Add(Code);
-  }
-  // Automatic exchange must never downgrade or repeatedly swap equal-value gear.
-  for(int32 I=0;I<InventoryItemCodes.Num();++I){
-   const int32 Code=InventoryItemCodes[I];
-   if(!MoonfallGearAdvisor::Valid(Code,Slot)||ProtectedCodes.Contains(Code))continue;
-   const int32 Score=GetItemPower(Code);
-   if(Score>BestScore){Index=I;BestScore=Score;}
-  }
-  if(Index==INDEX_NONE)return false;
- }else if(Old==0||!HasBagRoom())return false;
- TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)))return false;
- const TArray<int32> PreviousBag=InventoryItemCodes;
- const TArray<int64> PreviousBagIds=BagInstanceIds;
- FMoonfallCompanionGearRecord Next=Previous;
- const int32 NewCode=bReturn?0:InventoryItemCodes[Index];
- // Companion-owned gear is not yet instance-aware. Returned equipment
- // receives a new ID; rune attachment must remain disabled until integrated.
- if(Index!=INDEX_NONE){InventoryItemCodes.RemoveAt(Index);BagInstanceIds.RemoveAt(Index);}
- if(Old!=0){InventoryItemCodes.Add(Old);BagInstanceIds.Add(AllocateInventoryInstanceId());}
- MarkEquipmentInventoryDirty();
- Next.Set(Slot,NewCode);
- if(Next.Weapon==0&&Next.Armor==0&&Next.Accessory==0)CompanionGear.Remove(Id);
- else CompanionGear.Add(Id,Next);
- if(!SaveWorldProgress()){
-  InventoryItemCodes=PreviousBag;
-  BagInstanceIds=PreviousBagIds;
-  MarkEquipmentInventoryDirty();
-  if(Previous.Weapon==0&&Previous.Armor==0&&Previous.Accessory==0)CompanionGear.Remove(Id);
-  else CompanionGear.Add(Id,Previous);
-  return false;
- }
- ReconcileRemovedInventorySelection(Index);
- return true;
-}
-bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next){
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
-     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
-     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
-     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
- // Explicit party changes require a live hero; vitals synchronization is separate.
- if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
-     ||!MoonfallWorldPolicy::ValidCompanionParty(!Next.ResidentId.IsNone(),Next.Stance,Next.Health,Next.AbilityReadyUtc)
-     ||(!Next.ResidentId.IsNone()&&!IsNamedMoonfallResident(Next.ResidentId)))return false;
- const auto Previous=CompanionParty;
- CompanionParty=Next;
- if(!SaveWorldProgress()){CompanionParty=Previous;return false;}
- return true;
-}
-void AMoonfallHeroPawn::UpdateCompanionVitals(FName ResidentId,float NewHealth,int64 AbilityReadyUtc){
- if(!HasAuthority()||ResidentId.IsNone()||CompanionParty.ResidentId!=ResidentId
-    ||!MoonfallWorldPolicy::ValidCompanionParty(true,CompanionParty.Stance,NewHealth,AbilityReadyUtc))return;
- CompanionParty.Health=NewHealth;
- CompanionParty.AbilityReadyUtc=AbilityReadyUtc;
-}
-uint32 AMoonfallHeroPawn::GetCompanionProfile(FName ResidentId) const {
- if(!IsNamedMoonfallResident(ResidentId))return 0;
- const int32* Profile=CompanionProfiles.Find(ResidentId);
- return Profile&&*Profile>0&&MoonfallWorldPolicy::ValidCompanionProfile(static_cast<uint32>(*Profile))
-     ?static_cast<uint32>(*Profile):0u;
-}
-bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){
- if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
-     || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
-     || bPersistentSaveWritesBlocked || bMerchantSaleInProgress || bEquipmentCraftInProgress
-     || bEquipBestInProgress || bTalentAllocationInProgress) return false;
- if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsNamedMoonfallResident(ResidentId)
-     ||!MoonfallWorldPolicy::ValidCompanionProfile(Profile))return false;
- const int32* StoredProfile=CompanionProfiles.Find(ResidentId);
- if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile(static_cast<uint32>(*StoredProfile))))return false;
- const uint32 Previous=StoredProfile?static_cast<uint32>(*StoredProfile):0u;
- if(Previous==Profile)return true;
- if(Profile==0)CompanionProfiles.Remove(ResidentId);
- else CompanionProfiles.Add(ResidentId,static_cast<int32>(Profile));
- if(!SaveWorldProgress()){
-  if(Previous==0)CompanionProfiles.Remove(ResidentId);
-  else CompanionProfiles.Add(ResidentId,static_cast<int32>(Previous));
-  return false;
- }
- return true;
-}
+// Deprecated party commands cannot mutate inventory or character progression.
+bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn){return false;}
+bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next){return false;}
+void AMoonfallHeroPawn::UpdateCompanionVitals(FName ResidentId,float NewHealth,int64 AbilityReadyUtc){}
+uint32 AMoonfallHeroPawn::GetCompanionProfile(FName ResidentId) const{return 0u;}
+bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){return false;}
 bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !FMath::IsFinite(Health)
      || !bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress

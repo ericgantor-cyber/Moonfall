@@ -63,6 +63,20 @@ public:
  // Campaign-specific tagged record, independent of preview saves.
  UPROPERTY() int32 CampaignElementalMasteryVersion=0;
  UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
+ // Independent tagged Moon Sage memory; legacy saves have no observations.
+ UPROPERTY() int32 SageMemoryVersion=0;
+ UPROPERTY() TArray<int32> SageMemoryHits;
+ UPROPERTY() TArray<int32> SageMemoryVictories;
+ UPROPERTY() TArray<int32> SageMemoryReactions;
+ UPROPERTY() int32 SageDiscoveredReactions=0;
+ UPROPERTY() int32 GourdCharges=4; // legacy saves start with a full flask
+ UPROPERTY() int32 GourdDrink=0;
+ UPROPERTY() TArray<int32> SageMemoryAffinity;
+ UPROPERTY() TArray<int32> SageMemoryAttackPatterns;
+ UPROPERTY() TArray<int32> SageMemoryAbilityCandidates;
+ // Optional tagged lesson completion mask; legacy saves begin at zero.
+ UPROPERTY() int32 SageTutorialMask=0;
+ UPROPERTY() int32 SageAdvancedLessonMask=0;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
@@ -140,4 +154,8 @@ public:
  UPROPERTY() TArray<int32> EquippedSlotCodes = {0,0,0,0,0,0,0,0,0};
  UPROPERTY() int32 LeftSpell = 0;
  UPROPERTY() int32 RightSpell = 1;
+ // Independent optional tagged loadout. Missing fields in legacy saves
+ // default to ordinary spells; no change to the equipment save version.
+ UPROPERTY() int32 SageLeftTechnique = 0;
+ UPROPERTY() int32 SageRightTechnique = 0;
 };

@@ -692,7 +692,7 @@ int main() {
         config = (GAME / "Config" / "DefaultInput.ini").read_text()
         self.assertIn('ActionName="CastLeft",Key=Z', config)
         self.assertIn('ActionName="CastRight",Key=X', config)
-        self.assertNotIn("Key=V)", config)
+        self.assertTrue(all('ActionName="GourdCycle"' in line for line in config.splitlines() if 'Key=V)' in line))
         self.assertNotIn("ToggleRightHandLoadout", config)
 
     def test_inventory_favorites_mouse_and_controller_areas_match_hud(self):
@@ -747,7 +747,8 @@ int main() {
         self.assertIn("UPROPERTY() int32 RightSpell = 1;", save_header)
         self.assertIn("Save->RightSpell = RightSpell;", saver)
         self.assertNotIn("RightHandSpellReadied", save_header)
-        self.assertNotIn("RightHandSpellReadied", saver)
+        self.assertNotIn("Save->RightHandSpellReadied", saver)
+        self.assertIn("Save->SageRightTechnique=bRightHandSpellReadied?", saver)
 
     def test_active_hand_hud_disambiguates_heal_and_sword(self):
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
@@ -807,7 +808,7 @@ int main() {
         self.assertTrue(any('ActionName="RightHandAction",Key=Gamepad_RightTrigger'
                             in line for line in lines))
         self.assertFalse(any('ToggleRightHandLoadout' in line for line in lines))
-        self.assertFalse(any('Key=V)' in line for line in lines))
+        self.assertTrue(all('ActionName="GourdCycle"' in line for line in lines if 'Key=V)' in line))
         self.assertFalse(any("\\n" in line for line in lines))
 
 

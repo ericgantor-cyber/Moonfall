@@ -219,6 +219,7 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
   RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
+  Hero->RefillGourdAtShrine(this);
   Hero->RestAtDiscoveredPreviewShrine(this);
   return;
  }
@@ -229,7 +230,10 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
   if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
-  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) Hero->RestAtDiscoveredPreviewShrine(this);
+  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) {
+   Hero->RefillGourdAtShrine(this);
+   Hero->RestAtDiscoveredPreviewShrine(this);
+  }
   return;
  }
  // If an entry occurs mid-fall or while a transient save cannot complete,

@@ -417,6 +417,9 @@ public:
  bool bStartingSanctuaryPlaced = false;
  // Fresh-character, optional onboarding only; not persisted in world saves.
  MoonfallFirstlightTutorial::FProgress FirstlightTutorial;
+ unsigned SageAdvancedLessons=0u;
+ bool HasSageLesson(MoonfallFirstlightTutorial::EAdvanced A) const {return (SageAdvancedLessons&MoonfallFirstlightTutorial::AdvancedBit(A))!=0u;}
+ void LearnSageLesson(MoonfallFirstlightTutorial::EAdvanced A){if(HasAuthority())SageAdvancedLessons|=MoonfallFirstlightTutorial::AdvancedBit(A);}
  void RecordFirstlightAction(MoonfallFirstlightTutorial::EAction Action);
  // Cache the authored sanctuary world position once on load, not per HUD frame.
  void CacheStartingSanctuaryAnchor();
@@ -866,6 +869,16 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryXP(int32 School) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
  float ElementMasteryBonus(int32 School) const;
+ const MoonfallSkillMastery::SageLearning& GetSageLearning() const { return SageObservations; }
+ static constexpr int32 GourdCapacity=4;
+ static constexpr int32 GourdCapacityFor(int32 Bosses){return GourdCapacity+(Bosses>=5?1:0)+(Bosses>=15?1:0)+(Bosses>=25?1:0);}
+ static constexpr int32 GourdDrinkCountFor(int32 Bosses){return 1+(Bosses>=3?1:0)+(Bosses>=10?1:0);}
+ int32 GetGourdCapacity() const {return GourdCapacityFor(GetTotalDefeatedDungeonBosses());}
+ const TCHAR* GetGourdDrinkName() const {return GourdDrink==1?TEXT("MOONDEW"):GourdDrink==2?TEXT("IRONROOT"):TEXT("FIRSTLIGHT");}
+ int32 GetGourdCharges() const {return GourdCharges;}
+ bool IsDrinkingGourd() const {return GourdDrinkEndsAt>=0.f;}
+ void RefillGourdAtShrine(AMoonfallCheckpointShrine* Shrine);
+ void ObserveSageAttack(int Race,int Threat,int Pattern){if(HasAuthority())MoonfallSkillMastery::SageObserveAttack(SageObservations,Race,Threat,Pattern);}
  void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetCompletedMasteryTrails(int32 Region) const;
@@ -995,6 +1008,8 @@ public:
  // only when actually casting, never by the UI every frame.
  MoonfallSpellBook::FCastState GetSpellBookCastState(int32 School, bool bLeftHand) const;
  bool HandleSpellBookPointer();
+ unsigned GetSageTechniqueMask(int32 School) const;
+ int32 GetEquippedSageTechnique(bool bLeftHand) const {return SageTechniques.Reaction[bLeftHand?0:1];}
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Inventory") void ToggleCharacterStats();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") int32 InventorySelection = 0;
@@ -1103,6 +1118,8 @@ private:
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
+ MoonfallSkillMastery::SageLearning SageObservations{};
+ MoonfallSkillMastery::SageLoadout SageTechniques{};
  float NextRestorationMasteryAt=0.f;
  void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;
@@ -1284,6 +1301,15 @@ private:
  int32 LastSwingWeaponStyle = INDEX_NONE;
  MoonfallCombatInputBuffer::FSingleSwing SwordBuffer;
  float NextMeleeAttackAt = 0.f;
+ int32 GourdCharges=GourdCapacity;
+ int32 GourdDrink=0;
+ void CycleGourdDrink();
+ void ControllerGourdOrLeft();
+ float GourdDrinkEndsAt=-1.f;
+ void BeginGourdDrink();
+ void TickGourdDrink();
+ void ControllerGourdOrDown();
+ float CombatCommitmentEndsAt = 0.f; // transient attack/cast recovery, not a saved stat
  TWeakObjectPtr<AMoonfallEnemy> LastHitComboTarget;
  FMoonfallCompanionPartyRecord CompanionParty;
  TMap<FName,int32> CompanionProfiles;

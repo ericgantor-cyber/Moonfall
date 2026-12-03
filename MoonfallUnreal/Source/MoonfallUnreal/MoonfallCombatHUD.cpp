@@ -959,7 +959,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 ContractCost=bNoContract?0:Resident->GetContractSalvageCost();
    const auto QuestReward=MoonfallQuestXP::Preview(ContractCost,Hero->Level,
        Hero->Experience,Hero->ExperienceToNextLevel);
-   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
+   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentMerchantMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
    const bool bIslandTrader=IsValid(IslandPreview) && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
        && Resident->ResidentId==FName(TEXT("MoonwatchTrader"));
@@ -972,7 +972,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Quest == 1 && Hero->bResidentTurnInPending && Hero->GetWorld()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
-     TEXT("Close"), TEXT("Companion"), TEXT("Talents") };
+     TEXT("Close"), TEXT(""), TEXT("") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->bResidentMerchantMenu){
@@ -1012,67 +1012,6 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
-    }
-   }
-   if(Hero->bResidentCompanionMenu){
-    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    const bool bRecruited=Mode&&Mode->GetLocalCompanion()==Resident;
-    Names[0]=!bRecruited?TEXT("Recruit (60 trust)"):
-      Mode->LocalCompanionStance==EMoonfallCompanionStance::Follow?TEXT("Follow | Switch to Hold"):
-      Mode->LocalCompanionStance==EMoonfallCompanionStance::Hold?TEXT("Hold | Switch to Passive"):TEXT("Passive | Switch to Follow");
-    Names[1]=bRecruited?TEXT("Dismiss companion"):TEXT("Report deeds");
-    Names[5]=TEXT("Report deeds");
-    Names[6]=Resident->bCompanionDowned?TEXT("Revive companion"):TEXT("Move ahead");
-    Names[7]=TEXT("Trade equipment");
-    if(bRecruited){
-     const TCHAR* Ability=Mode->LocalCompanionRole==EMoonfallCompanionRole::Protector?TEXT("Brace"):
-       Mode->LocalCompanionRole==EMoonfallCompanionRole::Striker?TEXT("Precision Burst"):TEXT("Second Wind");
-     const float Remaining=Mode->GetCompanionAbilityRemaining();
-     Names[8]=Resident->GetBondWithHero(Hero)<80?FString::Printf(TEXT("%s | 80 trust"),Ability):
-       Remaining>0.f?FString::Printf(TEXT("%s | %.0fs"),Ability,Remaining):FString::Printf(TEXT("%s | Activate"),Ability);
-    }
-    Names[2]=TEXT("Back");
-    Names[4]=TEXT("Companion talents");
-    Names[3]=!bRecruited?TEXT("Specialization"):
-      Mode->LocalCompanionRole==EMoonfallCompanionRole::Balanced?TEXT("Balanced | Switch to Protector"):
-      Mode->LocalCompanionRole==EMoonfallCompanionRole::Protector?TEXT("Protector | Switch to Striker"):TEXT("Striker | Switch to Balanced");
-    if(Hero->bResidentCompanionGear){
-     static const TCHAR* Slots[]={TEXT("Weapon"),TEXT("Armor"),TEXT("Accessory")};
-     for(int32 Slot=0;Slot<3;++Slot){
-      const int Tier=Hero->GetCompanionGearTier(Resident->ResidentId,Slot);
-      Names[Slot]=FString::Printf(TEXT("Give best spare %s | Tier %d"),Slots[Slot],Tier);
-      Names[Slot+3]=FString::Printf(TEXT("Return %s"),Slots[Slot]);
-     }
-     Names[6]=TEXT("Back");
-    }
-    if(Hero->bResidentCompanionTalents){
-     const int Rank=MoonfallWorldPolicy::CompanionRank(Resident->GetBondWithHero(Hero));
-     const int Active=bRecruited?MoonfallWorldPolicy::EffectiveCompanionRole(Rank,static_cast<int>(Mode->LocalCompanionRole)):-1;
-     static const TCHAR* Paths[]={TEXT("Balanced"),TEXT("Protector"),TEXT("Striker")};
-     static const TCHAR* Perks[]={TEXT("Fieldcraft"),TEXT("Shield Expert"),TEXT("Precision")};
-     for(int32 Path=0;Path<3;++Path){
-      const bool bUnlocked=bRecruited&&Rank>=(Path==0?1:2);
-      Names[Path]=FString::Printf(TEXT("%s%s | %s"),Active==Path?TEXT("* "):TEXT(""),Paths[Path],
-       !bUnlocked?(Path==0?TEXT("60 trust"):TEXT("80 trust")):Rank==3?Perks[Path]:TEXT("Perk at 100 trust"));
-     }
-     Names[3]=TEXT("Back");
-     Names[4]=TEXT("Train active path");
-     if(Hero->bResidentCompanionTraining){
-      static const TCHAR* Nodes[9]={TEXT("Far Watch +0.1m cover"),TEXT("First Aid +1 HP cap"),TEXT("Trail Master +0.1m ranges"),
-       TEXT("Rapid Cover -1s"),TEXT("Iron Ward +1% cover"),TEXT("Bulwark -1s / +1 cap"),
-       TEXT("Long Reach +0.1m"),TEXT("Weak Point +1 posture"),TEXT("Quick Strike -0.5s")};
-      const int Role=bRecruited?static_cast<int>(Mode->LocalCompanionRole):0;
-      const uint32 Mask=bRecruited?Mode->GetLocalCompanionTraining():0;
-      const int Branch=Role>=0&&Role<=2?Role:0;
-      for(int32 Index=0;Index<3;++Index){
-       const int Node=Branch*3+Index;
-       const int Trained=MoonfallWorldPolicy::CompanionNodeRank(Mask,Node);
-       const bool bCanTrain=bRecruited&&MoonfallWorldPolicy::CanTrainCompanion(Mask,Rank,Branch,Node);
-       Names[Index]=FString::Printf(TEXT("%s | %d/2 %s"),Nodes[Node],Trained,
-         Trained==2?TEXT("MAX"):bCanTrain?TEXT("+"):TEXT("Locked"));
-      }
-      Names[3]=TEXT("Refund all training");Names[4]=TEXT("Back");
-     }
     }
    }
    FString MoralReview,MoralTransition;
@@ -1138,51 +1077,23 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
    const FString ContractStatus = bNoContract ? TEXT("None")
      : Quest == 0 ? TEXT("Available")
      : Quest == 1 ? TEXT("Active") : TEXT("Completed");
-   const int32 CompanionRank=MoonfallWorldPolicy::CompanionRank(Resident->GetBondWithHero(Hero));
-   const FString ContextStatus=Hero->bResidentCompanionMenu
-     ? FString::Printf(TEXT("Bond rank %d / 3 | %s"),CompanionRank,
-         CompanionRank==3?TEXT("Veteran"):CompanionRank==2?TEXT("Proven"):CompanionRank==1?TEXT("Trusted"):TEXT("Not eligible"))
-     : bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
+   const FString ContextStatus=bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
-   FString DisplayContext=Hero->bResidentCompanionTalents?TEXT("COMPANION TALENTS | Select a path"):ContextStatus;
+   FString DisplayContext=ContextStatus;
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=RecipeNames[RecipePage];
-   if(Hero->bResidentCompanionMenu&&!Hero->bResidentCompanionTalents){
-    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    if(Mode&&Mode->GetLocalCompanion()==Resident)
-     DisplayContext+=FString::Printf(TEXT(" | HP %.0f/100"),Resident->CompanionHealth);
-   }
-   if(Hero->bResidentCompanionGear)DisplayContext=TEXT("COMPANION EQUIPMENT | Give or return");
-   if(Hero->bResidentCompanionTraining){
-    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    const int Spent=Mode&&Mode->GetLocalCompanion()==Resident?MoonfallWorldPolicy::CompanionPointsSpent(Mode->GetLocalCompanionTraining()):0;
-    const int Budget=MoonfallWorldPolicy::CompanionPointBudget(CompanionRank);
-    DisplayContext=FString::Printf(TEXT("TRAINING | %d / %d points spent"),Spent,Budget);
-   }
-   if(Hero->bResidentCompanionMenu){
-    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
-    if(!Hero->bResidentCompanionTalents&&Mode&&Mode->GetLocalCompanion()==Resident&&CompanionRank==3){
-     using MoonfallWorldPolicy::CompanionPerk;
-     switch(MoonfallWorldPolicy::VeteranPerk(CompanionRank,static_cast<int>(Mode->LocalCompanionRole))){
-      case CompanionPerk::Fieldcraft: DisplayContext+=TEXT(" | Fieldcraft");break;
-      case CompanionPerk::ShieldExpert: DisplayContext+=TEXT(" | Shield Expert");break;
-      case CompanionPerk::Precision: DisplayContext+=TEXT(" | Precision");break;
-      default:break;
-     }
-    }
-   }
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
       &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
-      &&!Hero->bResidentCompanionMenu&&DisplayContext==ContextStatus;
+      &&DisplayContext==ContextStatus;
    if(bShowLocalWelfare){
     using MoonfallWorldPolicy::SettlementWelfare;
     const TCHAR* WelfareLabel=TEXT("Stable");
@@ -2015,7 +1926,7 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),ReportX,MenuTop+42.f,140.f,18.f);
   DrawHoverFrame(ReportX,MenuTop+42.f,140.f,18.f);
   const FString ReportLabel=Hero->GetBugReportStatus().IsEmpty()
-      ? TEXT("REPORT [F8/R3]") : Hero->GetBugReportStatus();
+      ? TEXT("REPORT [SEMICOLON/R3]") : Hero->GetBugReportStatus();
   DrawText(ReportLabel,FLinearColor::White,ReportX+5.f,MenuTop+43.f,nullptr,0.65f);
   UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
   if (Settings) {
@@ -2260,7 +2171,7 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Hero->CanOpenRunePanel()){
    DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
    DrawHoverFrame(12.f,100.f,140.f,32.f);
-   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
+   DrawText(TEXT("RUNES: LEFT BRACKET / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
   }
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
   const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
@@ -3044,7 +2955,7 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   // The closed book's tab lives in the bag. The open book expands into a
   // centered, readable grimoire. Geometry is shared with mouse hit testing.
-  const auto Book = MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen);
+  const auto Book = MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen,MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection));
   if (Hero->bSpellBookOpen) {
    // Mask the underlying bag; clicks cannot leak through the book modal.
    DrawRect(FLinearColor(0.009f,0.010f,0.025f,0.94f),
@@ -3077,14 +2988,163 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor::White,Book.TabX+9.f,Book.TabY+5.f,
       nullptr,Book.Width<500.f ? 0.67f : 0.79f);
   if (Hero->bSpellBookOpen) {
-   const int32 SelectedSpell = FMath::Clamp(Hero->SpellBookSelection,
-       0,MoonfallSpellBook::SpellCount-1);
+   const bool bTechniquePage=MoonfallSpellBook::IsTechniqueEntry(Hero->SpellBookSelection);
+   const int32 SelectedSpell=FMath::Clamp(Hero->SpellBookSelection,0,MoonfallSpellBook::SpellCount-1);
+   bool bCanEquipSelection=true;
+   if(MoonfallSpellBook::TechniqueWidth(Book)>=70.f){
+    const float TX=MoonfallSpellBook::TechniqueX(Book),TW=MoonfallSpellBook::TechniqueWidth(Book);
+    DrawRect(FLinearColor(0.29f,0.30f,0.48f),TX,Book.TabY,TW,Book.TabHeight);
+    DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
+    DrawText(bTechniquePage?TEXT("SPELLS"):TEXT("SAGE MASTERY"),FLinearColor::White,TX+6.f,Book.TabY+5.f,nullptr,TW<120.f?0.49f:0.70f);
+   }
+   if(bTechniquePage){
+    namespace S=MoonfallSpellBook;
+    namespace M=MoonfallSkillMastery;
+    const bool Grid=S::MasteryGrid(Book);
+    const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
+    // Resolve the six ownership states once for all constellation drawing.
+    unsigned LearnedMask=0u;
+    const auto Research=M::SageTechniqueResearch(Hero->GetSageLearning());
+    const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
+    M::TechniqueProgress NodeProgress[7]{};
+    for(int Id=1;Id<=6;++Id){
+     const int School=S::TechniqueSchool(Id),Partner=S::TechniquePartner(Id);
+     NodeProgress[Id]=M::TechniqueProgressFor(Id,Hero->GetElementMasteryRank(School),Hero->GetElementMasteryRank(Partner),Bosses,Research,Hero->GetSageLearning().DiscoveredReactions);
+     if(NodeProgress[Id].Complete())LearnedMask|=1u<<Id;
+    }
+    bCanEquipSelection=S::CanEquipEntry(Hero->SpellBookSelection,LearnedMask);
+    const FLinearColor BranchInk[3]={FLinearColor(.35f,.70f,.98f),FLinearColor(.93f,.49f,.30f),FLinearColor(.65f,.50f,.94f)};
+    const auto Center=[](const S::FMasteryNode& N){return FVector2D(N.X+N.W*.5f,N.Y+N.H*.5f);};
+    const auto Star=[&](FVector2D C,float R,FLinearColor Color,float Thickness){
+     for(int I=0;I<8;++I){
+      const float A=I*PI/4.f,B=(I+1)*PI/4.f;
+      Canvas->K2_DrawLine(C+FVector2D(FMath::Cos(A)*R,FMath::Sin(A)*R),
+       C+FVector2D(FMath::Cos(B)*R,FMath::Sin(B)*R),Thickness,Color);
+     }
+    };
+    if(Grid){
+     const auto Hub=S::MasteryCenter(Book);
+     const auto C=Center(Hub);
+     for(int I=0;I<56;++I){
+      const float X=Book.RowX+Book.RowWidth*float((I*47+13)%101)/101.f;
+      const float Y=Book.RowY+(Book.DetailsY-Book.RowY)*float((I*29+7)%103)/103.f;
+      DrawRect(FLinearColor(.55f,.64f,.86f,.26f),X,Y,I%7==0?2.f:1.f,I%7==0?2.f:1.f);
+     }
+     for(int B=0;B<3;++B){
+      const int Inner=S::MasteryInner(B),Outer=S::MasteryOuter(B);
+      const auto A=Center(S::MasteryNode(Book,Inner)),Z=Center(S::MasteryNode(Book,Outer));
+      const bool InnerKnown=(LearnedMask&(1u<<Inner))!=0u;
+      const bool OuterKnown=(LearnedMask&(1u<<Outer))!=0u;
+      const FLinearColor Dim(BranchInk[B].R,BranchInk[B].G,BranchInk[B].B,.28f);
+      Canvas->K2_DrawLine(C,A,InnerKnown?2.f:1.f,InnerKnown?BranchInk[B]:Dim);
+      Canvas->K2_DrawLine(A,Z,OuterKnown?2.f:1.f,OuterKnown?BranchInk[B]:Dim);
+      for(int J=1;J<4;++J){
+       const auto P=A+(Z-A)*(J*.25f);Star(P,2.5f,OuterKnown?BranchInk[B]:Dim,1.f);
+      }
+      const FString Branch=FString::Printf(TEXT("%s  %d/2"),ANSI_TO_TCHAR(S::MasteryBranchName(B)),S::MasteryBranchLearned(B,LearnedMask));
+      float BW=0.f,BH=0.f;GetTextSize(*Branch,BW,BH,nullptr,.58f);
+      const float BX=B==0?Book.RowX+4.f:B==1?Book.RowX+Book.RowWidth-BW-4.f:Book.RowX+4.f;
+      const float BY=B==2?Book.DetailsY-BH-4.f:Book.RowY+1.f;
+      if(BW<Book.RowWidth*.4f&&BY>=Book.RowY&&BY+BH<=Book.DetailsY)
+       DrawText(Branch,BranchInk[B],BX,BY,nullptr,.58f);
+     }
+     Star(C,Hub.W*.50f,FLinearColor(.85f,.77f,.97f),1.6f);
+     Star(C,Hub.W*.36f,FLinearColor(.65f,.53f,.87f),1.f);
+     DrawMoonfallSigil(C.X,C.Y,Hub.W*.23f,FLinearColor(.90f,.83f,1.f),3);
+     // Ten distinct knowledge milestones orbit the central archive seal.
+     for(int I=0;I<10;++I){
+      const float A=-PI*.5f+I*2.f*PI/10.f;
+      const FVector2D P=C+FVector2D(FMath::Cos(A),FMath::Sin(A))*Hub.W*.60f;
+      const FLinearColor Ink=I<Archive.Rank?FLinearColor(.94f,.81f,.48f):FLinearColor(.32f,.30f,.42f);
+      Star(P,2.2f,Ink,1.5f);
+     }
+    }
+    for(int Id=1;Id<=6;++Id){
+     const int School=S::TechniqueSchool(Id);
+     const bool Unlocked=(LearnedMask&(1u<<Id))!=0u;
+     const bool Selected=Hero->SpellBookSelection==Id+5;
+     const auto N=S::MasteryNode(Book,Id);
+     const FLinearColor Accent=Unlocked?FLinearColor(0.54f,0.80f,0.69f):FLinearColor(0.40f,0.40f,0.48f);
+     if(Grid){
+      const auto C=Center(N);
+      const auto Ink=Unlocked?BranchInk[S::MasteryBranch(Id)]:FLinearColor(.36f,.39f,.50f);
+      DrawRect(FLinearColor(.055f,.055f,.10f,.95f),N.X+3.f,N.Y+3.f,N.W-6.f,N.H-6.f);
+      Star(C,N.W*.43f,Ink,Unlocked?2.f:1.f);
+      if(Selected)Star(C,N.W*.50f,FLinearColor(.94f,.83f,.57f),2.f);
+      if(S::MasteryRevealed(Id,Archive.Rank,Unlocked))DrawSpellGlyph(C.X,C.Y,N.W*.22f,School);
+      else DrawText(TEXT("?"),Ink,C.X-4.f,C.Y-8.f,nullptr,.72f);
+      if(!Unlocked){
+       const int Done=NodeProgress[Id].Completed();
+       for(int I=0;I<6;++I){
+        const float X=C.X-12.f+I*4.f;
+        DrawRect(I<Done?FLinearColor(.70f,.67f,.91f):FLinearColor(.24f,.24f,.33f),X,N.Y+N.H-5.f,3.f,3.f);
+       }
+      }
+      if(Hero->GetEquippedSageTechnique(true)==Id||Hero->GetEquippedSageTechnique(false)==Id)
+       DrawRect(FLinearColor(.64f,.94f,.72f),C.X-5.f,N.Y+N.H-3.f,10.f,3.f);
+      continue;
+     }
+     DrawRect(Selected?FLinearColor(0.31f,0.30f,0.48f):FLinearColor(0.10f,0.12f,0.21f),N.X,N.Y,N.W,N.H);
+     DrawRect(Accent,N.X,N.Y,3.f,N.H);
+     if(Selected)DrawSelectionRail(N.X,N.Y,N.H);
+     DrawHoverFrame(N.X,N.Y,N.W,N.H);
+     FString Name=S::MasteryRevealed(Id,Archive.Rank,Unlocked)?FString(ANSI_TO_TCHAR(S::TechniqueName(Id))):FString(TEXT("Undiscovered star"));
+     Name=FString::Printf(TEXT("%s  %s"),S::MasteryTier(Id)==1?TEXT("I"):TEXT("II"),*Name);
+     FString State=Unlocked?TEXT("LEARNED"):TEXT("LOCKED");
+     if(Hero->GetEquippedSageTechnique(true)==Id)State+=TEXT(" [L]");
+     if(Hero->GetEquippedSageTechnique(false)==Id)State+=TEXT(" [R]");
+     if(N.H<35.f)Name+=TEXT(" | ")+State;
+     float W=0.f,H=0.f;float Scale=Grid?0.72f:Book.Width<500.f?0.55f:0.83f;
+     GetTextSize(*Name,W,H,nullptr,Scale);
+     if(W>N.W-20.f){Scale=0.50f;GetTextSize(*Name,W,H,nullptr,Scale);}
+     if(W<=N.W-20.f)DrawText(Name,Unlocked?FLinearColor::White:FLinearColor(0.65f,0.65f,0.70f),N.X+10.f,N.Y+2.f,nullptr,Scale);
+     if(N.H>=35.f)DrawText(State,Accent,N.X+10.f,N.Y+20.f,nullptr,0.60f);
+    }
+    const int Id=S::EntryReaction(Hero->SpellBookSelection);
+    const bool Unlocked=(LearnedMask&(1u<<Id))!=0u;
+    const int School=S::TechniqueSchool(Id),Partner=S::TechniquePartner(Id);
+    const auto Req=M::RequirementsFor(Id);
+    const int Rank=Hero->GetElementMasteryRank(School),PartnerRank=Hero->GetElementMasteryRank(Partner);
+    const auto Progress=NodeProgress[Id];
+    // No enemy appraisal or combat advice; only owned ability requirements.
+    const float D=Book.DetailsY;
+    const auto DrawLine=[&](const FString& Line,float Y,FLinearColor Color,float Size){
+     if(Y+15.f>Book.EquipY)return;
+     float W=0.f,H=0.f;GetTextSize(*Line,W,H,nullptr,Size);
+     if(W>Book.RowWidth){Size=0.49f;GetTextSize(*Line,W,H,nullptr,Size);}
+     if(W<=Book.RowWidth&&Y+H<=Book.EquipY)DrawText(Line,Color,Book.RowX,Y,nullptr,Size);
+    };
+    const FLinearColor Ink(0.83f,0.85f,0.95f),Gold(0.90f,0.77f,0.52f);
+    DrawLine(FString::Printf(TEXT("KNOWLEDGE %d/10 | %s | %d/6 learned"),Archive.Rank,ANSI_TO_TCHAR(M::SageArchiveTitle(Archive.Rank)),S::MasteryLearnedCount(LearnedMask)),D,Gold,0.78f);
+    const bool Revealed=S::MasteryRevealed(Id,Archive.Rank,Unlocked);
+    const FString Title=Revealed?FString(ANSI_TO_TCHAR(S::TechniqueName(Id))):FString(TEXT("UNDISCOVERED STAR"));
+    DrawLine(FString::Printf(TEXT("%s | %s"),*Title,Unlocked?TEXT("LEARNED"):TEXT("LOCKED")),D+19.f,Ink,0.75f);
+    DrawLine(Revealed?FString(ANSI_TO_TCHAR(S::TechniqueDescription(Id))):FString(TEXT("Further research will reveal this constellation.")),D+38.f,Ink,0.65f);
+    if(!Unlocked){
+     if(Progress.Valid&&Revealed){
+      DrawLine(FString::Printf(TEXT("MASTERY: %s %d/%d | %s %d/%d"),ANSI_TO_TCHAR(S::Spells[School].Name),Rank,Req.Rank,
+       ANSI_TO_TCHAR(S::Spells[Partner].Name),PartnerRank,Req.Rank),D+57.f,Ink,0.60f);
+      DrawLine(FString::Printf(TEXT("BOSSES %d/%d | CLASSES %d/%d | PATTERNS %d/%d"),Bosses,Req.Bosses,Research.BossClasses,Req.Classes,Research.BossPatterns,Req.Patterns),D+76.f,Ink,0.60f);
+      DrawLine(FString::Printf(TEXT("DISCOVERY: %s | REQUIREMENTS %d/6"),Progress.Discovered?TEXT("RECORDED"):TEXT("UNRECORDED"),Progress.Completed()),D+95.f,Ink,0.60f);
+     }else if(Progress.Valid)DrawLine(FString::Printf(TEXT("RESEARCH REQUIREMENTS %d/6"),Progress.Completed()),D+57.f,Ink,0.60f);
+     else DrawLine(TEXT("Research record unavailable."),D+57.f,Ink,0.60f);
+    }else{
+     const bool L=Hero->GetEquippedSageTechnique(true)==Id,R=Hero->GetEquippedSageTechnique(false)==Id;
+     DrawLine(L&&R?TEXT("EQUIPPED: BOTH HANDS"):L?TEXT("EQUIPPED: LEFT HAND"):R?TEXT("EQUIPPED: RIGHT HAND"):TEXT("LEARNED | Equip in either hand."),D+57.f,Ink,0.65f);
+    }
+    const float MeterY=D+(Unlocked?76.f:114.f);
+    if(Archive.Rank>0&&MeterY+37.f<=Book.EquipY){
+     DrawLine(Archive.Rank<10?FString::Printf(TEXT("KNOWLEDGE %d | NEXT RANK: %d more"),Archive.Knowledge,Archive.Next):FString(TEXT("ETERNAL ARCHIVE | MAX RANK")),MeterY,Gold,0.60f);
+     DrawRect(FLinearColor(.17f,.16f,.24f),Book.RowX,MeterY+20.f,Book.RowWidth,5.f);
+     DrawRect(Gold,Book.RowX,MeterY+20.f,Book.RowWidth*M::SageArchiveFraction(Archive),5.f);
+    }else if(Archive.Rank>0&&Archive.Rank<10)DrawLine(FString::Printf(TEXT("NEXT KNOWLEDGE RANK: %d more knowledge"),Archive.Next),MeterY,Gold,0.60f);
+   }else{
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
     const auto& Entry = MoonfallSpellBook::Spells[School];
     const float Y = Book.RowY + School*Book.RowGap;
     const bool bSelected = SelectedSpell == School;
-    const bool bLeft = Hero->LeftSpell == School;
-    const bool bRight = Hero->bRightHandSpellReadied && Hero->RightSpell == School;
+    const bool bLeft = Hero->LeftSpell == School&&Hero->GetEquippedSageTechnique(true)==0;
+    const bool bRight = Hero->bRightHandSpellReadied && Hero->RightSpell == School&&Hero->GetEquippedSageTechnique(false)==0;
     DrawRect(bSelected ? FLinearColor(0.31f,0.30f,0.48f,0.99f)
         : FLinearColor(0.10f,0.12f,0.21f,0.96f),
         Book.RowX,Y,Book.RowWidth,Book.RowHeight);
@@ -3117,7 +3177,7 @@ void AMoonfallCombatHUD::DrawHUD()
      if (Book.RowHeight >= 35.f) {
       const int Rank=Hero->GetElementMasteryRank(School);
       const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%% %s"),Rank,
-           Hero->GetElementMasteryXP(School),Rank*0.5f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
+           Hero->GetElementMasteryXP(School),Hero->ElementMasteryBonus(School)*100.f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
            :Entry.bHealing?TEXT("RESTORE"):TEXT("DAMAGE");
       DrawText(Role,FLinearColor(0.67f,0.85f,0.65f),
          Book.RowX+14.f,Y+26.f,nullptr,0.67f);
@@ -3193,25 +3253,178 @@ void AMoonfallCombatHUD::DrawHUD()
      }
      const int Next=S::NextSpecializationRank(Rank);
      const int XP=Hero->GetElementMasteryXP(SelectedSpell);
-     const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
-          :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
+     const int Partner=M::SynthesisPartner(SelectedSpell);
+     const auto Fusion=M::Synthesis(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
+     const FString Progress=FString::Printf(TEXT("%s %d/3"),FusionName,Fusion.Tier);
+     const int EchoZone=M::EchoRegion(SelectedSpell);
+     const auto Echo=M::BossEcho(SelectedSpell,Hero->GetDefeatedDungeonBossCount(EchoZone));
+     const TCHAR* EchoNames[]={TEXT("ASHEN"),TEXT("GLACIAL"),TEXT("ECLIPSE"),TEXT("FORGE"),TEXT("STORM"),TEXT("VERDANT")};
+     const bool bEvolved=Echo.Tier==3&&Rank>=5;
+     const FString EchoLabel=FString::Printf(TEXT("%s ECHO %d/3%s"),EchoNames[SelectedSpell],Echo.Tier,bEvolved?TEXT(" EVOLVED"):TEXT(""));
+     if(bEvolved){
+      const TCHAR* SignatureNames[]={TEXT("BURN +10%"),TEXT("CHILL +5pp"),TEXT("PENETRATION +2pp"),TEXT("HEAL +5%"),TEXT("SPLASH +10%"),TEXT("POISON +10%")};
+      Effect+=FString(TEXT(" | "))+SignatureNames[SelectedSpell];
+     }
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
-     DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
+     const auto Evo=M::AnalyzeEvolution(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),
+         Hero->GetDefeatedDungeonBossCount(EchoZone),Hero->GetDefeatedDungeonBossCount(M::EchoRegion(Partner)),
+         Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* HiddenNames[]={TEXT("CINDER HEART"),TEXT("WINTER SOUL"),TEXT("VOID KEY"),TEXT("LIVING LIGHT"),TEXT("TEMPEST HEART"),TEXT("THORN SOUL")};
+     const TCHAR* UltimateNames[]={TEXT("ETERNAL PYRE"),TEXT("ABSOLUTE WINTER"),TEXT("ECLIPSE SOVEREIGN"),TEXT("DAWN ETERNAL"),TEXT("SKY SOVEREIGN"),TEXT("VERDANT ETERNITY")};
+     const FString Identity=Evo.Ultimate?UltimateNames[SelectedSpell]:Evo.Hidden?HiddenNames[SelectedSpell]:TEXT("HIDDEN EVOLUTION");
+     DrawText(Progress+TEXT(" | ")+EchoLabel+TEXT(" | ")+Identity,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.60f);
+     const bool bSageQuiet=MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f);
+     if(bSageQuiet&&S::HasSageDetails(Book)){
+      const TCHAR* Schools[]={TEXT("Flame"),TEXT("Frost"),TEXT("Arcane"),TEXT("Restoration"),TEXT("Storm"),TEXT("Nature")};
+      const int PartnerRank=Hero->GetElementMasteryRank(Partner);
+      const int PartnerXP=Hero->GetElementMasteryXP(Partner);
+      const int Regional=Hero->GetDefeatedDungeonBossCount(EchoZone);
+      const int PartnerRegional=Hero->GetDefeatedDungeonBossCount(M::EchoRegion(Partner));
+      const int Total=Hero->GetTotalDefeatedDungeonBosses();
+      FString Advice=TEXT("Progress unavailable");
+      if(Evo.Valid){
+       switch(Evo.Goal){
+        case M::SageGoal::TrainSchool:{
+         const int Target=Rank+Evo.Remaining;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[SelectedSpell],Rank,Target,M::SageXPRemaining(XP,Target));break;
+        }
+        case M::SageGoal::TrainPartner:{
+         const int Target=PartnerRank+Evo.Remaining;
+         Advice=FString::Printf(TEXT("%s rank %d/%d | %d XP needed"),Schools[Partner],PartnerRank,Target,M::SageXPRemaining(PartnerXP,Target));break;
+        }
+        case M::SageGoal::DefeatRegionalBosses:Advice=FString::Printf(TEXT("%s echo bosses %d/%d"),EchoNames[SelectedSpell],Regional,Regional+Evo.Remaining);break;
+        case M::SageGoal::CompletePartnerRegion:Advice=FString::Printf(TEXT("%s echo bosses %d/5"),EchoNames[Partner],PartnerRegional);break;
+        case M::SageGoal::CompleteWorld:Advice=FString::Printf(TEXT("World dungeon bosses %d/30"),Total);break;
+        case M::SageGoal::Complete:Advice=TEXT("Ultimate evolution achieved");break;
+        default:break;
+       }
+      }
+      int MasteredSchools=0;
+      for(int I=0;I<S::SpellCount;++I)if(Hero->GetElementMasteryRank(I)>=M::MaxRank)++MasteredSchools;
+      const auto Intelligence=MoonfallFirstlightTutorial::SageStage(Hero->SageAdvancedLessons,Total,MasteredSchools);
+      const FString Stage=ANSI_TO_TCHAR(MoonfallFirstlightTutorial::SageStageName(Intelligence));
+      const int Favorite=M::SageFavorite(Hero->GetSageLearning());
+      const FString Guidance=Stage+TEXT(" | ")+Advice;
+      FString SageLine=Guidance;
+      if(Favorite>=0&&Favorite<S::SpellCount)SageLine+=FString::Printf(TEXT(" | HABIT: %s"),Schools[Favorite]);
+      float SageW=0.f,SageH=0.f;
+      GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);
+      if(SageW>Book.RowWidth){SageLine=Guidance;GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);}
+      if(SageW>Book.RowWidth){SageLine=Advice;GetTextSize(*SageLine,SageW,SageH,nullptr,0.58f);}
+      if(SageW<=Book.RowWidth)DrawText(SageLine,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+148.f,nullptr,0.58f);
+     }
+     if(bSageQuiet&&S::HasSageDetails(Book)&&Book.DetailsY+185.f<=Book.EquipY){
+      const FString FusionAdvice=Fusion.Tier==3?FString(TEXT("FUSION MAXED")):
+       FString::Printf(TEXT("FUSION RESEARCH: TIER %d/3"),Fusion.Tier);
+      const FString EchoAdvice=Echo.Tier==3?(bEvolved?FString(TEXT("ECHO EVOLVED")):FString(TEXT("ECHO: REACH RANK 5"))):
+       FString::Printf(TEXT("ECHO BOSSES %d/%d"),Hero->GetDefeatedDungeonBossCount(EchoZone),Echo.NextVictories);
+      DrawText(FusionAdvice+TEXT(" | ")+EchoAdvice,FLinearColor(0.72f,0.83f,0.95f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
+      if(Book.DetailsY+207.f<=Book.EquipY){
+       FString Reactions;
+       for(int Other=0;Other<S::SpellCount;++Other){
+        const auto Reaction=S::ReactionPair(SelectedSpell,Other);
+        if(Reaction==S::ReactionId::None)continue;
+        const int ReactionIndex=static_cast<int>(Reaction);
+        if(ReactionIndex<=0||ReactionIndex>=7||!(Hero->GetSageLearning().DiscoveredReactions&(1u<<ReactionIndex)))continue;
+        if(!Reactions.IsEmpty())Reactions+=TEXT(" | ");
+        Reactions+=FString(ANSI_TO_TCHAR(S::Spells[Other].School))+TEXT(": ")+ANSI_TO_TCHAR(S::ReactionName(Reaction));
+       }
+       const int LearnedReaction=M::SageFavoriteReaction(Hero->GetSageLearning());
+       if(LearnedReaction>0&&LearnedReaction<7)Reactions+=FString::Printf(TEXT(" | HABIT: %s"),ANSI_TO_TCHAR(S::ReactionName(static_cast<S::ReactionId>(LearnedReaction))));
+       if(Reactions.IsEmpty())Reactions=Selected.bHealing?TEXT("Restoration: effective combat healing earns mastery"):TEXT("No recorded reactions for this school");
+       float TW=0.f,TH=0.f;
+       GetTextSize(*Reactions,TW,TH,nullptr,0.55f);
+       if(TW>Book.RowWidth)Reactions=TEXT("Recorded reactions exceed available display width");
+       DrawText(Reactions,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+185.f,nullptr,0.55f);
+       if(Book.DetailsY+226.f<=Book.EquipY){
+        const auto Style=S::MagicalMoveset(static_cast<int32>(Hero->GetEquippedWeaponMoveset()),SelectedSpell);
+        const float Attune=Hero->GetWeaponAttunementVisualStrength(SelectedSpell);
+        const FString WeaponAdvice=FString::Printf(TEXT("WEAPON STYLE: HIT +%.0f%% | DOT +%.0f%% | AOE +%.0f%% | HEAL +%.0f%% | TOP ATTUNEMENT +%.1f%%"),
+         (Style.Primary-1.f)*100.f,(Style.Periodic-1.f)*100.f,(Style.Splash-1.f)*100.f,(Style.Healing-1.f)*100.f,Attune*100.f);
+        float WW=0.f,WH=0.f;
+        GetTextSize(*WeaponAdvice,WW,WH,nullptr,0.55f);
+        if(WW<=Book.RowWidth)DrawText(WeaponAdvice,FLinearColor(0.91f,0.82f,0.64f),Book.RowX,Book.DetailsY+204.f,nullptr,0.55f);
+        // No live enemy appraisal, affinity lookup, targeting or tactical hints.
+        if(Book.DetailsY+245.f<=Book.EquipY){
+         const auto Record=M::SageJournalFor(Hero->GetSageLearning());
+         const auto Archive=M::SageArchiveFor(Hero->GetSageLearning());
+         FString Journal=Record.Valid?FString::Printf(TEXT("ARCHIVE %d/10: %s | %d knowledge | %d notes"),
+          Archive.Rank,ANSI_TO_TCHAR(M::SageArchiveTitle(Archive.Rank)),Archive.Knowledge,Record.ResearchNotes):FString(TEXT("SAGE JOURNAL: unavailable"));
+         float JW=0.f,JH=0.f;GetTextSize(*Journal,JW,JH,nullptr,0.55f);
+         if(JW>Book.RowWidth&&Record.Valid){Journal=FString::Printf(TEXT("JOURNAL: %d research notes"),Record.ResearchNotes);GetTextSize(*Journal,JW,JH,nullptr,0.55f);}
+         if(JW<=Book.RowWidth)DrawText(Journal,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+223.f,nullptr,0.55f);
+        }
+       }
+      }
+     }
+     if(bSageQuiet&&S::HasSageDetails(Book)&&Book.DetailsY+285.f<=Book.EquipY){
+      namespace T=MoonfallFirstlightTutorial;
+      int Mastered=0;
+      for(int I=0;I<S::SpellCount;++I)if(Hero->GetElementMasteryRank(I)>=M::MaxRank)++Mastered;
+      const int Bosses=Hero->GetTotalDefeatedDungeonBosses();
+      const auto Current=T::SageStage(Hero->SageAdvancedLessons,Bosses,Mastered);
+      const auto Goal=T::SageNext(Current);
+      FString Path=TEXT("INTELLIGENCE: FINAL STAGE REACHED");
+      if(Current!=T::ESageStage::Sovereign){
+       Path=FString::Printf(TEXT("NEXT INTELLIGENCE: LESSONS %u/%u | BOSSES %d/%d | MASTERED %d/%d"),
+        T::LessonCount(Hero->SageAdvancedLessons),Goal.Lessons,Bosses,Goal.Bosses,Mastered,Goal.Mastered);
+       if(Goal.Spell&&!Hero->HasSageLesson(T::EAdvanced::SpellHit))Path+=TEXT(" | SPELL HIT");
+       if(Goal.Reaction&&!Hero->HasSageLesson(T::EAdvanced::Reaction))Path+=TEXT(" | REACTION");
+      }
+      float PathW=0.f,PathH=0.f;
+      GetTextSize(*Path,PathW,PathH,nullptr,0.55f);
+      if(PathW<=Book.RowWidth)DrawText(Path,FLinearColor(0.66f,0.86f,0.98f),Book.RowX,Book.DetailsY+244.f,nullptr,0.55f);
+      const auto& Memory=Hero->GetSageLearning();
+      const FString Voice=ANSI_TO_TCHAR(T::SageContextVoice(Current,Hero->SageAdvancedLessons,Bosses,Mastered,
+       M::SageFavorite(Memory)>=0,M::SageFavoriteReaction(Memory)>0));
+      float VoiceW=0.f,VoiceH=0.f;
+      GetTextSize(*Voice,VoiceW,VoiceH,nullptr,0.55f);
+      if(VoiceW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+263.f,nullptr,0.55f);
+      if(Book.DetailsY+303.f<=Book.EquipY){
+       const auto Archive=M::SageArchiveFor(Memory);
+       if(Archive.Rank>0){
+        const FString Notes=Archive.Rank==10?FString(TEXT("ARCHIVE RANK 10 | Complete")):
+          FString::Printf(TEXT("NEXT ARCHIVE RANK: %d knowledge remaining"),Archive.Next);
+        const FString Reflection=Notes+TEXT(" | ")+ANSI_TO_TCHAR(T::SageArchiveVoice(Archive.Rank));
+        float NW=0.f,NH=0.f;GetTextSize(*Reflection,NW,NH,nullptr,0.55f);
+        if(NW<=Book.RowWidth)DrawText(Reflection,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);
+        else {GetTextSize(*Notes,NW,NH,nullptr,0.55f);if(NW<=Book.RowWidth)DrawText(Notes,FLinearColor(0.78f,0.91f,0.72f),Book.RowX,Book.DetailsY+283.f,nullptr,0.55f);}
+       }
+      }
+     }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
     }
    }
-   DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
+   if(Book.DetailsY+323.f<=Book.EquipY){
+    const unsigned Learned=Hero->GetSageTechniqueMask(SelectedSpell);
+    FString Line=TEXT("SAGE TECHNIQUES: locked");
+    if(Learned!=0u){
+     Line=TEXT("LEARNED: ");
+     if(Learned&2u)Line+=TEXT("Glacial Rupture ");
+     if(Learned&4u)Line+=TEXT("Thunder Seal ");
+     if(Learned&8u)Line+=TEXT("Ashen Seal ");
+     if(Learned&16u)Line+=TEXT("Cinder Winter ");
+     if(Learned&32u)Line+=TEXT("Nullbind ");
+     if(Learned&64u)Line+=TEXT("Verdant Frost");
+    }
+    float LW=0.f,LH=0.f;GetTextSize(*Line,LW,LH,nullptr,0.55f);
+    if(LW<=Book.RowWidth)DrawText(Line,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+303.f,nullptr,0.55f);
+   }
+   } // ordinary spell page; both pages share the existing equip controls.
+   const FLinearColor Disabled(.20f,.20f,.25f,.98f);
+   DrawRect(bCanEquipSelection?FLinearColor(0.22f,0.32f,0.46f,0.98f):Disabled,
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawRect(FLinearColor(0.24f,0.43f,0.34f,0.98f),
+   if(bCanEquipSelection)DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   DrawRect(bCanEquipSelection?FLinearColor(0.24f,0.43f,0.34f,0.98f):Disabled,
       Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawText(TEXT("EQUIP LEFT"),FLinearColor::White,
+   if(bCanEquipSelection)DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   DrawText(bCanEquipSelection?TEXT("EQUIP LEFT"):TEXT("LOCKED"),bCanEquipSelection?FLinearColor::White:FLinearColor(.65f,.65f,.70f),
       Book.EquipLeftX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
-   DrawText(TEXT("EQUIP RIGHT"),FLinearColor::White,
+   DrawText(bCanEquipSelection?TEXT("EQUIP RIGHT"):TEXT("LOCKED"),bCanEquipSelection?FLinearColor::White:FLinearColor(.65f,.65f,.70f),
       Book.EquipRightX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
    if (Book.Width >= 440.f)
@@ -3305,11 +3518,11 @@ void AMoonfallCombatHUD::DrawHUD()
   const float SearchX=Left+PanelWidth-112.f,SearchY=Top+44.f;
   DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
   DrawHoverFrame(SearchX,SearchY,98.f,15.f);
-  DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
+  DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("SLASH/L3: SEARCH")):FString::Printf(TEXT("/: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
   DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f,nullptr,0.75f);
   if (Count == 0)
-   DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
+   DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. Slash search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
   const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / PerPage);
   for (int32 DisplayPosition = PageStart; DisplayPosition < PageEnd; ++DisplayPosition) {
@@ -3984,7 +4197,7 @@ void AMoonfallCombatHUD::DrawHUD()
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
   if (!bCritical && !bRefilling && Hero->CanRequestEmergencySurface())
-   WaterTip=TEXT("F1 / D-pad Up: shore rescue if safe");
+   WaterTip=TEXT("O / D-pad Up: shore rescue if safe");
   DrawText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
   if (bGuide) {
    const FRotator Yaw(0.f,Hero->GetControlRotation().Yaw,0.f);
@@ -4252,7 +4465,8 @@ void AMoonfallCombatHUD::DrawHUD()
  // No per-frame actor scans, no new saved fields, and no forced tutorial screens.
  const bool bSanctuaryObjective = Hero->IsNearStartingSanctuary();
  const bool bFirstlightLessons = bSanctuaryObjective && Hero->bStartingSanctuaryPlaced
-   && !Hero->FirstlightTutorial.Finished();
+   && !Hero->FirstlightTutorial.Finished()
+   && MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f);
  const bool bCanShowQuestTracker = Canvas->SizeX >= 760.f && Canvas->SizeY >= 520.f;
  if (bCanShowQuestTracker) {
   const int32 Discovered = FMath::Clamp(Hero->GetTotalDiscoveredDungeons(), 0, 30);
@@ -4332,18 +4546,45 @@ void AMoonfallCombatHUD::DrawHUD()
    using EAction = MoonfallFirstlightTutorial::EAction;
    switch (Hero->FirstlightTutorial.Next()) {
     case EAction::DiscoverShrine:
-     Objective = TEXT("Approach the Firstlight Shrine"); break;
+     Objective = TEXT("Approach the Firstlight Shrine");
+     Context = TEXT("I will help you establish a safe return point."); break;
     case EAction::SpeakToGuide:
-     Objective = TEXT("Speak to the Guide (right-click / D-pad Up, then Talk)"); break;
+     Objective = TEXT("Speak to the Guide (right-click / D-pad Up, then Talk)");
+     Context = TEXT("The Guide can introduce you to local quests."); break;
     case EAction::SwingSword:
-     Objective = TEXT("Try your sword (left-click / RT)"); break;
+     Objective = TEXT("Try your sword (left-click / RT)");
+     Context = TEXT("Optional weapon control lesson."); break;
     case EAction::PerformDodge:
-     Objective = TEXT("Dodge (Q / Pad B) near northern practice sentries"); break;
+     Objective = TEXT("Practice the dodge control (Q / Pad B)");
+     Context = TEXT("Optional movement control lesson."); break;
     case EAction::OpenSpellbook:
-     Objective = TEXT("Open Spell Book (P / Select then Y)"); break;
+     Objective = TEXT("Open Spell Book (P / Select then Y)");
+     Context = TEXT("You can find my elemental analysis in your spell book."); break;
     default: break;
    }
    Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");
+   // Moon Sage teaches through the existing optional action-driven lessons.
+  }
+  // Contextual advanced lessons derive from saved combat and world milestones.
+  // Never replace the primary objective or a live ambient event.
+  bool bSageAdvanced=false;
+  if(!bSanctuaryObjective&&MoonfallFirstlightTutorial::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f)){
+   using LessonId=MoonfallFirstlightTutorial::EAdvanced;
+   FString Lesson;
+   if(!Hero->HasSageLesson(LessonId::Inventory))
+    Lesson=TEXT("Open your bag (B) to inspect your equipment.");
+   else if(!Hero->HasSageLesson(LessonId::Equipment)&&Hero->InventoryItemCodes.Num()>0)
+    Lesson=TEXT("Select an owned item in your bag and equip it.");
+   else if(!Hero->HasSageLesson(LessonId::Talent)&&Hero->GetAvailableTalentPoints()>0)
+    Lesson=TEXT("Spend a talent point to develop your character.");
+   else if(!Hero->HasSageLesson(LessonId::Travel)){
+    for(int Zone=0;Zone<6;++Zone)if(Hero->IsStrongholdTravelUnlocked(Zone)){
+     Lesson=TEXT("J: Select an unlocked stronghold for fast travel.");break;
+    }
+   }
+   if(!Lesson.IsEmpty()&&Context.StartsWith(TEXT("J: atlas"))){
+    Context=TEXT("MOON SAGE: ")+Lesson;bSageAdvanced=true;
+   }
   }
   // Keep the primary objective and existing tracker bounds unchanged.
   // A known crime takes priority over ambient context until evidence expires.
@@ -4353,6 +4594,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 GuardWarning=CrimeMode->GetGuardStrikeWarningSeconds(Hero);
    if(GuardWarning>0)Context=FString::Printf(TEXT("GUARD STRIKE | %ds"),GuardWarning);
   }
+  // Guard warnings always supersede optional teaching.
+  if(!Context.StartsWith(TEXT("MOON SAGE: ")))bSageAdvanced=false;
   const float Width = FMath::Min(560.f, Canvas->SizeX - 40.f);
   const float Left = 20.f;
   // The quest tracker must not cover the centered boss health/attack HUD.
@@ -4380,8 +4623,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(QuestFoil,Left+Width-10.f,Top+119.f,6.f,1.f);
   // The tracker uses the real current-region seal below, not a generic icon.
   DrawText(bSanctuaryObjective
-      ? TEXT("SHATTERED SANCTUARY  |  FIRST STEPS")
-      : TEXT("WORLD QUEST TRACKER  |  EXPLORATION"),
+      ? (bFirstlightLessons?TEXT("MOON SAGE | GUIDANCE"):TEXT("SHATTERED SANCTUARY | FIRST STEPS"))
+      : (bSageAdvanced?TEXT("WORLD QUEST | MOON SAGE"):TEXT("WORLD QUEST TRACKER  |  EXPLORATION")),
     FLinearColor(0.72f, 0.92f, 1.f), Left + 14.f, Top + 7.f, nullptr, 0.86f);
   // Region climate is a pure policy sample. Do not scan weather actors
   // or nearby residents from the frequently drawn HUD.
@@ -4406,13 +4649,15 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 81.f, TrackWidth, 5.f);
   DrawRect(FLinearColor(0.27f, 0.74f, 0.90f),
-    Left + 14.f, Top + 81.f, TrackWidth * (static_cast<float>(Discovered) / 30.f), 5.f);
-  DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
+    Left + 14.f, Top + 81.f, TrackWidth * (bFirstlightLessons?static_cast<float>(Hero->FirstlightTutorial.Count())/5.f:static_cast<float>(Discovered) / 30.f), 5.f);
+  if(!bFirstlightLessons){
+   DrawRect(FLinearColor(0.12f, 0.15f, 0.23f),
     Left + 14.f, Top + 92.f, TrackWidth, 5.f);
-  DrawRect(FLinearColor(0.84f, 0.56f, 0.98f),
+   DrawRect(FLinearColor(0.84f, 0.56f, 0.98f),
     Left + 14.f, Top + 92.f, TrackWidth * (static_cast<float>(Cleared) / 30.f), 5.f);
+  }
   if (bFirstlightLessons)
-   DrawText(FString::Printf(TEXT("FIRST STEPS %u/5  |  OPTIONAL"), Hero->FirstlightTutorial.Count()),
+   DrawText(FString::Printf(TEXT("MOON SAGE | FIRST STEPS %u/5"), Hero->FirstlightTutorial.Count()),
      FLinearColor(0.82f, 0.91f, 0.96f), Left + 14.f, Top + 102.f, nullptr,
      Canvas->SizeX < 1050.f ? 0.65f : 0.74f);
   else
@@ -4549,6 +4794,8 @@ void AMoonfallCombatHUD::DrawHUD()
  const float HealthFraction = DisplayHealth;
  const float ManaFraction = DisplayMana;
  const float XpFraction = DisplayXP;
+ if(Hero->Health>0.f)DrawText(FString::Printf(TEXT("%s %d/%d | %s"),Hero->GetGourdDrinkName(),Hero->GetGourdCharges(),Hero->GetGourdCapacity(),
+     Hero->IsDrinkingGourd()?TEXT("DRINKING"):TEXT("M / DOWN | V / LEFT: DRINK TYPE")),FLinearColor(0.91f,0.82f,0.64f),25.f,CY-Radius*1.65f,nullptr,0.65f);
  // Keep critical health unmistakable without flashing the entire screen.
  const bool bCriticalHealth = Hero->Health > 0.f && ActualHealth <= 0.25f;
  const float LowHealthPulse = bCriticalHealth && !Hero->bReduceMotion && GetWorld()
@@ -4661,39 +4908,6 @@ void AMoonfallCombatHUD::DrawHUD()
     FLinearColor(0.95f,0.84f,0.47f), 24.f, Canvas->SizeY - 55.f, nullptr, 0.8f);
   }
  }
- // One cached party lookup, no actor search or extra world-space labels.
- // Keep the companion readout away from the player's resource orb.
- if (!bCompactScreen) {
-  const auto* CompanionMode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
-  const auto* Scout=CompanionMode?CompanionMode->GetLocalCompanionForHero(Hero):nullptr;
-  if (IsValid(Scout) && !Scout->IsActorBeingDestroyed()
-      && Scout->ResidentId==Hero->GetCompanionParty().ResidentId
-      && FMath::IsFinite(Scout->CompanionHealth)) {
-   const float HP=FMath::Clamp(Scout->CompanionHealth,0.f,100.f);
-   const bool bDown=Scout->bCompanionDowned||HP<=0.f;
-   const float W=240.f,X=Canvas->SizeX-W-18.f,Y=Canvas->SizeY-117.f;
-   const TCHAR* Stance=bDown?TEXT("DOWNED"):
-     CompanionMode->LocalCompanionStance==EMoonfallCompanionStance::Follow?TEXT("FOLLOW"):
-     CompanionMode->LocalCompanionStance==EMoonfallCompanionStance::Hold?TEXT("HOLD"):TEXT("PASSIVE");
-   DrawRect(FLinearColor(0.035f,0.045f,0.09f,0.92f),X,Y,W,65.f);
-   // Companion portrait substitute: a static oath crest in the unused
-   // lower-right corner, reflecting the real downed state, not a new status.
-   const FLinearColor OathInk=bDown?FLinearColor(0.93f,0.37f,0.32f)
-      :FLinearColor(0.63f,0.83f,0.72f);
-   DrawRect(OathInk,X,Y,W,1.f);
-   DrawRect(OathInk,X,Y+64.f,W,1.f);
-   DrawRect(OathInk,X,Y,2.f,65.f);
-   DrawRect(OathInk,X+W-2.f,Y,2.f,65.f);
-   DrawMoonfallSigil(X+W-17.f,Y+49.f,8.f,OathInk,2);
-   DrawText(Scout->DisplayName.ToString().Left(24),FLinearColor::White,X+10.f,Y+5.f,nullptr,0.82f);
-   DrawRect(FLinearColor(0.20f,0.12f,0.16f),X+10.f,Y+27.f,W-20.f,7.f);
-   const FLinearColor HPColor=HP<=25.f?FLinearColor(1.f,0.28f,0.25f):FLinearColor(0.32f,0.82f,0.53f);
-   DrawRect(HPColor,X+10.f,Y+27.f,(W-20.f)*HP/100.f,7.f);
-   DrawText(FString::Printf(TEXT("%s | %.0f / 100 HP"),Stance,HP),
-      bDown?FLinearColor(1.f,0.44f,0.39f):FLinearColor(0.82f,0.89f,0.98f),
-      X+10.f,Y+39.f,nullptr,0.72f);
-  }
- }
  if (!bCompactScreen) DrawText(TEXT("ESC  OPTIONS"), FLinearColor(0.73f, 0.70f, 0.83f, 0.85f),
           FMath::Max(16.f, Canvas->SizeX - 142.f), Canvas->SizeY - 37.f, nullptr, 0.82f);
  // Backpack button shares exact geometry with native mouse routing.
@@ -4701,7 +4915,7 @@ void AMoonfallCombatHUD::DrawHUD()
  if(BagButton.Valid){
   UFont* BagFont=GEngine?GEngine->GetSmallFont():nullptr;
   if(IsValid(BagFont)){
-   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | F10");
+   const FString BagLabel=FString(TEXT("B: "))+GetBagCurrencyLabel()+TEXT(" | ]");
    float LabelWidth=0.f,LabelHeight=0.f;
    GetTextSize(BagLabel,LabelWidth,LabelHeight,BagFont,1.f);
    if(FMath::IsFinite(LabelWidth)&&FMath::IsFinite(LabelHeight)&&LabelWidth>0.f&&LabelHeight>0.f){

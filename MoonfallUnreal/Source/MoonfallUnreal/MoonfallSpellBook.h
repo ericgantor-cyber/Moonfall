@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include "MoonfallAttributes.h"
+#include "MoonfallSkillMastery.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
 // all six entries correspond to existing TryCast schools and their exact costs.
 namespace MoonfallSpellBook {
@@ -51,6 +52,15 @@ inline constexpr float PeriodicMasteryScale(int School,int Rank){
 }
 inline constexpr float FrostMasterySlow(int Rank){
  return 0.20f+0.025f*SpecializationTier(Rank);
+}
+// The previously authored maximum is .30 mastery + .05 echo + .05
+// ultimate evolution. Do not mistake earned bonuses for corrupt input.
+inline constexpr float MaxEarnedChill=0.40f;
+inline constexpr float CombinedFrostSlow(int Rank,float Echo,float Evolution){
+ const float E=Echo==0.05f?Echo:0.f;
+ const float U=Evolution==0.025f||Evolution==0.05f?Evolution:0.f;
+ const float Slow=FrostMasterySlow(Rank)+E+U;
+ return Slow>MaxEarnedChill?MaxEarnedChill:Slow;
 }
 inline constexpr int ArcaneMasteryResistance(int School,int Rating,int Rank){
  return School==2&&Rating>0?(Rating>125*SpecializationTier(Rank)?Rating-125*SpecializationTier(Rank):0):Rating;
@@ -222,7 +232,7 @@ inline bool Frozen(const FDebuffs& State,float Now,bool Eligible){
 }
 inline float ChillScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.ChillUntil,Now)
-    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=0.300001f?State.ChillSlow:0.20f):1.f;
+    ?1.f-(std::isfinite(State.ChillSlow)&&State.ChillSlow>=0.20f&&State.ChillSlow<=MaxEarnedChill+0.000001f?State.ChillSlow:0.20f):1.f;
 }
 inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
  return Eligible&&DebuffActive(State.WeakenUntil,Now)?0.90f:1.f;
@@ -321,6 +331,26 @@ inline FReactionEffect ApplyReactionEffect(ReactionId Id,FDebuffs& D,FPeriodicSt
   default:break;
  }
  return Out;
+}
+// Techniques extend the same paid reaction, only on living ordinary enemies.
+// All control uses existing expiry and freeze immunity; no damage or extra cast.
+inline bool ApplyResearchTechnique(MoonfallSkillMastery::ResearchTechnique T,FDebuffs& D,float Now,bool Eligible){
+ using E=MoonfallSkillMastery::ResearchTechnique;
+ if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+DebuffDuration)||Now+DebuffDuration<=Now)return false;
+ switch(T){
+  case E::GlacialRupture:return TryFreeze(D,Now,true);
+  case E::AshenSeal:D.WeakenUntil=Now+DebuffDuration;return true;
+  case E::ThunderSeal: // Conductive Frost already uses normal freeze immunity.
+   D.WeakenUntil=Now+DebuffDuration;return true;
+  case E::VerdantFrost:
+  case E::CinderWinter:
+  case E::Nullbind:
+   if(!DebuffActive(D.ChillUntil,Now))D.ChillSlow=0.20f;
+   D.ChillUntil=Now+DebuffDuration;
+   if(T==E::Nullbind)D.WeakenUntil=Now+DebuffDuration;
+   return true;
+  default:return false;
+ }
 }
 inline bool MarkActive(FElementMark Mark,float Now) {
  return IsReactionSchool(Mark.School)&&std::isfinite(Now)&&Now>=0.f
@@ -433,7 +463,7 @@ struct FLayout {
  float DetailsY;
  float CloseX, CloseY, CloseSize;
 };
-inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
+inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false,bool bMastery=false) {
  // Inventory remains right-docked. Opening the grimoire creates a wider
  // centered reading surface without altering any keyboard movement bindings.
  const float w = bBookOpen
@@ -443,7 +473,7 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
  const float l = bBookOpen ? (screenWidth-w)*0.5f : screenWidth-w-12.f;
  const float t = (screenHeight-h)*0.5f;
  // Reserve space for hand readiness before expanding decorative row height.
- const float gap = bBookOpen ? Clamp((h-280.f)/6.f,15.f,67.f)
+ const float gap = bBookOpen ? Clamp((h-(bMastery&&w>=650.f&&h>=620.f?395.f:w>=650.f&&h>=620.f?465.f:w>=650.f&&h>=560.f?350.f:280.f))/6.f,15.f,67.f)
   : Clamp((h-198.f)/6.f,15.f,48.f);
  const float equipW = Min(195.f,(w-48.f)*0.5f);
  const float rowY = t+123.f;
@@ -459,6 +489,7 @@ inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.Equip
 inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.EquipY; }
 // Extra read-only information must never cover hand readiness or equip buttons.
 inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
+inline bool HasSageDetails(const FLayout& g){return HasMasteryDetails(g)&&g.DetailsY+165.f<=g.EquipY;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }
@@ -469,15 +500,124 @@ inline constexpr int EquipLeft = 6;
 inline constexpr int EquipRight = 7;
 inline constexpr int Tab = 8;
 inline constexpr int Close = 9;
+inline constexpr int TechniquePage = 10;
+inline constexpr int BookEntryCount=12;
+inline constexpr bool IsBookEntry(int I){return I>=0&&I<BookEntryCount;}
+inline constexpr bool IsTechniqueEntry(int I){return I>=6&&I<BookEntryCount;}
+inline constexpr int EntryReaction(int I){return IsTechniqueEntry(I)?I-5:0;}
+inline constexpr int TechniqueSchool(int Id){
+ switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
+}
+inline constexpr int EntrySchool(int I){return IsTechniqueEntry(I)?TechniqueSchool(EntryReaction(I)):IsValid(I)?I:-1;}
+// Evaluate from a validated progression snapshot rather than the gameplay
+// getter, which intentionally rejects reads during a save/load transaction.
+inline constexpr unsigned TechniqueMaskFor(int School,const MoonfallSkillMastery::State& Mastery,
+ int Bosses,const MoonfallSkillMastery::SageLearning& Memory){
+ namespace M=MoonfallSkillMastery;
+ if(!IsValid(School)||School==3||!M::Valid(Mastery)||!M::SageLearningValid(Memory))return 0u;
+ const auto R=M::SageTechniqueResearch(Memory);
+ unsigned Mask=0u;
+ for(int Other=0;Other<SpellCount;++Other){
+  const int Pair=static_cast<int>(ReactionPair(School,Other));
+  if(M::TechniqueFor(Pair,M::Rank(Mastery.ElementXP[School]),M::Rank(Mastery.ElementXP[Other]),Bosses,R,Memory.DiscoveredReactions)!=M::ResearchTechnique::None)
+   Mask|=1u<<Pair;
+ }
+ return Mask;
+}
+// Invalid or no-longer-earned variants degrade to the saved ordinary school.
+inline constexpr int RestorableTechnique(int Id,int School,unsigned Unlocked){
+ return Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&(Unlocked&~126u)==0u&&(Unlocked&(1u<<Id))!=0u?Id:0;
+}
+inline constexpr int TechniquePartner(int Id){
+ const int School=TechniqueSchool(Id);
+ if(!IsValid(School))return -1;
+ for(int Other=0;Other<SpellCount;++Other)if(static_cast<int>(ReactionPair(School,Other))==Id)return Other;
+ return -1;
+}
+inline constexpr const char* TechniqueName(int Id){
+ switch(Id){case 1:return "Glacial Rupture";case 2:return "Thunder Seal";case 3:return "Ashen Seal";case 4:return "Cinder Winter";case 5:return "Nullbind";case 6:return "Verdant Frost";default:return "";}
+}
+inline constexpr const char* TechniqueDescription(int Id){
+ switch(Id){case 1:return "Thermal Shock: freeze";case 2:return "Conductive Frost: weaken";case 3:return "Firestorm: weaken";case 4:return "Wildfire: chill";case 5:return "Arcane Conduit: chill and weaken";case 6:return "Wild Growth: chill";default:return "";}
+}
+// Mastery page groups the six abilities by their actual unlock tier.
+// Geometry and hit tests share this order, including the compact fallback.
+inline constexpr int MasteryOrder[6]={1,3,6,2,4,5};
+inline constexpr int MasteryTier(int Id){return Id==1||Id==3||Id==6?1:Id==2||Id==4||Id==5?2:0;}
+inline constexpr int MasterySlot(int Id){for(int I=0;I<6;++I)if(MasteryOrder[I]==Id)return I;return -1;}
+inline constexpr int StepMasterySelection(int Entry,int Delta){
+ const int Slot=MasterySlot(EntryReaction(Entry));
+ if(Slot<0||Delta==0)return Entry;
+ const int Next=Slot+(Delta>0?1:-1);
+ return Next<0?5:Next>=6?Entry:MasteryOrder[Next]+5;
+}
+struct FMasteryNode {float X,Y,W,H;};
+inline bool MasteryGrid(const FLayout& G){return G.Width>=650.f&&G.DetailsY-G.RowY>=180.f;}
+// Three research constellations: Frost/Storm, Flame/Nature, Arcane/Nature.
+// Connections are visual research groupings, not additional unlock gates.
+inline constexpr int MasteryBranch(int Id){return Id==1||Id==2?0:Id==3||Id==4?1:Id==6||Id==5?2:-1;}
+inline constexpr int MasteryInner(int Branch){return Branch==0?1:Branch==1?3:Branch==2?6:0;}
+inline constexpr int MasteryOuter(int Branch){return Branch==0?2:Branch==1?4:Branch==2?5:0;}
+inline constexpr const char* MasteryBranchName(int Branch){
+ return Branch==0?"FROST & STORM":Branch==1?"FLAME & NATURE":Branch==2?"ARCANE & NATURE":"";
+}
+inline constexpr bool MasteryRevealed(int Id,int ArchiveRank,bool Learned){
+ return MasteryTier(Id)>0&&(Learned||MasteryTier(Id)==1||ArchiveRank>=5);
+}
+inline constexpr bool CanEquipEntry(int Entry,unsigned LearnedMask){
+ return IsBookEntry(Entry)&&(!IsTechniqueEntry(Entry)||
+  ((LearnedMask&~126u)==0u&&(LearnedMask&(1u<<EntryReaction(Entry)))!=0u));
+}
+inline constexpr int MasteryLearnedCount(unsigned Mask){
+ if((Mask&~126u)!=0u)return 0;
+ int Count=0;for(int Id=1;Id<=6;++Id)if(Mask&(1u<<Id))++Count;return Count;
+}
+inline constexpr int MasteryBranchLearned(int Branch,unsigned Mask){
+ if(Branch<0||Branch>=3||(Mask&~126u)!=0u)return 0;
+ return int((Mask&(1u<<MasteryInner(Branch)))!=0u)+int((Mask&(1u<<MasteryOuter(Branch)))!=0u);
+}
+inline FMasteryNode MasteryCenter(const FLayout& G){
+ const float H=G.DetailsY-G.RowY,Size=Min(44.f,H*0.20f);
+ return {G.RowX+G.RowWidth*.5f-Size*.5f,G.RowY+H*.47f-Size*.5f,Size,Size};
+}
+inline FMasteryNode MasteryNode(const FLayout& G,int Id){
+ const int Slot=MasterySlot(Id);if(Slot<0)return {};
+ if(!MasteryGrid(G))return {G.RowX,G.RowY+Slot*G.RowGap,G.RowWidth,G.RowHeight};
+ const int Branch=MasteryBranch(Id);const bool Outer=MasteryTier(Id)==2;
+ const float H=G.DetailsY-G.RowY,Size=Min(50.f,H*.17f);
+ const float X=Branch==0?(Outer?.13f:.32f):Branch==1?(Outer?.87f:.68f):.5f;
+ const float Y=Branch==2?(Outer?.88f:.67f):(Outer?.14f:.32f);
+ return {G.RowX+G.RowWidth*X-Size*.5f,G.RowY+H*Y-Size*.5f,Size,Size};
+}
+// Expand mouse targets without changing the painted node or colliding with
+// its neighbors. The nearest center wins if padded regions ever intersect.
+inline int MasteryHitNode(const FLayout& G,float X,float Y){
+ if(!std::isfinite(X)||!std::isfinite(Y)||X<G.RowX||X>=G.RowX+G.RowWidth||Y<G.RowY||Y>=G.DetailsY)return 0;
+ int HitId=0;float Best=0.f;
+ for(int Id=1;Id<=6;++Id){
+  const auto N=MasteryNode(G,Id);
+  const float P=MasteryGrid(G)?Min(6.f,N.W*.12f):0.f;
+  if(X<N.X-P||X>=N.X+N.W+P||Y<N.Y-P||Y>=N.Y+N.H+P)continue;
+  const float DX=X-(N.X+N.W*.5f),DY=Y-(N.Y+N.H*.5f),Dist=DX*DX+DY*DY;
+  if(HitId==0||Dist<Best){HitId=Id;Best=Dist;}
+ }
+ return HitId;
+}
 inline constexpr int None = -1;
+inline float TechniqueX(const FLayout& g){return g.TabX+g.TabWidth+8.f;}
+inline float TechniqueWidth(const FLayout& g){return Min(190.f,g.Left+g.Width-18.f-TechniqueX(g));}
 inline bool Inside(float x, float y, float left, float top, float width, float height) {
  return x >= left && x < left+width && y >= top && y < top+height;
 }
-inline int Hit(const FLayout& g, float x, float y, bool bBookOpen) {
+inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bMastery=false) {
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
+ if (TechniqueWidth(g)>=70.f&&Inside(x,y,TechniqueX(g),g.TabY,TechniqueWidth(g),g.TabHeight))return TechniquePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
- for (int i=0;i<SpellCount;++i)
+ if(bMastery){
+  const int Id=MasteryHitNode(g,x,y);
+  if(Id>0)return Id-1;
+ }else for (int i=0;i<SpellCount;++i)
   if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
  if (Inside(x,y,g.EquipLeftX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipLeft;
  if (Inside(x,y,g.EquipRightX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipRight;

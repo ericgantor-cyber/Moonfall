@@ -2184,6 +2184,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
      ? MoonfallOmniattack::EnemyAngle(Pattern) : -1;
    WindupEndsAt = Now + CurrentWindup;
+   // Learn only visible committed directional attacks aimed at the hero.
+   if(HasAuthority()&&IsValid(Hero)&&bCanSeeHero&&!bSanctuaryPractice&&!bCompanionAttackCommitted&&!bRangedCombatRole&&!bDivineSignatureActive&&ActiveGuardianFootprint<0){
+    const int SagePattern=BossSpecialMove>=1&&BossSpecialMove<=5?3+BossSpecialMove:BossSpecialMove==0&&Pattern>=0&&Pattern<=3?Pattern:-1;
+    Hero->ObserveSageAttack(RaceId,bBoss?2:bElite?1:0,SagePattern);
+   }
    if(bRangedCombatRole){
     LockedRangedAimPoint=HeroPosition+FVector(0.f,0.f,55.f);
     if(!LockedRangedAimPoint.ContainsNaN()){
