@@ -8866,7 +8866,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->SageTutorialMask=static_cast<int32>(FirstlightTutorial.Mask);
  if((SageAdvancedLessons&~MoonfallFirstlightTutorial::AdvancedMask)!=0u)return false;
  Save->SageAdvancedLessonMask=static_cast<int32>(SageAdvancedLessons);
- Save->SageMemoryVersion=4;
+ Save->SageMemoryVersion=5;
+ Save->SageDiscoveredReactions=static_cast<int32>(SageObservations.DiscoveredReactions);
  for(int P:SageObservations.AttackPatterns)Save->SageMemoryAttackPatterns.Add(P);
  for(int P:SageObservations.AbilityCandidates)Save->SageMemoryAbilityCandidates.Add(P);
  for(int A:SageObservations.Affinity)Save->SageMemoryAffinity.Add(A);
@@ -8921,19 +8922,20 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  const unsigned LoadedSageTutorial=static_cast<unsigned>(Save->SageTutorialMask);
  if(Save->SageAdvancedLessonMask<0||(static_cast<unsigned>(Save->SageAdvancedLessonMask)&~MoonfallFirstlightTutorial::AdvancedMask)!=0u){bPersistentSaveWritesBlocked=true;return false;}
  MoonfallSkillMastery::SageLearning LoadedSage{};
- if(Save->SageMemoryVersion==4){
+ if(Save->SageMemoryVersion==4||Save->SageMemoryVersion==5){
   if(Save->SageMemoryAttackPatterns.Num()!=36||Save->SageMemoryAbilityCandidates.Num()!=36){bPersistentSaveWritesBlocked=true;return false;}
   for(int I=0;I<36;++I){LoadedSage.AttackPatterns[I]=Save->SageMemoryAttackPatterns[I];LoadedSage.AbilityCandidates[I]=Save->SageMemoryAbilityCandidates[I];}
  }else if(!Save->SageMemoryAttackPatterns.IsEmpty()||!Save->SageMemoryAbilityCandidates.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
- if(Save->SageMemoryVersion==3||Save->SageMemoryVersion==4){
+ if(Save->SageMemoryVersion>=3&&Save->SageMemoryVersion<=5){
   if(Save->SageMemoryAffinity.Num()!=216){bPersistentSaveWritesBlocked=true;return false;}
   for(int I=0;I<216;++I)LoadedSage.Affinity[I]=Save->SageMemoryAffinity[I];
  }else if(!Save->SageMemoryAffinity.IsEmpty()){bPersistentSaveWritesBlocked=true;return false;}
  if(Save->SageMemoryVersion==0){
+  if(Save->SageDiscoveredReactions!=0){bPersistentSaveWritesBlocked=true;return false;}
   if(!Save->SageMemoryHits.IsEmpty()||!Save->SageMemoryVictories.IsEmpty()||!Save->SageMemoryReactions.IsEmpty()){ 
    bPersistentSaveWritesBlocked=true;return false;
   }
- }else if((Save->SageMemoryVersion==1||Save->SageMemoryVersion==2||Save->SageMemoryVersion==3||Save->SageMemoryVersion==4)&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
+ }else if((Save->SageMemoryVersion==1||Save->SageMemoryVersion==2||Save->SageMemoryVersion==3||Save->SageMemoryVersion==4||Save->SageMemoryVersion==5)&&Save->SageMemoryHits.Num()==6&&Save->SageMemoryVictories.Num()==6){
   if(Save->SageMemoryVersion>=2){
    if(Save->SageMemoryReactions.Num()!=7){bPersistentSaveWritesBlocked=true;return false;}
    for(int I=0;I<7;++I)LoadedSage.Reactions[I]=Save->SageMemoryReactions[I];
@@ -8941,6 +8943,13 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   for(int I=0;I<6;++I){
    LoadedSage.Hits[I]=Save->SageMemoryHits[I];
    LoadedSage.Victories[I]=Save->SageMemoryVictories[I];
+  }
+  if(Save->SageMemoryVersion==5){
+   if(Save->SageDiscoveredReactions<0||(static_cast<unsigned>(Save->SageDiscoveredReactions)&~126u)!=0u){bPersistentSaveWritesBlocked=true;return false;}
+   LoadedSage.DiscoveredReactions=static_cast<unsigned>(Save->SageDiscoveredReactions);
+  }else{
+   if(Save->SageDiscoveredReactions!=0){bPersistentSaveWritesBlocked=true;return false;}
+   for(int I=1;I<7;++I)if(LoadedSage.Reactions[I]>0)LoadedSage.DiscoveredReactions|=1u<<I;
   }
   if(!MoonfallSkillMastery::SageLearningValid(LoadedSage)){bPersistentSaveWritesBlocked=true;return false;}
  }else{bPersistentSaveWritesBlocked=true;return false;}
