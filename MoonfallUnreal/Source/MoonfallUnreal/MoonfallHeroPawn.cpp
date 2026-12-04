@@ -863,7 +863,8 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
    if(Item.Rarity==5)++LegendaryPieces;
   }
  }
- return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces))*0.0001f;
+ return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces)
+    +MoonfallAttributes::LegendarySetSynergyBps(Trait,LegendaryPieces))*0.0001f;
 }
 
 float AMoonfallHeroPawn::GetCriticalChance() const
