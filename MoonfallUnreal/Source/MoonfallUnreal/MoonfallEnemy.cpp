@@ -1219,8 +1219,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
+  const int32 ResolvedGuardianFootprint=ActiveGuardianFootprint;
+  ActiveGuardianFootprint=-1;
   const float GuardianRecovery=MoonfallGuardianFootprint::Profile(
-    static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint),BossPhase).Recovery;
+    static_cast<MoonfallGuardianFootprint::Shape>(ResolvedGuardianFootprint),BossPhase).Recovery;
   const float AttackRecoveryAt = Now + RecoveryCooldown + GuardianRecovery + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
@@ -1336,9 +1338,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Both signatures are avoidable by leaving the marked area before impact.
   const bool bWithinDivineMarker = bDivineSignatureActive
     && FVector::DistSquared2D(HeroPosition, DivineSignatureCenter) <= FMath::Square(DivineSignatureRadius);
-  const bool bWithinGuardianFootprint = ActiveGuardianFootprint >= 0 &&
+  const bool bWithinGuardianFootprint = ResolvedGuardianFootprint >= 0 &&
     MoonfallGuardianFootprint::Hit(
-      static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint),
+      static_cast<MoonfallGuardianFootprint::Shape>(ResolvedGuardianFootprint),
       GuardianOrigin.X, GuardianOrigin.Y, GuardianTarget.X, GuardianTarget.Y,
       LockedAttackDirection.X, LockedAttackDirection.Y,
       HeroPosition.X, HeroPosition.Y, AttackRange * CurrentAttackRangeMultiplier);
@@ -1346,7 +1348,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bOrdinaryDirectionalMelee =
     bWithinAttackArc && Distance <= AttackRange * CurrentAttackRangeMultiplier;
   const bool bWithinBasicAttack = !bDivineSignatureActive &&
-    (ActiveGuardianFootprint >= 0 ? bWithinGuardianFootprint : bOrdinaryDirectionalMelee);
+    (ResolvedGuardianFootprint >= 0 ? bWithinGuardianFootprint : bOrdinaryDirectionalMelee);
   // Resolution event is emitted once for either hit or miss, before reset.
   if (bDivineSignatureActive) {
    const FName ResolvedMove = ActiveDivineMoveId;
@@ -1440,7 +1442,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
   }
-  ActiveGuardianFootprint = -1;
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.
    bComboSecondHitPending = false;
@@ -1506,9 +1507,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector End = Origin + Dir * (Reach*1.25f);
     DrawDebugLine(GetWorld(), Origin + Side*Reach*0.22f, End + Side*Reach*0.22f, ShapeColor, false, 0.12f, 0, 3.f);
     DrawDebugLine(GetWorld(), Origin - Side*Reach*0.22f, End - Side*Reach*0.22f, ShapeColor, false, 0.12f, 0, 3.f);
+    DrawDebugLine(GetWorld(), Origin - Side*Reach*0.22f, Origin + Side*Reach*0.22f, ShapeColor, false, 0.12f, 0, 3.f);
+    DrawDebugLine(GetWorld(), End - Side*Reach*0.22f, End + Side*Reach*0.22f, ShapeColor, false, 0.12f, 0, 3.f);
    } else if (Shape == MoonfallGuardianFootprint::Shape::EclipseCross) {
-    DrawDebugLine(GetWorld(), Target + FVector(Reach,0,0), Target - FVector(Reach,0,0), ShapeColor, false, 0.12f, 0, 5.f);
-    DrawDebugLine(GetWorld(), Target + FVector(0,Reach,0), Target - FVector(0,Reach,0), ShapeColor, false, 0.12f, 0, 5.f);
+    const float W=Reach*0.16f;
+    const FVector Points[]={FVector(-W,-Reach,0),FVector(W,-Reach,0),
+     FVector(W,-W,0),FVector(Reach,-W,0),FVector(Reach,W,0),FVector(W,W,0),
+     FVector(W,Reach,0),FVector(-W,Reach,0),FVector(-W,W,0),FVector(-Reach,W,0),
+     FVector(-Reach,-W,0),FVector(-W,-W,0)};
+    for(int32 I=0;I<12;++I)
+     DrawDebugLine(GetWorld(),Target+Points[I],Target+Points[(I+1)%12],ShapeColor,false,0.12f,0,3.f);
    }
    if (Shape == MoonfallGuardianFootprint::Shape::FrostLanes) {
     const FVector Dir=LockedAttackDirection.GetSafeNormal2D();
@@ -2278,6 +2286,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
         static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint)))), CurrentWindup);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||WindupEndsAt<=Now)return;
    }
    // Blueprint hooks run synchronously. Publish a fully initialized warning
    // clock before notifying the animation / accessible combat indicator.
