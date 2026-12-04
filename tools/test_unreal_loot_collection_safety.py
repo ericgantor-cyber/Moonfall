@@ -86,6 +86,19 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertLess(treasure.index("SpawnedTreasure[ChamberIndex].IsValid()"), treasure.index("SpawnActor<AMoonfallGroundLoot>"))
         self.assertIn("Loot->InitializeDungeonReward(ZoneIndex, DungeonIndex, ChamberIndex)", treasure)
 
+    def test_new_alcove_cache_requires_ritual_focus_but_saved_loot_can_recover(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        self.assertIn("bool bCacheSealActivated=false;", header)
+        self.assertIn("CacheSealTrigger->SetCanEverAffectNavigation(false)", layout)
+        self.assertIn("-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f", layout)
+        self.assertIn("AddWallOrnaments(ShrineFocusArt,X-160.f,-CacheSide(ZoneIndex,DungeonIndex))", layout)
+        self.assertLess(overlap.index("!Hero->HasDiscoveredDungeon"), overlap.index("bCacheSealActivated=true"))
+        self.assertIn("if(bEnableCacheAlcove&&!bCacheSealActivated", overlap)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
+        self.assertLess(overlap.index("!bCacheSealActivated"), overlap.index("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)"))
+
     def test_cache_alcove_keeps_main_route_and_lane_gap(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
