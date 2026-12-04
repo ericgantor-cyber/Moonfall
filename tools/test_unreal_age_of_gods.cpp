@@ -2,6 +2,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAdaptation.h"
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
@@ -123,6 +124,22 @@ int main(){
    if(!DC::Valid(relic)||school<0||school>5||school==3)assert(m==1.f);
   }
  }
+ MoonfallDivineAdaptation::Memory memory;
+ for(int i=0;i<5;++i)memory.Observe(true,float(i));
+ assert(memory.Preferred(4.f,15)==-1);
+ memory.Observe(true,5.f);
+ assert(memory.Preferred(5.f,15)==2&&memory.Preferred(5.f,3)==-1);
+ memory.Consume(5.f);
+ for(int i=0;i<6;++i)memory.Observe(false,5.f+float(i));
+ assert(memory.Preferred(10.f,15)==-1);
+ assert(memory.Preferred(11.f,15)==1);
+ assert(memory.Preferred(19.f,15)==-1);
+ memory.Observe(true,20.f);
+ assert(memory.Count==1&&memory.Preferred(20.f,15)==-1);
+ for(int i=0;i<12;++i)memory.Observe(false,21.f+float(i)*.1f);
+ assert(memory.Count==12&&memory.Preferred(23.f,15)==1);
+ for(int i=0;i<6;++i)memory.Observe(true,23.f+float(i)*.1f);
+ assert(memory.Preferred(24.f,15)==-1);
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
