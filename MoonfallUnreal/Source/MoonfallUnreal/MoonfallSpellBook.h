@@ -505,7 +505,7 @@ inline constexpr int Tab = 8;
 inline constexpr int Close = 9;
 inline constexpr int None = -1;
 // Separate book entries preserve all six canonical school IDs and costs.
-inline constexpr int SageEntryCount=12,SagePage=10;
+inline constexpr int SageEntryCount=12,SagePage=10,SageRowActionBase=20;
 constexpr bool IsSageEntry(int Entry){return Entry>=6&&Entry<SageEntryCount;}
 constexpr int SageTechniqueId(int Entry){return IsSageEntry(Entry)?Entry-5:0;}
 constexpr int TechniqueSchool(int Id){
@@ -553,7 +553,7 @@ inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bSagePage
  if(SageTabWidth(g)>=70.f&&Inside(x,y,SageTabX(g),g.TabY,SageTabWidth(g),g.TabHeight))return SagePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
  for (int i=0;i<SpellCount;++i)
-  if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return bSagePage?i+6:i;
+  if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return bSagePage?SageRowActionBase+i:i;
  if (Inside(x,y,g.EquipLeftX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipLeft;
  if (Inside(x,y,g.EquipRightX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipRight;
  return None;
