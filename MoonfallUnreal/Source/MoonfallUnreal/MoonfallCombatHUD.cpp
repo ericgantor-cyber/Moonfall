@@ -4432,7 +4432,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
-   const TCHAR* ActionCue = bRedDodge ? TEXT("RED - DODGE ONLY")
+   const TCHAR* ActionCue = bAscendantBoss && Boss->HasDivineAnnularWarning() ? TEXT("RING ATTACK")
+     : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
      : TEXT("GUARD / PARRY / DODGE");
    HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);

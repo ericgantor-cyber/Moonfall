@@ -93,6 +93,25 @@ int main(){
  }
  assert(!ExtraSignature(God::Morvella,4,2)&&!ExtraSignature(God::Ascendant,4,2));
  assert(!ExtraSignature(God::Z,0,2)&&!ExtraSignature(God::Nyra,5,2)&&!ExtraSignature(God::Z,1,-1));
+ int annular=0;
+ for(int g=1;g<=4;++g)for(int phase=1;phase<=4;++phase)for(int cast=0;cast<3;++cast){
+  const auto god=static_cast<God>(g);
+  const float inner=InnerFraction(god,phase,cast);
+  assert(inner>=0.f&&inner<=.45f);
+  if(inner>0.f){
+   ++annular;
+   assert(!HitsFootprint(0.0,400.f,400.f*inner));
+   assert(HitsFootprint(40000.0,400.f,400.f*inner));
+  }
+ }
+ assert(annular==6);
+ assert(HitsFootprint(0.0,400.f,0.f));
+ assert(HitsFootprint(10000.0,400.f,100.f));
+ assert(HitsFootprint(160000.0,400.f,100.f));
+ assert(!HitsFootprint(9999.0,400.f,100.f));
+ assert(!HitsFootprint(160001.0,400.f,100.f));
+ assert(!HitsFootprint(0.0,400.f,400.f));
+ assert(!HitsFootprint(std::nan(""),400.f,0.f));
  assert(RingSegments==32&&RingScale(100.f)==1.f&&RingScale(450.f)==4.5f);
  assert(RingScale(0.f)==0.f&&RingScale(501.f)==0.f&&RingScale(std::nanf(""))==0.f);
  assert(UsesCircularTell(God::Ascendant)&&UsesCircularTell(God::Z)&&UsesCircularTell(God::Nyra));

@@ -146,6 +146,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineTransformationProgress() const;
  FString GetAscendantPhaseLabel() const;
  FString GetAscendantAttackLabel() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineSignatureInnerRadius() const;
+ bool HasDivineAnnularWarning() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnHitFeedback(float Damage, float RemainingHealth);
@@ -222,6 +224,7 @@ private:
  void RefreshDivineAura(float DistanceSquared,bool bReduceMotion);
  void HideDivineAura();
  UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineGroundTell;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineInnerTell;
  void InitializeDivineGroundTell();
  void ShowDivineGroundTell();
  void HideDivineGroundTell();
@@ -307,6 +310,7 @@ private:
  int32 DivineSignatureCastCount = 0;
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
+ float DivineSignatureInnerRadius = 0.f;
  float CurrentWindup = 0.5f;
  float CurrentAttackMultiplier = 1.f;
  float CurrentAttackRangeMultiplier = 1.f;

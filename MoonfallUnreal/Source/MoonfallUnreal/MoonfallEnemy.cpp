@@ -345,8 +345,9 @@ void AMoonfallEnemy::InitializeDivineGroundTell(){
  if(!HasDivineTransformations()||!MoonfallAscendant::UsesCircularTell(GodIdentity(DivineBossId))
     ||GetNetMode()==NM_DedicatedServer||IsValid(DivineGroundTell)||!IsValid(Body)
     ||!IsValid(AttackTellMarker)||!AttackTellMarker->GetStaticMesh())return;
- auto* Ring=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineGroundTell"));
- if(!IsValid(Ring))return;
+ auto BuildRing=[this](FName Name)->UInstancedStaticMeshComponent* {
+ auto* Ring=NewObject<UInstancedStaticMeshComponent>(this,Name);
+ if(!IsValid(Ring))return nullptr;
  Ring->SetupAttachment(Body);
  Ring->SetMobility(EComponentMobility::Movable);
  Ring->SetAbsolute(true,true,true);
@@ -357,7 +358,6 @@ void AMoonfallEnemy::InitializeDivineGroundTell(){
  Ring->SetCanEverAffectNavigation(false);
  Ring->SetCastShadow(false);
  Ring->SetVisibility(false);
- DivineGroundTell=Ring;
  AddInstanceComponent(Ring);
  Ring->RegisterComponent();
  // Build once; each cast changes only the component transform.
@@ -368,9 +368,14 @@ void AMoonfallEnemy::InitializeDivineGroundTell(){
   Ring->AddInstance(FTransform(FRotator(0.f,FMath::RadiansToDegrees(Angle)+90.f,0.f),
    Pos,FVector(.20f,.035f,.025f)));
  }
+ return Ring;
+ };
+ DivineGroundTell=BuildRing(FName(TEXT("DivineGroundTell")));
+ DivineInnerTell=BuildRing(FName(TEXT("DivineInnerTell")));
 }
 void AMoonfallEnemy::HideDivineGroundTell(){
  if(IsValid(DivineGroundTell)&&DivineGroundTell->IsVisible())DivineGroundTell->SetVisibility(false);
+ if(IsValid(DivineInnerTell)&&DivineInnerTell->IsVisible())DivineInnerTell->SetVisibility(false);
 }
 void AMoonfallEnemy::ShowDivineGroundTell(){
  if(!IsValid(DivineGroundTell))return;
@@ -383,6 +388,14 @@ void AMoonfallEnemy::ShowDivineGroundTell(){
  DivineGroundTell->SetWorldTransform(FTransform(FRotator::ZeroRotator,
   DivineSignatureCenter-FVector(0.f,0.f,55.f),FVector(Scale,Scale,1.f)));
  DivineGroundTell->SetVisibility(true);
+ if(IsValid(DivineInnerTell)){
+  if(DivineSignatureInnerRadius>0.f){
+   const float InnerScale=DivineSignatureInnerRadius/MoonfallAscendant::RingUnitRadius;
+   DivineInnerTell->SetWorldTransform(FTransform(FRotator::ZeroRotator,
+    DivineSignatureCenter-FVector(0.f,0.f,55.f),FVector(InnerScale,InnerScale,1.f)));
+   DivineInnerTell->SetVisibility(true);
+  }else DivineInnerTell->SetVisibility(false);
+ }
 }
 void AMoonfallEnemy::HideDivineAura(){
  if(IsValid(DivineAuraLight)&&DivineAuraLight->IsVisible())DivineAuraLight->SetVisibility(false);
@@ -426,6 +439,12 @@ FString AMoonfallEnemy::GetDivineFormLabel() const {
 }
 FString AMoonfallEnemy::GetAscendantPhaseLabel() const {
  return IsAscendantBoss()?FString(UTF8_TO_TCHAR(MoonfallAscendant::PhaseName(BossPhase))):FString();
+}
+float AMoonfallEnemy::GetDivineSignatureInnerRadius() const {
+ return bDivineSignatureActive?DivineSignatureInnerRadius:0.f;
+}
+bool AMoonfallEnemy::HasDivineAnnularWarning() const {
+ return GetDivineSignatureInnerRadius()>0.f;
 }
 FString AMoonfallEnemy::GetAscendantAttackLabel() const {
  if (!HasDivineTransformations() || !bDivineSignatureActive)return FString();
@@ -1504,7 +1523,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Z strikes the locked mark; Nyra pulses around her position at cast start.
   // Both signatures are avoidable by leaving the marked area before impact.
   const bool bWithinDivineMarker = bDivineSignatureActive
-    && FVector::DistSquared2D(HeroPosition, DivineSignatureCenter) <= FMath::Square(DivineSignatureRadius);
+    && MoonfallAscendant::HitsFootprint(FVector::DistSquared2D(HeroPosition, DivineSignatureCenter),
+       DivineSignatureRadius,DivineSignatureInnerRadius);
   const bool bWithinGuardianFootprint = ActiveGuardianFootprint >= 0 &&
     MoonfallGuardianFootprint::Hit(
       static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint),
@@ -1703,6 +1723,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DrawDebugCircle(GetWorld(), DivineSignatureCenter - FVector(0.f,0.f,55.f),
      DivineSignatureRadius, 32, DivineBossId == FName(TEXT("z_void_reaper")) ? FColor::Purple : FColor::Cyan,
      false, 0.12f, 0, 3.f * WarningScale, FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
+   if(DivineSignatureInnerRadius>0.f)
+    DrawDebugCircle(GetWorld(),DivineSignatureCenter-FVector(0.f,0.f,55.f),
+      DivineSignatureInnerRadius,32,FColor::White,false,0.12f,0,3.f*WarningScale,
+      FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
    const bool bVoidSignature = DivineBossId == FName(TEXT("z_void_reaper"));
    const bool bNamedFinalWarning=HasDivineTransformations();
    const FString AscendantWarning = bNamedFinalWarning ? GetAscendantAttackLabel() : FString();
@@ -2325,6 +2349,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       ? FName(bDivineAlternateGeometry ? TEXT("VoidCollapse") : TEXT("VoidJudgment"))
       : FName(bDivineAlternateGeometry ? TEXT("EclipseMark") : TEXT("EclipsePulse"));
    }
+   DivineSignatureInnerRadius=0.f;
    // Extend the existing Z/Nyra rotations without replacing their original signatures.
    if(bDivineSignatureActive){
     if(const auto* Extra=MoonfallAscendant::ExtraSignature(GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount)){
@@ -2335,6 +2360,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      CurrentAttackMultiplier=Profile.Damage;
      ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Extra->Id));
     }
+   }
+   if(bDivineSignatureActive){
+    DivineSignatureInnerRadius=DivineSignatureRadius*MoonfallAscendant::InnerFraction(
+      GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount);
    }
    if (!bDivineSignatureActive && bComboFollowUp && BossSpecialMove == 0) {
     CurrentWindup += 0.25f;

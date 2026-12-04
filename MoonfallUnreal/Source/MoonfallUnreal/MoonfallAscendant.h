@@ -126,6 +126,21 @@ inline constexpr const FExtraSignature* ExtraSignature(God G,int Phase,int Cast)
  return (G==God::Z||G==God::Nyra)&&Phase>=1&&Phase<=4&&Cast>=0&&Cast%3==2
   ? &ExtraSignatures[G==God::Z?0:1][Phase-1]:nullptr;
 }
+// Selected caster-centered signatures leave a genuine safe center.
+inline constexpr float InnerFraction(God G,int Phase,int Cast){
+ if(Cast<0||Phase<1||Phase>4)return 0.f;
+ if(G==God::Ascendant){
+  return (Phase==2&&Cast%3==2)?.40f:(Phase==4&&Cast%3==2)?.43f:0.f;
+ }
+ if(G==God::Z&&Cast%3==2)return Phase==2?.38f:Phase==4?.42f:0.f;
+ if(G==God::Nyra&&Cast%3==2)return Phase==2?.40f:Phase==4?.45f:0.f;
+ return 0.f;
+}
+inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
+ if(!std::isfinite(DistanceSquared)||DistanceSquared<0.0||!ValidRingRadius(Outer)
+    ||!std::isfinite(Inner)||Inner<0.f||Inner>=Outer)return false;
+ return DistanceSquared<=double(Outer)*Outer&&DistanceSquared>=double(Inner)*Inner;
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

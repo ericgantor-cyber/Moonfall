@@ -5088,6 +5088,18 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Extra->Id));",enemy)
         self.assertIn("return FString(UTF8_TO_TCHAR(Extra->Label));",enemy)
 
+    def test_divine_annular_footprints_match_inner_visual_boundary(self):
+        enemy = self.enemy_cpp
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("MoonfallAscendant::HitsFootprint(FVector::DistSquared2D(HeroPosition, DivineSignatureCenter)",enemy)
+        self.assertIn("DivineSignatureRadius,DivineSignatureInnerRadius);",enemy)
+        self.assertIn("DivineSignatureInnerRadius=DivineSignatureRadius*MoonfallAscendant::InnerFraction(",enemy)
+        self.assertIn("DivineSignatureInnerRadius/MoonfallAscendant::RingUnitRadius",enemy)
+        self.assertIn("DivineInnerTell->SetVisibility(false)",enemy)
+        self.assertIn('DivineInnerTell=BuildRing(FName(TEXT("DivineInnerTell")));',enemy)
+        self.assertIn("RING ATTACK",hud)
+        self.assertIn("GetDivineSignatureInnerRadius() const;",self.enemy_h)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
