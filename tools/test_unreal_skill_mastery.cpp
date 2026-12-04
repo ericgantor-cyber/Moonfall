@@ -105,7 +105,9 @@ int main(){
   Chill.ChillUntil=5.f;
   Chill.ChillSlow=EB::EchoFrostSlow(Rank,0.05f);
   assert(Chill.ChillSlow<=EB::MaxEarnedChill+0.000001f);
-  assert(std::fabs(EB::ChillScale(Chill,1.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  // A three-second debuff ending at t=5 is valid from t=2 onward.
+  assert(std::fabs(EB::ChillScale(Chill,2.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  assert(EB::ChillScale(Chill,1.f,true)==1.f);
   assert(EB::ChillScale(Chill,5.f,true)==1.f);
   assert(EB::EchoFrostSlow(Rank,100.f)==EB::FrostMasterySlow(Rank));
  }
