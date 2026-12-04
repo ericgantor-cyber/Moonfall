@@ -4368,13 +4368,22 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
-    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const bool bZ = Boss->DivineBossId == FName(TEXT("z_void_reaper"));
+  const bool bNyra = Boss->DivineBossId == FName(TEXT("nyra_eclipse_queen"));
+  const bool bMorvella = Boss->DivineBossId == FName(TEXT("death_goddess_crimson_reaper"));
+  const bool bDivine = bZ || bNyra || bMorvella;
+  const FString BossTitle = bDivine
+    ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
+      : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen") : TEXT("Morvella")))
+    : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+      ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const FLinearColor DivineInk = bZ ? FLinearColor(0.76f,0.51f,1.f)
+    : bNyra ? FLinearColor(0.40f,0.86f,0.97f) : FLinearColor(0.98f,0.40f,0.49f);
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil = bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
   HudRect(BossFoil,X-2.f,Y-2.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y+17.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y-2.f,1.f,20.f);
@@ -4384,7 +4393,9 @@ void AMoonfallCombatHUD::DrawHUD()
   HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
-  if (bRegionalBoss) {
+  if (bDivine) {
+   HudText(TEXT("DIVINE BOSS"),DivineInk,X,Y-48.f,nullptr,0.76f);
+  } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
   }
