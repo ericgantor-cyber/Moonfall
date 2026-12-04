@@ -127,11 +127,12 @@ bool AMoonfallHeroPawn::ValidateDivineWeaponInstances(int32 Claims,const TArray<
  if(Claims<0||Claims>15||NextId<=0)return false;
  if(Relics.Num()==0)return true; // Legacy claims have no known item identity.
  if(Relics.Num()!=4||BagIds.Num()!=BagCodes.Num()||VaultIds.Num()!=VaultCodes.Num())return false;
+ std::array<std::int64_t,4> Ids{};
+ for(int i=0;i<4;++i)Ids[i]=Relics[i];
+ if(!Age::ValidRelicIds(Claims,Ids,NextId))return false;
  for(int i=0;i<4;++i){
   const int64 Id=Relics[i];
   if(Id==0)continue;
-  if(Id<0||Id>=NextId||!(Claims&(1<<i)))return false;
-  for(int j=0;j<i;++j)if(Relics[j]==Id)return false;
   const int Bag=BagIds.Find(Id),Vault=VaultIds.Find(Id);
   if((Bag==INDEX_NONE)==(Vault==INDEX_NONE))return false;
   const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Bag!=INDEX_NONE?BagCodes[Bag]:VaultCodes[Vault]);
