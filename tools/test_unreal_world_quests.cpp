@@ -1,7 +1,11 @@
 // Native-free C++17 policy regression for 12 automatic regional world quests.
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallMenuScale.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallStrongholdTravel.h"
 #include <cassert>
+#include <algorithm>
+#include <initializer_list>
 #include <cstring>
 #include <iostream>
 
@@ -200,6 +204,25 @@ int main() {
     }
    }
   }
+ }
+ // Physical Atlas input is converted once before any shared logical hit test.
+ for(int Width:{1280,1920,2560,3440,3840,4096})for(int Height:{720,1080,1440,2160}){
+  const auto V=MoonfallMenuScale::Viewport(float(Width),float(Height));
+  const float PW=std::min(900.f,V.Width-24.f),PH=std::min(650.f,V.Height-24.f);
+  const float L=(V.Width-PW)*.5f,T=(V.Height-PH)*.5f;
+  assert(V.ToPhysical(L)>=0 && V.ToPhysical(T)>=0);
+  assert(V.ToPhysical(L+PW)<=Width+.01f && V.ToPhysical(T+PH)<=Height+.01f);
+  const auto B=MoonfallQuestJournal::HeaderButtons(PW);
+  const float X=V.ToLogical(V.ToPhysical(L+B.MapX+B.Width*.5f))-L;
+  const float Y=V.ToLogical(V.ToPhysical(T+56.f))-T;
+  assert(B.HitMap(X,Y));
+  const int Rows=MoonfallQuestJournal::PageRows(V.Height);
+  for(int Row=0;Row<Rows;++Row){
+   const float RowY=V.ToLogical(V.ToPhysical(T+88.f+Row*30.f+14.f))-T-88.f;
+   assert(MoonfallQuestJournal::HitRow(RowY,Rows)==Row);
+  }
+  const float CX=V.ToLogical(V.ToPhysical(L+PW-28.f));
+  assert(CX>L+PW-42.f && CX<L+PW-14.f);
  }
  std::cout<<"12 regional world quests and seven-slot blending policy passed\n";
 }
