@@ -99,6 +99,25 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
         self.assertLess(overlap.index("!bCacheSealActivated"), overlap.index("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)"))
 
+    def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
+        self.assertIn("CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision)", constructor)
+        self.assertIn("CacheStoneDoor->SetCanEverAffectNavigation(false)", constructor)
+        self.assertIn("CacheStoneDoor->SetRelativeLocation(FVector(X,Side*450.f,120.f))", layout)
+        self.assertIn("CacheStoneDoor->SetRelativeScale3D(FVector(3.2f,0.36f,2.4f))", layout)
+        self.assertIn("CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics)", layout)
+        release = layout.split("void AMoonfallDungeonLayout::OpenCacheStoneDoor()", 1)[1].split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[0]
+        self.assertIn("SetCollisionEnabled(ECollisionEnabled::NoCollision)", release)
+        self.assertIn("SetHiddenInGame(true)", release)
+        self.assertNotIn("QueryAndPhysics", release)
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        self.assertIn("if(Overlapped==CacheDoorApproach)", overlap)
+        self.assertIn("bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0", overlap)
+        self.assertLess(overlap.index("bCacheSealActivated=true"), overlap.index("OpenCacheStoneDoor()"))
+        self.assertLess(overlap.index("!bCacheSealActivated"), overlap.index("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)"))
+        self.assertLess(overlap.index("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)"), overlap.index('TEXT("Ancient cache discovered")'))
+
     def test_cache_alcove_keeps_main_route_and_lane_gap(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
