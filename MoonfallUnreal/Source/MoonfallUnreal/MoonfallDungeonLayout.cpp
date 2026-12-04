@@ -8,12 +8,19 @@
 #include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Misc/PackageName.h"
 #include "MoonfallOptionalArt.h"
+
+namespace {
+// Stable side selection independent of the chamber and loot RNG streams.
+constexpr float CacheSide(int Zone,int Dungeon){return (Zone+Dungeon)%2==0?1.f:-1.f;}
+static_assert(CacheSide(0,0)==1.f&&CacheSide(0,1)==-1.f);
+}
 
 AMoonfallDungeonLayout::AMoonfallDungeonLayout()
 {
@@ -220,7 +227,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  ShrineFocusArt->ClearInstances();
  // A bounded overhead ornament fits entirely within the 40 cm side-wall
  // footprint. It cannot intrude into a hazard plate or chamber center.
- const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X){
+ const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X,float OnlySide=0.f){
   if(!IsValid(Art)||!IsValid(Art->GetStaticMesh())||ZoneIndex<0||ZoneIndex>=6)return;
   const FBox Bounds=Art->GetStaticMesh()->GetBoundingBox();
   const FVector Size=Bounds.GetSize();
@@ -230,6 +237,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z);
   const FVector Center=Bounds.GetCenter();
   for(float Side:{-1.f,1.f}){
+   if(OnlySide!=0.f&&OnlySide!=Side)continue;
    const FVector Location(X+160.f-Center.X*Scale.X,Side*ChamberWidth*0.5f-Center.Y*Scale.Y,
        300.f-Bounds.Min.Z*Scale.Z);
    Art->AddInstance(FTransform(FRotator::ZeroRotator,Location,Scale));
@@ -271,7 +279,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   // draws from LayoutRandom and no changes to actual reward or shrine logic.
   const int32 RoomType=GetChamberType(Chamber);
   // A subtle wall-side urn clue; the central passage remains unchanged.
-  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X-160.f);
+  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+80.f,CacheSide(ZoneIndex,DungeonIndex));
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -330,7 +338,7 @@ void AMoonfallDungeonLayout::BeginPlay()
  }
  HiddenCacheChamber=FindHiddenCacheChamber();
  if(IsValid(HiddenCacheTrigger)&&HiddenCacheChamber!=INDEX_NONE){
-  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,300.f,110.f));
+  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
   HiddenCacheTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
   HiddenCacheTrigger->SetGenerateOverlapEvents(true);
   HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -790,11 +798,12 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
  int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
 {
- if(!HasAuthority()||Overlapped!=HiddenCacheTrigger||HiddenCacheChamber==INDEX_NONE)return;
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||Overlapped!=HiddenCacheTrigger||HiddenCacheChamber==INDEX_NONE)return;
  auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
     ||Hero->bResidentContextOpen||Hero->bTalentWebOpen||Hero->bQuestLogOpen)return;
+ if(OtherComp!=Hero->GetCapsuleComponent()||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed())return;
  if(!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex))return;
  SpawnTreasureChamber(Hero,HiddenCacheChamber,true);
 }
@@ -819,7 +828,8 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  }
  if (SpawnedTreasure[ChamberIndex].IsValid()) return true;
  const FVector Position = GetActorTransform().TransformPosition(
-   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?300.f:185.f, 55.f));
+   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*300.f:185.f, 55.f));
+ if(Position.ContainsNaN()||!FMath::IsFinite(Position.SizeSquared()))return false;
  FActorSpawnParameters Params;
  Params.Owner = this;
  Params.SpawnCollisionHandlingOverride =
