@@ -125,4 +125,34 @@ static_assert(EventBit(0)==0);
 static_assert(Advance(FirstStory,1,Choice::AskToDate,Accepted,true).Relationship.Current==Stage::None);
 static_assert(Advance(FirstStory,2,Choice::AskToDate,Accepted,true).Relationship.Current==Stage::Dating);
 static_assert(Advance(FirstStory,2,Choice::AskToDate,Accepted,false).Consumed==1);
+// Portable save boundary; the caller owns resident identity and disk I/O.
+// Reject unknown versions and unauthored event bits without mutating live state.
+struct SaveRecord {
+ unsigned Version=1;
+ int StageCode=0;
+ int Attraction=0;
+ uint64_t Consumed=0;
+};
+constexpr SaveRecord Encode(Ledger l){
+ return {1,static_cast<int>(l.Relationship.Current),l.Relationship.Attraction,l.Consumed};
+}
+constexpr bool TryRestore(SaveRecord record,uint64_t authoredEvents,Ledger& live){
+ if(record.Version!=1||record.StageCode<0||record.StageCode>static_cast<int>(Stage::Separated)
+    ||record.Attraction<0||record.Attraction>100||(record.Consumed&~authoredEvents)!=0)return false;
+ const auto stage=static_cast<Stage>(record.StageCode);
+ if(!Valid(stage)||(stage!=Stage::None&&record.Consumed==0))return false;
+ live={{stage,record.Attraction},record.Consumed};
+ return true;
+}
+constexpr bool TestSaveBoundary(){
+ const auto dating=Advance(FirstStory,2,Choice::AskToDate,Accepted,true);
+ Ledger restored{};
+ if(!TryRestore(Encode(dating),3,restored))return false;
+ if(restored.Relationship.Current!=Stage::Dating||restored.Relationship.Attraction!=35||restored.Consumed!=3)return false;
+ if(TryRestore({2,0,0,0},3,restored)||TryRestore({1,99,0,0},3,restored)
+    ||TryRestore({1,0,-1,0},3,restored)||TryRestore({1,0,101,0},3,restored)
+    ||TryRestore({1,0,0,4},3,restored)||TryRestore({1,1,35,0},3,restored))return false;
+ return restored.Relationship.Current==Stage::Dating&&restored.Relationship.Attraction==35&&restored.Consumed==3;
+}
+static_assert(TestSaveBoundary());
 } // namespace MoonfallRomance
