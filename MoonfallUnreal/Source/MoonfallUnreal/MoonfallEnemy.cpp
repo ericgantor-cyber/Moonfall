@@ -657,7 +657,13 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
      if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
          || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
      Hero->AwardEnemyCoins(SpawnBalanceLevel,bElite,bBoss);
-     Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
+     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
+         || !IsValid(Hero) || Hero->IsActorBeingDestroyed()) return;
+     const bool bRareCaptain=bElite&&!bBoss&&IsValid(GetOwner())
+         &&ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
+         &&ActorHasTag(FName(TEXT("MoonfallDungeonRareCaptain")));
+     if(bRareCaptain)Hero->SpawnGroundEquipmentDropInternal(bElite,bBoss,GetActorLocation(),true);
+     else Hero->SpawnGroundEquipmentDrop(bElite, bBoss, GetActorLocation());
     }
    }
    // Visible until the queued finisher plays or the finite fallback expires.
