@@ -6,10 +6,18 @@ import json
 import math
 from pathlib import Path
 import bpy
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "Saved/CustomPlayerArt"
-DEST = DIR / "animated-physique-comparison.svg"
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
+IS_PILOT = NAME == ALLOWED_BODIES[0]
+SUFFIX = "" if IS_PILOT else NAME.removeprefix("SK_MF_") + "_"
+SOURCE = ROOT / "Art/Production/Rigs" / (NAME + ".gltf")
+DEST = DIR / (SUFFIX + "animated-physique-comparison.svg")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
 CLIPS = ("Idle", "Walk", "Run", "Fall", "Swim")
 
@@ -19,16 +27,17 @@ def digest(path):
 def run():
     if not bpy.app.background or DEST.exists():
         raise RuntimeError("Require background Blender and a fresh output path.")
-    body = json.loads((DIR / "roundtrip-report.json").read_text(encoding="utf-8"))
-    motion = json.loads((DIR / "locomotion-report.json").read_text(encoding="utf-8"))
+    body = json.loads((DIR / ("roundtrip-report.json" if IS_PILOT else NAME + "-roundtrip-report.json")).read_text(encoding="utf-8"))
+    motion = json.loads((DIR / (SUFFIX + "locomotion-report.json")).read_text(encoding="utf-8"))
     if (body.get("status") != "passed" or motion.get("status") != "passed"
-            or body.get("fbx_sha256") != digest(DIR / "SK_MF_CustomPlayerPhysiquePilot.fbx")
+            or body.get("source_sha256") != digest(SOURCE)
+            or body.get("fbx_sha256") != digest(DIR / (NAME + ".fbx"))
             or motion.get("body_sha256") != body.get("fbx_sha256")
             or set(motion.get("clips", {})) != set(CLIPS)):
         raise RuntimeError("Require verified matching body and motion evidence.")
     for label in CLIPS:
         clip = motion["clips"][label]
-        if (clip.get("sha256") != digest(DIR / ("AN_MF_CustomPlayer_" + label + ".fbx"))
+        if (clip.get("sha256") != digest(DIR / ("AN_MF_CustomPlayer_" + SUFFIX + label + ".fbx"))
                 or clip.get("animated_body", {}).get("triangle_samples") != 37360):
             raise RuntimeError("Missing current animated body verification: " + label)
 
@@ -43,7 +52,7 @@ def run():
         svg.append(f'<text x="{170+270*col}" y="93" text-anchor="middle" font-size="16">{label}</text>')
     for row, label in enumerate(CLIPS):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        path = DIR / ("AN_MF_CustomPlayer_" + label + ".fbx")
+        path = DIR / ("AN_MF_CustomPlayer_" + SUFFIX + label + ".fbx")
         if "FINISHED" not in bpy.ops.import_scene.fbx(filepath=str(path), use_anim=True):
             raise RuntimeError("Animation preview import failed: " + label)
         rigs = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
