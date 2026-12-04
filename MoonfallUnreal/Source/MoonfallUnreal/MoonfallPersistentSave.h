@@ -65,6 +65,9 @@ public:
  UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
  // Optional campaign-only discovery bitset; old tagged checkpoints default to empty.
  UPROPERTY() int32 SageDiscoveryBits=0;
+ // Optional tagged variants; zero restores the original spell school unchanged.
+ UPROPERTY() int32 LeftSageTechnique=0;
+ UPROPERTY() int32 RightSageTechnique=0;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
