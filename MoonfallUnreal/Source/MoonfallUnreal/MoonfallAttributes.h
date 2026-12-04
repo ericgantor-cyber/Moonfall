@@ -76,14 +76,22 @@ namespace MoonfallAttributes {
  constexpr int EquippedRarityBps(int Tier,int Rarity,int PerPoint) {
   return Tier>0?Clamp(Rarity,0,5)*PerPoint:0;
  }
+ // Slot-exclusive legendary effects use existing tertiary diminishing returns.
+ constexpr int LegendaryTertiaryBps(int Tier,int Rarity,int Bonus) {
+  return Tier>=1&&Tier<=25&&Rarity==5?Bonus:0;
+ }
  constexpr int GearSpeedBps(int Tier,int Rarity) {
-  return SoftTertiaryBps(SpeedBonusBps(Tier)+EquippedRarityBps(Tier,Rarity,60),1000);
+  return SoftTertiaryBps(SpeedBonusBps(Tier)+EquippedRarityBps(Tier,Rarity,60)
+    +LegendaryTertiaryBps(Tier,Rarity,100),1000);
  }
  constexpr int GearLeechBps(int WristTier,int WristRarity,int HandTier,int HandRarity) {
   const int Raw=LeechBonusBps(WristTier)+EquippedRarityBps(WristTier,WristRarity,30)
-    +10*Clamp(HandTier,0,25)+EquippedRarityBps(HandTier,HandRarity,20);
+    +10*Clamp(HandTier,0,25)+EquippedRarityBps(HandTier,HandRarity,20)
+    +LegendaryTertiaryBps(WristTier,WristRarity,75)+LegendaryTertiaryBps(HandTier,HandRarity,50);
   return SoftTertiaryBps(Raw,500);
  }
+ static_assert(LegendaryTertiaryBps(25,5,100)==100&&LegendaryTertiaryBps(0,5,100)==0
+    &&LegendaryTertiaryBps(26,5,100)==0&&LegendaryTertiaryBps(25,4,100)==0);
  // Direct stat changes for a same-slot replacement; other gear effects are separate.
  struct FGearDelta {int Strength=0,Agility=0,Intellect=0,Stamina=0,SpeedBps=0,LeechBps=0;};
  constexpr FGearDelta GearDelta(int Slot,int Before,int After) {
