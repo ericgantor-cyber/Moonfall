@@ -4463,7 +4463,8 @@ void AMoonfallCombatHUD::DrawHUD()
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
    const FName DivineMove=Boss->GetActiveDivineMove(WorldTime);
-   const char* DivineLabel=MoonfallDivineAbilities::Label(TCHAR_TO_UTF8(*DivineMove.ToString()));
+   const auto DivineProfile=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*DivineMove.ToString()));
+   const char* DivineLabel=DivineProfile.Label;
    const FString DivineName=DivineLabel?FString(UTF8_TO_TCHAR(DivineLabel)):FString();
    const FString MoveName = !DivineName.IsEmpty() ? DivineName
      : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
@@ -4477,11 +4478,9 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
-   const bool bRing=DivineMove==FName(TEXT("VoidRift"))||DivineMove==FName(TEXT("LunarCrown"))||DivineMove==FName(TEXT("CrimsonEclipse"));
-   const bool bDirectional=DivineMove==FName(TEXT("AbyssalCleave"))||DivineMove==FName(TEXT("AstralCross"))||DivineMove==FName(TEXT("ReapersProcession"));
-   const TCHAR* ActionCue = bDirectional ? TEXT("LEAVE MARKED LANES")
-     : bRing ? TEXT("SAFE CENTER / OUTSIDE")
-     : !DivineName.IsEmpty() ? TEXT("MOVE CLEAR OF MARKER")
+   const char* DivineCue=MoonfallDivineAbilities::Evasion(DivineProfile);
+   const FString DivineAction=DivineCue?FString(UTF8_TO_TCHAR(DivineCue)):FString();
+   const TCHAR* ActionCue = !DivineAction.IsEmpty() ? *DivineAction
      : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
      : TEXT("GUARD / PARRY / DODGE");

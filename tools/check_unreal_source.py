@@ -4942,7 +4942,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("CurrentWindup=Move.Windup;", tick)
         self.assertIn("MoonfallDivineAbilities::Select(DivineGod,BossPhase,DivineSignatureCastCount)", tick)
         profiles = (ROOT / "MoonfallDivineAbilities.h").read_text(encoding="utf-8")
-        self.assertIn("Resolved%(Phase==3?4:Phase)", profiles)
+        self.assertIn("Resolved%PoolCount(Phase)", profiles)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
 
     def test_divine_signatures_can_cast_at_range_without_ranged_melee(self):
@@ -4986,7 +4986,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "MoonfallDivineAbilities::Rectangles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius)",
                       "DivineSignatureCastCount = 0;"):
             self.assertIn(token, enemy)
-        self.assertIn("Resolved%(Phase==3?4:Phase)", profiles)
+        self.assertIn("Resolved%PoolCount(Phase)", profiles)
         self.assertIn('{"VoidCollapse","VOID COLLAPSE",true,440', profiles)
         self.assertIn('{"EclipseMark","ECLIPSE MARK",false,350', profiles)
         self.assertEqual(enemy.count("Nav->FindPathToLocationSynchronously("), 1)

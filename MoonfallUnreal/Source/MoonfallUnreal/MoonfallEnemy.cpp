@@ -1580,6 +1580,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
    }else{
     const FVector Side(-DivineSignatureForward.Y,DivineSignatureForward.X,0);
+    const auto C=MoonfallDivineAbilities::Circles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius);
+    for(int I=0;I<C.Count;++I){
+     const auto& D=C.Discs[I];
+     DrawDebugCircle(GetWorld(),Marker+DivineSignatureForward*D.X+Side*D.Y,D.Radius,32,DivineColor,
+       false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
+    }
     const auto F=MoonfallDivineAbilities::Rectangles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius);
     for(int I=0;I<F.Count;++I){
      const auto& B=F.Boxes[I];

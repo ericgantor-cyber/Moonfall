@@ -4,7 +4,7 @@
 #include <string_view>
 namespace MoonfallDivineAbilities {
 enum class God { None, Z, Nyra, Morvella };
-enum class Shape { Radial, Lane, Cross, TwinLanes };
+enum class Shape { Radial, Lane, Cross, TwinLanes, Prison, TripleBurst, Fork };
 struct Move { const char* Id; const char* Label; bool CasterCentered; float Outer; float Inner; float Windup; float Damage; Shape Geometry=Shape::Radial; };
 inline constexpr God Identity(std::string_view Id) {
  return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
@@ -14,34 +14,46 @@ inline constexpr Move ZMoves[]={
  {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},
  {"VoidCollapse","VOID COLLAPSE",true,440,0,1.2f,1.8f},
  {"VoidRift","VOID RIFT",true,520,185,1.6f,2.05f},
- {"AbyssalCleave","ABYSSAL CLEAVE",true,600,105,1.65f,2.1f,Shape::Lane}};
+ {"AbyssalCleave","ABYSSAL CLEAVE",true,600,105,1.65f,2.1f,Shape::Lane},
+ {"VoidPrison","VOID PRISON",false,320,85,1.8f,2.2f,Shape::Prison}};
 inline constexpr Move NyraMoves[]={
  {"EclipsePulse","ECLIPSE PULSE",true,410,0,1.7f,1.5f},
  {"EclipseMark","ECLIPSE MARK",false,350,0,1.2f,1.5f},
  {"LunarCrown","LUNAR CROWN",true,540,235,1.65f,1.9f},
- {"AstralCross","ASTRAL CROSS",true,550,95,1.7f,2.0f,Shape::Cross}};
+ {"AstralCross","ASTRAL CROSS",true,550,95,1.7f,2.0f,Shape::Cross},
+ {"MoonfallBarrage","MOONFALL BARRAGE",false,290,125,1.75f,2.1f,Shape::TripleBurst}};
 inline constexpr Move MorvellaMoves[]={
  {"GraveNeedle","GRAVE NEEDLE",false,110,0,1.55f,1.3f},
  {"SoulHarvest","SOUL HARVEST",true,345,0,1.7f,1.35f},
  {"CrimsonEclipse","CRIMSON ECLIPSE",true,460,140,1.7f,1.9f},
- {"ReapersProcession","REAPER\u0027S PROCESSION",true,560,80,1.8f,2.1f,Shape::TwinLanes}};
+ {"ReapersProcession","REAPER\u0027S PROCESSION",true,560,80,1.8f,2.1f,Shape::TwinLanes},
+ {"DeathsVerdict","DEATH\u0027S VERDICT",true,650,75,1.85f,2.25f,Shape::Fork}};
 inline constexpr Move Invalid={nullptr,nullptr,false,0,0,0,0};
 inline constexpr const Move* Moves(God G) {
  return G==God::Z?ZMoves:G==God::Nyra?NyraMoves:G==God::Morvella?MorvellaMoves:nullptr;
 }
+inline constexpr int PoolCount(int Phase) { return Phase==1?1:Phase==2?3:Phase==3?5:0; }
 inline constexpr Move Select(God G,int Phase,int Resolved) {
  const auto* Pool=Moves(G);
  if(!Pool||Phase<1||Phase>3||Resolved<0)return Invalid;
  // New signature pools unlock at phases two and three. Advance only on resolution.
- const int Index=Resolved%(Phase==3?4:Phase);
+ const int Index=Resolved%PoolCount(Phase);
  Move M=Pool[Index];
  if(Index==0&&Phase==3&&G!=God::Morvella)M.Windup=1.2f;
  return M;
 }
-inline constexpr const char* Label(std::string_view Id) {
+inline constexpr Move Find(std::string_view Id) {
  for(God G:{God::Z,God::Nyra,God::Morvella})
-  for(int I=0;I<4;++I)if(Id==Moves(G)[I].Id)return Moves(G)[I].Label;
- return nullptr;
+  for(int I=0;I<5;++I)if(Id==Moves(G)[I].Id)return Moves(G)[I];
+ return Invalid;
+}
+inline constexpr const char* Label(std::string_view Id) { return Find(Id).Label; }
+inline constexpr const char* Evasion(Move M) {
+ if(!M.Id)return nullptr;
+ if(M.Geometry==Shape::Radial)return M.Inner>0?"SAFE CENTER / OUTSIDE":"MOVE CLEAR OF MARKER";
+ if(M.Geometry==Shape::Prison)return "AVOID THE PRISON WALLS";
+ if(M.Geometry==Shape::TripleBurst)return "MOVE BETWEEN MARKS";
+ return "LEAVE MARKED LANES";
 }
 inline bool Hit(double DistanceSquared,float Outer,float Inner) {
  return std::isfinite(DistanceSquared)&&DistanceSquared>=0
@@ -49,18 +61,37 @@ inline bool Hit(double DistanceSquared,float Outer,float Inner) {
   &&DistanceSquared<=double(Outer)*Outer&&DistanceSquared>=double(Inner)*Inner;
 }
 struct Rect { double X,Y,HalfX,HalfY; };
-struct Footprint { Rect Boxes[2]{}; int Count=0; };
+struct Footprint { Rect Boxes[4]{}; int Count=0; };
 // Shared geometry for collision and warning outlines, in the locked cast frame.
 inline constexpr Footprint Rectangles(Shape S,float Reach,float Width) {
  if(!(Reach>0&&Width>0&&Width<Reach))return {};
  if(S==Shape::Lane)return {{{Reach*.5,0,Reach*.5,Width},{}},1};
  if(S==Shape::Cross)return {{{0,0,Reach,Width},{0,0,Width,Reach}},2};
  if(S==Shape::TwinLanes)return {{{0,Width*2.0,Reach,Width},{0,-Width*2.0,Reach,Width}},2};
+ if(S==Shape::Prison){
+  const double C=Reach-Width,Half=Reach-2.0*Width;
+  if(Half<=0)return {};
+  return {{{C,0,Width,Reach},{-C,0,Width,Reach},{0,C,Half,Width},{0,-C,Half,Width}},4};
+ }
+ if(S==Shape::Fork)return {{{Reach*.5,0,Reach*.5,Width},{Reach*.5,Width*3.0,Reach*.5,Width},{Reach*.5,-Width*3.0,Reach*.5,Width}},3};
  return {};
+}
+struct Circle { double X,Y,Radius; };
+struct CircleFootprint { Circle Discs[3]{}; int Count=0; };
+inline constexpr CircleFootprint Circles(Shape S,float Reach,float Radius) {
+ if(S!=Shape::TripleBurst||!(Reach>2*Radius&&Radius>0))return {};
+ // The middle impact locks onto the player; flanking impacts leave two gaps.
+ return {{{0,0,Radius},{0,Reach,Radius},{0,-Reach,Radius}},3};
 }
 inline bool HitLocal(Shape S,double X,double Y,float Outer,float Inner) {
  if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(Outer)||!std::isfinite(Inner))return false;
  if(S==Shape::Radial)return Hit(X*X+Y*Y,Outer,Inner);
+ const auto C=Circles(S,Outer,Inner);
+ for(int I=0;I<C.Count;++I){
+  const auto& D=C.Discs[I];
+  const double DX=X-D.X,DY=Y-D.Y;
+  if(DX*DX+DY*DY<=D.Radius*D.Radius)return true;
+ }
  const auto F=Rectangles(S,Outer,Inner);
  for(int I=0;I<F.Count;++I){
   const auto& B=F.Boxes[I];

@@ -7,7 +7,7 @@ int main(){
   for(int p=1;p<=3;++p)for(int n=0;n<100;++n){
    auto m=Select(g,p,n);
    assert(m.Id&&Label(m.Id)&&m.Outer>m.Inner&&m.Inner>=0&&m.Windup>=1.2f&&m.Damage<=2.3f);
-   assert(m.Id==Moves(g)[n%(p==3?4:p)].Id);
+   assert(m.Id==Moves(g)[n%PoolCount(p)].Id);
    if(m.Geometry!=Shape::Radial)continue;
    assert(Hit(double(m.Outer)*m.Outer,m.Outer,m.Inner));
    assert(!Hit(double(m.Outer+1)*(m.Outer+1),m.Outer,m.Inner));
@@ -37,4 +37,29 @@ int main(){
  assert(!HitLocal(Shape::Lane,std::numeric_limits<double>::quiet_NaN(),0,600,105));
  assert(!Hit(std::numeric_limits<double>::quiet_NaN(),300,0));
  assert(!Hit(0,0,0));
+ assert(PoolCount(1)==1&&PoolCount(2)==3&&PoolCount(3)==5);
+ for(God g:{God::Z,God::Nyra,God::Morvella}){
+  for(int i=0;i<5;++i){
+   const auto m=Select(g,3,i);
+   assert(Find(m.Id).Geometry==m.Geometry&&Evasion(m));
+  }
+ }
+ const auto prison=Select(God::Z,3,4);
+ assert(Rectangles(prison.Geometry,prison.Outer,prison.Inner).Count==4);
+ assert(!HitLocal(prison.Geometry,0,0,320,85));
+ assert(HitLocal(prison.Geometry,235,0,320,85));
+ assert(HitLocal(prison.Geometry,320,320,320,85));
+ assert(!HitLocal(prison.Geometry,321,321,320,85));
+ const auto burst=Select(God::Nyra,3,4);
+ assert(Circles(burst.Geometry,burst.Outer,burst.Inner).Count==3);
+ assert(HitLocal(burst.Geometry,0,0,290,125));
+ assert(HitLocal(burst.Geometry,0,290,290,125));
+ assert(HitLocal(burst.Geometry,0,-290,290,125));
+ assert(!HitLocal(burst.Geometry,0,145,290,125));
+ const auto fork=Select(God::Morvella,3,4);
+ assert(Rectangles(fork.Geometry,fork.Outer,fork.Inner).Count==3);
+ assert(HitLocal(fork.Geometry,325,0,650,75));
+ assert(HitLocal(fork.Geometry,325,225,650,75));
+ assert(!HitLocal(fork.Geometry,325,112,650,75));
+ assert(!HitLocal(fork.Geometry,-1,0,650,75));
 }
