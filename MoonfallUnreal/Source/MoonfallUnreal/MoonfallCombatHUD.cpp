@@ -4705,7 +4705,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
    auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
    if(Hero->bManualQuestTracking||Diplomatic>=0) {
