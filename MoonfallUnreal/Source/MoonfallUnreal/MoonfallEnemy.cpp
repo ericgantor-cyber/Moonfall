@@ -423,6 +423,17 @@ void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool
  OnDirectionalSwordReaction(Angle,AppliedDamage,bSecondary,bFinisher);
 }
 
+void AMoonfallEnemy::ObserveConfirmedDivineHit(const AMoonfallHeroPawn* Hero,bool bMelee,float Damage){
+ if(!HasAuthority()||!GetWorld()||!bBoss||IsActorBeingDestroyed()||
+    (DivineBossId!=FName(TEXT("z_void_reaper"))&&DivineBossId!=FName(TEXT("nyra_eclipse_queen")))||
+    !IsValid(Hero)||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed()||
+    !Hero->IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||
+    !FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||!FMath::IsFinite(Health)||Health<=0.f||
+    !FMath::IsFinite(Damage)||Damage<=0.f)return;
+ if(DivineObservedHero.Get()!=Hero){DivineAttackMemory={};DivineObservedHero=const_cast<AMoonfallHeroPawn*>(Hero);}
+ DivineAttackMemory.Observe(bMelee,GetWorld()->GetTimeSeconds());
+}
+
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
  // Keep a single authoritative damage/defeat path while UE5 melee gains its
  // own hit detection, stamina cost and directional animation hook.
@@ -766,6 +777,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   ElementPeriodic={};
   ElementPeriodicSource.Reset();
   LearnedDefense = {};
+  DivineAttackMemory={};
+  DivineObservedHero.Reset();
   AdaptiveSweepReadyUntil = -1.f;
   NextAdaptiveSweepAllowedAt = 0.f;
   CancelDivineSignature();
@@ -2046,6 +2059,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      else LearnedDefense.Consume(Now);
     }
    }
+   // A confirmed-habit response can only bias an eligible basic attack.
+   // Existing defensive counters take precedence.
+   bool bDivineHabitPattern=false;
+   if(bBoss&&!bBossLearnedPattern&&DivineObservedHero.Get()==Hero&&
+      (DivineBossId==FName(TEXT("z_void_reaper"))||DivineBossId==FName(TEXT("nyra_eclipse_queen")))){
+    const int32 Preferred=DivineAttackMemory.Preferred(Now,BossChoices);
+    if(Preferred>=0){Pattern=Preferred;bDivineHabitPattern=true;}
+   }
    BossSpecialMove = bBoss && BossPhase >= 2 && AttackSequence % 5 == 0 ? (BossPhase >= 3 ? 2 : 1) : 0;
    if (bBoss && BossPhase >= 2 && AttackSequence % 7 == 0) BossSpecialMove = 3;
    if (bBoss && BossPhase >= 3 && AttackSequence % 9 == 0) BossSpecialMove = 4;
@@ -2188,6 +2209,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
+    if(bDivineHabitPattern)DivineAttackMemory.Consume(Now);
    }
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
