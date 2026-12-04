@@ -3757,8 +3757,13 @@ void AMoonfallCombatHUD::DrawHUD()
     if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
         &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
      ItemName+=TEXT(" | LEGENDARY TRAIT");
-    if(bValidDetail&&Hero->IsDivineWeaponInstance(Hero->GetBagItemInstanceId(Selected)))
-     ItemName+=TEXT(" | UNIQUE");
+    if(bValidDetail&&Hero->IsDivineWeaponInstance(Hero->GetBagItemInstanceId(Selected))){
+     const FString Ability=Hero->GetDivineWeaponAbilityText(Selected);
+     FString AbilityName,AbilityDetail;
+     if(Ability.Split(TEXT(":"),&AbilityName,&AbilityDetail)&&PanelWidth>=700.f)
+      ItemName+=TEXT(" | ")+AbilityName;
+     else ItemName+=TEXT(" | UNIQUE");
+    }
     BagText(ItemName,
       bValidDetail ? InventoryRarityColors[SelectedRarity] : FLinearColor(1.f,0.48f,0.46f),
       Left + 18.f, Top + PanelHeight - 230.f, nullptr, PanelWidth < 550.f ? 0.61f : 0.78f);
