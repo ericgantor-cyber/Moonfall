@@ -2647,7 +2647,7 @@ bool AMoonfallHeroPawn::HitTestInventoryCloseButton() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY))
   return false;
- const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height),!bCharacterStatsOpen);
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
  MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
    FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
@@ -5439,7 +5439,8 @@ void AMoonfallHeroPawn::StepProfessionScroll(int32 Direction) {
  if(!bInventoryOpen||!bCharacterStatsOpen||!bCharacterProfessionsPageOpen||!HasWaterProfessionsPage()||bOptionsOpen) return;
  int32 W=0,H=0;
  if(const auto* PC=Cast<APlayerController>(Controller)) PC->GetViewportSize(W,H);
- const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(H)-24.f));
+ const auto CharacterViewport=MoonfallMenuScale::Viewport(float(W),float(H));
+ const float PanelH=FMath::Min(860.f,FMath::Max(280.f,CharacterViewport.Height-24.f));
  ProfessionScroll=MoonfallProfessionUI::Step(ProfessionScroll,MoonfallProfessionUI::Rows(PanelH),Direction);
 }
 void AMoonfallHeroPawn::StepCharacterPage(int32 Direction)
@@ -11015,11 +11016,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
         && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
      if(auto* HUD=Cast<AMoonfallCombatHUD>(PC->GetHUD()))
       if(HUD->HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH))return;
+     const auto CharacterViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+     MouseX=CharacterViewport.ToLogical(MouseX);MouseY=CharacterViewport.ToLogical(MouseY);
      const float PanelW=FMath::Min(720.f,FMath::Max(280.f,
-        FMath::Min(float(ViewW)-24.f,float(ViewW)*0.48f)));
-     const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));
-     const float PanelL=float(ViewW)-PanelW-12.f;
-     const float PanelT=(float(ViewH)-PanelH)*0.5f;
+        FMath::Min(CharacterViewport.Width-24.f,CharacterViewport.Width*0.48f)));
+     const float PanelH=FMath::Min(860.f,FMath::Max(280.f,CharacterViewport.Height-24.f));
+     const float PanelL=CharacterViewport.Width-PanelW-12.f;
+     const float PanelT=(CharacterViewport.Height-PanelH)*0.5f;
      // Only the visible Stats & Gear header may toggle authored appearance.
      if (!bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
       for (const int32 Slot : {3, 10}) {
