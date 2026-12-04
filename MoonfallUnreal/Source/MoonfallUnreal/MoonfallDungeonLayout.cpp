@@ -221,12 +221,14 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  BossTotemArt->PreAllocateInstancesMemory(2);
  TreasureUrnArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
  ShrineFocusArt->PreAllocateInstancesMemory(2*(ChamberCount-2));
- // Reserve exactly the authored instance counts before building geometry.
- Floors->PreAllocateInstancesMemory(ChamberCount);
- Walls->PreAllocateInstancesMemory(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
- HazardPlates->PreAllocateInstancesMemory(3);
+ // Collect the original transforms in bounded arrays, then submit one
+ // instance batch per component rather than per-piece render/nav updates.
+ TArray<FTransform> FloorBatch,WallBatch,HazardBatch,CrownBatch;
+ FloorBatch.Reserve(ChamberCount);
+ WallBatch.Reserve(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
+ HazardBatch.Reserve(3);
  if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh() && ZoneIndex>=0 && ZoneIndex<6)
-  WallCrownArt->PreAllocateInstancesMemory(2 * ChamberCount);
+  CrownBatch.Reserve(2 * ChamberCount);
  int32 HazardChambers[3];
  BuildHazardChambers(HazardChambers);
  FRandomStream LayoutRandom(GetEffectiveLayoutSeed() ^ 0x5A17);
@@ -237,7 +239,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const float Side = LayoutRandom.RandRange(0, 1) == 0 ? -315.f : 315.f;
   HazardTriggers[Index]->SetRelativeLocation(
     FVector(Chamber * ChamberLength, Side, 105.f));
-  HazardPlates->AddInstance(FTransform(FRotator::ZeroRotator,
+  HazardBatch.Add(FTransform(FRotator::ZeroRotator,
     FVector(Chamber * ChamberLength, Side, 8.f),
     FVector(1.8f, 1.8f, 0.1f)));
  }
@@ -251,7 +253,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const int32 RoomType=GetChamberType(Chamber);
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
-  Floors->AddInstance(FTransform(FRotator::ZeroRotator,
+  FloorBatch.Add(FTransform(FRotator::ZeroRotator,
     FVector(X, 0.f, -20.f),
     FVector(ChamberLength / 100.f, ChamberWidth / 100.f, 0.4f)));
   for (const float Side : {-1.f, 1.f}) {
@@ -261,17 +263,17 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
        && ZoneIndex>=0 && ZoneIndex<6) {
     const auto& Art=MoonfallRoadLandmarks::ArtProfiles[ZoneIndex];
     const float CrownScale=Art.CrownWidth*0.24f;
-    WallCrownArt->AddInstance(FTransform(FRotator(0.f,Art.CrownYaw,0.f),
+    CrownBatch.Add(FTransform(FRotator(0.f,Art.CrownYaw,0.f),
       FVector(X,Side*ChamberWidth*0.5f,300.f+Art.CrownHeight*50.f),
       FVector(CrownScale,CrownScale,Art.CrownHeight)));
    }
-   Walls->AddInstance(FTransform(FRotator::ZeroRotator,
+   WallBatch.Add(FTransform(FRotator::ZeroRotator,
      FVector(X, Side * ChamberWidth * 0.5f, 150.f),
      FVector(ChamberLength / 100.f, 0.4f, 3.f)));
    // Seeded variation affects only wall-side pillars, never the center route.
    const float OffsetJitter = bRandomizeChambers ? LayoutRandom.FRandRange(-55.f, 55.f) : 0.f;
    for (const float Offset : {-420.f, 420.f})
-    Walls->AddInstance(FTransform(FRotator::ZeroRotator,
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,
       FVector(X + Offset + OffsetJitter, Side * 335.f, 150.f), FVector(0.7f, 0.7f, 3.f)));
   }
  }
@@ -279,12 +281,18 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  for (int32 Chamber = 1; Chamber < ChamberCount; ++Chamber) {
   const float X = (Chamber - 0.5f) * ChamberLength;
   for (const float Side : {-1.f, 1.f})
-   Walls->AddInstance(FTransform(FRotator::ZeroRotator,
+   WallBatch.Add(FTransform(FRotator::ZeroRotator,
      FVector(X, Side * 315.f, 150.f), FVector(0.4f, 2.7f, 3.f)));
  }
- Walls->AddInstance(FTransform(FRotator::ZeroRotator,
+ WallBatch.Add(FTransform(FRotator::ZeroRotator,
    FVector((ChamberCount - 0.5f) * ChamberLength, 0.f, 150.f),
    FVector(0.4f, ChamberWidth / 100.f, 3.f)));
+ // Local-space transforms, no returned index array. Floors/walls still
+ // notify navigation; the nonblocking visual components do not.
+ Floors->AddInstances(FloorBatch,false,false,true);
+ Walls->AddInstances(WallBatch,false,false,true);
+ HazardPlates->AddInstances(HazardBatch,false,false,false);
+ if(!CrownBatch.IsEmpty())WallCrownArt->AddInstances(CrownBatch,false,false,false);
 }
 
 void AMoonfallDungeonLayout::BeginPlay()

@@ -9,12 +9,18 @@ class DungeonSpawnLiveness(unittest.TestCase):
     def test_construction_preallocates_authored_geometry_and_keeps_trigger_queries(self):
         code = SOURCE.split("void AMoonfallDungeonLayout::OnConstruction(", 1)[1].split(
             "void AMoonfallDungeonLayout::BeginPlay()", 1)[0]
-        for component, count in (("Floors", "ChamberCount"),
-                                 ("Walls", "6 * ChamberCount + 2 * (ChamberCount - 1) + 1"),
-                                 ("HazardPlates", "3"), ("WallCrownArt", "2 * ChamberCount")):
-            reserve = component + "->PreAllocateInstancesMemory(" + count + ")"
+        for component, batch, count, nav in (
+                ("Floors", "FloorBatch", "ChamberCount", "true"),
+                ("Walls", "WallBatch", "6 * ChamberCount + 2 * (ChamberCount - 1) + 1", "true"),
+                ("HazardPlates", "HazardBatch", "3", "false"),
+                ("WallCrownArt", "CrownBatch", "2 * ChamberCount", "false")):
+            reserve = batch + ".Reserve(" + count + ")"
+            submit = component + "->AddInstances(" + batch + ",false,false," + nav + ");"
             self.assertLess(code.index(component + "->ClearInstances();"), code.index(reserve))
-            self.assertLess(code.index(reserve), code.index(component + "->AddInstance("))
+            self.assertLess(code.index(reserve), code.index(batch + ".Add("))
+            self.assertLess(code.index(batch + ".Add("), code.index(submit))
+            self.assertEqual(code.count(component + "->AddInstances("), 1)
+            self.assertNotIn(component + "->AddInstance(", code)
         constructor = SOURCE.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
         for component in ("EntranceTrigger", "FinalChamberTrigger", "Trigger"):
             self.assertIn(component + "->SetGenerateOverlapEvents(true);", constructor)
