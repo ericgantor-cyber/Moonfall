@@ -10178,10 +10178,12 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  // D-pad Up is NPC interaction when no menu is active. It must not
  // unexpectedly open talents during travel or combat with no nearby NPC.
  if (!IsValid(Resident) || !Resident->CanHeroInteract(this)) {
-  if (bWaterSwimming) {TryEmergencySurface();return;}
-  // Explicit controller interaction only; no per-frame dungeon scan.
-  for(TActorIterator<AMoonfallDungeonLayout> It(GetWorld());It;++It)
-   if(IsValid(*It)&&It->TryReturnShortcut(this))return;
+  if (bWaterSwimming) TryEmergencySurface();
+  else {
+   // Explicit controller interaction only; no per-frame dungeon scan.
+   for(TActorIterator<AMoonfallDungeonLayout> It(GetWorld());It;++It)
+    if(IsValid(*It)&&It->TryReturnShortcut(this))return;
+  }
   return;
  }
  // A conversation must cancel any queued swing before taking input.
