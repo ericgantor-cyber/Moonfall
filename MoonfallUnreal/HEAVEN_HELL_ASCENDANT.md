@@ -27,3 +27,6 @@ All four identified divine bosses now use four health phases, form labels, exist
 
 ### Divine presentation profiles
 All 16 forms have individual RGB accents and normalized wing/crown/aura intensities. The boss HUD applies the form accent to its frame and HP fill and shows a fixed, non-flashing transformation label during recovery. Optional rig material scalar bindings Divine.Wings, Divine.Crown and Divine.Aura are refreshed using the existing 250 ms resource cadence; no art, mesh, hitbox or collision is replaced. Artists must bind real materials and author wing/crown geometry and animation for these values to affect character appearance. The HUD accents work independently of those assets.
+
+### Transformation transitions
+Each of the 16 forms exposes a unique Blueprint-readable cue identifier via GetDivineTransformationCue. Existing phase-entry events remain the animation dispatch point; the engine does not auto-play unauthored montages. Wing, crown and aura bindings blend from the previous form over the existing recovery window (reduced motion selects the final values immediately). The HUD displays non-flashing transformation progress and yields to attack warnings. This is a cosmetic clock, not a new invulnerability or combat mechanic. Real geometry and animation assets still require authoring.

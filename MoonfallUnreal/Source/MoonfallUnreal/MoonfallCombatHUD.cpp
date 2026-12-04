@@ -4451,8 +4451,11 @@ void AMoonfallCombatHUD::DrawHUD()
       X,Y+73.f,Width*WarningProgress,4.f);
    }
   }
-  if (bAscendantBoss && Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds()))
+  if (bAscendantBoss && Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds()) && !(WarningRemaining>0.f)) {
    HudText(TEXT("DIVINE TRANSFORMATION"),BossFoil,X,Y+55.f,nullptr,0.84f);
+   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y+73.f,Width,4.f);
+   HudRect(BossFoil,X,Y+73.f,Width*Boss->GetDivineTransformationProgress(),4.f);
+  }
   if (bRegionalBoss && HudViewport.Height > 600.f)
    HudText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
      Hero->GetTotalDefeatedDungeonBosses(),Hero->GetClearedDungeonZoneCount()),

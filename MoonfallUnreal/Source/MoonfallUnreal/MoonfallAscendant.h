@@ -44,6 +44,32 @@ inline constexpr FVisual GodVisuals[4][4]={
 inline constexpr FVisual Visual(God G,int Phase){
  return IsGod(G)&&Phase>=1&&Phase<=4?GodVisuals[static_cast<int>(G)-1][Phase-1]:FVisual{1.f,1.f,1.f,0.f,0.f,0.f};
 }
+// Named hooks let each authored rig choose its own animation and effects.
+inline constexpr const char* GodCues[4][4]={
+ {"Divine.Ascendant.Heavenly","Divine.Ascendant.Infernal","Divine.Ascendant.Abyssal","Divine.Ascendant.Fusion"},
+ {"Divine.Z.VoidReaper","Divine.Z.AstralReaper","Divine.Z.VoidSovereign","Divine.Z.EternalVoid"},
+ {"Divine.Nyra.EclipseQueen","Divine.Nyra.LunarAscendant","Divine.Nyra.CrimsonEclipse","Divine.Nyra.EternalEclipse"},
+ {"Divine.Morvella.CrimsonReaper","Divine.Morvella.SoulHarvester","Divine.Morvella.CrimsonAscendant","Divine.Morvella.FinalDeath"}
+};
+inline constexpr const char* Cue(God G,int Phase){
+ return IsGod(G)&&Phase>=1&&Phase<=4?GodCues[static_cast<int>(G)-1][Phase-1]:"";
+}
+// Cosmetic clock only. Fail closed to the final pose for invalid times.
+inline float TransitionProgress(float Now,float End,float Duration){
+ if(!std::isfinite(Now)||!std::isfinite(End)||!std::isfinite(Duration)||Duration<=0.f)return 1.f;
+ const float Remaining=End-Now;
+ if(!std::isfinite(Remaining)||Remaining<=0.f)return 1.f;
+ if(Remaining>=Duration)return 0.f;
+ return 1.f-Remaining/Duration;
+}
+inline FVisual BlendVisual(God G,int From,int To,float Progress,bool ReduceMotion){
+ const auto A=Visual(G,From),B=Visual(G,To);
+ if(ReduceMotion||!std::isfinite(Progress)||Progress>=1.f)return B;
+ if(Progress<=0.f)return A;
+ const float T=Progress*Progress*(3.f-2.f*Progress);
+ return {A.R+(B.R-A.R)*T,A.G+(B.G-A.G)*T,A.B+(B.B-A.B)*T,
+         A.Wings+(B.Wings-A.Wings)*T,A.Crown+(B.Crown-A.Crown)*T,A.Aura+(B.Aura-A.Aura)*T};
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

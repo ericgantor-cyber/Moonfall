@@ -334,6 +334,13 @@ bool AMoonfallEnemy::IsDivineTransforming(float Now) const {
  return HasDivineTransformations() && FMath::IsFinite(Now) && FMath::IsFinite(Health)
   && Health>0.f && FMath::IsFinite(BossPhaseMessageUntil) && Now<BossPhaseMessageUntil;
 }
+FName AMoonfallEnemy::GetDivineTransformationCue() const {
+ return HasDivineTransformations()?FName(UTF8_TO_TCHAR(MoonfallAscendant::Cue(GodIdentity(DivineBossId),BossPhase))):NAME_None;
+}
+float AMoonfallEnemy::GetDivineTransformationProgress() const {
+ return GetWorld() && HasDivineTransformations() ? MoonfallAscendant::TransitionProgress(
+  GetWorld()->GetTimeSeconds(),BossPhaseMessageUntil,MoonfallBossPhase::TransitionSeconds):1.f;
+}
 FString AMoonfallEnemy::GetDivineFormLabel() const {
  return HasDivineTransformations()?FString(UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase))):FString();
 }
@@ -587,6 +594,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    const int32 NewPhase = HasDivineTransformations() ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)
      : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
+    DivinePreviousPhase=BossPhase;
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
     BossWarningEndTime = -1.f;
@@ -895,18 +903,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CharacterRig->SetRigMaterialScalar(PhaseControl, HasDivineTransformations()
       ? MoonfallAscendant::VisualProgress(BossPhase) : 0.5f * float(BossPhase-1));
   }
-  // Only optional bindings on the original rig are touched. No mesh swaps,
-  // dynamic asset loading, collision changes, or new actor components.
-  if (bRefreshResources && HasDivineTransformations() && BossPhase>=1 && BossPhase<=4)
-  {
-   const auto V=MoonfallAscendant::Visual(GodIdentity(DivineBossId),BossPhase);
-   static const FName Wings(TEXT("Divine.Wings"));
-   static const FName Crown(TEXT("Divine.Crown"));
-   static const FName Aura(TEXT("Divine.Aura"));
-   if(CharacterRig->MaterialScalars.Contains(Wings))CharacterRig->SetRigMaterialScalar(Wings,V.Wings);
-   if(CharacterRig->MaterialScalars.Contains(Crown))CharacterRig->SetRigMaterialScalar(Crown,V.Crown);
-   if(CharacterRig->MaterialScalars.Contains(Aura))CharacterRig->SetRigMaterialScalar(Aura,V.Aura);
-  }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
   if (bRefreshResources)
@@ -916,6 +912,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (CharacterRig->MaterialScalars.Contains(WearControl) &&
        UMoonfallActorRigComponent::TryQuantizeResourceVisual(Health,MaxHealthAtSpawn,true,Wear))
     CharacterRig->SetRigMaterialScalar(WearControl, Wear);
+  }
+  // Only optional bindings on the original rig are touched. No mesh swaps,
+  // dynamic asset loading, collision changes, or new actor components.
+  if (bRefreshResources && HasDivineTransformations() && BossPhase>=1 && BossPhase<=4)
+  {
+   const auto V=MoonfallAscendant::BlendVisual(GodIdentity(DivineBossId),DivinePreviousPhase,BossPhase,
+       GetDivineTransformationProgress(),Hero->bReduceMotion);
+   static const FName Wings(TEXT("Divine.Wings"));
+   static const FName Crown(TEXT("Divine.Crown"));
+   static const FName Aura(TEXT("Divine.Aura"));
+   if(CharacterRig->MaterialScalars.Contains(Wings))CharacterRig->SetRigMaterialScalar(Wings,V.Wings);
+   if(CharacterRig->MaterialScalars.Contains(Crown))CharacterRig->SetRigMaterialScalar(Crown,V.Crown);
+   if(CharacterRig->MaterialScalars.Contains(Aura))CharacterRig->SetRigMaterialScalar(Aura,V.Aura);
   }
   // Optional defensive-state material controls: read existing values only.
   if (bVisualEligible)

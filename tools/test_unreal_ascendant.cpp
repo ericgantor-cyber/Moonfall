@@ -41,6 +41,24 @@ int main(){
   assert(prev.Wings==1.f&&prev.Crown==1.f&&prev.Aura==1.f);
  }
  assert(Visual(God::None,4).Aura==0.f&&Visual(God::Z,5).Wings==0.f);
+ for(int g=1;g<=4;++g){
+  auto god=static_cast<God>(g);
+  for(int phase=1;phase<=4;++phase){
+   assert(std::strlen(Cue(god,phase))>0);
+   for(int g2=1;g2<=4;++g2)for(int p2=1;p2<=4;++p2)
+    if(g!=g2||phase!=p2)assert(std::strcmp(Cue(god,phase),Cue(static_cast<God>(g2),p2))!=0);
+  }
+  const auto a=Visual(god,1),b=Visual(god,4),mid=BlendVisual(god,1,4,.5f,false);
+  assert(mid.Aura>a.Aura&&mid.Aura<b.Aura);
+  assert(BlendVisual(god,1,4,0.f,false).Wings==a.Wings);
+  assert(BlendVisual(god,1,4,0.f,true).Wings==b.Wings);
+  assert(BlendVisual(god,1,4,1.f,false).Crown==b.Crown);
+ }
+ assert(TransitionProgress(10.f,11.5f,1.5f)==0.f);
+ assert(TransitionProgress(10.75f,11.5f,1.5f)==.5f);
+ assert(TransitionProgress(12.f,11.5f,1.5f)==1.f);
+ assert(TransitionProgress(10.f,11.5f,0.f)==1.f);
+ assert(TransitionProgress(std::nanf(""),11.5f,1.5f)==1.f);
  assert(!IsGod(God::None)&&std::strlen(GodForm(God::None,1))==0);
  assert(std::strlen(GodForm(God::Z,5))==0);
  for(auto god:{God::Z,God::Nyra}){

@@ -140,6 +140,8 @@ public:
  FString GetDivineFormLabel() const;
  FLinearColor GetDivineFormColor() const;
  bool IsDivineTransforming(float Now) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetDivineTransformationCue() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineTransformationProgress() const;
  FString GetAscendantPhaseLabel() const;
  FString GetAscendantAttackLabel() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
@@ -211,6 +213,7 @@ private:
  float MaxHealthAtSpawn = 0.f;
  int32 SpawnBalanceLevel = 1;
  float BossPhaseMessageUntil = 0.f;
+ int32 DivinePreviousPhase = 1;
  float NextAttackAt = 0.f;
  float NextPathRefreshAt = 0.f;
  float NextBlockedRepathAt = 0.f;
