@@ -193,16 +193,40 @@ inline float PeriodicDamage(float Health,float Damage){
 struct FDebuffs {
  float ChillUntil=-1.f,WeakenUntil=-1.f,FreezeUntil=-1.f,NextFreezeAt=0.f;
  float ChillSlow=0.20f;
+ float BloodBindUntil=-1.f;
 };
 inline constexpr float FreezeDuration=0.85f,FreezeCooldown=6.f;
 inline constexpr float DebuffDuration=3.f;
+inline constexpr float BloodBindDuration=1.25f,BloodBindCooldown=10.f;
+constexpr bool BloodBendingUnlocked(int ArcaneRank,int NatureRank,int BossVictories){
+ return ArcaneRank>=7&&ArcaneRank<=10&&NatureRank>=7&&NatureRank<=10&&BossVictories>=3&&BossVictories<=30;
+}
+// Entkin and Shadowborn are excluded along with invalid race identities.
+constexpr bool BloodBendingRace(int Race){
+ return Race>=0&&Race<12&&Race!=8&&Race!=9;
+}
+inline bool BloodBound(const FDebuffs& State,float Now,bool Eligible){
+ return Eligible&&std::isfinite(Now)&&Now>=0.f&&std::isfinite(State.BloodBindUntil)
+    &&State.BloodBindUntil>Now&&State.BloodBindUntil-Now<=BloodBindDuration+0.001f;
+}
+inline bool TryBloodBind(FDebuffs& State,float Now,bool Eligible,bool Earned,float ActualDamage){
+ if(!Eligible||!Earned||!std::isfinite(ActualDamage)||ActualDamage<=0.f
+    ||!std::isfinite(Now)||Now<0.f||!std::isfinite(State.NextFreezeAt)||Now<State.NextFreezeAt
+    ||!std::isfinite(Now+BloodBindCooldown)||Now+BloodBindDuration<=Now||Now+BloodBindCooldown<=Now
+    ||BloodBound(State,Now,true)
+    ||(std::isfinite(State.FreezeUntil)&&State.FreezeUntil>Now))return false;
+ State.BloodBindUntil=Now+BloodBindDuration;
+ // Share hard-control immunity with Frost to prevent alternating lock chains.
+ State.NextFreezeAt=Now+BloodBindCooldown;
+ return true;
+}
 inline bool DebuffActive(float Until,float Now){
  return std::isfinite(Now)&&Now>=0.f&&std::isfinite(Until)
    &&Until>Now&&Until-Now<=DebuffDuration+0.001f;
 }
 inline bool TryFreeze(FDebuffs& State,float Now,bool Eligible){
  if(!Eligible||!std::isfinite(Now)||Now<0.f||!std::isfinite(State.NextFreezeAt)
-    ||Now<State.NextFreezeAt||!std::isfinite(Now+FreezeCooldown)
+    ||Now<State.NextFreezeAt||BloodBound(State,Now,true)||!std::isfinite(Now+FreezeCooldown)
     ||Now+FreezeDuration<=Now||Now+FreezeCooldown<=Now)return false;
  State.FreezeUntil=Now+FreezeDuration;
  State.NextFreezeAt=Now+FreezeCooldown;
@@ -238,7 +262,7 @@ inline float WeakenScale(const FDebuffs& State,float Now,bool Eligible){
 
 
 // Fixed-size read-only status projection shared by native HUD and tests.
-enum class StatusId { Freeze, Chill, Burn, Poison, Frostbite, Weakness, Ward };
+enum class StatusId { Freeze, Chill, Burn, Poison, Frostbite, Weakness, Ward, BloodBind };
 struct FStatusEntry {StatusId Id;float Seconds,Duration;};
 struct FStatusSnapshot {
  FStatusEntry Entries[7]{};
@@ -253,7 +277,8 @@ inline FStatusSnapshot StatusSnapshot(const FDebuffs& D,const FPeriodicState& P,
  float Now,bool Eligible,bool Ward,float WardUntil){
  FStatusSnapshot S{};
  if(!Eligible)return S;
- if(Frozen(D,Now,true))S.Add(StatusId::Freeze,D.FreezeUntil,Now,FreezeDuration);
+ if(BloodBound(D,Now,true))S.Add(StatusId::BloodBind,D.BloodBindUntil,Now,BloodBindDuration);
+ else if(Frozen(D,Now,true))S.Add(StatusId::Freeze,D.FreezeUntil,Now,FreezeDuration);
  if(DebuffActive(D.ChillUntil,Now))S.Add(StatusId::Chill,D.ChillUntil,Now,DebuffDuration);
  if(PeriodicActive(P.Burn,Now))S.Add(StatusId::Burn,P.Burn.Until,Now,4.f);
  if(PeriodicActive(P.Poison,Now))S.Add(StatusId::Poison,P.Poison.Until,Now,4.f);

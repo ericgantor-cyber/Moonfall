@@ -1050,7 +1050,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const float Chill=MoonfallSpellBook::ChillScale(ElementDebuffs,Now,bDebuffEligible);
  // Frost immobilizes eligible enemies and cancels committed attacks.
  // Periodic damage and common upkeep have already run above this gate.
- if(MoonfallSpellBook::Frozen(ElementDebuffs,Now,bDebuffEligible)){
+ const bool bBloodBound=MoonfallSpellBook::BloodBound(ElementDebuffs,Now,
+     bDebuffEligible&&MoonfallSpellBook::BloodBendingRace(RaceId));
+ if(MoonfallSpellBook::Frozen(ElementDebuffs,Now,bDebuffEligible)||bBloodBound){
   WindupEndsAt=-1.f;
   BossWarningEndTime=-1.f;
   bComboSecondHitPending=false;
@@ -1063,7 +1065,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CommittedSwordAngle=-1;
   LockedAttackDirection=FVector::ZeroVector;
   NextAttackAt=FMath::Max(FMath::IsFinite(NextAttackAt)?NextAttackAt:Now,
-      ElementDebuffs.FreezeUntil+0.25f);
+      (bBloodBound?ElementDebuffs.BloodBindUntil:ElementDebuffs.FreezeUntil)+0.25f);
   if(IsValid(AttackTellMarker)&&AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   return;
