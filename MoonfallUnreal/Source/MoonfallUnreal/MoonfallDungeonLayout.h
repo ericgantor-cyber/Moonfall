@@ -168,6 +168,9 @@ private:
  UBoxComponent* HiddenCacheTrigger=nullptr;
  UPROPERTY()
  UBoxComponent* CacheSealTrigger=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheRuneTrigger=nullptr;
+ bool bCacheRuneAwakened=false;
  bool bCacheSealActivated=false;
  UPROPERTY()
  UStaticMeshComponent* CacheStoneDoor=nullptr;
