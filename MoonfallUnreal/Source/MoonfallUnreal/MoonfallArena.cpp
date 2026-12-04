@@ -808,7 +808,8 @@ void AMoonfallArena::BeginPlay() {
  }
  const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
  const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
- const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;
+ const bool bAscendantEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
+ const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bAscendantEncounter;
  if (bSingleDivineEncounter) {
   // Sparse, fixed arena cover: preserves the open central fighting area.
   // Pillars break sight for ranged spells and offer deliberate positioning.
@@ -911,7 +912,16 @@ void AMoonfallArena::BeginPlay() {
   const bool bNamedGodSlot = bSingleDivineEncounter && i == Count - 1;
   const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5
     && (i == Count - 2 || i == Count - 1);
-  if (bNamedGodSlot || bLegacyGodSlot) {
+  if (bNamedGodSlot && bAscendantEncounter) {
+   Enemy->bElite = true;
+   Enemy->bBoss = true;
+   Enemy->DivineBossId = FName(TEXT("heaven_hell_ascendant"));
+   Enemy->DivineBossTitle = FText::FromString(TEXT("Heaven to Hell Ascendant"));
+   Enemy->DivineBossRegion = FName(TEXT("AscendantSanctum"));
+   Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
+   Enemy->Health *= 5.f;
+   Enemy->AttackCooldown *= 1.15f;
+  } else if (bNamedGodSlot || bLegacyGodSlot) {
    const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;
    Enemy->bElite = true;
    Enemy->bBoss = true;

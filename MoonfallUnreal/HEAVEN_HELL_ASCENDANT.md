@@ -1,0 +1,9 @@
+# Heaven to Hell Ascendant
+Standalone opt-in UE5 boss preview: set Arena.FeaturedDivineBossId to heaven_hell_ascendant and EnemyCount above zero. Original gods remain unchanged.
+| Phase | HP | Appearance target | Signature |
+|---|---|---|---|
+| 1 Heavenly | >75% | muscular adult male, white wings, gold halo | Holy Judgment |
+| 2 Infernal | >50–75% | red flame wings, burning crown | Hellfire Eruption |
+| 3 Abyssal | >25–50% | violet cosmic wings and void crown | Void Rupture |
+| 4 Infernal Abyssal | <=25% | hybrid red/violet wings, combined crown and energy | Hellvoid Command / Soul Cataclysm |
+Transitions cancel pending attacks and reuse existing recovery, line-of-sight and damage handling. Large hits can skip phases; healing cannot rewind them. Final form alternates caster-centered and locked-target circles. Bind the existing OnDivinePhaseEntered and OnDivineAttackTelegraphed hooks in a dedicated Blueprint for the visual targets. No binary art, rigged mesh, animation, regional placement or new status-effect system is included. Native UE5 validation is required.

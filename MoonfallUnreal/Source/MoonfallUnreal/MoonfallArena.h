@@ -61,7 +61,7 @@ public:
  FVector GetStartingSanctuaryLocation() const;
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
- // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
+ // by setting this to z_void_reaper, nyra_eclipse_queen or heaven_hell_ascendant in the editor.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;

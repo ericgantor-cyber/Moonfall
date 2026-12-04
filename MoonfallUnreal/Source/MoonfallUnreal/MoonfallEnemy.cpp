@@ -1,5 +1,17 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallAscendant.h"
+namespace {
+ bool IsHeavenHellAscendant(FName Id) {return Id==FName(TEXT("heaven_hell_ascendant"));}
+ FName AscendantMove(int32 Phase, bool bAlternate) {
+  switch(Phase) {
+   case 1:return FName(TEXT("HolyJudgment"));
+   case 2:return FName(TEXT("HellfireEruption"));
+   case 3:return FName(TEXT("VoidRupture"));
+   default:return FName(bAlternate?TEXT("SoulCataclysm"):TEXT("HellvoidCommand"));
+  }
+ }
+}
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -524,7 +536,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const bool bAscendant = IsHeavenHellAscendant(DivineBossId);
+   const int32 NewPhase = bAscendant ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)
+     : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -545,7 +559,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
-    const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))
+    const bool bDivinePhase = bAscendant || DivineBossId == FName(TEXT("z_void_reaper"))
       || DivineBossId == FName(TEXT("nyra_eclipse_queen"));
     const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
@@ -827,11 +841,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=(IsHeavenHellAscendant(DivineBossId)?4:3))
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
-    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
+    CharacterRig->SetRigMaterialScalar(PhaseControl, IsHeavenHellAscendant(DivineBossId)
+      ? MoonfallAscendant::VisualProgress(BossPhase) : 0.5f * float(BossPhase-1));
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
@@ -893,7 +908,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    BossPhase == 4 ? TEXT("BOSS PHASE 4 - INFERNAL ABYSSAL GOD") : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -1522,7 +1537,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DivineSignatureRadius, 32, DivineBossId == FName(TEXT("z_void_reaper")) ? FColor::Purple : FColor::Cyan,
      false, 0.12f, 0, 3.f * WarningScale, FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
    const bool bVoidSignature = DivineBossId == FName(TEXT("z_void_reaper"));
-   const TCHAR* DivineWarningText = bVoidSignature
+   const FString AscendantWarning = IsHeavenHellAscendant(DivineBossId) ? ActiveDivineMoveId.ToString() : FString();
+   const TCHAR* DivineWarningText = IsHeavenHellAscendant(DivineBossId) ? *AscendantWarning : bVoidSignature
      ? (bDivineAlternateGeometry ? TEXT("VOID COLLAPSE") : TEXT("VOID JUDGMENT"))
      : (bDivineAlternateGeometry ? TEXT("ECLIPSE MARK") : TEXT("ECLIPSE PULSE"));
    DrawDebugString(GetWorld(), DivineSignatureCenter + FVector(0.f,0.f,120.f),
@@ -1622,7 +1638,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
  // This checks existing state without adding extra AI ticks or nav queries.
  const bool bDivineSignatureDue = bBoss
-   && (DivineBossId == FName(TEXT("z_void_reaper"))
+   && (IsHeavenHellAscendant(DivineBossId) || DivineBossId == FName(TEXT("z_void_reaper"))
        || DivineBossId == FName(TEXT("nyra_eclipse_queen")))
    && AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;
  const bool bDivineRangedCastCandidate = bDivineSignatureDue
@@ -2095,7 +2111,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bDivineAlternateGeometry = false;
    const bool bVoidReaper = DivineBossId == FName(TEXT("z_void_reaper"));
    const bool bEclipseQueen = DivineBossId == FName(TEXT("nyra_eclipse_queen"));
-   if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
+   if (bBoss && IsHeavenHellAscendant(DivineBossId) && AttackSequence % DivineSignatureInterval == 0) {
+    const auto& Form=MoonfallAscendant::Form(BossPhase);
+    bDivineSignatureActive=true;
+    BossSpecialMove=0;
+    bDivineAlternateGeometry=BossPhase==4 && DivineSignatureCastCount%2==1;
+    DivineSignatureCenter=MoonfallAscendant::CenterOnCaster(BossPhase,DivineSignatureCastCount)?GetActorLocation():HeroPosition;
+    DivineSignatureRadius=Form.Radius;
+    CurrentWindup=Form.Warning;
+    CurrentAttackMultiplier=Form.Damage;
+    CurrentAttackRangeMultiplier=1.f;
+    bComboSecondHitPending=false;
+    ActiveDivineMoveId=AscendantMove(BossPhase,bDivineAlternateGeometry);
+   } else if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
     bDivineSignatureActive = true;
     BossSpecialMove = 0;
     // Use the number of *resolved* signatures, not attempted windups.
