@@ -465,8 +465,17 @@ struct FLayout {
  float EquipLeftX, EquipRightX, EquipY, EquipWidth, EquipHeight;
  float DetailsY;
  float CloseX, CloseY, CloseSize;
+ float Scale=1.f;
 };
+// Only the open grimoire scales; the bag tab retains its existing pixel geometry.
+// Fit both viewport axes so ultrawide and windowed displays cannot clip the book.
+inline float GrimoireScale(float Width,float Height,bool Open){
+ if(!Open||!std::isfinite(Width)||!std::isfinite(Height)||Width<=0.f||Height<=0.f)return 1.f;
+ return Clamp(Min(Width/1920.f,Height/1080.f),1.f,2.f);
+}
 inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
+ const float Scale=GrimoireScale(screenWidth,screenHeight,bBookOpen);
+ screenWidth/=Scale;screenHeight/=Scale;
  // Inventory remains right-docked. Opening the grimoire creates a wider
  // centered reading surface without altering any keyboard movement bindings.
  const float w = bBookOpen
@@ -488,7 +497,7 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
   l+18.f,t+80.f,140.f,28.f,
   l+18.f,rowY,w-36.f,gap,Max(12.f,gap-3.f),
   l+18.f,l+w-18.f-equipW,t+h-47.f,equipW,30.f,
-  rowY+6.f*gap+9.f,l+w-42.f,t+14.f,28.f};
+  rowY+6.f*gap+9.f,l+w-42.f,t+14.f,28.f,Scale};
 }
 // Full details use two lines of description and two lines of hand status.
 inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.EquipY; }
@@ -558,6 +567,8 @@ inline bool Inside(float x, float y, float left, float top, float width, float h
  return x >= left && x < left+width && y >= top && y < top+height;
 }
 inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bSagePage=false) {
+ if(!std::isfinite(g.Scale)||g.Scale<1.f||g.Scale>2.f)return None;
+ x/=g.Scale;y/=g.Scale;
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
  if(SageTabWidth(g)>=70.f&&Inside(x,y,SageTabX(g),g.TabY,SageTabWidth(g),g.TabHeight))return SagePage;
