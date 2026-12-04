@@ -1308,7 +1308,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for method, mutation in (("DiscoverShrine", "DiscoveredShrineIds.Add("),
                                  ("MarkDungeonBossDefeated", "DefeatedDungeonBossMask |="),
                                  ("DiscoverDungeonEntrance", "DiscoveredDungeonMask |="),
-                                 ("GetOrCreateDungeonTreasureCode", "DungeonTreasureStates.SetNumZeroed(")):
+                                 ("GetOrCreateDungeonTreasureCodeInternal", "DungeonTreasureStates.SetNumZeroed(")):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
                           "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
