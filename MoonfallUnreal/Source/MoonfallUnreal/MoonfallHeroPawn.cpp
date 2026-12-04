@@ -8880,7 +8880,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   MoonfallAgeOfGods::Record Decoded;
   if (!MoonfallAgeOfGods::Decode(Code,Decoded)) return false;
  }
+ std::array<MoonfallAgeOfGods::Record,4> DivineRecords{};
+ for(int i=0;i<DivineCampaignRecords.Num();++i)
+  if(!MoonfallAgeOfGods::Decode(DivineCampaignRecords[i],DivineRecords[i]))return false;
+ if(!MoonfallAgeOfGods::ValidClaims(DivineRewardClaims,DivineRecords))return false;
  Save->DivineCampaignRecords=DivineCampaignRecords;
+ Save->DivineRewardClaims=DivineRewardClaims;
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
  Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
@@ -9365,6 +9370,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   MoonfallAgeOfGods::Record Decoded;
   if (!MoonfallAgeOfGods::Decode(Code,Decoded)) {bPersistentSaveWritesBlocked=true;return false;}
  }
+ std::array<MoonfallAgeOfGods::Record,4> LoadedDivineRecords{};
+ for(int i=0;i<Save->DivineCampaignRecords.Num();++i)
+  if(!MoonfallAgeOfGods::Decode(Save->DivineCampaignRecords[i],LoadedDivineRecords[i])){bPersistentSaveWritesBlocked=true;return false;}
+ if(!MoonfallAgeOfGods::ValidClaims(Save->DivineRewardClaims,LoadedDivineRecords)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate and resolve the checkpoint before touching saved progression.
  // An unchecked SetActorLocation can embed the pawn inside solid geometry.
  const FVector SavedCheckpoint = Save->CheckpointLocation;
@@ -9402,6 +9411,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  DivineCampaignRecords=Save->DivineCampaignRecords;
+ DivineRewardClaims=Save->DivineRewardClaims;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  RegionalTreatyMask=Save->RegionalTreatyMask;
