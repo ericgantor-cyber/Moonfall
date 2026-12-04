@@ -63,6 +63,8 @@ public:
  // Campaign-specific tagged record, independent of preview saves.
  UPROPERTY() int32 CampaignElementalMasteryVersion=0;
  UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
+ // Optional campaign-only discovery bitset; old tagged checkpoints default to empty.
+ UPROPERTY() int32 SageDiscoveryBits=0;
  UPROPERTY() TArray<int64> SkillMasteryOrbWords;
  UPROPERTY() FMoonfallCompanionPartyRecord CompanionParty;
  UPROPERTY() TMap<FName,FMoonfallCompanionGearRecord> CompanionGear;
