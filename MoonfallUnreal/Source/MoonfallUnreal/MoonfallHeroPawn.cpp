@@ -4412,6 +4412,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   SwordFlowStep=0;
   LastSwingWeaponCode=SwingWeaponCode;
   LastSwingWeaponStyle=WeaponStyleIndex;
+  LastSwingDivineIndex=SwingDivineIndex;
  }
  // Recent actual target gives priority to openings and known reach.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
