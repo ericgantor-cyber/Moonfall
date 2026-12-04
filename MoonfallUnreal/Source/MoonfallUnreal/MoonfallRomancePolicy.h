@@ -45,7 +45,7 @@ constexpr State Apply(State s, Choice choice, Context c) {
  return s;
 }
 constexpr bool CanOfferAffection(State s, Context c) {
- return Active(s.Current)&&s.Attraction>=0&&s.Attraction<=100&&c.BothAdults&&c.Eligible&&c.MutualAgreement&&c.SafeConversation;
+ return Active(s.Current)&&s.Attraction>=0&&s.Attraction<=100&&c.BothAdults&&c.Eligible&&c.MutualAgreement&&c.SafeConversation&&c.Trust>=-100&&c.Trust<=100;
 }
 // Attraction changes only through verified, mutually welcomed interactions.
 // A rejected offer is never converted into progress by repetition.
@@ -118,7 +118,7 @@ constexpr Ledger Record(Ledger l,unsigned id,Interaction event,Context c,bool ve
  return l;
 }
 constexpr Ledger Advance(Ledger l,unsigned id,Choice choice,Context c,bool verified){
- if(choice==Choice::Separate){l.Relationship=Apply(l.Relationship,choice,c);return l;}
+ if(choice==Choice::Separate){if(verified)l.Relationship=Apply(l.Relationship,choice,c);return l;}
  const auto bit=EventBit(id);
  if(!bit||(l.Consumed&bit)||!verified)return l;
  const auto next=Apply(l.Relationship,choice,c);
@@ -179,10 +179,23 @@ struct StoryEvent { StoryKind Kind=StoryKind::Unused; uint64_t Requires=0; };
 struct StoryCatalog { std::array<StoryEvent,64> Events{}; };
 constexpr bool CatalogMask(const StoryCatalog& catalog,uint64_t& authored){
  uint64_t mask=0;
+ std::array<uint64_t,64> ancestry{};
  for(unsigned i=0;i<64;++i){
   const auto event=catalog.Events[i];
   if(event.Kind<StoryKind::Unused||event.Kind>StoryKind::Reconcile||(event.Requires&~mask)!=0)return false;
   if(event.Kind==StoryKind::Unused){if(event.Requires!=0)return false;continue;}
+  uint64_t ancestors=event.Requires;
+  for(unsigned j=0;j<i;++j)
+   if(event.Requires&EventBit(j+1))ancestors|=ancestry[j];
+  ancestry[i]=ancestors;
+  bool dated=false,committed=false;
+  for(unsigned j=0;j<i;++j){
+   if(!(ancestors&EventBit(j+1)))continue;
+   dated|=catalog.Events[j].Kind==StoryKind::Date;
+   committed|=catalog.Events[j].Kind==StoryKind::Commit;
+  }
+  if((event.Kind==StoryKind::Commit||event.Kind==StoryKind::Reconcile)&&!dated)return false;
+  if(event.Kind==StoryKind::Marry&&!committed)return false;
   mask|=EventBit(i+1);
  }
  authored=mask;
@@ -251,4 +264,22 @@ constexpr bool TestStoryCatalog(){
  return !CatalogMask(c,mask)&&mask==99&&restored.Consumed==7;
 }
 static_assert(TestStoryCatalog());
+constexpr bool TestPrerequisiteTypes(){
+ StoryCatalog c{};
+ uint64_t mask=0;
+ c.Events[0]={StoryKind::SharedActivity,0};
+ c.Events[1]={StoryKind::Commit,EventBit(1)};
+ if(CatalogMask(c,mask))return false;
+ c.Events[1]={StoryKind::Date,EventBit(1)};
+ c.Events[2]={StoryKind::Marry,EventBit(2)};
+ if(CatalogMask(c,mask))return false;
+ c.Events[2]={StoryKind::Commit,EventBit(2)};
+ c.Events[3]={StoryKind::SharedActivity,EventBit(3)};
+ c.Events[4]={StoryKind::Marry,EventBit(4)};
+ return CatalogMask(c,mask)&&mask==31;
+}
+static_assert(TestPrerequisiteTypes());
+static_assert(Advance({{Stage::Dating,50},3},0,Choice::Separate,Accepted,false).Relationship.Current==Stage::Dating);
+static_assert(Advance({{Stage::Dating,50},3},0,Choice::Separate,Accepted,true).Relationship.Current==Stage::Separated);
+static_assert(!CanOfferAffection({Stage::Dating,50},{true,true,true,true,101,true}));
 } // namespace MoonfallRomance
