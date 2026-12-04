@@ -29,7 +29,7 @@ struct FSelection {
 // A touched zone's incomplete quests appear before an unvisited zone's.
 // Explore/defeat stages are independent, so defeating an early boss doesn't
 // erase discovery progress. Completed quests never take visible slots.
-constexpr FSelection Select(const int* Discovered, const int* Defeated, int RequestedSlots) {
+constexpr FSelection Select(const int* Discovered, const int* Defeated, int RequestedSlots, int PreferredZone = -1) {
  FSelection Out{};
  if (!Discovered || !Defeated || RequestedSlots < 0 || RequestedSlots > MaxVisible)
   return Out;
@@ -44,10 +44,12 @@ constexpr FSelection Select(const int* Discovered, const int* Defeated, int Requ
   if (Defeated[Z] == 5) ++Out.Completed;
   else ++Out.Unfinished;
  }
- for (int Priority = 0; Priority < 2 && Out.Count < RequestedSlots; ++Priority) {
+ // Current region takes precedence, followed by started and untouched regions.
+ for (int Priority = 0; Priority < 3 && Out.Count < RequestedSlots; ++Priority) {
   for (int Z = 0; Z < ZoneCount && Out.Count < RequestedSlots; ++Z) {
    const bool Touched = Discovered[Z] > 0;
-   if (Touched != (Priority == 0)) continue;
+   const int Rank = Z == PreferredZone ? 0 : Touched ? 1 : 2;
+   if (Rank != Priority) continue;
    for (int Stage = 0; Stage < GoalsPerZone && Out.Count < RequestedSlots; ++Stage) {
     const int Goal = 2 * Z + Stage;
     const int Progress = Stage == 0 ? Discovered[Z] : Defeated[Z];
