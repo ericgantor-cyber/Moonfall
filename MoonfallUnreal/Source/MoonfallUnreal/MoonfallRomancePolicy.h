@@ -14,6 +14,7 @@ struct Context {
  bool MutualAgreement=false;
  bool SafeConversation=false;
  int Trust=0;
+ bool AuthoredMilestone=false; // Verified character-specific narrative event.
 };
 constexpr bool Valid(Stage s) {
  return s==Stage::None||s==Stage::Dating||s==Stage::Partner||s==Stage::Married||s==Stage::Separated;
@@ -25,6 +26,7 @@ constexpr State Apply(State s, Choice choice, Context c) {
  if(!Valid(s.Current)||s.Attraction<0||s.Attraction>100||!c.SafeConversation)return s;
  if(choice==Choice::Separate && Active(s.Current)){s.Current=Stage::Separated;return s;}
  if(!c.BothAdults||!c.Eligible||!c.MutualAgreement||c.Trust< -100||c.Trust>100)return s;
+ if(!c.AuthoredMilestone)return s;
  switch(choice){
  case Choice::AskToDate:
   if(s.Current==Stage::None&&s.Attraction>=35&&c.Trust>=30)s.Current=Stage::Dating;
@@ -54,15 +56,15 @@ constexpr State Observe(State s, Interaction event, Context c, bool Verified, bo
  if(!c.BothAdults||!c.Eligible||!c.MutualAgreement||c.Trust< -100||c.Trust>100||s.Current==Stage::Separated)return s;
  int delta=0;
  switch(event){
- case Interaction::Conversation: delta=1;break;
- case Interaction::SharedActivity: delta=3;break;
- case Interaction::Affection: if(CanOfferAffection(s,c))delta=2;break;
+ case Interaction::Conversation: delta=0;break;
+ case Interaction::SharedActivity: if(c.AuthoredMilestone)delta=15;break;
+ case Interaction::Affection: if(c.AuthoredMilestone&&CanOfferAffection(s,c))delta=5;break;
  case Interaction::BrokenPromise: break;
  }
  s.Attraction=MoonfallLivingWorld::Clamp(s.Attraction+delta,0,100);
  return s;
 }
-constexpr Context Accepted{true,true,true,true,100};
+constexpr Context Accepted{true,true,true,true,100,true};
 static_assert(Apply({Stage::None,100},Choice::AskToDate,{true,true,false,true,100}).Current==Stage::None);
 static_assert(Apply({Stage::None,0},Choice::AskToDate,Accepted).Current==Stage::None);
 static_assert(Apply({Stage::None,35},Choice::AskToDate,Accepted).Current==Stage::Dating);
@@ -79,4 +81,10 @@ static_assert(Apply({Stage::Separated,60},Choice::Reconcile,Accepted).Current==S
 static_assert(Apply({Stage::Separated,59},Choice::Reconcile,Accepted).Current==Stage::Separated);
 static_assert(Observe({Stage::Separated,60},Interaction::SharedActivity,Accepted,true,false).Attraction==60);
 static_assert(Observe({Stage::Dating,50},Interaction::SharedActivity,Accepted,false,false).Attraction==50);
+// Story milestones, not routine dialogue or repeated affection, drive progression.
+static_assert(Apply({Stage::None,100},Choice::AskToDate,{true,true,true,true,100,false}).Current==Stage::None);
+static_assert(Observe({Stage::None,20},Interaction::Conversation,Accepted,true,false).Attraction==20);
+static_assert(Observe({Stage::None,20},Interaction::SharedActivity,{true,true,true,true,100,false},true,false).Attraction==20);
+static_assert(Observe({Stage::None,20},Interaction::SharedActivity,Accepted,true,false).Attraction==35);
+static_assert(Observe({Stage::Dating,50},Interaction::Affection,{true,true,true,true,100,false},true,false).Attraction==50);
 } // namespace MoonfallRomance
