@@ -148,6 +148,21 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertLess(overlap.index("bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened&&!bCacheSealActivated"), overlap.index("bCacheSealActivated=true"))
         self.assertIn('TEXT("Dormant seal | Awaken the echo rune")', overlap)
 
+    def test_hidden_cache_rarity_preserves_persisted_codes_and_normal_roll(self):
+        hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        self.assertIn("friend class AMoonfallDungeonLayout;", header)
+        self.assertIn("GetOrCreateDungeonTreasureCodeInternal(Zone,Dungeon,Chamber,LayoutSeed,false)", hero)
+        self.assertIn("GetOrCreateDungeonTreasureCodeInternal(ZoneIndex,DungeonIndex,ChamberIndex,GetEffectiveLayoutSeed(),true)", layout)
+        body = hero.split("int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCodeInternal(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(body.index("DungeonTreasureStates[Key] != 0"), body.index("const int32 RewardRarity"))
+        self.assertIn("bHiddenCache?FMath::Min(5,FMath::Max(3,Rarity)+(Zone>=4?1:0)):Rarity", body)
+        self.assertIn("EncodeFullItem(Slot,Affix,RewardRarity,Tier)", body)
+        self.assertIn("DungeonTreasureStates = Previous;", body)
+        self.assertEqual([max(3, roll) for roll in range(2, 6)], [3, 3, 4, 5])
+        self.assertEqual([min(5, max(3, roll)+1) for roll in range(2, 6)], [4, 4, 5, 5])
+
     def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
