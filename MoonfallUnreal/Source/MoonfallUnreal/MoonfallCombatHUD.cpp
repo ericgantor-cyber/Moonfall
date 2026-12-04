@@ -2988,6 +2988,39 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor::White,Book.TabX+9.f,Book.TabY+5.f,
       nullptr,Book.Width<500.f ? 0.67f : 0.79f);
   if (Hero->bSpellBookOpen) {
+   namespace SB=MoonfallSpellBook;
+   const bool bSagePage=SB::IsSageEntry(Hero->SpellBookSelection);
+   if(SB::SageTabWidth(Book)>=70.f){
+    const float TX=SB::SageTabX(Book),TW=SB::SageTabWidth(Book);
+    DrawRect(FLinearColor(0.30f,0.23f,0.44f,0.98f),TX,Book.TabY,TW,Book.TabHeight);
+    DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
+    DrawText(bSagePage?TEXT("SPELLS"):TEXT("SAGE"),FLinearColor::White,TX+8.f,Book.TabY+5.f,nullptr,0.66f);
+   }
+   if(bSagePage){
+    const int SelectedId=SB::SageTechniqueId(Hero->SpellBookSelection);
+    for(int Id=1;Id<=6;++Id){
+     const float Y=Book.RowY+(Id-1)*Book.RowGap;
+     const bool Earned=Hero->HasSageTechnique(Id),Chosen=SelectedId==Id;
+     DrawRect(Chosen?FLinearColor(0.31f,0.30f,0.48f,0.99f):FLinearColor(0.10f,0.12f,0.21f,0.96f),Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     if(Chosen)DrawSelectionRail(Book.RowX,Y,Book.RowHeight);
+     DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     const bool Left=Hero->GetEquippedSageTechnique(true)==Id;
+     const bool Right=Hero->GetEquippedSageTechnique(false)==Id&&Hero->bRightHandSpellReadied;
+     const FString Row=FString::Printf(TEXT("%s  %s%s%s"),ANSI_TO_TCHAR(SB::TechniqueName(Id)),Earned?TEXT(""):TEXT("[LOCKED]"),Left?TEXT(" L"):TEXT(""),Right?TEXT(" R"):TEXT(""));
+     DrawText(Row,Earned?FLinearColor::White:FLinearColor(0.63f,0.62f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.63f:0.85f);
+    }
+    if(SB::HasCompactReadiness(Book)){
+     const bool Earned=Hero->HasSageTechnique(SelectedId);
+     const int School=SB::TechniqueSchool(SelectedId);
+     const FString Name=FString::Printf(TEXT("%s | %s"),ANSI_TO_TCHAR(SB::TechniqueName(SelectedId)),Earned?TEXT("LEARNED"):TEXT("LOCKED"));
+     DrawText(Name,FLinearColor(0.80f,0.72f,0.98f),Book.RowX,Book.DetailsY,nullptr,0.68f);
+     if(SB::HasFullDetails(Book)){
+      const FString Effect=FString::Printf(TEXT("%s | %s reaction"),ANSI_TO_TCHAR(SB::TechniqueDescription(SelectedId)),ANSI_TO_TCHAR(SB::ReactionName(static_cast<SB::ReactionId>(SelectedId))));
+      DrawText(Effect,FLinearColor(0.82f,0.85f,0.94f),Book.RowX,Book.DetailsY+23.f,nullptr,0.60f);
+      if(SB::IsValid(School))DrawText(FString::Printf(TEXT("Uses %s | %.0f mana"),ANSI_TO_TCHAR(SB::Spells[School].Name),SB::Spells[School].ManaCost),FLinearColor(0.72f,0.88f,0.92f),Book.RowX,Book.DetailsY+49.f,nullptr,0.60f);
+     }
+    }
+   }else{
    const int32 SelectedSpell = FMath::Clamp(Hero->SpellBookSelection,
        0,MoonfallSpellBook::SpellCount-1);
    for (int32 School=0; School<MoonfallSpellBook::SpellCount; ++School) {
@@ -3181,16 +3214,18 @@ void AMoonfallCombatHUD::DrawHUD()
      }
     }
    }
-   DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),
+   }
+   const bool bCanEquip=!bSagePage||Hero->HasSageTechnique(SB::SageTechniqueId(Hero->SpellBookSelection));
+   DrawRect(bCanEquip?FLinearColor(0.22f,0.32f,0.46f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawRect(FLinearColor(0.24f,0.43f,0.34f,0.98f),
+   DrawRect(bCanEquip?FLinearColor(0.24f,0.43f,0.34f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawText(TEXT("EQUIP LEFT"),FLinearColor::White,
+   DrawText(bCanEquip?TEXT("EQUIP LEFT"):TEXT("LOCKED"),FLinearColor::White,
       Book.EquipLeftX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
-   DrawText(TEXT("EQUIP RIGHT"),FLinearColor::White,
+   DrawText(bCanEquip?TEXT("EQUIP RIGHT"):TEXT("LOCKED"),FLinearColor::White,
       Book.EquipRightX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
    if (Book.Width >= 440.f)
