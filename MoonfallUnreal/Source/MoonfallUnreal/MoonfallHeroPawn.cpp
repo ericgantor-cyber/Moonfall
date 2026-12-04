@@ -4725,7 +4725,12 @@ void AMoonfallHeroPawn::MeleeAttack()
   ApplyConfirmedHitFeedback(Now, Dealt, Enemy->bBoss, Enemy->Health <= 0.f);
   if (Enemy->Health > 0.f && (HitComboStage == 4 || HitComboStage == 8
       || HitComboStage == 12)) {
-   Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));
+   const bool bLegendaryEligible=HasAuthority()&&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+   const float LegendaryPressure=MoonfallAttributes::LegendaryComboPosture(Now,LastLegendaryComboPostureAt,
+       HitComboStage,HasLegendaryPerk(0),bLegendaryEligible,Enemy->bBoss);
+   if(LegendaryPressure>0.f)LastLegendaryComboPostureAt=Now;
+   Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f)+LegendaryPressure);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
    if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
    Enemy->RegisterComboMilestone(HitComboStage);
