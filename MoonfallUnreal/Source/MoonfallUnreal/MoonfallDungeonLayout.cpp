@@ -858,10 +858,40 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
 
 void AMoonfallDungeonLayout::OpenCacheStoneDoor()
 {
- if(!IsValid(CacheStoneDoor))return;
+ if(!IsValid(CacheStoneDoor)||bCacheDoorReleased)return;
  // One-way release for this actor lifetime: never close on a player.
+ bCacheDoorReleased=true;
  CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- CacheStoneDoor->SetHiddenInGame(true);
+ if(!bEnableCacheAlcove||!GetWorld()||CacheStoneDoor->bHiddenInGame){
+  CacheStoneDoor->SetHiddenInGame(true);
+  return;
+ }
+ CacheDoorClosedLocation=CacheStoneDoor->GetRelativeLocation();
+ if(CacheDoorClosedLocation.ContainsNaN()){
+  CacheStoneDoor->SetHiddenInGame(true);
+  return;
+ }
+ CacheDoorOpeningStep=0;
+ GetWorldTimerManager().SetTimer(CacheDoorOpeningTimer,this,&AMoonfallDungeonLayout::AdvanceCacheDoorOpening,0.05f,true);
+}
+
+void AMoonfallDungeonLayout::AdvanceCacheDoorOpening()
+{
+ if(!GetWorld())return;
+ if(!IsValid(CacheStoneDoor)||IsActorBeingDestroyed()){
+  GetWorldTimerManager().ClearTimer(CacheDoorOpeningTimer);
+  return;
+ }
+ // Twelve bounded visual steps; collision was released before animation.
+ constexpr int32 Steps=12;
+ const float T=static_cast<float>(++CacheDoorOpeningStep)/Steps;
+ const float Alpha=FMath::Clamp(T,0.f,1.f);
+ const float Smooth=Alpha*Alpha*(3.f-2.f*Alpha);
+ CacheStoneDoor->SetRelativeLocation(CacheDoorClosedLocation+FVector(0.f,0.f,300.f*Smooth));
+ if(CacheDoorOpeningStep>=Steps){
+  CacheStoneDoor->SetHiddenInGame(true);
+  GetWorldTimerManager().ClearTimer(CacheDoorOpeningTimer);
+ }
 }
 
 void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
