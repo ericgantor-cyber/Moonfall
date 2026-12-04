@@ -1110,6 +1110,9 @@ public:
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
  friend class AMoonfallMasteryOrb;
+ friend class AMoonfallDungeonLayout;
+ // Only the validated native dungeon layout can request an enhanced cache.
+ int32 GetOrCreateDungeonTreasureCodeInternal(int32 Zone,int32 Dungeon,int32 Chamber,int32 LayoutSeed,bool bHiddenCache);
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
