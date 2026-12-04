@@ -2160,16 +2160,19 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-47.f,nullptr,0.65f);
    if (MenuHeight>=510.f) {
     const auto& Sample=Hero->GetPerformanceAudit();
+    const bool bFreshSample=MoonfallPerformance::FreshSample(Hero->GetPerformanceSampleAge(FPlatformTime::Seconds()));
     float CurrentScale=100.f, Normalized=0.f, MinScale=50.f, MaxScale=100.f;
     if (Settings) Settings->GetResolutionScaleInformationEx(CurrentScale,Normalized,MinScale,MaxScale);
-    const auto Action=MoonfallPerformance::Recommend(Sample,
-      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale),Settings?Settings->GetFrameRateLimit():0.f);
-    const TCHAR* Hint=Action==MoonfallPerformance::EAction::LowerPreset?TEXT("Lower preset"):
+    const auto Action=bFreshSample?MoonfallPerformance::Recommend(Sample,
+      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale),Settings?Settings->GetFrameRateLimit():0.f)
+      :MoonfallPerformance::EAction::Collect;
+    const TCHAR* Hint=Sample.Ready&&!bFreshSample?TEXT("Stale - resume play"):
+      Action==MoonfallPerformance::EAction::LowerPreset?TEXT("Lower preset"):
       Action==MoonfallPerformance::EAction::LowerRenderScale?TEXT("Lower scale"):
       Action==MoonfallPerformance::EAction::AtMinimum?TEXT("Try lower resolution"):
       Action==MoonfallPerformance::EAction::ReviewHitches?TEXT("Review stutters"):
       Action==MoonfallPerformance::EAction::Keep?TEXT("Keep & monitor"):TEXT("Collecting");
-    const auto Stage=MoonfallPerformance::LikelyStage(Hero->GetStageAudit(),Sample);
+    const auto Stage=bFreshSample?MoonfallPerformance::LikelyStage(Hero->GetStageAudit(),Sample):MoonfallPerformance::EStage::Unknown;
     const TCHAR* StageLabel=Stage==MoonfallPerformance::EStage::GPU?TEXT("GPU"):
       Stage==MoonfallPerformance::EStage::Game?TEXT("Game CPU"):
       Stage==MoonfallPerformance::EStage::Render?TEXT("Render CPU"):

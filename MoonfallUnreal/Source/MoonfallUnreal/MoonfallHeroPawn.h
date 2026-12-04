@@ -738,6 +738,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float CombatTextScale = 1.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Accessibility") float BossWarningScale = 1.f;
  const MoonfallPerformance::FSnapshot& GetPerformanceAudit() const { return PerformanceAudit.Snapshot; }
+ double GetPerformanceSampleAge(double Now) const { return PerformanceAudit.SampleAge(Now); }
  // Cached RHI-reported bytes; negative means unavailable.
  const MoonfallPerformance::FStageAudit& GetStageAudit() const { return StageAudit; }
  int64 GetAuditDedicatedVideoMemory() const { return AuditDedicatedVideoMemory; }
