@@ -86,6 +86,7 @@ bool AMoonfallHeroPawn::ClaimDivineCampaignReward(int32 GodIndex){
  std::array<Age::Record,4> records{};
  for(int i=0;i<4;++i)if(!Age::Decode(GetDivineCampaignRecord(i),records[i]))return false;
  const auto god=static_cast<Age::God>(GodIndex);
+ if(!ValidateDivineWeaponInstances(DivineRewardClaims,DivineWeaponInstances,BagInstanceIds,InventoryItemCodes,VaultInstanceIds,VaultItemCodes,NextInventoryInstanceId))return false;
  const int NextClaims=Age::Claim(DivineRewardClaims,god,records,true);
  if(NextClaims<0)return false;
  const int Code=MoonfallEquipmentLayout::EncodeFullItem(0,Age::RewardTrait(god),5,
@@ -97,16 +98,20 @@ bool AMoonfallHeroPawn::ClaimDivineCampaignReward(int32 GodIndex){
  const int64 Instance=AllocateInventoryInstanceId();
  if(Instance<=0)return false;
  const int OldClaims=DivineRewardClaims;
+ const TArray<int64> OldRelics=DivineWeaponInstances;
  const int OldSelection=InventorySelection;
  const int Added=InventoryItemCodes.Add(Code);
  BagInstanceIds.Add(Instance);
  DivineRewardClaims=NextClaims;
+ if(DivineWeaponInstances.Num()==0)DivineWeaponInstances.Init(0,4);
+ DivineWeaponInstances[GodIndex]=Instance;
  MarkEquipmentInventoryDirty();
  if(!SaveWorldProgress()){
   InventoryItemCodes.RemoveAt(Added);
   BagInstanceIds.RemoveAt(Added);
   NextInventoryInstanceId=OldNextId;
   DivineRewardClaims=OldClaims;
+  DivineWeaponInstances=OldRelics;
   MarkEquipmentInventoryDirty();
   InventorySelection=OldSelection;
   return false;
@@ -114,4 +119,37 @@ bool AMoonfallHeroPawn::ClaimDivineCampaignReward(int32 GodIndex){
  ReconcileCraftedInventorySelection();
  SecondsSinceLastWorldSave=0.f;
  return true;
+}
+
+bool AMoonfallHeroPawn::ValidateDivineWeaponInstances(int32 Claims,const TArray<int64>& Relics,
+ const TArray<int64>& BagIds,const TArray<int32>& BagCodes,const TArray<int64>& VaultIds,
+ const TArray<int32>& VaultCodes,int64 NextId){
+ if(Claims<0||Claims>15||NextId<=0)return false;
+ if(Relics.Num()==0)return true; // Legacy claims have no known item identity.
+ if(Relics.Num()!=4||BagIds.Num()!=BagCodes.Num()||VaultIds.Num()!=VaultCodes.Num())return false;
+ for(int i=0;i<4;++i){
+  const int64 Id=Relics[i];
+  if(Id==0)continue;
+  if(Id<0||Id>=NextId||!(Claims&(1<<i)))return false;
+  for(int j=0;j<i;++j)if(Relics[j]==Id)return false;
+  const int Bag=BagIds.Find(Id),Vault=VaultIds.Find(Id);
+  if((Bag==INDEX_NONE)==(Vault==INDEX_NONE))return false;
+  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Bag!=INDEX_NONE?BagCodes[Bag]:VaultCodes[Vault]);
+  if(!Item.IsValid()||Item.Slot!=0||Item.Rarity!=5)return false;
+ }
+ return true;
+}
+bool AMoonfallHeroPawn::IsDivineWeaponInstance(int64 InstanceId) const{
+ return InstanceId>0&&DivineWeaponInstances.Num()==4&&DivineWeaponInstances.Contains(InstanceId);
+}
+FString AMoonfallHeroPawn::GetDivineWeaponName(int64 InstanceId) const{
+ if(!IsDivineWeaponInstance(InstanceId))return FString();
+ const int Index=DivineWeaponInstances.Find(InstanceId);
+ if(Index<0||Index>=4||!IsDivineRewardClaimed(Index))return FString();
+ return FString(UTF8_TO_TCHAR(Age::Quests[Index].Relic));
+}
+FString AMoonfallHeroPawn::GetBagWeaponLabel(int32 BagIndex) const{
+ if(!InventoryItemCodes.IsValidIndex(BagIndex))return FString();
+ const FString Name=GetDivineWeaponName(GetBagItemInstanceId(BagIndex));
+ return Name.IsEmpty()?GetWeaponItemLabel(InventoryItemCodes[BagIndex]):Name;
 }
