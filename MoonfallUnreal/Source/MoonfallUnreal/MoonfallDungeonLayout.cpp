@@ -158,6 +158,14 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  CacheRuneTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
  CacheRuneTrigger->SetGenerateOverlapEvents(false);
  CacheRuneTrigger->SetCanEverAffectNavigation(false);
+ CacheEchoRuneTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheEchoRuneTrigger"));
+ CacheEchoRuneTrigger->SetupAttachment(Root);
+ CacheEchoRuneTrigger->InitBoxExtent(FVector(50.f,45.f,110.f));
+ CacheEchoRuneTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheEchoRuneTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheEchoRuneTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheEchoRuneTrigger->SetGenerateOverlapEvents(false);
+ CacheEchoRuneTrigger->SetCanEverAffectNavigation(false);
  CachePlateTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CachePlateTrigger"));
  CachePlateTrigger->SetupAttachment(Root);
  CachePlateTrigger->InitBoxExtent(FVector(60.f,55.f,12.f));
@@ -338,6 +346,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   if(bEnableCacheAlcove&&Chamber==CacheChamber){
    AddWallOrnaments(ShrineFocusArt,X-160.f,-CacheSide(ZoneIndex,DungeonIndex));
    AddWallOrnaments(ChamberCrystalArt,X-400.f,CacheSide(ZoneIndex,DungeonIndex));
+   if(ZoneIndex>=4)AddWallOrnaments(ChamberCrystalArt,X-400.f,-CacheSide(ZoneIndex,DungeonIndex));
   }
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
@@ -423,6 +432,13 @@ void AMoonfallDungeonLayout::BeginPlay()
     CacheRuneTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
     CacheRuneTrigger->SetGenerateOverlapEvents(true);
     CacheRuneTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
+   if(ZoneIndex>=4&&IsValid(CacheEchoRuneTrigger)){
+    CacheEchoRuneTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength-240.f,-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+    CacheEchoRuneTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    bCacheEchoRuneRequired=true;
+    CacheEchoRuneTrigger->SetGenerateOverlapEvents(true);
+    CacheEchoRuneTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
    }
    // Later provinces add a grounded pressure-plate step; missing optional
    // components must not make a puzzle impossible to complete.
@@ -945,7 +961,7 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
  int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
 {
- if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach&&Overlapped!=CacheRuneTrigger&&Overlapped!=CachePlateTrigger)||HiddenCacheChamber==INDEX_NONE)return;
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach&&Overlapped!=CacheRuneTrigger&&Overlapped!=CachePlateTrigger&&Overlapped!=CacheEchoRuneTrigger)||HiddenCacheChamber==INDEX_NONE)return;
  auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
@@ -965,14 +981,29 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  if(Overlapped==CacheRuneTrigger){
   if(bEnableCacheAlcove&&!bCacheSealActivated){
    bCacheRuneAwakened=true;
-   ShowPuzzleHint(bCachePlateRequired?TEXT("Rune awakened | Find the pressure plate"):TEXT("Rune awakened | Seek the ritual focus"));
+   ShowPuzzleHint(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened?TEXT("Rune awakened | Find its echo"):
+    bCachePlateRequired&&!bCachePlatePressed?TEXT("Rune awakened | Find the pressure plate"):TEXT("Rune awakened | Seek the ritual focus"));
   }
+  return;
+ }
+ if(Overlapped==CacheEchoRuneTrigger){
+  if(!bCacheEchoRuneRequired||bCacheSealActivated)return;
+  if(!bCacheRuneAwakened){
+   ShowPuzzleHint(TEXT("Dormant echo | Awaken the first rune"));
+   return;
+  }
+  bCacheEchoRuneAwakened=true;
+  ShowPuzzleHint(bCachePlateRequired&&!bCachePlatePressed?TEXT("Echo awakened | Find the pressure plate"):TEXT("Echo awakened | Seek the ritual focus"));
   return;
  }
  if(Overlapped==CachePlateTrigger){
   if(!bCachePlateRequired||bCacheSealActivated)return;
   if(!bCacheRuneAwakened){
    ShowPuzzleHint(TEXT("Dormant plate | Awaken the ancient rune"));
+   return;
+  }
+  if(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened){
+   ShowPuzzleHint(TEXT("Dormant plate | Awaken the echo rune"));
    return;
   }
   const auto* Movement=Hero->GetCharacterMovement();
@@ -991,6 +1022,11 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
    if(!bCacheRuneAwakened&&!bCacheSealActivated
       &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
     ShowPuzzleHint(TEXT("Dormant seal | Awaken the ancient rune"));
+    return;
+   }
+   if(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened&&!bCacheSealActivated
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+    ShowPuzzleHint(TEXT("Dormant seal | Awaken the echo rune"));
     return;
    }
    if(bCachePlateRequired&&!bCachePlatePressed&&!bCacheSealActivated
