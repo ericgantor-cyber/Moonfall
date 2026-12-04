@@ -932,9 +932,38 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawLiveMenuHitCue();
     return;
    }
-   const float W = FMath::Min(490.f, FMath::Max(260.f, Canvas->SizeX - 24.f));
-   const float H = Hero->GetResidentContextPanelHeight(Canvas->SizeY);
-   const float L = (Canvas->SizeX - W) * 0.5f, T = (Canvas->SizeY - H) * 0.5f;
+   const auto ResidentViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY);
+   const float ResidentScale=ResidentViewport.Scale;
+   const auto& PhysicalChrome=DrawModalChrome;
+   const auto& PhysicalHover=DrawHoverFrame;
+   const auto& PhysicalSigil=DrawMoonfallSigil;
+   const auto& PhysicalCrest=DrawFactionCrest;
+   const auto& PhysicalRail=DrawSelectionRail;
+   const auto DrawRect=[this,ResidentScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+    this->DrawRect(Ink,X*ResidentScale,Y*ResidentScale,W*ResidentScale,H*ResidentScale);
+   };
+   const auto DrawText=[this,ResidentScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){
+    this->DrawText(Label,Ink,X*ResidentScale,Y*ResidentScale,Font,Size*ResidentScale);
+   };
+   const auto DrawModalChrome=[&](float X,float Y,float W,float H,const FLinearColor& Ink){
+    PhysicalChrome(X*ResidentScale,Y*ResidentScale,W*ResidentScale,H*ResidentScale,Ink);
+   };
+   const auto DrawHoverFrame=[&](float X,float Y,float W,float H){
+    PhysicalHover(X*ResidentScale,Y*ResidentScale,W*ResidentScale,H*ResidentScale);
+   };
+   const auto DrawMoonfallSigil=[&](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+    PhysicalSigil(X*ResidentScale,Y*ResidentScale,R*ResidentScale,Ink,Kind);
+   };
+   const auto DrawFactionCrest=[&](float X,float Y,float R,int32 Faction,const FLinearColor& Ink){
+    PhysicalCrest(X*ResidentScale,Y*ResidentScale,R*ResidentScale,Faction,Ink);
+   };
+   const auto DrawSelectionRail=[&](float X,float Y,float H){
+    if(ResidentScale==1.f)PhysicalRail(X,Y,H);
+    else DrawRect(FLinearColor(1.f,0.80f,0.37f,0.98f),X,Y,4.f,H);
+   };
+   const float W = FMath::Min(490.f, FMath::Max(260.f, ResidentViewport.Width - 24.f));
+   const float H = Hero->GetResidentContextPanelHeight(ResidentViewport.Height);
+   const float L = (ResidentViewport.Width - W) * 0.5f, T = (ResidentViewport.Height - H) * 0.5f;
    DrawRect(FLinearColor(0.025f, 0.028f, 0.07f, 0.96f), L, T, W, H);
    DrawRect(FLinearColor(0.42f, 0.28f, 0.68f, 0.90f), L, T, W, 5.f);
    DrawModalChrome(L,T,W,H,FLinearColor(0.55f,0.38f,0.70f,0.98f));
@@ -960,7 +989,7 @@ void AMoonfallCombatHUD::DrawHUD()
        FLinearColor(0.81f,0.64f,0.94f),2);
    }
    DrawText(Resident->DisplayName.ToString(), FLinearColor::White,
-     L + 18.f, T + 16.f, nullptr, Canvas->SizeX < 900.f ? 0.95f : 1.25f);
+     L + 18.f, T + 16.f, nullptr, ResidentViewport.Width < 900.f ? 0.95f : 1.25f);
    // Keep absolute values visible in both the choice list and confirmation.
    // Use the same bounded values as the consequence previews below.
    if(Hero->bResidentMoralMenu){
@@ -1089,7 +1118,9 @@ void AMoonfallCombatHUD::DrawHUD()
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
    if (const APlayerController* PC = Cast<APlayerController>(Hero->GetController()))
-    bCursorInMenu = PC->bShowMouseCursor && PC->GetMousePosition(CursorX, CursorY);
+    bCursorInMenu = PC->bShowMouseCursor && PC->GetMousePosition(CursorX, CursorY)
+       && FMath::IsFinite(CursorX) && FMath::IsFinite(CursorY);
+   CursorX=ResidentViewport.ToLogical(CursorX);CursorY=ResidentViewport.ToLogical(CursorY);
    const float Pitch=Hero->GetResidentContextRowPitch(H);
    for (int32 Row = 0; Row < Hero->GetResidentContextRowCount(); ++Row) {
     const FBox2D Bounds=Hero->GetResidentContextActionBounds(Row,W,H);
@@ -1136,7 +1167,7 @@ void AMoonfallCombatHUD::DrawHUD()
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, (Hero->bResidentMoralMenu||bShowLocalWelfare)&&W<440.f?0.60f:0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
-    else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString());
+    else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
@@ -1182,7 +1213,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)) DrawText(TEXT("Click choice  |  D-pad up/down + A  |  Esc / RMB: close"),
        FLinearColor(0.80f,0.79f,0.92f), L + 18.f, T + H - 31.f, nullptr,
-       Canvas->SizeX < 850.f ? 0.65f : 0.78f);
+       ResidentViewport.Width < 850.f ? 0.65f : 0.78f);
    DrawLiveMenuHitCue();
    return;
   }
