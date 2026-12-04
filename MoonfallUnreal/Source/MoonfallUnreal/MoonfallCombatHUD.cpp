@@ -721,42 +721,65 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawLiveMenuHitCue();
    return;
   }
+  const float TalentScale=P.Scale;
+  const auto TalentRect=[this,TalentScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+   this->DrawRect(Ink,X*TalentScale,Y*TalentScale,W*TalentScale,H*TalentScale);
+  };
+  const auto TalentText=[this,TalentScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){
+   this->DrawText(Label,Ink,X*TalentScale,Y*TalentScale,Font,Size*TalentScale);
+  };
+  const auto TalentLine=[this,TalentScale](float X1,float Y1,float X2,float Y2,const FLinearColor& Ink,float Thickness){
+   this->DrawLine(X1*TalentScale,Y1*TalentScale,X2*TalentScale,Y2*TalentScale,Ink,Thickness*TalentScale);
+  };
+  const auto TalentHover=[&DrawHoverFrame,TalentScale](float X,float Y,float W,float H){
+   DrawHoverFrame(X*TalentScale,Y*TalentScale,W*TalentScale,H*TalentScale);
+  };
+  const auto TalentChrome=[&DrawModalChrome,TalentScale](float X,float Y,float W,float H,const FLinearColor& Ink){
+   DrawModalChrome(X*TalentScale,Y*TalentScale,W*TalentScale,H*TalentScale,Ink);
+  };
+  const auto TalentSigil=[&DrawMoonfallSigil,TalentScale](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+   DrawMoonfallSigil(X*TalentScale,Y*TalentScale,R*TalentScale,Ink,Kind);
+  };
+  const auto TalentRail=[&TalentRect,&DrawSelectionRail,TalentScale](float X,float Y,float H){
+   if(TalentScale==1.f)DrawSelectionRail(X,Y,H);
+   else TalentRect(FLinearColor(1.f,0.80f,0.37f,0.98f),X,Y,4.f,H);
+  };
   const float L=float(P.Panel.X),T=float(P.Panel.Y),W=float(P.Panel.W),H=float(P.Panel.H);
   const int Branch=FMath::Clamp(Hero->TalentWebBranch,0,2);
   const int Points=Hero->GetAvailableTalentPoints();
   const bool FullRanks=true; // fixed-size rank ledger validated by save loader
-  DrawRect(FLinearColor(0.035f,0.032f,0.065f,0.97f),L,T,W,H);
-  DrawRect(FLinearColor(0.53f,0.34f,0.74f,1.f),L,T,W,5.f);
-  DrawModalChrome(L,T,W,H,FLinearColor(0.57f,0.37f,0.73f,0.98f));
-  if (W>=420.f) DrawMoonfallSigil(L+W-65.f,T+25.f,10.f,FLinearColor(0.87f,0.69f,0.98f),3);
-  DrawText(TEXT("MOONFALL | CONSTELLATION WEB"),
+  TalentRect(FLinearColor(0.035f,0.032f,0.065f,0.97f),L,T,W,H);
+  TalentRect(FLinearColor(0.53f,0.34f,0.74f,1.f),L,T,W,5.f);
+  TalentChrome(L,T,W,H,FLinearColor(0.57f,0.37f,0.73f,0.98f));
+  if (W>=420.f) TalentSigil(L+W-65.f,T+25.f,10.f,FLinearColor(0.87f,0.69f,0.98f),3);
+  TalentText(TEXT("MOONFALL | CONSTELLATION WEB"),
       FLinearColor(0.95f,0.86f,0.99f),L+20.f,T+14.f,nullptr,
-      Canvas->SizeX<850.f ? 0.92f : 1.20f);
-  DrawText(FString::Printf(TEXT("LEVEL %d  |  TALENT POINTS: %d"),
+      P.ToLogical(Canvas->SizeX)<850.f ? 0.92f : 1.20f);
+  TalentText(FString::Printf(TEXT("LEVEL %d  |  TALENT POINTS: %d"),
       Hero->Level,Points),FLinearColor(0.88f,0.85f,0.71f),
       L+20.f,T+87.f,nullptr,0.82f);
   const auto Close=MoonfallTalentWeb::CloseRect(P);
-  DrawRect(FLinearColor(0.36f,0.17f,0.23f,0.95f),
+  TalentRect(FLinearColor(0.36f,0.17f,0.23f,0.95f),
       float(Close.X),float(Close.Y),float(Close.W),float(Close.H));
-  DrawHoverFrame(float(Close.X),float(Close.Y),float(Close.W),float(Close.H));
-  DrawText(TEXT("X"),FLinearColor::White,float(Close.X+9),float(Close.Y+5),nullptr,0.84f);
+  TalentHover(float(Close.X),float(Close.Y),float(Close.W),float(Close.H));
+  TalentText(TEXT("X"),FLinearColor::White,float(Close.X+9),float(Close.Y+5),nullptr,0.84f);
   static const TCHAR* BranchNames[3]={TEXT("MIGHT"),TEXT("AGILITY"),TEXT("ARCANA")};
   static const FLinearColor BranchColors[3]={
     FLinearColor(0.83f,0.38f,0.38f),FLinearColor(0.38f,0.74f,0.60f),
     FLinearColor(0.63f,0.44f,0.91f)};
   for(int B=0;B<3;++B) {
    const auto Tab=MoonfallTalentWeb::BranchTab(P,B);
-   DrawRect(B==Branch?BranchColors[B]:FLinearColor(0.13f,0.12f,0.19f,0.94f),
+   TalentRect(B==Branch?BranchColors[B]:FLinearColor(0.13f,0.12f,0.19f,0.94f),
       float(Tab.X),float(Tab.Y),float(Tab.W),float(Tab.H));
-   if (B==Branch) DrawSelectionRail(float(Tab.X),float(Tab.Y),float(Tab.H));
-   if (Tab.W>=115) DrawMoonfallSigil(float(Tab.X+Tab.W-13),
+   if (B==Branch) TalentRail(float(Tab.X),float(Tab.Y),float(Tab.H));
+   if (Tab.W>=115) TalentSigil(float(Tab.X+Tab.W-13),
      float(Tab.Y+Tab.H/2),7.f,BranchColors[B],B);
-   DrawHoverFrame(float(Tab.X),float(Tab.Y),float(Tab.W),float(Tab.H));
-   DrawText(FString(BranchNames[B]),B==Branch?FLinearColor::Black:FLinearColor::White,
+   TalentHover(float(Tab.X),float(Tab.Y),float(Tab.W),float(Tab.H));
+   TalentText(FString(BranchNames[B]),B==Branch?FLinearColor::Black:FLinearColor::White,
        float(Tab.X+13.f),float(Tab.Y+6.f),nullptr,0.86f);
   }
   for(int Col=0;Col<P.VisibleTiers;++Col) {
-   DrawText(FString::Printf(TEXT("TIER %d"),P.FirstTier+Col),
+   TalentText(FString::Printf(TEXT("TIER %d"),P.FirstTier+Col),
        FLinearColor(0.65f,0.63f,0.76f),
        float(L+22.0+Col*(P.TileWidth+12.0)),T+108.f,nullptr,0.67f);
   }
@@ -771,16 +794,16 @@ void AMoonfallCombatHUD::DrawHUD()
    for(const int Parent:Parents) {
     const auto Source=MoonfallTalentWeb::NodeRect(P,Parent,Branch);
     if(Source.W<=0)continue;
-    DrawLine(float(Source.X+Source.W),float(Source.Y+Source.H/2),
+    TalentLine(float(Source.X+Source.W),float(Source.Y+Source.H/2),
         float(Dest.X),float(Dest.Y+Dest.H/2),
         FLinearColor(0.53f,0.43f,0.68f,0.72f),1.4f);
    }
   }
   // Six original engraved stat runes. Fixed-cost, static Canvas artwork.
-  const auto DrawTalentRune=[this](float X,float Y,MoonfallTalents::Stat Stat,
+  const auto DrawTalentRune=[&TalentLine](float X,float Y,MoonfallTalents::Stat Stat,
                                    const FLinearColor& Ink) {
-   const auto S=[this,X,Y,&Ink](float A,float B,float C,float D) {
-    DrawLine(X+A*7.f,Y+B*7.f,X+C*7.f,Y+D*7.f,Ink,1.35f);
+   const auto S=[&TalentLine,X,Y,&Ink](float A,float B,float C,float D) {
+    TalentLine(X+A*7.f,Y+B*7.f,X+C*7.f,Y+D*7.f,Ink,1.35f);
    };
    S(0,-1,1,0); S(1,0,0,1); S(0,1,-1,0); S(-1,0,0,-1);
    switch (Stat) {
@@ -821,9 +844,9 @@ void AMoonfallCombatHUD::DrawHUD()
      : Rank>0?FLinearColor(0.17f,0.32f,0.27f,0.97f)
      : CanBuy?FLinearColor(0.19f,0.19f,0.31f,0.96f)
      : FLinearColor(0.095f,0.095f,0.125f,0.95f);
-   DrawRect(Fill,float(NodeRect.X),float(NodeRect.Y),
+   TalentRect(Fill,float(NodeRect.X),float(NodeRect.Y),
       float(NodeRect.W),float(NodeRect.H));
-   DrawRect(Selected?FLinearColor(0.96f,0.79f,0.40f):BranchColors[Branch],
+   TalentRect(Selected?FLinearColor(0.96f,0.79f,0.40f):BranchColors[Branch],
       float(NodeRect.X),float(NodeRect.Y),4.f,float(NodeRect.H));
    // Reserve the lower-right corner for stat artwork, away from title and rank.
    if (NodeRect.W>=132 && NodeRect.H>=36) {
@@ -832,13 +855,13 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawTalentRune(float(NodeRect.X+NodeRect.W-14),
       float(NodeRect.Y+NodeRect.H-12),Node.AffectedStat,RuneInk);
    }
-   if (Selected) DrawHoverFrame(float(NodeRect.X),float(NodeRect.Y),
+   if (Selected) TalentHover(float(NodeRect.X),float(NodeRect.Y),
        float(NodeRect.W),float(NodeRect.H));
    const FString Name=FString(UTF8_TO_TCHAR(Node.Title)).Left(P.TileWidth<148?16:22);
-   DrawText(Name,Selected?FLinearColor::White:FLinearColor(0.87f,0.86f,0.89f),
+   TalentText(Name,Selected?FLinearColor::White:FLinearColor(0.87f,0.86f,0.89f),
       float(NodeRect.X+9),float(NodeRect.Y+5),nullptr,
       P.TileWidth<148?0.65f:0.77f);
-   DrawText(FString::Printf(TEXT("%d/%d | LV %d"),Rank,Node.MaxRank,Node.MinLevel),
+   TalentText(FString::Printf(TEXT("%d/%d | LV %d"),Rank,Node.MaxRank,Node.MinLevel),
       FLinearColor(0.72f,0.71f,0.79f),float(NodeRect.X+9),
       float(NodeRect.Y+NodeRect.H-20),nullptr,0.65f);
   }
@@ -869,27 +892,27 @@ void AMoonfallCombatHUD::DrawHUD()
      ? FString::Printf(TEXT("%s | +%.1f%%/RANK at 9m+ | RANK %d/%d"),
          UTF8_TO_TCHAR(Selected.Title),DisplayPerRank*0.5,CurrentRank,Selected.MaxRank)
      : Selected.IsPercent?Detail+TEXT(" | RAW"):Detail;
-  DrawText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
+  TalentText(BalancedDetail,FLinearColor(0.91f,0.83f,0.63f),
      L+20.f,T+H-117.f,nullptr,0.79f);
-  DrawText(TEXT("Page keys: row  Home or End: tier  D-pad: move  Wheel: pan"),
+  TalentText(TEXT("Page keys: row  Home or End: tier  D-pad: move  Wheel: pan"),
      FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-91.f,nullptr,
      W<760.f?0.54f:0.69f);
   const bool Arm=Hero->bTalentRespecArmed;
-  DrawText(Arm?TEXT("Reset all talents? Enter/A: confirm   LT: cancel"):TEXT("K/ESC: close   Enter/A: spend   LT: reset"),
+  TalentText(Arm?TEXT("Reset all talents? Enter/A: confirm   LT: cancel"):TEXT("K/ESC: close   Enter/A: spend   LT: reset"),
      FLinearColor(0.75f,0.74f,0.84f),L+20.f,T+H-69.f,nullptr,
      W<760.f?0.54f:0.69f);
   const auto Spend=MoonfallTalentWeb::SpendRect(P);
   const auto Respec=MoonfallTalentWeb::RespecRect(P);
-  DrawRect(Arm?FLinearColor(0.56f,0.26f,0.18f,0.96f):FLinearColor(0.16f,0.36f,0.27f,0.98f),
+  TalentRect(Arm?FLinearColor(0.56f,0.26f,0.18f,0.96f):FLinearColor(0.16f,0.36f,0.27f,0.98f),
       float(Spend.X),float(Spend.Y),float(Spend.W),float(Spend.H));
-  DrawHoverFrame(float(Spend.X),float(Spend.Y),float(Spend.W),float(Spend.H));
-  DrawText(Arm?TEXT("CONFIRM RESET"):TEXT("SPEND POINT"),FLinearColor::White,
+  TalentHover(float(Spend.X),float(Spend.Y),float(Spend.W),float(Spend.H));
+  TalentText(Arm?TEXT("CONFIRM RESET"):TEXT("SPEND POINT"),FLinearColor::White,
       float(Spend.X+15),float(Spend.Y+6),nullptr,0.75f);
-  DrawRect(Arm?FLinearColor(0.56f,0.26f,0.18f,0.96f)
+  TalentRect(Arm?FLinearColor(0.56f,0.26f,0.18f,0.96f)
       :FLinearColor(0.28f,0.18f,0.26f,0.96f),
       float(Respec.X),float(Respec.Y),float(Respec.W),float(Respec.H));
-  DrawHoverFrame(float(Respec.X),float(Respec.Y),float(Respec.W),float(Respec.H));
-  DrawText(Arm?TEXT("CANCEL"):TEXT("RESET TALENTS"),
+  TalentHover(float(Respec.X),float(Respec.Y),float(Respec.W),float(Respec.H));
+  TalentText(Arm?TEXT("CANCEL"):TEXT("RESET TALENTS"),
       FLinearColor::White,float(Respec.X+13),float(Respec.Y+6),nullptr,0.75f);
   DrawLiveMenuHitCue();
   return;
