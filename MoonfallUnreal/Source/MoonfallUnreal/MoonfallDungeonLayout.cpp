@@ -141,6 +141,14 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  CacheSealTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
  CacheSealTrigger->SetGenerateOverlapEvents(false);
  CacheSealTrigger->SetCanEverAffectNavigation(false);
+ CacheRuneTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheRuneTrigger"));
+ CacheRuneTrigger->SetupAttachment(Root);
+ CacheRuneTrigger->InitBoxExtent(FVector(65.f,55.f,110.f));
+ CacheRuneTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheRuneTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheRuneTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheRuneTrigger->SetGenerateOverlapEvents(false);
+ CacheRuneTrigger->SetCanEverAffectNavigation(false);
  CacheDoorApproach=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheDoorApproach"));
  CacheDoorApproach->SetupAttachment(Root);
  CacheDoorApproach->InitBoxExtent(FVector(100.f,45.f,110.f));
@@ -310,8 +318,10 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   // A subtle wall-side urn clue; the central passage remains unchanged.
   if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+(bEnableCacheAlcove?-120.f:80.f),CacheSide(ZoneIndex,DungeonIndex));
   // A contrasting ritual focus marks the seal on the opposite side.
-  if(bEnableCacheAlcove&&Chamber==CacheChamber)
+  if(bEnableCacheAlcove&&Chamber==CacheChamber){
    AddWallOrnaments(ShrineFocusArt,X-160.f,-CacheSide(ZoneIndex,DungeonIndex));
+   AddWallOrnaments(ChamberCrystalArt,X-400.f,CacheSide(ZoneIndex,DungeonIndex));
+  }
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -391,6 +401,12 @@ void AMoonfallDungeonLayout::BeginPlay()
    CacheSealTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
    CacheSealTrigger->SetGenerateOverlapEvents(true);
    CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   if(IsValid(CacheRuneTrigger)){
+    CacheRuneTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength-240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+    CacheRuneTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    CacheRuneTrigger->SetGenerateOverlapEvents(true);
+    CacheRuneTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
    if(IsValid(CacheStoneDoor)&&IsValid(CacheDoorApproach)&&IsValid(CacheStoneDoor->GetStaticMesh())){
     const float X=HiddenCacheChamber*ChamberLength+240.f;
     const float Side=CacheSide(ZoneIndex,DungeonIndex);
@@ -898,7 +914,7 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
  int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
 {
- if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach)||HiddenCacheChamber==INDEX_NONE)return;
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach&&Overlapped!=CacheRuneTrigger)||HiddenCacheChamber==INDEX_NONE)return;
  auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
@@ -915,8 +931,20 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
   Hero->DungeonPuzzleHintUntil=Now+5.0;
   Hero->DungeonPuzzleHintOrigin=Origin;
  };
+ if(Overlapped==CacheRuneTrigger){
+  if(bEnableCacheAlcove&&!bCacheSealActivated){
+   bCacheRuneAwakened=true;
+   ShowPuzzleHint(TEXT("Rune awakened | Seek the ritual focus"));
+  }
+  return;
+ }
  if(Overlapped==CacheSealTrigger){
   if(bEnableCacheAlcove){
+   if(!bCacheRuneAwakened&&!bCacheSealActivated
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+    ShowPuzzleHint(TEXT("Dormant seal | Awaken the ancient rune"));
+    return;
+   }
    bCacheSealActivated=true;
    OpenCacheStoneDoor();
    ShowPuzzleHint(TEXT("Ritual seal awakened | Explore the alcove"));
@@ -925,7 +953,7 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  }
  if(Overlapped==CacheDoorApproach){
   if(bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0)OpenCacheStoneDoor();
-  else ShowPuzzleHint(TEXT("Sealed doorway | Seek the ritual focus"));
+  else ShowPuzzleHint(TEXT("Sealed doorway | Seek ancient runes"));
   return;
  }
  // A restored hero inside the optional chamber can always exit.
