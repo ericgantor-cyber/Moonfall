@@ -504,15 +504,56 @@ inline constexpr int EquipRight = 7;
 inline constexpr int Tab = 8;
 inline constexpr int Close = 9;
 inline constexpr int None = -1;
+// Separate book entries preserve all six canonical school IDs and costs.
+inline constexpr int SageEntryCount=12,SagePage=10;
+constexpr bool IsSageEntry(int Entry){return Entry>=6&&Entry<SageEntryCount;}
+constexpr int SageTechniqueId(int Entry){return IsSageEntry(Entry)?Entry-5:0;}
+constexpr int TechniqueSchool(int Id){
+ switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
+}
+constexpr int TechniquePartner(int Id){
+ const int School=TechniqueSchool(Id);
+ if(School<0)return -1;
+ for(int Other=0;Other<SpellCount;++Other)if(static_cast<int>(ReactionPair(School,Other))==Id)return Other;
+ return -1;
+}
+constexpr const char* TechniqueName(int Id){
+ switch(Id){case 1:return "Glacial Rupture";case 2:return "Thunder Seal";case 3:return "Ashen Seal";case 4:return "Cinder Winter";case 5:return "Nullbind";case 6:return "Verdant Frost";default:return "";}
+}
+constexpr const char* TechniqueDescription(int Id){
+ switch(Id){case 1:return "Freeze";case 2:case 3:return "Weakness";case 4:case 6:return "Chill";case 5:return "Chill and weakness";default:return "";}
+}
+constexpr bool TechniqueUnlocked(int Id,int SchoolRank,int PartnerRank,int Bosses,unsigned Discoveries){
+ if(Id<1||Id>6||SchoolRank<0||SchoolRank>10||PartnerRank<0||PartnerRank>10||Bosses<0||Bosses>30||(Discoveries&~4095u)!=0u)return false;
+ const bool Advanced=Id==2||Id==4||Id==5;
+ return (Discoveries&(1u<<(Id+5)))!=0u&&SchoolRank>=(Advanced?9:8)&&PartnerRank>=(Advanced?9:8)&&Bosses>=(Advanced?15:10);
+}
+constexpr int ActiveTechnique(int Id,int School,int Reaction,bool Earned,bool Dual,int OtherHand){
+ return Earned&&Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&Reaction==Id&&(!Dual||OtherHand==Id)?Id:0;
+}
+inline bool ApplySageTechnique(int Id,FDebuffs& D,float Now,bool Eligible){
+ if(!Eligible||Id<1||Id>6||!std::isfinite(Now)||Now<0.f||!std::isfinite(Now+DebuffDuration)||Now+DebuffDuration<=Now)return false;
+ if(Id==1)return TryFreeze(D,Now,true);
+ if(Id==2||Id==3||Id==5)D.WeakenUntil=Now+DebuffDuration;
+ if(Id==4||Id==5||Id==6){
+  if(!DebuffActive(D.ChillUntil,Now))D.ChillSlow=0.20f;
+  D.ChillUntil=Now+DebuffDuration;
+ }
+ return true;
+}
+inline float SageTabX(const FLayout& G){return G.TabX+G.TabWidth+8.f;}
+inline float SageTabWidth(const FLayout& G){return Min(140.f,G.Left+G.Width-18.f-SageTabX(G));}
+
 inline bool Inside(float x, float y, float left, float top, float width, float height) {
  return x >= left && x < left+width && y >= top && y < top+height;
 }
-inline int Hit(const FLayout& g, float x, float y, bool bBookOpen) {
+inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bSagePage=false) {
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
+ if(SageTabWidth(g)>=70.f&&Inside(x,y,SageTabX(g),g.TabY,SageTabWidth(g),g.TabHeight))return SagePage;
  if (Inside(x,y,g.CloseX,g.CloseY,g.CloseSize,g.CloseSize)) return Close;
  for (int i=0;i<SpellCount;++i)
-  if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return i;
+  if (Inside(x,y,g.RowX,g.RowY+i*g.RowGap,g.RowWidth,g.RowHeight)) return bSagePage?i+6:i;
  if (Inside(x,y,g.EquipLeftX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipLeft;
  if (Inside(x,y,g.EquipRightX,g.EquipY,g.EquipWidth,g.EquipHeight)) return EquipRight;
  return None;
