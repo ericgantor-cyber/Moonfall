@@ -15,7 +15,7 @@ INPUT = (ROOT / "MoonfallUnreal/Config/DefaultInput.ini").read_text(encoding="ut
 
 class TestNativeModalPanels(unittest.TestCase):
     def test_active_page_has_one_title_and_compact_character_heading(self):
-        self.assertIn("if (!Hero->bCharacterStatsOpen && !Hero->bSpellBookOpen)\n   DrawText(PanelWidth < 550.f", HUD)
+        self.assertIn("if (!Hero->bCharacterStatsOpen && !Hero->bSpellBookOpen)\n   BagText(PanelWidth < 550.f", HUD)
         self.assertIn("DrawText(CharacterTitle, FLinearColor::White,", HUD)
         self.assertIn("Top + 17.f, nullptr, PanelWidth < 550.f ? 0.80f : 1.05f", HUD)
         for title in ("CHARACTER", "ANCESTRY", "REPUTATION"):
@@ -38,7 +38,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawModalChrome(L,T,W,H,FLinearColor(0.55f",  # NPC
             "DrawModalChrome(Left,Top,Width,Height,FLinearColor(",  # atlas
             "DrawModalChrome(MenuLeft,MenuTop,MenuWidth,MenuHeight,",  # options
-            "DrawModalChrome(Left,Top,PanelWidth,PanelHeight,",  # bag/character
+            "BagChrome(Left,Top,PanelWidth,PanelHeight,",  # bag/character
             "BookChrome(Book.Left,Book.Top,Book.Width,Book.Height,",  # grimoire
         )
         for token in expected:
@@ -57,9 +57,9 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawSelectionRail(float(Tab.X),float(Tab.Y),float(Tab.H));",  # talent
             "DrawSelectionRail(X,Y,ActionH);",  # NPC
             "DrawSelectionRail(MenuLeft+10.f,Y,RowHeight);",  # options
-            "DrawSelectionRail(Left+12.f,Y-3.f,",  # inventory
+            "BagRail(Left+12.f,Y-3.f,",  # inventory
             "BookRail(Book.RowX,Y,Book.RowHeight);",  # spell book
-            "DrawSelectionRail(X,StripY,22.f);",  # favorites
+            "BagRail(X,StripY,22.f);",  # favorites
         )
         for token in required:
             with self.subTest(selection=token):
@@ -99,15 +99,15 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawHoverFrame(MenuLeft+10.f,Y,MenuWidth-20.f,RowHeight);",
             "DrawHoverFrame(MinusX,Y,25.f,ButtonHeight);",
             "DrawHoverFrame(PlusX,Y,25.f,ButtonHeight);",
-            "DrawHoverFrame(CloseButtonX,Top+14.f,28.f,28.f);",
+            "BagHover(CloseButtonX,Top+14.f,28.f,28.f);",
             "DrawHoverFrame(TabX,PageTabTop,PageTabWidth,32.f);",
             "DrawHoverFrame(Left+15.f,Y,PanelWidth-30.f,ReputationRowHeight-3.f);",
             "BookHover(Book.TabX,Book.TabY,Book.TabWidth,Book.TabHeight);",
             "BookHover(Book.RowX,Y,Book.RowWidth,Book.RowHeight);",
-            "DrawHoverFrame(SortX,SortY,SortWidth,28.f);",
-            "DrawHoverFrame(EquipX,EquipY,172.f,30.f);",
-            "DrawHoverFrame(X,StripY,SlotWidth-3.f,22.f);",
-            "DrawHoverFrame(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);",
+            "BagHover(SortX,SortY,SortWidth,28.f);",
+            "BagHover(EquipX,EquipY,172.f,30.f);",
+            "BagHover(X,StripY,SlotWidth-3.f,22.f);",
+            "BagHover(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);",
         ):
             with self.subTest(target=token):
                 self.assertIn(token, HUD)
@@ -211,7 +211,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawMoonfallSigil(L+W-65.f,T+25.f",  # talent / NPC
             "DrawMoonfallSigil(Left+Width-67.f,Top+24.f",  # atlas
             "DrawMoonfallSigil(MenuLeft+MenuWidth-66.f,MenuTop+25.f",  # options
-            "DrawMoonfallSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f",  # bag
+            "BagSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f",  # bag
             "BookSigil(Book.Left+Book.Width-26.f",  # book
             "DrawMoonfallSigil(float(Tab.X+Tab.W-13)",  # talents
             "DrawFactionCrest(Left+PanelWidth-30.f,Y+13.f",  # actual faction art
@@ -267,7 +267,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "BookGlyph(Book.RowX+19.f,",
             "School);",
             "Book.RowX+(bDrawSchoolIcon?37.f:12.f)",
-            "DrawGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f)",
+            "BagGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f)",
             "DrawGearGlyph(Left+PanelWidth-29.f,Y+CardHeight*0.5f",
             "const bool bDrawSchoolIcon=Book.RowHeight>=25.f && Book.RowWidth>=350.f;",
             "if (bValid && PanelWidth>=440.f && RowSpacing>=23.f)",
@@ -390,7 +390,7 @@ class TestNativeModalPanels(unittest.TestCase):
     def test_tiny_viewports_have_safe_noninteractive_fallbacks(self):
         for token in (
             "!Hero->HasResidentContextPointerSurface(Canvas->SizeX,Canvas->SizeY)",
-            "Canvas->SizeX < 264.f || Canvas->SizeY < 304.f",
+            "OptionsViewport.Width < 264.f || OptionsViewport.Height < 304.f",
             "Canvas->SizeX < 304.f || Canvas->SizeY < 304.f",
             "TEXT(\"NPC | Enlarge window | ESC / RMB: close\")",
             "TEXT(\"OPTIONS | Enlarge window | ESC to close\")",
