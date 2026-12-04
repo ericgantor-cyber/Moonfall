@@ -6,13 +6,21 @@ import json
 import math
 from pathlib import Path
 import bpy
+import os
 from mathutils import Quaternion
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "Saved/CustomPlayerArt"
-FBX = DIR / "SK_MF_CustomPlayerPhysiquePilot.fbx"
-REPORT = DIR / "roundtrip-report.json"
-DEST = DIR / "locomotion-report.json"
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
+IS_PILOT = NAME == ALLOWED_BODIES[0]
+SUFFIX = "" if IS_PILOT else NAME.removeprefix("SK_MF_") + "_"
+SOURCE = ROOT / "Art/Production/Rigs" / (NAME + ".gltf")
+FBX = DIR / (NAME + ".fbx")
+REPORT = DIR / ("roundtrip-report.json" if IS_PILOT else NAME + "-roundtrip-report.json")
+DEST = DIR / (SUFFIX + "locomotion-report.json")
 CLIPS = {"Idle": (48, 0.0, 0.0, 2.0),
          "Walk": (24, 18.0, 16.0, 3.0),
          "Run": (18, 28.0, 25.0, 5.0),
@@ -158,7 +166,7 @@ def write_clip(name, spec, path):
                 bone.keyframe_insert(data_path="rotation_quaternion",frame=frame,group=n)
             if lowest_sole() < rest_sole-0.0005:
                 raise RuntimeError("Selected continuous ground pose violates sole constraint.")
-    rig.animation_data.action.name = "MF_CustomPlayer_" + name
+    rig.animation_data.action.name = "MF_CustomPlayer_" + SUFFIX + name
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")
     rig.select_set(True)
@@ -383,7 +391,7 @@ def verify_clip(path, bones):
     if root_drift > 0.001:
         raise RuntimeError("Unexpected root translation in in-place clip.")
     deformation = inspect_animated_body(rig, start, end)
-    if path.stem in ("AN_MF_CustomPlayer_Walk", "AN_MF_CustomPlayer_Run"):
+    if path.stem in tuple("AN_MF_CustomPlayer_" + SUFFIX + clip for clip in ("Walk", "Run")):
         minimum = deformation["full_frame_min_sole_offset_m"]
         if minimum < -0.002:
             raise RuntimeError("Ground sole penetrates bind plane after FBX reimport: " + path.stem + " " + str(minimum))
@@ -396,9 +404,10 @@ def verify_clip(path, bones):
 def run():
     evidence = json.loads(REPORT.read_text(encoding="utf-8"))
     if (not bpy.app.background or evidence.get("status") != "passed"
+            or evidence.get("source_sha256") != hashlib.sha256(SOURCE.read_bytes()).hexdigest()
             or evidence.get("fbx_sha256") != hashlib.sha256(FBX.read_bytes()).hexdigest()):
         raise RuntimeError("Require exact verified custom body FBX.")
-    outputs = {name: DIR / ("AN_MF_CustomPlayer_" + name + ".fbx") for name in CLIPS}
+    outputs = {name: DIR / ("AN_MF_CustomPlayer_" + SUFFIX + name + ".fbx") for name in CLIPS}
     if DEST.exists() or any(path.exists() for path in outputs.values()):
         raise RuntimeError("Existing locomotion outputs left untouched.")
     results = {}
