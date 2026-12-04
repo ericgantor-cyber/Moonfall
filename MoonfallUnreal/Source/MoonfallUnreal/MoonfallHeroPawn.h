@@ -595,6 +595,11 @@ public:
  bool RecordDivineCampaignVictory(const AMoonfallEnemy* Enemy);
 private:
  UPROPERTY() TArray<int32> DivineCampaignRecords;
+ UPROPERTY() int32 DivineRewardClaims=0;
+ bool ClaimDivineCampaignReward(int32 GodIndex);
+public:
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") bool IsDivineRewardClaimed(int32 GodIndex) const;
+private:
  bool CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated);
 public:
 
