@@ -2601,11 +2601,13 @@ bool AMoonfallHeroPawn::ScrollInventoryToMouseTrack()
  }
  const int32 Rows = GetInventoryVisibleRows();
  if (Rows <= 0) { bInventoryScrollbarDragging = false; return false; }
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-   FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+   FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float TrackX = Left + PanelWidth - 11.f;
  const float TrackY = Top + 145.f;
  const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
@@ -2645,11 +2647,13 @@ bool AMoonfallHeroPawn::HitTestInventoryCloseButton() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY))
   return false;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height),!bCharacterStatsOpen);
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-   FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+   FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float SortWidth = PanelWidth < 550.f ? 105.f : 172.f;
  const float SortX = Left + PanelWidth - SortWidth - 14.f;
  const float CloseX = bCharacterStatsOpen ? Left + PanelWidth - 42.f : SortX - 36.f;
@@ -2669,11 +2673,13 @@ bool AMoonfallHeroPawn::HitTestInventorySortButton() const
  PC->GetViewportSize(Width, Height);
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return false;
- const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  // Right-docked inventory. Match MoonfallCombatHUD Canvas geometry exactly.
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float SortWidth = PanelWidth < 550.f ? 105.f : 172.f;
  const float SortX = Left + PanelWidth - SortWidth - 14.f;
  const float SortY = Top + 14.f;
@@ -2687,9 +2693,11 @@ bool AMoonfallHeroPawn::HitTestInventorySearchButton() const {
  int32 W=0,H=0;float X=0.f,Y=0.f;
  PC->GetViewportSize(W,H);
  if(!PC->GetMousePosition(X,Y)||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return false;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(W)-24.f,float(W)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(H)-24.f));
- const float Left=float(W)-PanelWidth-12.f,Top=(float(H)-PanelHeight)*0.5f;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(W),float(H));
+ X=BagViewport.ToLogical(X);Y=BagViewport.ToLogical(Y);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  return X>=Left+PanelWidth-112.f&&X<=Left+PanelWidth-14.f&&Y>=Top+44.f&&Y<=Top+59.f;
 }
 
@@ -2705,12 +2713,14 @@ bool AMoonfallHeroPawn::HitTestInventoryEquipButton() const
  PC->GetViewportSize(Width, Height);
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return false;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-     FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
+     FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
  if (PanelWidth < 550.f) return false; // compact layout leaves this button hidden
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float EquipX = Left + PanelWidth - 186.f;
  const float EquipY = Top + 87.f;
  return MouseX >= EquipX && MouseX <= EquipX + 172.f &&
@@ -2798,10 +2808,12 @@ int32 AMoonfallHeroPawn::HitTestInventoryRingStrip() const
  PC->GetViewportSize(Width,Height);
  if(Width<=0||Height<=0||!PC->GetMousePosition(MouseX,MouseY)
      ||!FMath::IsFinite(MouseX)||!FMath::IsFinite(MouseY))return INDEX_NONE;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(Width)-24.f,float(Width)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(Height)-24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
  if(PanelHeight<420.f)return INDEX_NONE;
- const float Left=float(Width)-PanelWidth-12.f,Top=(float(Height)-PanelHeight)*0.5f;
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  const float HelpOffset=PanelHeight>=500.f?270.f:230.f;
  const float RingX=Left+18.f,RingY=Top+PanelHeight-HelpOffset+20.f;
  const float RingWidth=(PanelWidth-36.f)/MoonfallEquipmentLayout::RingSlotCount;
@@ -2820,7 +2832,8 @@ int32 AMoonfallHeroPawn::GetInventoryVisibleRows() const
  if (APlayerController* Controller = Cast<APlayerController>(GetController()))
   Controller->GetViewportSize(ViewWidth, ViewHeight);
  // Match the Canvas panel height and reserve footer/stat space.
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(ViewHeight) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(ViewWidth),float(ViewHeight));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  return FMath::Clamp(FMath::FloorToInt((PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / 25.f), 2, 20);
 }
 
@@ -2877,11 +2890,13 @@ int32 AMoonfallHeroPawn::HitTestInventoryRow() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY))
   return INDEX_NONE;
- const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  // Right-docked inventory. Match MoonfallCombatHUD Canvas geometry exactly.
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const int32 Rows = GetInventoryVisibleRows();
  if (Rows <= 0 || InventoryItemCodes.IsEmpty()) return INDEX_NONE;
  const float Spacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
@@ -2915,10 +2930,12 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
  PC->GetViewportSize(Width,Height);
  if(Width<=0||Height<=0||!PC->GetMousePosition(MouseX,MouseY)
      ||!FMath::IsFinite(MouseX)||!FMath::IsFinite(MouseY))return false;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(Width)-24.f,float(Width)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(Height)-24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
  if(PanelHeight<420.f)return false;
- const float Left=float(Width)-PanelWidth-12.f,Top=(float(Height)-PanelHeight)*0.5f;
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  const int32 Rows=GetInventoryVisibleRows();
  const float Spacing=FMath::Max(21.f,(PanelHeight-(PanelHeight>=500.f?430.f:390.f))/Rows);
  const float FirstY=Top+145.f;
@@ -4097,12 +4114,14 @@ int32 AMoonfallHeroPawn::HitTestRightHandFavorite() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return INDEX_NONE;
  // Keep these coordinates identical to the seven-button inventory HUD.
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f,
-     FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
+     FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
  const float PanelHeight = FMath::Min(860.f,
-     FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+     FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float StripX = Left + 18.f;
  const float StripY = Top + 119.f;
  const float SlotWidth = (PanelWidth - 36.f) / 7.f;
