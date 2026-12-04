@@ -82,6 +82,20 @@ int main(){
        if(event!=E::Monster)assert(result!=E::Monster);
       }
  }
+ std::array<Record,4> rewards{};
+ assert(ValidClaims(0,rewards)&&!ValidClaims(1,rewards));
+ assert(Claim(0,God::Z,rewards,true)==-1);
+ for(auto& r:rewards)r={Phase::Resolved,Choice::Support,Outcome::Pact};
+ for(int mask=-1;mask<=16;++mask){
+  assert(ValidClaims(mask,rewards)==(mask>=0&&mask<=15));
+  for(int g=0;g<4;++g){
+   const auto god=static_cast<God>(g);
+   assert(Claim(mask,god,rewards,false)==-1);
+   assert(Claim(mask,god,rewards,true)==((mask>=0&&mask<=15&&!(mask&(1<<g)))?(mask|(1<<g)):-1));
+   assert(RewardTrait(god)>=0&&RewardTrait(god)<=3);
+  }
+ }
+ assert(Claim(0,static_cast<God>(255),rewards,true)==-1);
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
