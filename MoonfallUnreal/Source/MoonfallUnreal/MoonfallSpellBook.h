@@ -476,7 +476,11 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
  const float l = bBookOpen ? (screenWidth-w)*0.5f : screenWidth-w-12.f;
  const float t = (screenHeight-h)*0.5f;
  // Reserve space for hand readiness before expanding decorative row height.
- const float gap = bBookOpen ? Clamp((h-280.f)/6.f,15.f,67.f)
+ // Wide grimoire: reserve the complete mastery and Sage archive at normal
+ // desktop heights before expanding the six spell rows. Compact screens
+ // keep their established readiness-first layout and all input targets.
+ const bool bArchiveRoom=bBookOpen&&w>=650.f&&h>=600.f;
+ const float gap = bBookOpen ? Clamp((h-(bArchiveRoom?401.f:280.f))/6.f,15.f,67.f)
   : Clamp((h-198.f)/6.f,15.f,48.f);
  const float equipW = Min(195.f,(w-48.f)*0.5f);
  const float rowY = t+123.f;
@@ -493,6 +497,8 @@ inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.
 // Extra read-only information must never cover hand readiness or equip buttons.
 inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
 inline bool HasSageDetails(const FLayout& g){return HasMasteryDetails(g)&&g.DetailsY+184.f<=g.EquipY;}
+inline bool HasSageDiscoveryDetails(const FLayout& g){return HasSageDetails(g)&&g.DetailsY+204.f<=g.EquipY;}
+inline bool HasSageEncounterDetails(const FLayout& g){return HasSageDetails(g)&&g.DetailsY+222.f<=g.EquipY+0.001f;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }
