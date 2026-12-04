@@ -37,6 +37,7 @@ bool AMoonfallHeroPawn::CommitDivineCampaignStation(const AMoonfallDivineQuestSt
     Station->GetWorld()!=GetWorld()||!Station->bQuestStationEnabled||
     GetActorLocation().ContainsNaN()||Station->GetActorLocation().ContainsNaN()||
     FVector::DistSquared(GetActorLocation(),Station->GetActorLocation())>FMath::Square(300.0))return false;
+ if(Station->EventIndex==5)return Station->ChoiceIndex==0&&ClaimDivineCampaignReward(Station->GodIndex);
  return CommitDivineCampaignEvent(Station->GodIndex,Station->EventIndex,Station->ChoiceIndex,false);
 }
 bool AMoonfallHeroPawn::RecordDivineCampaignVictory(const AMoonfallEnemy* Enemy){
@@ -68,5 +69,49 @@ bool AMoonfallHeroPawn::CommitDivineCampaignEvent(int32 GodIndex,int32 EventInde
  if(DivineCampaignRecords.Num()==0)DivineCampaignRecords.Init(0,4);
  DivineCampaignRecords[GodIndex]=Age::Encode(r);
  if(!SaveWorldProgress()){DivineCampaignRecords=Previous;return false;}
+ return true;
+}
+
+bool AMoonfallHeroPawn::IsDivineRewardClaimed(int32 GodIndex) const {
+ return GodIndex>=0&&GodIndex<4&&Age::Claimed(DivineRewardClaims,static_cast<Age::God>(GodIndex));
+}
+bool AMoonfallHeroPawn::ClaimDivineCampaignReward(int32 GodIndex){
+ if(GodIndex<0||GodIndex>=4||!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||
+    !IsPlayerControlled()||UGameplayStatics::GetPlayerPawn(this,0)!=this||
+    !FMath::IsFinite(Health)||Health<=0.f||Level<1||Level>100||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
+    bEquipBestInProgress||bTalentAllocationInProgress||!HasAlignedInventoryInstances()||
+    InventoryItemCodes.Num()>=10000||!HasBagRoom())return false;
+ std::array<Age::Record,4> records{};
+ for(int i=0;i<4;++i)if(!Age::Decode(GetDivineCampaignRecord(i),records[i]))return false;
+ const auto god=static_cast<Age::God>(GodIndex);
+ const int NextClaims=Age::Claim(DivineRewardClaims,god,records,true);
+ if(NextClaims<0)return false;
+ const int Code=MoonfallEquipmentLayout::EncodeFullItem(0,Age::RewardTrait(god),5,
+     MoonfallAttributes::LootTier(Level,false,true));
+ if(!MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,
+     MoonfallEquipmentLayout::EInventoryOperation::Equip))return false;
+ TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
+ const int64 OldNextId=NextInventoryInstanceId;
+ const int64 Instance=AllocateInventoryInstanceId();
+ if(Instance<=0)return false;
+ const int OldClaims=DivineRewardClaims;
+ const int OldSelection=InventorySelection;
+ const int Added=InventoryItemCodes.Add(Code);
+ BagInstanceIds.Add(Instance);
+ DivineRewardClaims=NextClaims;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  InventoryItemCodes.RemoveAt(Added);
+  BagInstanceIds.RemoveAt(Added);
+  NextInventoryInstanceId=OldNextId;
+  DivineRewardClaims=OldClaims;
+  MarkEquipmentInventoryDirty();
+  InventorySelection=OldSelection;
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
+ SecondsSinceLastWorldSave=0.f;
  return true;
 }
