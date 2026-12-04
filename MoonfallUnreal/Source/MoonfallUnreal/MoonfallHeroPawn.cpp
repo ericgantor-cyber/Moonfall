@@ -7230,7 +7230,7 @@ void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEne
 
 void AMoonfallHeroPawn::SpawnGroundEquipmentDropInternal(bool bEliteEnemy,bool bBossEnemy,FVector DefeatedLocation,bool bRareCaptainReward)
 {
- if (!GetWorld() || Health <= 0.f) return;
+ if (!HasAuthority() || !GetWorld() || Health <= 0.f) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  const int32 DropCount = bBossEnemy ? 3 : (bEliteEnemy ? 2 : 1);
  const FVector Origin = DefeatedLocation.ContainsNaN() ? GetActorLocation() : DefeatedLocation;
