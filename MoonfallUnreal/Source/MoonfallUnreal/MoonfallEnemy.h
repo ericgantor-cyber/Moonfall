@@ -283,6 +283,10 @@ private:
  int32 BossSpecialMove = 0;
  // Distinct, telegraphed divine signatures use the standard damage pipeline.
  void CancelDivineSignature();
+ void InitializeDivineOrnament();
+ void RefreshDivineOrnament();
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
+ int32 DisplayedDivineOrnamentPhase = 0;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
  float NextDivineCastSightAt = 0.f;
  bool bDivineCastLineClear = false;
