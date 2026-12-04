@@ -2203,7 +2203,12 @@ void AMoonfallCombatHUD::DrawHUD()
   }
   if(Hero->IsRunePanelOpen()){
    using namespace MoonfallRuneSockets;
-   const float PW=FMath::Min(560.f,Canvas->SizeX-24.f),L=(Canvas->SizeX-PW)*0.5f,T=(Canvas->SizeY-280.f)*0.5f;
+   const auto RuneLayout=MoonfallMenuScale::RunePanel(Canvas->SizeX,Canvas->SizeY);
+   const float PW=RuneLayout.Width,L=RuneLayout.Left,T=RuneLayout.Top,S=RuneLayout.View.Scale;
+   const auto OriginalChrome=DrawModalChrome;
+   const auto DrawRect=[this,S](const FLinearColor& Ink,float X,float Y,float W,float H){this->DrawRect(Ink,X*S,Y*S,W*S,H*S);};
+   const auto DrawText=[this,S](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){this->DrawText(Label,Ink,X*S,Y*S,Font,Size*S);};
+   const auto DrawModalChrome=[&OriginalChrome,S](float X,float Y,float W,float H,const FLinearColor& Ink){OriginalChrome(X*S,Y*S,W*S,H*S,Ink);};
    const float Scale=PW<400.f?0.63f:0.82f;
    const auto Ink=[](Color C)->FLinearColor{
     switch(C){
@@ -2288,12 +2293,13 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawLiveMenuHitCue();return;
   }
   if(Hero->CanOpenRunePanel()){
-   DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f,100.f,140.f,32.f);
-   DrawHoverFrame(12.f,100.f,140.f,32.f);
-   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
+   const float S=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY).Scale;
+   DrawRect(FLinearColor(0.24f,0.19f,0.39f,0.98f),12.f*S,100.f*S,140.f*S,32.f*S);
+   DrawHoverFrame(12.f*S,100.f*S,140.f*S,32.f*S);
+   DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f*S,107.f*S,nullptr,0.58f*S);
   }
-  // Inventory and character pages share this transform. The rune and open
-  // grimoire surfaces retain their separate coordinate contracts.
+  // Inventory and character pages share this transform. The open
+  // grimoire surface retains its separate coordinate contract.
   const auto BagViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY,
       Hero->bCharacterStatsOpen||!Hero->bSpellBookOpen);
   const float BagScale=BagViewport.Scale;

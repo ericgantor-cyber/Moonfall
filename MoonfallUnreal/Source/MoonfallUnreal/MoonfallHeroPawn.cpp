@@ -395,11 +395,13 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return Open;
  PC->GetViewportSize(W,H);
  if(W<304||H<304||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return Open;
+ const auto RuneLayout=MoonfallMenuScale::RunePanel(float(W),float(H));
+ X=RuneLayout.View.ToLogical(X);Y=RuneLayout.View.ToLogical(Y);
  if(!Open){
   if(X>=12.f&&X<=152.f&&Y>=100.f&&Y<=132.f){ToggleRunePanel();return true;}
   return false;
  }
- const float PW=FMath::Min(560.f,float(W)-24.f),L=(float(W)-PW)*0.5f,T=(float(H)-280.f)*0.5f;
+ const float PW=RuneLayout.Width,L=RuneLayout.Left,T=RuneLayout.Top;
  if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
  if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
  if(Y>=T+46.f&&Y<T+78.f){if(X<L+PW*0.5f){if(bRuneForgeMode)ToggleRuneForgeMode();}else if(!bRuneForgeMode)ToggleRuneForgeMode();return true;}

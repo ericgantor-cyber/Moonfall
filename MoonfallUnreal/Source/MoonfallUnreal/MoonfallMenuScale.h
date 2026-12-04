@@ -18,4 +18,15 @@ inline FViewport Viewport(float Width,float Height,bool Enabled=true){
  const float Scale=Resolve(Width,Height,Enabled);
  return {Width/Scale,Height/Scale,Scale};
 }
+// Shared rune modal geometry; input is converted to this logical space.
+struct FRunePanel {
+ FViewport View;
+ float Width,Left,Top;
+};
+inline FRunePanel RunePanel(float Width,float Height){
+ const auto V=Viewport(Width,Height);
+ const float Available=V.Width-24.f;
+ const float PW=Available<560.f?Available:560.f;
+ return {V,PW,(V.Width-PW)*0.5f,(V.Height-280.f)*0.5f};
+}
 }
