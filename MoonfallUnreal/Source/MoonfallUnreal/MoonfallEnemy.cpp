@@ -430,6 +430,9 @@ FString AMoonfallEnemy::GetAscendantPhaseLabel() const {
 FString AMoonfallEnemy::GetAscendantAttackLabel() const {
  if (!HasDivineTransformations() || !bDivineSignatureActive)return FString();
  if (IsAscendantBoss())return FString(UTF8_TO_TCHAR(MoonfallAscendant::MoveName(BossPhase,DivineSignatureCastCount)));
+ if(const auto* Extra=MoonfallAscendant::ExtraSignature(GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount)){
+  if(ActiveDivineMoveId==FName(UTF8_TO_TCHAR(Extra->Id)))return FString(UTF8_TO_TCHAR(Extra->Label));
+ }
  return FName(TEXT("EternalVoidCollapse"))==ActiveDivineMoveId?TEXT("Eternal Void Collapse")
   :FName(TEXT("AstralExtinction"))==ActiveDivineMoveId?TEXT("Astral Extinction")
   :FName(TEXT("CrimsonMoonMark"))==ActiveDivineMoveId?TEXT("Crimson Moon Mark")
@@ -1701,8 +1704,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DivineSignatureRadius, 32, DivineBossId == FName(TEXT("z_void_reaper")) ? FColor::Purple : FColor::Cyan,
      false, 0.12f, 0, 3.f * WarningScale, FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
    const bool bVoidSignature = DivineBossId == FName(TEXT("z_void_reaper"));
-   const bool bNamedFinalWarning=IsHeavenHellAscendant(DivineBossId)|| (HasDivineTransformations()&&BossPhase==4);
-   const FString AscendantWarning = bNamedFinalWarning ? ActiveDivineMoveId.ToString() : FString();
+   const bool bNamedFinalWarning=HasDivineTransformations();
+   const FString AscendantWarning = bNamedFinalWarning ? GetAscendantAttackLabel() : FString();
    const TCHAR* DivineWarningText = bNamedFinalWarning ? *AscendantWarning : bVoidSignature
      ? (bDivineAlternateGeometry ? TEXT("VOID COLLAPSE") : TEXT("VOID JUDGMENT"))
      : (bDivineAlternateGeometry ? TEXT("ECLIPSE MARK") : TEXT("ECLIPSE PULSE"));
@@ -2321,6 +2324,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     ActiveDivineMoveId = bVoidReaper
       ? FName(bDivineAlternateGeometry ? TEXT("VoidCollapse") : TEXT("VoidJudgment"))
       : FName(bDivineAlternateGeometry ? TEXT("EclipseMark") : TEXT("EclipsePulse"));
+   }
+   // Extend the existing Z/Nyra rotations without replacing their original signatures.
+   if(bDivineSignatureActive){
+    if(const auto* Extra=MoonfallAscendant::ExtraSignature(GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount)){
+     const auto& Profile=Extra->Profile;
+     DivineSignatureCenter=Profile.CasterCentered?GetActorLocation():HeroPosition;
+     DivineSignatureRadius=Profile.Radius;
+     CurrentWindup=Profile.Warning;
+     CurrentAttackMultiplier=Profile.Damage;
+     ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Extra->Id));
+    }
    }
    if (!bDivineSignatureActive && bComboFollowUp && BossSpecialMove == 0) {
     CurrentWindup += 0.25f;

@@ -5080,6 +5080,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("IsActorBeingDestroyed()",resolved)
         self.assertIn("Hero->Health<=0.f",resolved)
 
+    def test_divine_extra_signatures_use_completed_cast_count(self):
+        enemy = self.enemy_cpp
+        self.assertIn("MoonfallAscendant::ExtraSignature(GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount)",enemy)
+        self.assertIn("DivineSignatureCenter=Profile.CasterCentered?GetActorLocation():HeroPosition;",enemy)
+        self.assertIn("DivineSignatureRadius=Profile.Radius;",enemy)
+        self.assertIn("ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Extra->Id));",enemy)
+        self.assertIn("return FString(UTF8_TO_TCHAR(Extra->Label));",enemy)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")

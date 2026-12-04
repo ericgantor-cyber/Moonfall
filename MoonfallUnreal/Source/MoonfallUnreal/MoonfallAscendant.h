@@ -110,6 +110,22 @@ inline float MeleeWarning(God G,int Phase,float Warning){
 inline float RecoveryScale(God G,int Phase,bool Signature){
  return Signature?1.f:Tactics(G,Phase).Recovery;
 }
+// Every third completed signature unlocks a distinct form-specific attack.
+struct FExtraSignature {const char* Id;const char* Label;FForm Profile;};
+inline constexpr FExtraSignature ExtraSignatures[2][4]={
+ {{"AstralSpear","Astral Spear",{260.f,1.55f,1.55f,false}},
+  {"StarlessNova","Starless Nova",{360.f,1.65f,1.75f,true}},
+  {"VoidSovereignty","Void Sovereignty",{420.f,1.8f,1.95f,false}},
+  {"CosmicOblivion","Cosmic Oblivion",{470.f,2.05f,2.2f,true}}},
+ {{"MoonlightBrand","Moonlight Brand",{270.f,1.55f,1.45f,false}},
+  {"LunarCrescent","Lunar Crescent",{350.f,1.6f,1.6f,true}},
+  {"CrimsonMoonfall","Crimson Moonfall",{400.f,1.75f,1.85f,false}},
+  {"EclipseApotheosis","Eclipse Apotheosis",{460.f,2.f,2.15f,true}}}
+};
+inline constexpr const FExtraSignature* ExtraSignature(God G,int Phase,int Cast){
+ return (G==God::Z||G==God::Nyra)&&Phase>=1&&Phase<=4&&Cast>=0&&Cast%3==2
+  ? &ExtraSignatures[G==God::Z?0:1][Phase-1]:nullptr;
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

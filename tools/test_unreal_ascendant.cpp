@@ -81,6 +81,18 @@ int main(){
  assert(MeleeDamage(God::Z,4,std::nanf(""))==0.f);
  assert(Tactics(God::Z,4).MeleeDamage>Tactics(God::Nyra,4).MeleeDamage);
  assert(Tactics(God::Nyra,4).Recovery<Tactics(God::Z,4).Recovery);
+ for(auto god:{God::Z,God::Nyra}){
+  for(int phase=1;phase<=4;++phase){
+   assert(!ExtraSignature(god,phase,0)&&!ExtraSignature(god,phase,1));
+   const auto* extra=ExtraSignature(god,phase,2);
+   assert(extra&&extra==ExtraSignature(god,phase,5));
+   assert(ValidRingRadius(extra->Profile.Radius));
+   assert(extra->Profile.Warning>=1.5f&&extra->Profile.Damage<=2.3f);
+   assert(std::strlen(extra->Id)>0&&std::strlen(extra->Label)>0);
+  }
+ }
+ assert(!ExtraSignature(God::Morvella,4,2)&&!ExtraSignature(God::Ascendant,4,2));
+ assert(!ExtraSignature(God::Z,0,2)&&!ExtraSignature(God::Nyra,5,2)&&!ExtraSignature(God::Z,1,-1));
  assert(RingSegments==32&&RingScale(100.f)==1.f&&RingScale(450.f)==4.5f);
  assert(RingScale(0.f)==0.f&&RingScale(501.f)==0.f&&RingScale(std::nanf(""))==0.f);
  assert(UsesCircularTell(God::Ascendant)&&UsesCircularTell(God::Z)&&UsesCircularTell(God::Nyra));
