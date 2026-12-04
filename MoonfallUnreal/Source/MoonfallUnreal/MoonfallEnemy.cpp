@@ -3,12 +3,21 @@
 #include "MoonfallAscendant.h"
 namespace {
  bool IsHeavenHellAscendant(FName Id) {return Id==FName(TEXT("heaven_hell_ascendant"));}
- FName AscendantMove(int32 Phase, bool bAlternate) {
-  switch(Phase) {
-   case 1:return FName(TEXT("HolyJudgment"));
-   case 2:return FName(TEXT("HellfireEruption"));
-   case 3:return FName(TEXT("VoidRupture"));
-   default:return FName(bAlternate?TEXT("SoulCataclysm"):TEXT("HellvoidCommand"));
+ FName AscendantMove(int32 Phase, int32 ResolvedCasts) {
+  static const FName Names[]={
+   FName(TEXT("HolyJudgment")),FName(TEXT("SeraphicNova")),FName(TEXT("RadiantSpear")),
+   FName(TEXT("HellfireEruption")),FName(TEXT("BloodNova")),FName(TEXT("InfernalCrown")),
+   FName(TEXT("VoidRupture")),FName(TEXT("GravityCollapse")),FName(TEXT("AbyssalFlame")),
+   FName(TEXT("HellvoidCommand")),FName(TEXT("SoulCataclysm")),FName(TEXT("VoidflameRupture"))
+  };
+  return Names[MoonfallAscendant::MoveIndex(Phase,ResolvedCasts)];
+ }
+ const TCHAR* AscendantPhaseLabel(int32 Phase) {
+  switch(Phase){
+   case 1:return TEXT("HEAVENLY GOD");
+   case 2:return TEXT("INFERNAL GOD");
+   case 3:return TEXT("ABYSSAL GOD");
+   default:return TEXT("INFERNAL ABYSSAL GOD");
   }
  }
 }
@@ -908,7 +917,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 4 ? TEXT("BOSS PHASE 4 - INFERNAL ABYSSAL GOD") : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    IsHeavenHellAscendant(DivineBossId) ? AscendantPhaseLabel(BossPhase) : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -2083,9 +2092,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentWindup = FMath::Max(CurrentWindup, MoonfallEliteTactics::CounterSweepWindup);
    if (bBoss && BossPhase >= 2) {
     // Phase three alternates swift strikes with pronounced heavy tells.
-    if (BossPhase == 3 && Pattern == 0) CurrentWindup *= 0.8f;
+    if (BossPhase >= 3 && Pattern == 0) CurrentWindup *= 0.8f;
     else CurrentWindup *= 0.95f;
-    CurrentAttackMultiplier *= BossPhase == 3 ? 1.2f : 1.1f;
+    CurrentAttackMultiplier *= BossPhase >= 3 ? 1.2f : 1.1f;
    }
    if (BossSpecialMove == 1) {
     // Moon cleave: a broad deliberate sweeping strike.
@@ -2112,17 +2121,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bVoidReaper = DivineBossId == FName(TEXT("z_void_reaper"));
    const bool bEclipseQueen = DivineBossId == FName(TEXT("nyra_eclipse_queen"));
    if (bBoss && IsHeavenHellAscendant(DivineBossId) && AttackSequence % DivineSignatureInterval == 0) {
-    const auto& Form=MoonfallAscendant::Form(BossPhase);
+    const auto& Form=MoonfallAscendant::Move(BossPhase,DivineSignatureCastCount);
     bDivineSignatureActive=true;
     BossSpecialMove=0;
-    bDivineAlternateGeometry=BossPhase==4 && DivineSignatureCastCount%2==1;
+    bDivineAlternateGeometry=DivineSignatureCastCount%3!=0;
     DivineSignatureCenter=MoonfallAscendant::CenterOnCaster(BossPhase,DivineSignatureCastCount)?GetActorLocation():HeroPosition;
     DivineSignatureRadius=Form.Radius;
     CurrentWindup=Form.Warning;
     CurrentAttackMultiplier=Form.Damage;
     CurrentAttackRangeMultiplier=1.f;
     bComboSecondHitPending=false;
-    ActiveDivineMoveId=AscendantMove(BossPhase,bDivineAlternateGeometry);
+    ActiveDivineMoveId=AscendantMove(BossPhase,DivineSignatureCastCount);
    } else if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
     bDivineSignatureActive = true;
     BossSpecialMove = 0;

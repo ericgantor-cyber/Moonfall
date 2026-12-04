@@ -500,10 +500,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=3",
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=(IsHeavenHellAscendant(DivineBossId)?4:3)",
                       "MaterialScalars.Contains(PhaseControl)"):
             self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
         self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
+        self.assertIn("MoonfallAscendant::VisualProgress(BossPhase)", phase_visual)
         self.assertNotIn("PlayPresentationCue", phase_visual)
         self.assertNotIn("NextAttackAt =", phase_visual)
         self.assertNotIn("WindupEndsAt =", phase_visual)
@@ -4916,7 +4917,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_phase_transitions_open_with_readable_signature(self):
         enemy = self.enemy_cpp
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
-        self.assertIn('const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
+        self.assertIn('const bool bDivinePhase = bAscendant || DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
+        self.assertIn('bAscendant ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)', enemy)
         self.assertIn('|| DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
         self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
@@ -5013,7 +5015,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FName FeaturedDivineBossId = NAME_None;", header)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("z_void_reaper"))', arena)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"))', arena)
-        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;", arena)
+        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bAscendantEncounter;", arena)
+        self.assertIn('FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"))', arena)
+        self.assertIn("if (bNamedGodSlot && bAscendantEncounter)", arena)
         self.assertIn("if (bSingleDivineEncounter) {", arena)
         self.assertIn("const float CoverOffset = bZEncounter ? 850.f : 700.f;", arena)
         self.assertIn("const FVector CoverScale = bZEncounter ?", arena)

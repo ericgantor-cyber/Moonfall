@@ -4,6 +4,17 @@ namespace MoonfallAscendant {
 struct FForm {float Radius, Warning, Damage; bool CasterCentered;};
 inline constexpr FForm Forms[]={{300.f,1.75f,1.35f,false},{350.f,1.6f,1.55f,true},{380.f,1.5f,1.7f,false},{420.f,1.6f,1.9f,true}};
 inline constexpr const FForm& Form(int Phase){return Forms[(Phase>=1&&Phase<=4)?Phase-1:0];}
+// Resolved casts rotate through three attacks per form; cancellation never advances the sequence.
+inline constexpr int MoveIndex(int Phase,int ResolvedCasts){
+ return ((Phase>=1&&Phase<=4)?Phase-1:0)*3+(ResolvedCasts>=0?ResolvedCasts%3:0);
+}
+inline constexpr FForm Moves[]={
+ {300.f,1.75f,1.35f,false},{330.f,1.8f,1.4f,true},{240.f,1.5f,1.3f,false},
+ {350.f,1.6f,1.55f,true},{280.f,1.65f,1.6f,false},{390.f,1.9f,1.65f,true},
+ {380.f,1.5f,1.7f,false},{340.f,1.75f,1.8f,true},{290.f,1.6f,1.85f,false},
+ {420.f,1.6f,1.9f,true},{340.f,1.75f,2.05f,false},{470.f,2.05f,2.2f,true}
+};
+inline constexpr const FForm& Move(int Phase,int ResolvedCasts){return Moves[MoveIndex(Phase,ResolvedCasts)];}
 inline int Resolve(int Current,float Health,float Maximum){
  if(Current<1||Current>4||!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=0.f||Health>Maximum)return Current;
  const float Ratio=Health/Maximum;
@@ -11,7 +22,7 @@ inline int Resolve(int Current,float Health,float Maximum){
  return Desired>Current?Desired:Current;
 }
 inline constexpr float VisualProgress(int Phase){return Phase>=1&&Phase<=4?float(Phase-1)/3.f:0.f;}
-inline constexpr bool CenterOnCaster(int Phase,int ResolvedCasts){return Phase==4?(ResolvedCasts%2==0):Form(Phase).CasterCentered;}
+inline constexpr bool CenterOnCaster(int Phase,int ResolvedCasts){return Move(Phase,ResolvedCasts).CasterCentered;}
 static_assert(Forms[3].Damage>Forms[2].Damage,"Fusion must escalate");
 static_assert(Forms[3].Warning>=Forms[2].Warning,"Final form must remain readable");
 }
