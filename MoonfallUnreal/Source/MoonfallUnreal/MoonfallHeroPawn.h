@@ -275,6 +275,16 @@ public:
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage Coverage, bool bAllowAdultUnclothed=false);
+ bool GetCustomPlayerBodyCoverage(EMoonfallBodyCoverage& OutCoverage) const;
+ bool CanUseWardrobeFooter() const;
+ bool IsWardrobeRevealArmed() const;
+ bool StepCustomPlayerCoverage();
+ static bool GetWardrobeFooterButton(float L,float T,float W,float H,FBox2D& Bounds){
+  if(!FMath::IsFinite(L)||!FMath::IsFinite(T)||!FMath::IsFinite(W)||!FMath::IsFinite(H)
+     ||W<360.f||H<360.f)return false;
+  Bounds=FBox2D(FVector2D(L+15.f,T+H-57.f),FVector2D(L+W-15.f,T+H-32.f));
+  return true;
+ }
 
  // Shared character header button geometry. Compact layout keeps title and close clear.
  static bool GetAppearanceHeaderButton(float PanelLeft, float PanelTop, float PanelWidth,
@@ -291,6 +301,9 @@ public:
  }
 
 private:
+ using FGarmentParts=TArray<USkeletalMeshComponent*,TInlineAllocator<8>>;
+ bool CollectCustomPlayerGarments(FGarmentParts& Outer,FGarmentParts& Under) const;
+ double WardrobeRevealUntil=-1.0;
  TArray<FMoonfallEquipmentVisualEntry> EquipmentVisualEntries;
  double NextEquipmentVisualRefreshAt = 0.0;
  bool IsOwnedEquipmentVisual(const UStaticMeshComponent* Visual) const;
