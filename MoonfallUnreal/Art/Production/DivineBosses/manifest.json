@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "assets": [
+    {
+      "name": "SM_MF_Z_VoidDiadem",
+      "triangles": 1642,
+      "style": "void"
+    },
+    {
+      "name": "SM_MF_Nyra_EclipseHalo",
+      "triangles": 1672,
+      "style": "eclipse"
+    },
+    {
+      "name": "SM_MF_Morvella_GraveCrown",
+      "triangles": 1654,
+      "style": "grave"
+    }
+  ],
+  "status": "Original additive decorative source meshes; not character bodies or final materials."
+}
