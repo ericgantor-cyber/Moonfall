@@ -3608,6 +3608,14 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None){
      const auto Effect=MoonfallSpellBook::ApplyReactionEffect(ReactionKind,Enemy->ElementDebuffs,
          Enemy->ElementPeriodic,ActualSpellDamage,Time,true);
+     // A deliberate Arcane strike following Nature's mark can bind a living foe.
+     if(School==2&&ReactionKind==MoonfallSpellBook::ReactionId::WildGrowth
+         &&MoonfallSpellBook::BloodBendingRace(Enemy->RaceId)
+         &&MoonfallSpellBook::TryBloodBind(Enemy->ElementDebuffs,Time,true,
+             MoonfallSpellBook::BloodBendingUnlocked(SchoolMasteryRank,GetElementMasteryRank(5),GetTotalDefeatedDungeonBosses()),
+             ActualSpellDamage)){
+      Enemy->LastElementReactionUntil=Time+1.5f;
+     }
      if(Effect.PeriodicChanged)Enemy->ElementPeriodicSource=this;
      Enemy->DelayElementalRecovery(Time,Effect.RecoverySeconds);
     }
