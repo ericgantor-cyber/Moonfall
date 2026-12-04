@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h"
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
@@ -32,6 +33,29 @@ int main(){
   }
  }
 
+ namespace J=MoonfallQuestJournal;
+ static_assert(J::DivineStart==J::DiplomacyStart+J::DiplomacyCount);
+ static_assert(J::TotalEntryCount==J::DivineStart+4);
+ for(int code=-1;code<128;++code){
+  Record r;
+  const bool active=Decode(code,r)&&r.Stage!=Phase::Hidden&&r.Stage!=Phase::Resolved;
+  assert(J::DivineActive(code)==active);
+ }
+ J::FMask active{}, tracked{};
+ for(int god=0;god<4;++god)active.Add(J::DivineStart+god);
+ for(int slots=0;slots<=7;++slots){
+  tracked={};
+  for(int i=0;i<slots;++i){active.Add(i);tracked.Add(i);}
+  const int added=J::AppendDivine(tracked,active);
+  assert(added==(7-slots<4?7-slots:4));
+  assert(J::Count(tracked)<=7&&J::CountDivine(tracked)==added);
+  assert(J::AppendDivine(tracked,active)==0);
+  if(added>0){
+   active.Remove(J::DivineStart);
+   assert(!(tracked&active).Has(J::DivineStart));
+   active.Add(J::DivineStart);
+  }
+ }
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
