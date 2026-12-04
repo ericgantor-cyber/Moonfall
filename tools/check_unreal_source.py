@@ -5009,6 +5009,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->ApplyMoonfallDamageFrom(", enemy)
         self.assertIn("Hero->TryRewardPerfectDodge()", enemy)
 
+    def test_ascendant_hud_and_initial_presentation(self):
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("const int32 PhaseCount = bAscendantBoss ? 4 : 3;", hud)
+        self.assertIn("PHASE %d / 4", hud)
+        self.assertIn("PHASE %d / 3", hud)
+        self.assertIn("Boss->GetAscendantAttackLabel()", hud)
+        self.assertIn("Boss->GetAscendantPhaseLabel()", hud)
+        self.assertIn("Phase<=PhaseCount", hud)
+        self.assertIn("OnDivinePhaseEntered(DivineBossId,1,0.f);", self.enemy_cpp)
+        self.assertIn("AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;", self.enemy_cpp)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")

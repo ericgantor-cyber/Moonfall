@@ -14,3 +14,5 @@ Transitions cancel pending attacks and reuse existing recovery, line-of-sight an
 - Abyssal: Void Rupture, Gravity Collapse, Abyssal Flame.
 - Fusion: Hellvoid Command, Soul Cataclysm, Voidflame Rupture.
 All are distinct radius, warning and damage profiles using the existing marked-area damage pipeline, not independent projectile or status-effect simulations.
+
+The boss HUD displays the current form, four phase medallions, HP and named signature warnings. The first signature is ready on entering combat, and the initial phase presentation event is emitted at the end of BeginPlay. Existing three-phase HUDs retain their original numbering. Portable rules are now registered in the central sanitizer coverage gate.

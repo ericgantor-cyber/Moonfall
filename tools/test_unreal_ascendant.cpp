@@ -1,6 +1,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAscendant.h"
 #include <cassert>
 #include <limits>
+#include <cstring>
 int main(){
  using namespace MoonfallAscendant;
  assert(Resolve(1,76,100)==1 && Resolve(1,75,100)==2);
@@ -20,6 +21,10 @@ int main(){
   }
  }
  assert(MoveIndex(-1,-1)==0);
+ assert(PhaseCount==4);
+ assert(std::strcmp(PhaseName(4),"Infernal Abyssal God")==0);
+ assert(std::strcmp(MoveName(4,2),"Voidflame Rupture")==0);
+ assert(std::strcmp(MoveName(4,5),MoveName(4,2))==0);
  assert(Move(4,2).Damage>Move(4,0).Damage);
  assert(CenterOnCaster(4,2) && !CenterOnCaster(4,4));
 }

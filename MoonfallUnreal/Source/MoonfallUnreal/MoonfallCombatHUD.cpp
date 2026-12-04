@@ -4368,7 +4368,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+  const bool bAscendantBoss = Boss->IsAscendantBoss();
+  const int32 PhaseCount = bAscendantBoss ? 4 : 3;
+  const FString BossTitle = bAscendantBoss ? Boss->GetAscendantPhaseLabel()
+    : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
     ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
@@ -4381,7 +4384,8 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
+  HudText(FString::Printf(bAscendantBoss ? TEXT("%s | PHASE %d / 4 | %.0f / %.0f HP")
+      : TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bRegionalBoss) {
@@ -4397,8 +4401,8 @@ void AMoonfallCombatHUD::DrawHUD()
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
   if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+   for (int32 Phase=1;Phase<=PhaseCount;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseCount-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);
@@ -4415,7 +4419,9 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+   const FString AscendantAttack = bAscendantBoss ? Boss->GetAscendantAttackLabel() : FString();
+   const FString MoveName = !AscendantAttack.IsEmpty() ? AscendantAttack
+     : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
      ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.

@@ -313,8 +313,20 @@ void AMoonfallEnemy::BeginPlay() {
    ? FMath::Clamp(MaxPosture * PostureMultiplier, 1.f, 10000.f) : 100.f * PostureMultiplier;
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
+ if (IsAscendantBoss()) {
+  AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
+  OnDivinePhaseEntered(DivineBossId,1,0.f);
+ }
 }
 
+bool AMoonfallEnemy::IsAscendantBoss() const {return bBoss && IsHeavenHellAscendant(DivineBossId);}
+FString AMoonfallEnemy::GetAscendantPhaseLabel() const {
+ return IsAscendantBoss()?FString(UTF8_TO_TCHAR(MoonfallAscendant::PhaseName(BossPhase))):FString();
+}
+FString AMoonfallEnemy::GetAscendantAttackLabel() const {
+ return IsAscendantBoss() && bDivineSignatureActive
+  ? FString(UTF8_TO_TCHAR(MoonfallAscendant::MoveName(BossPhase,DivineSignatureCastCount))):FString();
+}
 void AMoonfallEnemy::CancelDivineSignature() {
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish

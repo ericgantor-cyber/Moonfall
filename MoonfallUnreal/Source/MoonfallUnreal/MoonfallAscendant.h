@@ -15,6 +15,11 @@ inline constexpr FForm Moves[]={
  {420.f,1.6f,1.9f,true},{340.f,1.75f,2.05f,false},{470.f,2.05f,2.2f,true}
 };
 inline constexpr const FForm& Move(int Phase,int ResolvedCasts){return Moves[MoveIndex(Phase,ResolvedCasts)];}
+inline constexpr const char* PhaseNames[]={"Heavenly God","Infernal God","Abyssal God","Infernal Abyssal God"};
+inline constexpr const char* MoveNames[]={"Holy Judgment","Seraphic Nova","Radiant Spear","Hellfire Eruption","Blood Nova","Infernal Crown","Void Rupture","Gravity Collapse","Abyssal Flame","Hellvoid Command","Soul Cataclysm","Voidflame Rupture"};
+inline constexpr const char* PhaseName(int Phase){return PhaseNames[(Phase>=1&&Phase<=4)?Phase-1:0];}
+inline constexpr const char* MoveName(int Phase,int ResolvedCasts){return MoveNames[MoveIndex(Phase,ResolvedCasts)];}
+inline constexpr int PhaseCount=4;
 inline int Resolve(int Current,float Health,float Maximum){
  if(Current<1||Current>4||!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=0.f||Health>Maximum)return Current;
  const float Ratio=Health/Maximum;
