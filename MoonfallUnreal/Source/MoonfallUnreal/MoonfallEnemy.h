@@ -292,10 +292,10 @@ private:
  bool bDivineCastLineClear = false;
  bool bDivineSignatureActive = false;
  FName ActiveDivineMoveId = NAME_None;
- bool bDivineAlternateGeometry = false;
  int32 DivineSignatureCastCount = 0;
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
+ float DivineSignatureInnerRadius = 0.f;
  float CurrentWindup = 0.5f;
  float CurrentAttackMultiplier = 1.f;
  float CurrentAttackRangeMultiplier = 1.f;
