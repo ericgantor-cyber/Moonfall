@@ -10,6 +10,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
@@ -88,12 +89,21 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  Floors->SetCullDistances(24000, 34000);
  Walls->SetCullDistances(18000, 28000);
  HazardPlates->SetCullDistances(12000, 22000);
+ CacheStoneDoor=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CacheStoneDoor"));
+ CacheStoneDoor->SetupAttachment(Root);
+ CacheStoneDoor->SetMobility(EComponentMobility::Movable);
+ CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheStoneDoor->SetCollisionResponseToAllChannels(ECR_Block);
+ CacheStoneDoor->SetGenerateOverlapEvents(false);
+ CacheStoneDoor->SetCanEverAffectNavigation(false);
+ CacheStoneDoor->SetHiddenInGame(true);
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   Floors->SetStaticMesh(Cube.Object);
   Walls->SetStaticMesh(Cube.Object);
   HazardPlates->SetStaticMesh(Cube.Object);
   WallCrownArt->SetStaticMesh(Cube.Object);
+  CacheStoneDoor->SetStaticMesh(Cube.Object);
  }
  // Instanced geometry supports physical collision without one actor per tile.
  Floors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -131,6 +141,14 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  CacheSealTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
  CacheSealTrigger->SetGenerateOverlapEvents(false);
  CacheSealTrigger->SetCanEverAffectNavigation(false);
+ CacheDoorApproach=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheDoorApproach"));
+ CacheDoorApproach->SetupAttachment(Root);
+ CacheDoorApproach->InitBoxExtent(FVector(100.f,45.f,110.f));
+ CacheDoorApproach->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheDoorApproach->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheDoorApproach->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheDoorApproach->SetGenerateOverlapEvents(false);
+ CacheDoorApproach->SetCanEverAffectNavigation(false);
 
  EntranceTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EntranceTrigger"));
  EntranceTrigger->SetupAttachment(Root);
@@ -373,6 +391,18 @@ void AMoonfallDungeonLayout::BeginPlay()
    CacheSealTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
    CacheSealTrigger->SetGenerateOverlapEvents(true);
    CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   if(IsValid(CacheStoneDoor)&&IsValid(CacheDoorApproach)&&IsValid(CacheStoneDoor->GetStaticMesh())){
+    const float X=HiddenCacheChamber*ChamberLength+240.f;
+    const float Side=CacheSide(ZoneIndex,DungeonIndex);
+    CacheStoneDoor->SetRelativeLocation(FVector(X,Side*450.f,120.f));
+    CacheStoneDoor->SetRelativeScale3D(FVector(3.2f,0.36f,2.4f));
+    CacheStoneDoor->SetHiddenInGame(false);
+    CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    CacheDoorApproach->SetRelativeLocation(FVector(X,Side*350.f,110.f));
+    CacheDoorApproach->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    CacheDoorApproach->SetGenerateOverlapEvents(true);
+    CacheDoorApproach->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
   }
  }
  EntranceTrigger->OnComponentBeginOverlap.AddDynamic(
@@ -826,11 +856,19 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  return true;
 }
 
+void AMoonfallDungeonLayout::OpenCacheStoneDoor()
+{
+ if(!IsValid(CacheStoneDoor))return;
+ // One-way release for this actor lifetime: never close on a player.
+ CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheStoneDoor->SetHiddenInGame(true);
+}
+
 void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
  int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
 {
- if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger)||HiddenCacheChamber==INDEX_NONE)return;
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach)||HiddenCacheChamber==INDEX_NONE)return;
  auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
@@ -850,10 +888,18 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  if(Overlapped==CacheSealTrigger){
   if(bEnableCacheAlcove){
    bCacheSealActivated=true;
+   OpenCacheStoneDoor();
    ShowPuzzleHint(TEXT("Ritual seal awakened | Explore the alcove"));
   }
   return;
  }
+ if(Overlapped==CacheDoorApproach){
+  if(bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0)OpenCacheStoneDoor();
+  else ShowPuzzleHint(TEXT("Sealed doorway | Seek the ritual focus"));
+  return;
+ }
+ // A restored hero inside the optional chamber can always exit.
+ OpenCacheStoneDoor();
  if(bEnableCacheAlcove&&!bCacheSealActivated
     &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
   ShowPuzzleHint(TEXT("Sealed cache | Seek the ritual focus"));
@@ -861,8 +907,8 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  }
  const int32 Previous=Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber);
  if(Previous==-1){ShowPuzzleHint(TEXT("Ancient cache already claimed"));return;}
- ShowPuzzleHint(TEXT("Ancient cache discovered"));
- SpawnTreasureChamber(Hero,HiddenCacheChamber,true);
+ if(SpawnTreasureChamber(Hero,HiddenCacheChamber,true)&&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
+  ShowPuzzleHint(TEXT("Ancient cache discovered"));
 }
 
 bool AMoonfallDungeonLayout::SpawnTreasureChamber(
