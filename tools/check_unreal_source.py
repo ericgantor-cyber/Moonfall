@@ -8703,7 +8703,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("HasDefeatedDungeonBoss(", atlas)
         self.assertIn('TEXT("Permanent discovery")', atlas)
         self.assertIn('TEXT("Boss defeated")', atlas)
-        self.assertIn('TEXT("Discovered | boss not defeated")', atlas)
+        self.assertIn('TEXT("Boss pending")', atlas)
+        self.assertIn("Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber)", atlas)
+        self.assertIn("MoonfallWorldQuest::KnownTreasure(TreasureStates,12)", atlas)
+        self.assertIn('TEXT(" | Loot left: %d")', atlas)
+        self.assertIn('TEXT(" | Loot taken: %d")', atlas)
+        self.assertLess(atlas.index("HoveredDungeonSlot = Slot;"),
+                        atlas.index("Hero->GetDungeonTreasureState(HoveredDungeonSlot/5"))
+        self.assertNotIn("GetOrCreateDungeonTreasureCode", atlas)
         self.assertNotIn("TActorIterator", atlas)
         self.assertNotIn('DrawText(TEXT("ME")', atlas)
 
