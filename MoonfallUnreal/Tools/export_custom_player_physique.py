@@ -4,10 +4,15 @@ Convert only the standalone pilot, never any original character asset.
 from pathlib import Path
 import math
 import bpy
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf"
-DEST = ROOT / "Saved/CustomPlayerArt/SK_MF_CustomPlayerPhysiquePilot.fbx"
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
+SOURCE = ROOT / "Art/Production/Rigs" / (NAME + ".gltf")
+DEST = ROOT / "Saved/CustomPlayerArt" / (NAME + ".fbx")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
 
 def run():
