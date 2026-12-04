@@ -65,6 +65,8 @@ public:
  UPROPERTY() TArray<int32> CampaignElementalMasteryXP;
  // Optional campaign-only discovery bitset; old tagged checkpoints default to empty.
  UPROPERTY() int32 SageDiscoveryBits=0;
+ // Optional campaign-only historical encounter bits; legacy saves are empty.
+ UPROPERTY() int64 SageEncounterBits=0;
  // Optional tagged variants; zero restores the original spell school unchanged.
  UPROPERTY() int32 LeftSageTechnique=0;
  UPROPERTY() int32 RightSageTechnique=0;

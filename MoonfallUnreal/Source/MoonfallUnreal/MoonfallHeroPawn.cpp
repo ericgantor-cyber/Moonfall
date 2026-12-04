@@ -3592,8 +3592,12 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
-   if(bReactionEligible&&TargetUsable())
+   if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
+    if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
+     MoonfallFirstlightTutorial::RecordSageEncounter(SageEncounterBits,Enemy->RaceId,
+         Enemy->bBoss?2:Enemy->bElite?1:0,ActualSpellDamage,true);
+   }
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
@@ -8885,6 +8889,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save)
      ||!MoonfallFirstlightTutorial::SageDiscoveryValid(SageDiscoveryBits))return false;
   Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);
+  if(!MoonfallFirstlightTutorial::SageEncounterValid(SageEncounterBits))return false;
+  Save->SageEncounterBits=static_cast<int64>(SageEncounterBits);
   const auto SavedTechnique=[this](int Id,int School){
    return MoonfallSpellBook::TechniqueSchool(Id)==School&&HasSageTechnique(Id)?Id:0;
   };
@@ -8951,6 +8957,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallFirstlightTutorial::SageDiscoveryValid(static_cast<unsigned>(Save->SageDiscoveryBits))
+    ||!MoonfallFirstlightTutorial::SageEncounterValid(static_cast<std::uint64_t>(Save->SageEncounterBits))
+    ||(IsMasteryCheckpointPreview()&&Save->SageEncounterBits!=0)
     ||(IsMasteryCheckpointPreview()&&Save->SageDiscoveryBits!=0)
     ||(IsMasteryCheckpointPreview()&&(Save->LeftSageTechnique!=0||Save->RightSageTechnique!=0))){
   bPersistentSaveWritesBlocked=true;return false;
@@ -9537,6 +9545,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   // Preserve discoveries made since the last autosave when respawning.
   if(!bWorldProgressInitialized)SageDiscoveryBits=static_cast<unsigned>(Save->SageDiscoveryBits);
   else SageDiscoveryBits|=static_cast<unsigned>(Save->SageDiscoveryBits);
+  if(!bWorldProgressInitialized)SageEncounterBits=static_cast<std::uint64_t>(Save->SageEncounterBits);
+  else SageEncounterBits|=static_cast<std::uint64_t>(Save->SageEncounterBits);
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);

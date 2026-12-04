@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 // Optional tutorial is event-driven and session-only. No save migration,
 // modal progression lock, actor search, or keyboard/controller remapping.
 namespace MoonfallFirstlightTutorial {
@@ -64,6 +65,24 @@ inline bool RecordSageDiscovery(unsigned& Mask,int School,int Reaction,float Con
 constexpr int SageDiscoveryCount(unsigned Mask,bool Reactions){
  if(!SageDiscoveryValid(Mask))return 0;
  int Count=0;for(int I=0;I<6;++I)if(Mask&(1u<<(I+(Reactions?6:0))))++Count;
+ return Count;
+}
+// Historical encounter evidence: twelve stable race IDs x three threat classes.
+inline constexpr std::uint64_t SageEncounterMask=(std::uint64_t{1}<<36)-1;
+constexpr bool SageEncounterValid(std::uint64_t Mask){return (Mask&~SageEncounterMask)==0;}
+constexpr std::uint64_t SageEncounterBit(int Race,int Threat){
+ return Race>=0&&Race<12&&Threat>=0&&Threat<3?std::uint64_t{1}<<(Race*3+Threat):0;
+}
+inline bool RecordSageEncounter(std::uint64_t& Mask,int Race,int Threat,float ConfirmedAmount,bool Eligible){
+ if(!Eligible||!SageEncounterValid(Mask)||!std::isfinite(ConfirmedAmount)||ConfirmedAmount<=0.f)return false;
+ const auto Bit=SageEncounterBit(Race,Threat);
+ if(!Bit||(Mask&Bit))return false;
+ Mask|=Bit;return true;
+}
+constexpr int SageEncounterCount(std::uint64_t Mask,int Threat){
+ if(!SageEncounterValid(Mask)||Threat<0||Threat>2)return 0;
+ int Count=0;
+ for(int Race=0;Race<12;++Race)if(Mask&SageEncounterBit(Race,Threat))++Count;
  return Count;
 }
 struct FProgress {
