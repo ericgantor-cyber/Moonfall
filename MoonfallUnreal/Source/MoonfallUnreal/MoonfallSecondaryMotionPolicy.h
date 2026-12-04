@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <algorithm>
 namespace MoonfallSecondaryMotion {
 enum class Quality { Low, Medium, High, Ultra };
 struct Budget { int Steps; int Iterations; double StepSeconds; };
@@ -20,7 +21,7 @@ inline Schedule Plan(Quality q,double delta,double carry,bool visible,bool disco
  const double elapsed=delta+carry;
  const int requested=static_cast<int>(elapsed/b.StepSeconds);
  if(requested>b.Steps)return {b.Steps,0,false};
- return {requested,elapsed-requested*b.StepSeconds,false};
+ return {requested,std::clamp(elapsed-requested*b.StepSeconds,0.0,std::nextafter(b.StepSeconds,0.0)),false};
 }
 // Cosmetic simulation must never drive gameplay collision or character transforms.
 constexpr bool Eligible(bool authoredRig,bool cosmeticOnly,bool localPresentation,bool gameplayCollision){
@@ -31,4 +32,23 @@ static_assert(ForQuality(Quality::Medium).Iterations<ForQuality(Quality::High).I
 static_assert(!Eligible(true,true,true,true));
 static_assert(!Eligible(false,true,true,false));
 static_assert(Eligible(true,true,true,false));
+// Generic bounded spring for cosmetic cloth, hair and accessory motion.
+// Units are supplied by the authored rig; never applied to gameplay transforms.
+struct SpringState { double Position=0; double Velocity=0; };
+struct SpringSettings { double Frequency=4; double DampingRatio=1; double Limit=0.05; };
+inline SpringState Advance(SpringState s,SpringSettings p,double target,double dt){
+ if(!std::isfinite(s.Position)||!std::isfinite(s.Velocity)||!std::isfinite(p.Frequency)
+ ||!std::isfinite(p.DampingRatio)||!std::isfinite(p.Limit)||!std::isfinite(target)
+ ||!std::isfinite(dt)||dt<0||dt>0.05||p.Frequency<0.1||p.Frequency>20
+ ||p.DampingRatio<0.1||p.DampingRatio>4||p.Limit<=0||p.Limit>1)return {};
+ target=std::clamp(target,-p.Limit,p.Limit);
+ s.Position=std::clamp(s.Position,-p.Limit,p.Limit);
+ s.Velocity=std::clamp(s.Velocity,-20*p.Limit,20*p.Limit);
+ // Backward Euler update for a linear damped spring.
+ const double omega=6.283185307179586*p.Frequency;
+ const double k=omega*omega,c=2*p.DampingRatio*omega;
+ const double v=(s.Velocity+dt*k*(target-s.Position))/(1+dt*c+dt*dt*k);
+ const double x=s.Position+dt*v;
+ return {std::clamp(x,-p.Limit,p.Limit),x>p.Limit||x< -p.Limit?0.0:v};
+}
 } // namespace MoonfallSecondaryMotion
