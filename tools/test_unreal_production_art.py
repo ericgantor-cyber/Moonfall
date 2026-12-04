@@ -7,6 +7,22 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_texture_and_mesh_quality_budgets(self):
+        import configparser
+        config = configparser.ConfigParser()
+        config.read(ROOT / "Config" / "DefaultScalability.ini")
+        for tier, (aniso, bias, pool, lod) in enumerate(zip(
+                (2, 4, 8, 16), (1, 0.5, 0, 0),
+                (512, 768, 1024, 1536), (1.5, 1.25, 1, 1))):
+            tex = config[f"TextureQuality@{tier}"]
+            self.assertEqual(tex.getint("r.MaxAnisotropy"), aniso)
+            self.assertEqual(tex.getfloat("r.Streaming.MipBias"), bias)
+            self.assertEqual(tex.getint("r.Streaming.PoolSize"), pool)
+            self.assertEqual(tex.getint("r.Streaming.LimitPoolSizeToVRAM"), 1)
+            self.assertEqual(tex.getint("r.Streaming.UsePerTextureBias"), 1)
+            self.assertEqual(config[f"ViewDistanceQuality@{tier}"].getfloat(
+                "r.StaticMeshLODDistanceScale"), lod)
+
     def test_meshes_have_valid_uvs_faces_and_material_slots(self):
         manifest = json.loads((ART / "manifest.json").read_text())
         self.assertEqual(manifest["destination"], "/Game/MoonfallProduction/Meshes")
