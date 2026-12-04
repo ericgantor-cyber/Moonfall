@@ -3615,6 +3615,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bReactionEligible&&TargetUsable())Enemy->ObserveConfirmedDivineHit(this,false,ActualSpellDamage);
    if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
     if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
@@ -4679,7 +4680,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
- if (bConnected) RecordPlayerPhysiqueHit(Now,Tier>=15.f);
+ if (bConnected){
+  Enemy->ObserveConfirmedDivineHit(this,true,Dealt);
+  RecordPlayerPhysiqueHit(Now,Tier>=15.f);
+ }
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  if(bResolvedSwordKill&&HealthBefore>0.f
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
