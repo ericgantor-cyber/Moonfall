@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallPersistentSave.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingSimulation.h'
