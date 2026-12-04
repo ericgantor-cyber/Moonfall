@@ -114,6 +114,16 @@ int main() {
   if(G.RowHeight<25.f||G.DetailsY<G.RowY+5.f*G.RowGap+G.RowHeight)return 57;
   if(Hit(G,(G.EquipLeftX+3.f)*G.Scale,(G.EquipY+3.f)*G.Scale,true)!=EquipLeft)return 58;
  }
+ // Shared logical viewport maps physical pointer coordinates in either direction.
+ for(int W:{1280,1920,2560,3440,3840,4096})for(int H:{720,1080,1440,2160}){
+  const auto V=MoonfallMenuScale::Viewport(float(W),float(H));
+  if(V.Scale<1.f||V.Scale>2.f||std::fabs(V.Width*V.Scale-W)>0.01f||std::fabs(V.Height*V.Scale-H)>0.01f)return 67;
+  for(float X:{0.f,10.f,V.Width*0.5f,V.Width})
+   if(std::fabs(V.ToLogical(V.ToPhysical(X))-X)>0.001f)return 68;
+  for(float Y:{0.f,12.f,V.Height*0.5f,V.Height})
+   if(std::fabs(V.ToLogical(V.ToPhysical(Y))-Y)>0.001f)return 69;
+ }
+ if(MoonfallMenuScale::Resolve(0.f,2160.f)!=1.f||MoonfallMenuScale::Resolve(std::numeric_limits<float>::quiet_NaN(),2160.f)!=1.f)return 70;
  // 4K UHD, 1440p, ultrawide and DCI 4K: physical input must map to the
  // same logical row/action as rendering. The closed bag tab never scales.
  if(GrimoireScale(3840.f,2160.f,true)!=2.f||GrimoireScale(1920.f,1080.f,true)!=1.f)return 59;
@@ -202,6 +212,19 @@ int main() {
         self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
         self.assertIn("SageRowActionBase",hero)
         self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
+
+    def test_options_and_wait_use_shared_resolution_transform(self):
+        hero=HERO.read_text()
+        hud=HUD.read_text()
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",hud)
+        self.assertIn("MoonfallMenuScale::Viewport(float(Width),float(Height))",hero)
+        self.assertIn("MouseX=OptionsViewport.ToLogical(MouseX);",hero)
+        self.assertIn("MouseY=OptionsViewport.ToLogical(MouseY);",hero)
+        self.assertIn("OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);",hud)
+        self.assertIn("OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);",hud)
+        for token in ("MenuWidth - 42.f","MenuWidth - 145.f","MenuWidth - 37.f","MenuTop + 63.f"):
+            self.assertIn(token,hero)
+            self.assertIn(token,hud)
 
     def test_grimoire_scales_render_and_pointer_consistently(self):
         hud=HUD.read_text()
