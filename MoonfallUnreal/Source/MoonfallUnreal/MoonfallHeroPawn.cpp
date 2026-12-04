@@ -4405,7 +4405,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
  const int32 SwingDivineIndex=GetEquippedDivineWeaponIndex();
- if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
+ if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex||LastSwingDivineIndex!=SwingDivineIndex){
   MoonfallOmniattack::Reset(SwordFlow);
   ResetMeleeHitCombo();
   CurrentSwordAngle=-1;
