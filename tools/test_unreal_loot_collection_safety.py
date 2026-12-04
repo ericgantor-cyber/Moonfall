@@ -7,6 +7,14 @@ class GroundLootCollectionSafety(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+    def test_world_equipment_drop_requires_authority(self):
+        hero = SOURCE.with_name("MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        body = hero.split("void AMoonfallHeroPawn::SpawnGroundEquipmentDropInternal(", 1)[1].split(
+            "bool AMoonfallHeroPawn::IsFishingWaterValid(", 1)[0]
+        guard = "if (!HasAuthority() || !GetWorld() || Health <= 0.f) return;"
+        self.assertIn(guard, body)
+        for token in ("RollEquipmentCode(", "RegisterPersistentEquipmentDrops(", "SpawnActor<AMoonfallGroundLoot>"):
+            self.assertLess(body.index(guard), body.index(token))
     def test_reject_invalid_uncollectable_actors(self):
         body = self.source.split("void AMoonfallGroundLoot::InitializeLoot(", 1)[1].split(
             "void AMoonfallGroundLoot::InitializeDungeonReward(", 1)[0]
