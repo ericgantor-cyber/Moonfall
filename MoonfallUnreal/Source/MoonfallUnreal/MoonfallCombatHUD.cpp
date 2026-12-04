@@ -2956,35 +2956,65 @@ void AMoonfallCombatHUD::DrawHUD()
   // The closed book's tab lives in the bag. The open book expands into a
   // centered, readable grimoire. Geometry is shared with mouse hit testing.
   const auto Book = MoonfallSpellBook::Layout(Canvas->SizeX, Canvas->SizeY, Hero->bSpellBookOpen);
+
+  const float BookScale=Book.Scale;
+  const auto BookRect=[this,BookScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+   DrawRect(Ink,X*BookScale,Y*BookScale,W*BookScale,H*BookScale);
+  };
+  const auto BookText=[this,BookScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Scale){
+   DrawText(Label,Ink,X*BookScale,Y*BookScale,Font,Scale*BookScale);
+  };
+  // Hover and drawing share the physical rectangle; Hit converts physical pointer
+  // coordinates back to the same logical layout. Text measurements remain logical.
+  const auto BookHover=[&DrawHoverFrame,BookScale](float X,float Y,float W,float H){
+   DrawHoverFrame(X*BookScale,Y*BookScale,W*BookScale,H*BookScale);
+  };
+  const auto BookRail=[&BookRect](float X,float Y,float H){
+   BookRect(FLinearColor(1.f,0.80f,0.37f,0.98f),X,Y,4.f,H);
+  };
+  const auto BookChrome=[&DrawModalChrome,&BookRect,BookScale](float L,float T,float W,float H,const FLinearColor& Accent){
+   if(BookScale==1.f){DrawModalChrome(L,T,W,H,Accent);return;}
+   const FLinearColor Edge(0.61f,0.53f,0.40f,0.90f);
+   BookRect(Accent,L,T,W,4.f);
+   BookRect(Edge,L,T,2.f,H);BookRect(Edge,L+W-2.f,T,2.f,H);
+   BookRect(Edge,L,T+H-2.f,W,2.f);
+   BookRect(FLinearColor(0.59f,0.51f,0.36f,0.65f),L+12.f,T+44.f,FMath::Max(0.f,W-24.f),1.f);
+  };
+  const auto BookSigil=[&DrawMoonfallSigil,BookScale](float X,float Y,float R,const FLinearColor& Ink,int32 Type){
+   DrawMoonfallSigil(X*BookScale,Y*BookScale,R*BookScale,Ink,Type);
+  };
+  const auto BookGlyph=[&DrawSpellGlyph,BookScale](float X,float Y,float R,int32 School){
+   DrawSpellGlyph(X*BookScale,Y*BookScale,R*BookScale,School);
+  };
   if (Hero->bSpellBookOpen) {
    // Mask the underlying bag; clicks cannot leak through the book modal.
    DrawRect(FLinearColor(0.009f,0.010f,0.025f,0.94f),
        0.f,0.f,Canvas->SizeX,Canvas->SizeY);
-   DrawRect(FLinearColor(0.035f,0.031f,0.078f,0.99f),
+   BookRect(FLinearColor(0.035f,0.031f,0.078f,0.99f),
        Book.Left,Book.Top,Book.Width,Book.Height);
-   DrawRect(FLinearColor(0.43f,0.28f,0.52f,0.92f),
+   BookRect(FLinearColor(0.43f,0.28f,0.52f,0.92f),
        Book.Left,Book.Top,Book.Width,5.f);
-   DrawModalChrome(Book.Left,Book.Top,Book.Width,Book.Height,
+   BookChrome(Book.Left,Book.Top,Book.Width,Book.Height,
      FLinearColor(0.58f,0.40f,0.68f,0.98f));
-   if (Book.Width>=450.f) DrawMoonfallSigil(Book.Left+Book.Width-26.f,
+   if (Book.Width>=450.f) BookSigil(Book.Left+Book.Width-26.f,
      Book.Top+65.f,11.f,FLinearColor(0.78f,0.60f,0.99f),3);
-   DrawRect(FLinearColor(0.37f,0.16f,0.22f,0.96f),Book.CloseX,Book.CloseY,Book.CloseSize,Book.CloseSize);
-   DrawHoverFrame(Book.CloseX,Book.CloseY,Book.CloseSize,Book.CloseSize);
-   DrawText(TEXT("X"),FLinearColor::White,Book.CloseX+9.f,Book.CloseY+4.f,nullptr,0.9f);
-   DrawText(Book.Width<500.f ? TEXT("THE GRIMOIRE") : TEXT("MOONFALL  |  THE GRIMOIRE"),
+   BookRect(FLinearColor(0.37f,0.16f,0.22f,0.96f),Book.CloseX,Book.CloseY,Book.CloseSize,Book.CloseSize);
+   BookHover(Book.CloseX,Book.CloseY,Book.CloseSize,Book.CloseSize);
+   BookText(TEXT("X"),FLinearColor::White,Book.CloseX+9.f,Book.CloseY+4.f,nullptr,0.9f);
+   BookText(Book.Width<500.f ? TEXT("THE GRIMOIRE") : TEXT("MOONFALL  |  THE GRIMOIRE"),
        FLinearColor(0.96f,0.88f,0.76f),Book.Left+18.f,Book.Top+13.f,
        nullptr,Book.Width<500.f ? 0.88f : 1.36f);
-   DrawText(FString::Printf(TEXT("SIX KNOWN SPELLS   |   MANA %.0f / %.0f"),
+   BookText(FString::Printf(TEXT("SIX KNOWN SPELLS   |   MANA %.0f / %.0f"),
        FMath::IsFinite(Hero->Mana) ? Hero->Mana : 0.f,
        FMath::IsFinite(Hero->MaxMana) ? Hero->MaxMana : 0.f),
        FLinearColor(0.72f,0.82f,0.97f), Book.Left+18.f,Book.Top+47.f,
        nullptr,Book.Width<500.f ? 0.62f : 0.85f);
   }
-  DrawRect(Hero->bSpellBookOpen ? FLinearColor(0.29f,0.39f,0.33f,0.96f)
+  BookRect(Hero->bSpellBookOpen ? FLinearColor(0.29f,0.39f,0.33f,0.96f)
       : FLinearColor(0.24f,0.20f,0.37f,0.95f),
       Book.TabX, Book.TabY, Book.TabWidth, Book.TabHeight);
-  DrawHoverFrame(Book.TabX,Book.TabY,Book.TabWidth,Book.TabHeight);
-  DrawText(Hero->bSpellBookOpen ? TEXT("BACK TO BAG") : TEXT("SPELL BOOK"),
+  BookHover(Book.TabX,Book.TabY,Book.TabWidth,Book.TabHeight);
+  BookText(Hero->bSpellBookOpen ? TEXT("BACK TO BAG") : TEXT("SPELL BOOK"),
       FLinearColor::White,Book.TabX+9.f,Book.TabY+5.f,
       nullptr,Book.Width<500.f ? 0.67f : 0.79f);
   if (Hero->bSpellBookOpen) {
@@ -2992,32 +3022,32 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bSagePage=SB::IsSageEntry(Hero->SpellBookSelection);
    if(SB::SageTabWidth(Book)>=70.f){
     const float TX=SB::SageTabX(Book),TW=SB::SageTabWidth(Book);
-    DrawRect(FLinearColor(0.30f,0.23f,0.44f,0.98f),TX,Book.TabY,TW,Book.TabHeight);
-    DrawHoverFrame(TX,Book.TabY,TW,Book.TabHeight);
-    DrawText(bSagePage?TEXT("SPELLS"):TEXT("SAGE"),FLinearColor::White,TX+8.f,Book.TabY+5.f,nullptr,0.66f);
+    BookRect(FLinearColor(0.30f,0.23f,0.44f,0.98f),TX,Book.TabY,TW,Book.TabHeight);
+    BookHover(TX,Book.TabY,TW,Book.TabHeight);
+    BookText(bSagePage?TEXT("SPELLS"):TEXT("SAGE"),FLinearColor::White,TX+8.f,Book.TabY+5.f,nullptr,0.66f);
    }
    if(bSagePage){
     const int SelectedId=SB::SageTechniqueId(Hero->SpellBookSelection);
     for(int Id=1;Id<=6;++Id){
      const float Y=Book.RowY+(Id-1)*Book.RowGap;
      const bool Earned=Hero->HasSageTechnique(Id),Chosen=SelectedId==Id;
-     DrawRect(Chosen?FLinearColor(0.31f,0.30f,0.48f,0.99f):FLinearColor(0.10f,0.12f,0.21f,0.96f),Book.RowX,Y,Book.RowWidth,Book.RowHeight);
-     if(Chosen)DrawSelectionRail(Book.RowX,Y,Book.RowHeight);
-     DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     BookRect(Chosen?FLinearColor(0.31f,0.30f,0.48f,0.99f):FLinearColor(0.10f,0.12f,0.21f,0.96f),Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+     if(Chosen)BookRail(Book.RowX,Y,Book.RowHeight);
+     BookHover(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
      const bool Left=Hero->GetEquippedSageTechnique(true)==Id;
      const bool Right=Hero->GetEquippedSageTechnique(false)==Id&&Hero->bRightHandSpellReadied;
      const FString Row=FString::Printf(TEXT("%s  %s%s%s"),ANSI_TO_TCHAR(SB::TechniqueName(Id)),Earned?TEXT(""):TEXT("[LOCKED]"),Left?TEXT(" L"):TEXT(""),Right?TEXT(" R"):TEXT(""));
-     DrawText(Row,Earned?FLinearColor::White:FLinearColor(0.63f,0.62f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.63f:0.85f);
+     BookText(Row,Earned?FLinearColor::White:FLinearColor(0.63f,0.62f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.63f:0.85f);
     }
     if(SB::HasCompactReadiness(Book)){
      const bool Earned=Hero->HasSageTechnique(SelectedId);
      const int School=SB::TechniqueSchool(SelectedId);
      const FString Name=FString::Printf(TEXT("%s | %s"),ANSI_TO_TCHAR(SB::TechniqueName(SelectedId)),Earned?TEXT("LEARNED"):TEXT("LOCKED"));
-     DrawText(Name,FLinearColor(0.80f,0.72f,0.98f),Book.RowX,Book.DetailsY,nullptr,0.68f);
+     BookText(Name,FLinearColor(0.80f,0.72f,0.98f),Book.RowX,Book.DetailsY,nullptr,0.68f);
      if(SB::HasFullDetails(Book)){
       const FString Effect=FString::Printf(TEXT("%s | %s reaction"),ANSI_TO_TCHAR(SB::TechniqueDescription(SelectedId)),ANSI_TO_TCHAR(SB::ReactionName(static_cast<SB::ReactionId>(SelectedId))));
-      DrawText(Effect,FLinearColor(0.82f,0.85f,0.94f),Book.RowX,Book.DetailsY+23.f,nullptr,0.60f);
-      if(SB::IsValid(School))DrawText(FString::Printf(TEXT("Uses %s | %.0f mana"),ANSI_TO_TCHAR(SB::Spells[School].Name),SB::Spells[School].ManaCost),FLinearColor(0.72f,0.88f,0.92f),Book.RowX,Book.DetailsY+49.f,nullptr,0.60f);
+      BookText(Effect,FLinearColor(0.82f,0.85f,0.94f),Book.RowX,Book.DetailsY+23.f,nullptr,0.60f);
+      if(SB::IsValid(School))BookText(FString::Printf(TEXT("Uses %s | %.0f mana"),ANSI_TO_TCHAR(SB::Spells[School].Name),SB::Spells[School].ManaCost),FLinearColor(0.72f,0.88f,0.92f),Book.RowX,Book.DetailsY+49.f,nullptr,0.60f);
      }
     }
    }else{
@@ -3029,30 +3059,30 @@ void AMoonfallCombatHUD::DrawHUD()
     const bool bSelected = SelectedSpell == School;
     const bool bLeft = Hero->LeftSpell == School;
     const bool bRight = Hero->bRightHandSpellReadied && Hero->RightSpell == School;
-    DrawRect(bSelected ? FLinearColor(0.31f,0.30f,0.48f,0.99f)
+    BookRect(bSelected ? FLinearColor(0.31f,0.30f,0.48f,0.99f)
         : FLinearColor(0.10f,0.12f,0.21f,0.96f),
         Book.RowX,Y,Book.RowWidth,Book.RowHeight);
-    DrawRect(bSelected ? FLinearColor(0.78f,0.62f,0.37f,0.97f)
+    BookRect(bSelected ? FLinearColor(0.78f,0.62f,0.37f,0.97f)
         : FLinearColor(0.27f,0.25f,0.43f,0.92f),
         Book.RowX,Y,4.f,Book.RowHeight);
-    if (bSelected) DrawSelectionRail(Book.RowX,Y,Book.RowHeight);
-    DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
+    if (bSelected) BookRail(Book.RowX,Y,Book.RowHeight);
+    BookHover(Book.RowX,Y,Book.RowWidth,Book.RowHeight);
     // Genuine original art for each of the six canonical schools.
     // Compact rows keep their original text geometry and readable labels.
     const bool bDrawSchoolIcon=Book.RowHeight>=25.f && Book.RowWidth>=350.f;
-    if (bDrawSchoolIcon) DrawSpellGlyph(Book.RowX+19.f,
+    if (bDrawSchoolIcon) BookGlyph(Book.RowX+19.f,
       Y+FMath::Min(13.f,Book.RowHeight*0.5f),9.f,School);
     const FString Name(ANSI_TO_TCHAR(Entry.Name));
-    DrawText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
+    BookText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
         bSelected ? FLinearColor::White : FLinearColor(0.86f,0.88f,0.96f),
         Book.RowX+(bDrawSchoolIcon?37.f:12.f),Y+2.f,nullptr,
         Book.Width<500.f ? 0.63f : 0.94f);
     // Use rows as full selectable surfaces, never as cast buttons.
     if (Book.Width >= 700.f) {
-     DrawText(FString(ANSI_TO_TCHAR(Entry.School)),
+     BookText(FString(ANSI_TO_TCHAR(Entry.School)),
        FLinearColor(0.78f,0.77f,0.95f),
        Book.RowX+Book.RowWidth*0.42f,Y+3.f,nullptr,0.78f);
-     DrawText(FString::Printf(TEXT("%.0f MANA  |  %.2fs  %s%s"),
+     BookText(FString::Printf(TEXT("%.0f MANA  |  %.2fs  %s%s"),
        Entry.ManaCost,Entry.Cooldown,
        bLeft ? TEXT("[L]") : TEXT(""),
        bRight ? TEXT("[R]") : TEXT("")),
@@ -3063,16 +3093,16 @@ void AMoonfallCombatHUD::DrawHUD()
       const FString Role=Rank>=0?FString::Printf(TEXT("RANK %d/10 | %d XP | +%.1f%% %s"),Rank,
            Hero->GetElementMasteryXP(School),Rank*0.5f,Entry.bHealing?TEXT("HEAL"):TEXT("DMG"))
            :Entry.bHealing?TEXT("RESTORE"):TEXT("DAMAGE");
-      DrawText(Role,FLinearColor(0.67f,0.85f,0.65f),
+      BookText(Role,FLinearColor(0.67f,0.85f,0.65f),
          Book.RowX+14.f,Y+26.f,nullptr,0.67f);
      }
     } else if (Book.Width >= 440.f) {
-     DrawText(FString::Printf(TEXT("%.0f MP %s%s"),Entry.ManaCost,
+     BookText(FString::Printf(TEXT("%.0f MP %s%s"),Entry.ManaCost,
        bLeft ? TEXT("L") : TEXT(""),bRight ? TEXT("R") : TEXT("")),
        FLinearColor(0.69f,0.87f,0.92f),
        Book.RowX+Book.RowWidth-110.f,Y+3.f,nullptr,0.62f);
     } else if (bLeft || bRight) {
-     DrawText(bLeft && bRight ? TEXT("L/R") : bLeft ? TEXT("L") : TEXT("R"),
+     BookText(bLeft && bRight ? TEXT("L/R") : bLeft ? TEXT("L") : TEXT("R"),
        FLinearColor(0.68f,0.95f,0.73f),
        Book.RowX+Book.RowWidth-30.f,Y+2.f,nullptr,0.59f);
     }
@@ -3099,12 +3129,12 @@ void AMoonfallCombatHUD::DrawHUD()
       : FLinearColor(0.95f,0.70f,0.42f);
    };
    if (MoonfallSpellBook::HasFullDetails(Book)) {
-    DrawText(FString::Printf(TEXT("%s  |  %.0f MANA  |  %.2fs BASE COOLDOWN"),
+    BookText(FString::Printf(TEXT("%s  |  %.0f MANA  |  %.2fs BASE COOLDOWN"),
       ANSI_TO_TCHAR(Selected.School),Selected.ManaCost,Selected.Cooldown),
       FLinearColor(0.94f,0.82f,0.54f),Book.RowX,Book.DetailsY,nullptr,
       Book.Width<500.f ? 0.57f : 0.88f);
     const FString Detail(ANSI_TO_TCHAR(Selected.Description));
-    DrawText(Book.Width<450.f ? Detail.Left(39) : Detail,
+    BookText(Book.Width<450.f ? Detail.Left(39) : Detail,
        FLinearColor(0.86f,0.87f,0.94f),
        Book.RowX,Book.DetailsY+23.f,nullptr,
        Book.Width<500.f ? 0.60f : 0.80f);
@@ -3113,10 +3143,10 @@ void AMoonfallCombatHUD::DrawHUD()
     const float StatusY = MoonfallSpellBook::ReadinessY(Book);
     const float StatusGap = MoonfallSpellBook::ReadinessLineGap(Book);
     const float StatusScale = Book.Width<500.f || !MoonfallSpellBook::HasFullDetails(Book) ? 0.59f : 0.78f;
-    DrawText(FString::Printf(TEXT("LEFT: %s%s"),*StatusText(LeftStatus,Selected.bHealing),
+    BookText(FString::Printf(TEXT("LEFT: %s%s"),*StatusText(LeftStatus,Selected.bHealing),
       Hero->LeftSpell==SelectedSpell ? TEXT("  [EQUIPPED]") : TEXT("")),
       StatusColor(LeftStatus.State),Book.RowX,StatusY,nullptr,StatusScale);
-    DrawText(FString::Printf(TEXT("RIGHT: %s%s"),*StatusText(RightStatus,Selected.bHealing),
+    BookText(FString::Printf(TEXT("RIGHT: %s%s"),*StatusText(RightStatus,Selected.bHealing),
       Hero->bRightHandSpellReadied && Hero->RightSpell==SelectedSpell
        ? TEXT("  [EQUIPPED]") : TEXT("")),
       StatusColor(RightStatus.State),Book.RowX,StatusY+StatusGap,nullptr,StatusScale);
@@ -3141,7 +3171,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const int XP=Hero->GetElementMasteryXP(SelectedSpell);
      const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
           :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
-     DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
+     BookText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
      const int Partner=M::SynthesisPartner(SelectedSpell);
      const auto Fusion=M::Synthesis(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),Hero->GetTotalDefeatedDungeonBosses());
      const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
@@ -3159,21 +3189,21 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString Combined=Progress+TEXT(" | ")+FusionLine+TEXT(" | ")+EchoLine+(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString())+(EvolutionName.IsEmpty()?FString():TEXT(" | ")+EvolutionName);
      float TextW=0.f,TextH=0.f;
      GetTextSize(*Combined,TextW,TextH,nullptr,0.62f);
-     if(TextW<=Book.RowWidth)DrawText(Combined,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
+     if(TextW<=Book.RowWidth)BookText(Combined,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
      else {
       const FString Compact=FString::Printf(TEXT("FUSION %d/3 | ECHO %d/3 | +%.1f%%"),Fusion.Tier,Echo.Tier,(Fusion.BonusBps+Echo.BonusBps)*0.01f);
       const FString WithSignature=Compact+(EvolutionName.IsEmpty()?(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString()):FString(TEXT(" | "))+EvolutionName);
       GetTextSize(*WithSignature,TextW,TextH,nullptr,0.62f);
-      if(TextW<=Book.RowWidth)DrawText(WithSignature,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
+      if(TextW<=Book.RowWidth)BookText(WithSignature,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
       else {
        const FString Short=EvolutionName.IsEmpty()?FString::Printf(TEXT("FUSION %d/3 | ECHO %d/3"),Fusion.Tier,Echo.Tier):EvolutionName;
        GetTextSize(*Short,TextW,TextH,nullptr,0.55f);
-       if(TextW<=Book.RowWidth)DrawText(Short,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.55f);
+       if(TextW<=Book.RowWidth)BookText(Short,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.55f);
       }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
-     DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
-     DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
+     BookRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
+     BookRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
      // Read-only Moon Sage archive: no live enemy information or advice.
      namespace T=MoonfallFirstlightTutorial;
      if(S::HasSageDetails(Book)&&T::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f)){
@@ -3197,14 +3227,14 @@ void AMoonfallCombatHUD::DrawHUD()
        const FString Archive=FString::Printf(TEXT("%s | ARCHIVE %d/10 | KNOWLEDGE %d | MASTERED %d/6"),
          ANSI_TO_TCHAR(T::SageStageName(Research.Stage)),Research.ArchiveRank,Research.Knowledge,Research.Mastered);
        float AW=0.f,AH=0.f;GetTextSize(*Archive,AW,AH,nullptr,0.58f);
-       if(AW<=Book.RowWidth)DrawText(Archive,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+150.f,nullptr,0.58f);
+       if(AW<=Book.RowWidth)BookText(Archive,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+150.f,nullptr,0.58f);
        if(S::HasSageDiscoveryDetails(Book)){
         const unsigned Bits=Hero->GetSageDiscoveryBits();
         if(T::SageDiscoveryValid(Bits)){
          const FString Memory=FString::Printf(TEXT("OBSERVED SCHOOLS %d/6 | RECORDED REACTIONS %d/6"),
           T::SageDiscoveryCount(Bits,false),T::SageDiscoveryCount(Bits,true));
          GetTextSize(*Memory,AW,AH,nullptr,0.58f);
-         if(AW<=Book.RowWidth)DrawText(Memory,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+184.f,nullptr,0.58f);
+         if(AW<=Book.RowWidth)BookText(Memory,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+184.f,nullptr,0.58f);
         }
        }
        if(S::HasSageEncounterDetails(Book)){
@@ -3213,32 +3243,32 @@ void AMoonfallCombatHUD::DrawHUD()
          const FString History=FString::Printf(TEXT("STUDIED: ORDINARY %d/12 | ELITE %d/12 | BOSS %d/12"),
           T::SageEncounterCount(Encounters,0),T::SageEncounterCount(Encounters,1),T::SageEncounterCount(Encounters,2));
          GetTextSize(*History,AW,AH,nullptr,0.58f);
-         if(AW<=Book.RowWidth)DrawText(History,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+202.f,nullptr,0.58f);
+         if(AW<=Book.RowWidth)BookText(History,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+202.f,nullptr,0.58f);
         }
        }
        const FString Voice=ANSI_TO_TCHAR(T::SageReflection(Research.Stage));
        GetTextSize(*Voice,AW,AH,nullptr,0.58f);
-       if(AW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
+       if(AW<=Book.RowWidth)BookText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
       }
      }
     }
    }
    }
    const bool bCanEquip=!bSagePage||Hero->HasSageTechnique(SB::SageTechniqueId(Hero->SpellBookSelection));
-   DrawRect(bCanEquip?FLinearColor(0.22f,0.32f,0.46f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
+   BookRect(bCanEquip?FLinearColor(0.22f,0.32f,0.46f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawRect(bCanEquip?FLinearColor(0.24f,0.43f,0.34f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
+   BookHover(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   BookRect(bCanEquip?FLinearColor(0.24f,0.43f,0.34f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawHoverFrame(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   DrawText(bCanEquip?TEXT("EQUIP LEFT"):TEXT("LOCKED"),FLinearColor::White,
+   BookHover(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   BookText(bCanEquip?TEXT("EQUIP LEFT"):TEXT("LOCKED"),FLinearColor::White,
       Book.EquipLeftX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
-   DrawText(bCanEquip?TEXT("EQUIP RIGHT"):TEXT("LOCKED"),FLinearColor::White,
+   BookText(bCanEquip?TEXT("EQUIP RIGHT"):TEXT("LOCKED"),FLinearColor::White,
       Book.EquipRightX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
    if (Book.Width >= 440.f)
-    DrawText(TEXT("P: CLOSE | Y: BAG | J/R3: ATLAS | UP/DOWN: SELECT | LEFT/RIGHT: EQUIP"),
+    BookText(TEXT("P: CLOSE | Y: BAG | J/R3: ATLAS | UP/DOWN: SELECT | LEFT/RIGHT: EQUIP"),
        FLinearColor(0.64f,0.76f,0.88f),Book.Left+18.f,
        Book.Top+Book.Height-14.f,nullptr,Book.Width<650.f ? 0.49f : 0.66f);
    DrawLiveMenuHitCue();
