@@ -141,6 +141,18 @@ inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
     ||!std::isfinite(Inner)||Inner<0.f||Inner>=Outer)return false;
  return DistanceSquared<=double(Outer)*Outer&&DistanceSquared>=double(Inner)*Inner;
 }
+// Standalone realm preset; no mutation of the mainland province catalog.
+inline constexpr const char* RealmId="GateOfDamnation";
+inline constexpr const char* RealmName="The Gate of Damnation";
+inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
+inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}
+struct FRealmLight{float R,G,B,Intensity;};
+inline constexpr FRealmLight RealmLight(int Phase,int Side){
+ if(Phase==4&&Side%2==0)return {1.f,.18f,.08f,2200.f};
+ if(Phase==4)return {.55f,.18f,1.f,2200.f};
+ const auto V=Visual(God::Ascendant,Phase);
+ return {V.R,V.G,V.B,Phase>=1&&Phase<=4?900.f+300.f*Phase:0.f};
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

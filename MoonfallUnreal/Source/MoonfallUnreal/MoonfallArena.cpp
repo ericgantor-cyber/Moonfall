@@ -1,4 +1,5 @@
 #include "MoonfallArena.h"
+#include "MoonfallAscendant.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
@@ -107,6 +108,8 @@ void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
  Block->RegisterComponent();
 }
 FVector AMoonfallArena::GetStartingSanctuaryLocation() const {
+ if(FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant")))
+  return GetActorTransform().TransformPosition(FVector(0.f,-1150.f,120.f));
  return GetActorTransform().TransformPosition(FVector(0.f, 3500.f, 120.f));
 }
 void AMoonfallArena::CreateSanctuaryAtmosphere() {
@@ -501,8 +504,88 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   AppliedRegionWeather[Zone]=WeatherId;
  }
 }
+void AMoonfallArena::CreateDamnationRealm(){
+ if(!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
+ // Fixed, fully enclosed arena; collision never shifts under the player.
+ CreateBlock(FVector(0,0,-60),FVector(36,36,1));
+ CreateBlock(FVector(-1800,0,150),FVector(1,36,4.2f));
+ CreateBlock(FVector(1800,0,150),FVector(1,36,4.2f));
+ CreateBlock(FVector(0,-1800,150),FVector(36,1,4.2f));
+ CreateBlock(FVector(0,1800,150),FVector(36,1,4.2f));
+ for(int Side:{-1,1}){
+  for(int End:{-1,1}){
+   CreateBlock(FVector(Side*1050.f,End*950.f,180.f),FVector(1.5f,1.5f,3.8f));
+   CreateBlock(FVector(Side*1450.f,End*1450.f,270.f),FVector(1.1f,1.1f,5.6f));
+  }
+ }
+ // One authored visual theme per phase, without changing combat collision.
+ if(GetNetMode()!=NM_DedicatedServer){
+  for(int32 I=0;I<4;++I){
+   auto* Light=NewObject<UPointLightComponent>(this,FName(*FString::Printf(TEXT("DamnationLight_%d"),I)));
+   if(!IsValid(Light))continue;
+   Light->SetupAttachment(GetRootComponent());
+   Light->SetRelativeLocation(FVector(I%2==0?-1100.f:1100.f,I<2?-1100.f:1100.f,320.f));
+   Light->SetMobility(EComponentMobility::Movable);
+   Light->SetCastShadows(false);
+   Light->SetAttenuationRadius(1650.f);
+   Light->SetIntensity(0.f);
+   AddInstanceComponent(Light);
+   Light->RegisterComponent();
+   DamnationLights.Add(Light);
+  }
+  auto* Sign=NewObject<UTextRenderComponent>(this,TEXT("DamnationStage"));
+  if(IsValid(Sign)){
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(0.f,1660.f,350.f));
+   Sign->SetRelativeRotation(FRotator(0.f,-90.f,0.f));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(65.f);
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   Sign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION")));
+   AddInstanceComponent(Sign);
+   Sign->RegisterComponent();
+   DamnationStageSign=Sign;
+  }
+ }
+ if(!HasAuthority())return;
+ const FTransform SpawnTransform(GetActorRotation(),GetActorTransform().TransformPosition(FVector(0.f,420.f,60.f)));
+ auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),SpawnTransform,this,nullptr,
+   ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+ if(!IsValid(Enemy))return;
+ Enemy->bElite=true;
+ Enemy->bBoss=true;
+ Enemy->DivineBossId=FName(TEXT("heaven_hell_ascendant"));
+ Enemy->DivineBossTitle=FText::FromString(TEXT("Heaven to Hell Ascendant"));
+ Enemy->DivineBossRegion=FName(UTF8_TO_TCHAR(MoonfallAscendant::RealmId));
+ Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
+ Enemy->Health*=5.f;
+ Enemy->AttackCooldown*=1.15f;
+ Enemy->DivineRealmOwner=this;
+ DamnationBoss=Enemy;
+ Enemy->FinishSpawning(SpawnTransform);
+}
+void AMoonfallArena::ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase){
+ if(!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
+    ||Phase<1||Phase>4||Phase<=DamnationPhase)return;
+ DamnationPhase=Phase;
+ for(int32 I=0;I<DamnationLights.Num();++I){
+  auto* Light=DamnationLights[I].Get();
+  if(!IsValid(Light))continue;
+  const auto V=MoonfallAscendant::RealmLight(Phase,I);
+  Light->SetLightColor(FLinearColor(V.R,V.G,V.B));
+  Light->SetIntensity(V.Intensity);
+ }
+ if(IsValid(DamnationStageSign))
+  DamnationStageSign->SetText(FText::FromString(FString::Printf(TEXT("THE GATE OF DAMNATION | %s"),
+    UTF8_TO_TCHAR(MoonfallAscendant::RealmStage(Phase)))));
+}
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();
+ if(FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))){
+  CreateDamnationRealm();
+  return;
+ }
  CreateBlock(FVector(0,0,-60),FVector(30,30,1));
  CreateBlock(FVector(1500,0,200),FVector(1,30,5));
  CreateBlock(FVector(-1500,0,200),FVector(1,30,5));
@@ -808,8 +891,7 @@ void AMoonfallArena::BeginPlay() {
  }
  const bool bZEncounter = FeaturedDivineBossId == FName(TEXT("z_void_reaper"));
  const bool bNyraEncounter = FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"));
- const bool bAscendantEncounter = FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"));
- const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bAscendantEncounter;
+ const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;
  if (bSingleDivineEncounter) {
   // Sparse, fixed arena cover: preserves the open central fighting area.
   // Pillars break sight for ranged spells and offer deliberate positioning.
@@ -912,16 +994,7 @@ void AMoonfallArena::BeginPlay() {
   const bool bNamedGodSlot = bSingleDivineEncounter && i == Count - 1;
   const bool bLegacyGodSlot = !bSingleDivineEncounter && Count >= 5
     && (i == Count - 2 || i == Count - 1);
-  if (bNamedGodSlot && bAscendantEncounter) {
-   Enemy->bElite = true;
-   Enemy->bBoss = true;
-   Enemy->DivineBossId = FName(TEXT("heaven_hell_ascendant"));
-   Enemy->DivineBossTitle = FText::FromString(TEXT("Heaven to Hell Ascendant"));
-   Enemy->DivineBossRegion = FName(TEXT("AscendantSanctum"));
-   Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
-   Enemy->Health *= 5.f;
-   Enemy->AttackCooldown *= 1.15f;
-  } else if (bNamedGodSlot || bLegacyGodSlot) {
+  if (bNamedGodSlot || bLegacyGodSlot) {
    const bool bZ = bNamedGodSlot ? bZEncounter : i == Count - 2;
    Enemy->bElite = true;
    Enemy->bBoss = true;

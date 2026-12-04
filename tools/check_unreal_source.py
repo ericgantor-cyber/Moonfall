@@ -5100,15 +5100,29 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("RING ATTACK",hud)
         self.assertIn("GetDivineSignatureInnerRadius() const;",self.enemy_h)
 
+    def test_damnation_realm_isolated_from_mainland(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        realm = arena.split("void AMoonfallArena::CreateDamnationRealm(){",1)[1].split("void AMoonfallArena::ApplyDamnationPhase",1)[0]
+        self.assertEqual(realm.count("SpawnActorDeferred<AMoonfallEnemy>"),1)
+        self.assertIn("Enemy->DivineRealmOwner=this;",realm)
+        self.assertIn("DamnationBoss=Enemy;",realm)
+        self.assertIn("if(!HasAuthority())return;",realm)
+        self.assertNotIn("AMoonfallWorldNPC",realm)
+        self.assertIn("CreateDamnationRealm();\n  return;",arena)
+        self.assertIn("DamnationBoss.Get()!=Boss",arena)
+        self.assertIn("Phase<=DamnationPhase",arena)
+        self.assertIn("RealmLight(Phase,I)",arena)
+        self.assertIn("Realm->ApplyDamnationPhase(this,BossPhase)",self.enemy_cpp)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
         self.assertIn("FName FeaturedDivineBossId = NAME_None;", header)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("z_void_reaper"))', arena)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"))', arena)
-        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter || bAscendantEncounter;", arena)
-        self.assertIn('FeaturedDivineBossId == FName(TEXT("heaven_hell_ascendant"))', arena)
-        self.assertIn("if (bNamedGodSlot && bAscendantEncounter)", arena)
+        self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;", arena)
+        self.assertIn('FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))', arena)
+        self.assertIn("CreateDamnationRealm();", arena)
         self.assertIn("if (bSingleDivineEncounter) {", arena)
         self.assertIn("const float CoverOffset = bZEncounter ? 850.f : 700.f;", arena)
         self.assertIn("const FVector CoverScale = bZEncounter ?", arena)

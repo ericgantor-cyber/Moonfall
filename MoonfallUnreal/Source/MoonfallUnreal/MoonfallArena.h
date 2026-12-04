@@ -8,6 +8,7 @@ class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
+class AMoonfallEnemy;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -59,6 +60,7 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
  bool bEnableStartingSanctuary = true;
  FVector GetStartingSanctuaryLocation() const;
+ void ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase);
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper, nyra_eclipse_queen or heaven_hell_ascendant in the editor.
@@ -74,6 +76,11 @@ private:
  UPROPERTY() UStaticMesh* ProductionLantern = nullptr;
  UPROPERTY() UStaticMesh* ProductionObelisk = nullptr;
  UPROPERTY() UStaticMesh* ProductionBrazier = nullptr;
+ UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> DamnationLights;
+ UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> DamnationStageSign;
+ TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
+ int32 DamnationPhase=0;
+ void CreateDamnationRealm();
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
  void CreateRegionalLandmarks();

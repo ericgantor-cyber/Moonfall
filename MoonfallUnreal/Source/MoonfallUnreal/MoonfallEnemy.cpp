@@ -1,6 +1,7 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallAscendant.h"
+#include "MoonfallArena.h"
 namespace {
  bool IsHeavenHellAscendant(FName Id) {return Id==FName(TEXT("heaven_hell_ascendant"));}
  MoonfallAscendant::God GodIdentity(FName Id){
@@ -321,6 +322,7 @@ void AMoonfallEnemy::BeginPlay() {
   if (IsAscendantBoss()) {
    AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
   }
+  if(auto* Realm=DivineRealmOwner.Get())Realm->ApplyDamnationPhase(this,1);
   OnDivinePhaseEntered(DivineBossId,1,0.f);
  }
 }
@@ -731,6 +733,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     CachedWaypoint = FVector::ZeroVector;
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
+    if(auto* Realm=DivineRealmOwner.Get())Realm->ApplyDamnationPhase(this,BossPhase);
     if (HasDivineTransformations() && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }

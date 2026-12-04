@@ -10,6 +10,7 @@ class UPointLightComponent;
 class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
+class AMoonfallArena;
 class AMoonfallWorldNPC;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
@@ -138,6 +139,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat") int32 BossPhase = 1;
  // Read-only presentation; no HUD scan or state mutation.
  bool IsAscendantBoss() const;
+ TWeakObjectPtr<AMoonfallArena> DivineRealmOwner;
  bool HasDivineTransformations() const;
  FString GetDivineFormLabel() const;
  FLinearColor GetDivineFormColor() const;

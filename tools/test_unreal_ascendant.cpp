@@ -112,6 +112,17 @@ int main(){
  assert(!HitsFootprint(160001.0,400.f,100.f));
  assert(!HitsFootprint(0.0,400.f,400.f));
  assert(!HitsFootprint(std::nan(""),400.f,0.f));
+ assert(std::strcmp(RealmId,"GateOfDamnation")==0);
+ for(int phase=1;phase<=4;++phase){
+  assert(std::strlen(RealmStage(phase))>0);
+  for(int i=0;i<4;++i){
+   auto light=RealmLight(phase,i);
+   assert(light.Intensity>0.f&&light.Intensity<=2200.f);
+  }
+ }
+ assert(RealmLight(4,0).R>RealmLight(4,1).R);
+ assert(RealmLight(4,1).B>RealmLight(4,0).B);
+ assert(std::strlen(RealmStage(0))==0);
  assert(RingSegments==32&&RingScale(100.f)==1.f&&RingScale(450.f)==4.5f);
  assert(RingScale(0.f)==0.f&&RingScale(501.f)==0.f&&RingScale(std::nanf(""))==0.f);
  assert(UsesCircularTell(God::Ascendant)&&UsesCircularTell(God::Z)&&UsesCircularTell(God::Nyra));
