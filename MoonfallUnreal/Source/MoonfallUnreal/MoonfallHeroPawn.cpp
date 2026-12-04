@@ -3789,8 +3789,15 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   if (!TryPlayAuthoredSpellImpact(School, ResolvedImpactPoint, Multiplier)
       && IsValid(this) && !IsActorBeingDestroyed() && GetWorld()
       && !bReduceMotion && GetNetMode()!=NM_DedicatedServer) {
-   DrawDebugSphere(GetWorld(), ResolvedImpactPoint, 24.f * Multiplier, 12, ImpactColor, false, 0.22f, 0, 2.f);
-   DrawDebugLine(GetWorld(), ResolvedImpactOrigin, ResolvedImpactPoint, ImpactColor, false, 0.12f, 0, 1.5f);
+   const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+   const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
+   const float FXNow=GetWorld()->GetTimeSeconds();
+   if(MoonfallImpactFeedback::AllowFallbackFX(FXNow,LastFallbackSpellFXAt,Profile)){
+    LastFallbackSpellFXAt=FXNow;
+    const float Size=24.f*FMath::Clamp(Multiplier,0.5f,2.f);
+    DrawDebugSphere(GetWorld(),ResolvedImpactPoint,Size,Profile.Segments,ImpactColor,false,0.22f,0,Profile.Thickness);
+    DrawDebugLine(GetWorld(),ResolvedImpactOrigin,ResolvedImpactPoint,ImpactColor,false,0.12f,0,Profile.Thickness*0.75f);
+   }
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -3847,8 +3854,10 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
      ||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
      ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
  ActiveSpellImpactFX.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& FX){return !FX.IsValid();});
- // At most four active components per caster; preserve the existing cue at capacity.
- if (ActiveSpellImpactFX.Num()>=4) return false;
+ // Keep the four-component upper bound; low quality reduces active effects.
+ const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+ const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
+ if (ActiveSpellImpactFX.Num()>=Profile.MaxActive) return false;
  UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(
      this,System,Point,FRotator::ZeroRotator,FVector(FMath::Clamp(Multiplier,0.5f,2.f)),
      true,true,ENCPoolMethod::None,true);

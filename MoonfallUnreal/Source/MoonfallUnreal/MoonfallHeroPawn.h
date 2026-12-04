@@ -1411,6 +1411,7 @@ private:
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
  bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier);
  TArray<TWeakObjectPtr<UNiagaraComponent>> ActiveSpellImpactFX;
+ float LastFallbackSpellFXAt=-100.f;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;
  bool bTalentAllocationInProgress = false;
