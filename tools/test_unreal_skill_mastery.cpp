@@ -99,6 +99,33 @@ int main(){
  assert(M::EchoPenetration(125,200)==0);
  assert(M::EchoPenetration(3000,200)==2800);
  assert(M::EchoPenetration(3000,201)==3000);
+ // Exhaust every school, rank pair and consistent regional/world ledger.
+ for(int School=0;School<6;++School)for(int A=0;A<=10;++A)for(int B=0;B<=10;++B)
+ for(int R=0;R<=5;++R)for(int P=0;P<=5;++P)for(int T=0;T<=30;++T){
+  const auto E=M::AnalyzeEvolution(School,A,B,R,P,T);
+  if(T<R+P||T>R+P+20){assert(!E.Valid&&!E.Hidden&&!E.Ultimate);continue;}
+  assert(E.Valid);
+  assert(E.Hidden==(A>=7&&B>=3&&R>=3));
+  assert(E.Ultimate==(A==10&&B==10&&R==5&&P==5&&T==30));
+  const auto F=M::EvolutionFor(School,E);
+  assert(F.Primary==1.f);
+  const float U=E.Hidden?(E.Ultimate?2.f:1.f):0.f;
+  assert(std::fabs(F.Periodic-(1.f+((School==0||School==5)?0.05f*U:0.f)))<0.00001f);
+  assert(std::fabs(F.Healing-(1.f+(School==3?0.03f*U:0.f)))<0.00001f);
+  assert(std::fabs(F.Splash-(1.f+(School==4?0.05f*U:0.f)))<0.00001f);
+  assert(F.Slow==(School==1?0.025f*U:0.f));
+  assert(F.Penetration==(School==2?int(100.f*U):0));
+ }
+ assert(!M::AnalyzeEvolution(-1,10,10,5,5,30).Valid);
+ assert(!M::AnalyzeEvolution(0,11,10,5,5,30).Valid);
+ assert(!M::AnalyzeEvolution(0,10,10,0,0,30).Valid);
+ assert(M::TotalEchoPenetration(3000,200,200)==2600);
+ assert(M::TotalEchoPenetration(50,200,100)==0);
+ assert(M::TotalEchoPenetration(-1500,200,200)==-1500);
+ assert(M::TotalEchoPenetration(3000,201,300)==3000);
+ assert(std::fabs(MoonfallSpellBook::CombinedFrostSlow(10,0.05f,0.05f)-0.40f)<0.00001f);
+ assert(MoonfallSpellBook::CombinedFrostSlow(10,100.f,-100.f)==MoonfallSpellBook::FrostMasterySlow(10));
+
  namespace EB=MoonfallSpellBook;
  for(int Rank=0;Rank<=10;++Rank){
   EB::FDebuffs Chill{};
