@@ -4584,6 +4584,14 @@ void AMoonfallCombatHUD::DrawHUD()
     if (!EventHint.IsEmpty()) Context=EventHint;
    }
   }
+  if(!bSanctuaryObjective&&GetWorld()&&!Hero->DungeonPuzzleHint.IsEmpty()){
+   const double Now=GetWorld()->GetTimeSeconds();
+   const double Remaining=Hero->DungeonPuzzleHintUntil-Now;
+   if(FMath::IsFinite(Now)&&Now>=0.0&&FMath::IsFinite(Remaining)&&Remaining>0.0&&Remaining<=5.0
+      &&!Hero->DungeonPuzzleHintOrigin.ContainsNaN()
+      &&FVector::DistSquared(Hero->GetActorLocation(),Hero->DungeonPuzzleHintOrigin)<=FMath::Square(1000.f))
+    Context=Hero->DungeonPuzzleHint;
+  }
   if (bFirstlightLessons) {
    // Optional five-step learning, earned by real player actions in any order.
    using EAction = MoonfallFirstlightTutorial::EAction;
