@@ -37,6 +37,25 @@ int main() {
  assert(p.Mark(EAction::OpenSpellbook));
  assert(p.Finished() && p.Count()==5 && !p.Mark(EAction::OpenSpellbook));
  assert(CanPresentSage(false,true));
+ unsigned Memory=0u;
+ assert(!RecordSageDiscovery(Memory,0,0,0.f,true));
+ assert(!RecordSageDiscovery(Memory,0,0,5.f,false));
+ assert(!RecordSageDiscovery(Memory,3,1,5.f,true));
+ assert(!RecordSageDiscovery(Memory,-1,0,5.f,true));
+ assert(!RecordSageDiscovery(Memory,0,7,5.f,true));
+ assert(!RecordSageDiscovery(Memory,0,0,std::numeric_limits<float>::infinity(),true));
+ for(int I=0;I<6;++I){
+  assert(RecordSageDiscovery(Memory,I,0,1.f,true));
+  assert(!RecordSageDiscovery(Memory,I,0,1.f,true));
+ }
+ for(int R=1;R<=6;++R)assert(RecordSageDiscovery(Memory,0,R,1.f,true));
+ assert(SageDiscoveryCount(Memory,false)==6&&SageDiscoveryCount(Memory,true)==6);
+ assert(Memory==SageDiscoveryMask&&SageDiscoveryValid(Memory));
+ assert(!RecordSageDiscovery(Memory,0,1,1.f,true));
+ unsigned Bad=1u<<12;
+ assert(!SageDiscoveryValid(Bad)&&!RecordSageDiscovery(Bad,0,0,1.f,true));
+ assert(Bad==(1u<<12));
+
  assert(!CanPresentSage(true,true) && !CanPresentSage(false,false));
  assert(SageResearch(0,0,0,0,0).ArchiveRank==1);
  assert(SageResearch(60,6,30,6,6).ArchiveRank==10);
@@ -83,6 +102,13 @@ int main() {
                 "-I",str(SRC),str(source),"-o",str(exe)],
                 check=True,text=True,capture_output=True)
             subprocess.run([str(exe)],check=True,text=True,capture_output=True)
+
+    def test_sage_discoveries_preserve_campaign_and_preview_isolation(self):
+        self.assertIn("Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);",self.hero)
+        self.assertIn("IsMasteryCheckpointPreview()&&Save->SageDiscoveryBits!=0",self.hero)
+        self.assertIn("else SageDiscoveryBits|=static_cast<unsigned>(Save->SageDiscoveryBits);",self.hero)
+        self.assertIn("RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);",self.hero)
+        self.assertIn("if(bCombat)RecordSageDiscovery(3,0,Health-Before);",self.hero)
 
     def test_sage_archive_is_read_only_and_combat_silent(self):
         archive = self.hud.split("// Read-only Moon Sage archive:",1)[1].split("DrawRect(FLinearColor(0.22f,0.32f,0.46f",1)[0]
