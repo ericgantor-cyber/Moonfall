@@ -3,6 +3,14 @@
 #include "MoonfallAscendant.h"
 namespace {
  bool IsHeavenHellAscendant(FName Id) {return Id==FName(TEXT("heaven_hell_ascendant"));}
+ MoonfallAscendant::God GodIdentity(FName Id){
+  using G=MoonfallAscendant::God;
+  if(IsHeavenHellAscendant(Id))return G::Ascendant;
+  if(Id==FName(TEXT("z_void_reaper")))return G::Z;
+  if(Id==FName(TEXT("nyra_eclipse_queen")))return G::Nyra;
+  if(Id==FName(TEXT("death_goddess_crimson_reaper")))return G::Morvella;
+  return G::None;
+ }
  FName AscendantMove(int32 Phase, int32 ResolvedCasts) {
   static const FName Names[]={
    FName(TEXT("HolyJudgment")),FName(TEXT("SeraphicNova")),FName(TEXT("RadiantSpear")),
@@ -11,14 +19,6 @@ namespace {
    FName(TEXT("HellvoidCommand")),FName(TEXT("SoulCataclysm")),FName(TEXT("VoidflameRupture"))
   };
   return Names[MoonfallAscendant::MoveIndex(Phase,ResolvedCasts)];
- }
- const TCHAR* AscendantPhaseLabel(int32 Phase) {
-  switch(Phase){
-   case 1:return TEXT("HEAVENLY GOD");
-   case 2:return TEXT("INFERNAL GOD");
-   case 3:return TEXT("ABYSSAL GOD");
-   default:return TEXT("INFERNAL ABYSSAL GOD");
-  }
  }
 }
 #include "MoonfallEnemyProjectile.h"
@@ -313,19 +313,37 @@ void AMoonfallEnemy::BeginPlay() {
    ? FMath::Clamp(MaxPosture * PostureMultiplier, 1.f, 10000.f) : 100.f * PostureMultiplier;
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
- if (IsAscendantBoss()) {
-  AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
+ if (HasDivineTransformations()) {
+  // Preserve the existing opening attack cadence of the original gods.
+  if (IsAscendantBoss()) {
+   AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
+  }
   OnDivinePhaseEntered(DivineBossId,1,0.f);
  }
 }
 
 bool AMoonfallEnemy::IsAscendantBoss() const {return bBoss && IsHeavenHellAscendant(DivineBossId);}
+bool AMoonfallEnemy::HasDivineTransformations() const {
+ return bBoss && MoonfallAscendant::IsGod(GodIdentity(DivineBossId));
+}
+FString AMoonfallEnemy::GetDivineFormLabel() const {
+ return HasDivineTransformations()?FString(UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase))):FString();
+}
 FString AMoonfallEnemy::GetAscendantPhaseLabel() const {
  return IsAscendantBoss()?FString(UTF8_TO_TCHAR(MoonfallAscendant::PhaseName(BossPhase))):FString();
 }
 FString AMoonfallEnemy::GetAscendantAttackLabel() const {
- return IsAscendantBoss() && bDivineSignatureActive
-  ? FString(UTF8_TO_TCHAR(MoonfallAscendant::MoveName(BossPhase,DivineSignatureCastCount))):FString();
+ if (!HasDivineTransformations() || !bDivineSignatureActive)return FString();
+ if (IsAscendantBoss())return FString(UTF8_TO_TCHAR(MoonfallAscendant::MoveName(BossPhase,DivineSignatureCastCount)));
+ return FName(TEXT("EternalVoidCollapse"))==ActiveDivineMoveId?TEXT("Eternal Void Collapse")
+  :FName(TEXT("AstralExtinction"))==ActiveDivineMoveId?TEXT("Astral Extinction")
+  :FName(TEXT("CrimsonMoonMark"))==ActiveDivineMoveId?TEXT("Crimson Moon Mark")
+  :FName(TEXT("EternalEclipse"))==ActiveDivineMoveId?TEXT("Eternal Eclipse")
+  :FName(TEXT("VoidJudgment"))==ActiveDivineMoveId?TEXT("Void Judgment")
+  :FName(TEXT("VoidCollapse"))==ActiveDivineMoveId?TEXT("Void Collapse")
+  :FName(TEXT("EclipsePulse"))==ActiveDivineMoveId?TEXT("Eclipse Pulse")
+  :FName(TEXT("EclipseMark"))==ActiveDivineMoveId?TEXT("Eclipse Mark")
+  :ActiveDivineMoveId.ToString();
 }
 void AMoonfallEnemy::CancelDivineSignature() {
  if (!bDivineSignatureActive) return;
@@ -558,7 +576,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
    const bool bAscendant = IsHeavenHellAscendant(DivineBossId);
-   const int32 NewPhase = bAscendant ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)
+   const int32 NewPhase = HasDivineTransformations() ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)
      : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
@@ -594,7 +612,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     CachedWaypoint = FVector::ZeroVector;
     OnBossPhaseChanged(BossPhase);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
-    if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
+    if (HasDivineTransformations() && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
    }
   }
@@ -862,11 +880,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=(IsHeavenHellAscendant(DivineBossId)?4:3))
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=(HasDivineTransformations()?4:3))
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
-    CharacterRig->SetRigMaterialScalar(PhaseControl, IsHeavenHellAscendant(DivineBossId)
+    CharacterRig->SetRigMaterialScalar(PhaseControl, HasDivineTransformations()
       ? MoonfallAscendant::VisualProgress(BossPhase) : 0.5f * float(BossPhase-1));
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
@@ -929,7 +947,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    IsHeavenHellAscendant(DivineBossId) ? AscendantPhaseLabel(BossPhase) : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    HasDivineTransformations() ? UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase)) : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -1558,8 +1576,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DivineSignatureRadius, 32, DivineBossId == FName(TEXT("z_void_reaper")) ? FColor::Purple : FColor::Cyan,
      false, 0.12f, 0, 3.f * WarningScale, FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
    const bool bVoidSignature = DivineBossId == FName(TEXT("z_void_reaper"));
-   const FString AscendantWarning = IsHeavenHellAscendant(DivineBossId) ? ActiveDivineMoveId.ToString() : FString();
-   const TCHAR* DivineWarningText = IsHeavenHellAscendant(DivineBossId) ? *AscendantWarning : bVoidSignature
+   const bool bNamedFinalWarning=IsHeavenHellAscendant(DivineBossId)|| (HasDivineTransformations()&&BossPhase==4);
+   const FString AscendantWarning = bNamedFinalWarning ? ActiveDivineMoveId.ToString() : FString();
+   const TCHAR* DivineWarningText = bNamedFinalWarning ? *AscendantWarning : bVoidSignature
      ? (bDivineAlternateGeometry ? TEXT("VOID COLLAPSE") : TEXT("VOID JUDGMENT"))
      : (bDivineAlternateGeometry ? TEXT("ECLIPSE MARK") : TEXT("ECLIPSE PULSE"));
    DrawDebugString(GetWorld(), DivineSignatureCenter + FVector(0.f,0.f,120.f),
@@ -2144,6 +2163,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentAttackRangeMultiplier=1.f;
     bComboSecondHitPending=false;
     ActiveDivineMoveId=AscendantMove(BossPhase,DivineSignatureCastCount);
+   } else if (bBoss && BossPhase==4 && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
+    const auto Form=MoonfallAscendant::FinalGodMove(GodIdentity(DivineBossId),DivineSignatureCastCount);
+    bDivineSignatureActive=true;
+    BossSpecialMove=0;
+    bDivineAlternateGeometry=DivineSignatureCastCount%2!=0;
+    DivineSignatureCenter=Form.CasterCentered?GetActorLocation():HeroPosition;
+    DivineSignatureRadius=Form.Radius;
+    CurrentWindup=Form.Warning;
+    CurrentAttackMultiplier=Form.Damage;
+    CurrentAttackRangeMultiplier=1.f;
+    bComboSecondHitPending=false;
+    ActiveDivineMoveId=bVoidReaper
+      ? FName(bDivineAlternateGeometry?TEXT("EternalVoidCollapse"):TEXT("AstralExtinction"))
+      : FName(bDivineAlternateGeometry?TEXT("CrimsonMoonMark"):TEXT("EternalEclipse"));
    } else if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
     bDivineSignatureActive = true;
     BossSpecialMove = 0;

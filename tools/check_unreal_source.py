@@ -500,7 +500,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=(IsHeavenHellAscendant(DivineBossId)?4:3)",
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=(HasDivineTransformations()?4:3)",
                       "MaterialScalars.Contains(PhaseControl)"):
             self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
         self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
@@ -4918,12 +4918,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         enemy = self.enemy_cpp
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
         self.assertIn('const bool bDivinePhase = bAscendant || DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
-        self.assertIn('bAscendant ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)', enemy)
+        self.assertIn('HasDivineTransformations() ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)', enemy)
         self.assertIn('|| DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
         self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
         self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", enemy)
-        self.assertIn("if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
+        self.assertIn("if (HasDivineTransformations() && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
         phase = enemy.split("if (NewPhase > BossPhase) {", 1)[1].split("OnBossPhaseChanged(BossPhase);", 1)[0]
         self.assertLess(phase.index("CancelDivineSignature();"), phase.index("AttackSequence = bDivinePhase"))
         self.assertLess(phase.index("NextAttackAt = MoonfallBossPhase::RecoveryDeadline("), phase.index("AttackSequence = bDivinePhase"))
@@ -5015,7 +5015,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PHASE %d / 4", hud)
         self.assertIn("PHASE %d / 3", hud)
         self.assertIn("Boss->GetAscendantAttackLabel()", hud)
-        self.assertIn("Boss->GetAscendantPhaseLabel()", hud)
+        self.assertIn("Boss->GetDivineFormLabel()", hud)
+        self.assertIn("Boss->HasDivineTransformations()", hud)
+        self.assertIn("MoonfallAscendant::FinalGodMove(GodIdentity(DivineBossId),DivineSignatureCastCount)", self.enemy_cpp)
         self.assertIn("Phase<=PhaseCount", hud)
         self.assertIn("OnDivinePhaseEntered(DivineBossId,1,0.f);", self.enemy_cpp)
         self.assertIn("AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;", self.enemy_cpp)

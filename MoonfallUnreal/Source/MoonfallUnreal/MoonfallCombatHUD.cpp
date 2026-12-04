@@ -4368,9 +4368,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const bool bAscendantBoss = Boss->IsAscendantBoss();
+  const bool bAscendantBoss = Boss->HasDivineTransformations();
   const int32 PhaseCount = bAscendantBoss ? 4 : 3;
-  const FString BossTitle = bAscendantBoss ? Boss->GetAscendantPhaseLabel()
+  const FString BossTitle = bAscendantBoss ? Boss->GetDivineFormLabel()
     : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
     ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);

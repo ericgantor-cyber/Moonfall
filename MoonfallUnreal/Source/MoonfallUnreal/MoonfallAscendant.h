@@ -20,6 +20,24 @@ inline constexpr const char* MoveNames[]={"Holy Judgment","Seraphic Nova","Radia
 inline constexpr const char* PhaseName(int Phase){return PhaseNames[(Phase>=1&&Phase<=4)?Phase-1:0];}
 inline constexpr const char* MoveName(int Phase,int ResolvedCasts){return MoveNames[MoveIndex(Phase,ResolvedCasts)];}
 inline constexpr int PhaseCount=4;
+// Separate form identities; never replace original skeletal meshes or art.
+enum class God { None, Ascendant, Z, Nyra, Morvella };
+inline constexpr const char* GodForms[4][4]={
+ {"Heavenly God","Infernal God","Abyssal God","Infernal Abyssal God"},
+ {"Void Reaper","Astral Reaper","Void Sovereign","Eternal Void God"},
+ {"Eclipse Queen","Lunar Ascendant","Crimson Eclipse","Eternal Eclipse Goddess"},
+ {"Crimson Reaper","Soul Harvester","Crimson Ascendant","Goddess of Final Death"}
+};
+inline constexpr bool IsGod(God G){return G>=God::Ascendant && G<=God::Morvella;}
+inline constexpr const char* GodForm(God G,int Phase){
+ return IsGod(G)&&Phase>=1&&Phase<=4?GodForms[static_cast<int>(G)-1][Phase-1]:"";
+}
+inline constexpr FForm FinalGodMove(God G,int Cast){
+ const bool bAlt=Cast%2!=0;
+ return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})
+  :G==God::Nyra?(bAlt?FForm{360.f,1.7f,1.9f,false}:FForm{455.f,1.85f,2.f,true})
+  :FForm{0.f,0.f,0.f,false};
+}
 inline int Resolve(int Current,float Health,float Maximum){
  if(Current<1||Current>4||!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=0.f||Health>Maximum)return Current;
  const float Ratio=Health/Maximum;

@@ -16,3 +16,11 @@ Transitions cancel pending attacks and reuse existing recovery, line-of-sight an
 All are distinct radius, warning and damage profiles using the existing marked-area damage pipeline, not independent projectile or status-effect simulations.
 
 The boss HUD displays the current form, four phase medallions, HP and named signature warnings. The first signature is ready on entering combat, and the initial phase presentation event is emitted at the end of BeginPlay. Existing three-phase HUDs retain their original numbering. Portable rules are now registered in the central sanitizer coverage gate.
+
+## All divine transformations
+| God | Phase 1 | Phase 2 | Phase 3 | Phase 4 |
+|---|---|---|---|---|
+| Z | Void Reaper | Astral Reaper | Void Sovereign | Eternal Void God |
+| Nyra | Eclipse Queen | Lunar Ascendant | Crimson Eclipse | Eternal Eclipse Goddess |
+| Morvella | Crimson Reaper | Soul Harvester | Crimson Ascendant | Goddess of Final Death |
+All four identified divine bosses now use four health phases, form labels, existing material scalar bindings and spawn/transition Blueprint events. Z and Nyra gain distinct final-phase two-move rotations; their original signature IDs remain in phases 1–3. Morvella's authored combat/spawn integration is separate draft PR #1075; this change supplies shared transformation support only and does not spawn a duplicate or replace her signatures. Existing non-divine bosses retain three phases. The exact original art remains untouched; no new skeletal assets or montages were authored.

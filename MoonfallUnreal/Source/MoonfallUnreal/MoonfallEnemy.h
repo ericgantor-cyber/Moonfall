@@ -136,6 +136,8 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat") int32 BossPhase = 1;
  // Read-only presentation; no HUD scan or state mutation.
  bool IsAscendantBoss() const;
+ bool HasDivineTransformations() const;
+ FString GetDivineFormLabel() const;
  FString GetAscendantPhaseLabel() const;
  FString GetAscendantAttackLabel() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
