@@ -3116,16 +3116,25 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString EchoLine=FString::Printf(TEXT("%s ECHO %d/3 +%.1f%%"),EchoNames[SelectedSpell],Echo.Tier,Echo.BonusBps*0.01f);
      const bool bEvolved=Rank>=5&&Echo.Tier==3;
      const TCHAR* SignatureLabels[]={TEXT("BURN +10%"),TEXT("CHILL +5pp"),TEXT("PENETRATION +2pp"),TEXT("HEAL +5%"),TEXT("SPLASH +10%"),TEXT("POISON +10%")};
-     const FString Combined=Progress+TEXT(" | ")+FusionLine+TEXT(" | ")+EchoLine+(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString());
+     const auto Evo=M::AnalyzeEvolution(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),
+       Hero->GetDefeatedDungeonBossCount(M::EchoRegion(SelectedSpell)),Hero->GetDefeatedDungeonBossCount(M::EchoRegion(Partner)),Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* HiddenNames[]={TEXT("CINDER HEART"),TEXT("WINTER SOUL"),TEXT("VOID KEY"),TEXT("LIVING LIGHT"),TEXT("TEMPEST HEART"),TEXT("THORN SOUL")};
+     const TCHAR* UltimateNames[]={TEXT("ETERNAL PYRE"),TEXT("ABSOLUTE WINTER"),TEXT("ECLIPSE SOVEREIGN"),TEXT("DAWN ETERNAL"),TEXT("SKY SOVEREIGN"),TEXT("VERDANT ETERNITY")};
+     const FString EvolutionName=Evo.Ultimate?UltimateNames[SelectedSpell]:Evo.Hidden?HiddenNames[SelectedSpell]:TEXT("");
+     const FString Combined=Progress+TEXT(" | ")+FusionLine+TEXT(" | ")+EchoLine+(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString())+(EvolutionName.IsEmpty()?FString():TEXT(" | ")+EvolutionName);
      float TextW=0.f,TextH=0.f;
      GetTextSize(*Combined,TextW,TextH,nullptr,0.62f);
      if(TextW<=Book.RowWidth)DrawText(Combined,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
      else {
       const FString Compact=FString::Printf(TEXT("FUSION %d/3 | ECHO %d/3 | +%.1f%%"),Fusion.Tier,Echo.Tier,(Fusion.BonusBps+Echo.BonusBps)*0.01f);
-      const FString WithSignature=Compact+(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString());
+      const FString WithSignature=Compact+(EvolutionName.IsEmpty()?(bEvolved?FString(TEXT(" | "))+SignatureLabels[SelectedSpell]:FString()):FString(TEXT(" | "))+EvolutionName);
       GetTextSize(*WithSignature,TextW,TextH,nullptr,0.62f);
       if(TextW<=Book.RowWidth)DrawText(WithSignature,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
-      else DrawText(FString::Printf(TEXT("FUSION %d/3 | ECHO %d/3"),Fusion.Tier,Echo.Tier),FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.55f);
+      else {
+       const FString Short=EvolutionName.IsEmpty()?FString::Printf(TEXT("FUSION %d/3 | ECHO %d/3"),Fusion.Tier,Echo.Tier):EvolutionName;
+       GetTextSize(*Short,TextW,TextH,nullptr,0.55f);
+       if(TextW<=Book.RowWidth)DrawText(Short,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.55f);
+      }
      }
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
