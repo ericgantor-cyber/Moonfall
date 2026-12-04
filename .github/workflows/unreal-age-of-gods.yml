@@ -4,6 +4,10 @@ on:
     paths:
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAdaptation.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.cpp'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.h'
