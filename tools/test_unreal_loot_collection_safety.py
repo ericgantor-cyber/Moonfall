@@ -99,6 +99,21 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
         self.assertLess(overlap.index("!bCacheSealActivated"), overlap.index("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)"))
 
+    def test_rune_precedes_new_cache_seal_but_saved_rewards_remain_recoverable(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
+        self.assertIn("bool bCacheRuneAwakened=false;", header)
+        self.assertIn("CacheRuneTrigger->SetCanEverAffectNavigation(false)", layout)
+        self.assertIn("HiddenCacheChamber*ChamberLength-240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f", layout)
+        self.assertIn("AddWallOrnaments(ChamberCrystalArt,X-400.f,CacheSide(ZoneIndex,DungeonIndex))", layout)
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        self.assertLess(overlap.index("!Hero->HasDiscoveredDungeon"), overlap.index("bCacheRuneAwakened=true"))
+        self.assertIn("if(Overlapped==CacheRuneTrigger)", overlap)
+        self.assertLess(overlap.index("!bCacheRuneAwakened&&!bCacheSealActivated"), overlap.index("bCacheSealActivated=true"))
+        self.assertIn('TEXT("Dormant seal | Awaken the ancient rune")', overlap)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
+        self.assertIn("bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0", overlap)
+
     def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
