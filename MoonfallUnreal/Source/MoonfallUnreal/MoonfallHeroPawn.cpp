@@ -10805,6 +10805,8 @@ FBox2D AMoonfallHeroPawn::GetResidentContextActionBounds(int32 Row,float PanelWi
  return FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+Pitch-10.f));
 }
 bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, float ViewportHeight) const {
+ const auto ResidentViewport=MoonfallMenuScale::Viewport(ViewportWidth,ViewportHeight);
+ ViewportWidth=ResidentViewport.Width;ViewportHeight=ResidentViewport.Height;
  return FMath::IsFinite(ViewportWidth) && FMath::IsFinite(ViewportHeight)
      && ViewportWidth >= 284.f && ViewportHeight >= 294.f
      && GetResidentContextRowPitch(GetResidentContextPanelHeight(ViewportHeight)) >= 32.f;
@@ -11129,9 +11131,11 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
  if (!HasResidentContextPointerSurface(Width,Height) || !PC->bShowMouseCursor
      || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return;
- const float PanelW = FMath::Min(490.f, FMath::Max(260.f, Width - 24.f));
- const float PanelH = GetResidentContextPanelHeight(Height);
- const float Left = (Width - PanelW) * 0.5f, Top = (Height - PanelH) * 0.5f;
+ const auto ResidentViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=ResidentViewport.ToLogical(MouseX);MouseY=ResidentViewport.ToLogical(MouseY);
+ const float PanelW = FMath::Min(490.f, FMath::Max(260.f, ResidentViewport.Width - 24.f));
+ const float PanelH = GetResidentContextPanelHeight(ResidentViewport.Height);
+ const float Left = (ResidentViewport.Width - PanelW) * 0.5f, Top = (ResidentViewport.Height - PanelH) * 0.5f;
  const float NpcCloseX = Left + PanelW - 42.f;
  if (MouseX >= NpcCloseX && MouseX <= NpcCloseX + 28.f
      && MouseY >= Top + 12.f && MouseY <= Top + 40.f) {
