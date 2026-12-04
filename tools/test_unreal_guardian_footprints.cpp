@@ -4,6 +4,18 @@
 using namespace MoonfallGuardianFootprint;
 int main(){
  const float NaN=std::numeric_limits<float>::quiet_NaN();
+ for(int t=0;t<4;++t){
+  const Shape authored=static_cast<Shape>(t);
+  for(int phase=0;phase<=4;++phase)for(int seq=-1;seq<=100;++seq){
+   const Shape actual=PhaseShape(authored,phase,seq);
+   int expected=t;
+   if(seq>0&&phase==2&&seq%3==0)expected=(t+1)%4;
+   if(seq>0&&phase==3&&seq%2==0)expected=(t+(seq%4==0?2:1))%4;
+   assert(actual==static_cast<Shape>(expected));
+  }
+ }
+ static_assert(PhaseShape(Shape::None,3,4)==Shape::None);
+ static_assert(PhaseShape(static_cast<Shape>(4),3,4)==Shape::None);
  for(int t=0;t<4;++t) {
   const Shape shape=static_cast<Shape>(t);
   assert(Name(shape)[0]!='\0');
