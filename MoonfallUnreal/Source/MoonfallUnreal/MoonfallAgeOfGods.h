@@ -109,6 +109,11 @@ constexpr bool Decode(int code,Record& out) {
 }
 constexpr const char* Objective(const Record& r,God g){
  if(!Valid(r)||!Valid(g)||r.Stage==Phase::Hidden||r.Stage==Phase::Resolved)return "";
+ if(r.Stage==Phase::Confrontation){
+  if(r.Decision==Choice::Defy)return "Defeat the divine ruler in its sanctum";
+  if(r.Decision==Choice::Support)return "Conclude the covenant with the divine ruler";
+  if(r.Decision==Choice::Mediate)return "Secure the negotiated accord";
+ }
  return Quests[static_cast<unsigned>(g)].Objectives[static_cast<unsigned>(r.Stage)];
 }
 enum class WarState : unsigned char { Unsettled, Mobilizing, Contested, Truce, Covenant };
