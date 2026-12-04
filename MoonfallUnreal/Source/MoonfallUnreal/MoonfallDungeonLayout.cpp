@@ -19,6 +19,9 @@
 namespace {
 // Stable side selection independent of the chamber and loot RNG streams.
 constexpr float CacheSide(int Zone,int Dungeon){return (Zone+Dungeon)%2==0?1.f:-1.f;}
+constexpr float CacheDepth(bool Alcove){return Alcove?530.f:300.f;}
+// Maximum wall extent is 650, leaving 50 units between adjacent expanded lanes.
+static_assert(2*650.f<1350.f);
 static_assert(CacheSide(0,0)==1.f&&CacheSide(0,1)==-1.f);
 }
 
@@ -250,8 +253,8 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  // Collect the original transforms in bounded arrays, then submit one
  // instance batch per component rather than per-piece render/nav updates.
  TArray<FTransform> FloorBatch,WallBatch,HazardBatch,CrownBatch;
- FloorBatch.Reserve(ChamberCount);
- WallBatch.Reserve(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
+ FloorBatch.Reserve(ChamberCount+1);
+ WallBatch.Reserve(6 * ChamberCount + 2 * (ChamberCount - 1) + 7);
  HazardBatch.Reserve(3);
  if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh() && ZoneIndex>=0 && ZoneIndex<6)
   CrownBatch.Reserve(2 * ChamberCount);
@@ -279,7 +282,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   // draws from LayoutRandom and no changes to actual reward or shrine logic.
   const int32 RoomType=GetChamberType(Chamber);
   // A subtle wall-side urn clue; the central passage remains unchanged.
-  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+80.f,CacheSide(ZoneIndex,DungeonIndex));
+  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+(bEnableCacheAlcove?-120.f:80.f),CacheSide(ZoneIndex,DungeonIndex));
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -296,9 +299,21 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
       FVector(X,Side*ChamberWidth*0.5f,300.f+Art.CrownHeight*50.f),
       FVector(CrownScale,CrownScale,Art.CrownHeight)));
    }
-   WallBatch.Add(FTransform(FRotator::ZeroRotator,
+   if(bEnableCacheAlcove&&Chamber==CacheChamber&&Side==CacheSide(ZoneIndex,DungeonIndex)){
+    // The original wall is split around a 320-wide entrance. Add a
+    // continuous floor and three enclosing walls; no main-route changes.
+    FloorBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*530.f,-20.f),FVector(4.f,2.f,0.4f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X-260.f,Side*450.f,150.f),FVector(6.8f,0.4f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+500.f,Side*450.f,150.f),FVector(2.f,0.4f,3.f)));
+    for(const float Edge:{60.f,420.f})
+     WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+Edge,Side*540.f,150.f),FVector(0.4f,1.8f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*630.f,150.f),FVector(4.f,0.4f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*450.f,270.f),FVector(3.2f,0.4f,0.6f)));
+   }else{
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,
      FVector(X, Side * ChamberWidth * 0.5f, 150.f),
      FVector(ChamberLength / 100.f, 0.4f, 3.f)));
+   }
    // Seeded variation affects only wall-side pillars, never the center route.
    const float OffsetJitter = bRandomizeChambers ? LayoutRandom.FRandRange(-55.f, 55.f) : 0.f;
    for (const float Offset : {-420.f, 420.f})
@@ -338,7 +353,7 @@ void AMoonfallDungeonLayout::BeginPlay()
  }
  HiddenCacheChamber=FindHiddenCacheChamber();
  if(IsValid(HiddenCacheTrigger)&&HiddenCacheChamber!=INDEX_NONE){
-  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove),110.f));
   HiddenCacheTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
   HiddenCacheTrigger->SetGenerateOverlapEvents(true);
   HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -828,7 +843,7 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  }
  if (SpawnedTreasure[ChamberIndex].IsValid()) return true;
  const FVector Position = GetActorTransform().TransformPosition(
-   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*300.f:185.f, 55.f));
+   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove):185.f, 55.f));
  if(Position.ContainsNaN()||!FMath::IsFinite(Position.SizeSquared()))return false;
  FActorSpawnParameters Params;
  Params.Owner = this;
