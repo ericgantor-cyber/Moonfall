@@ -4428,7 +4428,8 @@ void AMoonfallCombatHUD::DrawHUD()
     *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bDivine) {
-   HudText(TEXT("DIVINE BOSS"),DivineInk,X,Y-48.f,nullptr,0.76f);
+   const bool bTransition=Boss->IsDivinePhaseTransition(WorldTime);
+   HudText(bTransition?TEXT("DIVINE PHASE ASCENDING"):TEXT("DIVINE BOSS"),DivineInk,X,Y-48.f,nullptr,0.76f);
   } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
@@ -4460,8 +4461,15 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
-     ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
+   const FName DivineMove=Boss->GetActiveDivineMove(WorldTime);
+   const TCHAR* DivineName=nullptr;
+   if(DivineMove==FName(TEXT("VoidJudgment")))DivineName=TEXT("VOID JUDGMENT");
+   else if(DivineMove==FName(TEXT("VoidCollapse")))DivineName=TEXT("VOID COLLAPSE");
+   else if(DivineMove==FName(TEXT("EclipsePulse")))DivineName=TEXT("ECLIPSE PULSE");
+   else if(DivineMove==FName(TEXT("EclipseMark")))DivineName=TEXT("ECLIPSE MARK");
+   const FString MoveName = DivineName ? FString(DivineName)
+     : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+       ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
@@ -4471,7 +4479,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
-   const TCHAR* ActionCue = bRedDodge ? TEXT("RED - DODGE ONLY")
+   const TCHAR* ActionCue = DivineName ? TEXT("MOVE CLEAR OF MARKER")
+     : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
      : TEXT("GUARD / PARRY / DODGE");
    HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
