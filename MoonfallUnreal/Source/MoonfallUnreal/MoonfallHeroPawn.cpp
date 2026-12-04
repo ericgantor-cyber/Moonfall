@@ -20,6 +20,7 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallAscendant.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -1036,6 +1037,23 @@ AMoonfallEnemy* AMoonfallHeroPawn::GetRecentCompanionAssistTarget(float& Age) co
      ||Now<RecentCompanionAssistHitAt||Now-RecentCompanionAssistHitAt>5.f)return nullptr;
  Age=Now-RecentCompanionAssistHitAt;
  return RecentCompanionAssistTarget.Get();
+}
+bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
+ if(bDamnationVictory)return true;
+ if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
+    ||!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ const int32 PreviousSalvage=Salvage;
+ bDamnationVictory=true;
+ Salvage+=MoonfallAscendant::VictoryReward(Salvage);
+ if(!SaveWorldProgress()){
+  bDamnationVictory=false;
+  Salvage=PreviousSalvage;
+  return false;
+ }
+ return true;
 }
 bool AMoonfallHeroPawn::CanUseDamnationPortal() const {
  const auto* Movement=GetCharacterMovement();
@@ -8886,6 +8904,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ExploredZoneFogMasks = ExploredZoneFogMasks;
  Save->DiscoveredDungeonMask = DiscoveredDungeonMask;
  Save->DefeatedDungeonBossMask = DefeatedDungeonBossMask;
+ Save->DamnationVictoryVersion=MoonfallAscendant::VictoryRecordVersion;
+ Save->bDamnationVictory=bDamnationVictory;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9035,6 +9055,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
  for(const auto& Pair:Save->ResolvedMoralityChoices){
@@ -9426,6 +9449,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ExploredZoneFogMasks = Save->Version >= 12 ? Save->ExploredZoneFogMasks : TArray<int64>();
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
+ bDamnationVictory=Save->bDamnationVictory;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;

@@ -113,6 +113,10 @@ int main(){
  assert(!HitsFootprint(0.0,400.f,400.f));
  assert(!HitsFootprint(std::nan(""),400.f,0.f));
  assert(std::strcmp(RealmId,"GateOfDamnation")==0);
+ assert(ValidVictoryRecord(0,false)&&!ValidVictoryRecord(0,true));
+ assert(ValidVictoryRecord(1,true)&&ValidVictoryRecord(1,false)&&!ValidVictoryRecord(2,true));
+ assert(VictoryReward(0)==250&&VictoryReward(99999900)==100);
+ assert(VictoryReward(100000000)==0&&VictoryReward(-1)==0);
  assert(PortalNear(62500.0)&&!PortalNear(62501.0)&&!PortalNear(-1.0)&&!PortalNear(std::nan("")));
  for(int exit=0;exit<2;++exit)for(int ready=0;ready<2;++ready)for(int dead=0;dead<2;++dead)
   for(int hero=0;hero<2;++hero)for(int near=0;near<2;++near)

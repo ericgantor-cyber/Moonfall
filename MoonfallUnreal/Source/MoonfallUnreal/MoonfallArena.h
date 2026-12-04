@@ -88,6 +88,7 @@ private:
  UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> DamnationScenery;
  bool bDamnationDefeated=false;
  void CreateDamnationScenery();
+ void ApplyDamnationVictoryPresentation();
  bool TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit);
  TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
  int32 DamnationPhase=0;

@@ -28,6 +28,7 @@ class AMoonfallEnemy;
 class AMoonfallUnrealGameMode;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
+class AMoonfallArena;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
@@ -426,6 +427,9 @@ public:
  bool IsNearStartingSanctuary() const;
  bool IsRecentlyInCombatForAmbientAI() const;
  bool CanUseDamnationPortal() const;
+ bool HasDamnationVictory() const {return bDamnationVictory;}
+ bool RecordDamnationVictory(const AMoonfallArena* Realm);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationVictory=false;
  bool TryDamnationPortalTravel(const FVector& Target);
  AMoonfallEnemy* GetRecentCompanionAssistTarget(float& Age) const;
  // Original Moonfall set themes use existing Force/Ward/Focus traits

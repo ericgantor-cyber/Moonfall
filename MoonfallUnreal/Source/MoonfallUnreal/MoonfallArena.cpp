@@ -611,6 +611,11 @@ void AMoonfallArena::NotifyDamnationVictory(const AMoonfallEnemy* Boss){
  if(!HasAuthority()||!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
     ||bDamnationDefeated||!FMath::IsFinite(Boss->Health)||Boss->Health>0.f)return;
  bDamnationDefeated=true;
+ ApplyDamnationVictoryPresentation();
+ if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0)))
+  Hero->RecordDamnationVictory(this);
+}
+void AMoonfallArena::ApplyDamnationVictoryPresentation(){
  for(auto& Group:DamnationScenery)
   if(IsValid(Group.Get()))Group->SetVisibility(false);
  for(auto& Entry:DamnationLights)
@@ -631,6 +636,13 @@ bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
  if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Hero)
     ||Hero->GetWorld()!=GetWorld()||!IsValid(DamnationEntranceAnchor.Get())||!IsValid(DamnationReturnAnchor.Get())
     ||DamnationEntranceAnchor->GetWorld()!=GetWorld()||DamnationReturnAnchor->GetWorld()!=GetWorld())return false;
+ if(FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return false;
+ if(Hero->HasDamnationVictory()&&!bDamnationDefeated){
+  bDamnationDefeated=true;
+  if(auto* Boss=DamnationBoss.Get())Boss->Destroy();
+  DamnationBoss.Reset();
+  ApplyDamnationVictoryPresentation();
+ }
  const bool bRealmReady=FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))
     &&(DamnationBoss.IsValid()||bDamnationDefeated);
  const FVector Inside=GetStartingSanctuaryLocation();
@@ -641,6 +653,8 @@ bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
     ||FVector::DistSquared(Inside,DamnationEntranceAnchor->GetActorLocation())<FMath::Square(4000.f))return false;
  const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
  if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
+ // Retry a failed completion save, but never trap the player if disk writes fail.
+ if(bExit&&bDamnationDefeated)Hero->RecordDamnationVictory(this);
  return Hero->TryDamnationPortalTravel(bExit?Outside:Inside);
 }
 void AMoonfallArena::BeginPlay() {

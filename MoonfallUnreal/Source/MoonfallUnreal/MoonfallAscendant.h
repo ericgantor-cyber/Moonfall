@@ -144,6 +144,14 @@ inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
 // Standalone realm preset; no mutation of the mainland province catalog.
 inline constexpr const char* RealmId="GateOfDamnation";
 inline constexpr float PortalReach=250.f;
+inline constexpr int VictoryRecordVersion=1;
+inline constexpr int VictorySalvage=250;
+inline constexpr bool ValidVictoryRecord(int Version,bool Defeated){
+ return (Version==0&&!Defeated)||Version==VictoryRecordVersion;
+}
+inline constexpr int VictoryReward(int Salvage){
+ return Salvage<0||Salvage>100000000?0:(100000000-Salvage<VictorySalvage?100000000-Salvage:VictorySalvage);
+}
 inline bool PortalNear(double DistanceSquared){
  return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=double(PortalReach)*PortalReach;
 }

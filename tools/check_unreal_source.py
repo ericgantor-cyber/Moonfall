@@ -5141,6 +5141,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TeleportTo(Landing,GetActorRotation(),false,false)",landing)
         self.assertNotIn("SpawnActor",travel)
 
+    def test_damnation_victory_save_is_atomic_and_idempotent(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        save = (ROOT / "MoonfallPersistentSave.h").read_text(encoding="utf-8")
+        record = hero.split("bool AMoonfallHeroPawn::RecordDamnationVictory(",1)[1].split("bool AMoonfallHeroPawn::CanUseDamnationPortal()",1)[0]
+        for guard in ("if(bDamnationVictory)return true;", "Realm->IsDamnationDefeated()", "bDamnationVictory=true;",
+                      "if(!SaveWorldProgress())", "bDamnationVictory=false;", "Salvage=PreviousSalvage;"):
+            self.assertIn(guard,record)
+        self.assertIn("DamnationVictoryVersion = 0;",save)
+        self.assertIn("ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory)",hero)
+        self.assertIn("Save->bDamnationVictory=bDamnationVictory;",hero)
+        self.assertIn("bDamnationVictory=Save->bDamnationVictory;",hero)
+        self.assertIn("Hero->HasDamnationVictory()&&!bDamnationDefeated",arena)
+        self.assertIn("if(bExit&&bDamnationDefeated)Hero->RecordDamnationVictory(this);",arena)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
