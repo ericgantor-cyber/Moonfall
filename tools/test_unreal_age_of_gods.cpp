@@ -21,12 +21,36 @@ int main(){
    assert(Advance(r,Event::Resolve,ok));
    assert(!Advance(r,Event::Resolve,ok));
    assert(Valid(r)&&r.Result==ResultFor(c));
+   Record decoded;
+   assert(Decode(Encode(r),decoded)&&decoded.Stage==r.Stage&&decoded.Decision==r.Decision&&decoded.Result==r.Result);
+   assert(Response(r).PatrolPressure==(c==Choice::Defy?2:c==Choice::Mediate?-1:1));
+
    assert(Effects(r).CourtHostile==(c==Choice::Defy));
    assert(CanClaimRelic(r,false,true));
    assert(!CanClaimRelic(r,true,true));
    assert(!CanClaimRelic(r,false,false));
   }
  }
+
+ int valid=0;
+ for(int code=-256;code<=256;++code){
+  Record r;
+  if(Decode(code,r)){++valid;assert(Encode(r)==code);}
+ }
+ assert(valid==10);
+ std::array<Record,4> war{};
+ assert(Summarize(war).State==WarState::Unsettled);
+ war[0]={Phase::Investigation,Choice::None,Outcome::None};
+ assert(Summarize(war).State==WarState::Mobilizing);
+ assert(Objective(war[0],God::Z)==Quests[0].Objectives[1]);
+ war[0]={Phase::Resolved,Choice::Mediate,Outcome::Accord};
+ war[1]=war[0];
+ assert(Summarize(war).State==WarState::Truce);
+ war[2]={Phase::Resolved,Choice::Defy,Outcome::Overthrow};
+ assert(Summarize(war).State==WarState::Contested);
+ war[0]={Phase::Resolved,Choice::Support,Outcome::Pact};
+ war[1]=war[0];war[2]={};
+ assert(Summarize(war).State==WarState::Covenant);
  assert(!Valid(static_cast<God>(255)));
  Record bad{Phase::Resolved,Choice::None,Outcome::Pact};
  assert(!Valid(bad)&&!CanClaimRelic(bad,false,true));
