@@ -3373,6 +3373,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  if (!MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[Hand], Haste, Remaining)
      || Remaining > 0.f) return false;
  const bool bDualCast = Hand == 0 && Multiplier == 2.f;
+ const int32 PreparedTechnique=SageTechniques[Hand];
+ const bool bTechniqueEarned=HasSageTechnique(PreparedTechnique);
+ const int32 OtherTechnique=SageTechniques[1-Hand];
  // Dual casting is one resource transaction, not two callback-driven casts.
  if (bDualCast && (LeftSpell != School || RightSpell != School
      || !MoonfallSpellBook::TryCooldownRemaining(Cooldowns[School], Time, LastCastTime[1], Haste, Remaining)
@@ -3618,6 +3621,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
              ActualSpellDamage)){
       Enemy->LastElementReactionUntil=Time+1.5f;
      }
+     const int32 Technique=MoonfallSpellBook::ActiveTechnique(PreparedTechnique,School,
+         static_cast<int32>(ReactionKind),bTechniqueEarned,bDualCast,OtherTechnique);
+     if(Technique!=0)MoonfallSpellBook::ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true);
      if(Effect.PeriodicChanged)Enemy->ElementPeriodicSource=this;
      Enemy->DelayElementalRecovery(Time,Effect.RecoverySeconds);
     }
@@ -3926,6 +3932,7 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
      || bOptionsOpen || bAtlasOpen || bResidentContextOpen) return false;
  RightSpell = School;
+ SageTechniques[1]=0;
  SwordBuffer.Clear();
  bRightHandSpellReadied = true;
  if (GConfig) {
@@ -3987,7 +3994,7 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
-  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::SpellCount - 1);
+  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::SageEntryCount - 1);
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
  bInventoryScrollbarDragging = false;
@@ -4001,8 +4008,18 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
  if (!bInventoryOpen || !bSpellBookOpen || bCharacterStatsOpen || bOptionsOpen
      || bAtlasOpen || bResidentContextOpen || Health <= 0.f
      || !FMath::IsFinite(Health)
-     || !MoonfallSpellBook::IsValid(SpellBookSelection)) return false;
+     || (!MoonfallSpellBook::IsValid(SpellBookSelection)&&!MoonfallSpellBook::IsSageEntry(SpellBookSelection))) return false;
+ if(MoonfallSpellBook::IsSageEntry(SpellBookSelection)){
+  const int32 Id=MoonfallSpellBook::SageTechniqueId(SpellBookSelection);
+  if(!HasSageTechnique(Id))return false;
+  const int32 School=MoonfallSpellBook::TechniqueSchool(Id);
+  if(bLeftHand){LeftSpell=School;SageTechniques[0]=Id;return true;}
+  if(!ReadyRightHandSpell(School))return false;
+  if(!IsValid(this)||IsActorBeingDestroyed()||RightSpell!=School||!bRightHandSpellReadied)return false;
+  SageTechniques[1]=Id;return true;
+ }
  if (bLeftHand) {
+  SageTechniques[0]=0;
   LeftSpell = SpellBookSelection;
   // Already persisted in the existing world-save format; normal autosave
   // handles the change. No spell can be cast while this panel is visible.
@@ -4033,13 +4050,15 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  if (W <= 0 || H <= 0 || !PC->GetMousePosition(X,Y)
      || !FMath::IsFinite(X) || !FMath::IsFinite(Y)) return false;
  const auto Rect = MoonfallSpellBook::Layout(static_cast<float>(W), static_cast<float>(H), bSpellBookOpen);
- const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen);
+ const bool bSagePage=MoonfallSpellBook::IsSageEntry(SpellBookSelection);
+ const int Hit = MoonfallSpellBook::Hit(Rect,X,Y,bSpellBookOpen,bSagePage);
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
- else if (MoonfallSpellBook::IsValid(Hit)) SpellBookSelection = Hit;
- else if (Hit == MoonfallSpellBook::EquipLeft) EquipSpellBookSelection(true);
- else if (Hit == MoonfallSpellBook::EquipRight) EquipSpellBookSelection(false);
+ else if (Hit == MoonfallSpellBook::SagePage) SpellBookSelection=bSagePage?0:6;
+ else if (Hit == MoonfallSpellBook::EquipLeft&&!bSagePage) EquipSpellBookSelection(true);
+ else if (Hit == MoonfallSpellBook::EquipRight&&!bSagePage) EquipSpellBookSelection(false);
+ else if (MoonfallSpellBook::IsValid(Hit)||(bSagePage&&MoonfallSpellBook::IsSageEntry(Hit))) SpellBookSelection=Hit;
  return true;
 }
 
@@ -6420,7 +6439,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Min(MoonfallSpellBook::SpellCount - 1, SpellBookSelection + 1);
+   SpellBookSelection = FMath::Min(MoonfallSpellBook::SageEntryCount - 1, SpellBookSelection + 1);
    return;
   }
   if (bCharacterStatsOpen) {
@@ -6789,6 +6808,11 @@ int32 AMoonfallHeroPawn::GetElementMasteryXP(int32 School) const{
 }
 int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
  return MoonfallSkillMastery::Rank(GetElementMasteryXP(School));
+}
+bool AMoonfallHeroPawn::HasSageTechnique(int32 Id) const{
+ const int School=MoonfallSpellBook::TechniqueSchool(Id),Partner=MoonfallSpellBook::TechniquePartner(Id);
+ return School>=0&&Partner>=0&&MoonfallSpellBook::TechniqueUnlocked(Id,
+     GetElementMasteryRank(School),GetElementMasteryRank(Partner),GetTotalDefeatedDungeonBosses(),GetSageDiscoveryBits());
 }
 void AMoonfallHeroPawn::RecordSageDiscovery(int32 School,int32 Reaction,float ConfirmedAmount){
  if(!CanUseCampaignElementMastery()||bWorldProgressSaveInProgress
