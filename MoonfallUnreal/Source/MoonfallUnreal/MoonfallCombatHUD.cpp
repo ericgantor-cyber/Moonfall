@@ -3198,7 +3198,7 @@ void AMoonfallCombatHUD::DrawHUD()
          ANSI_TO_TCHAR(T::SageStageName(Research.Stage)),Research.ArchiveRank,Research.Knowledge,Research.Mastered);
        float AW=0.f,AH=0.f;GetTextSize(*Archive,AW,AH,nullptr,0.58f);
        if(AW<=Book.RowWidth)DrawText(Archive,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+150.f,nullptr,0.58f);
-       if(Book.DetailsY+204.f<=Book.EquipY){
+       if(S::HasSageDiscoveryDetails(Book)){
         const unsigned Bits=Hero->GetSageDiscoveryBits();
         if(T::SageDiscoveryValid(Bits)){
          const FString Memory=FString::Printf(TEXT("OBSERVED SCHOOLS %d/6 | RECORDED REACTIONS %d/6"),
@@ -3207,7 +3207,7 @@ void AMoonfallCombatHUD::DrawHUD()
          if(AW<=Book.RowWidth)DrawText(Memory,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+184.f,nullptr,0.58f);
         }
        }
-       if(Book.DetailsY+222.f<=Book.EquipY){
+       if(S::HasSageEncounterDetails(Book)){
         const auto Encounters=Hero->GetSageEncounterBits();
         if(T::SageEncounterValid(Encounters)){
          const FString History=FString::Printf(TEXT("STUDIED: ORDINARY %d/12 | ELITE %d/12 | BOSS %d/12"),
