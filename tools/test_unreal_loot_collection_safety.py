@@ -132,6 +132,22 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn('TEXT("Dormant seal | Engage the pressure plate")', overlap)
         self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
 
+    def test_final_regions_require_echo_rune_before_plate_and_seal(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
+        self.assertIn("bool bCacheEchoRuneRequired=false;", header)
+        self.assertIn("bool bCacheEchoRuneAwakened=false;", header)
+        self.assertIn("ZoneIndex>=4&&IsValid(CacheEchoRuneTrigger)", layout)
+        self.assertIn("CacheEchoRuneTrigger->SetCanEverAffectNavigation(false)", layout)
+        self.assertIn("HiddenCacheChamber*ChamberLength-240.f,-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f", layout)
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        echo = overlap.split("if(Overlapped==CacheEchoRuneTrigger)", 1)[1].split("if(Overlapped==CachePlateTrigger)", 1)[0]
+        self.assertLess(echo.index("!bCacheRuneAwakened"), echo.index("bCacheEchoRuneAwakened=true"))
+        plate = overlap.split("if(Overlapped==CachePlateTrigger)", 1)[1].split("if(Overlapped==CacheSealTrigger)", 1)[0]
+        self.assertLess(plate.index("bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened"), plate.index("bCachePlatePressed=true"))
+        self.assertLess(overlap.index("bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened&&!bCacheSealActivated"), overlap.index("bCacheSealActivated=true"))
+        self.assertIn('TEXT("Dormant seal | Awaken the echo rune")', overlap)
+
     def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
