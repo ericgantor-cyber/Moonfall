@@ -5,6 +5,8 @@
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemy.generated.h"
+
+class UTexture2D;
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
@@ -127,6 +129,8 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FText DivineBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossRegion = NAME_None;
+ // Approved portrait path for boss UI and encounter Blueprints; never a player selection.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
