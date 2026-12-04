@@ -1,4 +1,5 @@
 #pragma once
+#include "MoonfallMenuScale.h"
 #include <cmath>
 #include "MoonfallAttributes.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
@@ -470,8 +471,7 @@ struct FLayout {
 // Only the open grimoire scales; the bag tab retains its existing pixel geometry.
 // Fit both viewport axes so ultrawide and windowed displays cannot clip the book.
 inline float GrimoireScale(float Width,float Height,bool Open){
- if(!Open||!std::isfinite(Width)||!std::isfinite(Height)||Width<=0.f||Height<=0.f)return 1.f;
- return Clamp(Min(Width/1920.f,Height/1080.f),1.f,2.f);
+ return MoonfallMenuScale::Resolve(Width,Height,Open);
 }
 inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
  const float Scale=GrimoireScale(screenWidth,screenHeight,bBookOpen);
