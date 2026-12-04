@@ -114,6 +114,24 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
         self.assertIn("bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0", overlap)
 
+    def test_late_region_pressure_plate_is_grounded_ordered_and_optional(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
+        self.assertIn("bool bCachePlateRequired=false;", header)
+        self.assertIn("bool bCachePlatePressed=false;", header)
+        self.assertIn("ZoneIndex>=3&&IsValid(CachePlateTrigger)&&IsValid(CachePlateVisual)", layout)
+        self.assertIn("CachePlateVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision)", layout)
+        self.assertIn("CachePlateTrigger->SetCanEverAffectNavigation(false)", layout)
+        self.assertIn("CachePlateTrigger->InitBoxExtent(FVector(60.f,55.f,12.f))", layout)
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        plate = overlap.split("if(Overlapped==CachePlateTrigger)", 1)[1].split("if(Overlapped==CacheSealTrigger)", 1)[0]
+        self.assertLess(plate.index("!bCacheRuneAwakened"), plate.index("bCachePlatePressed=true"))
+        self.assertLess(plate.index("!Movement->IsMovingOnGround()"), plate.index("bCachePlatePressed=true"))
+        self.assertIn("Position.Z=3.f;", plate)
+        self.assertLess(overlap.index("bCachePlateRequired&&!bCachePlatePressed&&!bCacheSealActivated"), overlap.index("bCacheSealActivated=true"))
+        self.assertIn('TEXT("Dormant seal | Engage the pressure plate")', overlap)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0", overlap)
+
     def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
