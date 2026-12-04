@@ -4478,7 +4478,9 @@ void AMoonfallCombatHUD::DrawHUD()
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
    const bool bRing=DivineMove==FName(TEXT("VoidRift"))||DivineMove==FName(TEXT("LunarCrown"))||DivineMove==FName(TEXT("CrimsonEclipse"));
-   const TCHAR* ActionCue = bRing ? TEXT("SAFE CENTER / OUTSIDE")
+   const bool bDirectional=DivineMove==FName(TEXT("AbyssalCleave"))||DivineMove==FName(TEXT("AstralCross"))||DivineMove==FName(TEXT("ReapersProcession"));
+   const TCHAR* ActionCue = bDirectional ? TEXT("LEAVE MARKED LANES")
+     : bRing ? TEXT("SAFE CENTER / OUTSIDE")
      : !DivineName.IsEmpty() ? TEXT("MOVE CLEAR OF MARKER")
      : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
