@@ -169,6 +169,15 @@ namespace MoonfallAttributes {
  // Legendary non-core gear grants an extra raw 0.5% per trait piece,
  // First three grant 50 bps each; later pieces grant 25 before shared DR.
  constexpr int LegendaryAffixBps(int Pieces) {return 50*Clamp(Pieces,0,3)+25*Clamp(Clamp(Pieces,0,11)-3,0,8);}
+ // Matching legendary non-core, non-ring pieces grant a bounded synergy.
+ // Two pieces unlock the first bonus; four unlock the final tier.
+ constexpr int LegendarySetSynergyBps(int Trait,int Pieces) {
+  return Trait<1||Trait>3||Pieces<2?0:Trait==2?(Pieces>=4?75:35):(Pieces>=4?100:50);
+ }
+ static_assert(LegendarySetSynergyBps(1,1)==0&&LegendarySetSynergyBps(1,2)==50
+    &&LegendarySetSynergyBps(1,4)==100&&LegendarySetSynergyBps(2,2)==35
+    &&LegendarySetSynergyBps(2,4)==75&&LegendarySetSynergyBps(3,99)==100
+    &&LegendarySetSynergyBps(0,4)==0&&LegendarySetSynergyBps(4,4)==0);
  // Haste accelerates melee recovery using the same rate convention as spells.
  inline constexpr float MaxCombatHaste=1.f;
  constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
