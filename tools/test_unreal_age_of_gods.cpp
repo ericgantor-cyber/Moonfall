@@ -1,6 +1,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h"
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
@@ -104,6 +105,24 @@ int main(){
  assert(!ValidRelicIds(14,{{1,2,3,4}},5));
  assert(ValidRelicIds(1,{{4,0,0,0}},5));
  assert(!ValidRelicIds(16,{{0,0,0,0}},1));
+ namespace DC=MoonfallDivineCombat;
+ static_assert(DC::Style(0)==1&&DC::Style(1)==2&&DC::Style(2)==4&&DC::Style(3)==6);
+ static_assert(DC::Melee(0,0,0)==1.08f&&DC::Posture(0,2)==1.12f);
+ static_assert(DC::Melee(1,1,1)==1.08f&&DC::Melee(1,1,2)==1.f);
+ static_assert(DC::Melee(2,2,0)==1.10f&&DC::Spell(2,5)==1.06f);
+ static_assert(DC::Melee(3,0,0)==1.05f&&DC::Spell(3,0)==1.06f&&DC::Spell(3,2)==1.06f);
+ for(int relic=-1;relic<=4;++relic){
+  for(int angle=-1;angle<=4;++angle)for(int stage=-1;stage<=12;++stage){
+   const float m=DC::Melee(relic,angle,stage);
+   assert(m>=1.f&&m<=1.10f);
+   if(!DC::Valid(relic)||angle<0||angle>3||stage<0||stage>11)assert(m==1.f);
+  }
+  for(int school=-1;school<=6;++school){
+   const float m=DC::Spell(relic,school);
+   assert(m>=1.f&&m<=1.06f);
+   if(!DC::Valid(relic)||school<0||school>5||school==3)assert(m==1.f);
+  }
+ }
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
