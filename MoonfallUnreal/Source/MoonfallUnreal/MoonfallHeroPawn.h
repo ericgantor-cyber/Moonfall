@@ -428,6 +428,10 @@ public:
  bool IsRecentlyInCombatForAmbientAI() const;
  bool CanUseDamnationPortal() const;
  bool HasDamnationVictory() const {return bDamnationVictory;}
+ int32 GetDamnationSealCount() const;
+ int32 GetDamnationQuestStage() const;
+ void AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 Milestone);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationQuestMilestone=0;
  bool RecordDamnationVictory(const AMoonfallArena* Realm);
  bool ClaimDamnationLegendary(const AMoonfallArena* Realm);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationLegendaryClaimed=false;

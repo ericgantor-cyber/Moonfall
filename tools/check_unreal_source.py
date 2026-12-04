@@ -5170,6 +5170,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;",hero)
         self.assertIn("TryClaimDamnationLegendary(Hero);",arena)
 
+    def test_damnation_story_uses_journal_portal_and_persistent_milestones(self):
+        hero=(ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena=(ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        hud=(ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("GetDefeatedDungeonBossCount(Zone)>0",hero)
+        self.assertIn("Mask.Add(J::DamnationQuestId)",hero)
+        self.assertIn("J::Count(Mask)>=J::MaxTracked",hero)
+        self.assertIn("Save->DamnationQuestMilestone=DamnationQuestMilestone;",hero)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,Phase+1)",arena)
+        self.assertIn("Hero->GetDamnationSealCount()<MoonfallAscendant::RequiredSeals",arena)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,2)",arena)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,6)",arena)
+        self.assertIn("Id==J::DamnationQuestId",hud)
+        self.assertIn("bTrackDamnation",hud)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")

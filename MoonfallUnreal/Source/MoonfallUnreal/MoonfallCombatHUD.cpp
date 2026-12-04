@@ -12,6 +12,7 @@
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallWorldQuest.h"
 #include "MoonfallQuestJournal.h"
+#include "MoonfallAscendant.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPhysiqueRules.h"
@@ -1316,7 +1317,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int Accepted=J::CountContracts(Active);
    const int ActivePath=J::PathForAlignment(Hero->GetMoralityAlignment());
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
-   const int PathQuests=(Active.Has(J::PathStart+ActivePath)?1:0)+(Diplomatic>=0?1:0);
+   const int PathQuests=(Active.Has(J::PathStart+ActivePath)?1:0)+(Diplomatic>=0?1:0)+(Active.Has(J::DamnationQuestId)?1:0);
    DrawText(FString::Printf(TEXT("%d/%d CONTRACTS | %d REGIONAL | %d PATH | %d/7 TRACKED"),
        Accepted,J::MaxActive,Count-Accepted-PathQuests,PathQuests,J::Count(Tracked)),
        FLinearColor(0.82f,0.9f,0.95f),Left+18.f,Top+36.f,nullptr,Scale*0.72f);
@@ -1360,6 +1361,11 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
+    } else if(Id==J::DamnationQuestId) {
+     const int Stage=Hero->GetDamnationQuestStage();
+     Title=FString::Printf(TEXT("DIVINE | %s"),UTF8_TO_TCHAR(MoonfallAscendant::QuestTitle(Stage)));
+     Detail=FString(UTF8_TO_TCHAR(MoonfallAscendant::QuestObjective(Stage)));
+     if(Stage==1)Detail+=FString::Printf(TEXT(" | %d/3"),Hero->GetDamnationSealCount());
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
      const int Border=Id-J::DiplomacyStart;
      Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
@@ -4720,7 +4726,8 @@ void AMoonfallCombatHUD::DrawHUD()
       MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
-   if(Hero->bManualQuestTracking||Diplomatic>=0) {
+   const bool bTrackDamnation=Hero->GetTrackedQuestMask().Has(J::DamnationQuestId);
+   if(Hero->bManualQuestTracking||Diplomatic>=0||bTrackDamnation) {
     const auto Mask=Hero->GetTrackedQuestMask();
     bTrackDiplomatic=Diplomatic>=0&&Mask.Has(J::DiplomacyStart+Diplomatic);
     Contracts.TrackedCount=0; Goals.Count=0;
@@ -4730,7 +4737,7 @@ void AMoonfallCombatHUD::DrawHUD()
      else Goals.Indices[Goals.Count++]=Id-J::ResidentCount;
     }
    }
-   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0);
+   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0)+(bTrackDamnation?1:0);
    static_assert(MoonfallQuestJournal::MaxTracked==MoonfallWorldQuest::MaxVisible);
    const float ExtraTop=Top+132.f;
    const float OrbRadius=FMath::Clamp(FMath::Min(HudViewport.Width,HudViewport.Height)*0.092f,50.f,80.f);
@@ -4743,10 +4750,19 @@ void AMoonfallCombatHUD::DrawHUD()
     // A matching etched top rail ties the quest ledger to the main tracker.
     HudRect(FLinearColor(0.48f,0.65f,0.76f,0.80f),Left,ExtraTop,Width,1.f);
     HudRect(FLinearColor(0.30f,0.72f,0.92f,0.95f),Left,ExtraTop,3.f,Height);
-    HudText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows),
+    HudText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0)+(Hero->GetDamnationQuestStage()>=0?1:0),TotalRows,Rows),
       FLinearColor(0.72f,0.92f,1.f),Left+14.f,ExtraTop+4.f,nullptr,0.76f);
-    for (int Row=0; Row<Rows; ++Row) {
-     const float Y=ExtraTop+MoonfallWorldQuest::HeaderHeight+Row*MoonfallWorldQuest::RowHeight;
+    for (int DisplayRow=0; DisplayRow<Rows; ++DisplayRow) {
+     const float Y=ExtraTop+MoonfallWorldQuest::HeaderHeight+DisplayRow*MoonfallWorldQuest::RowHeight;
+     const int Row=DisplayRow-(bTrackDamnation?1:0);
+     if(Row<0){
+      const int Stage=Hero->GetDamnationQuestStage();
+      HudText(UTF8_TO_TCHAR(MoonfallAscendant::QuestTitle(Stage)),FLinearColor(0.95f,0.75f,0.48f),Left+14.f,Y+1.f,nullptr,0.70f);
+      const FString Objective=Stage==1?FString::Printf(TEXT("Regional boss seals %d/3"),Hero->GetDamnationSealCount())
+       :FString(UTF8_TO_TCHAR(MoonfallAscendant::QuestObjective(Stage)));
+      HudText(Objective,FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
+      continue;
+     }
      if (Row<Contracts.TrackedCount) {
       const int Index=Contracts.TrackedIndices[Row];
       const auto& Entry=MoonfallQuestJournal::Residents[Index];

@@ -116,7 +116,12 @@ int main(){
  assert(ValidVictoryRecord(0,false)&&!ValidVictoryRecord(0,true));
  assert(ValidVictoryRecord(1,true)&&ValidVictoryRecord(1,false)&&ValidVictoryRecord(2,true));
  assert(!ValidVictoryRecord(1,true,true)&&ValidVictoryRecord(2,true,true)&&!ValidVictoryRecord(2,false,true));
- assert(!ValidVictoryRecord(3,true,true));
+ assert(ValidVictoryRecord(3,true,true)&&!ValidVictoryRecord(4,true,true));
+ assert(QuestStage(0,0,false,false)==0&&QuestStage(1,2,false,false)==1&&QuestStage(1,3,false,false)==2);
+ for(int m=2;m<=5;++m)assert(QuestStage(m,3,false,false)==m+1);
+ assert(QuestStage(5,3,true,false)==7&&QuestStage(6,3,true,false)==8&&QuestStage(6,3,true,true)==-1);
+ assert(QuestStage(-1,3,false,false)==-1);
+ for(int stage=0;stage<QuestCount;++stage)assert(std::strlen(QuestTitle(stage))&&std::strlen(QuestObjective(stage)));
  assert(CanClaimLegendary(true,false,true)&&!CanClaimLegendary(true,true,true));
  assert(!CanClaimLegendary(true,false,false)&&!CanClaimLegendary(false,false,true));
  assert(RewardSlot==0&&RewardAffix==3&&RewardRarity==5);

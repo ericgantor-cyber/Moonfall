@@ -1038,6 +1038,25 @@ AMoonfallEnemy* AMoonfallHeroPawn::GetRecentCompanionAssistTarget(float& Age) co
  Age=Now-RecentCompanionAssistHitAt;
  return RecentCompanionAssistTarget.Get();
 }
+int32 AMoonfallHeroPawn::GetDamnationSealCount() const {
+ int32 Seals=0;
+ for(int32 Zone=0;Zone<6;++Zone)if(GetDefeatedDungeonBossCount(Zone)>0)++Seals;
+ return FMath::Min(Seals,MoonfallAscendant::RequiredSeals);
+}
+int32 AMoonfallHeroPawn::GetDamnationQuestStage() const {
+ return MoonfallAscendant::QuestStage(DamnationQuestMilestone,GetDamnationSealCount(),bDamnationVictory,bDamnationLegendaryClaimed);
+}
+void AMoonfallHeroPawn::AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 Milestone){
+ if(!HasAuthority()||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||Realm->FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||!MoonfallAscendant::ValidQuestMilestone(Milestone)
+    ||Milestone<=DamnationQuestMilestone)return;
+ if(Milestone>=3&&Milestone<=5&&DamnationQuestMilestone<2)return;
+ if(Milestone==6&&!Realm->IsDamnationDefeated())return;
+ DamnationQuestMilestone=Milestone;
+ // Use existing autosave; portal actions and phase changes never allocate a new timer.
+}
 bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
  if(bDamnationVictory)return true;
  if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
@@ -1046,10 +1065,13 @@ bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
     ||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
  const int32 PreviousSalvage=Salvage;
+ const int32 PreviousMilestone=DamnationQuestMilestone;
+ DamnationQuestMilestone=FMath::Max(DamnationQuestMilestone,5);
  bDamnationVictory=true;
  Salvage+=MoonfallAscendant::VictoryReward(Salvage);
  if(!SaveWorldProgress()){
   bDamnationVictory=false;
+  DamnationQuestMilestone=PreviousMilestone;
   Salvage=PreviousSalvage;
   return false;
  }
@@ -5679,6 +5701,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
  const int Diplomatic=GetActiveDiplomaticQuest();
  if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
+ if(GetDamnationQuestStage()>=0)Mask.Add(J::DamnationQuestId);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5709,6 +5732,10 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  if(bTrackPath)Mask.Add(J::PathStart+Path);
  if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
+ if(GetDamnationQuestStage()>=0&&(DamnationQuestMilestone>0||GetDamnationSealCount()>=MoonfallAscendant::RequiredSeals)){
+  if(J::Count(Mask)>=J::MaxTracked)Mask.Remove(J::EntryAt(Mask,J::Count(Mask)-1));
+  Mask.Add(J::DamnationQuestId);
+ }
  return Mask;
 }
 void AMoonfallHeroPawn::ToggleQuestLog() {
@@ -8936,6 +8963,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->DamnationVictoryVersion=MoonfallAscendant::VictoryRecordVersion;
  Save->bDamnationVictory=bDamnationVictory;
  Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;
+ Save->DamnationQuestMilestone=DamnationQuestMilestone;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9086,7 +9114,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
  }
- if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)){
+ if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)
+    ||!MoonfallAscendant::ValidQuestMilestone(Save->DamnationQuestMilestone)
+    ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -9481,6 +9511,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  bDamnationVictory=Save->bDamnationVictory;
  bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;
+ DamnationQuestMilestone=Save->DamnationVictoryVersion>=3?Save->DamnationQuestMilestone:(bDamnationVictory?6:0);
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;

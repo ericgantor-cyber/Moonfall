@@ -94,7 +94,8 @@ inline constexpr int PathCount=3;
 // Append five diplomatic objectives; old quest IDs and mask width stay stable.
 inline constexpr int DiplomacyStart=PathStart+PathCount;
 inline constexpr int DiplomacyCount=5;
-inline constexpr int EntryCount=DiplomacyStart+DiplomacyCount;
+inline constexpr int DamnationQuestId=DiplomacyStart+DiplomacyCount;
+inline constexpr int EntryCount=DamnationQuestId+1;
 inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
  "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
 };

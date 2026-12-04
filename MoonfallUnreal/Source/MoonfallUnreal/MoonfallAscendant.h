@@ -144,16 +144,39 @@ inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
 // Standalone realm preset; no mutation of the mainland province catalog.
 inline constexpr const char* RealmId="GateOfDamnation";
 inline constexpr float PortalReach=250.f;
-inline constexpr int VictoryRecordVersion=2;
+inline constexpr int VictoryRecordVersion=3;
 inline constexpr int VictorySalvage=250;
 inline constexpr bool ValidVictoryRecord(int Version,bool Defeated,bool Claimed=false){
  return (Version==0&&!Defeated&&!Claimed)||(Version==1&&!Claimed)
-     ||(Version==VictoryRecordVersion&&(!Claimed||Defeated));
+     ||((Version==2||Version==VictoryRecordVersion)&&(!Claimed||Defeated));
 }
 inline constexpr bool CanClaimLegendary(bool Defeated,bool Claimed,bool BagRoom){
  return Defeated&&!Claimed&&BagRoom;
 }
 inline constexpr int RewardSlot=0, RewardAffix=3, RewardRarity=5;
+// One continuous quest journal slot, nine sequential story objectives.
+inline constexpr int RequiredSeals=3, QuestCount=9;
+inline constexpr const char* QuestTitles[QuestCount]={
+ "Whispers Beyond Heaven","Three Broken Seals","Beyond the Mortal Gate",
+ "The Shattered Heavens","Infernal Descent","Abyssal Dominion",
+ "The Throne of Damnation","Return to the Mortal Realm","Legacy of the Fallen God"};
+inline constexpr const char* QuestObjectives[QuestCount]={
+ "Find the Gate of Damnation","Defeat a dungeon boss in three regions",
+ "Enter the Gate of Damnation","Overcome the Heavenly God",
+ "Overcome the Infernal God","Overcome the Abyssal God",
+ "Defeat the Infernal Abyssal God","Return through the Gate",
+ "Claim the legendary weapon"};
+inline constexpr bool ValidQuestMilestone(int Milestone){return Milestone>=0&&Milestone<=6;}
+inline constexpr int QuestStage(int Milestone,int Seals,bool Victory,bool Claimed){
+ if(!ValidQuestMilestone(Milestone))return -1;
+ if(Victory)return Milestone<6?7:Claimed?-1:8;
+ if(Milestone==0)return 0;
+ if(Seals<RequiredSeals&&Milestone<2)return 1;
+ if(Milestone==1)return 2;
+ return Milestone>=5?6:Milestone+1;
+}
+inline constexpr const char* QuestTitle(int Stage){return Stage>=0&&Stage<QuestCount?QuestTitles[Stage]:"";}
+inline constexpr const char* QuestObjective(int Stage){return Stage>=0&&Stage<QuestCount?QuestObjectives[Stage]:"";}
 inline constexpr int VictoryReward(int Salvage){
  return Salvage<0||Salvage>100000000?0:(100000000-Salvage<VictorySalvage?100000000-Salvage:VictorySalvage);
 }

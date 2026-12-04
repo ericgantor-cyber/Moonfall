@@ -594,6 +594,9 @@ void AMoonfallArena::ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase)
  if(!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
     ||bDamnationDefeated||Phase<1||Phase>4||Phase<=DamnationPhase)return;
  DamnationPhase=Phase;
+ if(Phase>=2)
+  if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0)))
+   Hero->AdvanceDamnationQuest(this,Phase+1);
  for(int32 I=0;I<DamnationScenery.Num();++I)
   if(auto* Group=DamnationScenery[I].Get())Group->SetVisibility(I==Phase-1);
  for(int32 I=0;I<DamnationLights.Num();++I){
@@ -668,12 +671,21 @@ bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
     ||FVector::DistSquared(Inside,DamnationEntranceAnchor->GetActorLocation())<FMath::Square(4000.f))return false;
  const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
  if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
+ if(!bExit){
+  Hero->AdvanceDamnationQuest(this,1);
+  if(Hero->GetDamnationSealCount()<MoonfallAscendant::RequiredSeals)return false;
+ }
  // Retry a failed completion save, but never trap the player if disk writes fail.
  if(bExit&&bDamnationDefeated){
   Hero->RecordDamnationVictory(this);
   TryClaimDamnationLegendary(Hero);
  }
- return Hero->TryDamnationPortalTravel(bExit?Outside:Inside);
+ if(!Hero->TryDamnationPortalTravel(bExit?Outside:Inside))return false;
+ if(IsValid(Hero)&&!Hero->IsActorBeingDestroyed()){
+  if(!bExit)Hero->AdvanceDamnationQuest(this,2);
+  else if(bDamnationDefeated)Hero->AdvanceDamnationQuest(this,6);
+ }
+ return true;
 }
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();
