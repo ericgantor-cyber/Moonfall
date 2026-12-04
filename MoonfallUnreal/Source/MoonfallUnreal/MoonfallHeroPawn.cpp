@@ -755,6 +755,8 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
  const auto Tier=[this,&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;};
  auto Primary=MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
    Tier(3),Tier(4),Tier(6));
+ const auto Rarity=[&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]).Rarity:0;};
+ Primary=MoonfallAttributes::ApplyLegendaryArmorPrimary(Primary,Tier(3),Rarity(3),Tier(4),Rarity(4),Tier(6),Rarity(6));
  const auto Runes=GetEquippedRuneBonuses();
  Primary.Strength+=Runes.Strength;Primary.Intellect+=Runes.Intellect;
  Primary.Stamina+=Runes.Stamina;
