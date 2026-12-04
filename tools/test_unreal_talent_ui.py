@@ -193,14 +193,15 @@ npc = method_segment("OpenFocusedResidentContext", "void") + pawn[
 assert "if (bTalentWebOpen) { TalentMove(0,-1); return; }" in npc
 # The D-pad Up interaction shortcut must not silently open talents in combat.
 # The web opens explicitly through K, then D-pad Up navigates only inside it.
-# A missing or unusable NPC dispatches guarded water rescue or a land-only
-# post-boss dungeon return, and must return before opening a conversation.
+# A missing or unusable NPC may dispatch only a land-only dungeon return.
+# Swimming must never trigger an emergency teleport.
 fallback = npc.split("if (!IsValid(Resident) || !Resident->CanHeroInteract(this)) {", 1)[1].split("// A conversation", 1)[0]
-assert "if (bWaterSwimming) TryEmergencySurface();\n  else {" in fallback
+assert "if (!bWaterSwimming) {" in fallback
+assert "TryEmergencySurface" not in npc
 assert "TActorIterator<AMoonfallDungeonLayout>" in fallback
 assert "if(IsValid(*It)&&It->TryReturnShortcut(this))return;" in fallback
 assert fallback.rstrip().endswith("return;\n }")
-assert npc.index("if (bWaterSwimming) TryEmergencySurface();") < npc.index("FocusedResident = Resident;")
+assert npc.index("if (!bWaterSwimming) {") < npc.index("FocusedResident = Resident;")
 assert "ToggleTalentWeb();" not in npc
 assert 'ActionName="TalentWeb",Key=K' in inputs
 assert 'ActionName="ResidentContext",Key=Gamepad_DPad_Up' in inputs
