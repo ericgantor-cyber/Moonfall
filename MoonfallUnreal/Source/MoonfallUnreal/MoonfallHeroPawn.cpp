@@ -1,5 +1,6 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallAgeOfGods.h"
+#include "MoonfallDivineCombat.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -3434,6 +3435,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      GetElementMasteryRank(PartnerSchool),RegionVictories,
      GetDefeatedDungeonBossCount(MoonfallSkillMastery::EchoRegion(PartnerSchool)),GetTotalDefeatedDungeonBosses());
  const auto EvolutionEffects=MoonfallSkillMastery::EvolutionFor(School,Evolution);
+ const int32 CastDivineIndex=GetEquippedDivineWeaponIndex();
  const auto CastWeaponStyle=GetEquippedWeaponMoveset();
  const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
  const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
@@ -3550,6 +3552,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
+     * MoonfallDivineCombat::Spell(GetEquippedDivineWeaponIndex()==CastDivineIndex?CastDivineIndex:INDEX_NONE,School)
      * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
@@ -4320,6 +4323,8 @@ float AMoonfallHeroPawn::GetEquippedShieldProtection() const
 
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
 {
+ const int32 DivineStyle=MoonfallDivineCombat::Style(GetEquippedDivineWeaponIndex());
+ if(DivineStyle>=0)return static_cast<EMoonfallWeaponMoveset>(DivineStyle);
  return GetWeaponMovesetForCode(GetEquipmentSlotCode(0));
 }
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetWeaponMovesetForCode(int32 Code) const
@@ -4398,6 +4403,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  };
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
+ const int32 SwingDivineIndex=GetEquippedDivineWeaponIndex();
  if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
   MoonfallOmniattack::Reset(SwordFlow);
   ResetMeleeHitCombo();
@@ -4543,6 +4549,7 @@ void AMoonfallHeroPawn::MeleeAttack()
       &&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!bGuarding
       &&bWaterSwimming==bCommittedWater&&CurrentSwordAngle==CommittedAngle
       &&GetEquipmentSlotCode(0)==SwingWeaponCode
+      &&GetEquippedDivineWeaponIndex()==SwingDivineIndex
       &&static_cast<int32>(GetEquippedWeaponMoveset())==WeaponStyleIndex
       &&!GetActorLocation().ContainsNaN()
       &&MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(Position,GetActorLocation()));
@@ -4646,6 +4653,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Damage = (18.f + Tier * 1.15f
      + FMath::Clamp(FMath::IsFinite(Might) ? Might : 0.f, 0.f, 200.f) * 0.12f)
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
+     * MoonfallDivineCombat::Melee(SwingDivineIndex,CurrentSwordAngle,EffectiveIncomingStage)
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
       * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
@@ -4699,7 +4707,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
-   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
+   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * MoonfallDivineCombat::Posture(SwingDivineIndex,ResolvedSwordAngle) * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   const float Window = FMath::IsFinite(HitComboWindowSeconds)
