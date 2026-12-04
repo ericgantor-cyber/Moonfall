@@ -245,7 +245,7 @@ void AMoonfallCombatHUD::DrawHUD()
    Space==MoonfallMoney::BagSpace::NearFull?FLinearColor(1.f,0.76f,0.32f):FLinearColor(1.f,0.40f,0.40f);
  };
  // Shared currency strip: explicit denomination labels, not color alone.
- const auto DrawCurrencyStrip=[this,Hero,GetBagTint](float X,float Y,float Width,float Height,float MaxScale,const FString& Prefix,bool bRightAlign=false){
+ const auto DrawCurrencyStrip=[this,Hero,GetBagTint](float X,float Y,float Width,float Height,float MaxScale,const FString& Prefix,bool bRightAlign=false,float UIScale=1.f){
   if(!FMath::IsFinite(Width)||Width<=0.f)return;
   const MoonfallMoney::FWallet Wallet{MoonfallMoney::Valid(Hero->WalletCopper)?Hero->WalletCopper:0};
   if(!bCurrencyLabelsCached||CachedCurrencyCopper!=Wallet.Copper||CachedCurrencySalvage!=Hero->Salvage){
@@ -287,8 +287,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto Layout=MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight,Width,Height,MaxScale,First==0);
   if(!Layout.Valid)return;
   if(bRightAlign)X+=FMath::Max(0.f,Width-Layout.Width);
-  for(int32 I=First;I<5;++I)
-   DrawText(*Labels[I],Colors[I],X+Layout.X[I],Y+Layout.Y[I],Font,Layout.Scale);
+  for(int32 I=First;I<5;++I){
+   if(UIScale==1.f)DrawText(*Labels[I],Colors[I],X+Layout.X[I],Y+Layout.Y[I],Font,Layout.Scale);
+   else DrawText(*Labels[I],Colors[I],(X+Layout.X[I])*UIScale,(Y+Layout.Y[I])*UIScale,Font,Layout.Scale*UIScale);
+  }
  };
  // Shared, fixed-cost panel frame for all major Unreal menus.
  // Painting accents does not change mouse hit targets, layouts, or controls.
@@ -2204,28 +2206,55 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawHoverFrame(12.f,100.f,140.f,32.f);
    DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
   }
+  // Only the regular bag uses this transform. Character, rune and open
+  // grimoire surfaces retain their own coordinate contracts.
+  const auto BagViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY,
+      !Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen);
+  const float BagScale=BagViewport.Scale;
+  const auto BagRect=[this,BagScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+   this->DrawRect(Ink,X*BagScale,Y*BagScale,W*BagScale,H*BagScale);
+  };
+  const auto BagText=[this,BagScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Scale){
+   this->DrawText(Label,Ink,X*BagScale,Y*BagScale,Font,Scale*BagScale);
+  };
+  const auto BagHover=[&DrawHoverFrame,BagScale](float X,float Y,float W,float H){
+   DrawHoverFrame(X*BagScale,Y*BagScale,W*BagScale,H*BagScale);
+  };
+  const auto BagChrome=[&DrawModalChrome,BagScale](float X,float Y,float W,float H,const FLinearColor& Ink){
+   DrawModalChrome(X*BagScale,Y*BagScale,W*BagScale,H*BagScale,Ink);
+  };
+  const auto BagSigil=[&DrawMoonfallSigil,BagScale](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+   DrawMoonfallSigil(X*BagScale,Y*BagScale,R*BagScale,Ink,Kind);
+  };
+  const auto BagGearGlyph=[&DrawGearGlyph,BagScale](float X,float Y,float R,int32 Slot,const FLinearColor& Ink){
+   DrawGearGlyph(X*BagScale,Y*BagScale,R*BagScale,Slot,Ink);
+  };
+  const auto BagRail=[&BagRect,&DrawSelectionRail,BagScale](float X,float Y,float H){
+   if(BagScale==1.f)DrawSelectionRail(X,Y,H);
+   else BagRect(FLinearColor(1.f,0.80f,0.37f,0.98f),X,Y,4.f,H);
+  };
   // Canvas-only continuous inventory: no extra actors, widgets, or hidden controls.
-  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)));
-  const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, Canvas->SizeY - 24.f));
+  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+  const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
   // Dock the inventory and character pane at the right, keeping the world visible to the left.
-  const float Left = Canvas->SizeX - PanelWidth - 12.f;
-  const float Top = (Canvas->SizeY - PanelHeight) * 0.5f;
-  DrawRect(FLinearColor(0.04f, 0.035f, 0.10f, 0.96f), Left, Top, PanelWidth, PanelHeight);
-  DrawModalChrome(Left,Top,PanelWidth,PanelHeight,FLinearColor(0.43f,0.52f,0.66f,0.98f));
-  if (PanelWidth>=360.f) DrawMoonfallSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f,
+  const float Left = BagViewport.Width - PanelWidth - 12.f;
+  const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
+  BagRect(FLinearColor(0.04f, 0.035f, 0.10f, 0.96f), Left, Top, PanelWidth, PanelHeight);
+  BagChrome(Left,Top,PanelWidth,PanelHeight,FLinearColor(0.43f,0.52f,0.66f,0.98f));
+  if (PanelWidth>=360.f) BagSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f,
     10.f,FLinearColor(0.84f,0.72f,0.47f),2);
   // The character and full-screen grimoire each paint their own title.
   // Do not draw an underlying inventory label over the active page heading.
   if (!Hero->bCharacterStatsOpen && !Hero->bSpellBookOpen)
-   DrawText(PanelWidth < 550.f ? TEXT("INVENTORY") : TEXT("MOONFALL  |  INVENTORY"),
+   BagText(PanelWidth < 550.f ? TEXT("INVENTORY") : TEXT("MOONFALL  |  INVENTORY"),
     FLinearColor::White, Left + 18.f, Top + 16.f, nullptr, PanelWidth < 550.f ? 0.93f : 1.3f);
   // Shared close button is visible on inventory and character views.
   const float CloseSortWidth = PanelWidth < 550.f ? 105.f : 172.f;
   const float CloseSortX = Left + PanelWidth - CloseSortWidth - 14.f;
   const float CloseButtonX = Hero->bCharacterStatsOpen ? Left + PanelWidth - 42.f : CloseSortX - 36.f;
-  DrawRect(FLinearColor(0.37f,0.16f,0.22f,0.96f), CloseButtonX, Top + 14.f, 28.f, 28.f);
-  DrawHoverFrame(CloseButtonX,Top+14.f,28.f,28.f);
-  DrawText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
+  BagRect(FLinearColor(0.37f,0.16f,0.22f,0.96f), CloseButtonX, Top + 14.f, 28.f, 28.f);
+  BagHover(CloseButtonX,Top+14.f,28.f,28.f);
+  BagText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
   if (Hero->bCharacterStatsOpen) {
    if(bPortraitSpace){
     const float PW=Profile.PortraitWidth,PH=Profile.PortraitHeight;
@@ -3309,23 +3338,23 @@ void AMoonfallCombatHUD::DrawHUD()
   const float SortWidth = PanelWidth < 550.f ? 105.f : 172.f;
   const float SortX = Left + PanelWidth - SortWidth - 14.f;
   const float SortY = Top + 14.f;
-  DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f), SortX, SortY, SortWidth, 28.f);
-  DrawHoverFrame(SortX,SortY,SortWidth,28.f);
-  DrawText(PanelWidth < 550.f
+  BagRect(FLinearColor(0.18f,0.28f,0.42f,0.96f), SortX, SortY, SortWidth, 28.f);
+  BagHover(SortX,SortY,SortWidth,28.f);
+  BagText(PanelWidth < 550.f
        ? (Hero->InventorySortMode == 0 ? TEXT("SORT: NEW") :
           Hero->InventorySortMode == 1 ? TEXT("SORT: QLTY") : TEXT("SORT: SLOT"))
        : (Hero->InventorySortMode == 0 ? TEXT("SORT: ORIGINAL") :
           Hero->InventorySortMode == 1 ? TEXT("SORT: QUALITY") : TEXT("SORT: SLOT")),
      FLinearColor::White, SortX + 7.f, SortY + 3.f, nullptr, PanelWidth < 550.f ? 0.68f : 0.78f);
-   DrawText(TEXT("RMB: FILTER"),FLinearColor(0.75f,0.82f,0.94f),SortX+7.f,SortY+18.f,nullptr,0.44f);
+   BagText(TEXT("RMB: FILTER"),FLinearColor(0.75f,0.82f,0.94f),SortX+7.f,SortY+18.f,nullptr,0.44f);
   // Match HitTestInventoryEquipButton exactly: wide panels only.
   // Row clicks remain selection-only; this is a separate explicit action.
   if (PanelWidth >= 550.f && Hero->IsInventorySelectionVisible()) {
    const float EquipX = Left + PanelWidth - 186.f;
    const float EquipY = Top + 87.f;
-   DrawRect(FLinearColor(0.18f,0.34f,0.28f,0.96f), EquipX, EquipY, 172.f, 30.f);
-   DrawHoverFrame(EquipX,EquipY,172.f,30.f);
-   DrawText(TEXT("EQUIP SELECTED"), FLinearColor::White,
+   BagRect(FLinearColor(0.18f,0.34f,0.28f,0.96f), EquipX, EquipY, 172.f, 30.f);
+   BagHover(EquipX,EquipY,172.f,30.f);
+   BagText(TEXT("EQUIP SELECTED"), FLinearColor::White,
      EquipX + 9.f, EquipY + 6.f, nullptr, 0.78f);
   }
   // Skyrim-style equipped-hand favorites inside the regular inventory.
@@ -3338,15 +3367,15 @@ void AMoonfallCombatHUD::DrawHUD()
   for (int32 Slot = 0; Slot < 7; ++Slot) {
    const bool bEquipped = ActiveFavorite == Slot;
    const float X = StripX + Slot * SlotWidth;
-   DrawRect(bEquipped ? FLinearColor(0.28f, 0.55f, 0.46f, 0.96f)
+   BagRect(bEquipped ? FLinearColor(0.28f, 0.55f, 0.46f, 0.96f)
                      : FLinearColor(0.18f, 0.20f, 0.30f, 0.93f),
        X, StripY, SlotWidth - 3.f, 22.f);
-   if (bEquipped) DrawSelectionRail(X,StripY,22.f);
-   DrawHoverFrame(X,StripY,SlotWidth-3.f,22.f);
+   if (bEquipped) BagRail(X,StripY,22.f);
+   BagHover(X,StripY,SlotWidth-3.f,22.f);
    // A weapon name, not "W": W is reserved exclusively for walking forward.
    const FString Label = Slot == 0 ? TEXT("SWORD")
        : FString::Printf(TEXT("S%d"), Slot);
-   DrawText(Label, bEquipped ? FLinearColor::White : FLinearColor(0.77f, 0.83f, 0.98f),
+   BagText(Label, bEquipped ? FLinearColor::White : FLinearColor(0.77f, 0.83f, 0.98f),
        X + (Slot == 0 ? 3.f : 7.f), StripY + 3.f, nullptr,
        Slot == 0 ? 0.55f : 0.68f);
   }
@@ -3382,18 +3411,18 @@ void AMoonfallCombatHUD::DrawHUD()
   // Wheel moves only the visible window; keyboard/controller selection remains independent.
   const int32 PageStart = FMath::Clamp(Hero->InventoryViewStart, 0, FMath::Max(0, Count - PerPage));
   const int32 PageEnd = FMath::Min(Count, PageStart + PerPage);
-  DrawText(FString::Printf(TEXT("%s | %d-%d/%d"),
+  BagText(FString::Printf(TEXT("%s | %d-%d/%d"),
     *Hero->GetInventoryFilterLabel(), Count == 0 ? 0 : PageStart + 1,
     PageEnd, Count), FLinearColor(0.75f,0.72f,0.91f),
     Left + 18.f, Top + 46.f, nullptr, PanelWidth < 440.f ? 0.48f : 0.68f);
   const float SearchX=Left+PanelWidth-112.f,SearchY=Top+44.f;
-  DrawRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
-  DrawHoverFrame(SearchX,SearchY,98.f,15.f);
-  DrawText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
+  BagRect(FLinearColor(0.18f,0.28f,0.42f,0.96f),SearchX,SearchY,98.f,15.f);
+  BagHover(SearchX,SearchY,98.f,15.f);
+  BagText(Hero->InventorySearchText.IsEmpty()?FString(TEXT("F9/L3: SEARCH")):FString::Printf(TEXT("F9: %s"),*Hero->InventorySearchText.Left(10)),
     FLinearColor::White,SearchX+4.f,SearchY+2.f,nullptr,0.55f);
-  DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f,nullptr,0.75f);
+  BagText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f,nullptr,0.75f);
   if (Count == 0)
-   DrawText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
+   BagText(Hero->InventoryRarityFilter==-1&&Hero->InventorySearchText.IsEmpty()?TEXT("No equipment yet."):TEXT("No matches. F9 search / RMB filter."), FLinearColor::White,
      Left + 18.f, Top + 100.f, nullptr, 0.92f);
   const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / PerPage);
   for (int32 DisplayPosition = PageStart; DisplayPosition < PageEnd; ++DisplayPosition) {
@@ -3416,24 +3445,24 @@ void AMoonfallCombatHUD::DrawHUD()
      ? FString::Printf(TEXT("  [%d/%d WORN]"),WornCopies,OwnedCopies)
      : (bEquipped?FString(TEXT("  [EQUIPPED]")):FString());
    const float Y = Top + 145.f + (DisplayPosition - PageStart) * RowSpacing;
-   if (Index == Selected) DrawRect(FLinearColor(0.25f,0.18f,0.43f,0.90f),
+   if (Index == Selected) BagRect(FLinearColor(0.25f,0.18f,0.43f,0.90f),
      Left + 12.f, Y - 3.f, PanelWidth - 24.f, RowSpacing - 3.f);
-   else if (Index == HoveredIndex) DrawRect(FLinearColor(0.17f,0.32f,0.43f,0.80f),
+   else if (Index == HoveredIndex) BagRect(FLinearColor(0.17f,0.32f,0.43f,0.80f),
      Left + 12.f, Y - 3.f, PanelWidth - 24.f, RowSpacing - 3.f);
    if (Index == Selected)
-    DrawSelectionRail(Left+12.f,Y-3.f,FMath::Max(3.f,RowSpacing-3.f));
-   DrawHoverFrame(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);
+    BagRail(Left+12.f,Y-3.f,FMath::Max(3.f,RowSpacing-3.f));
+   BagHover(Left+12.f,Y-3.f,PanelWidth-24.f,RowSpacing-3.f);
    const FString WeaponLabel=bValid&&Slot==0?Hero->GetWeaponItemLabel(Code):FString();
    const FString Row = bValid ? FString::Printf(TEXT("%02d  %s  T%d  %s  %s%s"),
       DisplayPosition + 1, Slot==0?*WeaponLabel:bFlexibleRing?TEXT("Ring"):InventorySlotNames[Slot], Tier, InventoryRarityNames[Rarity], InventoryTraitNames[Affix], *WornLabel)
     : FString::Printf(TEXT("%02d  Invalid item"), DisplayPosition + 1);
    // Item names retain a clear text label plus a distinct quality color.
    if (bValid && PanelWidth>=440.f && RowSpacing>=23.f)
-    DrawGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f),
+    BagGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f),
       9.f,Slot,InventoryRarityColors[Rarity]);
-   DrawText(Row, Index == Selected ? FLinearColor::Yellow
+   BagText(Row, Index == Selected ? FLinearColor::Yellow
      : (bValid ? InventoryRarityColors[Rarity] : FLinearColor::White),
-     Left + 20.f, Y, nullptr, Canvas->SizeX < 900.f ? 0.75f : 0.9f);
+     Left + 20.f, Y, nullptr, BagViewport.Width < 900.f ? 0.75f : 0.9f);
   }
   // Proportional scroll indicator. Clicking its track jumps the visible
   // bag window without selecting, equipping or modifying saved gear.
@@ -3444,8 +3473,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const float ThumbHeight = FMath::Max(14.f, TrackHeight * PerPage / Count);
    const int32 MaxStart = FMath::Max(1, Count - PerPage);
    const float ThumbY = TrackY + (TrackHeight - ThumbHeight) * PageStart / MaxStart;
-   DrawRect(FLinearColor(0.17f,0.16f,0.25f,0.95f), TrackX, TrackY, 4.f, TrackHeight);
-   DrawRect(FLinearColor(0.57f,0.81f,0.93f,1.f), TrackX, ThumbY, 6.f, ThumbHeight);
+   BagRect(FLinearColor(0.17f,0.16f,0.25f,0.95f), TrackX, TrackY, 4.f, TrackHeight);
+   BagRect(FLinearColor(0.57f,0.81f,0.93f,1.f), TrackX, ThumbY, 6.f, ThumbHeight);
   }
   // Match the combat decoder: a code only contributes while owned, correctly
   // slotted and canonically encoded. HUD previews must never imply phantom stats.
@@ -3469,22 +3498,22 @@ void AMoonfallCombatHUD::DrawHUD()
   const float ManaRegenBonusPct = 100.f * (MoonfallAttributes::AccessoryTierManaBonus(AccessoryTier)
     + MoonfallAttributes::AccessoryFocusManaBonus(AccessoryTrait == 3 && AccessoryRarity > 0) + MoonfallAttributes::AccessoryRarityManaBonus(AccessoryRarity)
     + MoonfallAttributes::ThreePieceSetBonus(3,Hero->GetSetPieceCount(3)));
-  DrawText(FString::Printf(TEXT("Equipped: +%.1f%% spell damage  |  %.1f%% protection  |  +%.1f%% mana regen"),
+  BagText(FString::Printf(TEXT("Equipped: +%.1f%% spell damage  |  %.1f%% protection  |  +%.1f%% mana regen"),
     WeaponBonusPct, ArmorMitigationPct, ManaRegenBonusPct),
     FLinearColor(0.76f,0.90f,0.99f), Left + 18.f, Top + 75.f,
-    nullptr, Canvas->SizeX < 900.f ? 0.62f : 0.74f);
+    nullptr, BagViewport.Width < 900.f ? 0.62f : 0.74f);
   // Secondary stats and equipped-set thresholds always reflect active gear.
-  DrawText(FString::Printf(TEXT("Crit %.1f%%   Haste %.1f%%   Mastery %.1f%%   Versatility %.1f%%"),
+  BagText(FString::Printf(TEXT("Crit %.1f%%   Haste %.1f%%   Mastery %.1f%%   Versatility %.1f%%"),
     Hero->GetCriticalChance() * 100.f, Hero->GetHasteBonus() * 100.f,
     Hero->GetMasteryBonus() * 100.f, Hero->GetVersatilityBonus() * 100.f),
     FLinearColor(0.81f,0.89f,1.f), Left + 18.f, Top + 94.f,
-    nullptr, Canvas->SizeX < 900.f ? 0.63f : 0.76f);
+    nullptr, BagViewport.Width < 900.f ? 0.63f : 0.76f);
   const int32 ForcePieces = Hero->GetSetPieceCount(1);
   const int32 WardPieces = Hero->GetSetPieceCount(2);
   const int32 FocusPieces = Hero->GetSetPieceCount(3);
-  DrawText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2/3/4pc bonuses"),
+  BagText(FString::Printf(TEXT("Sets: Force %d  Ward %d  Focus %d    2/3/4pc bonuses"),
     ForcePieces, WardPieces, FocusPieces), FLinearColor(0.59f,0.95f,0.77f),
-    Left + 18.f, Top + 113.f, nullptr, Canvas->SizeX < 900.f ? 0.61f : 0.72f);
+    Left + 18.f, Top + 113.f, nullptr, BagViewport.Width < 900.f ? 0.61f : 0.72f);
   // Give mouse help its own rows rather than painting over advisor/crafting text.
   // On short panels use the space left by the hidden item detail and forecast.
   if (PanelHeight >= 420.f) {
@@ -3492,7 +3521,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
     const int32 FocusedRing=Hero->GetFocusedRingIndex();
     const int32 SwapSource=Hero->GetRingNavigationSwapSource();
-    DrawText(Hero->IsRingNavigationSwapInterrupted()?TEXT("SWAP CANCELED | A/ENTER or UP dismiss"):
+    BagText(Hero->IsRingNavigationSwapInterrupted()?TEXT("SWAP CANCELED | A/ENTER or UP dismiss"):
        SwapSource!=INDEX_NONE?TEXT("SWAP: LEFT/RIGHT | A/ENTER confirm | UP cancel"):
        FocusedRing!=INDEX_NONE?TEXT("RINGS: A/ENTER equip | UP pick up | X/DEL remove"):
        TEXT("RINGS: drag to equip / swap | drag to bag to remove"),
@@ -3525,16 +3554,16 @@ void AMoonfallCombatHUD::DrawHUD()
      const float FrameThickness=Index==DragHover&&bDropAllowed?2.f:1.f;
      // WoW-inspired dark item cells, rarity edges, and a gold destination rim.
      // Invalid targets dim instead of painting a red error symbol over an item.
-     DrawRect(FrameInk,X,RingY,RingWidth-2.f,18.f);
-     DrawRect(bDim?FLinearColor(0.09f,0.09f,0.11f,0.98f):
+     BagRect(FrameInk,X,RingY,RingWidth-2.f,18.f);
+     BagRect(bDim?FLinearColor(0.09f,0.09f,0.11f,0.98f):
        FLinearColor(0.13f,0.12f,0.16f,0.98f),
        X+FrameThickness,RingY+FrameThickness,RingWidth-2.f-2.f*FrameThickness,18.f-2.f*FrameThickness);
-     if(DragCode<=0)DrawHoverFrame(X,RingY,RingWidth-2.f,18.f);
-     if(Index==FocusedRing)DrawSelectionRail(X,RingY,18.f);
-     if(Index==DragSource||Index==SwapSource)DrawRect(SlotGold,X,RingY,RingWidth-2.f,2.f);
-     if(bWorn&&RingWidth>=40.f)DrawGearGlyph(X+RingWidth-10.f,RingY+9.f,6.f,Finger,bDim?FrameInk:QualityInk);
-     else if(bWorn)DrawRect(bDim?FrameInk:QualityInk,X+RingWidth-6.f,RingY+5.f,2.f,8.f);
-     DrawText(FString::FromInt(Index+1),bDim?FLinearColor(0.55f,0.55f,0.55f):FLinearColor::White,
+     if(DragCode<=0)BagHover(X,RingY,RingWidth-2.f,18.f);
+     if(Index==FocusedRing)BagRail(X,RingY,18.f);
+     if(Index==DragSource||Index==SwapSource)BagRect(SlotGold,X,RingY,RingWidth-2.f,2.f);
+     if(bWorn&&RingWidth>=40.f)BagGearGlyph(X+RingWidth-10.f,RingY+9.f,6.f,Finger,bDim?FrameInk:QualityInk);
+     else if(bWorn)BagRect(bDim?FrameInk:QualityInk,X+RingWidth-6.f,RingY+5.f,2.f,8.f);
+     BagText(FString::FromInt(Index+1),bDim?FLinearColor(0.55f,0.55f,0.55f):FLinearColor::White,
        X+3.f,RingY+2.f,nullptr,PanelWidth<550.f?0.54f:0.68f);
     }
     if(DragCode>0){
@@ -3542,20 +3571,21 @@ void AMoonfallCombatHUD::DrawHUD()
      const APlayerController* PC=Cast<APlayerController>(Hero->GetController());
      float MX=0.f,MY=0.f;
      if(PC&&PC->GetMousePosition(MX,MY)&&FMath::IsFinite(MX)&&FMath::IsFinite(MY)){
-      const float GhostX=FMath::Clamp(MX+12.f,0.f,FMath::Max(0.f,float(Canvas->SizeX)-108.f));
-      const float GhostY=FMath::Clamp(MY+12.f,0.f,FMath::Max(0.f,float(Canvas->SizeY)-25.f));
+      MX=BagViewport.ToLogical(MX);MY=BagViewport.ToLogical(MY);
+      const float GhostX=FMath::Clamp(MX+12.f,0.f,FMath::Max(0.f,float(BagViewport.Width)-108.f));
+      const float GhostY=FMath::Clamp(MY+12.f,0.f,FMath::Max(0.f,float(BagViewport.Height)-25.f));
       const FLinearColor GhostInk=DragItem.IsValid()?RingQualityColors[DragItem.Rarity]:FLinearColor::White;
-      DrawRect(GhostInk,GhostX,GhostY,108.f,25.f);
-      DrawRect(FLinearColor(0.10f,0.12f,0.20f,0.98f),GhostX+1.f,GhostY+1.f,106.f,23.f);
-      DrawGearGlyph(GhostX+12.f,GhostY+12.f,7.f,DragItem.Slot,GhostInk);
-      DrawText(FString::Printf(TEXT("RING T%d"),DragItem.Tier),GhostInk,GhostX+24.f,GhostY+4.f,nullptr,0.68f);
+      BagRect(GhostInk,GhostX,GhostY,108.f,25.f);
+      BagRect(FLinearColor(0.10f,0.12f,0.20f,0.98f),GhostX+1.f,GhostY+1.f,106.f,23.f);
+      BagGearGlyph(GhostX+12.f,GhostY+12.f,7.f,DragItem.Slot,GhostInk);
+      BagText(FString::Printf(TEXT("RING T%d"),DragItem.Tier),GhostInk,GhostX+24.f,GhostY+4.f,nullptr,0.68f);
      }
     }
    }else{
-    DrawText(TEXT("Mouse wheel: scroll   Left click: select   Right click: equip"),
+    BagText(TEXT("Mouse wheel: scroll   Left click: select   Right click: equip"),
        FLinearColor::White, Left + 18.f, Top + PanelHeight - HelpOffset, nullptr,
        PanelWidth < 550.f ? 0.55f : 0.75f);
-    DrawText(TEXT("Drag scrollbar: browse   Delete / X: salvage"),
+    BagText(TEXT("Drag scrollbar: browse   Delete / X: salvage"),
        FLinearColor(0.80f,0.85f,0.97f), Left + 18.f, Top + PanelHeight - HelpOffset + 20.f,
        nullptr, PanelWidth < 420.f ? 0.60f : 0.72f);
    }
@@ -3599,7 +3629,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if(bValidDetail&&SelectedRarity==5&&SelectedAffix>=1&&SelectedAffix<=3
         &&SelectedSlot>=MoonfallEquipmentLayout::LegacySlotCount&&!MoonfallEquipmentLayout::IsRingSlot(SelectedSlot))
      ItemName+=TEXT(" | LEGENDARY TRAIT");
-    DrawText(ItemName,
+    BagText(ItemName,
       bValidDetail ? InventoryRarityColors[SelectedRarity] : FLinearColor(1.f,0.48f,0.46f),
       Left + 18.f, Top + PanelHeight - 230.f, nullptr, PanelWidth < 550.f ? 0.61f : 0.78f);
     // Preview both gained and lost set thresholds; use the existing equip-target policy.
@@ -3640,7 +3670,7 @@ void AMoonfallCombatHUD::DrawHUD()
     CachedSetPreviewCode=SelectedCode;
     SetPreviewUpdatedAt=SetNow;
     }
-    DrawText(CachedSetPreviewLine, FLinearColor(0.59f,0.95f,0.77f),
+    BagText(CachedSetPreviewLine, FLinearColor(0.59f,0.95f,0.77f),
       Left + 18.f, Top + PanelHeight - 207.f, nullptr, PanelWidth < 550.f ? 0.56f : 0.68f);
    }
    // Read-only five-tier projection from the same forge cost schedule.
@@ -3657,7 +3687,7 @@ void AMoonfallCombatHUD::DrawHUD()
         ? FString::Printf(TEXT("FORGE 5: NEED %d SALVAGE FOR NEXT TIER"), Plan.NextTierCost)
         : FString::Printf(TEXT("FORGE 5: +%d TIERS TO T%d  |  %d SALVAGE"),
             Plan.Upgrades, Plan.FinalTier, Plan.TotalCost);
-    DrawText(Forecast,
+    BagText(Forecast,
       !bCraftHealthLocked && !bCraftCombatLocked && Plan.Valid && Plan.Upgrades > 0
         ? FLinearColor(0.58f,0.91f,0.83f) : FLinearColor(0.93f,0.72f,0.50f),
       Left + 18.f, Top + PanelHeight - 182.f, nullptr,
@@ -3678,7 +3708,7 @@ void AMoonfallCombatHUD::DrawHUD()
           :FString::Printf(TEXT("Reforge %s"),InventoryTraitNames[NextRune]);
      }
     }
-    DrawText(bCraftHealthLocked ? TEXT("Reforge: unavailable")
+    BagText(bCraftHealthLocked ? TEXT("Reforge: unavailable")
       : bCraftCombatLocked ? TEXT("Reforge: unavailable in combat") : bReforgeable
       ? FString::Printf(TEXT("%s: %d salvage  [%s]"),
           *ReforgeLabel, ReforgeCost, Hero->Salvage >= ReforgeCost ? TEXT("READY") : TEXT("NEED MORE"))
@@ -3687,7 +3717,7 @@ void AMoonfallCombatHUD::DrawHUD()
         ? FLinearColor(0.55f,0.92f,0.75f) : FLinearColor(0.96f,0.66f,0.46f),
       Left + 18.f, Top + PanelHeight - 156.f, nullptr, PanelWidth<550.f?0.60f:0.70f);
     const int32 AscendCost = 20 + SelectedTier * 3 + SelectedRarity * 15;
-    DrawText(bCraftHealthLocked ? TEXT("Ascend: unavailable")
+    BagText(bCraftHealthLocked ? TEXT("Ascend: unavailable")
       : bCraftCombatLocked ? TEXT("Ascend: unavailable in combat") : bAscendable
       ? FString::Printf(TEXT("Ascend rarity: %d salvage  [%s]"),
           AscendCost, Hero->Salvage >= AscendCost ? TEXT("READY") : TEXT("NEED MORE"))
@@ -3810,7 +3840,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const FString StatCompareLine=DirectStatDelta.IsEmpty()
       ?(PanelWidth<550.f?CompactPowerCompareLine:PowerCompareLine)
       :CompactPowerCompareLine+TEXT(" |")+DirectStatDelta;
-    DrawText(StatCompareLine,
+    BagText(StatCompareLine,
       bIsUpgrade ? FLinearColor(0.42f,0.96f,0.62f)
         : bIsLower ? FLinearColor(0.96f,0.62f,0.42f)
         : FLinearColor(0.78f,0.86f,1.f),
@@ -3821,7 +3851,7 @@ void AMoonfallCombatHUD::DrawHUD()
       : !bForgeable ? TEXT("Crafting: MAX TIER or invalid")
       : FString::Printf(TEXT("Next tier: %d salvage  [%s]"),
         NextCost, Hero->Salvage >= NextCost ? TEXT("READY") : TEXT("NEED MORE"));
-    DrawText(ForgeStatus, !bCraftHealthLocked && !bCraftCombatLocked && bForgeable && Hero->Salvage >= NextCost
+    BagText(ForgeStatus, !bCraftHealthLocked && !bCraftCombatLocked && bForgeable && Hero->Salvage >= NextCost
       ? FLinearColor(0.50f,0.95f,0.62f) : FLinearColor(0.98f,0.67f,0.45f),
       Left + 18.f, Top + PanelHeight - 89.f, nullptr, 0.82f);
    }
@@ -3879,23 +3909,23 @@ void AMoonfallCombatHUD::DrawHUD()
       ? (bCompactAdvisor ? FString::Printf(TEXT("GEAR: UPGRADE (+%d)"), SelectedUpgradeScore)
          : FString::Printf(TEXT("GEAR ADVISOR: selected gear is an upgrade (+%d)"), SelectedUpgradeScore))
       : (bCompactAdvisor ? TEXT("GEAR: NO UPGRADE") : TEXT("GEAR ADVISOR: selected gear is not an upgrade"));
-  DrawText(AdvisorLine,
+  BagText(AdvisorLine,
     bSalvageCapped ? FLinearColor(0.98f,0.67f,0.45f) :
     SelectedUpgradeScore > 0 ? FLinearColor(0.50f,0.95f,0.62f)
       : FLinearColor(0.74f,0.82f,0.94f),
     Left + 18.f, Top + PanelHeight - 50.f, nullptr,
     PanelWidth < 550.f ? 0.56f : 0.74f);
   if (Hero->Health == 0.f)
-   DrawText(TEXT("LT: equip best  |  Crafting and salvage unavailable"), FLinearColor(0.78f,0.90f,0.95f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
+   BagText(TEXT("LT: equip best  |  Crafting and salvage unavailable"), FLinearColor(0.78f,0.90f,0.95f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
   else if(Hero->IsRecentlyInCombatForAmbientAI())
-   DrawText(TEXT("IN COMBAT: crafting unavailable"), FLinearColor(0.98f,0.67f,0.45f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
-  else DrawText(TEXT("LT: equip best   U / RT: +1 tier   H / RB: forge 5   R / B: ascend   G / LB: reforge"),
+   BagText(TEXT("IN COMBAT: crafting unavailable"), FLinearColor(0.98f,0.67f,0.45f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
+  else BagText(TEXT("LT: equip best   U / RT: +1 tier   H / RB: forge 5   R / B: ascend   G / LB: reforge"),
      FLinearColor(0.78f,0.90f,0.95f), Left + 18.f, Top + PanelHeight - 70.f, nullptr, 0.74f);
-  DrawText(TEXT("C/A: stats   P: spell book / Y   J/R3: atlas   B/I/Select/Esc: close"), FLinearColor::White,
+  BagText(TEXT("C/A: stats   P: spell book / Y   J/R3: atlas   B/I/Select/Esc: close"), FLinearColor::White,
      Left + 18.f, Top + PanelHeight - 34.f, nullptr, 0.65f);
   // Backpack-style footer: exact coins and pinned salvage, right aligned.
-  DrawRect(FLinearColor(0.46f,0.39f,0.28f,0.8f),Left+18.f,Top+PanelHeight-19.f,PanelWidth-36.f,1.f);
-  DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f,PanelWidth-36.f,15.f,0.78f,FString(),true);
+  BagRect(FLinearColor(0.46f,0.39f,0.28f,0.8f),Left+18.f,Top+PanelHeight-19.f,PanelWidth-36.f,1.f);
+  DrawCurrencyStrip(Left+18.f,Top+PanelHeight-17.f,PanelWidth-36.f,15.f,0.78f,FString(),true,BagScale);
   DrawLiveMenuHitCue();
   return;
  }
