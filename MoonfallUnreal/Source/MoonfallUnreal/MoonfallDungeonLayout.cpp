@@ -123,6 +123,14 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  HiddenCacheTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
  HiddenCacheTrigger->SetGenerateOverlapEvents(false);
  HiddenCacheTrigger->SetCanEverAffectNavigation(false);
+ CacheSealTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheSealTrigger"));
+ CacheSealTrigger->SetupAttachment(Root);
+ CacheSealTrigger->InitBoxExtent(FVector(65.f,55.f,110.f));
+ CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheSealTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheSealTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheSealTrigger->SetGenerateOverlapEvents(false);
+ CacheSealTrigger->SetCanEverAffectNavigation(false);
 
  EntranceTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EntranceTrigger"));
  EntranceTrigger->SetupAttachment(Root);
@@ -283,6 +291,9 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const int32 RoomType=GetChamberType(Chamber);
   // A subtle wall-side urn clue; the central passage remains unchanged.
   if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+(bEnableCacheAlcove?-120.f:80.f),CacheSide(ZoneIndex,DungeonIndex));
+  // A contrasting ritual focus marks the seal on the opposite side.
+  if(bEnableCacheAlcove&&Chamber==CacheChamber)
+   AddWallOrnaments(ShrineFocusArt,X-160.f,-CacheSide(ZoneIndex,DungeonIndex));
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -357,6 +368,12 @@ void AMoonfallDungeonLayout::BeginPlay()
   HiddenCacheTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
   HiddenCacheTrigger->SetGenerateOverlapEvents(true);
   HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  if(bEnableCacheAlcove&&IsValid(CacheSealTrigger)){
+   CacheSealTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength,-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+   CacheSealTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+   CacheSealTrigger->SetGenerateOverlapEvents(true);
+   CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  }
  }
  EntranceTrigger->OnComponentBeginOverlap.AddDynamic(
    this, &AMoonfallDungeonLayout::HandleEntrance);
@@ -813,13 +830,21 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
  int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
 {
- if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||Overlapped!=HiddenCacheTrigger||HiddenCacheChamber==INDEX_NONE)return;
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger)||HiddenCacheChamber==INDEX_NONE)return;
  auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
     ||Hero->bResidentContextOpen||Hero->bTalentWebOpen||Hero->bQuestLogOpen)return;
  if(OtherComp!=Hero->GetCapsuleComponent()||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed())return;
  if(!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex))return;
+ // Previously revealed rewards are recoverable after reload without solving
+ // the seal again. New rewards require the opposite-side ritual focus.
+ if(Overlapped==CacheSealTrigger){
+  if(bEnableCacheAlcove)bCacheSealActivated=true;
+  return;
+ }
+ if(bEnableCacheAlcove&&!bCacheSealActivated
+    &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0)return;
  SpawnTreasureChamber(Hero,HiddenCacheChamber,true);
 }
 
