@@ -1,0 +1,22 @@
+name: Unreal Age of Gods campaign policy
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h'
+      - 'tools/test_unreal_age_of_gods.cpp'
+      - '.github/workflows/unreal-age-of-gods.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  campaign-policy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run portable campaign tests
+        shell: pwsh
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror tools/test_unreal_age_of_gods.cpp -o age-of-gods-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\age-of-gods-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
