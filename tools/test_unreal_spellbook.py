@@ -112,7 +112,29 @@ int main() {
   if(!HasMasteryDetails(G)||!HasSageDetails(G)||!HasSageDiscoveryDetails(G)||!HasSageEncounterDetails(G))return 55;
   if(G.DetailsY+222.f>G.EquipY+0.001f)return 56;
   if(G.RowHeight<25.f||G.DetailsY<G.RowY+5.f*G.RowGap+G.RowHeight)return 57;
-  if(Hit(G,G.EquipLeftX+3.f,G.EquipY+3.f,true)!=EquipLeft)return 58;
+  if(Hit(G,(G.EquipLeftX+3.f)*G.Scale,(G.EquipY+3.f)*G.Scale,true)!=EquipLeft)return 58;
+ }
+ // 4K UHD, 1440p, ultrawide and DCI 4K: physical input must map to the
+ // same logical row/action as rendering. The closed bag tab never scales.
+ if(GrimoireScale(3840.f,2160.f,true)!=2.f||GrimoireScale(1920.f,1080.f,true)!=1.f)return 59;
+ if(std::fabs(GrimoireScale(2560.f,1440.f,true)-4.f/3.f)>0.001f)return 60;
+ if(GrimoireScale(3840.f,1080.f,true)!=1.f||GrimoireScale(3840.f,2160.f,false)!=1.f)return 61;
+ for(int W:{2560,3440,3840,4096,5120})for(int H:{1080,1440,2160}){
+  const auto G=Layout(float(W),float(H),true);
+  const float S=G.Scale;
+  if(S<1.f||S>2.f||G.Left*S<0.f||G.Top*S<0.f
+     ||(G.Left+G.Width)*S>float(W)+0.01f||(G.Top+G.Height)*S>float(H)+0.01f)return 62;
+  if(!HasSageEncounterDetails(G))return 63;
+  for(int I=0;I<6;++I){
+   const float X=(G.RowX+3.f)*S,Y=(G.RowY+I*G.RowGap+G.RowHeight*0.5f)*S;
+   if(Hit(G,X,Y,true)!=I||Hit(G,X,Y,true,true)!=SageRowActionBase+I)return 64;
+  }
+  if(Hit(G,(G.EquipLeftX+3.f)*S,(G.EquipY+3.f)*S,true,true)!=EquipLeft
+    ||Hit(G,(G.EquipRightX+3.f)*S,(G.EquipY+3.f)*S,true,true)!=EquipRight
+    ||Hit(G,(G.CloseX+3.f)*S,(G.CloseY+3.f)*S,true)!=Close
+    ||Hit(G,(SageTabX(G)+3.f)*S,(G.TabY+3.f)*S,true)!=SagePage)return 65;
+  const auto Bag=Layout(float(W),float(H),false);
+  if(Bag.Scale!=1.f||Hit(Bag,Bag.TabX+3.f,Bag.TabY+3.f,false)!=Tab)return 66;
  }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
@@ -180,6 +202,14 @@ int main() {
         self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
         self.assertIn("SageRowActionBase",hero)
         self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
+
+    def test_grimoire_scales_render_and_pointer_consistently(self):
+        hud=HUD.read_text()
+        book=(SRC/"MoonfallSpellBook.h").read_text()
+        self.assertIn("const float BookScale=Book.Scale;",hud)
+        self.assertIn("DrawText(Label,Ink,X*BookScale,Y*BookScale,Font,Scale*BookScale);",hud)
+        self.assertIn("DrawHoverFrame(X*BookScale,Y*BookScale,W*BookScale,H*BookScale);",hud)
+        self.assertIn("x/=g.Scale;y/=g.Scale;",book)
 
     def test_catalog_agrees_with_live_spell_costs_and_cooldowns(self):
         book = (SRC / "MoonfallSpellBook.h").read_text()
