@@ -1342,6 +1342,7 @@ private:
  float LastOffensiveImpactAt = -100.f;
  float LastLegendaryCriticalStaminaAt=-1.f;
  float LastLegendaryComboPostureAt=-1.f;
+ float LastLegendaryElementManaAt=-1.f;
  // Prevent synchronous cosmetic callbacks from recursively resolving attacks.
  bool bResolvingCombatAction = false;
  void ApplyConfirmedHitFeedback(float Now, float Damage, bool bBoss, bool bLethal);
