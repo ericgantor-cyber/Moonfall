@@ -2896,4 +2896,19 @@ int main(){
         self.assertIn("RegionRumors[Region]",pulse)
         self.assertNotIn("SetTimer(",pulse)
 
+class AtlasResolutionContract(unittest.TestCase):
+    def test_atlas_scaling_and_input_use_same_logical_space(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        atlas=hud.split("if (Hero->bAtlasOpen) {",1)[1].split("if (Hero->bOptionsOpen) {",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",atlas)
+        self.assertIn("AtlasPointerX=AtlasViewport.ToLogical(AtlasPointerX)",atlas)
+        self.assertIn("AtlasPointerY=AtlasViewport.ToLogical(AtlasPointerY)",atlas)
+        self.assertIn("Size*AtlasScale",atlas)
+        self.assertIn("J::PageRows(AtlasViewport.Height)",atlas)
+        clicks=hero.split("// Keep hit tests in sync with MoonfallCombatHUD's Atlas panel.",1)[1].split("// All native modal panels own their mouse input",1)[0]
+        self.assertIn("MouseX=AtlasViewport.ToLogical(MouseX);MouseY=AtlasViewport.ToLogical(MouseY);",clicks)
+        self.assertIn("MoonfallQuestJournal::PageRows(AtlasViewport.Height)",clicks)
+        self.assertIn("J::PageRows(AtlasViewport.Height)",hero)
+
 if __name__=="__main__":unittest.main()
