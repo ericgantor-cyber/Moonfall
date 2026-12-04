@@ -195,6 +195,21 @@ namespace MoonfallAttributes {
     &&LegendaryCriticalStamina(6,0,20,50,100,true,false,true)==0.f
     &&LegendaryCriticalStamina(6,0,20,50,100,true,true,false)==0.f
     &&LegendaryCriticalStamina(2,3,20,50,100,true,true,true)==0.f);
+ // A legendary weapon rewards confirmed combo milestones with posture
+ // pressure, not a second damage hit. Bosses receive a smaller bonus.
+ constexpr float LegendaryComboPosture(float Now,float Last,int Stage,bool Equipped,bool Eligible,bool Boss) {
+  if(!Equipped||!Eligible||!(Now>=0.f&&Now<=std::numeric_limits<float>::max())
+     ||!(Last>=-1.f&&Last<=Now)||(Last>=0.f&&Now-Last<8.f)
+     ||(Stage!=4&&Stage!=8&&Stage!=12))return 0.f;
+  return Boss?3.f:6.f;
+ }
+ static_assert(LegendaryComboPosture(0,-1,4,true,true,false)==6.f
+    &&LegendaryComboPosture(8,0,8,true,true,true)==3.f
+    &&LegendaryComboPosture(7,0,12,true,true,false)==0.f
+    &&LegendaryComboPosture(8,0,5,true,true,false)==0.f
+    &&LegendaryComboPosture(8,0,4,false,true,false)==0.f
+    &&LegendaryComboPosture(8,0,4,true,false,false)==0.f
+    &&LegendaryComboPosture(2,3,4,true,true,false)==0.f);
  // Haste accelerates melee recovery using the same rate convention as spells.
  inline constexpr float MaxCombatHaste=1.f;
  constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
