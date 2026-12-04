@@ -163,6 +163,23 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertEqual([max(3, roll) for roll in range(2, 6)], [3, 3, 4, 5])
         self.assertEqual([min(5, max(3, roll)+1) for roll in range(2, 6)], [4, 4, 5, 5])
 
+    def test_post_boss_return_shortcut_is_explicit_and_safe(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        body = layout.split("bool AMoonfallDungeonLayout::TryReturnShortcut(", 1)[1].split("void AMoonfallDungeonLayout::OpenCacheStoneDoor()", 1)[0]
+        for token in ("!Hero->HasDefeatedDungeonBoss(ZoneIndex,DungeonIndex)",
+                      "!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex)",
+                      "Hero->IsRecentlyInCombatForAmbientAI()",
+                      "Floor.GetComponent()!=Floors", "OverlapBlockingTestByProfile",
+                      "FVector::DistSquared(Position,Origin)", "FVector::DistSquared(Position,Target)",
+                      "Hero->TeleportTo(Target,Hero->GetActorRotation(),false,false)"):
+            self.assertIn(token, body)
+            self.assertLessEqual(body.index(token), body.index("Hero->TeleportTo("))
+        self.assertIn("Dungeon->IsReturnShortcutTarget(Hit.GetComponent())", hero)
+        self.assertIn("It->TryReturnShortcut(this)", hero)
+        self.assertNotIn("TryReturnShortcut(Hero)", layout)
+        self.assertIn("ReturnShortcutMarker->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block)", layout)
+
     def test_cache_door_releases_without_reclosing_or_duplicate_reward(self):
         layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
         constructor = layout.split("int32 AMoonfallDungeonLayout::GetEffectiveLayoutSeed", 1)[0]
