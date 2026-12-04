@@ -3940,6 +3940,11 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
      auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     const int32 LegendaryDelta=MoonfallAttributes::LegendaryArmorPrimaryPoints(SelectedSlot,SelectedTier,SelectedRarity)
+       -MoonfallAttributes::LegendaryArmorPrimaryPoints(SelectedSlot,EquippedTier,EquippedRarity);
+     if(SelectedSlot==3)Delta.Intellect+=LegendaryDelta;
+     else if(SelectedSlot==4)Delta.Strength+=LegendaryDelta;
+     else if(SelectedSlot==6)Delta.Agility+=LegendaryDelta;
      if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
         -MoonfallAttributes::GearSpeedBps(EquippedTier,EquippedRarity);
      if(SelectedSlot==5||SelectedSlot==11){
