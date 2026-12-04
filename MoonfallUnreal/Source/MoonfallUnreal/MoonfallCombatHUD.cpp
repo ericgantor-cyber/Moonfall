@@ -3141,6 +3141,35 @@ void AMoonfallCombatHUD::DrawHUD()
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
+     // Read-only Moon Sage archive: no live enemy information or advice.
+     namespace T=MoonfallFirstlightTutorial;
+     if(S::HasSageDetails(Book)&&T::CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI(),FMath::IsFinite(Hero->Health)&&Hero->Health>0.f)){
+      int Ranks[6]{},Victories[6]{};
+      int Sum=0,Mastered=0,Hidden=0,Ultimate=0;
+      const int Total=Hero->GetTotalDefeatedDungeonBosses();
+      for(int I=0;I<6;++I){
+       Ranks[I]=Hero->GetElementMasteryRank(I);
+       Victories[I]=Hero->GetDefeatedDungeonBossCount(M::EchoRegion(I));
+       Sum+=Ranks[I];if(Ranks[I]==M::MaxRank)++Mastered;
+      }
+      bool bValid=true;
+      for(int I=0;I<6;++I){
+       const int P=M::SynthesisPartner(I);
+       const auto E=M::AnalyzeEvolution(I,Ranks[I],Ranks[P],Victories[I],Victories[P],Total);
+       bValid=bValid&&E.Valid;
+       Hidden+=E.Hidden?1:0;Ultimate+=E.Ultimate?1:0;
+      }
+      const auto Research=bValid?T::SageResearch(Sum,Mastered,Total,Hidden,Ultimate):T::FSageResearch{};
+      if(Research.Valid){
+       const FString Archive=FString::Printf(TEXT("%s | ARCHIVE %d/10 | KNOWLEDGE %d | MASTERED %d/6"),
+         ANSI_TO_TCHAR(T::SageStageName(Research.Stage)),Research.ArchiveRank,Research.Knowledge,Research.Mastered);
+       float AW=0.f,AH=0.f;GetTextSize(*Archive,AW,AH,nullptr,0.58f);
+       if(AW<=Book.RowWidth)DrawText(Archive,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+150.f,nullptr,0.58f);
+       const FString Voice=ANSI_TO_TCHAR(T::SageReflection(Research.Stage));
+       GetTextSize(*Voice,AW,AH,nullptr,0.58f);
+       if(AW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
+      }
+     }
     }
    }
    DrawRect(FLinearColor(0.22f,0.32f,0.46f,0.98f),

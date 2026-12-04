@@ -36,6 +36,30 @@ int main() {
  assert(p.Mark(EAction::DiscoverShrine) && p.Mark(EAction::SpeakToGuide));
  assert(p.Mark(EAction::OpenSpellbook));
  assert(p.Finished() && p.Count()==5 && !p.Mark(EAction::OpenSpellbook));
+ assert(CanPresentSage(false,true));
+ assert(!CanPresentSage(true,true) && !CanPresentSage(false,false));
+ assert(SageResearch(0,0,0,0,0).ArchiveRank==1);
+ assert(SageResearch(60,6,30,6,6).ArchiveRank==10);
+ assert(SageResearch(60,6,30,6,6).Stage==ESageStage::Sovereign);
+ assert(SageResearch(6,0,0,0,0).Stage==ESageStage::Awakened);
+ assert(SageResearch(18,0,3,0,0).Stage==ESageStage::Oracle);
+ assert(SageResearch(25,2,10,2,0).Stage==ESageStage::Wisdom);
+ assert(!SageResearch(60,5,30,6,6).Valid);
+ assert(!SageResearch(60,6,29,6,6).Valid);
+ assert(!SageResearch(0,0,0,1,0).Valid);
+ for(int RankSum=0;RankSum<=60;++RankSum)
+ for(int Mastered=0;Mastered<=6;++Mastered)
+ for(int Bosses=0;Bosses<=30;++Bosses)
+ for(int Hidden=0;Hidden<=6;++Hidden)
+ for(int Ultimate=0;Ultimate<=6;++Ultimate){
+  const auto R=SageResearch(RankSum,Mastered,Bosses,Hidden,Ultimate);
+  if(!R.Valid)continue;
+  assert(R.Knowledge>=0 && R.Knowledge<=168);
+  assert(R.ArchiveRank>=1 && R.ArchiveRank<=10);
+  assert(R.ArchiveRank==10 ? R.Knowledge==168 : R.Knowledge<168);
+  assert((R.Stage==ESageStage::Sovereign)==(Mastered==6&&Ultimate==6&&Bosses==30));
+ }
+
  assert(MoonfallPracticeAI::PatternFor(1)==0);
  assert(MoonfallPracticeAI::PatternFor(2)==2);
  assert(MoonfallPracticeAI::ReadableWindup(.38f,1)>=1.10f);
@@ -59,6 +83,16 @@ int main() {
                 "-I",str(SRC),str(source),"-o",str(exe)],
                 check=True,text=True,capture_output=True)
             subprocess.run([str(exe)],check=True,text=True,capture_output=True)
+
+    def test_sage_archive_is_read_only_and_combat_silent(self):
+        archive = self.hud.split("// Read-only Moon Sage archive:",1)[1].split("DrawRect(FLinearColor(0.22f,0.32f,0.46f",1)[0]
+        self.assertIn("HasSageDetails(Book)",archive)
+        self.assertIn("CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI()",archive)
+        self.assertIn("GetElementMasteryRank(I)",archive)
+        self.assertIn("GetDefeatedDungeonBossCount",archive)
+        self.assertIn("SageResearch(",archive)
+        for forbidden in ("TryCast(", "TakeSpellDamage(", "SaveWorldProgress(", "TActorIterator", "SetTimer(", "ApplyMoonfallDamage("):
+            self.assertNotIn(forbidden,archive)
 
     def test_tutorial_only_new_players_near_sanctuary(self):
         self.assertIn("MoonfallFirstlightTutorial::FProgress FirstlightTutorial;",self.hero_h)
