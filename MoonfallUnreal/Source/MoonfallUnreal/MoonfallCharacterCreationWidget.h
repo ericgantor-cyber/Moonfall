@@ -81,13 +81,6 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  void SetPreviewTexture(UTexture2D* ExistingMoonfallTexture);
 
- // Original portrait viewing only; never changes the selected gameplay hero.
- UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Preview")
- bool ShowOriginalHeroPortrait(FName HeroName);
-
- UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Preview")
- void CloseOriginalHeroPortrait();
-
  // Display the isolated Unreal 3D capture (never replace original art).
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Preview")
  void SetPreviewRenderTarget(UTextureRenderTarget2D* ExistingTarget);
@@ -124,7 +117,6 @@ protected:
 
 private:
  void BuildLayout();
- void RefreshPreviewImage();
  void RefreshSelection();
  void RefreshBoundCustomPhysique();
  void RefreshRaceList();
@@ -142,9 +134,6 @@ private:
  UFUNCTION() void HandleRaceChoice(FName RaceId);
  UFUNCTION() void HandleConfirmRace();
  UFUNCTION() void HandleResetPreview();
- UFUNCTION() void HandleShowZPortrait();
- UFUNCTION() void HandleShowNyraPortrait();
- UFUNCTION() void HandleClosePortrait();
 
  UPROPERTY(Transient) TObjectPtr<UScrollBox> RaceList;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceTitle;
@@ -155,9 +144,6 @@ private:
  UPROPERTY(Transient) TObjectPtr<UTextBlock> PreviewCaption;
  UPROPERTY(Transient) TObjectPtr<UImage> PreviewImage;
  UPROPERTY(Transient) TObjectPtr<UTexture2D> PreviewTexture;
- // A temporary display layer over the live or externally supplied preview.
- UPROPERTY(Transient) TObjectPtr<UTexture2D> OriginalPortraitTexture;
- UPROPERTY(Transient) FName OriginalPortraitName = NAME_None;
  UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> PreviewTarget;
  TWeakObjectPtr<AMoonfallCharacterPreviewActor> BoundPreviewActor;
  bool bDraggingPreview = false;
