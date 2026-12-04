@@ -69,5 +69,32 @@ int main() {
   const auto tab=BranchTab(Normal,branch);
   assert(tab.W>0 && tab.H>0 && tab.Hit(tab.X+4,tab.Y+4));
  }
+ // Native-size panels scale without changing the 141-node catalog or navigation.
+ assert(ForViewport(1920,1080,1).Scale==1.f);
+ assert(std::abs(ForViewport(2560,1440,1).Scale-4.f/3.f)<0.0001f);
+ assert(ForViewport(3840,2160,1).Scale==2.f);
+ assert(ForViewport(3840,1080,1).Scale==1.f);
+ for(int W:{1920,2560,3440,3840,4096,5120})for(int H:{1080,1440,2160}){
+  for(int First=1;First<=MaxTier;++First){
+   const auto P=ForViewport(W,H,First);
+   assert(P.Valid && P.VisibleTiers==5);
+   assert(P.ToPhysical(P.Panel.X)>=0 && P.ToPhysical(P.Panel.Y)>=0);
+   assert(P.ToPhysical(P.Panel.X+P.Panel.W)<=W+0.001);
+   assert(P.ToPhysical(P.Panel.Y+P.Panel.H)<=H+0.001);
+   for(int B=0;B<3;++B){
+    const auto Tab=BranchTab(P,B);
+    assert(Tab.Hit(P.ToLogical(P.ToPhysical(Tab.X+4)),P.ToLogical(P.ToPhysical(Tab.Y+4))));
+    for(int I=0;I<MoonfallTalents::NodeCount;++I){
+     const auto R=NodeRect(P,I,B);
+     if(R.W<=0)continue;
+     const double X=P.ToPhysical(R.X+R.W/2),Y=P.ToPhysical(R.Y+R.H/2);
+     assert(HitNode(P,B,P.ToLogical(X),P.ToLogical(Y))==I);
+    }
+   }
+   for(const auto R:{CloseRect(P),SpendRect(P),RespecRect(P)}){
+    assert(R.Hit(P.ToLogical(P.ToPhysical(R.X+R.W/2)),P.ToLogical(P.ToPhysical(R.Y+R.H/2))));
+   }
+  }
+ }
  return 0;
 }
