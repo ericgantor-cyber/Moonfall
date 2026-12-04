@@ -1188,8 +1188,35 @@ void AMoonfallCombatHUD::DrawHUD()
   }
  }
  if (Hero->bAtlasOpen) {
+  const auto AtlasViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY);
+  const float AtlasScale=AtlasViewport.Scale;
+  const auto& PhysicalChrome=DrawModalChrome;
+  const auto& PhysicalHover=DrawHoverFrame;
+  const auto& PhysicalSigil=DrawMoonfallSigil;
+  const auto& PhysicalRegionEmblem=DrawRegionEmblem;
+  const auto DrawRect=[this,AtlasScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+   this->DrawRect(Ink,X*AtlasScale,Y*AtlasScale,W*AtlasScale,H*AtlasScale);
+  };
+  const auto DrawText=[this,AtlasScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){
+   this->DrawText(Label,Ink,X*AtlasScale,Y*AtlasScale,Font,Size*AtlasScale);
+  };
+  const auto DrawLine=[this,AtlasScale](float X1,float Y1,float X2,float Y2,const FLinearColor& Ink,float Thickness){
+   this->DrawLine(X1*AtlasScale,Y1*AtlasScale,X2*AtlasScale,Y2*AtlasScale,Ink,Thickness*AtlasScale);
+  };
+  const auto DrawModalChrome=[&](float X,float Y,float W,float H,const FLinearColor& Ink){
+   PhysicalChrome(X*AtlasScale,Y*AtlasScale,W*AtlasScale,H*AtlasScale,Ink);
+  };
+  const auto DrawHoverFrame=[&](float X,float Y,float W,float H){
+   PhysicalHover(X*AtlasScale,Y*AtlasScale,W*AtlasScale,H*AtlasScale);
+  };
+  const auto DrawMoonfallSigil=[&](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+   PhysicalSigil(X*AtlasScale,Y*AtlasScale,R*AtlasScale,Ink,Kind);
+  };
+  const auto DrawRegionEmblem=[&](float X,float Y,float R,int32 Region,const FLinearColor& Ink){
+   PhysicalRegionEmblem(X*AtlasScale,Y*AtlasScale,R*AtlasScale,Region,Ink);
+  };
   // Graceful fallback on tiny windows instead of negative panel dimensions.
-  if (Canvas->SizeX < 300.f || Canvas->SizeY < 240.f) {
+  if (AtlasViewport.Width < 300.f || AtlasViewport.Height < 240.f) {
    DrawText(TEXT("ATLAS | Enlarge window | J / ESC: close"),
        FLinearColor(0.91f, 0.84f, 0.68f), 12.f, 14.f, nullptr, 0.75f);
    DrawLiveMenuHitCue();
@@ -1198,8 +1225,8 @@ void AMoonfallCombatHUD::DrawHUD()
   if(!Hero->bQuestLogOpen && Hero->HasWaterProfessionsPage()) {
    const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
    if(IsValid(Preview)) {
-    const float W=FMath::Min(900.f,Canvas->SizeX-24.f),H=FMath::Min(650.f,Canvas->SizeY-24.f);
-    const float L=(Canvas->SizeX-W)*.5f,T=(Canvas->SizeY-H)*.5f;
+    const float W=FMath::Min(900.f,AtlasViewport.Width-24.f),H=FMath::Min(650.f,AtlasViewport.Height-24.f);
+    const float L=(AtlasViewport.Width-W)*.5f,T=(AtlasViewport.Height-H)*.5f;
     DrawRect(FLinearColor(.045f,.055f,.075f,.98f),L,T,W,H);
     DrawModalChrome(L,T,W,H,FLinearColor(.55f,.46f,.30f,.98f));
     DrawText(TEXT("NORTHERN WATERS | DISCOVERY ATLAS"),FLinearColor(.95f,.82f,.58f),L+12,T+12,nullptr,W<480?.65f:1.f);
@@ -1215,7 +1242,7 @@ void AMoonfallCombatHUD::DrawHUD()
     for(int I=0;I<MoonfallNorth::ZoneCount;++I)
      for(int J=I+1;J<MoonfallNorth::ZoneCount;++J)
       if(MoonfallNorth::Linked(I,J)&&Preview->HasVisitedRegionalWater(I)&&Preview->HasVisitedRegionalWater(J))
-       Canvas->K2_DrawLine(Nodes[I],Nodes[J],1.f,FLinearColor(.40f,.45f,.52f,.7f));
+       Canvas->K2_DrawLine(Nodes[I]*AtlasScale,Nodes[J]*AtlasScale,AtlasScale,FLinearColor(.40f,.45f,.52f,.7f));
     const TCHAR* Names[]={TEXT("Shiverwake"),TEXT("Wolfsong"),TEXT("Palehorn"),TEXT("Gravewind"),TEXT("Verdant Rift"),TEXT("Skyshard"),TEXT("Sunken Crown"),TEXT("Starveil"),TEXT("Nightspire")};
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
      const int N=Preview->GetRegionalMilestones(I);
@@ -1238,11 +1265,11 @@ void AMoonfallCombatHUD::DrawHUD()
   if(Hero->bQuestLogOpen) {
    namespace J=MoonfallQuestJournal;
    namespace W=MoonfallWorldQuest;
-   const float Width=FMath::Min(900.f,Canvas->SizeX-24.f);
-   const float Height=FMath::Min(650.f,Canvas->SizeY-24.f);
-   const float Left=(Canvas->SizeX-Width)*0.5f,Top=(Canvas->SizeY-Height)*0.5f;
+   const float Width=FMath::Min(900.f,AtlasViewport.Width-24.f);
+   const float Height=FMath::Min(650.f,AtlasViewport.Height-24.f);
+   const float Left=(AtlasViewport.Width-Width)*0.5f,Top=(AtlasViewport.Height-Height)*0.5f;
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
-   const int Count=J::Count(Active),Rows=J::PageRows(Canvas->SizeY);
+   const int Count=J::Count(Active),Rows=J::PageRows(AtlasViewport.Height);
    const int Selected=FMath::Clamp(Hero->QuestLogSelection,0,FMath::Max(0,Count-1));
    const int Start=J::PageStart(Selected,Rows);
    const float Scale=FMath::Clamp(Width/650.f,0.48f,1.f);
@@ -1358,10 +1385,10 @@ void AMoonfallCombatHUD::DrawHUD()
    FLinearColor(0.35f, 0.33f, 0.43f), FLinearColor(0.48f, 0.33f, 0.25f),
    FLinearColor(0.35f, 0.43f, 0.47f), FLinearColor(0.39f, 0.34f, 0.39f)
   };
-  const float Width = FMath::Min(900.f, Canvas->SizeX - 24.f);
-  const float Height = FMath::Min(650.f, Canvas->SizeY - 24.f);
-  const float Left = (Canvas->SizeX - Width) * 0.5f;
-  const float Top = (Canvas->SizeY - Height) * 0.5f;
+  const float Width = FMath::Min(900.f, AtlasViewport.Width - 24.f);
+  const float Height = FMath::Min(650.f, AtlasViewport.Height - 24.f);
+  const float Left = (AtlasViewport.Width - Width) * 0.5f;
+  const float Top = (AtlasViewport.Height - Height) * 0.5f;
   DrawRect(FLinearColor(0.045f, 0.043f, 0.049f, 0.98f), Left, Top, Width, Height);
   DrawRect(FLinearColor(0.45f, 0.38f, 0.28f, 0.96f), Left + 8.f, Top + 8.f, Width - 16.f, 1.f);
   DrawModalChrome(Left,Top,Width,Height,FLinearColor(0.55f,0.46f,0.30f,0.98f));
@@ -1585,9 +1612,12 @@ void AMoonfallCombatHUD::DrawHUD()
   bool bAtlasPointerInsideMap = false;
   if (APlayerController* AtlasPC = Cast<APlayerController>(Hero->GetController())) {
    if (AtlasPC->bShowMouseCursor && AtlasPC->GetMousePosition(AtlasPointerX, AtlasPointerY)
-       && FMath::IsFinite(AtlasPointerX) && FMath::IsFinite(AtlasPointerY))
+       && FMath::IsFinite(AtlasPointerX) && FMath::IsFinite(AtlasPointerY)) {
+    AtlasPointerX=AtlasViewport.ToLogical(AtlasPointerX);
+    AtlasPointerY=AtlasViewport.ToLogical(AtlasPointerY);
     bAtlasPointerInsideMap = AtlasPointerX >= MapLeft && AtlasPointerX <= MapLeft + MapWidth
         && AtlasPointerY >= MapTop && AtlasPointerY <= MapTop + MapHeight;
+   }
   }
   int32 HoveredDungeonSlot = INDEX_NONE;
   bool bHoveredShrine = false;
