@@ -228,6 +228,18 @@ int main() {
             self.assertIn(token,hero)
             self.assertIn(token,hud)
 
+    def test_character_panel_scales_preview_tabs_and_profession_scroll(self):
+        hud=HUD.read_text()
+        hero=HERO.read_text()
+        self.assertIn("MoonfallCharacterPresentation::Resolve(ProfileViewport.Width,ProfileViewport.Height,",hud)
+        self.assertIn("C::HitView(L,V.ToLogical(X),V.ToLogical(Y))",hud)
+        self.assertIn("ImageX*BagScale,ImageY*BagScale,ImageW*BagScale,ImageH*BagScale",hud)
+        self.assertIn("MouseX=CharacterViewport.ToLogical(MouseX);MouseY=CharacterViewport.ToLogical(MouseY);",hero)
+        scroll=hero.split("void AMoonfallHeroPawn::StepProfessionScroll(",1)[1].split("\n}",1)[0]
+        self.assertIn("CharacterViewport.Height-24.f",scroll)
+        close=hero.split("bool AMoonfallHeroPawn::HitTestInventoryCloseButton(",1)[1].split("\n}",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(float(Width),float(Height))",close)
+
     def test_combat_hud_scales_fixed_geometry_not_projected_damage(self):
         hud=HUD.read_text()
         fixed=hud.split("const auto HudViewport=",1)[1].split("// Backpack button shares exact geometry",1)[0]
@@ -253,7 +265,7 @@ int main() {
             body=hero.split("AMoonfallHeroPawn::"+name+"(",1)[1].split("\n}",1)[0]
             self.assertIn("MoonfallMenuScale::Viewport(",body,name)
             self.assertEqual(body.count("BagViewport.ToLogical("),2,name)
-        self.assertIn("!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen",hud)
+        self.assertIn("Hero->bCharacterStatsOpen||!Hero->bSpellBookOpen",hud)
         self.assertIn("MX=BagViewport.ToLogical(MX);MY=BagViewport.ToLogical(MY);",hud)
         self.assertIn("true,BagScale);",hud)
 
