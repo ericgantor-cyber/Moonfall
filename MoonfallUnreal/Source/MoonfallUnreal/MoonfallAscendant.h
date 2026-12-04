@@ -80,6 +80,12 @@ inline FAuraLight AuraLight(God G,int From,int To,float Progress,bool ReduceMoti
 inline bool AuraVisible(float DistanceSquared,bool Alive){
  return Alive&&std::isfinite(DistanceSquared)&&DistanceSquared>=0.f&&DistanceSquared<=9000000.f;
 }
+// Native marker matches the committed circular hit radius; no gameplay effect.
+inline constexpr int RingSegments=32;
+inline constexpr float RingUnitRadius=100.f;
+inline constexpr bool UsesCircularTell(God G){return G==God::Ascendant||G==God::Z||G==God::Nyra;}
+inline bool ValidRingRadius(float Radius){return std::isfinite(Radius)&&Radius>=100.f&&Radius<=500.f;}
+inline float RingScale(float Radius){return ValidRingRadius(Radius)?Radius/RingUnitRadius:0.f;}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

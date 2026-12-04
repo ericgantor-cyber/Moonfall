@@ -7,6 +7,7 @@
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UPointLightComponent;
+class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
@@ -220,6 +221,10 @@ private:
  void InitializeDivineAura();
  void RefreshDivineAura(float DistanceSquared,bool bReduceMotion);
  void HideDivineAura();
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineGroundTell;
+ void InitializeDivineGroundTell();
+ void ShowDivineGroundTell();
+ void HideDivineGroundTell();
  float NextAttackAt = 0.f;
  float NextPathRefreshAt = 0.f;
  float NextBlockedRepathAt = 0.f;

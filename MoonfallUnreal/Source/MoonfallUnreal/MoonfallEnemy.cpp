@@ -316,6 +316,7 @@ void AMoonfallEnemy::BeginPlay() {
  BasePostureAtSpawn = MaxPosture;
  if (HasDivineTransformations()) {
   InitializeDivineAura();
+  InitializeDivineGroundTell();
   // Preserve the existing opening attack cadence of the original gods.
   if (IsAscendantBoss()) {
    AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
@@ -338,6 +339,50 @@ void AMoonfallEnemy::InitializeDivineAura(){
  DivineAuraLight=Light;
  AddInstanceComponent(Light);
  Light->RegisterComponent();
+}
+void AMoonfallEnemy::InitializeDivineGroundTell(){
+ // Morvella uses separate authored footprints, not the circular hit test.
+ if(!HasDivineTransformations()||!MoonfallAscendant::UsesCircularTell(GodIdentity(DivineBossId))
+    ||GetNetMode()==NM_DedicatedServer||IsValid(DivineGroundTell)||!IsValid(Body)
+    ||!IsValid(AttackTellMarker)||!AttackTellMarker->GetStaticMesh())return;
+ auto* Ring=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineGroundTell"));
+ if(!IsValid(Ring))return;
+ Ring->SetupAttachment(Body);
+ Ring->SetMobility(EComponentMobility::Movable);
+ Ring->SetAbsolute(true,true,true);
+ Ring->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+ Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Ring->SetCollisionResponseToAllChannels(ECR_Ignore);
+ Ring->SetGenerateOverlapEvents(false);
+ Ring->SetCanEverAffectNavigation(false);
+ Ring->SetCastShadow(false);
+ Ring->SetVisibility(false);
+ DivineGroundTell=Ring;
+ AddInstanceComponent(Ring);
+ Ring->RegisterComponent();
+ // Build once; each cast changes only the component transform.
+ for(int32 I=0;I<MoonfallAscendant::RingSegments;++I){
+  const float Angle=2.f*PI*float(I)/float(MoonfallAscendant::RingSegments);
+  const FVector Pos(MoonfallAscendant::RingUnitRadius*FMath::Cos(Angle),
+    MoonfallAscendant::RingUnitRadius*FMath::Sin(Angle),0.f);
+  Ring->AddInstance(FTransform(FRotator(0.f,FMath::RadiansToDegrees(Angle)+90.f,0.f),
+   Pos,FVector(.20f,.035f,.025f)));
+ }
+}
+void AMoonfallEnemy::HideDivineGroundTell(){
+ if(IsValid(DivineGroundTell)&&DivineGroundTell->IsVisible())DivineGroundTell->SetVisibility(false);
+}
+void AMoonfallEnemy::ShowDivineGroundTell(){
+ if(!IsValid(DivineGroundTell))return;
+ if(!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f
+    ||DivineSignatureCenter.ContainsNaN()||!MoonfallAscendant::ValidRingRadius(DivineSignatureRadius)){
+  HideDivineGroundTell();return;
+ }
+ const float Scale=MoonfallAscendant::RingScale(DivineSignatureRadius);
+ // Same vertical offset as the existing debug tell; center stays locked in world space.
+ DivineGroundTell->SetWorldTransform(FTransform(FRotator::ZeroRotator,
+  DivineSignatureCenter-FVector(0.f,0.f,55.f),FVector(Scale,Scale,1.f)));
+ DivineGroundTell->SetVisibility(true);
 }
 void AMoonfallEnemy::HideDivineAura(){
  if(IsValid(DivineAuraLight)&&DivineAuraLight->IsVisible())DivineAuraLight->SetVisibility(false);
@@ -396,6 +441,7 @@ FString AMoonfallEnemy::GetAscendantAttackLabel() const {
   :ActiveDivineMoveId.ToString();
 }
 void AMoonfallEnemy::CancelDivineSignature() {
+ HideDivineGroundTell();
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
  // inactive state first, then notify exactly once with the captured move.
@@ -823,11 +869,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (!GetWorld()) return;
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
+  HideDivineGroundTell();
   HideDivineAura();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
  if (Health <= 0.f) {
+  HideDivineGroundTell();
   HideDivineAura();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
@@ -1472,6 +1520,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
+   HideDivineGroundTell();
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
   }
   if (bWithinDivineMarker || bWithinBasicAttack) {
@@ -2385,6 +2434,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Blueprint hooks run synchronously. Publish a fully initialized warning
    // clock before notifying the animation / accessible combat indicator.
    if (bDivineSignatureActive) {
+    ShowDivineGroundTell();
     OnDivineAttackTelegraphed(ActiveDivineMoveId, DivineSignatureCenter, DivineSignatureRadius, CurrentWindup);
    } else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5) {
     const FName SpecialId = BossSpecialMove == 1 ? FName(TEXT("MoonCleave"))

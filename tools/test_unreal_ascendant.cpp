@@ -64,6 +64,14 @@ int main(){
  }
  assert(AuraLight(God::None,1,4,1.f,false).Intensity==0.f);
  assert(AuraVisible(9000000.f,true)&&!AuraVisible(9000001.f,true));
+ assert(RingSegments==32&&RingScale(100.f)==1.f&&RingScale(450.f)==4.5f);
+ assert(RingScale(0.f)==0.f&&RingScale(501.f)==0.f&&RingScale(std::nanf(""))==0.f);
+ assert(UsesCircularTell(God::Ascendant)&&UsesCircularTell(God::Z)&&UsesCircularTell(God::Nyra));
+ assert(!UsesCircularTell(God::Morvella)&&!UsesCircularTell(God::None));
+ for(int phase=1;phase<=4;++phase)for(int cast=0;cast<3;++cast)
+  assert(ValidRingRadius(Move(phase,cast).Radius));
+ for(auto god:{God::Z,God::Nyra})for(int cast=0;cast<2;++cast)
+  assert(ValidRingRadius(FinalGodMove(god,cast).Radius));
  assert(!AuraVisible(0.f,false)&&!AuraVisible(-1.f,true)&&!AuraVisible(std::nanf(""),true));
  assert(TransitionProgress(10.f,11.5f,1.5f)==0.f);
  assert(TransitionProgress(10.75f,11.5f,1.5f)==.5f);

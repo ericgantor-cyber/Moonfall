@@ -5051,6 +5051,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("HideDivineAura();",death)
         self.assertIn("RefreshDivineAura(FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation()),Hero->bReduceMotion);",enemy)
 
+    def test_divine_native_ground_tell_is_locked_and_noncolliding(self):
+        enemy = self.enemy_cpp
+        setup = enemy.split("void AMoonfallEnemy::InitializeDivineGroundTell(){",1)[1].split("void AMoonfallEnemy::HideDivineGroundTell(){",1)[0]
+        for guard in ("UsesCircularTell", "NM_DedicatedServer", "SetAbsolute(true,true,true)",
+                      "SetCollisionEnabled(ECollisionEnabled::NoCollision)", "SetCanEverAffectNavigation(false)",
+                      "SetCastShadow(false)", "RingSegments"):
+            self.assertIn(guard,setup)
+        self.assertEqual(setup.count("NewObject<UInstancedStaticMeshComponent>"),1)
+        show = enemy.split("void AMoonfallEnemy::ShowDivineGroundTell(){",1)[1].split("void AMoonfallEnemy::HideDivineAura(){",1)[0]
+        self.assertIn("RingScale(DivineSignatureRadius)",show)
+        self.assertIn("DivineSignatureCenter-FVector(0.f,0.f,55.f)",show)
+        self.assertNotIn("NewObject",show)
+        self.assertNotIn("AddInstance",show)
+        cancel = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {",1)[1].split("void AMoonfallEnemy::ApplyPostureDamage",1)[0]
+        self.assertIn("HideDivineGroundTell();",cancel)
+        self.assertIn("HideDivineGroundTell();\n   OnDivineAttackResolved",enemy)
+        self.assertIn("ShowDivineGroundTell();\n    OnDivineAttackTelegraphed",enemy)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
