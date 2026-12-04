@@ -2,6 +2,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallAgeOfGods.h"
+#include "MoonfallDivineCombat.h"
 #include "Components/SceneComponent.h"
 #include "Kismet/GameplayStatics.h"
 namespace Age = MoonfallAgeOfGods;
@@ -153,4 +154,24 @@ FString AMoonfallHeroPawn::GetBagWeaponLabel(int32 BagIndex) const{
  if(!InventoryItemCodes.IsValidIndex(BagIndex))return FString();
  const FString Name=GetDivineWeaponName(GetBagItemInstanceId(BagIndex));
  return Name.IsEmpty()?GetWeaponItemLabel(InventoryItemCodes[BagIndex]):Name;
+}
+
+int32 AMoonfallHeroPawn::GetEquippedDivineWeaponIndex() const{
+ const int64 Id=WornRuneInstanceIds[0];
+ if(!IsDivineWeaponInstance(Id)||!HasAlignedInventoryInstances())return INDEX_NONE;
+ const int Index=DivineWeaponInstances.Find(Id);
+ if(Index<0||Index>=4||!IsDivineRewardClaimed(Index))return INDEX_NONE;
+ const int Bag=BagInstanceIds.Find(Id);
+ const int Code=GetEquipmentSlotCode(0);
+ if(Code<=0||!InventoryItemCodes.IsValidIndex(Bag)||InventoryItemCodes[Bag]!=Code)return INDEX_NONE;
+ const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Code);
+ return Item.IsValid()&&Item.Slot==0&&Item.Rarity==5?Index:INDEX_NONE;
+}
+FString AMoonfallHeroPawn::GetDivineWeaponAbilityText(int32 BagIndex) const{
+ const int64 Id=GetBagItemInstanceId(BagIndex);
+ if(!IsDivineWeaponInstance(Id))return FString();
+ const int Relic=DivineWeaponInstances.Find(Id);
+ if(!MoonfallDivineCombat::Valid(Relic)||!IsDivineRewardClaimed(Relic))return FString();
+ const auto& P=MoonfallDivineCombat::Profiles[Relic];
+ return FString::Printf(TEXT("%s: %s"),UTF8_TO_TCHAR(P.Ability),UTF8_TO_TCHAR(P.Description));
 }
