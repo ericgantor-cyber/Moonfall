@@ -4948,7 +4948,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_signatures_can_cast_at_range_without_ranged_melee(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         self.assertIn("const bool bDivineSignatureDue = bBoss", tick)
-        self.assertIn("const auto DivineGod=MoonfallDivineAbilities::Identity(", tick)
+        self.assertIn("const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(", tick)
         self.assertIn("DivineGod!=MoonfallDivineAbilities::God::None", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("const bool bDivineRangedCastCandidate = bDivineSignatureDue", tick)

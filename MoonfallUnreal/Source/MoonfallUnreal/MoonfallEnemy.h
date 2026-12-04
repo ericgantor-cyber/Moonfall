@@ -9,6 +9,7 @@
 
 class UTexture2D;
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
@@ -284,6 +285,9 @@ private:
  int32 BossSpecialMove = 0;
  // Distinct, telegraphed divine signatures use the standard damage pipeline.
  void CancelDivineSignature();
+ void ShowDivineFootprint();
+ void ClearDivineFootprint();
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
  void InitializeDivineOrnament();
  void RefreshDivineOrnament();
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;

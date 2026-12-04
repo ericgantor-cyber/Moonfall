@@ -340,7 +340,76 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  DisplayedDivineOrnamentPhase=BossPhase;
 }
 
+void AMoonfallEnemy::ClearDivineFootprint()
+{
+ if(IsValid(DivineFootprintMesh)&&DivineFootprintMesh->IsVisible()){
+  DivineFootprintMesh->SetVisibility(false);
+  DivineFootprintMesh->ClearInstances();
+ }
+}
+void AMoonfallEnemy::ShowDivineFootprint()
+{
+ ClearDivineFootprint();
+ if(!bDivineSignatureActive||GetNetMode()==NM_DedicatedServer
+    ||!IsValid(Body)||!IsValid(AttackTellMarker)||!AttackTellMarker->GetStaticMesh()
+    ||DivineSignatureCenter.ContainsNaN()||DivineSignatureForward.ContainsNaN()
+    ||!FMath::IsFinite(DivineSignatureRadius)||!FMath::IsFinite(DivineSignatureInnerRadius))return;
+ if(!IsValid(DivineFootprintMesh)){
+  DivineFootprintMesh=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineHazardOutline"));
+  if(!IsValid(DivineFootprintMesh))return;
+  DivineFootprintMesh->SetupAttachment(Body);
+  DivineFootprintMesh->SetAbsolute(true,true,true);
+  DivineFootprintMesh->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+  DivineFootprintMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  DivineFootprintMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+  DivineFootprintMesh->SetGenerateOverlapEvents(false);
+  DivineFootprintMesh->SetCanEverAffectNavigation(false);
+  DivineFootprintMesh->SetCastShadow(false);
+  DivineFootprintMesh->SetVisibility(false);
+  AddInstanceComponent(DivineFootprintMesh);
+  DivineFootprintMesh->RegisterComponent();
+  DivineFootprintMesh->SetWorldTransform(FTransform::Identity);
+ }
+ const FVector Center=DivineSignatureCenter-FVector(0,0,55);
+ const FVector Side(-DivineSignatureForward.Y,DivineSignatureForward.X,0);
+ const auto Segment=[this](const FVector& A,const FVector& B){
+  const FVector D=B-A;
+  const double Length=D.Size();
+  if(!FMath::IsFinite(Length)||Length<=0.1)return;
+  DivineFootprintMesh->AddInstance(FTransform(D.Rotation(),(A+B)*0.5,
+    FVector(Length/100.0,0.065,0.045)),true);
+ };
+ const auto Circle=[&](const FVector& C,double Radius,int Count){
+  if(Radius<=0||Count<3)return;
+  for(int I=0;I<Count;++I){
+   const double A=2.0*PI*I/Count,B=2.0*PI*(I+1)/Count;
+   Segment(C+FVector(FMath::Cos(A)*Radius,FMath::Sin(A)*Radius,0),
+           C+FVector(FMath::Cos(B)*Radius,FMath::Sin(B)*Radius,0));
+  }
+ };
+ if(DivineSignatureShape==MoonfallDivineAbilities::Shape::Radial){
+  Circle(Center,DivineSignatureRadius,48);
+  Circle(Center,DivineSignatureInnerRadius,32);
+ }else{
+  const auto Discs=MoonfallDivineAbilities::Circles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius);
+  for(int I=0;I<Discs.Count;++I){
+   const auto& D=Discs.Discs[I];
+   Circle(Center+DivineSignatureForward*D.X+Side*D.Y,D.Radius,32);
+  }
+  const auto Rects=MoonfallDivineAbilities::Rectangles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius);
+  for(int I=0;I<Rects.Count;++I){
+   const auto& R=Rects.Boxes[I];
+   const FVector C=Center+DivineSignatureForward*R.X+Side*R.Y;
+   const FVector U=DivineSignatureForward*R.HalfX,V=Side*R.HalfY;
+   const FVector P[]={C-U-V,C+U-V,C+U+V,C-U+V};
+   for(int J=0;J<4;++J)Segment(P[J],P[(J+1)%4]);
+  }
+ }
+ DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
+ ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
  // inactive state first, then notify exactly once with the captured move.
@@ -763,6 +832,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
  if (!GetWorld()) return;
  RefreshDivineOrnament();
+ if(!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f)ClearDivineFootprint();
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
@@ -1402,6 +1472,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
+   ClearDivineFootprint();
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
       ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
@@ -2311,6 +2382,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // clock before notifying the animation / accessible combat indicator.
    if (bDivineSignatureActive) {
     OnDivineAttackTelegraphed(ActiveDivineMoveId, DivineSignatureCenter, DivineSignatureRadius, CurrentWindup);
+    if(IsValid(this)&&!IsActorBeingDestroyed()&&bDivineSignatureActive&&FMath::IsFinite(Health)&&Health>0.f)ShowDivineFootprint();
    } else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5) {
     const FName SpecialId = BossSpecialMove == 1 ? FName(TEXT("MoonCleave"))
       : BossSpecialMove == 2 ? FName(TEXT("EclipseSlam"))
