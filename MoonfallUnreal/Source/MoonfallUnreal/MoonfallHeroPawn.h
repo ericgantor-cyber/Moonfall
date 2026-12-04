@@ -586,6 +586,18 @@ public:
  bool CommitCompanionProfile(FName ResidentId,uint32 Profile);
  // One-shot racial resident contracts: 0 unavailable, 1 accepted, 2 completed.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Quest") TMap<FName, int32> ResidentQuestStates;
+ // Authored quest stations commit one verified stage; boss defeat has its own native path.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") int32 GetDivineCampaignRecord(int32 GodIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") FString GetDivineCampaignObjective(int32 GodIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") FString GetDivineCampaignNews(int32 GodIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") int32 GetDivineWarState() const;
+ bool CommitDivineCampaignStation(const class AMoonfallDivineQuestStation* Station);
+ bool RecordDivineCampaignVictory(const AMoonfallEnemy* Enemy);
+private:
+ UPROPERTY() TArray<int32> DivineCampaignRecords;
+ bool CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated);
+public:
+
  // Read-only quest eligibility shared by dialogue and Canvas/Blueprint UI.
  // Unknown designer-spawned residents can talk but cannot create unsaveable quests.
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Quest") bool SupportsResidentContract(FName ResidentId) const;
