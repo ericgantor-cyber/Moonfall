@@ -21,6 +21,22 @@ namespace MoonfallAttributes {
   Core.Agility+=Clamp(Legs,0,25);
   return Core;
  }
+ // Legendary armor adds a small slot-specific offensive rating. The live
+ // combat curves retain their existing diminishing returns and ceilings.
+ constexpr int LegendaryArmorPrimaryPoints(int Slot,int Tier,int Rarity) {
+  return Tier>=1&&Tier<=25&&Rarity==5?(Slot==3?6:Slot==4?5:Slot==6?5:0):0;
+ }
+ constexpr FPrimary ApplyLegendaryArmorPrimary(FPrimary Core,int HeadTier,int HeadRarity,
+    int ShoulderTier,int ShoulderRarity,int LegTier,int LegRarity) {
+  Core.Intellect+=LegendaryArmorPrimaryPoints(3,HeadTier,HeadRarity);
+  Core.Strength+=LegendaryArmorPrimaryPoints(4,ShoulderTier,ShoulderRarity);
+  Core.Agility+=LegendaryArmorPrimaryPoints(6,LegTier,LegRarity);
+  return Core;
+ }
+ static_assert(LegendaryArmorPrimaryPoints(3,25,5)==6&&LegendaryArmorPrimaryPoints(4,1,5)==5
+    &&LegendaryArmorPrimaryPoints(6,25,5)==5&&LegendaryArmorPrimaryPoints(7,25,5)==0
+    &&LegendaryArmorPrimaryPoints(3,0,5)==0&&LegendaryArmorPrimaryPoints(3,26,5)==0
+    &&LegendaryArmorPrimaryPoints(3,25,4)==0);
  // Strength, Agility and Intellect affect hostile damage. Stamina tracks existing health progression.
  // Preserve the original curve through 258; additional legal armor points
  // retain half the original linear rate. Bound input to attainable gear.
