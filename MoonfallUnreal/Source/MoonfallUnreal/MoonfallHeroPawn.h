@@ -596,6 +596,8 @@ public:
 private:
  UPROPERTY() TArray<int32> DivineCampaignRecords;
  UPROPERTY() int32 DivineRewardClaims=0;
+ UPROPERTY() TArray<int64> DivineWeaponInstances;
+ static bool ValidateDivineWeaponInstances(int32 Claims,const TArray<int64>& Relics,const TArray<int64>& BagIds,const TArray<int32>& BagCodes,const TArray<int64>& VaultIds,const TArray<int32>& VaultCodes,int64 NextId);
  bool ClaimDivineCampaignReward(int32 GodIndex);
 public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") bool IsDivineRewardClaimed(int32 GodIndex) const;
