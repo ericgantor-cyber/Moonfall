@@ -1371,8 +1371,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     || Difference.IsNearlyZero() || FacingDot >= MinFacingDot;
   // Z strikes the locked mark; Nyra pulses around her position at cast start.
   // Both signatures are avoidable by leaving the marked area before impact.
+  const FVector DivineDelta=HeroPosition-DivineSignatureCenter;
+  const FVector DivineSide(-DivineSignatureForward.Y,DivineSignatureForward.X,0);
   const bool bWithinDivineMarker = bDivineSignatureActive
-    && MoonfallDivineAbilities::Hit(FVector::DistSquared2D(HeroPosition, DivineSignatureCenter), DivineSignatureRadius, DivineSignatureInnerRadius);
+    && MoonfallDivineAbilities::HitLocal(DivineSignatureShape,
+       FVector::DotProduct(DivineDelta,DivineSignatureForward),
+       FVector::DotProduct(DivineDelta,DivineSide),
+       DivineSignatureRadius,DivineSignatureInnerRadius);
   const bool bWithinGuardianFootprint = ActiveGuardianFootprint >= 0 &&
     MoonfallGuardianFootprint::Hit(
       static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint),
@@ -1567,11 +1572,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const FColor DivineColor=DivineBossId==FName(TEXT("z_void_reaper"))?FColor::Purple:
      DivineBossId==FName(TEXT("nyra_eclipse_queen"))?FColor::Cyan:FColor::Red;
    const FVector Marker=DivineSignatureCenter-FVector(0.f,0.f,55.f);
-   DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
-     false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
-   if(DivineSignatureInnerRadius>0.f)
-    DrawDebugCircle(GetWorld(),Marker,DivineSignatureInnerRadius,32,FColor::White,
+   if(DivineSignatureShape==MoonfallDivineAbilities::Shape::Radial){
+    DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
       false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
+    if(DivineSignatureInnerRadius>0.f)
+     DrawDebugCircle(GetWorld(),Marker,DivineSignatureInnerRadius,32,FColor::White,
+       false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
+   }else{
+    const FVector Side(-DivineSignatureForward.Y,DivineSignatureForward.X,0);
+    const auto F=MoonfallDivineAbilities::Rectangles(DivineSignatureShape,DivineSignatureRadius,DivineSignatureInnerRadius);
+    for(int I=0;I<F.Count;++I){
+     const auto& B=F.Boxes[I];
+     const FVector C=Marker+DivineSignatureForward*B.X+Side*B.Y;
+     const FVector U=DivineSignatureForward*B.HalfX,V=Side*B.HalfY;
+     const FVector P[]={C-U-V,C+U-V,C+U+V,C-U+V};
+     for(int J=0;J<4;++J)DrawDebugLine(GetWorld(),P[J],P[(J+1)%4],DivineColor,false,0.12f,0,3.f*WarningScale);
+    }
+   }
    const char* Label=MoonfallDivineAbilities::Label(TCHAR_TO_UTF8(*ActiveDivineMoveId.ToString()));
    if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
       UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
@@ -2149,6 +2166,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;
      DivineSignatureRadius=Move.Outer;
      DivineSignatureInnerRadius=Move.Inner;
+     DivineSignatureShape=Move.Geometry;
+     DivineSignatureForward=(HeroPosition-GetActorLocation()).GetSafeNormal2D();
+     if(DivineSignatureForward.IsNearlyZero())DivineSignatureForward=FVector::ForwardVector;
      CurrentWindup=Move.Windup;
      CurrentAttackMultiplier=Move.Damage;
      CurrentAttackRangeMultiplier=1.f;
