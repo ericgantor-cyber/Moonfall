@@ -162,4 +162,13 @@ constexpr int Claim(int mask,God god,const std::array<Record,4>& records,bool in
 constexpr int RewardTrait(God god){
  return god==God::Z?1:god==God::Nyra?2:god==God::Morvella?3:god==God::HeavenToHell?0:-1;
 }
+constexpr bool ValidRelicIds(int claims,const std::array<std::int64_t,4>& ids,std::int64_t next){
+ if(claims<0||claims>15||next<=0)return false;
+ for(unsigned i=0;i<ids.size();++i){
+  if(ids[i]==0)continue;
+  if(ids[i]<0||ids[i]>=next||!(claims&(1<<i)))return false;
+  for(unsigned j=0;j<i;++j)if(ids[j]==ids[i])return false;
+ }
+ return true;
+}
 } // namespace MoonfallAgeOfGods
