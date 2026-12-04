@@ -71,6 +71,33 @@ int main() {
    if (Hit(g,g.EquipRightX+4.f,g.EquipY+4.f,true)!=EquipRight) return 37;
   }
  }
+ // Shared mouse geometry and controller selection preserve separate action IDs.
+ for(int W:{320,480,760,1280,1920}){
+  const auto G=Layout(float(W),720.f,true);
+  if(SageTabWidth(G)>=70.f&&Hit(G,SageTabX(G)+3.f,G.TabY+3.f,true)!=SagePage)return 41;
+  for(int I=0;I<6;++I){
+   if(Hit(G,G.RowX+3.f,G.RowY+I*G.RowGap+3.f,true,true)!=SageRowActionBase+I)return 42;
+  }
+  if(Hit(G,G.EquipLeftX+3.f,G.EquipY+3.f,true,true)!=EquipLeft)return 43;
+  if(Hit(G,G.EquipRightX+3.f,G.EquipY+3.f,true,true)!=EquipRight)return 44;
+ }
+ for(int Id=1;Id<=6;++Id){
+  const int School=TechniqueSchool(Id),Partner=TechniquePartner(Id);
+  if(School<0||Partner<0||static_cast<int>(ReactionPair(School,Partner))!=Id)return 45;
+  const int Rank=(Id==2||Id==4||Id==5)?9:8;
+  const int Bosses=Rank==9?15:10;
+  const unsigned Bit=1u<<(Id+5);
+  if(!TechniqueUnlocked(Id,Rank,Rank,Bosses,Bit)||TechniqueUnlocked(Id,Rank-1,Rank,Bosses,Bit)
+    ||TechniqueUnlocked(Id,Rank,Rank,Bosses-1,Bit)||TechniqueUnlocked(Id,Rank,Rank,Bosses,0u))return 46;
+  if(ActiveTechnique(Id,School,Id,true,false,0)!=Id||ActiveTechnique(Id,School,Id,true,true,0)!=0
+    ||ActiveTechnique(Id,School,Id,true,true,Id)!=Id||ActiveTechnique(Id,School,0,true,false,0)!=0
+    ||ActiveTechnique(Id,School,Id,false,false,0)!=0)return 47;
+  FDebuffs D{};
+  if(ApplySageTechnique(Id,D,0.f,false)||!ApplySageTechnique(Id,D,0.f,true))return 48;
+  if(Id==1&&!Frozen(D,0.f,true))return 49;
+  if((Id==2||Id==3||Id==5)&&!DebuffActive(D.WeakenUntil,0.f))return 50;
+  if((Id==4||Id==5||Id==6)&&!DebuffActive(D.ChillUntil,0.f))return 51;
+ }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
  const auto cooldown = Evaluate(0,100.f,100.f,70.f,100.f,1.f,0.2f,0.f,0.f);
@@ -112,6 +139,17 @@ int main() {
                             "-Werror", "-I", str(SRC), str(cpp), "-o", str(exe)],
                            check=True, capture_output=True, text=True)
             subprocess.run([str(exe)], check=True, capture_output=True, text=True)
+
+    def test_earned_sage_techniques_use_existing_player_cast_transaction(self):
+        hero=HERO.read_text()
+        hud=HUD.read_text()
+        self.assertIn("if(!HasSageTechnique(Id))return false;",hero)
+        self.assertIn("SageTechniques[0]=Id;return true;",hero)
+        self.assertIn("SageTechniques[1]=Id;return true;",hero)
+        self.assertIn("ActiveTechnique(PreparedTechnique,School,",hero)
+        self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
+        self.assertIn("SageRowActionBase",hero)
+        self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
 
     def test_catalog_agrees_with_live_spell_costs_and_cooldowns(self):
         book = (SRC / "MoonfallSpellBook.h").read_text()
