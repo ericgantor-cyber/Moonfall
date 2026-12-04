@@ -13,6 +13,7 @@
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallDivineWorld.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
@@ -815,6 +816,22 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   if(const char* Line=MoonfallChronicle::ResidentAftermathLine(Hero->RecordedChronicleEnding,Role,
       static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))){
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
+   bMemorySpoken=true;
+  }
+ }
+ // Distant divine news is secondary to personal memories, actual danger,
+ // local welfare and authored government dialogue. Never infer hostility.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&Disposition!=TEXT("Hostile")&&!SettlementId.IsNone()&&Hero->IsCompanionPartyRestoreReady()
+    &&GetWorld()&&GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()
+    &&!GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+    &&!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))){
+  using Speaker=MoonfallDivineWorld::Speaker;
+  const auto Role=SocialRole==FName(TEXT("Guard"))?Speaker::Guard:
+      IsMerchantServiceRole(SocialRole)?Speaker::Service:
+      SocialRole==FName(TEXT("Scout"))?Speaker::Scout:Speaker::Citizen;
+  if(const char* Report=MoonfallDivineWorld::Report(Hero->GetDivineWarState(),Role)){
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Report));
    bMemorySpoken=true;
   }
  }
