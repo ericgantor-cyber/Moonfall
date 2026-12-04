@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "Engine/Texture2D.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
@@ -2244,4 +2245,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
   }
  }
+}
+
+TSoftObjectPtr<UTexture2D> AMoonfallEnemy::GetDivinePortrait() const
+{
+ if (!bBoss) return {};
+ if (DivineBossId == FName(TEXT("z_void_reaper")))
+  return TSoftObjectPtr<UTexture2D>(FSoftObjectPath(TEXT("/Game/MoonfallProduction/DivineBosses/T_MF_Z_Original.T_MF_Z_Original")));
+ if (DivineBossId == FName(TEXT("nyra_eclipse_queen")))
+  return TSoftObjectPtr<UTexture2D>(FSoftObjectPath(TEXT("/Game/MoonfallProduction/DivineBosses/T_MF_Nyra_Original.T_MF_Nyra_Original")));
+ // Morvella's approved source image is not yet verified. Never substitute another god.
+ return {};
 }
