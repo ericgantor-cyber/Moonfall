@@ -37,6 +37,21 @@ int main() {
  assert(p.Mark(EAction::OpenSpellbook));
  assert(p.Finished() && p.Count()==5 && !p.Mark(EAction::OpenSpellbook));
  assert(CanPresentSage(false,true));
+ std::uint64_t Encounters=0;
+ assert(!RecordSageEncounter(Encounters,0,0,1.f,false));
+ assert(!RecordSageEncounter(Encounters,0,0,0.f,true));
+ assert(!RecordSageEncounter(Encounters,0,0,std::numeric_limits<float>::infinity(),true));
+ assert(!RecordSageEncounter(Encounters,-1,0,1.f,true));
+ assert(!RecordSageEncounter(Encounters,12,0,1.f,true));
+ assert(!RecordSageEncounter(Encounters,0,3,1.f,true));
+ for(int Race=0;Race<12;++Race)for(int Threat=0;Threat<3;++Threat){
+  assert(RecordSageEncounter(Encounters,Race,Threat,1.f,true));
+  assert(!RecordSageEncounter(Encounters,Race,Threat,1.f,true));
+ }
+ assert(Encounters==SageEncounterMask);
+ for(int Threat=0;Threat<3;++Threat)assert(SageEncounterCount(Encounters,Threat)==12);
+ assert(!SageEncounterValid(std::uint64_t{1}<<36));
+ assert(SageEncounterCount(std::uint64_t{1}<<36,0)==0);
  unsigned Memory=0u;
  assert(!RecordSageDiscovery(Memory,0,0,0.f,true));
  assert(!RecordSageDiscovery(Memory,0,0,5.f,false));
@@ -102,6 +117,13 @@ int main() {
                 "-I",str(SRC),str(source),"-o",str(exe)],
                 check=True,text=True,capture_output=True)
             subprocess.run([str(exe)],check=True,text=True,capture_output=True)
+
+    def test_sage_encounter_archive_persists_without_live_advice(self):
+        self.assertIn("RecordSageEncounter(SageEncounterBits,Enemy->RaceId,",self.hero)
+        self.assertIn("Save->SageEncounterBits=static_cast<int64>(SageEncounterBits);",self.hero)
+        self.assertIn("IsMasteryCheckpointPreview()&&Save->SageEncounterBits!=0",self.hero)
+        self.assertIn("else SageEncounterBits|=static_cast<std::uint64_t>(Save->SageEncounterBits);",self.hero)
+        self.assertIn("STUDIED: ORDINARY %d/12 | ELITE %d/12 | BOSS %d/12",self.hud)
 
     def test_sage_discoveries_preserve_campaign_and_preview_isolation(self):
         self.assertIn("Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);",self.hero)
