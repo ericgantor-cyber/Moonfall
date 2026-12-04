@@ -604,6 +604,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") FString GetDivineWeaponName(int64 InstanceId) const;
  FString GetBagWeaponLabel(int32 BagIndex) const;
  bool IsDivineWeaponInstance(int64 InstanceId) const;
+ int32 GetEquippedDivineWeaponIndex() const;
+ FString GetDivineWeaponAbilityText(int32 BagIndex) const;
+
 private:
  bool CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated);
 public:
