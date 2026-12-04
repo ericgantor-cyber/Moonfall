@@ -468,10 +468,10 @@ struct FLayout {
  float CloseX, CloseY, CloseSize;
  float Scale=1.f;
 };
-// Only the open grimoire scales; the bag tab retains its existing pixel geometry.
+// Both the grimoire and the closed tab use the shared resolution policy.
 // Fit both viewport axes so ultrawide and windowed displays cannot clip the book.
-inline float GrimoireScale(float Width,float Height,bool Open){
- return MoonfallMenuScale::Resolve(Width,Height,Open);
+inline float GrimoireScale(float Width,float Height,bool /*Open*/){
+ return MoonfallMenuScale::Resolve(Width,Height);
 }
 inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
  const float Scale=GrimoireScale(screenWidth,screenHeight,bBookOpen);
