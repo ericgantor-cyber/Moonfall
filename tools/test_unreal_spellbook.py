@@ -228,6 +228,20 @@ int main() {
             self.assertIn(token,hero)
             self.assertIn(token,hud)
 
+    def test_combat_hud_scales_fixed_geometry_not_projected_damage(self):
+        hud=HUD.read_text()
+        fixed=hud.split("const auto HudViewport=",1)[1].split("// Backpack button shares exact geometry",1)[0]
+        self.assertIn("const float HudScale=HudViewport.Scale;",fixed)
+        self.assertIn("Size*HudScale",fixed)
+        self.assertIn("Thickness*HudScale",fixed)
+        self.assertIn("HudViewport.Height-2.28f*OrbRadius",fixed)
+        self.assertIn("FMath::Min(HudViewport.Width, HudViewport.Height)",fixed)
+        self.assertIn("DrawArc = [this, CX, CY, HudScale]",fixed)
+        projected=hud.split("// Reuse one controller lookup for every projected damage label",1)[1]
+        self.assertIn("ProjectWorldLocationToScreen",projected)
+        self.assertNotIn("HudViewport",projected)
+        self.assertNotIn("HudScale",projected)
+
     def test_inventory_pointer_paths_use_logical_viewport(self):
         hero=HERO.read_text()
         hud=HUD.read_text()
@@ -498,6 +512,13 @@ int main() {
   assert(!button.Hit(button.X,button.Y+button.H));
   assert(!button.Hit(std::numeric_limits<float>::quiet_NaN(),button.Y));
  }
+ const auto Bag1080=ResolveBagButton(1920.f,1080.f);
+ const auto Bag4K=ResolveBagButton(3840.f,2160.f);
+ assert(Bag1080.Valid&&Bag4K.Valid);
+ assert(Bag4K.X==2.f*Bag1080.X&&Bag4K.Y==2.f*Bag1080.Y);
+ assert(Bag4K.W==2.f*Bag1080.W&&Bag4K.H==2.f*Bag1080.H);
+ assert(Bag4K.Hit(Bag4K.X+Bag4K.W*.5f,Bag4K.Y+Bag4K.H*.5f));
+ assert(!Bag4K.Hit(Bag4K.X+Bag4K.W,Bag4K.Y));
  assert(!ResolveBagButton(319,240).Valid);
  assert(!ResolveBagButton(320,303).Valid);
  assert(FormatAmount(0)=="0");
