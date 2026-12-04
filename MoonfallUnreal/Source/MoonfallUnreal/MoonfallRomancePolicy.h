@@ -87,4 +87,42 @@ static_assert(Observe({Stage::None,20},Interaction::Conversation,Accepted,true,f
 static_assert(Observe({Stage::None,20},Interaction::SharedActivity,{true,true,true,true,100,false},true,false).Attraction==20);
 static_assert(Observe({Stage::None,20},Interaction::SharedActivity,Accepted,true,false).Attraction==35);
 static_assert(Observe({Stage::Dating,50},Interaction::Affection,{true,true,true,true,100,false},true,false).Attraction==50);
+// Fixed-size ledger for one authored resident. IDs 1..64 are stable,
+// resident-specific narrative event slots, not arbitrary interaction counters.
+// Runtime must bind these IDs to verified quest outcomes and serialize per resident.
+struct Ledger {
+ State Relationship{};
+ uint64_t Consumed=0;
+};
+constexpr bool ValidEvent(unsigned id){return id>=1&&id<=64;}
+constexpr uint64_t EventBit(unsigned id){return ValidEvent(id)?(uint64_t{1}<<(id-1)):0;}
+constexpr Ledger Record(Ledger l,unsigned id,Interaction event,Context c,bool verified){
+ const auto bit=EventBit(id);
+ if(!bit||(l.Consumed&bit)||!verified||!c.AuthoredMilestone)return l;
+ const auto next=Observe(l.Relationship,event,c,true,false);
+ if(next.Attraction==l.Relationship.Attraction)return l;
+ l.Relationship=next;
+ l.Consumed|=bit;
+ return l;
+}
+constexpr Ledger Advance(Ledger l,unsigned id,Choice choice,Context c,bool verified){
+ if(choice==Choice::Separate){l.Relationship=Apply(l.Relationship,choice,c);return l;}
+ const auto bit=EventBit(id);
+ if(!bit||(l.Consumed&bit)||!verified)return l;
+ const auto next=Apply(l.Relationship,choice,c);
+ if(next.Current==l.Relationship.Current)return l;
+ l.Relationship=next;
+ l.Consumed|=bit;
+ return l;
+}
+constexpr Ledger FirstStory=Record({{Stage::None,20},0},1,Interaction::SharedActivity,Accepted,true);
+static_assert(FirstStory.Relationship.Attraction==35&&FirstStory.Consumed==1);
+static_assert(Record(FirstStory,1,Interaction::SharedActivity,Accepted,true).Relationship.Attraction==35);
+static_assert(Record(FirstStory,65,Interaction::SharedActivity,Accepted,true).Consumed==1);
+static_assert(Record(FirstStory,64,Interaction::SharedActivity,Accepted,false).Consumed==1);
+static_assert(EventBit(64)==(uint64_t{1}<<63));
+static_assert(EventBit(0)==0);
+static_assert(Advance(FirstStory,1,Choice::AskToDate,Accepted,true).Relationship.Current==Stage::None);
+static_assert(Advance(FirstStory,2,Choice::AskToDate,Accepted,true).Relationship.Current==Stage::Dating);
+static_assert(Advance(FirstStory,2,Choice::AskToDate,Accepted,false).Consumed==1);
 } // namespace MoonfallRomance
