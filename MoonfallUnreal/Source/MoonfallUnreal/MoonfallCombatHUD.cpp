@@ -3107,7 +3107,15 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
           :FString(TEXT("ALL SPECIALIZATIONS UNLOCKED"));
      DrawText(Effect,FLinearColor(0.91f,0.80f,0.56f),Book.RowX,Book.DetailsY+96.f,nullptr,0.76f);
-     DrawText(Progress,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
+     const int Partner=M::SynthesisPartner(SelectedSpell);
+     const auto Fusion=M::Synthesis(SelectedSpell,Rank,Hero->GetElementMasteryRank(Partner),Hero->GetTotalDefeatedDungeonBosses());
+     const TCHAR* FusionName=SelectedSpell==0||SelectedSpell==5?TEXT("WILDFIRE"):SelectedSpell==1||SelectedSpell==2?TEXT("RIMEWEAVE"):TEXT("STORMLIGHT");
+     const FString FusionLine=FString::Printf(TEXT("%s | %d/3 | +%d%%"),FusionName,Fusion.Tier,Fusion.BonusBps/100);
+     const FString Combined=Progress+TEXT(" | ")+FusionLine;
+     float TextW=0.f,TextH=0.f;
+     GetTextSize(*Combined,TextW,TextH,nullptr,0.62f);
+     if(TextW<=Book.RowWidth)DrawText(Combined,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.62f);
+     else DrawText(FusionLine,FLinearColor(0.74f,0.89f,0.96f),Book.RowX,Book.DetailsY+117.f,nullptr,0.73f);
      const float Fraction=Next>0?FMath::Clamp(float(XP)/float(M::RankThresholds[Next]),0.f,1.f):1.f;
      DrawRect(FLinearColor(0.17f,0.20f,0.28f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth,5.f);
      DrawRect(FLinearColor(0.63f,0.78f,0.94f),Book.RowX,Book.DetailsY+137.f,Book.RowWidth*Fraction,5.f);
