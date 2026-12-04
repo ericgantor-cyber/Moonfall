@@ -1861,6 +1861,13 @@ void AMoonfallCombatHUD::DrawHUD()
      Lines[4]=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc | Public works: %d/3"),
        static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),static_cast<long long>(Reserve.LooseCopper()),Hero->RegionalDevelopmentRanks[Selected]);
     }
+    const auto Upgrade=OutpostUpgrade(Territory);
+    if(Upgrade.Next!=EOutpost::Unrecorded&&OutpostStage(Territory)!=EOutpost::Bastion){
+     const FString NextTier=FString::Printf(TEXT("%s: DEF +%d INF +%d"),
+       UTF8_TO_TCHAR(OutpostLabel(Upgrade.Next)),Upgrade.DefenseNeeded,Upgrade.InfluenceNeeded);
+     // Keep the next milestone first so compact cards retain the requirements.
+     Lines[1]=NextTier+TEXT(" | ")+Lines[1];
+    }
     const int32 VisibleLines=FMath::Min(ChronicleCard.LoreLines,5);
     for(int32 Line=0;Line<VisibleLines;++Line)
      DrawText(Lines[Line].Left(MapWidth>=480.f?78:48),FLinearColor(0.79f,0.84f,0.93f),CL+10.f,CT+72.f+Line*17.f,nullptr,Scale*0.66f);
