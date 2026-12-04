@@ -459,6 +459,13 @@ inline FCastState Evaluate(int index, float mana, float maxMana,
 inline float Min(float a, float b) { return a < b ? a : b; }
 inline float Max(float a, float b) { return a > b ? a : b; }
 inline float Clamp(float a, float lo, float hi) { return Min(hi, Max(lo, a)); }
+// Measured text remains in logical pixels; the HUD applies viewport scaling once.
+inline float FitLabelScale(float Preferred,float MeasuredW,float MeasuredH,float AvailableW,float AvailableH){
+ if(!std::isfinite(Preferred)||!std::isfinite(MeasuredW)||!std::isfinite(MeasuredH)
+    ||!std::isfinite(AvailableW)||!std::isfinite(AvailableH)
+    ||Preferred<=0.f||MeasuredW<=0.f||MeasuredH<=0.f||AvailableW<=0.f||AvailableH<=0.f)return 0.f;
+ return Preferred*Min(1.f,Min(AvailableW/MeasuredW,AvailableH/MeasuredH));
+}
 struct FLayout {
  float Left, Top, Width, Height;
  float TabX, TabY, TabWidth, TabHeight;

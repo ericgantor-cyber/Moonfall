@@ -114,6 +114,13 @@ int main() {
   if(G.RowHeight<25.f||G.DetailsY<G.RowY+5.f*G.RowGap+G.RowHeight)return 57;
   if(Hit(G,(G.EquipLeftX+3.f)*G.Scale,(G.EquipY+3.f)*G.Scale,true)!=EquipLeft)return 58;
  }
+ // Measured labels never grow above preferred size or spill over row bounds.
+ if(FitLabelScale(1.f,100.f,20.f,200.f,30.f)!=1.f)return 72;
+ if(FitLabelScale(1.f,100.f,20.f,50.f,30.f)!=0.5f)return 73;
+ if(FitLabelScale(1.f,100.f,20.f,200.f,10.f)!=0.5f)return 74;
+ if(FitLabelScale(1.f,0.f,20.f,200.f,30.f)!=0.f)return 75;
+ if(FitLabelScale(1.f,100.f,20.f,-1.f,30.f)!=0.f)return 76;
+ if(FitLabelScale(std::numeric_limits<float>::quiet_NaN(),100.f,20.f,200.f,30.f)!=0.f)return 77;
  // Shared logical viewport maps physical pointer coordinates in either direction.
  for(int W:{1280,1920,2560,3440,3840,4096})for(int H:{720,1080,1440,2160}){
   const auto V=MoonfallMenuScale::Viewport(float(W),float(H));

@@ -3136,6 +3136,12 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto BookText=[this,BookScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Scale){
    DrawText(Label,Ink,X*BookScale,Y*BookScale,Font,Scale*BookScale);
   };
+  const auto BookFitText=[this,&BookText](const FString& Label,const FLinearColor& Ink,float X,float Y,float Preferred,float W,float H){
+   float TW=0.f,TH=0.f;
+   GetTextSize(Label,TW,TH,nullptr,Preferred);
+   const float Fit=MoonfallSpellBook::FitLabelScale(Preferred,TW,TH,W,H);
+   if(Fit>0.f)BookText(Label,Ink,X,Y,nullptr,Fit);
+  };
   // Hover and drawing share the physical rectangle; Hit converts physical pointer
   // coordinates back to the same logical layout. Text measurements remain logical.
   const auto BookHover=[&DrawHoverFrame,BookScale](float X,float Y,float W,float H){
@@ -3209,7 +3215,7 @@ void AMoonfallCombatHUD::DrawHUD()
      const bool Left=Hero->GetEquippedSageTechnique(true)==Id;
      const bool Right=Hero->GetEquippedSageTechnique(false)==Id&&Hero->bRightHandSpellReadied;
      const FString Row=FString::Printf(TEXT("%s  %s%s%s"),ANSI_TO_TCHAR(SB::TechniqueName(Id)),Earned?TEXT(""):TEXT("[LOCKED]"),Left?TEXT(" L"):TEXT(""),Right?TEXT(" R"):TEXT(""));
-     BookText(Row,Earned?FLinearColor::White:FLinearColor(0.63f,0.62f,0.70f),Book.RowX+12.f,Y+2.f,nullptr,Book.Width<500.f?0.63f:0.85f);
+     BookFitText(Row,Earned?FLinearColor::White:FLinearColor(0.63f,0.62f,0.70f),Book.RowX+12.f,Y+2.f,Book.Width<500.f?0.63f:0.94f,Book.RowWidth-24.f,Book.RowHeight-4.f);
     }
     if(SB::HasCompactReadiness(Book)){
      const bool Earned=Hero->HasSageTechnique(SelectedId);
@@ -3245,15 +3251,18 @@ void AMoonfallCombatHUD::DrawHUD()
     if (bDrawSchoolIcon) BookGlyph(Book.RowX+19.f,
       Y+FMath::Min(13.f,Book.RowHeight*0.5f),9.f,School);
     const FString Name(ANSI_TO_TCHAR(Entry.Name));
-    BookText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
+    const float NameInset=bDrawSchoolIcon?37.f:12.f;
+    const float NameLimit=Book.Width>=700.f?Book.RowWidth*0.42f-8.f:
+       Book.Width>=440.f?Book.RowWidth-118.f:Book.RowWidth-38.f;
+    BookFitText(FString::Printf(TEXT("%d  %s"),School+1,*Name),
         bSelected ? FLinearColor::White : FLinearColor(0.86f,0.88f,0.96f),
-        Book.RowX+(bDrawSchoolIcon?37.f:12.f),Y+2.f,nullptr,
-        Book.Width<500.f ? 0.63f : 0.94f);
+        Book.RowX+NameInset,Y+2.f,Book.Width<500.f?0.63f:0.94f,
+        NameLimit-NameInset,Book.RowHeight-4.f);
     // Use rows as full selectable surfaces, never as cast buttons.
     if (Book.Width >= 700.f) {
-     BookText(FString(ANSI_TO_TCHAR(Entry.School)),
+     BookFitText(FString(ANSI_TO_TCHAR(Entry.School)),
        FLinearColor(0.78f,0.77f,0.95f),
-       Book.RowX+Book.RowWidth*0.42f,Y+3.f,nullptr,0.78f);
+       Book.RowX+Book.RowWidth*0.42f,Y+3.f,0.78f,Book.RowWidth*0.58f-249.f,Book.RowHeight-5.f);
      BookText(FString::Printf(TEXT("%.0f MANA  |  %.2fs  %s%s"),
        Entry.ManaCost,Entry.Cooldown,
        bLeft ? TEXT("[L]") : TEXT(""),
@@ -3306,10 +3315,8 @@ void AMoonfallCombatHUD::DrawHUD()
       FLinearColor(0.94f,0.82f,0.54f),Book.RowX,Book.DetailsY,nullptr,
       Book.Width<500.f ? 0.57f : 0.88f);
     const FString Detail(ANSI_TO_TCHAR(Selected.Description));
-    BookText(Book.Width<450.f ? Detail.Left(39) : Detail,
-       FLinearColor(0.86f,0.87f,0.94f),
-       Book.RowX,Book.DetailsY+23.f,nullptr,
-       Book.Width<500.f ? 0.60f : 0.80f);
+    BookFitText(Detail,FLinearColor(0.86f,0.87f,0.94f),
+       Book.RowX,Book.DetailsY+23.f,Book.Width<500.f?0.60f:0.80f,Book.RowWidth,23.f);
    }
    if (MoonfallSpellBook::HasCompactReadiness(Book)) {
     const float StatusY = MoonfallSpellBook::ReadinessY(Book);
@@ -3429,10 +3436,10 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bCanEquip=!bSagePage||Hero->HasSageTechnique(SB::SageTechniqueId(Hero->SpellBookSelection));
    BookRect(bCanEquip?FLinearColor(0.22f,0.32f,0.46f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   BookHover(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   if(bCanEquip)BookHover(Book.EquipLeftX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    BookRect(bCanEquip?FLinearColor(0.24f,0.43f,0.34f,0.98f):FLinearColor(0.20f,0.20f,0.25f,0.98f),
       Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
-   BookHover(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
+   if(bCanEquip)BookHover(Book.EquipRightX,Book.EquipY,Book.EquipWidth,Book.EquipHeight);
    BookText(bCanEquip?TEXT("EQUIP LEFT"):TEXT("LOCKED"),FLinearColor::White,
       Book.EquipLeftX+7.f,Book.EquipY+5.f,nullptr,
       Book.Width<500.f ? 0.62f : 0.85f);
