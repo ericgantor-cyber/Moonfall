@@ -1673,12 +1673,14 @@ bool AMoonfallHeroPawn::StepCustomPlayerCoverage()
  EMoonfallBodyCoverage Coverage;
  if(!GetCustomPlayerBodyCoverage(Coverage))return false;
  if(Coverage==EMoonfallBodyCoverage::Underwear){
+  const double Now=FPlatformTime::Seconds();
+  if(!FMath::IsFinite(Now)){WardrobeRevealUntil=-1.0;return false;}
   if(!IsWardrobeRevealArmed()){
-   const double Now=FPlatformTime::Seconds();
-   if(!FMath::IsFinite(Now))return false;
    WardrobeRevealUntil=Now+5.0;
    return true;
   }
+  // Ignore rapid duplicate activation across input devices.
+  if(WardrobeRevealUntil-Now>4.5)return true;
   WardrobeRevealUntil=-1.0;
   return SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage::Unclothed,true);
  }
