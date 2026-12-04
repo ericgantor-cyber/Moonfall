@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallAgeOfGods.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -8872,6 +8873,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->CompanionGear = CompanionGear;
  Save->CompanionParty = CompanionParty;
  Save->ResidentQuestStates = ResidentQuestStates;
+ if (DivineCampaignRecords.Num()!=0 && DivineCampaignRecords.Num()!=4) return false;
+ for (const int32 Code : DivineCampaignRecords) {
+  MoonfallAgeOfGods::Record Decoded;
+  if (!MoonfallAgeOfGods::Decode(Code,Decoded)) return false;
+ }
+ Save->DivineCampaignRecords=DivineCampaignRecords;
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
  Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
@@ -9348,6 +9355,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   UE_LOG(LogTemp, Warning, TEXT("Moonfall talent resource caps are invalid; original save protected."));
   return false;
  }
+ // Validate additive divine state before any live progress or teleport changes.
+ if (Save->DivineCampaignRecords.Num()!=0 && Save->DivineCampaignRecords.Num()!=4) {
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for (const int32 Code : Save->DivineCampaignRecords) {
+  MoonfallAgeOfGods::Record Decoded;
+  if (!MoonfallAgeOfGods::Decode(Code,Decoded)) {bPersistentSaveWritesBlocked=true;return false;}
+ }
  // Validate and resolve the checkpoint before touching saved progression.
  // An unchecked SetActorLocation can embed the pawn inside solid geometry.
  const FVector SavedCheckpoint = Save->CheckpointLocation;
@@ -9384,6 +9399,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
+ DivineCampaignRecords=Save->DivineCampaignRecords;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  RegionalTreatyMask=Save->RegionalTreatyMask;
