@@ -3589,6 +3589,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bReactionEligible&&TargetUsable())
+    RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
    if(bReactionEligible&&TargetUsable()&&Enemy->Health>0.f){
     if(Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None&&FMath::IsFinite(Time+1.5f)){
      Enemy->LastElementReaction=ReactionKind;
@@ -3741,6 +3743,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const bool bCombat=IsRecentlyInCombatForAmbientAI();
   Health = FMath::Min(MaxHealth, Health + 24.f * Multiplier * SpellPowerMultiplier*(1.f+ElementMasteryBonus(3))*MoonfallSpellBook::RestorationMasteryScale(GetElementMasteryRank(3))*Attunement.Healing*MagicMoveset.Healing*EchoSignature.Healing*EvolutionEffects.Healing);
   AwardRestorationMastery(Health-Before,Time,bCombat);
+  if(bCombat)RecordSageDiscovery(3,0,Health-Before);
   OnHealthChanged(Health, MaxHealth);
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -6787,6 +6790,11 @@ int32 AMoonfallHeroPawn::GetElementMasteryXP(int32 School) const{
 int32 AMoonfallHeroPawn::GetElementMasteryRank(int32 School) const{
  return MoonfallSkillMastery::Rank(GetElementMasteryXP(School));
 }
+void AMoonfallHeroPawn::RecordSageDiscovery(int32 School,int32 Reaction,float ConfirmedAmount){
+ if(!CanUseCampaignElementMastery()||bWorldProgressSaveInProgress
+    ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ MoonfallFirstlightTutorial::RecordSageDiscovery(SageDiscoveryBits,School,Reaction,ConfirmedAmount,true);
+}
 float AMoonfallHeroPawn::ElementMasteryBonus(int32 School) const{
  const int Rank=GetElementMasteryRank(School);
  const int Partner=MoonfallSkillMastery::SynthesisPartner(School);
@@ -8848,7 +8856,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
      ||UGameplayStatics::GetPlayerPawn(this,0)!=this
      ||!MoonfallMasterySave::Write(Mode->MasterySessionLedger,*Save))return false;
  }else{
-  if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save))return false;
+  if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save)
+     ||!MoonfallFirstlightTutorial::SageDiscoveryValid(SageDiscoveryBits))return false;
+  Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);
  }
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
@@ -8907,6 +8917,10 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
    bPersistentSaveWritesBlocked=true;return false;
   }
  }else if(!MoonfallMasterySave::ReadCampaign(*Save,LoadedCampaignMastery)){
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ if(!MoonfallFirstlightTutorial::SageDiscoveryValid(static_cast<unsigned>(Save->SageDiscoveryBits))
+    ||(IsMasteryCheckpointPreview()&&Save->SageDiscoveryBits!=0)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->MerchantRestockUtc.Num()!=MoonfallMoney::StockGroups){bPersistentSaveWritesBlocked=true;return false;}
@@ -9488,6 +9502,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Preserve unsaved mastery earned since the last checkpoint during respawn.
  if(!IsMasteryCheckpointPreview()){
+  // Preserve discoveries made since the last autosave when respawning.
+  if(!bWorldProgressInitialized)SageDiscoveryBits=static_cast<unsigned>(Save->SageDiscoveryBits);
+  else SageDiscoveryBits|=static_cast<unsigned>(Save->SageDiscoveryBits);
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);

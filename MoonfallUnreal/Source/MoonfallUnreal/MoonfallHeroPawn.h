@@ -866,6 +866,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryXP(int32 School) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetElementMasteryRank(int32 School) const;
  float ElementMasteryBonus(int32 School) const;
+ unsigned GetSageDiscoveryBits() const {return SageDiscoveryBits;}
+ void RecordSageDiscovery(int32 School,int32 Reaction,float ConfirmedAmount);
  void AwardElementVictory(int32 School,MoonfallSkillMastery::Challenge Challenge);
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetRegionMasteryOrbCount(int32 Region) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Mastery") int32 GetCompletedMasteryTrails(int32 Region) const;
@@ -1103,6 +1105,7 @@ private:
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
+ unsigned SageDiscoveryBits=0u;
  float NextRestorationMasteryAt=0.f;
  void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);
  float SkillMasteryBonus(MoonfallSkillMastery::Skill Skill) const;

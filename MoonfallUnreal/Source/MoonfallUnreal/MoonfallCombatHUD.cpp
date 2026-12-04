@@ -3165,6 +3165,15 @@ void AMoonfallCombatHUD::DrawHUD()
          ANSI_TO_TCHAR(T::SageStageName(Research.Stage)),Research.ArchiveRank,Research.Knowledge,Research.Mastered);
        float AW=0.f,AH=0.f;GetTextSize(*Archive,AW,AH,nullptr,0.58f);
        if(AW<=Book.RowWidth)DrawText(Archive,FLinearColor(0.60f,0.91f,0.92f),Book.RowX,Book.DetailsY+150.f,nullptr,0.58f);
+       if(Book.DetailsY+204.f<=Book.EquipY){
+        const unsigned Bits=Hero->GetSageDiscoveryBits();
+        if(T::SageDiscoveryValid(Bits)){
+         const FString Memory=FString::Printf(TEXT("OBSERVED SCHOOLS %d/6 | RECORDED REACTIONS %d/6"),
+          T::SageDiscoveryCount(Bits,false),T::SageDiscoveryCount(Bits,true));
+         GetTextSize(*Memory,AW,AH,nullptr,0.58f);
+         if(AW<=Book.RowWidth)DrawText(Memory,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+184.f,nullptr,0.58f);
+        }
+       }
        const FString Voice=ANSI_TO_TCHAR(T::SageReflection(Research.Stage));
        GetTextSize(*Voice,AW,AH,nullptr,0.58f);
        if(AW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
