@@ -4,6 +4,17 @@
 #include <cmath>
 namespace MoonfallGuardianFootprint {
  enum class Shape : int { None=-1, MoonboundRing=0, EmberCharge=1, VenomPool=2, EclipseCross=3 };
+ // Phase one retains the authored identity. Later phases mix the existing
+ // elemental geometries without creating extra attacks or changing a locked tell.
+ constexpr Shape PhaseShape(Shape authored,int phase,int sequence) {
+  const int base=static_cast<int>(authored);
+  if(base<0||base>3)return Shape::None;
+  if(sequence<=0||phase<2||phase>3)return authored;
+  if(phase==2)return sequence%3==0?static_cast<Shape>((base+1)%4):authored;
+  if(sequence%4==0)return static_cast<Shape>((base+2)%4);
+  if(sequence%2==0)return static_cast<Shape>((base+1)%4);
+  return authored;
+ }
  inline const char* Name(Shape s) {
   switch(s) {
    case Shape::MoonboundRing: return "MOONBOUND RING";
