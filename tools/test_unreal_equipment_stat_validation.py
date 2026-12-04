@@ -57,7 +57,7 @@ class EquipmentStatSafety(unittest.TestCase):
 
     def test_comparison_displays_signed_tier_and_quality_deltas(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("DrawText(StatCompareLine,", 1)[0]
+        comparison = hud.split("const FString PowerCompareLine", 1)[1].split("BagText(StatCompareLine,", 1)[0]
         self.assertIn("SelectedTier-EquippedTier", comparison)
         self.assertIn("SelectedRarity-EquippedRarity", comparison)
         self.assertIn("InventoryTraitNames[EquippedAffix],InventoryTraitNames[SelectedAffix]", comparison)
@@ -108,7 +108,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier)", hud)
         self.assertIn("bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped", hud)
         self.assertIn("CompactPowerCompareLine+TEXT(\" |\")+DirectStatDelta", hud)
-        self.assertIn("DrawText(StatCompareLine,", hud)
+        self.assertIn("BagText(StatCompareLine,", hud)
 
     def test_leech_uses_confirmed_damage_and_living_health(self):
         getter = self.source.split("AMoonfallHeroPawn::GetLeechBonus() const", 1)[1].split("\n}", 1)[0]
@@ -358,7 +358,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("return; // Never fall through", swap)
         self.assertIn("Index==DragSource||Index==SwapSource", hud)
         self.assertIn("if(CanEditEquippedRings()&&IsInventorySelectionVisible())EquipInventoryRing(InventorySelection,RingNavigationIndex);", self.source)
-        self.assertIn("if(Index==FocusedRing)DrawSelectionRail", hud)
+        self.assertIn("if(Index==FocusedRing)BagRail", hud)
         self.assertIn("A/ENTER equip | UP pick up | X/DEL remove", hud)
         self.assertIn("A/ENTER confirm | UP cancel", hud)
 
@@ -375,7 +375,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertLess(preview.index("GetRingPointerDragCode()"), preview.index("RingDragTargetCache[FingerIndex]"))
         clear = self.source.split("void AMoonfallHeroPawn::ClearRingPointerDrag()", 1)[1].split("\n}", 1)[0]
         self.assertIn("RingDragTargetCache.fill(0);", clear)
-        self.assertIn("else if(bWorn)DrawRect", hud)
+        self.assertIn("else if(bWorn)BagRect", hud)
         self.assertIn("DragHover!=INDEX_NONE&&Hero->CanDropDraggedRingOnFinger(DragHover)", hud)
         self.assertNotIn('bDropAllowed?TEXT("+"):TEXT("X")', hud)
         self.assertIn("Index==DragHover&&bDropAllowed?SlotGold:QualityInk", hud)
@@ -383,7 +383,7 @@ class EquipmentStatSafety(unittest.TestCase):
         self.assertIn("const bool bDim=bRingLocked||bBlockedHover;", hud)
         self.assertIn("RingQualityColors[WornItem.Rarity]", hud)
         self.assertIn("RingQualityColors[DragItem.Rarity]", hud)
-        self.assertIn("DrawGearGlyph(GhostX+12.f", hud)
+        self.assertIn("BagGearGlyph(GhostX+12.f", hud)
         self.assertIn('TEXT("RING T%d")', hud)
         self.assertIn("FMath::IsFinite(MX)&&FMath::IsFinite(MY)", hud)
 
