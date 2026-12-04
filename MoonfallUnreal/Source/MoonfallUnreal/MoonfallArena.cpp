@@ -632,6 +632,21 @@ bool AMoonfallArena::TryEnterDamnation(AMoonfallHeroPawn* Hero){
 bool AMoonfallArena::TryLeaveDamnation(AMoonfallHeroPawn* Hero){
  return TryDamnationTravel(Hero,true);
 }
+bool AMoonfallArena::TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero){
+ if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))||!Hero->HasDamnationVictory())return false;
+ const bool bNearInside=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),GetStartingSanctuaryLocation()));
+ const bool bNearOutside=IsValid(DamnationEntranceAnchor.Get())&&DamnationEntranceAnchor->GetWorld()==GetWorld()
+    &&MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),DamnationEntranceAnchor->GetActorLocation()));
+ if(!bNearInside&&!bNearOutside)return false;
+ if(!bDamnationDefeated){
+  bDamnationDefeated=true;
+  if(auto* Boss=DamnationBoss.Get())Boss->Destroy();
+  DamnationBoss.Reset();
+  ApplyDamnationVictoryPresentation();
+ }
+ return Hero->ClaimDamnationLegendary(this);
+}
 bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
  if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Hero)
     ||Hero->GetWorld()!=GetWorld()||!IsValid(DamnationEntranceAnchor.Get())||!IsValid(DamnationReturnAnchor.Get())
@@ -654,7 +669,10 @@ bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
  const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
  if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
  // Retry a failed completion save, but never trap the player if disk writes fail.
- if(bExit&&bDamnationDefeated)Hero->RecordDamnationVictory(this);
+ if(bExit&&bDamnationDefeated){
+  Hero->RecordDamnationVictory(this);
+  TryClaimDamnationLegendary(Hero);
+ }
  return Hero->TryDamnationPortalTravel(bExit?Outside:Inside);
 }
 void AMoonfallArena::BeginPlay() {

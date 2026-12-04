@@ -114,7 +114,12 @@ int main(){
  assert(!HitsFootprint(std::nan(""),400.f,0.f));
  assert(std::strcmp(RealmId,"GateOfDamnation")==0);
  assert(ValidVictoryRecord(0,false)&&!ValidVictoryRecord(0,true));
- assert(ValidVictoryRecord(1,true)&&ValidVictoryRecord(1,false)&&!ValidVictoryRecord(2,true));
+ assert(ValidVictoryRecord(1,true)&&ValidVictoryRecord(1,false)&&ValidVictoryRecord(2,true));
+ assert(!ValidVictoryRecord(1,true,true)&&ValidVictoryRecord(2,true,true)&&!ValidVictoryRecord(2,false,true));
+ assert(!ValidVictoryRecord(3,true,true));
+ assert(CanClaimLegendary(true,false,true)&&!CanClaimLegendary(true,true,true));
+ assert(!CanClaimLegendary(true,false,false)&&!CanClaimLegendary(false,false,true));
+ assert(RewardSlot==0&&RewardAffix==3&&RewardRarity==5);
  assert(VictoryReward(0)==250&&VictoryReward(99999900)==100);
  assert(VictoryReward(100000000)==0&&VictoryReward(-1)==0);
  assert(PortalNear(62500.0)&&!PortalNear(62501.0)&&!PortalNear(-1.0)&&!PortalNear(std::nan("")));

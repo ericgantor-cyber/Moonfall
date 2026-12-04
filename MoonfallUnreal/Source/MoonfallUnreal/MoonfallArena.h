@@ -67,6 +67,7 @@ public:
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationReturnAnchor;
  UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryEnterDamnation(AMoonfallHeroPawn* Hero);
  UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryLeaveDamnation(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero);
  UFUNCTION(BlueprintPure, Category="Dungeon|Divine") bool IsDamnationDefeated() const {return bDamnationDefeated;}
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena

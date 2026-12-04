@@ -5150,11 +5150,25 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "if(!SaveWorldProgress())", "bDamnationVictory=false;", "Salvage=PreviousSalvage;"):
             self.assertIn(guard,record)
         self.assertIn("DamnationVictoryVersion = 0;",save)
-        self.assertIn("ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory)",hero)
+        self.assertIn("ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)",hero)
         self.assertIn("Save->bDamnationVictory=bDamnationVictory;",hero)
         self.assertIn("bDamnationVictory=Save->bDamnationVictory;",hero)
         self.assertIn("Hero->HasDamnationVictory()&&!bDamnationDefeated",arena)
-        self.assertIn("if(bExit&&bDamnationDefeated)Hero->RecordDamnationVictory(this);",arena)
+        self.assertIn("if(bExit&&bDamnationDefeated){",arena)
+        self.assertIn("Hero->RecordDamnationVictory(this);",arena)
+
+    def test_damnation_legendary_claim_survives_full_bags_and_failed_save(self):
+        hero=(ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena=(ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        claim=hero.split("bool AMoonfallHeroPawn::ClaimDamnationLegendary(",1)[1].split("bool AMoonfallHeroPawn::CanUseDamnationPortal()",1)[0]
+        for guard in ("CanClaimLegendary(bDamnationVictory,bDamnationLegendaryClaimed,HasBagRoom())",
+                      "EncodeFullItem(MoonfallAscendant::RewardSlot","BagInstanceIds.Add(Id)",
+                      "bDamnationLegendaryClaimed=true;", "if(!SaveWorldProgress())",
+                      "NextInventoryInstanceId=PreviousNext;", "bDamnationLegendaryClaimed=false;"):
+            self.assertIn(guard,claim)
+        self.assertIn("Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;",hero)
+        self.assertIn("bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;",hero)
+        self.assertIn("TryClaimDamnationLegendary(Hero);",arena)
 
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")

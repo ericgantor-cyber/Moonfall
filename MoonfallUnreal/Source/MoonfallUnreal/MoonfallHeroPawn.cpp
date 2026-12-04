@@ -1055,6 +1055,35 @@ bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
  }
  return true;
 }
+bool AMoonfallHeroPawn::ClaimDamnationLegendary(const AMoonfallArena* Realm){
+ if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
+    ||!CanUseDamnationPortal()||!bWorldProgressInitialized||!HasAlignedInventoryInstances()
+    ||!MoonfallAscendant::CanClaimLegendary(bDamnationVictory,bDamnationLegendaryClaimed,HasBagRoom())
+    ||InventoryItemCodes.Num()>=10000||Level<1||Level>100)return false;
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ const int32 Tier=MoonfallAttributes::LootTier(Level,true,true);
+ const int32 Code=MoonfallEquipmentLayout::EncodeFullItem(MoonfallAscendant::RewardSlot,
+     MoonfallAscendant::RewardAffix,MoonfallAscendant::RewardRarity,Tier);
+ if(!ValidMoonfallItemCode(Code))return false;
+ const int64 PreviousNext=NextInventoryInstanceId;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0)return false;
+ const int32 Index=InventoryItemCodes.Add(Code);
+ BagInstanceIds.Add(Id);
+ bDamnationLegendaryClaimed=true;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  InventoryItemCodes.RemoveAt(Index);
+  BagInstanceIds.RemoveAt(Index);
+  NextInventoryInstanceId=PreviousNext;
+  bDamnationLegendaryClaimed=false;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
 bool AMoonfallHeroPawn::CanUseDamnationPortal() const {
  const auto* Movement=GetCharacterMovement();
  return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&IsLocallyControlled()
@@ -8906,6 +8935,7 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->DefeatedDungeonBossMask = DefeatedDungeonBossMask;
  Save->DamnationVictoryVersion=MoonfallAscendant::VictoryRecordVersion;
  Save->bDamnationVictory=bDamnationVictory;
+ Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9056,7 +9086,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
  }
- if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory)){
+ if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -9450,6 +9480,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  bDamnationVictory=Save->bDamnationVictory;
+ bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;

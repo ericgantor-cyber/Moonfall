@@ -429,6 +429,8 @@ public:
  bool CanUseDamnationPortal() const;
  bool HasDamnationVictory() const {return bDamnationVictory;}
  bool RecordDamnationVictory(const AMoonfallArena* Realm);
+ bool ClaimDamnationLegendary(const AMoonfallArena* Realm);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationLegendaryClaimed=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationVictory=false;
  bool TryDamnationPortalTravel(const FVector& Target);
  AMoonfallEnemy* GetRecentCompanionAssistTarget(float& Age) const;

@@ -144,11 +144,16 @@ inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
 // Standalone realm preset; no mutation of the mainland province catalog.
 inline constexpr const char* RealmId="GateOfDamnation";
 inline constexpr float PortalReach=250.f;
-inline constexpr int VictoryRecordVersion=1;
+inline constexpr int VictoryRecordVersion=2;
 inline constexpr int VictorySalvage=250;
-inline constexpr bool ValidVictoryRecord(int Version,bool Defeated){
- return (Version==0&&!Defeated)||Version==VictoryRecordVersion;
+inline constexpr bool ValidVictoryRecord(int Version,bool Defeated,bool Claimed=false){
+ return (Version==0&&!Defeated&&!Claimed)||(Version==1&&!Claimed)
+     ||(Version==VictoryRecordVersion&&(!Claimed||Defeated));
 }
+inline constexpr bool CanClaimLegendary(bool Defeated,bool Claimed,bool BagRoom){
+ return Defeated&&!Claimed&&BagRoom;
+}
+inline constexpr int RewardSlot=0, RewardAffix=3, RewardRarity=5;
 inline constexpr int VictoryReward(int Salvage){
  return Salvage<0||Salvage>100000000?0:(100000000-Salvage<VictorySalvage?100000000-Salvage:VictorySalvage);
 }
