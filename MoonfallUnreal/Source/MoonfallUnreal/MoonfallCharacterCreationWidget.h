@@ -81,6 +81,10 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation")
  void SetPreviewTexture(UTexture2D* ExistingMoonfallTexture);
 
+ // Original portrait viewing only; never changes the selected gameplay hero.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Preview")
+ bool ShowOriginalHeroPortrait(FName HeroName);
+
  // Display the isolated Unreal 3D capture (never replace original art).
  UFUNCTION(BlueprintCallable, Category="Moonfall|Character Creation|Preview")
  void SetPreviewRenderTarget(UTextureRenderTarget2D* ExistingTarget);
@@ -134,6 +138,8 @@ private:
  UFUNCTION() void HandleRaceChoice(FName RaceId);
  UFUNCTION() void HandleConfirmRace();
  UFUNCTION() void HandleResetPreview();
+ UFUNCTION() void HandleShowZPortrait();
+ UFUNCTION() void HandleShowNyraPortrait();
 
  UPROPERTY(Transient) TObjectPtr<UScrollBox> RaceList;
  UPROPERTY(Transient) TObjectPtr<UTextBlock> RaceTitle;
