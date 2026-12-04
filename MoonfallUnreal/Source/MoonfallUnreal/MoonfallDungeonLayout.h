@@ -157,7 +157,16 @@ private:
  uint16 EnteredChambersMask = 0;
  int32 SpawnedEncounterCount = 0;
  TWeakObjectPtr<AMoonfallGroundLoot> SpawnedTreasure[ChamberCount];
- bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
+ bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex, bool bHiddenCache=false);
+ // One optional side cache in an existing puzzle chamber; no new save slots.
+ UPROPERTY()
+ UBoxComponent* HiddenCacheTrigger=nullptr;
+ int32 HiddenCacheChamber=INDEX_NONE;
+ int32 FindHiddenCacheChamber() const;
+ UFUNCTION()
+ void HandleHiddenCacheOverlap(UPrimitiveComponent* Overlapped, AActor* OtherActor,
+    UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep,
+    const FHitResult& SweepResult);
  bool RestoreChamberVitals(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartCombatChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartFinalBossChamber(AMoonfallHeroPawn* Hero);
