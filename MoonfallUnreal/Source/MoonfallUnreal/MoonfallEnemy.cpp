@@ -635,6 +635,11 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    }
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+   if (bBoss && ActorHasTag(FName(TEXT("MoonfallDivineCampaignBoss")))) {
+    if (AMoonfallHeroPawn* LivingHero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0)))
+     LivingHero->RecordDivineCampaignVictory(this);
+   }
+   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
    OnEnemyDefeated(bLastHitWasShatter);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     // No campaign rewards or finisher movement from preview creatures.
