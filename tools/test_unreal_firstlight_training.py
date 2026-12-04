@@ -111,7 +111,7 @@ int main() {
         self.assertIn("if(bCombat)RecordSageDiscovery(3,0,Health-Before);",self.hero)
 
     def test_sage_archive_is_read_only_and_combat_silent(self):
-        archive = self.hud.split("// Read-only Moon Sage archive:",1)[1].split("DrawRect(FLinearColor(0.22f,0.32f,0.46f",1)[0]
+        archive = self.hud.split("// Read-only Moon Sage archive:",1)[1].split("const bool bCanEquip=",1)[0]
         self.assertIn("HasSageDetails(Book)",archive)
         self.assertIn("CanPresentSage(Hero->IsRecentlyInCombatForAmbientAI()",archive)
         self.assertIn("GetElementMasteryRank(I)",archive)
