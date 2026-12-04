@@ -3409,6 +3409,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  FVector ResolvedImpactOrigin = FVector::ZeroVector;
  float ResolvedImpactDamage = 0.f;
  float ConfirmedLeechDamage = 0.f;
+ bool bLegendaryElementReaction=false;
  int32 ResolvedComboStage = 0;
  bool bResolvedCritical = false;
  bool bResolvedKill = false;
@@ -3662,6 +3663,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     AwardElementVictory(School,Challenge);
    }
    ConfirmedLeechDamage = ActualSpellDamage;
+   bLegendaryElementReaction=bReactionEligible&&Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
     ResolvedImpactPoint = Hit.ImpactPoint;
     ResolvedImpactOrigin = Origin;
@@ -3724,6 +3726,15 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 
  }
  Mana -= Costs[School] * Multiplier;
+ if(HasAuthority()&&FMath::IsFinite(Health)&&Health>0.f&&School!=3){
+  const float Refund=MoonfallAttributes::LegendaryElementMana(Time,LastLegendaryElementManaAt,
+      ConfirmedLeechDamage,Costs[School]*Multiplier,Mana,MaxMana,
+      HasLegendaryPerk(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Head)),bLegendaryElementReaction);
+  if(Refund>0.f){
+   LastLegendaryElementManaAt=Time;
+   Mana=FMath::Min(MaxMana,Mana+Refund);
+  }
+ }
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
