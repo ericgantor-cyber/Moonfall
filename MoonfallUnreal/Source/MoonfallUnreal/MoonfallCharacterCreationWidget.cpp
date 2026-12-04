@@ -116,6 +116,10 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
 
  AddLabel(WidgetTree, Center, TEXT("MOONFALL"), 30);
  AddLabel(WidgetTree, Center, TEXT("CHOOSE YOUR HERO"), 22);
+ UButton* ShowZ = AddAction(WidgetTree, Center, TEXT("View Z original art"));
+ UButton* ShowNyra = AddAction(WidgetTree, Center, TEXT("View Nyra original art"));
+ ShowZ->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleShowZPortrait);
+ ShowNyra->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleShowNyraPortrait);
  PreviewImage = WidgetTree->ConstructWidget<UImage>();
  // Reserve a usable interaction region before a portrait or render target loads.
  PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));
@@ -167,6 +171,27 @@ bool UMoonfallCharacterCreationWidget::InitializeSelection(
  RefreshSelection();
  return true;
 }
+
+bool UMoonfallCharacterCreationWidget::ShowOriginalHeroPortrait(FName HeroName)
+{
+ const TCHAR* Path = nullptr;
+ if(HeroName==FName(TEXT("Z"))) Path=TEXT("/Game/MoonfallProduction/OriginalHeroes/T_MF_Z_Original.T_MF_Z_Original");
+ else if(HeroName==FName(TEXT("Nyra"))) Path=TEXT("/Game/MoonfallProduction/OriginalHeroes/T_MF_Nyra_Original.T_MF_Nyra_Original");
+ if(!Path)return false;
+ UTexture2D* Texture=LoadObject<UTexture2D>(nullptr,Path);
+ if(!IsValid(Texture)){
+  if(PreviewCaption)PreviewCaption->SetText(FText::FromString(TEXT("Original portrait not imported; existing preview retained.")));
+  return false;
+ }
+ bDraggingPreview=false;
+ BindPreviewRig(nullptr,nullptr);
+ SetPreviewTexture(Texture);
+ if(PreviewCaption)PreviewCaption->SetText(FText::FromString(HeroName.ToString()+TEXT(" | ORIGINAL MOONFALL ART")));
+ return true;
+}
+
+void UMoonfallCharacterCreationWidget::HandleShowZPortrait(){ShowOriginalHeroPortrait(FName(TEXT("Z")));}
+void UMoonfallCharacterCreationWidget::HandleShowNyraPortrait(){ShowOriginalHeroPortrait(FName(TEXT("Nyra")));}
 
 void UMoonfallCharacterCreationWidget::SetPreviewTexture(UTexture2D* ExistingMoonfallTexture)
 {
@@ -438,7 +463,7 @@ bool UMoonfallCharacterCreationWidget::IsOverPreview(
 FReply UMoonfallCharacterCreationWidget::NativeOnMouseButtonDown(
  const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
- if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton
+ if (!PreviewTexture && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton
      && IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
  {
   bDraggingPreview = true;
@@ -479,7 +504,7 @@ FReply UMoonfallCharacterCreationWidget::NativeOnMouseMove(
 FReply UMoonfallCharacterCreationWidget::NativeOnMouseWheel(
  const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
- if (IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
+ if (!PreviewTexture && IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
  {
   const float WheelDelta = InMouseEvent.GetWheelDelta();
   if (FMath::IsFinite(WheelDelta) && !FMath::IsNearlyZero(WheelDelta))
