@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h"
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
@@ -55,6 +56,31 @@ int main(){
    assert(!(tracked&active).Has(J::DivineStart));
    active.Add(J::DivineStart);
   }
+ }
+ namespace DW=MoonfallDivineWorld;
+ namespace L=MoonfallLivingSimulation;
+ using E=L::EEvent;using W=L::EWeather;using D=L::EDiplomacy;
+ const int contested=static_cast<int>(WarState::Contested);
+ const int truce=static_cast<int>(WarState::Truce);
+ const int covenant=static_cast<int>(WarState::Covenant);
+ assert(DW::RoadEvent(E::Merchant,W::Clear,0,0,0,contested,D::Rival,false)==E::Patrol);
+ assert(DW::RoadEvent(E::Merchant,W::Clear,0,0,0,contested,D::Allied,true)==E::Merchant);
+ assert(DW::RoadEvent(E::Dispute,W::Clear,0,0,0,truce,D::Rival,false)==E::Dispute);
+ assert(DW::RoadEvent(E::Dispute,W::Clear,0,0,0,covenant,D::Allied,true)==E::Merchant);
+ for(int state=-1;state<=5;++state){
+  for(int role=0;role<4;++role)
+   assert((DW::Report(state,static_cast<DW::Speaker>(role))!=nullptr)==DW::PublicState(state));
+  for(int region=-1;region<=6;++region)
+   for(int phase=-1;phase<=8;++phase)
+    for(int danger:{-1,0,34,35,65,101})
+     for(auto weather:{W::Clear,W::Storm})
+      for(auto event:{E::Merchant,E::Patrol,E::Rescue,E::Dispute,E::Monster}){
+       auto result=DW::RoadEvent(event,weather,danger,phase,region,state,D::Allied,false);
+       if(!DW::PublicState(state)||region<0||region>=6||phase<0||
+          (phase%3+region%3)%3!=0||danger<0||danger>=35||L::Severe(weather)||
+          event==E::Rescue||event==E::Monster||event==E::Patrol)assert(result==event);
+       if(event!=E::Monster)assert(result!=E::Monster);
+      }
  }
  int valid=0;
  for(int code=-256;code<=256;++code){
