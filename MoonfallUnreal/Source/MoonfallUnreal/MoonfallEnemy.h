@@ -4,6 +4,7 @@
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallEnemy.generated.h"
 
 class UTexture2D;
@@ -296,6 +297,8 @@ private:
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
  float DivineSignatureInnerRadius = 0.f;
+ MoonfallDivineAbilities::Shape DivineSignatureShape=MoonfallDivineAbilities::Shape::Radial;
+ FVector DivineSignatureForward=FVector::ForwardVector;
  float CurrentWindup = 0.5f;
  float CurrentAttackMultiplier = 1.f;
  float CurrentAttackRangeMultiplier = 1.f;
