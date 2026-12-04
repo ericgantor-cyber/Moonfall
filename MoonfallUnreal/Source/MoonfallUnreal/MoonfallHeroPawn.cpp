@@ -6354,6 +6354,7 @@ void AMoonfallHeroPawn::ExportBugReport() {
   Report->SetNumberField(TEXT("width"),Resolution.X);
   Report->SetNumberField(TEXT("height"),Resolution.Y);
   Report->SetNumberField(TEXT("quality"),Settings->GetOverallScalabilityLevel());
+  Report->SetNumberField(TEXT("frame_rate_limit"),Settings->GetFrameRateLimit());
  }
  TArray<TSharedPtr<FJsonValue>> Events;
  for (std::size_t Index=0;Index<BugBreadcrumbs.Size();++Index) {
@@ -6451,7 +6452,7 @@ void AMoonfallHeroPawn::OptionsUp() {
   return;
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
- if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
+ if (bOptionsOpen) OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsDown() {
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
@@ -6497,7 +6498,7 @@ void AMoonfallHeroPawn::OptionsDown() {
   return;
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(1);return;}
- if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % 8;
+ if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
@@ -6557,7 +6558,7 @@ void AMoonfallHeroPawn::OptionsRight() {
 void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(Direction);return;}
  if (!bOptionsOpen || !GEngine || (Direction != -1 && Direction != 1)
-     || OptionsSelection < 0 || OptionsSelection > 7) return;
+     || OptionsSelection < 0 || OptionsSelection >= MoonfallPerformance::OptionCount) return;
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
  if (!Settings) return;
  if (OptionsSelection == 0) {
@@ -6644,6 +6645,11 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const EWindowMode::Type NextMode = NextIndex == 0 ? EWindowMode::Windowed
       : NextIndex == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen;
   Settings->SetFullscreenMode(NextMode);
+ } else if(OptionsSelection==8){
+  const float Current=Settings->GetFrameRateLimit();
+  const float Next=MoonfallPerformance::StepFrameLimit(Current,Direction);
+  if(!FMath::IsFinite(Next)||FMath::IsNearlyEqual(Current,Next))return;
+  Settings->SetFrameRateLimit(Next);
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
@@ -10990,14 +10996,14 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
     } else {
-     // Match all eight options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - 130.f) / 8.f;
+     // Match all options rows and +/- button bounds to MoonfallCombatHUD.
+     const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
      const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
      const float RowY = FirstRowY + ClickedRow * RowGap;
      if (MouseX >= MenuLeft + 10.f && MouseX <= MenuLeft + MenuWidth - 10.f
-         && ClickedRow >= 0 && ClickedRow < 8
+         && ClickedRow >= 0 && ClickedRow < MoonfallPerformance::OptionCount
          && MouseY >= RowY && MouseY <= RowY + RowHeight) {
       OptionsSelection = ClickedRow;
       const float MinusX = MenuLeft + MenuWidth - 145.f;

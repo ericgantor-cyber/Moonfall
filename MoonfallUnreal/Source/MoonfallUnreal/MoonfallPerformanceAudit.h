@@ -6,6 +6,18 @@
 
 // Portable bounded CPU-side frame-interval diagnostics. Not GPU timing.
 namespace MoonfallPerformance {
+inline constexpr int OptionCount=9;
+inline constexpr std::array<float,6> FrameLimits{{0.f,30.f,60.f,90.f,120.f,144.f}};
+inline float StepFrameLimit(float Current,int Direction){
+ if(!std::isfinite(Current)||Current<0.f||(Direction!=1&&Direction!=-1))return Current;
+ if(Direction>0){
+  for(float Limit:FrameLimits)if(Limit>Current+0.01f)return Limit;
+  return Current;
+ }
+ for(auto I=FrameLimits.rbegin();I!=FrameLimits.rend();++I)
+  if(*I<Current-0.01f)return *I;
+ return Current;
+}
 // Explicit 5-point render-scale steps; non-preset values move in the
 // requested direction to the next grid point, within engine limits.
 inline float StepRenderScale(float Current,float Minimum,float Maximum,int Direction){
@@ -128,11 +140,15 @@ inline EAdvice Advice(const FSnapshot& S) {
  return EAdvice::Monitor;
 }
 enum class EAction { Collect, LowerPreset, LowerRenderScale, ReviewHitches, AtMinimum, Keep };
-inline EAction Recommend(const FSnapshot& S, int Quality, double Scale, double MinimumScale) {
+inline EAction Recommend(const FSnapshot& S, int Quality, double Scale, double MinimumScale, double FrameLimit=0) {
  const auto State=Advice(S);
  if (State==EAdvice::Collecting || Quality<0 || Quality>3 ||
      !std::isfinite(Scale) || !std::isfinite(MinimumScale) ||
      MinimumScale<=0 || Scale<MinimumScale || Scale>100) return EAction::Collect;
+ // A stable intentionally capped session is not a low-FPS fault.
+ if(std::isfinite(FrameLimit)&&FrameLimit>=30&&S.Hitches==0&&S.AverageFPS>=FrameLimit*.90
+    &&S.AverageFPS<=FrameLimit*1.10&&S.P95Ms<=1250.0/FrameLimit
+    &&S.OnePercentLowFPS>=FrameLimit*.80)return EAction::Keep;
  // CPU intervals alone cannot identify a GPU bottleneck. Try a single
  // reversible change and measure again rather than promising a speedup.
  if (State==EAdvice::ReduceQuality) {

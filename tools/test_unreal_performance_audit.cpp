@@ -4,6 +4,18 @@
 using namespace MoonfallPerformance;
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBugBreadcrumbs.h"
 int main() {
+ assert(StepFrameLimit(0,1)==30 && StepFrameLimit(30,1)==60);
+ assert(StepFrameLimit(60,-1)==30 && StepFrameLimit(30,-1)==0);
+ assert(StepFrameLimit(75,1)==90 && StepFrameLimit(75,-1)==60);
+ assert(StepFrameLimit(144,1)==144 && StepFrameLimit(0,-1)==0);
+ assert(StepFrameLimit(240,-1)==144 && StepFrameLimit(60,0)==60);
+ FSnapshot Capped{};
+ Capped.Ready=true;Capped.Samples=120;Capped.AverageFPS=29;
+ Capped.P95Ms=35;Capped.OnePercentLowFPS=28;
+ assert(Recommend(Capped,2,100,50,30)==EAction::Keep);
+ assert(Recommend(Capped,2,100,50)==EAction::LowerPreset);
+ Capped.Hitches=1;
+ assert(Recommend(Capped,2,100,50,30)==EAction::LowerPreset);
  assert(StepRenderScale(75.f,50.f,100.f,1)==80.f);
  assert(StepRenderScale(75.f,50.f,100.f,-1)==70.f);
  assert(StepRenderScale(77.f,50.f,100.f,-1)==75.f);

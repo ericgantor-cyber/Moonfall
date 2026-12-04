@@ -656,7 +656,7 @@ void AMoonfallCombatHUD::DrawHUD()
  // High-contrast rail marks the focused choice independently of text color.
  // Eight original accessibility/graphics symbols in the actual option order.
  const auto DrawOptionGlyph=[this](float X,float Y,int32 Option,const FLinearColor& Ink) {
-  if (!Canvas || Option<0 || Option>=8 || !FMath::IsFinite(X) || !FMath::IsFinite(Y))return;
+  if (!Canvas || Option<0 || Option>=MoonfallPerformance::OptionCount || !FMath::IsFinite(X) || !FMath::IsFinite(Y))return;
   const auto S=[this,X,Y,&Ink](float A,float B,float C,float D) {
    DrawLine(X+A*7.f,Y+B*7.f,X+C*7.f,Y+D*7.f,Ink,1.3f);
   };
@@ -681,6 +681,8 @@ void AMoonfallCombatHUD::DrawHUD()
    case 6: // Boss alerts: warning triangle
     S(0,-.85f,.9f,.7f); S(.9f,.7f,-.9f,.7f); S(-.9f,.7f,0,-.85f);
     S(0,-.35f,0,.15f); S(0,.4f,0,.45f); break;
+   case 8: // FPS cap: gauge
+    S(-.85f,.5f,-.65f,-.4f);S(-.65f,-.4f,0,-.8f);S(0,-.8f,.65f,-.4f);S(.65f,-.4f,.85f,.5f);S(0,.35f,.45f,-.35f);break;
    default: // Display mode: window
     S(-.85f,-.8f,.85f,-.8f); S(.85f,-.8f,.85f,.8f);
     S(.85f,.8f,-.85f,.8f); S(-.85f,.8f,-.85f,-.8f);
@@ -2000,7 +2002,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
   const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
   const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
-  const float MenuRowGap = (MenuHeight - 130.f) / 8.f;
+  const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
   const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
   const float FirstRowY = MenuTop + 63.f;
   const bool bCompactOptions = MenuWidth < 420.f;
@@ -2062,14 +2064,15 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
    const FString Names[] = {TEXT("Resolution"), TEXT("Render scale"), TEXT("Quality"),
      TEXT("Frame gen"), TEXT("Reduced motion"), TEXT("Combat text"), TEXT("Boss alerts"),
-     TEXT("Display mode")};
+     TEXT("Display mode"), TEXT("FPS limit")};
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
-     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode")};
+     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
      QualityName[Quality], FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
-     Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen")};
+     Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
+     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped"))};
    const float MinusX = MenuLeft + MenuWidth - 145.f;
    const float PlusX = MenuLeft + MenuWidth - 37.f;
    // Options mouse hover is visual only; clicks still choose and adjust explicitly.
@@ -2080,7 +2083,7 @@ void AMoonfallCombatHUD::DrawHUD()
       && PC->GetMousePosition(OptionsCursorX, OptionsCursorY);
    OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);
    OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);
-   for (int32 i = 0; i < 8; ++i) {
+   for (int32 i = 0; i < MoonfallPerformance::OptionCount; ++i) {
     const float Y = FirstRowY + i * MenuRowGap;
     const bool bSelected = Hero->OptionsSelection == i;
     const bool bHoveredRow = bOptionsCursorVisible
@@ -2125,14 +2128,15 @@ void AMoonfallCombatHUD::DrawHUD()
     TEXT("Reduce impact shake and camera motion"),
     TEXT("Scale damage numbers in combat"),
     TEXT("Scale the visibility of boss warnings"),
-    TEXT("Choose Windowed, Borderless or Fullscreen")
+    TEXT("Choose Windowed, Borderless or Fullscreen"),
+    TEXT("Limit FPS for steadier frame delivery; zero is uncapped")
   };
   const FString CompactHelp[] = {
     TEXT("Screen resolution"), TEXT("Render scaling"), TEXT("Graphics preset"),
     TEXT("FG preference only (inactive)"), TEXT("Less camera motion"),
-    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode")
+    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped")
   };
-  const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, 7);
+  const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);
   FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];
   // Clarify 4K UHD's 3840x2160 output size and how render scale affects cost.
   // This is guidance, never a hidden automatic graphics-setting change.
@@ -2159,7 +2163,7 @@ void AMoonfallCombatHUD::DrawHUD()
     float CurrentScale=100.f, Normalized=0.f, MinScale=50.f, MaxScale=100.f;
     if (Settings) Settings->GetResolutionScaleInformationEx(CurrentScale,Normalized,MinScale,MaxScale);
     const auto Action=MoonfallPerformance::Recommend(Sample,
-      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale));
+      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale),Settings?Settings->GetFrameRateLimit():0.f);
     const TCHAR* Hint=Action==MoonfallPerformance::EAction::LowerPreset?TEXT("Lower preset"):
       Action==MoonfallPerformance::EAction::LowerRenderScale?TEXT("Lower scale"):
       Action==MoonfallPerformance::EAction::AtMinimum?TEXT("Try lower resolution"):
