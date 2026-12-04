@@ -8183,6 +8183,12 @@ int32 AMoonfallHeroPawn::GetDungeonTreasureState(int32 Zone, int32 Dungeon, int3
 int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
  int32 Zone, int32 Dungeon, int32 Chamber, int32 LayoutSeed)
 {
+ return GetOrCreateDungeonTreasureCodeInternal(Zone,Dungeon,Chamber,LayoutSeed,false);
+}
+
+int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCodeInternal(
+ int32 Zone,int32 Dungeon,int32 Chamber,int32 LayoutSeed,bool bHiddenCache)
+{
  if (!GetWorld() || IsActorBeingDestroyed() || Level < 1 || Level > 100) return 0;
  if (Zone < 0 || Zone >= 6 || Dungeon < 0 || Dungeon >= 5
      || Chamber <= 0 || Chamber >= 13 || Health <= 0.f
@@ -8203,9 +8209,12 @@ int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
      Stream.RandRange(0, MoonfallEquipmentLayout::FullLootCategoryCount(MoonfallEquipmentLayout::ActiveSlotCount)-1),
      MoonfallEquipmentLayout::ActiveSlotCount);
  const int32 Rarity = Stream.RandRange(2, 5);
+ // Preserve the original roll and affix stream. Advanced caches improve
+ // the existing rarity distribution without changing existing saved codes.
+ const int32 RewardRarity=bHiddenCache?FMath::Min(5,FMath::Max(3,Rarity)+(Zone>=4?1:0)):Rarity;
  const int32 Affix = Stream.RandRange(0, 3);
  const int32 Tier = FMath::Clamp(Level, 1, 25);
- const int32 Code = MoonfallEquipmentLayout::EncodeFullItem(Slot,Affix,Rarity,Tier);
+ const int32 Code = MoonfallEquipmentLayout::EncodeFullItem(Slot,Affix,RewardRarity,Tier);
  const TArray<int32> Previous = DungeonTreasureStates;
  DungeonTreasureStates.SetNumZeroed(420);
  DungeonTreasureStates[Key] = Code;
