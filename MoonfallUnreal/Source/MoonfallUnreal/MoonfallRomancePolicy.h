@@ -172,4 +172,83 @@ static_assert(SaturatedStory.Consumed==1);
 static_assert(Record({{Stage::None,90},SaturatedStory.Consumed},1,Interaction::SharedActivity,Accepted,true).Relationship.Attraction==90);
 static_assert(Record({{Stage::None,0},0},2,Interaction::BrokenPromise,Accepted,true).Consumed==2);
 static_assert(Record({{Stage::None,100},0},1,Interaction::Conversation,Accepted,true).Consumed==0);
+// Authored per-resident event definitions. Earlier slot prerequisites make
+// cycles impossible. Runtime must obtain catalog and verification from quests.
+enum class StoryKind { Unused, SharedActivity, Affection, BrokenPromise, Date, Commit, Marry, Reconcile };
+struct StoryEvent { StoryKind Kind=StoryKind::Unused; uint64_t Requires=0; };
+struct StoryCatalog { std::array<StoryEvent,64> Events{}; };
+constexpr bool CatalogMask(const StoryCatalog& catalog,uint64_t& authored){
+ uint64_t mask=0;
+ for(unsigned i=0;i<64;++i){
+  const auto event=catalog.Events[i];
+  if(event.Kind<StoryKind::Unused||event.Kind>StoryKind::Reconcile||(event.Requires&~mask)!=0)return false;
+  if(event.Kind==StoryKind::Unused){if(event.Requires!=0)return false;continue;}
+  mask|=EventBit(i+1);
+ }
+ authored=mask;
+ return true;
+}
+constexpr bool HistoryValid(uint64_t consumed,const StoryCatalog& catalog,uint64_t mask){
+ if((consumed&~mask)!=0)return false;
+ for(unsigned i=0;i<64;++i)
+  if((consumed&EventBit(i+1))&&(consumed&catalog.Events[i].Requires)!=catalog.Events[i].Requires)return false;
+ return true;
+}
+constexpr Ledger ApplyStory(Ledger l,const StoryCatalog& catalog,unsigned id,Context c,bool verified){
+ uint64_t mask=0;
+ if(!ValidEvent(id)||!verified||!CatalogMask(catalog,mask)||!HistoryValid(l.Consumed,catalog,mask))return l;
+ const auto event=catalog.Events[id-1];
+ if((l.Consumed&event.Requires)!=event.Requires)return l;
+ switch(event.Kind){
+ case StoryKind::SharedActivity:return Record(l,id,Interaction::SharedActivity,c,true);
+ case StoryKind::Affection:return Record(l,id,Interaction::Affection,c,true);
+ case StoryKind::BrokenPromise:return Record(l,id,Interaction::BrokenPromise,c,true);
+ case StoryKind::Date:return Advance(l,id,Choice::AskToDate,c,true);
+ case StoryKind::Commit:return Advance(l,id,Choice::Commit,c,true);
+ case StoryKind::Marry:return Advance(l,id,Choice::Marry,c,true);
+ case StoryKind::Reconcile:return Advance(l,id,Choice::Reconcile,c,true);
+ case StoryKind::Unused:return l;
+ }
+ return l;
+}
+constexpr bool RestoreStory(SaveRecord record,const StoryCatalog& catalog,Ledger& live){
+ uint64_t mask=0;
+ Ledger candidate{};
+ if(!CatalogMask(catalog,mask)||!TryRestore(record,mask,candidate)||!HistoryValid(candidate.Consumed,catalog,mask))return false;
+ bool dated=false,committed=false,married=false;
+ for(unsigned i=0;i<64;++i){
+  if(!(candidate.Consumed&EventBit(i+1)))continue;
+  const auto kind=catalog.Events[i].Kind;
+  dated|=kind==StoryKind::Date;
+  committed|=kind==StoryKind::Commit;
+  married|=kind==StoryKind::Marry;
+ }
+ const auto stage=candidate.Relationship.Current;
+ if((stage!=Stage::None&&!dated)
+    ||(stage==Stage::Partner&&!committed)
+    ||(stage==Stage::Married&&(!committed||!married))
+    ||(committed&&!dated)||(married&&!committed))return false;
+ live=candidate;
+ return true;
+}
+constexpr bool TestStoryCatalog(){
+ StoryCatalog c{};
+ c.Events[0]={StoryKind::SharedActivity,0};
+ c.Events[1]={StoryKind::Date,EventBit(1)};
+ c.Events[2]={StoryKind::Commit,EventBit(2)};
+ Ledger start{{Stage::None,50},0};
+ if(ApplyStory(start,c,2,Accepted,true).Consumed!=0)return false;
+ auto l=ApplyStory(start,c,1,Accepted,true);
+ l=ApplyStory(l,c,2,Accepted,true);
+ if(l.Relationship.Current!=Stage::Dating||l.Consumed!=3)return false;
+ l=ApplyStory(l,c,3,Accepted,true);
+ if(l.Relationship.Current!=Stage::Partner||l.Consumed!=7)return false;
+ Ledger restored{};
+ if(!RestoreStory(Encode(l),c,restored))return false;
+ if(RestoreStory({1,2,65,5},c,restored)||RestoreStory({1,3,80,7},c,restored))return false;
+ c.Events[0].Requires=EventBit(1);
+ uint64_t mask=99;
+ return !CatalogMask(c,mask)&&mask==99&&restored.Consumed==7;
+}
+static_assert(TestStoryCatalog());
 } // namespace MoonfallRomance
