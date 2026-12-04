@@ -1037,6 +1037,49 @@ AMoonfallEnemy* AMoonfallHeroPawn::GetRecentCompanionAssistTarget(float& Age) co
  Age=Now-RecentCompanionAssistHitAt;
  return RecentCompanionAssistTarget.Get();
 }
+bool AMoonfallHeroPawn::CanUseDamnationPortal() const {
+ const auto* Movement=GetCharacterMovement();
+ return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&IsLocallyControlled()
+  &&GetNetMode()==NM_Standalone&&UGameplayStatics::GetPlayerPawn(this,0)==this
+  &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
+  &&IsValid(Movement)&&Movement->IsMovingOnGround()
+  &&!bInventoryOpen&&!bTalentWebOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!bOptionsOpen&&!bAtlasOpen
+  &&!bResidentContextOpen&&!FocusedResident.IsValid()&&!bWaterSwimming
+  &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+  &&!bMerchantSaleInProgress&&!bEquipmentCraftInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress
+  &&!IsRecentlyInCombatForAmbientAI();
+}
+bool AMoonfallHeroPawn::TryDamnationPortalTravel(const FVector& Target){
+ if(!CanUseDamnationPortal()||Target.ContainsNaN()||Target.SizeSquared()>=1.0e14
+    ||GetActorQuat().ContainsNaN())return false;
+ const auto* Capsule=GetCapsuleComponent();
+ if(!IsValid(Capsule))return false;
+ float Radius=0.f,HalfHeight=0.f;
+ Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
+ if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDamnationPortal),false,this);
+ FHitResult Floor;
+ const FVector Foot=Target-FVector(0,0,HalfHeight);
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,100),Foot-FVector(0,0,200),ECC_Visibility,Params)
+    ||!Floor.bBlockingHit||!IsValid(Floor.GetComponent())||Floor.ImpactPoint.ContainsNaN()
+    ||Floor.ImpactNormal.ContainsNaN()||Floor.ImpactNormal.Z<0.7f
+    ||Floor.GetComponent()->Mobility!=EComponentMobility::Static
+    ||Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return false;
+ const FVector Landing=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
+ const FVector Extent(Radius,Radius,HalfHeight);
+ const FBox LandingBounds(Landing-Extent,Landing+Extent);
+ for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It){
+  if(IsValid(*It)&&It->bWaterVolume){
+   const FBox Bounds=It->GetComponentsBoundingBox(true);
+   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()||Bounds.Intersect(LandingBounds))return false;
+  }
+ }
+ if(GetWorld()->OverlapBlockingTestByChannel(Landing,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
+    ||GetWorld()->OverlapBlockingTestByProfile(Landing,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
+ if(!TeleportTo(Landing,GetActorRotation(),false,false))return false;
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&GetCharacterMovement())GetCharacterMovement()->StopMovementImmediately();
+ return true;
+}
 bool AMoonfallHeroPawn::IsRecentlyInCombatForAmbientAI() const {
  if (!GetWorld() || !FMath::IsFinite(Health) || Health<=0.f
      || !FMath::IsFinite(CombatRecoveryEndsAt)) return false;

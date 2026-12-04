@@ -621,6 +621,28 @@ void AMoonfallArena::NotifyDamnationVictory(const AMoonfallEnemy* Boss){
  if(IsValid(DamnationStageSign))
   DamnationStageSign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION | ASCENDANT DEFEATED")));
 }
+bool AMoonfallArena::TryEnterDamnation(AMoonfallHeroPawn* Hero){
+ return TryDamnationTravel(Hero,false);
+}
+bool AMoonfallArena::TryLeaveDamnation(AMoonfallHeroPawn* Hero){
+ return TryDamnationTravel(Hero,true);
+}
+bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Hero)
+    ||Hero->GetWorld()!=GetWorld()||!IsValid(DamnationEntranceAnchor.Get())||!IsValid(DamnationReturnAnchor.Get())
+    ||DamnationEntranceAnchor->GetWorld()!=GetWorld()||DamnationReturnAnchor->GetWorld()!=GetWorld())return false;
+ const bool bRealmReady=FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))
+    &&(DamnationBoss.IsValid()||bDamnationDefeated);
+ const FVector Inside=GetStartingSanctuaryLocation();
+ const FVector Outside=DamnationReturnAnchor->GetActorLocation();
+ const FVector Approach=bExit?Inside:DamnationEntranceAnchor->GetActorLocation();
+ if(Inside.ContainsNaN()||Outside.ContainsNaN()||Approach.ContainsNaN()
+    ||FVector::DistSquared(Inside,Outside)<FMath::Square(4000.f)
+    ||FVector::DistSquared(Inside,DamnationEntranceAnchor->GetActorLocation())<FMath::Square(4000.f))return false;
+ const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
+ if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
+ return Hero->TryDamnationPortalTravel(bExit?Outside:Inside);
+}
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();
  if(FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))){

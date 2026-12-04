@@ -425,6 +425,8 @@ public:
  FVector StartingSanctuaryAnchor = FVector::ZeroVector;
  bool IsNearStartingSanctuary() const;
  bool IsRecentlyInCombatForAmbientAI() const;
+ bool CanUseDamnationPortal() const;
+ bool TryDamnationPortalTravel(const FVector& Target);
  AMoonfallEnemy* GetRecentCompanionAssistTarget(float& Age) const;
  // Original Moonfall set themes use existing Force/Ward/Focus traits
  // on three equipped slots. No changes to encoded item IDs or saved gear.

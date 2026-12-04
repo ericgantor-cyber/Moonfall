@@ -143,6 +143,13 @@ inline bool HitsFootprint(double DistanceSquared,float Outer,float Inner){
 }
 // Standalone realm preset; no mutation of the mainland province catalog.
 inline constexpr const char* RealmId="GateOfDamnation";
+inline constexpr float PortalReach=250.f;
+inline bool PortalNear(double DistanceSquared){
+ return std::isfinite(DistanceSquared)&&DistanceSquared>=0.0&&DistanceSquared<=double(PortalReach)*PortalReach;
+}
+inline bool PortalAllowed(bool IsExit,bool RealmReady,bool Defeated,bool HeroReady,bool Near){
+ return RealmReady&&HeroReady&&Near&&(IsExit||!Defeated);
+}
 inline constexpr const char* RealmName="The Gate of Damnation";
 inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
 inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}

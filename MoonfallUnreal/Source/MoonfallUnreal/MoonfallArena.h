@@ -62,6 +62,12 @@ public:
  FVector GetStartingSanctuaryLocation() const;
  void ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase);
  void NotifyDamnationVictory(const AMoonfallEnemy* Boss);
+ // Optional authored same-world portal. No automatic campaign placement.
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationReturnAnchor;
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryEnterDamnation(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryLeaveDamnation(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintPure, Category="Dungeon|Divine") bool IsDamnationDefeated() const {return bDamnationDefeated;}
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper, nyra_eclipse_queen or heaven_hell_ascendant in the editor.
@@ -82,6 +88,7 @@ private:
  UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> DamnationScenery;
  bool bDamnationDefeated=false;
  void CreateDamnationScenery();
+ bool TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit);
  TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
  int32 DamnationPhase=0;
  void CreateDamnationRealm();

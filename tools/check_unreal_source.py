@@ -5127,6 +5127,20 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("SpawnActor",victory)
         self.assertIn("Realm->NotifyDamnationVictory(this);",self.enemy_cpp)
 
+    def test_damnation_portal_validates_anchors_combat_and_landing(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        travel = arena.split("bool AMoonfallArena::TryDamnationTravel(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
+        for guard in ("NM_Standalone","DamnationEntranceAnchor.Get()","DamnationReturnAnchor.Get()",
+                      "PortalNear","PortalAllowed","Hero->CanUseDamnationPortal()"):
+            self.assertIn(guard,travel)
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        landing = hero.split("bool AMoonfallHeroPawn::TryDamnationPortalTravel(",1)[1].split("bool AMoonfallHeroPawn::IsRecentlyInCombatForAmbientAI()",1)[0]
+        for guard in ("CanUseDamnationPortal()","Floor.ImpactNormal.Z<0.7f","bWaterVolume",
+                      "OverlapBlockingTestByChannel","OverlapBlockingTestByProfile"):
+            self.assertIn(guard,landing)
+        self.assertIn("TeleportTo(Landing,GetActorRotation(),false,false)",landing)
+        self.assertNotIn("SpawnActor",travel)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")

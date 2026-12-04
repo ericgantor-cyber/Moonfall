@@ -113,6 +113,10 @@ int main(){
  assert(!HitsFootprint(0.0,400.f,400.f));
  assert(!HitsFootprint(std::nan(""),400.f,0.f));
  assert(std::strcmp(RealmId,"GateOfDamnation")==0);
+ assert(PortalNear(62500.0)&&!PortalNear(62501.0)&&!PortalNear(-1.0)&&!PortalNear(std::nan("")));
+ for(int exit=0;exit<2;++exit)for(int ready=0;ready<2;++ready)for(int dead=0;dead<2;++dead)
+  for(int hero=0;hero<2;++hero)for(int near=0;near<2;++near)
+   assert(PortalAllowed(exit,ready,dead,hero,near)==bool(ready&&hero&&near&&(exit||!dead)));
  assert(RealmPieceCount==24);
  for(int phase=1;phase<=4;++phase)for(int i=0;i<RealmPieceCount;++i){
   auto piece=RealmPiece(phase,i);
