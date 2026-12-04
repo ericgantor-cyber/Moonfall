@@ -62,6 +62,25 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertLess(treasure.index("if (!Loot->HasDungeonRewardIdentity("),
                         treasure.index("SpawnedTreasure[ChamberIndex] = Loot;"))
 
+    def test_hidden_cache_is_side_only_and_reuses_saved_claim(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        select = layout.split("int32 AMoonfallDungeonLayout::FindHiddenCacheChamber() const", 1)[1].split("void AMoonfallDungeonLayout::OnConstruction", 1)[0]
+        self.assertIn("GetChamberType(Chamber)==4", select)
+        self.assertIn("Chamber<ChamberCount-1", select)
+        overlap = layout.split("void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(", 1)[1].split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[0]
+        self.assertIn("!HasAuthority()", overlap)
+        self.assertIn("!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex)", overlap)
+        self.assertIn("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)", overlap)
+        self.assertNotIn("DiscoverDungeonEntrance(", overlap)
+        self.assertIn("HiddenCacheTrigger->InitBoxExtent(FVector(65.f,45.f,110.f))", layout)
+        self.assertIn("HiddenCacheChamber*ChamberLength+240.f,300.f,110.f", layout)
+        treasure = layout.split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[1].split("bool AMoonfallDungeonLayout::StartFinalBossChamber(", 1)[0]
+        self.assertIn("ChamberIndex!=HiddenCacheChamber||GetChamberType(ChamberIndex)!=4", treasure)
+        self.assertIn("GetOrCreateDungeonTreasureCode(", treasure)
+        self.assertIn("GetDungeonTreasureState(ZoneIndex, DungeonIndex, ChamberIndex) == -1", treasure)
+        self.assertLess(treasure.index("SpawnedTreasure[ChamberIndex].IsValid()"), treasure.index("SpawnActor<AMoonfallGroundLoot>"))
+        self.assertIn("Loot->InitializeDungeonReward(ZoneIndex, DungeonIndex, ChamberIndex)", treasure)
+
     def test_world_drop_restore_validates_identity_and_item_before_presence(self):
         hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         restore = hero.split("void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()", 1)[1].split(
