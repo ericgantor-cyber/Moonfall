@@ -47,8 +47,34 @@ inline SpringState Advance(SpringState s,SpringSettings p,double target,double d
  // Backward Euler update for a linear damped spring.
  const double omega=6.283185307179586*p.Frequency;
  const double k=omega*omega,c=2*p.DampingRatio*omega;
- const double v=(s.Velocity+dt*k*(target-s.Position))/(1+dt*c+dt*dt*k);
+ const double v=std::clamp((s.Velocity+dt*k*(target-s.Position))/(1+dt*c+dt*dt*k),-20*p.Limit,20*p.Limit);
  const double x=s.Position+dt*v;
- return {std::clamp(x,-p.Limit,p.Limit),x>p.Limit||x< -p.Limit?0.0:v};
+ return {std::clamp(x,-p.Limit,p.Limit),(x>=p.Limit&&v>0)||(x<=-p.Limit&&v<0)?0.0:v};
+}
+// One state per authored cosmetic channel. Quality changes and discontinuities
+// discard incompatible timing carry; no catch-up burst after visibility loss.
+struct MotionFrame {
+ SpringState Spring{};
+ double Carry=0;
+ Quality LastQuality=Quality::Medium;
+ bool Initialized=false;
+};
+inline MotionFrame Simulate(MotionFrame f,Quality quality,SpringSettings settings,
+ double target,double delta,bool visible,bool discontinuity){
+ const auto budget=ForQuality(quality);
+ if(!visible||discontinuity||budget.Steps<=0||!std::isfinite(target))
+  return {};
+ const bool changed=!f.Initialized||f.LastQuality!=quality;
+ if(changed)f.Carry=0;
+ const auto schedule=Plan(quality,delta,f.Carry,true,false);
+ if(schedule.Reset)return {};
+ // Validate current settings and state even when no fixed step is due.
+ f.Spring=Advance(f.Spring,settings,target,0);
+ for(int i=0;i<schedule.Steps;++i)
+  f.Spring=Advance(f.Spring,settings,target,budget.StepSeconds);
+ f.Carry=schedule.Remainder;
+ f.LastQuality=quality;
+ f.Initialized=true;
+ return f;
 }
 } // namespace MoonfallSecondaryMotion
