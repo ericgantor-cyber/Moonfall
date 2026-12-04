@@ -68,6 +68,9 @@ public:
  int32 LayoutSeed = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Rooms")
  bool bRandomizeChambers = true;
+ // Generated lanes have a verified design spacing; custom maps opt in explicitly.
+ UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|Rooms")
+ bool bEnableCacheAlcove = false;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Rooms")
  int32 GetEffectiveLayoutSeed() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Randomizer")
