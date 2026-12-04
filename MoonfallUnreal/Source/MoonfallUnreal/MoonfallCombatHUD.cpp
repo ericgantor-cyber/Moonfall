@@ -3207,6 +3207,15 @@ void AMoonfallCombatHUD::DrawHUD()
          if(AW<=Book.RowWidth)DrawText(Memory,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+184.f,nullptr,0.58f);
         }
        }
+       if(Book.DetailsY+222.f<=Book.EquipY){
+        const auto Encounters=Hero->GetSageEncounterBits();
+        if(T::SageEncounterValid(Encounters)){
+         const FString History=FString::Printf(TEXT("STUDIED: ORDINARY %d/12 | ELITE %d/12 | BOSS %d/12"),
+          T::SageEncounterCount(Encounters,0),T::SageEncounterCount(Encounters,1),T::SageEncounterCount(Encounters,2));
+         GetTextSize(*History,AW,AH,nullptr,0.58f);
+         if(AW<=Book.RowWidth)DrawText(History,FLinearColor(0.72f,0.90f,0.97f),Book.RowX,Book.DetailsY+202.f,nullptr,0.58f);
+        }
+       }
        const FString Voice=ANSI_TO_TCHAR(T::SageReflection(Research.Stage));
        GetTextSize(*Voice,AW,AH,nullptr,0.58f);
        if(AW<=Book.RowWidth)DrawText(Voice,FLinearColor(0.86f,0.80f,0.98f),Book.RowX,Book.DetailsY+166.f,nullptr,0.58f);
