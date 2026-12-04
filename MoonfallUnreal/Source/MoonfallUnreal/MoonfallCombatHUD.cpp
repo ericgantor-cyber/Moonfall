@@ -1934,7 +1934,16 @@ void AMoonfallCombatHUD::DrawHUD()
         AtlasRegions[HoveredDungeonSlot / 5], HoveredDungeonSlot + 1).Left(42),
         FLinearColor(0.82f, 0.80f, 0.75f), TooltipX + 7.f, TooltipY + 22.f,
         nullptr, Scale * 0.65f);
-    DrawText(bDungeonCleared ? TEXT("Boss defeated") : TEXT("Discovered | boss not defeated"),
+    int TreasureStates[12]{};
+    for(int Chamber=1;Chamber<=12;++Chamber)
+     TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
+    const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
+    FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
+    if(Treasure.Unclaimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot left: %d"),Treasure.Unclaimed);
+    else if(Treasure.Claimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot taken: %d"),Treasure.Claimed);
+    DrawText(DungeonStatus,
         FLinearColor(0.76f, 0.76f, 0.72f), TooltipX + 7.f, TooltipY + 37.f,
         nullptr, Scale * 0.60f);
    }
