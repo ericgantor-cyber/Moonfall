@@ -10918,10 +10918,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
    if (Width >= 264 && Height >= 304 && PC->bShowMouseCursor
        && PC->GetMousePosition(MouseX, MouseY)
        && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
-    const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, float(Width) - 24.f));
-    const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, float(Height) - 24.f));
-    const float MenuLeft = (float(Width) - MenuWidth) * 0.5f;
-    const float MenuTop = (float(Height) - MenuHeight) * 0.5f;
+    const auto OptionsViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+    MouseX=OptionsViewport.ToLogical(MouseX);
+    MouseY=OptionsViewport.ToLogical(MouseY);
+    const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, OptionsViewport.Width - 24.f));
+    const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
+    const float MenuLeft = (OptionsViewport.Width - MenuWidth) * 0.5f;
+    const float MenuTop = (OptionsViewport.Height - MenuHeight) * 0.5f;
     const float CloseX = MenuLeft + MenuWidth - 42.f;
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= MenuTop + 12.f && MouseY <= MenuTop + 40.f) {
