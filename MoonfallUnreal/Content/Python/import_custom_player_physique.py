@@ -3,13 +3,17 @@ Imports a single pilot into a new isolated namespace; never replaces existing pa
 """
 from pathlib import Path
 import hashlib
+import os
 import json
 import unreal
 
 PROJECT = Path(unreal.Paths.project_dir()).resolve()
-NAME = "SK_MF_CustomPlayerPhysiquePilot"
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
 SOURCE = PROJECT / "Saved" / "CustomPlayerArt" / (NAME + ".fbx")
-DEST = "/Game/MoonfallProduction/CustomPlayerPilot"
+DEST = "/Game/MoonfallProduction/CustomPlayerPilot" if NAME == ALLOWED_BODIES[0] else "/Game/MoonfallProduction/FantasyBodies/" + NAME
 TARGET = DEST + "/" + NAME
 
 def run():
@@ -17,7 +21,7 @@ def run():
         raise RuntimeError("Open MoonfallUnreal and convert the custom FBX first.")
     if SOURCE.resolve().parent != (PROJECT / "Saved/CustomPlayerArt").resolve():
         raise RuntimeError("Unexpected FBX source path.")
-    report = SOURCE.with_name("roundtrip-report.json")
+    report = SOURCE.with_name("roundtrip-report.json" if NAME == ALLOWED_BODIES[0] else NAME + "-roundtrip-report.json")
     original = PROJECT / "Art/Production/Rigs" / (NAME + ".gltf")
     if not report.is_file() or not original.is_file():
         raise RuntimeError("Current Blender verification report and source model required.")
