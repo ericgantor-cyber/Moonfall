@@ -1,5 +1,6 @@
 #include "MoonfallEnemy.h"
 #include "Engine/Texture2D.h"
+#include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
@@ -293,6 +294,49 @@ void AMoonfallEnemy::BeginPlay() {
    ? FMath::Clamp(MaxPosture * PostureMultiplier, 1.f, 10000.f) : 100.f * PostureMultiplier;
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
+ InitializeDivineOrnament();
+}
+
+void AMoonfallEnemy::InitializeDivineOrnament()
+{
+ if(!bBoss||!IsValid(Body)||IsValid(DivineOrnament)||GetNetMode()==NM_DedicatedServer)return;
+ // Authored Blueprints keep control over their own crown and animation assets.
+ if(GetClass()!=AMoonfallEnemy::StaticClass())return;
+ const TCHAR* Name=nullptr;
+ if(DivineBossId==FName(TEXT("z_void_reaper")))Name=TEXT("SM_MF_Z_VoidDiadem");
+ else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Name=TEXT("SM_MF_Nyra_EclipseHalo");
+ else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Name=TEXT("SM_MF_Morvella_GraveCrown");
+ if(!Name)return;
+ const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
+ if(!FPackageName::DoesPackageExist(Package))return;
+ UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
+ if(!IsValid(Mesh))return;
+ DivineOrnament=NewObject<UStaticMeshComponent>(this,TEXT("DivinePhaseOrnament"));
+ if(!IsValid(DivineOrnament))return;
+ DivineOrnament->SetupAttachment(Body);
+ DivineOrnament->SetAbsolute(false,false,true);
+ DivineOrnament->SetRelativeLocation(FVector(0.f,0.f,110.f));
+ DivineOrnament->SetStaticMesh(Mesh);
+ DivineOrnament->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ DivineOrnament->SetCollisionResponseToAllChannels(ECR_Ignore);
+ DivineOrnament->SetGenerateOverlapEvents(false);
+ DivineOrnament->SetCanEverAffectNavigation(false);
+ DivineOrnament->SetCastShadow(false);
+ AddInstanceComponent(DivineOrnament);
+ DivineOrnament->RegisterComponent();
+ RefreshDivineOrnament();
+}
+
+void AMoonfallEnemy::RefreshDivineOrnament()
+{
+ if(!IsValid(DivineOrnament))return;
+ const bool bVisible=bBoss&&FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed();
+ if(DivineOrnament->IsVisible()!=bVisible)DivineOrnament->SetVisibility(bVisible);
+ if(!bVisible||DisplayedDivineOrnamentPhase==BossPhase)return;
+ // Discrete, non-flashing phase silhouette. Only the ornament scales.
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ DivineOrnament->SetRelativeScale3D(FVector(1.f+0.15f*float(Phase-1)));
+ DisplayedDivineOrnamentPhase=BossPhase;
 }
 
 void AMoonfallEnemy::CancelDivineSignature() {
@@ -717,6 +761,7 @@ bool AMoonfallEnemy::HasLiveEncounterParent() const {
 void AMoonfallEnemy::Tick(float DeltaSeconds) {
  Super::Tick(DeltaSeconds);
  if (!GetWorld()) return;
+ RefreshDivineOrnament();
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
