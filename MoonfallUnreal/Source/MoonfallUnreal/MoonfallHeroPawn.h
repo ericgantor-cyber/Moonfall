@@ -1111,6 +1111,7 @@ public:
 private:
  friend class AMoonfallMasteryOrb;
  friend class AMoonfallDungeonLayout;
+ friend class AMoonfallEnemy;
  // Only the validated native dungeon layout can request an enhanced cache.
  int32 GetOrCreateDungeonTreasureCodeInternal(int32 Zone,int32 Dungeon,int32 Chamber,int32 LayoutSeed,bool bHiddenCache);
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
@@ -1413,7 +1414,8 @@ private:
  void AdjustOption(int32 Direction);
  void CycleGraphicsQuality();
  void ToggleDisplayMode();
- int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy);
+ int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy, bool bRareCaptainReward=false);
+ void SpawnGroundEquipmentDropInternal(bool bEliteEnemy,bool bBossEnemy,FVector DefeatedLocation,bool bRareCaptainReward);
  bool CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey);
  TArray<FMoonfallWorldLootRecord> PendingWorldLoot;
  bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops,int32 RuneRewardId=0);
