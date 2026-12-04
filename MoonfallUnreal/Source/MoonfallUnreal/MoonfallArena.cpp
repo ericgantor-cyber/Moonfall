@@ -504,6 +504,30 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   AppliedRegionWeather[Zone]=WeatherId;
  }
 }
+void AMoonfallArena::CreateDamnationScenery(){
+ if(GetNetMode()==NM_DedicatedServer||!DungeonRoad||!DungeonRoad->GetStaticMesh()||!DamnationScenery.IsEmpty())return;
+ DamnationScenery.SetNum(4);
+ for(int32 Phase=1;Phase<=4;++Phase){
+  auto* Group=NewObject<UInstancedStaticMeshComponent>(this,FName(*FString::Printf(TEXT("DamnationScenery_%d"),Phase)));
+  if(!IsValid(Group))continue;
+  Group->SetupAttachment(GetRootComponent());
+  Group->SetMobility(EComponentMobility::Movable);
+  Group->SetStaticMesh(DungeonRoad->GetStaticMesh());
+  Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Group->SetGenerateOverlapEvents(false);
+  Group->SetCanEverAffectNavigation(false);
+  Group->SetCastShadow(false);
+  Group->SetVisibility(false);
+  Group->PreAllocateInstancesMemory(MoonfallAscendant::RealmPieceCount);
+  for(int32 I=0;I<MoonfallAscendant::RealmPieceCount;++I){
+   const auto P=MoonfallAscendant::RealmPiece(Phase,I);
+   Group->AddInstance(FTransform(FRotator(P.Pitch,P.Yaw,P.Roll),FVector(P.X,P.Y,P.Z),FVector(P.SX,P.SY,P.SZ)));
+  }
+  DamnationScenery[Phase-1]=Group;
+  AddInstanceComponent(Group);
+  Group->RegisterComponent();
+ }
+}
 void AMoonfallArena::CreateDamnationRealm(){
  if(!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
  // Fixed, fully enclosed arena; collision never shifts under the player.
@@ -518,7 +542,8 @@ void AMoonfallArena::CreateDamnationRealm(){
    CreateBlock(FVector(Side*1450.f,End*1450.f,270.f),FVector(1.1f,1.1f,5.6f));
   }
  }
- // One authored visual theme per phase, without changing combat collision.
+ // One visual theme per phase, without changing combat collision.
+ CreateDamnationScenery();
  if(GetNetMode()!=NM_DedicatedServer){
   for(int32 I=0;I<4;++I){
    auto* Light=NewObject<UPointLightComponent>(this,FName(*FString::Printf(TEXT("DamnationLight_%d"),I)));
@@ -567,8 +592,10 @@ void AMoonfallArena::CreateDamnationRealm(){
 }
 void AMoonfallArena::ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase){
  if(!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
-    ||Phase<1||Phase>4||Phase<=DamnationPhase)return;
+    ||bDamnationDefeated||Phase<1||Phase>4||Phase<=DamnationPhase)return;
  DamnationPhase=Phase;
+ for(int32 I=0;I<DamnationScenery.Num();++I)
+  if(auto* Group=DamnationScenery[I].Get())Group->SetVisibility(I==Phase-1);
  for(int32 I=0;I<DamnationLights.Num();++I){
   auto* Light=DamnationLights[I].Get();
   if(!IsValid(Light))continue;
@@ -579,6 +606,20 @@ void AMoonfallArena::ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase)
  if(IsValid(DamnationStageSign))
   DamnationStageSign->SetText(FText::FromString(FString::Printf(TEXT("THE GATE OF DAMNATION | %s"),
     UTF8_TO_TCHAR(MoonfallAscendant::RealmStage(Phase)))));
+}
+void AMoonfallArena::NotifyDamnationVictory(const AMoonfallEnemy* Boss){
+ if(!HasAuthority()||!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
+    ||bDamnationDefeated||!FMath::IsFinite(Boss->Health)||Boss->Health>0.f)return;
+ bDamnationDefeated=true;
+ for(auto& Group:DamnationScenery)
+  if(IsValid(Group.Get()))Group->SetVisibility(false);
+ for(auto& Entry:DamnationLights)
+  if(auto* Light=Entry.Get()){
+   Light->SetLightColor(FLinearColor(.8f,.72f,.55f));
+   Light->SetIntensity(650.f);
+  }
+ if(IsValid(DamnationStageSign))
+  DamnationStageSign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION | ASCENDANT DEFEATED")));
 }
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();

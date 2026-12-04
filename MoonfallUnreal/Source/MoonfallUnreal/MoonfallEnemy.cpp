@@ -773,6 +773,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   if(auto* Realm=DivineRealmOwner.Get())Realm->NotifyDamnationVictory(this);
    HideDivineAura();
    ElementPeriodic={};
    ElementPeriodicSource.Reset();

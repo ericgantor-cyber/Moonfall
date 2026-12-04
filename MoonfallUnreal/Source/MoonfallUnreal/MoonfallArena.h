@@ -61,6 +61,7 @@ public:
  bool bEnableStartingSanctuary = true;
  FVector GetStartingSanctuaryLocation() const;
  void ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase);
+ void NotifyDamnationVictory(const AMoonfallEnemy* Boss);
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper, nyra_eclipse_queen or heaven_hell_ascendant in the editor.
@@ -78,6 +79,9 @@ private:
  UPROPERTY() UStaticMesh* ProductionBrazier = nullptr;
  UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> DamnationLights;
  UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> DamnationStageSign;
+ UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> DamnationScenery;
+ bool bDamnationDefeated=false;
+ void CreateDamnationScenery();
  TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
  int32 DamnationPhase=0;
  void CreateDamnationRealm();

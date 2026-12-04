@@ -113,6 +113,16 @@ int main(){
  assert(!HitsFootprint(0.0,400.f,400.f));
  assert(!HitsFootprint(std::nan(""),400.f,0.f));
  assert(std::strcmp(RealmId,"GateOfDamnation")==0);
+ assert(RealmPieceCount==24);
+ for(int phase=1;phase<=4;++phase)for(int i=0;i<RealmPieceCount;++i){
+  auto piece=RealmPiece(phase,i);
+  assert(std::isfinite(piece.X)&&std::isfinite(piece.Y)&&std::isfinite(piece.Z));
+  assert(piece.Z>=630.f&&piece.Z<=1050.f);
+  assert(piece.SX>0.f&&piece.SY>0.f&&piece.SZ>0.f);
+  const float conservativeHalfExtent=50.f*std::sqrt(piece.SX*piece.SX+piece.SY*piece.SY+piece.SZ*piece.SZ);
+  assert(piece.Z-conservativeHalfExtent>400.f);
+ }
+ assert(RealmPiece(0,0).SX==0.f&&RealmPiece(1,24).SX==0.f);
  for(int phase=1;phase<=4;++phase){
   assert(std::strlen(RealmStage(phase))>0);
   for(int i=0;i<4;++i){

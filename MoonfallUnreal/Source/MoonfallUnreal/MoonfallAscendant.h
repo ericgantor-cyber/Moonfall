@@ -146,6 +146,27 @@ inline constexpr const char* RealmId="GateOfDamnation";
 inline constexpr const char* RealmName="The Gate of Damnation";
 inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
 inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}
+// Fixed overhead/perimeter silhouettes. The walkable floor and cover never move.
+struct FRealmPiece{float X,Y,Z,SX,SY,SZ,Yaw,Pitch,Roll;};
+inline constexpr int RealmPieceCount=24;
+inline constexpr bool ValidRealmPhase(int Phase){return Phase>=1&&Phase<=4;}
+inline FRealmPiece RealmPiece(int Phase,int Index){
+ if(!ValidRealmPhase(Phase)||Index<0||Index>=RealmPieceCount)return {};
+ constexpr float Pi=3.14159265358979323846f;
+ const float Angle=2.f*Pi*float(Index%12)/12.f;
+ const float X=std::cos(Angle),Y=std::sin(Angle),Yaw=Angle*180.f/Pi;
+ const bool Upper=Index>=12;
+ switch(Phase){
+  case 1: return {X*(Upper?1120.f:1480.f),Y*(Upper?1120.f:1480.f),Upper?950.f:680.f,
+    Upper?2.8f:3.6f,.32f,.32f,Yaw+90.f,0.f,0.f};
+  case 2: return {X*(Upper?1320.f:1510.f),Y*(Upper?1320.f:1510.f),Upper?870.f:630.f,
+    .65f,.65f,Upper?4.1f:3.3f,Yaw,Upper?35.f:-25.f,0.f};
+  case 3: return {X*(Upper?1080.f:1450.f),Y*(Upper?1080.f:1450.f),Upper?1050.f:730.f,
+    Upper?1.5f:2.2f,.8f,.55f,Yaw+45.f,Upper?25.f:-30.f,25.f};
+  default:return {X*(Upper?1180.f:1500.f),Y*(Upper?1180.f:1500.f),Upper?1000.f:720.f,
+    Upper?2.9f:.7f,.55f,Upper?.45f:3.5f,Yaw+90.f,Upper?15.f:-30.f,0.f};
+ }
+}
 struct FRealmLight{float R,G,B,Intensity;};
 inline constexpr FRealmLight RealmLight(int Phase,int Side){
  if(Phase==4&&Side%2==0)return {1.f,.18f,.08f,2200.f};

@@ -5114,6 +5114,19 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("RealmLight(Phase,I)",arena)
         self.assertIn("Realm->ApplyDamnationPhase(this,BossPhase)",self.enemy_cpp)
 
+    def test_damnation_scenery_and_victory_are_cosmetic(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        scenery = arena.split("void AMoonfallArena::CreateDamnationScenery(){",1)[1].split("void AMoonfallArena::CreateDamnationRealm(){",1)[0]
+        for guard in ("NM_DedicatedServer","DamnationScenery.SetNum(4)","SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "SetCanEverAffectNavigation(false)","RealmPieceCount","SetCastShadow(false)"):
+            self.assertIn(guard,scenery)
+        self.assertIn("Group->SetVisibility(I==Phase-1)",arena)
+        victory = arena.split("void AMoonfallArena::NotifyDamnationVictory(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
+        for guard in ("DamnationBoss.Get()!=Boss","Boss->Health>0.f","bDamnationDefeated=true","ASCENDANT DEFEATED"):
+            self.assertIn(guard,victory)
+        self.assertNotIn("SpawnActor",victory)
+        self.assertIn("Realm->NotifyDamnationVictory(this);",self.enemy_cpp)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
