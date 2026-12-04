@@ -7027,7 +7027,7 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
  if (Level != PreviousLevel) OnHealthChanged(Health, MaxHealth);
 }
 
-int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
+int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy, bool bRareCaptainReward)
 {
  if (!FMath::IsFinite(Health) || Health <= 0.f || Level < 1 || Level > 100) return 0;
  // Roll randomized item stats once at death; pickup is handled separately.
@@ -7038,6 +7038,7 @@ int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
  // Rarity uses the same owned-ring Luck budget across encounter ranks.
  LastLootRarity = MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,
      GetNativeRingBonuses().LuckBps);
+ if(bRareCaptainReward&&bEliteEnemy&&!bBossEnemy)LastLootRarity=FMath::Max(3,LastLootRarity);
  LastLootTier = NewTier;
  // Enemy rank influences quality, not gear slot: any enemy can drop
  // equipment for any of the nine player slots.
@@ -7313,6 +7314,11 @@ void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
 
 void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEnemy, FVector DefeatedLocation)
 {
+ SpawnGroundEquipmentDropInternal(bEliteEnemy,bBossEnemy,DefeatedLocation,false);
+}
+
+void AMoonfallHeroPawn::SpawnGroundEquipmentDropInternal(bool bEliteEnemy,bool bBossEnemy,FVector DefeatedLocation,bool bRareCaptainReward)
+{
  if (!GetWorld() || Health <= 0.f) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  const int32 DropCount = bBossEnemy ? 3 : (bEliteEnemy ? 2 : 1);
@@ -7322,7 +7328,7 @@ void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEne
  if (LevelId.IsNone()) return;
  TArray<FMoonfallWorldLootRecord> Drops;
  for (int32 Drop = 0; Drop < DropCount; ++Drop) {
-  const int32 ItemCode = RollEquipmentCode(bEliteEnemy, bBossEnemy);
+  const int32 ItemCode = bRareCaptainReward&&Drop==0?RollEquipmentCode(bEliteEnemy,bBossEnemy,true):RollEquipmentCode(bEliteEnemy, bBossEnemy);
   if (ItemCode <= 0) continue;
   const float Angle = 2.f * PI * static_cast<float>(Drop) / static_cast<float>(DropCount);
   const float Spread = DropCount == 1 ? 0.f : 105.f;
