@@ -686,6 +686,10 @@ public:
  bool CollectDungeonTreasureCode(int32 ItemCode, int32 Zone, int32 Dungeon, int32 Chamber);
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Treasure")
  int32 GetDungeonTreasureState(int32 Zone, int32 Dungeon, int32 Chamber) const;
+ // Transient environmental puzzle feedback, never serialized.
+ FString DungeonPuzzleHint;
+ double DungeonPuzzleHintUntil=0.0;
+ FVector DungeonPuzzleHintOrigin=FVector::ZeroVector;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Dungeon") bool DiscoverDungeonEntrance(int32 Zone, int32 Dungeon);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon")
  void OnDungeonDiscovered(int32 Zone, int32 Dungeon);
