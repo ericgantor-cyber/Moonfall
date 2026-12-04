@@ -1873,16 +1873,45 @@ void AMoonfallCombatHUD::DrawHUD()
   return;
  }
  if (Hero->bOptionsOpen) {
-  if (Canvas->SizeX < 264.f || Canvas->SizeY < 304.f) {
+  const auto OptionsViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY);
+  const float MenuScale=OptionsViewport.Scale;
+  const auto& OriginalChrome=DrawModalChrome;
+  const auto& OriginalSigil=DrawMoonfallSigil;
+  const auto& OriginalHover=DrawHoverFrame;
+  const auto& OriginalRail=DrawSelectionRail;
+  const auto& OriginalGlyph=DrawOptionGlyph;
+  const auto DrawRect=[this,MenuScale](const FLinearColor& Ink,float X,float Y,float W,float H){
+   this->DrawRect(Ink,X*MenuScale,Y*MenuScale,W*MenuScale,H*MenuScale);
+  };
+  const auto DrawText=[this,MenuScale](const FString& Label,const FLinearColor& Ink,float X,float Y,UFont* Font,float Size){
+   this->DrawText(Label,Ink,X*MenuScale,Y*MenuScale,Font,Size*MenuScale);
+  };
+  const auto DrawModalChrome=[&](float X,float Y,float W,float H,const FLinearColor& Ink){
+   OriginalChrome(X*MenuScale,Y*MenuScale,W*MenuScale,H*MenuScale,Ink);
+  };
+  const auto DrawMoonfallSigil=[&](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+   OriginalSigil(X*MenuScale,Y*MenuScale,R*MenuScale,Ink,Kind);
+  };
+  const auto DrawHoverFrame=[&](float X,float Y,float W,float H){
+   OriginalHover(X*MenuScale,Y*MenuScale,W*MenuScale,H*MenuScale);
+  };
+  const auto DrawSelectionRail=[&](float X,float Y,float H){
+   if(MenuScale==1.f)OriginalRail(X,Y,H);
+   else DrawRect(FLinearColor(1.f,0.80f,0.37f,0.98f),X,Y,4.f,H);
+  };
+  const auto DrawOptionGlyph=[&](float X,float Y,int32 I,const FLinearColor& Ink){
+   OriginalGlyph(X*MenuScale,Y*MenuScale,I,Ink);
+  };
+  if (OptionsViewport.Width < 264.f || OptionsViewport.Height < 304.f) {
    DrawText(TEXT("OPTIONS | Enlarge window | ESC to close"),
      FLinearColor(1.f,0.87f,0.70f),12.f,14.f,nullptr,0.75f);
    DrawLiveMenuHitCue();
    return;
   }
-  const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, Canvas->SizeX - 24.f));
-  const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, Canvas->SizeY - 24.f));
-  const float MenuLeft = Canvas->SizeX * 0.5f - MenuWidth * 0.5f;
-  const float MenuTop = Canvas->SizeY * 0.5f - MenuHeight * 0.5f;
+  const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, OptionsViewport.Width - 24.f));
+  const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
+  const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
+  const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
   const float MenuRowGap = (MenuHeight - 130.f) / 8.f;
   const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
   const float FirstRowY = MenuTop + 63.f;
@@ -1961,6 +1990,8 @@ void AMoonfallCombatHUD::DrawHUD()
    if (const APlayerController* PC = Cast<APlayerController>(Hero->GetController()))
     bOptionsCursorVisible = PC->bShowMouseCursor
       && PC->GetMousePosition(OptionsCursorX, OptionsCursorY);
+   OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);
+   OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);
    for (int32 i = 0; i < 8; ++i) {
     const float Y = FirstRowY + i * MenuRowGap;
     const bool bSelected = Hero->OptionsSelection == i;
