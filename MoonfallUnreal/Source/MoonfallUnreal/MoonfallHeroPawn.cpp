@@ -4355,7 +4355,8 @@ FString AMoonfallHeroPawn::GetWeaponItemLabel(int32 Code) const{
 bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
 {
  return LastSwingWeaponCode==GetEquipmentSlotCode(0)
-     &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset());
+     &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
+     &&LastSwingDivineIndex==GetEquippedDivineWeaponIndex();
 }
 
 void AMoonfallHeroPawn::MeleeAttack()
