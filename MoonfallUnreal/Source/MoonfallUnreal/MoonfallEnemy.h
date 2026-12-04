@@ -4,6 +4,7 @@
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallDivineAdaptation.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -183,6 +184,7 @@ public:
  // Optional animation cue for earned hits 4/8/12; no new asset required.
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Combo") void OnComboMilestone(int32 Stage);
  void RegisterComboMilestone(int32 Stage);
+ void ObserveConfirmedDivineHit(const AMoonfallHeroPawn* Hero,bool bMelee,float Damage);
  UFUNCTION(BlueprintCallable, Category="Combat|Posture") void ApplyPostureDamage(float Amount);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss") void OnBossPhaseChanged(int32 NewPhase);
  // Returns only a live, nearby hero-directed elite windup.
@@ -271,6 +273,8 @@ private:
  // Random basic boss attacks cannot repeat immediately, even after phase changes.
  int32 LastBossAttackPattern = -1;
  MoonfallBossPhase::FBasicBag BossBasicBag;
+ MoonfallDivineAdaptation::Memory DivineAttackMemory;
+ TWeakObjectPtr<AMoonfallHeroPawn> DivineObservedHero;
  bool bComboSecondHitPending = false;
  bool bComboSecondHitActive = false;
  int32 BossSpecialMove = 0;
