@@ -1587,6 +1587,50 @@ bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visu
  return true;
 }
 
+bool AMoonfallHeroPawn::SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage Coverage,bool bAllowAdultUnclothed)
+{
+ // Do not infer age or eligibility from appearance. Only reviewed adult
+ // custom-player rigs explicitly enabled by their author are eligible.
+ if(!IsInGameThread()||IsTemplate()||IsActorBeingDestroyed()||!IsLocallyControlled()
+    ||GetNetMode()==NM_DedicatedServer||!bEnableAdultModularWardrobe
+    ||!HasCustomPlayerPhysique()||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)return false;
+ if(Coverage!=EMoonfallBodyCoverage::Clothed&&Coverage!=EMoonfallBodyCoverage::Underwear
+    &&Coverage!=EMoonfallBodyCoverage::Unclothed)return false;
+ if(Coverage==EMoonfallBodyCoverage::Unclothed&&!bAllowAdultUnclothed)return false;
+ const FName BodyTag(TEXT("Moonfall.ModularAdultBody"));
+ const FName OuterTag(TEXT("Moonfall.ModularOuterGarment"));
+ const FName UnderTag(TEXT("Moonfall.ModularUnderGarment"));
+ USkeletalMeshComponent* Body=GetMesh();
+ const USkeletalMesh* BodyAsset=Body->GetSkeletalMeshAsset();
+ if(!Body->ComponentHasTag(BodyTag)||!IsValid(BodyAsset)||!IsValid(BodyAsset->GetSkeleton()))return false;
+ TInlineComponentArray<USkeletalMeshComponent*> Components;
+ GetComponents(Components);
+ TArray<USkeletalMeshComponent*,TInlineAllocator<8>> Outer,Under;
+ // Preflight the entire authored wardrobe before changing any visibility.
+ // Unrelated skeletal attachments and the original body are never touched.
+ for(auto* Part:Components){
+  if(!IsValid(Part)||Part==Body)continue;
+  const bool bOuter=Part->ComponentHasTag(OuterTag),bUnder=Part->ComponentHasTag(UnderTag);
+  if(!bOuter&&!bUnder)continue;
+  const USkeletalMesh* Asset=Part->GetSkeletalMeshAsset();
+  if(bOuter==bUnder||Part->GetOwner()!=this||!Part->IsRegistered()
+     ||Part->GetAttachParent()!=Body||!Part->GetAttachChildren().IsEmpty()
+     ||!IsValid(Asset)||Asset->GetSkeleton()!=BodyAsset->GetSkeleton()
+     ||Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision
+     ||Part->GetGenerateOverlapEvents()||Part->IsSimulatingPhysics()
+     ||Outer.Num()+Under.Num()>=32)return false;
+  (bOuter?Outer:Under).Add(Part);
+ }
+ if(Outer.IsEmpty()||Under.IsEmpty())return false;
+ // Restore coverage before revealing or hiding outer garments.
+ const bool bShowUnder=Coverage!=EMoonfallBodyCoverage::Unclothed;
+ const bool bShowOuter=Coverage==EMoonfallBodyCoverage::Clothed;
+ for(auto* Part:Under)Part->SetVisibility(bShowUnder,false);
+ for(auto* Part:Outer)Part->SetVisibility(bShowOuter,false);
+ return true;
+}
+
 void AMoonfallHeroPawn::RefreshEquipmentVisuals()
 {
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
