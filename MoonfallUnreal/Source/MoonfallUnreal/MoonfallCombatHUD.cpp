@@ -3102,6 +3102,8 @@ void AMoonfallCombatHUD::DrawHUD()
       case 4:Effect=FString::Printf(TEXT("SPLASH DAMAGE +%.0f%%"),(S::StormMasterySplash(4,Rank)-1.f)*100.f);break;
       case 5:Effect=FString::Printf(TEXT("POISON POWER +%.0f%% (tick cap 6 HP)"),(S::PeriodicMasteryScale(5,Rank)-1.f)*100.f);break;
      }
+     if((SelectedSpell==2||SelectedSpell==5)&&S::BloodBendingUnlocked(Hero->GetElementMasteryRank(2),Hero->GetElementMasteryRank(5),Hero->GetTotalDefeatedDungeonBosses()))
+      Effect+=TEXT(" | BLOOD BENDING");
      const int Next=S::NextSpecializationRank(Rank);
      const int XP=Hero->GetElementMasteryXP(SelectedSpell);
      const FString Progress=Next>0?FString::Printf(TEXT("NEXT SPECIALIZATION RANK %d | %d / %d XP"),Next,XP,M::RankThresholds[Next])
@@ -4161,6 +4163,7 @@ void AMoonfallCombatHUD::DrawHUD()
     case StatusId::Poison:Name=TEXT("POISON");Ink=FLinearColor(0.55f,0.95f,0.40f);break;
     case StatusId::Frostbite:Name=TEXT("FROSTBITE");Ink=FLinearColor(0.65f,0.88f,1.f);break;
     case StatusId::Weakness:Name=TEXT("WEAKNESS");Ink=FLinearColor(0.95f,0.82f,0.42f);break;
+    case StatusId::BloodBind:Name=TEXT("BLOOD BOUND");Ink=FLinearColor(0.90f,0.16f,0.27f);break;
     case StatusId::Ward:break;
    }
    const float PX=X+I*(TileW+Gap);
