@@ -89,6 +89,7 @@ public:
  // Independent additive schema: absent/empty means pre-divine campaign save.
  UPROPERTY() TArray<int32> DivineCampaignRecords;
  UPROPERTY() int32 DivineRewardClaims=0;
+ UPROPERTY() TArray<int64> DivineWeaponInstances;
  UPROPERTY() TMap<FName, int32> ResidentBonds;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
