@@ -1,0 +1,72 @@
+#include "MoonfallDivineQuestStation.h"
+#include "MoonfallHeroPawn.h"
+#include "MoonfallEnemy.h"
+#include "MoonfallAgeOfGods.h"
+#include "Components/SceneComponent.h"
+#include "Kismet/GameplayStatics.h"
+namespace Age = MoonfallAgeOfGods;
+AMoonfallDivineQuestStation::AMoonfallDivineQuestStation(){
+ PrimaryActorTick.bCanEverTick=false;
+ RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("QuestRoot"));
+}
+bool AMoonfallDivineQuestStation::CompleteAuthoredInteraction(AMoonfallHeroPawn* Hero){
+ return IsValid(Hero)&&Hero->CommitDivineCampaignStation(this);
+}
+int32 AMoonfallHeroPawn::GetDivineCampaignRecord(int32 GodIndex) const {
+ if(GodIndex<0||GodIndex>=4)return -1;
+ if(DivineCampaignRecords.Num()==0)return 0;
+ return DivineCampaignRecords.Num()==4?DivineCampaignRecords[GodIndex]:-1;
+}
+FString AMoonfallHeroPawn::GetDivineCampaignObjective(int32 GodIndex) const {
+ Age::Record r;
+ if(!Age::Decode(GetDivineCampaignRecord(GodIndex),r))return FString();
+ return FString(UTF8_TO_TCHAR(Age::Objective(r,static_cast<Age::God>(GodIndex))));
+}
+FString AMoonfallHeroPawn::GetDivineCampaignNews(int32 GodIndex) const {
+ Age::Record r;
+ if(!Age::Decode(GetDivineCampaignRecord(GodIndex),r)||r.Stage==Age::Phase::Hidden)return FString();
+ return FString(UTF8_TO_TCHAR(Age::Response(r).News));
+}
+int32 AMoonfallHeroPawn::GetDivineWarState() const {
+ std::array<Age::Record,4> records{};
+ for(int i=0;i<4;++i)if(!Age::Decode(GetDivineCampaignRecord(i),records[i]))return -1;
+ return static_cast<int32>(Age::Summarize(records).State);
+}
+bool AMoonfallHeroPawn::CommitDivineCampaignStation(const AMoonfallDivineQuestStation* Station){
+ if(!IsValid(Station)||!Station->HasAuthority()||Station->IsActorBeingDestroyed()||
+    Station->GetWorld()!=GetWorld()||!Station->bQuestStationEnabled||
+    GetActorLocation().ContainsNaN()||Station->GetActorLocation().ContainsNaN()||
+    FVector::DistSquared(GetActorLocation(),Station->GetActorLocation())>FMath::Square(300.0))return false;
+ return CommitDivineCampaignEvent(Station->GodIndex,Station->EventIndex,Station->ChoiceIndex,false);
+}
+bool AMoonfallHeroPawn::RecordDivineCampaignVictory(const AMoonfallEnemy* Enemy){
+ if(!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()||!Enemy->HasAuthority()||
+    Enemy->IsActorBeingDestroyed()||!Enemy->bBoss||!FMath::IsFinite(Enemy->Health)||
+    Enemy->Health>0.f||!Enemy->ActorHasTag(FName(TEXT("MoonfallDivineCampaignBoss"))))return false;
+ // Restrict to canonical IDs verified on the current base. Remaining gods
+ // require their actual encounter integration and must not inherit this proof.
+ int32 GodIndex=INDEX_NONE;
+ if(Enemy->DivineBossId==FName(TEXT("z_void_reaper")))GodIndex=0;
+ if(Enemy->DivineBossId==FName(TEXT("nyra_eclipse_queen")))GodIndex=1;
+ return CommitDivineCampaignEvent(GodIndex,static_cast<int32>(Age::Event::Resolve),0,true);
+}
+bool AMoonfallHeroPawn::CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated){
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||!IsPlayerControlled()||
+    UGameplayStatics::GetPlayerPawn(this,0)!=this||!FMath::IsFinite(Health)||Health<=0.f||
+    !bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||
+    bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress||
+    bEquipBestInProgress||bTalentAllocationInProgress||
+    GodIndex<0||GodIndex>=4||EventIndex<0||EventIndex>4||ChoiceIndex<0||ChoiceIndex>3)return false;
+ Age::Record r;
+ if(!Age::Decode(GetDivineCampaignRecord(GodIndex),r))return false;
+ const auto event=static_cast<Age::Event>(EventIndex);
+ if(bBossDefeated&&(event!=Age::Event::Resolve||r.Decision!=Age::Choice::Defy))return false;
+ const Age::Evidence proof{true,bBossDefeated,!bBossDefeated&&event==Age::Event::Resolve,
+     !bBossDefeated&&event==Age::Event::Witness};
+ if(!Age::Advance(r,event,proof,static_cast<Age::Choice>(ChoiceIndex)))return false;
+ const TArray<int32> Previous=DivineCampaignRecords;
+ if(DivineCampaignRecords.Num()==0)DivineCampaignRecords.Init(0,4);
+ DivineCampaignRecords[GodIndex]=Age::Encode(r);
+ if(!SaveWorldProgress()){DivineCampaignRecords=Previous;return false;}
+ return true;
+}
