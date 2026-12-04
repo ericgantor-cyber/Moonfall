@@ -1444,7 +1444,7 @@ int main(){
         self.assertIn("if (!EventHint.IsEmpty()) Context=EventHint;",tracker)
         self.assertIn("if (!bSanctuaryObjective && GetWorld())",tracker)
         self.assertIn('Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");',tracker)
-        self.assertIn("DrawText(Objective,",tracker)
+        self.assertIn("HudText(Objective,",tracker)
         self.assertNotIn("TActorIterator",tracker)
 
     def test_ambient_spawn_gate_includes_every_modal_without_freezing_existing_events(self):
