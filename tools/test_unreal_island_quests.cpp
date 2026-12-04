@@ -1613,6 +1613,19 @@ int main() {
         static_assert(LootTier(60,false,false)==12&&LootTier(60,true,false)==13&&LootTier(60,false,true)==14);
         static_assert(LootTier(100,false,false)==20&&LootTier(100,true,false)==23&&LootTier(100,false,true)==25);
         static_assert(LootTier(0,false,true)==0&&LootTier(101,false,true)==0);
+        static_assert(EncounterLootTier(89,false,true,5)==LootTier(89,false,true));
+        static_assert(EncounterLootTier(90,false,true,5)==24);
+        static_assert(EncounterLootTier(95,false,true,5)==25);
+        static_assert(EncounterLootTier(100,true,false,5)==23);
+        static_assert(EncounterLootTier(90,false,true,4)==LootTier(90,false,true));
+        static_assert(EncounterLootTier(101,false,true,5)==0);
+        for(int L=1;L<=100;++L)for(int R=0;R<=5;++R)
+          for(int E=0;E<=1;++E)for(int B=0;B<=1;++B){
+            const int Tier=EncounterLootTier(L,E!=0,B!=0,R);
+            const int Base=LootTier(L,E!=0,B!=0);
+            assert(Tier>=Base&&Tier<=25);
+            if(!B||R!=5||L<90)assert(Tier==Base);
+          }
         for(int L=1;L<=100;++L) {
             const int Normal=LootTier(L,false,false), Elite=LootTier(L,true,false), Boss=LootTier(L,false,true);
             assert(Normal>=1&&Elite>=Normal&&Boss>=Elite&&Boss<=25);
