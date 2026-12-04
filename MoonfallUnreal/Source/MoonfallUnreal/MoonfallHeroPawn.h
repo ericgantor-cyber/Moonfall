@@ -601,6 +601,9 @@ private:
  bool ClaimDivineCampaignReward(int32 GodIndex);
 public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") bool IsDivineRewardClaimed(int32 GodIndex) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Divine Campaign") FString GetDivineWeaponName(int64 InstanceId) const;
+ FString GetBagWeaponLabel(int32 BagIndex) const;
+ bool IsDivineWeaponInstance(int64 InstanceId) const;
 private:
  bool CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated);
 public:
