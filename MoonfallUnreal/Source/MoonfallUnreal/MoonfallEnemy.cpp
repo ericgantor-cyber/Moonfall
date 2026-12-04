@@ -2257,3 +2257,18 @@ TSoftObjectPtr<UTexture2D> AMoonfallEnemy::GetDivinePortrait() const
  // Morvella's approved source image is not yet verified. Never substitute another god.
  return {};
 }
+
+FName AMoonfallEnemy::GetActiveDivineMove(float Now) const
+{
+ if(!bBoss||!bDivineSignatureActive||!FMath::IsFinite(Health)||Health<=0.f
+    ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now
+    ||IsActorBeingDestroyed())return NAME_None;
+ return ActiveDivineMoveId;
+}
+
+bool AMoonfallEnemy::IsDivinePhaseTransition(float Now) const
+{
+ return bBoss&&!DivineBossId.IsNone()&&BossPhase>1&&FMath::IsFinite(Health)&&Health>0.f
+    &&FMath::IsFinite(Now)&&FMath::IsFinite(BossPhaseMessageUntil)
+    &&BossPhaseMessageUntil>Now&&!IsActorBeingDestroyed();
+}
