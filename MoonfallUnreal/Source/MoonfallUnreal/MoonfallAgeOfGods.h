@@ -95,4 +95,49 @@ constexpr Tactic Adapt(int melee,int ranged) {
  if(melee<0||ranged<0||melee>12||ranged>12||melee+ranged<6||melee+ranged>12) return Tactic::Neutral;
  return melee>=ranged+4?Tactic::AntiMelee:ranged>=melee+4?Tactic::AntiRanged:Tactic::Neutral;
 }
+
+// Compact validated record: stage (3 bits), choice (2), result (2).
+// Zero is the legacy/default hidden record; other unused bits are invalid.
+constexpr int Encode(const Record& r) {
+ return Valid(r)?static_cast<int>(r.Stage)|(static_cast<int>(r.Decision)<<3)|(static_cast<int>(r.Result)<<5):-1;
+}
+constexpr bool Decode(int code,Record& out) {
+ if(code<0||code>127)return false;
+ const Record candidate{static_cast<Phase>(code&7),static_cast<Choice>((code>>3)&3),static_cast<Outcome>((code>>5)&3)};
+ if(!Valid(candidate))return false;
+ out=candidate;return true;
+}
+constexpr const char* Objective(const Record& r,God g){
+ if(!Valid(r)||!Valid(g)||r.Stage==Phase::Hidden||r.Stage==Phase::Resolved)return "";
+ return Quests[static_cast<unsigned>(g)].Objectives[static_cast<unsigned>(r.Stage)-1];
+}
+enum class WarState : unsigned char { Unsettled, Mobilizing, Contested, Truce, Covenant };
+struct WarSummary { int Resolved; int Pacts; int Overthrows; int Accords; WarState State; };
+constexpr WarSummary Summarize(const std::array<Record,4>& records){
+ WarSummary s{0,0,0,0,WarState::Unsettled};
+ bool active=false;
+ for(const auto& r:records){
+  if(!Valid(r))return {0,0,0,0,WarState::Unsettled};
+  active=active||r.Stage!=Phase::Hidden;
+  if(r.Stage!=Phase::Resolved)continue;
+  ++s.Resolved;
+  if(r.Result==Outcome::Pact)++s.Pacts;
+  else if(r.Result==Outcome::Overthrow)++s.Overthrows;
+  else if(r.Result==Outcome::Accord)++s.Accords;
+ }
+ s.State=s.Overthrows>0?WarState::Contested:s.Accords>=2?WarState::Truce:
+  s.Pacts>=2?WarState::Covenant:active?WarState::Mobilizing:WarState::Unsettled;
+ return s;
+}
+// Read-only regional consequences: no protected services are shut down.
+struct RegionResponse { int PatrolPressure; int SupplyPressure; bool Diplomats; const char* News; };
+constexpr RegionResponse Response(const Record& r){
+ if(!Valid(r)||r.Stage!=Phase::Resolved)return {0,0,false,"The covenant remains unsettled."};
+ switch(r.Result){
+ case Outcome::Pact:return {1,-1,true,"The court has renewed its covenant."};
+ case Outcome::Overthrow:return {2,2,false,"The court has fallen; rival claimants mobilize."};
+ case Outcome::Accord:return {-1,-1,true,"Envoys have negotiated a truce."};
+ default:return {0,0,false,"The covenant remains unsettled."};
+ }
+}
 } // namespace MoonfallAgeOfGods
