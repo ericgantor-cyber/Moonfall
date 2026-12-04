@@ -1070,8 +1070,9 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
      || (bHiddenCache ? (ChamberIndex!=HiddenCacheChamber||GetChamberType(ChamberIndex)!=4)
                       : GetChamberType(ChamberIndex)!=2)) return false;
  // Only the saved reward record decides whether an item can be produced.
- const int32 Code = Hero->GetOrCreateDungeonTreasureCode(
-   ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
+ const int32 Code = bHiddenCache
+   ? Hero->GetOrCreateDungeonTreasureCodeInternal(ZoneIndex,DungeonIndex,ChamberIndex,GetEffectiveLayoutSeed(),true)
+   : Hero->GetOrCreateDungeonTreasureCode(ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
  if (Code <= 0) {
   // Claimed treasure is a successful, empty room; do not duplicate a pickup.
   return Hero->GetDungeonTreasureState(ZoneIndex, DungeonIndex, ChamberIndex) == -1;
