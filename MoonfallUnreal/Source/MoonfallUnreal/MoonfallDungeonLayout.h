@@ -21,6 +21,9 @@ public:
  AMoonfallDungeonLayout();
  virtual void OnConstruction(const FTransform& Transform) override;
  virtual void BeginPlay() override;
+ // Optional explicit return shortcut after the local boss has been defeated.
+ bool IsReturnShortcutTarget(const UPrimitiveComponent* Component) const;
+ bool TryReturnShortcut(AMoonfallHeroPawn* Hero);
 
  static constexpr int32 ChamberCount = 14;
  static constexpr float ChamberLength = 1200.f;
@@ -187,6 +190,8 @@ private:
  UPROPERTY()
  UBoxComponent* CacheDoorApproach=nullptr;
  void OpenCacheStoneDoor();
+ UPROPERTY()
+ UStaticMeshComponent* ReturnShortcutMarker=nullptr;
  void AdvanceCacheDoorOpening();
  FTimerHandle CacheDoorOpeningTimer;
  int32 CacheDoorOpeningStep=0;
