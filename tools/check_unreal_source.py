@@ -4867,7 +4867,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_divine_telegraph_event_observes_committed_cast_clock(self):
         enemy = self.enemy_cpp
-        start = enemy.index("const auto Move=MoonfallDivineAbilities::Select")
+        start = enemy.index("const auto Move=PlannedDivineMove")
         end = enemy.index("OnDivineAttackTelegraphed(", start) + len("OnDivineAttackTelegraphed(") + 120
         cast = enemy[start:end]
         self.assertIn("WindupEndsAt = Now + CurrentWindup;", cast)
@@ -4940,7 +4940,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
         self.assertIn("return Phase>=3?2:Phase==2?3:4;", policy)
         self.assertIn("CurrentWindup=Move.Windup;", tick)
-        self.assertIn("MoonfallDivineAbilities::Select(DivineGod,BossPhase,DivineSignatureCastCount)", tick)
+        self.assertIn("MoonfallDivineAbilities::Select(DivineGod,BossPhase,PlannedDivineIndex)", tick)
         profiles = (ROOT / "MoonfallDivineAbilities.h").read_text(encoding="utf-8")
         self.assertIn("Resolved%PoolCount(Phase)", profiles)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
@@ -4952,7 +4952,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DivineGod!=MoonfallDivineAbilities::God::None", tick)
         self.assertIn("AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;", tick)
         self.assertIn("const bool bDivineRangedCastCandidate = bDivineSignatureDue", tick)
-        self.assertIn("Distance > AttackRange && Distance <= 750.f;", tick)
+        self.assertIn("Distance > AttackRange && Distance <= 750.f", tick)
         self.assertIn("&& Distance < 2200.f && !bDivineRangedCastReady)", tick)
         self.assertIn("} else if (Distance <= EffectiveAttackRange || bDivineRangedCastReady) {", tick)
         self.assertIn("if (!bDivineRangedCastReady", tick)
@@ -4963,11 +4963,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_alternation_only_advances_after_completed_cast(self):
         enemy = self.enemy_cpp
         impact = enemy.split("const FName ResolvedMove = ActiveDivineMoveId;", 1)[1]
-        selection = enemy.split("const auto Move=MoonfallDivineAbilities::Select", 1)[1]
+        selection = enemy.split("const auto Move=PlannedDivineMove", 1)[1]
         self.assertIn("DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);", impact)
         self.assertLess(impact.index("DivineSignatureCastCount = FMath::Min("),
                         impact.index("OnDivineAttackResolved("))
-        self.assertIn("(DivineGod,BossPhase,DivineSignatureCastCount)", selection)
+        self.assertIn("CommittedDivineIndex=PlannedDivineIndex;", selection)
+        self.assertIn("MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);", impact)
+        self.assertIn("MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount)", enemy)
         self.assertNotIn("++DivineSignatureCastCount;", selection)
         interruption = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {", 1)[1].split("void AMoonfallEnemy::ApplyPostureDamage(", 1)[0]
         self.assertNotIn("DivineSignatureCastCount + 1", interruption)

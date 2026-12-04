@@ -62,4 +62,28 @@ int main(){
  assert(HitLocal(fork.Geometry,325,225,650,75));
  assert(!HitLocal(fork.Geometry,325,112,650,75));
  assert(!HitLocal(fork.Geometry,-1,0,650,75));
+ for(std::uint32_t seed=0;seed<128;++seed){
+  Rotation r;
+  for(int p=1;p<=3;++p){
+   int n=0;
+   for(int cycle=0;cycle<20;++cycle){
+    unsigned seen=0;
+    for(int j=0;j<PoolCount(p);++j,++n){
+     const int index=Plan(r,p,seed,n);
+     assert(index>=0&&index<PoolCount(p));
+     assert(Plan(r,p,seed,n)==index); // retries do not consume the bag
+     if(PoolCount(p)>1)assert(index!=r.Last);
+     assert(!(seen&(1u<<index)));
+     seen|=1u<<index;
+     assert(Commit(r,p,index));
+    }
+    assert(seen==(1u<<PoolCount(p))-1u);
+   }
+  }
+ }
+ Rotation invalid;
+ assert(Plan(invalid,0,1,0)==-1&&!Commit(invalid,3,-1));
+ assert(CastRange(Find("VoidJudgment"))==750.f);
+ assert(CastRange(Find("EclipsePulse"))==410.f);
+ assert(CastRange(Find("Unknown"))==0.f);
 }

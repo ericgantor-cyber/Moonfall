@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <string_view>
 namespace MoonfallDivineAbilities {
@@ -41,6 +42,47 @@ inline constexpr Move Select(God G,int Phase,int Resolved) {
  Move M=Pool[Index];
  if(Index==0&&Phase==3&&G!=God::Morvella)M.Windup=1.2f;
  return M;
+}
+// A bounded shuffle bag preserves every unlocked ability, with no immediate
+// repetition where the phase offers alternatives. Planning is read-only;
+// an interrupted warning does not spend the selected ability.
+struct Rotation { int Phase=0; unsigned Remaining=0; int Last=-1; };
+inline constexpr unsigned Choices(const Rotation& R,int Phase) {
+ const int Count=PoolCount(Phase);
+ if(!Count)return 0;
+ const unsigned All=(1u<<Count)-1u;
+ unsigned Available=R.Phase==Phase?(R.Remaining&All):0u;
+ if(!Available)Available=All;
+ if(Count>1&&R.Last>=0&&R.Last<Count){
+  const unsigned Different=Available&~(1u<<R.Last);
+  if(Different)Available=Different;
+ }
+ return Available;
+}
+inline constexpr std::uint32_t Mix(std::uint32_t X) {
+ X^=X>>16;X*=0x7feb352du;X^=X>>15;X*=0x846ca68bu;return X^(X>>16);
+}
+inline constexpr int Plan(const Rotation& R,int Phase,std::uint32_t Seed,int Resolved) {
+ const unsigned Available=Choices(R,Phase);
+ if(!Available||Resolved<0)return -1;
+ unsigned Count=0;
+ for(int I=0;I<5;++I)if(Available&(1u<<I))++Count;
+ unsigned Pick=Mix(Seed^std::uint32_t(Resolved)^std::uint32_t(Phase)*0x9e3779b9u)%Count;
+ for(int I=0;I<5;++I)if(Available&(1u<<I)){if(!Pick)return I;--Pick;}
+ return -1;
+}
+inline constexpr bool Commit(Rotation& R,int Phase,int Index) {
+ const int Count=PoolCount(Phase);
+ if(Index<0||Index>=Count||!(Choices(R,Phase)&(1u<<Index)))return false;
+ const unsigned All=(1u<<Count)-1u;
+ if(R.Phase!=Phase||!(R.Remaining&All))R.Remaining=All;
+ R.Phase=Phase;
+ R.Remaining&=~(1u<<Index);
+ R.Last=Index;
+ return true;
+}
+inline constexpr float CastRange(Move M) {
+ return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;
 }
 inline constexpr Move Find(std::string_view Id) {
  for(God G:{God::Z,God::Nyra,God::Morvella})

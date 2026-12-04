@@ -294,6 +294,8 @@ private:
  bool bDivineSignatureActive = false;
  FName ActiveDivineMoveId = NAME_None;
  int32 DivineSignatureCastCount = 0;
+ MoonfallDivineAbilities::Rotation DivineRotation;
+ int32 CommittedDivineIndex=-1;
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
  float DivineSignatureInnerRadius = 0.f;

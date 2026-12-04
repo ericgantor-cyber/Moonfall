@@ -346,6 +346,7 @@ void AMoonfallEnemy::CancelDivineSignature() {
  // inactive state first, then notify exactly once with the captured move.
  const FName InterruptedMove = ActiveDivineMoveId;
  bDivineSignatureActive = false;
+ CommittedDivineIndex=-1;
  ActiveDivineMoveId = NAME_None;
  OnDivineAttackInterrupted(InterruptedMove);
 }
@@ -1396,10 +1397,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // A cast counts once at resolution, even when it misses. Staggers,
    // posture breaks, phase transitions and deaths do not consume an
    // alternate phase-three pattern before the cast actually resolves.
+   MoonfallDivineAbilities::Commit(DivineRotation,BossPhase,CommittedDivineIndex);
+   CommittedDivineIndex=-1;
    DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);
    bDivineSignatureActive = false;
    ActiveDivineMoveId = NAME_None;
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
   }
   if (bWithinDivineMarker || bWithinBasicAttack) {
    // Do not damage the hero through solid arena walls or cover.
@@ -1692,13 +1697,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
  // This checks existing state without adding extra AI ticks or nav queries.
- const auto DivineGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ const auto DivineGod=bBoss&&!DivineBossId.IsNone()?MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())):MoonfallDivineAbilities::God::None;
  const bool bDivineSignatureDue = bBoss
    && DivineGod!=MoonfallDivineAbilities::God::None
    && AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;
+ const int32 PlannedDivineIndex=bDivineSignatureDue
+   ?MoonfallDivineAbilities::Plan(DivineRotation,BossPhase,GetUniqueID(),DivineSignatureCastCount):-1;
+ const auto PlannedDivineMove=MoonfallDivineAbilities::Select(DivineGod,BossPhase,PlannedDivineIndex);
  const bool bDivineRangedCastCandidate = bDivineSignatureDue
    && WindupEndsAt < 0.f && Now >= NextAttackAt
-   && Distance > AttackRange && Distance <= 750.f;
+   && Distance > AttackRange && Distance <= 750.f
+   && Distance<=MoonfallDivineAbilities::CastRange(PlannedDivineMove);
  // Ranged spells need a clear sightline when the warning begins. Evaluate
  // only ready signatures and cache a result for half a second to avoid
  // extra line traces on every think tick around solid world geometry.
@@ -2165,9 +2174,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    bDivineSignatureActive = false;
    DivineSignatureInnerRadius = 0.f;
    if(bBoss&&DivineGod!=MoonfallDivineAbilities::God::None&&AttackSequence%DivineSignatureInterval==0){
-    const auto Move=MoonfallDivineAbilities::Select(DivineGod,BossPhase,DivineSignatureCastCount);
+    const auto Move=PlannedDivineMove;
     if(Move.Id){
      bDivineSignatureActive=true;
+     CommittedDivineIndex=PlannedDivineIndex;
      BossSpecialMove=0;
      DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;
      DivineSignatureRadius=Move.Outer;
