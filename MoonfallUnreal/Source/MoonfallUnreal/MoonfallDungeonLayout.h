@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallDungeonLayout.generated.h"
 
 class AMoonfallHeroPawn;
@@ -173,6 +174,11 @@ private:
  UPROPERTY()
  UBoxComponent* CacheDoorApproach=nullptr;
  void OpenCacheStoneDoor();
+ void AdvanceCacheDoorOpening();
+ FTimerHandle CacheDoorOpeningTimer;
+ int32 CacheDoorOpeningStep=0;
+ bool bCacheDoorReleased=false;
+ FVector CacheDoorClosedLocation=FVector::ZeroVector;
  int32 HiddenCacheChamber=INDEX_NONE;
  int32 FindHiddenCacheChamber() const;
  UFUNCTION()
