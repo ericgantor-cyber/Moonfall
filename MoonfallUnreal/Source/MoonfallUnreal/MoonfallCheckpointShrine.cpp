@@ -9,6 +9,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
+#include "MoonfallOptionalArt.h"
 #include "Kismet/GameplayStatics.h"
 
 AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
@@ -49,7 +50,7 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  ShrineBeacon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  // The imported reliquary replaces the primitive display only if present
  // and usable. Discovery volume, respawn height, label and light stay fixed.
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_LunarReliquary"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_LunarReliquary"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Reliquary(
       TEXT("/Game/MoonfallProduction/Meshes/SM_MF_LunarReliquary.SM_MF_LunarReliquary"));
   if (UStaticMesh* Imported=Reliquary.Get()) {
@@ -83,7 +84,7 @@ AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
  EclipseAltarArt->SetCastShadow(false);
  EclipseAltarArt->SetCullDistance(10000.f);
  EclipseAltarArt->SetVisibility(false);
- if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAltar"))){
+ if(MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAltar"));})){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Altar(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAltar.SM_MF_EclipseAltar"));
   if(UStaticMesh* Mesh=Altar.Get()){

@@ -10,6 +10,15 @@ class EnemyPathBudgetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
 
+    def test_pack_candidates_reuse_position_and_support_eligibility(self):
+        scan = self.source.split("int32 ScannedActors = 0;", 1)[1].split(
+            "if (bParentWinding || MoonfallPackTactics::ShouldYieldAttackSlot", 1)[0]
+        self.assertEqual(scan.count("Other->GetActorLocation()"), 1)
+        self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scan)
+        self.assertIn("const bool bSupportEligible=", scan)
+        self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::SupportHeal", scan)
+        self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::CanSupportWard", scan)
+
     def test_only_one_synchronous_path_query_still_cached(self):
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertLess(

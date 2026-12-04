@@ -2,6 +2,7 @@
 // One deterministic layout and navigation policy for UE5's Canvas renderer,
 // mouse hit tests, keyboard and controller. Pure C++17, testable without UE.
 #include "MoonfallTalentRules.h"
+#include "MoonfallMenuScale.h"
 #include <algorithm>
 #include <cmath>
 namespace MoonfallTalentWeb {
@@ -19,11 +20,16 @@ struct Layout {
  int FirstTier=1;
  double TileWidth=0, TileHeight=0;
  bool Valid=false;
+ float Scale=1.f;
+ double ToLogical(double Value)const{return Value/Scale;}
+ double ToPhysical(double Value)const{return Value*Scale;}
 };
 inline Layout ForViewport(double width,double height,int firstTier) {
  Layout p;
  if (!std::isfinite(width) || !std::isfinite(height)
   || width<520.0 || height<430.0)return p;
+ p.Scale=MoonfallMenuScale::Resolve(static_cast<float>(width),static_cast<float>(height));
+ width=p.ToLogical(width);height=p.ToLogical(height);
  p.Panel.W=std::min(1020.0,width-24.0);
  p.Panel.H=std::min(690.0,height-24.0);
  p.Panel.X=(width-p.Panel.W)*0.5;

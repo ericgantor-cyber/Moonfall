@@ -7,6 +7,36 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_optional_art_package_probes_cached_only_in_packaged_builds(self):
+        src = ROOT / "Source" / "MoonfallUnreal"
+        cache = (src / "MoonfallOptionalArt.h").read_text()
+        self.assertIn("#if WITH_EDITOR", cache)
+        self.assertIn("return Probe();", cache)
+        self.assertIn("static const bool Available=Probe();", cache)
+        self.assertNotIn("UObject*", cache)
+        for filename, count in (("MoonfallGroundLoot.cpp", 5),
+                                ("MoonfallDungeonLayout.cpp", 4),
+                                ("MoonfallCheckpointShrine.cpp", 2)):
+            source = (src / filename).read_text()
+            self.assertEqual(source.count("MoonfallOptionalArt::PackageAvailable("), count)
+            self.assertEqual(source.count("FPackageName::DoesPackageExist("), count)
+
+    def test_texture_and_mesh_quality_budgets(self):
+        import configparser
+        config = configparser.ConfigParser()
+        config.read(ROOT / "Config" / "DefaultScalability.ini")
+        for tier, (aniso, bias, pool, lod) in enumerate(zip(
+                (2, 4, 8, 16), (1, 0.5, 0, 0),
+                (512, 768, 1024, 1536), (1.5, 1.25, 1, 1))):
+            tex = config[f"TextureQuality@{tier}"]
+            self.assertEqual(tex.getint("r.MaxAnisotropy"), aniso)
+            self.assertEqual(tex.getfloat("r.Streaming.MipBias"), bias)
+            self.assertEqual(tex.getint("r.Streaming.PoolSize"), pool)
+            self.assertEqual(tex.getint("r.Streaming.LimitPoolSizeToVRAM"), 1)
+            self.assertEqual(tex.getint("r.Streaming.UsePerTextureBias"), 1)
+            self.assertEqual(config[f"ViewDistanceQuality@{tier}"].getfloat(
+                "r.StaticMeshLODDistanceScale"), lod)
+
     def test_meshes_have_valid_uvs_faces_and_material_slots(self):
         manifest = json.loads((ART / "manifest.json").read_text())
         self.assertEqual(manifest["destination"], "/Game/MoonfallProduction/Meshes")
@@ -203,7 +233,7 @@ class ProductionArtTests(unittest.TestCase):
         for name in ("TreasureUrnArt", "ShrineFocusArt"):
             self.assertIn(name + "->ClearInstances()", dungeon)
             self.assertIn(name + "->PreAllocateInstancesMemory(2*(ChamberCount-2))", dungeon)
-        art = dungeon.split("// Use the existing independent room-type calculation", 1)[1].split("Floors->AddInstance", 1)[0]
+        art = dungeon.split("// Use the existing independent room-type calculation", 1)[1].split("FloorBatch.Add", 1)[0]
         self.assertIn("const int32 RoomType=GetChamberType(Chamber)", art)
         self.assertIn("if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f)", art)
         self.assertIn("else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f)", art)
@@ -1192,10 +1222,12 @@ class ProductionArtTests(unittest.TestCase):
         fx = pawn.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact",1)[1].split("void AMoonfallHeroPawn::CastLeft()",1)[0]
         for token in ("bReduceMotion", "NM_DedicatedServer", "Point.ContainsNaN()",
                       "School==3", "SpellImpactSystems.IsValidIndex(School)",
-                      "ActiveSpellImpactFX.Num()>=4", "SpawnSystemAtLocation(",
+                      "ActiveSpellImpactFX.Num()>=Profile.MaxActive", "SpawnSystemAtLocation(",
                       "ENCPoolMethod::None", "WeakFX", "DestroyComponent()", "2.f,false"):
             self.assertIn(token, fx)
-        self.assertLess(fx.index("ActiveSpellImpactFX.Num()>=4"), fx.index("SpawnSystemAtLocation("))
+        self.assertLess(fx.index("ActiveSpellImpactFX.Num()>=Profile.MaxActive"), fx.index("SpawnSystemAtLocation("))
+        self.assertIn("SpellFXProfile(", fx)
+        self.assertIn("FSpellFXProfile{4,20", (src / "MoonfallImpactFeedback.h").read_text())
         self.assertNotIn("TakeSpellDamage", fx)
         self.assertNotIn("Mana -=", fx)
         cast = pawn.split("bool AMoonfallHeroPawn::TryCast(", 1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[0]
@@ -1206,7 +1238,7 @@ class ProductionArtTests(unittest.TestCase):
                       "GetNetMode()!=NM_DedicatedServer && !ResolvedImpactPoint.ContainsNaN()"):
             self.assertLess(cue.index(guard), cue.index("TryPlayAuthoredSpellImpact("))
         self.assertLess(cue.index("TryPlayAuthoredSpellImpact("), cue.index("DrawDebugSphere("))
-        self.assertIn("DrawDebugSphere(GetWorld(), ResolvedImpactPoint", cue)
+        self.assertIn("DrawDebugSphere(GetWorld(),ResolvedImpactPoint", cue)
         self.assertLess(cast.index("Mana -= Costs[School] * Multiplier;"),
                         cast.index("TryPlayAuthoredSpellImpact("))
 

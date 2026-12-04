@@ -14,6 +14,26 @@ HEADER = SRC / "MoonfallHeroPawn.h"
 
 
 class UnrealSpellBookTests(unittest.TestCase):
+    def test_spell_fx_cleanup_cancels_owned_timers(self):
+        hero = HERO.read_text()
+        header = HEADER.read_text()
+        self.assertIn("TArray<FActiveSpellFX,TInlineAllocator<4>>", header)
+        spawn = hero.split("bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(", 1)[1].split(
+            "void AMoonfallHeroPawn::ClearActiveSpellFX()", 1)[0]
+        self.assertIn("ClearTimer(ActiveSpellImpactFX[I].Cleanup)", spawn)
+        self.assertIn("SetTimer(Entry.Cleanup", spawn)
+        self.assertIn("bClearingSpellFX||bSpawningSpellFX", spawn)
+        self.assertIn("SpawnEpoch!=SpellFXEpoch", spawn)
+        self.assertIn("++SpellFXEpoch;", hero)
+        clear = hero.split("void AMoonfallHeroPawn::ClearActiveSpellFX()", 1)[1].split(
+            "void AMoonfallHeroPawn::CastLeft()", 1)[0]
+        self.assertLess(clear.index("ActiveSpellImpactFX.Reset()"), clear.index("ClearTimer(Entry.Cleanup)"))
+        self.assertLess(clear.index("ClearTimer(Entry.Cleanup)"), clear.index("Component->DestroyComponent()"))
+        for name in ("EndPlay(", "RespawnAtCheckpoint()"):
+            body = hero.split("void AMoonfallHeroPawn::" + name, 1)[1]
+            self.assertIn("ClearActiveSpellFX();", body[:1000])
+        self.assertIn("if (bReduceMotion) { ImpactCameraOffset = 0.f; ClearActiveSpellFX(); }", hero)
+
     def test_catalog_and_pointer_geometry_compile_and_run(self):
         compiler = shutil.which("g++") or shutil.which("clang++")
         if compiler is None:
@@ -106,6 +126,55 @@ int main() {
   if((Id==2||Id==3||Id==5)&&!DebuffActive(D.WeakenUntil,0.f))return 50;
   if((Id==4||Id==5||Id==6)&&!DebuffActive(D.ChillUntil,0.f))return 51;
  }
+ // Full research archive must fit at standard desktop resolutions.
+ for(int W:{760,1024,1280,1920,2560})for(int H:{624,720,768,900,1080,1440}){
+  const auto G=Layout(float(W),float(H),true);
+  if(!HasMasteryDetails(G)||!HasSageDetails(G)||!HasSageDiscoveryDetails(G)||!HasSageEncounterDetails(G))return 55;
+  if(G.DetailsY+222.f>G.EquipY+0.001f)return 56;
+  if(G.RowHeight<25.f||G.DetailsY<G.RowY+5.f*G.RowGap+G.RowHeight)return 57;
+  if(Hit(G,(G.EquipLeftX+3.f)*G.Scale,(G.EquipY+3.f)*G.Scale,true)!=EquipLeft)return 58;
+ }
+ // Measured labels never grow above preferred size or spill over row bounds.
+ if(FitLabelScale(1.f,100.f,20.f,200.f,30.f)!=1.f)return 72;
+ if(FitLabelScale(1.f,100.f,20.f,50.f,30.f)!=0.5f)return 73;
+ if(FitLabelScale(1.f,100.f,20.f,200.f,10.f)!=0.5f)return 74;
+ if(FitLabelScale(1.f,0.f,20.f,200.f,30.f)!=0.f)return 75;
+ if(FitLabelScale(1.f,100.f,20.f,-1.f,30.f)!=0.f)return 76;
+ if(FitLabelScale(std::numeric_limits<float>::quiet_NaN(),100.f,20.f,200.f,30.f)!=0.f)return 77;
+ // Shared logical viewport maps physical pointer coordinates in either direction.
+ for(int W:{1280,1920,2560,3440,3840,4096})for(int H:{720,1080,1440,2160}){
+  const auto V=MoonfallMenuScale::Viewport(float(W),float(H));
+  if(V.Scale<1.f||V.Scale>2.f||std::fabs(V.Width*V.Scale-W)>0.01f||std::fabs(V.Height*V.Scale-H)>0.01f)return 67;
+  for(float X:{0.f,10.f,V.Width*0.5f,V.Width})
+   if(std::fabs(V.ToLogical(V.ToPhysical(X))-X)>0.001f)return 68;
+  for(float Y:{0.f,12.f,V.Height*0.5f,V.Height})
+   if(std::fabs(V.ToLogical(V.ToPhysical(Y))-Y)>0.001f)return 69;
+ }
+ if(MoonfallMenuScale::Resolve(0.f,2160.f)!=1.f||MoonfallMenuScale::Resolve(std::numeric_limits<float>::quiet_NaN(),2160.f)!=1.f)return 70;
+ // 4K UHD, 1440p, ultrawide and DCI 4K: physical input must map to the
+ // same logical row/action as rendering, including the closed bag tab.
+ if(GrimoireScale(3840.f,2160.f,true)!=2.f||GrimoireScale(1920.f,1080.f,true)!=1.f)return 59;
+ if(std::fabs(GrimoireScale(2560.f,1440.f,true)-4.f/3.f)>0.001f)return 60;
+ if(GrimoireScale(3840.f,1080.f,true)!=1.f||GrimoireScale(3840.f,2160.f,false)!=2.f)return 61;
+ for(int W:{2560,3440,3840,4096,5120})for(int H:{1080,1440,2160}){
+  const auto G=Layout(float(W),float(H),true);
+  const float S=G.Scale;
+  if(S<1.f||S>2.f||G.Left*S<0.f||G.Top*S<0.f
+     ||(G.Left+G.Width)*S>float(W)+0.01f||(G.Top+G.Height)*S>float(H)+0.01f)return 62;
+  if(!HasSageEncounterDetails(G))return 63;
+  for(int I=0;I<6;++I){
+   const float X=(G.RowX+3.f)*S,Y=(G.RowY+I*G.RowGap+G.RowHeight*0.5f)*S;
+   if(Hit(G,X,Y,true)!=I||Hit(G,X,Y,true,true)!=SageRowActionBase+I)return 64;
+  }
+  if(Hit(G,(G.EquipLeftX+3.f)*S,(G.EquipY+3.f)*S,true,true)!=EquipLeft
+    ||Hit(G,(G.EquipRightX+3.f)*S,(G.EquipY+3.f)*S,true,true)!=EquipRight
+    ||Hit(G,(G.CloseX+3.f)*S,(G.CloseY+3.f)*S,true)!=Close
+    ||Hit(G,(SageTabX(G)+3.f)*S,(G.TabY+3.f)*S,true)!=SagePage)return 65;
+  const auto Bag=Layout(float(W),float(H),false);
+  if(Bag.Scale!=S||Hit(Bag,(Bag.TabX+3.f)*S,(Bag.TabY+3.f)*S,false)!=Tab)return 66;
+  const auto BV=MoonfallMenuScale::Viewport(float(W),float(H));
+  if(std::fabs(Bag.Left-(BV.Width-Bag.Width-12.f))>0.001f||std::fabs(Bag.Top-(BV.Height-Bag.Height)*0.5f)>0.001f)return 71;
+ }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
  const auto cooldown = Evaluate(0,100.f,100.f,70.f,100.f,1.f,0.2f,0.f,0.f);
@@ -172,6 +241,68 @@ int main() {
         self.assertIn("ApplySageTechnique(Technique,Enemy->ElementDebuffs,Time,true)",hero)
         self.assertIn("SageRowActionBase",hero)
         self.assertIn("bCanEquip=!bSagePage||Hero->HasSageTechnique",hud)
+
+    def test_options_and_wait_use_shared_resolution_transform(self):
+        hero=HERO.read_text()
+        hud=HUD.read_text()
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",hud)
+        self.assertIn("MoonfallMenuScale::Viewport(float(Width),float(Height))",hero)
+        self.assertIn("MouseX=OptionsViewport.ToLogical(MouseX);",hero)
+        self.assertIn("MouseY=OptionsViewport.ToLogical(MouseY);",hero)
+        self.assertIn("OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);",hud)
+        self.assertIn("OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);",hud)
+        for token in ("MenuWidth - 42.f","MenuWidth - 145.f","MenuWidth - 37.f","MenuTop + 63.f"):
+            self.assertIn(token,hero)
+            self.assertIn(token,hud)
+
+    def test_character_panel_scales_preview_tabs_and_profession_scroll(self):
+        hud=HUD.read_text()
+        hero=HERO.read_text()
+        self.assertIn("MoonfallCharacterPresentation::Resolve(ProfileViewport.Width,ProfileViewport.Height,",hud)
+        self.assertIn("C::HitView(L,V.ToLogical(X),V.ToLogical(Y))",hud)
+        self.assertIn("ImageX*BagScale,ImageY*BagScale,ImageW*BagScale,ImageH*BagScale",hud)
+        self.assertIn("MouseX=CharacterViewport.ToLogical(MouseX);MouseY=CharacterViewport.ToLogical(MouseY);",hero)
+        scroll=hero.split("void AMoonfallHeroPawn::StepProfessionScroll(",1)[1].split("\n}",1)[0]
+        self.assertIn("CharacterViewport.Height-24.f",scroll)
+        close=hero.split("bool AMoonfallHeroPawn::HitTestInventoryCloseButton(",1)[1].split("\n}",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(float(Width),float(Height))",close)
+
+    def test_combat_hud_scales_fixed_geometry_not_projected_damage(self):
+        hud=HUD.read_text()
+        fixed=hud.split("const auto HudViewport=",1)[1].split("// Backpack button shares exact geometry",1)[0]
+        self.assertIn("const float HudScale=HudViewport.Scale;",fixed)
+        self.assertIn("Size*HudScale",fixed)
+        self.assertIn("Thickness*HudScale",fixed)
+        self.assertIn("HudViewport.Height-2.28f*OrbRadius",fixed)
+        self.assertIn("FMath::Min(HudViewport.Width, HudViewport.Height)",fixed)
+        self.assertIn("DrawArc = [this, CX, CY, HudScale]",fixed)
+        projected=hud.split("// Reuse one controller lookup for every projected damage label",1)[1]
+        self.assertIn("ProjectWorldLocationToScreen",projected)
+        self.assertNotIn("HudViewport",projected)
+        self.assertNotIn("HudScale",projected)
+
+    def test_inventory_pointer_paths_use_logical_viewport(self):
+        hero=HERO.read_text()
+        hud=HUD.read_text()
+        for name in ("ScrollInventoryToMouseTrack","HitTestInventoryCloseButton",
+                     "HitTestInventorySortButton","HitTestInventorySearchButton",
+                     "HitTestInventoryEquipButton","HitTestInventoryRingStrip",
+                     "HitTestInventoryRow","HitTestInventoryBagDropSurface",
+                     "HitTestRightHandFavorite"):
+            body=hero.split("AMoonfallHeroPawn::"+name+"(",1)[1].split("\n}",1)[0]
+            self.assertIn("MoonfallMenuScale::Viewport(",body,name)
+            self.assertEqual(body.count("BagViewport.ToLogical("),2,name)
+        self.assertIn("Hero->bCharacterStatsOpen||!Hero->bSpellBookOpen",hud)
+        self.assertIn("MX=BagViewport.ToLogical(MX);MY=BagViewport.ToLogical(MY);",hud)
+        self.assertIn("true,BagScale);",hud)
+
+    def test_grimoire_scales_render_and_pointer_consistently(self):
+        hud=HUD.read_text()
+        book=(SRC/"MoonfallSpellBook.h").read_text()
+        self.assertIn("const float BookScale=Book.Scale;",hud)
+        self.assertIn("DrawText(Label,Ink,X*BookScale,Y*BookScale,Font,Scale*BookScale);",hud)
+        self.assertIn("DrawHoverFrame(X*BookScale,Y*BookScale,W*BookScale,H*BookScale);",hud)
+        self.assertIn("x/=g.Scale;y/=g.Scale;",book)
 
     def test_catalog_agrees_with_live_spell_costs_and_cooldowns(self):
         book = (SRC / "MoonfallSpellBook.h").read_text()
@@ -420,6 +551,13 @@ int main() {
   assert(!button.Hit(button.X,button.Y+button.H));
   assert(!button.Hit(std::numeric_limits<float>::quiet_NaN(),button.Y));
  }
+ const auto Bag1080=ResolveBagButton(1920.f,1080.f);
+ const auto Bag4K=ResolveBagButton(3840.f,2160.f);
+ assert(Bag1080.Valid&&Bag4K.Valid);
+ assert(Bag4K.X==2.f*Bag1080.X&&Bag4K.Y==2.f*Bag1080.Y);
+ assert(Bag4K.W==2.f*Bag1080.W&&Bag4K.H==2.f*Bag1080.H);
+ assert(Bag4K.Hit(Bag4K.X+Bag4K.W*.5f,Bag4K.Y+Bag4K.H*.5f));
+ assert(!Bag4K.Hit(Bag4K.X+Bag4K.W,Bag4K.Y));
  assert(!ResolveBagButton(319,240).Valid);
  assert(!ResolveBagButton(320,303).Valid);
  assert(FormatAmount(0)=="0");
@@ -505,7 +643,7 @@ int main() {
         self.assertEqual(strip.count("GetTextSize("), 1)
         self.assertIn("MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight", strip)
         self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
-        self.assertIn("DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
+        self.assertIn("BagText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
         self.assertIn('FString(TEXT("B: "))+GetBagCurrencyLabel()', hud)
         self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY)", hud)
         self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)

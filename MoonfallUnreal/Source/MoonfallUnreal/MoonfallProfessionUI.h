@@ -1,9 +1,15 @@
 #pragma once
 namespace MoonfallProfessionUI {
  constexpr int LineCount=25;
+ constexpr float RowTop=123.f,RowHeight=22.f,NavBottom=65.f,NavHeight=28.f,Inset=15.f;
+ constexpr float NavTop(float PanelHeight){return PanelHeight-NavBottom-NavHeight;}
+ constexpr int NavDirection(float X,float Y,float L,float T,float W,float H){
+  return W>2.f*Inset&&X>=L+Inset&&X<L+W-Inset&&Y>=T+NavTop(H)&&Y<T+H-NavBottom
+   ?(X<L+W*.5f?-1:1):0;
+ }
  constexpr int Rows(float PanelHeight) {
   if(!(PanelHeight>=280.f)) return 1;
-  const int N=int((PanelHeight-206.f)/22.f);
+  const int N=int((NavTop(PanelHeight)-RowTop)/RowHeight);
   return N<1?1:N>LineCount?LineCount:N;
  }
  constexpr int Start(int Offset,int Visible) {
@@ -14,4 +20,8 @@ namespace MoonfallProfessionUI {
   const int Current=Start(Offset,Visible);
   return Direction==1?Start(Current+1,Visible):Direction==-1?Start(Current-1,Visible):Current;
  }
+ static_assert(Rows(280.f)==2&&Rows(860.f)==25,"Rows fit above navigation");
+ static_assert(Start(99,2)==23&&Step(23,2,1)==23&&Step(0,2,-1)==0,"Scroll clamps");
+ static_assert(NavDirection(20,189,0,0,300,280)==-1&&NavDirection(250,189,0,0,300,280)==1,"Navigation halves");
+ static_assert(NavDirection(20,186,0,0,300,280)==0&&NavDirection(20,215,0,0,300,280)==0,"Navigation bounds");
 }

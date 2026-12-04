@@ -433,7 +433,7 @@ int main(){
                       "MoonfallRoadLandmarks::ArtProfiles[ZoneIndex]",
                       "FVector(X,Side*ChamberWidth*0.5f,300.f+Art.CrownHeight*50.f)"):
             self.assertIn(token,dungeon)
-        self.assertEqual(dungeon.count("WallCrownArt->AddInstance("),1)
+        self.assertEqual(dungeon.count("WallCrownArt->AddInstances("),1)
 
     def test_danger_changes_npc_activity_and_local_routines(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
@@ -1261,7 +1261,7 @@ int main(){
         self.assertNotIn("NewObject",global_light)
         self.assertNotIn("SetLightColor",global_light)
         self.assertLess(global_light.index("if(LastGlobalLightBucket==Bucket)return;"),global_light.index("Light->SetIntensity("))
-        self.assertIn("LivingArena->UpdateCelestialGlobalLighting(IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
+        self.assertIn("LivingArena->UpdateCelestialGlobalLighting(CelestialNow);",mode)
         end=arena.split("void AMoonfallArena::EndPlay(",1)[1].split("\n}",1)[0]
         self.assertIn("Light->SetIntensity(CelestialBaseIntensity);",end)
 
@@ -1444,7 +1444,7 @@ int main(){
         self.assertIn("if (!EventHint.IsEmpty()) Context=EventHint;",tracker)
         self.assertIn("if (!bSanctuaryObjective && GetWorld())",tracker)
         self.assertIn('Context = TEXT("OPTIONAL: Exit via the south gate whenever ready");',tracker)
-        self.assertIn("DrawText(Objective,",tracker)
+        self.assertIn("HudText(Objective,",tracker)
         self.assertNotIn("TActorIterator",tracker)
 
     def test_ambient_spawn_gate_includes_every_modal_without_freezing_existing_events(self):
@@ -1470,7 +1470,7 @@ int main(){
         self.assertIn("RegisterLivingResident(*It);",mode)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
         self.assertIn("NPC->WitnessNearbyDanger(Now);",mode)
-        self.assertIn("LivingArena->UpdateRegionWeather(Now,IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);",mode)
+        self.assertIn("LivingArena->UpdateRegionWeather(Now,CelestialNow);",mode)
         self.assertIn("MoonfallLivingSimulation::MayEncounter(",mode)
         self.assertIn("Hero->IsNearStartingSanctuary()",mode)
         self.assertIn("HeroLocation.Y > -1800.f",mode)
@@ -2817,8 +2817,8 @@ int main(){
     def test_pack_coordination_isolates_floors_and_practice_actors(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         block=enemy.split("// Small-pack coordination:",1)[1].split("// Alternate quick strikes",1)[0]
-        for guard in ("Other->ActorHasTag(PracticeSimulationTag)","Other->GetActorLocation().ContainsNaN()",
-                      "FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0"):
+        for guard in ("Other->ActorHasTag(PracticeSimulationTag)","AllyPosition.ContainsNaN()",
+                      "FMath::Abs(AllyPosition.Z-PackOrigin.Z)>100.0"):
             self.assertLess(block.index(guard),block.index("++ConsideredAllies;"))
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32",block)
         self.assertEqual(block.count("TActorIterator<AMoonfallEnemy>"),1)
@@ -2895,5 +2895,37 @@ int main(){
             self.assertIn("FText::FromString("+name+"[DialogueVariant])",pulse)
         self.assertIn("RegionRumors[Region]",pulse)
         self.assertNotIn("SetTimer(",pulse)
+
+class AtlasResolutionContract(unittest.TestCase):
+    def test_atlas_scaling_and_input_use_same_logical_space(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        atlas=hud.split("if (Hero->bAtlasOpen) {",1)[1].split("if (Hero->bOptionsOpen) {",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",atlas)
+        self.assertIn("AtlasPointerX=AtlasViewport.ToLogical(AtlasPointerX)",atlas)
+        self.assertIn("AtlasPointerY=AtlasViewport.ToLogical(AtlasPointerY)",atlas)
+        self.assertIn("Size*AtlasScale",atlas)
+        self.assertIn("J::PageRows(AtlasViewport.Height)",atlas)
+        clicks=hero.split("// Keep hit tests in sync with MoonfallCombatHUD's Atlas panel.",1)[1].split("// All native modal panels own their mouse input",1)[0]
+        self.assertIn("MouseX=AtlasViewport.ToLogical(MouseX);MouseY=AtlasViewport.ToLogical(MouseY);",clicks)
+        self.assertIn("MoonfallQuestJournal::PageRows(AtlasViewport.Height)",clicks)
+        self.assertIn("J::PageRows(AtlasViewport.Height)",hero)
+
+class ResidentResolutionContract(unittest.TestCase):
+    def test_resident_scaled_hover_and_click_share_geometry(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        panel=hud.split("// Native Canvas resident menu.",1)[1].split("if (Hero->bAtlasOpen)",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",panel)
+        self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",panel)
+        self.assertIn("CursorX=ResidentViewport.ToLogical(CursorX);CursorY=ResidentViewport.ToLogical(CursorY);",panel)
+        self.assertIn("Size*ResidentScale",panel)
+        self.assertIn("false,ResidentScale);",panel)
+        surface=hero.split("bool AMoonfallHeroPawn::HasResidentContextPointerSurface(",1)[1].split("\n}",1)[0]
+        self.assertIn("ViewportWidth=ResidentViewport.Width;ViewportHeight=ResidentViewport.Height;",surface)
+        click=hero.split("if (!HasResidentContextPointerSurface(Width,Height)",1)[1].split("\n}",1)[0]
+        self.assertIn("MouseX=ResidentViewport.ToLogical(MouseX);MouseY=ResidentViewport.ToLogical(MouseY);",click)
+        self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",click)
+        self.assertLess(click.index("ResidentViewport.ToLogical(MouseX)"),click.index("GetResidentContextActionBounds("))
 
 if __name__=="__main__":unittest.main()

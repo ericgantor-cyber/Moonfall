@@ -395,11 +395,13 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return Open;
  PC->GetViewportSize(W,H);
  if(W<304||H<304||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return Open;
+ const auto RuneLayout=MoonfallMenuScale::RunePanel(float(W),float(H));
+ X=RuneLayout.View.ToLogical(X);Y=RuneLayout.View.ToLogical(Y);
  if(!Open){
   if(X>=12.f&&X<=152.f&&Y>=100.f&&Y<=132.f){ToggleRunePanel();return true;}
   return false;
  }
- const float PW=FMath::Min(560.f,float(W)-24.f),L=(float(W)-PW)*0.5f,T=(float(H)-280.f)*0.5f;
+ const float PW=RuneLayout.Width,L=RuneLayout.Left,T=RuneLayout.Top;
  if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
  if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
  if(Y>=T+46.f&&Y<T+78.f){if(X<L+PW*0.5f){if(bRuneForgeMode)ToggleRuneForgeMode();}else if(!bRuneForgeMode)ToggleRuneForgeMode();return true;}
@@ -2601,11 +2603,13 @@ bool AMoonfallHeroPawn::ScrollInventoryToMouseTrack()
  }
  const int32 Rows = GetInventoryVisibleRows();
  if (Rows <= 0) { bInventoryScrollbarDragging = false; return false; }
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-   FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+   FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float TrackX = Left + PanelWidth - 11.f;
  const float TrackY = Top + 145.f;
  const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
@@ -2645,11 +2649,13 @@ bool AMoonfallHeroPawn::HitTestInventoryCloseButton() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY))
   return false;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-   FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+   FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float SortWidth = PanelWidth < 550.f ? 105.f : 172.f;
  const float SortX = Left + PanelWidth - SortWidth - 14.f;
  const float CloseX = bCharacterStatsOpen ? Left + PanelWidth - 42.f : SortX - 36.f;
@@ -2669,11 +2675,13 @@ bool AMoonfallHeroPawn::HitTestInventorySortButton() const
  PC->GetViewportSize(Width, Height);
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return false;
- const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  // Right-docked inventory. Match MoonfallCombatHUD Canvas geometry exactly.
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float SortWidth = PanelWidth < 550.f ? 105.f : 172.f;
  const float SortX = Left + PanelWidth - SortWidth - 14.f;
  const float SortY = Top + 14.f;
@@ -2687,9 +2695,11 @@ bool AMoonfallHeroPawn::HitTestInventorySearchButton() const {
  int32 W=0,H=0;float X=0.f,Y=0.f;
  PC->GetViewportSize(W,H);
  if(!PC->GetMousePosition(X,Y)||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return false;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(W)-24.f,float(W)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(H)-24.f));
- const float Left=float(W)-PanelWidth-12.f,Top=(float(H)-PanelHeight)*0.5f;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(W),float(H));
+ X=BagViewport.ToLogical(X);Y=BagViewport.ToLogical(Y);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  return X>=Left+PanelWidth-112.f&&X<=Left+PanelWidth-14.f&&Y>=Top+44.f&&Y<=Top+59.f;
 }
 
@@ -2705,12 +2715,14 @@ bool AMoonfallHeroPawn::HitTestInventoryEquipButton() const
  PC->GetViewportSize(Width, Height);
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return false;
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f,
-     FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
+     FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
  if (PanelWidth < 550.f) return false; // compact layout leaves this button hidden
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float EquipX = Left + PanelWidth - 186.f;
  const float EquipY = Top + 87.f;
  return MouseX >= EquipX && MouseX <= EquipX + 172.f &&
@@ -2798,10 +2810,12 @@ int32 AMoonfallHeroPawn::HitTestInventoryRingStrip() const
  PC->GetViewportSize(Width,Height);
  if(Width<=0||Height<=0||!PC->GetMousePosition(MouseX,MouseY)
      ||!FMath::IsFinite(MouseX)||!FMath::IsFinite(MouseY))return INDEX_NONE;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(Width)-24.f,float(Width)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(Height)-24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
  if(PanelHeight<420.f)return INDEX_NONE;
- const float Left=float(Width)-PanelWidth-12.f,Top=(float(Height)-PanelHeight)*0.5f;
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  const float HelpOffset=PanelHeight>=500.f?270.f:230.f;
  const float RingX=Left+18.f,RingY=Top+PanelHeight-HelpOffset+20.f;
  const float RingWidth=(PanelWidth-36.f)/MoonfallEquipmentLayout::RingSlotCount;
@@ -2820,7 +2834,8 @@ int32 AMoonfallHeroPawn::GetInventoryVisibleRows() const
  if (APlayerController* Controller = Cast<APlayerController>(GetController()))
   Controller->GetViewportSize(ViewWidth, ViewHeight);
  // Match the Canvas panel height and reserve footer/stat space.
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(ViewHeight) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(ViewWidth),float(ViewHeight));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  return FMath::Clamp(FMath::FloorToInt((PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / 25.f), 2, 20);
 }
 
@@ -2877,11 +2892,13 @@ int32 AMoonfallHeroPawn::HitTestInventoryRow() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY))
   return INDEX_NONE;
- const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
- const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, float(Height) - 24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth = FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
+ const float PanelHeight = FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f));
  // Right-docked inventory. Match MoonfallCombatHUD Canvas geometry exactly.
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const int32 Rows = GetInventoryVisibleRows();
  if (Rows <= 0 || InventoryItemCodes.IsEmpty()) return INDEX_NONE;
  const float Spacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);
@@ -2915,10 +2932,12 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
  PC->GetViewportSize(Width,Height);
  if(Width<=0||Height<=0||!PC->GetMousePosition(MouseX,MouseY)
      ||!FMath::IsFinite(MouseX)||!FMath::IsFinite(MouseY))return false;
- const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(float(Width)-24.f,float(Width)*0.48f)));
- const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,float(Height)-24.f));
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
+ const float PanelWidth=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(BagViewport.Width-24.f,BagViewport.Width*0.48f)));
+ const float PanelHeight=FMath::Min(860.f,FMath::Max(280.f,BagViewport.Height-24.f));
  if(PanelHeight<420.f)return false;
- const float Left=float(Width)-PanelWidth-12.f,Top=(float(Height)-PanelHeight)*0.5f;
+ const float Left=BagViewport.Width-PanelWidth-12.f,Top=(BagViewport.Height-PanelHeight)*0.5f;
  const int32 Rows=GetInventoryVisibleRows();
  const float Spacing=FMath::Max(21.f,(PanelHeight-(PanelHeight>=500.f?430.f:390.f))/Rows);
  const float FirstY=Top+145.f;
@@ -3770,8 +3789,15 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   if (!TryPlayAuthoredSpellImpact(School, ResolvedImpactPoint, Multiplier)
       && IsValid(this) && !IsActorBeingDestroyed() && GetWorld()
       && !bReduceMotion && GetNetMode()!=NM_DedicatedServer) {
-   DrawDebugSphere(GetWorld(), ResolvedImpactPoint, 24.f * Multiplier, 12, ImpactColor, false, 0.22f, 0, 2.f);
-   DrawDebugLine(GetWorld(), ResolvedImpactOrigin, ResolvedImpactPoint, ImpactColor, false, 0.12f, 0, 1.5f);
+   const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+   const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
+   const float FXNow=GetWorld()->GetTimeSeconds();
+   if(MoonfallImpactFeedback::AllowFallbackFX(FXNow,LastFallbackSpellFXAt,Profile)){
+    LastFallbackSpellFXAt=FXNow;
+    const float Size=24.f*FMath::Clamp(Multiplier,0.5f,2.f);
+    DrawDebugSphere(GetWorld(),ResolvedImpactPoint,Size,Profile.Segments,ImpactColor,false,0.22f,0,Profile.Thickness);
+    DrawDebugLine(GetWorld(),ResolvedImpactOrigin,ResolvedImpactPoint,ImpactColor,false,0.12f,0,Profile.Thickness*0.75f);
+   }
   }
  }
  if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -3825,29 +3851,52 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
-     ||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
+     ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
      ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
- ActiveSpellImpactFX.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& FX){return !FX.IsValid();});
- // At most four active components per caster; preserve the existing cue at capacity.
- if (ActiveSpellImpactFX.Num()>=4) return false;
+ TGuardValue<bool> SpawnGuard(bSpawningSpellFX,true);
+ const uint32 SpawnEpoch=SpellFXEpoch;
+ for(int32 I=ActiveSpellImpactFX.Num()-1;I>=0;--I){
+  if(ActiveSpellImpactFX[I].Component.IsValid())continue;
+  GetWorld()->GetTimerManager().ClearTimer(ActiveSpellImpactFX[I].Cleanup);
+  ActiveSpellImpactFX.RemoveAtSwap(I);
+ }
+ // Keep the four-component upper bound; low quality reduces active effects.
+ const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+ const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
+ if (ActiveSpellImpactFX.Num()>=Profile.MaxActive) return false;
  UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(
      this,System,Point,FRotator::ZeroRotator,FVector(FMath::Clamp(Multiplier,0.5f,2.f)),
      true,true,ENCPoolMethod::None,true);
  if (!IsValid(FX)) return false;
  // Niagara activation can synchronously notify external code. Do not
  // retain a component or schedule a cleanup timer on a torn-down caster.
- if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) {
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion || !bEnableAuthoredSpellVFX || SpawnEpoch!=SpellFXEpoch) {
   FX->DestroyComponent();
   return false;
  }
- ActiveSpellImpactFX.Add(FX);
- // Even an incorrectly authored looping system is removed after two seconds.
- TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
- FTimerHandle Cleanup;
- GetWorld()->GetTimerManager().SetTimer(Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
+ // Keep the cleanup handle next to its weak component. Finished effects
+ // can be pruned without leaving orphaned timers until their deadline.
+ FActiveSpellFX Entry;
+ Entry.Component=FX;
+ const TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
+ GetWorld()->GetTimerManager().SetTimer(Entry.Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
   if (UNiagaraComponent* Component=WeakFX.Get()) Component->DestroyComponent();
  }),2.f,false);
+ ActiveSpellImpactFX.Add(Entry);
  return true;
+}
+void AMoonfallHeroPawn::ClearActiveSpellFX(){
+ if(bClearingSpellFX)return;
+ TGuardValue<bool> ClearGuard(bClearingSpellFX,true);
+ ++SpellFXEpoch;
+ auto Pending=MoveTemp(ActiveSpellImpactFX);
+ ActiveSpellImpactFX.Reset();
+ // Cancel all timers before destroying components; Niagara can notify
+ // external code synchronously during destruction.
+ if(UWorld* World=GetWorld())
+  for(auto& Entry:Pending)World->GetTimerManager().ClearTimer(Entry.Cleanup);
+ for(auto& Entry:Pending)
+  if(auto* Component=Entry.Component.Get())Component->DestroyComponent();
 }
 void AMoonfallHeroPawn::CastLeft()
 {
@@ -4097,12 +4146,14 @@ int32 AMoonfallHeroPawn::HitTestRightHandFavorite() const
  if (Width <= 0 || Height <= 0 || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return INDEX_NONE;
  // Keep these coordinates identical to the seven-button inventory HUD.
+ const auto BagViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=BagViewport.ToLogical(MouseX);MouseY=BagViewport.ToLogical(MouseY);
  const float PanelWidth = FMath::Min(720.f,
-     FMath::Max(280.f, FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)));
+     FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)));
  const float PanelHeight = FMath::Min(860.f,
-     FMath::Max(280.f, float(Height) - 24.f));
- const float Left = float(Width) - PanelWidth - 12.f;
- const float Top = (float(Height) - PanelHeight) * 0.5f;
+     FMath::Max(280.f, BagViewport.Height - 24.f));
+ const float Left = BagViewport.Width - PanelWidth - 12.f;
+ const float Top = (BagViewport.Height - PanelHeight) * 0.5f;
  const float StripX = Left + 18.f;
  const float StripY = Top + 119.f;
  const float SlotWidth = (PanelWidth - 36.f) / 7.f;
@@ -5378,7 +5429,11 @@ void AMoonfallHeroPawn::CycleGraphicsQuality() {
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
  if (!Settings) return;
  const int32 Next = (Settings->GetOverallScalabilityLevel() + 1) % 4;
+ float Scale=100.f,Normalized=0.f,MinScale=50.f,MaxScale=100.f;
+ Settings->GetResolutionScaleInformationEx(Scale,Normalized,MinScale,MaxScale);
  Settings->SetOverallScalabilityLevel(Next);
+ if(FMath::IsFinite(Scale)&&FMath::IsFinite(MinScale)&&FMath::IsFinite(MaxScale)&&MinScale<=MaxScale)
+  Settings->SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale));
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
  StageAudit.Reset();
@@ -5420,7 +5475,8 @@ void AMoonfallHeroPawn::StepProfessionScroll(int32 Direction) {
  if(!bInventoryOpen||!bCharacterStatsOpen||!bCharacterProfessionsPageOpen||!HasWaterProfessionsPage()||bOptionsOpen) return;
  int32 W=0,H=0;
  if(const auto* PC=Cast<APlayerController>(Controller)) PC->GetViewportSize(W,H);
- const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(H)-24.f));
+ const auto CharacterViewport=MoonfallMenuScale::Viewport(float(W),float(H));
+ const float PanelH=FMath::Min(860.f,FMath::Max(280.f,CharacterViewport.Height-24.f));
  ProfessionScroll=MoonfallProfessionUI::Step(ProfessionScroll,MoonfallProfessionUI::Rows(PanelH),Direction);
 }
 void AMoonfallHeroPawn::StepCharacterPage(int32 Direction)
@@ -5588,7 +5644,8 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
  namespace J=MoonfallQuestJournal;
- QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(float(ViewH)),
+ const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+ QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
      J::Count(GetActiveQuestMask()),Direction);
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
@@ -6261,6 +6318,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ClearActiveSpellFX();
  ClearMoralityAdornments();
  ReleaseBackpackPointer();
  CloseInventorySearch();
@@ -6318,6 +6376,7 @@ void AMoonfallHeroPawn::ExportBugReport() {
   Report->SetNumberField(TEXT("width"),Resolution.X);
   Report->SetNumberField(TEXT("height"),Resolution.Y);
   Report->SetNumberField(TEXT("quality"),Settings->GetOverallScalabilityLevel());
+  Report->SetNumberField(TEXT("frame_rate_limit"),Settings->GetFrameRateLimit());
  }
  TArray<TSharedPtr<FJsonValue>> Events;
  for (std::size_t Index=0;Index<BugBreadcrumbs.Size();++Index) {
@@ -6415,7 +6474,7 @@ void AMoonfallHeroPawn::OptionsUp() {
   return;
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(-1);return;}
- if (bOptionsOpen) OptionsSelection = (OptionsSelection + 7) % 8;
+ if (bOptionsOpen) OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsDown() {
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
@@ -6461,7 +6520,7 @@ void AMoonfallHeroPawn::OptionsDown() {
   return;
  }
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(1);return;}
- if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % 8;
+ if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
@@ -6521,7 +6580,7 @@ void AMoonfallHeroPawn::OptionsRight() {
 void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
  if(bOptionsOpen&&bCelestialWaitOpen){AdjustCelestialWait(Direction);return;}
  if (!bOptionsOpen || !GEngine || (Direction != -1 && Direction != 1)
-     || OptionsSelection < 0 || OptionsSelection > 7) return;
+     || OptionsSelection < 0 || OptionsSelection >= MoonfallPerformance::OptionCount) return;
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
  if (!Settings) return;
  if (OptionsSelection == 0) {
@@ -6557,14 +6616,18 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const float UpperScale=FMath::Min(100.f, MaxScale);
   if (!FMath::IsFinite(CurrentScale) || !FMath::IsFinite(MinScale)
       || !FMath::IsFinite(MaxScale) || LowerScale>UpperScale) return;
-  const float NextScale=FMath::Clamp(CurrentScale + Direction * 10.f, LowerScale, UpperScale);
+  const float NextScale=MoonfallPerformance::StepRenderScale(CurrentScale,MinScale,MaxScale,Direction);
   if (FMath::IsNearlyEqual(CurrentScale, NextScale)) return;
   Settings->SetResolutionScaleValueEx(NextScale);
  } else if (OptionsSelection == 2) {
   const int32 CurrentQuality=Settings->GetOverallScalabilityLevel();
   const int32 NextQuality=FMath::Clamp(CurrentQuality + Direction, 0, 3);
   if (CurrentQuality==NextQuality) return;
+  float Scale=100.f,Normalized=0.f,MinScale=50.f,MaxScale=100.f;
+  Settings->GetResolutionScaleInformationEx(Scale,Normalized,MinScale,MaxScale);
   Settings->SetOverallScalabilityLevel(NextQuality);
+  if(FMath::IsFinite(Scale)&&FMath::IsFinite(MinScale)&&FMath::IsFinite(MaxScale)&&MinScale<=MaxScale)
+   Settings->SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale));
  } else if (OptionsSelection == 3) {
   FrameGenerationPreference = FMath::Clamp(FrameGenerationPreference + Direction, 0, 2);
   // Store user preference only. The feature remains inactive without vendor integration.
@@ -6575,7 +6638,7 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   return;
  } else if (OptionsSelection == 4) {
   bReduceMotion = Direction > 0;
-  if (bReduceMotion) ImpactCameraOffset = 0.f;
+  if (bReduceMotion) { ImpactCameraOffset = 0.f; ClearActiveSpellFX(); }
   if (GConfig) {
    GConfig->SetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
    GConfig->Flush(false, GGameUserSettingsIni);
@@ -6604,6 +6667,11 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const EWindowMode::Type NextMode = NextIndex == 0 ? EWindowMode::Windowed
       : NextIndex == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen;
   Settings->SetFullscreenMode(NextMode);
+ } else if(OptionsSelection==8){
+  const float Current=Settings->GetFrameRateLimit();
+  const float Next=MoonfallPerformance::StepFrameLimit(Current,Direction);
+  if(!FMath::IsFinite(Next)||FMath::IsNearlyEqual(Current,Next))return;
+  Settings->SetFrameRateLimit(Next);
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
@@ -8442,6 +8510,7 @@ void AMoonfallHeroPawn::TalentPointerClick() {
  if (!PC->GetMousePosition(X,Y) || !FMath::IsFinite(X) || !FMath::IsFinite(Y))return;
  const auto Layout=MoonfallTalentWeb::ForViewport(ViewW,ViewH,TalentWebFirstTier);
  if (!Layout.Valid)return;
+ X=static_cast<float>(Layout.ToLogical(X));Y=static_cast<float>(Layout.ToLogical(Y));
  if (MoonfallTalentWeb::CloseRect(Layout).Hit(X,Y)) { ToggleTalentWeb();return; }
  for(int B=0;B<3;++B)
   if(MoonfallTalentWeb::BranchTab(Layout,B).Hit(X,Y)) {
@@ -9579,6 +9648,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  WaterRecoveryVolume.Reset();
  WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
+ ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
  LastOffensiveImpactAt = -100.f;
  // Defensive recovery for older saves, forced respawns, and transient
@@ -10784,6 +10854,8 @@ FBox2D AMoonfallHeroPawn::GetResidentContextActionBounds(int32 Row,float PanelWi
  return FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+Pitch-10.f));
 }
 bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, float ViewportHeight) const {
+ const auto ResidentViewport=MoonfallMenuScale::Viewport(ViewportWidth,ViewportHeight);
+ ViewportWidth=ResidentViewport.Width;ViewportHeight=ResidentViewport.Height;
  return FMath::IsFinite(ViewportWidth) && FMath::IsFinite(ViewportHeight)
      && ViewportWidth >= 284.f && ViewportHeight >= 294.f
      && GetResidentContextRowPitch(GetResidentContextPanelHeight(ViewportHeight)) >= 32.f;
@@ -10802,10 +10874,12 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
    if (ViewW >= 300 && ViewH >= 240 && PC->bShowMouseCursor && PC->GetMousePosition(MouseX, MouseY)
        && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
     // Keep hit tests in sync with MoonfallCombatHUD's Atlas panel.
-    const float PanelW = FMath::Min(900.f, float(ViewW) - 24.f);
-    const float PanelH = FMath::Min(650.f, float(ViewH) - 24.f);
-    const float PanelL = (float(ViewW) - PanelW) * 0.5f;
-    const float PanelT = (float(ViewH) - PanelH) * 0.5f;
+    const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+    MouseX=AtlasViewport.ToLogical(MouseX);MouseY=AtlasViewport.ToLogical(MouseY);
+    const float PanelW = FMath::Min(900.f, AtlasViewport.Width - 24.f);
+    const float PanelH = FMath::Min(650.f, AtlasViewport.Height - 24.f);
+    const float PanelL = (AtlasViewport.Width - PanelW) * 0.5f;
+    const float PanelT = (AtlasViewport.Height - PanelH) * 0.5f;
     const float CloseX = PanelL + PanelW - 42.f;
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= PanelT + 12.f && MouseY <= PanelT + 40.f) {
@@ -10823,7 +10897,7 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     }
     if(bQuestLogOpen) {
      if (QuestButtons.HitAuto(MouseX-PanelL,MouseY-PanelT)) { ResetQuestTracking(); return; }
-     const int Rows=MoonfallQuestJournal::PageRows(float(ViewH));
+     const int Rows=MoonfallQuestJournal::PageRows(AtlasViewport.Height);
      const int Count=MoonfallQuestJournal::Count(GetActiveQuestMask());
      const int Selected=FMath::Clamp(QuestLogSelection,0,FMath::Max(0,Count-1));
      const int Start=MoonfallQuestJournal::PageStart(Selected,Rows);
@@ -10918,10 +10992,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
    if (Width >= 264 && Height >= 304 && PC->bShowMouseCursor
        && PC->GetMousePosition(MouseX, MouseY)
        && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
-    const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, float(Width) - 24.f));
-    const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, float(Height) - 24.f));
-    const float MenuLeft = (float(Width) - MenuWidth) * 0.5f;
-    const float MenuTop = (float(Height) - MenuHeight) * 0.5f;
+    const auto OptionsViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+    MouseX=OptionsViewport.ToLogical(MouseX);
+    MouseY=OptionsViewport.ToLogical(MouseY);
+    const float MenuWidth = FMath::Min(560.f, FMath::Max(240.f, OptionsViewport.Width - 24.f));
+    const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
+    const float MenuLeft = (OptionsViewport.Width - MenuWidth) * 0.5f;
+    const float MenuTop = (OptionsViewport.Height - MenuHeight) * 0.5f;
     const float CloseX = MenuLeft + MenuWidth - 42.f;
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= MenuTop + 12.f && MouseY <= MenuTop + 40.f) {
@@ -10942,14 +11019,14 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
         && MouseY>=MenuTop+42.f && MouseY<=MenuTop+60.f) {
      ExportBugReport();
     } else {
-     // Match all eight options rows and +/- button bounds to MoonfallCombatHUD.
-     const float RowGap = (MenuHeight - 130.f) / 8.f;
+     // Match all options rows and +/- button bounds to MoonfallCombatHUD.
+     const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
      const float RowHeight = FMath::Min(38.f, RowGap - 2.f);
      const float FirstRowY = MenuTop + 63.f;
      const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);
      const float RowY = FirstRowY + ClickedRow * RowGap;
      if (MouseX >= MenuLeft + 10.f && MouseX <= MenuLeft + MenuWidth - 10.f
-         && ClickedRow >= 0 && ClickedRow < 8
+         && ClickedRow >= 0 && ClickedRow < MoonfallPerformance::OptionCount
          && MouseY >= RowY && MouseY <= RowY + RowHeight) {
       OptionsSelection = ClickedRow;
       const float MinusX = MenuLeft + MenuWidth - 145.f;
@@ -10987,11 +11064,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
         && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
      if(auto* HUD=Cast<AMoonfallCombatHUD>(PC->GetHUD()))
       if(HUD->HandleCharacterPreviewPointer(this,MouseX,MouseY,ViewW,ViewH))return;
+     const auto CharacterViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+     MouseX=CharacterViewport.ToLogical(MouseX);MouseY=CharacterViewport.ToLogical(MouseY);
      const float PanelW=FMath::Min(720.f,FMath::Max(280.f,
-        FMath::Min(float(ViewW)-24.f,float(ViewW)*0.48f)));
-     const float PanelH=FMath::Min(860.f,FMath::Max(280.f,float(ViewH)-24.f));
-     const float PanelL=float(ViewW)-PanelW-12.f;
-     const float PanelT=(float(ViewH)-PanelH)*0.5f;
+        FMath::Min(CharacterViewport.Width-24.f,CharacterViewport.Width*0.48f)));
+     const float PanelH=FMath::Min(860.f,FMath::Max(280.f,CharacterViewport.Height-24.f));
+     const float PanelL=CharacterViewport.Width-PanelW-12.f;
+     const float PanelT=(CharacterViewport.Height-PanelH)*0.5f;
      // Only the visible Stats & Gear header may toggle authored appearance.
      if (!bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
       for (const int32 Slot : {3, 10}) {
@@ -11019,8 +11098,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
        }
       }
      }
-     if(bCharacterProfessionsPageOpen&&MouseY>=PanelT+PanelH-83.f&&MouseY<PanelT+PanelH-65.f&&MouseX>=PanelL+15.f&&MouseX<PanelL+PanelW-15.f) {
-      StepProfessionScroll(MouseX<PanelL+PanelW*.5f?-1:1); return;
+     if(bCharacterProfessionsPageOpen){
+      const int Direction=MoonfallProfessionUI::NavDirection(MouseX,MouseY,PanelL,PanelT,PanelW,PanelH);
+      if(Direction){StepProfessionScroll(Direction);return;}
      }
      // Read-only reputation rows share the HUD's responsive panel geometry.
      // Tab clicks above have priority; row hits never mutate gameplay reputation.
@@ -11103,9 +11183,11 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
  if (!HasResidentContextPointerSurface(Width,Height) || !PC->bShowMouseCursor
      || !PC->GetMousePosition(MouseX, MouseY)
      || !FMath::IsFinite(MouseX) || !FMath::IsFinite(MouseY)) return;
- const float PanelW = FMath::Min(490.f, FMath::Max(260.f, Width - 24.f));
- const float PanelH = GetResidentContextPanelHeight(Height);
- const float Left = (Width - PanelW) * 0.5f, Top = (Height - PanelH) * 0.5f;
+ const auto ResidentViewport=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ MouseX=ResidentViewport.ToLogical(MouseX);MouseY=ResidentViewport.ToLogical(MouseY);
+ const float PanelW = FMath::Min(490.f, FMath::Max(260.f, ResidentViewport.Width - 24.f));
+ const float PanelH = GetResidentContextPanelHeight(ResidentViewport.Height);
+ const float Left = (ResidentViewport.Width - PanelW) * 0.5f, Top = (ResidentViewport.Height - PanelH) * 0.5f;
  const float NpcCloseX = Left + PanelW - 42.f;
  if (MouseX >= NpcCloseX && MouseX <= NpcCloseX + 28.f
      && MouseY >= Top + 12.f && MouseY <= Top + 40.f) {

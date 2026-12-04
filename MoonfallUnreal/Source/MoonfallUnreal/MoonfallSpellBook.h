@@ -1,4 +1,5 @@
 #pragma once
+#include "MoonfallMenuScale.h"
 #include <cmath>
 #include "MoonfallAttributes.h"
 // UE5-independent spell metadata and Canvas layout. No invented spell effects:
@@ -458,6 +459,13 @@ inline FCastState Evaluate(int index, float mana, float maxMana,
 inline float Min(float a, float b) { return a < b ? a : b; }
 inline float Max(float a, float b) { return a > b ? a : b; }
 inline float Clamp(float a, float lo, float hi) { return Min(hi, Max(lo, a)); }
+// Measured text remains in logical pixels; the HUD applies viewport scaling once.
+inline float FitLabelScale(float Preferred,float MeasuredW,float MeasuredH,float AvailableW,float AvailableH){
+ if(!std::isfinite(Preferred)||!std::isfinite(MeasuredW)||!std::isfinite(MeasuredH)
+    ||!std::isfinite(AvailableW)||!std::isfinite(AvailableH)
+    ||Preferred<=0.f||MeasuredW<=0.f||MeasuredH<=0.f||AvailableW<=0.f||AvailableH<=0.f)return 0.f;
+ return Preferred*Min(1.f,Min(AvailableW/MeasuredW,AvailableH/MeasuredH));
+}
 struct FLayout {
  float Left, Top, Width, Height;
  float TabX, TabY, TabWidth, TabHeight;
@@ -465,8 +473,16 @@ struct FLayout {
  float EquipLeftX, EquipRightX, EquipY, EquipWidth, EquipHeight;
  float DetailsY;
  float CloseX, CloseY, CloseSize;
+ float Scale=1.f;
 };
+// Both the grimoire and the closed tab use the shared resolution policy.
+// Fit both viewport axes so ultrawide and windowed displays cannot clip the book.
+inline float GrimoireScale(float Width,float Height,bool /*Open*/){
+ return MoonfallMenuScale::Resolve(Width,Height);
+}
 inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = false) {
+ const float Scale=GrimoireScale(screenWidth,screenHeight,bBookOpen);
+ screenWidth/=Scale;screenHeight/=Scale;
  // Inventory remains right-docked. Opening the grimoire creates a wider
  // centered reading surface without altering any keyboard movement bindings.
  const float w = bBookOpen
@@ -476,7 +492,11 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
  const float l = bBookOpen ? (screenWidth-w)*0.5f : screenWidth-w-12.f;
  const float t = (screenHeight-h)*0.5f;
  // Reserve space for hand readiness before expanding decorative row height.
- const float gap = bBookOpen ? Clamp((h-280.f)/6.f,15.f,67.f)
+ // Wide grimoire: reserve the complete mastery and Sage archive at normal
+ // desktop heights before expanding the six spell rows. Compact screens
+ // keep their established readiness-first layout and all input targets.
+ const bool bArchiveRoom=bBookOpen&&w>=650.f&&h>=600.f;
+ const float gap = bBookOpen ? Clamp((h-(bArchiveRoom?401.f:280.f))/6.f,15.f,67.f)
   : Clamp((h-198.f)/6.f,15.f,48.f);
  const float equipW = Min(195.f,(w-48.f)*0.5f);
  const float rowY = t+123.f;
@@ -484,7 +504,7 @@ inline FLayout Layout(float screenWidth, float screenHeight, bool bBookOpen = fa
   l+18.f,t+80.f,140.f,28.f,
   l+18.f,rowY,w-36.f,gap,Max(12.f,gap-3.f),
   l+18.f,l+w-18.f-equipW,t+h-47.f,equipW,30.f,
-  rowY+6.f*gap+9.f,l+w-42.f,t+14.f,28.f};
+  rowY+6.f*gap+9.f,l+w-42.f,t+14.f,28.f,Scale};
 }
 // Full details use two lines of description and two lines of hand status.
 inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.EquipY; }
@@ -493,6 +513,8 @@ inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.
 // Extra read-only information must never cover hand readiness or equip buttons.
 inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
 inline bool HasSageDetails(const FLayout& g){return HasMasteryDetails(g)&&g.DetailsY+184.f<=g.EquipY;}
+inline bool HasSageDiscoveryDetails(const FLayout& g){return HasSageDetails(g)&&g.DetailsY+204.f<=g.EquipY;}
+inline bool HasSageEncounterDetails(const FLayout& g){return HasSageDetails(g)&&g.DetailsY+222.f<=g.EquipY+0.001f;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }
@@ -552,6 +574,8 @@ inline bool Inside(float x, float y, float left, float top, float width, float h
  return x >= left && x < left+width && y >= top && y < top+height;
 }
 inline int Hit(const FLayout& g, float x, float y, bool bBookOpen,bool bSagePage=false) {
+ if(!std::isfinite(g.Scale)||g.Scale<1.f||g.Scale>2.f)return None;
+ x/=g.Scale;y/=g.Scale;
  if (Inside(x,y,g.TabX,g.TabY,g.TabWidth,g.TabHeight)) return Tab;
  if (!bBookOpen) return None;
  if(SageTabWidth(g)>=70.f&&Inside(x,y,SageTabX(g),g.TabY,SageTabWidth(g),g.TabHeight))return SagePage;

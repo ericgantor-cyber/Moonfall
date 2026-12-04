@@ -218,6 +218,11 @@ assert 'TEXT("RESET TALENTS")' in hud and 'TEXT("CANCEL")' in hud
 assert 'TEXT("CONFIRM RESET")' in hud
 assert "MoonfallTalentWeb::HitNode(" in web
 pointer = web.split("void AMoonfallHeroPawn::TalentPointerClick()", 1)[1].split("\n}", 1)[0]
+assert "Layout.ToLogical(X)" in pointer and "Layout.ToLogical(Y)" in pointer
+assert pointer.index("Layout.ToLogical(X)") < pointer.index("MoonfallTalentWeb::CloseRect")
+assert "const float TalentScale=P.Scale;" in hud
+assert "Size*TalentScale" in hud and "Thickness*TalentScale" in hud
+assert "MoonfallMenuScale::Resolve(" in layout
 branch_tab = pointer.split("if(MoonfallTalentWeb::BranchTab(Layout,B).Hit(X,Y))", 1)[1].split("if (MoonfallTalentWeb::SpendRect", 1)[0]
 assert "MoonfallTalentWeb::SameTierInBranch(TalentWebSelected,B)" in branch_tab
 assert branch_tab.index("if (NextSelection<0)return;") < branch_tab.index("TalentWebBranch=B;")

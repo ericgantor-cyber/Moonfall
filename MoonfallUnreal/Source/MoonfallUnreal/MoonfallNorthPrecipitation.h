@@ -4,6 +4,12 @@
 #include "MoonfallNorthClimate.h"
 namespace MoonfallNorth {
 inline constexpr int PrecipitationInstanceCount=18;
+// Visual-only density tiers; deterministic positions and maximum instance
+// count are unchanged. Unknown/custom negative quality uses a safe tier.
+constexpr int PrecipitationBudget(int Quality){
+ return Quality<=0?6:Quality==1?10:Quality==2?14:PrecipitationInstanceCount;
+}
+static_assert(PrecipitationBudget(0)==6&&PrecipitationBudget(3)==18);
 inline constexpr int PrecipitationSteps=30;
 struct FPrecipitationPoint {
  int Xcm, Ycm, Zcm;

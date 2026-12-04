@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include "MoonfallMenuScale.h"
 
 namespace MoonfallCurrencyLayout {
  // Exact integer display, including large balances. Never abbreviate,
@@ -34,10 +35,12 @@ namespace MoonfallCurrencyLayout {
  };
  inline BagButton ResolveBagButton(float Width,float Height){
   if(!std::isfinite(Width)||!std::isfinite(Height)||Width<320.f||Height<304.f)return {};
+  const auto V=MoonfallMenuScale::Viewport(Width,Height);
+  Width=V.Width;Height=V.Height;
   const float Radius=Max(50.f,Min(80.f,Min(Width,Height)*0.092f));
   const float W=Min(180.f,Width-(2.f*Radius+61.f));
   if(W<64.f)return {};
-  return {Width-18.f-W,Height-22.f,W,20.f,true};
+  return {V.ToPhysical(Width-18.f-W),V.ToPhysical(Height-22.f),V.ToPhysical(W),V.ToPhysical(20.f),true};
  }
  inline Plan Resolve(const float (&Widths)[Count],float TextHeight,
                      float AvailableWidth,float AvailableHeight,float MaxScale,bool HasPrefix) {

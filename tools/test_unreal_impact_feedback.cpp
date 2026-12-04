@@ -11,6 +11,24 @@
 
 namespace I = MoonfallImpactFeedback;
 int main() {
+ for(int Q=-1;Q<=4;++Q){
+  const auto P=I::SpellFXProfile(Q);
+  assert(P.MaxActive>=2&&P.MaxActive<=4&&P.Segments>=8&&P.Segments<=20);
+  assert(P.FallbackGap>=0.10f&&P.Thickness<=2.f);
+  assert(I::AllowFallbackFX(1.f,-100.f,P));
+  assert(!I::AllowFallbackFX(1.01f,1.f,P));
+  assert(I::AllowFallbackFX(1.2f,1.f,P));
+  assert(I::AllowFallbackFX(1.f,300.f,P));
+  assert(!I::AllowFallbackFX(std::numeric_limits<float>::quiet_NaN(),0.f,P));
+  float LastFX=-100.f;int Bursts=0;
+  for(int Frame=0;Frame<600;++Frame){
+   const float Now=float(Frame)/120.f;
+   if(I::AllowFallbackFX(Now,LastFX,P)){LastFX=Now;++Bursts;}
+  }
+  assert(Bursts>0&&Bursts<=51);
+ }
+ assert(I::SpellFXProfile(0).MaxActive<I::SpellFXProfile(3).MaxActive);
+ assert(I::SpellFXProfile(0).Segments<I::SpellFXProfile(3).Segments);
  const auto Base = I::ConfirmedHit(0.f, -100.f, 1.f, 40.f,
     1, false, false, false, false);
  assert(Base.Triggered && Base.Offset >= 3.f && Base.Offset <= 5.f);

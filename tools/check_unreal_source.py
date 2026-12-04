@@ -102,7 +102,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn("StepQuestLogPage("+str(direction)+"); return;",shoulder)
             self.assertLess(shoulder.index("StepQuestLogPage"),shoulder.index("Cast"+side+"()"))
         page=self.hero_cpp.split("void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction)",1)[1].split("void AMoonfallHeroPawn::ToggleSelectedQuestTracking()",1)[0]
-        self.assertIn("J::SelectPage(QuestLogSelection,J::PageRows(float(ViewH))",page)
+        self.assertIn("J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height)",page)
         self.assertIn("if (ViewW<300 || ViewH<240) return;",page)
         self.assertIn("Health<=0.f",page)
         self.assertIn('TEXT("AUTO TRACK")',log)
@@ -1058,10 +1058,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_expanded_responsive_inventory_keeps_visible_selection_and_safe_bounds(self):
         rows = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetInventoryVisibleRows() const", 1)[1].split("\n}", 1)[0]
         selection = self.hero_cpp.split("void AMoonfallHeroPawn::KeepInventorySelectionVisible()", 1)[1].split("\n}", 1)[0]
-        self.assertIn("FMath::Min(860.f, FMath::Max(280.f, float(ViewHeight) - 24.f))", rows)
+        self.assertIn("FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f))", rows)
         self.assertIn("FMath::Clamp(FMath::FloorToInt((PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / 25.f), 2, 20)", rows)
-        self.assertIn("FMath::Min(860.f, FMath::Max(280.f, Canvas->SizeY - 24.f))", self.hud)
-        self.assertIn("FMath::Min(720.f, FMath::Max(280.f, FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)))", self.hud)
+        self.assertIn("FMath::Min(860.f, FMath::Max(280.f, BagViewport.Height - 24.f))", self.hud)
+        self.assertIn("FMath::Min(720.f, FMath::Max(280.f, FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)))", self.hud)
         self.assertIn("const int32 PerPage = Hero->GetInventoryVisibleRows();", self.hud)
         self.assertIn("if (SelectedRow < InventoryViewStart)", selection)
         self.assertIn("SelectedRow >= InventoryViewStart + Rows", selection)
@@ -1704,7 +1704,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('!bValidSelection?TEXT("INVALID GEAR")', block)
         self.assertIn("const FString PowerCompareLine = !bValidSelection ? CompareLine", block)
         self.assertIn('FString::Printf(TEXT("%s | %+d power"),CompareWord,PowerDelta)', block)
-        self.assertIn("DrawText(StatCompareLine,", block)
+        self.assertIn("BagText(StatCompareLine,", block)
         self.assertIn("FMath::Clamp(SelectedRarity, 0, 5)", block)
         self.assertIn("FMath::Clamp(SelectedAffix, 0, 3)", block)
         self.assertIn("Top + PanelHeight - 110.f", block)
@@ -1758,11 +1758,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "// Nearest living boss", 1)[0]
         sort = self.hero_cpp.split("bool AMoonfallHeroPawn::HitTestInventorySortButton() const", 1)[1].split("\n}", 1)[0]
         rows = self.hero_cpp.split("int32 AMoonfallHeroPawn::HitTestInventoryRow() const", 1)[1].split("\n}", 1)[0]
-        self.assertIn("const float Left = Canvas->SizeX - PanelWidth - 12.f;", inventory)
+        self.assertIn("const float Left = BagViewport.Width - PanelWidth - 12.f;", inventory)
         for method in (sort, rows):
-            self.assertIn("const float Left = float(Width) - PanelWidth - 12.f;", method)
-            self.assertNotIn("(float(Width) - PanelWidth) * 0.5f", method)
-        self.assertNotIn("(Canvas->SizeX - PanelWidth) * 0.5f", inventory)
+            self.assertIn("const float Left = BagViewport.Width - PanelWidth - 12.f;", method)
+            self.assertNotIn("(BagViewport.Width - PanelWidth) * 0.5f", method)
+        self.assertNotIn("(BagViewport.Width - PanelWidth) * 0.5f", inventory)
         self.assertIn("const float Spacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / Rows);", rows)
         self.assertIn("const float RowSpacing = FMath::Max(21.f, (PanelHeight - (PanelHeight >= 500.f ? 430.f : 390.f)) / PerPage);", inventory)
         self.assertIn("const float SortX = Left + PanelWidth - SortWidth - 14.f;", sort)
@@ -1774,11 +1774,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "// Nearest living boss", 1)[0]
         click = self.hero_cpp.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
         scrollbar = self.hero_cpp.split("bool AMoonfallHeroPawn::ScrollInventoryToMouseTrack()", 1)[1].split("\n}", 1)[0]
-        self.assertIn("FMath::Min(Canvas->SizeX - 24.f, Canvas->SizeX * 0.48f)", inventory)
+        self.assertIn("FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)", inventory)
         for handler in ("HitTestInventoryRow", "HitTestInventorySortButton", "ScrollInventoryToMouseTrack"):
             block = self.hero_cpp.split(f"AMoonfallHeroPawn::{handler}(", 1)[1].split("\n}", 1)[0]
-            self.assertIn("FMath::Min(float(Width) - 24.f, float(Width) * 0.48f)", block)
-            self.assertIn("float(Width) - PanelWidth - 12.f", block)
+            self.assertIn("FMath::Min(BagViewport.Width - 24.f, BagViewport.Width * 0.48f)", block)
+            self.assertIn("BagViewport.Width - PanelWidth - 12.f", block)
         self.assertIn("Count <= Rows", scrollbar)
         self.assertIn("TrackX - 8.f", scrollbar)
         self.assertLess(scrollbar.index("MouseX < TrackX - 8.f"), scrollbar.index("GetInventoryDisplayOrder().Num()"))
@@ -1912,23 +1912,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_options_mouse_selects_all_visible_settings_rows(self):
         mouse = self.hero_cpp.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
         options = mouse.split("if (bOptionsOpen)", 1)[1].split("if (bInventoryOpen)", 1)[0]
-        self.assertIn("const float RowGap = (MenuHeight - 130.f) / 8.f;", options)
+        self.assertIn("const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", options)
         self.assertIn("const float RowHeight = FMath::Min(38.f, RowGap - 2.f);", options)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", options)
         self.assertIn("const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);", options)
-        self.assertIn("ClickedRow >= 0 && ClickedRow < 8", options)
+        self.assertIn("ClickedRow >= 0 && ClickedRow < MoonfallPerformance::OptionCount", options)
         self.assertIn("OptionsSelection = ClickedRow;", options)
         self.assertIn("const float MinusX = MenuLeft + MenuWidth - 145.f;", options)
         self.assertIn("const float PlusX = MenuLeft + MenuWidth - 37.f;", options)
         self.assertIn("if (MouseX >= MinusX && MouseX <= MinusX + 25.f) AdjustOption(-1);", options)
         self.assertIn("else if (MouseX >= PlusX && MouseX <= PlusX + 25.f) AdjustOption(1);", options)
         self.assertLess(options.index("OptionsSelection = ClickedRow;"), options.index("AdjustOption(-1)"))
-        self.assertIn("const float MenuRowGap = (MenuHeight - 130.f) / 8.f;", self.hud)
+        self.assertIn("const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", self.hud)
         self.assertIn("const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);", self.hud)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", self.hud)
         self.assertIn("const float MinusX = MenuLeft + MenuWidth - 145.f;", self.hud)
         self.assertIn("const float PlusX = MenuLeft + MenuWidth - 37.f;", self.hud)
-        self.assertIn("for (int32 i = 0; i < 8; ++i)", self.hud)
+        self.assertIn("for (int32 i = 0; i < MoonfallPerformance::OptionCount; ++i)", self.hud)
         self.assertIn("Hero->OptionsSelection == i", self.hud)
         self.assertIn("const FString Names[]", self.hud)
         self.assertIn("const FString Values[]", self.hud)
@@ -1942,7 +1942,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Frame generation is a preference only; no runtime integration.", self.hud)
         self.assertIn("const FString SettingHelp[]", self.hud)
         self.assertIn("const FString CompactHelp[]", self.hud)
-        self.assertIn("const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, 7);", self.hud)
+        self.assertIn("const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);", self.hud)
         self.assertIn("FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];", self.hud)
         self.assertIn("FG preference only (inactive)", self.hud)
         self.assertIn('TEXT("Display mode")', self.hud)
@@ -1952,8 +1952,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 NextIndex = (CurrentIndex + (Direction < 0 ? 2 : 1)) % 3;", self.hero_cpp)
         self.assertIn("NextIndex == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen;", self.hero_cpp)
         self.assertIn('Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen")', self.hud)
-        self.assertIn("OptionsSelection = (OptionsSelection + 7) % 8;", self.hero_cpp)
-        self.assertIn("OptionsSelection = (OptionsSelection + 1) % 8;", self.hero_cpp)
+        self.assertIn("OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;", self.hero_cpp)
+        self.assertIn("OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;", self.hero_cpp)
         self.assertIn("void AMoonfallHeroPawn::OptionsLeft()", self.hero_cpp)
         self.assertIn("void AMoonfallHeroPawn::OptionsRight()", self.hero_cpp)
         self.assertIn("AdjustOption(-1);", self.hero_cpp)
@@ -1989,7 +1989,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
-        self.assertIn("OptionsSelection < 0 || OptionsSelection > 7", adjust)
+        self.assertIn("OptionsSelection < 0 || OptionsSelection >= MoonfallPerformance::OptionCount", adjust)
         for guard in ("else return; // No renderer reconfiguration at the preset boundary.",
                       "if (FMath::IsNearlyEqual(CurrentScale, NextScale)) return;",
                       "if (CurrentQuality==NextQuality) return;"):
@@ -2066,7 +2066,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("EquipSelectedInventoryItem();", click)
         self.assertLess(click.index("if (HitTestInventoryEquipButton())"), click.index("HitTestInventoryRow()"))
         self.assertIn("if (HitIndex != INDEX_NONE) InventorySelection = HitIndex;", click)
-        self.assertIn('DrawText(TEXT("EQUIP SELECTED")', self.hud)
+        self.assertIn('BagText(TEXT("EQUIP SELECTED")', self.hud)
         self.assertIn("const float EquipY = Top + 87.f;", self.hud)
 
     def test_autoloot_preference_is_user_configurable_and_persisted(self):
@@ -3241,8 +3241,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
-        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld())"),
-                        post_spawn.index("ActiveSpellImpactFX.Add(FX);"))
+        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion"),
+                        post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
         self.assertLess(post_spawn.index("FX->DestroyComponent();"),
                         post_spawn.index("GetWorld()->GetTimerManager().SetTimer("))
 
@@ -4708,7 +4708,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         scope = tick.split("// Small-pack coordination:", 1)[1].split(
             "// Alternate quick strikes", 1)[0]
         self.assertIn("FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now", scope)
-        self.assertIn("FVector::DistSquared2D(Other->GetActorLocation(), PackOrigin)", scope)
+        self.assertIn("FVector::DistSquared2D(AllyPosition,PackOrigin)", scope)
         self.assertIn("if (++NearbyWindingAllies >= 2) break;", scope)
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scope)
         self.assertLess(scope.index("FMath::IsFinite(Other->WindupEndsAt)"),
@@ -4718,13 +4718,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         scope = tick.split("// Small-pack coordination:", 1)[1].split(
             "// Alternate quick strikes", 1)[0]
-        self.assertIn("const float AllyDistanceSquared = FVector::DistSquared2D(", scope)
+        self.assertIn("const double AllyDistanceSquared=FVector::DistSquared2D(", scope)
         self.assertIn("!FMath::IsFinite(AllyDistanceSquared)", scope)
-        self.assertIn("AllyDistanceSquared >= FMath::Square(550.f)", scope)
-        self.assertLess(scope.index("AllyDistanceSquared >= FMath::Square(550.f)"),
+        self.assertIn("AllyDistanceSquared >= FMath::Square(550.0)", scope)
+        self.assertLess(scope.index("AllyDistanceSquared >= FMath::Square(550.0)"),
                         scope.index("++ConsideredAllies;"))
         self.assertLess(scope.index("Other->DungeonChamberIndex != DungeonChamberIndex"),
-                        scope.index("AllyDistanceSquared >= FMath::Square(550.f)"))
+                        scope.index("AllyDistanceSquared >= FMath::Square(550.0)"))
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scope)
         self.assertIn("if (++NearbyWindingAllies >= 2) break;", scope)
 
@@ -7685,7 +7685,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->GetNextUnchartedDungeonZone()", tracker)
         self.assertIn("bSanctuaryObjective", tracker)
         self.assertIn("bCanShowQuestTracker", tracker)
-        self.assertIn("Canvas->SizeY >= 520.f", tracker)
+        self.assertIn("HudViewport.Height >= 520.f", tracker)
         self.assertIn("WORLD QUEST TRACKER", tracker)
         self.assertIn("All 30 dungeon bosses defeated", tracker)
         self.assertIn("FOUND %d/30  |  BOSSES %d/30  |  REGIONS %d/6", tracker)
@@ -7734,8 +7734,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Practice north, then take the south gate", guide)
         self.assertNotIn("Train to the north; then turn in", guide)
 
-        self.assertIn("Canvas->SizeX >= 760.f", guide)
-        self.assertIn("Canvas->SizeY >= 520.f", guide)
+        self.assertIn("HudViewport.Width >= 760.f", guide)
+        self.assertIn("HudViewport.Height >= 520.f", guide)
         draw_damage = hud.split("int32 VisibleDamageNumbers = 0;", 1)[1]
         self.assertIn("VisibleDamageNumbers < 32", draw_damage)
         # Distance culling happens in the shared enemy pass, before any
@@ -8608,10 +8608,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "\n}", 1)[0]
 
         # The enlarged illustrated chart must share exact layout expressions with input.
-        self.assertIn("const float Width = FMath::Min(900.f, Canvas->SizeX - 24.f);", atlas)
-        self.assertIn("const float PanelW = FMath::Min(900.f, float(ViewW) - 24.f);", click)
-        self.assertIn("const float Height = FMath::Min(650.f, Canvas->SizeY - 24.f);", atlas)
-        self.assertIn("const float PanelH = FMath::Min(650.f, float(ViewH) - 24.f);", click)
+        self.assertIn("const float Width = FMath::Min(900.f, AtlasViewport.Width - 24.f);", atlas)
+        self.assertIn("const float PanelW = FMath::Min(900.f, AtlasViewport.Width - 24.f);", click)
+        self.assertIn("const float Height = FMath::Min(650.f, AtlasViewport.Height - 24.f);", atlas)
+        self.assertIn("const float PanelH = FMath::Min(650.f, AtlasViewport.Height - 24.f);", click)
         self.assertIn("const float AtlasSidebarWidth = FMath::Clamp(Width * 0.27f, 132.f, 238.f);", atlas)
         self.assertIn("const float SidebarWidth = FMath::Clamp(PanelW * 0.27f, 132.f, 238.f);", click)
         self.assertIn("const float MapLeft = Left + AtlasSidebarWidth + 19.f;", atlas)
@@ -8771,7 +8771,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "\n}", 1)[0]
         toggle = self.hero_cpp.split("void AMoonfallHeroPawn::ToggleAtlas()", 1)[1].split(
             "\n}", 1)[0]
-        self.assertIn("if (Canvas->SizeX < 300.f || Canvas->SizeY < 240.f)", atlas)
+        self.assertIn("if (AtlasViewport.Width < 300.f || AtlasViewport.Height < 240.f)", atlas)
         self.assertIn("if (ViewW >= 300 && ViewH >= 240 && PC->bShowMouseCursor", click)
         self.assertIn("FMath::IsFinite(AtlasZoom) ? AtlasZoom : 1.f", toggle)
         self.assertIn("FMath::IsFinite(AtlasPanY) ? AtlasPanY : -2500.f", toggle)

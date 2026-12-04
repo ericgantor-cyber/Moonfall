@@ -13,6 +13,8 @@
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Engine/Engine.h"
 
 AMoonfallNorthWeatherActor::AMoonfallNorthWeatherActor() {
  PrimaryActorTick.bCanEverTick=false;
@@ -198,10 +200,12 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
   WeatherParticles->ClearInstances();
   return;
  }
+ const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+ const int32 Count=MoonfallNorth::PrecipitationBudget(Settings?Settings->GetVisualEffectQuality():3);
  const bool bInitialBuild =
-   WeatherParticles->GetInstanceCount()!=MoonfallNorth::PrecipitationInstanceCount;
+   WeatherParticles->GetInstanceCount()!=Count;
  if(bInitialBuild) WeatherParticles->ClearInstances();
- for(int32 Slot=0;Slot<MoonfallNorth::PrecipitationInstanceCount;++Slot) {
+ for(int32 Slot=0;Slot<Count;++Slot) {
   const auto P=MoonfallNorth::PrecipitationAt(ProvinceIndex,Slot,ParticleStep);
   const FVector Center(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),
     static_cast<float>(P.Zcm));
@@ -214,7 +218,7 @@ void AMoonfallNorthWeatherActor::RefreshWeatherParticles() {
   } else {
    // Update transforms in place; only the final instance dirties rendering.
    WeatherParticles->UpdateInstanceTransform(Slot,InstanceTransform,
-     false,Slot==MoonfallNorth::PrecipitationInstanceCount-1,true);
+     false,Slot==Count-1,true);
   }
  }
 }

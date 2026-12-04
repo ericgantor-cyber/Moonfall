@@ -22,7 +22,9 @@ assert "WeatherParticles->SetCollisionEnabled(ECollisionEnabled::NoCollision)" i
 assert "WeatherParticles->SetGenerateOverlapEvents(false)" in source
 assert "WeatherParticles->SetCastShadow(false)" in source
 assert "WeatherParticles->ClearInstances()" in source
-assert "MoonfallNorth::PrecipitationInstanceCount" in source
+assert "MoonfallNorth::PrecipitationBudget" in source
+assert "GetVisualEffectQuality()" in source
+assert "Slot<Count;++Slot" in source
 assert "MoonfallNorth::PrecipitationAt(" in source
 assert "WeatherParticles->AddInstance(" in source
 assert "0.2f,true" in source
@@ -75,7 +77,7 @@ assert "WeatherParticles->GetInstanceCount()" in source
 assert "WeatherParticles->UpdateInstanceTransform(" in source
 assert "if(bInitialBuild) WeatherParticles->ClearInstances();" in source
 assert "if(bInitialBuild) {" in source
-assert "Slot==MoonfallNorth::PrecipitationInstanceCount-1" in source
+assert "Slot==Count-1" in source
 assert "GetWorldTimerManager().ClearTimer(WeatherTimer);" in source
 
 assert "DeactivateWeatherPreview()" in source

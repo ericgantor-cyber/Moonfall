@@ -7,6 +7,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
+#include "MoonfallOptionalArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
@@ -39,27 +40,27 @@ AMoonfallGroundLoot::AMoonfallGroundLoot()
  }
  // Discover only packages actually present after the editor import. CDO
  // references keep them alive; missing source-only assets remain optional.
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightSword"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightSword"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedSword(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightSword.SM_MF_FirstlightSword"));
   ProductionSword=ImportedSword.Get();
  }
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightCuirass"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightCuirass"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedCuirass(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightCuirass.SM_MF_FirstlightCuirass"));
   ProductionCuirass=ImportedCuirass.Get();
  }
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedAmulet(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_EclipseAmulet.SM_MF_EclipseAmulet"));
   ProductionAmulet=ImportedAmulet.Get();
  }
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_WardenHelm"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_WardenHelm"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedHelm(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_WardenHelm.SM_MF_WardenHelm"));
   ProductionHelm=ImportedHelm.Get();
  }
- if (FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield"))) {
+ if (MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield"));})) {
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> ImportedShield(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_FirstlightShield.SM_MF_FirstlightShield"));
   ProductionShield=ImportedShield.Get();

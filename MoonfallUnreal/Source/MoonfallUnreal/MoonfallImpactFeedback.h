@@ -5,6 +5,18 @@
 #include <cmath>
 
 namespace MoonfallImpactFeedback {
+// Presentation only. Higher effects quality smooths fallback geometry without
+// adding Niagara components beyond the existing ceiling.
+struct FSpellFXProfile { int MaxActive,Segments; float FallbackGap,Thickness; };
+constexpr FSpellFXProfile SpellFXProfile(int Quality){
+ return Quality<=0?FSpellFXProfile{2,8,0.16f,1.5f}
+      :Quality==1?FSpellFXProfile{3,12,0.12f,1.75f}
+      :Quality==2?FSpellFXProfile{4,16,0.10f,2.f}
+      :FSpellFXProfile{4,20,0.10f,2.f};
+}
+inline bool AllowFallbackFX(float Now,float LastAt,FSpellFXProfile P){
+ return std::isfinite(Now)&&Now>=0.f&&(!std::isfinite(LastAt)||Now<LastAt||Now-LastAt>=P.FallbackGap);
+}
 inline constexpr float MaxImpulse = 24.f;
 inline constexpr float MinHitGapSeconds = 0.09f;
 struct FResult {

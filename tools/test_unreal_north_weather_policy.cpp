@@ -23,6 +23,12 @@ static_assert(North::WeatherPreviewSteps == 8);
 static_assert(North::PositiveMod(-5, 30) == 25);
 
 int main() {
+    for(int Quality=-1;Quality<=5;++Quality){
+        const int Count=North::PrecipitationBudget(Quality);
+        assert(Count>=6&&Count<=North::PrecipitationInstanceCount);
+        if(Quality>=0&&Quality<3)assert(Count<North::PrecipitationBudget(Quality+1));
+        for(int Slot=0;Slot<Count;++Slot)assert(North::PrecipitationAt(0,Slot,0).Zcm>=120);
+    }
     std::set<int> colors;
     std::set<int> weathers;
     for (int zone = 0; zone < North::ZoneCount; ++zone) {

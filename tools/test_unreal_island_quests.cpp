@@ -2458,10 +2458,10 @@ int main() {
     }
     assert(MoonfallRegionalAtlas::Step(-1,0,~0u)==-1);
     assert(MoonfallRegionalAtlas::Step(999,1,1u)==0);
-    assert(MoonfallProfessionUI::Rows(280)==3);
+    assert(MoonfallProfessionUI::Rows(280)==2);
     assert(MoonfallProfessionUI::Rows(860)==25);
-    assert(MoonfallProfessionUI::Start(99,3)==22);
-    assert(MoonfallProfessionUI::Step(22,3,1)==22);
+    assert(MoonfallProfessionUI::Start(99,2)==23);
+    assert(MoonfallProfessionUI::Step(23,2,1)==23);
     assert(MoonfallProfessionUI::Step(22,25,-1)==0);
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
