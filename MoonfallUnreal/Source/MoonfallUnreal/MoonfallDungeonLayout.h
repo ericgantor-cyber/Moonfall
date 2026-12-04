@@ -7,6 +7,7 @@ class AMoonfallHeroPawn;
 class AMoonfallGroundLoot;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
 class UPrimitiveComponent;
 
 // Authored, connected 14-room dungeon inside the continuous world.
@@ -167,6 +168,11 @@ private:
  UPROPERTY()
  UBoxComponent* CacheSealTrigger=nullptr;
  bool bCacheSealActivated=false;
+ UPROPERTY()
+ UStaticMeshComponent* CacheStoneDoor=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheDoorApproach=nullptr;
+ void OpenCacheStoneDoor();
  int32 HiddenCacheChamber=INDEX_NONE;
  int32 FindHiddenCacheChamber() const;
  UFUNCTION()
