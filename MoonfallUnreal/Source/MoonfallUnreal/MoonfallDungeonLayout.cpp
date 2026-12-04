@@ -105,6 +105,15 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Trigger->SetCanEverAffectNavigation(false);
  }
 
+ HiddenCacheTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("HiddenCacheTrigger"));
+ HiddenCacheTrigger->SetupAttachment(Root);
+ HiddenCacheTrigger->InitBoxExtent(FVector(65.f,45.f,110.f));
+ HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ HiddenCacheTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ HiddenCacheTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ HiddenCacheTrigger->SetGenerateOverlapEvents(false);
+ HiddenCacheTrigger->SetCanEverAffectNavigation(false);
+
  EntranceTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EntranceTrigger"));
  EntranceTrigger->SetupAttachment(Root);
  EntranceTrigger->InitBoxExtent(FVector(260.f, 240.f, 160.f));
@@ -189,6 +198,14 @@ int32 AMoonfallDungeonLayout::GetRandomizedHazardChamber(int32 HazardIndex) cons
  return Chambers[HazardIndex];
 }
 
+int32 AMoonfallDungeonLayout::FindHiddenCacheChamber() const
+{
+ if(ZoneIndex<0||ZoneIndex>=6||DungeonIndex<0||DungeonIndex>=5)return INDEX_NONE;
+ for(int32 Chamber=1;Chamber<ChamberCount-1;++Chamber)
+  if(GetChamberType(Chamber)==4)return Chamber;
+ return INDEX_NONE;
+}
+
 void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
 {
  Super::OnConstruction(Transform);
@@ -230,6 +247,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  HazardBatch.Reserve(3);
  if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh() && ZoneIndex>=0 && ZoneIndex<6)
   CrownBatch.Reserve(2 * ChamberCount);
+ const int32 CacheChamber=FindHiddenCacheChamber();
  int32 HazardChambers[3];
  BuildHazardChambers(HazardChambers);
  FRandomStream LayoutRandom(GetEffectiveLayoutSeed() ^ 0x5A17);
@@ -252,6 +270,8 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   // Use the existing independent room-type calculation; no additional
   // draws from LayoutRandom and no changes to actual reward or shrine logic.
   const int32 RoomType=GetChamberType(Chamber);
+  // A subtle wall-side urn clue; the central passage remains unchanged.
+  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X-160.f);
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -307,6 +327,13 @@ void AMoonfallDungeonLayout::BeginPlay()
   for (UBoxComponent* Trigger : ChamberTriggers)
    if (IsValid(Trigger)) Trigger->SetGenerateOverlapEvents(false);
   return;
+ }
+ HiddenCacheChamber=FindHiddenCacheChamber();
+ if(IsValid(HiddenCacheTrigger)&&HiddenCacheChamber!=INDEX_NONE){
+  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,300.f,110.f));
+  HiddenCacheTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+  HiddenCacheTrigger->SetGenerateOverlapEvents(true);
+  HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
  }
  EntranceTrigger->OnComponentBeginOverlap.AddDynamic(
    this, &AMoonfallDungeonLayout::HandleEntrance);
@@ -759,8 +786,21 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  return true;
 }
 
+void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
+ UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
+ int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
+{
+ if(!HasAuthority()||Overlapped!=HiddenCacheTrigger||HiddenCacheChamber==INDEX_NONE)return;
+ auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
+ if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
+    ||Hero->bResidentContextOpen||Hero->bTalentWebOpen||Hero->bQuestLogOpen)return;
+ if(!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex))return;
+ SpawnTreasureChamber(Hero,HiddenCacheChamber,true);
+}
+
 bool AMoonfallDungeonLayout::SpawnTreasureChamber(
- AMoonfallHeroPawn* Hero, int32 ChamberIndex)
+ AMoonfallHeroPawn* Hero, int32 ChamberIndex, bool bHiddenCache)
 {
  if (!GetWorld() || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
@@ -768,7 +808,8 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
      || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || ZoneIndex < 0 || ZoneIndex >= 6 || DungeonIndex < 0 || DungeonIndex >= 5
      || ChamberIndex <= 0 || ChamberIndex >= ChamberCount - 1
-     || GetChamberType(ChamberIndex) != 2) return false;
+     || (bHiddenCache ? (ChamberIndex!=HiddenCacheChamber||GetChamberType(ChamberIndex)!=4)
+                      : GetChamberType(ChamberIndex)!=2)) return false;
  // Only the saved reward record decides whether an item can be produced.
  const int32 Code = Hero->GetOrCreateDungeonTreasureCode(
    ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
@@ -778,7 +819,7 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
  }
  if (SpawnedTreasure[ChamberIndex].IsValid()) return true;
  const FVector Position = GetActorTransform().TransformPosition(
-   FVector(ChamberIndex * ChamberLength, 185.f, 55.f));
+   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?300.f:185.f, 55.f));
  FActorSpawnParameters Params;
  Params.Owner = this;
  Params.SpawnCollisionHandlingOverride =
