@@ -126,25 +126,26 @@ int main(){
  assert(std::fabs(MoonfallSpellBook::CombinedFrostSlow(10,0.05f,0.05f)-0.40f)<0.00001f);
  assert(MoonfallSpellBook::CombinedFrostSlow(10,100.f,-100.f)==MoonfallSpellBook::FrostMasterySlow(10));
  // Blood bending cannot chain with Frost or apply on unearned/unconfirmed hits.
+ namespace BloodBook=MoonfallSpellBook;
  for(int A=-1;A<=11;++A)for(int N=-1;N<=11;++N)for(int B=-1;B<=31;++B)
-  assert(EB::BloodBendingUnlocked(A,N,B)==(A>=7&&A<=10&&N>=7&&N<=10&&B>=3&&B<=30));
+  assert(BloodBook::BloodBendingUnlocked(A,N,B)==(A>=7&&A<=10&&N>=7&&N<=10&&B>=3&&B<=30));
  for(int Race=-1;Race<=12;++Race)
-  assert(EB::BloodBendingRace(Race)==(Race>=0&&Race<12&&Race!=8&&Race!=9));
- EB::FDebuffs Blood{};
- assert(!EB::TryBloodBind(Blood,0.f,false,true,10.f));
- assert(!EB::TryBloodBind(Blood,0.f,true,false,10.f));
- assert(!EB::TryBloodBind(Blood,0.f,true,true,0.f));
- assert(!EB::TryBloodBind(Blood,0.f,true,true,std::numeric_limits<float>::quiet_NaN()));
- assert(EB::TryBloodBind(Blood,0.f,true,true,10.f));
- assert(EB::BloodBound(Blood,1.f,true)&&!EB::BloodBound(Blood,1.f,false));
- assert(!EB::BloodBound(Blood,1.25f,true));
- assert(!EB::TryFreeze(Blood,2.f,true));
- assert(!EB::TryBloodBind(Blood,9.99f,true,true,10.f));
- assert(EB::TryFreeze(Blood,10.f,true));
- assert(!EB::TryBloodBind(Blood,10.f,true,true,10.f));
- assert(EB::TryBloodBind(Blood,16.f,true,true,10.f));
- const auto BloodStatus=EB::StatusSnapshot(Blood,EB::FPeriodicState{},16.f,true,false,0.f);
- assert(BloodStatus.Count==1&&BloodStatus.Entries[0].Id==EB::StatusId::BloodBind);
+  assert(BloodBook::BloodBendingRace(Race)==(Race>=0&&Race<12&&Race!=8&&Race!=9));
+ BloodBook::FDebuffs Blood{};
+ assert(!BloodBook::TryBloodBind(Blood,0.f,false,true,10.f));
+ assert(!BloodBook::TryBloodBind(Blood,0.f,true,false,10.f));
+ assert(!BloodBook::TryBloodBind(Blood,0.f,true,true,0.f));
+ assert(!BloodBook::TryBloodBind(Blood,0.f,true,true,std::numeric_limits<float>::quiet_NaN()));
+ assert(BloodBook::TryBloodBind(Blood,0.f,true,true,10.f));
+ assert(BloodBook::BloodBound(Blood,1.f,true)&&!BloodBook::BloodBound(Blood,1.f,false));
+ assert(!BloodBook::BloodBound(Blood,1.25f,true));
+ assert(!BloodBook::TryFreeze(Blood,2.f,true));
+ assert(!BloodBook::TryBloodBind(Blood,9.99f,true,true,10.f));
+ assert(BloodBook::TryFreeze(Blood,10.f,true));
+ assert(!BloodBook::TryBloodBind(Blood,10.f,true,true,10.f));
+ assert(BloodBook::TryBloodBind(Blood,16.f,true,true,10.f));
+ const auto BloodStatus=BloodBook::StatusSnapshot(Blood,BloodBook::FPeriodicState{},16.f,true,false,0.f);
+ assert(BloodStatus.Count==1&&BloodStatus.Entries[0].Id==BloodBook::StatusId::BloodBind);
 
 
  namespace EB=MoonfallSpellBook;
