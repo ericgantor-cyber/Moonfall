@@ -97,6 +97,14 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  CachePlateVisual->SetGenerateOverlapEvents(false);
  CachePlateVisual->SetCanEverAffectNavigation(false);
  CachePlateVisual->SetHiddenInGame(true);
+ ReturnShortcutMarker=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReturnShortcutMarker"));
+ ReturnShortcutMarker->SetupAttachment(Root);
+ ReturnShortcutMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ ReturnShortcutMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
+ ReturnShortcutMarker->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+ ReturnShortcutMarker->SetGenerateOverlapEvents(false);
+ ReturnShortcutMarker->SetCanEverAffectNavigation(false);
+ ReturnShortcutMarker->SetHiddenInGame(true);
  CacheStoneDoor=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CacheStoneDoor"));
  CacheStoneDoor->SetupAttachment(Root);
  CacheStoneDoor->SetMobility(EComponentMobility::Movable);
@@ -112,6 +120,7 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   HazardPlates->SetStaticMesh(Cube.Object);
   WallCrownArt->SetStaticMesh(Cube.Object);
   CacheStoneDoor->SetStaticMesh(Cube.Object);
+  ReturnShortcutMarker->SetStaticMesh(Cube.Object);
   CachePlateVisual->SetStaticMesh(Cube.Object);
  }
  // Instanced geometry supports physical collision without one actor per tile.
@@ -415,6 +424,12 @@ void AMoonfallDungeonLayout::BeginPlay()
   for (UBoxComponent* Trigger : ChamberTriggers)
    if (IsValid(Trigger)) Trigger->SetGenerateOverlapEvents(false);
   return;
+ }
+ if(bEnableCacheAlcove&&IsValid(ReturnShortcutMarker)&&IsValid(ReturnShortcutMarker->GetStaticMesh())){
+  ReturnShortcutMarker->SetRelativeLocation(FVector((ChamberCount-1)*ChamberLength+240.f,0.f,90.f));
+  ReturnShortcutMarker->SetRelativeScale3D(FVector(0.55f,0.55f,1.8f));
+  ReturnShortcutMarker->SetHiddenInGame(false);
+  ReturnShortcutMarker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
  }
  HiddenCacheChamber=FindHiddenCacheChamber();
  if(IsValid(HiddenCacheTrigger)&&HiddenCacheChamber!=INDEX_NONE){
@@ -916,6 +931,56 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  }
  SpawnedEncounterCount += Spawned;
  OnChamberEncounterSpawned(Hero, ChamberIndex, Spawned, bEliteEncounter);
+ return true;
+}
+
+bool AMoonfallDungeonLayout::IsReturnShortcutTarget(const UPrimitiveComponent* Component) const
+{
+ return bEnableCacheAlcove&&IsValid(ReturnShortcutMarker)&&Component==ReturnShortcutMarker;
+}
+
+bool AMoonfallDungeonLayout::TryReturnShortcut(AMoonfallHeroPawn* Hero)
+{
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()
+    ||!bEnableCacheAlcove||!IsValid(ReturnShortcutMarker)||!IsValid(ReturnShortcutMarker->GetStaticMesh())
+    ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||!Hero->IsLocallyControlled()||GetNetMode()!=NM_Standalone
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bTalentWebOpen
+    ||Hero->bCharacterStatsOpen||Hero->bResidentContextOpen||Hero->bQuestLogOpen||Hero->bSpellBookOpen
+    ||Hero->bWaterSwimming||Hero->FocusedResident.IsValid()||Hero->bPersistentSaveWritesBlocked
+    ||Hero->bWorldProgressLoadInProgress||Hero->bWorldProgressSaveInProgress
+    ||Hero->bMerchantSaleInProgress||Hero->bEquipmentCraftInProgress||Hero->bEquipBestInProgress
+    ||Hero->bTalentAllocationInProgress||Hero->IsRecentlyInCombatForAmbientAI()
+    ||!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex)
+    ||!Hero->HasDefeatedDungeonBoss(ZoneIndex,DungeonIndex))return false;
+ const FVector Origin=Hero->GetActorLocation(),Marker=ReturnShortcutMarker->GetComponentLocation();
+ if(Origin.ContainsNaN()||Marker.ContainsNaN()||FVector::DistSquared(Origin,Marker)>FMath::Square(220.f))return false;
+ auto* Movement=Hero->GetCharacterMovement();
+ const auto* Capsule=Hero->GetCapsuleComponent();
+ if(!IsValid(Movement)||!Movement->IsMovingOnGround()||!IsValid(Capsule)||Hero->GetActorQuat().ContainsNaN())return false;
+ float Radius=0.f,HalfHeight=0.f;
+ Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
+ if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
+ const FVector Entrance=GetActorTransform().TransformPosition(FVector(0.f,0.f,0.f));
+ if(Entrance.ContainsNaN())return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDungeonReturn),false,Hero);
+ FHitResult Floor;
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Entrance+FVector(0,0,100),Entrance-FVector(0,0,100),ECC_Visibility,Params)
+    ||Floor.GetComponent()!=Floors||!Floor.bBlockingHit||Floor.ImpactPoint.ContainsNaN()
+    ||Floor.ImpactNormal.ContainsNaN()||Floor.ImpactNormal.Z<0.7f)return false;
+ const FVector Target=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
+ if(Target.ContainsNaN()||GetWorld()->OverlapBlockingTestByProfile(Target,Hero->GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  const FVector Position=Enemy->GetActorLocation();
+  if(!FMath::IsFinite(Enemy->Health)||Position.ContainsNaN()
+     ||FVector::DistSquared(Position,Origin)<=FMath::Square(1200.f)
+     ||FVector::DistSquared(Position,Target)<=FMath::Square(1200.f))return false;
+ }
+ if(!Hero->TeleportTo(Target,Hero->GetActorRotation(),false,false))return false;
+ Movement->StopMovementImmediately();
  return true;
 }
 
