@@ -5408,7 +5408,11 @@ void AMoonfallHeroPawn::CycleGraphicsQuality() {
  UGameUserSettings* Settings = GEngine->GetGameUserSettings();
  if (!Settings) return;
  const int32 Next = (Settings->GetOverallScalabilityLevel() + 1) % 4;
+ float Scale=100.f,Normalized=0.f,MinScale=50.f,MaxScale=100.f;
+ Settings->GetResolutionScaleInformationEx(Scale,Normalized,MinScale,MaxScale);
  Settings->SetOverallScalabilityLevel(Next);
+ if(FMath::IsFinite(Scale)&&FMath::IsFinite(MinScale)&&FMath::IsFinite(MaxScale)&&MinScale<=MaxScale)
+  Settings->SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale));
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
  StageAudit.Reset();
@@ -6589,14 +6593,18 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const float UpperScale=FMath::Min(100.f, MaxScale);
   if (!FMath::IsFinite(CurrentScale) || !FMath::IsFinite(MinScale)
       || !FMath::IsFinite(MaxScale) || LowerScale>UpperScale) return;
-  const float NextScale=FMath::Clamp(CurrentScale + Direction * 10.f, LowerScale, UpperScale);
+  const float NextScale=MoonfallPerformance::StepRenderScale(CurrentScale,MinScale,MaxScale,Direction);
   if (FMath::IsNearlyEqual(CurrentScale, NextScale)) return;
   Settings->SetResolutionScaleValueEx(NextScale);
  } else if (OptionsSelection == 2) {
   const int32 CurrentQuality=Settings->GetOverallScalabilityLevel();
   const int32 NextQuality=FMath::Clamp(CurrentQuality + Direction, 0, 3);
   if (CurrentQuality==NextQuality) return;
+  float Scale=100.f,Normalized=0.f,MinScale=50.f,MaxScale=100.f;
+  Settings->GetResolutionScaleInformationEx(Scale,Normalized,MinScale,MaxScale);
   Settings->SetOverallScalabilityLevel(NextQuality);
+  if(FMath::IsFinite(Scale)&&FMath::IsFinite(MinScale)&&FMath::IsFinite(MaxScale)&&MinScale<=MaxScale)
+   Settings->SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale));
  } else if (OptionsSelection == 3) {
   FrameGenerationPreference = FMath::Clamp(FrameGenerationPreference + Direction, 0, 2);
   // Store user preference only. The feature remains inactive without vendor integration.

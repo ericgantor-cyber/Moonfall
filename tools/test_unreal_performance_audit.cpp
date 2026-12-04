@@ -4,6 +4,16 @@
 using namespace MoonfallPerformance;
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBugBreadcrumbs.h"
 int main() {
+ assert(StepRenderScale(75.f,50.f,100.f,1)==80.f);
+ assert(StepRenderScale(75.f,50.f,100.f,-1)==70.f);
+ assert(StepRenderScale(77.f,50.f,100.f,-1)==75.f);
+ assert(StepRenderScale(77.f,50.f,100.f,1)==80.f);
+ assert(StepRenderScale(100.f,50.f,100.f,1)==100.f);
+ assert(StepRenderScale(50.f,50.f,100.f,-1)==50.f);
+ assert(StepRenderScale(65.f,62.f,98.f,-1)==62.f);
+ assert(StepRenderScale(95.f,62.f,98.f,1)==98.f);
+ assert(StepRenderScale(75.f,50.f,100.f,0)==75.f);
+ assert(StepRenderScale(75.f,99.f,60.f,1)==75.f);
  using MoonfallDiagnostics::FBreadcrumbs;
  using MoonfallDiagnostics::EEvent;
  FBreadcrumbs events;

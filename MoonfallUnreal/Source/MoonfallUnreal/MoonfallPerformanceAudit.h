@@ -6,6 +6,17 @@
 
 // Portable bounded CPU-side frame-interval diagnostics. Not GPU timing.
 namespace MoonfallPerformance {
+// Explicit 5-point render-scale steps; non-preset values move in the
+// requested direction to the next grid point, within engine limits.
+inline float StepRenderScale(float Current,float Minimum,float Maximum,int Direction){
+ if(!std::isfinite(Current)||!std::isfinite(Minimum)||!std::isfinite(Maximum)
+    ||(Direction!=1&&Direction!=-1))return Current;
+ const float Lower=std::max(50.f,Minimum),Upper=std::min(100.f,Maximum);
+ if(Lower>Upper)return Current;
+ const float Next=Direction>0?(std::floor(Current/5.f+0.0001f)+1.f)*5.f
+                              :(std::ceil(Current/5.f-0.0001f)-1.f)*5.f;
+ return std::clamp(Next,Lower,Upper);
+}
 struct FSnapshot {
  double AverageFPS=0, MeanMs=0, P95Ms=0, WorstMs=0, OnePercentLowFPS=0;
  unsigned Samples=0, SlowFrames=0, Hitches=0;
