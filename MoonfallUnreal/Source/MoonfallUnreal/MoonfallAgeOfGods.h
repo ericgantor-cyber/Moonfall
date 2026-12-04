@@ -145,4 +145,21 @@ constexpr RegionResponse Response(const Record& r){
  default:return {0,0,false,"The covenant remains unsettled."};
  }
 }
+// Each bit represents a completed, permanently claimed divine reward.
+constexpr bool ValidClaims(int mask,const std::array<Record,4>& records){
+ if(mask<0||mask>15)return false;
+ for(unsigned i=0;i<records.size();++i)
+  if(!Valid(records[i])||((mask&(1<<i))&&!Effects(records[i]).RelicEligible))return false;
+ return true;
+}
+constexpr bool Claimed(int mask,God god){
+ return mask>=0&&mask<=15&&Valid(god)&&(mask&(1<<static_cast<unsigned>(god)))!=0;
+}
+constexpr int Claim(int mask,God god,const std::array<Record,4>& records,bool inventoryRoom){
+ if(!Valid(god)||!ValidClaims(mask,records)||!CanClaimRelic(records[static_cast<unsigned>(god)],Claimed(mask,god),inventoryRoom))return -1;
+ return mask|(1<<static_cast<unsigned>(god));
+}
+constexpr int RewardTrait(God god){
+ return god==God::Z?1:god==God::Nyra?2:god==God::Morvella?3:god==God::HeavenToHell?0:-1;
+}
 } // namespace MoonfallAgeOfGods
