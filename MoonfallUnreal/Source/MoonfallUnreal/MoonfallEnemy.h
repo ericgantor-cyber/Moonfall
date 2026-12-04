@@ -6,6 +6,7 @@
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
+class UPointLightComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
@@ -214,6 +215,11 @@ private:
  int32 SpawnBalanceLevel = 1;
  float BossPhaseMessageUntil = 0.f;
  int32 DivinePreviousPhase = 1;
+ // Created only for recognized gods, never ordinary enemies.
+ UPROPERTY(Transient) TObjectPtr<UPointLightComponent> DivineAuraLight;
+ void InitializeDivineAura();
+ void RefreshDivineAura(float DistanceSquared,bool bReduceMotion);
+ void HideDivineAura();
  float NextAttackAt = 0.f;
  float NextPathRefreshAt = 0.f;
  float NextBlockedRepathAt = 0.f;

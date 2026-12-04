@@ -70,6 +70,16 @@ inline FVisual BlendVisual(God G,int From,int To,float Progress,bool ReduceMotio
  return {A.R+(B.R-A.R)*T,A.G+(B.G-A.G)*T,A.B+(B.B-A.B)*T,
          A.Wings+(B.Wings-A.Wings)*T,A.Crown+(B.Crown-A.Crown)*T,A.Aura+(B.Aura-A.Aura)*T};
 }
+// One bounded shadowless world light per divine boss. This is not a damage radius.
+struct FAuraLight {float R,G,B,Intensity,Radius;};
+inline FAuraLight AuraLight(God G,int From,int To,float Progress,bool ReduceMotion){
+ if(!IsGod(G)||To<1||To>4)return {1.f,1.f,1.f,0.f,0.f};
+ const auto V=BlendVisual(G,From,To,Progress,ReduceMotion);
+ return {V.R,V.G,V.B,250.f+1000.f*V.Aura,180.f+220.f*V.Aura};
+}
+inline bool AuraVisible(float DistanceSquared,bool Alive){
+ return Alive&&std::isfinite(DistanceSquared)&&DistanceSquared>=0.f&&DistanceSquared<=9000000.f;
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

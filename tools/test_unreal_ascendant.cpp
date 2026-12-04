@@ -54,6 +54,17 @@ int main(){
   assert(BlendVisual(god,1,4,0.f,true).Wings==b.Wings);
   assert(BlendVisual(god,1,4,1.f,false).Crown==b.Crown);
  }
+ for(int g=1;g<=4;++g){
+  auto god=static_cast<God>(g);
+  auto first=AuraLight(god,1,1,1.f,false),last=AuraLight(god,1,4,1.f,false);
+  auto mid=AuraLight(god,1,4,.5f,false);
+  assert(first.Intensity<mid.Intensity&&mid.Intensity<last.Intensity);
+  assert(first.Radius>=180.f&&last.Radius<=400.f&&last.Intensity<=1250.f);
+  assert(AuraLight(god,1,4,0.f,true).Intensity==last.Intensity);
+ }
+ assert(AuraLight(God::None,1,4,1.f,false).Intensity==0.f);
+ assert(AuraVisible(9000000.f,true)&&!AuraVisible(9000001.f,true));
+ assert(!AuraVisible(0.f,false)&&!AuraVisible(-1.f,true)&&!AuraVisible(std::nanf(""),true));
  assert(TransitionProgress(10.f,11.5f,1.5f)==0.f);
  assert(TransitionProgress(10.75f,11.5f,1.5f)==.5f);
  assert(TransitionProgress(12.f,11.5f,1.5f)==1.f);

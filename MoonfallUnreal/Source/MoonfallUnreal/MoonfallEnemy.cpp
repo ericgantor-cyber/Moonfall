@@ -39,6 +39,7 @@ namespace {
 #include "MoonfallPracticeAI.h"
 #include "MoonfallGuardianFootprint.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
@@ -314,6 +315,7 @@ void AMoonfallEnemy::BeginPlay() {
  Posture = 0.f;
  BasePostureAtSpawn = MaxPosture;
  if (HasDivineTransformations()) {
+  InitializeDivineAura();
   // Preserve the existing opening attack cadence of the original gods.
   if (IsAscendantBoss()) {
    AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;
@@ -322,6 +324,39 @@ void AMoonfallEnemy::BeginPlay() {
  }
 }
 
+void AMoonfallEnemy::InitializeDivineAura(){
+ if(!HasDivineTransformations()||GetNetMode()==NM_DedicatedServer||IsValid(DivineAuraLight)||!IsValid(Body))return;
+ auto* Light=NewObject<UPointLightComponent>(this,TEXT("DivinePhaseAura"));
+ if(!IsValid(Light))return;
+ Light->SetupAttachment(Body);
+ Light->SetMobility(EComponentMobility::Movable);
+ Light->SetAbsolute(false,false,true);
+ Light->SetRelativeLocation(FVector(0.f,0.f,65.f));
+ Light->SetCastShadows(false);
+ Light->SetIntensity(0.f);
+ Light->SetVisibility(false);
+ DivineAuraLight=Light;
+ AddInstanceComponent(Light);
+ Light->RegisterComponent();
+}
+void AMoonfallEnemy::HideDivineAura(){
+ if(IsValid(DivineAuraLight)&&DivineAuraLight->IsVisible())DivineAuraLight->SetVisibility(false);
+}
+void AMoonfallEnemy::RefreshDivineAura(float DistanceSquared,bool bReduceMotion){
+ if(!IsValid(DivineAuraLight))return;
+ if(!HasDivineTransformations()||!MoonfallAscendant::AuraVisible(DistanceSquared,FMath::IsFinite(Health)&&Health>0.f)){
+  HideDivineAura();return;
+ }
+ const auto V=MoonfallAscendant::AuraLight(GodIdentity(DivineBossId),DivinePreviousPhase,BossPhase,
+     GetDivineTransformationProgress(),bReduceMotion);
+ if(V.Intensity<=0.f){HideDivineAura();return;}
+ const FLinearColor Color(V.R,V.G,V.B,1.f);
+ // Stable phases avoid redundant render-state writes. No new timers or ticks.
+ if(!DivineAuraLight->GetLightColor().Equals(Color,0.01f))DivineAuraLight->SetLightColor(Color,false);
+ if(!FMath::IsNearlyEqual(DivineAuraLight->Intensity,V.Intensity,0.5f))DivineAuraLight->SetIntensity(V.Intensity);
+ if(!FMath::IsNearlyEqual(DivineAuraLight->AttenuationRadius,V.Radius,0.5f))DivineAuraLight->SetAttenuationRadius(V.Radius);
+ if(!DivineAuraLight->IsVisible())DivineAuraLight->SetVisibility(true);
+}
 bool AMoonfallEnemy::IsAscendantBoss() const {return bBoss && IsHeavenHellAscendant(DivineBossId);}
 bool AMoonfallEnemy::HasDivineTransformations() const {
  return bBoss && MoonfallAscendant::IsGod(GodIdentity(DivineBossId));
@@ -667,6 +702,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   }
   if (Health <= 0.0f) {
+   HideDivineAura();
    ElementPeriodic={};
    ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
@@ -787,10 +823,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (!GetWorld()) return;
  if(HasAuthority()&&!HasLiveEncounterParent()){Destroy();return;}
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed()) {
+  HideDivineAura();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible()) AttackTellMarker->SetVisibility(false);
   return;
  }
  if (Health <= 0.f) {
+  HideDivineAura();
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
   TickDefeatAnimation(DeltaSeconds);
@@ -827,6 +865,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->IsActorBeingDestroyed() || bTargetChanged
      || Hero->GetActorLocation().ContainsNaN() || GetActorLocation().ContainsNaN()) {
+  HideDivineAura();
   ElementPeriodic={};
   ElementPeriodicSource.Reset();
   LearnedDefense = {};
@@ -879,6 +918,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
  // Repair invalid recovery clocks before any land or aquatic attack scheduling.
  if (!FMath::IsFinite(NextAttackAt)) NextAttackAt = Now + 0.35f;
+ if(IsValid(DivineAuraLight))
+  RefreshDivineAura(FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation()),Hero->bReduceMotion);
  // Reuse the existing AI update and cached player. Cosmetic tiers do
  // not change attack tells, collision, gameplay timing or boss fidelity.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)

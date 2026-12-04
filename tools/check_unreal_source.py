@@ -5033,6 +5033,24 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("OnDivinePhaseEntered(DivineBossId,1,0.f);", self.enemy_cpp)
         self.assertIn("AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;", self.enemy_cpp)
 
+    def test_divine_aura_is_bounded_cosmetic_and_cleans_up(self):
+        enemy = self.enemy_cpp
+        setup = enemy.split("void AMoonfallEnemy::InitializeDivineAura(){",1)[1].split("void AMoonfallEnemy::HideDivineAura(){",1)[0]
+        self.assertIn("!HasDivineTransformations()", setup)
+        self.assertIn("NM_DedicatedServer", setup)
+        self.assertIn("IsValid(DivineAuraLight)", setup)
+        self.assertIn("SetCastShadows(false)", setup)
+        self.assertEqual(setup.count("NewObject<UPointLightComponent>"),1)
+        refresh = enemy.split("void AMoonfallEnemy::RefreshDivineAura(",1)[1].split("bool AMoonfallEnemy::IsAscendantBoss()",1)[0]
+        self.assertIn("MoonfallAscendant::AuraVisible", refresh)
+        self.assertIn("GetDivineTransformationProgress(),bReduceMotion", refresh)
+        self.assertNotIn("NewObject",refresh)
+        self.assertNotIn("AttackDamage",refresh)
+        self.assertNotIn("SetActorScale",refresh)
+        death = enemy.split("if (Health <= 0.0f) {",1)[1].split("SetActorTickEnabled(false);",1)[0]
+        self.assertIn("HideDivineAura();",death)
+        self.assertIn("RefreshDivineAura(FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation()),Hero->bReduceMotion);",enemy)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
