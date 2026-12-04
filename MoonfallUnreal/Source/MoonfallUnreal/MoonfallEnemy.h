@@ -131,6 +131,9 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossRegion = NAME_None;
  // Approved portrait path for boss UI and encounter Blueprints; never a player selection.
  UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
+ // Read-only committed signature; never predict a move from the current phase.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetActiveDivineMove(float Now) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivinePhaseTransition(float Now) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
