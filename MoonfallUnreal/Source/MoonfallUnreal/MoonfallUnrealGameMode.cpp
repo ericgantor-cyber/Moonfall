@@ -1037,8 +1037,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(
      UGameplayStatics::GetPlayerPawn(this,0));
  if (LivingArena.IsValid()){
-  LivingArena->UpdateRegionWeather(Now,IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);
-  LivingArena->UpdateCelestialGlobalLighting(IsValid(Hero)?Hero->GetCelestialClockSeconds():Now);
+  const double CelestialNow=IsValid(Hero)?Hero->GetCelestialClockSeconds():Now;
+  LivingArena->UpdateRegionWeather(Now,CelestialNow);
+  LivingArena->UpdateCelestialGlobalLighting(CelestialNow);
  }
  // Even if the player dies, disconnects, or has no valid pawn this pulse,
  // the director must retire old actors. Otherwise one invalid hero could
@@ -1208,9 +1209,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
             || bPublishedCombat;
       }
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
-      const int32 Bond=NPC->GetBondWithHero(Hero);
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
+      const int32 Bond=NPC->GetBondWithHero(Hero);
       if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
        if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)){
         if(NPC->LivingIntent==TEXT("Confronting Suspect"))ConfrontedGuard=NPC;

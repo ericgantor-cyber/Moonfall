@@ -1929,14 +1929,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // Distant allies must not exhaust our small decision-time candidate
      // budget before nearby windups can be considered. Reject corrupt
      // positions too, while preserving the outer 64-actor scan limit.
-     const float AllyDistanceSquared = FVector::DistSquared2D(Other->GetActorLocation(), PackOrigin);
+     const FVector AllyPosition=Other->GetActorLocation();
+     const double AllyDistanceSquared=FVector::DistSquared2D(AllyPosition,PackOrigin);
      if (!FMath::IsFinite(AllyDistanceSquared)
-         || AllyDistanceSquared >= FMath::Square(550.f)
-         || Other->GetActorLocation().ContainsNaN()
-         || FMath::Abs(Other->GetActorLocation().Z-PackOrigin.Z)>100.0) continue;
+         || AllyDistanceSquared >= FMath::Square(550.0)
+         || AllyPosition.ContainsNaN()
+         || FMath::Abs(AllyPosition.Z-PackOrigin.Z)>100.0) continue;
      ++ConsideredAllies;
-     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
-         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+     static const FName SupportRoleTag(TEXT("MoonfallEnemyRole_Support"));
+     static const FName AquaticRoleTag(TEXT("MoonfallAquaticPreview"));
+     const bool bSupportEligible=bSupportReady&&!Other->bElite
+       &&!Other->ActorHasTag(SupportRoleTag)&&!Other->ActorHasTag(AquaticRoleTag);
+     if(bSupportEligible
          &&MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f){
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
       if(Ratio<LowestSupportRatio){
@@ -1944,8 +1948,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        SupportCandidate=*It;
       }
      }
-     if(bSupportReady&&!Other->bElite&&!Other->ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")))
-         &&!Other->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+     if(bSupportEligible
          &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
              Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;

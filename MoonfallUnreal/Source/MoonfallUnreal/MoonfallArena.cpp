@@ -495,7 +495,8 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
    case MoonfallLivingSimulation::EWeather::Clear:
     Tint=FLinearColor(0.9f,0.78f,0.54f);Intensity=320.f;break;
   }
-  Light->SetLightColor(Tint);
+  // Hour-only updates need not submit an unchanged color to the renderer.
+  if(AppliedRegionWeather[Zone]!=WeatherId)Light->SetLightColor(Tint);
   Light->SetIntensity(Intensity*MoonfallLivingSimulation::RegionalCelestialLightScale(Hour));
   AppliedRegionWeather[Zone]=WeatherId;
  }
