@@ -1147,7 +1147,7 @@ void AMoonfallCombatHUD::DrawHUD()
    FString DisplayContext=ContextStatus;
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
-   if(bRecipeDetail) DisplayContext=RecipeNames[RecipePage];
+   if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
       &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
@@ -1189,7 +1189,7 @@ void AMoonfallCombatHUD::DrawHUD()
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
-    DrawText(Reagents,bRecipeReady?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,0.78f);
+    DrawText(Reagents,bRecipeReady?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
      DrawText(Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
@@ -2603,7 +2603,7 @@ void AMoonfallCombatHUD::DrawHUD()
      static_assert(UE_ARRAY_COUNT(Lines)==MoonfallProfessionUI::LineCount,"Profession list and scroll bounds must agree");
      const int32 Rows=MoonfallProfessionUI::Rows(PanelHeight);
      const int32 First=MoonfallProfessionUI::Start(Hero->ProfessionScroll,Rows);
-     constexpr float RowH=22.f;
+     constexpr float RowH=MoonfallProfessionUI::RowHeight;
      for(int32 Row=0;Row<Rows&&First+Row<UE_ARRAY_COUNT(Lines);++Row) {
       const int32 I=First+Row;
       const float Y=StartY+Row*RowH;
@@ -2611,13 +2611,16 @@ void AMoonfallCombatHUD::DrawHUD()
       DrawText(Lines[I],I<4?FLinearColor(0.95f,0.81f,0.48f):FLinearColor::White,
        Left+22.f,Y+2.f,nullptr,PanelWidth<420.f?0.63f:0.82f);
      }
-     const float NavY=Top+PanelHeight-83.f,NavW=(PanelWidth-30.f)*.5f;
-     DrawRect(FLinearColor(.15f,.21f,.29f),Left+15,NavY,NavW-2,18);
-     DrawRect(FLinearColor(.15f,.21f,.29f),Left+15+NavW,NavY,NavW,18);
-     DrawHoverFrame(Left+15,NavY,NavW,18);
-     DrawHoverFrame(Left+15+NavW,NavY,NavW,18);
-     DrawText(FString::Printf(TEXT("< UP | %d/%d"),First+1,MoonfallProfessionUI::LineCount),FLinearColor::White,Left+20,NavY+1,nullptr,.62f);
-     DrawText(TEXT("DOWN >"),FLinearColor::White,Left+20+NavW,NavY+1,nullptr,.62f);
+     const float NavY=Top+MoonfallProfessionUI::NavTop(PanelHeight),NavW=(PanelWidth-30.f)*.5f;
+     constexpr float NavH=MoonfallProfessionUI::NavHeight;
+     const bool CanUp=First>0,CanDown=First+Rows<MoonfallProfessionUI::LineCount;
+     const FLinearColor Enabled(.15f,.27f,.32f),Disabled(.10f,.13f,.17f),Muted(.55f,.59f,.65f);
+     DrawRect(CanUp?Enabled:Disabled,Left+15,NavY,NavW-2,NavH);
+     DrawRect(CanDown?Enabled:Disabled,Left+15+NavW,NavY,NavW,NavH);
+     if(CanUp)DrawHoverFrame(Left+15,NavY,NavW,NavH);
+     if(CanDown)DrawHoverFrame(Left+15+NavW,NavY,NavW,NavH);
+     DrawText(FString::Printf(TEXT("< UP | %d-%d/%d"),First+1,FMath::Min(First+Rows,MoonfallProfessionUI::LineCount),MoonfallProfessionUI::LineCount),CanUp?FLinearColor::White:Muted,Left+20,NavY+6,nullptr,PanelWidth<420.f?.58f:.72f);
+     DrawText(TEXT("DOWN >"),CanDown?FLinearColor::White:Muted,Left+20+NavW,NavY+6,nullptr,.72f);
     }
    } else if (Hero->bCharacterRacePageOpen) {
     // This is the saved 12-race gameplay ancestry, not the 30-entry

@@ -11052,8 +11052,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
        }
       }
      }
-     if(bCharacterProfessionsPageOpen&&MouseY>=PanelT+PanelH-83.f&&MouseY<PanelT+PanelH-65.f&&MouseX>=PanelL+15.f&&MouseX<PanelL+PanelW-15.f) {
-      StepProfessionScroll(MouseX<PanelL+PanelW*.5f?-1:1); return;
+     if(bCharacterProfessionsPageOpen){
+      const int Direction=MoonfallProfessionUI::NavDirection(MouseX,MouseY,PanelL,PanelT,PanelW,PanelH);
+      if(Direction){StepProfessionScroll(Direction);return;}
      }
      // Read-only reputation rows share the HUD's responsive panel geometry.
      // Tab clicks above have priority; row hits never mutate gameplay reputation.
