@@ -6012,7 +6012,7 @@ void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
 }
 void AMoonfallHeroPawn::InventorySalvage() {
  if(IsRunePanelOpen())return;
- if(bCharacterStatsOpen && StepCustomPlayerCoverage())return;
+ if(bCharacterStatsOpen){StepCustomPlayerCoverage();return;}
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
 }
