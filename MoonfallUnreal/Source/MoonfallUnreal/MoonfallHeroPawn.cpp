@@ -4056,9 +4056,11 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::SagePage) SpellBookSelection=bSagePage?0:6;
- else if (Hit == MoonfallSpellBook::EquipLeft&&!bSagePage) EquipSpellBookSelection(true);
- else if (Hit == MoonfallSpellBook::EquipRight&&!bSagePage) EquipSpellBookSelection(false);
- else if (MoonfallSpellBook::IsValid(Hit)||(bSagePage&&MoonfallSpellBook::IsSageEntry(Hit))) SpellBookSelection=Hit;
+ else if (Hit == MoonfallSpellBook::EquipLeft) EquipSpellBookSelection(true);
+ else if (Hit == MoonfallSpellBook::EquipRight) EquipSpellBookSelection(false);
+ else if (bSagePage&&Hit>=MoonfallSpellBook::SageRowActionBase&&Hit<MoonfallSpellBook::SageRowActionBase+6)
+  SpellBookSelection=Hit-MoonfallSpellBook::SageRowActionBase+6;
+ else if (MoonfallSpellBook::IsValid(Hit)) SpellBookSelection = Hit;
  return true;
 }
 
