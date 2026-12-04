@@ -8885,6 +8885,11 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!CanUseCampaignElementMastery()||!MoonfallMasterySave::WriteCampaign(CampaignElementMastery,*Save)
      ||!MoonfallFirstlightTutorial::SageDiscoveryValid(SageDiscoveryBits))return false;
   Save->SageDiscoveryBits=static_cast<int32>(SageDiscoveryBits);
+  const auto SavedTechnique=[this](int Id,int School){
+   return MoonfallSpellBook::TechniqueSchool(Id)==School&&HasSageTechnique(Id)?Id:0;
+  };
+  Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);
+  Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);
  }
  return UGameplayStatics::SaveGameToSlot(Save, MoonfallWorldSlot(), 0);
 }
@@ -8946,7 +8951,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(!MoonfallFirstlightTutorial::SageDiscoveryValid(static_cast<unsigned>(Save->SageDiscoveryBits))
-    ||(IsMasteryCheckpointPreview()&&Save->SageDiscoveryBits!=0)){
+    ||(IsMasteryCheckpointPreview()&&Save->SageDiscoveryBits!=0)
+    ||(IsMasteryCheckpointPreview()&&(Save->LeftSageTechnique!=0||Save->RightSageTechnique!=0))){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->MerchantRestockUtc.Num()!=MoonfallMoney::StockGroups){bPersistentSaveWritesBlocked=true;return false;}
@@ -9534,6 +9540,20 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   if(!bWorldProgressInitialized)CampaignElementMastery=LoadedCampaignMastery;
   else for(int I=0;I<6;++I)
    CampaignElementMastery.ElementXP[I]=FMath::Max(CampaignElementMastery.ElementXP[I],LoadedCampaignMastery.ElementXP[I]);
+ }
+ // Validate against the published campaign ledger directly: the normal getter
+ // deliberately rejects reads during the active load transaction.
+ SageTechniques[0]=0;SageTechniques[1]=0;
+ if(!IsMasteryCheckpointPreview()){
+  const auto RestoreTechnique=[this](int Id,int School){
+   const int Partner=MoonfallSpellBook::TechniquePartner(Id);
+   return MoonfallSpellBook::RestorableSageTechnique(Id,School,
+       MoonfallSkillMastery::ElementRank(CampaignElementMastery,School),
+       MoonfallSkillMastery::ElementRank(CampaignElementMastery,Partner),
+       GetTotalDefeatedDungeonBosses(),SageDiscoveryBits);
+  };
+  SageTechniques[0]=RestoreTechnique(Save->LeftSageTechnique,LeftSpell);
+  SageTechniques[1]=RestoreTechnique(Save->RightSageTechnique,RightSpell);
  }
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);

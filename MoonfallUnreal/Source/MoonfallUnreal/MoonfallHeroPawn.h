@@ -1108,7 +1108,7 @@ private:
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
  unsigned SageDiscoveryBits=0u;
- // Session loadout; ordinary school selection remains saved independently.
+ // Campaign loadout; ordinary school selection remains saved independently.
  int32 SageTechniques[2]={0,0};
  float NextRestorationMasteryAt=0.f;
  void AwardRestorationMastery(float ActualHeal,float Now,bool Combat);

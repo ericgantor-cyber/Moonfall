@@ -528,6 +528,10 @@ constexpr bool TechniqueUnlocked(int Id,int SchoolRank,int PartnerRank,int Bosse
  const bool Advanced=Id==2||Id==4||Id==5;
  return (Discoveries&(1u<<(Id+5)))!=0u&&SchoolRank>=(Advanced?9:8)&&PartnerRank>=(Advanced?9:8)&&Bosses>=(Advanced?15:10);
 }
+// Unavailable, mismatched or invalid saved variants fall back to ordinary spells.
+constexpr int RestorableSageTechnique(int Id,int School,int Rank,int PartnerRank,int Bosses,unsigned Discoveries){
+ return Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&TechniqueUnlocked(Id,Rank,PartnerRank,Bosses,Discoveries)?Id:0;
+}
 constexpr int ActiveTechnique(int Id,int School,int Reaction,bool Earned,bool Dual,int OtherHand){
  return Earned&&Id>=1&&Id<=6&&TechniqueSchool(Id)==School&&Reaction==Id&&(!Dual||OtherHand==Id)?Id:0;
 }
