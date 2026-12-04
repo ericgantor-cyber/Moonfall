@@ -210,6 +210,24 @@ namespace MoonfallAttributes {
     &&LegendaryComboPosture(8,0,4,false,true,false)==0.f
     &&LegendaryComboPosture(8,0,4,true,false,false)==0.f
     &&LegendaryComboPosture(2,3,4,true,true,false)==0.f);
+ // A legendary helmet recovers a fraction of paid mana on a confirmed
+ // elemental reaction. Never reimburse more than 20% of the cast cost.
+ constexpr float LegendaryElementMana(float Now,float Last,float Damage,float Paid,float Current,float Maximum,bool Equipped,bool Reaction) {
+  constexpr float Limit=std::numeric_limits<float>::max();
+  if(!Equipped||!Reaction||!(Now>=0.f&&Now<=Limit)||!(Last>=-1.f&&Last<=Now)
+      ||(Last>=0.f&&Now-Last<10.f)||!(Damage>0.f&&Damage<=Limit)
+      ||!(Paid>0.f&&Paid<=Limit)||!(Current>=0.f&&Maximum>Current&&Maximum<=Limit))return 0.f;
+  const float Budget=Paid*0.2f<5.f?Paid*0.2f:5.f;
+  const float Missing=Maximum-Current;
+  return Missing<Budget?Missing:Budget;
+ }
+ static_assert(LegendaryElementMana(0,-1,20,20,50,100,true,true)==4.f
+    &&LegendaryElementMana(9,0,20,25,50,100,true,true)==0.f
+    &&LegendaryElementMana(10,0,20,25,99,100,true,true)==1.f
+    &&LegendaryElementMana(10,0,20,50,50,100,true,true)==5.f
+    &&LegendaryElementMana(10,0,0,20,50,100,true,true)==0.f
+    &&LegendaryElementMana(10,0,20,20,50,100,true,false)==0.f
+    &&LegendaryElementMana(10,0,20,20,50,100,false,true)==0.f);
  // Haste accelerates melee recovery using the same rate convention as spells.
  inline constexpr float MaxCombatHaste=1.f;
  constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
