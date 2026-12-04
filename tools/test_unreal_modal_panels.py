@@ -39,7 +39,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawModalChrome(Left,Top,Width,Height,FLinearColor(",  # atlas
             "DrawModalChrome(MenuLeft,MenuTop,MenuWidth,MenuHeight,",  # options
             "DrawModalChrome(Left,Top,PanelWidth,PanelHeight,",  # bag/character
-            "DrawModalChrome(Book.Left,Book.Top,Book.Width,Book.Height,",  # grimoire
+            "BookChrome(Book.Left,Book.Top,Book.Width,Book.Height,",  # grimoire
         )
         for token in expected:
             with self.subTest(panel=token):
@@ -58,7 +58,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawSelectionRail(X,Y,ActionH);",  # NPC
             "DrawSelectionRail(MenuLeft+10.f,Y,RowHeight);",  # options
             "DrawSelectionRail(Left+12.f,Y-3.f,",  # inventory
-            "DrawSelectionRail(Book.RowX,Y,Book.RowHeight);",  # spell book
+            "BookRail(Book.RowX,Y,Book.RowHeight);",  # spell book
             "DrawSelectionRail(X,StripY,22.f);",  # favorites
         )
         for token in required:
@@ -102,8 +102,8 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawHoverFrame(CloseButtonX,Top+14.f,28.f,28.f);",
             "DrawHoverFrame(TabX,PageTabTop,PageTabWidth,32.f);",
             "DrawHoverFrame(Left+15.f,Y,PanelWidth-30.f,ReputationRowHeight-3.f);",
-            "DrawHoverFrame(Book.TabX,Book.TabY,Book.TabWidth,Book.TabHeight);",
-            "DrawHoverFrame(Book.RowX,Y,Book.RowWidth,Book.RowHeight);",
+            "BookHover(Book.TabX,Book.TabY,Book.TabWidth,Book.TabHeight);",
+            "BookHover(Book.RowX,Y,Book.RowWidth,Book.RowHeight);",
             "DrawHoverFrame(SortX,SortY,SortWidth,28.f);",
             "DrawHoverFrame(EquipX,EquipY,172.f,30.f);",
             "DrawHoverFrame(X,StripY,SlotWidth-3.f,22.f);",
@@ -212,7 +212,7 @@ class TestNativeModalPanels(unittest.TestCase):
             "DrawMoonfallSigil(Left+Width-67.f,Top+24.f",  # atlas
             "DrawMoonfallSigil(MenuLeft+MenuWidth-66.f,MenuTop+25.f",  # options
             "DrawMoonfallSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f",  # bag
-            "DrawMoonfallSigil(Book.Left+Book.Width-26.f",  # book
+            "BookSigil(Book.Left+Book.Width-26.f",  # book
             "DrawMoonfallSigil(float(Tab.X+Tab.W-13)",  # talents
             "DrawFactionCrest(Left+PanelWidth-30.f,Y+13.f",  # actual faction art
             "DrawGearGlyph(Left+PanelWidth-29.f,Y+CardHeight*0.5f",  # real gear icons
@@ -264,7 +264,7 @@ class TestNativeModalPanels(unittest.TestCase):
             self.assertNotIn(forbidden, spell)
             self.assertNotIn(forbidden, gear)
         for token in (
-            "DrawSpellGlyph(Book.RowX+19.f,",
+            "BookGlyph(Book.RowX+19.f,",
             "School);",
             "Book.RowX+(bDrawSchoolIcon?37.f:12.f)",
             "DrawGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f)",
