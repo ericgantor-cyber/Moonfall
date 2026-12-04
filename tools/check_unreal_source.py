@@ -5069,6 +5069,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("HideDivineGroundTell();\n   OnDivineAttackResolved",enemy)
         self.assertIn("ShowDivineGroundTell();\n    OnDivineAttackTelegraphed",enemy)
 
+    def test_divine_phase_tactics_preserve_committed_signature_and_recovery(self):
+        enemy = self.enemy_cpp
+        self.assertIn("MoonfallAscendant::RecoveryScale(GodIdentity(DivineBossId),BossPhase,bDivineSignatureActive)",enemy)
+        self.assertIn("FMath::Max(0.65f,RecoveryCooldown * DivineRecoveryScale)",enemy)
+        self.assertIn("HasDivineTransformations()&&!bDivineSignatureActive&&BossSpecialMove==0",enemy)
+        self.assertIn("CurrentAttackMultiplier=MoonfallAscendant::MeleeDamage",enemy)
+        self.assertIn("CurrentWindup=MoonfallAscendant::MeleeWarning",enemy)
+        resolved = enemy.split("OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);",1)[1].split("if (bWithinDivineMarker || bWithinBasicAttack)",1)[0]
+        self.assertIn("IsActorBeingDestroyed()",resolved)
+        self.assertIn("Hero->Health<=0.f",resolved)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
@@ -6824,7 +6835,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                      "BossSpecialMove = 3;", "BossSpecialMove = 4;", "BossSpecialMove = 5;"):
             self.assertIn(code, attack)
         self.assertIn("void OnDungeonBossAttackTelegraphed(FName FamilyId, FName MoveId, float WarningSeconds);", header)
-        telegraph = enemy.split("   if (bDivineSignatureActive) {\n    OnDivineAttackTelegraphed(", 1)[1]
+        telegraph = enemy.split("   if (bDivineSignatureActive) {\n    ShowDivineGroundTell();\n    OnDivineAttackTelegraphed(", 1)[1]
         self.assertIn("} else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5)", telegraph)
         self.assertIn("OnDungeonBossAttackTelegraphed(DungeonBossFamily, SpecialId, CurrentWindup);", telegraph)
         for move in ("MoonCleave", "EclipseSlam", "DashStrike", "SpinningSweep", "SkyfallSlam"):

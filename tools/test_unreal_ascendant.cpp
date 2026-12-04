@@ -64,6 +64,23 @@ int main(){
  }
  assert(AuraLight(God::None,1,4,1.f,false).Intensity==0.f);
  assert(AuraVisible(9000000.f,true)&&!AuraVisible(9000001.f,true));
+ for(int g=1;g<=4;++g){
+  auto god=static_cast<God>(g);
+  float lastDamage=0.f,lastRecovery=1.f;
+  for(int phase=1;phase<=4;++phase){
+   const auto v=Tactics(god,phase);
+   assert(v.MeleeDamage>=lastDamage&&v.Recovery<=lastRecovery);
+   assert(v.Recovery>=.8f&&v.MinMeleeTell>=.38f);
+   assert(RecoveryScale(god,phase,true)==1.f);
+   assert(MeleeWarning(god,phase,.2f)>=.38f);
+   assert(MeleeDamage(god,phase,2.3f)<=2.3f);
+   lastDamage=v.MeleeDamage;lastRecovery=v.Recovery;
+  }
+ }
+ assert(RecoveryScale(God::None,4,false)==1.f);
+ assert(MeleeDamage(God::Z,4,std::nanf(""))==0.f);
+ assert(Tactics(God::Z,4).MeleeDamage>Tactics(God::Nyra,4).MeleeDamage);
+ assert(Tactics(God::Nyra,4).Recovery<Tactics(God::Z,4).Recovery);
  assert(RingSegments==32&&RingScale(100.f)==1.f&&RingScale(450.f)==4.5f);
  assert(RingScale(0.f)==0.f&&RingScale(501.f)==0.f&&RingScale(std::nanf(""))==0.f);
  assert(UsesCircularTell(God::Ascendant)&&UsesCircularTell(God::Z)&&UsesCircularTell(God::Nyra));

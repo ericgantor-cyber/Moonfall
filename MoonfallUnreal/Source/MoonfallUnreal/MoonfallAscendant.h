@@ -86,6 +86,30 @@ inline constexpr float RingUnitRadius=100.f;
 inline constexpr bool UsesCircularTell(God G){return G==God::Ascendant||G==God::Z||G==God::Nyra;}
 inline bool ValidRingRadius(float Radius){return std::isfinite(Radius)&&Radius>=100.f&&Radius<=500.f;}
 inline float RingScale(float Radius){return ValidRingRadius(Radius)?Radius/RingUnitRadius:0.f;}
+// Distinct per-form pressure. Existing signature damage and warning times are
+// unchanged; heavier final signatures always retain additional recovery.
+struct FTactics {float MeleeDamage,Recovery,MinMeleeTell;};
+inline constexpr FTactics GodTactics[4][4]={
+ {{1.f,1.f,.38f},{1.04f,.96f,.40f},{1.08f,.92f,.42f},{1.15f,.88f,.45f}},
+ {{1.f,1.f,.38f},{1.07f,.99f,.42f},{1.13f,.94f,.45f},{1.20f,.92f,.50f}},
+ {{1.f,1.f,.38f},{1.02f,.94f,.38f},{1.05f,.88f,.39f},{1.10f,.82f,.42f}},
+ {{1.f,1.f,.38f},{1.05f,1.f,.42f},{1.10f,.97f,.46f},{1.18f,.94f,.52f}}
+};
+inline constexpr FTactics Tactics(God G,int Phase){
+ return IsGod(G)&&Phase>=1&&Phase<=4?GodTactics[static_cast<int>(G)-1][Phase-1]:FTactics{1.f,1.f,0.f};
+}
+inline float MeleeDamage(God G,int Phase,float Damage){
+ if(!std::isfinite(Damage)||Damage<=0.f)return 0.f;
+ const float Value=Damage*Tactics(G,Phase).MeleeDamage;
+ return Value>2.3f?2.3f:Value;
+}
+inline float MeleeWarning(God G,int Phase,float Warning){
+ const float Minimum=Tactics(G,Phase).MinMeleeTell;
+ return std::isfinite(Warning)&&Warning>Minimum?Warning:Minimum;
+}
+inline float RecoveryScale(God G,int Phase,bool Signature){
+ return Signature?1.f:Tactics(G,Phase).Recovery;
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

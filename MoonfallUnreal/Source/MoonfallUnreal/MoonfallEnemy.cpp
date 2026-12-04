@@ -1384,7 +1384,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
-  const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const float DivineRecoveryScale = HasDivineTransformations()
+    ? MoonfallAscendant::RecoveryScale(GodIdentity(DivineBossId),BossPhase,bDivineSignatureActive) : 1.f;
+  const float AttackRecoveryAt = Now + FMath::Max(0.65f,RecoveryCooldown * DivineRecoveryScale)
+    + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
@@ -1522,6 +1525,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    ActiveDivineMoveId = NAME_None;
    HideDivineGroundTell();
    OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);
+   // Synchronous Blueprint callbacks may destroy or defeat either participant.
+   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f
+      ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
   }
   if (bWithinDivineMarker || bWithinBasicAttack) {
    // Do not damage the hero through solid arena walls or cover.
@@ -2384,6 +2390,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     MoonfallBossPhase::CommitBasic(BossBasicBag,Pattern);
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
+   }
+   // Phase-specific ordinary melee pressure, never applied to authored signatures.
+   if(HasDivineTransformations()&&!bDivineSignatureActive&&BossSpecialMove==0
+      &&!bRangedCombatRole&&!bSanctuaryPractice){
+    const auto God=GodIdentity(DivineBossId);
+    CurrentAttackMultiplier=MoonfallAscendant::MeleeDamage(God,BossPhase,CurrentAttackMultiplier);
+    CurrentWindup=MoonfallAscendant::MeleeWarning(God,BossPhase,CurrentWindup);
    }
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
