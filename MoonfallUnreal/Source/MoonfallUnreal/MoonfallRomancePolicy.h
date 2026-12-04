@@ -100,7 +100,19 @@ constexpr Ledger Record(Ledger l,unsigned id,Interaction event,Context c,bool ve
  const auto bit=EventBit(id);
  if(!bit||(l.Consumed&bit)||!verified||!c.AuthoredMilestone)return l;
  const auto next=Observe(l.Relationship,event,c,true,false);
- if(next.Attraction==l.Relationship.Attraction)return l;
+ // Consume a verified, eligible event even if the score is saturated.
+ // Otherwise a completed event at 100 could be replayed after a later loss.
+ if(!Valid(l.Relationship.Current)||l.Relationship.Attraction<0||l.Relationship.Attraction>100||!c.SafeConversation)return l;
+ bool eligible=false;
+ switch(event){
+ case Interaction::BrokenPromise: eligible=true;break;
+ case Interaction::SharedActivity:
+  eligible=c.BothAdults&&c.Eligible&&c.MutualAgreement&&c.Trust>=-100&&c.Trust<=100&&l.Relationship.Current!=Stage::Separated;break;
+ case Interaction::Affection:
+  eligible=CanOfferAffection(l.Relationship,c)&&c.Trust>=-100&&c.Trust<=100;break;
+ case Interaction::Conversation: break;
+ }
+ if(!eligible)return l;
  l.Relationship=next;
  l.Consumed|=bit;
  return l;
@@ -155,4 +167,9 @@ constexpr bool TestSaveBoundary(){
  return restored.Relationship.Current==Stage::Dating&&restored.Relationship.Attraction==35&&restored.Consumed==3;
 }
 static_assert(TestSaveBoundary());
+constexpr auto SaturatedStory=Record({{Stage::None,100},0},1,Interaction::SharedActivity,Accepted,true);
+static_assert(SaturatedStory.Consumed==1);
+static_assert(Record({{Stage::None,90},SaturatedStory.Consumed},1,Interaction::SharedActivity,Accepted,true).Relationship.Attraction==90);
+static_assert(Record({{Stage::None,0},0},2,Interaction::BrokenPromise,Accepted,true).Consumed==2);
+static_assert(Record({{Stage::None,100},0},1,Interaction::Conversation,Accepted,true).Consumed==0);
 } // namespace MoonfallRomance
