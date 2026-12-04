@@ -106,6 +106,14 @@ int main() {
   if((Id==2||Id==3||Id==5)&&!DebuffActive(D.WeakenUntil,0.f))return 50;
   if((Id==4||Id==5||Id==6)&&!DebuffActive(D.ChillUntil,0.f))return 51;
  }
+ // Full research archive must fit at standard desktop resolutions.
+ for(int W:{760,1024,1280,1920,2560})for(int H:{624,720,768,900,1080,1440}){
+  const auto G=Layout(float(W),float(H),true);
+  if(!HasMasteryDetails(G)||!HasSageDetails(G)||!HasSageDiscoveryDetails(G)||!HasSageEncounterDetails(G))return 55;
+  if(G.DetailsY+222.f>G.EquipY+0.001f)return 56;
+  if(G.RowHeight<25.f||G.DetailsY<G.RowY+5.f*G.RowGap+G.RowHeight)return 57;
+  if(Hit(G,G.EquipLeftX+3.f,G.EquipY+3.f,true)!=EquipLeft)return 58;
+ }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
  const auto cooldown = Evaluate(0,100.f,100.f,70.f,100.f,1.f,0.2f,0.f,0.f);
