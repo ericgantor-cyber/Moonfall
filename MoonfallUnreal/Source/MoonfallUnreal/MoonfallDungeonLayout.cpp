@@ -25,6 +25,13 @@ constexpr float CacheDepth(bool Alcove){return Alcove?530.f:300.f;}
 // Maximum wall extent is 650, leaving 50 units between adjacent expanded lanes.
 static_assert(2*650.f<1350.f);
 static_assert(CacheSide(0,0)==1.f&&CacheSide(0,1)==-1.f);
+ // One rare captain at most, replacing the last existing elite in group 2.
+ constexpr bool RareCaptainEligible(int Zone,int Group,int Member,int Size,int Roll){
+  return Zone>=2&&Zone<6&&Group==2&&Size>=5&&Size<=11&&Member==Size-1&&Roll>=0&&Roll<20;
+ }
+ static_assert(RareCaptainEligible(2,2,4,5,19)&&!RareCaptainEligible(2,2,4,5,20)
+    &&!RareCaptainEligible(1,2,4,5,0)&&!RareCaptainEligible(2,1,4,5,0)
+    &&!RareCaptainEligible(5,2,3,5,0)&&!RareCaptainEligible(5,2,11,12,0));
 }
 
 AMoonfallDungeonLayout::AMoonfallDungeonLayout()
@@ -621,6 +628,14 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    Enemy->DungeonChamberIndex = ChamberIndex;
    Enemy->Health = Enemy->bElite ? 145.f : 75.f;
    Enemy->AttackDamage = Enemy->bElite ? 11.f : 7.f;
+   // Independent seeded roll: retries do not reroll captains or disturb loot,
+   // chamber plans, the existing pack size or global spawn budget.
+   FRandomStream CaptainRandom(GetEffectiveLayoutSeed() ^ 0x4C17B3);
+   if(Enemy->bElite&&RareCaptainEligible(ZoneIndex,Group,Member,GroupSize,CaptainRandom.RandRange(0,99))){
+    Enemy->Health=175.f;
+    Enemy->AttackDamage=13.f;
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonRareCaptain")));
+   }
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonBonus")));
    const auto CombatRole=MoonfallPackTactics::RoleForEncounterSlot(Member,Enemy->bElite);
