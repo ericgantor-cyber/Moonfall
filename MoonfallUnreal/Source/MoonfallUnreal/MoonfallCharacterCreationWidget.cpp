@@ -8,6 +8,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/ScaleBox.h"
 #include "Components/ScrollBox.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -120,10 +121,16 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  UButton* ShowNyra = AddAction(WidgetTree, Center, TEXT("View Nyra original art"));
  ShowZ->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleShowZPortrait);
  ShowNyra->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleShowNyraPortrait);
+ UButton* BackToPreview = AddAction(WidgetTree, Center, TEXT("Return to character preview"));
+ BackToPreview->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleClosePortrait);
  PreviewImage = WidgetTree->ConstructWidget<UImage>();
  // Reserve a usable interaction region before a portrait or render target loads.
  PreviewImage->SetDesiredSizeOverride(FVector2D(480.f, 600.f));
- UVerticalBoxSlot* PortraitSlot = Center->AddChildToVerticalBox(PreviewImage);
+ UScaleBox* PreviewFit = WidgetTree->ConstructWidget<UScaleBox>();
+ PreviewFit->SetStretch(EStretch::ScaleToFit);
+ PreviewFit->SetStretchDirection(EStretchDirection::Both);
+ PreviewFit->AddChild(PreviewImage);
+ UVerticalBoxSlot* PortraitSlot = Center->AddChildToVerticalBox(PreviewFit);
  PortraitSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
  PreviewCaption = AddLabel(WidgetTree, Center, TEXT("Original Moonfall preview supplied by game"), 16);
  AddLabel(WidgetTree, Center, TEXT("Drag to rotate | Mouse wheel to zoom | R to reset"), 15);
@@ -150,10 +157,7 @@ void UMoonfallCharacterCreationWidget::BuildLayout()
  NextFamily->OnClicked.AddDynamic(this, &UMoonfallCharacterCreationWidget::HandleNextFamily);
 
  // Preserve a preview source bound before NativeConstruct rebuilt the layout.
- if (PreviewTarget)
-  SetPreviewRenderTarget(PreviewTarget);
- else
-  SetPreviewTexture(PreviewTexture);
+ RefreshPreviewImage();
 }
 
 bool UMoonfallCharacterCreationWidget::InitializeSelection(
@@ -184,59 +188,63 @@ bool UMoonfallCharacterCreationWidget::ShowOriginalHeroPortrait(FName HeroName)
   return false;
  }
  bDraggingPreview=false;
- BindPreviewRig(nullptr,nullptr);
- SetPreviewTexture(Texture);
- if(PreviewCaption)PreviewCaption->SetText(FText::FromString(HeroName.ToString()+TEXT(" | ORIGINAL MOONFALL ART")));
+ OriginalPortraitTexture=Texture;
+ OriginalPortraitName=HeroName;
+ RefreshPreviewImage();
  return true;
 }
 
 void UMoonfallCharacterCreationWidget::HandleShowZPortrait(){ShowOriginalHeroPortrait(FName(TEXT("Z")));}
 void UMoonfallCharacterCreationWidget::HandleShowNyraPortrait(){ShowOriginalHeroPortrait(FName(TEXT("Nyra")));}
 
-void UMoonfallCharacterCreationWidget::SetPreviewTexture(UTexture2D* ExistingMoonfallTexture)
+void UMoonfallCharacterCreationWidget::HandleClosePortrait(){CloseOriginalHeroPortrait();}
+
+void UMoonfallCharacterCreationWidget::CloseOriginalHeroPortrait()
 {
- PreviewTexture = ExistingMoonfallTexture;
- PreviewTarget = nullptr;
- if (!PreviewImage)
-  return;
- if (PreviewTexture)
- {
-  PreviewImage->SetBrushFromTexture(PreviewTexture);
-  PreviewImage->SetVisibility(ESlateVisibility::Visible);
- }
- else
- {
-  PreviewImage->SetBrush(FSlateBrush());
-  PreviewImage->SetVisibility(ESlateVisibility::HitTestInvisible);
- }
- if (PreviewCaption)
-  PreviewCaption->SetText(FText::FromString(
-    PreviewTexture ? TEXT("MOONFALL ORIGINAL CHARACTER ART")
-                   : TEXT("Character preview is configured by the game")));
+ OriginalPortraitTexture=nullptr;
+ OriginalPortraitName=NAME_None;
+ bDraggingPreview=false;
+ RefreshBoundCustomPhysique();
+ RefreshPreviewImage();
 }
 
-void UMoonfallCharacterCreationWidget::SetPreviewRenderTarget(
- UTextureRenderTarget2D* ExistingTarget)
+void UMoonfallCharacterCreationWidget::SetPreviewTexture(UTexture2D* ExistingMoonfallTexture)
 {
- PreviewTarget = ExistingTarget;
- PreviewTexture = nullptr;
- if (!PreviewImage)
-  return;
- if (!PreviewTarget)
- {
-  PreviewImage->SetBrush(FSlateBrush());
-  PreviewImage->SetVisibility(ESlateVisibility::HitTestInvisible);
-  if (PreviewCaption)
-   PreviewCaption->SetText(FText::FromString(TEXT("Character preview is configured by the game")));
-  return;
- }
+ PreviewTexture=ExistingMoonfallTexture;
+ PreviewTarget=nullptr;
+ RefreshPreviewImage();
+}
+
+void UMoonfallCharacterCreationWidget::SetPreviewRenderTarget(UTextureRenderTarget2D* ExistingTarget)
+{
+ PreviewTarget=ExistingTarget;
+ PreviewTexture=nullptr;
+ RefreshPreviewImage();
+}
+
+void UMoonfallCharacterCreationWidget::RefreshPreviewImage()
+{
+ if(!PreviewImage)return;
+ UTexture2D* Texture=IsValid(OriginalPortraitTexture)?OriginalPortraitTexture.Get():PreviewTexture.Get();
+ const bool bPortrait=IsValid(OriginalPortraitTexture);
  FSlateBrush Brush;
- Brush.SetResourceObject(PreviewTarget);
- Brush.ImageSize = FVector2D(PreviewTarget->SizeX, PreviewTarget->SizeY);
+ FVector2D Size(480.f,600.f);
+ FString Caption=TEXT("Character preview is configured by the game");
+ if(IsValid(Texture)){
+  Size=FVector2D(FMath::Max(1,Texture->GetSizeX()),FMath::Max(1,Texture->GetSizeY()));
+  Brush.SetResourceObject(Texture);
+  Caption=bPortrait?OriginalPortraitName.ToString()+TEXT(" | ORIGINAL MOONFALL ART"):TEXT("MOONFALL ORIGINAL CHARACTER ART");
+ }else if(IsValid(PreviewTarget)){
+  Size=FVector2D(FMath::Max(1,PreviewTarget->SizeX),FMath::Max(1,PreviewTarget->SizeY));
+  Brush.SetResourceObject(PreviewTarget);
+  Caption=TEXT("LIVE MOONFALL CHARACTER PREVIEW");
+ }
+ const double Fit=FMath::Min(480.0/Size.X,600.0/Size.Y);
+ Brush.ImageSize=Size;
+ PreviewImage->SetDesiredSizeOverride(Size*Fit);
  PreviewImage->SetBrush(Brush);
- PreviewImage->SetVisibility(ESlateVisibility::Visible);
- if (PreviewCaption)
-  PreviewCaption->SetText(FText::FromString(TEXT("LIVE MOONFALL CHARACTER PREVIEW")));
+ PreviewImage->SetVisibility(Brush.GetResourceObject()?ESlateVisibility::Visible:ESlateVisibility::HitTestInvisible);
+ if(PreviewCaption)PreviewCaption->SetText(FText::FromString(Caption));
 }
 
 void UMoonfallCharacterCreationWidget::BindPreviewActor(
@@ -285,7 +293,7 @@ void UMoonfallCharacterCreationWidget::BindPreviewRig(
 
 void UMoonfallCharacterCreationWidget::RotatePreview(float DeltaYaw)
 {
- if (!FMath::IsFinite(DeltaYaw) || FMath::IsNearlyZero(DeltaYaw))
+ if (OriginalPortraitTexture || !FMath::IsFinite(DeltaYaw) || FMath::IsNearlyZero(DeltaYaw))
   return;
  DeltaYaw = FMath::Clamp(DeltaYaw, -20.f, 20.f);
  if (PreviewRotationPivot.IsValid())
@@ -300,7 +308,7 @@ void UMoonfallCharacterCreationWidget::RotatePreview(float DeltaYaw)
 
 void UMoonfallCharacterCreationWidget::ZoomPreview(float ZoomSteps)
 {
- if (!FMath::IsFinite(ZoomSteps) || FMath::IsNearlyZero(ZoomSteps))
+ if (OriginalPortraitTexture || !FMath::IsFinite(ZoomSteps) || FMath::IsNearlyZero(ZoomSteps))
   return;
  ZoomSteps = FMath::Clamp(ZoomSteps, -1.f, 1.f);
  if (PreviewZoomArm.IsValid())
@@ -463,7 +471,7 @@ bool UMoonfallCharacterCreationWidget::IsOverPreview(
 FReply UMoonfallCharacterCreationWidget::NativeOnMouseButtonDown(
  const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
- if (!PreviewTexture && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton
+ if (!OriginalPortraitTexture && !PreviewTexture && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton
      && IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
  {
   bDraggingPreview = true;
@@ -504,7 +512,7 @@ FReply UMoonfallCharacterCreationWidget::NativeOnMouseMove(
 FReply UMoonfallCharacterCreationWidget::NativeOnMouseWheel(
  const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
- if (!PreviewTexture && IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
+ if (!OriginalPortraitTexture && !PreviewTexture && IsOverPreview(InMouseEvent.GetScreenSpacePosition()))
  {
   const float WheelDelta = InMouseEvent.GetWheelDelta();
   if (FMath::IsFinite(WheelDelta) && !FMath::IsNearlyZero(WheelDelta))
