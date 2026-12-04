@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // Optional tutorial is event-driven and session-only. No save migration,
 // modal progression lock, actor search, or keyboard/controller remapping.
 namespace MoonfallFirstlightTutorial {
@@ -47,6 +48,23 @@ constexpr const char* SageReflection(ESageStage Stage){
   case ESageStage::Sovereign:return "I am your archive, not your blade.";
   default:return "I record what you discover. The choices are yours.";
  }
+}
+// Permanent discovery bits are bounded, idempotent and separate from mastery XP.
+inline constexpr unsigned SageDiscoveryMask=(1u<<12)-1u;
+constexpr bool SageDiscoveryValid(unsigned Mask){return (Mask&~SageDiscoveryMask)==0u;}
+constexpr unsigned SageSchoolBit(int School){return School>=0&&School<6?1u<<School:0u;}
+constexpr unsigned SageReactionBit(int Reaction){return Reaction>=1&&Reaction<=6?1u<<(Reaction+5):0u;}
+inline bool RecordSageDiscovery(unsigned& Mask,int School,int Reaction,float ConfirmedAmount,bool Eligible){
+ if(!Eligible||!SageDiscoveryValid(Mask)||!std::isfinite(ConfirmedAmount)||ConfirmedAmount<=0.f
+    ||School<0||School>=6||Reaction<0||Reaction>6||(School==3&&Reaction!=0))return false;
+ const unsigned Next=Mask|SageSchoolBit(School)|SageReactionBit(Reaction);
+ if(Next==Mask)return false;
+ Mask=Next;return true;
+}
+constexpr int SageDiscoveryCount(unsigned Mask,bool Reactions){
+ if(!SageDiscoveryValid(Mask))return 0;
+ int Count=0;for(int I=0;I<6;++I)if(Mask&(1u<<(I+(Reactions?6:0))))++Count;
+ return Count;
 }
 struct FProgress {
  unsigned Mask = 0u;
