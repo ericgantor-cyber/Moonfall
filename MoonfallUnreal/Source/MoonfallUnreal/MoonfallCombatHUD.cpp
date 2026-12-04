@@ -4244,8 +4244,6 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* WaterTip=Hero->bInsideAirPocket?TEXT("Air pocket: breathe here"):
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
-  if (!bCritical && !bRefilling && Hero->CanRequestEmergencySurface())
-   WaterTip=TEXT("F1 / D-pad Up: shore rescue if safe");
   HudText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
   if (bGuide) {
    const FRotator Yaw(0.f,Hero->GetControlRotation().Yaw,0.f);
