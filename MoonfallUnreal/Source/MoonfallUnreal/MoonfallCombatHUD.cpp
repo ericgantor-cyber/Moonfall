@@ -43,6 +43,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 namespace {
@@ -82,8 +83,20 @@ void AMoonfallCombatHUD::ReleaseCharacterPreview(){
  NextCharacterCaptureAt=-1.0;
  PortraitView={};bPortraitViewDirty=false;
 }
+UTexture2D* AMoonfallCombatHUD::ResolveDivineBossPortrait(const AMoonfallEnemy* Boss)
+{
+ if(!IsValid(Boss)||!Boss->bBoss)return nullptr;
+ const FName Id=Boss->DivineBossId;
+ if(Id!=FName(TEXT("z_void_reaper"))&&Id!=FName(TEXT("nyra_eclipse_queen")))return nullptr;
+ if(const TObjectPtr<UTexture2D>* Cached=DivinePortraitCache.Find(Id))return Cached->Get();
+ UTexture2D* Texture=Boss->GetDivinePortrait().LoadSynchronous();
+ DivinePortraitCache.Add(Id,Texture);
+ return Texture;
+}
+
 void AMoonfallCombatHUD::EndPlay(const EEndPlayReason::Type EndPlayReason){
  ReleaseCharacterPreview();
+ DivinePortraitCache.Reset();
  Super::EndPlay(EndPlayReason);
 }
 bool AMoonfallCombatHUD::HandleCharacterPreviewPointer(const AMoonfallHeroPawn* Hero,float X,float Y,int32 Width,int32 Height){
@@ -4384,6 +4397,27 @@ void AMoonfallCombatHUD::DrawHUD()
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
   const FLinearColor BossFoil = bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
+  // Use a fixed side rail only if it fits; never cover the health/warning text.
+  // A missing approved portrait falls back to a symbolic sigil, not another god.
+  if(bDivine && X>=114.f && HudViewport.Height>=420.f){
+   constexpr float PanelW=84.f,PanelH=108.f;
+   const float PX=X-PanelW-14.f,PY=Y-40.f;
+   HudRect(FLinearColor(0.04f,0.025f,0.065f,0.94f),PX,PY,PanelW,PanelH);
+   HudRect(DivineInk,PX,PY,PanelW,1.f);
+   HudRect(DivineInk,PX,PY+PanelH-1.f,PanelW,1.f);
+   HudRect(DivineInk,PX,PY,1.f,PanelH);
+   HudRect(DivineInk,PX+PanelW-1.f,PY,1.f,PanelH);
+   UTexture2D* Portrait=ResolveDivineBossPortrait(Boss);
+   if(IsValid(Portrait)&&Portrait->GetSizeX()>0&&Portrait->GetSizeY()>0){
+    const float TW=float(Portrait->GetSizeX()),TH=float(Portrait->GetSizeY());
+    const float Fit=FMath::Min((PanelW-8.f)/TW,(PanelH-8.f)/TH);
+    const float W=TW*Fit,H=TH*Fit;
+    DrawTexture(Portrait,(PX+(PanelW-W)*0.5f)*HudScale,(PY+(PanelH-H)*0.5f)*HudScale,
+      W*HudScale,H*HudScale,0.f,0.f,1.f,1.f,FLinearColor::White,BLEND_Translucent);
+   }else{
+    HudSigil(PX+PanelW*0.5f,PY+PanelH*0.5f,24.f,DivineInk,bZ?0:bNyra?1:2);
+   }
+  }
   HudRect(BossFoil,X-2.f,Y-2.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y+17.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y-2.f,1.f,20.f);
