@@ -171,6 +171,12 @@ private:
  UPROPERTY()
  UBoxComponent* CacheRuneTrigger=nullptr;
  bool bCacheRuneAwakened=false;
+ UPROPERTY()
+ UBoxComponent* CachePlateTrigger=nullptr;
+ UPROPERTY()
+ UStaticMeshComponent* CachePlateVisual=nullptr;
+ bool bCachePlateRequired=false;
+ bool bCachePlatePressed=false;
  bool bCacheSealActivated=false;
  UPROPERTY()
  UStaticMeshComponent* CacheStoneDoor=nullptr;
