@@ -1418,6 +1418,7 @@ private:
  TArray<FActiveSpellFX,TInlineAllocator<4>> ActiveSpellImpactFX;
  bool bClearingSpellFX=false;
  bool bSpawningSpellFX=false;
+ uint32 SpellFXEpoch=0;
  void ClearActiveSpellFX();
  float LastFallbackSpellFXAt=-100.f;
  bool bEquipmentCraftInProgress = false;

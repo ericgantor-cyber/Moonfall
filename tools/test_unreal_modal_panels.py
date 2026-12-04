@@ -152,7 +152,7 @@ class TestNativeModalPanels(unittest.TestCase):
             self.assertIn(token, HUD)
         options = HUD.split("const auto DrawOptionGlyph=", 1)[1].split(
             "const auto DrawSelectionRail", 1)[0]
-        self.assertIn("Option<0 || Option>=8", options)
+        self.assertIn("Option<0 || Option>=MoonfallPerformance::OptionCount", options)
         for index in range(7):
             self.assertIn(f"case {index}:", options)
         self.assertIn("default: // Display mode", options)
@@ -266,7 +266,7 @@ class TestNativeModalPanels(unittest.TestCase):
         for token in (
             "BookGlyph(Book.RowX+19.f,",
             "School);",
-            "Book.RowX+(bDrawSchoolIcon?37.f:12.f)",
+            "const float NameInset=bDrawSchoolIcon?37.f:12.f;",
             "BagGearGlyph(Left+PanelWidth-29.f,Y+FMath::Min(11.f,RowSpacing*0.40f)",
             "DrawGearGlyph(Left+PanelWidth-29.f,Y+CardHeight*0.5f",
             "const bool bDrawSchoolIcon=Book.RowHeight>=25.f && Book.RowWidth>=350.f;",

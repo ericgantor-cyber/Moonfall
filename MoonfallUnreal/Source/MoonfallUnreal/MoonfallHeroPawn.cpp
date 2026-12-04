@@ -3854,10 +3854,11 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
      ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
      ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
  TGuardValue<bool> SpawnGuard(bSpawningSpellFX,true);
+ const uint32 SpawnEpoch=SpellFXEpoch;
  for(int32 I=ActiveSpellImpactFX.Num()-1;I>=0;--I){
   if(ActiveSpellImpactFX[I].Component.IsValid())continue;
   GetWorld()->GetTimerManager().ClearTimer(ActiveSpellImpactFX[I].Cleanup);
-  ActiveSpellImpactFX.RemoveAtSwap(I,1,EAllowShrinking::No);
+  ActiveSpellImpactFX.RemoveAtSwap(I);
  }
  // Keep the four-component upper bound; low quality reduces active effects.
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
@@ -3869,7 +3870,7 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  if (!IsValid(FX)) return false;
  // Niagara activation can synchronously notify external code. Do not
  // retain a component or schedule a cleanup timer on a torn-down caster.
- if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion || !bEnableAuthoredSpellVFX) {
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion || !bEnableAuthoredSpellVFX || SpawnEpoch!=SpellFXEpoch) {
   FX->DestroyComponent();
   return false;
  }
@@ -3887,6 +3888,7 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
 void AMoonfallHeroPawn::ClearActiveSpellFX(){
  if(bClearingSpellFX)return;
  TGuardValue<bool> ClearGuard(bClearingSpellFX,true);
+ ++SpellFXEpoch;
  auto Pending=MoveTemp(ActiveSpellImpactFX);
  ActiveSpellImpactFX.Reset();
  // Cancel all timers before destroying components; Niagara can notify

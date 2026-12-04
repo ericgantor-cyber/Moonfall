@@ -23,6 +23,8 @@ class UnrealSpellBookTests(unittest.TestCase):
         self.assertIn("ClearTimer(ActiveSpellImpactFX[I].Cleanup)", spawn)
         self.assertIn("SetTimer(Entry.Cleanup", spawn)
         self.assertIn("bClearingSpellFX||bSpawningSpellFX", spawn)
+        self.assertIn("SpawnEpoch!=SpellFXEpoch", spawn)
+        self.assertIn("++SpellFXEpoch;", hero)
         clear = hero.split("void AMoonfallHeroPawn::ClearActiveSpellFX()", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         self.assertLess(clear.index("ActiveSpellImpactFX.Reset()"), clear.index("ClearTimer(Entry.Cleanup)"))

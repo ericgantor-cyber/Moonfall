@@ -1912,23 +1912,23 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_options_mouse_selects_all_visible_settings_rows(self):
         mouse = self.hero_cpp.split("void AMoonfallHeroPawn::ResidentContextMouseClick()", 1)[1].split("\n}", 1)[0]
         options = mouse.split("if (bOptionsOpen)", 1)[1].split("if (bInventoryOpen)", 1)[0]
-        self.assertIn("const float RowGap = (MenuHeight - 130.f) / 8.f;", options)
+        self.assertIn("const float RowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", options)
         self.assertIn("const float RowHeight = FMath::Min(38.f, RowGap - 2.f);", options)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", options)
         self.assertIn("const int32 ClickedRow = FMath::FloorToInt((MouseY - FirstRowY) / RowGap);", options)
-        self.assertIn("ClickedRow >= 0 && ClickedRow < 8", options)
+        self.assertIn("ClickedRow >= 0 && ClickedRow < MoonfallPerformance::OptionCount", options)
         self.assertIn("OptionsSelection = ClickedRow;", options)
         self.assertIn("const float MinusX = MenuLeft + MenuWidth - 145.f;", options)
         self.assertIn("const float PlusX = MenuLeft + MenuWidth - 37.f;", options)
         self.assertIn("if (MouseX >= MinusX && MouseX <= MinusX + 25.f) AdjustOption(-1);", options)
         self.assertIn("else if (MouseX >= PlusX && MouseX <= PlusX + 25.f) AdjustOption(1);", options)
         self.assertLess(options.index("OptionsSelection = ClickedRow;"), options.index("AdjustOption(-1)"))
-        self.assertIn("const float MenuRowGap = (MenuHeight - 130.f) / 8.f;", self.hud)
+        self.assertIn("const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;", self.hud)
         self.assertIn("const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);", self.hud)
         self.assertIn("const float FirstRowY = MenuTop + 63.f;", self.hud)
         self.assertIn("const float MinusX = MenuLeft + MenuWidth - 145.f;", self.hud)
         self.assertIn("const float PlusX = MenuLeft + MenuWidth - 37.f;", self.hud)
-        self.assertIn("for (int32 i = 0; i < 8; ++i)", self.hud)
+        self.assertIn("for (int32 i = 0; i < MoonfallPerformance::OptionCount; ++i)", self.hud)
         self.assertIn("Hero->OptionsSelection == i", self.hud)
         self.assertIn("const FString Names[]", self.hud)
         self.assertIn("const FString Values[]", self.hud)
@@ -1942,7 +1942,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Frame generation is a preference only; no runtime integration.", self.hud)
         self.assertIn("const FString SettingHelp[]", self.hud)
         self.assertIn("const FString CompactHelp[]", self.hud)
-        self.assertIn("const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, 7);", self.hud)
+        self.assertIn("const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);", self.hud)
         self.assertIn("FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];", self.hud)
         self.assertIn("FG preference only (inactive)", self.hud)
         self.assertIn('TEXT("Display mode")', self.hud)
@@ -1952,8 +1952,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const int32 NextIndex = (CurrentIndex + (Direction < 0 ? 2 : 1)) % 3;", self.hero_cpp)
         self.assertIn("NextIndex == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Fullscreen;", self.hero_cpp)
         self.assertIn('Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen")', self.hud)
-        self.assertIn("OptionsSelection = (OptionsSelection + 7) % 8;", self.hero_cpp)
-        self.assertIn("OptionsSelection = (OptionsSelection + 1) % 8;", self.hero_cpp)
+        self.assertIn("OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;", self.hero_cpp)
+        self.assertIn("OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;", self.hero_cpp)
         self.assertIn("void AMoonfallHeroPawn::OptionsLeft()", self.hero_cpp)
         self.assertIn("void AMoonfallHeroPawn::OptionsRight()", self.hero_cpp)
         self.assertIn("AdjustOption(-1);", self.hero_cpp)
@@ -1989,7 +1989,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
-        self.assertIn("OptionsSelection < 0 || OptionsSelection > 7", adjust)
+        self.assertIn("OptionsSelection < 0 || OptionsSelection >= MoonfallPerformance::OptionCount", adjust)
         for guard in ("else return; // No renderer reconfiguration at the preset boundary.",
                       "if (FMath::IsNearlyEqual(CurrentScale, NextScale)) return;",
                       "if (CurrentQuality==NextQuality) return;"):
@@ -3241,8 +3241,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         fx = self.hero_cpp.split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(", 1)[1].split(
             "void AMoonfallHeroPawn::CastLeft()", 1)[0]
         post_spawn = fx.split("UNiagaraComponent* FX=UNiagaraFunctionLibrary::SpawnSystemAtLocation(", 1)[1]
-        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld())"),
-                        post_spawn.index("ActiveSpellImpactFX.Add(FX);"))
+        self.assertLess(post_spawn.index("if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion"),
+                        post_spawn.index("ActiveSpellImpactFX.Add(Entry);"))
         self.assertLess(post_spawn.index("FX->DestroyComponent();"),
                         post_spawn.index("GetWorld()->GetTimerManager().SetTimer("))
 
@@ -4708,7 +4708,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         scope = tick.split("// Small-pack coordination:", 1)[1].split(
             "// Alternate quick strikes", 1)[0]
         self.assertIn("FMath::IsFinite(Other->WindupEndsAt) && Other->WindupEndsAt > Now", scope)
-        self.assertIn("FVector::DistSquared2D(Other->GetActorLocation(), PackOrigin)", scope)
+        self.assertIn("FVector::DistSquared2D(AllyPosition,PackOrigin)", scope)
         self.assertIn("if (++NearbyWindingAllies >= 2) break;", scope)
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scope)
         self.assertLess(scope.index("FMath::IsFinite(Other->WindupEndsAt)"),
@@ -4718,13 +4718,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
         scope = tick.split("// Small-pack coordination:", 1)[1].split(
             "// Alternate quick strikes", 1)[0]
-        self.assertIn("const float AllyDistanceSquared = FVector::DistSquared2D(", scope)
+        self.assertIn("const double AllyDistanceSquared=FVector::DistSquared2D(", scope)
         self.assertIn("!FMath::IsFinite(AllyDistanceSquared)", scope)
-        self.assertIn("AllyDistanceSquared >= FMath::Square(550.f)", scope)
-        self.assertLess(scope.index("AllyDistanceSquared >= FMath::Square(550.f)"),
+        self.assertIn("AllyDistanceSquared >= FMath::Square(550.0)", scope)
+        self.assertLess(scope.index("AllyDistanceSquared >= FMath::Square(550.0)"),
                         scope.index("++ConsideredAllies;"))
         self.assertLess(scope.index("Other->DungeonChamberIndex != DungeonChamberIndex"),
-                        scope.index("AllyDistanceSquared >= FMath::Square(550.f)"))
+                        scope.index("AllyDistanceSquared >= FMath::Square(550.0)"))
         self.assertIn("ScannedActors < 64 && ConsideredAllies < 32", scope)
         self.assertIn("if (++NearbyWindingAllies >= 2) break;", scope)
 
