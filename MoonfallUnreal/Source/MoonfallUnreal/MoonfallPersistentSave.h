@@ -86,6 +86,8 @@ public:
  UPROPERTY() TArray<int32> DungeonTreasureStates;
  UPROPERTY() int32 DiscoveredDungeonMask = 0;
  UPROPERTY() TMap<FName, int32> ResidentQuestStates;
+ // Independent additive schema: absent/empty means pre-divine campaign save.
+ UPROPERTY() TArray<int32> DivineCampaignRecords;
  UPROPERTY() TMap<FName, int32> ResidentBonds;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
