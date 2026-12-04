@@ -390,7 +390,7 @@ class TestNativeModalPanels(unittest.TestCase):
     def test_tiny_viewports_have_safe_noninteractive_fallbacks(self):
         for token in (
             "!Hero->HasResidentContextPointerSurface(Canvas->SizeX,Canvas->SizeY)",
-            "Canvas->SizeX < 264.f || Canvas->SizeY < 304.f",
+            "OptionsViewport.Width < 264.f || OptionsViewport.Height < 304.f",
             "Canvas->SizeX < 304.f || Canvas->SizeY < 304.f",
             "TEXT(\"NPC | Enlarge window | ESC / RMB: close\")",
             "TEXT(\"OPTIONS | Enlarge window | ESC to close\")",
