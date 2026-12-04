@@ -164,6 +164,9 @@ private:
  // One optional side cache in an existing puzzle chamber; no new save slots.
  UPROPERTY()
  UBoxComponent* HiddenCacheTrigger=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheSealTrigger=nullptr;
+ bool bCacheSealActivated=false;
  int32 HiddenCacheChamber=INDEX_NONE;
  int32 FindHiddenCacheChamber() const;
  UFUNCTION()
