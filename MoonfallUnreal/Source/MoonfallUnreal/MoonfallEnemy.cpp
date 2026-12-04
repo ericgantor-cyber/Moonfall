@@ -2,6 +2,7 @@
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -590,13 +591,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // after the existing 1.5-second breathing window. The scheduler
     // tests the pre-increment attack sequence when deciding ranged casts.
     // Generic bosses keep their normal fresh-cycle opening.
-    const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))
-      || DivineBossId == FName(TEXT("nyra_eclipse_queen"));
+    const bool bDivinePhase = MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())) != MoonfallDivineAbilities::God::None;
     const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);
     AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;
     BossSpecialMove = 0;
     bDivineSignatureActive = false;
-    bDivineAlternateGeometry = false;
+    DivineSignatureInnerRadius = 0.f;
     DivineSignatureCastCount = 0;
     bComboSecondHitPending = false;
     bComboSecondHitActive = false;
@@ -1372,7 +1372,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Z strikes the locked mark; Nyra pulses around her position at cast start.
   // Both signatures are avoidable by leaving the marked area before impact.
   const bool bWithinDivineMarker = bDivineSignatureActive
-    && FVector::DistSquared2D(HeroPosition, DivineSignatureCenter) <= FMath::Square(DivineSignatureRadius);
+    && MoonfallDivineAbilities::Hit(FVector::DistSquared2D(HeroPosition, DivineSignatureCenter), DivineSignatureRadius, DivineSignatureInnerRadius);
   const bool bWithinGuardianFootprint = ActiveGuardianFootprint >= 0 &&
     MoonfallGuardianFootprint::Hit(
       static_cast<MoonfallGuardianFootprint::Shape>(ActiveGuardianFootprint),
@@ -1564,15 +1564,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     AttackRange * CurrentAttackRangeMultiplier, 24, TellColor, false, 0.12f, 0, 3.f * WarningScale,
     FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
   if (bDivineSignatureActive) {
-   DrawDebugCircle(GetWorld(), DivineSignatureCenter - FVector(0.f,0.f,55.f),
-     DivineSignatureRadius, 32, DivineBossId == FName(TEXT("z_void_reaper")) ? FColor::Purple : FColor::Cyan,
-     false, 0.12f, 0, 3.f * WarningScale, FVector(1.f,0.f,0.f), FVector(0.f,1.f,0.f), false);
-   const bool bVoidSignature = DivineBossId == FName(TEXT("z_void_reaper"));
-   const TCHAR* DivineWarningText = bVoidSignature
-     ? (bDivineAlternateGeometry ? TEXT("VOID COLLAPSE") : TEXT("VOID JUDGMENT"))
-     : (bDivineAlternateGeometry ? TEXT("ECLIPSE MARK") : TEXT("ECLIPSE PULSE"));
-   DrawDebugString(GetWorld(), DivineSignatureCenter + FVector(0.f,0.f,120.f),
-     DivineWarningText, nullptr, FColor::White, 0.12f, false);
+   const FColor DivineColor=DivineBossId==FName(TEXT("z_void_reaper"))?FColor::Purple:
+     DivineBossId==FName(TEXT("nyra_eclipse_queen"))?FColor::Cyan:FColor::Red;
+   const FVector Marker=DivineSignatureCenter-FVector(0.f,0.f,55.f);
+   DrawDebugCircle(GetWorld(),Marker,DivineSignatureRadius,48,DivineColor,
+     false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
+   if(DivineSignatureInnerRadius>0.f)
+    DrawDebugCircle(GetWorld(),Marker,DivineSignatureInnerRadius,32,FColor::White,
+      false,0.12f,0,3.f*WarningScale,FVector(1.f,0.f,0.f),FVector(0.f,1.f,0.f),false);
+   const char* Label=MoonfallDivineAbilities::Label(TCHAR_TO_UTF8(*ActiveDivineMoveId.ToString()));
+   if(Label)DrawDebugString(GetWorld(),DivineSignatureCenter+FVector(0.f,0.f,120.f),
+      UTF8_TO_TCHAR(Label),nullptr,FColor::White,0.12f,false);
   }
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f,0.f,160.f), BossSpecialMove == 5 ? TEXT("SKYFALL SLAM") : (BossSpecialMove == 4 ? TEXT("SPINNING SWEEP") : (BossSpecialMove == 3 ? TEXT("DASH STRIKE") : (bComboSecondHitActive ? TEXT("COMBO FOLLOW-UP") : (BossSpecialMove == 2 ? TEXT("ECLIPSE SLAM") : (BossSpecialMove == 1 ? TEXT("MOON CLEAVE") : (CurrentAttackMultiplier > 2.f ? (bBoss ? TEXT("BOSS CRUSH") : TEXT("ELITE CRUSH")) : (CurrentAttackMultiplier > 1.5f ? TEXT("HEAVY") : (CurrentAttackRangeMultiplier > 1.f ? TEXT("SWEEP") : TEXT("STRIKE"))))))))), nullptr, FColor::Red, 0.12f, false);
   return;
@@ -1667,9 +1669,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  // measured spell range. Only the next scheduled signature is eligible:
  // normal blows, other bosses, elites and ordinary mobs remain melee-only.
  // This checks existing state without adding extra AI ticks or nav queries.
+ const auto DivineGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
  const bool bDivineSignatureDue = bBoss
-   && (DivineBossId == FName(TEXT("z_void_reaper"))
-       || DivineBossId == FName(TEXT("nyra_eclipse_queen")))
+   && DivineGod!=MoonfallDivineAbilities::God::None
    && AttackSequence % DivineSignatureInterval == DivineSignatureInterval - 1;
  const bool bDivineRangedCastCandidate = bDivineSignatureDue
    && WindupEndsAt < 0.f && Now >= NextAttackAt
@@ -2138,28 +2140,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Each phase uses its shared, progressively tighter divine attack cycle.
    // No new actors, timers, animation allocations or pathfinding queries.
    bDivineSignatureActive = false;
-   bDivineAlternateGeometry = false;
-   const bool bVoidReaper = DivineBossId == FName(TEXT("z_void_reaper"));
-   const bool bEclipseQueen = DivineBossId == FName(TEXT("nyra_eclipse_queen"));
-   if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
-    bDivineSignatureActive = true;
-    BossSpecialMove = 0;
-    // Use the number of *resolved* signatures, not attempted windups.
-    // First complete cast is the normal mark, the second is the alternate.
-    bDivineAlternateGeometry = BossPhase >= 3 && DivineSignatureCastCount % 2 == 1;
-    DivineSignatureCenter = bDivineAlternateGeometry
-      ? (bVoidReaper ? GetActorLocation() : HeroPosition)
-      : (bVoidReaper ? HeroPosition : GetActorLocation());
-    DivineSignatureRadius = bDivineAlternateGeometry
-      ? (bVoidReaper ? 440.f : 350.f)
-      : (bVoidReaper ? 300.f : 410.f);
-    CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;
-    CurrentAttackMultiplier = bVoidReaper ? 1.8f : 1.5f;
-    CurrentAttackRangeMultiplier = 1.f;
-    bComboSecondHitPending = false;
-    ActiveDivineMoveId = bVoidReaper
-      ? FName(bDivineAlternateGeometry ? TEXT("VoidCollapse") : TEXT("VoidJudgment"))
-      : FName(bDivineAlternateGeometry ? TEXT("EclipseMark") : TEXT("EclipsePulse"));
+   DivineSignatureInnerRadius = 0.f;
+   if(bBoss&&DivineGod!=MoonfallDivineAbilities::God::None&&AttackSequence%DivineSignatureInterval==0){
+    const auto Move=MoonfallDivineAbilities::Select(DivineGod,BossPhase,DivineSignatureCastCount);
+    if(Move.Id){
+     bDivineSignatureActive=true;
+     BossSpecialMove=0;
+     DivineSignatureCenter=Move.CasterCentered?GetActorLocation():HeroPosition;
+     DivineSignatureRadius=Move.Outer;
+     DivineSignatureInnerRadius=Move.Inner;
+     CurrentWindup=Move.Windup;
+     CurrentAttackMultiplier=Move.Damage;
+     CurrentAttackRangeMultiplier=1.f;
+     bComboSecondHitPending=false;
+     ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Move.Id));
+    }
    }
    if (!bDivineSignatureActive && bComboFollowUp && BossSpecialMove == 0) {
     CurrentWindup += 0.25f;
