@@ -92,6 +92,14 @@ int main() {
   if(ActiveTechnique(Id,School,Id,true,false,0)!=Id||ActiveTechnique(Id,School,Id,true,true,0)!=0
     ||ActiveTechnique(Id,School,Id,true,true,Id)!=Id||ActiveTechnique(Id,School,0,true,false,0)!=0
     ||ActiveTechnique(Id,School,Id,false,false,0)!=0)return 47;
+  for(int Saved=-1;Saved<=7;++Saved)for(int S=-1;S<=6;++S){
+   const int Expected=Saved==Id&&S==School?Id:0;
+   if(Saved==Id&&RestorableSageTechnique(Saved,S,Rank,Rank,Bosses,Bit)!=Expected)return 52;
+   if(RestorableSageTechnique(Saved,S,0,0,0,0u)!=0)return 53;
+  }
+  if(RestorableSageTechnique(Id,School,Rank,Rank,Bosses,Bit)!=Id
+     ||RestorableSageTechnique(Id,School,Rank,Rank,Bosses,0u)!=0
+     ||RestorableSageTechnique(Id,School,Rank,Rank,Bosses,Bit|4096u)!=0)return 54;
   FDebuffs D{};
   if(ApplySageTechnique(Id,D,0.f,false)||!ApplySageTechnique(Id,D,0.f,true))return 48;
   if(Id==1&&!Frozen(D,0.f,true))return 49;
@@ -139,6 +147,20 @@ int main() {
                             "-Werror", "-I", str(SRC), str(cpp), "-o", str(exe)],
                            check=True, capture_output=True, text=True)
             subprocess.run([str(exe)], check=True, capture_output=True, text=True)
+
+    def test_sage_variant_persistence_revalidates_after_mastery_load(self):
+        hero=HERO.read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        self.assertIn("LeftSageTechnique=0;",save)
+        self.assertIn("RightSageTechnique=0;",save)
+        self.assertIn("Save->LeftSageTechnique=SavedTechnique(SageTechniques[0],LeftSpell);",hero)
+        self.assertIn("Save->RightSageTechnique=SavedTechnique(SageTechniques[1],RightSpell);",hero)
+        load=hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()",1)[1].split("void AMoonfallHeroPawn::RespawnAtCheckpoint()",1)[0]
+        self.assertIn("IsMasteryCheckpointPreview()&&(Save->LeftSageTechnique!=0||Save->RightSageTechnique!=0)",load)
+        self.assertLess(load.index("CampaignElementMastery=LoadedCampaignMastery"),load.index("RestorableSageTechnique("))
+        self.assertIn("MoonfallSkillMastery::ElementRank(CampaignElementMastery,Partner)",load)
+        self.assertIn("SageTechniques[0]=RestoreTechnique(Save->LeftSageTechnique,LeftSpell);",load)
+        self.assertIn("SageTechniques[1]=RestoreTechnique(Save->RightSageTechnique,RightSpell);",load)
 
     def test_earned_sage_techniques_use_existing_player_cast_transaction(self):
         hero=HERO.read_text()
