@@ -73,18 +73,37 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertIn("SpawnTreasureChamber(Hero,HiddenCacheChamber,true)", overlap)
         self.assertNotIn("DiscoverDungeonEntrance(", overlap)
         self.assertIn("HiddenCacheTrigger->InitBoxExtent(FVector(65.f,45.f,110.f))", layout)
-        self.assertIn("HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f", layout)
-        self.assertIn("AddWallOrnaments(TreasureUrnArt,X+80.f,CacheSide(ZoneIndex,DungeonIndex))", layout)
+        self.assertIn("HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove),110.f", layout)
+        self.assertIn("AddWallOrnaments(TreasureUrnArt,X+(bEnableCacheAlcove?-120.f:80.f),CacheSide(ZoneIndex,DungeonIndex))", layout)
         self.assertIn("OtherComp!=Hero->GetCapsuleComponent()", overlap)
         self.assertIn("Hero->GetWorld()!=GetWorld()", overlap)
         treasure = layout.split("bool AMoonfallDungeonLayout::SpawnTreasureChamber(", 1)[1].split("bool AMoonfallDungeonLayout::StartFinalBossChamber(", 1)[0]
         self.assertIn("ChamberIndex!=HiddenCacheChamber||GetChamberType(ChamberIndex)!=4", treasure)
         self.assertIn("GetOrCreateDungeonTreasureCode(", treasure)
-        self.assertIn("bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*300.f:185.f", treasure)
+        self.assertIn("bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove):185.f", treasure)
         self.assertLess(treasure.index("Position.ContainsNaN()"), treasure.index("SpawnActor<AMoonfallGroundLoot>"))
         self.assertIn("GetDungeonTreasureState(ZoneIndex, DungeonIndex, ChamberIndex) == -1", treasure)
         self.assertLess(treasure.index("SpawnedTreasure[ChamberIndex].IsValid()"), treasure.index("SpawnActor<AMoonfallGroundLoot>"))
         self.assertIn("Loot->InitializeDungeonReward(ZoneIndex, DungeonIndex, ChamberIndex)", treasure)
+
+    def test_cache_alcove_keeps_main_route_and_lane_gap(self):
+        layout = (SOURCE.parent / "MoonfallDungeonLayout.cpp").read_text(encoding="utf-8")
+        header = (SOURCE.parent / "MoonfallDungeonLayout.h").read_text(encoding="utf-8")
+        mode = (SOURCE.parent / "MoonfallUnrealGameMode.cpp").read_text(encoding="utf-8")
+        self.assertIn("bool bEnableCacheAlcove = false;", header)
+        self.assertLess(mode.index("Layout->bEnableCacheAlcove = true;"), mode.index("Layout->FinishSpawning(DungeonTransform)"))
+        self.assertIn("if(bEnableCacheAlcove&&Chamber==CacheChamber&&Side==CacheSide(ZoneIndex,DungeonIndex))", layout)
+        self.assertIn("static_assert(2*650.f<1350.f)", layout)
+        # Model the authored rectangular floor, doorway and enclosing walls.
+        self.assertEqual(400 - 80, 320)
+        self.assertEqual(1350 - 2*650, 50)
+        self.assertLess(530 - 100, 450)
+        self.assertGreater(530 + 100, 450)
+        for token in ("FVector(X+240.f,Side*530.f,-20.f),FVector(4.f,2.f,0.4f)",
+                      "FVector(X-260.f,Side*450.f,150.f),FVector(6.8f,0.4f,3.f)",
+                      "FVector(X+500.f,Side*450.f,150.f),FVector(2.f,0.4f,3.f)",
+                      "FVector(X+240.f,Side*630.f,150.f),FVector(4.f,0.4f,3.f)"):
+            self.assertIn(token, layout)
 
     def test_world_drop_restore_validates_identity_and_item_before_presence(self):
         hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
