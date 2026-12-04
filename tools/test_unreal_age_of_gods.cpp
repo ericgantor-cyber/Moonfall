@@ -96,6 +96,14 @@ int main(){
   }
  }
  assert(Claim(0,static_cast<God>(255),rewards,true)==-1);
+ assert(ValidRelicIds(15,{{1,2,3,4}},5));
+ assert(ValidRelicIds(15,{{0,0,0,0}},1));
+ assert(!ValidRelicIds(15,{{1,1,3,4}},5));
+ assert(!ValidRelicIds(15,{{1,2,3,5}},5));
+ assert(!ValidRelicIds(15,{{-1,2,3,4}},5));
+ assert(!ValidRelicIds(14,{{1,2,3,4}},5));
+ assert(ValidRelicIds(1,{{4,0,0,0}},5));
+ assert(!ValidRelicIds(16,{{0,0,0,0}},1));
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
