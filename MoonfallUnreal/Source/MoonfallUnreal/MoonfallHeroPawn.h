@@ -402,15 +402,6 @@ public:
  // Tap-to-toggle vertical swimming; no sustained key hold required.
  int32 WaterVerticalIntent = 0;
  bool CanSteerSwimming() const;
- // Preview-only shoreline recovery. The anchor is transient and captured
- // from a recent grounded position, never from a saved checkpoint.
- FVector WaterRecoveryShore=FVector::ZeroVector;
- double WaterRecoveryShoreAt=-1.0;
- TWeakObjectPtr<class APhysicsVolume> WaterRecoveryVolume;
- bool CanRequestEmergencySurface() const;
- UFUNCTION(BlueprintCallable, Category="Moonfall|Water")
- bool TryEmergencySurface();
- void EmergencySurfaceAction() { TryEmergencySurface(); }
  float DrowningExposureSeconds = 0.f;
  bool bApplyingDrowningDamage = false;
  // One-shot, save-safe placement for arenas spawned after hero BeginPlay.
@@ -686,6 +677,10 @@ public:
  bool CollectDungeonTreasureCode(int32 ItemCode, int32 Zone, int32 Dungeon, int32 Chamber);
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Treasure")
  int32 GetDungeonTreasureState(int32 Zone, int32 Dungeon, int32 Chamber) const;
+ // Transient environmental puzzle feedback, never serialized.
+ FString DungeonPuzzleHint;
+ double DungeonPuzzleHintUntil=0.0;
+ FVector DungeonPuzzleHintOrigin=FVector::ZeroVector;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Dungeon") bool DiscoverDungeonEntrance(int32 Zone, int32 Dungeon);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon")
  void OnDungeonDiscovered(int32 Zone, int32 Dungeon);
@@ -1106,6 +1101,10 @@ public:
    float AppliedDamage, bool bCritical, bool bKillingBlow);
 private:
  friend class AMoonfallMasteryOrb;
+ friend class AMoonfallDungeonLayout;
+ friend class AMoonfallEnemy;
+ // Only the validated native dungeon layout can request an enhanced cache.
+ int32 GetOrCreateDungeonTreasureCodeInternal(int32 Zone,int32 Dungeon,int32 Chamber,int32 LayoutSeed,bool bHiddenCache);
  AMoonfallUnrealGameMode* GetMasteryPreviewOwner() const;
  bool CanUseCampaignElementMastery() const;
  MoonfallSkillMastery::State CampaignElementMastery{};
@@ -1333,6 +1332,9 @@ private:
  float LastPerfectDodgeRewardAt = -100.f;
  float ImpactCameraOffset = 0.f;
  float LastOffensiveImpactAt = -100.f;
+ float LastLegendaryCriticalStaminaAt=-1.f;
+ float LastLegendaryComboPostureAt=-1.f;
+ float LastLegendaryElementManaAt=-1.f;
  // Prevent synchronous cosmetic callbacks from recursively resolving attacks.
  bool bResolvingCombatAction = false;
  void ApplyConfirmedHitFeedback(float Now, float Damage, bool bBoss, bool bLethal);
@@ -1403,7 +1405,8 @@ private:
  void AdjustOption(int32 Direction);
  void CycleGraphicsQuality();
  void ToggleDisplayMode();
- int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy);
+ int32 RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy, bool bRareCaptainReward=false);
+ void SpawnGroundEquipmentDropInternal(bool bEliteEnemy,bool bBossEnemy,FVector DefeatedLocation,bool bRareCaptainReward);
  bool CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 DungeonTreasureKey);
  TArray<FMoonfallWorldLootRecord> PendingWorldLoot;
  bool RegisterPersistentEquipmentDrops(const TArray<FMoonfallWorldLootRecord>& Drops,int32 RuneRewardId=0);

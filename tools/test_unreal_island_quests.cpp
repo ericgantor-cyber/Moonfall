@@ -1613,6 +1613,19 @@ int main() {
         static_assert(LootTier(60,false,false)==12&&LootTier(60,true,false)==13&&LootTier(60,false,true)==14);
         static_assert(LootTier(100,false,false)==20&&LootTier(100,true,false)==23&&LootTier(100,false,true)==25);
         static_assert(LootTier(0,false,true)==0&&LootTier(101,false,true)==0);
+        static_assert(EncounterLootTier(89,false,true,5)==LootTier(89,false,true));
+        static_assert(EncounterLootTier(90,false,true,5)==24);
+        static_assert(EncounterLootTier(95,false,true,5)==25);
+        static_assert(EncounterLootTier(100,true,false,5)==23);
+        static_assert(EncounterLootTier(90,false,true,4)==LootTier(90,false,true));
+        static_assert(EncounterLootTier(101,false,true,5)==0);
+        for(int L=1;L<=100;++L)for(int R=0;R<=5;++R)
+          for(int E=0;E<=1;++E)for(int B=0;B<=1;++B){
+            const int Tier=EncounterLootTier(L,E!=0,B!=0,R);
+            const int Base=LootTier(L,E!=0,B!=0);
+            assert(Tier>=Base&&Tier<=25);
+            if(!B||R!=5||L<90)assert(Tier==Base);
+          }
         for(int L=1;L<=100;++L) {
             const int Normal=LootTier(L,false,false), Elite=LootTier(L,true,false), Boss=LootTier(L,false,true);
             assert(Normal>=1&&Elite>=Normal&&Boss>=Elite&&Boss<=25);
@@ -1720,10 +1733,15 @@ int main() {
         static_assert(SpeedBonusBps(5)==200&&SpeedBonusBps(999)==1000);
         static_assert(LeechBonusBps(-1)==0&&LeechBonusBps(0)==0);
         static_assert(LeechBonusBps(5)==100&&LeechBonusBps(999)==500);
-        static_assert(GearSpeedBps(25,5)==1150&&GearSpeedBps(0,5)==0);
-        static_assert(GearLeechBps(0,0,25,5)==350);
-        static_assert(GearLeechBps(25,5,25,5)==750);
+        static_assert(GearSpeedBps(25,5)==1200&&GearSpeedBps(0,5)==0);
+        static_assert(GearLeechBps(0,0,25,5)==400);
+        static_assert(GearLeechBps(25,5,25,5)==812);
         static_assert(GearLeechBps(0,5,0,5)==0);
+        static_assert(GearSpeedBps(25,4)==1120);
+        static_assert(GearLeechBps(0,0,25,4)==330);
+        static_assert(GearLeechBps(25,5,0,0)==612);
+        static_assert(LegendaryTertiaryBps(1,5,100)==100);
+        static_assert(LegendaryTertiaryBps(1,4,100)==0);
         static_assert(LootRarityPrecise(60,false,true,1850,650)==4);
         static_assert(LootRarityPrecise(60,false,true,1849,650)==5);
         constexpr auto ExpandedPrimary=BuildArmorPrimary(Max,25,25,25);

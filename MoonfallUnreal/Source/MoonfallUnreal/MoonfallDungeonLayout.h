@@ -1,12 +1,14 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallDungeonLayout.generated.h"
 
 class AMoonfallHeroPawn;
 class AMoonfallGroundLoot;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
 class UPrimitiveComponent;
 
 // Authored, connected 14-room dungeon inside the continuous world.
@@ -19,6 +21,9 @@ public:
  AMoonfallDungeonLayout();
  virtual void OnConstruction(const FTransform& Transform) override;
  virtual void BeginPlay() override;
+ // Optional explicit return shortcut after the local boss has been defeated.
+ bool IsReturnShortcutTarget(const UPrimitiveComponent* Component) const;
+ bool TryReturnShortcut(AMoonfallHeroPawn* Hero);
 
  static constexpr int32 ChamberCount = 14;
  static constexpr float ChamberLength = 1200.f;
@@ -68,6 +73,9 @@ public:
  int32 LayoutSeed = 0;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Dungeon|Rooms")
  bool bRandomizeChambers = true;
+ // Generated lanes have a verified design spacing; custom maps opt in explicitly.
+ UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|Rooms")
+ bool bEnableCacheAlcove = false;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Rooms")
  int32 GetEffectiveLayoutSeed() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Dungeon|Randomizer")
@@ -157,7 +165,44 @@ private:
  uint16 EnteredChambersMask = 0;
  int32 SpawnedEncounterCount = 0;
  TWeakObjectPtr<AMoonfallGroundLoot> SpawnedTreasure[ChamberCount];
- bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
+ bool SpawnTreasureChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex, bool bHiddenCache=false);
+ // One optional side cache in an existing puzzle chamber; no new save slots.
+ UPROPERTY()
+ UBoxComponent* HiddenCacheTrigger=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheSealTrigger=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheRuneTrigger=nullptr;
+ bool bCacheRuneAwakened=false;
+ UPROPERTY()
+ UBoxComponent* CacheEchoRuneTrigger=nullptr;
+ bool bCacheEchoRuneRequired=false;
+ bool bCacheEchoRuneAwakened=false;
+ UPROPERTY()
+ UBoxComponent* CachePlateTrigger=nullptr;
+ UPROPERTY()
+ UStaticMeshComponent* CachePlateVisual=nullptr;
+ bool bCachePlateRequired=false;
+ bool bCachePlatePressed=false;
+ bool bCacheSealActivated=false;
+ UPROPERTY()
+ UStaticMeshComponent* CacheStoneDoor=nullptr;
+ UPROPERTY()
+ UBoxComponent* CacheDoorApproach=nullptr;
+ void OpenCacheStoneDoor();
+ UPROPERTY()
+ UStaticMeshComponent* ReturnShortcutMarker=nullptr;
+ void AdvanceCacheDoorOpening();
+ FTimerHandle CacheDoorOpeningTimer;
+ int32 CacheDoorOpeningStep=0;
+ bool bCacheDoorReleased=false;
+ FVector CacheDoorClosedLocation=FVector::ZeroVector;
+ int32 HiddenCacheChamber=INDEX_NONE;
+ int32 FindHiddenCacheChamber() const;
+ UFUNCTION()
+ void HandleHiddenCacheOverlap(UPrimitiveComponent* Overlapped, AActor* OtherActor,
+    UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep,
+    const FHitResult& SweepResult);
  bool RestoreChamberVitals(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartCombatChamber(AMoonfallHeroPawn* Hero, int32 ChamberIndex);
  bool StartFinalBossChamber(AMoonfallHeroPawn* Hero);

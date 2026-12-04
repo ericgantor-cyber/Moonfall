@@ -1308,7 +1308,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for method, mutation in (("DiscoverShrine", "DiscoveredShrineIds.Add("),
                                  ("MarkDungeonBossDefeated", "DefeatedDungeonBossMask |="),
                                  ("DiscoverDungeonEntrance", "DiscoveredDungeonMask |="),
-                                 ("GetOrCreateDungeonTreasureCode", "DungeonTreasureStates.SetNumZeroed(")):
+                                 ("GetOrCreateDungeonTreasureCodeInternal", "DungeonTreasureStates.SetNumZeroed(")):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
                           "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
@@ -5275,7 +5275,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
             ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
-            ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
+            ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f)+LegendaryPressure);", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn(caster, section)

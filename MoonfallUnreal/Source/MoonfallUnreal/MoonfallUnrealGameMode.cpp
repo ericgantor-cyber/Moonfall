@@ -1545,6 +1545,7 @@ void AMoonfallUnrealGameMode::SpawnDungeonBatch()
   Layout->ZoneIndex = Zone;
   Layout->DungeonIndex = DungeonIndex;
   Layout->bRandomizeChambers = true;
+  Layout->bEnableCacheAlcove = true;
   Layout->FinishSpawning(DungeonTransform);
   // Blueprint initialization can synchronously tear down this world.
   if (bDungeonStartupStopped || !GetWorld()) return;
