@@ -4671,6 +4671,16 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
+ if(bConnected&&bCriticalMelee&&HasAuthority()&&FMath::IsFinite(Health)&&Health>0.f){
+  const bool bEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const float Restored=MoonfallAttributes::LegendaryCriticalStamina(Now,LastLegendaryCriticalStaminaAt,
+      Dealt,Stamina,MaxStamina,HasLegendaryPerk(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Hands)),bCriticalMelee,bEligible);
+  if(Restored>0.f){
+   LastLegendaryCriticalStaminaAt=Now;
+   Stamina=FMath::Min(MaxStamina,Stamina+Restored);
+  }
+ }
  if (bConnected) RecordPlayerPhysiqueHit(Now,Tier>=15.f);
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  if(bResolvedSwordKill&&HealthBefore>0.f
