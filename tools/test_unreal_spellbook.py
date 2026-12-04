@@ -14,6 +14,24 @@ HEADER = SRC / "MoonfallHeroPawn.h"
 
 
 class UnrealSpellBookTests(unittest.TestCase):
+    def test_spell_fx_cleanup_cancels_owned_timers(self):
+        hero = HERO.read_text()
+        header = HEADER.read_text()
+        self.assertIn("TArray<FActiveSpellFX,TInlineAllocator<4>>", header)
+        spawn = hero.split("bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(", 1)[1].split(
+            "void AMoonfallHeroPawn::ClearActiveSpellFX()", 1)[0]
+        self.assertIn("ClearTimer(ActiveSpellImpactFX[I].Cleanup)", spawn)
+        self.assertIn("SetTimer(Entry.Cleanup", spawn)
+        self.assertIn("bClearingSpellFX||bSpawningSpellFX", spawn)
+        clear = hero.split("void AMoonfallHeroPawn::ClearActiveSpellFX()", 1)[1].split(
+            "void AMoonfallHeroPawn::CastLeft()", 1)[0]
+        self.assertLess(clear.index("ActiveSpellImpactFX.Reset()"), clear.index("ClearTimer(Entry.Cleanup)"))
+        self.assertLess(clear.index("ClearTimer(Entry.Cleanup)"), clear.index("Component->DestroyComponent()"))
+        for name in ("EndPlay(", "RespawnAtCheckpoint()"):
+            body = hero.split("void AMoonfallHeroPawn::" + name, 1)[1]
+            self.assertIn("ClearActiveSpellFX();", body[:1000])
+        self.assertIn("if (bReduceMotion) { ImpactCameraOffset = 0.f; ClearActiveSpellFX(); }", hero)
+
     def test_catalog_and_pointer_geometry_compile_and_run(self):
         compiler = shutil.which("g++") or shutil.which("clang++")
         if compiler is None:

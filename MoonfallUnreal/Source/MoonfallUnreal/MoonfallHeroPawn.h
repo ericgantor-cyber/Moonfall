@@ -16,6 +16,7 @@
 #include "MoonfallAttributes.h"
 #include "MoonfallSkillMastery.h"
 #include "MoonfallRuneSockets.h"
+#include "TimerManager.h"
 #include "MoonfallHeroPawn.generated.h"
 class USpringArmComponent;
 class UCameraComponent;
@@ -1410,7 +1411,14 @@ private:
  bool TryCast(int32 School, int32 Hand, float Multiplier);
  bool TryPlayAuthoredSpellImpact(int32 School, const FVector& Point, float Multiplier);
  bool TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier);
- TArray<TWeakObjectPtr<UNiagaraComponent>> ActiveSpellImpactFX;
+ struct FActiveSpellFX {
+  TWeakObjectPtr<UNiagaraComponent> Component;
+  FTimerHandle Cleanup;
+ };
+ TArray<FActiveSpellFX,TInlineAllocator<4>> ActiveSpellImpactFX;
+ bool bClearingSpellFX=false;
+ bool bSpawningSpellFX=false;
+ void ClearActiveSpellFX();
  float LastFallbackSpellFXAt=-100.f;
  bool bEquipmentCraftInProgress = false;
  bool bEquipBestInProgress = false;

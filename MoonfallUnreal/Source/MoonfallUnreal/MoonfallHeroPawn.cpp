@@ -3851,9 +3851,14 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
-     ||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
+     ||bClearingSpellFX||bSpawningSpellFX||!GetWorld()||GetNetMode()==NM_DedicatedServer||Point.ContainsNaN()
      ||!FMath::IsFinite(Multiplier)||Multiplier<=0.f)return false;
- ActiveSpellImpactFX.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& FX){return !FX.IsValid();});
+ TGuardValue<bool> SpawnGuard(bSpawningSpellFX,true);
+ for(int32 I=ActiveSpellImpactFX.Num()-1;I>=0;--I){
+  if(ActiveSpellImpactFX[I].Component.IsValid())continue;
+  GetWorld()->GetTimerManager().ClearTimer(ActiveSpellImpactFX[I].Cleanup);
+  ActiveSpellImpactFX.RemoveAtSwap(I,1,EAllowShrinking::No);
+ }
  // Keep the four-component upper bound; low quality reduces active effects.
  const auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
  const auto Profile=MoonfallImpactFeedback::SpellFXProfile(Settings?Settings->GetVisualEffectQuality():2);
@@ -3864,18 +3869,32 @@ bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVect
  if (!IsValid(FX)) return false;
  // Niagara activation can synchronously notify external code. Do not
  // retain a component or schedule a cleanup timer on a torn-down caster.
- if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) {
+ if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || bReduceMotion || !bEnableAuthoredSpellVFX) {
   FX->DestroyComponent();
   return false;
  }
- ActiveSpellImpactFX.Add(FX);
- // Even an incorrectly authored looping system is removed after two seconds.
- TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
- FTimerHandle Cleanup;
- GetWorld()->GetTimerManager().SetTimer(Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
+ // Keep the cleanup handle next to its weak component. Finished effects
+ // can be pruned without leaving orphaned timers until their deadline.
+ FActiveSpellFX Entry;
+ Entry.Component=FX;
+ const TWeakObjectPtr<UNiagaraComponent> WeakFX(FX);
+ GetWorld()->GetTimerManager().SetTimer(Entry.Cleanup,FTimerDelegate::CreateLambda([WeakFX](){
   if (UNiagaraComponent* Component=WeakFX.Get()) Component->DestroyComponent();
  }),2.f,false);
+ ActiveSpellImpactFX.Add(Entry);
  return true;
+}
+void AMoonfallHeroPawn::ClearActiveSpellFX(){
+ if(bClearingSpellFX)return;
+ TGuardValue<bool> ClearGuard(bClearingSpellFX,true);
+ auto Pending=MoveTemp(ActiveSpellImpactFX);
+ ActiveSpellImpactFX.Reset();
+ // Cancel all timers before destroying components; Niagara can notify
+ // external code synchronously during destruction.
+ if(UWorld* World=GetWorld())
+  for(auto& Entry:Pending)World->GetTimerManager().ClearTimer(Entry.Cleanup);
+ for(auto& Entry:Pending)
+  if(auto* Component=Entry.Component.Get())Component->DestroyComponent();
 }
 void AMoonfallHeroPawn::CastLeft()
 {
@@ -6297,6 +6316,7 @@ void AMoonfallHeroPawn::UpdateRecoverySnapshot(double Now) {
  if (Files.FileExists(*Temp)) Files.Delete(*Temp,false,true,true);
 }
 void AMoonfallHeroPawn::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ClearActiveSpellFX();
  ClearMoralityAdornments();
  ReleaseBackpackPointer();
  CloseInventorySearch();
@@ -6616,7 +6636,7 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   return;
  } else if (OptionsSelection == 4) {
   bReduceMotion = Direction > 0;
-  if (bReduceMotion) ImpactCameraOffset = 0.f;
+  if (bReduceMotion) { ImpactCameraOffset = 0.f; ClearActiveSpellFX(); }
   if (GConfig) {
    GConfig->SetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
    GConfig->Flush(false, GGameUserSettingsIni);
@@ -9626,6 +9646,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  WaterRecoveryVolume.Reset();
  WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
+ ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
  LastOffensiveImpactAt = -100.f;
  // Defensive recovery for older saves, forced respawns, and transient
