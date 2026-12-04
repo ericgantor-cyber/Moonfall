@@ -93,8 +93,9 @@ bool AMoonfallCombatHUD::HandleCharacterPreviewPointer(const AMoonfallHeroPawn* 
     ||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||Hero->bSpellBookOpen||Hero->bQuestLogOpen)
   return false;
  namespace C=MoonfallCharacterPresentation;
- const auto L=C::Resolve(float(Width),float(Height),Hero->GetSkillMasteryXP(0)>=0,true);
- const auto Action=C::HitView(L,X,Y);
+ const auto V=MoonfallMenuScale::Viewport(float(Width),float(Height));
+ const auto L=C::Resolve(V.Width,V.Height,Hero->GetSkillMasteryXP(0)>=0,true);
+ const auto Action=C::HitView(L,V.ToLogical(X),V.ToLogical(Y));
  if(Action==C::ViewAction::None)return false;
  PortraitView=C::Apply(PortraitView,Action);bPortraitViewDirty=true;return true;
 }
@@ -183,7 +184,8 @@ void AMoonfallCombatHUD::DrawHUD()
     &&!Hero->bCharacterRacePageOpen&&!Hero->bCharacterRepPageOpen&&!Hero->bCharacterProfessionsPageOpen
     &&!Hero->bTalentWebOpen&&!Hero->bOptionsOpen&&!Hero->bAtlasOpen&&!Hero->bResidentContextOpen
     &&!Hero->bSpellBookOpen&&!Hero->bQuestLogOpen&&CharacterPresentationPreviewEnabled();
- const auto Profile=MoonfallCharacterPresentation::Resolve(Canvas->SizeX,Canvas->SizeY,
+ const auto ProfileViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY);
+ const auto Profile=MoonfallCharacterPresentation::Resolve(ProfileViewport.Width,ProfileViewport.Height,
     bProfilePage&&Hero->GetSkillMasteryXP(0)>=0,bProfilePage);
  const bool bPortraitSpace=Profile.PortraitWidth>0.f;
  if(!bPortraitSpace)ReleaseCharacterPreview();
@@ -2290,10 +2292,10 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawHoverFrame(12.f,100.f,140.f,32.f);
    DrawText(TEXT("RUNES F11 / HOLD L3"),FLinearColor::White,20.f,107.f,nullptr,0.58f);
   }
-  // Only the regular bag uses this transform. Character, rune and open
-  // grimoire surfaces retain their own coordinate contracts.
+  // Inventory and character pages share this transform. The rune and open
+  // grimoire surfaces retain their separate coordinate contracts.
   const auto BagViewport=MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY,
-      !Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen);
+      Hero->bCharacterStatsOpen||!Hero->bSpellBookOpen);
   const float BagScale=BagViewport.Scale;
   const auto BagRect=[this,BagScale](const FLinearColor& Ink,float X,float Y,float W,float H){
    this->DrawRect(Ink,X*BagScale,Y*BagScale,W*BagScale,H*BagScale);
@@ -2340,6 +2342,23 @@ void AMoonfallCombatHUD::DrawHUD()
   BagHover(CloseButtonX,Top+14.f,28.f,28.f);
   BagText(TEXT("X"), FLinearColor::White, CloseButtonX + 9.f, Top + 18.f, nullptr, 0.9f);
   if (Hero->bCharacterStatsOpen) {
+   // The same logical geometry serves the character sheet and its pointer.
+   const auto& PhysicalCrest=DrawFactionCrest;
+   const auto& PhysicalSigil=DrawMoonfallSigil;
+   const auto& PhysicalGear=DrawGearGlyph;
+   const auto& DrawRect=BagRect;
+   const auto& DrawText=BagText;
+   const auto& DrawHoverFrame=BagHover;
+   const auto& DrawModalChrome=BagChrome;
+   const auto DrawFactionCrest=[&](float X,float Y,float R,int32 Faction,const FLinearColor& Ink){
+    PhysicalCrest(X*BagScale,Y*BagScale,FMath::Min(21.f,R*BagScale),Faction,Ink);
+   };
+   const auto DrawMoonfallSigil=[&](float X,float Y,float R,const FLinearColor& Ink,int32 Kind){
+    PhysicalSigil(X*BagScale,Y*BagScale,FMath::Min(35.f,R*BagScale),Ink,Kind);
+   };
+   const auto DrawGearGlyph=[&](float X,float Y,float R,int32 Slot,const FLinearColor& Ink){
+    PhysicalGear(X*BagScale,Y*BagScale,FMath::Min(19.f,R*BagScale),Slot,Ink);
+   };
    if(bPortraitSpace){
     const float PW=Profile.PortraitWidth,PH=Profile.PortraitHeight;
     const float PX=Profile.PortraitX,PY=Profile.Top;
@@ -2351,7 +2370,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const float ImageX=PX+(PW-ImageW)*0.5f,ImageY=PY+47.f;
     DrawRect(FLinearColor(0.09f,0.10f,0.14f),ImageX,ImageY,ImageW,ImageH);
     if(UpdateCharacterPreview(Hero))
-     DrawTexture(CharacterTarget,ImageX,ImageY,ImageW,ImageH,0.f,0.f,1.f,1.f,FLinearColor::White,BLEND_Opaque);
+     DrawTexture(CharacterTarget,ImageX*BagScale,ImageY*BagScale,ImageW*BagScale,ImageH*BagScale,0.f,0.f,1.f,1.f,FLinearColor::White,BLEND_Opaque);
     else{
      DrawMoonfallSigil(PX+PW*0.5f,ImageY+ImageH*0.44f,25.f,Gold,2);
      DrawText(TEXT("Authored model unavailable"),Gold,PX+14.f,ImageY+ImageH*0.64f,nullptr,0.65f);
@@ -2935,7 +2954,7 @@ void AMoonfallCombatHUD::DrawHUD()
     // including long shield-cap notices and the full stat labels.
     const FString& StatLine=bCompactStats&&Row==22?CompactSetSummary:CharacterLines[Row];
     UFont* StatFont=GEngine?GEngine->GetSmallFont():nullptr;
-    const float PreferredScale=PanelHeight<360.f?0.55f:(Canvas->SizeX<900.f?0.75f:0.90f);
+    const float PreferredScale=PanelHeight<360.f?0.55f:(BagViewport.Width<900.f?0.75f:0.90f);
     float StatScale=PreferredScale;
     if(IsValid(StatFont)){
      float TextW=0.f,TextH=0.f;
