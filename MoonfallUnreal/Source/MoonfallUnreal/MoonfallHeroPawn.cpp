@@ -8461,6 +8461,7 @@ void AMoonfallHeroPawn::TalentPointerClick() {
  if (!PC->GetMousePosition(X,Y) || !FMath::IsFinite(X) || !FMath::IsFinite(Y))return;
  const auto Layout=MoonfallTalentWeb::ForViewport(ViewW,ViewH,TalentWebFirstTier);
  if (!Layout.Valid)return;
+ X=static_cast<float>(Layout.ToLogical(X));Y=static_cast<float>(Layout.ToLogical(Y));
  if (MoonfallTalentWeb::CloseRect(Layout).Hit(X,Y)) { ToggleTalentWeb();return; }
  for(int B=0;B<3;++B)
   if(MoonfallTalentWeb::BranchTab(Layout,B).Hit(X,Y)) {
