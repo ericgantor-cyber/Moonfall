@@ -2134,7 +2134,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FName(TEXT("MoonfallGuardianVenom")), FName(TEXT("MoonfallGuardianEclipse"))
     };
     for (int32 Trait = 0; Trait < 4; ++Trait) {
-     if (ActorHasTag(TraitTags[Trait])) { ActiveGuardianFootprint = Trait; break; }
+     if (ActorHasTag(TraitTags[Trait])) {
+      ActiveGuardianFootprint=static_cast<int32>(MoonfallGuardianFootprint::PhaseShape(
+        static_cast<MoonfallGuardianFootprint::Shape>(Trait),BossPhase,AttackSequence));
+      break;
+     }
     }
    }
    if (ActiveGuardianFootprint >= 0) {
