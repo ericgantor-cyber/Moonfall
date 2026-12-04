@@ -2911,4 +2911,21 @@ class AtlasResolutionContract(unittest.TestCase):
         self.assertIn("MoonfallQuestJournal::PageRows(AtlasViewport.Height)",clicks)
         self.assertIn("J::PageRows(AtlasViewport.Height)",hero)
 
+class ResidentResolutionContract(unittest.TestCase):
+    def test_resident_scaled_hover_and_click_share_geometry(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        panel=hud.split("// Native Canvas resident menu.",1)[1].split("if (Hero->bAtlasOpen)",1)[0]
+        self.assertIn("MoonfallMenuScale::Viewport(Canvas->SizeX,Canvas->SizeY)",panel)
+        self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",panel)
+        self.assertIn("CursorX=ResidentViewport.ToLogical(CursorX);CursorY=ResidentViewport.ToLogical(CursorY);",panel)
+        self.assertIn("Size*ResidentScale",panel)
+        self.assertIn("false,ResidentScale);",panel)
+        surface=hero.split("bool AMoonfallHeroPawn::HasResidentContextPointerSurface(",1)[1].split("\n}",1)[0]
+        self.assertIn("ViewportWidth=ResidentViewport.Width;ViewportHeight=ResidentViewport.Height;",surface)
+        click=hero.split("if (!HasResidentContextPointerSurface(Width,Height)",1)[1].split("\n}",1)[0]
+        self.assertIn("MouseX=ResidentViewport.ToLogical(MouseX);MouseY=ResidentViewport.ToLogical(MouseY);",click)
+        self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",click)
+        self.assertLess(click.index("ResidentViewport.ToLogical(MouseX)"),click.index("GetResidentContextActionBounds("))
+
 if __name__=="__main__":unittest.main()
