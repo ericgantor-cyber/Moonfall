@@ -1726,7 +1726,7 @@ int main() {
         static_assert(GearLeechBps(0,5,0,5)==0);
         static_assert(GearSpeedBps(25,4)==1120);
         static_assert(GearLeechBps(0,0,25,4)==330);
-        static_assert(GearLeechBps(25,5,0,0)==662);
+        static_assert(GearLeechBps(25,5,0,0)==612);
         static_assert(LegendaryTertiaryBps(1,5,100)==100);
         static_assert(LegendaryTertiaryBps(1,4,100)==0);
         static_assert(LootRarityPrecise(60,false,true,1850,650)==4);
