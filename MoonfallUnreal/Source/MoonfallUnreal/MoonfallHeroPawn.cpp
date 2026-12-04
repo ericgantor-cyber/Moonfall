@@ -5960,7 +5960,7 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(HasSocketedBagItem(InventoryIndex)||IsExplicitlyWornBagItem(InventoryIndex))return false;
+ if(HasSocketedBagItem(InventoryIndex)||IsExplicitlyWornBagItem(InventoryIndex)||IsDivineWeaponInstance(GetBagItemInstanceId(InventoryIndex)))return false;
  const int32 PreviousSalvage=Salvage;
  Salvage = PreviousSalvage + SalvageReward;
  const int64 RemovedInstanceId=BagInstanceIds[InventoryIndex];
@@ -8886,6 +8886,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  if(!MoonfallAgeOfGods::ValidClaims(DivineRewardClaims,DivineRecords))return false;
  Save->DivineCampaignRecords=DivineCampaignRecords;
  Save->DivineRewardClaims=DivineRewardClaims;
+ if(!ValidateDivineWeaponInstances(DivineRewardClaims,DivineWeaponInstances,BagInstanceIds,InventoryItemCodes,VaultInstanceIds,VaultItemCodes,NextInventoryInstanceId))return false;
+ Save->DivineWeaponInstances=DivineWeaponInstances;
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
  Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
@@ -9374,6 +9376,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  for(int i=0;i<Save->DivineCampaignRecords.Num();++i)
   if(!MoonfallAgeOfGods::Decode(Save->DivineCampaignRecords[i],LoadedDivineRecords[i])){bPersistentSaveWritesBlocked=true;return false;}
  if(!MoonfallAgeOfGods::ValidClaims(Save->DivineRewardClaims,LoadedDivineRecords)){bPersistentSaveWritesBlocked=true;return false;}
+ if(!ValidateDivineWeaponInstances(Save->DivineRewardClaims,Save->DivineWeaponInstances,Save->BagInstanceIds,Save->InventoryItemCodes,Save->VaultInstanceIds,Save->VaultItemCodes,Save->NextInventoryInstanceId)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate and resolve the checkpoint before touching saved progression.
  // An unchecked SetActorLocation can embed the pawn inside solid geometry.
  const FVector SavedCheckpoint = Save->CheckpointLocation;
@@ -9412,6 +9415,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  DivineCampaignRecords=Save->DivineCampaignRecords;
  DivineRewardClaims=Save->DivineRewardClaims;
+ DivineWeaponInstances=Save->DivineWeaponInstances;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  RegionalTreatyMask=Save->RegionalTreatyMask;
@@ -10391,7 +10395,7 @@ void AMoonfallHeroPawn::SelectMerchantSaleItem(int32 Direction) {
 }
 int64 AMoonfallHeroPawn::GetMerchantSaleQuote() const {
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
-    ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode) return 0;
+    ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode||IsDivineWeaponInstance(GetBagItemInstanceId(MerchantSellIndex))) return 0;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) Worn[Slot]=GetRawEquipmentSlotCode(Slot);
  if(!MoonfallEquipmentLayout::CanRemoveFullCopy(MerchantSellCode,Worn,MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes)) return 0;
@@ -10745,7 +10749,9 @@ FString AMoonfallHeroPawn::GetVaultTransferStatusText() const {
 FString AMoonfallHeroPawn::GetVaultSelectionText() const {
  const auto& Source=bVaultWithdraw?VaultItemCodes:InventoryItemCodes;
  if(!Source.IsValidIndex(VaultSelection))return TEXT("No items to transfer");
- return FString::Printf(TEXT("%d/%d %s"),VaultSelection+1,Source.Num(),*InventoryDisplay::Describe(Source[VaultSelection]));
+ const auto& Ids=bVaultWithdraw?VaultInstanceIds:BagInstanceIds;
+ const FString Relic=Ids.IsValidIndex(VaultSelection)?GetDivineWeaponName(Ids[VaultSelection]):FString();
+ return FString::Printf(TEXT("%d/%d %s%s%s"),VaultSelection+1,Source.Num(),*Relic,Relic.IsEmpty()?TEXT(""):TEXT(" | "),*InventoryDisplay::Describe(Source[VaultSelection]));
 }
 bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  if(!HasAlignedInventoryInstances())return false;
@@ -11719,7 +11725,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
   if(Index==INDEX_NONE)return false;
  }else if(Old==0||!HasBagRoom())return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)))return false;
+ if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)||IsDivineWeaponInstance(GetBagItemInstanceId(Index))))return false;
  const TArray<int32> PreviousBag=InventoryItemCodes;
  const TArray<int64> PreviousBagIds=BagInstanceIds;
  FMoonfallCompanionGearRecord Next=Previous;
