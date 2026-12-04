@@ -604,7 +604,7 @@ int main() {
         self.assertEqual(strip.count("GetTextSize("), 1)
         self.assertIn("MoonfallCurrencyLayout::Resolve(CachedCurrencyWidths,CachedCurrencyTextHeight", strip)
         self.assertIn("Y+Layout.Y[I],Font,Layout.Scale", strip)
-        self.assertIn("DrawText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
+        self.assertIn("BagText(GetBagCurrencyLabel(),GetBagTint(),Left+18.f,Top+60.f", hud)
         self.assertIn('FString(TEXT("B: "))+GetBagCurrencyLabel()', hud)
         self.assertIn("MoonfallCurrencyLayout::ResolveBagButton(Canvas->SizeX,Canvas->SizeY)", hud)
         self.assertIn("DrawHoverFrame(BagButton.X,BagButton.Y,BagButton.W,BagButton.H)", hud)
