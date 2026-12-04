@@ -5607,7 +5607,8 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
  namespace J=MoonfallQuestJournal;
- QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(float(ViewH)),
+ const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+ QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
      J::Count(GetActiveQuestMask()),Direction);
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
@@ -10822,10 +10823,12 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
    if (ViewW >= 300 && ViewH >= 240 && PC->bShowMouseCursor && PC->GetMousePosition(MouseX, MouseY)
        && FMath::IsFinite(MouseX) && FMath::IsFinite(MouseY)) {
     // Keep hit tests in sync with MoonfallCombatHUD's Atlas panel.
-    const float PanelW = FMath::Min(900.f, float(ViewW) - 24.f);
-    const float PanelH = FMath::Min(650.f, float(ViewH) - 24.f);
-    const float PanelL = (float(ViewW) - PanelW) * 0.5f;
-    const float PanelT = (float(ViewH) - PanelH) * 0.5f;
+    const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
+    MouseX=AtlasViewport.ToLogical(MouseX);MouseY=AtlasViewport.ToLogical(MouseY);
+    const float PanelW = FMath::Min(900.f, AtlasViewport.Width - 24.f);
+    const float PanelH = FMath::Min(650.f, AtlasViewport.Height - 24.f);
+    const float PanelL = (AtlasViewport.Width - PanelW) * 0.5f;
+    const float PanelT = (AtlasViewport.Height - PanelH) * 0.5f;
     const float CloseX = PanelL + PanelW - 42.f;
     if (MouseX >= CloseX && MouseX <= CloseX + 28.f
         && MouseY >= PanelT + 12.f && MouseY <= PanelT + 40.f) {
@@ -10843,7 +10846,7 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
     }
     if(bQuestLogOpen) {
      if (QuestButtons.HitAuto(MouseX-PanelL,MouseY-PanelT)) { ResetQuestTracking(); return; }
-     const int Rows=MoonfallQuestJournal::PageRows(float(ViewH));
+     const int Rows=MoonfallQuestJournal::PageRows(AtlasViewport.Height);
      const int Count=MoonfallQuestJournal::Count(GetActiveQuestMask());
      const int Selected=FMath::Clamp(QuestLogSelection,0,FMath::Max(0,Count-1));
      const int Start=MoonfallQuestJournal::PageStart(Selected,Rows);
