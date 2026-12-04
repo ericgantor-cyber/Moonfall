@@ -2165,6 +2165,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentAttackMultiplier=Special.Damage;
     CurrentAttackRangeMultiplier=Special.Range;
    }
+   // Rare dungeon captains commit one heavier melee strike every third attack.
+   // Reuse the existing windup, locked direction and single-hit resolution.
+   if(bElite&&!bBoss&&!bSanctuaryPractice&&!bRangedCombatRole
+       &&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+       &&IsValid(GetOwner())&&ActorHasTag(FName(TEXT("MoonfallDungeonBonus")))
+       &&ActorHasTag(FName(TEXT("MoonfallDungeonRareCaptain")))
+       &&AttackSequence>0&&AttackSequence%3==0){
+    CurrentWindup=FMath::Max(CurrentWindup,1.35f);
+    CurrentAttackMultiplier=FMath::Max(CurrentAttackMultiplier,1.55f);
+    CurrentAttackRangeMultiplier=FMath::Max(CurrentAttackRangeMultiplier,1.15f);
+    bComboSecondHitPending=false;
+   }
    if (bSanctuaryPractice) {
     // Allow new players to read and react to the existing visual tell.
     CurrentWindup = MoonfallPracticeAI::ReadableWindup(CurrentWindup, AttackSequence);
