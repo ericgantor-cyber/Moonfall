@@ -125,10 +125,10 @@ int main() {
  }
  if(MoonfallMenuScale::Resolve(0.f,2160.f)!=1.f||MoonfallMenuScale::Resolve(std::numeric_limits<float>::quiet_NaN(),2160.f)!=1.f)return 70;
  // 4K UHD, 1440p, ultrawide and DCI 4K: physical input must map to the
- // same logical row/action as rendering. The closed bag tab never scales.
+ // same logical row/action as rendering, including the closed bag tab.
  if(GrimoireScale(3840.f,2160.f,true)!=2.f||GrimoireScale(1920.f,1080.f,true)!=1.f)return 59;
  if(std::fabs(GrimoireScale(2560.f,1440.f,true)-4.f/3.f)>0.001f)return 60;
- if(GrimoireScale(3840.f,1080.f,true)!=1.f||GrimoireScale(3840.f,2160.f,false)!=1.f)return 61;
+ if(GrimoireScale(3840.f,1080.f,true)!=1.f||GrimoireScale(3840.f,2160.f,false)!=2.f)return 61;
  for(int W:{2560,3440,3840,4096,5120})for(int H:{1080,1440,2160}){
   const auto G=Layout(float(W),float(H),true);
   const float S=G.Scale;
@@ -144,7 +144,9 @@ int main() {
     ||Hit(G,(G.CloseX+3.f)*S,(G.CloseY+3.f)*S,true)!=Close
     ||Hit(G,(SageTabX(G)+3.f)*S,(G.TabY+3.f)*S,true)!=SagePage)return 65;
   const auto Bag=Layout(float(W),float(H),false);
-  if(Bag.Scale!=1.f||Hit(Bag,Bag.TabX+3.f,Bag.TabY+3.f,false)!=Tab)return 66;
+  if(Bag.Scale!=S||Hit(Bag,(Bag.TabX+3.f)*S,(Bag.TabY+3.f)*S,false)!=Tab)return 66;
+  const auto BV=MoonfallMenuScale::Viewport(float(W),float(H));
+  if(std::fabs(Bag.Left-(BV.Width-Bag.Width-12.f))>0.001f||std::fabs(Bag.Top-(BV.Height-Bag.Height)*0.5f)>0.001f)return 71;
  }
  const auto ready = Evaluate(0,100.f,100.f,70.f,100.f,1.f,5.f,-100.f,0.f);
  if (ready.State!=EReadiness::Ready || ready.CooldownRemaining!=0.f) return 12;
@@ -225,6 +227,21 @@ int main() {
         for token in ("MenuWidth - 42.f","MenuWidth - 145.f","MenuWidth - 37.f","MenuTop + 63.f"):
             self.assertIn(token,hero)
             self.assertIn(token,hud)
+
+    def test_inventory_pointer_paths_use_logical_viewport(self):
+        hero=HERO.read_text()
+        hud=HUD.read_text()
+        for name in ("ScrollInventoryToMouseTrack","HitTestInventoryCloseButton",
+                     "HitTestInventorySortButton","HitTestInventorySearchButton",
+                     "HitTestInventoryEquipButton","HitTestInventoryRingStrip",
+                     "HitTestInventoryRow","HitTestInventoryBagDropSurface",
+                     "HitTestRightHandFavorite"):
+            body=hero.split("AMoonfallHeroPawn::"+name+"(",1)[1].split("\n}",1)[0]
+            self.assertIn("MoonfallMenuScale::Viewport(",body,name)
+            self.assertEqual(body.count("BagViewport.ToLogical("),2,name)
+        self.assertIn("!Hero->bCharacterStatsOpen&&!Hero->bSpellBookOpen",hud)
+        self.assertIn("MX=BagViewport.ToLogical(MX);MY=BagViewport.ToLogical(MY);",hud)
+        self.assertIn("true,BagScale);",hud)
 
     def test_grimoire_scales_render_and_pointer_consistently(self):
         hud=HUD.read_text()
