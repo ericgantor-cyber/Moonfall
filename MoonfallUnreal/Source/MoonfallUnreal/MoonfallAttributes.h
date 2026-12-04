@@ -312,6 +312,12 @@ namespace MoonfallAttributes {
       Elite?1+Clamp(Level-60,0,40)/20:0;
   return Clamp(Level/5+Premium,1,25);
  }
+ // Boss-only premium among encounter drops, without changing rarity odds.
+ constexpr int EncounterLootTier(int Level,bool Elite,bool Boss,int Rarity) {
+  const int Base=LootTier(Level,Elite,Boss);
+  if(!Boss||Rarity!=5||Level<90||Level>100)return Base;
+  return Clamp(Base,Level>=95?25:24,25);
+ }
  // Endgame rewards grow in small steps after level 60.
  constexpr int EndgameLootStep(int Level) {return Clamp(Clamp(Level,1,100)-60,0,40)/10;}
  constexpr int BossLegendaryChance(int Level) {return 12+EndgameLootStep(Level);}
