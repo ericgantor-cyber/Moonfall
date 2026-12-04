@@ -10,6 +10,7 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallDivineWorld.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallChronicle.h"
@@ -1318,8 +1319,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Region)?Hero->RegionalDevelopmentRanks[Region]:0;
  const auto Security=MoonfallLivingSimulation::RegionalSecurity(Regime,Region,Danger,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
- const auto Event=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
+ const auto SecurityEvent=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
+ const int32 DivineWar=Hero->IsCompanionPartyRestoreReady()?Hero->GetDivineWarState():-1;
+ const auto Event=MoonfallDivineWorld::RoadEvent(SecurityEvent,CurrentWeather,Danger,Phase,Region,DivineWar,Relation,bTradePact);
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;
@@ -1425,6 +1428,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      else if(Relation==EDiplomacy::Accord)Story+=TEXT(" Both delegates signed an accord to ease tensions.");
      if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact)
       Story+=TEXT(" The signed trade pact keeps supplies moving.");
+    }
+    if(!MoonfallLivingSimulation::Severe(CurrentWeather)&&Danger>=0&&Danger<35){
+     using Speaker=MoonfallDivineWorld::Speaker;
+     const auto Role=Event==MoonfallLivingSimulation::EEvent::Merchant?Speaker::Service:
+         Event==MoonfallLivingSimulation::EEvent::Patrol?Speaker::Guard:
+         Event==MoonfallLivingSimulation::EEvent::Rescue?Speaker::Scout:Speaker::Citizen;
+     if(const char* Report=MoonfallDivineWorld::Report(DivineWar,Role))
+      Story+=FString(TEXT(" "))+UTF8_TO_TCHAR(Report);
     }
     Visitor->Greeting=FText::FromString(Story);
    }
