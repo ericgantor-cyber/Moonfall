@@ -4377,13 +4377,13 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil=bAscendantBoss?Boss->GetDivineFormColor():FLinearColor(0.75f,0.45f,0.35f,0.90f);
   HudRect(BossFoil,X-2.f,Y-2.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y+17.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y-2.f,1.f,20.f);
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
-  HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
+  HudRect(bAscendantBoss?Boss->GetDivineFormColor():Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
   HudText(FString::Printf(bAscendantBoss ? TEXT("%s | PHASE %d / 4 | %.0f / %.0f HP")
       : TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
@@ -4451,6 +4451,8 @@ void AMoonfallCombatHUD::DrawHUD()
       X,Y+73.f,Width*WarningProgress,4.f);
    }
   }
+  if (bAscendantBoss && Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds()))
+   HudText(TEXT("DIVINE TRANSFORMATION"),BossFoil,X,Y+55.f,nullptr,0.84f);
   if (bRegionalBoss && HudViewport.Height > 600.f)
    HudText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
      Hero->GetTotalDefeatedDungeonBosses(),Hero->GetClearedDungeonZoneCount()),

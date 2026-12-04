@@ -29,6 +29,18 @@ int main(){
   for(int p=1;p<=4;++p)assert(std::strlen(GodForm(god,p))>0);
   assert(std::strcmp(GodForm(god,1),GodForm(god,4))!=0);
  }
+ for(int g=1;g<=4;++g){
+  auto god=static_cast<God>(g);
+  auto prev=Visual(god,1);
+  for(int phase=1;phase<=4;++phase){
+   auto v=Visual(god,phase);
+   for(float x:{v.R,v.G,v.B,v.Wings,v.Crown,v.Aura})assert(x>=0.f&&x<=1.f);
+   assert(v.Wings>=prev.Wings&&v.Crown>=prev.Crown&&v.Aura>=prev.Aura);
+   prev=v;
+  }
+  assert(prev.Wings==1.f&&prev.Crown==1.f&&prev.Aura==1.f);
+ }
+ assert(Visual(God::None,4).Aura==0.f&&Visual(God::Z,5).Wings==0.f);
  assert(!IsGod(God::None)&&std::strlen(GodForm(God::None,1))==0);
  assert(std::strlen(GodForm(God::Z,5))==0);
  for(auto god:{God::Z,God::Nyra}){

@@ -138,6 +138,8 @@ public:
  bool IsAscendantBoss() const;
  bool HasDivineTransformations() const;
  FString GetDivineFormLabel() const;
+ FLinearColor GetDivineFormColor() const;
+ bool IsDivineTransforming(float Now) const;
  FString GetAscendantPhaseLabel() const;
  FString GetAscendantAttackLabel() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;

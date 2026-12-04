@@ -32,6 +32,18 @@ inline constexpr bool IsGod(God G){return G>=God::Ascendant && G<=God::Morvella;
 inline constexpr const char* GodForm(God G,int Phase){
  return IsGod(G)&&Phase>=1&&Phase<=4?GodForms[static_cast<int>(G)-1][Phase-1]:"";
 }
+// Normalized artist-authored material controls; not collision or mesh scale.
+// RGB provides a matching static HUD accent even when no custom rig is bound.
+struct FVisual {float R,G,B,Wings,Crown,Aura;};
+inline constexpr FVisual GodVisuals[4][4]={
+ {{1.f,.87f,.52f,.45f,.40f,.30f},{1.f,.24f,.12f,.62f,.60f,.55f},{.60f,.38f,1.f,.80f,.80f,.75f},{.92f,.20f,.75f,1.f,1.f,1.f}},
+ {{.38f,.48f,.92f,.25f,.25f,.25f},{.33f,.65f,1.f,.48f,.46f,.50f},{.62f,.35f,.95f,.72f,.72f,.75f},{.78f,.65f,1.f,1.f,1.f,1.f}},
+ {{.74f,.82f,1.f,.25f,.30f,.24f},{.55f,.75f,1.f,.46f,.52f,.48f},{.90f,.22f,.45f,.75f,.76f,.76f},{.98f,.49f,.80f,1.f,1.f,1.f}},
+ {{.78f,.17f,.24f,.25f,.25f,.25f},{.96f,.35f,.30f,.48f,.47f,.50f},{.94f,.18f,.35f,.72f,.75f,.75f},{1.f,.46f,.55f,1.f,1.f,1.f}}
+};
+inline constexpr FVisual Visual(God G,int Phase){
+ return IsGod(G)&&Phase>=1&&Phase<=4?GodVisuals[static_cast<int>(G)-1][Phase-1]:FVisual{1.f,1.f,1.f,0.f,0.f,0.f};
+}
 inline constexpr FForm FinalGodMove(God G,int Cast){
  const bool bAlt=Cast%2!=0;
  return G==God::Z?(bAlt?FForm{450.f,1.8f,2.1f,true}:FForm{360.f,1.65f,2.f,false})

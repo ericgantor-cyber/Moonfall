@@ -5016,6 +5016,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("PHASE %d / 3", hud)
         self.assertIn("Boss->GetAscendantAttackLabel()", hud)
         self.assertIn("Boss->GetDivineFormLabel()", hud)
+        self.assertIn("Boss->GetDivineFormColor()", hud)
+        self.assertIn("Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds())", hud)
+        self.assertIn("DIVINE TRANSFORMATION", hud)
+        for name in ("Wings","Crown","Aura"):
+            self.assertIn('TEXT("Divine.'+name+'")', self.enemy_cpp)
+            self.assertIn("MaterialScalars.Contains("+name+")", self.enemy_cpp)
         self.assertIn("Boss->HasDivineTransformations()", hud)
         self.assertIn("MoonfallAscendant::FinalGodMove(GodIdentity(DivineBossId),DivineSignatureCastCount)", self.enemy_cpp)
         self.assertIn("Phase<=PhaseCount", hud)

@@ -326,6 +326,14 @@ bool AMoonfallEnemy::IsAscendantBoss() const {return bBoss && IsHeavenHellAscend
 bool AMoonfallEnemy::HasDivineTransformations() const {
  return bBoss && MoonfallAscendant::IsGod(GodIdentity(DivineBossId));
 }
+FLinearColor AMoonfallEnemy::GetDivineFormColor() const {
+ const auto V=MoonfallAscendant::Visual(GodIdentity(DivineBossId),BossPhase);
+ return FLinearColor(V.R,V.G,V.B,1.f);
+}
+bool AMoonfallEnemy::IsDivineTransforming(float Now) const {
+ return HasDivineTransformations() && FMath::IsFinite(Now) && FMath::IsFinite(Health)
+  && Health>0.f && FMath::IsFinite(BossPhaseMessageUntil) && Now<BossPhaseMessageUntil;
+}
 FString AMoonfallEnemy::GetDivineFormLabel() const {
  return HasDivineTransformations()?FString(UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase))):FString();
 }
@@ -886,6 +894,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
     CharacterRig->SetRigMaterialScalar(PhaseControl, HasDivineTransformations()
       ? MoonfallAscendant::VisualProgress(BossPhase) : 0.5f * float(BossPhase-1));
+  }
+  // Only optional bindings on the original rig are touched. No mesh swaps,
+  // dynamic asset loading, collision changes, or new actor components.
+  if (bRefreshResources && HasDivineTransformations() && BossPhase>=1 && BossPhase<=4)
+  {
+   const auto V=MoonfallAscendant::Visual(GodIdentity(DivineBossId),BossPhase);
+   static const FName Wings(TEXT("Divine.Wings"));
+   static const FName Crown(TEXT("Divine.Crown"));
+   static const FName Aura(TEXT("Divine.Aura"));
+   if(CharacterRig->MaterialScalars.Contains(Wings))CharacterRig->SetRigMaterialScalar(Wings,V.Wings);
+   if(CharacterRig->MaterialScalars.Contains(Crown))CharacterRig->SetRigMaterialScalar(Crown,V.Crown);
+   if(CharacterRig->MaterialScalars.Contains(Aura))CharacterRig->SetRigMaterialScalar(Aura,V.Aura);
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
