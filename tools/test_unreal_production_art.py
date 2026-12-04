@@ -7,6 +7,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_optional_art_package_probes_cached_only_in_packaged_builds(self):
+        src = ROOT / "Source" / "MoonfallUnreal"
+        cache = (src / "MoonfallOptionalArt.h").read_text()
+        self.assertIn("#if WITH_EDITOR", cache)
+        self.assertIn("return Probe();", cache)
+        self.assertIn("static const bool Available=Probe();", cache)
+        self.assertNotIn("UObject*", cache)
+        for filename, count in (("MoonfallGroundLoot.cpp", 5),
+                                ("MoonfallDungeonLayout.cpp", 4),
+                                ("MoonfallCheckpointShrine.cpp", 2)):
+            source = (src / filename).read_text()
+            self.assertEqual(source.count("MoonfallOptionalArt::PackageAvailable("), count)
+            self.assertEqual(source.count("FPackageName::DoesPackageExist("), count)
+
     def test_texture_and_mesh_quality_budgets(self):
         import configparser
         config = configparser.ConfigParser()

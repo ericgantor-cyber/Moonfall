@@ -13,6 +13,7 @@
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Misc/PackageName.h"
+#include "MoonfallOptionalArt.h"
 
 AMoonfallDungeonLayout::AMoonfallDungeonLayout()
 {
@@ -51,22 +52,22 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Art->SetCastShadow(false);
   Art->SetCullDistances(6000,10000);
  }
- if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_CavernCrystalCluster"))){
+ if(MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_CavernCrystalCluster"));})){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Crystals(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_CavernCrystalCluster.SM_MF_CavernCrystalCluster"));
   if(Crystals.Succeeded())ChamberCrystalArt->SetStaticMesh(Crystals.Get());
  }
- if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem"))){
+ if(MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem"));})){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Totem(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_BossTotem.SM_MF_BossTotem"));
   if(Totem.Succeeded())BossTotemArt->SetStaticMesh(Totem.Get());
  }
- if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn"))){
+ if(MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn"));})){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Urn(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RelicUrn.SM_MF_RelicUrn"));
   if(Urn.Succeeded())TreasureUrnArt->SetStaticMesh(Urn.Get());
  }
- if(FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus"))){
+ if(MoonfallOptionalArt::PackageAvailable([](){return FPackageName::DoesPackageExist(TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus"));})){
   static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Focus(
     TEXT("/Game/MoonfallProduction/Meshes/SM_MF_RitualFocus.SM_MF_RitualFocus"));
   if(Focus.Succeeded())ShrineFocusArt->SetStaticMesh(Focus.Get());
