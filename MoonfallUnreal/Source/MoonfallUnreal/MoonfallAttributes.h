@@ -178,6 +178,23 @@ namespace MoonfallAttributes {
     &&LegendarySetSynergyBps(1,4)==100&&LegendarySetSynergyBps(2,2)==35
     &&LegendarySetSynergyBps(2,4)==75&&LegendarySetSynergyBps(3,99)==100
     &&LegendarySetSynergyBps(0,4)==0&&LegendarySetSynergyBps(4,4)==0);
+ // Legendary gloves can restore stamina on a confirmed primary critical hit.
+ // The cooldown is shared across targets and cannot be reset by equipping gear.
+ constexpr float LegendaryCriticalStamina(float Now,float Last,float Damage,float Current,float Maximum,bool Equipped,bool Critical,bool Eligible) {
+  constexpr float Limit=std::numeric_limits<float>::max();
+  if(!Equipped||!Critical||!Eligible||!(Now>=0.f&&Now<=Limit)||!(Last>=-1.f&&Last<=Now)
+      ||!(Damage>0.f&&Damage<=Limit)||!(Current>=0.f&&Maximum>Current&&Maximum<=Limit)
+      ||(Last>=0.f&&Now-Last<6.f))return 0.f;
+  const float Missing=Maximum-Current;
+  return Missing<4.f?Missing:4.f;
+ }
+ static_assert(LegendaryCriticalStamina(0,-1,20,50,100,true,true,true)==4.f
+    &&LegendaryCriticalStamina(5,0,20,50,100,true,true,true)==0.f
+    &&LegendaryCriticalStamina(6,0,20,98,100,true,true,true)==2.f
+    &&LegendaryCriticalStamina(6,0,0,50,100,true,true,true)==0.f
+    &&LegendaryCriticalStamina(6,0,20,50,100,true,false,true)==0.f
+    &&LegendaryCriticalStamina(6,0,20,50,100,true,true,false)==0.f
+    &&LegendaryCriticalStamina(2,3,20,50,100,true,true,true)==0.f);
  // Haste accelerates melee recovery using the same rate convention as spells.
  inline constexpr float MaxCombatHaste=1.f;
  constexpr float UnitRating(float Value) {return !(Value>0.f)?0.f:Value>1.f?1.f:Value;}
