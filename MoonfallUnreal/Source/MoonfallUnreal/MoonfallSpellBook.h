@@ -492,6 +492,7 @@ inline bool HasFullDetails(const FLayout& g) { return g.DetailsY+90.f <= g.Equip
 inline bool HasCompactReadiness(const FLayout& g) { return g.DetailsY+36.f <= g.EquipY; }
 // Extra read-only information must never cover hand readiness or equip buttons.
 inline bool HasMasteryDetails(const FLayout& g){return g.Width>=650.f&&g.DetailsY+148.f<=g.EquipY;}
+inline bool HasSageDetails(const FLayout& g){return HasMasteryDetails(g)&&g.DetailsY+184.f<=g.EquipY;}
 inline float ReadinessY(const FLayout& g) {
  return g.DetailsY+(HasFullDetails(g) ? 49.f : 0.f);
 }
