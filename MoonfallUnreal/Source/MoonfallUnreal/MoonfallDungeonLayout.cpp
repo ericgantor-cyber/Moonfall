@@ -839,12 +839,29 @@ void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
  if(!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex))return;
  // Previously revealed rewards are recoverable after reload without solving
  // the seal again. New rewards require the opposite-side ritual focus.
+ const auto ShowPuzzleHint=[Hero,this](const TCHAR* Message){
+  const double Now=GetWorld()->GetTimeSeconds();
+  const FVector Origin=Hero->GetActorLocation();
+  if(!FMath::IsFinite(Now)||Now<0.0||Origin.ContainsNaN())return;
+  Hero->DungeonPuzzleHint=Message;
+  Hero->DungeonPuzzleHintUntil=Now+5.0;
+  Hero->DungeonPuzzleHintOrigin=Origin;
+ };
  if(Overlapped==CacheSealTrigger){
-  if(bEnableCacheAlcove)bCacheSealActivated=true;
+  if(bEnableCacheAlcove){
+   bCacheSealActivated=true;
+   ShowPuzzleHint(TEXT("Ritual seal awakened | Explore the alcove"));
+  }
   return;
  }
  if(bEnableCacheAlcove&&!bCacheSealActivated
-    &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0)return;
+    &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+  ShowPuzzleHint(TEXT("Sealed cache | Seek the ritual focus"));
+  return;
+ }
+ const int32 Previous=Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber);
+ if(Previous==-1){ShowPuzzleHint(TEXT("Ancient cache already claimed"));return;}
+ ShowPuzzleHint(TEXT("Ancient cache discovered"));
  SpawnTreasureChamber(Hero,HiddenCacheChamber,true);
 }
 
