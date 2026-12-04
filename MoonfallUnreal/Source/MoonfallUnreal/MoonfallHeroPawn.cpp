@@ -5590,6 +5590,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
  const int Diplomatic=GetActiveDiplomaticQuest();
  if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
+ for(int i=0;i<J::DivineCount;++i)if(J::DivineActive(GetDivineCampaignRecord(i)))Mask.Add(J::DivineStart+i);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5614,11 +5615,12 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  const bool bTrackPath=C.TrackedCount<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
  const int Diplomatic=GetActiveDiplomaticQuest();
  const bool bTrackDiplomatic=Diplomatic>=0&&C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
- const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0));
  J::FMask Mask{};
  for(int I=0;I<C.TrackedCount;++I) Mask.Add(C.TrackedIndices[I]);
  if(bTrackPath)Mask.Add(J::PathStart+Path);
  if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
+ J::AppendDivine(Mask,GetActiveQuestMask());
+ const auto G=W::Select(Seen,Won,W::MaxVisible-J::Count(Mask));
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
  return Mask;
 }
