@@ -147,6 +147,20 @@ namespace MoonfallMoney {
  constexpr int SpecialtyRarity(int Level,int Standing) {
   return Level<1||Level>100||Standing<-100||Standing>100?0:Level>=25&&Standing>=40?2:Level>=5?1:0;
  }
+ // Liberation restores access to better local craftsmanship. Keep the
+ // existing level and reputation gates and never change the vendor tier.
+ constexpr int RegionalSpecialtyRarity(int level,int standing,int victories,int danger){
+  const int base=SpecialtyRarity(level,standing);
+  if(victories<0||victories>5||danger<0||danger>=35)return base;
+  if(victories==5&&level>=40&&standing>=60)return 3;
+  if(victories>=3&&level>=25&&standing>=25)return 2;
+  return base;
+ }
+ static_assert(RegionalSpecialtyRarity(40,60,5,34)==3,"Liberated region epic specialty");
+ static_assert(RegionalSpecialtyRarity(40,60,5,35)==2,"Scarcity prevents upgraded stock");
+ static_assert(RegionalSpecialtyRarity(25,25,3,20)==2,"Regional rare stock");
+ static_assert(RegionalSpecialtyRarity(20,60,5,20)==1,"Level gates retained");
+ static_assert(RegionalSpecialtyRarity(40,-10,5,20)==1,"Reputation gates retained");
  constexpr int SpecialtyTrait(int Faction) {return Faction==1?1:Faction==2?2:3;}
  // One specialty per faction every 30 real-world minutes, including across saves.
  constexpr int StockGroups=4;
