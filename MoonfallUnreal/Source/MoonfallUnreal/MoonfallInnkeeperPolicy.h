@@ -194,7 +194,15 @@ static_assert(Price(8)==45&&Price(9)==95&&ManaFraction(8)==.45f&&ManaFraction(9)
 static_assert(HealthFraction(3)==.25f&&ManaFraction(3)==0.f&&StaminaFraction(3)==.5f,"Ordinary meal unchanged");
 constexpr int ServiceForCookRow(int row){return row>=3&&row<=6?row+5:-1;}
 static_assert(ServiceForCookRow(3)==8&&ServiceForCookRow(6)==11&&ServiceForCookRow(2)==-1&&ServiceForCookRow(7)==-1,"Cook menu is food only");
-constexpr int KitchenFamiliarPartCap=11;
+constexpr int KitchenFamiliarPartsPerChef=11;
+constexpr int KitchenFamiliarPartCap=22;
+constexpr int KitchenChefCount(bool cooking,bool localView,double distanceSquared,int currentCount){
+ if(!cooking||!localView||!(distanceSquared>=0.0)||distanceSquared>1210000.0)return 0;
+ // Hysteresis prevents component churn when the observer crosses a boundary.
+ return distanceSquared<=(currentCount==2?700.0*700.0:600.0*600.0)?2:1;
+}
+static_assert(KitchenChefCount(true,true,360000.0,0)==2&&KitchenChefCount(true,true,490000.0,2)==2&&KitchenChefCount(true,true,490000.0,1)==1,"Near team with distance hysteresis");
+static_assert(KitchenChefCount(true,true,1210000.0,2)==1&&KitchenChefCount(true,true,1210001.0,2)==0&&KitchenChefCount(false,true,0.0,2)==0,"Bounded team lifetime");
 constexpr double KitchenFamiliarRange=1100.0;
 constexpr bool ShowKitchenFamiliar(bool cooking,bool localView,double distanceSquared){return cooking&&localView&&distanceSquared>=0.0&&distanceSquared<=KitchenFamiliarRange*KitchenFamiliarRange;}
 static_assert(ShowKitchenFamiliar(true,true,1210000.0)&&!ShowKitchenFamiliar(true,true,1210001.0)&&!ShowKitchenFamiliar(false,true,0.0)&&!ShowKitchenFamiliar(true,false,0.0),"Kitchen visual distance and safety gate");
