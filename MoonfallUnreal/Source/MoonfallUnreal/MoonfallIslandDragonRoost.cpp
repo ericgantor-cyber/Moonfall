@@ -80,6 +80,9 @@ void AMoonfallIslandDragonRoost::UpdateEncounter(){
  const float Distance=FVector::Dist2D(Center,Hero->GetActorLocation());
  if(!FMath::IsFinite(Distance)||FMath::Abs(Center.Z-Hero->GetActorLocation().Z)>250.f)return;
  if(bWaitForDeparture){if(Distance>2800.f)bWaitForDeparture=false;return;}
+ if(IsValid(ActiveDragon)&&MoonfallDragonPopulation::CanRetire(Distance,ActiveDragon->Health,ActiveDragon->GetMaxHealthAtSpawn())){
+  ActiveDragon->Destroy();ActiveDragon=nullptr;
+ }
  if(IsValid(ActiveDragon)||Distance<1500.f||Distance>2400.f)return;
  const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(IslandRegion));
  if(D.Id<0)return;
