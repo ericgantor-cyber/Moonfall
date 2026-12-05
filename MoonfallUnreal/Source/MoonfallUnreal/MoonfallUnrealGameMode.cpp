@@ -1399,6 +1399,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     int32 Victories=0;
     for(int32 D=0;D<DungeonsPerZone;++D)if(Hero->HasDefeatedDungeonBoss(Z,D))++Victories;
     RegionalBossVictories[Z]=Victories;
+    RegionalPressure[Z]=MoonfallLivingSimulation::VictoryRecovery(RegionalPressure[Z],Victories,bCombatNearby&&LocalRegion==Z);
    }
   }
   bRegionalDangerReady=bCampaignReady;
