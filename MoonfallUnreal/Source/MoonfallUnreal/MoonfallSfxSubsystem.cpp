@@ -127,13 +127,14 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  float SavedVolume=1.f;
  if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SavedVolume,GGameUserSettingsIni);
  SetSfxVolume(SavedVolume);
- float SavedAmbience=1.f,SavedMusic=1.f,SavedMaster=1.f;
+ float SavedAmbience=1.f,SavedMusic=1.f,SavedMaster=1.f,SavedDialogue=1.f;
  if(GConfig){
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),SavedAmbience,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),SavedMusic,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),SavedMaster,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("DialogueVolume"),SavedDialogue,GGameUserSettingsIni);
  }
- SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);SetMasterVolume(SavedMaster);
+ SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);SetMasterVolume(SavedMaster);SetDialogueVolume(SavedDialogue);
  // Load once, before combat. Missing optional imported assets remain silent.
  for(const TCHAR* Name:CueNames){
   const FString Path=FString::Printf(TEXT("/Game/MoonfallAudio/SFX/%s.%s"),Name,Name);
@@ -167,7 +168,7 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  UnderwaterReverb->Density=.80f;UnderwaterReverb->Diffusion=.95f;
 }
 void UMoonfallSfxSubsystem::Deinitialize(){
- StopAmbience();
+ ClearDialogue();StopAmbience();
  for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
  ActiveSfx.Reset();AcousticDungeons.Reset();
  Bank.Reset();LastCueAt.Reset();SpatialAttenuation=nullptr;
@@ -187,7 +188,31 @@ void UMoonfallSfxSubsystem::RefreshSfxGains(){
 void UMoonfallSfxSubsystem::SetMasterVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  MasterVolume=FMath::Clamp(Volume,0.f,1.f);
- RefreshSfxGains();SetAmbienceVolume(AmbienceVolume);SetMusicVolume(MusicVolume);RefreshReverb();
+ RefreshSfxGains();SetAmbienceVolume(AmbienceVolume);SetMusicVolume(MusicVolume);SetDialogueVolume(DialogueVolume);RefreshReverb();
+}
+void UMoonfallSfxSubsystem::ClearDialogue(){
+ if(IsValid(DialogueVoice.Get()))DialogueVoice->Stop();
+ DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
+}
+void UMoonfallSfxSubsystem::StopDialogue(APawn* Listener){
+ if(IsInGameThread()&&DialogueListener.Get()==Listener)ClearDialogue();
+}
+void UMoonfallSfxSubsystem::SetDialogueVolume(float Volume){
+ if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
+ DialogueVolume=FMath::Clamp(Volume,0.f,1.f);
+ if(IsValid(DialogueVoice.Get()))DialogueVoice->SetVolumeMultiplier(DialogueVolume*MasterVolume);
+}
+void UMoonfallSfxSubsystem::PlayDialogue(APawn* Listener,AActor* Speaker,USoundBase* Recording){
+ UWorld* World=GetWorld();
+ if(!IsInGameThread()||!World||World->GetNetMode()==NM_DedicatedServer
+    ||!IsValid(Listener)||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
+    ||Listener->GetWorld()!=World)return;
+ // An unrecorded reply still ends the previous line. Text remains authoritative.
+ ClearDialogue();
+ if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||Speaker->GetWorld()!=World
+    ||!IsValid(Recording)||DialogueVolume*MasterVolume<=0.f)return;
+ DialogueVoice=UGameplayStatics::SpawnSound2D(World,Recording,DialogueVolume*MasterVolume);
+ if(IsValid(DialogueVoice.Get())){DialogueListener=Listener;DialogueSpeaker=Speaker;}
 }
 void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
@@ -366,6 +391,7 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
     ||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
     ||Listener->GetActorLocation().ContainsNaN()){
   if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone()||!MusicCue.IsNone()||ActiveReverbMode!=0||IsValid(RetiringMusic.Get())||bListenerInDungeon||bListenerSubmerged)StopAmbience();
+  if(IsValid(DialogueVoice.Get())&&(!bEnabled||!IsValid(Listener)||DialogueListener.Get()!=Listener||!DialogueSpeaker.IsValid()))ClearDialogue();
   return;
  }
  if(AmbienceListener.Get()!=Listener){StopAmbience();AmbienceListener=Listener;}
@@ -373,6 +399,7 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  if(!FMath::IsFinite(Now)){StopAmbience();return;}
  if(Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
  NextAmbienceRefresh=Now+.5;
+ if(IsValid(DialogueVoice.Get())&&(!DialogueVoice->IsPlaying()||DialogueListener.Get()!=Listener||!DialogueSpeaker.IsValid()||!bEnabled))ClearDialogue();
  const bool bDungeon=IsDungeonInterior(Listener->GetActorLocation());
  if(bDungeon!=bListenerInDungeon||bSubmerged!=bListenerSubmerged){bListenerInDungeon=bDungeon;bListenerSubmerged=bSubmerged;UpdateSfxFilters();RefreshReverb();}
  const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Listener->GetActorLocation().X);
