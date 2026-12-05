@@ -57,7 +57,16 @@ assert "ZSanctum" not in source and "NyraSanctum" not in source
 assert "ECollisionEnabled::QueryAndPhysics" in source
 assert "ValidContinentCenters()" in layout
 assert "RoadEdgeCount()" in layout
-for forbidden in ("SpawnActor", "SaveGameToSlot", "LoadGameFromSlot",
+construction, runtime = source.split("void AMoonfallNorthContinentActor::BeginPlay()", 1)
+assert "SpawnActor" not in construction
+assert "if(!bEnableDragonLairs||!HasAuthority()" in runtime
+assert "GetAuthGameMode<AMoonfallNorthPreviewGameMode>()" in runtime
+assert "SpawnActorDeferred<AMoonfallEnemy>" in runtime
+assert "SpawnActorDeferred<AMoonfallWorldNPC>" in runtime
+assert "Preview->HasDragonDefeat(S.Id)" in runtime
+assert "Preview->IsDragonSaveBlocked()" in runtime
+assert "PreviewDragons.Reset()" in runtime and "PreviewDragonWardens.Reset()" in runtime
+for forbidden in ("SaveGameToSlot", "LoadGameFromSlot",
                   "SpawnMorvellaWorldEncounter"):
     assert forbidden not in source, forbidden
 print("Northern Expanse connected continent actor source checks passed")

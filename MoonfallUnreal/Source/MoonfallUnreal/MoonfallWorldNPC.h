@@ -19,6 +19,8 @@ public:
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
  bool bEssentialQuestGiver=false;
+ UPROPERTY(EditAnywhere, Category="Moonfall|NPC|Quest", meta=(ClampMin="-1",ClampMax="45"))
+ int32 DragonContractId=-1;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
  bool IsProtectedResident() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")

@@ -1,13 +1,18 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallDragonPopulationSubsystem.h"
+#include "TimerManager.h"
 #include "MoonfallNorthContinentActor.generated.h"
 class USceneComponent;
 class UInstancedStaticMeshComponent;
 class UTextRenderComponent;
+class AMoonfallEnemy;
+class AMoonfallWorldNPC;
 
 // Optional editor-placeable one-piece connected Northern Expanse greybox.
-// No combat actors, travel teleporters, level streaming or save changes.
+// Optional dragon actors spawn only in the isolated preview game mode.
+// No travel teleporters, level streaming or campaign save changes.
 // Place in a separate authored UE5 test map, away from the legacy arena.
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallNorthContinentActor : public AActor {
@@ -15,6 +20,25 @@ class MOONFALLUNREAL_API AMoonfallNorthContinentActor : public AActor {
 public:
  AMoonfallNorthContinentActor();
  virtual void OnConstruction(const FTransform& Transform) override;
+ virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+ // Preview-only lair pads and encounters, off by default for existing maps.
+ UPROPERTY(EditAnywhere, Category="Moonfall|Dragon Preview")
+ bool bEnableDragonLairs=false;
+ // Separate Hellforge encounter sandbox; never changes the campaign or Northern map.
+ UPROPERTY(EditAnywhere, Category="Moonfall|Dragon Preview")
+ bool bHellforgePreview=false;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TObjectPtr<UInstancedStaticMeshComponent> DragonLairFloors;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TObjectPtr<UInstancedStaticMeshComponent> DragonLairRuins;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TArray<TObjectPtr<UTextRenderComponent>> DragonLairSigns;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<AMoonfallEnemy>> PreviewDragons;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<AMoonfallWorldNPC>> PreviewDragonWardens;
+
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> ProvincePads;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
@@ -40,4 +64,10 @@ public:
  TArray<TObjectPtr<UTextRenderComponent>> RoadDirectionSigns;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Northern Expanse")
  FVector GetProvinceCenterWorldLocation(int32 ProvinceIndex) const;
+ void RecordPopulationDragonDefeat(AMoonfallEnemy* Enemy);
+private:
+ void UpdatePopulationDragons();
+ FTimerHandle PopulationTimer;
+ UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> PopulationDragons;
+ bool bPopulationWaitForDeparture[10]={};
 };

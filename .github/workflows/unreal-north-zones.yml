@@ -37,6 +37,9 @@ on:
       - 'tools/test_unreal_north_continent_actor_source.py'
       - 'tools/test_unreal_north_actor_source.py'
       - 'tools/test_unreal_north_zones.cpp'
+      - 'tools/test_unreal_dragon_rules.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragon*.h'
+      - 'MoonfallUnreal/Tools/*dragon_hunt_preview.py'
       - '.github/workflows/unreal-north-zones.yml'
   push:
     paths:
@@ -74,6 +77,9 @@ on:
       - 'tools/test_unreal_north_continent_actor_source.py'
       - 'tools/test_unreal_north_actor_source.py'
       - 'tools/test_unreal_north_zones.cpp'
+      - 'tools/test_unreal_dragon_rules.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragon*.h'
+      - 'MoonfallUnreal/Tools/*dragon_hunt_preview.py'
       - '.github/workflows/unreal-north-zones.yml'
   workflow_dispatch:
 
@@ -118,4 +124,18 @@ jobs:
           cl /nologo /std:c++17 /W4 /WX /EHsc /Fe:moonfall_north_test.exe tools/test_unreal_north_zones.cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./moonfall_north_test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile dragon hunt rules (Linux GCC)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 tools/test_unreal_dragon_rules.cpp -o /tmp/moonfall_dragon_test
+          /tmp/moonfall_dragon_test
+      - name: Compile dragon hunt rules (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++17 /W4 /WX /EHsc /Fe:moonfall_dragon_test.exe tools/test_unreal_dragon_rules.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./moonfall_dragon_test.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
@@ -23,6 +24,7 @@
 #include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDragonProfiles.h"
 #include "MoonfallWorldNPC.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -1019,6 +1021,9 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->Experience,Hero->ExperienceToNextLevel);
    const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+   const bool bDragonWarden=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")));
+   const bool bDragonClue=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")));
+   const auto* HuntReward=bDragonWarden?MoonfallDragonRewards::Get(Resident->DragonContractId):nullptr;
    const bool bIslandTrader=IsValid(IslandPreview) && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
        && Resident->ResidentId==FName(TEXT("MoonwatchTrader"));
    const FString QuestAction = bIslandTrader
@@ -1031,6 +1036,22 @@ void AMoonfallCombatHUD::DrawHUD()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
+   if(IsValid(IslandPreview)&&(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))||
+       Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview"))))) {
+    const int32 State=IslandPreview->GetDragonQuestState(Resident->DragonContractId);
+    Names[0]=Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))?TEXT("Investigate"):
+     State==0?TEXT("Accept hunt"):State==2?TEXT("Report victory"):TEXT("Talk");
+    Names[1]=IslandPreview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Untrack hunt"):TEXT("Track hunt");
+    if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+     const FString Destination=IslandPreview->GetDragonTravelDestination();
+     if(!Destination.IsEmpty())Names[4]=Destination==TEXT("HellforgePreview")?TEXT("Travel to Dom's Hellforge"):TEXT("Travel to Northern Expanse");
+     const auto* Reward=MoonfallDragonRewards::Get(Resident->DragonContractId);
+     if(Reward)Names[3]=IslandPreview->HasDragonCraft(Resident->DragonContractId)?
+      FString::Printf(IslandPreview->GetEquippedDragonRelic()==Resident->DragonContractId?TEXT("Unequip %s"):TEXT("Equip %s"),UTF8_TO_TCHAR(Reward->Crafted)):
+      FString::Printf(TEXT("Craft %s (%d/%d)"),UTF8_TO_TCHAR(Reward->Crafted),IslandPreview->GetDragonMaterials(Resident->DragonContractId),Reward->Cost);
+    }
+
+   }
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->bResidentMerchantMenu){
@@ -1137,7 +1158,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && !bDragonWarden && !bDragonClue && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1147,6 +1168,11 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString ContextStatus=bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
+   if(bDragonWarden||bDragonClue) {
+    const int State=IslandPreview->GetDragonQuestState(Resident->DragonContractId);
+    const TCHAR* Status=State==0?TEXT("Available"):State==1?TEXT("Hunt active"):State==2?TEXT("Report victory"):State==3?TEXT("Complete"):TEXT("Unavailable");
+    DisplayContext=bDragonClue?FString(TEXT("DRAGON LORE")):FString::Printf(TEXT("HUNT | %s"),Status);
+   }
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
@@ -1172,6 +1198,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
+    else if(HuntReward)DrawText(FString::Printf(TEXT("%s: %d"),UTF8_TO_TCHAR(HuntReward->Material),IslandPreview->GetDragonMaterials(Resident->DragonContractId)),FLinearColor(.76f,.87f,.68f),L+18.f,T+H-58.f,nullptr,.74f);
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
@@ -1206,6 +1233,17 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    else if(Hero->bResidentMoralMenu){
     DrawText(MoralReview.IsEmpty()?FString(TEXT("Choose an outcome to review")):MoralReview,FLinearColor(0.96f,0.82f,0.58f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
+   }
+   else if(HuntReward) {
+    const auto B=MoonfallDragonRewards::Bonus(Resident->DragonContractId);
+    const int Values[]={B.Crit,B.Haste,B.Mastery,B.Versatility,B.Armor,B.Mana,B.Stamina};
+    const TCHAR* Labels[]={TEXT("Crit"),TEXT("Haste"),TEXT("Mastery"),TEXT("Versatility"),TEXT("Mitigation"),TEXT("Mana regen"),TEXT("Stamina regen")};
+    FString Stats;
+    for(int I=0;I<7;++I)if(Values[I]>0) {
+     if(!Stats.IsEmpty())Stats+=TEXT(" | ");
+     Stats+=FString::Printf(TEXT("+%.1f%% %s"),Values[I]/100.f,Labels[I]);
+    }
+    DrawText(Stats,FLinearColor(.85f,.78f,.98f),L+18.f,T+99.f,nullptr,W<390.f?.6f:.72f);
    }
    else if (bQuestRewardVisible) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);
@@ -1303,6 +1341,48 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Width=FMath::Min(900.f,AtlasViewport.Width-24.f);
    const float Height=FMath::Min(650.f,AtlasViewport.Height-24.f);
    const float Left=(AtlasViewport.Width-Width)*0.5f,Top=(AtlasViewport.Height-Height)*0.5f;
+   if(Hero->bDragonBestiaryOpen){
+    using namespace MoonfallDragonPopulation;
+    const int32 R=ClampRegion(Hero->DragonBestiaryRegion);
+    const auto& Region=Regions[R];
+    const int32 Rows=PageRows(Height),Start=PageStart(Hero->DragonBestiaryRow,Rows,Region.Count);
+    const auto* Population=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+    const bool bReady=Population&&Population->bLoaded&&!Population->bBlocked;
+    const float TextScale=FMath::Clamp(Width/650.f,.48f,1.f);
+    DrawRect(FLinearColor(.045f,.043f,.049f,.98f),Left,Top,Width,Height);
+    DrawModalChrome(Left,Top,Width,Height,FLinearColor(.55f,.46f,.30f,.98f));
+    DrawText(TEXT("DRAGON BESTIARY"),FLinearColor(.95f,.82f,.58f),Left+18,Top+13,nullptr,TextScale*1.15f);
+    DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
+    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
+    DrawText(bReady?FString::Printf(TEXT("WORLD %d / 222 | REGION %d / %d"),Population->Victories,Population->RegionVictories[R],Region.Count):FString(TEXT("Progress unavailable in this world")),FLinearColor::White,Left+18,Top+36,nullptr,TextScale*.8f);
+    DrawText(FString::Printf(TEXT("%s | %d / %d"),UTF8_TO_TCHAR(Region.Name),R+1,RegionCount),FLinearColor(.94f,.81f,.48f),Left+18,Top+51,nullptr,TextScale*.83f);
+    DrawRect(FLinearColor(.20f,.24f,.30f),Left+12,Top+68,120,18);
+    DrawText(TEXT("QUEST LOG [TAB]"),FLinearColor::White,Left+17,Top+69,nullptr,.65f);
+    for(int32 I=0;I<2;++I){
+     const float X=Left+Width-92+44*I;
+     DrawRect(FLinearColor(.20f,.24f,.30f),X,Top+68,40,18);
+     DrawText(I==0?TEXT("<"):TEXT(">"),FLinearColor::White,X+15,Top+68,nullptr,.8f);
+    }
+    for(int32 I=0;I<Rows&&Start+I<Region.Count;++I){
+     const auto D=Get(IdFor(R,Start+I));
+     const auto* Species=MoonfallDragons::Profile(D.Species);
+     if(!Species)continue;
+     const bool bDefeated=bReady&&Population->Defeats.Has(D.Id);
+     const float Y=Top+88+25*I;
+     if(Start+I==Hero->DragonBestiaryRow)DrawRect(FLinearColor(.23f,.20f,.16f,.9f),Left+12,Y,Width-24,23);
+     const FString Entry=Width<480.f?FString::Printf(TEXT("%03d | %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name)):FString::Printf(TEXT("%03d | %s %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name),UTF8_TO_TCHAR(D.Title));
+     DrawText(Entry,FLinearColor::White,Left+18,Y+4,nullptr,TextScale*.76f);
+     DrawText(FString::Printf(TEXT("LV %d | %s"),D.Level,!bReady?TEXT("UNKNOWN"):bDefeated?TEXT("DEFEATED"):TEXT("ALIVE")),bDefeated?FLinearColor(.60f,.86f,.65f):FLinearColor(.94f,.81f,.48f),Left+Width-112,Y+4,nullptr,TextScale*.72f);
+    }
+    FVector Roost;bool bRequiresHunt=false;
+    const bool bLocal=UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),R,Roost,bRequiresHunt);
+    const TCHAR* Track=Hero->TrackedPopulationRegion==R?TEXT("UNTRACK"):bLocal?TEXT("TRACK ROOST"):TEXT("UNAVAILABLE");
+    DrawText(Track,FLinearColor(.94f,.81f,.48f),Left+Width*.5f-45,Top+Height-22,nullptr,.65f);
+    DrawText(TEXT("< Scroll"),FLinearColor::White,Left+18,Top+Height-22,nullptr,.65f);
+    DrawText(TEXT("Scroll >"),FLinearColor::White,Left+Width-72,Top+Height-22,nullptr,.65f);
+    DrawLiveMenuHitCue();
+    return;
+   }
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
    const int Count=J::Count(Active),Rows=J::PageRows(AtlasViewport.Height);
    const int Selected=FMath::Clamp(Hero->QuestLogSelection,0,FMath::Max(0,Count-1));
@@ -1332,13 +1412,15 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawHoverFrame(Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
     DrawText(TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
    }
+   DrawRect(FLinearColor(.20f,.24f,.30f),Left+12,Top+68,120,18);
+   DrawText(TEXT("BESTIARY [TAB]"),FLinearColor::White,Left+17,Top+69,nullptr,.65f);
    const bool bSlotsFull=J::Count(Tracked)>=J::MaxTracked;
    const bool bSelectedTracked=Tracked.Has(J::EntryAt(Active,Selected));
    DrawText(bSlotsFull&&!bSelectedTracked
        ? TEXT("7/7 TRACKED | Untrack another quest first | Home: auto")
        : TEXT("PgUp/PgDn or D-pad: row | LB/RB: page | A/End/click: track"),
        bSlotsFull&&!bSelectedTracked?FLinearColor(0.95f,0.78f,0.45f):FLinearColor(0.75f,0.79f,0.85f),
-       Left+18.f,Top+67.f,nullptr,Scale*0.60f);
+       Left+140.f,Top+69.f,nullptr,Scale*0.48f);
    if(Count==0) DrawText(TEXT("No active quests."),FLinearColor::White,Left+18.f,Top+93.f,nullptr,Scale);
    for(int Row=0;Row<Rows&&Start+Row<Count;++Row) {
     const int Id=J::EntryAt(Active,Start+Row);
@@ -4110,6 +4192,69 @@ void AMoonfallCombatHUD::DrawHUD()
    }
   }
  }
+ // Compact active hunt journal: fixed bounded catalog, no actor scanning.
+ if(GetWorld() && HudViewport.Width>=620 && HudViewport.Height>=480) {
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->GetDragonClueCount()>0||
+     Preview->GetActiveDragonContracts()>0||Preview->GetDragonContractsCompleted()>0||Preview->IsDragonSaveBlocked())) {
+   int32 Active=0;
+   for(int32 I=0;I<3;++I) if(Preview->GetIslandQuestState(I)==1) ++Active;
+   const float X=HudViewport.Width-288.f,Y=Active>0?146.f+22.f*Active:110.f;
+   const int32 Limit=FMath::Clamp(int32((HudViewport.Height-Y-145.f)/32.f),0,7);
+   const int32 Rows=FMath::Min(Limit,Preview->GetActiveDragonContracts());
+   HudRect(FLinearColor(.025f,.045f,.07f,.92f),X,Y,276.f,72.f+32.f*Rows);
+   HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
+   HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):!Preview->IsDragonSaveEnabled()?TEXT(" (session)"):TEXT("")),
+      FLinearColor::White,X+8,Y+27,nullptr,.74f);
+   HudText(FString::Printf(TEXT("Contracts %d | Lore %d | Relics %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount(),Preview->GetDragonCraftCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
+   int32 Row=0;
+   const int32 Tracked=Preview->GetTrackedDragon();
+   for(int32 Pass=0;Pass<2&&Row<Rows;++Pass)for(int32 I=0;I<MoonfallDragons::Count&&Row<Rows;++I) {
+    if((Pass==0)!=(I==Tracked))continue;
+    const int32 State=Preview->GetDragonQuestState(I);
+    if(State!=1&&State!=2)continue;
+    const auto* P=MoonfallDragons::Profile(I);
+    const float RY=Y+70.f+32.f*Row++;
+    HudText(FString::Printf(TEXT("%s%s"),I==Tracked?TEXT("> "):TEXT(""),UTF8_TO_TCHAR(P->Quest)),FLinearColor(.95f,.83f,.55f),X+8,RY,nullptr,.7f);
+    const FString Destination=Preview->GetDragonTravelDestination();
+    const bool bHellforge=MoonfallDragons::Equal(P->Region,"dom_kingdom");
+    const bool bRemote=(Destination==TEXT("HellforgePreview")&&bHellforge)||(Destination==TEXT("DragonHuntPreview")&&!bHellforge);
+    const TCHAR* Goal=bRemote?TEXT("Other territory"):State==2?TEXT("Return to warden"):(Preview->HasDragonSighting(I)||Preview->HasDragonClue(I))?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
+    HudText(Goal,FLinearColor::White,X+8,RY+15.f,nullptr,.65f);
+   }
+  }
+ }
+ bool bPopulationGuide=false;
+ if(GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240){
+  FVector Roost;bool bRequiresHunt=false;
+  if(UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),Hero->TrackedPopulationRegion,Roost,bRequiresHunt)){
+   const FVector Delta=Roost-Hero->GetActorLocation();
+   if(!Delta.ContainsNaN()&&FMath::IsFinite(Delta.Size2D())){
+    bPopulationGuide=true;
+    const float X=HudViewport.Width*.5f,Y=82.f,Meters=float(Delta.Size2D()/100.0);
+    const FVector Local=Hero->GetActorRotation().UnrotateVector(Delta.GetSafeNormal2D());
+    HudRect(FLinearColor(.04f,.07f,.11f,.90f),X-145,Y-8,290,43);
+    HudText(FString::Printf(TEXT("%s | %.0fm"),bRequiresHunt?TEXT("Clear dragon lair"):TEXT("Dragon roost"),Meters),FLinearColor(.94f,.82f,.48f),X-137,Y,nullptr,.74f);
+    if(Meters>3.f)Canvas->K2_DrawLine(FVector2D(X,Y+24)*HudScale,FVector2D(X+Local.Y*15,Y+24-Local.X*9)*HudScale,2.f*HudScale,FLinearColor(.94f,.82f,.48f));
+    else HudText(TEXT("Roost nearby"),FLinearColor::White,X-55,Y+19,nullptr,.65f);
+   }
+  }
+ }
+ if(!bPopulationGuide&&GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  FVector Goal;FString Label;
+  if(IsValid(Preview)&&Preview->GetDragonObjective(Preview->GetTrackedDragon(),Goal,Label)) {
+   const FVector Delta=Goal-Hero->GetActorLocation();
+   if(!Delta.ContainsNaN()&&FMath::IsFinite(Delta.Size2D())) {
+    const float Meters=float(Delta.Size2D()/100.0),X=HudViewport.Width*.5f,Y=82.f;
+    const FVector Local=Hero->GetActorRotation().UnrotateVector(Delta.GetSafeNormal2D());
+    HudRect(FLinearColor(.04f,.07f,.11f,.90f),X-145,Y-8,290,43);
+    HudText(FString::Printf(TEXT("%s | %.0fm"),*Label,Meters),FLinearColor(.94f,.82f,.48f),X-137,Y,nullptr,.74f);
+    if(Meters>3.f)Canvas->K2_DrawLine(FVector2D(X,Y+24)*HudScale,FVector2D(X+Local.Y*15,Y+24-Local.X*9)*HudScale,2.f*HudScale,FLinearColor(.94f,.82f,.48f));
+    else HudText(TEXT("Objective nearby"),FLinearColor::White,X-55,Y+19,nullptr,.65f);
+   }
+  }
+ }
  // Local direction and straight-line distance only; no fabricated navigation route.
  if(Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
   const FVector Delta=Hero->RegionalWaypointLocation-Hero->GetActorLocation();
@@ -4368,8 +4513,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
-    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const bool bDragonBoss=Boss->bBoss && Boss->DragonProfileId>=0 && !Boss->DragonTitle.IsEmpty();
+  const int32 PhaseTotal=3;
+  const FString BossTitle = bDragonBoss ? Boss->DragonTitle.ToString() : (bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS")));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
@@ -4381,9 +4528,19 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
-    *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
+  HudText(bDragonBoss ? FString::Printf(TEXT("%s  |  %s  |  %.0f / %.0f HP"),*BossTitle,*Boss->DragonBehavior.ToString(),FMath::Max(0.f,Boss->Health),MaxHP) : FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+    *BossTitle,Boss->BossPhase,PhaseTotal,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
+  if(bDragonBoss&&Boss->DragonPopulationId>=0) {
+   const auto Individual=MoonfallDragonPopulation::Get(Boss->DragonPopulationId);
+   const auto* Population=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+   if(Individual.Region>=0&&Population&&Population->bLoaded&&!Population->bBlocked) {
+    const auto& Region=MoonfallDragonPopulation::Regions[Individual.Region];
+    HudText(FString::Printf(TEXT("LV %d | REGION %d/%d | WORLD %d/222%s"),Individual.Level,
+      Population->RegionVictories[Individual.Region],Region.Count,Population->Victories,Population->bDirty?TEXT(" *"):TEXT("")),
+      FLinearColor(.94f,.81f,.48f),X,Y-48.f,nullptr,.76f);
+   }
+  }
   if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
@@ -4396,9 +4553,9 @@ void AMoonfallCombatHUD::DrawHUD()
   if (Width>=320.f) HudSigil(X+Width-13.f,Y+40.f,
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
-  if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+  if (!bDragonBoss && Width>=360.f) {
+   for (int32 Phase=1;Phase<=PhaseTotal;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseTotal-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);
@@ -4410,13 +4567,55 @@ void AMoonfallCombatHUD::DrawHUD()
   HudText(bBossPostureBroken ? TEXT("POSTURE SHATTERED") : TEXT("POSTURE"),
     bBossPostureBroken ? FLinearColor(1.f,0.84f,0.48f) : FLinearColor(0.85f,0.79f,1.f),
     X,Y+35.f,nullptr,0.78f);
+  // Shipping-safe projected attack outlines; no debug rendering dependency.
+  if(bDragonBoss&&GetOwningPlayerController()){
+   FVector Origin,Direction;float Reach=0.f,HalfAngle=0.f,HalfWidth=0.f;int32 Shape=-1;bool bActive=false;
+   if(Boss->GetDragonTelegraph(GetWorld()->GetTimeSeconds(),Origin,Direction,Reach,Shape,HalfAngle,HalfWidth,bActive)){
+    const FLinearColor Ink=bActive?FLinearColor(.95f,.22f,.16f,.9f):FLinearColor(1.f,.72f,.25f,.9f);
+    auto WorldLine=[&](const FVector& A,const FVector& B){
+     FVector2D PA,PB;
+     if(GetOwningPlayerController()->ProjectWorldLocationToScreen(A,PA)&&GetOwningPlayerController()->ProjectWorldLocationToScreen(B,PB)&&
+        FMath::IsFinite(PA.X)&&FMath::IsFinite(PA.Y)&&FMath::IsFinite(PB.X)&&FMath::IsFinite(PB.Y))
+      Canvas->K2_DrawLine(PA,PB,2.f*HudScale,Ink);
+    };
+    if(Shape==static_cast<int32>(MoonfallDragons::EShape::Ring)){
+     for(int32 I=0;I<24;++I){
+      const float A=2.f*PI*I/24.f,B=2.f*PI*(I+1)/24.f;
+      WorldLine(Origin+FVector(FMath::Cos(A)*Reach,FMath::Sin(A)*Reach,0),Origin+FVector(FMath::Cos(B)*Reach,FMath::Sin(B)*Reach,0));
+     }
+    }else{
+     const FVector Aim=Direction.GetSafeNormal()*Reach;
+     WorldLine(Origin,Origin+Aim);
+     if(Shape==static_cast<int32>(MoonfallDragons::EShape::Cone)){
+      // Horizontal fan plus curved rim; keep the actual 3D breath aim.
+      FVector Axis=FVector::CrossProduct(Direction,FVector::CrossProduct(FVector::UpVector,Direction)).GetSafeNormal();
+      if(Axis.IsNearlyZero())Axis=FVector::UpVector;
+      WorldLine(Origin,Origin+Aim.RotateAngleAxis(HalfAngle,Axis));
+      WorldLine(Origin,Origin+Aim.RotateAngleAxis(-HalfAngle,Axis));
+      for(int32 I=0;I<12;++I){
+       const float A=-HalfAngle+2.f*HalfAngle*I/12.f,B=-HalfAngle+2.f*HalfAngle*(I+1)/12.f;
+       WorldLine(Origin+Aim.RotateAngleAxis(A,Axis),Origin+Aim.RotateAngleAxis(B,Axis));
+      }
+     }else if(Shape==static_cast<int32>(MoonfallDragons::EShape::Line)&&HalfWidth>0.f){
+      FVector Side=FVector::CrossProduct(FVector::UpVector,Direction).GetSafeNormal();
+      if(Side.IsNearlyZero())Side=FVector::RightVector;
+      Side*=HalfWidth;
+      WorldLine(Origin-Side,Origin+Aim-Side);
+      WorldLine(Origin+Side,Origin+Aim+Side);
+      WorldLine(Origin-Side,Origin+Side);
+      WorldLine(Origin+Aim-Side,Origin+Aim+Side);
+     }
+    }
+   }
+  }
   const float WarningRemaining = Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds();
   if (FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f) {
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+   FString MoveName = (bRegionalBoss || bDragonBoss) && !Boss->DungeonBossAttackLabel.IsEmpty()
      ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
+   if(bDragonBoss) { MoveName.ReplaceInline(TEXT("_"),TEXT(" ")); MoveName=MoveName.ToUpper(); }
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
@@ -4436,7 +4635,7 @@ void AMoonfallCombatHUD::DrawHUD()
    // A fixed, non-flashing impact cue remains readable with Reduce Motion.
    if (Seconds <= 0.3f)
     HudText(TEXT("IMPACT SOON"),CueColor,X,Y+89.f,nullptr,0.78f);
-   if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
+   if ((bRegionalBoss || bDragonBoss) && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
       Seconds / Boss->DungeonBossAttackWarningDuration, 0.f, 1.f);

@@ -1,5 +1,14 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallDragons.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonPopulation.h"
+#include "MoonfallArena.h"
+#include "MoonfallNorthContinentActor.h"
+#include "MoonfallIslandDragonRoost.h"
+#include "MoonfallDragonArt.h"
+#include "MoonfallDragonTactics.h"
+#include "MoonfallDragonBreath.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -135,9 +144,100 @@ void AMoonfallEnemy::NotifyRangedProjectileCountered(bool bPerfectDodge)
  else OnPerfectParried(Recovery);
 }
 
+void AMoonfallEnemy::BuildDragonPreviewArt() {
+ // Native placeholder enemies only; authored skeletal meshes and divine art are untouched.
+ if(GetClass()!=AMoonfallEnemy::StaticClass()||!DivineBossId.IsNone()||
+    !MoonfallDragonArt::Look(DragonProfileId)||!IsValid(Body)||!Body->GetStaticMesh()||
+    Body->GetStaticMesh()->GetPathName()!=TEXT("/Engine/BasicShapes/Sphere.Sphere")||
+    !IsValid(AttackTellMarker)||!AttackTellMarker->GetStaticMesh()||GetNetMode()==NM_DedicatedServer)return;
+ auto* Material=Body->CreateDynamicMaterialInstance(0);
+ if(IsValid(Material)) {
+  FLinearColor Original;
+  const FName Color(TEXT("Color"));
+  if(Material->GetVectorParameterValue(FMaterialParameterInfo(Color),Original))
+   Material->SetVectorParameterValue(Color,MoonfallDragonArt::Tint(DragonProfileId));
+ }
+ auto Batch=[&](const TCHAR* Name,UStaticMesh* Mesh,const TArray<FTransform>& Parts,const FVector& Pivot) {
+  auto* Component=NewObject<UInstancedStaticMeshComponent>(this,FName(Name));
+  if(!IsValid(Component))return static_cast<UInstancedStaticMeshComponent*>(nullptr);
+  Component->SetupAttachment(Body);
+  Component->SetRelativeLocation(Pivot);
+  Component->SetStaticMesh(Mesh);
+  if(IsValid(Material))Component->SetMaterial(0,Material);
+  Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Component->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Component->SetGenerateOverlapEvents(false);
+  Component->SetCanEverAffectNavigation(false);
+  Component->SetCastShadow(false);
+  Component->SetCullDistances(3500,5500);
+  AddInstanceComponent(Component);
+  Component->RegisterComponent();
+  for(const FTransform& Part:Parts)Component->AddInstance(Part);
+  return Component;
+ };
+ Batch(TEXT("DragonPreviewAnatomy"),Body->GetStaticMesh(),MoonfallDragonArt::BodyParts(DragonProfileId),FVector::ZeroVector);
+ Batch(TEXT("DragonPreviewHorns"),AttackTellMarker->GetStaticMesh(),MoonfallDragonArt::Horns(DragonProfileId),FVector::ZeroVector);
+ DragonLeftWing=Batch(TEXT("DragonPreviewLeftWing"),Body->GetStaticMesh(),MoonfallDragonArt::WingParts(DragonProfileId,-1.f),FVector(15,-34,12));
+ DragonRightWing=Batch(TEXT("DragonPreviewRightWing"),Body->GetStaticMesh(),MoonfallDragonArt::WingParts(DragonProfileId,1.f),FVector(15,34,12));
+}
+void AMoonfallEnemy::UpdateDragonPreviewArt(float Now,bool bReduceMotion) {
+ if(!IsValid(DragonLeftWing)||!IsValid(DragonRightWing)||!FMath::IsFinite(Now))return;
+ const float Roll=MoonfallDragonArt::WingRoll(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode),Now,bReduceMotion);
+ const FRotator Left(0,0,-Roll),Right(0,0,Roll);
+ if(!DragonLeftWing->GetRelativeRotation().Equals(Left,0.25f))DragonLeftWing->SetRelativeRotation(Left);
+ if(!DragonRightWing->GetRelativeRotation().Equals(Right,0.25f))DragonRightWing->SetRelativeRotation(Right);
+}
+
+void AMoonfallEnemy::FinishDragonAbility(unsigned Family,float Now) {
+ MoonfallDragonTactics::FFamilyRecovery Recovery{DragonFamilyReadyAt[0],DragonFamilyReadyAt[1],DragonFamilyReadyAt[2]};
+ Recovery.Finish(DragonProfileId,DragonPopulationId,Family,Now);
+ DragonFamilyReadyAt[0]=Recovery.BreathAt;
+ DragonFamilyReadyAt[1]=Recovery.DiveAt;
+ DragonFamilyReadyAt[2]=Recovery.PowerAt;
+}
+
+void AMoonfallEnemy::CancelDragonAttack() {
+ if(!MoonfallDragons::Profile(DragonProfileId))return;
+ const bool bWasDiving=bDragonDiveActive;
+ if(GetWorld()){
+  const float Now=GetWorld()->GetTimeSeconds();
+  if(bWasDiving)FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+  if(DragonBreathPulses>0)FinishDragonAbility(MoonfallDragonTactics::FamilyBreath,Now);
+ }
+ bDragonDiveActive=false;
+ DragonBreathPulses=0;
+ DragonBreathNextAt=-1.f;DragonBreathEndsAt=-1.f;DragonDiveDeadline=-1.f;
+ WindupEndsAt=-1.f;BossWarningEndTime=-1.f;
+ if(bWasDiving) {
+  DragonFlightMode=static_cast<int32>(MoonfallDragons::EFlightMode::Landing);
+  DragonLandingGoal=DungeonHomePosition;
+  DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
+ }
+ DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
+}
+
 void AMoonfallEnemy::BeginPlay() {
  Super::BeginPlay();
  DungeonHomePosition = GetActorLocation();
+ // Explicit authoring only. Never override legacy, divine, aquatic or dungeon boss identities.
+ if (const auto* Dragon=MoonfallDragons::Profile(DragonProfileId)) {
+  if (DivineBossId.IsNone() && DungeonBossFamily.IsNone()
+      && !ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
+      && !ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      && !ActorHasTag(FName(TEXT("MoonfallDungeonBoss")))) {
+   bBoss=true;
+   bElite=false;
+   Health=FMath::Max(400.f,Health);
+   AttackDamage=FMath::Max(18.f,AttackDamage);
+   EncounterLevelOverride=EncounterLevelOverride>0?EncounterLevelOverride:Dragon->SuggestedLevel;
+   DragonTitle=FText::FromString(UTF8_TO_TCHAR(Dragon->Name));
+   const auto Individual=MoonfallDragonPopulation::Get(DragonPopulationId);
+   if(Individual.Id>=0&&Individual.Species==DragonProfileId)
+    DragonTitle=FText::FromString(FString::Printf(TEXT("%s %s"),UTF8_TO_TCHAR(Dragon->Name),UTF8_TO_TCHAR(Individual.Title)));
+   else DragonPopulationId=-1;
+   BuildDragonPreviewArt();
+  } else DragonProfileId=-1;
+ } else DragonProfileId=-1;
  if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
   // Fail closed if a preview actor is accidentally placed in the campaign.
   if (!GetWorld() || !GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
@@ -356,6 +456,22 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  bComboSecondHitPending = false;
  bComboSecondHitActive = false;
  NextAttackAt = FMath::Max(NextAttackAt, PostureBrokenUntil + 0.35f);
+ const auto DragonOpening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
+ if(DragonOpening.GroundHold>0.f){
+  const bool bWasAirborne=DragonFlightMode!=static_cast<int32>(MoonfallDragons::EFlightMode::Grounded);
+  CancelDragonAttack();
+  if(bWasAirborne){
+   // Cancel active damage immediately, then descend using normal swept flight.
+   bDragonForcedLanding=true;
+   DragonFlightMode=static_cast<int32>(MoonfallDragons::EFlightMode::Landing);
+   DragonLandingGoal=DungeonHomePosition;
+   DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
+   DragonModeUntil=Now+3.f;
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(MoonfallDragons::EFlightMode::Landing)));
+  }else{
+   DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,PostureBrokenUntil+DragonOpening.GroundHold);
+  }
+ }
  bHasCachedNavigationWaypoint = false;
  CachedWaypoint = FVector::ZeroVector;
  OnPostureChanged(Posture, MaxPosture);
@@ -476,6 +592,14 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (ActualDamage <= 0.f) return;
   if (bShatterFinisher) bPostureFinisherAvailable = false;
   if (!bPeriodicDamageHit) {
+  // Regional dragons react to direct damage without inventing a sighting.
+  if(HasAuthority()&&Health>0.f&&GetWorld()){
+   const float Alert=MoonfallDragonTactics::DamageAlertSeconds(DragonProfileId,DragonPopulationId);
+   if(Alert>0.f&&FMath::IsFinite(Now)){
+    DragonDamageAlertUntil=MoonfallDragonTactics::ExtendRecovery(DragonDamageAlertUntil,Now,Alert);
+    if(PrimaryActorTick.TickInterval>.1f)SetActorTickInterval(.1f);
+   }
+  }
   // A struck ordinary enemy investigates its attacker briefly. This does not
   // reveal the hero forever or share omniscient positions with other enemies.
   if (!bBoss && ActualDamage > 0.f && GetWorld()) {
@@ -524,7 +648,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const bool bLegacyDragon=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,
+     Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))&&!DungeonBossFamily.IsNone(),!DivineBossId.IsNone());
+   const int32 NewPhase = DragonProfileId>=0 ? 1 : (bLegacyDragon?BossPhase:MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn));
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -603,6 +729,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    // Defeat cancels pending divine warnings before notifying VFX and death
    // animations. Never leave a danger marker active on a defeated god.
    CancelDivineSignature();
+   CancelDragonAttack();
    WindupEndsAt = -1.f;
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
@@ -635,6 +762,31 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    }
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+   if(HasAuthority()&&ActorHasTag(FName(TEXT("MoonfallCampaignDragon"))))
+    if(auto* Arena=Cast<AMoonfallArena>(GetOwner()))Arena->RecordCampaignDragonDefeat(this);
+   if(ActorHasTag(FName(TEXT("MoonfallPopulationDragon")))) {
+    if(HasAuthority()){
+     if(auto* Continent=Cast<AMoonfallNorthContinentActor>(GetOwner()))Continent->RecordPopulationDragonDefeat(this);
+     else if(auto* Roost=Cast<AMoonfallIslandDragonRoost>(GetOwner()))Roost->RecordDragonDefeat(this);
+    }
+    SetLifeSpan(1.25f);
+    OnEnemyDefeated(bLastHitWasShatter);
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+    return;
+   }
+   // Preview dragons grant exactly one hunt receipt and no campaign loot.
+   if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview")))) {
+    if (HasAuthority()) {
+     if (auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
+      Preview->DiscoverDragon(DragonProfileId);
+      Preview->DefeatDragon(DragonProfileId);
+     }
+    }
+    SetLifeSpan(1.25f);
+    OnEnemyDefeated(bLastHitWasShatter);
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+    return;
+   }
    OnEnemyDefeated(bLastHitWasShatter);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     // No campaign rewards or finisher movement from preview creatures.
@@ -771,6 +923,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
+  CancelDragonAttack();
+  DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
+  DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
+  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -827,7 +983,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
+  if (bBoss && DragonProfileId<0 && bVisualEligible && BossPhase>=1 && BossPhase<=3)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
@@ -893,7 +1049,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    FString::Printf(TEXT("BOSS PHASE %d"),BossPhase),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -921,7 +1077,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitActive = false;
   return;
  }
- if (Staggered) {
+ const bool bForcedDragonDescent=MoonfallDragonTactics::CanDescendDuringStagger(
+   static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode),bDragonForcedLanding);
+ if (Staggered&&!bForcedDragonDescent) {
+  CancelDragonAttack();
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
@@ -930,6 +1089,530 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
   NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
+  return;
+ }
+ // Opt-in dragon actors cycle through flight, hover, landing and ground combat.
+ // The authored spawn position must be a clear landing pad; all motion sweeps collision.
+ if (MoonfallDragons::Profile(DragonProfileId)) {
+  if (!HasAuthority()) return;
+  using namespace MoonfallDragons;
+  const auto Tactics=MoonfallDragonTactics::Individual(DragonProfileId,DragonPopulationId);
+  MoonfallDragonTactics::FFamilyRecovery FamilyRecovery{DragonFamilyReadyAt[0],DragonFamilyReadyAt[1],DragonFamilyReadyAt[2]};
+  const unsigned AvailableFamilies=FamilyRecovery.Available(Now);
+  auto Mode=static_cast<EFlightMode>(DragonFlightMode);
+  FVector Origin=GetActorLocation();
+  const FVector Target=Hero->GetActorLocation();
+  FVector Offset=Target-Origin;
+  const bool bEngaged=!Hero->bWaterSwimming&&!Target.ContainsNaN()&&!Origin.ContainsNaN()&&FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
+  const bool bRegionalTactics=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline;
+  FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
+  SightParams.AddIgnoredActor(this); SightParams.AddIgnoredActor(Hero);
+  FHitResult Sight;
+  const bool bRecentlyAlert=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged);
+  const bool bAlreadyAttacking=WindupEndsAt>=0.f||DragonBreathPulses>0||bDragonDiveActive;
+  const bool bCanNotice=MoonfallDragonTactics::CanNotice(DragonProfileId,DragonPopulationId,float(Offset.Size()),
+    FMath::Clamp(float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D())),-1.f,1.f),
+    bRecentlyAlert||bAlreadyAttacking||MoonfallDragonTactics::DamageAlertActive(DragonProfileId,DragonPopulationId,Now,DragonDamageAlertUntil));
+  const bool bInitialClear=bRegionalTactics&&bEngaged&&bCanNotice&&!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
+  if(bRegionalTactics){
+   if(!bEngaged){DragonLastSeenAt=-1.f;DragonSearchArrivedAt=-1.f;}
+   else if(bInitialClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;}
+   if(!bInitialClear){
+    DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
+   }else if(DragonMotionSampleAt<0.f||Now<DragonMotionSampleAt){
+    DragonMotionSamplePosition=Target;DragonMotionSampleAt=Now;DragonObservedVelocity=FVector::ZeroVector;
+   }else if(Now-DragonMotionSampleAt>=.12f){
+    const float SampleDelta=Now-DragonMotionSampleAt;
+    const FVector Motion=Target-DragonMotionSamplePosition;
+    DragonObservedVelocity=MoonfallDragonTactics::ValidMotionSample(SampleDelta,float(Motion.Size()))
+      ?FVector(Motion.X,Motion.Y,0.f)/SampleDelta:FVector::ZeroVector;
+    DragonMotionSamplePosition=Target;DragonMotionSampleAt=Now;
+   }
+  }
+  const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
+  if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
+  const auto IdlePlan=MoonfallDragonTactics::IdleFlight(DragonProfileId,DragonPopulationId);
+  const bool bGroundRestricted=bDragonGroundedPermanently||MoonfallDragonTactics::HoldGround(Now,DragonGroundHoldUntil,bDragonForcedLanding);
+  if(bRegionalTactics&&IdlePlan.Duration>0.f){
+   if(DragonIdleFlightReadyAt<0.f)DragonIdleFlightReadyAt=Now+IdlePlan.Interval+float(DragonPopulationId%11);
+   if(bTracking||bGroundRestricted||Now>=DragonIdleFlightUntil)bDragonIdleFlight=false;
+   if(bTracking)DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
+   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&
+      MoonfallDragonTactics::StartIdleFlight(DragonProfileId,DragonPopulationId,Now,DragonIdleFlightReadyAt,bTracking,bGroundRestricted,FVector::DistSquared2D(Origin,DungeonHomePosition)<=FMath::Square(40.f))){
+    bDragonIdleFlight=true;
+    DragonIdleFlightUntil=Now+IdlePlan.Duration;
+    DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
+   }
+  }else bDragonIdleFlight=false;
+  const bool bGroundOnly=bGroundRestricted||(!bDragonIdleFlight&&(!bEngaged||(bRegionalTactics&&!bTracking)));
+  // Shared regional ground support for visible pursuit and last-seen searches.
+  auto AdjustDragonGround=[&](FVector& Candidate,const FVector& Start){
+   FHitResult Ground;
+   if(!GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams))return false;
+   const float Clearance=float(Candidate.Z-Ground.ImpactPoint.Z);
+   if(!bRegionalTactics)return MoonfallDragonTactics::SupportedLanding(float(Ground.ImpactNormal.Z),Clearance);
+   const auto Adjustment=MoonfallDragonTactics::FollowGround(float(Ground.ImpactNormal.Z),Clearance,
+     float((Candidate-Start).Size2D()),float(Candidate.Z-DungeonHomePosition.Z));
+   if(!Adjustment.Valid)return false;
+   Candidate.Z+=Adjustment.Vertical;
+   return !Candidate.ContainsNaN();
+  };
+  // Validate a landing pad before selecting it. No teleport or collision bypass.
+  auto TryDragonLandingPad=[&](int Index) {
+   const float A=float(MoonfallDragonTactics::LandingAngle(Index))*PI/4.f;
+   const float R=MoonfallDragonTactics::LandingRadius(Index);
+   const FVector Probe=DungeonHomePosition+FVector(FMath::Cos(A)*R,FMath::Sin(A)*R,0.f);
+   FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
+   LandingQuery.AddIgnoredActor(this);
+   FHitResult Floor;
+   if(!GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
+      ||Floor.ImpactNormal.Z<.7f||FMath::Abs(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))>35.f)return false;
+   const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
+   if(Candidate.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))return false;
+   DragonLandingGoal=Candidate;
+   return true;
+  };
+  if(bDragonForcedLanding&&Mode==EFlightMode::Landing&&DragonLandingRetryAt<0.f){
+   const FVector Relative=Origin-DungeonHomePosition;
+   const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
+   if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+   DragonLandingRetryAt=Now+.4f;
+  }
+  auto ChangeMode=[&](EFlightMode NewMode) {
+   Mode=NewMode;
+   DragonFlightMode=static_cast<int32>(Mode);
+   DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
+   DragonPreviousMove=-1;
+   if(Mode==EFlightMode::Grounded)bDragonExtraAirPassUsed=false;
+   bDragonDiveActive=false;
+   DragonBreathPulses=0;
+   if(Mode==EFlightMode::Landing) {
+    DragonLandingGoal=DungeonHomePosition; DragonLandingCandidate=0; DragonLandingRetryAt=-1.f;
+    // Combat landings use nearby supported pads. Disengaged dragons return home.
+    if(bRegionalTactics&&bTracking){
+     const FVector Relative=GetActorLocation()-DungeonHomePosition;
+     const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
+     if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+    }
+   }
+   WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
+   NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+   OnDragonBehaviorChanged(DragonBehavior);
+  };
+  UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
+  // Sustained breath holds its original aim. Each bounded pulse rechecks cover,
+  // range and target survival; a late frame never batches accumulated damage.
+  if(DragonBreathPulses>0) {
+   const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
+   const auto* P=Profile(DragonProfileId);
+   if(!bEngaged||Breath.Pulses<=0||DragonBreathPulses>Breath.Pulses||!P||!FMath::IsFinite(DragonBreathEndsAt)||!FMath::IsFinite(DragonBreathNextAt)||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
+      DragonBreathOrigin.ContainsNaN()||DragonBreathDirection.ContainsNaN()||
+      (bDragonGroundedPermanently&&Mode!=EFlightMode::Grounded)) {
+    DragonBreathPulses=0;
+   } else {
+    const FVector Delta=Target-DragonBreathOrigin;
+    const FVector Direction=Delta.GetSafeNormal();
+    const float Dot=float(FVector::DotProduct(Direction,DragonBreathDirection));
+    const FVector Aim=DragonBreathDirection*P->Breath.Reach;
+    if(!Hero->bReduceMotion)
+     DrawDebugLine(GetWorld(),DragonBreathOrigin,DragonBreathOrigin+Aim,FColor::Red,false,.12f,0,5.f);
+    if(Now>=DragonBreathNextAt) {
+     const int PulseIndex=Breath.Pulses-DragonBreathPulses;
+     --DragonBreathPulses;
+     DragonBreathNextAt=Now+Breath.Interval;
+     FCollisionQueryParams BreathSight(SCENE_QUERY_STAT(MoonfallDragonBreath),false);
+     BreathSight.AddIgnoredActor(this);BreathSight.AddIgnoredActor(Hero);
+     FHitResult Block;
+     if(MoonfallDragonBreath::Inside(Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
+        !GetWorld()->LineTraceSingleByChannel(Block,DragonBreathOrigin,Target,ECC_Visibility,BreathSight)) {
+      bDragonBreathContact=true;
+      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::IndividualPulseScale(DragonProfileId,DragonPopulationId,Breath,PulseIndex),DragonBreathOrigin);
+      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+      if(bParried) { DragonBreathPulses=0;ApplyPostureDamage(ParryPostureDamage); }
+      else OnEnemyAttack();
+      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->Health<=0.f)return;
+     }
+     // Count only resolved pulse trains, including contact on a parried pulse.
+     if(bRegionalTactics&&DragonBreathPulses==0)
+      DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,4u,bDragonBreathContact);
+    }
+   }
+   if(DragonBreathPulses==0) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyBreath,Now);
+    DragonBreathNextAt=-1.f;DragonBreathEndsAt=-1.f;
+    NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Tactics.Recovery);
+    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(static_cast<EFlightMode>(DragonFlightMode))));
+    OnDragonBehaviorChanged(DragonBehavior);
+   }
+   return;
+  }
+  // A committed dive follows a fixed path, never homes onto a dodging hero.
+  if(bDragonDiveActive) {
+   const auto* Move=BehaviorMove(DragonProfileId,EFlightMode::Hovering,DragonCommittedSequence);
+   if(bGroundOnly||!Move||!FMath::IsFinite(DragonDiveDeadline)||Now>=DragonDiveDeadline||DragonDiveEnd.ContainsNaN()||Now<PostureBrokenUntil) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+    DragonDiveDeadline=-1.f;
+    bDragonDiveActive=false;
+    ChangeMode(EFlightMode::Landing);
+    return;
+   }
+   const auto DiveStyle=MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId);
+   const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(MoonfallDragonTactics::DiveSpeed(DragonProfileId,DragonPopulationId)*SafeAIDelta);
+   if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
+   FHitResult Hit;
+   AddActorWorldOffset(Step,true,&Hit);
+   const FVector Actual=GetActorLocation();
+   const FVector Closest=FMath::ClosestPointOnSegment(Target,Origin,Actual);
+   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(DiveStyle.HalfWidth)) {
+    FCollisionQueryParams DiveSight(SCENE_QUERY_STAT(MoonfallDragonDive),false);
+    DiveSight.AddIgnoredActor(this);DiveSight.AddIgnoredActor(Hero);
+    FHitResult Obstruction;
+    if(!GetWorld()->LineTraceSingleByChannel(Obstruction,Closest,Target,ECC_Visibility,DiveSight)) {
+     bDragonDiveHit=true;
+     const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Closest);
+     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+     if(bParried)ApplyPostureDamage(ParryPostureDamage);else OnEnemyAttack();
+     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->Health<=0.f)return;
+    }
+   }
+   // A synchronous parry/posture break already initialized forced descent.
+   if(bDragonForcedLanding)return;
+   const float Remaining=float(FVector::Dist(Actual,DragonDiveEnd));
+   if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,Remaining)) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+    DragonDiveDeadline=-1.f;
+    if(bRegionalTactics&&(!Hit.bBlockingHit||bDragonDiveHit))
+     DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,5u,bDragonDiveHit);
+    bDragonDiveActive=false;
+    FHitResult Recheck;
+    const bool bCanClimb=MoonfallDragonTactics::CanClimbAfterDive(DragonProfileId,DragonPopulationId,
+       bDragonExtraAirPassUsed,Hit.bBlockingHit,bGroundOnly,bInitialClear,Remaining)
+       &&!GetWorld()->LineTraceSingleByChannel(Recheck,Actual,Hero->GetActorLocation(),ECC_Visibility,SightParams);
+    if(bCanClimb){
+     bDragonExtraAirPassUsed=true;
+     ChangeMode(EFlightMode::TakingOff);
+    }else ChangeMode(EFlightMode::Landing);
+   }
+   return;
+  }
+  const bool bAtLanding=Mode==EFlightMode::Landing&&FVector::DistSquared(Origin,DragonLandingGoal)<=FMath::Square(12.f);
+  bool bLandingSupported=false;
+  if(bAtLanding){
+   FCollisionQueryParams TouchdownQuery(SCENE_QUERY_STAT(MoonfallDragonTouchdown),false);
+   TouchdownQuery.AddIgnoredActor(this);TouchdownQuery.AddIgnoredActor(Hero);
+   FHitResult Floor;
+   bLandingSupported=GetWorld()->LineTraceSingleByChannel(Floor,Origin,Origin-FVector(0,0,180),ECC_Visibility,TouchdownQuery)
+      &&MoonfallDragonTactics::SupportedLanding(float(Floor.ImpactNormal.Z),float(Origin.Z-Floor.ImpactPoint.Z));
+  }
+  if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
+  else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
+  else if (Mode==EFlightMode::Landing && bAtLanding && bLandingSupported) {
+   if(bDragonForcedLanding){
+    const auto Opening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
+    bDragonForcedLanding=false;
+    DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,Now+Opening.GroundHold);
+   }
+   ChangeMode(EFlightMode::Grounded);
+   if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+  }
+  else if(bDragonIdleFlight&&Mode==EFlightMode::Grounded) ChangeMode(EFlightMode::TakingOff);
+  else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
+   const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
+   // Only visible targets influence early flight decisions. A circling dragon
+   // evaluates the aerial move set it could use on entering hover.
+   const auto AttackMode=Mode==EFlightMode::Circling?EFlightMode::Hovering:Mode;
+   // On the ground, a cooldown is not a range failure; avoid taking off
+   // just because a long-range spell is temporarily recovering.
+   const unsigned TransitionFamilies=Mode==EFlightMode::Grounded?MoonfallDragonTactics::AllFamilies:AvailableFamilies;
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves)>=0;
+   const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
+   const float Height=float(Origin.Z-DungeonHomePosition.Z);
+   const bool bNeedsHeight=bRegionalTactics&&(Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling)&&
+     !MoonfallDragonTactics::ReachedFlightHeight(Height,Tactics.Altitude);
+   if(bRegionalTactics&&MoonfallDragonTactics::AbortLowFlight(Mode,Height,Tactics.Altitude,Elapsed,MoonfallDragonTactics::Duration(Tactics,Mode)))
+    {bDragonIdleFlight=false;ChangeMode(EFlightMode::Landing);}
+   else if(bChange&&!bNeedsHeight&&(Mode!=EFlightMode::Grounded||!bGroundOnly)){
+    if(!bDragonIdleFlight||Mode!=EFlightMode::Circling)ChangeMode(NextMode(Mode,false));
+   }
+  }
+  if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
+  if(Now<PostureBrokenUntil&&!MoonfallDragonTactics::CanDescendDuringStagger(Mode,bDragonForcedLanding)) { CancelDragonAttack(); return; }
+  if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
+   FVector Destination=DungeonHomePosition;
+   if(Mode==EFlightMode::Landing) {
+    Destination=DragonLandingGoal;
+    Destination.Z+=MoonfallDragonTactics::LandingClearance(float((Origin-Destination).Size2D()),float(Origin.Z-Destination.Z));
+   }
+   if (Mode==EFlightMode::Circling) {
+    const double Angle=MoonfallDragonTactics::OrbitAngle(DragonProfileId,DragonPopulationId,Now);
+    Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
+   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) {
+    Destination.Z+=Tactics.Altitude;
+    if(Mode==EFlightMode::Hovering&&bTracking){
+     const FVector Flat(DragonLastSeenPosition.X-DungeonHomePosition.X,DragonLastSeenPosition.Y-DungeonHomePosition.Y,0.f);
+     Destination+=Flat.GetSafeNormal2D()*MoonfallDragonTactics::HoverAdvance(DragonProfileId,DragonPopulationId,float(Flat.Size2D()));
+    }
+   }
+   const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
+     &&bInitialClear
+     &&MoonfallDragonTactics::ReachedFlightHeight(float(Origin.Z-DungeonHomePosition.Z),Tactics.Altitude)
+     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)>=0;
+   if (WindupEndsAt<0.f&&!bReadyInAir) {
+    FHitResult MoveHit;
+    const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
+    if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
+    AddActorWorldOffset(Step,true,&MoveHit);
+    const bool bStalled=Step.SizeSquared()>FMath::Square(1.f)&&FVector::DistSquared(Origin,GetActorLocation())<FMath::Square(.5f);
+    // A blocked climb or orbit can recover via a bounded vertical/lateral
+    // sweep. Only attempt detours when the direct move made no displacement.
+    if(bRegionalTactics&&MoveHit.bBlockingHit&&GetActorLocation().Equals(Origin,.0001f)){
+     FVector Facing=Step.GetSafeNormal2D();
+     if(Facing.IsNearlyZero())Facing=GetActorForwardVector().GetSafeNormal2D();
+     const FVector Side(-Facing.Y,Facing.X,0.f);
+     for(int Attempt=0;Attempt<3;++Attempt){
+      const auto Detour=MoonfallDragonTactics::LimitDetourClimb(MoonfallDragonTactics::FlightDetour(DragonProfileId,DragonPopulationId,Mode,SafeAIDelta,Attempt),float(Origin.Z-DungeonHomePosition.Z));
+      const FVector Candidate=Origin+Side*Detour.Side+FVector(0,0,Detour.Up);
+      const FVector Relative=Candidate-DungeonHomePosition;
+      if(Candidate.Equals(Origin,.0001f)||!MoonfallDragonTactics::SafeFlightDetour(float(Relative.Size2D()),float(Relative.Z)))continue;
+      FHitResult DetourHit;
+      AddActorWorldOffset(Candidate-Origin,true,&DetourHit);
+      const FVector Actual=GetActorLocation();
+      if(!Actual.Equals(Origin,.0001f)){
+       const FVector Heading=(Actual-Origin).GetSafeNormal2D();
+       if(!Heading.IsNearlyZero())SetActorRotation(FRotator(0,Heading.Rotation().Yaw,0));
+       break;
+      }
+     }
+    }
+    if(Mode==EFlightMode::Landing&&(MoveHit.bBlockingHit||bStalled||(bAtLanding&&!bLandingSupported))&&Now>=DragonLandingRetryAt) {
+     // Try one alternate supported pad per retry, never teleport or disable collision.
+     DragonLandingRetryAt=Now+.4f;
+     DragonLandingCandidate=MoonfallDragonTactics::NextLandingPad(DragonLandingCandidate);
+     TryDragonLandingPad(DragonLandingCandidate);
+    }
+   }
+   if (Mode!=EFlightMode::Hovering) return;
+   if (WindupEndsAt<0.f && !bReadyInAir && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
+   Origin=GetActorLocation(); Offset=Target-Origin;
+   if(bRegionalTactics&&WindupEndsAt<0.f&&!MoonfallDragonTactics::ReachedFlightHeight(float(Origin.Z-DungeonHomePosition.Z),Tactics.Altitude))return;
+  }
+  // Recheck after airborne movement; stationary regional dragons reuse the initial sight query.
+  const bool bClear=bEngaged&&(!bRegionalTactics||bCanNotice)&&(bRegionalTactics&&Origin.Equals(GetActorLocation(),.001f)&&Mode==EFlightMode::Grounded
+    ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
+  if(bRegionalTactics&&bClear){
+   DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
+   DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
+  }
+  if (!bClear) {
+   WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
+   NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
+   // Regional dragons reposition behind cover or walk home after disengaging.
+   // Never attack through cover, reset health, or alter population identity.
+   if(Mode==EFlightMode::Grounded&&bRegionalTactics){
+    // Search only the last visible position, projected inside the ground leash.
+    const FVector Remembered=DragonLastSeenPosition-DungeonHomePosition;
+    FVector Goal=bTracking?DungeonHomePosition+FVector(Remembered.X,Remembered.Y,0.f).GetClampedToMaxSize(825.f):DungeonHomePosition;
+    if(bTracking){
+     if(DragonSearchArrivedAt<0.f&&FVector::DistSquared2D(Goal,Origin)<=FMath::Square(30.f))DragonSearchArrivedAt=Now;
+     if(DragonSearchArrivedAt>=0.f){
+      const auto Point=MoonfallDragonTactics::SearchPoint(DragonProfileId,DragonPopulationId,Now-DragonSearchArrivedAt);
+      Goal+=FVector(Point.X,Point.Y,0.f);
+      Goal=DungeonHomePosition+(Goal-DungeonHomePosition).GetClampedToMaxSize(825.f);
+     }
+    }else DragonSearchArrivedAt=-1.f;
+    const bool bPatrolling=MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
+    if(bPatrolling){
+     auto Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
+     Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
+     const float Distance=float((Goal-Origin).Size2D());
+     if(Distance<=30.f){
+      if(!bDragonPatrolWaiting){bDragonPatrolWaiting=true;DragonPatrolWaitUntil=Now+Point.Wait;}
+      if(!MoonfallDragonTactics::PatrolAdvance(Now,DragonPatrolWaitUntil,Distance))return;
+      DragonPatrolIndex=(DragonPatrolIndex+1u)%5u;
+      Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
+      Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
+      bDragonPatrolWaiting=false;DragonPatrolRetryAt=Now+8.f;
+     }else{
+      bDragonPatrolWaiting=false;
+      if(DragonPatrolRetryAt<0.f)DragonPatrolRetryAt=Now+8.f;
+      if(Now>=DragonPatrolRetryAt){
+       // Skip a blocked waypoint, never bypass collision or walk off a ledge.
+       DragonPatrolIndex=(DragonPatrolIndex+1u)%5u;
+       DragonPatrolRetryAt=Now+8.f;
+       Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
+       Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
+      }
+     }
+    }else{
+     DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
+    }
+    const FVector Flat=Goal-Origin;
+    const FVector Forward=Flat.GetSafeNormal2D();
+    const FVector Side(-Forward.Y,Forward.X,0.f);
+    for(int Attempt=0;Attempt<3;++Attempt){
+     const auto Step=MoonfallDragonTactics::ObscuredStep(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),SafeAIDelta,!bTracking,Attempt);
+     FVector Candidate=Origin+Forward*Step.Radial+Side*Step.Lateral;
+     if(Candidate.Equals(Origin,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
+     if(!AdjustDragonGround(Candidate,Origin))continue;
+     FHitResult MoveHit;
+     AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
+     const FVector Actual=GetActorLocation();
+     // A swept move may partially succeed; stop after any displacement to preserve the budget.
+     if(!Actual.Equals(Origin,0.0001f)){
+      SetActorRotation(FRotator(0,(Actual-Origin).Rotation().Yaw,0));
+      break;
+     }
+    }
+   }
+   return;
+  }
+  if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview"))))
+   if(auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>())
+    Preview->DiscoverDragon(DragonProfileId);
+  if (WindupEndsAt>=0.f) {
+   const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
+   if (!Move || DragonCommittedMode!=DragonFlightMode) {
+    WindupEndsAt=-1.f; BossWarningEndTime=-1.f; return;
+   }
+   if (Now<WindupEndsAt) {
+    // Draw a stable trajectory for line attacks and a ground footprint for radial attacks.
+    if(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move)==EShape::Ring)
+     DrawDebugCircle(GetWorld(),FVector(Origin.X,Origin.Y,DungeonHomePosition.Z-55.f),Move->Reach,32,FColor::Orange,false,.12f,0,2.f,FVector::ForwardVector,FVector::RightVector,false);
+    else if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight)
+     DrawDebugLine(GetWorld(),Origin,DragonDiveEnd,FColor::Orange,false,.12f,0,3.f);
+    else {
+     const FVector Forward=(Move==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection)*Move->Reach;
+     DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
+     if(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move)==EShape::Cone) {
+      const bool bBreath=Move==&Profile(DragonProfileId)->Breath;
+      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId).ConeCos)):FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::MeleeConeCos(DragonProfileId,DragonPopulationId,Move)));
+      const FVector Axis=bBreath?FVector::CrossProduct(DragonBreathDirection,FVector::RightVector).GetSafeNormal():FVector::UpVector;
+      // For a three-dimensional breath cone, use a stable axis perpendicular to aim.
+      const FVector ConeAxis=Axis.IsNearlyZero()?FVector::ForwardVector:Axis;
+      for(float Side:{-1.f,1.f})
+       DrawDebugLine(GetWorld(),Origin,Origin+Forward.RotateAngleAxis(Side*HalfAngle,ConeAxis),FColor::Orange,false,.12f,0,2.f);
+     }
+    }
+    DrawDebugString(GetWorld(),Origin+FVector(0,0,230),FString::Printf(TEXT("%s %.1fs"),
+        UTF8_TO_TCHAR(Move->Id),WindupEndsAt-Now),nullptr,FColor::Orange,0.12f,false);
+    return;
+   }
+   WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
+   NextAttackAt=Now+MoonfallDragonTactics::AttackRecovery(DragonProfileId,DragonPopulationId,Move);
+   if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight) {
+    bDragonDiveActive=true;
+    bDragonDiveHit=false;
+    DragonDiveDeadline=Now+MoonfallDragonTactics::DiveDuration(DragonProfileId,DragonPopulationId,float((DragonDiveEnd-Origin).Size()));
+    DragonBehavior=FText::FromString(TEXT("DIVING"));
+    OnDragonBehaviorChanged(DragonBehavior);
+    return;
+   }
+   if(Move==&Profile(DragonProfileId)->Breath) {
+    const auto Pattern=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
+    if(Pattern.Pulses<=0)return;
+    DragonBreathPulses=Pattern.Pulses;
+    bDragonBreathContact=false;
+    DragonBreathNextAt=Now;
+    DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(Pattern)+.2f;
+    DragonBehavior=FText::FromString(TEXT("BREATH ATTACK"));
+    OnDragonBehaviorChanged(DragonBehavior);
+    return;
+   }
+   const FVector Flat(Offset.X,Offset.Y,0.f);
+   const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
+   const bool bInside=MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
+      float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
+   if(bRegionalTactics)
+    DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,MoonfallDragonTactics::MoveKey(DragonProfileId,Move),bInside);
+   if (bInside) {
+    const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Origin);
+    if (IsValid(this)&&!IsActorBeingDestroyed()&&Health>0.f) {
+     if (bParried) ApplyPostureDamage(ParryPostureDamage);
+     else OnEnemyAttack();
+    }
+   }
+   return;
+  }
+  if (Mode==EFlightMode::Grounded) {
+   const auto GroundStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
+   const FVector Towards=Offset.GetSafeNormal2D();
+   const FVector Side(-Towards.Y,Towards.X,0.f);
+   const bool bWantsMove=std::abs(GroundStep.Radial)+std::abs(GroundStep.Lateral)>.01f;
+   // Local alternatives may only run when the original move made no progress.
+   // Reuse terrain checks and sweeps, and never change a committed attack.
+   if(bWantsMove){
+    const FVector Start=Origin;
+    const int Attempts=bRegionalTactics?3:1;
+    bool bMoved=false,bBlocked=false;
+    for(int Attempt=0;Attempt<Attempts;++Attempt){
+     const auto Step=MoonfallDragonTactics::GroundAlternative(DragonProfileId,DragonPopulationId,GroundStep,Attempt);
+     FVector Candidate=Start+Towards*Step.Radial+Side*Step.Lateral;
+     if(Candidate.Equals(Start,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
+     if(!AdjustDragonGround(Candidate,Start))continue;
+     FHitResult MoveHit;
+     AddActorWorldOffset(Candidate-Start,true,&MoveHit);
+     bBlocked=MoveHit.bBlockingHit;
+     Origin=GetActorLocation();Offset=Target-Origin;
+     if(!Origin.Equals(Start,.0001f)){bMoved=true;break;}
+    }
+    if(bMoved){
+     FHitResult Recheck;
+     if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
+     if(!bBlocked&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
+      if(!bRegionalTactics||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)<0)return;
+     }
+    }
+   }
+  }
+  if (Now<NextAttackAt) return;
+  // Skip out-of-range melee options, so ranged players still face breath pressure.
+  const float FacingDot=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f),DragonAttackOutcomes);
+  if(Selected>=0) {
+   const unsigned Sequence=static_cast<unsigned>(Selected);
+   const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
+   if(!Next)return;
+   DragonAttackSequence=Sequence+1;
+   DragonPreviousMove=Selected;
+   DragonCommittedMode=DragonFlightMode;
+   DragonCommittedSequence=Sequence;
+   if(bRegionalTactics)DragonRecentMoves=MoonfallDragonTactics::RememberMove(DragonRecentMoves,MoonfallDragonTactics::MoveKey(DragonProfileId,Next));
+   FamilyRecovery.Commit(DragonProfileId,DragonPopulationId,Next,Now);
+   DragonFamilyReadyAt[0]=FamilyRecovery.BreathAt;
+   DragonFamilyReadyAt[1]=FamilyRecovery.DiveAt;
+   DragonFamilyReadyAt[2]=FamilyRecovery.PowerAt;
+   // Commit an imperfect, bounded lead using observed motion only.
+   const float Lead=bInitialClear?MoonfallDragonTactics::AimLead(DragonProfileId,DragonPopulationId,Next,
+      float(DragonObservedVelocity.Size2D()),Now-DragonMotionSampleAt):0.f;
+   const FVector PredictedOffset=Offset+DragonObservedVelocity.GetSafeNormal2D()*Lead;
+   LockedAttackDirection=PredictedOffset.GetSafeNormal2D();
+   if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
+   const bool bRearSweep=bRegionalTactics&&Next==&Tail;
+   if(bRearSweep)LockedAttackDirection=-GetActorForwardVector().GetSafeNormal2D();
+   else if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
+   if(Next==&Profile(DragonProfileId)->Breath) {
+    DragonBreathOrigin=Origin;
+    DragonBreathDirection=PredictedOffset.GetSafeNormal();
+    if(DragonBreathDirection.IsNearlyZero())DragonBreathDirection=LockedAttackDirection;
+   }
+   if(Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight) {
+    // Aim a little past the player, but never outside the lair or below its ground.
+    const FVector Aim=Origin+PredictedOffset+LockedAttackDirection*MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).Overshoot;
+    const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
+    DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
+   }
+   CurrentWindup=MoonfallDragonTactics::AttackWindup(DragonProfileId,DragonPopulationId,Next);
+   WindupEndsAt=Now+CurrentWindup;
+   BossWarningEndTime=WindupEndsAt;
+   DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(Next->Id));
+   DungeonBossAttackWarningDuration=CurrentWindup;
+   bDungeonBossAttackDodgeOnly=false;
+   const bool bDive=Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight;
+    const FVector WarningDirection=bDive?(DragonDiveEnd-Origin).GetSafeNormal():Next==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection;
+    const float WarningReach=bDive?float((DragonDiveEnd-Origin).Size()):Next->Reach;
+    OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,WarningDirection,WarningReach,CurrentWindup);
+  }
   return;
  }
  // Isolated aquatic encounters use bounded 3D sweeps instead of land navigation.
@@ -2058,6 +2741,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
+   const int DragonFury=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,bRegionalBoss,!DivineBossId.IsNone())
+      ?MoonfallLegacyDragons::FuryMove(DragonProfileIndex,AttackSequence):0;
+   if(DragonFury>0)BossSpecialMove=DragonFury;
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -2214,6 +2900,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
     DungeonBossAttackLabel = FText::FromString(AttackLabel);
+    if(DragonFury>0&&BossSpecialMove==DragonFury)
+     DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,AttackSequence)));
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(
@@ -2244,4 +2932,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
   }
  }
+}
+
+bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,float& HalfWidth,bool& bActive) const {
+ using namespace MoonfallDragons;
+ if(!Profile(DragonProfileId)||!FMath::IsFinite(Now)||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return false;
+ bActive=bDragonDiveActive||DragonBreathPulses>0;
+ if(!bActive&&(!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now))return false;
+ const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
+ if(!Move)return false;
+ Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::MeleeConeCos(DragonProfileId,DragonPopulationId,Move)));HalfWidth=0.f;Shape=static_cast<int32>(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move));
+ if(Move==&Profile(DragonProfileId)->Breath){
+  Origin=DragonBreathOrigin;Direction=DragonBreathDirection;
+  const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
+  if(Breath.Pulses<=0)return false;
+  HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
+ }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
+  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).HalfWidth;
+ }else if(Shape==static_cast<int32>(EShape::Ring))Origin.Z=DungeonHomePosition.Z-95.f;
+ else if(Move->Shape==EShape::Line)HalfWidth=MoonfallDragonTactics::LineHalfWidth;
+ return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;
 }

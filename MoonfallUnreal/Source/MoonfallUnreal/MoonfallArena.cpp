@@ -1,5 +1,6 @@
 #include "MoonfallArena.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallCampaignDragonSites.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallChronicle.h"
@@ -36,6 +37,11 @@ AMoonfallArena::AMoonfallArena() {
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
  DungeonRoad = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonRoad"));
  DungeonRoad->SetupAttachment(GetRootComponent());
+ CampaignDragonFloors=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CampaignDragonFloors"));
+ CampaignDragonFloors->SetupAttachment(GetRootComponent());
+ CampaignDragonFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ CampaignDragonFloors->SetCollisionResponseToAllChannels(ECR_Block);
+ CampaignDragonFloors->SetCullDistances(16000,26000);
  RegionalWaystationFloors = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalWaystationFloors"));
  RegionalWaystationFloors->SetupAttachment(GetRootComponent());
  RegionalWaystationFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -57,6 +63,7 @@ AMoonfallArena::AMoonfallArena() {
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   DungeonRoad->SetStaticMesh(Cube.Object);
+  CampaignDragonFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationRuins->SetStaticMesh(Cube.Object);
  }
@@ -401,6 +408,10 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ if(GetWorld())GetWorldTimerManager().ClearTimer(CampaignDragonTimer);
+ if(auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld()))Shared->Flush();
+ for(const auto& Enemy:CampaignDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
+ CampaignDragons.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
   if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
    Light->SetIntensity(CelestialBaseIntensity);
@@ -548,6 +559,7 @@ void AMoonfallArena::BeginPlay() {
   DungeonRoad->AddInstance(FTransform(FRotator::ZeroRotator,
     FVector(X, -2500.f, -20.f), FVector(13.5f, 9.f, 0.4f)));
  }
+ BuildCampaignDragonRoosts();
  // Bounded silhouette landmarks and nonshadow weather lights, outside the road.
  CreateRegionalLandmarks();
  // One readable sign for each five-dungeon zone. UI/map code can also obtain
@@ -967,4 +979,95 @@ void AMoonfallArena::BeginPlay() {
   }
  }
 #endif
+}
+
+void AMoonfallArena::BuildCampaignDragonRoosts() {
+ if(!bEnableCampaignDragonRoosts||!HasAuthority()||!GetWorld()||
+    !GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()||
+    !IsValid(CampaignDragonFloors)||!CampaignDragonFloors->GetStaticMesh()||CampaignDragons.Num()>0)return;
+ using namespace MoonfallCampaignDragons;
+ for(TActorIterator<AMoonfallArena> It(GetWorld());It;++It)
+  if(*It!=this&&It->CampaignDragonFloors&&It->CampaignDragonFloors->GetInstanceCount()>0)return;
+ CampaignDragonFloors->ClearInstances();
+ for(int32 Zone=0;Zone<Count;++Zone) {
+  const auto* Site=Get(Zone);
+  const float X=CenterX(Zone);
+  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,LairY,-20),FVector(36,36,.4f)));
+  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,(LairY+RoadY)*.5f,-20),FVector(6,45,.4f)));
+  auto* Sign=NewObject<UTextRenderComponent>(this);
+  if(IsValid(Sign)) {
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetGenerateOverlapEvents(false);
+   Sign->SetText(FText::FromString(FString::Printf(TEXT("%s | LV %d"),UTF8_TO_TCHAR(Site->Lair),Site->Level)));
+   Sign->SetWorldSize(44.f);
+   Sign->SetRelativeLocation(FVector(X,LairY-1500.f,200));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->RegisterComponent();
+   CampaignDragonSigns.Add(Sign);
+  }
+ }
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared)return;
+ Shared->Load(GetWorld());
+ if(Shared->bBlocked)return;
+ for(int32 Zone=0;Zone<Count;++Zone)
+  UMoonfallDragonPopulationSubsystem::RegisterRoost(this,Zone,GetActorTransform().TransformPosition(FVector(CenterX(Zone),LairY,0)),false);
+ CampaignDragons.SetNum(Count);
+ GetWorldTimerManager().SetTimer(CampaignDragonTimer,this,&AMoonfallArena::UpdateCampaignDragonPopulation,1.f,true);
+}
+void AMoonfallArena::RecordCampaignDragonDefeat(AMoonfallEnemy* Enemy) {
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
+ if(!HasAuthority()||!IsValid(Enemy)||Enemy->GetOwner()!=this||Enemy->Health>0.f)return;
+ const auto D=MoonfallDragonPopulation::Get(Enemy->DragonPopulationId);
+ if(D.Id<0||D.Region<0||D.Region>=MoonfallCampaignDragons::Count||
+    !CampaignDragons.IsValidIndex(D.Region)||CampaignDragons[D.Region].Get()!=Enemy||
+    D.Species!=Enemy->DragonProfileId)return;
+ if(Shared->Record(D.Id))bDragonWaitForDeparture[D.Region]=true;
+}
+void AMoonfallArena::UpdateCampaignDragonPopulation() {
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
+ using namespace MoonfallCampaignDragons;
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(CampaignDragonFloors)||CampaignDragons.Num()!=Count)return;
+ if(!Shared->Flush())return;
+ auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!IsValid(Hero)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||Hero->IsNearStartingSanctuary())return;
+ if(Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||
+    Hero->bTalentWebOpen||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bQuestLogOpen||
+    Hero->bCharacterRacePageOpen||Hero->bCharacterRepPageOpen||Hero->bCharacterProfessionsPageOpen||Hero->FocusedResident.IsValid()||
+    Hero->IsRecentlyInCombatForAmbientAI())return;
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallCampaignDragonGround),false);
+ Query.AddIgnoredActor(Hero);
+ for(int32 Zone=0;Zone<Count;++Zone) {
+  const FVector Center=GetActorTransform().TransformPosition(FVector(CenterX(Zone),LairY,0));
+  const float Distance=FVector::Dist2D(Center,Hero->GetActorLocation());
+  if(!FMath::IsFinite(Distance))continue;
+  if(bDragonWaitForDeparture[Zone]) {
+   if(Distance>2800.f)bDragonWaitForDeparture[Zone]=false;
+   continue;
+  }
+ if(IsValid(CampaignDragons[Zone])&&MoonfallDragonPopulation::CanRetire(Distance,CampaignDragons[Zone]->Health,CampaignDragons[Zone]->GetMaxHealthAtSpawn())){
+  CampaignDragons[Zone]->Destroy();CampaignDragons[Zone]=nullptr;
+ }
+  if(IsValid(CampaignDragons[Zone])||Distance>2400.f||Distance<1500.f)continue;
+  const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(Zone));
+  if(D.Id<0)continue;
+  FHitResult Ground;
+  if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Query)||
+     Ground.GetComponent()!=CampaignDragonFloors.Get()||Ground.ImpactNormal.Z<.7f)continue;
+  const FVector Landing=Ground.ImpactPoint+FVector(0,0,100);
+  if(GetWorld()->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(75.f),Query))continue;
+  const FTransform Spawn(FRotator::ZeroRotator,Landing);
+  auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Enemy))continue;
+  Enemy->DragonProfileId=D.Species;
+  Enemy->DragonPopulationId=D.Id;
+  Enemy->EncounterLevelOverride=D.Level;
+  Enemy->Tags.AddUnique(FName(TEXT("MoonfallCampaignDragon")));
+  Enemy->FinishSpawning(Spawn);
+  if(IsValid(Enemy))CampaignDragons[Zone]=Enemy;
+  break; // one spawn per pulse; no simultaneous population burst
+ }
 }

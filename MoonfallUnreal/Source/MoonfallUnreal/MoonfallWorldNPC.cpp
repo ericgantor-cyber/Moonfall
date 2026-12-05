@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallDragonLairDesign.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -610,6 +611,31 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
 }
 bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!CanHeroInteract(Hero)) return false;
+ // Reuse the existing accessible Talk interaction for a stationary lore marker.
+ if(ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))) {
+  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  const auto* D=MoonfallDragonLairs::Design(DragonContractId);
+  if(!IsValid(Preview)||!D||!HasAuthority()||Hero->bWaterSwimming)return false;
+  const bool bNew=Preview->InvestigateDragon(DragonContractId);
+  LastSpokenLine=FText::FromString(FString::Printf(TEXT("%s: %s%s"),UTF8_TO_TCHAR(D->Clue),UTF8_TO_TCHAR(D->Lore),
+   bNew?TEXT(" [Lore recorded]"):Preview->HasDragonClue(DragonContractId)?TEXT(" [Already recorded]"):TEXT(" [Record unavailable]")));
+  OnDialogueStarted(Hero,LastSpokenLine);
+  return true;
+ }
+ if(ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  const auto* P=MoonfallDragons::Profile(DragonContractId);
+  if(!IsValid(Preview)||!P||!HasAuthority()||Hero->bWaterSwimming)return false;
+  const int32 State=Preview->TalkDragonQuest(DragonContractId);
+  LastSpokenLine=FText::FromString(State<0?FString(TEXT("The hunt record is unavailable.")):
+   State==3?FString::Printf(TEXT("%s: complete. Your trophy, %s, is recorded."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Relic)):
+   State==2?FString(TEXT("You have slain the dragon. Speak to me again to report your victory.")):
+   Preview->HasDragonSighting(DragonContractId)?FString::Printf(TEXT("%s: defeat %s and return."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name)):
+   FString::Printf(TEXT("%s: seek %s at %s. %s"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair),UTF8_TO_TCHAR(MoonfallDragonLairs::Design(DragonContractId)->Lore)));
+  InteractionCount=FMath::Min(InteractionCount+1,1000000);
+  OnDialogueStarted(Hero,LastSpokenLine);
+  return true;
+ }
  if (ActorHasTag(FName(TEXT("MoonfallIslandPreview")))) {
   auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (!IsValid(Preview) || Hero->bWaterSwimming) return false;

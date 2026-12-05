@@ -11,6 +11,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
+#include "MoonfallDragonHunts.h"
 #include "MoonfallNorthPreviewGameMode.generated.h"
 
 // Isolated Northern Expanse QA game mode. Never spawns the legacy arena,
@@ -22,6 +23,44 @@ public:
  AMoonfallNorthPreviewGameMode();
  virtual void StartPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+ // Called before the opt-in continent spawns any dragons. Standalone
+ // packaged previews persist separately from campaign and profession saves.
+ void EnsureDragonHuntsLoaded();
+ bool DiscoverDragon(int32 Id);
+ bool DefeatDragon(int32 Id);
+ bool IsDragonSaveBlocked() const {return bDragonSaveBlocked;}
+ bool IsDragonSaveDirty() const {return bDragonSaveEnabled&&bDragonSaveDirty;}
+ bool IsDragonSaveEnabled() const {return bDragonSaveEnabled;}
+
+ int32 GetDragonQuestState(int32 Id) const {return DragonHunts.QuestState(Id);}
+ bool InvestigateDragon(int32 Id);
+ bool HasDragonClue(int32 Id) const {return DragonHunts.HasClue(Id);}
+ int32 GetDragonMaterials(int32 Id) const {return DragonHunts.Materials(Id);}
+ bool HasDragonCraft(int32 Id) const {return DragonHunts.HasCraft(Id);}
+ int32 GetDragonCraftCount() const {return DragonHunts.Valid()?DragonHunts.Count(DragonHunts.Crafted):0;}
+ bool CraftDragonRelic(int32 Id);
+ bool ToggleDragonRelic(int32 Id);
+ int32 GetEquippedDragonRelic() const {return !bDragonSaveBlocked&&DragonHunts.Valid()?DragonHunts.Equipped:-1;}
+ MoonfallDragonRewards::FBonuses GetDragonRelicBonus() const {return !bDragonSaveBlocked?DragonHunts.EquippedBonus():MoonfallDragonRewards::FBonuses{};}
+ int32 GetDragonClueCount() const {return DragonHunts.Clues();}
+ bool HasDragonSighting(int32 Id) const {return DragonHunts.HasDiscovery(Id);}
+ int32 GetDragonContractsCompleted() const {return DragonHunts.Count(DragonHunts.Reported);}
+ int32 TalkDragonQuest(int32 Id);
+ // Registered live actors, not fabricated coordinates or per-frame world scans.
+ void RegisterDragonObjective(int32 Id,int32 Kind,AActor* Actor);
+ bool ToggleDragonTracking(int32 Id);
+ FString GetDragonTravelDestination() const;
+ bool TravelDragonTerritory();
+ int32 GetTrackedDragon() const {return TrackedDragon;}
+ bool GetDragonObjective(int32 Id,FVector& Location,FString& Label) const;
+ int32 GetActiveDragonContracts() const {return DragonHunts.Count(DragonHunts.Accepted&~DragonHunts.Reported);}
+
+ bool HasDragonDefeat(int32 Id) const {return DragonHunts.HasDefeat(Id);}
+ int32 GetDragonVictories() const {return DragonHunts.Victories();}
+ int32 GetDragonSightings() const {return DragonHunts.Sightings();}
+ FString GetDragonTrophy(int32 Id) const {
+  const char* Name=DragonHunts.Trophy(Id);return Name?FString(UTF8_TO_TCHAR(Name)):FString();
+ }
  bool IsProfessionSaveBlocked() const { return bProfessionSaveBlocked; }
  bool IsProfessionSaveDirty() const { return bProfessionDirty; }
  bool IsProfessionSaveEnabled() const { return bProfessionSaveEnabled; }
@@ -123,6 +162,16 @@ public:
  int32 GetAvailableOceanMaterials() const { return Workshop.AvailableMaterials(Gathering); }
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
 private:
+ MoonfallDragonHunts::FLedger DragonHunts;
+ TWeakObjectPtr<AActor> DragonObjectives[MoonfallDragons::Count][3];
+ int32 TrackedDragon=-1;
+
+ bool bDragonLoadAttempted=false,bDragonSaveEnabled=false,bDragonSaveBlocked=false,bDragonSaveDirty=false;
+ int64 DragonSaveSequence=0;
+ FString DragonMapIdentity;
+ FTimerHandle DragonSaveTimer;
+ void FlushDragonHunts();
+
  bool bProfessionDirty=false,bProfessionSaveBlocked=false,bProfessionSaveEnabled=false;
  int64 ProfessionSequence=0;
  FTimerHandle ProfessionSaveTimer;

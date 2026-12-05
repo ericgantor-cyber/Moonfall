@@ -1,4 +1,6 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallDragonPopulation.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -864,11 +866,17 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
  return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces))*0.0001f;
 }
 
+static MoonfallDragonRewards::FBonuses PreviewDragonRelicBonus(const AMoonfallHeroPawn* Hero)
+{
+ const auto* Preview=Hero&&Hero->GetWorld()&&Hero->GetNetMode()==NM_Standalone?Hero->GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+ return IsValid(Preview)?Preview->GetDragonRelicBonus():MoonfallDragonRewards::FBonuses{};
+}
+
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))
-   + GetNativeRingBonuses().CritBps * 0.0001f + GetEquippedRuneBonuses().CritBps*0.0001f,
+   + GetNativeRingBonuses().CritBps * 0.0001f + GetEquippedRuneBonuses().CritBps*0.0001f + PreviewDragonRelicBonus(this).Crit*0.0001f,
    0.05f, 0.25f));
 }
 
@@ -905,7 +913,7 @@ float AMoonfallHeroPawn::GetHasteBonus() const
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))
-   + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f,
+   + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f + PreviewDragonRelicBonus(this).Haste*0.0001f,
    0.f, 0.20f));
 }
 
@@ -928,7 +936,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
  const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
  return MoonfallAttributes::SecondaryRating(GearMastery + MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))
    + MoonfallAttributes::FourPieceSetBps(1,GetSetPieceCount(1))*0.0001f
-   + GetNativeRingBonuses().MasteryBps * 0.0001f,
+   + GetNativeRingBonuses().MasteryBps * 0.0001f + PreviewDragonRelicBonus(this).Mastery*0.0001f,
    0.f, 0.16f);
 }
 
@@ -937,7 +945,7 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
  return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))
    + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
-   + GetNativeRingBonuses().VersatilityBps * 0.0001f,
+   + GetNativeRingBonuses().VersatilityBps * 0.0001f + PreviewDragonRelicBonus(this).Versatility*0.0001f,
    0.f, 0.12f);
 }
 
@@ -2095,7 +2103,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
-  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
+  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()+PreviewDragonRelicBonus(this).Mana*0.0001f) * MenuRecoveryBoost * CombatManaFactor
       * (1.f + MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))
         + MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)
         + MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))
@@ -2197,7 +2205,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (FMath::IsFinite(Health) && Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
-  Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
+  Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()+PreviewDragonRelicBonus(this).Stamina*0.0001f) * StaminaDelta * MenuRecoveryBoost
     * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
  }
@@ -5247,7 +5255,7 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
    ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,
    ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),
    GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);
- return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps)*0.0001f);
+ return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps+PreviewDragonRelicBonus(this).Armor)*0.0001f);
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
@@ -5398,7 +5406,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bDragonBestiaryOpen=false;
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -5628,10 +5636,12 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bDragonBestiaryOpen=false;
  QuestLogSelection=0;
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
+ if(bDragonBestiaryOpen){const int R=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);DragonBestiaryRow=FMath::Clamp(FMath::Clamp(DragonBestiaryRow,0,MoonfallDragonPopulation::Regions[R].Count-1)+Direction,0,MoonfallDragonPopulation::Regions[R].Count-1);return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -5643,6 +5653,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
+ if(bDragonBestiaryOpen){StepDragonBestiaryRegion(Direction);return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
@@ -5650,6 +5661,7 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(bDragonBestiaryOpen){TogglePopulationTracking();return;}
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -5666,6 +5678,7 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
  if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(bDragonBestiaryOpen){TrackedPopulationRegion=-1;return;}
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -5675,7 +5688,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (bTalentWebOpen) return;
  // Tab remains the Atlas Chronicle shortcut and NEVER changes C pages.
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
- if (bQuestLogOpen) return;
+ if (bQuestLogOpen) {ToggleDragonBestiary();return;}
  ResetStrongholdTravelSelection();
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
@@ -5862,14 +5875,14 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;
+ bQuestLogOpen=false; bDragonBestiaryOpen=false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; bDragonBestiaryOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -9657,7 +9670,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bDragonBestiaryOpen=false;
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
@@ -9704,7 +9717,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen = false; bDragonBestiaryOpen=false;QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
@@ -10803,6 +10816,10 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
+ if(IsValid(Resident)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  const auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  return IsValid(Preview)&&!Preview->GetDragonTravelDestination().IsEmpty()?5:4;
+ }
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
@@ -10896,6 +10913,17 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      ToggleQuestLog(); return;
     }
     if(bQuestLogOpen) {
+     if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+12.f&&MouseX<=PanelL+132.f){ToggleDragonBestiary();return;}
+     if(bDragonBestiaryOpen){
+      if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-92.f&&MouseX<=PanelL+PanelW-52.f){StepDragonBestiaryRegion(-1);return;}
+      if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-48.f&&MouseX<=PanelL+PanelW-8.f){StepDragonBestiaryRegion(1);return;}
+      if(MouseY>=PanelT+PanelH-25.f){
+       if(MouseX>=PanelL+PanelW*.3f&&MouseX<=PanelL+PanelW*.7f)TogglePopulationTracking();
+       else StepQuestLog(MouseX<PanelL+PanelW*.5f?-1:1);
+       return;
+      }
+      return;
+     }
      if (QuestButtons.HitAuto(MouseX-PanelL,MouseY-PanelT)) { ResetQuestTracking(); return; }
      const int Rows=MoonfallQuestJournal::PageRows(AtlasViewport.Height);
      const int Count=MoonfallQuestJournal::Count(GetActiveQuestMask());
@@ -11447,6 +11475,22 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if(Choice==3&&CanOfferResidentMoralChoice()){
   bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
  }
+ if(Choice==4&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bTravel=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&Health>0.f&&!IsRecentlyInCombatForAmbientAI()&&Preview->TravelDragonTerritory();
+  if(!bTravel){ResidentFeedbackMessage=TEXT("Travel unavailable: combat, missing map or unsaved hunts.");ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+6.f:0.f;}
+  return bTravel;
+ }
+ if(Choice==3&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bEligible=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&!IsRecentlyInCombatForAmbientAI();
+  const int32 Id=Resident->DragonContractId;
+  const bool bOwned=bEligible&&Preview->HasDragonCraft(Id);
+  const bool bCrafted=bEligible&&(bOwned?Preview->ToggleDragonRelic(Id):Preview->CraftDragonRelic(Id));
+  ResidentFeedbackMessage=bCrafted?(bOwned?(Preview->GetEquippedDragonRelic()==Id?TEXT("Dragon relic equipped."):TEXT("Dragon relic unequipped.")):TEXT("Relic crafted. Select Equip to activate its bonuses.")):TEXT("Action unavailable: materials, combat or save.");
+  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+6.f:0.f;
+  return bCrafted;
+ }
  if(Choice==3&&!Resident->bAmbientVisitor&&Resident->SocialRole==FName(TEXT("Scout"))&&GetResidentContextRowCount()==4){
   const bool bReported=ReportScoutDeeds(Resident);
   ResidentFeedbackMessage=bReported?FString::Printf(TEXT("Trust earned: %d"),GetResidentBond(Resident->ResidentId)):TEXT("Complete contract + 1/3/5 dungeons; no combat.");
@@ -11465,6 +11509,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return true;
  }
  if (Choice != 1) return false;
+ if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))||
+    Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bTrack=IsValid(Preview)&&HasAuthority()&&Preview->ToggleDragonTracking(Resident->DragonContractId);
+  ResidentFeedbackMessage=bTrack?(Preview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Hunt tracked. Follow the objective marker."):TEXT("Hunt tracking cleared.")):TEXT("Accept an available hunt before tracking.");
+  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+5.f:0.f;
+  return bTrack;
+ }
  if (Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
@@ -11892,4 +11944,24 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  }
  if (Reward.LevelsGained > 0) OnHealthChanged(Health, MaxHealth);
  return true;
+}
+
+void AMoonfallHeroPawn::ToggleDragonBestiary(){
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
+ bDragonBestiaryOpen=!bDragonBestiaryOpen;
+ DragonBestiaryRegion=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);
+ DragonBestiaryRow=0;
+}
+void AMoonfallHeroPawn::StepDragonBestiaryRegion(int32 Direction){
+ if(!bAtlasOpen||!bQuestLogOpen||!bDragonBestiaryOpen)return;
+ DragonBestiaryRegion=MoonfallDragonPopulation::StepRegion(DragonBestiaryRegion,Direction);
+ DragonBestiaryRow=0;
+}
+
+void AMoonfallHeroPawn::TogglePopulationTracking(){
+ if(!bAtlasOpen||!bQuestLogOpen||!bDragonBestiaryOpen||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const int32 Region=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);
+ if(TrackedPopulationRegion==Region){TrackedPopulationRegion=-1;return;}
+ FVector Location;bool bRequiresHunt=false;
+ if(UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),Region,Location,bRequiresHunt))TrackedPopulationRegion=Region;
 }

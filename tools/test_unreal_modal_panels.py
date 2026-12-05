@@ -135,7 +135,9 @@ class TestNativeModalPanels(unittest.TestCase):
 
     def test_boss_and_quest_engravings_preserve_existing_progress(self):
         self.assertIn("const FLinearColor BossFoil", HUD)
-        self.assertIn("Phase<=3;++Phase", HUD)
+        self.assertIn("Phase<=PhaseTotal;++Phase", HUD)
+        self.assertIn("PhaseTotal=3", HUD.replace(" ", ""))
+        self.assertIn("if (!bDragonBoss && Width>=360.f)", HUD)
         self.assertIn("Phase<=Boss->BossPhase", HUD)
         self.assertIn("const FLinearColor QuestFoil", HUD)
         self.assertIn("Width*Percent,16.f", HUD)

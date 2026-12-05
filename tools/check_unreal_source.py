@@ -2559,7 +2559,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(ValidEquippedRarity(OwnedWeaponCode, 0))", self.hero_cpp)
         self.assertIn("Raw>EquipmentArmorCeiling?EquipmentArmorCeiling:Raw", armor_policy)
-        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps)*0.0001f)", self.hero_cpp)
+        self.assertIn("FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps+PreviewDragonRelicBonus(this).Armor)*0.0001f)", self.hero_cpp)
         self.assertIn("MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))", self.hero_cpp)
         self.assertIn("MoonfallAttributes::WeaponRaritySpellBonus(WeaponRarity)", hud)
         self.assertIn("Hero->GetEquipmentArmorMitigation()", hud)
@@ -3409,7 +3409,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("float MenuHealthRegenPerSecond = 2.f;", self.hero_h)
         self.assertIn("float MenuRecoveryMultiplier = 1.5f;", self.hero_h)
         self.assertIn("FMath::Clamp(MenuRecoveryMultiplier, 1.f, 2.f)", tick)
-        self.assertIn("Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost", tick)
+        self.assertIn("Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()+PreviewDragonRelicBonus(this).Mana*0.0001f) * MenuRecoveryBoost", tick)
 
     def test_menu_health_regen_waits_after_real_damage(self):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
@@ -3432,7 +3432,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[0]
         self.assertIn("GetWorld()->GetTimeSeconds() < CombatRecoveryEndsAt", tick)
         self.assertIn("FMath::Clamp(CombatManaRegenMultiplier, 0.f, 1.f)", tick)
-        self.assertIn("FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor", tick)
+        self.assertIn("FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()+PreviewDragonRelicBonus(this).Mana*0.0001f) * MenuRecoveryBoost * CombatManaFactor", tick)
         self.assertIn("CombatRecoveryEndsAt = FMath::Max(", cast)
         self.assertIn("CombatRecoveryEndsAt = FMath::Max(", damage)
         self.assertIn("Mana + FMath::Clamp(PerfectParryManaReward, 0.f, 15.f)", damage)
@@ -3768,7 +3768,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bSprintExhausted = true;", tick)
         self.assertIn("!bSprinting && !bGuarding && GetWorld()", tick)
         self.assertIn("FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f", tick)
-        self.assertIn("Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost", tick)
+        self.assertIn("Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()+PreviewDragonRelicBonus(this).Stamina*0.0001f) * StaminaDelta * MenuRecoveryBoost", tick)
         self.assertIn("FMath::IsFinite(SprintSpeedMultiplier)", tick)
         self.assertIn("float SprintAccelerationRate = 9.f;", self.hero_h)
         self.assertIn("WalkSpeed * FMath::Clamp(SprintSpeedMultiplier", tick)
@@ -3798,7 +3798,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tick = self.hero_cpp.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)", 1)[1].split(
             "void AMoonfallHeroPawn::SetupPlayerInputComponent", 1)[0]
         self.assertIn("GetTimeSeconds() >= StaminaRegenStartsAt", tick)
-        self.assertIn("FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost", tick)
+        self.assertIn("FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()+PreviewDragonRelicBonus(this).Stamina*0.0001f) * StaminaDelta * MenuRecoveryBoost", tick)
         self.assertIn("Health > 0.f", tick)
 
     def test_dodge_cooldown_is_bounded_and_never_overlaps_immunity(self):
@@ -5284,7 +5284,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_defeat_rewards_revalidate_actors_after_callbacks(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(", 1)[1].split("\nvoid AMoonfallEnemy::", 1)[0]
         guard = "if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;"
-        self.assertTrue(damage.split("OnEnemyDefeated(bLastHitWasShatter);", 1)[1].lstrip().startswith(guard))
+        for after_callback in damage.split("OnEnemyDefeated(bLastHitWasShatter);")[1:]:
+            self.assertTrue(after_callback.lstrip().startswith(guard))
         for callback, next_operation in (
             ("Hero->RegisterFinisherKill(", "const bool bSanctuaryPracticeReward"),
             ("Hero->AwardExperience(MoonfallQuestXP::EnemyReward(", "Hero->AwardEnemyCoins("),
@@ -6778,7 +6779,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Boss->DungeonBossRank <= 5", hud)
         self.assertIn("Boss->DungeonBossFamily.IsNone()", hud)
         self.assertIn("REGIONAL BOSS  |  RANK %d / 5", hud)
-        self.assertIn("PHASE %d / 3", hud)
+        self.assertIn("PHASE %d / %d", hud)
+        self.assertIn("PhaseTotal=3", hud.replace(" ", ""))
+        self.assertIn("Boss->DragonBehavior.ToString()", hud)
         self.assertIn("Boss->BossMaxHealth", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
         self.assertIn("FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f", hud)
@@ -6811,6 +6814,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "COMBO FOLLOW-UP"):
             self.assertIn('TEXT("' + label + '")', enemy)
         self.assertIn("DungeonBossAttackLabel = FText::FromString(AttackLabel);", enemy)
+        self.assertIn("if(DragonFury>0&&BossSpecialMove==DragonFury)", enemy)
+        self.assertIn("MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,AttackSequence)", enemy)
+        self.assertLess(enemy.index("DungeonBossAttackLabel = FText::FromString(AttackLabel);"),
+                        enemy.index("MoonfallLegacyDragons::FuryLabel("))
+        self.assertIn("MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,bRegionalBoss,!DivineBossId.IsNone())", enemy)
+        self.assertIn("bLegacyDragon?BossPhase:MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn)", enemy)
+        self.assertIn("MoonfallLegacyDragons::FuryMove(DragonProfileIndex,AttackSequence)", enemy)
         self.assertIn('DungeonBossAttackLabel = FText::FromString(TEXT("COMBO FOLLOW-UP"));', enemy)
         self.assertIn("DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);", enemy)
         self.assertIn("Seconds / Boss->DungeonBossAttackWarningDuration", hud)
