@@ -1344,7 +1344,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // just because a long-range spell is temporarily recovering.
    const unsigned TransitionFamilies=Mode==EFlightMode::Grounded?MoonfallDragonTactics::AllFamilies:AvailableFamilies;
    const float TransitionFacing=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
-   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves,FMath::Clamp(TransitionFacing,-1.f,1.f),DragonAttackOutcomes)>=0;
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves,FMath::Clamp(TransitionFacing,-1.f,1.f),DragonAttackOutcomes,float(Offset.Z))>=0;
    const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
    const float Height=float(Origin.Z-DungeonHomePosition.Z);
    const bool bNeedsHeight=bRegionalTactics&&(Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling)&&
@@ -1381,7 +1381,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
      &&bInitialClear
      &&MoonfallDragonTactics::ReachedFlightHeight(float(Origin.Z-DungeonHomePosition.Z),Tactics.Altitude)
-     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)>=0;
+     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,2.f,DragonAttackOutcomes,float(Offset.Z))>=0;
    if (WindupEndsAt<0.f&&!bReadyInAir) {
     FHitResult MoveHit;
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
@@ -1546,7 +1546,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
-   const bool bInside=bClear&&MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
+   const bool bInside=bClear&&MoonfallDragonTactics::VerticalReach(DragonProfileId,DragonPopulationId,Mode,Move,float(Offset.Z))&&MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
       float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
    if(bRegionalTactics)
     DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,MoonfallDragonTactics::MoveKey(DragonProfileId,Move),bInside);
@@ -1585,7 +1585,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FHitResult Recheck;
      if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
      if(!bBlocked&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
-      if(!bRegionalTactics||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)<0)return;
+      if(!bRegionalTactics||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,2.f,DragonAttackOutcomes,float(Offset.Z))<0)return;
      }
     }
    }
@@ -1593,7 +1593,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
   const float FacingDot=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f),DragonAttackOutcomes);
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f),DragonAttackOutcomes,float(Offset.Z));
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);

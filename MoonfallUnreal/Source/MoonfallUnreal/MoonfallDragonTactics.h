@@ -622,7 +622,15 @@ constexpr int MissPenalty(unsigned History,unsigned Key){
 }
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u,float FacingDot=2.f,unsigned Outcomes=0u) {
+// Grounded physical strikes have finite vertical reach. Spells and
+// aerial abilities retain their existing three-dimensional range tests.
+inline bool VerticalReach(int Species,int PopulationId,EFlightMode Mode,const FMove* Move,float Height){
+ if(!Move||!std::isfinite(Height))return false;
+ if(Mode!=EFlightMode::Grounded||Temperament(Species,PopulationId)==ETemperament::Baseline)return true;
+ const float Limit=Move==&Bite?120.f:Move==&Tail?85.f:Move==&Wing?150.f:2000.f;
+ return std::abs(Height)<=Limit;
+}
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u,float FacingDot=2.f,unsigned Outcomes=0u,float Height=0.f) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
  const auto Kind=Temperament(Id,PopulationId);
@@ -632,7 +640,7 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
  for(unsigned I=0;I<N;++I) {
   const unsigned Slot=(Cursor+I)%N;
   const auto* M=BehaviorMove(Id,Mode,Slot);
-  if(!M||Distance>M->Reach-20.f||!(AvailableFamilies&AttackFamily(Id,M)))continue;
+  if(!M||Distance>M->Reach-20.f||!(AvailableFamilies&AttackFamily(Id,M))||!VerticalReach(Id,PopulationId,Mode,M,Height))continue;
   if(Kind!=ETemperament::Baseline&&Mode==EFlightMode::Grounded&&M==&Tail&&FacingDot>0.f&&FacingDot<=1.f)continue;
   int Score=0;
   if(M==Last)Score-=100;

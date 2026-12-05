@@ -430,6 +430,16 @@ int main(){
   assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,-1.f,true));
   assert(!FinishCommittedWarning(D.Species,-1,EFlightMode::Grounded,EFlightMode::Grounded,10.f,true));
   assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,std::numeric_limits<float>::quiet_NaN(),true));
+  assert(VerticalReach(D.Species,Id,EFlightMode::Grounded,&Bite,120.f));
+  assert(!VerticalReach(D.Species,Id,EFlightMode::Grounded,&Bite,121.f));
+  assert(!VerticalReach(D.Species,Id,EFlightMode::Grounded,&Tail,-86.f));
+  assert(VerticalReach(D.Species,Id,EFlightMode::Grounded,&Wing,150.f));
+  assert(!VerticalReach(D.Species,Id,EFlightMode::Grounded,&Wing,-151.f));
+  assert(VerticalReach(D.Species,Id,EFlightMode::Grounded,&SpeciesProfile->Breath,300.f));
+  assert(VerticalReach(D.Species,-1,EFlightMode::Grounded,&Tail,200.f));
+  assert(!VerticalReach(D.Species,Id,EFlightMode::Grounded,&Bite,std::numeric_limits<float>::quiet_NaN()));
+  assert(Pick(D.Species,EFlightMode::Grounded,180.f,0,-1,Id,FamilyBasic,0u,2.f,0u,180.f)==-1||
+    VerticalReach(D.Species,Id,EFlightMode::Grounded,BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Pick(D.Species,EFlightMode::Grounded,180.f,0,-1,Id,FamilyBasic,0u,2.f,0u,180.f))),180.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
