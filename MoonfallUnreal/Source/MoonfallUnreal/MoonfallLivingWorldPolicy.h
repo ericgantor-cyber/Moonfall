@@ -158,6 +158,12 @@ constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friend
   default:return false;
  }
 }
+// Authored partners have an established romantic baseline, but any
+// actual negative relationship overrides it. Never modify saved trust.
+constexpr int AffectionTrust(int mutual,bool authoredPartners){
+ return authoredPartners&&mutual>=0&&mutual<80?80:mutual;
+}
+static_assert(AffectionTrust(0,true)==80&&AffectionTrust(-1,true)==-1&&AffectionTrust(65,false)==65,"Authored romance does not erase distrust");
 constexpr AffectionGesture AmbientAffection(int mutual,bool friendlyConsent,bool romanticConsent,bool safe,unsigned roll){
  if(!safe)return AffectionGesture::None;
  if(CanAcceptAffection(AffectionGesture::Kiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%8u==0u)return AffectionGesture::Kiss;
