@@ -35,6 +35,9 @@ public:
  // Does not toggle meshes, change anatomy, or affect gameplay.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
  FName PrivateGuestWardrobeProfile=NAME_None;
+ // Separate authored common-room appearance; default guests are unchanged.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
+ FName CommonRoomGuestWardrobeProfile=NAME_None;
  // Optional authored skeletal presentation; the native collision body remains unchanged.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
