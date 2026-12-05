@@ -445,6 +445,15 @@ constexpr int GrievanceAfter(int before,bool apology){
  if(before<0||before>100)return before;
  return apology?(before>15?before-15:0):(before<75?before+25:100);
 }
+// A verified completed promise can ease resentment, but never erase the
+// historical deed or completely resolve the remaining personal grievance.
+constexpr int GrievanceAfterKeptPromise(int before,bool betrayed,bool completed){
+ if(!betrayed||!completed||before<=1||before>100)return before;
+ return before>10?before-10:1;
+}
+static_assert(GrievanceAfterKeptPromise(40,true,true)==30,"Actions help repair broken trust");
+static_assert(GrievanceAfterKeptPromise(5,true,true)==1,"Still requires personal reconciliation");
+static_assert(GrievanceAfterKeptPromise(40,false,true)==40&&GrievanceAfterKeptPromise(40,true,false)==40,"Only completed broken promises qualify");
 constexpr bool ValidGrievance(int score){return score>0&&score<=100;}
 constexpr int EffectiveAffectionTrust(int trust,int grievance){
  return grievance>=25?-grievance:trust;
