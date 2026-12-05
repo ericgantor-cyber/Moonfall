@@ -6,7 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ARENA = ROOT / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.cpp"
-PREVIEW = ROOT / "MoonfallUnreal/Tools/create_northern_expanse_preview.py"
+PREVIEW = ROOT / "MoonfallUnreal/Tools/shiverwake_inn_editor.py"
+CREATE = ROOT / "MoonfallUnreal/Tools/create_northern_expanse_preview.py"
+UPDATE = ROOT / "MoonfallUnreal/Tools/add_shiverwake_inns_to_existing_preview.py"
 
 class InnNetwork(unittest.TestCase):
     def test_exact_mainland_count_and_road_bounds(self):
@@ -45,6 +47,18 @@ class InnNetwork(unittest.TestCase):
             for px, py in ((0,-1200),(650,-1200),(675,-850),(225,-850)):
                 self.assertGreater((x-px)**2+(y-py)**2, 440**2)
         self.assertIn('keeper.set_editor_property("social_role", unreal.Name("Innkeeper"))', source)
+
+    def test_existing_map_installer_safety(self):
+        source = PREVIEW.read_text(encoding="utf-8")
+        self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
+        self.assertIn("MoonfallNorthPreviewGameMode", source)
+        self.assertIn("Duplicate resident:", source)
+        self.assertIn("Customized innkeeper preserved:", source)
+        self.assertIn("for actor in reversed(created):", source)
+        self.assertIn("actors.destroy_actor(actor)", source)
+        self.assertIn("install_shiverwake_inns(actor_subsystem, npc_class)", CREATE.read_text())
+        self.assertIn("install_shiverwake_inns(actors, npc)", UPDATE.read_text())
+        self.assertIn("prop.set_actor_enable_collision(False)", source)
 
 if __name__ == "__main__":
     unittest.main()
