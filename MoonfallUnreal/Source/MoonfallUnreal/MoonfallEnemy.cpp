@@ -651,6 +651,18 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    }
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+   // Preview dragons grant exactly one hunt receipt and no campaign loot.
+   if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview")))) {
+    if (HasAuthority()) {
+     if (auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()) {
+      Preview->DiscoverDragon(DragonProfileId);
+      Preview->DefeatDragon(DragonProfileId);
+     }
+    }
+    SetLifeSpan(1.25f);
+    OnEnemyDefeated(bLastHitWasShatter);
+    return;
+   }
    OnEnemyDefeated(bLastHitWasShatter);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     // No campaign rewards or finisher movement from preview creatures.
@@ -1001,6 +1013,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    return;
   }
+  if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview"))))
+   if(auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>())
+    Preview->DiscoverDragon(DragonProfileId);
   if (WindupEndsAt>=0.f) {
    const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedPhase),DragonCommittedSequence);
    if (!Move || DragonCommittedPhase!=DragonFlightMode) {
