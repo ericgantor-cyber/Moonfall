@@ -43,7 +43,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES), 44)
+        self.assertEqual(len(PROFILES), 57)
 
     def test_exploration_footsteps_and_audio_option(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -62,6 +62,21 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("SfxVolume")',hero)
         self.assertIn('TEXT("SFX volume")',hud)
         self.assertNotIn("bReduceMotion",step)
+
+    def test_regional_ambience_layers(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        dungeon = (SRC / "MoonfallDungeonLayout.cpp").read_text()
+        for anchor in ("StopAmbience()", "NextAmbienceRefresh=Now+.5", "RegionFromWorldX",
+                       "WeatherFor(Region,Phase(Now,360.f))", "AmbUnderwater",
+                       "UpdateAmbienceLayer(RegionAmbience", "UpdateAmbienceLayer(WeatherAmbience",
+                       "Layer->IsPlaying()", "SfxVolume<=0.f"):
+            self.assertIn(anchor,source)
+        self.assertIn("Audio->RefreshAmbience(this,bWaterSubmerged",hero)
+        self.assertIn('TEXT("DungeonEntry")',dungeon)
+        self.assertIn('TEXT("DungeonChamber")',dungeon)
+        self.assertNotIn("SetTimer(",source)
+        self.assertEqual(len(PROFILES),57)
 
 if __name__ == "__main__":
     unittest.main()
