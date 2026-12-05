@@ -59,4 +59,37 @@ static_assert(sizeof(Perspectives)/sizeof(Perspectives[0])==12,"All professions"
 static_assert(PerspectiveCoverage(),"Unique roles with complete perspectives");
 static_assert(PersonalReply("unknown",Perspective::Work)==nullptr,"Unknown role uses generic fallback");
 static_assert(PersonalReply("Cook",static_cast<Perspective>(99))==nullptr,"Invalid perspective");
+enum class TemperamentTopic { Company, Trust, Reconciliation };
+struct TemperamentPerspective { const char* Name; const char* Company; const char* Trust; const char* Reconciliation; };
+inline constexpr TemperamentPerspective TemperamentPerspectives[]={
+ {"Balanced","I like a little company and a little quiet.","I prefer to judge people by what they do.","A disagreement need not become a feud."},
+ {"Warm","A friendly face makes the day feel shorter.","I try to look for the good in people.","I would rather talk things through than carry a quarrel home."},
+ {"Reserved","I enjoy company best in small doses.","Trust is something I give slowly.","I need time to think before I can put a disagreement behind me."},
+ {"Patient","I enjoy listening without rushing anyone.","People deserve time to show what they mean.","A little patience can mend a surprising amount."},
+ {"Proud","I like doing things well enough to stand by them.","Respect matters to me more than praise.","An apology means little until the behavior changes."},
+ {"Dutiful","I am happiest when the day's work is done properly.","Keeping promises matters more than making them.","I prefer to settle differences and get back to the work."}
+};
+constexpr const char* TemperamentReply(std::string_view name,TemperamentTopic topic){
+ for(const auto& entry:TemperamentPerspectives)if(name==entry.Name){
+  switch(topic){
+   case TemperamentTopic::Company:return entry.Company;
+   case TemperamentTopic::Trust:return entry.Trust;
+   case TemperamentTopic::Reconciliation:return entry.Reconciliation;
+  }
+ }
+ return nullptr;
+}
+constexpr bool TemperamentCoverage(){
+ for(unsigned i=0;i<sizeof(TemperamentPerspectives)/sizeof(TemperamentPerspectives[0]);++i){
+  const auto& e=TemperamentPerspectives[i];
+  if(!*e.Name||!*e.Company||!*e.Trust||!*e.Reconciliation)return false;
+  for(unsigned j=i+1;j<sizeof(TemperamentPerspectives)/sizeof(TemperamentPerspectives[0]);++j)
+   if(std::string_view(e.Name)==TemperamentPerspectives[j].Name)return false;
+ }
+ return true;
+}
+static_assert(sizeof(TemperamentPerspectives)/sizeof(TemperamentPerspectives[0])==6,"Six temperaments");
+static_assert(TemperamentCoverage(),"Complete distinct profiles");
+static_assert(TemperamentReply("unknown",TemperamentTopic::Trust)==nullptr,"Unknown temperament fallback");
+static_assert(TemperamentReply("Warm",static_cast<TemperamentTopic>(99))==nullptr,"Reject invalid topic");
 }
