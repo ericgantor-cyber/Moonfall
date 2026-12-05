@@ -10351,10 +10351,27 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
  }
 }
 
+namespace {
+// Service-only resident identities are not quest contracts. Keep the original
+// journal ordering and save whitelist unchanged (including regional objective IDs).
+bool IsRegionalInnServiceResident(FName Id){
+ static const FName InnIds[]={
+  FName(TEXT("inn_ashen_ember")),FName(TEXT("inn_ashen_cinder")),
+  FName(TEXT("inn_moonveil_leaf")),FName(TEXT("inn_moonveil_stag")),
+  FName(TEXT("inn_hollows_stone")),FName(TEXT("inn_foundry_anvil")),
+  FName(TEXT("inn_foundry_spark")),FName(TEXT("inn_frost_glass")),
+  FName(TEXT("inn_frost_wolf")),FName(TEXT("inn_eclipse_moon")),
+  FName(TEXT("inn_eclipse_raven"))
+ };
+ for(const FName InnId:InnIds)if(Id==InnId)return true;
+ return false;
+}
+}
 bool AMoonfallHeroPawn::CanOpenInnServices() const {
  const auto* Resident=FocusedResident.Get();
  return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor
-  &&IsNamedMoonfallResident(Resident->ResidentId)&&Resident->SocialRole==FName(TEXT("Innkeeper"))
+  &&(IsNamedMoonfallResident(Resident->ResidentId)||IsRegionalInnServiceResident(Resident->ResidentId))
+  &&Resident->SocialRole==FName(TEXT("Innkeeper"))
   &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&GetDiplomaticDelegateZone()==INDEX_NONE;
 }
