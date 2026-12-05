@@ -109,7 +109,7 @@ static_assert(LeisureWindow(19.5f,0,true,true,true),"Safe evening leisure");
 static_assert(!LeisureWindow(19.5f,0,false,true,true)&&!LeisureWindow(19.5f,0,true,false,true),"Danger and specialist roles win");
 static_assert(!LeisureWindow(19.5f,0,true,true,false)&&!LeisureWindow(12.f,0,true,true,true),"Never replace work or meals");
 // Occasional workplace friction is mild, deterministic, and never creates hostility.
-enum class SocialOutcome { Ordinary, Disagreement, Reconciliation, Rivalry, Solidarity };
+enum class SocialOutcome { Ordinary, Disagreement, Reconciliation, Rivalry, Solidarity, FriendlyConflict, Disappointment };
 constexpr bool IsRivalPair(int first,int second){return first<=-20||second<=-20;}
 constexpr bool IsHatefulPair(int first,int second){return first<=-80||second<=-80;}
 constexpr bool CanShowRivalry(bool sameSettlement,bool safe,bool nearby,int first,int second){
@@ -141,6 +141,14 @@ constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,
  // A rare recurring workplace conflict can deepen an existing grudge.
  if(workplace&&sharedActivity&&listenerTrust<0&&listenerTrust>-20&&speakerTrust<15
      &&personality.FrictionPeriod>0&&roll%(personality.FrictionPeriod*2u)==1u)return SocialOutcome::Rivalry;
+ // Even friends may disagree during shared work. This is not betrayal.
+ if(workplace&&sharedActivity&&speakerTrust>=60&&listenerTrust>60
+     &&roll%(personality.Kind==Temperament::Proud?32u:64u)==3u)
+  return SocialOutcome::FriendlyConflict;
+ // Unequal expectations may cause disappointment, but never punish
+ // someone for declining conversation or affection.
+ if(sharedActivity&&listenerTrust>=60&&speakerTrust>=15&&speakerTrust<40
+     &&roll%32u==5u)return SocialOutcome::Disappointment;
  // Established mutual friends can deepen loyalty through rare shared moments.
  if(sharedActivity&&speakerTrust>=60&&listenerTrust>=60&&listenerTrust<85
      &&roll%(personality.Kind==Temperament::Dutiful?8u:personality.Kind==Temperament::Warm?10u:16u)==0u)
@@ -152,6 +160,8 @@ constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,
 }
 constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome,Personality personality=PersonalityFor(0)){
  if(score<=-20||score>100)return 0;
+ if(outcome==SocialOutcome::FriendlyConflict)return sharedActivity&&score>60?-1:0;
+ if(outcome==SocialOutcome::Disappointment)return 0;
  if(outcome==SocialOutcome::Solidarity)return sharedActivity&&score>=60&&score<85?1:0;
  if(outcome==SocialOutcome::Rivalry&&sharedActivity&&score<0)return score<=-16?-20-score:-4;
  if(outcome==SocialOutcome::Disagreement&&sharedActivity&&score>=0&&score<15)return -3;
@@ -182,6 +192,11 @@ static_assert(ResolveSocialOutcome(59,60,true,false,16)==SocialOutcome::Ordinary
 static_assert(ResolveSocialOutcome(60,60,false,false,16)==SocialOutcome::Ordinary,"Shared experience required");
 static_assert(SocialExchangeDelta(84,true,SocialOutcome::Solidarity)==1&&SocialExchangeDelta(85,true,SocialOutcome::Solidarity)==0,"Loyalty cap");
 static_assert(SocialExchangeDelta(-20,true,SocialOutcome::Solidarity)==0,"No hostility bypass");
+static_assert(ResolveSocialOutcome(70,70,true,true,3)==SocialOutcome::FriendlyConflict,"Friends may disagree over work");
+static_assert(ResolveSocialOutcome(70,70,true,false,3)==SocialOutcome::Ordinary,"No conflict without workplace context");
+static_assert(ResolveSocialOutcome(25,70,true,false,5)==SocialOutcome::Disappointment,"Unequal friendship expectations");
+static_assert(SocialExchangeDelta(61,true,SocialOutcome::FriendlyConflict)==-1&&SocialExchangeDelta(60,true,SocialOutcome::FriendlyConflict)==0,"Incidental conflict cannot erase friendship");
+static_assert(SocialExchangeDelta(70,true,SocialOutcome::Disappointment)==0,"Disappointment is not punishment");
 constexpr bool LoyalPair(int first,int second){return first>=80&&second>=80;}
 static_assert(LoyalPair(80,80)&&!LoyalPair(80,79),"Mutual loyalty only");
 // Rank equally eligible casual partners by mutual trust, without overriding
@@ -211,8 +226,10 @@ static_assert(SocialWillingness(PersonalityFor(1),0,false)>SocialWillingness(Per
 static_assert(SocialWillingness(PersonalityFor(2),60,true)>SocialWillingness(PersonalityFor(2),0,false),"Friends and shared interests encourage contact");
 static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends sometimes decline");
 static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
-enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense };
+enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense, Disappointed };
 constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
+ if(outcome==SocialOutcome::FriendlyConflict)return SocialReaction::Annoyed;
+ if(outcome==SocialOutcome::Disappointment)return SocialReaction::Disappointed;
  if(outcome==SocialOutcome::Solidarity)return SocialReaction::Pleased;
  if(outcome==SocialOutcome::Rivalry)return SocialReaction::Tense;
  if(outcome==SocialOutcome::Disagreement)return SocialReaction::Annoyed;
@@ -227,11 +244,13 @@ constexpr const char* SocialReactionName(SocialReaction reaction){
   case SocialReaction::Reassured:return "Reassured";
   case SocialReaction::Annoyed:return "Annoyed";
   case SocialReaction::Tense:return "Tense";
+  case SocialReaction::Disappointed:return "Disappointed";
   case SocialReaction::Comfortable:return "Comfortable";
   default:return "Neutral";
  }
 }
 constexpr double SocialReactionDuration(SocialReaction reaction,Temperament temperament){
+ if(reaction==SocialReaction::Disappointed)return temperament==Temperament::Proud?20.0:12.0;
  if(reaction==SocialReaction::Tense)return 16.0;
  if(reaction==SocialReaction::Annoyed)return temperament==Temperament::Proud?24.0:12.0;
  if(reaction==SocialReaction::Reassured)return temperament==Temperament::Patient?20.0:12.0;
