@@ -3240,6 +3240,14 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_dungeon_victories_accelerate_safe_regional_recovery(self):
+        simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("VictoryRecovery(40,5,true)==40",simulation)
+        self.assertIn("VictoryRecovery(1,5,false)==0",simulation)
+        self.assertIn("VictoryRecovery(RegionalPressure[Z],Victories,bCombatNearby&&LocalRegion==Z)",mode)
+        self.assertLess(mode.index("RegionalBossVictories[Z]=Victories;"),mode.index("VictoryRecovery(RegionalPressure[Z]"))
+
     def test_regional_victory_reports_reflect_confirmed_dungeon_progress(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
