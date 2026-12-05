@@ -26,7 +26,7 @@ bool FMoonfallProtectedResidentDamageTest::RunTest(const FString& Parameters)
  const FDamageEvent Generic;
  const FPointDamageEvent Point;
  const FRadialDamageEvent Radial;
- for(const TCHAR* Role:{TEXT("Merchant"),TEXT("Blacksmith"),TEXT("Innkeeper"),TEXT("QuestGiver")}){
+ for(const TCHAR* Role:{TEXT("Merchant"),TEXT("Blacksmith"),TEXT("Innkeeper"),TEXT("Cook"),TEXT("QuestGiver")}){
   NPC->SocialRole=FName(Role);
   TestTrue(FString::Printf(TEXT("%s protected"),Role),NPC->IsProtectedResident());
   TestEqual(TEXT("Generic damage blocked"),NPC->TakeDamage(25.f,Generic,nullptr,nullptr),0.f);
