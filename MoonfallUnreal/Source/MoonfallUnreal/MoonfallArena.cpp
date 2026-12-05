@@ -409,6 +409,7 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
  if(GetWorld())GetWorldTimerManager().ClearTimer(CampaignDragonTimer);
+ CampaignDragonState.Flush();
  for(const auto& Enemy:CampaignDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
  CampaignDragons.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
@@ -1006,6 +1007,8 @@ void AMoonfallArena::BuildCampaignDragonRoosts() {
    CampaignDragonSigns.Add(Sign);
   }
  }
+ CampaignDragonState.Load(GetWorld());
+ if(CampaignDragonState.bBlocked)return;
  CampaignDragons.SetNum(Count);
  GetWorldTimerManager().SetTimer(CampaignDragonTimer,this,&AMoonfallArena::UpdateCampaignDragonPopulation,1.f,true);
 }
@@ -1015,11 +1018,12 @@ void AMoonfallArena::RecordCampaignDragonDefeat(AMoonfallEnemy* Enemy) {
  if(D.Id<0||D.Region<0||D.Region>=MoonfallCampaignDragons::Count||
     !CampaignDragons.IsValidIndex(D.Region)||CampaignDragons[D.Region].Get()!=Enemy||
     D.Species!=Enemy->DragonProfileId)return;
- if(CampaignDragonDefeats.Mark(D.Id))bDragonWaitForDeparture[D.Region]=true;
+ if(CampaignDragonState.Record(D.Id))bDragonWaitForDeparture[D.Region]=true;
 }
 void AMoonfallArena::UpdateCampaignDragonPopulation() {
  using namespace MoonfallCampaignDragons;
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(CampaignDragonFloors)||CampaignDragons.Num()!=Count)return;
+ if(!CampaignDragonState.Flush())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
  if(!IsValid(Hero)||Hero->Health<=0.f||Hero->IsNearStartingSanctuary())return;
  if(Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||
@@ -1036,7 +1040,7 @@ void AMoonfallArena::UpdateCampaignDragonPopulation() {
    continue;
   }
   if(IsValid(CampaignDragons[Zone])||Distance>2400.f||Distance<1500.f)continue;
-  const auto D=MoonfallDragonPopulation::Get(CampaignDragonDefeats.Next(Zone));
+  const auto D=MoonfallDragonPopulation::Get(CampaignDragonState.Defeats.Next(Zone));
   if(D.Id<0)continue;
   FHitResult Ground;
   if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Query)||
