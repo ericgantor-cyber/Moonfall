@@ -492,7 +492,7 @@ int main(){
         self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
-        self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn)?",movement)
+        self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
         self.assertIn("FMath::Square(180.0):bNearHero",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
