@@ -392,12 +392,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
   const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
-  // Stable per-resident variation, independent of tick/frame or spawn order.
-  const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
-  Context.courage=bGuard?.95f:(bScout?.7f:.2f+Temperament*.4f);
+  // Independent personality traits derived from stable authored identity.
+  const FTCHARToUTF8 StableId(*ResidentId.ToString());
+  const auto Profile=MoonfallWorldPolicy::PersonalityFor(MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
+  Context.courage=bGuard?.95f:(bScout?.7f:Profile.Courage);
   Context.aggression=bGuard?.7f:.1f;
-  Context.sociability=bMerchant?.8f:.3f+Temperament*.5f;
-  Context.diligence=bMerchant?.9f:.4f+Temperament*.5f;
+  Context.sociability=bMerchant?.8f:Profile.Sociability;
+  Context.diligence=bMerchant?.9f:Profile.Diligence;
   Context.canDefend=bGuard;
   Context.danger=Alert==MoonfallLivingSimulation::EAlertReaction::Normal?0.f:.7f;
   Context.storm=MoonfallLivingSimulation::Severe(Weather)&&!bGuard;
@@ -740,6 +741,12 @@ bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
  return !bHit || Hit.GetActor() == this;
 }
 FString AMoonfallWorldNPC::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
+FString AMoonfallWorldNPC::GetSocialTemperament() const {
+ if(ResidentId.IsNone())return TEXT("Balanced");
+ const FTCHARToUTF8 StableId(*ResidentId.ToString());
+ const auto Profile=MoonfallWorldPolicy::PersonalityFor(MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
+ return UTF8_TO_TCHAR(MoonfallWorldPolicy::TemperamentName(Profile.Kind));
+}
 FString AMoonfallWorldNPC::GetCurrentActivity() const {
  // Weather-aware daily shifts: queried on demand, never on an NPC Tick.
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
