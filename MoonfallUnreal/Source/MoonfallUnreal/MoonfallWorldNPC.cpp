@@ -806,8 +806,9 @@ FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,int32 Ch
  if(Gesture==AffectionGesture::None)return FString();
  const auto Mood=GetEmotionalState(Hero);
  const bool bComfortable=Mood==EMoonfallNpcMood::Calm||Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal;
- const bool bRomantic=bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone();
- if(!CanAcceptAffection(Gesture,GetBondWithHero(Hero),bAcceptFriendlyAffection,bRomantic,
+ const int32 Stage=Hero->GetCourtshipStage(ResidentId);
+ const bool bRomantic=bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone()&&Stage>=2;
+ if(!CanAcceptAffection(Gesture,CourtshipTrust(Stage,GetBondWithHero(Hero)),bAcceptFriendlyAffection,bRomantic,
       bComfortable&&Hero->GetFactionReputation(FactionId)>=0))
   return TEXT("I would rather not right now.");
  RecordAffectionCooldown();
