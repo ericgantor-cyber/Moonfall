@@ -14,7 +14,15 @@ inline constexpr FTactics Tactics[]={
  {5,6,11,350,320,310,135,1.7f,330,false}, // eclipse: mobile hunter
  {3,5,16,280,250,285,150,1.7f,190,true}, // infernal: close assault
  {6,6,12,360,310,280,105,2.2f,400,false}, // moon: patient caster
- {5,5,14,320,290,300,130,1.85f,300,false} // time: alternating pressure
+ {5,5,14,320,290,300,130,1.85f,300,false},
+ {3,4,17,240,210,250,150,1.8f,185,true},
+ {5,6,12,320,285,300,120,2.0f,340,false},
+ {4,5,16,260,230,260,140,1.9f,220,true},
+ {6,7,11,370,320,310,105,2.25f,410,false},
+ {3,4,20,210,180,220,95,2.2f,160,true},
+ {4,5,10,390,340,340,145,1.65f,300,false},
+ {6,6,12,350,310,320,115,2.0f,360,false},
+ {3,5,18,270,245,275,155,1.8f,180,true}
 };
 constexpr const FTactics* Get(int Id){return Profile(Id)?&Tactics[Id]:nullptr;}
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
