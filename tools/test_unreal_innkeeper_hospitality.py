@@ -184,13 +184,13 @@ class InnkeeperIntegration(unittest.TestCase):
     def test_nearby_spill_reactions_are_local_and_edge_triggered(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         header = (ROOT / "MoonfallWorldNPC.h").read_text()
-        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("if(IsActorBeingDestroyed()||bAtInn)return;",1)[0]
+        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("if(bAtInn){UpdateActivityPose(true,false);return;}",1)[0]
         for guard in ("bPatronRole||bInnkeeper||bCook||bMaid", "bSafePatron", "NM_DedicatedServer", "GetInnSpill(SettlementId", "FMath::Square(250.0)", "bNearbySpill&&!bNoticedNearbyInnSpill", "bNoticedNearbyInnSpill=bNearbySpill", "OnNearbyInnSpill(bDrinkSpill)"):
             self.assertIn(guard, reaction)
         self.assertNotIn("SpawnActor", reaction)
         self.assertNotIn("SetActorLocation", reaction)
         self.assertIn("void OnNearbyInnSpill(bool bDrink);", header)
-        self.assertLess(npc.index("OnNearbyInnSpill(bDrinkSpill)"), npc.index("if(IsActorBeingDestroyed()||bAtInn)return;"))
+        self.assertLess(npc.index("OnNearbyInnSpill(bDrinkSpill)"), npc.index("if(bAtInn){UpdateActivityPose(true,false);return;}"))
         safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
 
@@ -385,7 +385,7 @@ class InnkeeperIntegration(unittest.TestCase):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
-        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
+        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", "if(bAtInn){UpdateActivityPose(true,false);return;}", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
             self.assertIn(token, npc)
         for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(Guest->SettlementId)", "InnStations.Find(NPC)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
             self.assertIn(token, mode)
