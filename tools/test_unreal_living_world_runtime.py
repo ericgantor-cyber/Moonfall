@@ -2979,7 +2979,7 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
         self.assertIn("OnAmbientConversation",helper)
         casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
-        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","CasualTrustDelta(Score,bSharedActivity)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
+        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","SocialExchangeDelta(Score,bSharedActivity,Outcome)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
             self.assertIn(token,casual)
         self.assertNotIn("PublishObservation(",casual)
         self.assertNotIn("RelayRumor(",casual)
@@ -2994,5 +2994,20 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("sharedActivity?65:25",policy)
         self.assertIn("CasualTrustDelta(64,true)==1",policy)
         self.assertIn("CasualTrustDelta(-20,true)==0",policy)
+
+    def test_social_disagreements_and_reconciliation_are_bounded(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        for token in ("roll%16u==0","speakerTrust<15","listenerTrust<15","listenerTrust<0","score<-3?3:-score","score<=-20"):
+            self.assertIn(token,policy)
+        exchange=society.split("bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
+        self.assertIn("if(!CanShareCasualConversation",exchange)
+        self.assertIn("if(!bKnown||Delta!=0)",exchange)
+        self.assertIn("R.LastAmbientTrustAt=FPlatformTime::Seconds()",exchange)
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertIn('SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome',helper)
+        self.assertIn("!Outcome.IsNone()?Outcome:",helper)
 
 if __name__=="__main__":unittest.main()
