@@ -957,6 +957,35 @@ void AMoonfallArena::BeginPlay() {
  for(int32 I=0;I<3;++I)
   SpawnInnMaid(TEXT("PipHearthfoot"),I,CrossroadsMaidNames[I],FName(TEXT("Crossroads")),
     FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-350.f,-1050.f+350.f*I,60.f));
+ // Named guests are ordinary non-contract residents; their home is a lodging spot.
+ const auto SpawnInnGuest=[this](const FString& InnId,int32 Index,const TCHAR* Name,FName Settlement,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName GuestId(*FString::Printf(TEXT("%s_guest_%d"),*InnId,Index+1));
+  UClass* GuestClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(GuestId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))GuestClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Guest=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(GuestClass,Pose,this,nullptr,
+      ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Guest))return;
+  Guest->ResidentId=GuestId;
+  Guest->DisplayName=FText::FromString(Name);
+  static const TCHAR* Lines[]={TEXT("I'm traveling to the next settlement. A warm meal makes the road easier."),
+    TEXT("I trade stories with the other guests when the day's work is done."),
+    TEXT("I've come to rest after exploring the ruins. There are strange things out there.")};
+  Guest->Greeting=FText::FromString(Lines[Index%3]);
+  Guest->SettlementId=Settlement;
+  Guest->FactionId=FName(TEXT("Wanderers"));
+  Guest->RaceId=Race;
+  Guest->SocialRole=FName(TEXT("Guest"));
+  Guest->InteractRange=300.f;
+  Guest->FinishSpawning(Pose);
+ };
+ static const TCHAR* CrossroadsGuestNames[]={TEXT("Tobin Wayfarer"),TEXT("Mae Briar"),TEXT("Elias Vale")};
+ for(int32 I=0;I<3;++I)
+  SpawnInnGuest(TEXT("PipHearthfoot"),I,CrossroadsGuestNames[I],FName(TEXT("Crossroads")),I,
+     GetActorLocation()+FVector(-150.f,-1050.f+350.f*I,60.f));
  // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
  // Use the road's existing collision-backed surface; shelters are nonblocking.
  if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
@@ -994,6 +1023,20 @@ void AMoonfallArena::BeginPlay() {
    {TEXT("Cora Raven"),TEXT("Dina Shade"),nullptr}
   };
   static_assert(UE_ARRAY_COUNT(MaidNames)==UE_ARRAY_COUNT(Inns),"Match housekeeping roster");
+  static const TCHAR* GuestNames[][3]={
+   {TEXT("Rafe Ember"),TEXT("Lina Flint"),TEXT("Oren Ash")},
+   {TEXT("Milo Cinder"),TEXT("Vessa Road"),nullptr},
+   {TEXT("Eryn Leaf"),TEXT("Fenn Grove"),TEXT("Lyra Fern")},
+   {TEXT("Tarin Brook"),TEXT("Carys Vale"),nullptr},
+   {TEXT("Dain Stone"),TEXT("Mira Quartz"),TEXT("Hale Deep")},
+   {TEXT("Bram Brass"),TEXT("Sina Steel"),TEXT("Kell Copper")},
+   {TEXT("Jax Soot"),TEXT("Nia Spark"),nullptr},
+   {TEXT("Alrik Snow"),TEXT("Sari Ice"),TEXT("Fen Glass")},
+   {TEXT("Rurik Frost"),TEXT("Mara Pine"),nullptr},
+   {TEXT("Iven Moon"),TEXT("Luna Dusk"),TEXT("Cai Night")},
+   {TEXT("Daren Raven"),TEXT("Esme Shade"),nullptr}
+  };
+  static_assert(UE_ARRAY_COUNT(GuestNames)==UE_ARRAY_COUNT(Inns),"Match guest roster");
   int32 CookIndex=0;
   auto* Shelter=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnShelters"));
   if(IsValid(Shelter)){
@@ -1034,6 +1077,11 @@ void AMoonfallArena::BeginPlay() {
     SpawnInnMaid(Inn.Id,I,MaidNames[CookIndex-1][I],FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
        GetActorTransform().TransformPosition(Local+MaidOffset));
    }
+   const int32 GuestCount=Inn.Slot==0?3:2;
+   const FVector GuestOffsets[]={FVector(-440.f,0.f,0.f),FVector(440.f,0.f,0.f),FVector(0.f,-240.f,0.f)};
+   for(int32 I=0;I<GuestCount;++I)
+    SpawnInnGuest(Inn.Id,I,GuestNames[CookIndex-1][I],FName(Inn.Settlement),(Inn.Race+I+1)%12,
+       GetActorTransform().TransformPosition(Local+GuestOffsets[I]));
    // Independent roadside settlements otherwise have no eligible patrons.
    // Emberwatch's existing scout/merchant are excluded by hospitality policy.
    if(Inn.Slot==1 || Inn.Zone==0){
