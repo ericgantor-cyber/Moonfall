@@ -42,6 +42,20 @@ inline bool HuntCandidate(bool Eligible,bool OptedIn,bool PlayerClear,float Heal
 inline float HuntDamage(float MaxHealth){
  return std::isfinite(MaxHealth)&&MaxHealth>0.f?MaxHealth*.35f:0.f;
 }
+// Prey move away from an actually perceived predator, never an unseen
+// global actor. The short escape memory expires even if the hunter persists.
+inline bool CanFlee(float Now,float Until,float PredatorDistance,float PlayerDistance,bool Protected,bool Immobilized){
+ return !Protected&&!Immobilized&&std::isfinite(Now)&&std::isfinite(Until)&&Now<Until&&Now>=0.f&&std::isfinite(PredatorDistance)&&PredatorDistance>=0.f&&PredatorDistance<=900.f&&std::isfinite(PlayerDistance)&&PlayerDistance>1800.f;
+}
+inline float EscapeSpeed(float Base,float Delta,bool Wounded){
+ if(!std::isfinite(Base)||!std::isfinite(Delta)||Base<=0.f||Delta<=0.f)return 0.f;
+ const float SafeBase=Base>400.f?400.f:Base;
+ const float SafeDelta=Delta>.1f?.1f:Delta;
+ return SafeBase*SafeDelta*(Wounded?.85f:1.35f);
+}
+inline bool EscapeGround(float NormalZ,float HeightDelta,float HomeDistance,float OldPredatorDistance,float NewPredatorDistance){
+ return std::isfinite(NormalZ)&&NormalZ>=.7f&&NormalZ<=1.f&&std::isfinite(HeightDelta)&&std::abs(HeightDelta)<=35.f&&std::isfinite(HomeDistance)&&HomeDistance<=800.f&&HomeDistance>=0.f&&std::isfinite(OldPredatorDistance)&&OldPredatorDistance>=0.f&&std::isfinite(NewPredatorDistance)&&NewPredatorDistance>OldPredatorDistance;
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

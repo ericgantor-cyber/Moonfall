@@ -47,6 +47,8 @@ public:
  bool bDragonFeeding=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
  bool bDragonHunting=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bFleeingPredator=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
  void OnDragonHuntBite();
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
@@ -371,6 +373,10 @@ private:
  bool bPredationDamage=false;
  float LastNonPredationHitAt=-1000.f;
  TWeakObjectPtr<AMoonfallEnemy> DragonPrey;
+ TWeakObjectPtr<AMoonfallEnemy> PerceivedPredator;
+ float PredatorFleeUntil=-1.f;
+ bool AdvancePredatorEscape(float Now,float Delta,const FVector& HeroLocation,bool Staggered);
+ void NoticePredator(AMoonfallEnemy* Predator,float Now);
  float DragonHuntScanAt=-1.f,DragonHuntEndsAt=-1.f,DragonHuntBiteAt=-1.f;
  bool IsEdibleWildlife() const;
  void ReleaseDragonPrey();

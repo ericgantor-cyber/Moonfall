@@ -227,6 +227,56 @@ bool AMoonfallEnemy::IsEdibleWildlife() const {
   ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice"))),
   ActorHasTag(FName(TEXT("MoonfallQuestTarget")))||ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")))||ActorHasTag(FName(TEXT("MoonfallDungeonBoss"))));
 }
+void AMoonfallEnemy::NoticePredator(AMoonfallEnemy* Predator,float Now){
+ if(!HasAuthority()||!IsEdibleWildlife()||!ActorHasTag(FName(TEXT("MoonfallHuntPrey")))||!IsValid(Predator)||Predator->GetWorld()!=GetWorld()||Predator==this||!FMath::IsFinite(Now))return;
+ if(!FMath::IsFinite(Health)||Health<=0.f||FVector::DistSquared2D(GetActorLocation(),Predator->GetActorLocation())>FMath::Square(400.f))return;
+ if(auto* Prior=PerceivedPredator.Get()){
+  if(Prior!=Predator&&Now<PredatorFleeUntil&&FVector::DistSquared2D(GetActorLocation(),Prior->GetActorLocation())<FVector::DistSquared2D(GetActorLocation(),Predator->GetActorLocation()))return;
+ }
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallPreyNotice),false,this);
+ Query.AddIgnoredActor(Predator);
+ FHitResult Hit;
+ if(GetWorld()->LineTraceSingleByChannel(Hit,GetActorLocation(),Predator->GetActorLocation(),ECC_Visibility,Query))return;
+ PerceivedPredator=Predator;PredatorFleeUntil=Now+4.f;
+ if(PrimaryActorTick.TickInterval>.1f)SetActorTickInterval(.1f);
+}
+bool AMoonfallEnemy::AdvancePredatorEscape(float Now,float Delta,const FVector& HeroLocation,bool Staggered){
+ auto* Predator=PerceivedPredator.Get();
+ const FVector Start=GetActorLocation();
+ if(!IsValid(Predator)||Predator->IsActorBeingDestroyed()||Predator->Health<=0.f||!Predator->bDragonHunting||Predator->DragonPrey.Get()!=this||
+    !MoonfallAINutrition::CanFlee(Now,PredatorFleeUntil,float(FVector::Dist2D(Start,Predator->GetActorLocation())),float(FVector::Dist2D(Start,HeroLocation)),
+     !IsEdibleWildlife()||!ActorHasTag(FName(TEXT("MoonfallHuntPrey")))||Now-LastNonPredationHitAt<15.f||Now-LastSawHeroAt<15.f,
+     Staggered||Now<PostureBrokenUntil||MoonfallSpellBook::Frozen(ElementDebuffs,Now,true)||MoonfallSpellBook::BloodBound(ElementDebuffs,Now,MoonfallSpellBook::BloodBendingRace(RaceId)))){
+  bFleeingPredator=false;PerceivedPredator.Reset();return false;
+ }
+ const FVector Threat=Predator->GetActorLocation();
+ FVector Away=(Start-Threat).GetSafeNormal2D();
+ if(Away.IsNearlyZero())Away=GetActorForwardVector().GetSafeNormal2D();
+ if(Away.IsNearlyZero())return false;
+ const bool bWoundedPrey=MaxHealthAtSpawn>0.f&&Health/MaxHealthAtSpawn<.35f;
+ const float Step=MoonfallAINutrition::EscapeSpeed(ChaseSpeed,Delta,bWoundedPrey);
+ bFleeingPredator=true;
+ if(Step<=0.f)return true;
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallPreyEscape),false,this);
+ Query.AddIgnoredActor(Predator);
+ FHitResult CurrentFloor;
+ if(!GetWorld()->LineTraceSingleByChannel(CurrentFloor,Start,Start-FVector(0,0,180),ECC_Visibility,Query))return true;
+ const double Clearance=Start.Z-CurrentFloor.ImpactPoint.Z;
+ if(Clearance<20.0||Clearance>150.0)return true;
+ const float Sign=GetUniqueID()%2u?1.f:-1.f;
+ for(float Angle:{0.f,Sign*55.f,-Sign*55.f}){
+  FVector Candidate=Start+Away.RotateAngleAxis(Angle,FVector::UpVector)*Step;
+  FHitResult Floor;
+  if(!GetWorld()->LineTraceSingleByChannel(Floor,Candidate+FVector(0,0,40),Candidate-FVector(0,0,180),ECC_Visibility,Query))continue;
+  Candidate.Z=Floor.ImpactPoint.Z+Clearance;
+  if(!MoonfallAINutrition::EscapeGround(float(Floor.ImpactNormal.Z),float(Candidate.Z-Start.Z),float(FVector::Dist2D(Candidate,DungeonHomePosition)),float(FVector::Dist2D(Start,Threat)),float(FVector::Dist2D(Candidate,Threat))))continue;
+  FHitResult MoveHit;
+  AddActorWorldOffset(Candidate-Start,true,&MoveHit);
+  if(!GetActorLocation().Equals(Start,.001f)){SetActorRotation(FRotator(0,(GetActorLocation()-Start).Rotation().Yaw,0));break;}
+ }
+ return true;
+}
+
 void AMoonfallEnemy::ReleaseDragonPrey(){
  DragonPrey.Reset();bDragonHunting=false;DragonHuntEndsAt=-1.f;DragonHuntBiteAt=-1.f;
 }
@@ -241,7 +291,7 @@ void AMoonfallEnemy::ReleaseDragonFood(){
 void AMoonfallEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)
   if(AActor* Cache=DragonGeneratedFood.Get())if(IsValid(Cache)&&!Cache->IsActorBeingDestroyed())Cache->Destroy();
- DragonGeneratedFood.Reset();ReleaseDragonFood();
+ DragonGeneratedFood.Reset();ReleaseDragonFood();ReleaseDragonPrey();PerceivedPredator.Reset();
  if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
  Super::EndPlay(EndPlayReason);
 }
@@ -980,6 +1030,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   bDragonFeeding=false;ReleaseDragonFood();ReleaseDragonPrey();DragonMealEndsAt=-1.f;
+  bFleeingPredator=false;PerceivedPredator.Reset();
   MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;bAIUsingFoodSource=false;
   if(HasAuthority())MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
   MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
@@ -1103,6 +1154,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!IsValid(Hero) || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f) return;
  }
  const bool Staggered = Now < HitReactionEndsAt;
+ if(HasAuthority()&&PerceivedPredator.IsValid()&&AdvancePredatorEscape(Now,SafeAIDelta,Hero->GetActorLocation(),Staggered)){
+  MoonfallAINutrition::Interrupt(AINutrition);MoonfallAINutrition::Interrupt(AIHydration);
+  MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
+  bAIFeeding=false;bAIUsingFoodSource=false;bAIDrinking=false;bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
+  return;
+ }
+ bFleeingPredator=false;
  // A separate hydration clock includes both dragon families. Food wins
  // when due; hydration never heals, changes resources or stalls combat.
  if(HasAuthority()){
@@ -1739,11 +1797,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          Prey->Health,float(FVector::Dist2D(Origin,Prey->GetActorLocation())),float(FVector::Dist2D(Prey->GetActorLocation(),DungeonHomePosition)),float(Prey->GetActorLocation().Z-Origin.Z))||!FoodVisible(Prey)){
       ReleaseDragonPrey();
      }else{
+      Prey->NoticePredator(this,Now);
       Goal=Prey->GetActorLocation();
       const FVector PreyOffset=Goal-Origin;
       if(MoonfallDragonTactics::MealInReach(float(PreyOffset.Size2D()),float(PreyOffset.Z),true)){
        if(Now>=DragonHuntBiteAt){
         DragonHuntBiteAt=Now+2.f;
+        SetActorRotation(FRotator(0,PreyOffset.Rotation().Yaw,0));
         {TGuardValue<bool> PredationGuard(Prey->bPredationDamage,true);
          Prey->TakeSpellDamage(MoonfallAINutrition::HuntDamage(Prey->GetMaxHealthAtSpawn()));}
         if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
