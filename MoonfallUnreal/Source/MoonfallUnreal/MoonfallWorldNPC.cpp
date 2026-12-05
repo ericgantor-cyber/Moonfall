@@ -611,6 +611,17 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
 }
 bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!CanHeroInteract(Hero)) return false;
+ // Reuse the existing accessible Talk interaction for a stationary lore marker.
+ if(ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))) {
+  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  const auto* D=MoonfallDragonLairs::Design(DragonContractId);
+  if(!IsValid(Preview)||!D||!HasAuthority()||Hero->bWaterSwimming)return false;
+  const bool bNew=Preview->InvestigateDragon(DragonContractId);
+  LastSpokenLine=FText::FromString(FString::Printf(TEXT("%s: %s%s"),UTF8_TO_TCHAR(D->Clue),UTF8_TO_TCHAR(D->Lore),
+   bNew?TEXT(" [Lore recorded]"):Preview->HasDragonClue(DragonContractId)?TEXT(" [Already recorded]"):TEXT(" [Record unavailable]")));
+  OnDialogueStarted(Hero,LastSpokenLine);
+  return true;
+ }
  if(ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
   auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   const auto* P=MoonfallDragons::Profile(DragonContractId);
