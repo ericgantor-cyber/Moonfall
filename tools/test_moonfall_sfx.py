@@ -118,5 +118,19 @@ class SfxTests(unittest.TestCase):
         self.assertNotIn("TActorIterator",source)
         self.assertEqual(len(PROFILES),68)
 
+    def test_native_reverb_and_occlusion_lifecycle(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        for anchor in ("Attenuation.bEnableOcclusion=true", "OcclusionTraceChannel=ECC_Visibility",
+                       "OcclusionLowPassFilterFrequency=1800.f", "Attenuation.bEnableReverbSend=true",
+                       "DungeonReverb->DecayTime=2.6f", "UnderwaterReverb->DecayTime=1.2f",
+                       "ActivateReverbEffect(World,Effect", "DeactivateReverbEffect(GetWorld()",
+                       "if(Desired==ActiveReverbMode)return", "if(Desired==0){ClearReverb();return;}",
+                       "UpdateSfxFilters();RefreshReverb();"):
+            self.assertIn(anchor,source)
+        stop = source.split("void UMoonfallSfxSubsystem::StopAmbience(){",1)[1].split("void UMoonfallSfxSubsystem::UpdateAmbienceLayer(",1)[0]
+        self.assertIn("ClearReverb();",stop)
+        self.assertIn("RetiringMusic->Stop()",stop)
+        self.assertNotIn("SetTimer(",source)
+
 if __name__ == "__main__":
     unittest.main()
