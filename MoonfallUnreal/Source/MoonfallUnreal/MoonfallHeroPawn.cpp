@@ -864,11 +864,17 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
  return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces))*0.0001f;
 }
 
+static MoonfallDragonRewards::FBonuses PreviewDragonRelicBonus(const AMoonfallHeroPawn* Hero)
+{
+ const auto* Preview=Hero&&Hero->GetWorld()?Hero->GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+ return IsValid(Preview)?Preview->GetDragonRelicBonus():MoonfallDragonRewards::FBonuses{};
+}
+
 float AMoonfallHeroPawn::GetCriticalChance() const
 {
  const float TraitCrit = ValidEquippedTraitRarity(GetEquipmentSlotCode(0), 0, 1) * 0.008f;
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(0.05f + TraitCrit + GetExtraAffixBonus(1) + MoonfallAttributes::TwoPieceSetBonus(1,GetSetPieceCount(1))
-   + GetNativeRingBonuses().CritBps * 0.0001f + GetEquippedRuneBonuses().CritBps*0.0001f,
+   + GetNativeRingBonuses().CritBps * 0.0001f + GetEquippedRuneBonuses().CritBps*0.0001f + PreviewDragonRelicBonus(this).Crit*0.0001f,
    0.05f, 0.25f));
 }
 
@@ -905,7 +911,7 @@ float AMoonfallHeroPawn::GetHasteBonus() const
  return MoonfallAttributes::UnitRating(MoonfallAttributes::SecondaryRating(TraitHaste + GetExtraAffixBonus(3) + MoonfallAttributes::TwoPieceSetBonus(3,GetSetPieceCount(3))
    + MoonfallAttributes::FourPieceSetBps(3,GetSetPieceCount(3))*0.0001f
    + MoonfallAttributes::LegendaryHasteBonus(HasLegendaryPerk(2))
-   + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f,
+   + GetNativeRingBonuses().HasteBps * 0.0001f + GetEquippedRuneBonuses().HasteBps*0.0001f + PreviewDragonRelicBonus(this).Haste*0.0001f,
    0.f, 0.20f));
 }
 
@@ -928,7 +934,7 @@ float AMoonfallHeroPawn::GetMasteryBonus() const
  const float GearMastery=MoonfallAttributes::GearMasteryRating(PrimaryTierTotal+ExtraTierTotal);
  return MoonfallAttributes::SecondaryRating(GearMastery + MoonfallAttributes::ThreePieceSetBonus(1,GetSetPieceCount(1))
    + MoonfallAttributes::FourPieceSetBps(1,GetSetPieceCount(1))*0.0001f
-   + GetNativeRingBonuses().MasteryBps * 0.0001f,
+   + GetNativeRingBonuses().MasteryBps * 0.0001f + PreviewDragonRelicBonus(this).Mastery*0.0001f,
    0.f, 0.16f);
 }
 
@@ -937,7 +943,7 @@ float AMoonfallHeroPawn::GetVersatilityBonus() const
  const float TraitVersatility = ValidEquippedTraitRarity(GetEquipmentSlotCode(1), 1, 2) * 0.005f;
  return MoonfallAttributes::SecondaryRating(TraitVersatility + GetExtraAffixBonus(2) + MoonfallAttributes::TwoPieceSetBonus(2,GetSetPieceCount(2))
    + MoonfallAttributes::FourPieceSetBps(2,GetSetPieceCount(2))*0.0001f
-   + GetNativeRingBonuses().VersatilityBps * 0.0001f,
+   + GetNativeRingBonuses().VersatilityBps * 0.0001f + PreviewDragonRelicBonus(this).Versatility*0.0001f,
    0.f, 0.12f);
 }
 
@@ -2095,7 +2101,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (FMath::IsFinite(Health) && Health > 0.f && FMath::IsFinite(Mana) && FMath::IsFinite(MaxMana) && MaxMana > 0.f
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
-  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
+  Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()+PreviewDragonRelicBonus(this).Mana*0.0001f) * MenuRecoveryBoost * CombatManaFactor
       * (1.f + MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))
         + MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)
         + MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))
@@ -2197,7 +2203,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (FMath::IsFinite(Health) && Health > 0.f && !bSprinting && !bGuarding && GetWorld() && GetWorld()->GetTimeSeconds() >= StaminaRegenStartsAt
      && FMath::IsFinite(Stamina) && FMath::IsFinite(MaxStamina) && MaxStamina > 0.f
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
-  Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
+  Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()+PreviewDragonRelicBonus(this).Stamina*0.0001f) * StaminaDelta * MenuRecoveryBoost
     * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
     * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
  }
@@ -5247,7 +5253,7 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
    ValidEquippedTraitRarity(OwnedArmorCode, 1, 2) > 0.f,
    ValidEquippedRarity(OwnedArmorCode, 1), GetVersatilityBonus(),
    GetSetPieceCount(2), HasLegendaryPerk(1), ShieldProtection);
- return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps)*0.0001f);
+ return FMath::Min(MoonfallAttributes::EquipmentArmorCeiling,Base+(Runes.ProtectionBps+Runes.GuardianBps+PreviewDragonRelicBonus(this).Armor)*0.0001f);
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
@@ -11450,8 +11456,11 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(Choice==3&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
-  const bool bCrafted=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&!IsRecentlyInCombatForAmbientAI()&&Preview->CraftDragonRelic(Resident->DragonContractId);
-  ResidentFeedbackMessage=bCrafted?TEXT("Relic crafted and added to your hunt collection."):TEXT("Craft unavailable: materials, prior craft, combat or save.");
+  const bool bEligible=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&!IsRecentlyInCombatForAmbientAI();
+  const int32 Id=Resident->DragonContractId;
+  const bool bOwned=bEligible&&Preview->HasDragonCraft(Id);
+  const bool bCrafted=bEligible&&(bOwned?Preview->ToggleDragonRelic(Id):Preview->CraftDragonRelic(Id));
+  ResidentFeedbackMessage=bCrafted?(bOwned?(Preview->GetEquippedDragonRelic()==Id?TEXT("Dragon relic equipped."):TEXT("Dragon relic unequipped.")):TEXT("Relic crafted. Select Equip to activate its bonuses.")):TEXT("Action unavailable: materials, combat or save.");
   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+6.f:0.f;
   return bCrafted;
  }
