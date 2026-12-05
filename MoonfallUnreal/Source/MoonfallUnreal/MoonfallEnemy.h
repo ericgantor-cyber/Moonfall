@@ -41,6 +41,10 @@ public:
  bool GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,float& HalfWidth,bool& bActive) const;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonBehaviorChanged(FText Behavior);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ bool bDragonFeeding=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonFed(float HealthRestored);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
  float GetAquaticWarningRemaining(float Now) const;
@@ -285,6 +289,8 @@ private:
  float DragonGroundHoldUntil=-1.f;
  float DragonGroundBlockedSince=-1.f;
  float DragonFlightBlockedSince=-1.f;
+ float DragonMealDueAt=-1.f,DragonFoodScanAt=-1.f,DragonFoodGiveUpAt=-1.f,DragonMealEndsAt=-1.f;
+ TWeakObjectPtr<AActor> DragonFoodTarget;
  unsigned DragonPatrolIndex=4u;
  float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
  float DragonPatrolBestDistance=-1.f,DragonPatrolHardDeadline=-1.f;

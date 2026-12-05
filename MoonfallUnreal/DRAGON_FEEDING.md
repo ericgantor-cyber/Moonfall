@@ -1,0 +1,5 @@
+# Regional dragon feeding (UE5)
+
+Regional population dragons have hunger intervals, food preferences (meat, fish, essence), bounded food searches, terrain-following approach and a short interruptible feeding interval. A successful meal consumes one dedicated actor and restores up to 3% maximum health outside combat. No hunger damage or death. Legacy encounter dragons are unchanged.
+
+Author a disposable, nonblocking food actor and add the exact actor tag `MoonfallDragonFood`. Optional tags: `MoonfallFoodFish` or `MoonfallFoodEssence`; otherwise meat. Place on accessible terrain within 650 cm of a regional dragon's home. Do not tag quests, loot, doors, NPCs or gameplay infrastructure. Pawns, enemies and world NPCs are excluded regardless of tags. Food is consumed once, with no respawn supplied by this implementation. `bDragonFeeding` and `OnDragonFed` expose presentation hooks. This is a source-level feeding foundation: no live wildlife hunting, drinking, authored food placements, custom eating animation or persistent hunger simulation yet. Validate in UE5 before shipping.

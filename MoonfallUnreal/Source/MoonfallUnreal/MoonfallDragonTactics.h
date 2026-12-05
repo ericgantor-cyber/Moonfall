@@ -422,6 +422,33 @@ inline bool StartIdleFlight(int Species,int PopulationId,float Now,float ReadyAt
  const auto Plan=IdleFlight(Species,PopulationId);
  return Plan.Duration>0.f&&!Tracking&&!GroundOnly&&NearRoost&&std::isfinite(Now)&&std::isfinite(ReadyAt)&&ReadyAt>=0.f&&Now>=ReadyAt;
 }
+// Feeding is opt-in for regional dragons and uses real consumable world
+// actors. No player loot, living NPC, or unmarked actor is food.
+enum class EFood { Meat, Fish, Essence };
+struct FFeeding {float Interval,Duration,HealFraction; EFood Preferred;};
+constexpr FFeeding Feeding(int Species,int PopulationId){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return {};
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const bool Fish=Species==16||Species==30||Species==36||Species==38;
+ const bool Essence=Species==1||Species==2||Species==3||Species==7||Species==14||Species==20||Species==25;
+ const float Base=Kind==ETemperament::Relentless?75.f:Kind==ETemperament::Stalker?90.f:105.f;
+ return {Base+float(D.Slot%11)*2.f,Kind==ETemperament::Sentinel?4.f:3.f,.03f,Fish?EFood::Fish:Essence?EFood::Essence:EFood::Meat};
+}
+inline bool Hungry(int Species,int PopulationId,float Now,float Due,bool Threat){
+ return Feeding(Species,PopulationId).Interval>0.f&&!Threat&&std::isfinite(Now)&&std::isfinite(Due)&&Due>=0.f&&Now>=Due;
+}
+inline float FoodScore(int Species,int PopulationId,EFood Food,float Distance){
+ if(!std::isfinite(Distance)||Distance<0.f)return 1000000.f;
+ return Distance+(Feeding(Species,PopulationId).Preferred==Food?0.f:200.f);
+}
+inline bool MealInReach(float Horizontal,float Vertical,bool Clear){
+ return Clear&&std::isfinite(Horizontal)&&std::isfinite(Vertical)&&Horizontal>=0.f&&Horizontal<=140.f&&std::abs(Vertical)<=150.f;
+}
+inline float MealHealing(int Species,int PopulationId,float Health,float Maximum){
+ if(!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=Health)return 0.f;
+ return Bounded(Maximum-Health,0.f,Maximum*Feeding(Species,PopulationId).HealFraction);
+}
 // Stable local patrols vary by temperament and individual. Combat and search
 // always take priority. Patrol waypoints are suggestions, not teleport targets.
 struct FPatrolPoint {float X,Y,Wait;};

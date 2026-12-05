@@ -476,6 +476,18 @@ int main(){
   assert(!AbortBlockedFlight(D.Species,Id,EFlightMode::Landing,13.f,10.f));
   assert(!AbortBlockedFlight(D.Species,-1,EFlightMode::TakingOff,13.f,10.f));
   assert(!AbortBlockedFlight(D.Species,Id,EFlightMode::TakingOff,13.f,-1.f));
+  const auto Diet=Feeding(D.Species,Id);
+  assert(Diet.Interval>=75.f&&Diet.Interval<=125.f&&Diet.Duration>=3.f&&Diet.Duration<=4.f);
+  assert(Hungry(D.Species,Id,100.f,100.f,false));
+  assert(!Hungry(D.Species,Id,99.f,100.f,false)&&!Hungry(D.Species,Id,100.f,100.f,true));
+  assert(!Hungry(D.Species,-1,100.f,100.f,false));
+  assert(FoodScore(D.Species,Id,Diet.Preferred,100.f)==100.f);
+  assert(MealInReach(140.f,150.f,true)&&!MealInReach(141.f,0.f,true));
+  assert(!MealInReach(100.f,151.f,true)&&!MealInReach(100.f,0.f,false));
+  assert(std::abs(MealHealing(D.Species,Id,50.f,100.f)-3.f)<.001f);
+  assert(MealHealing(D.Species,Id,99.f,100.f)==1.f);
+  assert(MealHealing(D.Species,Id,0.f,100.f)==0.f);
+  assert(MealHealing(D.Species,-1,50.f,100.f)==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
