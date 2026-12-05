@@ -7,6 +7,8 @@ class AMoonfallArena;
 class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
+class UStaticMesh;
+class UStaticMeshComponent;
 #include "MoonfallSkillMastery.h"
 #include "MoonfallUnrealGameMode.generated.h"
 
@@ -70,6 +72,14 @@ public:
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
  void UnregisterLivingResident(AMoonfallWorldNPC* Resident);
+ // Transient spill incidents: at most one per settlement, bounded globally.
+ void RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink);
+ bool GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const;
+ bool ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid);
+ bool HasInnSpillClaim(FName Settlement,const AMoonfallWorldNPC* Maid) const;
+ void ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
+ bool BeginInnSpillCleanup(FName Settlement,const AMoonfallWorldNPC* Maid);
+ bool CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  // Called only after a confirmed player-caused resident death commits.
  void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
  // World-local single-player status; no persistent bounty or morality coupling.
@@ -147,6 +157,23 @@ private:
  bool bLivingResidentCacheInitialized = false;
  TWeakObjectPtr<AMoonfallArena> LivingArena;
  TArray<TWeakObjectPtr<AMoonfallWorldNPC>> LivingResidents;
+ // Optional shared puddle mesh, loaded once. Missing assets leave AI intact.
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> InnSpillVisualMesh;
+ UStaticMeshComponent* CreateInnSpillVisual(const FVector& Position,bool bDrink);
+ void PruneInnSpills(double Now);
+ struct FInnSpillIncident {
+  FVector Position=FVector::ZeroVector;
+  double ExpiresAt=0.0;
+  bool bDrink=false;
+  TWeakObjectPtr<UStaticMeshComponent> Visual;
+  TWeakObjectPtr<AMoonfallWorldNPC> Cleaner;
+  double ClaimUntil=0.0;
+  double BestDistanceSq=0.0;
+  double CleaningStartedAt=-1.0;
+  TWeakObjectPtr<AMoonfallWorldNPC> StalledCleaner;
+  double StalledUntil=0.0;
+ };
+ TMap<FName,FInnSpillIncident> InnSpills;
  // Round-robin slices 20 nearby residents every four seconds. Registers
  // more than one settlement without unbounded per-pulse NPC updates.
  int32 NextResidentPulseIndex = 0;

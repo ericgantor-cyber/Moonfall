@@ -15,6 +15,15 @@ class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallWorldNPC();
+ // Optional authored splash, dropped-food and cleanup presentation.
+ // This event never changes currency, inventory, recovery or collision.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpill(bool bDrink);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpillCleaned(bool bDrink);
+ // Local reaction only: authored glance, gesture or brief spoken line.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnNearbyInnSpill(bool bDrink);
  // Merchants, blacksmiths, innkeepers and quest givers are protected.
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
@@ -45,7 +54,7 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
  void AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false);
+                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr);
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
@@ -66,6 +75,10 @@ public:
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ FName LastPatronPresentationCue=NAME_None;
+ FName LastStaffPresentationCue=NAME_None;
+ bool bNoticedNearbyInnSpill=false;
+ bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:

@@ -16,6 +16,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -44,6 +48,8 @@ AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()
 {
  DefaultPawnClass = AMoonfallHeroPawn::StaticClass();
  HUDClass = AMoonfallCombatHUD::StaticClass();
+ static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> SpillMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+ InnSpillVisualMesh=SpillMesh.Get();
 }
 
 bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
@@ -928,6 +934,8 @@ void AMoonfallUnrealGameMode::BeginPlay()
 void AMoonfallUnrealGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
  bDungeonStartupStopped = true;
+ for(auto& Entry:InnSpills)if(auto* Visual=Entry.Value.Visual.Get())Visual->DestroyComponent();
+ InnSpills.Empty();
  if (GetWorld()) {
   GetWorldTimerManager().ClearTimer(DungeonSpawnTimer);
   GetWorldTimerManager().ClearTimer(LivingWorldPulseTimer);
@@ -1011,11 +1019,152 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
+UStaticMeshComponent* AMoonfallUnrealGameMode::CreateInnSpillVisual(const FVector& Position,bool bDrink){
+ auto* World=GetWorld();
+ auto* Arena=LivingArena.Get();
+ if(!World||GetNetMode()==NM_DedicatedServer||!IsValid(Arena)||Arena->IsActorBeingDestroyed()
+    ||!Arena->GetRootComponent()||!IsValid(InnSpillVisualMesh)||Position.ContainsNaN())return nullptr;
+ // Project onto a real flat surface rather than leaving puddles floating
+ // at capsule height. Ignore residents and the player during this trace.
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallInnSpill),false);
+ if(auto* Hero=UGameplayStatics::GetPlayerPawn(this,0))Params.AddIgnoredActor(Hero);
+ for(const auto& Ref:LivingResidents)if(Ref.IsValid())Params.AddIgnoredActor(Ref.Get());
+ FHitResult Ground;
+ if(!World->LineTraceSingleByChannel(Ground,Position+FVector(0,0,30),Position-FVector(0,0,150),ECC_Visibility,Params)
+    ||Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.Z<.95)return nullptr;
+ auto* Visual=NewObject<UStaticMeshComponent>(Arena,NAME_None,RF_Transient);
+ if(!IsValid(Visual))return nullptr;
+ Visual->SetupAttachment(Arena->GetRootComponent());
+ Visual->SetMobility(EComponentMobility::Movable);
+ Visual->SetStaticMesh(InnSpillVisualMesh);
+ Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Visual->SetGenerateOverlapEvents(false);
+ Visual->SetCanEverAffectNavigation(false);
+ Visual->SetCastShadow(false);
+ Visual->SetCullDistance(2400.f);
+ Visual->SetWorldTransform(FTransform(FRotator::ZeroRotator,Ground.ImpactPoint+FVector(0,0,1.2),
+      bDrink?FVector(.58,.36,.018):FVector(.34,.27,.032)));
+ if(auto* Material=Visual->CreateDynamicMaterialInstance(0)){
+  Material->SetVectorParameterValue(TEXT("Color"),bDrink?FLinearColor(.30f,.09f,.018f):FLinearColor(.19f,.10f,.045f));
+ }
+ Visual->RegisterComponent();
+ return Visual;
+}
+void AMoonfallUnrealGameMode::PruneInnSpills(double Now){
+ for(auto It=InnSpills.CreateIterator();It;++It){
+  if(It.Value().ExpiresAt>Now)continue;
+  if(auto* Visual=It.Value().Visual.Get())Visual->DestroyComponent();
+  It.RemoveCurrent();
+ }
+}
+
+void AMoonfallUnrealGameMode::RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink){
+ if(!HasAuthority()||!GetWorld()||Settlement.IsNone()||Position.ContainsNaN())return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return;
+ // Require a registered, nearby inn in the same settlement.
+ bool bNearInn=false;
+ for(const auto& Ref:LivingResidents){
+  const auto* NPC=Ref.Get();
+  if(IsValid(NPC)&&!NPC->IsActorBeingDestroyed()&&NPC->SettlementId==Settlement
+     &&NPC->SocialRole==FName(TEXT("Innkeeper"))&&!NPC->bAmbientVisitor
+     &&FVector::DistSquared2D(NPC->AuthoredHomeLocation,Position)<=FMath::Square(900.0)
+     &&FMath::Abs(NPC->AuthoredHomeLocation.Z-Position.Z)<=100.0){bNearInn=true;break;}
+ }
+ if(!bNearInn)return;
+ PruneInnSpills(Now);
+ // Keep the original incident until it is cleaned or expires.
+ if(InnSpills.Contains(Settlement)||InnSpills.Num()>=24)return;
+ FInnSpillIncident Incident;
+ Incident.Position=Position;Incident.ExpiresAt=Now+120.0;Incident.bDrink=bDrink;
+ Incident.Visual=CreateInnSpillVisual(Position,bDrink);
+ InnSpills.Add(Settlement,Incident);
+}
+bool AMoonfallUnrealGameMode::GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const{
+ if(!GetWorld())return false;
+ const auto* Incident=InnSpills.Find(Settlement);
+ if(!Incident||Incident->ExpiresAt<=GetWorld()->GetTimeSeconds())return false;
+ Position=Incident->Position;bDrink=Incident->bDrink;return true;
+}
+bool AMoonfallUnrealGameMode::ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()
+    ||Maid->GetWorld()!=GetWorld()||Maid->SettlementId!=Settlement
+    ||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor||!Maid->bUsePersonalityRoutines)return false;
+ auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!Incident||!FMath::IsFinite(Now)||Incident->ExpiresAt<=Now)return false;
+ const double DistanceSq=FVector::DistSquared2D(Maid->GetActorLocation(),Incident->Position);
+ if(!FMath::IsFinite(DistanceSq)||FVector::DistSquared2D(Maid->AuthoredHomeLocation,Incident->Position)>FMath::Square(900.0)
+    ||FMath::Abs(Maid->AuthoredHomeLocation.Z-Incident->Position.Z)>100.0)return false;
+ if(Incident->Cleaner.IsValid()&&Incident->ClaimUntil>Now){
+  if(Incident->Cleaner.Get()!=Maid)return false;
+  // Only progress renews the lease; a blocked worker cannot monopolize cleanup.
+  if(DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq){
+   Incident->BestDistanceSq=DistanceSq;Incident->ClaimUntil=Now+24.0;
+  }
+  return true;
+ }
+ // Give another maid a fair opportunity after an expired assignment.
+ if(Incident->Cleaner.IsValid()){
+  Incident->StalledCleaner=Incident->Cleaner;
+  Incident->StalledUntil=Now+16.0;
+  Incident->Cleaner.Reset();Incident->CleaningStartedAt=-1.0;
+ }
+ if(Incident->StalledCleaner.Get()==Maid&&Incident->StalledUntil>Now)return false;
+ Incident->Cleaner=Maid;Incident->BestDistanceSq=DistanceSq;Incident->ClaimUntil=Now+24.0;
+ Incident->CleaningStartedAt=-1.0;
+ return true;
+}
+bool AMoonfallUnrealGameMode::HasInnSpillClaim(FName Settlement,const AMoonfallWorldNPC* Maid) const{
+ if(!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed())return false;
+ const auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ return Incident&&FMath::IsFinite(Now)&&Incident->ExpiresAt>Now
+     &&Incident->Cleaner.Get()==Maid&&Incident->ClaimUntil>Now;
+}
+void AMoonfallUnrealGameMode::ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(auto* Incident=InnSpills.Find(Settlement))
+  if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();Incident->ClaimUntil=0.0;Incident->CleaningStartedAt=-1.0;}
+}
+bool AMoonfallUnrealGameMode::BeginInnSpillCleanup(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()
+    ||Maid->GetWorld()!=GetWorld()||Maid->SettlementId!=Settlement
+    ||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
+ auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!Incident||!FMath::IsFinite(Now)||Incident->ExpiresAt<=Now
+    ||Incident->Cleaner.Get()!=Maid||Incident->ClaimUntil<=Now)return false;
+ if(FVector::DistSquared2D(Maid->GetActorLocation(),Incident->Position)>FMath::Square(150.0)
+    ||FMath::Abs(Maid->GetActorLocation().Z-Incident->Position.Z)>100.0){
+  Incident->CleaningStartedAt=-1.0;return false;
+ }
+ if(Incident->CleaningStartedAt<0.0){
+  Incident->CleaningStartedAt=Now;
+  Incident->ClaimUntil=Now+24.0;
+ }
+ return true;
+}
+bool AMoonfallUnrealGameMode::CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()||Maid->GetWorld()!=GetWorld()
+    ||Maid->SettlementId!=Settlement||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
+ const auto* Claim=InnSpills.Find(Settlement);
+ if(!Claim||Claim->Cleaner.Get()!=Maid||Claim->ClaimUntil<=GetWorld()->GetTimeSeconds())return false;
+ if(Claim->CleaningStartedAt<0.0||GetWorld()->GetTimeSeconds()-Claim->CleaningStartedAt<(Claim->bDrink?8.0:12.0))return false;
+ FVector Position;bool bDrink=false;
+ if(!GetInnSpill(Settlement,Position,bDrink)
+    ||FVector::DistSquared2D(Maid->GetActorLocation(),Position)>FMath::Square(150.0)
+    ||FMath::Abs(Maid->GetActorLocation().Z-Position.Z)>100.0)return false;
+ if(auto* Incident=InnSpills.Find(Settlement))
+  if(auto* Visual=Incident->Visual.Get())Visual->DestroyComponent();
+ return InnSpills.Remove(Settlement)>0;
+}
+
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World) return;
  const float Now=World->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || Now<0.f) return;
+ PruneInnSpills(Now);
  if(auto* SocialMemory=World->GetSubsystem<UMoonfallLivingWorldSubsystem>())SocialMemory->FlushSocialMemory();
  if (!LivingArena.IsValid()) {
   for (TActorIterator<AMoonfallArena> It(World); It; ++It) {
@@ -1180,6 +1329,52 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
  bool bPursuitBudgetUsed=false;
+ // Build one bounded per-settlement inn index from the existing weak registry.
+ // Only the first valid authored inn per settlement is used; no world actor scan.
+ TMap<FName,FVector> InnHomes;
+ for(const auto& Ref:LivingResidents){
+  const auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
+     ||Inn->SettlementId.IsNone()||Inn->ResidentId.IsNone()||Inn->SocialRole!=FName(TEXT("Innkeeper"))
+     ||Inn->AuthoredHomeLocation.ContainsNaN()||InnHomes.Contains(Inn->SettlementId))continue;
+  InnHomes.Add(Inn->SettlementId,Inn->AuthoredHomeLocation);
+ }
+ // Allocate distinct gathering stations in stable registry order, not rotating
+ // update order. Excess visitors remain at home rather than crowding a station.
+ TMap<FName,uint8> InnOccupiedStations;
+ TMap<const AMoonfallWorldNPC*,FVector> InnStations;
+ if(!bCombatNearby&&!Hero->bResidentContextOpen){
+  static const FVector Stations[]={
+   FVector(-300,-100,0),FVector(-100,-100,0),FVector(100,-100,0),FVector(300,-100,0),
+   FVector(-300,-320,0),FVector(-100,-320,0),FVector(100,-320,0),FVector(300,-320,0)
+  };
+  // Give resident lodging guests first choice of stations.
+  for(int32 Pass=0;Pass<2;++Pass){
+  for(const auto& Ref:LivingResidents){
+   const auto* Guest=Ref.Get();
+   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
+      ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
+   const FName Role=Guest->SocialRole;
+   if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;
+   if(Role!=FName(TEXT("Guest"))&&Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
+      &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
+   const FVector* Inn=InnHomes.Find(Guest->SettlementId);
+   if(!Inn||FMath::Abs(Inn->Z-Guest->AuthoredHomeLocation.Z)>50.f)continue;
+   uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
+   const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
+   for(uint32 Attempt=0;Attempt<UE_ARRAY_COUNT(Stations);++Attempt){
+    const uint32 Slot=(Start+Attempt)%UE_ARRAY_COUNT(Stations);
+    const uint8 Bit=static_cast<uint8>(1u<<Slot);
+    if(Occupied&Bit)continue;
+    const FVector Target=*Inn+Stations[Slot];
+    if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
+    Occupied|=Bit;
+    InnStations.Add(Guest,Target);
+    break;
+   }
+  }
+  }
+ }
  const int32 ResidentCountAtStart=LivingResidents.Num();
  const int32 ResidentCursorAtStart=ResidentCountAtStart>0
      ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
@@ -1233,15 +1428,26 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
              FVector::DistSquared(HeroLocation,NPC->GetActorLocation()),bGuideSafe,true);
       if(bGuide)bGuideBudgetUsed=true;
       NPC->RefreshLocalWelfare(Hero,Now);
+      FVector InnPoint=FVector::ZeroVector;
+      const FVector* GatheringPoint=nullptr;
+      if(!bCombatNearby&&!Hero->bResidentContextOpen){
+       if(const FVector* Station=InnStations.Find(NPC)){
+        InnPoint=*Station;
+        GatheringPoint=&InnPoint;
+       }
+      }
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold);
+          Bond,bGuide,bHold,GatheringPoint);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
+          && NPC->LivingIntent!=TEXT("Resting in Lodging")
           && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
+          && NPC->LivingIntent!=TEXT("Eating at Inn") && NPC->LivingIntent!=TEXT("Drinking at Inn")
+          && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
