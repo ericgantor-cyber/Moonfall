@@ -222,6 +222,9 @@ public:
  // Cosmetic readout of the actual existing school attunement bonus.
  UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
  float GetWeaponAttunementVisualStrength(int32 School) const;
+ // Optional authored weapon material / animation graph input; no mesh replacement.
+ UFUNCTION(BlueprintPure, Category="Moonfall|Equipment|Appearance")
+ float GetWeaponAttunementAnimationPulse(int32 School) const;
 
  static bool MatchesEquipmentVisualCode(int32 Slot, int32 FirstItemCode, int32 LastItemCode, int32 WornCode);
 
@@ -299,6 +302,8 @@ private:
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UStaticMesh* SeraphCrownSpireMesh=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Morality|Appearance") UNiagaraSystem* SeraphCrownFireSystem=nullptr;
  double NextMoralityAdornmentRepairAt=0.0;
+ double NextAdornmentAnimationAt=0.0;
+ bool bAdornmentMotionApplied=false;
  int32 CurrentMoralityAdornmentStage=0;
  void RefreshMoralityAdornments();
  void ClearMoralityAdornments();
