@@ -2209,6 +2209,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   CharacterRig->SetAnimationState(!FMath::IsFinite(Health)||Health<=0.f?State::Defeated:bAttackPose?State::Attack:bWaterSwimming?State::Swim:Motion.bFalling?State::Airborne:
       bSprinting?State::Sprint:bGuarding?State::Alert:Motion.bMoving?State::Walk:State::Idle,AnimationNow);
  }
+ if(IsLocallyControlled()&&GetWorld())
+  if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())
+   Audio->RefreshAmbience(this,bWaterSubmerged,FMath::IsFinite(Health)&&Health>0.f
+    &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress);
  RefreshFootstepAudio(bSprinting);
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
