@@ -146,7 +146,15 @@ def main():
                 npc.set_editor_property("settlement_id", unreal.Name("Moonwatch"))
                 npc.set_editor_property("use_personality_routines", False)
                 npc.set_editor_property("ambient_visitor", True)
-            unreal.log("Expanded basin enabled: two caverns and Moonwatch settlement.")
+            # Extend the dry northern edge without placing dragons in the settlement or water.
+            roost_class = getattr(unreal, "MoonfallIslandDragonRoost", None)
+            if roost_class is None:
+                raise RuntimeError("Compile MoonfallIslandDragonRoost before installing expanded basin")
+            roost = place(roost_class, "Moonwatch Dragon Roost", (0, 3800, 80))
+            floors = roost.get_editor_property("roost_floors")
+            if floors is None or floors.get_instance_count() != 2:
+                raise RuntimeError("Dragon roost requires a continuous dry approach and landing pad")
+            unreal.log("Expanded basin enabled: two caverns, Moonwatch settlement and fourteen dragon encounters.")
         for index, label, shape, pos, scale in ocean_resources(extent.x):
             resource = place(treasure_class, label, pos)
             resource.set_editor_property("resource_index", index)
