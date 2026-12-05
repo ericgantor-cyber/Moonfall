@@ -3189,6 +3189,17 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_betrayal_counts_toward_local_welfare_and_dark_path(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        self.assertIn("MoralityChoice::Betrayal):weight=-2",policy)
+        self.assertIn("MoralityChoice::Betrayal),true)==-1",policy)
+        progress=hero.split("int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(",1)[1].split("int32 AMoonfallHeroPawn::GetActiveDiplomaticQuest(",1)[0]
+        self.assertIn("||*Choice==static_cast<int32>(MoralityChoice::Betrayal)",progress)
+        self.assertIn("HARMFUL DECISIONS",journal)
+        self.assertIn("if((Path==0&&bAid)||(Path==1&&bThreat)||bService)++Progress;",progress)
+
     def test_confirmed_broken_promise_preserves_history_and_rolls_back_contract(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
