@@ -4380,8 +4380,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
-    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const FString DivineForm=Boss->GetDivineFormName();
+  const bool bNamedDivine=!DivineForm.IsEmpty();
+  const FString BossTitle = bNamedDivine?DivineForm:(bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS")));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
@@ -4427,8 +4429,9 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
-     ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
+   const FString DivineWarning=Boss->GetDivineSignatureWarning();
+   const FString MoveName = !DivineWarning.IsEmpty()?DivineWarning:(bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+     ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK")));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
@@ -4448,10 +4451,10 @@ void AMoonfallCombatHUD::DrawHUD()
    // A fixed, non-flashing impact cue remains readable with Reduce Motion.
    if (Seconds <= 0.3f)
     HudText(TEXT("IMPACT SOON"),CueColor,X,Y+89.f,nullptr,0.78f);
-   if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
-       && Boss->DungeonBossAttackWarningDuration > 0.f) {
-    const float WarningProgress = FMath::Clamp(
-      Seconds / Boss->DungeonBossAttackWarningDuration, 0.f, 1.f);
+   const float WarningDuration=!DivineWarning.IsEmpty()?Boss->GetDivineSignatureWarningDuration():
+       (bRegionalBoss?Boss->DungeonBossAttackWarningDuration:0.f);
+   if (FMath::IsFinite(WarningDuration) && WarningDuration > 0.f) {
+    const float WarningProgress = FMath::Clamp(Seconds / WarningDuration, 0.f, 1.f);
     HudRect(FLinearColor(0.25f,0.13f,0.09f),X,Y+73.f,Width,4.f);
     HudRect(CueColor,
       X,Y+73.f,Width*WarningProgress,4.f);
