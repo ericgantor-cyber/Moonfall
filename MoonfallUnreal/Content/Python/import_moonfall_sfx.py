@@ -115,4 +115,4 @@ for name in names:
     asset = unreal.EditorAssetLibrary.load_asset(destination + "/" + name)
     if not isinstance(asset, unreal.SoundBase):
         raise RuntimeError("Missing or invalid SFX asset: " + name)
-unreal.log("Moonfall prototype SFX bank ready. Add /Game/MoonfallAudio/SFX to always-cook directories before packaging.")
+unreal.log("Moonfall prototype SFX bank verified. Packaging uses the configured always-cook directory.")
