@@ -1,5 +1,6 @@
 #include "MoonfallArena.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallCampaignDragonSites.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallChronicle.h"
@@ -36,6 +37,11 @@ AMoonfallArena::AMoonfallArena() {
  SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
  DungeonRoad = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DungeonRoad"));
  DungeonRoad->SetupAttachment(GetRootComponent());
+ CampaignDragonFloors=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("CampaignDragonFloors"));
+ CampaignDragonFloors->SetupAttachment(GetRootComponent());
+ CampaignDragonFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ CampaignDragonFloors->SetCollisionResponseToAllChannels(ECR_Block);
+ CampaignDragonFloors->SetCullDistances(16000,26000);
  RegionalWaystationFloors = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("RegionalWaystationFloors"));
  RegionalWaystationFloors->SetupAttachment(GetRootComponent());
  RegionalWaystationFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -57,6 +63,7 @@ AMoonfallArena::AMoonfallArena() {
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   DungeonRoad->SetStaticMesh(Cube.Object);
+  CampaignDragonFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationFloors->SetStaticMesh(Cube.Object);
   RegionalWaystationRuins->SetStaticMesh(Cube.Object);
  }
@@ -401,6 +408,8 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
+ for(auto* Enemy:CampaignDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
+ CampaignDragons.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
   if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
    Light->SetIntensity(CelestialBaseIntensity);
@@ -548,6 +557,7 @@ void AMoonfallArena::BeginPlay() {
   DungeonRoad->AddInstance(FTransform(FRotator::ZeroRotator,
     FVector(X, -2500.f, -20.f), FVector(13.5f, 9.f, 0.4f)));
  }
+ BuildCampaignDragonRoosts();
  // Bounded silhouette landmarks and nonshadow weather lights, outside the road.
  CreateRegionalLandmarks();
  // One readable sign for each five-dungeon zone. UI/map code can also obtain
@@ -967,4 +977,50 @@ void AMoonfallArena::BeginPlay() {
   }
  }
 #endif
+}
+
+void AMoonfallArena::BuildCampaignDragonRoosts() {
+ if(!bEnableCampaignDragonRoosts||!HasAuthority()||!GetWorld()||
+    !GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()||
+    !IsValid(CampaignDragonFloors)||!CampaignDragonFloors->GetStaticMesh()||CampaignDragons.Num()>0)return;
+ using namespace MoonfallCampaignDragons;
+ CampaignDragonFloors->ClearInstances();
+ for(int32 Zone=0;Zone<Count;++Zone) {
+  const auto* Site=Get(Zone);
+  const float X=CenterX(Zone);
+  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,LairY,-20),FVector(32,32,.4f)));
+  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,(LairY+RoadY)*.5f,-20),FVector(6,45,.4f)));
+  auto* Sign=NewObject<UTextRenderComponent>(this);
+  if(IsValid(Sign)) {
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetGenerateOverlapEvents(false);
+   Sign->SetText(FText::FromString(FString::Printf(TEXT("%s | LV %d"),UTF8_TO_TCHAR(Site->Lair),Site->Level)));
+   Sign->SetWorldSize(44.f);
+   Sign->SetRelativeLocation(FVector(X,LairY-1500.f,200));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->RegisterComponent();
+   CampaignDragonSigns.Add(Sign);
+  }
+ }
+ // Spawn only on a verified walkable lair surface. Never in the sanctuary,
+ // on the road or within the original dungeon boss registry.
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallCampaignDragonGround),false);
+ for(int32 Zone=0;Zone<Count;++Zone) {
+  const auto* Site=Get(Zone);
+  const FVector Center=GetActorTransform().TransformPosition(FVector(CenterX(Zone),LairY,0));
+  FHitResult Ground;
+  if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Query)||
+     Ground.GetComponent()!=CampaignDragonFloors.Get()||Ground.ImpactNormal.Z<.7f)continue;
+  const FVector Landing=Ground.ImpactPoint+FVector(0,0,100);
+  if(GetWorld()->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(75.f),Query))continue;
+  const FTransform Spawn(FRotator::ZeroRotator,Landing);
+  auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Enemy))continue;
+  Enemy->DragonProfileId=Site->Profile;
+  Enemy->EncounterLevelOverride=Site->Level;
+  Enemy->Tags.AddUnique(FName(TEXT("MoonfallCampaignDragon")));
+  Enemy->FinishSpawning(Spawn);
+  if(IsValid(Enemy))CampaignDragons.Add(Enemy);
+ }
 }
