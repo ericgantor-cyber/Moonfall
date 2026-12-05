@@ -172,6 +172,14 @@ void UMoonfallSfxSubsystem::SetMusicVolume(float Volume){
  if(IsValid(MusicLayer.Get()))MusicLayer->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume);
  if(IsValid(RetiringMusic.Get()))RetiringMusic->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume);
 }
+void UMoonfallSfxSubsystem::EmitDragonEvent(AActor* Dragon,FName Cue){
+ if(!IsInGameThread()||!IsValid(Dragon)||Dragon->IsActorBeingDestroyed()||!GetWorld()
+    ||Dragon->GetWorld()!=GetWorld()||GetWorld()->GetNetMode()==NM_DedicatedServer)return;
+ static const FName Allowed[]={FName(TEXT("DragonRoar")),FName(TEXT("DragonBreath")),
+  FName(TEXT("DragonWingbeat")),FName(TEXT("DragonTakeoff")),FName(TEXT("DragonLand")),
+  FName(TEXT("DragonBite")),FName(TEXT("DragonFeed")),FName(TEXT("DragonDefeat"))};
+ for(const FName Name:Allowed)if(Cue==Name){Emit(Dragon,Cue,Dragon->GetActorLocation());return;}
+}
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
  if(auto* Audio=Source->GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){
