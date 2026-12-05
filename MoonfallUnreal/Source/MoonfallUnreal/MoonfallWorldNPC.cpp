@@ -562,7 +562,12 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
    DesiredCue==FName(TEXT("Resident.Handcraft"))?FName(TEXT("NpcHandcraft")):
    DesiredCue==FName(TEXT("Resident.Garden"))?FName(TEXT("NpcGarden")):
    DesiredCue==FName(TEXT("Resident.Music"))?FName(TEXT("NpcMusic")):
-   DesiredCue==FName(TEXT("Resident.Trade"))?FName(TEXT("NpcTrade")):NAME_None;
+   DesiredCue==FName(TEXT("Resident.Trade"))?FName(TEXT("NpcTrade")):
+   DesiredCue==FName(TEXT("Inn.Clean"))||DesiredCue==FName(TEXT("Inn.CleanSpill"))?FName(TEXT("InnClean")):
+   DesiredCue==FName(TEXT("Inn.Socialize"))||DesiredCue==FName(TEXT("Resident.Story"))?FName(TEXT("NpcSocial")):
+   DesiredCue==FName(TEXT("Resident.Eat"))?FName(TEXT("TavernEat")):
+   DesiredCue==FName(TEXT("Resident.Work"))?FName(TEXT("NpcHandcraft")):
+   DesiredCue==FName(TEXT("Resident.Sketch"))?FName(TEXT("NpcRead")):NAME_None;
   if(!WorkSound.IsNone())UMoonfallSfxSubsystem::Emit(this,WorkSound,GetActorLocation());
   ActiveActivityPresentationCue=NAME_None;
   bActivityCueCompleted=false;
