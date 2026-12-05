@@ -1,5 +1,6 @@
 #pragma once
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonTactics.h"
 namespace MoonfallDragonBreath {
 struct FPattern { int Pulses; float Interval,TotalScale,ConeCos; };
 inline constexpr FPattern Patterns[]={
@@ -46,6 +47,31 @@ inline constexpr FPattern Patterns[]={
  {6,.3f,1.45f,.5f}
 };
 constexpr const FPattern* Get(int Id){return MoonfallDragons::Profile(Id)?&Patterns[Id]:nullptr;}
+// Individual breath cadence and cone are stable across reloads. Preserve total
+// damage budget; every consumer (HUD, warning and damage) uses this same profile.
+constexpr FPattern Individual(int Species,int PopulationId){
+ const auto* Base=Get(Species);
+ if(!Base)return {};
+ auto P=*Base;
+ using MoonfallDragonTactics::ETemperament;
+ using MoonfallDragonTactics::Bounded;
+ switch(MoonfallDragonTactics::Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:
+  if(P.Pulses<6)++P.Pulses;
+  P.Interval-=.05f;P.ConeCos-=.04f;break;
+ case ETemperament::Skydancer:
+  P.Interval-=.03f;P.ConeCos+=.08f;break;
+ case ETemperament::Sentinel:
+  if(P.Pulses>3)--P.Pulses;
+  P.Interval+=.08f;P.ConeCos+=.06f;break;
+ case ETemperament::Stalker:
+  P.Interval+=.04f;P.ConeCos-=.07f;break;
+ default:return P;
+ }
+ P.Interval=Bounded(P.Interval,.25f,.6f);
+ P.ConeCos=Bounded(P.ConeCos,.4f,.8f);
+ return P;
+}
 constexpr float PulseScale(const FPattern& P){return P.Pulses>0?P.TotalScale/float(P.Pulses):0.f;}
 constexpr float Duration(const FPattern& P){return P.Pulses*P.Interval;}
 inline bool Inside(const FPattern& P,float Distance,float Reach,float Dot){
