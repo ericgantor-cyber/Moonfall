@@ -82,6 +82,17 @@ struct FLedger {
  constexpr int Victories() const {return Valid()?Count(Defeated):0;}
  constexpr int Sightings() const {return Valid()?Count(Discovered):0;}
 };
+// Merge old independent preview ledgers once. Receipts are sets, never additive
+// quantities; conflicting equipped selections favor the designated primary ledger.
+constexpr bool MergeLegacy(FLedger& Primary,const FLedger& Other) {
+ if(!Primary.Valid()||!Other.Valid())return false;
+ FLedger Joined{Primary.Discovered|Other.Discovered,Primary.Defeated|Other.Defeated,
+  Primary.Accepted|Other.Accepted,Primary.Reported|Other.Reported,
+  Primary.Investigated|Other.Investigated,Primary.Crafted|Other.Crafted,
+  Primary.Equipped!=-1?Primary.Equipped:Other.Equipped};
+ if(!Joined.Valid())return false;
+ Primary=Joined;return true;
+}
 constexpr bool Verify() {
  FLedger L;
  return !L.Defeat(0)&&!L.Discover(-1)&&L.Discover(0)&&!L.Discover(0)
