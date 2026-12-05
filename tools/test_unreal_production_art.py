@@ -7,6 +7,52 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_divine_motion_preview_preserves_source_and_has_fourteen_new_clips(self):
+        import base64
+        import struct
+        root=ART/"Rigs"
+        source=json.loads((root/"SK_MF_AshenWarden_BossMotion.gltf").read_text())
+        rig=json.loads((root/"SK_MF_DivineMotionPreview.gltf").read_text())
+        for field in ("skins","meshes","materials"):
+            self.assertEqual(rig[field],source[field])
+        self.assertEqual(rig["nodes"][:-1],source["nodes"][:-1])
+        for field in ("accessors","bufferViews","animations"):
+            self.assertEqual(rig[field][:len(source[field])],source[field])
+        old=base64.b64decode(source["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        data=base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1],validate=True)
+        self.assertTrue(data.startswith(old))
+        self.assertEqual(len(data),rig["buffers"][0]["byteLength"])
+        new=rig["animations"][len(source["animations"]):]
+        self.assertEqual(len(new),14)
+        self.assertEqual(len(rig["animations"]),27)
+        self.assertEqual({a["name"] for a in new},
+            {"DivineAwaken","DivineAscension","DivineCorruption","DivineCrownIgnition",
+             "VoidJudgment","VoidCollapse","EclipsePulse","EclipseMark","HellfireChannel",
+             "CelestialSmite","DivineStagger","DivineRecovery","DivineHover","DivineDefeat"})
+        def read(index,size):
+            a=rig["accessors"][index]
+            v=rig["bufferViews"][a["bufferView"]]
+            self.assertEqual(a["componentType"],5126)
+            offset=v.get("byteOffset",0)+a.get("byteOffset",0)
+            end=offset+4*size*a["count"]
+            self.assertLessEqual(end,v.get("byteOffset",0)+v["byteLength"])
+            self.assertLessEqual(end,len(data))
+            return [struct.unpack_from("<"+"f"*size,data,offset+i*4*size) for i in range(a["count"])]
+        for clip in new:
+            self.assertGreaterEqual(len(clip["channels"]),5)
+            for channel in clip["channels"]:
+                self.assertIn(channel["target"]["node"],rig["skins"][0]["joints"])
+                self.assertNotEqual(channel["target"]["node"],0)
+                self.assertEqual(channel["target"]["path"],"rotation")
+                sampler=clip["samplers"][channel["sampler"]]
+                times=[x[0] for x in read(sampler["input"],1)]
+                q=read(sampler["output"],4)
+                self.assertEqual(len(times),len(q))
+                self.assertEqual(times[0],0)
+                self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
+                self.assertTrue(all(abs(sum(v*v for v in x)-1)<1e-5 for x in q))
+                self.assertTrue(any(sum(v*v for v in x[:3])>1e-6 for x in q))
+
     def test_original_dragon_and_aquatic_motion_assets(self):
         import base64
         import struct
