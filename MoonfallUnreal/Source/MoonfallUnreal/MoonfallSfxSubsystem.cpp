@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/ReverbEffect.h"
 #include "Components/AudioComponent.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallDungeonLayout.h"
@@ -97,12 +98,33 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  SpatialAttenuation->Attenuation.bSpatialize=true;
  SpatialAttenuation->Attenuation.AttenuationShapeExtents=FVector(150.0,0.0,0.0);
  SpatialAttenuation->Attenuation.FalloffDistance=3000.f;
+ auto& Attenuation=SpatialAttenuation->Attenuation;
+ Attenuation.bEnableOcclusion=true;
+ Attenuation.OcclusionTraceChannel=ECC_Visibility;
+ Attenuation.OcclusionLowPassFilterFrequency=1800.f;
+ Attenuation.OcclusionVolumeAttenuation=.55f;
+ Attenuation.OcclusionInterpolationTime=.22f;
+ Attenuation.bEnableReverbSend=true;
+ Attenuation.ReverbSendMethod=EReverbSendMethod::Linear;
+ Attenuation.ReverbDistanceMin=150.f;
+ Attenuation.ReverbDistanceMax=3000.f;
+ Attenuation.ReverbWetLevelMin=.18f;
+ Attenuation.ReverbWetLevelMax=.40f;
+ DungeonReverb=NewObject<UReverbEffect>(this);
+ DungeonReverb->DecayTime=2.6f;DungeonReverb->Gain=.32f;
+ DungeonReverb->GainHF=.66f;DungeonReverb->DecayHFRatio=.72f;
+ DungeonReverb->Density=.90f;DungeonReverb->Diffusion=.85f;
+ UnderwaterReverb=NewObject<UReverbEffect>(this);
+ UnderwaterReverb->DecayTime=1.2f;UnderwaterReverb->Gain=.18f;
+ UnderwaterReverb->GainHF=.12f;UnderwaterReverb->DecayHFRatio=.35f;
+ UnderwaterReverb->Density=.80f;UnderwaterReverb->Diffusion=.95f;
 }
 void UMoonfallSfxSubsystem::Deinitialize(){
  StopAmbience();
  for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
  ActiveSfx.Reset();AcousticDungeons.Reset();
  Bank.Reset();LastCueAt.Reset();SpatialAttenuation=nullptr;
+ DungeonReverb=nullptr;UnderwaterReverb=nullptr;
  WindowStart=-1.0;WindowCount=0;
  Super::Deinitialize();
 }
@@ -118,7 +140,7 @@ void UMoonfallSfxSubsystem::RefreshSfxGains(){
 void UMoonfallSfxSubsystem::SetMasterVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  MasterVolume=FMath::Clamp(Volume,0.f,1.f);
- RefreshSfxGains();SetAmbienceVolume(AmbienceVolume);SetMusicVolume(MusicVolume);
+ RefreshSfxGains();SetAmbienceVolume(AmbienceVolume);SetMusicVolume(MusicVolume);RefreshReverb();
 }
 void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
@@ -214,7 +236,24 @@ void UMoonfallSfxSubsystem::UpdateSfxFilters(){
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
  }
 }
+void UMoonfallSfxSubsystem::ClearReverb(){
+ if(ActiveReverbMode!=0&&GetWorld())
+  UGameplayStatics::DeactivateReverbEffect(GetWorld(),FName(TEXT("Moonfall.ListenerAcoustics")));
+ ActiveReverbMode=0;
+}
+void UMoonfallSfxSubsystem::RefreshReverb(){
+ UWorld* World=GetWorld();
+ if(!World||World->GetNetMode()==NM_DedicatedServer)return;
+ const int32 Desired=MasterVolume<=0.f?0:bListenerSubmerged?2:bListenerInDungeon?1:0;
+ if(Desired==ActiveReverbMode)return;
+ if(Desired==0){ClearReverb();return;}
+ UReverbEffect* Effect=Desired==2?UnderwaterReverb.Get():DungeonReverb.Get();
+ if(!IsValid(Effect)){ClearReverb();return;}
+ UGameplayStatics::ActivateReverbEffect(World,Effect,FName(TEXT("Moonfall.ListenerAcoustics")),10.f,.55f,.35f);
+ ActiveReverbMode=Desired;
+}
 void UMoonfallSfxSubsystem::StopAmbience(){
+ ClearReverb();
  if(IsValid(RegionAmbience.Get()))RegionAmbience->Stop();
  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->Stop();
  if(IsValid(MusicLayer.Get()))MusicLayer->Stop();
@@ -266,7 +305,7 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  if(!bEnabled||World->IsPaused()||!IsValid(Listener)
     ||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
     ||Listener->GetActorLocation().ContainsNaN()){
-  if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone()||!MusicCue.IsNone())StopAmbience();
+  if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone()||!MusicCue.IsNone()||ActiveReverbMode!=0||IsValid(RetiringMusic.Get())||bListenerInDungeon||bListenerSubmerged)StopAmbience();
   return;
  }
  if(AmbienceListener.Get()!=Listener){StopAmbience();AmbienceListener=Listener;}
@@ -275,7 +314,7 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  if(Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
  NextAmbienceRefresh=Now+.5;
  const bool bDungeon=IsDungeonInterior(Listener->GetActorLocation());
- if(bDungeon!=bListenerInDungeon||bSubmerged!=bListenerSubmerged){bListenerInDungeon=bDungeon;bListenerSubmerged=bSubmerged;UpdateSfxFilters();}
+ if(bDungeon!=bListenerInDungeon||bSubmerged!=bListenerSubmerged){bListenerInDungeon=bDungeon;bListenerSubmerged=bSubmerged;UpdateSfxFilters();RefreshReverb();}
  const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Listener->GetActorLocation().X);
  static const FName Regions[]={FName(TEXT("AmbAshen")),FName(TEXT("AmbForest")),FName(TEXT("AmbHollow")),
   FName(TEXT("AmbFoundry")),FName(TEXT("AmbFrost")),FName(TEXT("AmbEclipse"))};
