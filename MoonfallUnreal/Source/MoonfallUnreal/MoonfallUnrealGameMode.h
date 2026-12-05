@@ -77,6 +77,7 @@ public:
  bool GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const;
  bool ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid);
  void ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
+ bool BeginInnSpillCleanup(FName Settlement,const AMoonfallWorldNPC* Maid);
  bool CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  // Called only after a confirmed player-caused resident death commits.
  void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
@@ -167,6 +168,9 @@ private:
   TWeakObjectPtr<AMoonfallWorldNPC> Cleaner;
   double ClaimUntil=0.0;
   double BestDistanceSq=0.0;
+  double CleaningStartedAt=-1.0;
+  TWeakObjectPtr<AMoonfallWorldNPC> StalledCleaner;
+  double StalledUntil=0.0;
  };
  TMap<FName,FInnSpillIncident> InnSpills;
  // Round-robin slices 20 nearby residents every four seconds. Registers
