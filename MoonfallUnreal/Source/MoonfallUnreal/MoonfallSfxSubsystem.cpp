@@ -78,12 +78,13 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  float SavedVolume=1.f;
  if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SavedVolume,GGameUserSettingsIni);
  SetSfxVolume(SavedVolume);
- float SavedAmbience=1.f,SavedMusic=1.f;
+ float SavedAmbience=1.f,SavedMusic=1.f,SavedMaster=1.f;
  if(GConfig){
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),SavedAmbience,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),SavedMusic,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),SavedMaster,GGameUserSettingsIni);
  }
- SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);
+ SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);SetMasterVolume(SavedMaster);
  // Load once, before combat. Missing optional imported assets remain silent.
  for(const TCHAR* Name:CueNames){
   const FString Path=FString::Printf(TEXT("/Game/MoonfallAudio/SFX/%s.%s"),Name,Name);
@@ -98,6 +99,8 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
 }
 void UMoonfallSfxSubsystem::Deinitialize(){
  StopAmbience();
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
+ ActiveSfx.Reset();
  Bank.Reset();LastCueAt.Reset();SpatialAttenuation=nullptr;
  WindowStart=-1.0;WindowCount=0;
  Super::Deinitialize();
@@ -105,17 +108,28 @@ void UMoonfallSfxSubsystem::Deinitialize(){
 void UMoonfallSfxSubsystem::SetSfxVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  SfxVolume=FMath::Clamp(Volume,0.f,1.f);
+ RefreshSfxGains();
+}
+void UMoonfallSfxSubsystem::RefreshSfxGains(){
+ ActiveSfx.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& Entry){return !Entry.IsValid()||!Entry->IsPlaying();});
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->SetVolumeMultiplier(MasterVolume*SfxVolume);
+}
+void UMoonfallSfxSubsystem::SetMasterVolume(float Volume){
+ if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
+ MasterVolume=FMath::Clamp(Volume,0.f,1.f);
+ RefreshSfxGains();SetAmbienceVolume(AmbienceVolume);SetMusicVolume(MusicVolume);
 }
 void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  AmbienceVolume=FMath::Clamp(Volume,0.f,1.f);
- if(IsValid(RegionAmbience.Get()))RegionAmbience->SetVolumeMultiplier(.20f*AmbienceVolume);
- if(IsValid(WeatherAmbience.Get()))WeatherAmbience->SetVolumeMultiplier(.16f*AmbienceVolume);
+ if(IsValid(RegionAmbience.Get()))RegionAmbience->SetVolumeMultiplier(.20f*AmbienceVolume*MasterVolume);
+ if(IsValid(WeatherAmbience.Get()))WeatherAmbience->SetVolumeMultiplier(.16f*AmbienceVolume*MasterVolume);
 }
 void UMoonfallSfxSubsystem::SetMusicVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  MusicVolume=FMath::Clamp(Volume,0.f,1.f);
- if(IsValid(MusicLayer.Get()))MusicLayer->SetVolumeMultiplier(.30f*MusicVolume);
+ if(IsValid(MusicLayer.Get()))MusicLayer->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume);
+ if(IsValid(RetiringMusic.Get()))RetiringMusic->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume);
 }
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
@@ -140,7 +154,7 @@ void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& P
 void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  UWorld* World=GetWorld();
  if(!World||!World->IsGameWorld()||World->GetNetMode()==NM_DedicatedServer
-    ||!KnownCue(Cue)||Position.ContainsNaN()||SfxVolume<=0.f)return;
+    ||!KnownCue(Cue)||Position.ContainsNaN()||SfxVolume<=0.f||MasterVolume<=0.f)return;
  const APawn* Listener=UGameplayStatics::GetPlayerPawn(World,0);
  if(!IsValid(Listener)||!Listener->IsLocallyControlled()||Listener->GetActorLocation().ContainsNaN())return;
  if(bLocal2D&&Source!=Listener)return;
@@ -158,16 +172,20 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(WindowCount>=MaxStartsPerWindow)return;
  if(const double* Previous=LastCueAt.Find(Cue))
   if(Now>=*Previous&&Now-*Previous<CueInterval)return;
- LastCueAt.Add(Cue,Now);++WindowCount;
- if(bLocal2D)UGameplayStatics::PlaySound2D(World,Sound,SfxVolume);
- else UGameplayStatics::PlaySoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,SfxVolume,1.f,0.f,SpatialAttenuation.Get());
+ RefreshSfxGains();
+ if(ActiveSfx.Num()>=32)return;
+ const float Gain=SfxVolume*MasterVolume;
+ UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain):
+  UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,1.f,0.f,SpatialAttenuation.Get());
+ if(IsValid(Voice)){ActiveSfx.Add(Voice);LastCueAt.Add(Cue,Now);++WindowCount;}
 }
 
 void UMoonfallSfxSubsystem::StopAmbience(){
  if(IsValid(RegionAmbience.Get()))RegionAmbience->Stop();
  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->Stop();
  if(IsValid(MusicLayer.Get()))MusicLayer->Stop();
- MusicLayer=nullptr;MusicCue=NAME_None;
+ if(IsValid(RetiringMusic.Get()))RetiringMusic->Stop();
+ RetiringMusic=nullptr;MusicLayer=nullptr;MusicCue=NAME_None;
  RegionAmbience=nullptr;WeatherAmbience=nullptr;
  RegionAmbienceCue=NAME_None;WeatherAmbienceCue=NAME_None;
  AmbienceListener.Reset();NextAmbienceRefresh=-1.0;
@@ -185,6 +203,27 @@ void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Lay
  // One active component per layer. Finite prototype beds can repeat;
  // imported looping assets can remain playing without being restarted.
  Layer=UGameplayStatics::SpawnSound2D(GetWorld(),Entry->Get(),Gain*ChannelVolume,1.f,0.f,nullptr,false,true);
+}
+void UMoonfallSfxSubsystem::UpdateMusicLayer(FName Desired){
+ constexpr float FadeSeconds=.65f;
+ const float Gain=.30f*MusicVolume*MasterVolume;
+ if(Gain<=0.f)Desired=NAME_None;
+ if(IsValid(RetiringMusic.Get())&&!RetiringMusic->IsPlaying())RetiringMusic=nullptr;
+ if(MusicCue!=Desired){
+  // Exactly one retiring component; rapid changes cannot pile up voices.
+  if(IsValid(RetiringMusic.Get()))RetiringMusic->Stop();
+  RetiringMusic=nullptr;
+  if(IsValid(MusicLayer.Get())&&MusicLayer->IsPlaying()){
+   RetiringMusic=MusicLayer;
+   RetiringMusic->FadeOut(FadeSeconds,0.f);
+  }
+  MusicLayer=nullptr;MusicCue=Desired;
+ }
+ if(Desired.IsNone()||(IsValid(MusicLayer.Get())&&MusicLayer->IsPlaying()))return;
+ const auto* Entry=Bank.Find(Desired);
+ if(!Entry||!IsValid(Entry->Get()))return;
+ MusicLayer=UGameplayStatics::CreateSound2D(GetWorld(),Entry->Get(),Gain,1.f,0.f,nullptr,false,true);
+ if(IsValid(MusicLayer.Get()))MusicLayer->FadeIn(FadeSeconds,1.f);
 }
 void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary){
  UWorld* World=GetWorld();
@@ -216,8 +255,8 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
    default:break;
   }
  }
- UpdateAmbienceLayer(RegionAmbience,RegionAmbienceCue,RegionCue,.20f,AmbienceVolume);
- UpdateAmbienceLayer(WeatherAmbience,WeatherAmbienceCue,WeatherCue,.16f,AmbienceVolume);
+ UpdateAmbienceLayer(RegionAmbience,RegionAmbienceCue,RegionCue,.20f,AmbienceVolume*MasterVolume);
+ UpdateAmbienceLayer(WeatherAmbience,WeatherAmbienceCue,WeatherCue,.16f,AmbienceVolume*MasterVolume);
  static const FName MusicRegions[]={FName(TEXT("MusicAshen")),FName(TEXT("MusicForest")),FName(TEXT("MusicHollow")),
   FName(TEXT("MusicFoundry")),FName(TEXT("MusicFrost")),FName(TEXT("MusicEclipse"))};
  const AActor* Boss=BossMusicSource.Get();
@@ -225,5 +264,5 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
      &&!Boss->GetActorLocation().ContainsNaN()&&FVector::DistSquared(Boss->GetActorLocation(),Listener->GetActorLocation())<=FMath::Square(HearRange);
  const FName DesiredMusic=bBossActive?FName(TEXT("MusicBoss")):bCombat?FName(TEXT("MusicCombat")):
   bSanctuary?FName(TEXT("MusicSanctuary")):Region>=0&&Region<UE_ARRAY_COUNT(MusicRegions)?MusicRegions[Region]:NAME_None;
- UpdateAmbienceLayer(MusicLayer,MusicCue,DesiredMusic,.30f,MusicVolume);
+ UpdateMusicLayer(DesiredMusic);
 }
