@@ -97,6 +97,28 @@ int main(){
   const int Move=Pick(D.Species,EFlightMode::Grounded,100.f,0,-1,Id);
   assert(Move>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Move))->Reach>=120.f);
   assert(Pick(D.Species,EFlightMode::Landing,100.f,0,-1,Id)==-1);
+  for(auto FlightMode:{EFlightMode::Grounded,EFlightMode::Hovering}){
+   const unsigned Slots=FlightMode==EFlightMode::Grounded?7u:2u;
+   for(float Range:{100.f,200.f,450.f,650.f,10000.f}){
+    for(unsigned Prev=0;Prev<Slots;++Prev){
+     const auto* Last=BehaviorMove(D.Species,FlightMode,Prev);
+     bool Alternative=false,Any=false;
+     for(unsigned J=0;J<Slots;++J){
+      const auto* Option=BehaviorMove(D.Species,FlightMode,J);
+      if(Option&&Range<=Option->Reach-20.f){Any=true;Alternative|=Option!=Last;}
+     }
+     const int Selected=Pick(D.Species,FlightMode,Range,Prev+1,int(Prev),Id);
+     assert((Selected>=0)==Any);
+     if(Selected>=0){
+      const auto* Chosen=BehaviorMove(D.Species,FlightMode,unsigned(Selected));
+      assert(Chosen&&Range<=Chosen->Reach-20.f&&(!Alternative||Chosen!=Last));
+      const auto Recovery=AttackRecovery(D.Species,Id,Chosen);
+      assert(Recovery>=T.Recovery&&Recovery<=3.f);
+      assert(AttackRecovery(D.Species,-1,Chosen)==Base.Recovery);
+     }
+    }
+   }
+  }
  }
  assert(TemperamentCounts[0]==0);
  for(int I=1;I<5;++I)assert(TemperamentCounts[I]>0);
