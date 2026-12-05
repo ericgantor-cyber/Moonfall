@@ -424,8 +424,10 @@ void AMoonfallEnemy::NotifySwordHitReaction(int32 Angle,float AppliedDamage,bool
 }
 
 void AMoonfallEnemy::TakeMeleeDamage(float Amount) {
- // Keep a single authoritative damage/defeat path while UE5 melee gains its
- // own hit detection, stamina cost and directional animation hook.
+ // Melee resolves health and loot through the shared path, but its attack
+ // profile already applies directional posture pressure after confirmed damage.
+ if(bResolvingDamage)return;
+ TGuardValue<bool> MeleeGuard(bMeleeDamageHit,true);
  TakeSpellDamage(Amount);
 }
 
@@ -519,7 +521,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   // Offensive pressure builds posture, but an already broken enemy cannot
   // immediately be rebroken by damage dealt during its vulnerability window.
-  if (ActualDamage > 0.f && Health > 0.f && FMath::IsFinite(SpellPostureScale)
+  if (!bMeleeDamageHit && ActualDamage > 0.f && Health > 0.f && FMath::IsFinite(SpellPostureScale)
       && SpellPostureScale > 0.f && !bPostureExposed)
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
