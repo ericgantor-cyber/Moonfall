@@ -1040,7 +1040,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if(!bSelectedNews){
   // Vary the deterministic roll by in-world minute so a fixed speaker
   // rotation cannot trap a pair in repeated disagreement/reconciliation.
-  const unsigned Roll=HashCombine(HashCombine(GetTypeHash(Speaker->ResidentId),GetTypeHash(Listener->ResidentId)),
+  const FTCHARToUTF8 StableSpeaker(*Speaker->ResidentId.ToString());
+  const FTCHARToUTF8 StableListener(*Listener->ResidentId.ToString());
+  const unsigned Roll=HashCombine(HashCombine(MoonfallWorldPolicy::ResidentPersonalitySeed(StableSpeaker.Get()),
+      MoonfallWorldPolicy::ResidentPersonalitySeed(StableListener.Get())),
       GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0)));
   FName Outcome=NAME_None;
   if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
