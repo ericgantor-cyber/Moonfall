@@ -55,7 +55,16 @@ const TCHAR* const CueNames[]={
  TEXT("AmbAsh"),
  TEXT("AmbUnderwater"),
  TEXT("DungeonEntry"),
- TEXT("DungeonChamber")
+ TEXT("DungeonChamber"),
+ TEXT("MusicAshen"),
+ TEXT("MusicForest"),
+ TEXT("MusicHollow"),
+ TEXT("MusicFoundry"),
+ TEXT("MusicFrost"),
+ TEXT("MusicEclipse"),
+ TEXT("MusicSanctuary"),
+ TEXT("MusicCombat"),
+ TEXT("MusicBoss")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
