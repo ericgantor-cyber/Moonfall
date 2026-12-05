@@ -569,12 +569,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // envelope. No additional actor tick or navigation task is introduced.
  FVector CleanupTarget=FVector::ZeroVector;
  bool bCleanup=false;
+ if(bMaid&&!bSafePatron){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->ReleaseInnSpill(SettlementId,this);
+ }
  if(bMaid&&bSafePatron){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
    bool bDrinkSpill=false;
    if(Mode->GetInnSpill(SettlementId,CleanupTarget,bDrinkSpill)
       &&FVector::DistSquared2D(CleanupTarget,AuthoredHomeLocation)<=FMath::Square(900.0)
-      &&FMath::Abs(CleanupTarget.Z-AuthoredHomeLocation.Z)<=100.0){
+      &&FMath::Abs(CleanupTarget.Z-AuthoredHomeLocation.Z)<=100.0
+      &&Mode->ClaimInnSpill(SettlementId,this)){
     if(Mode->CleanInnSpill(SettlementId,this)){
      LivingIntent=TEXT("Cleaning a Spill");
      if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
