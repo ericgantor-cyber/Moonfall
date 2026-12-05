@@ -330,6 +330,7 @@ bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,floa
  }
  FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
  AddActorWorldOffset(Move,true);
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){CharacterRig->SampleAnimationMotion(Now);CharacterRig->SetAnimationState(EMoonfallAnimationState::Walk,Now);}
  const FVector ActualMove=GetActorLocation()-Start;
  if(!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
   FollowerBlockedSteps=0;
@@ -437,8 +438,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
  // placeholder residents have no rig and require no presentation work.
- if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
+ if (IsValid(CharacterRig) && CharacterRig->bRigAvailable){
   CharacterRig->UpdateVisualTierFromObserver(HeroLocation, bInConversation || bHoldCompanion);
+  CharacterRig->SampleAnimationMotion(Now);
+ }
  // Compact authored-home offsets: no teleport, path solve or NPC Tick.
  const int Shift=(MoonfallLivingSimulation::Phase(Now,180.f)
      + static_cast<int>(GetTypeHash(ResidentId)%4u))%4;
@@ -832,6 +835,22 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     LivingIntent=TEXT("Approaching a Spill");
    }
   }
+ }
+ // Existing AI intent drives animation graphs and optional authored social
+ // cues; never replace the resident mesh or its work/affection montages.
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable&&GetNetMode()!=NM_DedicatedServer){
+  using State=EMoonfallAnimationState;
+  const auto Motion=CharacterRig->GetRigMotionSample();
+  const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bWorking=bCook||bMaid||bInnkeeper||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
+  const FName Reaction=GetAmbientSocialReaction();
+  const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
+      Motion.bMoving?State::Walk:bWorking?State::Work:!Reaction.IsNone()?State::Social:State::Idle;
+  CharacterRig->SetAnimationState(Pose,Now);
+  const FName Cue=Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
+      ?FName(*FString::Printf(TEXT("Animation.Social.%s"),*Reaction.ToString())):NAME_None;
+  CharacterRig->UpdateAmbientAnimationCue(Cue);
+  if(IsActorBeingDestroyed())return;
  }
  const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?
     FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
