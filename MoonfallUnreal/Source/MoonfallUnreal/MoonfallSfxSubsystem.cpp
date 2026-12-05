@@ -147,7 +147,7 @@ void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Lay
  // imported looping assets can remain playing without being restarted.
  Layer=UGameplayStatics::SpawnSound2D(GetWorld(),Entry->Get(),Gain*SfxVolume,1.f,0.f,nullptr,false,true);
 }
-void UMoonfallSfxSubsystem::RefreshAmbience(const APawn* Listener,bool bSubmerged,bool bEnabled){
+void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled){
  UWorld* World=GetWorld();
  if(!IsInGameThread()||!World||World->GetNetMode()==NM_DedicatedServer)return;
  if(!bEnabled||World->IsPaused()||SfxVolume<=0.f||!IsValid(Listener)
