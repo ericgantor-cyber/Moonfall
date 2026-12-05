@@ -920,7 +920,7 @@ void AMoonfallArena::BeginPlay() {
   if(!IsValid(Cook))return;
   Cook->ResidentId=CookId;
   Cook->DisplayName=FText::FromString(Name);
-  Cook->Greeting=FText::FromString(TEXT("Fresh food from the kitchen. Ask the innkeeper for today's meals."));
+  Cook->Greeting=FText::FromString(TEXT("Fresh food and arcane nourishment from the kitchen. Ask me about magical meals or visit the innkeeper for lodging and drinks."));
   Cook->SettlementId=Settlement;
   Cook->FactionId=Faction;
   Cook->RaceId=Race;
