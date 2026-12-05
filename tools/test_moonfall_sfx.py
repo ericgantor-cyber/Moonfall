@@ -43,7 +43,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES),68)
+        self.assertEqual(len(PROFILES),86)
 
     def test_exploration_footsteps_and_audio_option(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -76,7 +76,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("DungeonEntry")',dungeon)
         self.assertIn('TEXT("DungeonChamber")',dungeon)
         self.assertNotIn("SetTimer(",source)
-        self.assertEqual(len(PROFILES),68)
+        self.assertEqual(len(PROFILES),86)
 
     def test_adaptive_music_channels(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -89,7 +89,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("OptionsSelection==10||OptionsSelection==11",hero)
         self.assertIn('TEXT("Music volume")',hud)
         self.assertIn('TEXT("Ambience volume")',hud)
-        self.assertEqual(len(PROFILES),68)
+        self.assertEqual(len(PROFILES),86)
 
     def test_master_gain_and_bounded_crossfade(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -116,7 +116,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("Audio->RegisterDungeon(this)",dungeon)
         self.assertIn("Audio->UnregisterDungeon(this)",dungeon)
         self.assertNotIn("TActorIterator",source)
-        self.assertEqual(len(PROFILES),68)
+        self.assertEqual(len(PROFILES),86)
 
     def test_native_reverb_and_occlusion_lifecycle(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -131,6 +131,20 @@ class SfxTests(unittest.TestCase):
         self.assertIn("ClearReverb();",stop)
         self.assertIn("RetiringMusic->Stop()",stop)
         self.assertNotIn("SetTimer(",source)
+
+    def test_creature_event_bank(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        enemy = (SRC / "MoonfallEnemy.cpp").read_text()
+        for cue in ("AquaticBite","AquaticRam","AquaticShock","AquaticLunge","AquaticRazor","AquaticCrush",
+                    "RangedTell","CasterTell","WardTell","HealTell"):
+            self.assertIn('TEXT("' + cue + '")',enemy)
+        bridge = source.split("void UMoonfallSfxSubsystem::EmitDragonEvent(",1)[1].split("void UMoonfallSfxSubsystem::Emit(",1)[0]
+        for cue in ("DragonRoar","DragonBreath","DragonWingbeat","DragonTakeoff","DragonLand","DragonBite","DragonFeed","DragonDefeat"):
+            self.assertIn('TEXT("' + cue + '")',bridge)
+        self.assertIn("Dragon->GetWorld()!=GetWorld()",bridge)
+        self.assertIn("if(Cue==Name)",bridge)
+        self.assertIn("AquaticProfileId<UE_ARRAY_COUNT(AquaticCues)",enemy)
+        self.assertEqual(len(PROFILES),86)
 
 if __name__ == "__main__":
     unittest.main()
