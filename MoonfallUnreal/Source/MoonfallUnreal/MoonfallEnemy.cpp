@@ -1262,11 +1262,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    return;
   }
-  if (Mode==EFlightMode::Grounded && Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)) {
+  if (Mode==EFlightMode::Grounded) {
+   const auto GroundStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
    const FVector Towards=Offset.GetSafeNormal2D();
-   const FVector Candidate=Origin+Towards*FMath::Min(Tactics.GroundSpeed*SafeAIDelta,float(Offset.Size2D()-Tactics.PreferredRange));
+   const FVector Side(-Towards.Y,Towards.X,0.f);
+   const FVector Candidate=Origin+Towards*GroundStep.Radial+Side*GroundStep.Lateral;
    // Stay on a supported, flat landing ground and never chase outside the lair.
-   if(FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
+   if(!Candidate.Equals(Origin,.01f)&&FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
     FHitResult Ground;
     if(GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams)
         && Ground.ImpactNormal.Z>=.7f && Candidate.Z-Ground.ImpactPoint.Z>=65.f && Candidate.Z-Ground.ImpactPoint.Z<=125.f) {
@@ -1279,7 +1281,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       FHitResult Recheck;
       if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
      }
-     if(!MoveHit.bBlockingHit&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive)return;
+     if(!MoveHit.bBlockingHit&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
+      const bool bLegacy=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)==MoonfallDragonTactics::ETemperament::Baseline;
+      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)<0)return;
+     }
     }
    }
   }
