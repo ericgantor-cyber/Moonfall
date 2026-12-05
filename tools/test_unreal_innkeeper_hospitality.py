@@ -189,8 +189,15 @@ class InnkeeperIntegration(unittest.TestCase):
         groups = re.findall(r'constexpr const char\* Lines\[\]=\{([^}]+)\}', catalog)
         self.assertEqual(len(groups), 12)
         lines = [line for group in groups for line in re.findall(r'"([^"]+)"', group)]
-        self.assertEqual(len(lines), 60)
-        self.assertEqual(len(set(lines)), 60)
+        self.assertEqual(len(lines), 120)
+        self.assertEqual(len(set(lines)), 120)
+        self.assertTrue(all(len(re.findall(r'"([^"]+)"', group)) == 10 for group in groups))
+        regions = re.findall(r'constexpr const char\* Reflections\[\]=\{([^}]+)\}', catalog)
+        self.assertEqual(len(regions), 6)
+        reflections = [line for group in regions for line in re.findall(r'"([^"]+)"', group)]
+        self.assertEqual(len(reflections), 60)
+        self.assertEqual(len(set(reflections)), 60)
+        self.assertTrue(all(len(re.findall(r'"([^"]+)"', group)) == 10 for group in regions))
         self.assertIn("if(conversation<2u)return nullptr;", catalog)
         self.assertIn("(conversation-2u)%LineCount", catalog)
         block = npc.split("// Optional small talk on repeat visits",1)[1].split("LastSpokenLine = Reaction;",1)[0]
