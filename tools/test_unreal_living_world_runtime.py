@@ -2970,8 +2970,8 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertLess(click.index("ResidentViewport.ToLogical(MouseX)"),click.index("GetResidentContextActionBounds("))
 
     def test_casual_npc_conversations_use_existing_bounded_social_pulse(self):
-        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
-        source = (ROOT / "MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode = (SRC / "MoonfallUnrealGameMode.cpp").read_text()
+        source = (SRC / "MoonfallLivingWorldSubsystem.cpp").read_text()
         helper = mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertIn("bNews?1+MoonfallWorldPolicy::WarningRecipientTier",helper)
