@@ -68,7 +68,7 @@ public:
  bool IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const;
  bool IsDamnationTreasureAuthorized(int32 District) const;
  private:
- int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1;
+ int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1,AuthorizedTreasure=-1;
  public:
  // Optional authored same-world portal. No automatic campaign placement.
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
