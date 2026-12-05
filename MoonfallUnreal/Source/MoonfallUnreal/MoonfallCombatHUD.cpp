@@ -1032,6 +1032,13 @@ void AMoonfallCombatHUD::DrawHUD()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
+   if(IsValid(IslandPreview)&&(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))||
+       Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview"))))) {
+    const int32 State=IslandPreview->GetDragonQuestState(Resident->DragonContractId);
+    Names[0]=Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))?TEXT("Investigate"):
+     State==0?TEXT("Accept hunt"):State==2?TEXT("Report victory"):TEXT("Talk");
+    Names[1]=IslandPreview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Untrack hunt"):TEXT("Track hunt");
+   }
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->bResidentMerchantMenu){
@@ -4111,18 +4118,48 @@ void AMoonfallCombatHUD::DrawHUD()
    }
   }
  }
- // Preview hunt collection shares the existing HUD, with no per-frame actor scan.
+ // Compact active hunt journal: fixed eight-entry catalog, no actor scanning.
  if(GetWorld() && HudViewport.Width>=620 && HudViewport.Height>=480) {
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
-  if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->GetDragonClueCount()>0||Preview->IsDragonSaveBlocked()||Preview->GetDragonContractsCompleted()>0||Preview->GetDragonQuestState(0)>0||Preview->GetDragonQuestState(1)>0||Preview->GetDragonQuestState(2)>0||Preview->GetDragonQuestState(3)>0||Preview->GetDragonQuestState(4)>0||Preview->GetDragonQuestState(6)>0||Preview->GetDragonQuestState(7)>0)) {
+  if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->GetDragonClueCount()>0||
+     Preview->GetActiveDragonContracts()>0||Preview->GetDragonContractsCompleted()>0||Preview->IsDragonSaveBlocked())) {
    int32 Active=0;
    for(int32 I=0;I<3;++I) if(Preview->GetIslandQuestState(I)==1) ++Active;
-   const float X=HudViewport.Width-270.f,Y=Active>0?146.f+22.f*Active:110.f;
-   HudRect(FLinearColor(.025f,.045f,.07f,.92f),X,Y,258.f,72.f);
+   const float X=HudViewport.Width-288.f,Y=Active>0?146.f+22.f*Active:110.f;
+   const int32 Limit=FMath::Clamp(int32((HudViewport.Height-Y-145.f)/32.f),0,7);
+   const int32 Rows=FMath::Min(Limit,Preview->GetActiveDragonContracts());
+   HudRect(FLinearColor(.025f,.045f,.07f,.92f),X,Y,276.f,72.f+32.f*Rows);
    HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
    HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):TEXT("")),
       FLinearColor::White,X+8,Y+27,nullptr,.74f);
    HudText(FString::Printf(TEXT("Contracts: %d | Lore: %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
+   int32 Row=0;
+   const int32 Tracked=Preview->GetTrackedDragon();
+   for(int32 Pass=0;Pass<2&&Row<Rows;++Pass)for(int32 I=0;I<MoonfallDragons::Count&&Row<Rows;++I) {
+    if((Pass==0)!=(I==Tracked))continue;
+    const int32 State=Preview->GetDragonQuestState(I);
+    if(State!=1&&State!=2)continue;
+    const auto* P=MoonfallDragons::Profile(I);
+    const float RY=Y+70.f+32.f*Row++;
+    HudText(FString::Printf(TEXT("%s%s"),I==Tracked?TEXT("> "):TEXT(""),UTF8_TO_TCHAR(P->Quest)),FLinearColor(.95f,.83f,.55f),X+8,RY,nullptr,.7f);
+    const TCHAR* Goal=State==2?TEXT("Return to warden"):Preview->HasDragonSighting(I)?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
+    HudText(Goal,FLinearColor::White,X+8,RY+15.f,nullptr,.65f);
+   }
+  }
+ }
+ if(GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  FVector Goal;FString Label;
+  if(IsValid(Preview)&&Preview->GetDragonObjective(Preview->GetTrackedDragon(),Goal,Label)) {
+   const FVector Delta=Goal-Hero->GetActorLocation();
+   if(!Delta.ContainsNaN()&&FMath::IsFinite(Delta.Size2D())) {
+    const float Meters=float(Delta.Size2D()/100.0),X=HudViewport.Width*.5f,Y=82.f;
+    const FVector Local=Hero->GetActorRotation().UnrotateVector(Delta.GetSafeNormal2D());
+    HudRect(FLinearColor(.04f,.07f,.11f,.90f),X-145,Y-8,290,43);
+    HudText(FString::Printf(TEXT("%s | %.0fm"),*Label,Meters),FLinearColor(.94f,.82f,.48f),X-137,Y,nullptr,.74f);
+    if(Meters>3.f)Canvas->K2_DrawLine(FVector2D(X,Y+24)*HudScale,FVector2D(X+Local.Y*15,Y+24-Local.X*9)*HudScale,2.f*HudScale,FLinearColor(.94f,.82f,.48f));
+    else HudText(TEXT("Objective nearby"),FLinearColor::White,X-55,Y+19,nullptr,.65f);
+   }
   }
  }
  // Local direction and straight-line distance only; no fabricated navigation route.
