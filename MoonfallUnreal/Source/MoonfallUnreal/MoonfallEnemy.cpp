@@ -846,6 +846,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
+  bDragonDiveActive=false;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -998,6 +999,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
+  bDragonDiveActive=false;
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
@@ -1026,11 +1028,43 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonFlightMode=static_cast<int32>(Mode);
    DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
    DragonPreviousMove=-1;
+   bDragonDiveActive=false;
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
   };
+  // A committed dive follows a fixed path, never homes onto a dodging hero.
+  if(bDragonDiveActive) {
+   const auto* Move=BehaviorMove(DragonProfileId,EFlightMode::Hovering,DragonCommittedSequence);
+   if(bGroundOnly||!Move||Now>=DragonDiveDeadline||DragonDiveEnd.ContainsNaN()||Now<PostureBrokenUntil) {
+    bDragonDiveActive=false;
+    ChangeMode(EFlightMode::Landing);
+    return;
+   }
+   const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(650.f*SafeAIDelta);
+   FHitResult Hit;
+   AddActorWorldOffset(Step,true,&Hit);
+   const FVector Actual=GetActorLocation();
+   const FVector Closest=FMath::ClosestPointOnSegment(Target,Origin,Actual);
+   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(120.f)) {
+    FCollisionQueryParams DiveSight(SCENE_QUERY_STAT(MoonfallDragonDive),false);
+    DiveSight.AddIgnoredActor(this);DiveSight.AddIgnoredActor(Hero);
+    FHitResult Obstruction;
+    if(!GetWorld()->LineTraceSingleByChannel(Obstruction,Closest,Target,ECC_Visibility,DiveSight)) {
+     bDragonDiveHit=true;
+     const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Closest);
+     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+     if(bParried)ApplyPostureDamage(ParryPostureDamage);else OnEnemyAttack();
+     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+    }
+   }
+   if(Hit.bBlockingHit||FVector::DistSquared(Actual,DragonDiveEnd)<=FMath::Square(15.f)||bDragonDiveHit) {
+    bDragonDiveActive=false;
+    ChangeMode(EFlightMode::Landing);
+   }
+   return;
+  }
   const bool bAtHome=FVector::DistSquared(Origin,DungeonHomePosition)<=FMath::Square(12.f);
   if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
   else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
@@ -1074,12 +1108,31 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     WindupEndsAt=-1.f; BossWarningEndTime=-1.f; return;
    }
    if (Now<WindupEndsAt) {
+    // Draw a stable trajectory for line attacks and a ground footprint for radial attacks.
+    if(Move->Shape==EShape::Ring)
+     DrawDebugCircle(GetWorld(),FVector(Origin.X,Origin.Y,DungeonHomePosition.Z-55.f),Move->Reach,32,FColor::Orange,false,.12f,0,2.f,FVector::ForwardVector,FVector::RightVector,false);
+    else if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight)
+     DrawDebugLine(GetWorld(),Origin,DragonDiveEnd,FColor::Orange,false,.12f,0,3.f);
+    else {
+     const FVector Forward=LockedAttackDirection*Move->Reach;
+     DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
+     if(Move->Shape==EShape::Cone)for(float Side:{-1.f,1.f})
+      DrawDebugLine(GetWorld(),Origin,Origin+Forward.RotateAngleAxis(Side*60.f,FVector::UpVector),FColor::Orange,false,.12f,0,2.f);
+    }
     DrawDebugString(GetWorld(),Origin+FVector(0,0,230),FString::Printf(TEXT("%s %.1fs"),
         UTF8_TO_TCHAR(Move->Id),WindupEndsAt-Now),nullptr,FColor::Orange,0.12f,false);
     return;
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=Now+Tactics.Recovery;
+   if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight) {
+    bDragonDiveActive=true;
+    bDragonDiveHit=false;
+    DragonDiveDeadline=Now+2.f;
+    DragonBehavior=FText::FromString(TEXT("DIVING"));
+    OnDragonBehaviorChanged(DragonBehavior);
+    return;
+   }
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=Offset.SizeSquared()<=FMath::Square(Move->Reach)
@@ -1131,6 +1184,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
    if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
+   if(Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight) {
+    // Aim a little past the player, but never outside the lair or below its ground.
+    const FVector Aim=Target+LockedAttackDirection*160.f;
+    const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
+    DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
+   }
    CurrentWindup=Next->Windup;
    WindupEndsAt=Now+CurrentWindup;
    BossWarningEndTime=WindupEndsAt;
