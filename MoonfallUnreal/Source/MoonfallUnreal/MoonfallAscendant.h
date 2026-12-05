@@ -255,6 +255,31 @@ inline constexpr bool DistrictPathClear(float x,float y){
  for(const auto& b:DistrictWalls)if(BlockObstructs(b,x,y))return false;
  return true;
 }
+// Three secluded ground-level chambers behind narrow, offset doorways.
+// Each chamber shares the floor height of its adjoining district.
+inline constexpr FForecourtBlock ReliquaryBlocks[]={
+ {-5500,-10600,-60,20,22,1},{5500,-10600,-60,20,22,1},{0,-15600,-60,20,22,1},
+ {-6500,-10600,150,1,22,4.2f},{-4500,-10600,150,1,22,4.2f},{-5500,-11700,150,20,1,4.2f},
+ {4500,-10600,150,1,22,4.2f},{6500,-10600,150,1,22,4.2f},{5500,-11700,150,20,1,4.2f},
+ {-1000,-15600,150,1,22,4.2f},{1000,-15600,150,1,22,4.2f},{0,-16700,150,20,1,4.2f},
+ // Replace district boundary walls, keeping 600 cm openings.
+ {-6900,-9500,150,22,1,4.2f},{-4050,-9500,150,21,1,4.2f},
+ {4050,-9500,150,21,1,4.2f},{6900,-9500,150,22,1,4.2f},
+ {-1650,-14500,150,27,1,4.2f},{1750,-14500,150,25,1,4.2f},
+ {-5500,-11400,80,5,3,1.8f},{5500,-11400,80,5,3,1.8f},{0,-16400,80,5,3,1.8f}
+};
+inline constexpr int ReliquaryBlockCount=sizeof(ReliquaryBlocks)/sizeof(ReliquaryBlocks[0]);
+inline constexpr bool RetainDistrictWall(int index,bool chambers){
+ return !chambers||(index!=10&&index!=11&&index!=14);
+}
+inline constexpr bool ReliquaryPathClear(float x,float y){
+ bool within=(x>=-6400&&x<=-4600&&y>=-11600&&y<=-9500)||
+ (x>=4600&&x<=6400&&y>=-11600&&y<=-9500)||
+ (x>=-900&&x<=900&&y>=-16600&&y<=-14500);
+ if(!within)return false;
+ for(int i=3;i<ReliquaryBlockCount;++i)if(BlockObstructs(ReliquaryBlocks[i],x,y))return false;
+ return true;
+}
 inline constexpr const char* RealmName="The Gate of Damnation";
 inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
 inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}
