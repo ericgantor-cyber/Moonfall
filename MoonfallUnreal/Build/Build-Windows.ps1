@@ -215,8 +215,8 @@ foreach ($dir in @('Engine','MoonfallUnreal')) {
 }
 & (Join-Path $PSScriptRoot 'Assert-CookedContent.ps1') -GameRoot $gameRoot
 if ($LaunchSmokeTest) {
-    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $game.FullName -GraphicsRHI DX12
-    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $game.FullName -GraphicsRHI DX11
+    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $game.FullName -GraphicsRHI DX12 -ObservationSeconds 30 -RequireAudioBank
+    & (Join-Path $PSScriptRoot 'Test-PackagedGame.ps1') -GameExecutable $game.FullName -GraphicsRHI DX11 -ObservationSeconds 30 -RequireAudioBank
 }
 Write-Host 'Building self-contained Windows launcher...'
 $launcherProject = Join-Path $repoRoot 'MoonfallUnreal\Launcher\MoonfallLauncher.csproj'
