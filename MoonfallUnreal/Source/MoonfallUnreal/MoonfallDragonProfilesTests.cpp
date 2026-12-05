@@ -55,6 +55,15 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
   TestTrue(TEXT("Unique trophy available"),Hunts.Trophy(Id)!=nullptr);
  }
  TestEqual(TEXT("All hunt receipts"),Hunts.Victories(),Count);
+ const MoonfallDragonHunts::FLedger Reloaded{Hunts.Discovered,Hunts.Defeated};
+ TestTrue(TEXT("Reloaded hunt snapshot valid"),Reloaded.Valid());
+ for(int Id=0;Id<Count;++Id)
+  TestTrue(TEXT("Reloaded defeat and trophy preserved"),Reloaded.HasDefeat(Id)&&Reloaded.Trophy(Id)!=nullptr);
+ const MoonfallDragonHunts::FLedger InvalidMask{1u<<Count,0u};
+ const MoonfallDragonHunts::FLedger UnseenVictory{0u,1u};
+ TestFalse(TEXT("Out-of-range discovery rejected"),InvalidMask.Valid());
+ TestFalse(TEXT("Defeat without discovery rejected"),UnseenVictory.Valid());
+
  TestFalse(TEXT("Invalid hunt rejected"),Hunts.Discover(Count));
  auto Stage=EQuestStage::Discover;
  for(int I=0;I<5;++I) {
