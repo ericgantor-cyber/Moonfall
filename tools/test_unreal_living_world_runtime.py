@@ -3240,6 +3240,20 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_regional_merchant_specialties_require_victories_safety_and_standing(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("RegionalSpecialtyRarity(40,60,5,34)==3",money)
+        self.assertIn("RegionalSpecialtyRarity(40,60,5,35)==2",money)
+        self.assertIn("RegionalSpecialtyRarity(20,60,5,20)==1",money)
+        self.assertIn("RegionalSpecialtyRarity(40,-10,5,20)==1",money)
+        stock=hero.split("int32 AMoonfallHeroPawn::GetMerchantStockCode() const",1)[1].split("int32 AMoonfallHeroPawn::GetMerchantChronicleRegime()",1)[0]
+        self.assertIn("RegionalSpecialtyRarity(MerchantStockLevel,MerchantStockStanding,",stock)
+        self.assertIn("GetDefeatedDungeonBossCount(Zone),Mode->GetRegionalDanger(Zone)",stock)
+        self.assertIn('Resident->SettlementId!=FName(TEXT("Firstlight"))',stock)
+        self.assertIn("IsCompanionPartyRestoreReady()",stock)
+        self.assertIn("VendorTier(MerchantStockLevel)",stock)
+
     def test_campaign_merchant_supply_tracks_regional_danger_before_ending(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
