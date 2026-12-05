@@ -3077,4 +3077,20 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("Sharing stories at the inn")',mode)
         self.assertIn("ActiveBardInn=NAME_None;ActiveBardDeparture=SpawnPosition",mode)
 
+    def test_affection_is_voluntary_and_separate_from_progression(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("romanticConsent&&trust>=80",policy)
+        self.assertIn("friendlyConsent&&trust>=60",policy)
+        request=npc.split("FString AMoonfallWorldNPC::RequestHeroAffection(",1)[1].split("FString AMoonfallWorldNPC::GetSocialTemperament()",1)[0]
+        for token in ("CanHeroInteract(Hero)","IsAffectionReady()","IsRecentlyInCombatForAmbientAI()","bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone()","CanAcceptAffection","OnAffectionGesture"):
+            self.assertIn(token,request)
+        self.assertNotIn("RewardResidentTrust",request)
+        self.assertNotIn("SaveWorldProgress",request)
+        self.assertIn("Resident->RequestHeroAffection(this,Choice==1)",hero)
+        self.assertIn("Speaker->RomanticPartnerId==Listener->ResidentId&&Listener->RomanticPartnerId==Speaker->ResidentId",mode)
+        self.assertIn("bHandsFree",mode)
+
 if __name__=="__main__":unittest.main()
