@@ -1056,7 +1056,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
   FVector Offset=Target-Origin;
-  const bool bEngaged=FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
+  const bool bEngaged=!Hero->bWaterSwimming&&!Target.ContainsNaN()&&!Origin.ContainsNaN()&&FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
   const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged;
   auto ChangeMode=[&](EFlightMode NewMode) {
@@ -1072,6 +1072,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
   };
+  UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
   // Sustained breath holds its original aim. Each bounded pulse rechecks cover,
   // range and target survival; a late frame never batches accumulated damage.
   if(DragonBreathPulses>0) {
@@ -1150,7 +1151,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
-  UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
   if(Now<PostureBrokenUntil) { CancelDragonAttack(); return; }
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
@@ -1314,7 +1314,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(Next->Id));
    DungeonBossAttackWarningDuration=CurrentWindup;
    bDungeonBossAttackDodgeOnly=false;
-   OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,LockedAttackDirection,Next->Reach,CurrentWindup);
+   OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,Next==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection,Next->Reach,CurrentWindup);
   }
   return;
  }
@@ -2630,4 +2630,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
   }
  }
+}
+
+bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,bool& bActive) const {
+ using namespace MoonfallDragons;
+ if(!Profile(DragonProfileId)||!FMath::IsFinite(Now)||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return false;
+ bActive=bDragonDiveActive||DragonBreathPulses>0;
+ if(!bActive&&(!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now))return false;
+ const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
+ if(!Move)return false;
+ Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=60.f;Shape=static_cast<int32>(Move->Shape);
+ if(Move==&Profile(DragonProfileId)->Breath){
+  Origin=DragonBreathOrigin;Direction=DragonBreathDirection;
+  const auto* Breath=MoonfallDragonBreath::Get(DragonProfileId);
+  if(!Breath)return false;
+  HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath->ConeCos));
+ }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
+  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);
+ }else if(Move->Shape==EShape::Ring)Origin.Z=DungeonHomePosition.Z-95.f;
+ return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;
 }
