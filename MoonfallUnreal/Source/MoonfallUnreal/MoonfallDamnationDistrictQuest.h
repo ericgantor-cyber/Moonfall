@@ -29,7 +29,7 @@ constexpr int Completed(int mask){
 struct Site {const char* Keeper;const char* Witness;const char* Clue;const char* Secret;const char* Title;float KX,KY,WX,WY,GX,GY;};
 inline constexpr Site Sites[]={
  {"Ashen Castellan","Exiled Standard-Bearer","The citadel's guard conceals the truth of Dom's first fall. Defeat it, then find the exiled standard-bearer.","The heavenly crown was broken before Dom descended. Seek the Abyssal Archive for the missing record.","The Broken Standard",-4200,-6400,-7300,-5600,-5800,-7400},
- {"Abyssal Curator","Silent Archivist","Defeat the archive sentinel, then seek the silent archivist among the eastern stacks.","The abyss preserved the fragments of Dom's oath. The exiles know who carried them to the throne.","The Forbidden Record",4200,-6400,7400,-5600,5800,-7400},
+ {"Abyssal Curator","Silent Archivist","Defeat the archive sentinel, then seek the silent archivist among the eastern stacks.","The abyss preserved the fragments of Dom's oath. The exiles know who carried them to the throne.","The Forbidden Record",4200,-6400,7400,-5200,5800,-7400},
  {"Crown Chronicler","Uncrowned Witness","Defeat the crown's guardian and speak to the uncrowned witness in the southern ruins.","The infernal and abyssal crowns were forged from the same broken oath. Their union gave Dom his final form.","The Crown's Secret",0,-10500,2200,-13500,0,-12300}
 };
 }
