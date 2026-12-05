@@ -14,6 +14,22 @@ names = (
     "Cast0", "Cast1", "Cast2", "Cast3", "Cast4", "Cast5",
     "FishCast", "FishBite", "FishReel", "FishCatch",
     "InnDrinkSpill", "InnFoodSpill", "InnClean",
+    "EnemyTell",
+    "BossTell",
+    "BossPhase",
+    "DivineRelease",
+    "AquaticTell",
+    "AquaticAttack",
+    "WaterEnter",
+    "WaterExit",
+    "WaterDive",
+    "WaterSurface",
+    "ShrineActivate",
+    "ForgeWork",
+    "KitchenWork",
+    "TavernServe",
+    "TavernEat",
+    "TavernDrink",
 )
 for name in names:
     if not (source / (name + ".wav")).is_file():
