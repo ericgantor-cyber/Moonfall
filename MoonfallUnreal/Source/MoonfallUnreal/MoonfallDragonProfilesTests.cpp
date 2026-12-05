@@ -1,4 +1,5 @@
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonHunts.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include <limits>
@@ -44,6 +45,17 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Landing cannot attack"),BehaviorMove(0,EFlightMode::Landing,0)==nullptr);
  TestTrue(TEXT("Grounded bite"),BehaviorMove(0,EFlightMode::Grounded,0)==&Bite);
  TestTrue(TEXT("Airborne breath"),BehaviorMove(0,EFlightMode::Hovering,0)==&Profiles[0].Breath);
+ MoonfallDragonHunts::FLedger Hunts;
+ for(int Id=0;Id<Count;++Id) {
+  TestFalse(TEXT("No victory before discovery"),Hunts.Defeat(Id));
+  TestTrue(TEXT("First sighting recorded"),Hunts.Discover(Id));
+  TestFalse(TEXT("Duplicate sighting rejected"),Hunts.Discover(Id));
+  TestTrue(TEXT("First victory recorded"),Hunts.Defeat(Id));
+  TestFalse(TEXT("Duplicate trophy rejected"),Hunts.Defeat(Id));
+  TestTrue(TEXT("Unique trophy available"),Hunts.Trophy(Id)!=nullptr);
+ }
+ TestEqual(TEXT("All hunt receipts"),Hunts.Victories(),Count);
+ TestFalse(TEXT("Invalid hunt rejected"),Hunts.Discover(Count));
  auto Stage=EQuestStage::Discover;
  for(int I=0;I<5;++I) {
   TestFalse(TEXT("Premature reward"),CanGrantQuestReward(Stage,false));
