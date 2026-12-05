@@ -758,7 +758,7 @@ int main() {
         self.assertLess(best.index("TGuardValue<bool> BatchGuard"), best.index("EquipInventoryItem(Index)"))
         self.assertLess(best.index("GetEquipmentSlotCode(Slot) != EquippedCodes[Slot]"), best.index("EquipInventoryItem(Index)"))
         self.assertIn("InventoryItemCodes[Index] != Plan.Codes[Slot]", best)
-        self.assertIn("if (IsValid(this) && !IsActorBeingDestroyed()) OnBestLoadoutEquipped", best)
+        self.assertIn("if (IsValid(this) && !IsActorBeingDestroyed()) {UMoonfallSfxSubsystem::Emit", best)
 
     def test_defeated_gear_swaps_preserve_zero_hp_and_checkpoint_ownership(self):
         hero = HERO.read_text()
