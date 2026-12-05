@@ -10126,6 +10126,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
  ClearInnConfirmation();bInnDrinksMenu=false;
+ bResidentTopicsMenu=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
@@ -10934,7 +10935,44 @@ bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
  if(!SaveWorldProgress()){RegionalTreatyMask=Previous;return false;}
  return true;
 }
+bool AMoonfallHeroPawn::CanOpenResidentTopics() const{
+ const auto* Resident=FocusedResident.Get();
+ return bResidentContextOpen&&GetWorld()&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()
+    &&!Resident->bAmbientVisitor&&Resident->bUsePersonalityRoutines
+    &&!Resident->ResidentId.IsNone()&&Resident->ResidentId!=FName(TEXT("CrossroadsGuide"))
+    &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    &&!bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen
+    &&Resident->CanHeroInteract(this)&&FMath::IsFinite(Health)&&Health>0.f
+    &&!IsRecentlyInCombatForAmbientAI()&&GetFactionReputation(Resident->FactionId)>-50;
+}
+FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
+ if(!CanOpenResidentTopics()||Topic<0||Topic>2)return FString();
+ const auto* Resident=FocusedResident.Get();
+ if(Topic==0){
+  const FString Activity=Resident->GetCurrentActivity();
+  return FString::Printf(TEXT("Right now: %s."),*Activity);
+ }
+ if(Topic==1){
+  const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
+  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+  const int32 Danger=IsValid(Mode)?Mode->GetRegionalDanger(Region):-1;
+  if(Danger>=65)return TEXT("People are uneasy. Stay close to safety.");
+  if(Danger>=0)return TEXT("Things are calmer here for now.");
+  return TEXT("I cannot speak for the roads beyond this place.");
+ }
+ const int32 Bond=Resident->GetBondWithHero(this);
+ const int32 Reputation=GetFactionReputation(Resident->FactionId);
+ if(Bond<=-60)return TEXT("I have not forgotten what you did.");
+ if(Bond>=60)return TEXT("You have earned my trust.");
+ if(Reputation<0)return TEXT("Our people are still wary of you.");
+ if(GetMoralityAlignment()<=-500)return TEXT("Your presence makes me uneasy.");
+ if(GetTotalDefeatedDungeonBosses()>0)return TEXT("Word of your victories has reached us.");
+ if(Reputation>=25)return TEXT("Your name is welcome among our people.");
+ return TEXT("I do not know you well enough to judge.");
+}
+
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(bResidentTopicsMenu)return 4;
  if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -11433,6 +11471,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   CloseResidentContext();
   return false;
  }
+ if(bResidentTopicsMenu){
+  if(Choice==3){bResidentTopicsMenu=false;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
+  if(Choice<0||Choice>2)return false;
+  ResidentFeedbackMessage=GetResidentTopicReply(Choice);
+  ResidentFeedbackUntil=0.f; // Topic replies remain visible until another choice.
+  return !ResidentFeedbackMessage.IsEmpty();
+ }
  if(bInnDrinksMenu){
   if(!CanOpenInnServices()){CloseResidentContext();return false;}
   if(Choice==3){ClearInnConfirmation();bInnDrinksMenu=false;ResidentContextSelection=5;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
@@ -11610,8 +11656,10 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   // Opening or immediately closing a menu is not a completed conversation.
   if (Resident->ResidentId == FName(TEXT("CrossroadsGuide")))
    RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SpeakToGuide);
+  if(!IsValid(Resident)||Resident->IsActorBeingDestroyed()||FocusedResident.Get()!=Resident||!bResidentContextOpen)return false;
   ResidentFeedbackMessage = Resident->LastSpokenLine.ToString();
   ResidentFeedbackUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + 8.f : 0.f;
+  if(CanOpenResidentTopics()){bResidentTopicsMenu=true;ResidentContextSelection=0;}
   return true;
  }
  if (Choice != 1) return false;
