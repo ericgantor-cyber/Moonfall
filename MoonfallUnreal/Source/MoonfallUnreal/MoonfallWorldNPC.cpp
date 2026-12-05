@@ -852,6 +852,7 @@ FString AMoonfallWorldNPC::GetPersonalAspiration() const {
  return UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(MoonfallWorldPolicy::ResidentPersonalitySeed(Id.Get())).Aspiration);
 }
 FString AMoonfallWorldNPC::GetCurrentActivity() const {
+ if(bAmbientVisitor&&ActorHasTag(FName(TEXT("MoonfallTravelingBard")))&&!LivingIntent.IsEmpty())return LivingIntent;
  // Weather-aware daily shifts: queried on demand, never on an NPC Tick.
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
