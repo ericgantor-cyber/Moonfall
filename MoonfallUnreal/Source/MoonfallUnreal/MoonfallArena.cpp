@@ -1061,9 +1061,8 @@ void AMoonfallArena::BeginPlay() {
    Shelter->SetCullDistances(7000,13000);
    Shelter->RegisterComponent();
   }
-  // Extend the northern edge of each roadside site with a walkable lodging
-  // apron. Regional waystations already supply the northern floor, so the
-  // larger inns retain their existing approach and avoid the shrine plaza.
+  // Add a walkable lodging apron at every regional inn. It joins the road
+  // at the same elevation and ends south of the existing shrine plaza.
   auto* LodgingFloor=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnLodgingFloors"));
   if(IsValid(LodgingFloor)){
    LodgingFloor->SetupAttachment(GetRootComponent());
@@ -1106,7 +1105,7 @@ void AMoonfallArena::BeginPlay() {
    const int32 GuestCount=Inn.Slot==0?3:2;
    // Resting stations lie outside the eight southern dining positions.
    const FVector GuestOffsets[]={FVector(-440.f,0.f,0.f),FVector(440.f,0.f,0.f),FVector(0.f,110.f,0.f)};
-   if(Inn.Slot==1&&IsValid(LodgingFloor)){
+   if(IsValid(LodgingFloor)){
     // Existing road ends at -2050; the annex overlaps it by 80cm.
     LodgingFloor->AddInstance(FTransform(FRotator::ZeroRotator,
        FVector(Local.X,-1930.f,-20.f),FVector(10.8f,4.f,.4f)));
