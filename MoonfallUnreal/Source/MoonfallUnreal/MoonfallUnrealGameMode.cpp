@@ -972,6 +972,21 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-1;
  bool bSelectedNews=false;
+ FName SelectedContext=NAME_None;
+ const auto IsDining=[](const FString& Intent){
+  return Intent==TEXT("Eating at Inn")||Intent==TEXT("Drinking at Inn");
+ };
+ const auto IsGathering=[&](const FString& Intent){
+  return IsDining(Intent)||Intent==TEXT("Socializing at Inn")||Intent==TEXT("Relaxing near the Inn");
+ };
+ const auto IsWorking=[](const FString& Intent){
+  return Intent==TEXT("Working")||Intent==TEXT("Trading")||Intent==TEXT("Preparing Breakfast")
+      ||Intent==TEXT("Cooking Breakfast")||Intent==TEXT("Cooking Supper")||Intent==TEXT("Serving Supper")
+      ||Intent==TEXT("Serving Breakfast")||Intent==TEXT("Serving Drinks")||Intent==TEXT("Setting Tables")
+      ||Intent==TEXT("Clearing Tables")||Intent==TEXT("Preparing Ingredients and Stock")
+      ||Intent==TEXT("Cleaning Kitchen and Preparing Lunch")||Intent==TEXT("Cleaning Guest Rooms");
+ };
+ const FString SpeakerIntent=Speaker->LivingIntent;
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -990,16 +1005,27 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
-  const bool bNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  const FString& ListenerIntent=Other->LivingIntent;
+  const bool bDining=IsDining(SpeakerIntent)||IsDining(ListenerIntent);
+  const bool bNews=!bDining&&!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  FName Context=NAME_None;
+  if(bSameSettlement&&IsGathering(SpeakerIntent)&&IsGathering(ListenerIntent))
+   Context=SpeakerIntent==TEXT("Eating at Inn")&&ListenerIntent==TEXT("Eating at Inn")
+       ?FName(TEXT("SharedMeal")):FName(TEXT("InnGathering"));
+  else if(bSameSettlement&&IsWorking(SpeakerIntent)&&IsWorking(ListenerIntent)
+       &&FVector::DistSquared(Speaker->AuthoredHomeLocation,Other->AuthoredHomeLocation)<=FMath::Square(300.0))
+   Context=FName(TEXT("Workplace"));
+  if(bDining&&Context.IsNone())continue;
   if(!bNews&&(!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
-  // Shift every news tier up by one so casual exchanges never displace news.
-  const int32 Tier=bNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
+  // News always outranks shared activities, which outrank incidental talk.
+  const int32 Tier=bNews?2+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):Context.IsNone()?0:1;
   if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
   BestTier=Tier;
   BestDistance=Distance;
   Listener=Other;
   bSelectedNews=bNews;
+  SelectedContext=Context;
  }
  if (!Listener) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
@@ -1010,14 +1036,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
  if(!bSelectedNews){
-  if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId))return;
+  if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone()))return;
   int32 Attitude=0,Reverse=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,Attitude);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,Reverse);
   const int32 Mutual=FMath::Min(Attitude,Reverse);
   const FName Tone=Mutual>=60?FName(TEXT("Friend")):Mutual>=15?FName(TEXT("Familiar")):
       Mutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
-  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone);
+  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
+      SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
@@ -1461,8 +1488,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
           && NPC->LivingIntent!=TEXT("Resting in Lodging")
+          && NPC->LivingIntent!=TEXT("Resting at the Inn") && NPC->LivingIntent!=TEXT("Resting after Kitchen Shift")
+          && NPC->LivingIntent!=TEXT("Resting after Housekeeping Shift")
+          && NPC->LivingIntent!=TEXT("Sheltering Guests") && NPC->LivingIntent!=TEXT("Securing the Kitchen")
+          && NPC->LivingIntent!=TEXT("Helping Guests Find Shelter")
           && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
-          && NPC->LivingIntent!=TEXT("Eating at Inn") && NPC->LivingIntent!=TEXT("Drinking at Inn")
+          // Seated diners can exchange local small talk, never news during meals.
           && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
