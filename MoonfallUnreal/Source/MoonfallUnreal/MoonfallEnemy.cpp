@@ -727,6 +727,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     if(HasAuthority())if(auto* Continent=Cast<AMoonfallNorthContinentActor>(GetOwner()))Continent->RecordPopulationDragonDefeat(this);
     SetLifeSpan(1.25f);
     OnEnemyDefeated(bLastHitWasShatter);
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     return;
    }
    // Preview dragons grant exactly one hunt receipt and no campaign loot.
@@ -739,6 +740,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
     SetLifeSpan(1.25f);
     OnEnemyDefeated(bLastHitWasShatter);
+    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     return;
    }
    OnEnemyDefeated(bLastHitWasShatter);
@@ -934,12 +936,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  const int32 PhaseTotal=3;
-  if (bBoss && DragonProfileId<0 && bVisualEligible && BossPhase>=1 && BossPhase<=PhaseTotal && PhaseTotal>1)
+  if (bBoss && DragonProfileId<0 && bVisualEligible && BossPhase>=1 && BossPhase<=3)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
-    CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(PhaseTotal-1));
+    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
