@@ -12,6 +12,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -214,8 +215,14 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
 }
 void AMoonfallWorldNPC::AnimateKitchenFamiliar(){
  using namespace MoonfallInnkeeper;
- if(!GetWorld()||IsActorBeingDestroyed()||GetNetMode()==NM_DedicatedServer||KitchenFamiliarParts.IsEmpty()
+ if(!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor||GetNetMode()==NM_DedicatedServer||KitchenFamiliarParts.IsEmpty()
     ||KitchenFamiliarParts.Num()>KitchenFamiliarPartCap||KitchenFamiliarParts.Num()%KitchenFamiliarPartsPerChef!=0){
+  ClearKitchenFamiliar();return;
+ }
+ // The world pulse can stop visiting distant cooks. Independently stop
+ // their cosmetic timers if the local player has left the presentation radius.
+ const auto* Observer=UGameplayStatics::GetPlayerPawn(this,0);
+ if(!IsValid(Observer)||!ShowKitchenFamiliar(true,true,FVector::DistSquared(Observer->GetActorLocation(),GetActorLocation()))){
   ClearKitchenFamiliar();return;
  }
  const float Now=GetWorld()->GetTimeSeconds();
