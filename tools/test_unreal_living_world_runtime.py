@@ -3038,4 +3038,17 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("SocialReaction::Annoyed",policy)
         self.assertIn("SocialReaction::Reassured",policy)
 
+    def test_resident_leisure_and_aspirations_preserve_priority(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        for token in ("Interest::Reading","Interest::Music","Interest::Gardening","Interest::Handcraft","Interest::Storytelling","Interest::Stargazing","Interest::Walking","Interest::Sketching","LeisureWindow"):
+            self.assertIn(token,policy)
+        self.assertIn('LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")',npc)
+        self.assertIn("Regional==RegionRoutine::Normal&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal",npc)
+        self.assertIn("GetPersonalAspiration()",hero)
+        self.assertIn('TEXT("SharedInterest")',mode)
+        self.assertIn('SpeakerIntent==TEXT("Practicing Music")||SpeakerIntent==TEXT("Sharing Stories")',mode)
+
 if __name__=="__main__":unittest.main()
