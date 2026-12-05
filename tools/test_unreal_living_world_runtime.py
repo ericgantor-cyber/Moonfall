@@ -3038,13 +3038,25 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("SocialReaction::Annoyed",policy)
         self.assertIn("SocialReaction::Reassured",policy)
 
+    def test_resident_ambitions_influence_daily_choices_and_dialogue(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        for goal in ("MasterCraft","BuildCommunity","Explore","Learn","SeekPeace","EarnRespect"):
+            self.assertIn("Ambition::"+goal,policy)
+        self.assertIn("AmbitionLeisure(InterestSeed,Day)",npc)
+        self.assertIn("AmbitionDailyInterest(InterestSeed,Day)",npc)
+        self.assertIn("AmbitionFor(Seed).Dialogue",npc)
+        self.assertIn("goal==Ambition::BuildCommunity",policy)
+        self.assertIn("goal==Ambition::SeekPeace",policy)
+
     def test_daily_autonomy_preserves_meals_and_safety(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         self.assertIn("PersonalChoiceRoll",policy)
         self.assertIn("ChooseLeisure",policy)
         self.assertIn('LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;',npc)
-        self.assertIn("DailyInterest(InterestSeed,Day)",npc)
+        self.assertIn("AmbitionDailyInterest(InterestSeed,Day)",npc)
+        self.assertIn("AmbitionLeisure(InterestSeed,Day)",npc)
         choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bVisiting=",1)[0]
         self.assertIn("if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize)",choice)
         self.assertIn("DailyEveningChoice(ChoiceSeed,Day,Patron==PatronActivity::Drink)",choice)
