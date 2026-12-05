@@ -3173,6 +3173,18 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_npc_solidarity_requires_mutual_friendship_and_shared_experience(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("sharedActivity&&speakerTrust>=60&&listenerTrust>=60&&listenerTrust<85",policy)
+        self.assertIn("sharedActivity&&score>=60&&score<85?1:0",policy)
+        self.assertIn("first>=80&&second>=80",policy)
+        self.assertIn('SocialOutcome::Solidarity)*OutOutcome=FName(TEXT("Solidarity"))',society)
+        self.assertIn('MoonfallWorldPolicy::LoyalPair(Attitude,Reverse)?FName(TEXT("LoyalFriend"))',mode)
+        self.assertIn('Outcome==FName(TEXT("Solidarity"))?SocialOutcome::Solidarity',mode)
+        self.assertIn("if(outcome==SocialOutcome::Solidarity)return SocialReaction::Pleased;",policy)
+
     def test_voluntary_resident_truce_repairs_existing_distrust_only(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
