@@ -134,6 +134,10 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackInterrupted(FName MoveId);
  // Optional presentation hook: use the original god art in derived Blueprints.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FString GetDivineFormName() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FString GetDivineSignatureWarning() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineSignatureWarningDuration() const;
+
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat") int32 BossPhase = 1;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
