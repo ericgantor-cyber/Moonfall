@@ -87,11 +87,22 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnSpills.Empty()", end)
         self.assertIn("Visual->DestroyComponent()", end)
 
+    def test_cleanup_requires_sustained_work_before_removal(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        begin = mode.split("bool AMoonfallUnrealGameMode::BeginInnSpillCleanup(",1)[1].split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[0]
+        for token in ("Incident->Cleaner.Get()!=Maid", "FMath::Square(150.0)", "Incident->CleaningStartedAt=-1.0;return false;", "Incident->CleaningStartedAt=Now"):
+            self.assertIn(token, begin)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertLess(clean.index("Claim->CleaningStartedAt<0.0"), clean.index("InnSpills.Remove(Settlement)"))
+        self.assertIn("(Claim->bDrink?8.0:12.0)", clean)
+        self.assertLess(npc.index("Mode->BeginInnSpillCleanup(SettlementId,this)"), npc.index("Mode->CleanInnSpill(SettlementId,this)"))
+
     def test_cleanup_has_one_worker_and_a_progress_lease(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         claim = mode.split("bool AMoonfallUnrealGameMode::ClaimInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::ReleaseInnSpill(",1)[0]
-        for guard in ("Incident->Cleaner.Get()!=Maid", "Incident->ClaimUntil>Now", "DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq", "Incident->ClaimUntil=Now+24.0", "Incident->Cleaner.Reset();return false;"):
+        for guard in ("Incident->Cleaner.Get()!=Maid", "Incident->ClaimUntil>Now", "DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq", "Incident->ClaimUntil=Now+24.0", "Incident->StalledCleaner.Get()==Maid&&Incident->StalledUntil>Now","Incident->StalledUntil=Now+16.0"):
             self.assertIn(guard, claim)
         clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
         self.assertIn("Claim->Cleaner.Get()!=Maid", clean)
