@@ -325,6 +325,16 @@ int main(){
   FFamilyRecovery LegacySustained;
   LegacySustained.Finish(D.Species,-1,FamilyBreath,20.f);
   assert(LegacySustained.Available(20.f)==AllFamilies);
+  const auto CeilingStep=LimitDetourClimb({12.f,9.f},500.f);
+  assert(CeilingStep.Side==12.f&&CeilingStep.Up==0.f);
+  assert(LimitDetourClimb({12.f,9.f},495.f).Up==5.f);
+  assert(LimitDetourClimb({12.f,9.f},501.f).Side==0.f);
+  assert(ReachedFlightHeight(225.f,300.f)&&!ReachedFlightHeight(224.f,300.f));
+  assert(!ReachedFlightHeight(300.f,0.f));
+  assert(!AbortLowFlight(EFlightMode::TakingOff,100.f,300.f,4.99f,3.f));
+  assert(AbortLowFlight(EFlightMode::TakingOff,100.f,300.f,5.f,3.f));
+  assert(!AbortLowFlight(EFlightMode::Circling,250.f,300.f,5.f,3.f));
+  assert(!AbortLowFlight(EFlightMode::Grounded,0.f,300.f,5.f,3.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

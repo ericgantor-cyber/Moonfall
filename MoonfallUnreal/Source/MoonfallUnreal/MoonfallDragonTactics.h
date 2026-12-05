@@ -118,6 +118,19 @@ inline FFlightDetour FlightDetour(int Species,int PopulationId,EFlightMode Mode,
  if(Attempt==0)return {0.f,Budget};
  return {Budget*.8f*Sign*(Attempt==1?1.f:-1.f),Budget*.6f};
 }
+// Retain lateral escape routes at the altitude ceiling.
+inline FFlightDetour LimitDetourClimb(FFlightDetour Step,float Height){
+ if(!std::isfinite(Height)||Height>500.f||Height<0.f)return {};
+ Step.Up=Bounded(Step.Up,0.f,500.f-Height);
+ return Step;
+}
+inline bool ReachedFlightHeight(float Height,float Desired){
+ return std::isfinite(Height)&&std::isfinite(Desired)&&Desired>0.f&&Height>=Desired*.75f;
+}
+inline bool AbortLowFlight(EFlightMode Mode,float Height,float Desired,float Elapsed,float Normal){
+ return (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling||Mode==EFlightMode::Hovering)&&
+  !ReachedFlightHeight(Height,Desired)&&std::isfinite(Elapsed)&&std::isfinite(Normal)&&Normal>0.f&&Elapsed>=Normal+2.f;
+}
 inline bool SafeFlightDetour(float Horizontal,float Height){
  return std::isfinite(Horizontal)&&std::isfinite(Height)&&Horizontal>=0.f&&Horizontal<=1050.f&&Height>=0.f&&Height<=500.f;
 }

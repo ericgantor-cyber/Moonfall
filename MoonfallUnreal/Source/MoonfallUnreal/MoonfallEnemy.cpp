@@ -1299,7 +1299,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const unsigned TransitionFamilies=Mode==EFlightMode::Grounded?MoonfallDragonTactics::AllFamilies:AvailableFamilies;
    const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves)>=0;
    const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
-   if(bChange&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
+   const float Height=float(Origin.Z-DungeonHomePosition.Z);
+   const bool bNeedsHeight=bRegionalTactics&&(Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling)&&
+     !MoonfallDragonTactics::ReachedFlightHeight(Height,Tactics.Altitude);
+   if(bRegionalTactics&&MoonfallDragonTactics::AbortLowFlight(Mode,Height,Tactics.Altitude,Elapsed,MoonfallDragonTactics::Duration(Tactics,Mode)))
+    ChangeMode(EFlightMode::Landing);
+   else if(bChange&&!bNeedsHeight&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
   if(Now<PostureBrokenUntil&&!MoonfallDragonTactics::CanDescendDuringStagger(Mode,bDragonForcedLanding)) { CancelDragonAttack(); return; }
@@ -1321,7 +1326,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
      &&bInitialClear
-     &&Origin.Z>=DungeonHomePosition.Z+Tactics.Altitude*.75f
+     &&MoonfallDragonTactics::ReachedFlightHeight(float(Origin.Z-DungeonHomePosition.Z),Tactics.Altitude)
      &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)>=0;
    if (WindupEndsAt<0.f&&!bReadyInAir) {
     FHitResult MoveHit;
@@ -1336,7 +1341,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(Facing.IsNearlyZero())Facing=GetActorForwardVector().GetSafeNormal2D();
      const FVector Side(-Facing.Y,Facing.X,0.f);
      for(int Attempt=0;Attempt<3;++Attempt){
-      const auto Detour=MoonfallDragonTactics::FlightDetour(DragonProfileId,DragonPopulationId,Mode,SafeAIDelta,Attempt);
+      const auto Detour=MoonfallDragonTactics::LimitDetourClimb(MoonfallDragonTactics::FlightDetour(DragonProfileId,DragonPopulationId,Mode,SafeAIDelta,Attempt),float(Origin.Z-DungeonHomePosition.Z));
       const FVector Candidate=Origin+Side*Detour.Side+FVector(0,0,Detour.Up);
       const FVector Relative=Candidate-DungeonHomePosition;
       if(Candidate.Equals(Origin,.0001f)||!MoonfallDragonTactics::SafeFlightDetour(float(Relative.Size2D()),float(Relative.Z)))continue;
@@ -1360,6 +1365,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (Mode!=EFlightMode::Hovering) return;
    if (WindupEndsAt<0.f && !bReadyInAir && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
    Origin=GetActorLocation(); Offset=Target-Origin;
+   if(bRegionalTactics&&WindupEndsAt<0.f&&!MoonfallDragonTactics::ReachedFlightHeight(float(Origin.Z-DungeonHomePosition.Z),Tactics.Altitude))return;
   }
   // Recheck after airborne movement; stationary regional dragons reuse the initial sight query.
   const bool bClear=bEngaged&&(bRegionalTactics&&Origin.Equals(GetActorLocation(),.001f)&&Mode==EFlightMode::Grounded
