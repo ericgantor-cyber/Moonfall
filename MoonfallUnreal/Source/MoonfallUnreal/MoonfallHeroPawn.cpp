@@ -2156,8 +2156,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable&&GetWorld()){
   using State=EMoonfallAnimationState;
   const auto Motion=CharacterRig->GetRigMotionSample();
-  CharacterRig->SetAnimationState(Health<=0.f?State::Defeated:bWaterSwimming?State::Swim:Motion.bFalling?State::Airborne:
-      bSprinting?State::Sprint:bGuarding?State::Alert:Motion.bMoving?State::Walk:State::Idle,GetWorld()->GetTimeSeconds());
+  const double AnimationNow=GetWorld()->GetTimeSeconds();
+  const bool bAttackPose=CharacterRig->AnimationState==State::Attack&&CharacterRig->GetAnimationStateSeconds()<.30f;
+  CharacterRig->SetAnimationState(!FMath::IsFinite(Health)||Health<=0.f?State::Defeated:bAttackPose?State::Attack:bWaterSwimming?State::Swim:Motion.bFalling?State::Airborne:
+      bSprinting?State::Sprint:bGuarding?State::Alert:Motion.bMoving?State::Walk:State::Idle,AnimationNow);
  }
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
@@ -3737,6 +3739,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  }
  Mana -= Costs[School] * Multiplier;
  LastCastTime[Hand] = Time;
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Attack,Time);
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
  // No extra combo, leech or cast notification. Each confirmed secondary defeat
@@ -4487,6 +4490,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const auto Attack = MoonfallOmniattack::StyledProfile(CurrentSwordAngle,WeaponStyleIndex);
  const float MeleeRate = MoonfallAttributes::MeleeHasteRate(GetHasteBonus());
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Attack,Now);
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
