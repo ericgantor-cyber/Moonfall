@@ -1079,6 +1079,22 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const FName ReactionName(UTF8_TO_TCHAR(SocialReactionName(Reaction)));
   Listener->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,ListenerProfile.Kind));
   Speaker->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,SpeakerProfile.Kind));
+  // Existing LOS and social cooldown already passed. Touch requires
+  // close range, mutual willingness and no work, drink or meal activity.
+  const bool bLeisure=SelectedContext==FName(TEXT("InnGathering"))||SelectedContext==FName(TEXT("CommunityGathering"))
+      ||SelectedContext==FName(TEXT("SharedInterest"))||SelectedContext.IsNone();
+  const bool bHandsFree=Speaker->LivingIntent!=TEXT("Drinking at Inn")&&Listener->LivingIntent!=TEXT("Drinking at Inn")
+      &&Speaker->LivingIntent!=TEXT("Eating at Inn")&&Listener->LivingIntent!=TEXT("Eating at Inn");
+  const bool bRomantic=Speaker->bAdultRomanticCharacter&&Listener->bAdultRomanticCharacter
+      &&Speaker->RomanticPartnerId==Listener->ResidentId&&Listener->RomanticPartnerId==Speaker->ResidentId;
+  const bool bSafeGesture=Outcome.IsNone()&&bLeisure&&bHandsFree&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()
+      &&FVector::DistSquared(SpeakerLocation,Listener->GetActorLocation())<=FMath::Square(160.0);
+  const auto Gesture=AmbientAffection(Mutual,Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bSafeGesture,Roll);
+  if(const char* GestureName=AffectionName(Gesture)){
+   Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
+   Speaker->OnAffectionGesture(Listener,FName(UTF8_TO_TCHAR(GestureName)));
+   return;
+  }
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
       !Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
   return;
