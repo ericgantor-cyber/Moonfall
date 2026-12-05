@@ -340,6 +340,17 @@ constexpr ESupply RegionalSupply(int zone,int ending,int danger,int treaties){
  return (TreatyComplete(treaties,zone-1)||TreatyComplete(treaties,zone))
    ?ESupply::Connected:ESupply::Stable;
 }
+// Ordinary campaign trade responds to local safety before a Chronicle
+// government exists. Diplomacy and fiscal privileges still require it.
+constexpr ESupply CampaignSupply(int zone,int ending,int danger,int treaties){
+ if(ending!=0)return RegionalSupply(zone,ending,danger,treaties);
+ if(zone<0||zone>=RegionCount||danger<0||danger>100||treaties!=0)return ESupply::Unknown;
+ return danger>=65?ESupply::Critical:danger>=35?ESupply::Scarce:ESupply::Stable;
+}
+static_assert(CampaignSupply(0,0,65,0)==ESupply::Critical,"Early campaign scarcity");
+static_assert(CampaignSupply(0,0,34,0)==ESupply::Stable,"Cleared roads restore supply");
+static_assert(CampaignSupply(0,0,35,3)==ESupply::Unknown,"No invented treaties");
+static_assert(CampaignSupply(0,1,0,3)==ESupply::Connected,"Existing diplomacy retained");
 constexpr int SupplyPricePercent(ESupply supply){
  return supply==ESupply::Critical?110:supply==ESupply::Scarce?105:100;
 }
