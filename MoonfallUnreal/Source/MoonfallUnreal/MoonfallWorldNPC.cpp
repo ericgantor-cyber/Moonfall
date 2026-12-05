@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallDragonLairDesign.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -618,7 +619,8 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   LastSpokenLine=FText::FromString(State<0?FString(TEXT("The hunt record is unavailable.")):
    State==3?FString::Printf(TEXT("%s: complete. Your trophy, %s, is recorded."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Relic)):
    State==2?FString(TEXT("You have slain the dragon. Speak to me again to report your victory.")):
-   FString::Printf(TEXT("%s: seek %s at %s. Defeat it and return."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair)));
+   Preview->HasDragonSighting(DragonContractId)?FString::Printf(TEXT("%s: defeat %s and return."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name)):
+   FString::Printf(TEXT("%s: seek %s at %s. %s"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair),UTF8_TO_TCHAR(MoonfallDragonLairs::Design(DragonContractId)->Lore)));
   InteractionCount=FMath::Min(InteractionCount+1,1000000);
   OnDialogueStarted(Hero,LastSpokenLine);
   return true;
