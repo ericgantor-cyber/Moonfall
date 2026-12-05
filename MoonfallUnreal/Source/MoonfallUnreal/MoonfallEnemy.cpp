@@ -1625,6 +1625,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector Aim=Origin+PredictedOffset+LockedAttackDirection*MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).Overshoot;
     const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
     DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
+    if(bRegionalTactics){
+     const FVector Probe(DragonDiveEnd.X,DragonDiveEnd.Y,DungeonHomePosition.Z);
+     FHitResult DiveFloor;
+     const bool bSupported=GetWorld()->LineTraceSingleByChannel(DiveFloor,Probe+FVector(0,0,220),Probe-FVector(0,0,220),ECC_Visibility,SightParams)
+       &&MoonfallDragonTactics::ValidLandingSurface(float(DiveFloor.ImpactNormal.Z),float(DiveFloor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f)),true);
+     if(bSupported)DragonDiveEnd.Z=DungeonHomePosition.Z+MoonfallDragonTactics::DiveEndHeight(float(Origin.Z-DungeonHomePosition.Z),float(DiveFloor.ImpactPoint.Z-DungeonHomePosition.Z),true);
+    }
    }
    CurrentWindup=MoonfallDragonTactics::AttackWindup(DragonProfileId,DragonPopulationId,Next);
    WindupEndsAt=Now+CurrentWindup;

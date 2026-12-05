@@ -470,6 +470,16 @@ constexpr FDiveStyle DiveStyle(int Species,int PopulationId){
  default:return {DiveHalfWidth,160.f,false};
  }
 }
+// Resolve the terminal dive height before the attack is telegraphed.
+// Never aim below the local surface or force a climb during a dive.
+inline float DiveEndHeight(float OriginHeight,float FloorHeight,bool Supported){
+ const float Fallback=35.f;
+ if(!std::isfinite(OriginHeight)||!std::isfinite(FloorHeight)||!Supported)return Fallback;
+ if(FloorHeight< -200.f||FloorHeight>0.f)return Fallback;
+ const float Desired=FloorHeight+135.f;
+ if(Desired>OriginHeight-30.f)return Fallback;
+ return Desired;
+}
 inline bool DiveFinished(const FDiveStyle& Style,bool Blocked,bool Hit,float Remaining){
  return Blocked||!std::isfinite(Remaining)||Remaining<=15.f||(Hit&&!Style.FlyThrough);
 }

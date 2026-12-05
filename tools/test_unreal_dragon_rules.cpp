@@ -415,6 +415,13 @@ int main(){
   assert(RingWarningZ(200.f,100.f,true,false)==105.f);
   assert(RingWarningZ(200.f,100.f,false,false)==5.f);
   assert(RingWarningZ(50.f,100.f,true,true)==-5.f);
+  assert(DiveEndHeight(300.f,-100.f,true)==35.f);
+  assert(DiveEndHeight(300.f,-200.f,true)==-65.f);
+  assert(DiveEndHeight(300.f,0.f,true)==135.f);
+  assert(DiveEndHeight(100.f,0.f,true)==35.f);
+  assert(DiveEndHeight(300.f,-100.f,false)==35.f);
+  assert(DiveEndHeight(300.f,-201.f,true)==35.f);
+  assert(DiveEndHeight(300.f,std::numeric_limits<float>::quiet_NaN(),true)==35.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
