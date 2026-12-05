@@ -5,6 +5,7 @@
 
 class USoundBase;
 class USoundAttenuation;
+class UReverbEffect;
 class UAudioComponent;
 class APawn;
 class AMoonfallDungeonLayout;
@@ -35,6 +36,11 @@ private:
  bool bListenerSubmerged=false;
  bool IsDungeonInterior(const FVector& Position) const;
  void UpdateSfxFilters();
+ void RefreshReverb();
+ void ClearReverb();
+ UPROPERTY(Transient) TObjectPtr<UReverbEffect> DungeonReverb;
+ UPROPERTY(Transient) TObjectPtr<UReverbEffect> UnderwaterReverb;
+ int32 ActiveReverbMode=0;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
