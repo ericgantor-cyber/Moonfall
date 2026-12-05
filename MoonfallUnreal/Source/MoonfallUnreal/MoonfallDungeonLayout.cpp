@@ -878,8 +878,8 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
  Boss->AttackRange = Style.AttackRange;
  Boss->AttackCooldown = Style.AttackCooldown;
  Boss->MaxPosture = Style.Posture * RankScale;
- if(MoonfallDragons::Valid(DragonProfileIndex)){
-  const auto& Dragon=MoonfallDragons::Profiles[DragonProfileIndex];
+ if(MoonfallLegacyDragons::Valid(DragonProfileIndex)){
+  const auto& Dragon=MoonfallLegacyDragons::Profiles[DragonProfileIndex];
   Boss->DragonProfileIndex=DragonProfileIndex;
   Boss->DungeonBossFamily=FName(UTF8_TO_TCHAR(Dragon.Id));
   Boss->DungeonBossTitle=FText::FromString(FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(Dragon.Name),UTF8_TO_TCHAR(Dragon.Element)));

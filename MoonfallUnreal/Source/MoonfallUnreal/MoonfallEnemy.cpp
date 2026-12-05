@@ -2059,7 +2059,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
-   const int DragonFury=bRegionalBoss&&DivineBossId.IsNone()?MoonfallDragons::FuryMove(DragonProfileIndex,BossPhase,AttackSequence):0;
+   const int DragonFury=bRegionalBoss&&DivineBossId.IsNone()?MoonfallLegacyDragons::FuryMove(DragonProfileIndex,BossPhase,AttackSequence):0;
    if(DragonFury>0)BossSpecialMove=DragonFury;
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
@@ -2217,7 +2217,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
     DungeonBossAttackLabel = FText::FromString(DragonFury>0&&BossSpecialMove==DragonFury
-      ? UTF8_TO_TCHAR(MoonfallDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)):AttackLabel);
+      ? UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)):AttackLabel);
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(

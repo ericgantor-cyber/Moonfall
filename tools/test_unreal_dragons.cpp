@@ -2,7 +2,7 @@
 #include <cassert>
 #include <cstring>
 int main(){
- using namespace MoonfallDragons;
+ using namespace MoonfallLegacyDragons;
  const char* names[]={"Thaloryx","Aerys","Ignaroth","Terrakon","Aetherion"};
  for(int id=-1;id<=5;++id)for(int phase=0;phase<=4;++phase)for(int seq=-1;seq<=120;++seq){
   const bool due=Valid(id)&&phase==3&&seq>0&&seq%6==0;

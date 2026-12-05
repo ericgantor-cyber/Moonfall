@@ -1,5 +1,5 @@
 #pragma once
-namespace MoonfallDragons {
+namespace MoonfallLegacyDragons {
 // Original boss identities; these native profiles are a provisional mapping
 // to the existing grounded boss move set, not authored dragon animations.
 struct Profile {const char* Id;const char* Name;const char* Element;const char* Fury;int Signature;float Health,Damage;};
