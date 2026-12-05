@@ -1000,6 +1000,58 @@ void AMoonfallArena::BeginPlay() {
  for(int32 I=0;I<3;++I)
   SpawnInnGuest(TEXT("PipHearthfoot"),I,CrossroadsGuestNames[I],FName(TEXT("Crossroads")),I,
      GetActorLocation()+FVector(-150.f,-700.f+350.f*I,60.f));
+ // Pip's original Crossroads inn retains its identity and existing resident
+ // positions. Furniture is a nonblocking greybox batch on the arena floor.
+ if(DungeonRoad&&DungeonRoad->GetStaticMesh()){
+  auto* PipFurniture=NewObject<UInstancedStaticMeshComponent>(this,TEXT("CrossroadsInnFurniture"));
+  if(IsValid(PipFurniture)){
+   PipFurniture->SetupAttachment(GetRootComponent());
+   PipFurniture->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   PipFurniture->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   PipFurniture->SetGenerateOverlapEvents(false);
+   PipFurniture->SetCanEverAffectNavigation(false);
+   PipFurniture->SetCullDistances(5000,9000);
+   PipFurniture->RegisterComponent();
+   // Original central NPC positions remain in the western resident quarter.
+   // Preserve the central north/south travel corridor (X=-200..200).
+   const auto Piece=[PipFurniture](const FVector& At,const FVector& Scale){
+    PipFurniture->AddInstance(FTransform(FRotator::ZeroRotator,At,Scale));
+   };
+   // Bar on the west side of Pip's service position, outside the NPC row.
+   Piece(FVector(-1290,-540,45),FVector(.6,2.5,.9));
+   Piece(FVector(-1290,-540,94),FVector(.8,2.7,.08));
+   for(float Y:{-620.f,-540.f,-460.f})
+    Piece(FVector(-1290,Y,104),FVector(.12,.12,.12));
+   // Two common-room tables, offset from the main walking corridor.
+   for(float X:{-1050.f,-650.f}){
+    Piece(FVector(X,-560,78),FVector(1.3,1.2,.12));
+    for(float DX:{-48.f,48.f})
+     for(float DY:{-45.f,45.f})
+      Piece(FVector(X+DX,-560+DY,36),FVector(.12,.12,.72));
+   }
+   Piece(FVector(-1120,-780,45),FVector(1.2,.6,.9));
+   Piece(FVector(-1120,-780,94),FVector(1.3,.75,.08));
+   // Three bed silhouettes are outside the central path. They remain
+   // visual placeholders until enclosed authored lodging is available.
+   for(float Y:{-1100.f,-700.f,-300.f}){
+    Piece(FVector(-1350,Y,30),FVector(.9,1.6,.6));
+    Piece(FVector(-1350,Y+50,65),FVector(.8,.45,.12));
+   }
+  }
+  auto* PipSign=NewObject<UTextRenderComponent>(this,TEXT("CrossroadsInnSign"));
+  if(IsValid(PipSign)){
+   PipSign->SetupAttachment(GetRootComponent());
+   PipSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   PipSign->SetGenerateOverlapEvents(false);
+   PipSign->SetCanEverAffectNavigation(false);
+   PipSign->SetText(FText::FromString(TEXT("THE MOONFALL INN\nFOOD | DRINK | REST")));
+   PipSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+   PipSign->SetWorldSize(32.f);
+   PipSign->SetTextRenderColor(FColor(255,216,148));
+   PipSign->SetRelativeLocation(FVector(-850,-350,260));
+   PipSign->RegisterComponent();
+  }
+ }
  // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
  // Use the road's existing collision-backed surface; shelters are nonblocking.
  if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
