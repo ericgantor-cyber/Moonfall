@@ -31,6 +31,18 @@ int main(){
  // Every individual uses a stable, bounded temperament; legacy encounters are unchanged.
  using namespace MoonfallDragonTactics;
  int TemperamentCounts[5]{};
+ int Pad=0;
+ for(int I=1;I<LandingPads;++I){
+  Pad=NextLandingPad(Pad);
+  assert(Pad==I&&LandingRadius(Pad)==(I<=8?250.f:450.f)&&LandingAngle(Pad)==(I-1)%8);
+ }
+ assert(NextLandingPad(Pad)==0&&NextLandingPad(-1)==0&&NextLandingPad(100)==0);
+ assert(LandingClearance(200.f,20.f)==150.f&&LandingClearance(200.f,500.f)==400.f);
+ assert(LandingClearance(30.f,200.f)==0.f&&LandingClearance(0.f,200.f)==0.f);
+ assert(LandingClearance(std::numeric_limits<float>::quiet_NaN(),200.f)==0.f);
+ assert(SupportedLanding(.7f,65.f)&&SupportedLanding(1.f,125.f));
+ assert(!SupportedLanding(.69f,100.f)&&!SupportedLanding(1.f,126.f)&&!SupportedLanding(1.f,64.f));
+ assert(!SupportedLanding(std::numeric_limits<float>::quiet_NaN(),100.f));
  for(int Id=0;Id<MoonfallDragonPopulation::Count;++Id){
   const auto D=MoonfallDragonPopulation::Get(Id);
   const auto T=Individual(D.Species,Id);
