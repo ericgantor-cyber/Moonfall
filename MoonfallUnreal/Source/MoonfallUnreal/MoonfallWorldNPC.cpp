@@ -547,12 +547,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize){
   const FTCHARToUTF8 StablePatron(*ResidentId.ToString());
   const auto ChoiceSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StablePatron.Get());
-  const auto Profile=MoonfallWorldPolicy::PersonalityFor(ChoiceSeed);
   const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
-  if(!MoonfallWorldPolicy::WantsEveningInn(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(ChoiceSeed,Day,2u)))
-   Patron=PatronActivity::None;
-  else if(Patron==PatronActivity::Drink&&!MoonfallWorldPolicy::WantsEveningDrink(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(ChoiceSeed,Day,3u)))
-   Patron=PatronActivity::Socialize;
+  const auto Choice=MoonfallWorldPolicy::DailyEveningChoice(ChoiceSeed,Day,Patron==PatronActivity::Drink);
+  if(Choice==MoonfallWorldPolicy::EveningChoice::StayHome)Patron=PatronActivity::None;
+  else if(Choice==MoonfallWorldPolicy::EveningChoice::Socialize)Patron=PatronActivity::Socialize;
  }
  const bool bVisiting=Patron!=PatronActivity::None;
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
