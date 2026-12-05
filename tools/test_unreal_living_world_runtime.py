@@ -3247,7 +3247,10 @@ class ResidentResolutionContract(unittest.TestCase):
         witness=mode.split("// Occasionally a nearby friend may feel left out",1)[1].split("// Existing LOS and social cooldown",1)[0]
         self.assertIn("FMath::Min(8,Candidates.Num())",witness)
         self.assertIn("Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u",witness)
-        self.assertIn("MayFeelSocialJealousy",witness)
+        self.assertIn("MayFeelEitherSocialJealousy",witness)
+        self.assertIn("GetNpcRelationship(Listener->ResidentId,Observer->ResidentId,ReverseOtherTrust)",witness)
+        self.assertIn("SpeakerSocialReaction(Mutual,SocialResult)",mode)
+        self.assertIn("SpeakerSocialReaction(25,SocialOutcome::Disappointment)==SocialReaction::Comfortable",policy)
         self.assertIn("Observer->SettlementId!=Speaker->SettlementId",witness)
         self.assertIn("GetAmbientSocialReaction().IsNone()",witness)
         self.assertEqual(witness.count("LineTraceTestByChannel("),2)
