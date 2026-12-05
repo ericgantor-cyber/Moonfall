@@ -17,6 +17,13 @@ constexpr FPlan Hydration(unsigned Seed,bool Aquatic,bool Supernatural,bool Resi
  return { (Dragon?95.f:Resident?105.f:Aquatic?150.f:80.f)+float(Seed%19u)*2.f,Dragon?4.f:2.f,0.f,
     Supernatural?EDiet::Essence:Aquatic?EDiet::Fish:EDiet::Mixed};
 }
+// Validate authored water bounds and keep land drinkers above the bank.
+inline bool ValidBank(float Slope,float BankHeight,float SurfaceHeight){
+ return std::isfinite(Slope)&&std::isfinite(BankHeight)&&std::isfinite(SurfaceHeight)&&Slope>=.7f&&Slope<=1.f&&BankHeight>=SurfaceHeight-10.f&&BankHeight<=SurfaceHeight+100.f;
+}
+inline bool DrinkReach(float Horizontal,float Vertical,float Reach){
+ return std::isfinite(Horizontal)&&std::isfinite(Vertical)&&std::isfinite(Reach)&&Horizontal>=0.f&&Reach>0.f&&Horizontal<=Reach&&std::abs(Vertical)<=120.f;
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

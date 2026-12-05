@@ -533,6 +533,15 @@ int main(){
   assert(!MoonfallAINutrition::Advance(DrinkTestState,DrinkTestPlan,DrinkTestState.Due,true)&&DrinkTestState.Eating);
   assert(!MoonfallAINutrition::Advance(DrinkTestState,DrinkTestPlan,DrinkTestState.Ends,false)&&!DrinkTestState.Eating);
   assert(MoonfallAINutrition::Restore(DrinkTestPlan,50.f,100.f)==0.f);
+  assert(MoonfallAINutrition::ValidBank(.7f,-10.f,0.f));
+  assert(MoonfallAINutrition::ValidBank(1.f,100.f,0.f));
+  assert(!MoonfallAINutrition::ValidBank(.69f,0.f,0.f));
+  assert(!MoonfallAINutrition::ValidBank(1.f,-11.f,0.f));
+  assert(!MoonfallAINutrition::ValidBank(1.f,101.f,0.f));
+  assert(!MoonfallAINutrition::ValidBank(1.f,std::numeric_limits<float>::quiet_NaN(),0.f));
+  assert(MoonfallAINutrition::DrinkReach(100.f,120.f,100.f));
+  assert(!MoonfallAINutrition::DrinkReach(101.f,0.f,100.f));
+  assert(!MoonfallAINutrition::DrinkReach(20.f,121.f,100.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

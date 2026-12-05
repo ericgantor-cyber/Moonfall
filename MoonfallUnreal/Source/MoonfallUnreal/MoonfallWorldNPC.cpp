@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallAIWaterSource.h"
 #include "MoonfallDragonLairDesign.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
@@ -238,7 +239,7 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
- if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;return;}
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
  const auto MealPlan=MoonfallAINutrition::Plan(RaceId,ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,
@@ -250,7 +251,20 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;
  const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);
  DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));
- const bool bDrank=MoonfallAINutrition::Advance(Hydration,DrinkPlan,Now,bSafe&&!bEatingMeal&&!bFinished);
+ const bool bCanDrink=bSafe&&!bEatingMeal&&!bFinished;
+ bUsingWaterSource=false;
+ if(bCanDrink&&!bEssence&&Hydration.Due>=0.f&&Now>=Hydration.Due){
+  if(Now>=NextDrinkSourceScanAt&&!Hydration.Eating){
+   NextDrinkSourceScanAt=Now+20.f;
+   APhysicsVolume* Volume=nullptr;
+   if(MoonfallAIWaterSource::FindBank(this,GetActorLocation(),120.f,70.f,NearbyDrinkBank,Volume))NearbyDrinkVolume=Volume;
+   else NearbyDrinkVolume.Reset();
+  }
+  const FVector Offset=NearbyDrinkBank-GetActorLocation();
+  bUsingWaterSource=MoonfallAIWaterSource::BankStillValid(NearbyDrinkVolume.Get(),NearbyDrinkBank)&&
+    MoonfallAINutrition::DrinkReach(float(Offset.Size2D()),float(Offset.Z),110.f)&&MoonfallAIWaterSource::Visible(this,NearbyDrinkBank);
+ }
+ const bool bDrank=MoonfallAINutrition::Advance(Hydration,DrinkPlan,Now,bCanDrink);
  bDrinking=Hydration.Eating;DrinksTaken=static_cast<int32>(Hydration.Meals);
  if(bFinished)OnMealFinished();
  else if(bDrank)OnDrinkFinished();

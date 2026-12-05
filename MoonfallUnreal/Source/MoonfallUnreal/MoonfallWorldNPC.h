@@ -70,6 +70,8 @@ public:
  int32 DrinkKind=0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  int32 DrinksTaken=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bUsingWaterSource=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Nutrition")
  void OnDrinkFinished();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
@@ -80,6 +82,9 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  MoonfallAINutrition::FState Nutrition,Hydration;
+ FVector NearbyDrinkBank=FVector::ZeroVector;
+ TWeakObjectPtr<AActor> NearbyDrinkVolume;
+ float NextDrinkSourceScanAt=-1.f;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:

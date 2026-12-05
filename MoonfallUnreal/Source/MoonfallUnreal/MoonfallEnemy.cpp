@@ -10,6 +10,7 @@
 #include "MoonfallDragonTactics.h"
 #include "MoonfallDragonBreath.h"
 #include "MoonfallDragonFoodSource.h"
+#include "MoonfallAIWaterSource.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -938,7 +939,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   bDragonFeeding=false;DragonFoodTarget.Reset();DragonMealEndsAt=-1.f;
   MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;
-  MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;
+  MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1072,10 +1073,30 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     (bDragonHydration?DragonMealDueAt>=0.f&&Now>=DragonMealDueAt:AINutrition.Due>=0.f&&Now>=AINutrition.Due);
   const bool bDrinkSafe=!bMealPriority&&!Staggered&&Now>=PostureBrokenUntil&&Now>=BossPhaseMessageUntil&&WindupEndsAt<0.f&&!bComboSecondHitActive&&!bComboSecondHitPending&&!bCompanionAttackCommitted&&!bSupportCastCommitted&&!bSupportWardCommitted&&!bDivineSignatureActive&&!bDragonDiveActive&&DragonBreathPulses<=0&&Now-LastHitTime>=12.f&&Now-LastSawHeroAt>=12.f&&Now>=SearchTravelEndsAt&&Now>=InvestigationEndsAt&&
    (!bDragonHydration||bOriginalHydration||DragonFlightMode==static_cast<int32>(MoonfallDragons::EFlightMode::Grounded))&&
-   FVector::DistSquared2D(GetActorLocation(),DungeonHomePosition)<=FMath::Square(350.f)&&FVector::DistSquared2D(GetActorLocation(),Hero->GetActorLocation())>FMath::Square(2400.f);
-  const bool bDrank=MoonfallAINutrition::Advance(AIHydration,DrinkPlan,Now,bDrinkSafe);
+   FVector::DistSquared2D(GetActorLocation(),DungeonHomePosition)<=FMath::Square(DragonPopulationId>=0&&bAIWaterRoute?700.f:350.f)&&FVector::DistSquared2D(GetActorLocation(),Hero->GetActorLocation())>FMath::Square(2400.f);
+  const bool bRegionalWater=bDragonHydration&&DragonPopulationId>=0;
+  const bool bDue=AIHydration.Due>=0.f&&Now>=AIHydration.Due;
+  if(!bDrinkSafe||!bDue||bEssenceDrink||bAquaticDrink){
+   bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
+  }else if(Now>=AIWaterScanAt&&!bAIWaterRoute&&!AIHydration.Eating){
+   AIWaterScanAt=Now+15.f+float(GetUniqueID()%7u);
+   FVector Bank;
+   APhysicsVolume* Volume=nullptr;
+   if(MoonfallAIWaterSource::FindBank(this,DungeonHomePosition,bRegionalWater?650.f:150.f,bRegionalWater?100.f:70.f,Bank,Volume)){
+    AIWaterBank=Bank;AIWaterVolume=Volume;bAIWaterRoute=true;AIWaterGiveUpAt=Now+20.f;
+   }
+  }
+  if(bAIWaterRoute&&(!MoonfallAIWaterSource::BankStillValid(AIWaterVolume.Get(),AIWaterBank)||Now>=AIWaterGiveUpAt)){
+   bAIWaterRoute=false;AIWaterVolume.Reset();MoonfallAINutrition::Interrupt(AIHydration);
+  }
+  const FVector WaterOffset=AIWaterBank-GetActorLocation();
+  bAIUsingWaterSource=bAIWaterRoute&&MoonfallAINutrition::DrinkReach(float(WaterOffset.Size2D()),float(WaterOffset.Z),bRegionalWater?100.f:110.f)&&MoonfallAIWaterSource::Visible(this,AIWaterBank);
+  // Non-regional actors keep their assigned posts and use personal supplies
+  // if the nearby bank is not immediately reachable.
+  if(!bRegionalWater&&bAIWaterRoute&&!bAIUsingWaterSource){bAIWaterRoute=false;AIWaterVolume.Reset();}
+  const bool bDrank=MoonfallAINutrition::Advance(AIHydration,DrinkPlan,Now,bDrinkSafe&&(!bAIWaterRoute||bAIUsingWaterSource));
   bAIDrinking=AIHydration.Eating;
-  if(bDrank){OnAIDrank();if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;}
+  if(bDrank){bAIWaterRoute=false;AIWaterVolume.Reset();OnAIDrank();if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;}
  }
  // Every non-dragon combat actor has a bounded individual nutrition clock.
  // Do not stall combat, return-to-post, movement, or boss phase processing.
@@ -1248,7 +1269,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(DragonIdleFlightReadyAt<0.f)DragonIdleFlightReadyAt=Now+IdlePlan.Interval+float(DragonPopulationId%11);
    if(bTracking||bGroundRestricted||Now>=DragonIdleFlightUntil)bDragonIdleFlight=false;
    if(bTracking)DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
-   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&!bHungry&&!bDragonFeeding&&!DragonFoodTarget.IsValid()&&
+   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&!bHungry&&!bDragonFeeding&&!DragonFoodTarget.IsValid()&&!bAIWaterRoute&&!bAIDrinking&&
       MoonfallDragonTactics::StartIdleFlight(DragonProfileId,DragonPopulationId,Now,DragonIdleFlightReadyAt,bTracking,bGroundRestricted,FVector::DistSquared2D(Origin,DungeonHomePosition)<=FMath::Square(40.f))){
     bDragonIdleFlight=true;
     DragonIdleFlightUntil=Now+IdlePlan.Duration;
@@ -1547,6 +1568,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bClear=bEngaged&&(!bRegionalTactics||bCanNotice)&&(bRegionalTactics&&Origin.Equals(GetActorLocation(),.001f)&&Mode==EFlightMode::Grounded
     ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
   if(bRegionalTactics&&bClear){
+   bAIWaterRoute=false;AIWaterVolume.Reset();bAIUsingWaterSource=false;bAIDrinking=false;MoonfallAINutrition::Interrupt(AIHydration);
    bDragonFeeding=false;DragonMealEndsAt=-1.f;DragonFoodTarget.Reset();
    DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
    DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;DragonPatrolBestDistance=-1.f;DragonPatrolHardDeadline=-1.f;
@@ -1641,7 +1663,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       bDragonFeeding=false;DragonMealEndsAt=-1.f;
      }
     }
-    const bool bPatrolling=!DragonFoodTarget.IsValid()&&MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
+    const bool bGoingToWater=bAIWaterRoute&&!bHungry&&!bTracking&&!bFoodThreat&&!DragonFoodTarget.IsValid();
+    if(bGoingToWater){
+     Goal=AIWaterBank;
+     if(bAIDrinking)return;
+    }else if(bAIDrinking&&!bHungry&&!bTracking&&!bFoodThreat)return;
+    const bool bPatrolling=!bGoingToWater&&!DragonFoodTarget.IsValid()&&MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
     auto ResetPatrolProgress=[&](float Distance){
      DragonPatrolRetryAt=Now+8.f;DragonPatrolHardDeadline=Now+30.f;DragonPatrolBestDistance=Distance;
     };
