@@ -1,0 +1,65 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "MoonfallDragonProfiles.h"
+namespace MoonfallDragonArt {
+struct FLook { float Span,Neck,Tail,Horn; uint8 R,G,B; };
+inline constexpr FLook Looks[]={
+ {2.1f,1.0f,1.2f,1.1f,140,25,45},
+ {2.7f,1.25f,1.1f,1.4f,230,204,130},
+ {2.5f,1.1f,1.45f,1.3f,65,45,130},
+ {1.95f,1.2f,1.35f,1.0f,180,170,145},
+ {2.65f,1.15f,1.3f,1.3f,83,42,110},
+ {2.4f,1.0f,1.2f,1.6f,190,48,20},
+ {2.6f,1.3f,1.4f,1.2f,115,175,220},
+ {2.3f,1.15f,1.55f,1.45f,166,128,75}
+};
+constexpr const FLook* Look(int Id){return MoonfallDragons::Profile(Id)?&Looks[Id]:nullptr;}
+inline FLinearColor Tint(int Id) {
+ const auto* L=Look(Id);return L?FLinearColor(FColor(L->R,L->G,L->B)):FLinearColor::White;
+}
+// Preview primitives only. Art coordinates are relative to the collision body.
+inline TArray<FTransform> BodyParts(int Id) {
+ TArray<FTransform> P;
+ const auto* L=Look(Id);if(!L)return P;
+ P.Reserve(16);
+ P.Emplace(FRotator(0,0,0),FVector(39,0,14),FVector(.70f,.54f,.57f));
+ P.Emplace(FRotator(30,0,0),FVector(69*L->Neck,0,39),FVector(.62f,.30f,.42f));
+ P.Emplace(FRotator(0,0,0),FVector(101*L->Neck,0,55),FVector(.49f,.39f,.32f));
+ P.Emplace(FRotator(0,0,0),FVector(126*L->Neck,0,48),FVector(.39f,.25f,.19f));
+ for(int I=0;I<4;++I){
+  const float T=float(I);
+  P.Emplace(FRotator(0,0,0),FVector(-47.f-(T+1)*30.f*L->Tail,0,-T*6),FVector(.55f-.09f*T,.28f-.045f*T,.26f-.04f*T));
+ }
+ for(float Side:{-1.f,1.f}) {
+  P.Emplace(FRotator(-20,0,Side*18),FVector(22,Side*38,-27),FVector(.25f,.25f,.48f));
+  P.Emplace(FRotator(-25,0,Side*15),FVector(-28,Side*38,-26),FVector(.33f,.27f,.43f));
+  P.Emplace(FRotator(0,0,0),FVector(42,Side*37,-55),FVector(.34f,.19f,.14f));
+  P.Emplace(FRotator(0,0,0),FVector(-7,Side*38,-55),FVector(.34f,.19f,.14f));
+ }
+ return P;
+}
+inline TArray<FTransform> Horns(int Id) {
+ TArray<FTransform> P;const auto* L=Look(Id);if(!L)return P;
+ for(float Side:{-1.f,1.f})
+  P.Emplace(FRotator(-30,0,Side*24),FVector(91*L->Neck,Side*19,77),FVector(.10f,.10f,.34f*L->Horn));
+ for(int I=0;I<5;++I)
+  P.Emplace(FRotator(-20,0,0),FVector(22.f-I*22,0,36),FVector(.12f,.12f,.23f+I*.02f));
+ return P;
+}
+inline TArray<FTransform> WingParts(int Id,float Side) {
+ TArray<FTransform> P;const auto* L=Look(Id);if(!L)return P;
+ // Two rounded panels and two spars per wing, hinged at the shoulder.
+ P.Emplace(FRotator(0,Side*24,0),FVector(-16,Side*52*L->Span,0),FVector(.70f,1.1f*L->Span,.065f));
+ P.Emplace(FRotator(0,Side*40,0),FVector(-58,Side*94*L->Span,0),FVector(.52f,.65f*L->Span,.05f));
+ P.Emplace(FRotator(0,Side*18,0),FVector(12,Side*47*L->Span,5),FVector(.10f,1.0f*L->Span,.10f));
+ return P;
+}
+inline float WingRoll(MoonfallDragons::EFlightMode Mode,float Time,bool ReduceMotion) {
+ using M=MoonfallDragons::EFlightMode;
+ if(Mode==M::Grounded)return 58.f;
+ if(ReduceMotion)return 0.f;
+ const float Frequency=Mode==M::TakingOff||Mode==M::Landing?5.f:3.f;
+ return 22.f*FMath::Sin(Time*Frequency);
+}
+static_assert(sizeof(Looks)/sizeof(Looks[0])==MoonfallDragons::Count,"Visual identity for every dragon");
+}
