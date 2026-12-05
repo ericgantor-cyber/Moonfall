@@ -101,12 +101,15 @@ class InnkeeperIntegration(unittest.TestCase):
     def test_nearby_spill_reactions_are_local_and_edge_triggered(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         header = (ROOT / "MoonfallWorldNPC.h").read_text()
-        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("// Housekeeping responds",1)[0]
+        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("if(IsActorBeingDestroyed()||bAtInn)return;",1)[0]
         for guard in ("bPatronRole||bInnkeeper||bCook||bMaid", "bSafePatron", "NM_DedicatedServer", "GetInnSpill(SettlementId", "FMath::Square(250.0)", "bNearbySpill&&!bNoticedNearbyInnSpill", "bNoticedNearbyInnSpill=bNearbySpill", "OnNearbyInnSpill(bDrinkSpill)"):
             self.assertIn(guard, reaction)
         self.assertNotIn("SpawnActor", reaction)
         self.assertNotIn("SetActorLocation", reaction)
         self.assertIn("void OnNearbyInnSpill(bool bDrink);", header)
+        self.assertLess(npc.index("OnNearbyInnSpill(bDrinkSpill)"), npc.index("if(IsActorBeingDestroyed()||bAtInn)return;"))
+        safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
+        self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
 
     def test_cleanup_has_one_worker_and_a_progress_lease(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
@@ -118,7 +121,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Claim->Cleaner.Get()!=Maid", clean)
         self.assertIn("Claim->ClaimUntil<=GetWorld()->GetTimeSeconds()", clean)
         self.assertIn("Mode->ClaimInnSpill(SettlementId,this)", npc)
-        self.assertIn("if(bMaid&&!bSafePatron)", npc)
+        self.assertIn("if(bMaid&&(!bSafePatron||!bUsePersonalityRoutines))", npc)
         self.assertIn("Mode->ReleaseInnSpill(SettlementId,this)", npc)
 
     def test_spill_incidents_are_bounded_and_cleaned_by_nearby_maids(self):
@@ -132,7 +135,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('Maid->SocialRole!=FName(TEXT("Maid"))', clean)
         self.assertIn("FMath::Square(150.0)", clean)
         self.assertIn("InnSpills.Remove(Settlement)>0", clean)
-        self.assertIn("if(bMaid&&bSafePatron)", npc)
+        self.assertIn("if(bMaid&&bSafePatron&&bUsePersonalityRoutines)", npc)
         self.assertIn("if(bCleanup)Target=CleanupTarget;", npc)
         self.assertIn("OnInnSpillCleaned(bDrinkSpill)", npc)
         self.assertIn("RecordInnSpill(Resident->SettlementId", hero)
