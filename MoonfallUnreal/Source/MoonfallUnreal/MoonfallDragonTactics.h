@@ -93,6 +93,19 @@ constexpr float OrbitOffset(int Species,int PopulationId){
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
+// Landing retries are bounded: home plus eight inner and eight outer pads.
+// Approach above a distant pad before descending, avoiding diagonal ground sweeps.
+inline constexpr int LandingPads=17;
+constexpr int NextLandingPad(int Index){return Index<0||Index>=LandingPads-1?0:Index+1;}
+constexpr float LandingRadius(int Index){return Index<=0||Index>=LandingPads?0.f:Index<=8?250.f:450.f;}
+constexpr int LandingAngle(int Index){return Index<=0||Index>=LandingPads?0:(Index-1)%8;}
+inline float LandingClearance(float Horizontal,float HeightAbovePad){
+ if(!std::isfinite(Horizontal)||!std::isfinite(HeightAbovePad)||Horizontal<=30.f)return 0.f;
+ return Bounded(HeightAbovePad,150.f,400.f);
+}
+inline bool SupportedLanding(float NormalZ,float Clearance){
+ return std::isfinite(NormalZ)&&std::isfinite(Clearance)&&NormalZ>=.7f&&NormalZ<=1.f&&Clearance>=65.f&&Clearance<=125.f;
+}
 // Positive radial distance closes the gap; negative retreats. Lateral movement
 // is limited to recovery windows, so it never postpones a ready attack.
 struct FGroundStep {float Radial,Lateral;};
