@@ -3877,7 +3877,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    // Keep minimum-height inventory rows clear of optional crafting previews.
    if (PanelHeight >= 360.f) {
-    const int32 ReforgeCost = MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity);
+    const int32 ReforgeCost = Hero->GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity));
     const int32 NextRune=SelectedSlot==0&&bReforgeable
         ?MoonfallSpellBook::NextWeaponRune(SelectedAffix):-1;
     FString ReforgeLabel=TEXT("Reforge trait");
@@ -3898,7 +3898,7 @@ void AMoonfallCombatHUD::DrawHUD()
       !bCraftHealthLocked && !bCraftCombatLocked && bReforgeable && Hero->Salvage >= ReforgeCost
         ? FLinearColor(0.55f,0.92f,0.75f) : FLinearColor(0.96f,0.66f,0.46f),
       Left + 18.f, Top + PanelHeight - 156.f, nullptr, PanelWidth<550.f?0.60f:0.70f);
-    const int32 AscendCost = 20 + SelectedTier * 3 + SelectedRarity * 15;
+    const int32 AscendCost = Hero->GetRegionalCraftCost(20 + SelectedTier * 3 + SelectedRarity * 15);
     BagText(bCraftHealthLocked ? TEXT("Ascend: unavailable")
       : bCraftCombatLocked ? TEXT("Ascend: unavailable in combat") : bAscendable
       ? FString::Printf(TEXT("Ascend rarity: %d salvage  [%s]"),
