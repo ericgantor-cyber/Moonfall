@@ -1180,6 +1180,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  bool bPublishedCombat=false;
  bool bGuideBudgetUsed=false;
  bool bPursuitBudgetUsed=false;
+ // Build one bounded per-settlement inn index from the existing weak registry.
+ // Only the first valid authored inn per settlement is used; no world actor scan.
+ TMap<FName,FVector> InnHomes;
+ for(const auto& Ref:LivingResidents){
+  const auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
+     ||Inn->SettlementId.IsNone()||Inn->ResidentId.IsNone()||Inn->SocialRole!=FName(TEXT("Innkeeper"))
+     ||Inn->AuthoredHomeLocation.ContainsNaN()||InnHomes.Contains(Inn->SettlementId))continue;
+  InnHomes.Add(Inn->SettlementId,Inn->AuthoredHomeLocation);
+ }
  const int32 ResidentCountAtStart=LivingResidents.Num();
  const int32 ResidentCursorAtStart=ResidentCountAtStart>0
      ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
@@ -1233,15 +1243,27 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
              FVector::DistSquared(HeroLocation,NPC->GetActorLocation()),bGuideSafe,true);
       if(bGuide)bGuideBudgetUsed=true;
       NPC->RefreshLocalWelfare(Hero,Now);
+      FVector InnPoint=FVector::ZeroVector;
+      const FVector* GatheringPoint=nullptr;
+      if(!bCombatNearby&&!Hero->bResidentContextOpen){
+       if(const FVector* Inn=InnHomes.Find(NPC->SettlementId)){
+        // Stable spread around the inn service point, not claimed interior furniture.
+        const float Angle=float(GetTypeHash(NPC->ResidentId)%8u)*PI/4.f;
+        InnPoint=*Inn+FVector(FMath::Cos(Angle)*140.f,FMath::Sin(Angle)*140.f,0.f);
+        GatheringPoint=&InnPoint;
+       }
+      }
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold);
+          Bond,bGuide,bHold,GatheringPoint);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
           && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
+          && NPC->LivingIntent!=TEXT("Eating at Inn") && NPC->LivingIntent!=TEXT("Drinking at Inn")
+          && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
      });
