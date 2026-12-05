@@ -25,6 +25,15 @@ struct FLedger {
   if(!Valid()||!B)return -1;
   return Reported&B?3:!(Accepted&B)?0:Defeated&B?2:1;
  }
+ // Objective kinds match the bounded runtime actor registry:
+ // 0 warden, 1 clue, 2 dragon. No missing actor is treated as a waypoint.
+ constexpr int Objective(int Id,bool Warden,bool Clue,bool Dragon) const {
+  const int State=QuestState(Id);
+  if(State==2)return Warden?0:-1;
+  if(State!=1)return -1;
+  if(!HasClue(Id)&&!HasDiscovery(Id)&&Clue)return 1;
+  return Dragon?2:-1;
+ }
  constexpr bool Accept(int Id) {
   if(QuestState(Id)!=0)return false;
   Accepted|=Bit(Id);return true;
