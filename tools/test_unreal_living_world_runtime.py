@@ -3173,6 +3173,24 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_voluntary_resident_truce_repairs_existing_distrust_only(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("MayOfferTruce",policy)
+        self.assertIn("first<-45||second<-45",policy)
+        repair=society.split("bool UMoonfallLivingWorldSubsystem::TryResidentTruce(",1)[1].split("bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(",1)[0]
+        self.assertIn("RecordRivalEncounter(Speaker,Listener)",repair)
+        self.assertIn("TruceDelta(R.Score,Profile)",repair)
+        self.assertIn("Repair(Speaker,Listener,PA);Repair(Listener,Speaker,PB);",repair)
+        self.assertIn("Session->bDirty=true",repair)
+        self.assertNotIn("Relationships.Add",repair)
+        self.assertNotIn("AdjustNpcRelationship",repair)
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("TryResidentTruce("))
+        self.assertIn('TEXT("Truce")',helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+
     def test_rivalries_use_existing_relationships_and_lowest_priority_presentation(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
