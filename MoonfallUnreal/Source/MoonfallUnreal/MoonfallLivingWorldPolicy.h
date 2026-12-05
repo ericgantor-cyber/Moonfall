@@ -115,6 +115,22 @@ constexpr bool IsHatefulPair(int first,int second){return first<=-80||second<=-8
 constexpr bool CanShowRivalry(bool sameSettlement,bool safe,bool nearby,int first,int second){
  return sameSettlement&&safe&&nearby&&IsRivalPair(first,second);
 }
+// Moderate rivals can voluntarily make peace, but deep hatred requires
+// a separate meaningful intervention. Both sides must be receptive.
+constexpr bool MayOfferTruce(int first,int second,Personality a,Personality b,unsigned roll){
+ if(!IsRivalPair(first,second)||first<-45||second<-45)return false;
+ const unsigned chance=static_cast<unsigned>(a.RepairStep+b.RepairStep);
+ return roll%100u<chance;
+}
+constexpr int TruceDelta(int score,Personality profile){
+ if(score>=0||score<-45)return 0;
+ const int step=profile.RepairStep<1?1:profile.RepairStep>4?4:profile.RepairStep;
+ return score<-step?step:-score;
+}
+static_assert(MayOfferTruce(-20,0,PersonalityFor(3),PersonalityFor(1),0),"Moderate rivals may reconcile");
+static_assert(!MayOfferTruce(-80,0,PersonalityFor(3),PersonalityFor(1),0),"Deep hatred requires intervention");
+static_assert(!MayOfferTruce(-20,0,PersonalityFor(4),PersonalityFor(4),5),"Proud rivals rarely reconcile");
+static_assert(TruceDelta(-1,PersonalityFor(1))==1&&TruceDelta(20,PersonalityFor(1))==0,"Repair only existing distrust");
 constexpr const char* RivalryTone(int first,int second){
  return IsHatefulPair(first,second)?"Hateful":IsRivalPair(first,second)?"Rival":"Reserved";
 }
