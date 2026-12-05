@@ -28,6 +28,34 @@ def install_shiverwake_inns(actors, npc_class):
     if cube is None:
         raise RuntimeError("Missing basic cube mesh")
     cook_names = {"inn_shiverwake_anchor": "Maren Salt", "inn_shiverwake_moon": "Eamon Tide"}
+    maid_names = {"inn_shiverwake_anchor": ("Lysa Salt", "Mira Bay", "Nell Harbor"),
+                  "inn_shiverwake_moon": ("Oona Tide", "Petra Sail", "Rhea Moon")}
+    maid_sites = {}
+    for inn_id, name, _, pos in SHIVERWAKE_INNS:
+        # Positions are inside the dry island pad, clear of keeper/cook stations.
+        x, y, z = pos
+        inward = 1 if x < 0 else -1
+        for index, (dx, dy) in enumerate(((0,-230),(230,-230),(230,230))):
+            maid_id = inn_id + "_maid_" + str(index+1)
+            maid_pos = (x+inward*dx,y+dy,z)
+            label = name + " maid " + str(index+1)
+            existing = ids.get(maid_id, [])
+            if len(existing) > 1:
+                raise RuntimeError("Duplicate maid: " + maid_id)
+            if existing:
+                p = existing[0].get_actor_location()
+                if (str(existing[0].get_editor_property("social_role")).lower() != "maid" or
+                        (p.x-maid_pos[0])**2+(p.y-maid_pos[1])**2+(p.z-maid_pos[2])**2 > 100):
+                    raise RuntimeError("Customized maid preserved: " + maid_id)
+            else:
+                if labels.get(label):
+                    raise RuntimeError("Conflicting maid label: " + label)
+                for other in all_actors:
+                    if isinstance(other, npc_class):
+                        p = other.get_actor_location()
+                        if (p.x-maid_pos[0])**2+(p.y-maid_pos[1])**2+(p.z-maid_pos[2])**2 < 160**2:
+                            raise RuntimeError("Authored NPC too close to maid: " + label)
+            maid_sites.setdefault(inn_id, []).append((maid_id,label,maid_names[inn_id][index],maid_pos))
     planned = []
     for inn_id, name, _, pos in SHIVERWAKE_INNS:
         cook_id = inn_id + "_cook"
@@ -101,6 +129,17 @@ def install_shiverwake_inns(actors, npc_class):
                 cook.set_editor_property("greeting", unreal.Text("Fresh fish and hot stew from the kitchen."))
                 if str(cook.get_editor_property("resident_id")).lower() != cook_id:
                     raise RuntimeError("Cook ID not retained")
+            for maid_id, label, display_name, maid_pos in maid_sites[inn_id]:
+                if ids.get(maid_id):
+                    continue
+                maid = spawn(npc_class,maid_pos,label)
+                maid.set_editor_property("resident_id", unreal.Name(maid_id))
+                maid.set_editor_property("display_name", unreal.Text(display_name))
+                maid.set_editor_property("settlement_id", unreal.Name(inn_id))
+                maid.set_editor_property("social_role", unreal.Name("Maid"))
+                maid.set_editor_property("greeting", unreal.Text("The guest rooms and tables will be ready for you."))
+                if str(maid.get_editor_property("resident_id")).lower() != maid_id:
+                    raise RuntimeError("Maid ID not retained")
             sign_label = name + " sign"
             if not labels.get(sign_label):
                 sign = spawn(unreal.TextRenderActor,(x,y,280),sign_label)
