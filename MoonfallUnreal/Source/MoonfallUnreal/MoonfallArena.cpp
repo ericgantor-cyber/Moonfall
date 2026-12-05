@@ -1157,6 +1157,19 @@ void AMoonfallArena::BeginPlay() {
        Shelter->AddInstance(FTransform(FRotator::ZeroRotator,TableCenter+FVector(LegX,LegY,36.f),FVector(.12f,.12f,.72f)));
     }
    }
+   // Service furniture remains separate from dining stations and guest homes.
+   // These silhouettes share the existing nonblocking instanced mesh batch.
+   if(IsValid(Shelter)){
+    const FVector Bar=Local+FVector(0,145.f,-60.f);
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,45),FVector(2.8f,.55f,.9f)));
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,94),FVector(3.f,.75f,.08f)));
+    for(float MugX:{-90.f,0.f,90.f})
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(MugX,0,104),FVector(.12f,.12f,.12f)));
+    // Kitchen worktop beside the cook station; no new collision or path blockers.
+    const FVector Kitchen=Local+FVector(-350.f,-190.f,-60.f);
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Kitchen+FVector(0,0,42),FVector(.6f,1.15f,.84f)));
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Kitchen+FVector(0,0,88),FVector(.75f,1.3f,.08f)));
+   }
    auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("InnSign_%s"),Inn.Id)));
    if(IsValid(Sign)){
     Sign->SetupAttachment(GetRootComponent());
