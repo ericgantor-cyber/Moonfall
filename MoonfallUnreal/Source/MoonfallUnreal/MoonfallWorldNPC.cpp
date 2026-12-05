@@ -541,6 +541,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bVisiting=Patron!=PatronActivity::None;
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
+ // Event attendance is derived only from an actually reached gathering station.
+ CurrentInnCommunityEvent=NAME_None;
+ if(bAtInn&&!bAmbientVisitor){
+  const FTCHARToUTF8 StableSettlement(*SettlementId.ToString());
+  const auto Event=MoonfallInnkeeper::EventFor(PatronHour,
+      MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),
+      static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f)),bSafePatron);
+  if(MoonfallInnkeeper::EventAttendance(Event,Patron,bAtInn))
+   CurrentInnCommunityEvent=FName(UTF8_TO_TCHAR(MoonfallInnkeeper::EventName(Event)));
+ }
  if(bVisiting){
   bReturningFromInn=true;
   LivingIntent=!bAtInn?TEXT("Visiting Inn"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
@@ -768,6 +778,23 @@ FString AMoonfallWorldNPC::GetSocialTemperament() const {
  const FTCHARToUTF8 StableId(*ResidentId.ToString());
  const auto Profile=MoonfallWorldPolicy::PersonalityFor(MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
  return UTF8_TO_TCHAR(MoonfallWorldPolicy::TemperamentName(Profile.Kind));
+}
+FName AMoonfallWorldNPC::GetInnCommunityEvent() const {
+ if(!GetWorld()||IsActorBeingDestroyed()||bAmbientVisitor||CurrentInnCommunityEvent.IsNone()
+     ||(LivingIntent!=TEXT("Drinking at Inn")&&LivingIntent!=TEXT("Socializing at Inn"))
+     ||GetLocalRegionalDanger()>=65)return NAME_None;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0)return NAME_None;
+ const float Hour=FMath::Fmod(FMath::Fmod(Now,720.f)/30.f+6.f,24.f);
+ const auto Weather=MoonfallLivingSimulation::WeatherFor(MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),
+     MoonfallLivingSimulation::Phase(Now,360.f));
+ if(MoonfallLivingSimulation::Severe(Weather)||
+    MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,Now-LastDangerAt)!=MoonfallLivingSimulation::EAlertReaction::Normal)return NAME_None;
+ const FTCHARToUTF8 StableSettlement(*SettlementId.ToString());
+ const auto Event=MoonfallInnkeeper::EventFor(Hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),
+     static_cast<unsigned>(FMath::FloorToInt64(Now/720.f)),true);
+ const char* Name=MoonfallInnkeeper::EventName(Event);
+ return Name&&CurrentInnCommunityEvent==FName(UTF8_TO_TCHAR(Name))?CurrentInnCommunityEvent:NAME_None;
 }
 FString AMoonfallWorldNPC::GetPersonalInterest() const {
  if(ResidentId.IsNone()||bAmbientVisitor||!bUsePersonalityRoutines)return FString();
