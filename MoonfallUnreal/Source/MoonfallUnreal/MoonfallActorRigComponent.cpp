@@ -9,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
 
 FMoonfallRigMotionSample FMoonfallRigMotionSample::FromVelocity(const FVector& WorldVelocity, double ActorYaw)
 {
@@ -33,7 +34,14 @@ FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
  if (!IsInGameThread()) return FMoonfallRigMotionSample();
  const AActor* Owner = GetOwner();
  if (!IsValid(Owner)) return FMoonfallRigMotionSample();
- FMoonfallRigMotionSample Sample = FMoonfallRigMotionSample::FromVelocity(Owner->GetVelocity(), Owner->GetActorRotation().Yaw);
+ FVector Velocity=Owner->GetVelocity();
+ // AActor residents and enemies move through swept offsets, not CharacterMovement.
+ // Use the measured sample only while fresh; never infer speed from a teleport.
+ if(!Cast<ACharacter>(Owner)&&Owner->GetWorld()&&AnimationSampleAt>=0.0){
+  const double Age=Owner->GetWorld()->GetTimeSeconds()-AnimationSampleAt;
+  if(FMath::IsFinite(Age)&&Age>=0.0&&Age<=1.0)Velocity=AnimationSampleVelocity;
+ }
+ FMoonfallRigMotionSample Sample = FMoonfallRigMotionSample::FromVelocity(Velocity, Owner->GetActorRotation().Yaw);
  if (!Sample.bValid) return Sample;
  if (const ACharacter* Character = Cast<ACharacter>(Owner))
  {
@@ -47,6 +55,40 @@ FMoonfallRigMotionSample UMoonfallActorRigComponent::GetRigMotionSample() const
  return Sample;
 }
 
+void UMoonfallActorRigComponent::SampleAnimationMotion(double Now){
+ if(!IsInGameThread())return;
+ const auto* Owner=GetOwner();
+ if(!IsValid(Owner)||Owner->IsActorBeingDestroyed()||Owner->GetNetMode()==NM_DedicatedServer||!FMath::IsFinite(Now)||Now<0.0)return;
+ const FVector Location=Owner->GetActorLocation();
+ if(Location.ContainsNaN()){AnimationSampleAt=-1.0;AnimationSampleVelocity=FVector::ZeroVector;return;}
+ const double Delta=Now-AnimationSampleAt;
+ if(AnimationSampleAt>=0.0&&Delta>=0.0&&Delta<.025)return;
+ AnimationSampleVelocity=FVector::ZeroVector;
+ if(AnimationSampleAt>=0.0&&Delta>=.025&&Delta<=1.0){
+  const FVector Displacement=Location-AnimationSampleLocation;
+  const FVector Candidate=Displacement/Delta;
+  if(!Candidate.ContainsNaN()&&Displacement.SizeSquared()<=FMath::Square(300.0)&&Candidate.SizeSquared()<=FMath::Square(2400.0))
+   AnimationSampleVelocity=Candidate;
+ }
+ AnimationSampleLocation=Location;AnimationSampleAt=Now;
+}
+void UMoonfallActorRigComponent::SetAnimationState(EMoonfallAnimationState State,double Now){
+ if(!IsInGameThread()||!IsValid(GetOwner())||GetOwner()->GetNetMode()==NM_DedicatedServer||!FMath::IsFinite(Now)||Now<0.0)return;
+ if(AnimationState!=State||AnimationStateSince<0.0||Now<AnimationStateSince){AnimationState=State;AnimationStateSince=Now;}
+}
+float UMoonfallActorRigComponent::GetAnimationStateSeconds() const{
+ const auto* Owner=GetOwner();
+ if(!IsInGameThread()||!IsValid(Owner)||!Owner->GetWorld()||AnimationStateSince<0.0)return 0.f;
+ const double Age=Owner->GetWorld()->GetTimeSeconds()-AnimationStateSince;
+ return FMath::IsFinite(Age)?static_cast<float>(FMath::Clamp(Age,0.0,3600.0)):0.f;
+}
+void UMoonfallActorRigComponent::UpdateAmbientAnimationCue(FName Cue){
+ if(!IsInGameThread()||!GetCurrentRig()||VisualTier==EMoonfallRigVisualTier::Minimal)return;
+ if(Cue==LastAmbientAnimationCue)return;
+ // Record once per transition; never interrupt an existing montage or retry every pulse.
+ LastAmbientAnimationCue=Cue;
+ if(!Cue.IsNone()&&HasPresentationCue(Cue))PlayPresentationCue(Cue);
+}
 FMoonfallRigLookSample FMoonfallRigLookSample::FromDirection(const FVector& Direction, double ActorYaw, float MaxYaw, float MaxPitch)
 {
  FMoonfallRigLookSample Sample;
@@ -193,6 +235,7 @@ void UMoonfallActorRigComponent::RefreshRig()
  ObservedPreferredRigMesh = PreferredRigMesh;
  ObservedRigAsset = RigMesh.IsValid() ? RigMesh->GetSkeletalMeshAsset() : nullptr;
  bRigAvailable = GetCurrentRig() != nullptr;
+ if(PreviousMesh!=RigMesh)LastAmbientAnimationCue=NAME_None;
  bLastCuePlayed = false;
 }
 
