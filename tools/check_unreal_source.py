@@ -6289,7 +6289,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_resident_quest_reward_preview_respects_contract_state(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;", hud)
+        reward_gate = hud.split("const bool bQuestRewardVisible=", 1)[1].split(";", 1)[0]
+        for guard in ("!bNoContract", "Quest<2", "!Hero->bResidentMoralMenu", "!Hero->bResidentCompanionMenu", "!Hero->bResidentMerchantMenu", "!Hero->bResidentInnMenu"):
+            self.assertIn(guard, reward_gate)
+        self.assertNotIn("||", reward_gate)
         self.assertIn("MoonfallQuestXP::Preview(ContractCost,Hero->Level", hud)
         self.assertIn("else if (bQuestRewardVisible)", hud)
         self.assertIn("MAX LEVEL", hud)
