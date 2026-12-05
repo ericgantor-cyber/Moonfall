@@ -22,6 +22,7 @@
 #include "MoonfallPersistentSave.h"
 #include "MoonfallAscendant.h"
 #include "MoonfallDamnationDistrictQuest.h"
+#include "MoonfallDamnationPolitics.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -1090,6 +1091,31 @@ bool AMoonfallHeroPawn::ClaimDamnationTreasure(const AMoonfallArena* Realm,int32
  Salvage+=FMath::Min(D::TreasureReward,100000000-Salvage);
  if(!SaveWorldProgress()){DamnationTreasureMask=Old;Salvage=OldSalvage;return false;}
  SecondsSinceLastWorldSave=0.f;return true;
+}
+bool AMoonfallHeroPawn::CommitDamnationAllegiance(const AMoonfallArena* Realm,int32 Choice){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationAllegianceAuthorized(Choice)||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI())return false;
+ const int Next=MoonfallDamnationPolitics::Choose(DamnationAllegiance,Choice,DamnationDistrictEvidence);
+ if(Next<0)return false;
+ const int Old=DamnationAllegiance;DamnationAllegiance=Next;
+ if(!SaveWorldProgress()){DamnationAllegiance=Old;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
+}
+bool AMoonfallHeroPawn::CanChooseDamnationAllegiance() const{
+ const auto* Resident=FocusedResident.Get();
+ const auto* Realm=IsValid(Resident)?Cast<AMoonfallArena>(Resident->GetOwner()):nullptr;
+ return bResidentContextOpen&&IsValid(Realm)&&Realm->CanBrokerDamnationAccord(Resident,this);
+}
+FString AMoonfallHeroPawn::GetDamnationChoiceLabel(int32 Row) const{
+ if(!CanChooseDamnationAllegiance())return FString();
+ if(PendingDamnationAllegiance>=1&&PendingDamnationAllegiance<=3)
+  return Row==0?FString(TEXT("Confirm permanent allegiance")):Row==1?FString(TEXT("Return to choices")):FString();
+ if(Row>=0&&Row<3)return FString(UTF8_TO_TCHAR(MoonfallDamnationPolitics::Factions[Row].Pledge));
+ return Row==3?FString(TEXT("Hear the Chronicler")):Row==4?FString(TEXT("Close")):FString();
 }
 bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
  if(bDamnationVictory)return true;
@@ -9010,6 +9036,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->DamnationDistrictEvidence=DamnationDistrictEvidence;
  if(!MoonfallDamnationDistrictQuest::ValidTreasures(DamnationTreasureMask,DamnationDistrictEvidence))return false;
  Save->DamnationTreasureMask=DamnationTreasureMask;
+ if(!MoonfallDamnationPolitics::Valid(DamnationAllegiance,DamnationDistrictEvidence))return false;
+ Save->DamnationAllegiance=DamnationAllegiance;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9164,7 +9192,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
     ||!MoonfallAscendant::ValidQuestMilestone(Save->DamnationQuestMilestone)
     ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)
     ||!MoonfallDamnationDistrictQuest::Valid(Save->DamnationDistrictEvidence)
-    ||!MoonfallDamnationDistrictQuest::ValidTreasures(Save->DamnationTreasureMask,Save->DamnationDistrictEvidence)){
+    ||!MoonfallDamnationDistrictQuest::ValidTreasures(Save->DamnationTreasureMask,Save->DamnationDistrictEvidence)
+    ||!MoonfallDamnationPolitics::Valid(Save->DamnationAllegiance,Save->DamnationDistrictEvidence)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -9562,6 +9591,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DamnationQuestMilestone=Save->DamnationVictoryVersion>=3?Save->DamnationQuestMilestone:(bDamnationVictory?6:0);
  DamnationDistrictEvidence=Save->DamnationDistrictEvidence;
  DamnationTreasureMask=Save->DamnationTreasureMask;
+ DamnationAllegiance=Save->DamnationAllegiance;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
@@ -10310,6 +10340,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  MerchantTradeMode=0;MerchantStockIndex=0;MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
  bResidentContextOpen = false;
+ PendingDamnationAllegiance=0;
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;
  FocusedResident.Reset();
  SwordBuffer.Clear();
@@ -10356,6 +10387,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  SwordBuffer.Clear();
  ReleaseBackpackPointer();
  FocusedResident = Resident;
+ PendingDamnationAllegiance=0;
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
@@ -10977,6 +11009,7 @@ bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(CanChooseDamnationAllegiance())return PendingDamnationAllegiance>0?2:5;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
@@ -11472,6 +11505,23 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if (!bResidentContextOpen || !IsValid(Resident) || !Resident->CanHeroInteract(this)) {
   CloseResidentContext();
   return false;
+ }
+ if(CanChooseDamnationAllegiance()){
+  if(PendingDamnationAllegiance>0){
+   if(Choice==1){PendingDamnationAllegiance=0;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();return true;}
+   if(Choice!=0)return false;
+   auto* Realm=Cast<AMoonfallArena>(Resident->GetOwner());
+   const bool bSaved=IsValid(Realm)&&Realm->ChooseDamnationAllegiance(Resident,this,PendingDamnationAllegiance);
+   if(bSaved){PendingDamnationAllegiance=0;ResidentContextSelection=0;ResidentFeedbackMessage=TEXT("Allegiance recorded.");}
+   else {ResidentContextSelection=1;ResidentFeedbackMessage=TEXT("Decision not saved. Retry or return.");}
+   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return bSaved;
+  }
+  if(Choice==4){CloseResidentContext();return true;}
+  if(Choice==3){if(!Resident->TryTalk(this))return false;ResidentFeedbackMessage=Resident->LastSpokenLine.ToString();ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return true;}
+  if(Choice<0||Choice>2)return false;
+  PendingDamnationAllegiance=Choice+1;ResidentContextSelection=1;
+  ResidentFeedbackMessage=UTF8_TO_TCHAR(MoonfallDamnationPolitics::Factions[Choice].Consequence);
+  ResidentFeedbackUntil=0.f;return true;
  }
  if(bResidentMoralMenu){
   using namespace MoonfallWorldPolicy;
