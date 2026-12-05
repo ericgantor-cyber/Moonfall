@@ -208,6 +208,19 @@ int main(){
   assert(ExtendRecovery(20.f,10.f,-1.f)==20.f);
   assert(ExtendRecovery(20.f,std::numeric_limits<float>::quiet_NaN(),2.f)==20.f);
   assert(ExtendRecovery(std::numeric_limits<float>::quiet_NaN(),10.f,2.f)==12.f);
+  assert(MeleeShape(D.Species,Id,&Tail)==EShape::Cone);
+  assert(MeleeShape(D.Species,-1,&Tail)==EShape::Ring);
+  assert(GroundFootprint(Tail,100.f,100.f,100.f,0.f,1.f,D.Species,Id));
+  assert(!GroundFootprint(Tail,100.f,100.f,-100.f,0.f,-1.f,D.Species,Id));
+  assert(GroundFootprint(Tail,100.f,100.f,-100.f,0.f,-1.f,D.Species,-1));
+  assert(MeleeConeCos(D.Species,Id,&Wing)<MeleeConeCos(D.Species,Id,&Bite));
+  const int Rear=Pick(D.Species,EFlightMode::Grounded,100.f,0,-1,Id,FamilyBasic,0u,-1.f);
+  assert(Rear>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Rear))==&Tail);
+  for(unsigned Cursor=0;Cursor<7;++Cursor){
+   const int Front=Pick(D.Species,EFlightMode::Grounded,100.f,Cursor,-1,Id,FamilyBasic,0u,1.f);
+   assert(Front>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Front))!=&Tail);
+  }
+  assert(PositionPreference(&Wing,0.f)>PositionPreference(&Wing,1.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

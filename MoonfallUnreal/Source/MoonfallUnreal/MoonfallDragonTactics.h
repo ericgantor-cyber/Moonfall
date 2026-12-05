@@ -303,12 +303,33 @@ inline float AimLead(int Species,int PopulationId,const FMove* Move,float Speed,
 inline constexpr float DiveHalfWidth=120.f;
 inline constexpr float LineHalfWidth=100.f;
 inline constexpr float GroundConeCos=.5f;
-inline bool GroundFootprint(const FMove& Move,float Distance,float Horizontal,float Forward,float Lateral,float Dot){
+// Regional tail sweeps cover the rear half of the body, not a full circle.
+// Wing and bite remain forward-aimed; temperament adjusts their cone widths.
+constexpr EShape MeleeShape(int Species,int PopulationId,const FMove* Move){
+ return Move==&Tail&&Temperament(Species,PopulationId)!=ETemperament::Baseline?EShape::Cone:Move?Move->Shape:EShape::Ring;
+}
+constexpr float MeleeConeCos(int Species,int PopulationId,const FMove* Move){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return GroundConeCos;
+ if(Move==&Tail)return 0.f;
+ if(Move==&Bite)return Kind==ETemperament::Relentless?.45f:.65f;
+ if(Move==&Wing)return Kind==ETemperament::Skydancer?.2f:.35f;
+ return GroundConeCos;
+}
+inline int PositionPreference(const FMove* Move,float FacingDot){
+ if(!std::isfinite(FacingDot)||FacingDot< -1.f||FacingDot>1.f)return 0;
+ if(Move==&Tail)return FacingDot<=0.f?16:0;
+ if(Move==&Wing)return std::abs(FacingDot)<.55f?10:0;
+ if(Move==&Bite)return FacingDot>=.55f?8:0;
+ return 0;
+}
+inline bool GroundFootprint(const FMove& Move,float Distance,float Horizontal,float Forward,float Lateral,float Dot,int Species=-1,int PopulationId=-1){
  if(!std::isfinite(Distance)||!std::isfinite(Horizontal)||!std::isfinite(Forward)||!std::isfinite(Lateral)||!std::isfinite(Dot)||
     Distance<0.f||Horizontal<0.f||Lateral<0.f||!std::isfinite(Move.Reach)||Move.Reach<=0.f||Distance>Move.Reach)return false;
- if(Move.Shape==EShape::Ring||Horizontal<=.001f)return true;
- if(Move.Shape==EShape::Cone)return Dot>=GroundConeCos;
- if(Move.Shape==EShape::Line)return Forward>=0.f&&Lateral<=LineHalfWidth;
+ const auto Shape=MeleeShape(Species,PopulationId,&Move);
+ if(Shape==EShape::Ring||Horizontal<=.001f)return true;
+ if(Shape==EShape::Cone)return Dot>=MeleeConeCos(Species,PopulationId,&Move);
+ if(Shape==EShape::Line)return Forward>=0.f&&Lateral<=LineHalfWidth;
  return false;
 }
 // Independent move-family cooldowns survive takeoff, landing and interrupted windups.
@@ -364,7 +385,7 @@ constexpr int HistoryPenalty(unsigned History,unsigned Key){
 }
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u) {
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u,float FacingDot=2.f) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
  const auto Kind=Temperament(Id,PopulationId);
@@ -375,10 +396,11 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
   const unsigned Slot=(Cursor+I)%N;
   const auto* M=BehaviorMove(Id,Mode,Slot);
   if(!M||Distance>M->Reach-20.f||!(AvailableFamilies&AttackFamily(Id,M)))continue;
+  if(Kind!=ETemperament::Baseline&&Mode==EFlightMode::Grounded&&M==&Tail&&FacingDot>0.f&&FacingDot<=1.f)continue;
   int Score=0;
   if(M==Last)Score-=100;
   if(int(Slot)==Previous)Score-=1;
-  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I)-HistoryPenalty(RecentMoves,MoveKey(Id,M));
+  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I)-HistoryPenalty(RecentMoves,MoveKey(Id,M))+(Mode==EFlightMode::Grounded?PositionPreference(M,FacingDot):0);
   const bool Melee=M==&Bite||M==&Tail||M==&Wing;
   if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T.Aggressive?4:2;
   if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;

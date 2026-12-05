@@ -1365,16 +1365,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    if (Now<WindupEndsAt) {
     // Draw a stable trajectory for line attacks and a ground footprint for radial attacks.
-    if(Move->Shape==EShape::Ring)
+    if(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move)==EShape::Ring)
      DrawDebugCircle(GetWorld(),FVector(Origin.X,Origin.Y,DungeonHomePosition.Z-55.f),Move->Reach,32,FColor::Orange,false,.12f,0,2.f,FVector::ForwardVector,FVector::RightVector,false);
     else if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight)
      DrawDebugLine(GetWorld(),Origin,DragonDiveEnd,FColor::Orange,false,.12f,0,3.f);
     else {
      const FVector Forward=(Move==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection)*Move->Reach;
      DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
-     if(Move->Shape==EShape::Cone) {
+     if(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move)==EShape::Cone) {
       const bool bBreath=Move==&Profile(DragonProfileId)->Breath;
-      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId).ConeCos)):60.f;
+      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId).ConeCos)):FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::MeleeConeCos(DragonProfileId,DragonPopulationId,Move)));
       const FVector Axis=bBreath?FVector::CrossProduct(DragonBreathDirection,FVector::RightVector).GetSafeNormal():FVector::UpVector;
       // For a three-dimensional breath cone, use a stable axis perpendicular to aim.
       const FVector ConeAxis=Axis.IsNearlyZero()?FVector::ForwardVector:Axis;
@@ -1409,7 +1409,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
-      float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)));
+      float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
    if (bInside) {
     const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Origin);
     if (IsValid(this)&&!IsActorBeingDestroyed()&&Health>0.f) {
@@ -1447,7 +1447,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves);
+  const float FacingDot=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f));
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
@@ -1467,7 +1468,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const FVector PredictedOffset=Offset+DragonObservedVelocity.GetSafeNormal2D()*Lead;
    LockedAttackDirection=PredictedOffset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
-   if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
+   const bool bRearSweep=bRegionalTactics&&Next==&Tail;
+   if(bRearSweep)LockedAttackDirection=-GetActorForwardVector().GetSafeNormal2D();
+   else if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
    if(Next==&Profile(DragonProfileId)->Breath) {
     DragonBreathOrigin=Origin;
     DragonBreathDirection=PredictedOffset.GetSafeNormal();
@@ -2818,7 +2821,7 @@ bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direc
  if(!bActive&&(!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now))return false;
  const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
  if(!Move)return false;
- Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::GroundConeCos));HalfWidth=0.f;Shape=static_cast<int32>(Move->Shape);
+ Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::MeleeConeCos(DragonProfileId,DragonPopulationId,Move)));HalfWidth=0.f;Shape=static_cast<int32>(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move));
  if(Move==&Profile(DragonProfileId)->Breath){
   Origin=DragonBreathOrigin;Direction=DragonBreathDirection;
   const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
@@ -2826,7 +2829,7 @@ bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direc
   HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
  }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
   Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveHalfWidth;
- }else if(Move->Shape==EShape::Ring)Origin.Z=DungeonHomePosition.Z-95.f;
+ }else if(Shape==static_cast<int32>(EShape::Ring))Origin.Z=DungeonHomePosition.Z-95.f;
  else if(Move->Shape==EShape::Line)HalfWidth=MoonfallDragonTactics::LineHalfWidth;
  return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;
 }
