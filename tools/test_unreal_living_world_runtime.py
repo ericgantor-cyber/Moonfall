@@ -3145,6 +3145,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("Apologize")',hud)
         self.assertIn("AffectionGesture::Cuddle",npc)
 
+    def test_residents_independently_choose_casual_social_contact(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("SocialWillingness",policy)
+        self.assertIn("ChoosesSocialContact",policy)
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        gate=helper.split("// Both residents may independently decline ordinary contact",1)[1].split("// News always outranks",1)[0]
+        self.assertIn("if(!bNews)",gate)
+        self.assertIn("ChoosesSocialContact(SpeakerProfile,Attitude,bShared,SpeakerChoice)",gate)
+        self.assertIn("ChoosesSocialContact(OtherProfile,ListenerAttitude,bShared,OtherChoice)",gate)
+        self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+
     def test_rivalries_use_existing_relationships_and_lowest_priority_presentation(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
