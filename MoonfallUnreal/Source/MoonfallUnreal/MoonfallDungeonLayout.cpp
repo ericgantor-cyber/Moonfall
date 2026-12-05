@@ -328,6 +328,7 @@ void AMoonfallDungeonLayout::BeginPlay()
    if (IsValid(Trigger)) Trigger->SetGenerateOverlapEvents(false);
   return;
  }
+ if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->RegisterDungeon(this);
  EntranceTrigger->OnComponentBeginOverlap.AddDynamic(
    this, &AMoonfallDungeonLayout::HandleEntrance);
  FinalChamberTrigger->OnComponentBeginOverlap.AddDynamic(
@@ -579,6 +580,7 @@ void AMoonfallDungeonLayout::AnimateEntranceMotion()
 }
 void AMoonfallDungeonLayout::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+ if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->UnregisterDungeon(this);
  StopEntranceMotion();
  Super::EndPlay(EndPlayReason);
 }
