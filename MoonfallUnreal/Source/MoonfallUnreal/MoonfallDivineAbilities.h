@@ -9,8 +9,12 @@ enum class Shape { Radial, Lane, Cross, TwinLanes, Prison, TripleBurst, Fork };
 struct Move { const char* Id; const char* Label; bool CasterCentered; float Outer; float Inner; float Windup; float Damage; Shape Geometry=Shape::Radial; };
 inline constexpr God Identity(std::string_view Id) {
  return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
-  Id=="death_goddess_crimson_reaper"?God::Morvella:
-  Id=="heaven_hell_ascendant"?God::Dom:God::None;
+  Id=="death_goddess_crimson_reaper"?God::Morvella:God::None;
+}
+// Catalog recognition is additive; live encounter eligibility stays unchanged
+// until Dom's actual four-form scheduler and realm are integrated.
+inline constexpr God CatalogIdentity(std::string_view Id){
+ return Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
 }
 inline constexpr Move ZMoves[]={
  {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},

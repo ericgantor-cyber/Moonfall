@@ -81,7 +81,9 @@ int main(){
    }
   }
  }
- static_assert(Identity("heaven_hell_ascendant")==God::Dom);
+ static_assert(CatalogIdentity("heaven_hell_ascendant")==God::Dom);
+ static_assert(Identity("heaven_hell_ascendant")==God::None);
+ static_assert(CatalogIdentity("z_void_reaper")==God::Z);
  for(int p=1;p<=4;++p){
   assert(PoolCount(God::Dom,p)==3);
   for(int n=0;n<24;++n){
