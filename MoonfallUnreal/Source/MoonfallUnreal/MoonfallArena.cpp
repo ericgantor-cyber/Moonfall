@@ -1160,7 +1160,7 @@ void AMoonfallArena::BeginPlay() {
    // Service furniture remains separate from dining stations and guest homes.
    // These silhouettes share the existing nonblocking instanced mesh batch.
    if(IsValid(Shelter)){
-    const FVector Bar=Local+FVector(0,145.f,-60.f);
+    const FVector Bar=Local+FVector(210.f,210.f,-60.f);
     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,45),FVector(2.8f,.55f,.9f)));
     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,94),FVector(3.f,.75f,.08f)));
     for(float MugX:{-90.f,0.f,90.f})
