@@ -270,6 +270,10 @@ private:
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;
  int32 DragonPreviousMove = -1;
+ FVector DragonDiveEnd=FVector::ZeroVector;
+ float DragonDiveDeadline=-1.f;
+ bool bDragonDiveActive=false;
+ bool bDragonDiveHit=false;
  int32 DragonPresentedPhase = 0;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
