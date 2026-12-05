@@ -24,6 +24,19 @@ constexpr const char* Reply(int topic,int choice){return ValidTopic(topic)&&Vali
 static_assert(sizeof(Branches)/sizeof(Branches[0])==TopicCount,"Every topic has follow-up choices");
 static_assert(Question(0,0)!=nullptr&&Reply(5,1)!=nullptr,"Valid endpoints");
 static_assert(Question(-1,0)==nullptr&&Reply(8,0)==nullptr&&Reply(0,2)==nullptr,"Reject invalid choices");
+// Blacksmith advice is derived from actual campaign progress, not quest rewards.
+constexpr const char* ForgeProgressReply(int victories,int danger){
+ if(victories<0||victories>5||danger<0||danger>100)return nullptr;
+ if(danger>=65)return "The supply roads are too dangerous. Keep your equipment in good repair before venturing out.";
+ if(danger>=35)return "We are short of materials. Clearing the dungeons and letting the roads settle will help the forge.";
+ if(victories<3)return "Clear three local dungeon bosses and the recovered supplies can reduce reforge and ascension costs.";
+ if(victories<5)return "The recovered supplies help our work. Clear the last local bosses to improve our crafting efficiency further.";
+ return "The local dungeon bosses have fallen. Reforging and rarity ascension here now use fewer materials.";
+}
+static_assert(ForgeProgressReply(-1,0)==nullptr&&ForgeProgressReply(5,101)==nullptr,"Invalid region progress");
+static_assert(std::string_view(ForgeProgressReply(5,65)).find("dangerous")!=std::string_view::npos,"Safety first");
+static_assert(std::string_view(ForgeProgressReply(2,34)).find("three")!=std::string_view::npos,"Next milestone");
+static_assert(std::string_view(ForgeProgressReply(5,34)).find("fewer materials")!=std::string_view::npos,"Confirmed benefit");
 enum class Perspective { Work, Values, Hopes };
 struct RolePerspective { const char* Role; const char* Work; const char* Values; const char* Hopes; };
 inline constexpr RolePerspective Perspectives[]={
