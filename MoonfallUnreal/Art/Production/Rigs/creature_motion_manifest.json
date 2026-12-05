@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "assets": [
+    {
+      "variant": "EclipseDragon",
+      "file": "SK_MF_EclipseDragon.gltf",
+      "joints": 20,
+      "vertices": 3550,
+      "triangles": 6392,
+      "clips": [
+        "Idle",
+        "Walk",
+        "Run",
+        "Takeoff",
+        "Flight",
+        "Glide",
+        "Land",
+        "BankLeft",
+        "BankRight",
+        "Bite",
+        "Claw",
+        "TailSweep",
+        "BreathCast",
+        "Roar",
+        "Eat",
+        "Sleep",
+        "HitReact",
+        "Defeat"
+      ]
+    },
+    {
+      "variant": "AbyssalHunter",
+      "file": "SK_MF_AbyssalHunter.gltf",
+      "joints": 10,
+      "vertices": 1036,
+      "triangles": 1853,
+      "clips": [
+        "Idle",
+        "Swim",
+        "SprintSwim",
+        "TurnLeft",
+        "TurnRight",
+        "Dive",
+        "Rise",
+        "Bite",
+        "Lunge",
+        "Feed",
+        "Alert",
+        "HitReact",
+        "Defeat"
+      ]
+    }
+  ]
+}
