@@ -10424,6 +10424,8 @@ const TCHAR* InnMenuName(FName Id,int32 Choice){
   {TEXT("inn_eclipse_raven"),TEXT("Raven's pepper roast"),TEXT("Black Raven stout"),TEXT("Blackthorn wine"),TEXT("Eclipse brandy")}
  };
  if(Choice==4)return TEXT("Rest at inn");
+ if(Choice==8)return TEXT("Moonweave mana broth");
+ if(Choice==9)return TEXT("Astral chef feast");
  for(const auto& Menu:Menus){
   if(Id!=FName(Menu.Id))continue;
   switch(Choice){
@@ -10510,6 +10512,7 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   InnConfirmAfter=FPlatformTime::Seconds()+0.35;
   ResidentFeedbackMessage=Choice==3?FString(TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action.")):
     Choice==4?FString(TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action.")):
+    IsArcaneMeal(Choice)?FString::Printf(TEXT("Arcane meal: up to %d%% HP, %d%% mana, %d%% stamina. Confirm."),FMath::RoundToInt(HealthFraction(Choice)*100.f),FMath::RoundToInt(ManaFraction(Choice)*100.f),FMath::RoundToInt(StaminaFraction(Choice)*100.f)):
     FString::Printf(TEXT("%ds intoxication | walk -%d%%, stamina regen -%d%%. %s"),DrinkDuration(Choice),
      FMath::RoundToInt((1.f-WalkScale(Choice))*100.f),FMath::RoundToInt((1.f-RegenScale(Choice))*100.f),
      Choice==5?TEXT("+15% stamina"):Choice==6?TEXT("+15% mana"):TEXT("No resource bonus"));
@@ -10522,17 +10525,18 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
- ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
+ ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):IsArcaneMeal(Choice)?FString::Printf(TEXT("%s enjoyed. Mana-infused nourishment restored resources."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
  // A purchase produces at most one cosmetic spill opportunity, after the
  // successful transaction. It cannot change the paid recovery or intoxication.
- const bool bSpill=CanSpill(Choice==3||bDrink,true,false,GetTypeHash(DrinkNow)^GetTypeHash(Choice));
+ const bool bSpill=CanSpill(IsMeal(Choice)||bDrink,true,false,GetTypeHash(DrinkNow)^GetTypeHash(Choice));
  OnHealthChanged(Health,MaxHealth);
  if(!IsActorBeingDestroyed()&&bSpill){
   if(IsValid(Resident)&&!Resident->IsActorBeingDestroyed())
    if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(Resident->SettlementId,GetActorLocation(),bDrink);
   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
  }
+ if(IsArcaneMeal(Choice)&&!IsActorBeingDestroyed()&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer)OnArcaneMealServed(Resident,Choice);
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
@@ -11281,7 +11285,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(DelegateZone!=INDEX_NONE)
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
- if(CanOpenInnServices())return 6;
+ if(CanOpenInnServices())return 8;
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
@@ -11826,7 +11830,8 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenInnServices()){
   if(Choice==5){ClearInnConfirmation();bResidentTurnInPending=false;bInnDrinksMenu=true;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
-  if(Choice==3||Choice==4){bResidentTurnInPending=false;return ChooseInnService(Choice);}
+  const int32 Service=MoonfallInnkeeper::ServiceForInnRow(Choice);
+  if(Service!=INDEX_NONE){bResidentTurnInPending=false;return ChooseInnService(Service);}
  }
  ClearInnConfirmation();
  if(bResidentMoralMenu){
