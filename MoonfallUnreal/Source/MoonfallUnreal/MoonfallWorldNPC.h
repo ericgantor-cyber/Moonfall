@@ -63,6 +63,9 @@ public:
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
+ // Stable authored cue identity, even if an optional montage is unavailable.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Presentation")
+ FName DesiredActivityPresentationCue=NAME_None;
  // Transient presentation state only; never used as player hostility or combat authority.
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetAmbientSocialReaction() const;
  void RecordAmbientSocialReaction(FName Reaction,double DurationSeconds);
@@ -89,6 +92,12 @@ private:
  FName CurrentInnCommunityEvent=NAME_None;
  FName CurrentInnEntertainmentRole=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
+ // Logical duty remains separate from optional montage playback.
+ FName ActiveActivityPresentationCue=NAME_None;
+ bool bActivityCueCompleted=false;
+ double ActivityCueRetryUntil=-1.0;
+ double NextActivityCueAttempt=-1.0;
+ void RefreshActivityPresentation(FName DesiredCue,double Now);
  UPROPERTY() TObjectPtr<UStaticMesh> KitchenSphereMesh;
  UPROPERTY() TObjectPtr<UStaticMesh> KitchenCylinderMesh;
  UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> KitchenFamiliarParts;
