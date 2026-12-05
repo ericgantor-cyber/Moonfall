@@ -742,7 +742,7 @@ int main(){
         self.assertIn("GetResidentContextRowPitch(PanelHeight)",bounds)
         self.assertIn("Row<2?0:Row>=7?6:Row-1",bounds)
         self.assertIn("PanelWidth-34.f",bounds)
-        self.assertIn("122.f+VisualRow*Pitch",bounds)
+        self.assertIn("122.f+(bResidentTopicsMenu?48.f:0.f)+VisualRow*Pitch",bounds)
         self.assertIn("Y+Pitch-10.f",bounds)
         nav=hero.split("bool AMoonfallHeroPawn::NavigateResidentContextHorizontal(",1)[1].split("\n}",1)[0]
         self.assertIn("ResidentContextSelection==1||ResidentContextSelection==8",nav)
@@ -2988,7 +2988,7 @@ class ResidentResolutionContract(unittest.TestCase):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        for token in ('TEXT("SharedMeal")','TEXT("InnGathering")','TEXT("Workplace")','!bDining&&!Society->FindUsefulRumor','if(bDining&&Context.IsNone())continue','!SelectedContext.IsNone()'):
+        for token in ('TEXT("SharedMeal")','TEXT("InnGathering")','TEXT("Workplace")','bUsefulNews&&(!bDining||Priority>100)','if(bDining&&!bNews&&Context.IsNone())continue','!SelectedContext.IsNone()'):
             self.assertIn(token,helper)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertIn("sharedActivity?65:25",policy)
