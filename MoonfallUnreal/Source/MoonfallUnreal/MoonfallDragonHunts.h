@@ -1,30 +1,32 @@
 #pragma once
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonRewards.h"
+#include <cstdint>
 namespace MoonfallDragonHunts {
-static_assert(MoonfallDragons::Count>0&&MoonfallDragons::Count<=30,"Hunt receipts must fit positive signed save fields");
-constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
-constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
+using FMask=std::uint64_t;
+static_assert(MoonfallDragons::Count>0&&MoonfallDragons::Count<=62,"Hunt receipts must fit positive signed 64-bit save fields");
+constexpr FMask AllBits=(FMask{1}<<MoonfallDragons::Count)-1;
+constexpr FMask Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?FMask{1}<<Id:0;}
 struct FLedger {
- unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0,Crafted=0;
+ FMask Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0,Crafted=0;
  int Equipped=-1;
  constexpr bool Valid() const {
   return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits)&&!(Crafted&~Defeated)&&(Equipped==-1||(Bit(Equipped)&&(Crafted&Bit(Equipped))));
  }
  constexpr bool Discover(int Id) {
-  const unsigned B=Bit(Id);
+  const FMask B=Bit(Id);
   if(!Valid()||!B||(Discovered&B))return false;
   Discovered|=B;return true;
  }
  constexpr bool Defeat(int Id) {
-  const unsigned B=Bit(Id);
+  const FMask B=Bit(Id);
   if(!Valid()||!B||!(Discovered&B)||(Defeated&B))return false;
   Defeated|=B;return true;
  }
  // 0 available, 1 hunt, 2 return, 3 reported. Exploration before
  // accepting a contract remains valid; reporting never repeats a trophy.
  constexpr int QuestState(int Id) const {
-  const unsigned B=Bit(Id);
+  const FMask B=Bit(Id);
   if(!Valid()||!B)return -1;
   return Reported&B?3:!(Accepted&B)?0:Defeated&B?2:1;
  }
@@ -46,7 +48,7 @@ struct FLedger {
   Reported|=Bit(Id);return true;
  }
  constexpr bool Investigate(int Id) {
-  const unsigned B=Bit(Id);
+  const FMask B=Bit(Id);
   if(!Valid()||!B||(Investigated&B))return false;
   Investigated|=B;return true;
  }
@@ -77,7 +79,7 @@ struct FLedger {
  constexpr const char* Trophy(int Id) const {
   return HasDefeat(Id)?MoonfallDragons::Profiles[Id].Relic:nullptr;
  }
- constexpr int Count(unsigned Mask) const {
+ constexpr int Count(FMask Mask) const {
   int N=0;for(int I=0;I<MoonfallDragons::Count;++I)if(Mask&Bit(I))++N;return N;
  }
  constexpr int Victories() const {return Valid()?Count(Defeated):0;}
