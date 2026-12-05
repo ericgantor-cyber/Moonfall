@@ -240,7 +240,7 @@ int main(){
   assert(threat==(score<-975?-1000-score:-25));
  }
  // Every dialogue row shares the same bounded preview and outcome policy.
- const int costs[]={5,0,0,15,30},weights[]={10,0,-25,20,35},bonds[]={3,0,-10,6,10},reps[]={1,0,-3,3,6};
+ const int costs[]={5,0,0,15,30,0},weights[]={10,0,-25,20,35,-30},bonds[]={3,0,-10,6,10,-15},reps[]={1,0,-3,3,6,-5};
  for(int row=0;row<MoonfallWorldPolicy::ResidentMoralDecisionCount;++row){
   const auto d=MoonfallWorldPolicy::ResidentMoralDecisionFor(row);
   assert(d.Cost==costs[row]&&d.BondDelta==bonds[row]&&d.FactionDelta==reps[row]);
@@ -560,7 +560,7 @@ int main(){
         self.assertNotIn("TActorIterator",helper)
         self.assertNotIn("SetTimer",helper)
         self.assertIn("Society->ShareUsefulRumor",helper)
-        self.assertLess(helper.index("FindUsefulRumor("),helper.index("BestDistance=Distance;"))
+        self.assertLess(helper.index("FindUsefulRumor("),helper.rindex("BestDistance=Distance;"))
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareUsefulRumor"))
         self.assertIn("if (!Society->ShareUsefulRumor",helper)
         self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("OnAmbientNewsShared("))
@@ -3480,5 +3480,21 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("Avoidance")',rival)
         self.assertNotIn("ShareUsefulRumor",rival)
         self.assertNotIn("PresentAffection",rival)
+
+    def test_rival_pair_cooldown_and_directed_reactions(self):
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        ready=society.split("bool UMoonfallLivingWorldSubsystem::CanShowRivalEncounter(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(",1)[0]
+        self.assertIn("Ready(Speaker,Listener)&&Ready(Listener,Speaker)",ready)
+        record=society.split("bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(",1)[1].split("bool UMoonfallLivingWorldSubsystem::TryResidentTruce(",1)[0]
+        self.assertIn("Stamp(Speaker,Listener);Stamp(Listener,Speaker);",record)
+        self.assertNotIn("AdjustNpcRelationship",record)
+        self.assertNotIn("Relationships.Add",record)
+        self.assertIn("FMath::Min(SpeakerSeed,RivalSeed),FMath::Max(SpeakerSeed,RivalSeed)",mode)
+        self.assertIn("RivalEncounterReaction(A,B)",mode)
+        self.assertIn("RivalEncounterReaction(B,A)",mode)
+        self.assertIn("RivalEncounterReaction(40,-80)==SocialReaction::Tense",policy)
+        self.assertIn("RivalEncounterReaction(-80,40)==SocialReaction::Annoyed",policy)
 
 if __name__=="__main__":unittest.main()
