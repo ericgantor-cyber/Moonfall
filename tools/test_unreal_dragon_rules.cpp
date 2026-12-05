@@ -385,6 +385,13 @@ int main(){
   assert(!StartIdleFlight(D.Species,Id,60.f,60.f,false,false,false));
   assert(!StartIdleFlight(D.Species,-1,60.f,60.f,false,false,true));
   assert(Idle.Duration<Idle.Interval||Idle.Duration==0.f);
+  const float OrbitShift=CombatOrbitAdvance(D.Species,Id,1400.f,true);
+  assert(OrbitShift>=200.f&&OrbitShift<=500.f&&OrbitShift+T.Radius<=1050.f);
+  assert(CombatOrbitAdvance(D.Species,Id,1400.f,false)==0.f);
+  assert(CombatOrbitAdvance(D.Species,Id,T.Radius,true)==0.f);
+  assert(CombatOrbitAdvance(D.Species,Id,T.Radius+10.f,true)==10.f);
+  assert(CombatOrbitAdvance(D.Species,-1,1400.f,true)==0.f);
+  assert(CombatOrbitAdvance(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),true)==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

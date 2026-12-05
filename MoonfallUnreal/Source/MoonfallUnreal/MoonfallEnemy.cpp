@@ -1325,7 +1325,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // On the ground, a cooldown is not a range failure; avoid taking off
    // just because a long-range spell is temporarily recovering.
    const unsigned TransitionFamilies=Mode==EFlightMode::Grounded?MoonfallDragonTactics::AllFamilies:AvailableFamilies;
-   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves)>=0;
+   const float TransitionFacing=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves,FMath::Clamp(TransitionFacing,-1.f,1.f),DragonAttackOutcomes)>=0;
    const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
    const float Height=float(Origin.Z-DungeonHomePosition.Z);
    const bool bNeedsHeight=bRegionalTactics&&(Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling)&&
@@ -1347,6 +1348,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (Mode==EFlightMode::Circling) {
     const double Angle=MoonfallDragonTactics::OrbitAngle(DragonProfileId,DragonPopulationId,Now);
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
+    if(bRegionalTactics&&bTracking){
+     const FVector Remembered=DragonLastSeenPosition-DungeonHomePosition;
+     const FVector Flat(Remembered.X,Remembered.Y,0.f);
+     Destination+=Flat.GetSafeNormal2D()*MoonfallDragonTactics::CombatOrbitAdvance(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),true);
+    }
    } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) {
     Destination.Z+=Tactics.Altitude;
     if(Mode==EFlightMode::Hovering&&bTracking){

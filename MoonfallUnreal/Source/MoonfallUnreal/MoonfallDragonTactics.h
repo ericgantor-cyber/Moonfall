@@ -99,6 +99,16 @@ inline double OrbitAngle(int Species,int PopulationId,double Seconds){
  const double Rate=Bounded(.75f*T.FlightSpeed/T.Radius,.35f,.8f)*(Reverse?-1.0:1.0);
  return std::fmod(Seconds*Rate+double(Species)*.7+OrbitOffset(Species,PopulationId),6.283185307179586);
 }
+// Shift a combat orbit toward an observed target. The entire orbit remains
+// inside the flight leash; idle flights stay centered on the roost.
+inline float CombatOrbitAdvance(int Species,int PopulationId,float Horizontal,bool Tracking){
+ if(!Tracking||!std::isfinite(Horizontal)||Horizontal<0.f)return 0.f;
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return 0.f;
+ const auto T=Individual(Species,PopulationId);
+ const float Limit=Kind==ETemperament::Stalker?500.f:Kind==ETemperament::Skydancer?425.f:Kind==ETemperament::Relentless?350.f:200.f;
+ return Bounded(Horizontal-T.Radius,0.f,Bounded(1050.f-T.Radius,0.f,Limit));
+}
 // Hover toward a reachable target instead of waiting above the roost indefinitely.
 inline float HoverAdvance(int Species,int PopulationId,float Horizontal){
  if(!Get(Species)||!std::isfinite(Horizontal)||Horizontal<0.f||Temperament(Species,PopulationId)==ETemperament::Baseline)return 0.f;
