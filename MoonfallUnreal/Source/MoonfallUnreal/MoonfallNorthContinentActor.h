@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallDragonPopulationState.h"
+#include "TimerManager.h"
 #include "MoonfallNorthContinentActor.generated.h"
 class USceneComponent;
 class UInstancedStaticMeshComponent;
@@ -62,4 +64,11 @@ public:
  TArray<TObjectPtr<UTextRenderComponent>> RoadDirectionSigns;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Northern Expanse")
  FVector GetProvinceCenterWorldLocation(int32 ProvinceIndex) const;
+ void RecordPopulationDragonDefeat(AMoonfallEnemy* Enemy);
+private:
+ void UpdatePopulationDragons();
+ FMoonfallDragonPopulationState PopulationState;
+ FTimerHandle PopulationTimer;
+ UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> PopulationDragons;
+ bool bPopulationWaitForDeparture[10]={};
 };
