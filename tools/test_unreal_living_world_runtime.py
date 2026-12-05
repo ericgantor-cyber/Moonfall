@@ -3240,6 +3240,17 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_regional_milestone_runes_saved_with_boss_victory(self):
+        runes=(SRC/"MoonfallRuneSockets.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("RegionalVictoryRune(0,3,20)==Rune::GreaterFlamePerk",runes)
+        self.assertIn("RegionalVictoryRune(4,5,50)==Rune::MasterworkFrostPerk",runes)
+        self.assertIn("RegionalVictoryRune(0,4,50)==Rune::Empty",runes)
+        victory=hero.split("bool AMoonfallHeroPawn::MarkDungeonBossDefeated(",1)[1].split("bool AMoonfallHeroPawn::HasDiscoveredDungeon(",1)[0]
+        self.assertLess(victory.index("HasDefeatedDungeonBoss(Zone, Dungeon)"),victory.index("RegionalVictoryRune("))
+        self.assertLess(victory.index("RuneLedger.Bag.Grant(MilestoneRune)"),victory.index("if (!SaveWorldProgress())"))
+        self.assertIn("RuneLedger.Bag=PreviousRuneBag",victory)
+
     def test_regional_crafting_cost_shared_by_inventory_and_transactions(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
