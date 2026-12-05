@@ -4,9 +4,9 @@ namespace MoonfallDragonHunts {
 constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
 constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
 struct FLedger {
- unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0;
+ unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0;
  constexpr bool Valid() const {
-  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated));
+  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits);
  }
  constexpr bool Discover(int Id) {
   const unsigned B=Bit(Id);
@@ -33,6 +33,13 @@ struct FLedger {
   if(QuestState(Id)!=2)return false;
   Reported|=Bit(Id);return true;
  }
+ constexpr bool Investigate(int Id) {
+  const unsigned B=Bit(Id);
+  if(!Valid()||!B||(Investigated&B))return false;
+  Investigated|=B;return true;
+ }
+ constexpr bool HasClue(int Id) const {return Valid()&&(Investigated&Bit(Id));}
+ constexpr int Clues() const {return Valid()?Count(Investigated):0;}
  constexpr bool HasDefeat(int Id) const {return Valid()&&(Defeated&Bit(Id));}
  constexpr bool HasDiscovery(int Id) const {return Valid()&&(Discovered&Bit(Id));}
  // Each first victory entitles exactly one unique trophy, derived from the
