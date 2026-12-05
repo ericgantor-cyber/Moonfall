@@ -1,3 +1,4 @@
+#include "MoonfallSfxSubsystem.h"
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallRoadLandmarks.h"
 #include "MoonfallHeroPawn.h"
@@ -595,6 +596,7 @@ void AMoonfallDungeonLayout::HandleEntrance(
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
  GetOrLockEncounterLevel(Hero);
+ UMoonfallSfxSubsystem::Emit(this,FName(TEXT("DungeonEntry")),Hero->GetActorLocation());
  StartEntranceMotion(Hero);
 }
 
@@ -688,6 +690,7 @@ void AMoonfallDungeonLayout::HandleChamberOverlap(
   }
   if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
       || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
+  UMoonfallSfxSubsystem::Emit(this,FName(TEXT("DungeonChamber")),Hero->GetActorLocation());
   OnChamberEntered(Hero, ChamberIndex, ChamberType);
   if (!IsValid(this) || IsActorBeingDestroyed() || !IsValid(Hero)
       || Hero->IsActorBeingDestroyed() || Hero->GetWorld() != GetWorld()) return;
