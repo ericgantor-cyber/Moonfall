@@ -1070,6 +1070,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if(bRegionalTactics){
    if(!bEngaged)DragonLastSeenAt=-1.f;
    else if(bInitialClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;}
+   if(!bInitialClear){
+    DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
+   }else if(DragonMotionSampleAt<0.f||Now<DragonMotionSampleAt){
+    DragonMotionSamplePosition=Target;DragonMotionSampleAt=Now;DragonObservedVelocity=FVector::ZeroVector;
+   }else if(Now-DragonMotionSampleAt>=.12f){
+    const float SampleDelta=Now-DragonMotionSampleAt;
+    const FVector Motion=Target-DragonMotionSamplePosition;
+    DragonObservedVelocity=MoonfallDragonTactics::ValidMotionSample(SampleDelta,float(Motion.Size()))
+      ?FVector(Motion.X,Motion.Y,0.f)/SampleDelta:FVector::ZeroVector;
+    DragonMotionSamplePosition=Target;DragonMotionSampleAt=Now;
+   }
   }
   const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
@@ -1370,17 +1381,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonFamilyReadyAt[0]=FamilyRecovery.BreathAt;
    DragonFamilyReadyAt[1]=FamilyRecovery.DiveAt;
    DragonFamilyReadyAt[2]=FamilyRecovery.PowerAt;
-   LockedAttackDirection=Offset.GetSafeNormal2D();
+   // Commit an imperfect, bounded lead using observed motion only.
+   const float Lead=bInitialClear?MoonfallDragonTactics::AimLead(DragonProfileId,DragonPopulationId,Next,
+      float(DragonObservedVelocity.Size2D()),Now-DragonMotionSampleAt):0.f;
+   const FVector PredictedOffset=Offset+DragonObservedVelocity.GetSafeNormal2D()*Lead;
+   LockedAttackDirection=PredictedOffset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
    if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
    if(Next==&Profile(DragonProfileId)->Breath) {
     DragonBreathOrigin=Origin;
-    DragonBreathDirection=Offset.GetSafeNormal();
+    DragonBreathDirection=PredictedOffset.GetSafeNormal();
     if(DragonBreathDirection.IsNearlyZero())DragonBreathDirection=LockedAttackDirection;
    }
    if(Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight) {
     // Aim a little past the player, but never outside the lair or below its ground.
-    const FVector Aim=Target+LockedAttackDirection*160.f;
+    const FVector Aim=Origin+PredictedOffset+LockedAttackDirection*160.f;
     const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
     DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
    }

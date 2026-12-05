@@ -269,6 +269,9 @@ private:
  float DragonModeUntil = -1.f;
  FVector DragonLastSeenPosition=FVector::ZeroVector;
  float DragonLastSeenAt=-1.f;
+ FVector DragonMotionSamplePosition=FVector::ZeroVector;
+ FVector DragonObservedVelocity=FVector::ZeroVector;
+ float DragonMotionSampleAt=-1.f;
  FVector DragonLandingGoal=FVector::ZeroVector;
  int32 DragonLandingCandidate=0;
  float DragonLandingRetryAt=-1.f;

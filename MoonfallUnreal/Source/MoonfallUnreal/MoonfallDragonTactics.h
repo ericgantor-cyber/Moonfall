@@ -229,6 +229,21 @@ constexpr float AttackRecovery(int Species,int PopulationId,const FMove* Move){
  if(!Move||Temperament(Species,PopulationId)==ETemperament::Baseline)return T.Recovery;
  return Bounded(T.Recovery+(Move->DamageScale>=1.7f?.45f:Move->DamageScale>=1.5f?.25f:0.f),1.5f,3.f);
 }
+// Predict only from consecutive visible samples. Reject teleport-sized jumps,
+// stale observations and implausible movement; never home after telegraphing.
+inline bool ValidMotionSample(float Seconds,float Distance){
+ return std::isfinite(Seconds)&&std::isfinite(Distance)&&Seconds>=.12f&&Seconds<=.5f&&Distance>=0.f&&Distance<=900.f*Seconds;
+}
+inline float AimLead(int Species,int PopulationId,const FMove* Move,float Speed,float SampleAge){
+ const auto* P=Profile(Species);
+ const auto Kind=Temperament(Species,PopulationId);
+ if(!P||!Move||Kind==ETemperament::Baseline||!std::isfinite(Speed)||Speed<20.f||Speed>900.f||
+    !std::isfinite(SampleAge)||SampleAge<0.f||SampleAge>.5f)return 0.f;
+ if(Move!=&P->Breath&&Move!=&P->Flight&&Move->Shape!=EShape::Line)return 0.f;
+ const float LeadTime=Kind==ETemperament::Stalker?.32f:Kind==ETemperament::Skydancer?.28f:Kind==ETemperament::Sentinel?.16f:.20f;
+ const float Limit=Move==&P->Flight?180.f:Move==&P->Breath?95.f:120.f;
+ return Bounded(Speed*LeadTime,0.f,Limit);
+}
 // Shared attack footprint parameters: damage and warning geometry use the same bounds.
 inline constexpr float DiveHalfWidth=120.f;
 inline constexpr float LineHalfWidth=100.f;
