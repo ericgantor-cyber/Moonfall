@@ -16,7 +16,23 @@ const TCHAR* const CueNames[]={
  TEXT("Dodge"),TEXT("HeroHurt"),TEXT("Guard"),TEXT("Parry"),
  TEXT("Cast0"),TEXT("Cast1"),TEXT("Cast2"),TEXT("Cast3"),TEXT("Cast4"),TEXT("Cast5"),
  TEXT("FishCast"),TEXT("FishBite"),TEXT("FishReel"),TEXT("FishCatch"),
- TEXT("InnDrinkSpill"),TEXT("InnFoodSpill"),TEXT("InnClean")
+ TEXT("InnDrinkSpill"),TEXT("InnFoodSpill"),TEXT("InnClean"),
+ TEXT("EnemyTell"),
+ TEXT("BossTell"),
+ TEXT("BossPhase"),
+ TEXT("DivineRelease"),
+ TEXT("AquaticTell"),
+ TEXT("AquaticAttack"),
+ TEXT("WaterEnter"),
+ TEXT("WaterExit"),
+ TEXT("WaterDive"),
+ TEXT("WaterSurface"),
+ TEXT("ShrineActivate"),
+ TEXT("ForgeWork"),
+ TEXT("KitchenWork"),
+ TEXT("TavernServe"),
+ TEXT("TavernEat"),
+ TEXT("TavernDrink")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
