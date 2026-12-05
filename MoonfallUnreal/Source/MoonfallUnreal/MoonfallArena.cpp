@@ -1104,6 +1104,18 @@ void AMoonfallArena::BeginPlay() {
     for(float Side:{-175.f,175.f})
      Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(Side,100,80),FVector(.25f,.25f,2.8f)));
    }
+   // Two simple common-room tables align with the eight bounded AI stations.
+   // Greybox silhouettes deliberately have no collision; authored furniture
+   // and actual seated animations can replace them later.
+   if(IsValid(Shelter)){
+    for(float TableX:{-200.f,200.f}){
+     const FVector TableCenter=Local+FVector(TableX,-210.f,0.f);
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,TableCenter+FVector(0,0,78.f),FVector(1.45f,1.45f,.12f)));
+     for(float LegX:{-58.f,58.f})
+      for(float LegY:{-58.f,58.f})
+       Shelter->AddInstance(FTransform(FRotator::ZeroRotator,TableCenter+FVector(LegX,LegY,36.f),FVector(.12f,.12f,.72f)));
+    }
+   }
    auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("InnSign_%s"),Inn.Id)));
    if(IsValid(Sign)){
     Sign->SetupAttachment(GetRootComponent());
