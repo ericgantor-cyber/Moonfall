@@ -194,8 +194,14 @@ static_assert(Price(8)==45&&Price(9)==95&&ManaFraction(8)==.45f&&ManaFraction(9)
 static_assert(HealthFraction(3)==.25f&&ManaFraction(3)==0.f&&StaminaFraction(3)==.5f,"Ordinary meal unchanged");
 constexpr int ServiceForCookRow(int row){return row>=3&&row<=6?row+5:-1;}
 static_assert(ServiceForCookRow(3)==8&&ServiceForCookRow(6)==11&&ServiceForCookRow(2)==-1&&ServiceForCookRow(7)==-1,"Cook menu is food only");
-constexpr int KitchenFamiliarPartsPerChef=11;
-constexpr int KitchenFamiliarPartCap=22;
+constexpr int KitchenFamiliarPartsPerChef=15;
+constexpr int KitchenFamiliarPartCap=30;
+enum class KitchenStage { Prepare, Infuse, Serve };
+constexpr KitchenStage KitchenStageAt(int second){
+ return second<0?KitchenStage::Prepare:second%18<6?KitchenStage::Prepare:second%18<12?KitchenStage::Infuse:KitchenStage::Serve;
+}
+static_assert(KitchenStageAt(0)==KitchenStage::Prepare&&KitchenStageAt(6)==KitchenStage::Infuse&&KitchenStageAt(12)==KitchenStage::Serve&&KitchenStageAt(18)==KitchenStage::Prepare,"Repeating visual cooking stages");
+static_assert(KitchenFamiliarPartCap==2*KitchenFamiliarPartsPerChef,"Fixed total component budget");
 constexpr int KitchenChefCount(bool cooking,bool localView,double distanceSquared,int currentCount){
  if(!cooking||!localView||!(distanceSquared>=0.0)||distanceSquared>1210000.0)return 0;
  // Hysteresis prevents component churn when the observer crosses a boundary.
