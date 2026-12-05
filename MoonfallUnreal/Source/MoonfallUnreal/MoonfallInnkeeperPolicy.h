@@ -13,6 +13,34 @@ constexpr DutyState ResolveDuty(float hour,bool danger,bool storm,int regionalDa
  if(hour>=21&&hour<24)return DutyState::Evening;
  return DutyState::Rest;
 }
+// Staff cues are cosmetic only, never a gameplay requirement.
+enum class StaffRole { Keeper, Cook, Maid };
+enum class StaffAction { None, Welcome, Serve, Inspect, Cook, Prep, Clean, Linen, SetTables };
+constexpr StaffAction StaffWork(StaffRole role,DutyState duty,unsigned seed,bool available){
+ if(!available||duty==DutyState::Emergency||duty==DutyState::Storm||duty==DutyState::Caution||duty==DutyState::Rest)return StaffAction::None;
+ switch(role){
+ case StaffRole::Keeper:
+  return duty==DutyState::Breakfast||duty==DutyState::Supper?StaffAction::Serve:
+    duty==DutyState::Evening?StaffAction::Welcome:StaffAction::Inspect;
+ case StaffRole::Cook:
+  return duty==DutyState::Breakfast||duty==DutyState::Supper||duty==DutyState::Evening?StaffAction::Cook:
+    duty==DutyState::Cleaning&&seed%2u==0u?StaffAction::Clean:StaffAction::Prep;
+ case StaffRole::Maid:
+  if(duty==DutyState::Breakfast)return seed%2u?StaffAction::Serve:StaffAction::Linen;
+  if(duty==DutyState::Cleaning)return seed%2u?StaffAction::Clean:StaffAction::Linen;
+  if(duty==DutyState::Supplies)return seed%2u?StaffAction::Inspect:StaffAction::SetTables;
+  if(duty==DutyState::Supper)return seed%2u?StaffAction::Serve:StaffAction::Clean;
+  return seed%2u?StaffAction::Linen:StaffAction::Serve;
+ }
+ return StaffAction::None;
+}
+static_assert(StaffWork(StaffRole::Cook,DutyState::Breakfast,0,true)==StaffAction::Cook,"Kitchen duty");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Breakfast,0,true)==StaffAction::Linen,"Housekeeping rotation");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Breakfast,1,true)==StaffAction::Serve,"Breakfast service");
+static_assert(StaffWork(StaffRole::Keeper,DutyState::Evening,0,true)==StaffAction::Welcome,"Greeting guests");
+static_assert(StaffWork(StaffRole::Cook,DutyState::Emergency,0,true)==StaffAction::None,"Danger interrupts work cues");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Rest,0,true)==StaffAction::None,"Rest interrupts work cues");
+static_assert(StaffWork(StaffRole::Keeper,DutyState::Supper,0,false)==StaffAction::None,"Conversation interrupts work cues");
 enum class PatronActivity { None, Meal, Drink, Socialize };
 constexpr PatronActivity PatronFor(float Hour,unsigned Seed,bool Eligible,bool Safe){
  if(!Eligible||!Safe)return PatronActivity::None;
