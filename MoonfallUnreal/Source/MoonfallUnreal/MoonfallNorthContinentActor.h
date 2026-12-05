@@ -9,7 +9,8 @@ class AMoonfallEnemy;
 class AMoonfallWorldNPC;
 
 // Optional editor-placeable one-piece connected Northern Expanse greybox.
-// No combat actors, travel teleporters, level streaming or save changes.
+// Optional dragon actors spawn only in the isolated preview game mode.
+// No travel teleporters, level streaming or campaign save changes.
 // Place in a separate authored UE5 test map, away from the legacy arena.
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallNorthContinentActor : public AActor {
