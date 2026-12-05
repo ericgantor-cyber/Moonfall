@@ -179,5 +179,23 @@ class SfxTests(unittest.TestCase):
         self.assertIn("OptionsSelection==13",hero)
         self.assertIn('TEXT("Dialogue volume")',hud)
 
+    def test_native_audio_preparation_precedes_cooking(self):
+        build = ROOT / "MoonfallUnreal/Build"
+        script = (build / "Prepare-AudioBank.py").read_text()
+        shell = (build / "Prepare-AudioBank.ps1").read_text()
+        local = (build / "Build-Windows.ps1").read_text()
+        ast.parse(script)
+        for anchor in ("TemporaryDirectory", "runpy.run_path", "set(expected) != generated",
+                       "unreal.SoundBase", "receipt.write_text"):
+            self.assertIn(anchor,script)
+        for anchor in ("MOONFALL_AUDIO_RECEIPT", "Unreal audio validation receipt missing",
+                       "DirectoriesToAlwaysCook", "Missing or empty audio asset"):
+            self.assertIn(anchor,shell)
+        self.assertLess(local.index("if ($CompileOnly) {"),local.index("Prepare-AudioBank.ps1"))
+        self.assertLess(local.index("Prepare-AudioBank.ps1"),local.index("BuildCookRun"))
+        for name in ("unreal-windows-build.yml","unreal-hosted-windows.yml"):
+            workflow = (ROOT / ".github/workflows" / name).read_text()
+            self.assertLess(workflow.index("Prepare-AudioBank.ps1"),workflow.index("BuildCookRun"))
+
 if __name__ == "__main__":
     unittest.main()
