@@ -1,5 +1,6 @@
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAIWaterSource.h"
+#include "MoonfallAIFoodSource.h"
 #include "MoonfallDragonLairDesign.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
@@ -78,6 +79,7 @@ void AMoonfallWorldNPC::BeginPlay() {
  }
 }
 void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);
  if (UWorld* World=GetWorld())
   if (AMoonfallUnrealGameMode* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->UnregisterLivingResident(this);
@@ -239,15 +241,16 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
- if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();return;}
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
  const auto MealPlan=MoonfallAINutrition::Plan(RaceId,ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,
   ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct"))),false,true);
  FoodDiet=static_cast<int32>(MealPlan.Diet);
  const bool bSafe=!bOccupied&&!bCompanionDowned&&Now-LastDangerAt>=20.f&&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65;
- const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bSafe);
- bEatingMeal=Nutrition.Eating;MealsEaten=static_cast<int32>(Nutrition.Meals);
+ const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,Nutrition,MealPlan,Now,bSafe,true,FoodPortion,bFoodGenerated);
+ const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bMealAllowed)&&MoonfallAIFoodSource::Finish(this,Nutrition,Now,FoodPortion,bFoodGenerated);
+ bEatingMeal=Nutrition.Eating;bUsingFoodSource=bEatingMeal&&FoodPortion.IsValid();MealsEaten=static_cast<int32>(Nutrition.Meals);
  const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;
  const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);
  DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));

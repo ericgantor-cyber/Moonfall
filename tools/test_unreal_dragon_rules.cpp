@@ -542,6 +542,16 @@ int main(){
   assert(MoonfallAINutrition::DrinkReach(100.f,120.f,100.f));
   assert(!MoonfallAINutrition::DrinkReach(101.f,0.f,100.f));
   assert(!MoonfallAINutrition::DrinkReach(20.f,121.f,100.f));
+  using AIDietTest=MoonfallAINutrition::EDiet;
+  assert(MoonfallAINutrition::AcceptsFood(AIDietTest::Mixed,AIDietTest::Plants));
+  assert(MoonfallAINutrition::AcceptsFood(AIDietTest::Mixed,AIDietTest::Fish));
+  assert(!MoonfallAINutrition::AcceptsFood(AIDietTest::Mixed,AIDietTest::Essence));
+  assert(!MoonfallAINutrition::AcceptsFood(AIDietTest::Plants,AIDietTest::Meat));
+  assert(MoonfallAINutrition::AcceptsFood(AIDietTest::Essence,AIDietTest::Essence));
+  assert(MoonfallAINutrition::FoodReach(120.f,130.f,true));
+  assert(!MoonfallAINutrition::FoodReach(121.f,0.f,true));
+  assert(!MoonfallAINutrition::FoodReach(100.f,131.f,true));
+  assert(!MoonfallAINutrition::FoodReach(100.f,0.f,false));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -24,6 +24,13 @@ inline bool ValidBank(float Slope,float BankHeight,float SurfaceHeight){
 inline bool DrinkReach(float Horizontal,float Vertical,float Reach){
  return std::isfinite(Horizontal)&&std::isfinite(Vertical)&&std::isfinite(Reach)&&Horizontal>=0.f&&Reach>0.f&&Horizontal<=Reach&&std::abs(Vertical)<=120.f;
 }
+// Mixed diets accept ordinary foods, but never consume supernatural fuel.
+constexpr bool AcceptsFood(EDiet Diet,EDiet Food){
+ return Diet==Food||(Diet==EDiet::Mixed&&(Food==EDiet::Meat||Food==EDiet::Plants||Food==EDiet::Fish));
+}
+inline bool FoodReach(float Distance,float Height,bool Clear){
+ return Clear&&std::isfinite(Distance)&&std::isfinite(Height)&&Distance>=0.f&&Distance<=120.f&&std::abs(Height)<=130.f;
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

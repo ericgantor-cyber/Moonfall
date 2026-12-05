@@ -11,6 +11,7 @@
 #include "MoonfallDragonBreath.h"
 #include "MoonfallDragonFoodSource.h"
 #include "MoonfallAIWaterSource.h"
+#include "MoonfallAIFoodSource.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -223,6 +224,7 @@ void AMoonfallEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)
   if(AActor* Cache=DragonGeneratedFood.Get())if(IsValid(Cache)&&!Cache->IsActorBeingDestroyed())Cache->Destroy();
  DragonGeneratedFood.Reset();DragonFoodTarget.Reset();
+ if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
  Super::EndPlay(EndPlayReason);
 }
 
@@ -938,7 +940,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   bDragonFeeding=false;DragonFoodTarget.Reset();DragonMealEndsAt=-1.f;
-  MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;
+  MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;bAIUsingFoodSource=false;
+  if(HasAuthority())MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
   MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
@@ -1109,9 +1112,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   AIFoodDiet=static_cast<int32>(NutritionPlan.Diet);
   const bool bSafeMeal=!Staggered&&Now>=PostureBrokenUntil&&Now>=BossPhaseMessageUntil&&WindupEndsAt<0.f&&!bComboSecondHitActive&&!bComboSecondHitPending&&!bCompanionAttackCommitted&&!bSupportCastCommitted&&!bSupportWardCommitted&&!bDivineSignatureActive&&Now-LastHitTime>=12.f&&Now-LastSawHeroAt>=12.f&&Now>=SearchTravelEndsAt&&Now>=InvestigationEndsAt&&
    FVector::DistSquared2D(GetActorLocation(),DungeonHomePosition)<=FMath::Square(350.f)&&FVector::DistSquared2D(GetActorLocation(),Hero->GetActorLocation())>FMath::Square(2400.f);
-  const bool bCompletedMeal=MoonfallAINutrition::Advance(AINutrition,NutritionPlan,Now,bSafeMeal);
-  bAIFeeding=AINutrition.Eating;
-  if(bCompletedMeal){
+  // A safe, due meal may claim a nearby shared portion or place a physical
+  // personal ration. Aquatic creatures retain their underwater supplies.
+  const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,AINutrition,NutritionPlan,Now,bSafeMeal,!bAquaticMeal,AIFoodPortion,bAIFoodGenerated);
+  const bool bCompletedMeal=MoonfallAINutrition::Advance(AINutrition,NutritionPlan,Now,bMealAllowed);
+  bAIFeeding=AINutrition.Eating;bAIUsingFoodSource=bAIFeeding&&AIFoodPortion.IsValid();
+  if(bCompletedMeal&&MoonfallAIFoodSource::Finish(this,AINutrition,Now,AIFoodPortion,bAIFoodGenerated)){
    const float Restored=bPracticeMeal?0.f:MoonfallAINutrition::Restore(NutritionPlan,Health,MaxHealthAtSpawn);
    Health+=Restored;OnAIFed(Restored);
    if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;

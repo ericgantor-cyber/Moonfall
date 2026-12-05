@@ -59,6 +59,8 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  bool bEatingMeal=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bUsingFoodSource=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  int32 FoodDiet=0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  int32 MealsEaten=0;
@@ -82,6 +84,8 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  MoonfallAINutrition::FState Nutrition,Hydration;
+ TWeakObjectPtr<AActor> FoodPortion;
+ bool bFoodGenerated=false;
  FVector NearbyDrinkBank=FVector::ZeroVector;
  TWeakObjectPtr<AActor> NearbyDrinkVolume;
  float NextDrinkSourceScanAt=-1.f;

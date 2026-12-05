@@ -50,6 +50,8 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
  bool bAIFeeding=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIUsingFoodSource=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
  int32 AIFoodDiet=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
  void OnAIFed(float HealthRestored);
@@ -306,6 +308,8 @@ private:
  float DragonGroundBlockedSince=-1.f;
  float DragonFlightBlockedSince=-1.f;
  MoonfallAINutrition::FState AINutrition,AIHydration;
+ TWeakObjectPtr<AActor> AIFoodPortion;
+ bool bAIFoodGenerated=false;
  FVector AIWaterBank=FVector::ZeroVector;
  TWeakObjectPtr<AActor> AIWaterVolume;
  float AIWaterScanAt=-1.f,AIWaterGiveUpAt=-1.f;
