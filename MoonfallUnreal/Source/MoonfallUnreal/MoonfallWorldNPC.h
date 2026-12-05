@@ -21,6 +21,9 @@ public:
  void OnInnSpill(bool bDrink);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnInnSpillCleaned(bool bDrink);
+ // Edge-triggered kitchen magic presentation; no new actor or gameplay reward.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnArcaneKitchenChanged(bool bCooking);
  // Local reaction only: authored glance, gesture or brief spoken line.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnNearbyInnSpill(bool bDrink);
