@@ -11175,6 +11175,25 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  const auto* Resident=FocusedResident.Get();
  if(ResidentActiveTopic==0&&Choice==0)return GetResidentTopicReply(0);
  if(ResidentActiveTopic==1&&Choice==0)return GetResidentTopicReply(1);
+ if(ResidentActiveTopic==0&&Choice==1&&Resident->SocialRole==FName(TEXT("Blacksmith"))
+    &&!Resident->bAmbientVisitor&&!Resident->SettlementId.IsNone()
+    &&Resident->SettlementId!=FName(TEXT("Firstlight"))&&!Resident->AuthoredHomeLocation.ContainsNaN()
+    &&IsCompanionPartyRestoreReady()){
+  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
+  if(IsValid(Mode)&&Zone>=0&&Zone<MoonfallLivingSimulation::RegionCount){
+   const int32 Victories=GetDefeatedDungeonBossCount(Zone),Danger=Mode->GetRegionalDanger(Zone);
+   if(const char* Advice=ForgeProgressReply(Victories,Danger)){
+    FString Result=UTF8_TO_TCHAR(Advice);
+    if(Danger<65){
+     const int32 Trait=MoonfallAttributes::RegionalSetTrait(Zone);
+     const TCHAR* Family=Trait==1?TEXT("Force"):Trait==2?TEXT("Ward"):TEXT("Focus");
+     Result+=FString::Printf(TEXT(" Our dungeon treasures often favor the %s set."),Family);
+    }
+    return Result;
+   }
+  }
+ }
  const int32 Bond=Resident->GetBondWithHero(this);
  if(ResidentActiveTopic==2&&GetResidentGrievance(Resident->ResidentId)>0)
   return Choice==0?TEXT("I need to be treated with respect."):TEXT("An apology can help, but it will take time.");
