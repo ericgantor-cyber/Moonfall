@@ -1,6 +1,7 @@
 #include "MoonfallArena.h"
 #include "MoonfallAscendant.h"
 #include "MoonfallDamnationDistrictQuest.h"
+#include "MoonfallDamnationPolitics.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
@@ -663,6 +664,20 @@ bool AMoonfallArena::IsDamnationTreasureAuthorized(int32 District) const{
  return HasAuthority()&&bDamnationForecourtReady&&bDamnationReliquariesReady&&
   FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&AuthorizedTreasure==District;
 }
+bool AMoonfallArena::CanBrokerDamnationAccord(const AMoonfallWorldNPC* Resident,const AMoonfallHeroPawn* Hero) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&IsValid(Resident)&&
+  Resident==DistrictKeepers[2].Get()&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()&&
+  Hero->DamnationAllegiance==0&&MoonfallDamnationDistrictQuest::Completed(Hero->GetDamnationDistrictEvidence())==3;
+}
+bool AMoonfallArena::IsDamnationAllegianceAuthorized(int32 Choice) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&Choice>=1&&Choice<=3&&AuthorizedAllegiance==Choice;
+}
+bool AMoonfallArena::ChooseDamnationAllegiance(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,int32 Choice){
+ if(!CanBrokerDamnationAccord(Resident,Hero)||!Resident->CanHeroInteract(Hero)||
+   UGameplayStatics::GetPlayerPawn(this,0)!=Hero||Choice<1||Choice>3)return false;
+ TGuardValue<int32> Guard(AuthorizedAllegiance,Choice);
+ return Hero->CommitDamnationAllegiance(this,Choice);
+}
 bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply){
  namespace D=MoonfallDamnationDistrictQuest;
  if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Resident)||!IsValid(Hero)||
@@ -718,6 +733,9 @@ bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfall
    FString Line=UTF8_TO_TCHAR(Site.Secret);
    if(bDamnationReliquariesReady)Line+=FString(TEXT(" "))+UTF8_TO_TCHAR(D::Reliquaries[i].Hint);
    if(D::Completed(Mask)==3)Line+=TEXT(" The three accounts are united. Dom's broken oath binds all three districts.");
+   const int Choice=Hero->DamnationAllegiance;
+   if(Choice>=1&&Choice<=3)Line+=FString(TEXT(" "))+UTF8_TO_TCHAR(MoonfallDamnationPolitics::Reaction(Choice,i));
+   else if(D::Completed(Mask)==3)Line+=TEXT(" Speak to the Crown Chronicler to decide the oath's future.");
    Reply=FText::FromString(Line);
   }else if(D::Has(Mask,i,D::Evidence::Guard))Reply=FText::FromString(TEXT("The guardian has fallen. Seek the district witness."));
   else if(witness&&!D::Has(Mask,i,D::Evidence::Clue))Reply=FText::FromString(TEXT("Speak to the district keeper first."));
