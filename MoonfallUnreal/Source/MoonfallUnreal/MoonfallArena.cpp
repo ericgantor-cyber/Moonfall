@@ -938,7 +938,12 @@ void AMoonfallArena::BeginPlay() {
    const float Center=(static_cast<float>(Inn.Zone*5+2)-14.5f)*1350.f;
    const FVector Local(Center+(Inn.Slot==0?0.f:1350.f),Inn.Slot==0?-2100.f:-2300.f,60.f);
    const FTransform Pose(GetActorRotation(),GetActorTransform().TransformPosition(Local));
-   auto* Keeper=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Pose,this);
+   UClass* KeeperClass=AMoonfallWorldNPC::StaticClass();
+   if(const auto* Authored=RegionalInnkeeperClasses.Find(FName(Inn.Id))){
+    if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))
+     KeeperClass=Authored->Get();
+   }
+   auto* Keeper=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(KeeperClass,Pose,this);
    if(!IsValid(Keeper))continue;
    Keeper->ResidentId=FName(Inn.Id);
    Keeper->DisplayName=FText::FromString(Inn.Keeper);
