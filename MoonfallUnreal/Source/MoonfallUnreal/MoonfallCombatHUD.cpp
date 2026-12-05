@@ -1130,7 +1130,8 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[3]=TEXT("Ask about their story");
     Names[4]=TEXT("Ask about regional lore");
     Names[5]=TEXT("Ask about remembered deeds");
-    Names[6]=TEXT("Back to conversation");
+    Names[6]=TEXT("Affection");
+    Names[7]=TEXT("Back to conversation");
     if(MoonfallConversationFollowup::ValidTopic(Hero->ResidentActiveTopic)){
      Names[0]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,0));
      Names[1]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,1));
