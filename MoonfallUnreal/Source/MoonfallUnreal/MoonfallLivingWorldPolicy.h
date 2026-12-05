@@ -296,6 +296,20 @@ constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome)
  if(mutual>=15)return SocialReaction::Comfortable;
  return SocialReaction::Neutral;
 }
+// The listener is the resident whose directed attachment drives the outcome.
+ // A mismatch in expectations does not imply both residents feel disappointed.
+constexpr SocialReaction SpeakerSocialReaction(int mutual,SocialOutcome outcome){
+ return outcome==SocialOutcome::Disappointment?ResolveSocialReaction(mutual,SocialOutcome::Ordinary):
+     ResolveSocialReaction(mutual,outcome);
+}
+static_assert(SpeakerSocialReaction(25,SocialOutcome::Disappointment)==SocialReaction::Comfortable,"Unequal attachment affects the invested resident only");
+static_assert(SpeakerSocialReaction(0,SocialOutcome::Disagreement)==SocialReaction::Annoyed,"Shared conflict remains mutual");
+constexpr bool MayFeelEitherSocialJealousy(int attachmentA,int reverseA,int attachmentB,int reverseB,int pairTrust,Personality observer,unsigned roll){
+ return MayFeelSocialJealousy(attachmentA,reverseA,attachmentB,pairTrust,observer,roll)||
+        MayFeelSocialJealousy(attachmentB,reverseB,attachmentA,pairTrust,observer,roll);
+}
+static_assert(MayFeelEitherSocialJealousy(0,0,70,30,20,PersonalityFor(4),0),"Attachment to either participant qualifies");
+static_assert(!MayFeelEitherSocialJealousy(70,30,70,30,20,PersonalityFor(4),0),"Two familiar friends are not strangers");
 constexpr const char* SocialReactionName(SocialReaction reaction){
  switch(reaction){
   case SocialReaction::Pleased:return "Pleased";
