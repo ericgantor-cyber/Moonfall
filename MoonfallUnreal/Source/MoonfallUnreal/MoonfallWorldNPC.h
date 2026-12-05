@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "MoonfallWorldNPC.generated.h"
 class UStaticMeshComponent;
+class UStaticMesh;
 class AMoonfallHeroPawn;
 class UMoonfallActorRigComponent;
 
@@ -87,6 +88,10 @@ private:
  FName CurrentInnCommunityEvent=NAME_None;
  FName CurrentInnEntertainmentRole=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
+ UPROPERTY() TObjectPtr<UStaticMesh> KitchenSphereMesh;
+ UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> KitchenFamiliarParts;
+ void RefreshKitchenFamiliar(bool bCooking,const FVector& Observer,float Now);
+ void ClearKitchenFamiliar();
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
