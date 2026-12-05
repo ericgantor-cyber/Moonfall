@@ -81,6 +81,29 @@ int main(){
   assert(!MoonfallDragonBreath::Inside(Breath,301.f,300.f,1.f));
   const auto Mismatch=MoonfallDragonBreath::Individual((D.Species+1)%Count,Id);
   assert(Mismatch.ConeCos==MoonfallDragonBreath::Get((D.Species+1)%Count)->ConeCos);
+  const auto FlightKind=Temperament(D.Species,Id);
+  assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Landing,100.f,200.f,true,true));
+  assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,-1.f,200.f,true,true));
+  assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,std::numeric_limits<float>::quiet_NaN(),200.f,true,true));
+  assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,T.GroundSeconds-.01f,100.f,false,true));
+  assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,T.GroundSeconds,100.f,false,true));
+  assert(ReadyToChangeMode(D.Species,-1,EFlightMode::Grounded,Base.GroundSeconds,100.f,true,true));
+  assert(!ReadyToChangeMode(D.Species,-1,EFlightMode::Grounded,Base.GroundSeconds-.01f,900.f,true,false));
+  assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Circling,T.CircleSeconds*.75f,300.f,true,true));
+  assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Circling,T.CircleSeconds*.75f-.01f,300.f,true,true));
+  if(FlightKind==ETemperament::Relentless||FlightKind==ETemperament::Sentinel){
+   const float Extended=T.GroundSeconds+(FlightKind==ETemperament::Relentless?4.f:2.f);
+   assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,Extended-.01f,100.f,true,true));
+   assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,Extended,100.f,true,true));
+   assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Hovering,T.HoverSeconds*.75f,100.f,true,true));
+  }else{
+   assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,T.GroundSeconds*.65f-.01f,900.f,true,false));
+   assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Grounded,T.GroundSeconds*.65f,900.f,true,false));
+  }
+  if(FlightKind==ETemperament::Skydancer){
+   assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Hovering,T.HoverSeconds,400.f,true,true));
+   assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Hovering,T.HoverSeconds+2.f,400.f,true,true));
+  }
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

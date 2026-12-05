@@ -1168,8 +1168,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
   else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
   else if (Mode==EFlightMode::Landing && bAtLanding && bLandingSupported) ChangeMode(EFlightMode::Grounded);
-  else if (Now>=DragonModeUntil && Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
-   if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
+  else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
+   const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
+   // Only visible targets influence early flight decisions. A circling dragon
+   // evaluates the aerial move set it could use on entering hover.
+   const auto AttackMode=Mode==EFlightMode::Circling?EFlightMode::Hovering:Mode;
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)>=0;
+   const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
+   if(bChange&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
   if(Now<PostureBrokenUntil) { CancelDragonAttack(); return; }

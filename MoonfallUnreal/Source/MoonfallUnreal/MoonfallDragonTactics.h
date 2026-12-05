@@ -122,6 +122,31 @@ inline float DiveDuration(int Species,int PopulationId,float Distance){
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
+// Adaptive, recurring flight decisions. Never interrupt a committed attack.
+// Timers remain the baseline, with bounded extensions or early transitions.
+inline bool ReadyToChangeMode(int Species,int PopulationId,EFlightMode Mode,float Elapsed,float Horizontal,bool Visible,bool Reachable){
+ if(!Get(Species)||!std::isfinite(Elapsed)||Elapsed<0.f||Mode==EFlightMode::Landing)return false;
+ const auto T=Individual(Species,PopulationId);
+ const auto Kind=Temperament(Species,PopulationId);
+ const float Normal=Duration(T,Mode);
+ if(Kind==ETemperament::Baseline||!Visible||!std::isfinite(Horizontal)||Horizontal<0.f)return Elapsed>=Normal;
+ if(Mode==EFlightMode::Grounded){
+  // Close-range fighters stay down longer; airborne hunters leave unreachable fights sooner.
+  if(Horizontal<=T.PreferredRange&&Reachable&&(Kind==ETemperament::Relentless||Kind==ETemperament::Sentinel))
+   return Elapsed>=Normal+(Kind==ETemperament::Relentless?4.f:2.f);
+  if(Horizontal>550.f&&!Reachable&&(Kind==ETemperament::Skydancer||Kind==ETemperament::Stalker))
+   return Elapsed>=Normal*.65f;
+ }
+ if(Mode==EFlightMode::Circling&&Reachable&&Horizontal<=400.f)
+  return Elapsed>=Normal*.75f;
+ if(Mode==EFlightMode::Hovering){
+  if(Horizontal<=150.f&&(Kind==ETemperament::Relentless||Kind==ETemperament::Sentinel))
+   return Elapsed>=Normal*.75f;
+  if(Horizontal>300.f&&Reachable&&Kind==ETemperament::Skydancer)
+   return Elapsed>=Normal+2.f;
+ }
+ return Elapsed>=Normal;
+}
 // Landing retries are bounded: home plus eight inner and eight outer pads.
 // Approach above a distant pad before descending, avoiding diagonal ground sweeps.
 inline constexpr int LandingPads=17;
