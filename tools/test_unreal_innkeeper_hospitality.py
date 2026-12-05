@@ -323,5 +323,18 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('TEXT("CommunityGathering")',mode)
         self.assertIn("Tonight's gathering is %s",hero)
 
+    def test_entertainment_leads_and_audience_use_existing_station_budget(self):
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        for token in ("EntertainmentRole::Musician","EntertainmentRole::Storyteller","EntertainmentRole::Dancing","EntertainmentRole::Listening","EntertainmentRole::ToastLeader","EntertainmentRole::CelebrationHost"):
+            self.assertIn(token,policy)
+        self.assertIn("if(!InnEventLeads.Contains(Guest->SettlementId))",mode)
+        self.assertIn("InnEventLeads.FindRef(NPC->SettlementId)==NPC",mode)
+        self.assertIn("EntertainmentFor(Event,Patron,bAtInn,bInnEventLead,PatronSeed)",npc)
+        self.assertIn("PreviousEntertainment!=CurrentInnEntertainmentRole",npc)
+        self.assertIn("OnInnEntertainmentChanged(CurrentInnCommunityEvent,CurrentInnEntertainmentRole)",npc)
+        self.assertIn("GetInnCommunityEvent().IsNone()?NAME_None:CurrentInnEntertainmentRole",npc)
+
 if __name__ == "__main__":
     unittest.main()
