@@ -12,9 +12,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shiverwake_shrine_editor import install_shiverwake_shrines
+from shiverwake_inn_editor import install_shiverwake_inns
 
 LEVEL_PATH = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 TAG = "NorthExpansePreview"
+
 
 
 def required_class(name):
@@ -45,6 +47,7 @@ def main():
     ferry_class = required_class("MoonfallNorthFerryGate")
     gothic_ship_class = required_class("MoonfallNorthGothicFerryActor")
     shrine_class = required_class("MoonfallCheckpointShrine")
+    npc_class = required_class("MoonfallWorldNPC")
     preview_game_mode = required_class("MoonfallNorthPreviewGameMode")
     dock_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube.Cube")
     if dock_mesh is None:
@@ -147,6 +150,8 @@ def main():
     added_shrines = install_shiverwake_shrines(actor_subsystem, shrine_class)
     if added_shrines != 18:
         raise RuntimeError("New Northern preview must place exactly 2 shrines per zone (18)")
+
+    install_shiverwake_inns(actor_subsystem, npc_class)
 
     # Spawn at mainland, walking distance from the boarding deck.
     spawn(

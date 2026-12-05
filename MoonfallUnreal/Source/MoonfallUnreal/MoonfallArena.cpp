@@ -901,8 +901,339 @@ void AMoonfallArena::BeginPlay() {
    Person->SettlementId = FName(TEXT("Crossroads"));
    Person->SocialRole = FName(Resident.Role);
    if(bInnkeeper) {
-    Person->Greeting=FText::FromString(TEXT("Welcome in, traveler. Take a seat by the fire; you look like you could use a proper meal."));
+    Person->Greeting=FText::FromString(TEXT("Welcome to The Moonfall Inn, traveler. Take a seat by the fire; you look like you could use a proper meal."));
     Person->FinishSpawning(ResidentTransform);
+   }
+  }
+ }
+ // Dedicated kitchen staff use stable service IDs, not persistent quest contracts.
+ const auto SpawnInnCook=[this](const FString& InnId,const TCHAR* Name,const FName Settlement,
+                              const FName Faction,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName CookId(*(InnId+TEXT("_cook")));
+  UClass* CookClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(CookId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))CookClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Cook=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(CookClass,Pose,this);
+  if(!IsValid(Cook))return;
+  Cook->ResidentId=CookId;
+  Cook->DisplayName=FText::FromString(Name);
+  Cook->Greeting=FText::FromString(TEXT("Fresh food from the kitchen. Ask the innkeeper for today's meals."));
+  Cook->SettlementId=Settlement;
+  Cook->FactionId=Faction;
+  Cook->RaceId=Race;
+  Cook->SocialRole=FName(TEXT("Cook"));
+  Cook->InteractRange=300.f;
+  Cook->FinishSpawning(Pose);
+ };
+ SpawnInnCook(TEXT("PipHearthfoot"),TEXT("Elsie Hearth"),FName(TEXT("Crossroads")),
+    FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-850.f,-680.f,60.f));
+ // Housekeeping staff have stable service identities, independent of quest saves.
+ const auto SpawnInnMaid=[this](const FString& InnId,int32 Index,const TCHAR* Name,FName Settlement,
+                               FName Faction,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName MaidId(*FString::Printf(TEXT("%s_maid_%d"),*InnId,Index+1));
+  UClass* MaidClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(MaidId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))MaidClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Maid=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(MaidClass,Pose,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Maid))return;
+  Maid->ResidentId=MaidId;
+  Maid->DisplayName=FText::FromString(Name);
+  Maid->Greeting=FText::FromString(TEXT("I'll make sure the tables and guest rooms are ready for you."));
+  Maid->SettlementId=Settlement;
+  Maid->FactionId=Faction;
+  Maid->RaceId=Race;
+  Maid->SocialRole=FName(TEXT("Maid"));
+  Maid->InteractRange=300.f;
+  Maid->FinishSpawning(Pose);
+ };
+ static const TCHAR* CrossroadsMaidNames[]={TEXT("Ada Hearth"),TEXT("Bess Willow"),TEXT("Clara Reed")};
+ for(int32 I=0;I<3;++I)
+  SpawnInnMaid(TEXT("PipHearthfoot"),I,CrossroadsMaidNames[I],FName(TEXT("Crossroads")),
+    FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-350.f,-1050.f+350.f*I,60.f));
+ // Named guests are ordinary non-contract residents; their home is a lodging spot.
+ const auto SpawnInnGuest=[this](const FString& InnId,int32 Index,const TCHAR* Name,FName Settlement,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName GuestId(*FString::Printf(TEXT("%s_guest_%d"),*InnId,Index+1));
+  UClass* GuestClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(GuestId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))GuestClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Guest=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(GuestClass,Pose,this,nullptr,
+      ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Guest))return;
+  Guest->ResidentId=GuestId;
+  Guest->DisplayName=FText::FromString(Name);
+  static const TCHAR* Lines[]={TEXT("I'm traveling to the next settlement. A warm meal makes the road easier."),
+    TEXT("I trade stories with the other guests when the day's work is done."),
+    TEXT("I've come to rest after exploring the ruins. There are strange things out there.")};
+  Guest->Greeting=FText::FromString(Lines[Index%3]);
+  Guest->SettlementId=Settlement;
+  Guest->FactionId=FName(TEXT("Wanderers"));
+  Guest->RaceId=Race;
+  Guest->SocialRole=FName(TEXT("Guest"));
+  // Six adult guests have distinct wardrobe profiles for lodging and common rooms.
+  // These are art authoring metadata only; existing native fallback remains intact.
+  static const FName PrivateWardrobeGuests[]={
+   FName(TEXT("PipHearthfoot_guest_1")), FName(TEXT("PipHearthfoot_guest_2")),
+   FName(TEXT("inn_ashen_ember_guest_1")), FName(TEXT("inn_ashen_ember_guest_2")),
+   FName(TEXT("inn_moonveil_leaf_guest_2")), FName(TEXT("inn_moonveil_leaf_guest_3"))
+  };
+  for(const FName Id:PrivateWardrobeGuests)
+   if(GuestId==Id){
+    Guest->PrivateGuestWardrobeProfile=FName(TEXT("AdultPrivateTopless"));
+    Guest->CommonRoomGuestWardrobeProfile=FName(TEXT("AdultCommonRoomTopless"));
+    break;
+   }
+
+  Guest->InteractRange=300.f;
+  Guest->FinishSpawning(Pose);
+ };
+ static const TCHAR* CrossroadsGuestNames[]={TEXT("Tobin Wayfarer"),TEXT("Mae Briar"),TEXT("Elias Vale")};
+ for(int32 I=0;I<3;++I)
+  SpawnInnGuest(TEXT("PipHearthfoot"),I,CrossroadsGuestNames[I],FName(TEXT("Crossroads")),I,
+     GetActorLocation()+FVector(-150.f,-700.f+350.f*I,60.f));
+ // Pip's original Crossroads inn retains its identity and existing resident
+ // positions. Furniture is a nonblocking greybox batch on the arena floor.
+ if(DungeonRoad&&DungeonRoad->GetStaticMesh()){
+  auto* PipFurniture=NewObject<UInstancedStaticMeshComponent>(this,TEXT("CrossroadsInnFurniture"));
+  if(IsValid(PipFurniture)){
+   PipFurniture->SetupAttachment(GetRootComponent());
+   PipFurniture->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   PipFurniture->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   PipFurniture->SetGenerateOverlapEvents(false);
+   PipFurniture->SetCanEverAffectNavigation(false);
+   PipFurniture->SetCullDistances(5000,9000);
+   PipFurniture->RegisterComponent();
+   // Original central NPC positions remain in the western resident quarter.
+   // Preserve the central north/south travel corridor (X=-200..200).
+   const auto Piece=[PipFurniture](const FVector& At,const FVector& Scale){
+    PipFurniture->AddInstance(FTransform(FRotator::ZeroRotator,At,Scale));
+   };
+   // Bar on the west side of Pip's service position, outside the NPC row.
+   Piece(FVector(-1290,-540,45),FVector(.6,2.5,.9));
+   Piece(FVector(-1290,-540,94),FVector(.8,2.7,.08));
+   for(float Y:{-620.f,-540.f,-460.f})
+    Piece(FVector(-1290,Y,104),FVector(.12,.12,.12));
+   // Two common-room tables, offset from the main walking corridor.
+   for(float X:{-1050.f,-650.f}){
+    Piece(FVector(X,-560,78),FVector(1.3,1.2,.12));
+    for(float DX:{-48.f,48.f})
+     for(float DY:{-45.f,45.f})
+      Piece(FVector(X+DX,-560+DY,36),FVector(.12,.12,.72));
+   }
+   Piece(FVector(-1120,-780,45),FVector(1.2,.6,.9));
+   Piece(FVector(-1120,-780,94),FVector(1.3,.75,.08));
+   // Three bed silhouettes are outside the central path. They remain
+   // visual placeholders until enclosed authored lodging is available.
+   for(float Y:{-1100.f,-700.f,-300.f}){
+    Piece(FVector(-1350,Y,30),FVector(.9,1.6,.6));
+    Piece(FVector(-1350,Y+50,65),FVector(.8,.45,.12));
+   }
+  }
+  auto* PipSign=NewObject<UTextRenderComponent>(this,TEXT("CrossroadsInnSign"));
+  if(IsValid(PipSign)){
+   PipSign->SetupAttachment(GetRootComponent());
+   PipSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   PipSign->SetGenerateOverlapEvents(false);
+   PipSign->SetCanEverAffectNavigation(false);
+   PipSign->SetText(FText::FromString(TEXT("THE MOONFALL INN\nFOOD | DRINK | REST")));
+   PipSign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+   PipSign->SetWorldSize(32.f);
+   PipSign->SetTextRenderColor(FColor(255,216,148));
+   PipSign->SetRelativeLocation(FVector(-850,-350,260));
+   PipSign->RegisterComponent();
+  }
+ }
+ // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
+ // Use the road's existing collision-backed surface; shelters are nonblocking.
+ if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
+  struct FInnSite {int32 Zone; int32 Slot; const TCHAR* Id; const TCHAR* Name;
+   const TCHAR* Keeper; const TCHAR* Settlement; const TCHAR* Faction; int32 Race;};
+  static const FInnSite Inns[]={
+   {0,0,TEXT("inn_ashen_ember"),TEXT("The Ember Hearth"),TEXT("Bram Ashford"),TEXT("waystation_ashen"),TEXT("AshenClans"),0},
+   {0,1,TEXT("inn_ashen_cinder"),TEXT("The Cinder Cup"),TEXT("Mara Cinder"),TEXT("inn_ashen_cinder"),TEXT("AshenClans"),5},
+   {1,0,TEXT("inn_moonveil_leaf"),TEXT("The Silver Leaf"),TEXT("Liora Fern"),TEXT("waystation_moonveil"),TEXT("VerdantCircle"),2},
+   {1,1,TEXT("inn_moonveil_stag"),TEXT("The Wandering Stag"),TEXT("Rowan Greenbough"),TEXT("inn_moonveil_stag"),TEXT("VerdantCircle"),0},
+   {2,0,TEXT("inn_hollows_stone"),TEXT("The Deep Lantern"),TEXT("Dorian Flint"),TEXT("waystation_hollows"),TEXT("StoneHearth"),3},
+   {3,0,TEXT("inn_foundry_anvil"),TEXT("The Copper Anvil"),TEXT("Hilda Copper"),TEXT("waystation_foundry"),TEXT("StoneHearth"),3},
+   {3,1,TEXT("inn_foundry_spark"),TEXT("The Soot and Spark"),TEXT("Ronan Forge"),TEXT("inn_foundry_spark"),TEXT("StoneHearth"),0},
+   {4,0,TEXT("inn_frost_glass"),TEXT("The Winter Hearth"),TEXT("Freya Snow"),TEXT("waystation_frost"),TEXT("MoonCoven"),10},
+   {4,1,TEXT("inn_frost_wolf"),TEXT("The White Wolf"),TEXT("Torin Frost"),TEXT("inn_frost_wolf"),TEXT("MoonCoven"),0},
+   {5,0,TEXT("inn_eclipse_moon"),TEXT("The Last Moon"),TEXT("Selene Dusk"),TEXT("waystation_eclipse"),TEXT("MoonCoven"),9},
+   {5,1,TEXT("inn_eclipse_raven"),TEXT("The Black Raven"),TEXT("Lucan Night"),TEXT("inn_eclipse_raven"),TEXT("MoonCoven"),0}
+  };
+  static const TCHAR* CookNames[]={TEXT("Tessa Coal"),TEXT("Oric Pepper"),TEXT("Nessa Thyme"),
+   TEXT("Galen Moss"),TEXT("Bera Flint"),TEXT("Merrin Brass"),TEXT("Jory Soot"),
+   TEXT("Astrid Snow"),TEXT("Borin Frost"),TEXT("Vela Dusk"),TEXT("Corvin Ash")};
+  static_assert(UE_ARRAY_COUNT(CookNames)==UE_ARRAY_COUNT(Inns),"One cook per regional inn");
+  // Large regional inns employ three; roadside inns employ two.
+  static const TCHAR* MaidNames[][3]={
+   {TEXT("Alba Coal"),TEXT("Brina Ash"),TEXT("Celia Flint")},
+   {TEXT("Della Ember"),TEXT("Etta Cinder"),nullptr},
+   {TEXT("Faye Fern"),TEXT("Gwen Leaf"),TEXT("Hana Moss")},
+   {TEXT("Iris Brook"),TEXT("Jessa Vale"),nullptr},
+   {TEXT("Kira Stone"),TEXT("Lena Quartz"),TEXT("Mina Deep")},
+   {TEXT("Nora Brass"),TEXT("Orla Steel"),TEXT("Pella Copper")},
+   {TEXT("Rina Soot"),TEXT("Sera Spark"),nullptr},
+   {TEXT("Talia Snow"),TEXT("Una Ice"),TEXT("Vera Glass")},
+   {TEXT("Willa Frost"),TEXT("Yara Pine"),nullptr},
+   {TEXT("Zella Moon"),TEXT("Anya Dusk"),TEXT("Bryn Night")},
+   {TEXT("Cora Raven"),TEXT("Dina Shade"),nullptr}
+  };
+  static_assert(UE_ARRAY_COUNT(MaidNames)==UE_ARRAY_COUNT(Inns),"Match housekeeping roster");
+  static const TCHAR* GuestNames[][3]={
+   {TEXT("Rafe Ember"),TEXT("Lina Flint"),TEXT("Oren Ash")},
+   {TEXT("Milo Cinder"),TEXT("Vessa Road"),nullptr},
+   {TEXT("Eryn Leaf"),TEXT("Fenn Grove"),TEXT("Lyra Fern")},
+   {TEXT("Tarin Brook"),TEXT("Carys Vale"),nullptr},
+   {TEXT("Dain Stone"),TEXT("Mira Quartz"),TEXT("Hale Deep")},
+   {TEXT("Bram Brass"),TEXT("Sina Steel"),TEXT("Kell Copper")},
+   {TEXT("Jax Soot"),TEXT("Nia Spark"),nullptr},
+   {TEXT("Alrik Snow"),TEXT("Sari Ice"),TEXT("Fen Glass")},
+   {TEXT("Rurik Frost"),TEXT("Mara Pine"),nullptr},
+   {TEXT("Iven Moon"),TEXT("Luna Dusk"),TEXT("Cai Night")},
+   {TEXT("Daren Raven"),TEXT("Esme Shade"),nullptr}
+  };
+  static_assert(UE_ARRAY_COUNT(GuestNames)==UE_ARRAY_COUNT(Inns),"Match guest roster");
+  int32 CookIndex=0;
+  auto* Shelter=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnShelters"));
+  if(IsValid(Shelter)){
+   Shelter->SetupAttachment(GetRootComponent());
+   Shelter->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   Shelter->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Shelter->SetGenerateOverlapEvents(false);
+   Shelter->SetCanEverAffectNavigation(false);
+   Shelter->SetCullDistances(7000,13000);
+   Shelter->RegisterComponent();
+  }
+  // Add a walkable lodging apron at every regional inn. It joins the road
+  // at the same elevation and ends south of the existing shrine plaza.
+  auto* LodgingFloor=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnLodgingFloors"));
+  if(IsValid(LodgingFloor)){
+   LodgingFloor->SetupAttachment(GetRootComponent());
+   LodgingFloor->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   LodgingFloor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+   LodgingFloor->SetCollisionResponseToAllChannels(ECR_Block);
+   LodgingFloor->SetGenerateOverlapEvents(false);
+   LodgingFloor->SetCullDistances(7000,13000);
+   LodgingFloor->RegisterComponent();
+  }
+  for(const auto& Inn:Inns){
+   const TCHAR* CookName=CookNames[CookIndex++];
+   const float Center=(static_cast<float>(Inn.Zone*5+2)-14.5f)*1350.f;
+   const FVector Local(Center+(Inn.Slot==0?0.f:1350.f),Inn.Slot==0?-2100.f:-2300.f,60.f);
+   const FTransform Pose(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+   UClass* KeeperClass=AMoonfallWorldNPC::StaticClass();
+   if(const auto* Authored=RegionalInnkeeperClasses.Find(FName(Inn.Id))){
+    if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))
+     KeeperClass=Authored->Get();
+   }
+   auto* Keeper=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(KeeperClass,Pose,this);
+   if(!IsValid(Keeper))continue;
+   Keeper->ResidentId=FName(Inn.Id);
+   Keeper->DisplayName=FText::FromString(Inn.Keeper);
+   Keeper->Greeting=FText::FromString(FString::Printf(TEXT("Welcome to %s. Rest your feet and share a story."),Inn.Name));
+   Keeper->RaceId=Inn.Race;
+   Keeper->SettlementId=FName(Inn.Settlement);
+   Keeper->FactionId=FName(Inn.Faction);
+   Keeper->SocialRole=FName(TEXT("Innkeeper"));
+   Keeper->InteractRange=300.f;
+   Keeper->FinishSpawning(Pose);
+   SpawnInnCook(Inn.Id,CookName,FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
+      GetActorTransform().TransformPosition(Local+FVector(-220.f,-200.f,0.f)));
+   const int32 MaidCount=Inn.Slot==0?3:2;
+   for(int32 I=0;I<MaidCount;++I){
+    const FVector MaidOffset(-440.f+440.f*I,-440.f,0.f);
+    SpawnInnMaid(Inn.Id,I,MaidNames[CookIndex-1][I],FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
+       GetActorTransform().TransformPosition(Local+MaidOffset));
+   }
+   const int32 GuestCount=Inn.Slot==0?3:2;
+   // Resting stations lie outside the eight southern dining positions.
+   const FVector GuestOffsets[]={FVector(-440.f,0.f,0.f),FVector(440.f,0.f,0.f),FVector(0.f,110.f,0.f)};
+   if(IsValid(LodgingFloor)){
+    // Existing road ends at -2050; the annex overlaps it by 80cm.
+    LodgingFloor->AddInstance(FTransform(FRotator::ZeroRotator,
+       FVector(Local.X,-1930.f,-20.f),FVector(10.8f,4.f,.4f)));
+   }
+   // Low-cost bed silhouettes mark sleeping locations. These are placeholders,
+   // not enclosed rooms or interactable furniture; keep approach lanes clear.
+   if(IsValid(Shelter)){
+    for(int32 I=0;I<GuestCount;++I){
+     const FVector Bed=Local+GuestOffsets[I]+FVector(0,Inn.Slot==1?320.f:100.f,-60.f);
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bed+FVector(0,0,30),FVector(.9f,1.6f,.6f)));
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bed+FVector(0,50,65),FVector(.8f,.45f,.12f)));
+    }
+   }
+   for(int32 I=0;I<GuestCount;++I)
+    SpawnInnGuest(Inn.Id,I,GuestNames[CookIndex-1][I],FName(Inn.Settlement),(Inn.Race+I+1)%12,
+       GetActorTransform().TransformPosition(Local+GuestOffsets[I]));
+   // Independent roadside settlements otherwise have no eligible patrons.
+   // Emberwatch's existing scout/merchant are excluded by hospitality policy.
+   if(Inn.Slot==1 || Inn.Zone==0){
+    const FVector PatronLocal=Local+FVector(260.f,-180.f,0.f);
+    const FTransform PatronPose(GetActorRotation(),GetActorTransform().TransformPosition(PatronLocal));
+    auto* Patron=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),PatronPose,this);
+    if(IsValid(Patron)){
+     Patron->ResidentId=FName(*FString::Printf(TEXT("%s_patron"),Inn.Id));
+     Patron->DisplayName=FText::FromString(TEXT("Local Traveler"));
+     Patron->Greeting=FText::FromString(TEXT("I stop here for a hot meal and company."));
+     Patron->RaceId=Inn.Race;
+     Patron->SettlementId=FName(Inn.Settlement);
+     Patron->FactionId=FName(Inn.Faction);
+     Patron->SocialRole=FName(TEXT("Citizen"));
+     Patron->FinishSpawning(PatronPose);
+    }
+   }
+   if(IsValid(Shelter)){
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(0,0,220),FVector(4.f,2.6f,.2f)));
+    for(float Side:{-175.f,175.f})
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(Side,100,80),FVector(.25f,.25f,2.8f)));
+   }
+   // Two simple common-room tables align with the eight bounded AI stations.
+   // Greybox silhouettes deliberately have no collision; authored furniture
+   // and actual seated animations can replace them later.
+   if(IsValid(Shelter)){
+    for(float TableX:{-200.f,200.f}){
+     const FVector TableCenter=Local+FVector(TableX,-210.f,0.f);
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,TableCenter+FVector(0,0,78.f),FVector(1.45f,1.45f,.12f)));
+     for(float LegX:{-58.f,58.f})
+      for(float LegY:{-58.f,58.f})
+       Shelter->AddInstance(FTransform(FRotator::ZeroRotator,TableCenter+FVector(LegX,LegY,36.f),FVector(.12f,.12f,.72f)));
+    }
+   }
+   // Service furniture remains separate from dining stations and guest homes.
+   // These silhouettes share the existing nonblocking instanced mesh batch.
+   if(IsValid(Shelter)){
+    const FVector Bar=Local+FVector(210.f,210.f,-60.f);
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,45),FVector(2.8f,.55f,.9f)));
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(0,0,94),FVector(3.f,.75f,.08f)));
+    for(float MugX:{-90.f,0.f,90.f})
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bar+FVector(MugX,0,104),FVector(.12f,.12f,.12f)));
+    // Kitchen worktop beside the cook station; no new collision or path blockers.
+    const FVector Kitchen=Local+FVector(-350.f,-190.f,-60.f);
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Kitchen+FVector(0,0,42),FVector(.6f,1.15f,.84f)));
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Kitchen+FVector(0,0,88),FVector(.75f,1.3f,.08f)));
+   }
+   auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("InnSign_%s"),Inn.Id)));
+   if(IsValid(Sign)){
+    Sign->SetupAttachment(GetRootComponent());
+    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Sign->SetGenerateOverlapEvents(false);
+    Sign->SetCanEverAffectNavigation(false);
+    Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\nINNKEEPER"),Inn.Name)));
+    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    Sign->SetWorldSize(32.f);
+    Sign->SetTextRenderColor(FColor(255,216,148));
+    Sign->SetRelativeLocation(Local+FVector(0,0,250));
+    Sign->RegisterComponent();
    }
   }
  }

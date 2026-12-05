@@ -63,6 +63,9 @@ public:
  // Optional dedicated adult Pip Hearthfoot character Blueprint; other residents remain native.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|World|Residents")
  TSubclassOf<AMoonfallWorldNPC> CrossroadsInnkeeperClass;
+ // Per-resident visual classes allow unique innkeepers without replacing any shared NPC asset.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|World|Residents")
+ TMap<FName,TSubclassOf<AMoonfallWorldNPC>> RegionalInnkeeperClasses;
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
