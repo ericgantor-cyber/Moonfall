@@ -3189,6 +3189,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_confirmed_moral_threats_persist_personal_grievance_atomically(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("GrievanceAfterMoralDeed",policy)
+        self.assertIn("deed==MoralityChoice::Cruelty?35:0",policy)
+        self.assertIn("GrievanceAfterMoralDeed(40,MoralityChoice::Generosity)==40",policy)
+        choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
+        self.assertIn("bTracksGrievance?MoonfallWorldPolicy::GrievanceAfterMoralDeed",choice)
+        self.assertLess(choice.index("ResidentGrievances.Add(Id,NextGrievance)"),choice.index("if(!SaveWorldProgress())"))
+        rollback=choice.split("if(!SaveWorldProgress())",1)[1].split("// Publish only after",1)[0]
+        self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
+        self.assertIn("ResidentGrievances.Remove(Id)",rollback)
+
     def test_social_jealousy_requires_attachment_and_bounded_observation(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
