@@ -528,6 +528,55 @@ void AMoonfallArena::CreateDamnationScenery(){
   Group->RegisterComponent();
  }
 }
+void AMoonfallArena::CreateDamnationForecourt(){
+ if(!bEnableDamnationForecourt||bDamnationForecourtReady||DamnationEntranceAnchor||DamnationReturnAnchor
+    ||!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
+ // The floor must satisfy the same static walkable-surface check as an
+ // authored return anchor. All other pieces reuse fixed block geometry.
+ auto* Floor=NewObject<UStaticMeshComponent>(this,TEXT("DamnationForecourtFloor"));
+ if(!IsValid(Floor))return;
+ const auto& P=MoonfallAscendant::ForecourtBlocks[0];
+ Floor->SetupAttachment(GetRootComponent());
+ Floor->SetStaticMesh(DungeonRoad->GetStaticMesh());
+ Floor->SetRelativeLocation(FVector(P.X,P.Y,P.Z));
+ Floor->SetRelativeScale3D(FVector(P.SX,P.SY,P.SZ));
+ Floor->SetMobility(EComponentMobility::Static);
+ Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ Floor->SetCollisionResponseToAllChannels(ECR_Block);
+ AddInstanceComponent(Floor);Floor->RegisterComponent();
+ if(!Floor->IsRegistered())return;
+ for(int i=1;i<MoonfallAscendant::ForecourtBlockCount;++i){
+  const auto& B=MoonfallAscendant::ForecourtBlocks[i];
+  CreateBlock(FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ));
+ }
+ bDamnationForecourtReady=true;
+ if(GetNetMode()!=NM_DedicatedServer){
+  auto* Sign=NewObject<UTextRenderComponent>(this,TEXT("DamnationForecourtSign"));
+  if(IsValid(Sign)){
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(0,-6000,450));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(65.f);
+   Sign->SetText(FText::FromString(TEXT("DOM THE HELL KING | GATE OF DAMNATION")));
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   AddInstanceComponent(Sign);Sign->RegisterComponent();
+  }
+ }
+}
+bool AMoonfallArena::GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnPoint) const{
+ Entrance=ReturnPoint=FVector::ZeroVector;
+ if(!GetWorld()||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return false;
+ if(IsValid(DamnationEntranceAnchor.Get())&&IsValid(DamnationReturnAnchor.Get())&&
+    DamnationEntranceAnchor->GetWorld()==GetWorld()&&DamnationReturnAnchor->GetWorld()==GetWorld()){
+  Entrance=DamnationEntranceAnchor->GetActorLocation();ReturnPoint=DamnationReturnAnchor->GetActorLocation();
+ }else if(bDamnationForecourtReady&&!DamnationEntranceAnchor&&!DamnationReturnAnchor){
+  Entrance=GetActorTransform().TransformPosition(FVector(0,MoonfallAscendant::ForecourtEntranceY,120));
+  ReturnPoint=GetActorTransform().TransformPosition(FVector(0,MoonfallAscendant::ForecourtReturnY,120));
+ }else return false;
+ return !Entrance.ContainsNaN()&&!ReturnPoint.ContainsNaN();
+}
 void AMoonfallArena::CreateDamnationRealm(){
  if(!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
  // Fixed, fully enclosed arena; collision never shifts under the player.
@@ -542,6 +591,7 @@ void AMoonfallArena::CreateDamnationRealm(){
    CreateBlock(FVector(Side*1450.f,End*1450.f,270.f),FVector(1.1f,1.1f,5.6f));
   }
  }
+ CreateDamnationForecourt();
  // One visual theme per phase, without changing combat collision.
  CreateDamnationScenery();
  if(GetNetMode()!=NM_DedicatedServer){
@@ -627,7 +677,7 @@ void AMoonfallArena::ApplyDamnationVictoryPresentation(){
    Light->SetIntensity(650.f);
   }
  if(IsValid(DamnationStageSign))
-  DamnationStageSign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION | ASCENDANT DEFEATED")));
+  DamnationStageSign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION | DOM DEFEATED")));
 }
 bool AMoonfallArena::TryEnterDamnation(AMoonfallHeroPawn* Hero){
  return TryDamnationTravel(Hero,false);
@@ -639,8 +689,9 @@ bool AMoonfallArena::TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero){
  if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
     ||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))||!Hero->HasDamnationVictory())return false;
  const bool bNearInside=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),GetStartingSanctuaryLocation()));
- const bool bNearOutside=IsValid(DamnationEntranceAnchor.Get())&&DamnationEntranceAnchor->GetWorld()==GetWorld()
-    &&MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),DamnationEntranceAnchor->GetActorLocation()));
+ FVector Entrance,ReturnPoint;
+ const bool bNearOutside=GetDamnationPortalPoints(Entrance,ReturnPoint)&&
+    MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Entrance));
  if(!bNearInside&&!bNearOutside)return false;
  if(!bDamnationDefeated){
   bDamnationDefeated=true;
@@ -652,8 +703,9 @@ bool AMoonfallArena::TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero){
 }
 bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
  if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Hero)
-    ||Hero->GetWorld()!=GetWorld()||!IsValid(DamnationEntranceAnchor.Get())||!IsValid(DamnationReturnAnchor.Get())
-    ||DamnationEntranceAnchor->GetWorld()!=GetWorld()||DamnationReturnAnchor->GetWorld()!=GetWorld())return false;
+    ||Hero->GetWorld()!=GetWorld())return false;
+ FVector Entrance,Outside;
+ if(!GetDamnationPortalPoints(Entrance,Outside))return false;
  if(FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return false;
  if(Hero->HasDamnationVictory()&&!bDamnationDefeated){
   bDamnationDefeated=true;
@@ -664,11 +716,10 @@ bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
  const bool bRealmReady=FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))
     &&(DamnationBoss.IsValid()||bDamnationDefeated);
  const FVector Inside=GetStartingSanctuaryLocation();
- const FVector Outside=DamnationReturnAnchor->GetActorLocation();
- const FVector Approach=bExit?Inside:DamnationEntranceAnchor->GetActorLocation();
+ const FVector Approach=bExit?Inside:Entrance;
  if(Inside.ContainsNaN()||Outside.ContainsNaN()||Approach.ContainsNaN()
     ||FVector::DistSquared(Inside,Outside)<FMath::Square(4000.f)
-    ||FVector::DistSquared(Inside,DamnationEntranceAnchor->GetActorLocation())<FMath::Square(4000.f))return false;
+    ||FVector::DistSquared(Inside,Entrance)<FMath::Square(4000.f))return false;
  const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
  if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
  if(!bExit){
