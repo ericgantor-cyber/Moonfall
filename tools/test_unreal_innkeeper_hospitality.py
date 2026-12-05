@@ -88,9 +88,15 @@ class InnkeeperIntegration(unittest.TestCase):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
         helper=npc.split("void AMoonfallWorldNPC::RefreshKitchenFamiliar(",1)[1].split("bool AMoonfallWorldNPC::AdvanceFollowerToward(",1)[0]
-        self.assertIn("KitchenFamiliarPartCap=11",policy)
+        self.assertIn("KitchenFamiliarPartCap=22",policy)
         self.assertIn("KitchenFamiliarRange=1100.0",policy)
-        for token in ("ShowKitchenFamiliar", "NM_DedicatedServer", "RF_Transient", "ECollisionEnabled::NoCollision", "SetGenerateOverlapEvents(false)", "SetCanEverAffectNavigation(false)", "SetCastShadow(false)", "SetCullDistance(1200.f)", "KitchenFamiliarParts.Num()!=KitchenFamiliarPartCap"):
+        self.assertIn("KitchenFamiliarPartsPerChef=11",policy)
+        self.assertIn("currentCount==2?700.0*700.0:600.0*600.0",policy)
+        self.assertIn("KitchenChefCount",helper)
+        self.assertIn("while(KitchenFamiliarParts.Num()>DesiredParts)",helper)
+        self.assertIn("KitchenCylinderMesh.Get()",helper)
+        self.assertIn("Chef*KitchenFamiliarPartsPerChef",helper)
+        for token in ("ShowKitchenFamiliar", "NM_DedicatedServer", "RF_Transient", "ECollisionEnabled::NoCollision", "SetGenerateOverlapEvents(false)", "SetCanEverAffectNavigation(false)", "SetCastShadow(false)", "SetCullDistance(1200.f)", "KitchenFamiliarParts.Num()!=DesiredParts"):
             self.assertIn(token,helper)
         self.assertNotIn("SpawnActor",helper)
         self.assertNotIn("SetTimer",helper)
