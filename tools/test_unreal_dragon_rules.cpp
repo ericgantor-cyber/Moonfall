@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonHunts.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCampaignDragonSites.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonPopulation.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonTactics.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonBreath.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonLairDesign.h"
@@ -8,6 +9,25 @@
 #include <iostream>
 int main(){
  using namespace MoonfallDragons;
+ assert(MoonfallDragonPopulation::Valid());
+ MoonfallDragonPopulation::FDefeats Population;
+ int Total=0;
+ for(int R=0;R<MoonfallDragonPopulation::RegionCount;++R){
+  const auto& Region=MoonfallDragonPopulation::Regions[R];
+  for(int S=0;S<Region.Count;++S){
+   const int Id=MoonfallDragonPopulation::IdFor(R,S);
+   assert(Id==Total++&&Population.Next(R)==Id);
+   const auto D=MoonfallDragonPopulation::Get(Id);
+   assert(D.Id==Id&&D.Region==R&&D.Slot==S&&Profile(D.Species));
+   assert(!Population.Has(Id)&&Population.Mark(Id)&&Population.Has(Id)&&!Population.Mark(Id));
+  }
+  assert(Population.Next(R)==-1);
+ }
+ assert(Total==222&&Population.Valid()&&Population.Has(63)&&Population.Has(64)&&Population.Has(127)&&Population.Has(128)&&Population.Has(191)&&Population.Has(192)&&Population.Has(221));
+ assert(!Population.Mark(-1)&&!Population.Mark(222));
+ Population.Words[3]|=std::uint64_t{1}<<30;
+ assert(!Population.Valid()&&Population.Next(0)==-1);
+
  assert(MoonfallCampaignDragons::Valid()&&MoonfallCampaignDragons::Count==6);
  for(int Zone=0;Zone<MoonfallCampaignDragons::Count;++Zone)assert(MoonfallCampaignDragons::Get(Zone));
  MoonfallDragonHunts::FLedger L;
