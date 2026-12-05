@@ -194,6 +194,10 @@ static_assert(Price(8)==45&&Price(9)==95&&ManaFraction(8)==.45f&&ManaFraction(9)
 static_assert(HealthFraction(3)==.25f&&ManaFraction(3)==0.f&&StaminaFraction(3)==.5f,"Ordinary meal unchanged");
 constexpr int ServiceForCookRow(int row){return row>=3&&row<=6?row+5:-1;}
 static_assert(ServiceForCookRow(3)==8&&ServiceForCookRow(6)==11&&ServiceForCookRow(2)==-1&&ServiceForCookRow(7)==-1,"Cook menu is food only");
+constexpr int KitchenFamiliarPartCap=11;
+constexpr double KitchenFamiliarRange=1100.0;
+constexpr bool ShowKitchenFamiliar(bool cooking,bool localView,double distanceSquared){return cooking&&localView&&distanceSquared>=0.0&&distanceSquared<=KitchenFamiliarRange*KitchenFamiliarRange;}
+static_assert(ShowKitchenFamiliar(true,true,1210000.0)&&!ShowKitchenFamiliar(true,true,1210001.0)&&!ShowKitchenFamiliar(false,true,0.0)&&!ShowKitchenFamiliar(true,false,0.0),"Kitchen visual distance and safety gate");
 constexpr bool ArcaneKitchenWork(bool cook,StaffAction work){return cook&&work==StaffAction::Cook;}
 static_assert(ArcaneKitchenWork(true,StaffAction::Cook)&&!ArcaneKitchenWork(false,StaffAction::Cook)&&!ArcaneKitchenWork(true,StaffAction::None),"Only working cooks perform magic");
 constexpr int ServiceForInnRow(int row){return row>=6&&row<=9?row+2:row==3||row==4?row:-1;}
