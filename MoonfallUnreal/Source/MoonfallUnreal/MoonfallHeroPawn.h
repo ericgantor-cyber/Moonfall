@@ -957,6 +957,8 @@ public:
  int32 QuestLogSelection = 0;
  bool bDragonBestiaryOpen=false;
  int32 DragonBestiaryRegion=0,DragonBestiaryRow=0;
+ int32 TrackedPopulationRegion=-1;
+ void TogglePopulationTracking();
  void ToggleDragonBestiary();
  void StepDragonBestiaryRegion(int32 Direction);
  int32 GetMoralityPathQuestProgress(int32 Path) const;
