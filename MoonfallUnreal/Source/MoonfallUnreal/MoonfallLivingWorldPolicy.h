@@ -147,7 +147,7 @@ static_assert(ResolveSocialReaction(60,SocialOutcome::Disagreement)==SocialReact
 static_assert(ResolveSocialReaction(0,SocialOutcome::Reconciliation)==SocialReaction::Reassured,"Reconciliation reaction");
 static_assert(SocialReactionDuration(SocialReaction::Annoyed,Temperament::Proud)>SocialReactionDuration(SocialReaction::Annoyed,Temperament::Patient),"Temperament controls reaction duration");
 // Affection is a voluntary presentation interaction, not relationship XP.
-enum class AffectionGesture { None, Wave, Handclasp, Hug, Kiss };
+enum class AffectionGesture { None, Wave, Handclasp, Hug, Kiss, HoldHands, CheekKiss, HighFive };
 constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friendlyConsent,bool romanticConsent,bool safe){
  if(!safe)return false;
  switch(gesture){
@@ -155,6 +155,9 @@ constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friend
   case AffectionGesture::Handclasp:return friendlyConsent&&trust>=15;
   case AffectionGesture::Hug:return friendlyConsent&&trust>=60;
   case AffectionGesture::Kiss:return romanticConsent&&trust>=80;
+  case AffectionGesture::HoldHands:return romanticConsent&&trust>=70;
+  case AffectionGesture::CheekKiss:return romanticConsent&&trust>=75;
+  case AffectionGesture::HighFive:return friendlyConsent&&trust>=20;
   default:return false;
  }
 }
@@ -167,7 +170,10 @@ static_assert(AffectionTrust(0,true)==80&&AffectionTrust(-1,true)==-1&&Affection
 constexpr AffectionGesture AmbientAffection(int mutual,bool friendlyConsent,bool romanticConsent,bool safe,unsigned roll){
  if(!safe)return AffectionGesture::None;
  if(CanAcceptAffection(AffectionGesture::Kiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%8u==0u)return AffectionGesture::Kiss;
+ if(CanAcceptAffection(AffectionGesture::CheekKiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%11u==0u)return AffectionGesture::CheekKiss;
+ if(CanAcceptAffection(AffectionGesture::HoldHands,mutual,friendlyConsent,romanticConsent,safe)&&roll%7u==0u)return AffectionGesture::HoldHands;
  if(CanAcceptAffection(AffectionGesture::Hug,mutual,friendlyConsent,false,safe)&&roll%5u==0u)return AffectionGesture::Hug;
+ if(CanAcceptAffection(AffectionGesture::HighFive,mutual,friendlyConsent,false,safe)&&roll%9u==0u)return AffectionGesture::HighFive;
  if(CanAcceptAffection(AffectionGesture::Handclasp,mutual,friendlyConsent,false,safe)&&roll%4u==0u)return AffectionGesture::Handclasp;
  return mutual>=0&&roll%3u==0u?AffectionGesture::Wave:AffectionGesture::None;
 }
@@ -177,6 +183,9 @@ constexpr const char* AffectionName(AffectionGesture gesture){
  case AffectionGesture::Handclasp:return "Handclasp";
  case AffectionGesture::Hug:return "Hug";
  case AffectionGesture::Kiss:return "Kiss";
+ case AffectionGesture::HoldHands:return "HoldHands";
+ case AffectionGesture::CheekKiss:return "CheekKiss";
+ case AffectionGesture::HighFive:return "HighFive";
  default:return nullptr;
  }
 }
@@ -185,6 +194,35 @@ static_assert(!CanAcceptAffection(AffectionGesture::Hug,100,true,true,false),"Da
 static_assert(AmbientAffection(100,true,true,true,0)==AffectionGesture::Kiss,"Mutually eligible partners");
 static_assert(AmbientAffection(65,true,false,true,0)==AffectionGesture::Hug,"Friends may hug, never infer romance");
 static_assert(AmbientAffection(100,false,false,true,1)==AffectionGesture::None,"No forced touch");
+constexpr int AffectionChoiceCount=7;
+constexpr AffectionGesture AffectionForChoice(int choice){
+ switch(choice){
+ case 0:return AffectionGesture::Hug;
+ case 1:return AffectionGesture::Kiss;
+ case 2:return AffectionGesture::HoldHands;
+ case 3:return AffectionGesture::CheekKiss;
+ case 4:return AffectionGesture::HighFive;
+ case 5:return AffectionGesture::Handclasp;
+ case 6:return AffectionGesture::Wave;
+ default:return AffectionGesture::None;
+ }
+}
+constexpr const char* AffectionChoiceLabel(int choice){
+ switch(choice){
+ case 0:return "Ask for a hug";
+ case 1:return "Ask for a kiss";
+ case 2:return "Ask to hold hands";
+ case 3:return "Ask for a cheek kiss";
+ case 4:return "Offer a high five";
+ case 5:return "Offer a handclasp";
+ case 6:return "Wave";
+ default:return nullptr;
+ }
+}
+static_assert(!CanAcceptAffection(AffectionGesture::HoldHands,100,true,false,true),"No inferred romance");
+static_assert(!CanAcceptAffection(AffectionGesture::CheekKiss,100,true,false,true),"No inferred romance");
+static_assert(AffectionForChoice(7)==AffectionGesture::None&&AffectionChoiceLabel(-1)==nullptr,"Invalid choice");
+static_assert(AffectionForChoice(6)==AffectionGesture::Wave,"All seven choices");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
