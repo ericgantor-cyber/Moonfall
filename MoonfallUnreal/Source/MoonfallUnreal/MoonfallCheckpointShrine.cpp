@@ -11,6 +11,7 @@
 #include "Misc/PackageName.h"
 #include "MoonfallOptionalArt.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
 
 AMoonfallCheckpointShrine::AMoonfallCheckpointShrine()
 {
@@ -191,6 +192,42 @@ void AMoonfallCheckpointShrine::RefreshShrineDisplay(const AMoonfallHeroPawn* He
  }
 }
 
+void AMoonfallCheckpointShrine::BeginShrineAnimation(AMoonfallHeroPawn* Hero)
+{
+ if(!GetWorld()||GetNetMode()==NM_DedicatedServer||!IsValid(Hero)||Hero->bReduceMotion
+    ||!Hero->IsLocallyControlled()||!Hero->HasDiscoveredShrine(ShrineId)||IsActorBeingDestroyed())return;
+ ShrineAnimationHero=Hero;
+ ShrineAnimationStartedAt=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(ShrineAnimationStartedAt)){StopShrineAnimation();return;}
+ if(!GetWorldTimerManager().IsTimerActive(ShrineAnimationTimer))
+  GetWorldTimerManager().SetTimer(ShrineAnimationTimer,this,&AMoonfallCheckpointShrine::AnimateShrine,1.f/30.f,true);
+ AnimateShrine();
+}
+void AMoonfallCheckpointShrine::StopShrineAnimation()
+{
+ if(GetWorld())GetWorldTimerManager().ClearTimer(ShrineAnimationTimer);
+ ShrineAnimationHero.Reset();ShrineAnimationStartedAt=-1.0;
+ if(IsValid(ShrineCrownArt))ShrineCrownArt->SetRelativeRotation(FRotator::ZeroRotator);
+ if(IsValid(ShrineBeacon))ShrineBeacon->SetRelativeLocation(FVector(0,0,65));
+}
+void AMoonfallCheckpointShrine::AnimateShrine()
+{
+ auto* Hero=ShrineAnimationHero.Get();
+ if(!GetWorld()||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->bReduceMotion
+    ||!Hero->HasDiscoveredShrine(ShrineId)||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(350.0)){
+  StopShrineAnimation();return;
+ }
+ const double Age=GetWorld()->GetTimeSeconds()-ShrineAnimationStartedAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>=2.0){StopShrineAnimation();return;}
+ const double Wave=FMath::Sin(PI*Age/2.0);
+ if(IsValid(ShrineCrownArt))ShrineCrownArt->SetRelativeRotation(FRotator(0,22.5*Wave,0));
+ if(IsValid(ShrineBeacon)&&ShrineBeacon->IsVisible())ShrineBeacon->SetRelativeLocation(FVector(0,0,65+12*Wave));
+}
+void AMoonfallCheckpointShrine::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ StopShrineAnimation();
+ Super::EndPlay(EndPlayReason);
+}
 void AMoonfallCheckpointShrine::CheckHeroAtSpawn(AMoonfallHeroPawn* Hero)
 {
  if (!GetWorld() || IsActorBeingDestroyed() || !IsValid(Hero)
@@ -220,6 +257,7 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
   RefreshShrineDisplay(Hero);
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
+  BeginShrineAnimation(Hero);
   Hero->RestAtDiscoveredPreviewShrine(this);
   return;
  }
@@ -227,7 +265,7 @@ void AMoonfallCheckpointShrine::TryDiscoverOrQueueRetry(AMoonfallHeroPawn* Hero)
  {
   // The discovery event may synchronously destroy either actor.
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
-  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) RefreshShrineDisplay(Hero);
+  if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()){RefreshShrineDisplay(Hero);BeginShrineAnimation(Hero);}
   GetWorldTimerManager().ClearTimer(DiscoveryRetryTimer);
   PendingDiscoveryHero.Reset();
   if (IsValid(Hero) && !Hero->IsActorBeingDestroyed()) Hero->RestAtDiscoveredPreviewShrine(this);
