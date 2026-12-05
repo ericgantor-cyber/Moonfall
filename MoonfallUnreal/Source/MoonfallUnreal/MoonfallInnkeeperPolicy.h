@@ -89,6 +89,13 @@ static_assert(EventFor(21,0,2,true)==CommunityEvent::None,"Quiet evening");
 static_assert(EventFor(22,0,0,true)==CommunityEvent::None&&EventFor(21,0,0,false)==CommunityEvent::None,"Closing and danger");
 static_assert(EventAttendance(CommunityEvent::MusicNight,PatronActivity::Socialize,true),"Arrived guest");
 static_assert(!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Meal,true)&&!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Drink,false),"No fictional attendance");
+// A short inn visit uses the existing ambient actor lifetime, never a
+// permanent performer or additional resident registration.
+constexpr bool CanVisitInn(double distanceSquared,bool sameRegion,bool sameFloor){
+ return sameRegion&&sameFloor&&distanceSquared>=0.0&&distanceSquared<=800.0*800.0;
+}
+static_assert(CanVisitInn(640000.0,true,true)&&!CanVisitInn(640001.0,true,true),"Bounded inn detour");
+static_assert(!CanVisitInn(0.0,false,true)&&!CanVisitInn(0.0,true,false),"No province or floor jump");
 // Regional traditions are flavor, not additional events or gameplay rewards.
 inline constexpr const char* RegionalTraditions[6][4]={
  {"Ember Ballads","Tales of the Ash Roads","Hearthkeepers' Toast","Ashland Harvest"},
