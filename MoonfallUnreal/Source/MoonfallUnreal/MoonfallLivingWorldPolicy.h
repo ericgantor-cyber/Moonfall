@@ -542,6 +542,18 @@ constexpr ResidentMoralDecision ResidentMoralDecisionFor(int row){
   default:return {MoralityChoice::Neutral,0,0,0};
  }
 }
+// Deliberate threats are remembered personally, separately from public
+// reputation. Neutral choices and relief do not buy automatic forgiveness.
+constexpr int GrievanceAfterMoralDeed(int before,MoralityChoice deed){
+ if(before<0||before>100)return before;
+ const int delta=deed==MoralityChoice::Betrayal?40:
+     deed==MoralityChoice::Cruelty?35:0;
+ return before>100-delta?100:before+delta;
+}
+static_assert(GrievanceAfterMoralDeed(0,MoralityChoice::Cruelty)==35,"Threats leave personal grievances");
+static_assert(GrievanceAfterMoralDeed(80,MoralityChoice::Betrayal)==100,"Bounded betrayal memory");
+static_assert(GrievanceAfterMoralDeed(40,MoralityChoice::Generosity)==40,"Aid cannot buy forgiveness");
+static_assert(GrievanceAfterMoralDeed(40,MoralityChoice::Neutral)==40,"Neutral decisions do not punish");
 constexpr int ResidentMoralBondAfter(int current,int row){
  const int bounded=current<-100?-100:current>100?100:current;
  const int next=bounded+ResidentMoralDecisionFor(row).BondDelta;
