@@ -501,6 +501,11 @@ public:
  bool bInnDrinksMenu=false;
  int32 ActiveInnDrink=INDEX_NONE;
  double InnDrinkUntil=0.0;
+ int32 ActiveArcaneMeal=INDEX_NONE;
+ double ArcaneMealUntil=0.0;
+ int32 GetActiveArcaneMeal() const;
+ float GetArcaneMealSecondsRemaining() const;
+ FString GetArcaneMealStatus() const;
  int32 GetActiveInnDrink() const;
  float GetInnDrinkSecondsRemaining() const;
  FString GetInnDrinkStatus() const;
