@@ -161,6 +161,15 @@ namespace MoonfallMoney {
  static_assert(RegionalSpecialtyRarity(25,25,3,20)==2,"Regional rare stock");
  static_assert(RegionalSpecialtyRarity(20,60,5,20)==1,"Level gates retained");
  static_assert(RegionalSpecialtyRarity(40,-10,5,20)==1,"Reputation gates retained");
+ // A calm, recovered province supplies more efficient reforge/ascension materials.
+ constexpr int RegionalCraftCost(int cost,int victories,int danger){
+  if(cost<=0||cost>1000000)return cost;
+  if(victories<3||victories>5||danger<0||danger>=35)return cost;
+  const int percent=victories==5?10:5;
+  return cost-cost*percent/100;
+ }
+ static_assert(RegionalCraftCost(100,3,34)==95&&RegionalCraftCost(100,5,34)==90,"Regional craft savings");
+ static_assert(RegionalCraftCost(100,5,35)==100&&RegionalCraftCost(1,5,0)==1,"Scarcity and minimum costs");
  constexpr int SpecialtyTrait(int Faction) {return Faction==1?1:Faction==2?2:3;}
  // One specialty per faction every 30 real-world minutes, including across saves.
  constexpr int StockGroups=4;
