@@ -3240,6 +3240,18 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_campaign_merchant_supply_tracks_regional_danger_before_ending(self):
+        simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("CampaignSupply(0,0,65,0)==ESupply::Critical",simulation)
+        self.assertIn("CampaignSupply(0,0,34,0)==ESupply::Stable",simulation)
+        self.assertIn("CampaignSupply(0,0,35,3)==ESupply::Unknown",simulation)
+        supply=hero.split("int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantStandingText()",1)[0]
+        self.assertIn("MoonfallLivingSimulation::CampaignSupply(",supply)
+        self.assertIn('Resident->SettlementId==FName(TEXT("Firstlight"))',supply)
+        self.assertIn("Mode->GetRegionalDanger(Zone)",supply)
+        self.assertIn("GetMerchantSupplyPercent(),GetMerchantDiplomaticDiscount(),GetMerchantChronicleRegime()",hero)
+
     def test_dungeon_victories_accelerate_safe_regional_recovery(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
