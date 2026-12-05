@@ -7,6 +7,8 @@ class AMoonfallArena;
 class AMoonfallWorldNPC;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
+class UStaticMesh;
+class UStaticMeshComponent;
 #include "MoonfallSkillMastery.h"
 #include "MoonfallUnrealGameMode.generated.h"
 
@@ -151,10 +153,15 @@ private:
  bool bLivingResidentCacheInitialized = false;
  TWeakObjectPtr<AMoonfallArena> LivingArena;
  TArray<TWeakObjectPtr<AMoonfallWorldNPC>> LivingResidents;
+ // Optional shared puddle mesh, loaded once. Missing assets leave AI intact.
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> InnSpillVisualMesh;
+ UStaticMeshComponent* CreateInnSpillVisual(const FVector& Position,bool bDrink);
+ void PruneInnSpills(double Now);
  struct FInnSpillIncident {
   FVector Position=FVector::ZeroVector;
   double ExpiresAt=0.0;
   bool bDrink=false;
+  TWeakObjectPtr<UStaticMeshComponent> Visual;
  };
  TMap<FName,FInnSpillIncident> InnSpills;
  // Round-robin slices 20 nearby residents every four seconds. Registers
