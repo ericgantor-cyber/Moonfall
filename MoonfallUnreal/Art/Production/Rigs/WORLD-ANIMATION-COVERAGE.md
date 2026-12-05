@@ -12,6 +12,7 @@ The goal is animated presentation throughout the game, not just inn cooks. This 
 | Sheep chef | 10 clips | Replace procedural fallback only after reviewed import |
 | Eclipse dragon | 18 clips, 20 joints | Import, flight and ground graph, feeding and rest review |
 | Abyssal hunter | 13 clips, 10 joints | Import, aquatic graph, collision-independent swimming and combat review |
+| Divine motion preview | 27 clips, 14 new | Retarget to original god rigs, verify signature and transformation timing; preview armor is not god artwork |
 | Z and Nyra | Existing original assets; shared graph inputs only | Review existing bindings without replacing art |
 | Other gods, dragons, aquatic enemies, wildlife, inn staff, specialized NPCs | Shared framework or existing routines; no comprehensive unique source-asset coverage established | Inventory, author missing rig/clip sets, import and bind per family |
 | Doors, boats, spells, equipment and environmental objects | Outside this character-rig source pass | Separate object/FX animation audit |
