@@ -443,6 +443,17 @@ constexpr float CaravanDestinationX(float start,int zone,float direction){
 constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
  return !Severe(weather)&&danger>=0&&danger<35&&!conversation&&!combat;
 }
+// A bard may replace an ordinary trader, never a quest, pact caravan,
+ // rescue, dispute, patrol or hostile encounter.
+constexpr bool MayTravelingBard(EEvent planned,EEvent finalEvent,EWeather weather,int danger,bool treaty,int region,int phase){
+ return planned==EEvent::Merchant&&finalEvent==EEvent::Merchant&&!treaty
+     &&region>=0&&region<RegionCount&&phase>=0&&CanAdvanceCaravan(weather,danger,false,false)
+     &&(static_cast<unsigned>(phase/5)+static_cast<unsigned>(region))%3u==0u;
+}
+static_assert(MayTravelingBard(EEvent::Merchant,EEvent::Merchant,EWeather::Clear,0,false,0,0),"Quiet roads can host a bard");
+static_assert(!MayTravelingBard(EEvent::Merchant,EEvent::Merchant,EWeather::Clear,0,true,0,0),"Pact caravan preserved");
+static_assert(!MayTravelingBard(EEvent::Rescue,EEvent::Merchant,EWeather::Clear,0,false,0,0),"Original encounter protected");
+static_assert(!MayTravelingBard(EEvent::Merchant,EEvent::Merchant,EWeather::Storm,0,false,0,0),"Storm stops travel");
 constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
 constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps*2>=totalSteps;}
 static_assert(EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)&&!EscortArrivalEligible(3,7));
