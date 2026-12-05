@@ -491,6 +491,14 @@ public:
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
+ bool CanOpenInnServices() const;
+ FString GetInnServiceLabel(int32 Choice) const;
+ bool ChooseInnService(int32 Choice);
+ int32 PendingInnService=INDEX_NONE;
+ double InnConfirmAfter=0.0;
+ int64 InnConfirmWallet=-1;
+ FName InnConfirmResident=NAME_None;
+ void ClearInnConfirmation(){PendingInnService=INDEX_NONE;InnConfirmAfter=0.0;InnConfirmWallet=-1;InnConfirmResident=NAME_None;}
  void SelectMerchantSaleItem(int32 Direction);
  int64 GetMerchantSaleQuote() const;
  FString GetMerchantSaleItemText() const;
