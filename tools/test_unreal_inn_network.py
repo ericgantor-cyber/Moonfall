@@ -121,6 +121,23 @@ class InnNetwork(unittest.TestCase):
         header = ARENA.with_name("MoonfallWorldNPC.h").read_text(encoding="utf-8")
         self.assertIn("FName PrivateGuestWardrobeProfile=NAME_None;", header)
 
+    def test_lodging_apron_connects_to_road_and_clears_shrine(self):
+        source = ARENA.read_text(encoding="utf-8")
+        self.assertIn('TEXT("RegionalInnLodgingFloors")', source)
+        self.assertIn("LodgingFloor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics)", source)
+        self.assertIn("FVector(Local.X,-1930.f,-20.f),FVector(10.8f,4.f,.4f)", source)
+        self.assertIn("FVector(0.f,110.f,0.f)", source)
+        # Cube dimensions are 100cm. Road and apron tops are both Z=0.
+        north_edge, south_edge = -1930+200, -1930-200
+        self.assertEqual(-2050-south_edge, 80)
+        self.assertLess(north_edge, -1500-200)
+        for inn_y,offsets,bed_y in ((-2100,((-440,0),(440,0),(0,110)),100),
+                                    (-2300,((-440,0),(440,0)),320)):
+            for x,y in offsets:
+                self.assertLessEqual(abs(x)+45,540)
+                self.assertGreaterEqual(inn_y+y+bed_y-80,south_edge)
+                self.assertLessEqual(inn_y+y+bed_y+80,north_edge)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
