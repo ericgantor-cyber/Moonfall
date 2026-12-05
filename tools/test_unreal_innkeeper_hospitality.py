@@ -53,7 +53,7 @@ class InnkeeperIntegration(unittest.TestCase):
         for guard in ("HasAuthority()", "CanHeroInteract(this)", "IsRecentlyInCombatForAmbientAI()", "bWorldProgressSaveInProgress", "Candidate.Debit(Price(Choice))", "InnConfirmWallet!=WalletCopper", "InnConfirmResident!=Resident->ResidentId", "FPlatformTime::Seconds()<InnConfirmAfter"):
             self.assertIn(guard, service)
         self.assertLess(service.index("if(!SaveWorldProgress()){WalletCopper=Before;"), service.index("Health=NewHealth;Mana=NewMana;Stamina=NewStamina;"))
-        self.assertIn("if(CanOpenInnServices())return 8;", hero)
+        self.assertIn("if(CanOpenInnServices())return 10;", hero)
         self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();bInnDrinksMenu=false;", hero)
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
@@ -73,6 +73,16 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Names[7]=Hero->GetInnServiceLabel(9)",hud)
         self.assertIn("ManaFraction(8)==.45f&&ManaFraction(9)==.8f",policy)
         self.assertIn("!IsDrink(8)&&!IsDrink(9)",policy)
+        self.assertIn("Names[8]=Hero->GetInnServiceLabel(10)",hud)
+        self.assertIn("Names[9]=Hero->GetInnServiceLabel(11)",hud)
+        self.assertIn("IsArcaneMeal(Choice)&&GetActiveArcaneMeal()!=INDEX_NONE",service)
+        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index("ActiveArcaneMeal=Choice"))
+        self.assertIn("Nourishment(GetActiveArcaneMeal()).ManaRegen",hero)
+        self.assertIn("Nourishment(GetActiveArcaneMeal()).StaminaRegen",hero)
+        self.assertIn("Nourishment(GetActiveArcaneMeal()).SpellDamage",hero)
+        self.assertIn("ActiveArcaneMeal=INDEX_NONE;ArcaneMealUntil=0.0;",hero)
+        self.assertIn("GetArcaneMealStatus()",hud)
+        self.assertIn("Nourishment(-1).Duration==0",policy)
 
     def test_twelve_inns_have_distinct_menus_without_repricing(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
