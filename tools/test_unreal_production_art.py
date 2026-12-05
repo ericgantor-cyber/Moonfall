@@ -2475,5 +2475,25 @@ class ProductionArtTests(unittest.TestCase):
                         cleaning.index("Mode->CleanInnSpill(SettlementId,this)"))
         self.assertNotIn("if(IsActorBeingDestroyed()||bAtInn)return;", routine)
 
+    def test_resident_activity_cue_recovery_is_bounded(self):
+        npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
+        header = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.h").read_text()
+        recovery = npc.split("void AMoonfallWorldNPC::RefreshActivityPresentation(", 1)[1].split(
+            "void AMoonfallWorldNPC::AdvanceLivingRoutine(", 1)[0]
+        for token in ("DesiredCue!=DesiredActivityPresentationCue", "StopPresentationCue(Previous)",
+                      "bActivityCueCompleted", "EMoonfallRigVisualTier::Minimal",
+                      "ActivityCueRetryUntil=Now+3.0", "Now>ActivityCueRetryUntil",
+                      "Now<NextActivityCueAttempt", "NextActivityCueAttempt=Now+0.5",
+                      "HasPresentationCue(DesiredCue)", "PlayPresentationCue(DesiredCue)"):
+            self.assertIn(token, recovery)
+        self.assertLess(recovery.index("EMoonfallRigVisualTier::Minimal"),
+                        recovery.index("ActivityCueRetryUntil=Now+3.0"))
+        self.assertLess(recovery.index("Now<NextActivityCueAttempt"),
+                        recovery.index("PlayPresentationCue(DesiredCue)"))
+        self.assertIn("FName DesiredActivityPresentationCue=NAME_None;", header)
+        self.assertIn("RefreshActivityPresentation(!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue,Now)", npc)
+        self.assertIn("RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0)", npc)
+        self.assertNotIn("SetTimer(", recovery)
+
 if __name__ == "__main__":
     unittest.main()
