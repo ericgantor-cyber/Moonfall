@@ -10473,7 +10473,11 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
  ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
+ // A purchase produces at most one cosmetic spill opportunity, after the
+ // successful transaction. It cannot change the paid recovery or intoxication.
+ const bool bSpill=CanSpill(Choice==3||bDrink,true,false,GetTypeHash(DrinkNow)^GetTypeHash(Choice));
  OnHealthChanged(Health,MaxHealth);
+ if(!IsActorBeingDestroyed()&&bSpill&&GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
