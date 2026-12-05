@@ -143,7 +143,7 @@ public:
  void OnAmbientNewsShared(FName ListenerId,FText ListenerName);
  // Optional cosmetic conversation/gesture; no authored assets required by AI.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
- void OnAmbientConversation(FName ListenerId,FText ListenerName,FName RelationshipTone);
+ void OnAmbientConversation(FName ListenerId,FText ListenerName,FName RelationshipTone,FName SocialContext);
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
