@@ -11005,9 +11005,36 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  const auto* Resident=FocusedResident.Get();
  if(ResidentActiveTopic==0&&Choice==0)return GetResidentTopicReply(0);
  if(ResidentActiveTopic==1&&Choice==0)return GetResidentTopicReply(1);
- if(ResidentActiveTopic==2&&Choice==0&&Resident->GetBondWithHero(this)<=-60)
+ const int32 Bond=Resident->GetBondWithHero(this);
+ if(ResidentActiveTopic==2&&Choice==0&&Bond<=-60)
   return TEXT("Trust is not something you can demand after what happened.");
+ if(ResidentActiveTopic==2&&Choice==1){
+  if(Bond<=-60)return TEXT("Words alone will not change how I feel. I need to see different deeds.");
+  if(Bond>=60)return TEXT("You have earned my trust, and I hope your actions continue to deserve it.");
+  if(GetFactionReputation(Resident->FactionId)<0)return TEXT("People here are wary of you. What you do next may change that.");
+ }
  if(ResidentActiveTopic==5&&Choice==0)return GetResidentTopicReply(5);
+ if(ResidentActiveTopic==5&&Choice==1){
+  using MoonfallWorldPolicy::ResidentMemory;
+  switch(MoonfallWorldPolicy::ResolveResidentMemory(GetResidentDialogueOutcome(Resident->ResidentId),HasResidentContractMemory(Resident->ResidentId))){
+   case ResidentMemory::Threatened:
+   case ResidentMemory::ThreatenedButHelped:return TEXT("Help can make a difference, but it does not erase a threat.");
+   case ResidentMemory::Declined:return TEXT("There may be another chance to help. I cannot promise what tomorrow brings.");
+   case ResidentMemory::Supplies:
+   case ResidentMemory::EmergencyAid:
+   case ResidentMemory::CommunityRelief:
+   case ResidentMemory::ContractHelp:return TEXT("I appreciate what you did. I hope that kindness continues.");
+   default:break;
+  }
+ }
+ // Read-only perspectives: never grant affinity, rewards or quest progress.
+ const FTCHARToUTF8 Role(*Resident->SocialRole.ToString());
+ const char* Personal=nullptr;
+ if(ResidentActiveTopic==0&&Choice==1)Personal=PersonalReply(Role.Get(),Perspective::Work);
+ if(ResidentActiveTopic==2&&Choice==0)Personal=PersonalReply(Role.Get(),Perspective::Values);
+ if(ResidentActiveTopic==3&&Choice==0)Personal=PersonalReply(Role.Get(),Perspective::Hopes);
+ if(ResidentActiveTopic==3&&Choice==1)Personal=PersonalReply(Role.Get(),Perspective::Values);
+ if(Personal)return UTF8_TO_TCHAR(Personal);
  if(const char* Line=Reply(ResidentActiveTopic,Choice))return UTF8_TO_TCHAR(Line);
  return FString();
 }
