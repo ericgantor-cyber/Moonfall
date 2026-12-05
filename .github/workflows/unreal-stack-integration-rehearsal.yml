@@ -1,0 +1,39 @@
+name: Moonfall full-stack integration rehearsal
+on:
+  pull_request:
+    paths:
+      - 'tools/audit_development_stack_integration.py'
+      - '.github/workflows/unreal-stack-integration-rehearsal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch pinned dragon source in separate checkout
+        uses: actions/checkout@v4
+        with:
+          ref: bf928d5625eee42e24024120f15a193a7fac1bd2
+          path: dragon-source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rehearse integration without changing any branch
+        shell: bash
+        run: |
+          git fetch --no-tags ./dragon-source HEAD
+          test "$(git rev-parse FETCH_HEAD)" = bf928d5625eee42e24024120f15a193a7fac1bd2
+          python3 tools/audit_development_stack_integration.py HEAD FETCH_HEAD --output "$RUNNER_TEMP/moonfall-integration.json"
+      - name: Publish exact conflict inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moonfall-integration-rehearsal
+          path: ${{ runner.temp }}/moonfall-integration.json
+          if-no-files-found: error
+          retention-days: 14
