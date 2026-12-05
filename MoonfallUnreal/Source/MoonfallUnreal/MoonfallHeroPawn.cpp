@@ -10467,6 +10467,17 @@ bool AMoonfallHeroPawn::CanOpenInnServices() const {
   &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&GetDiplomaticDelegateZone()==INDEX_NONE;
 }
+bool AMoonfallHeroPawn::CanOpenCookServices() const {
+ const auto* Resident=FocusedResident.Get();
+ if(!bResidentContextOpen||!IsValid(Resident)||Resident->bAmbientVisitor||Resident->IsActorBeingDestroyed()
+    ||Resident->SocialRole!=FName(TEXT("Cook"))||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    ||GetDiplomaticDelegateZone()!=INDEX_NONE)return false;
+ // Native kitchen identities derive from their existing inn, not quest IDs.
+ FString InnId=Resident->ResidentId.ToString();
+ if(!InnId.RemoveFromEnd(TEXT("_cook"),ESearchCase::IgnoreCase))return false;
+ const FName ParentInn(*InnId);
+ return ParentInn==FName(TEXT("PipHearthfoot"))||IsRegionalInnServiceResident(ParentInn);
+}
 int32 AMoonfallHeroPawn::GetActiveInnDrink() const {
  return GetInnDrinkSecondsRemaining()>0.f?ActiveInnDrink:INDEX_NONE;
 }
@@ -10500,14 +10511,14 @@ FString AMoonfallHeroPawn::GetArcaneMealStatus() const {
  return FString::Printf(TEXT("%s | %ds"),Effect,FMath::CeilToInt(GetArcaneMealSecondsRemaining()));
 }
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
- if(!CanOpenInnServices()||!MoonfallInnkeeper::ValidService(Choice))return FString();
+ if(!MoonfallInnkeeper::ValidService(Choice)||(!CanOpenInnServices()&&!(CanOpenCookServices()&&MoonfallInnkeeper::IsArcaneMeal(Choice))))return FString();
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
    InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice));
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
  auto* Resident=FocusedResident.Get();
- if(!ValidService(Choice)||IsDrink(Choice)!=bInnDrinksMenu||!CanOpenInnServices()||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
+ if(!ValidService(Choice)||IsDrink(Choice)!=bInnDrinksMenu||(!CanOpenInnServices()&&!(CanOpenCookServices()&&IsArcaneMeal(Choice)))||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
  const auto Fail=[this](const TCHAR* Why){
   ClearInnConfirmation();ResidentFeedbackMessage=Why;
   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+5.f:0.f;return false;
@@ -11312,6 +11323,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
  if(CanOpenInnServices())return 10;
+ if(CanOpenCookServices())return 7;
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
@@ -11857,6 +11869,10 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenInnServices()){
   if(Choice==5){ClearInnConfirmation();bResidentTurnInPending=false;bInnDrinksMenu=true;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   const int32 Service=MoonfallInnkeeper::ServiceForInnRow(Choice);
+  if(Service!=INDEX_NONE){bResidentTurnInPending=false;return ChooseInnService(Service);}
+ }
+ if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenCookServices()){
+  const int32 Service=MoonfallInnkeeper::ServiceForCookRow(Choice);
   if(Service!=INDEX_NONE){bResidentTurnInPending=false;return ChooseInnService(Service);}
  }
  ClearInnConfirmation();
