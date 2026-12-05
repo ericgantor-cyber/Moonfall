@@ -8,10 +8,16 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "CollisionQueryParams.h"
+#include "Containers/ArrayView.h"
 namespace {
 struct FDragonSite { int32 Id,Province,X,Y; };
 constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0}};
-// Infernal stays reserved for the authored Hellforge, not the northern continent.
+// Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
+constexpr FDragonSite HellforgeSites[]={{5,0,4000,0}};
+TArrayView<const FDragonSite> ActiveDragonSites(bool bHellforge) {
+ return bHellforge?TArrayView<const FDragonSite>(HellforgeSites,UE_ARRAY_COUNT(HellforgeSites)):
+                   TArrayView<const FDragonSite>(DragonSites,UE_ARRAY_COUNT(DragonSites));
+}
 FVector SitePosition(const FDragonSite& S) {
  const auto& P=MoonfallNorth::ContinentCenters[S.Province];
  return FVector(P.Xcm+S.X,P.Ycm+S.Y,0.f);
@@ -127,7 +133,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  // Optional disconnected-from-towns lair pads connected by flat walkable trails.
  if(bEnableDragonLairs && IsValid(DragonLairFloors) && DragonLairFloors->GetStaticMesh()) {
   int32 LairIndex=0;
-  for(const auto& S:DragonSites) {
+  for(const auto& S:ActiveDragonSites(bHellforgePreview)) {
    const FVector Center=SitePosition(S);
    const auto* D=MoonfallDragonLairs::Design(S.Id);
    const auto* Profile=MoonfallDragons::Profile(S.Id);
@@ -153,6 +159,25 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    const FVector Mid=(Center+FVector(P.Xcm,P.Ycm,0))*.5f;
    DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Mid+FVector(0,0,-20),FVector(40.f,8.f,.4f)));
   }
+ }
+ // Hellforge uses only its own arrival court, trail and lair, not the northern continent.
+ if(bHellforgePreview) {
+  for(const auto& Sign:RoadDirectionSigns)if(IsValid(Sign))Sign->SetText(FText::GetEmpty());
+  if(!bEnableDragonLairs)return;
+  const auto& Hub=MoonfallNorth::ContinentCenters[0];
+  const FVector Center(Hub.Xcm,Hub.Ycm,0);
+  ProvincePads->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(30,30,.4f)));
+  if(IsValid(ProvinceSigns[0])) {
+   ProvinceSigns[0]->SetText(FText::FromString(TEXT("DOM'S HELLFORGE\\nTHE HELL KING'S WYRM")));
+   ProvinceSigns[0]->SetTextRenderColor(FColor(242,100,48));
+   ProvinceSigns[0]->SetRelativeLocation(Center+FVector(0,-900,240));
+  }
+  // Nonblocking forge spires, framing the arrival court and its exit.
+  for(int32 I=0;I<6;++I) {
+   const float Y=-1150.f+460.f*I;
+   ProvinceLandmarks->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(-1200,Y,250),FVector(1.8f,1.8f,5.f)));
+  }
+  return;
  }
  // One static plaza per zone, all with the same walkable Z=0 top face.
  for (int32 Zone=0; Zone<MoonfallNorth::ZoneCount; ++Zone) {
@@ -247,7 +272,7 @@ FVector AMoonfallNorthContinentActor::GetProvinceCenterWorldLocation(int32 Provi
 void AMoonfallNorthContinentActor::BeginPlay() {
  Super::BeginPlay();
  if(!bEnableDragonLairs||!HasAuthority()||!GetWorld()||!GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-    ||!IsValid(DragonLairFloors)||DragonLairFloors->GetInstanceCount()!=14) return;
+    ||!IsValid(DragonLairFloors)||DragonLairFloors->GetInstanceCount()!=2*ActiveDragonSites(bHellforgePreview).Num()) return;
  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  if(!IsValid(Preview))return;
  Preview->EnsureDragonHuntsLoaded();
@@ -257,7 +282,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
  for(TActorIterator<AMoonfallNorthContinentActor> It(GetWorld());It;++It)
   if(*It!=this && (It->PreviewDragons.Num()>0||It->PreviewDragonWardens.Num()>0)) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDragonLairGround),false);
- for(const auto& S:DragonSites) {
+ for(const auto& S:ActiveDragonSites(bHellforgePreview)) {
   const auto* P=MoonfallDragons::Profile(S.Id);
   if(!P)continue;
   const auto& Hub=MoonfallNorth::ContinentCenters[S.Province];
