@@ -30,6 +30,13 @@ names = (
     "TavernServe",
     "TavernEat",
     "TavernDrink",
+    "StepGeneric",
+    "StepStone",
+    "StepWood",
+    "StepGrass",
+    "StepSand",
+    "StepSnow",
+    "StepMetal",
 )
 for name in names:
     if not (source / (name + ".wav")).is_file():
