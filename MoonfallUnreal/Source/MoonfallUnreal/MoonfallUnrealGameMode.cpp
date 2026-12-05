@@ -973,8 +973,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (SpeakerLocation.ContainsNaN()) return;
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
- int32 BestTier=-1;
- bool bSelectedNews=false;
+ int32 BestTier=-2;
+ bool bSelectedNews=false,bSelectedRival=false;
  FName SelectedContext=NAME_None;
  const auto IsDining=[](const FString& Intent){
   return Intent==TEXT("Eating at Inn")||Intent==TEXT("Drinking at Inn");
@@ -1007,9 +1007,21 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   // the same hostile neighbor can permanently block all friendly exchanges.
   int32 Attitude=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Other->ResidentId,Attitude);
-  if (Attitude<=-20) continue;
   int32 ListenerAttitude=0;
   Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
+  if(MoonfallWorldPolicy::IsRivalPair(Attitude,ListenerAttitude)){
+   // Hostile peers never relay news or earn casual trust. A rare nonverbal
+   // reaction can occupy an otherwise unused pulse, below every other tier.
+   const bool bSafe=!Speaker->bAmbientVisitor&&!Other->bAmbientVisitor
+      &&!IsDining(SpeakerIntent)&&!IsDining(Other->LivingIntent)
+      &&!IsWorking(SpeakerIntent)&&!IsWorking(Other->LivingIntent);
+   if(BestTier<0&&Distance<BestDistance
+      &&MoonfallWorldPolicy::CanShowRivalry(bSameSettlement,bSafe,Distance<=FMath::Square(160.0),Attitude,ListenerAttitude)
+      &&Society->CanShowRivalEncounter(Speaker->ResidentId,Other->ResidentId)){
+    BestTier=-1;BestDistance=Distance;Listener=Other;bSelectedRival=true;bSelectedNews=false;SelectedContext=NAME_None;
+   }
+   continue;
+  }
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
   const FString& ListenerIntent=Other->LivingIntent;
@@ -1043,7 +1055,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   BestTier=Tier;
   BestDistance=Distance;
   Listener=Other;
-  bSelectedNews=bNews;
+  bSelectedNews=bNews;bSelectedRival=false;
   SelectedContext=Context;
  }
  if (!Listener) return;
@@ -1054,6 +1066,16 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  const FVector EyeOffset(0,0,55);
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
+ if(bSelectedRival){
+  if(!Society->RecordRivalEncounter(Speaker->ResidentId,Listener->ResidentId))return;
+  int32 A=0,B=0;Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,A);
+  Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,B);
+  const FName Tone(UTF8_TO_TCHAR(MoonfallWorldPolicy::RivalryTone(A,B)));
+  Speaker->RecordAmbientSocialReaction(FName(TEXT("Tense")),16.0);
+  Listener->RecordAmbientSocialReaction(FName(TEXT("Tense")),16.0);
+  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("Avoidance")));
+  return;
+ }
  if(!bSelectedNews){
   // Vary the deterministic roll by in-world minute so a fixed speaker
   // rotation cannot trap a pair in repeated disagreement/reconciliation.
@@ -1071,7 +1093,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const FName Tone=Mutual>=60?FName(TEXT("Friend")):Mutual>=15?FName(TEXT("Familiar")):
       Mutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
   using namespace MoonfallWorldPolicy;
-  const auto SocialResult=Outcome==FName(TEXT("Disagreement"))?SocialOutcome::Disagreement:
+  const auto SocialResult=Outcome==FName(TEXT("Rivalry"))?SocialOutcome::Rivalry:
+      Outcome==FName(TEXT("Disagreement"))?SocialOutcome::Disagreement:
       Outcome==FName(TEXT("Reconciliation"))?SocialOutcome::Reconciliation:SocialOutcome::Ordinary;
   const auto Reaction=ResolveSocialReaction(Mutual,SocialResult);
   const auto ListenerProfile=PersonalityFor(ListenerSeed);
