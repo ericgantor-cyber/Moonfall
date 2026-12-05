@@ -1,3 +1,4 @@
+#include "MoonfallSfxSubsystem.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallInnkeeperPolicy.h"
@@ -3776,6 +3777,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 
  }
  Mana -= Costs[School] * Multiplier;
+ UMoonfallSfxSubsystem::Emit(this,FName(*FString::Printf(TEXT("Cast%d"),School)),GetActorLocation());
  LastCastTime[Hand] = Time;
  if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Attack,Time);
  if (bDualCast) LastCastTime[1] = Time;
@@ -4530,6 +4532,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  NextMeleeAttackAt = Now + FMath::Clamp(MeleeAttackCooldown * Attack.RecoveryScale / MeleeRate, 0.1f, 1.5f);
  if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Attack,Now);
  Stamina = FMath::Clamp(Stamina - Cost, 0.f, MaxStamina);
+ UMoonfallSfxSubsystem::Emit(this,FName(TEXT("SwordSwing")),GetActorLocation());
  // Count a committed melee action, never a menu click or cooldown spam.
  RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::SwingSword);
  StaminaRegenStartsAt = FMath::Max(
@@ -5219,6 +5222,7 @@ void AMoonfallHeroPawn::Dodge()
  BufferedDodgeDirection = FVector::ZeroVector;
  SwordBuffer.Clear(); // Dodge always wins over a pending attack.
  Stamina = FMath::Clamp(Stamina - DodgeStaminaCost, 0.f, MaxStamina);
+ UMoonfallSfxSubsystem::Emit(this,FName(TEXT("Dodge")),GetActorLocation());
  StaminaRegenStartsAt = FMath::Max(FMath::IsFinite(StaminaRegenStartsAt) ? StaminaRegenStartsAt : Now, Now + 0.8f);
  if (GetCharacterMovement()) GetCharacterMovement()->MaxWalkSpeed = NormalWalkSpeed;
  // Dodge takes priority over sprint. Releasing Sprint permits a fresh attempt.
@@ -5379,6 +5383,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   } else {
    DamageAfterGuard *= 0.4f;
   }
+  UMoonfallSfxSubsystem::Emit(this,bPerfectParry?FName(TEXT("Parry")):FName(TEXT("Guard")),GetActorLocation());
   OnGuardImpact(ArmoredDamage - DamageAfterGuard, bPerfectParry);
   // Blueprint feedback may synchronously defeat or destroy the defending pawn.
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()
@@ -5474,6 +5479,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  }
  if (DamageTaken>0.f && FMath::IsFinite(DamageTaken))
   BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::DamageTaken,FPlatformTime::Seconds());
+ if(DamageTaken>0.f)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("HeroHurt")),GetActorLocation());
  OnDamageImpact(DamageTaken);
  // Impact feedback may destroy the pawn or replace it during a transition.
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
@@ -7576,7 +7582,11 @@ void AMoonfallHeroPawn::SyncFishingPresentation(bool bCaught) {
   Fishing.Stage==MoonfallFishing::EStage::Waiting?FishingCastSound:
   Fishing.Stage==MoonfallFishing::EStage::Bite?FishingBiteSound:
   Fishing.Stage==MoonfallFishing::EStage::Reeling?FishingReelSound:nullptr;
- if(IsValid(Sound)) UGameplayStatics::PlaySound2D(this,Sound);
+ const FName Cue=bCaught?FName(TEXT("FishCatch")):
+  Fishing.Stage==MoonfallFishing::EStage::Waiting?FName(TEXT("FishCast")):
+  Fishing.Stage==MoonfallFishing::EStage::Bite?FName(TEXT("FishBite")):
+  Fishing.Stage==MoonfallFishing::EStage::Reeling?FName(TEXT("FishReel")):NAME_None;
+ if(!Cue.IsNone())UMoonfallSfxSubsystem::Emit(this,Cue,GetActorLocation(),true,Sound);
 }
 
 void AMoonfallHeroPawn::CancelFishingWithFeedback() {
