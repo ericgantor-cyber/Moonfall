@@ -1,3 +1,4 @@
+#include "MoonfallSfxSubsystem.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
@@ -813,6 +814,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(bSpill){
    const bool bDrinkSpill=!bCook&&(bMaid||bInnkeeper)&&FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f)>=20.f;
    if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   UMoonfallSfxSubsystem::Emit(this,bDrinkSpill?FName(TEXT("InnDrinkSpill")):FName(TEXT("InnFoodSpill")),GetActorLocation());
    if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
@@ -894,6 +896,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))){
    const bool bDrinkSpill=(bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink"));
    if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   UMoonfallSfxSubsystem::Emit(this,bDrinkSpill?FName(TEXT("InnDrinkSpill")):FName(TEXT("InnFoodSpill")),GetActorLocation());
    if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
@@ -988,6 +991,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      UpdateActivityPose(true,true);
      if(IsActorBeingDestroyed())return;
      if(Mode->CleanInnSpill(SettlementId,this)){
+      UMoonfallSfxSubsystem::Emit(this,FName(TEXT("InnClean")),GetActorLocation());
       if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
      }
      return;
