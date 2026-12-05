@@ -267,6 +267,26 @@ void UMoonfallSfxSubsystem::EmitDragonEvent(AActor* Dragon,FName Cue){
   FName(TEXT("DragonBite")),FName(TEXT("DragonFeed")),FName(TEXT("DragonDefeat"))};
  for(const FName Name:Allowed)if(Cue==Name){Emit(Dragon,Cue,Dragon->GetActorLocation());return;}
 }
+void UMoonfallSfxSubsystem::EmitDragonVariantEvent(AActor* Dragon,FName Cue,int32 Family,int32 Identity){
+ if(!IsInGameThread()||!IsValid(Dragon)||Dragon->IsActorBeingDestroyed()||!GetWorld()
+    ||Dragon->GetWorld()!=GetWorld()||GetWorld()->GetNetMode()==NM_DedicatedServer)return;
+ static const FName Allowed[]={FName(TEXT("DragonRoar")),FName(TEXT("DragonBreath")),
+  FName(TEXT("DragonWingbeat")),FName(TEXT("DragonTakeoff")),FName(TEXT("DragonLand")),
+  FName(TEXT("DragonBite")),FName(TEXT("DragonFeed")),FName(TEXT("DragonDefeat"))};
+ bool bAllowed=false;for(const FName Name:Allowed)if(Cue==Name){bAllowed=true;break;}
+ if(!bAllowed)return;
+ static const TCHAR* Families[]={TEXT("Fire"),TEXT("Frost"),TEXT("Storm"),TEXT("Void"),
+  TEXT("Celestial"),TEXT("Nature"),TEXT("Stone"),TEXT("Water")};
+ USoundBase* Variant=nullptr;
+ if(Family>=0&&Family<UE_ARRAY_COUNT(Families)&&(Cue==Allowed[0]||Cue==Allowed[1])){
+  const FName Key(*FString::Printf(TEXT("%s%s"),*Cue.ToString(),Families[Family]));
+  if(const auto* Entry=Bank.Find(Key))Variant=Entry->Get();
+ }
+ // Stable individual pitch, no random state or gameplay mutation. Keep base
+ // cue for shared rate limits and priority; a missing variant falls back.
+ const float Pitch=Identity>=0?.88f+float(uint32(Identity)%25u)*.01f:1.f;
+ Play(Dragon,Cue,Dragon->GetActorLocation(),false,Variant,Pitch);
+}
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
  if(auto* Audio=Source->GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){
@@ -287,7 +307,7 @@ void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& P
   Audio->Play(Source,Cue,Position,bLocal2D,Override);
  }
 }
-void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
+void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override,float Pitch){
  UWorld* World=GetWorld();
  if(!World||!World->IsGameWorld()||World->GetNetMode()==NM_DedicatedServer
     ||!KnownCue(Cue)||Position.ContainsNaN()||SfxVolume<=0.f||MasterVolume<=0.f)return;
@@ -316,8 +336,9 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  const int32 VoiceLimit=Priority==2?32:Priority==1?28:20;
  if(ActiveSfx.Num()>=VoiceLimit)return;
  const float Gain=SfxVolume*MasterVolume;
- UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain):
-  UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,1.f,0.f,SpatialAttenuation.Get());
+ const float SafePitch=FMath::IsFinite(Pitch)?FMath::Clamp(Pitch,.75f,1.25f):1.f;
+ UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain,SafePitch):
+  UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,SafePitch,0.f,SpatialAttenuation.Get());
  if(IsValid(Voice)){
   Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
