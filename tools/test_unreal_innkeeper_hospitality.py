@@ -59,6 +59,19 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
 
+    def test_twelve_inns_have_distinct_menus_without_repricing(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        import re
+        menu = hero.split("const TCHAR* InnMenuName(",1)[1].split("bool IsRegionalInnServiceResident",1)[0]
+        rows = re.findall(r'\{TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\)\}', menu)
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(len({row[0] for row in rows}), 12)
+        for column in range(1, 5):
+            self.assertEqual(len({row[column] for row in rows}), 12)
+        self.assertIn("InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice)", hero)
+        self.assertIn("Candidate.Debit(Price(Choice))", hero)
+        self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
+
     def test_drinks_menu_and_intoxication(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
