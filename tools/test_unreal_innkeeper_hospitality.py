@@ -26,7 +26,8 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('Resident->SocialRole==FName(TEXT("Innkeeper"))', gate)
         self.assertIn('!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))', gate)
         journal = (ROOT / "MoonfallQuestJournal.h").read_text()
-        self.assertIn("ResidentCount == 27", journal)
+        self.assertIn("OriginalResidentCount=27", journal)
+        self.assertIn("HospitalityContractCount=35", journal)
 
     def test_cook_duties_and_protection(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
