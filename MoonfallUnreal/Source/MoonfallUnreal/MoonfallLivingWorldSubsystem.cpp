@@ -172,6 +172,31 @@ bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(FName Speaker,FName Lis
   }
  return false;
 }
+bool UMoonfallLivingWorldSubsystem::TryResidentTruce(FName Speaker,FName Listener,unsigned Roll){
+ if(!CanShowRivalEncounter(Speaker,Listener))return false;
+ auto* Session=GetSocialSession();if(!Session)return false;
+ int32 A=0,B=0;GetNpcRelationship(Speaker,Listener,A);GetNpcRelationship(Listener,Speaker,B);
+ const FTCHARToUTF8 StableA(*Speaker.ToString()),StableB(*Listener.ToString());
+ using namespace MoonfallWorldPolicy;
+ const auto PA=PersonalityFor(ResidentPersonalitySeed(StableA.Get()));
+ const auto PB=PersonalityFor(ResidentPersonalitySeed(StableB.Get()));
+ if(!MayOfferTruce(A,B,PA,PB,Roll))return false;
+ const double Time=FPlatformTime::Seconds();
+ // Reuse the existing rivalry cooldown and only repair existing edges.
+ // No new relationship, positive trust, or player reward is created.
+ if(!RecordRivalEncounter(Speaker,Listener))return false;
+ bool bChanged=false;
+ const auto Repair=[&](FName Observer,FName Other,Personality Profile){
+  if(auto* List=Session->Relationships.Find(Observer))for(auto& R:*List)if(R.Other==Other){
+   const int32 Delta=TruceDelta(R.Score,Profile);
+   if(Delta>0){R.Score=Relationship(R.Score,Delta);R.LastAmbientTrustAt=Time;bChanged=true;}
+   break;
+  }
+ };
+ Repair(Speaker,Listener,PA);Repair(Listener,Speaker,PB);
+ if(bChanged)Session->bDirty=true;
+ return bChanged;
+}
 bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome){
  if(OutOutcome)*OutOutcome=NAME_None;
  if(!CanShareCasualConversation(Speaker,Listener))return false;
