@@ -287,7 +287,7 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint) {
+                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
@@ -542,14 +542,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
  // Event attendance is derived only from an actually reached gathering station.
+ const FName PreviousEvent=CurrentInnCommunityEvent;
+ const FName PreviousEntertainment=CurrentInnEntertainmentRole;
  CurrentInnCommunityEvent=NAME_None;
+ CurrentInnEntertainmentRole=NAME_None;
  if(bAtInn&&!bAmbientVisitor){
   const FTCHARToUTF8 StableSettlement(*SettlementId.ToString());
   const auto Event=MoonfallInnkeeper::EventFor(PatronHour,
       MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),
       static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f)),bSafePatron);
-  if(MoonfallInnkeeper::EventAttendance(Event,Patron,bAtInn))
+  if(MoonfallInnkeeper::EventAttendance(Event,Patron,bAtInn)){
    CurrentInnCommunityEvent=FName(UTF8_TO_TCHAR(MoonfallInnkeeper::EventName(Event)));
+   const auto Entertainment=MoonfallInnkeeper::EntertainmentFor(Event,Patron,bAtInn,bInnEventLead,PatronSeed);
+   if(const char* Name=MoonfallInnkeeper::EntertainmentName(Entertainment))
+    CurrentInnEntertainmentRole=FName(UTF8_TO_TCHAR(Name));
+  }
  }
  if(bVisiting){
   bReturningFromInn=true;
@@ -593,6 +600,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  if(IsActorBeingDestroyed())return;
+ if(GetNetMode()!=NM_DedicatedServer&&(PreviousEvent!=CurrentInnCommunityEvent||PreviousEntertainment!=CurrentInnEntertainmentRole)){
+  OnInnEntertainmentChanged(CurrentInnCommunityEvent,CurrentInnEntertainmentRole);
+  if(IsActorBeingDestroyed())return;
+ }
  // A nearby spill may prompt a brief reaction without interrupting movement,
  // transactions or combat. Reuse the resident pulse; no new actor scan.
  if((bPatronRole||bInnkeeper||bCook||bMaid)&&bUsePersonalityRoutines){
@@ -795,6 +806,9 @@ FName AMoonfallWorldNPC::GetInnCommunityEvent() const {
      static_cast<unsigned>(FMath::FloorToInt64(Now/720.f)),true);
  const char* Name=MoonfallInnkeeper::EventName(Event);
  return Name&&CurrentInnCommunityEvent==FName(UTF8_TO_TCHAR(Name))?CurrentInnCommunityEvent:NAME_None;
+}
+FName AMoonfallWorldNPC::GetInnEntertainmentRole() const {
+ return GetInnCommunityEvent().IsNone()?NAME_None:CurrentInnEntertainmentRole;
 }
 FString AMoonfallWorldNPC::GetPersonalInterest() const {
  if(ResidentId.IsNone()||bAmbientVisitor||!bUsePersonalityRoutines)return FString();
