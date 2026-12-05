@@ -1,5 +1,21 @@
 #include "MoonfallNorthContinentActor.h"
 #include "MoonfallNorthContinentLayout.h"
+#include "MoonfallDragonProfiles.h"
+#include "MoonfallEnemy.h"
+#include "MoonfallNorthPreviewGameMode.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "CollisionQueryParams.h"
+namespace {
+struct FDragonSite { int32 Id,Province,X,Y; };
+constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0}};
+// Infernal stays reserved for the authored Hellforge, not the northern continent.
+FVector SitePosition(const FDragonSite& S) {
+ const auto& P=MoonfallNorth::ContinentCenters[S.Province];
+ return FVector(P.Xcm+S.X,P.Ycm+S.Y,0.f);
+}
+}
+#include "MoonfallNorthContinentLayout.h"
 #include "MoonfallNorthLandmarks.h"
 #include "MoonfallNorthClimate.h"
 #include "MoonfallNorthBiomeTones.h"
@@ -16,6 +32,10 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  ProvincePads->SetupAttachment(GetRootComponent());
  ProvinceRoads=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ProvinceRoads"));
  ProvinceRoads->SetupAttachment(GetRootComponent());
+ DragonLairFloors=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DragonLairFloors"));
+ DragonLairFloors->SetupAttachment(GetRootComponent());
+ DragonLairFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ DragonLairFloors->SetCollisionResponseToAllChannels(ECR_Block);
  ProvinceLandmarks=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ProvinceLandmarks"));
  ProvinceLandmarks->SetupAttachment(GetRootComponent());
  // One cheap surface group per biome keeps material color independent
@@ -31,6 +51,7 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  }
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
+  DragonLairFloors->SetStaticMesh(Cube.Object);
   ProvincePads->SetStaticMesh(Cube.Object);
   ProvinceRoads->SetStaticMesh(Cube.Object);
   ProvinceLandmarks->SetStaticMesh(Cube.Object);
@@ -70,6 +91,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  Super::OnConstruction(Transform);
  if (!IsValid(ProvincePads) || !IsValid(ProvinceRoads) || !IsValid(ProvinceLandmarks)) return;
  ProvincePads->ClearInstances();
+ if(IsValid(DragonLairFloors)) DragonLairFloors->ClearInstances();
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -83,6 +105,16 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      || ProvinceSigns.Num() != MoonfallNorth::ZoneCount
      || BiomeSurfaceOverlays.Num() != MoonfallNorth::ZoneCount
      || !MoonfallNorth::ValidBiomeTones()) return;
+ // Optional disconnected-from-towns lair pads connected by flat walkable trails.
+ if(bEnableDragonLairs && IsValid(DragonLairFloors) && DragonLairFloors->GetStaticMesh()) {
+  for(const auto& S:DragonSites) {
+   const FVector Center=SitePosition(S);
+   DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(36.f,36.f,.4f)));
+   const auto& P=MoonfallNorth::ContinentCenters[S.Province];
+   const FVector Mid=(Center+FVector(P.Xcm,P.Ycm,0))*.5f;
+   DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Mid+FVector(0,0,-20),FVector(40.f,8.f,.4f)));
+  }
+ }
  // One static plaza per zone, all with the same walkable Z=0 top face.
  for (int32 Zone=0; Zone<MoonfallNorth::ZoneCount; ++Zone) {
   const auto& P=MoonfallNorth::ContinentCenters[Zone];
@@ -171,4 +203,35 @@ FVector AMoonfallNorthContinentActor::GetProvinceCenterWorldLocation(int32 Provi
  const auto& P=MoonfallNorth::ContinentCenters[ProvinceIndex];
  return GetActorTransform().TransformPosition(
   FVector(static_cast<float>(P.Xcm),static_cast<float>(P.Ycm),100.f));
+}
+
+void AMoonfallNorthContinentActor::BeginPlay() {
+ Super::BeginPlay();
+ if(!bEnableDragonLairs||!HasAuthority()||!GetWorld()||!GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
+    ||!IsValid(DragonLairFloors)||DragonLairFloors->GetInstanceCount()!=14) return;
+ // Avoid duplicate populations if a second continent preview is accidentally placed.
+ for(TActorIterator<AMoonfallNorthContinentActor> It(GetWorld());It;++It)
+  if(*It!=this && It->PreviewDragons.Num()>0) return;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDragonLairGround),false);
+ for(const auto& S:DragonSites) {
+  const FVector Center=GetActorTransform().TransformPosition(SitePosition(S));
+  FHitResult Ground;
+  if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Params)
+    ||Ground.GetComponent()!=DragonLairFloors.Get()||Ground.ImpactNormal.Z<.7f) continue;
+  const FVector Landing=Ground.ImpactPoint+FVector(0,0,100);
+  if(GetWorld()->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(75.f),Params))continue;
+  const FTransform Spawn(FRotator::ZeroRotator,Landing);
+  auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,
+    ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Enemy))continue;
+  Enemy->DragonProfileId=S.Id;
+  Enemy->Tags.AddUnique(FName(TEXT("MoonfallDragonLairPreview")));
+  Enemy->FinishSpawning(Spawn);
+  if(IsValid(Enemy))PreviewDragons.Add(Enemy);
+ }
+}
+void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
+ for(const auto& Enemy:PreviewDragons) if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
+ PreviewDragons.Reset();
+ Super::EndPlay(Reason);
 }
