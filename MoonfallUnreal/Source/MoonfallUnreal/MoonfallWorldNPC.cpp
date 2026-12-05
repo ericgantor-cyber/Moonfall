@@ -797,21 +797,46 @@ bool AMoonfallWorldNPC::IsAffectionReady() const {
 void AMoonfallWorldNPC::RecordAffectionCooldown(){
  if(GetWorld())LastAffectionAt=GetWorld()->GetTimeSeconds();
 }
-FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,bool bKiss){
+FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,int32 Choice){
  if(!IsAffectionReady()||!CanHeroInteract(Hero)||Hero->IsRecentlyInCombatForAmbientAI()
      ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(160.0))
   return TEXT("Not right now. Give me a little space.");
  using namespace MoonfallWorldPolicy;
- const auto Gesture=bKiss?AffectionGesture::Kiss:AffectionGesture::Hug;
+ const auto Gesture=AffectionForChoice(Choice);
+ if(Gesture==AffectionGesture::None)return FString();
  const auto Mood=GetEmotionalState(Hero);
  const bool bComfortable=Mood==EMoonfallNpcMood::Calm||Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal;
  const bool bRomantic=bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone();
  if(!CanAcceptAffection(Gesture,GetBondWithHero(Hero),bAcceptFriendlyAffection,bRomantic,
       bComfortable&&Hero->GetFactionReputation(FactionId)>=0))
-  return bKiss?TEXT("I would rather not kiss."):TEXT("I would rather not hug.");
+  return TEXT("I would rather not right now.");
  RecordAffectionCooldown();
- OnAffectionGesture(Hero,FName(UTF8_TO_TCHAR(AffectionName(Gesture))));
- return bKiss?TEXT("They accept your kiss."):TEXT("They accept your hug.");
+ PresentAffection(Hero,FName(UTF8_TO_TCHAR(AffectionName(Gesture))));
+ switch(Gesture){
+ case AffectionGesture::Hug:return TEXT("They accept your hug.");
+ case AffectionGesture::Kiss:return TEXT("They accept your kiss.");
+ case AffectionGesture::HoldHands:return TEXT("They agree to hold your hand.");
+ case AffectionGesture::CheekKiss:return TEXT("They accept a kiss on the cheek.");
+ case AffectionGesture::HighFive:return TEXT("They return your high five.");
+ case AffectionGesture::Handclasp:return TEXT("They clasp your hand.");
+ case AffectionGesture::Wave:return TEXT("They wave back.");
+ default:return FString();
+ }
+}
+void AMoonfallWorldNPC::PresentAffection(AActor* Other,FName Gesture){
+ if(!IsValid(Other)||Other==this||Other->GetWorld()!=GetWorld()||Gesture.IsNone()||IsActorBeingDestroyed()||GetNetMode()==NM_DedicatedServer)return;
+ const FName Cue(*FString::Printf(TEXT("Social.%s"),*Gesture.ToString()));
+ // Only authored, compatible cosmetic montages; never interrupt combat or use root motion.
+ auto* OtherRig=Other->FindComponentByClass<UMoonfallActorRigComponent>();
+ if(IsValid(CharacterRig)&&CharacterRig->HasPresentationCue(Cue)
+     &&IsValid(OtherRig)&&OtherRig->HasPresentationCue(Cue)){
+  if(CharacterRig->PlayPresentationCue(Cue)){
+   if(!IsValid(Other)||Other->IsActorBeingDestroyed()||!IsValid(OtherRig)||!OtherRig->PlayPresentationCue(Cue)){
+    if(IsValid(CharacterRig))CharacterRig->StopPresentationCue(Cue);
+   }
+  }
+ }
+ if(!IsActorBeingDestroyed()&&IsValid(Other)&&!Other->IsActorBeingDestroyed())OnAffectionGesture(Other,Gesture);
 }
 FString AMoonfallWorldNPC::GetSocialTemperament() const {
  if(ResidentId.IsNone())return TEXT("Balanced");
