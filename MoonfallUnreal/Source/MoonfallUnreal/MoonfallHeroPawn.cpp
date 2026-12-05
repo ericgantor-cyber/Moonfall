@@ -1102,7 +1102,13 @@ void AMoonfallHeroPawn::BeginPlay() {
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
  if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SfxVolume,GGameUserSettingsIni);
  SfxVolume=FMath::IsFinite(SfxVolume)?FMath::Clamp(SfxVolume,0.f,1.f):1.f;
- if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetSfxVolume(SfxVolume);
+ if(GConfig){
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),MusicVolume,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),AmbienceVolume,GGameUserSettingsIni);
+ }
+ MusicVolume=FMath::IsFinite(MusicVolume)?FMath::Clamp(MusicVolume,0.f,1.f):1.f;
+ AmbienceVolume=FMath::IsFinite(AmbienceVolume)?FMath::Clamp(AmbienceVolume,0.f,1.f):1.f;
+ if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){Audio->SetSfxVolume(SfxVolume);Audio->SetMusicVolume(MusicVolume);Audio->SetAmbienceVolume(AmbienceVolume);}
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
  // Keep the inventory-selected combat hand across relaunches without changing
  // the established world-save schema or risking a checkpoint migration.
@@ -2212,7 +2218,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if(IsLocallyControlled()&&GetWorld())
   if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())
    Audio->RefreshAmbience(this,bWaterSubmerged,FMath::IsFinite(Health)&&Health>0.f
-    &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress);
+    &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress,IsRecentlyInCombatForAmbientAI(),IsNearStartingSanctuary());
  RefreshFootstepAudio(bSprinting);
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
@@ -6803,6 +6809,15 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   SfxVolume=FMath::Clamp(FMath::RoundToFloat((SfxVolume+Direction*0.1f)*10.f)/10.f,0.f,1.f);
   if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetSfxVolume(SfxVolume);
   if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SfxVolume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
+  return;
+ } else if(OptionsSelection==10||OptionsSelection==11){
+  const bool bMusic=OptionsSelection==10;
+  float& Volume=bMusic?MusicVolume:AmbienceVolume;
+  Volume=FMath::Clamp(FMath::RoundToFloat((Volume+Direction*0.1f)*10.f)/10.f,0.f,1.f);
+  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){
+   if(bMusic)Audio->SetMusicVolume(Volume);else Audio->SetAmbienceVolume(Volume);
+  }
+  if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),bMusic?TEXT("MusicVolume"):TEXT("AmbienceVolume"),Volume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
   return;
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
