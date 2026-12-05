@@ -949,6 +949,23 @@ void AMoonfallArena::BeginPlay() {
    Keeper->SocialRole=FName(TEXT("Innkeeper"));
    Keeper->InteractRange=300.f;
    Keeper->FinishSpawning(Pose);
+   // Independent roadside settlements otherwise have no eligible patrons.
+   // Emberwatch's existing scout/merchant are excluded by hospitality policy.
+   if(Inn.Slot==1 || Inn.Zone==0){
+    const FVector PatronLocal=Local+FVector(260.f,-180.f,0.f);
+    const FTransform PatronPose(GetActorRotation(),GetActorTransform().TransformPosition(PatronLocal));
+    auto* Patron=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),PatronPose,this);
+    if(IsValid(Patron)){
+     Patron->ResidentId=FName(*FString::Printf(TEXT("%s_patron"),Inn.Id));
+     Patron->DisplayName=FText::FromString(TEXT("Local Traveler"));
+     Patron->Greeting=FText::FromString(TEXT("I stop here for a hot meal and company."));
+     Patron->RaceId=Inn.Race;
+     Patron->SettlementId=FName(Inn.Settlement);
+     Patron->FactionId=FName(Inn.Faction);
+     Patron->SocialRole=FName(TEXT("Citizen"));
+     Patron->FinishSpawning(PatronPose);
+    }
+   }
    if(IsValid(Shelter)){
     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(0,0,220),FVector(4.f,2.6f,.2f)));
     for(float Side:{-175.f,175.f})
