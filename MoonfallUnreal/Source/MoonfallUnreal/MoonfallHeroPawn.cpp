@@ -8295,7 +8295,10 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  const int32 PreviousMask = DefeatedDungeonBossMask;
  const int32 PreviousEnding=RecordedChronicleEnding;
  const int32 PreviousSalvage = Salvage;
- const bool bCompletesZone = GetDefeatedDungeonBossCount(Zone) == 4;
+ const int32 RegionalVictories=GetDefeatedDungeonBossCount(Zone)+1;
+ const auto PreviousRuneBag=RuneLedger.Bag;
+ const auto MilestoneRune=MoonfallRuneSockets::RegionalVictoryRune(Zone,RegionalVictories,Level);
+ const bool bCompletesZone = RegionalVictories == 5;
  const bool bCompletesWorld = GetTotalDefeatedDungeonBosses() == 29;
  // Base reward grows by region, not framerate or RNG; one final-boss
  // completion pays 20-57 salvage, fifth boss +100 and last world boss +500.
@@ -8309,12 +8312,14 @@ bool AMoonfallHeroPawn::MarkDungeonBossDefeated(AMoonfallEnemy* DefeatedBoss)
  if(bCompletesWorld&&RecordedChronicleEnding==0)
   RecordedChronicleEnding=static_cast<int32>(MoonfallChronicle::EndingForAlignment(MoralityAlignment));
  Salvage = SafeSalvage + SalvageEarned;
- // Save BOTH new ledger and salvage in a single world-save write. A failing
+ if(MilestoneRune!=MoonfallRuneSockets::Rune::Empty)RuneLedger.Bag.Grant(MilestoneRune);
+ // Save ledger, salvage and milestone rune in a single world-save write. A failing
  // save rolls both fields back. Do not notify Blueprint before persistence.
  if (!SaveWorldProgress()) {
   DefeatedDungeonBossMask = PreviousMask;
   RecordedChronicleEnding=PreviousEnding;
   Salvage = PreviousSalvage;
+  RuneLedger.Bag=PreviousRuneBag;
   return false;
  }
  OnDungeonBossVictory(Zone, Dungeon, SalvageEarned);
