@@ -11,6 +11,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
+#include "MoonfallDragonHunts.h"
 #include "MoonfallNorthPreviewGameMode.generated.h"
 
 // Isolated Northern Expanse QA game mode. Never spawns the legacy arena,
@@ -22,6 +23,15 @@ public:
  AMoonfallNorthPreviewGameMode();
  virtual void StartPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+ // Session-only preview hunts survive pawn respawn, never modify campaign saves.
+ bool DiscoverDragon(int32 Id) {return HasAuthority()&&DragonHunts.Discover(Id);}
+ bool DefeatDragon(int32 Id) {return HasAuthority()&&DragonHunts.Defeat(Id);}
+ bool HasDragonDefeat(int32 Id) const {return DragonHunts.HasDefeat(Id);}
+ int32 GetDragonVictories() const {return DragonHunts.Victories();}
+ int32 GetDragonSightings() const {return DragonHunts.Sightings();}
+ FString GetDragonTrophy(int32 Id) const {
+  const char* Name=DragonHunts.Trophy(Id);return Name?FString(UTF8_TO_TCHAR(Name)):FString();
+ }
  bool IsProfessionSaveBlocked() const { return bProfessionSaveBlocked; }
  bool IsProfessionSaveDirty() const { return bProfessionDirty; }
  bool IsProfessionSaveEnabled() const { return bProfessionSaveEnabled; }
@@ -123,6 +133,7 @@ public:
  int32 GetAvailableOceanMaterials() const { return Workshop.AvailableMaterials(Gathering); }
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
 private:
+ MoonfallDragonHunts::FLedger DragonHunts;
  bool bProfessionDirty=false,bProfessionSaveBlocked=false,bProfessionSaveEnabled=false;
  int64 ProfessionSequence=0;
  FTimerHandle ProfessionSaveTimer;
