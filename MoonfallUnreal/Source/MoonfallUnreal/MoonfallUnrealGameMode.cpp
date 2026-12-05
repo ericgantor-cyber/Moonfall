@@ -1011,11 +1011,49 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
+void AMoonfallUnrealGameMode::RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink){
+ if(!HasAuthority()||!GetWorld()||Settlement.IsNone()||Position.ContainsNaN())return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return;
+ // Require a registered, nearby inn in the same settlement.
+ bool bNearInn=false;
+ for(const auto& Ref:LivingResidents){
+  const auto* NPC=Ref.Get();
+  if(IsValid(NPC)&&!NPC->IsActorBeingDestroyed()&&NPC->SettlementId==Settlement
+     &&NPC->SocialRole==FName(TEXT("Innkeeper"))&&!NPC->bAmbientVisitor
+     &&FVector::DistSquared2D(NPC->AuthoredHomeLocation,Position)<=FMath::Square(900.0)
+     &&FMath::Abs(NPC->AuthoredHomeLocation.Z-Position.Z)<=100.0){bNearInn=true;break;}
+ }
+ if(!bNearInn)return;
+ for(auto It=InnSpills.CreateIterator();It;++It)if(It.Value().ExpiresAt<=Now)It.RemoveCurrent();
+ // Keep the original incident until it is cleaned or expires.
+ if(InnSpills.Contains(Settlement)||InnSpills.Num()>=24)return;
+ FInnSpillIncident Incident;
+ Incident.Position=Position;Incident.ExpiresAt=Now+120.0;Incident.bDrink=bDrink;
+ InnSpills.Add(Settlement,Incident);
+}
+bool AMoonfallUnrealGameMode::GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const{
+ if(!GetWorld())return false;
+ const auto* Incident=InnSpills.Find(Settlement);
+ if(!Incident||Incident->ExpiresAt<=GetWorld()->GetTimeSeconds())return false;
+ Position=Incident->Position;bDrink=Incident->bDrink;return true;
+}
+bool AMoonfallUnrealGameMode::CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()||Maid->GetWorld()!=GetWorld()
+    ||Maid->SettlementId!=Settlement||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
+ FVector Position;bool bDrink=false;
+ if(!GetInnSpill(Settlement,Position,bDrink)
+    ||FVector::DistSquared2D(Maid->GetActorLocation(),Position)>FMath::Square(150.0)
+    ||FMath::Abs(Maid->GetActorLocation().Z-Position.Z)>100.0)return false;
+ return InnSpills.Remove(Settlement)>0;
+}
+
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World) return;
  const float Now=World->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || Now<0.f) return;
+ for(auto It=InnSpills.CreateIterator();It;++It)if(It.Value().ExpiresAt<=Now)It.RemoveCurrent();
  if(auto* SocialMemory=World->GetSubsystem<UMoonfallLivingWorldSubsystem>())SocialMemory->FlushSocialMemory();
  if (!LivingArena.IsValid()) {
   for (TActorIterator<AMoonfallArena> It(World); It; ++It) {
