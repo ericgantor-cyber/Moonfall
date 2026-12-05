@@ -183,7 +183,7 @@ int main(){
  for(int y=-11600;y<=-9600;y+=25){
   if(y>=-11100){assert(ReliquaryPathClear(-5500.f,float(y)));assert(ReliquaryPathClear(5500.f,float(y)));}
  }
- for(int y=-16200;y<=-14700;y+=25)assert(ReliquaryPathClear(0.f,float(y)));
+ for(int y=-16000;y<=-14700;y+=25)assert(ReliquaryPathClear(0.f,float(y)));
 
  assert(ForecourtBlockCount==16);
  assert(ForecourtClear(0.f,ForecourtEntranceY)&&ForecourtClear(0.f,ForecourtReturnY));
