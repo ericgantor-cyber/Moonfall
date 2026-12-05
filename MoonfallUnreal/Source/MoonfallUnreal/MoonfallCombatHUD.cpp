@@ -1126,7 +1126,10 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[0]=TEXT("Ask about daily life");
     Names[1]=TEXT("Ask about local news");
     Names[2]=TEXT("Ask how they see you");
-    Names[3]=TEXT("Back to conversation");
+    Names[3]=TEXT("Ask about their story");
+    Names[4]=TEXT("Ask about regional lore");
+    Names[5]=TEXT("Ask about remembered deeds");
+    Names[6]=TEXT("Back to conversation");
    }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
@@ -1181,7 +1184,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    DrawText(DisplayContext,
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, (Hero->bResidentMoralMenu||bShowLocalWelfare)&&W<440.f?0.60f:0.76f);
-   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
+   if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)+(Hero->bResidentTopicsMenu?48.f:0.f)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
@@ -1207,8 +1210,27 @@ void AMoonfallCombatHUD::DrawHUD()
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
      DrawText(Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
-   if ((Hero->bResidentTopicsMenu&&!Hero->ResidentFeedbackMessage.IsEmpty())||
-       (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil))
+   if(Hero->bResidentTopicsMenu&&!Hero->ResidentFeedbackMessage.IsEmpty()){
+    // Measure words at the same physical scale as the draw call.
+    const float TextScale=W<390.f?0.60f:0.72f;
+    TArray<FString> Words;
+    Hero->ResidentFeedbackMessage.ParseIntoArrayWS(Words);
+    FString Line;
+    int32 LinesDrawn=0;
+    for(const FString& Word:Words){
+     const FString Candidate=Line.IsEmpty()?Word:Line+TEXT(" ")+Word;
+     float TextW=0.f,TextH=0.f;
+     this->GetTextSize(Candidate,TextW,TextH,nullptr,TextScale*ResidentScale);
+     if(!Line.IsEmpty()&&TextW>(W-36.f)*ResidentScale){
+      DrawText(Line,FLinearColor(0.96f,0.78f,0.41f),L+18.f,T+99.f+LinesDrawn*18.f,nullptr,TextScale);
+      ++LinesDrawn;Line=Word;
+      if(LinesDrawn>=3)break;
+     }else Line=Candidate;
+    }
+    if(LinesDrawn<3&&!Line.IsEmpty())
+     DrawText(Line,FLinearColor(0.96f,0.78f,0.41f),L+18.f,T+99.f+LinesDrawn*18.f,nullptr,TextScale);
+   }
+   else if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
         L + 18.f, T + 99.f, nullptr, W<390.f?0.60f:0.72f);
    else if(Hero->bResidentVaultMenu){
