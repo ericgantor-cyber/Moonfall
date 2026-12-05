@@ -473,6 +473,19 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
   // Logical work is independent of optional rig assets.
  }
+ // Keep an active cleaning montage during the normal staff-duty evaluation.
+ // Cleanup is revalidated below, and the cue is released if the task ends.
+ if(bMaid&&LastStaffPresentationCue==FName(TEXT("Inn.CleanSpill"))
+    &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+   FVector SpillPosition;bool bDrinkSpill=false;
+   if(Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
+      &&FVector::DistSquared2D(GetActorLocation(),SpillPosition)<=FMath::Square(150.0)
+      &&FMath::Abs(GetActorLocation().Z-SpillPosition.Z)<=100.0)
+    StaffCue=LastStaffPresentationCue;
+  }
+ }
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
   LastStaffPresentationCue=StaffCue;
@@ -581,6 +594,19 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&Mode->ClaimInnSpill(SettlementId,this)){
     if(Mode->BeginInnSpillCleanup(SettlementId,this)){
      LivingIntent=TEXT("Cleaning a Spill");
+     const FName CleaningCue(TEXT("Inn.CleanSpill"));
+     // Only switch presentation once on arrival; optional authored montage.
+     if(LastStaffPresentationCue!=CleaningCue){
+      const FName Previous=LastStaffPresentationCue;
+      LastStaffPresentationCue=CleaningCue;
+      if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+       if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+       if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+       if(CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(CleaningCue))
+        CharacterRig->PlayPresentationCue(CleaningCue);
+       if(IsActorBeingDestroyed())return;
+      }
+     }
      if(Mode->CleanInnSpill(SettlementId,this)){
       if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
      }
@@ -708,6 +734,15 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  const int Shift=MoonfallLivingSimulation::Phase(Now,180.f)
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid"))
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
+    &&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65
+    &&(LivingIntent==TEXT("Cleaning a Spill")||LivingIntent==TEXT("Approaching a Spill"))){
+  if(const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
+   FVector SpillPosition;bool bDrinkSpill=false;
+   if(Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
+  }
+ }
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid")))
   return MaidActivity(Now,GetTypeHash(ResidentId),Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
       MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
