@@ -2216,8 +2216,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 1 ? TEXT("POWER STRIKE")
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
-    DungeonBossAttackLabel = FText::FromString(DragonFury>0&&BossSpecialMove==DragonFury
-      ? UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)):AttackLabel);
+    DungeonBossAttackLabel = FText::FromString(AttackLabel);
+    if(DragonFury>0&&BossSpecialMove==DragonFury)
+     DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)));
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(

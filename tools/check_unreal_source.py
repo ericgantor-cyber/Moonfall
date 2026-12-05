@@ -6811,6 +6811,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                       "COMBO FOLLOW-UP"):
             self.assertIn('TEXT("' + label + '")', enemy)
         self.assertIn("DungeonBossAttackLabel = FText::FromString(AttackLabel);", enemy)
+        self.assertIn("if(DragonFury>0&&BossSpecialMove==DragonFury)", enemy)
+        self.assertIn("MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)", enemy)
+        self.assertLess(enemy.index("DungeonBossAttackLabel = FText::FromString(AttackLabel);"),
+                        enemy.index("MoonfallLegacyDragons::FuryLabel("))
+        self.assertIn("bRegionalBoss&&DivineBossId.IsNone()?MoonfallLegacyDragons::FuryMove", enemy)
         self.assertIn('DungeonBossAttackLabel = FText::FromString(TEXT("COMBO FOLLOW-UP"));', enemy)
         self.assertIn("DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);", enemy)
         self.assertIn("Seconds / Boss->DungeonBossAttackWarningDuration", hud)
