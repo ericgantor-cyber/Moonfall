@@ -55,6 +55,21 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
   TestTrue(TEXT("Unique trophy available"),Hunts.Trophy(Id)!=nullptr);
  }
  TestEqual(TEXT("All hunt receipts"),Hunts.Victories(),Count);
+ MoonfallDragonHunts::FLedger Contracts;
+ TestTrue(TEXT("Accept hunt"),Contracts.Accept(0));
+ TestFalse(TEXT("No duplicate acceptance"),Contracts.Accept(0));
+ TestFalse(TEXT("No early report"),Contracts.Report(0));
+ TestTrue(TEXT("Discover"),Contracts.Discover(0));
+ TestTrue(TEXT("Defeat"),Contracts.Defeat(0));
+ TestEqual(TEXT("Return to warden"),Contracts.QuestState(0),2);
+ TestTrue(TEXT("Report victory"),Contracts.Report(0));
+ TestFalse(TEXT("No duplicate report"),Contracts.Report(0));
+ TestEqual(TEXT("Completed"),Contracts.QuestState(0),3);
+ TestTrue(TEXT("Discovery before acceptance"),Contracts.Discover(1)&&Contracts.Defeat(1)&&Contracts.Accept(1)&&Contracts.Report(1));
+ const MoonfallDragonHunts::FLedger RestoredContracts{Contracts.Discovered,Contracts.Defeated,Contracts.Accepted,Contracts.Reported};
+ TestTrue(TEXT("Persist completed contracts"),RestoredContracts.Valid()&&RestoredContracts.QuestState(0)==3);
+ const MoonfallDragonHunts::FLedger InvalidReport{1u,0u,1u,1u};
+ TestFalse(TEXT("Reject report without victory"),InvalidReport.Valid());
  const MoonfallDragonHunts::FLedger Reloaded{Hunts.Discovered,Hunts.Defeated};
  TestTrue(TEXT("Reloaded hunt snapshot valid"),Reloaded.Valid());
  for(int Id=0;Id<Count;++Id)
