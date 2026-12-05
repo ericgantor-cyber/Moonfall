@@ -11087,6 +11087,12 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
   const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
   const int32 Danger=IsValid(Mode)?Mode->GetRegionalDanger(Region):-1;
   if(Danger>=65)return TEXT("People are uneasy. Stay close to safety.");
+  if(Danger>=0&&Region>=0&&Region<MoonfallLivingSimulation::RegionCount
+     &&Resident->SettlementId!=FName(TEXT("Firstlight"))&&!Resident->bAmbientVisitor
+     &&IsCompanionPartyRestoreReady()){
+   if(const char* Report=MoonfallLivingSimulation::RegionalVictoryReport(Danger,GetDefeatedDungeonBossCount(Region)))
+    return UTF8_TO_TCHAR(Report);
+  }
   if(Danger>=0)return TEXT("Things are calmer here for now.");
   return TEXT("I cannot speak for the roads beyond this place.");
  }
