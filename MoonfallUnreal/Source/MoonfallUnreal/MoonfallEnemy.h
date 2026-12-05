@@ -28,7 +28,7 @@ public:
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
  // Opt-in placed dragon boss. -1 leaves all existing enemy behavior unchanged.
- UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Dragon", meta=(ClampMin="-1",ClampMax="29"))
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Dragon", meta=(ClampMin="-1",ClampMax="37"))
  int32 DragonProfileId = -1;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonTitle;
