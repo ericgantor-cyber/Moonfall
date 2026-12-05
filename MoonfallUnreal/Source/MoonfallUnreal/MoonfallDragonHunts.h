@@ -2,6 +2,7 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonRewards.h"
 namespace MoonfallDragonHunts {
+static_assert(MoonfallDragons::Count>0&&MoonfallDragons::Count<=30,"Hunt receipts must fit positive signed save fields");
 constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
 constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
 struct FLedger {
