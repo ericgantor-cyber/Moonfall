@@ -38,5 +38,15 @@ int main(){
  assert(Wounded(.25f)&&!Wounded(.26f));
  assert(NextMode(EFlightMode::Grounded,true)==EFlightMode::Grounded);
  auto Invalid=L;Invalid.Equipped=99;assert(!Invalid.Valid()&&Invalid.EquippedBonus().Crit==0);
+ // Legacy territories may overlap in receipts. Union must never duplicate rewards.
+ MoonfallDragonHunts::FLedger North,Hell;
+ assert(North.Discover(0)&&North.Defeat(0)&&North.Craft(0)&&North.ToggleEquip(0));
+ assert(Hell.Discover(5)&&Hell.Defeat(5)&&Hell.Craft(5)&&Hell.ToggleEquip(5));
+ assert(MoonfallDragonHunts::MergeLegacy(North,Hell));
+ assert(North.Victories()==2&&North.HasCraft(0)&&North.HasCraft(5)&&North.Equipped==0);
+ const int Before=North.Materials(5);
+ assert(MoonfallDragonHunts::MergeLegacy(North,Hell)&&North.Materials(5)==Before);
+ auto Bad=Hell;Bad.Equipped=8;
+ assert(!MoonfallDragonHunts::MergeLegacy(North,Bad)&&North.Victories()==2);
  std::cout<<"Dragon rules passed (portable only, not a native Unreal build).\n";
 }
