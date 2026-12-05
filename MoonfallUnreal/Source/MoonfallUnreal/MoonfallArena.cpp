@@ -1,5 +1,6 @@
 #include "MoonfallArena.h"
 #include "MoonfallAscendant.h"
+#include "MoonfallDamnationDistrictQuest.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
@@ -590,6 +591,7 @@ void AMoonfallArena::CreateDamnationForecourt(){
   CreateBlock(FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ));
  }
  bDamnationForecourtReady=true;
+ if(bExpanded)PopulateDamnationDistricts();
  if(GetNetMode()!=NM_DedicatedServer){
   auto* Sign=NewObject<UTextRenderComponent>(this,TEXT("DamnationForecourtSign"));
   if(IsValid(Sign)){
@@ -603,6 +605,98 @@ void AMoonfallArena::CreateDamnationForecourt(){
    Sign->SetCanEverAffectNavigation(false);
    AddInstanceComponent(Sign);Sign->RegisterComponent();
   }
+ }
+}
+void AMoonfallArena::PopulateDamnationDistricts(){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!bDamnationForecourtReady)return;
+ namespace D=MoonfallDamnationDistrictQuest;
+ for(int i=0;i<3;++i){
+  const auto& Site=D::Sites[i];
+  for(int witness=0;witness<2;++witness){
+   auto& Slot=witness?DistrictWitnesses[i]:DistrictKeepers[i];
+   if(Slot.IsValid())continue;
+   const FVector Local(witness?Site.WX:Site.KX,witness?Site.WY:Site.KY,60.f);
+   if(!MoonfallAscendant::DistrictPathClear(Local.X,Local.Y))continue;
+   const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+   auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Spawn,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+   if(!IsValid(NPC))continue;
+   NPC->DisplayName=FText::FromString(UTF8_TO_TCHAR(witness?Site.Witness:Site.Keeper));
+   NPC->Greeting=FText::FromString(UTF8_TO_TCHAR(witness?"There is more to Dom's history than his crown.":Site.Clue));
+   NPC->ResidentId=FName(*FString::Printf(TEXT("DamnationDistrict_%d_%d"),i,witness));
+   NPC->SocialRole=FName(TEXT("QuestGiver"));NPC->bEssentialQuestGiver=true;
+   NPC->bUsePersonalityRoutines=false;NPC->bAllowLocalScoutGuidance=false;NPC->InteractRange=300.f;
+   NPC->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictResident")));
+   Slot=NPC;NPC->FinishSpawning(Spawn);
+  }
+ }
+}
+bool AMoonfallArena::IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&
+     FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&Evidence>=0&&Evidence<=2&&
+     AuthorizedDistrict==District&&AuthorizedEvidence==Evidence;
+}
+bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply){
+ namespace D=MoonfallDamnationDistrictQuest;
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Resident)||!IsValid(Hero)||
+    Resident->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||!Resident->CanHeroInteract(Hero)||
+    UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!bDamnationForecourtReady||!bExpandDamnationDistricts)return false;
+ for(int i=0;i<3;++i){
+  const bool keeper=DistrictKeepers[i].Get()==Resident,witness=DistrictWitnesses[i].Get()==Resident;
+  if(!keeper&&!witness)continue;
+  const auto Commit=[&](D::Evidence E){
+   TGuardValue<int32> G1(AuthorizedDistrict,i),G2(AuthorizedEvidence,int(E));
+   return Hero->CommitDamnationDistrictEvidence(this,i,int(E));
+  };
+  const auto& Site=D::Sites[i];
+  int Mask=Hero->GetDamnationDistrictEvidence();
+  if(keeper&&!D::Has(Mask,i,D::Evidence::Clue)){
+   if(!Commit(D::Evidence::Clue)){Reply=FText::FromString(TEXT("Your investigation could not be saved. Speak again."));return true;}
+   Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if((DistrictDefeatedRuntime&(1<<i))&&!D::Has(Mask,i,D::Evidence::Guard)){
+   Commit(D::Evidence::Guard);Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if(witness&&D::Has(Mask,i,D::Evidence::Clue)&&D::Has(Mask,i,D::Evidence::Guard)&&!D::Has(Mask,i,D::Evidence::Testimony)){
+   if(!Commit(D::Evidence::Testimony)){Reply=FText::FromString(TEXT("Your testimony could not be saved. Speak again."));return true;}
+   Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if(keeper&&D::Has(Mask,i,D::Evidence::Clue)&&!D::Has(Mask,i,D::Evidence::Guard)&&
+     !(DistrictDefeatedRuntime&(1<<i))&&!DistrictGuardians[i].IsValid()){
+   const FVector Local(Site.GX,Site.GY,60.f);
+   if(MoonfallAscendant::DistrictPathClear(Local.X,Local.Y)){
+    const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+    auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+    if(IsValid(Enemy)){
+     Enemy->bElite=true;Enemy->bBoss=false;Enemy->RaceId=3+i;Enemy->TacticalPersonality=i+1;
+     Enemy->Health*=1.4f;Enemy->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictGuardian")));
+     DistrictGuardians[i]=Enemy;Enemy->FinishSpawning(Spawn);
+    }
+   }
+  }
+  if(D::Has(Mask,i,D::Evidence::Testimony)){
+   FString Line=UTF8_TO_TCHAR(Site.Secret);
+   if(D::Completed(Mask)==3)Line+=TEXT(" The three accounts are united. Dom's broken oath binds all three districts.");
+   Reply=FText::FromString(Line);
+  }else if(D::Has(Mask,i,D::Evidence::Guard))Reply=FText::FromString(TEXT("The guardian has fallen. Seek the district witness."));
+  else if(witness&&!D::Has(Mask,i,D::Evidence::Clue))Reply=FText::FromString(TEXT("Speak to the district keeper first."));
+  else Reply=FText::FromString(UTF8_TO_TCHAR(Site.Clue));
+  return true;
+ }
+ return false;
+}
+void AMoonfallArena::NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Enemy)||Enemy->GetOwner()!=this||
+    !FMath::IsFinite(Enemy->Health)||Enemy->Health>0.f)return;
+ for(int i=0;i<3;++i){
+  if(DistrictGuardians[i].Get()!=Enemy)continue;
+  DistrictDefeatedRuntime|=1<<i;
+  if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0))){
+   TGuardValue<int32> G1(AuthorizedDistrict,i),G2(AuthorizedEvidence,1);
+   Hero->CommitDamnationDistrictEvidence(this,i,1);
+  }
+  return;
  }
 }
 bool AMoonfallArena::GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnPoint) const{
