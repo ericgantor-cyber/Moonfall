@@ -4114,7 +4114,7 @@ void AMoonfallCombatHUD::DrawHUD()
  // Preview hunt collection shares the existing HUD, with no per-frame actor scan.
  if(GetWorld() && HudViewport.Width>=620 && HudViewport.Height>=480) {
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
-  if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->IsDragonSaveBlocked()||Preview->GetDragonContractsCompleted()>0||Preview->GetDragonQuestState(0)>0||Preview->GetDragonQuestState(1)>0||Preview->GetDragonQuestState(2)>0||Preview->GetDragonQuestState(3)>0||Preview->GetDragonQuestState(4)>0||Preview->GetDragonQuestState(6)>0||Preview->GetDragonQuestState(7)>0)) {
+  if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->GetDragonClueCount()>0||Preview->IsDragonSaveBlocked()||Preview->GetDragonContractsCompleted()>0||Preview->GetDragonQuestState(0)>0||Preview->GetDragonQuestState(1)>0||Preview->GetDragonQuestState(2)>0||Preview->GetDragonQuestState(3)>0||Preview->GetDragonQuestState(4)>0||Preview->GetDragonQuestState(6)>0||Preview->GetDragonQuestState(7)>0)) {
    int32 Active=0;
    for(int32 I=0;I<3;++I) if(Preview->GetIslandQuestState(I)==1) ++Active;
    const float X=HudViewport.Width-270.f,Y=Active>0?146.f+22.f*Active:110.f;
@@ -4122,7 +4122,7 @@ void AMoonfallCombatHUD::DrawHUD()
    HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
    HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):TEXT("")),
       FLinearColor::White,X+8,Y+27,nullptr,.74f);
-   HudText(FString::Printf(TEXT("Hunt contracts completed: %d"),Preview->GetDragonContractsCompleted()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
+   HudText(FString::Printf(TEXT("Contracts: %d | Lore: %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
   }
  }
  // Local direction and straight-line distance only; no fabricated navigation route.
