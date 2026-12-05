@@ -1000,7 +1000,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      WindupEndsAt = -1.f;
      NextAttackAt = Now + Profile.Recovery * MoonfallAquatic::RecoveryScale(AquaticPhase);
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
-     UMoonfallSfxSubsystem::Emit(this,FName(TEXT("AquaticAttack")),Position);
+     static const FName AquaticCues[]={FName(TEXT("AquaticBite")),FName(TEXT("AquaticRam")),FName(TEXT("AquaticShock")),
+      FName(TEXT("AquaticLunge")),FName(TEXT("AquaticRazor")),FName(TEXT("AquaticCrush"))};
+     const FName AquaticCue=AquaticProfileId>=0&&AquaticProfileId<UE_ARRAY_COUNT(AquaticCues)
+      ?AquaticCues[AquaticProfileId]:FName(TEXT("AquaticAttack"));
+     UMoonfallSfxSubsystem::Emit(this,AquaticCue,Position);
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
      if (MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection)) {
       const bool bParried = Move.bUnblockable
@@ -1478,6 +1482,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LockedAttackDirection = Difference.GetSafeNormal2D();
    WindupEndsAt = Now + CurrentWindup;
    BossWarningEndTime = WindupEndsAt;
+   UMoonfallSfxSubsystem::Emit(this,bBoss?FName(TEXT("BossTell")):FName(TEXT("EnemyTell")),GetActorLocation());
    if (bBoss && !DungeonBossFamily.IsNone()
        && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))) {
     DungeonBossAttackLabel = FText::FromString(TEXT("COMBO FOLLOW-UP"));
@@ -2041,6 +2046,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      LockedCompanionTarget.Reset();
      CommittedSwordAngle=-1;
      WindupEndsAt=Now+CurrentWindup;
+     UMoonfallSfxSubsystem::Emit(this,bChooseWard?FName(TEXT("WardTell")):FName(TEXT("HealTell")),GetActorLocation());
      if(bChooseWard)OnSupportWardTelegraphed(Aim,CurrentWindup);
      else OnSupportHealTelegraphed(Aim,CurrentWindup);
      return;
@@ -2226,7 +2232,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
      ? MoonfallOmniattack::EnemyAngle(Pattern) : -1;
    WindupEndsAt = Now + CurrentWindup;
-   UMoonfallSfxSubsystem::Emit(this,bBoss?FName(TEXT("BossTell")):FName(TEXT("EnemyTell")),GetActorLocation());
+   UMoonfallSfxSubsystem::Emit(this,bBoss?FName(TEXT("BossTell")):bRangedCombatRole?(bCasterCombatRole?FName(TEXT("CasterTell")):FName(TEXT("RangedTell"))):FName(TEXT("EnemyTell")),GetActorLocation());
    if(bRangedCombatRole){
     LockedRangedAimPoint=HeroPosition+FVector(0.f,0.f,55.f);
     if(!LockedRangedAimPoint.ContainsNaN()){
