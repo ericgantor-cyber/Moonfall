@@ -416,7 +416,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,GetTypeHash(ResidentId),
     bUsePersonalityRoutines&&bPatronRole&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
     bSafePatron&&InnGatheringPoint&&!InnGatheringPoint->ContainsNaN()
-    &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(700.0)
+    &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(900.0)
     &&FMath::Abs(InnGatheringPoint->Z-AuthoredHomeLocation.Z)<=50.0);
  const bool bVisiting=Patron!=PatronActivity::None;
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
@@ -437,11 +437,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   const FName Previous=LastPatronPresentationCue;LastPatronPresentationCue=PatronCue;
   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
    if(!PatronCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
        &&CharacterRig->HasPresentationCue(PatronCue))CharacterRig->PlayPresentationCue(PatronCue);
   }
  }
- if(bAtInn)return;
+ if(IsActorBeingDestroyed()||bAtInn)return;
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");return;
@@ -451,8 +452,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ const bool bPauseNearHero=(bVisiting||bReturningFromInn)?
+    FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
+      bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
