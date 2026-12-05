@@ -1020,6 +1020,9 @@ void AMoonfallCombatHUD::DrawHUD()
        Hero->Experience,Hero->ExperienceToNextLevel);
    const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+   const bool bDragonWarden=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")));
+   const bool bDragonClue=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")));
+   const auto* HuntReward=bDragonWarden?MoonfallDragonRewards::Get(Resident->DragonContractId):nullptr;
    const bool bIslandTrader=IsValid(IslandPreview) && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
        && Resident->ResidentId==FName(TEXT("MoonwatchTrader"));
    const FString QuestAction = bIslandTrader
@@ -1152,7 +1155,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && !bDragonWarden && !bDragonClue && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1162,6 +1165,11 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString ContextStatus=bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
+   if(bDragonWarden||bDragonClue) {
+    const int State=IslandPreview->GetDragonQuestState(Resident->DragonContractId);
+    const TCHAR* Status=State==0?TEXT("Available"):State==1?TEXT("Hunt active"):State==2?TEXT("Report victory"):State==3?TEXT("Complete"):TEXT("Unavailable");
+    DisplayContext=bDragonClue?FString(TEXT("DRAGON LORE")):FString::Printf(TEXT("HUNT | %s"),Status);
+   }
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
@@ -1187,6 +1195,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
+    else if(HuntReward)DrawText(FString::Printf(TEXT("%s: %d"),UTF8_TO_TCHAR(HuntReward->Material),IslandPreview->GetDragonMaterials(Resident->DragonContractId)),FLinearColor(.76f,.87f,.68f),L+18.f,T+H-58.f,nullptr,.74f);
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor
        ? TEXT("Road encounter  |  Talk to hear their story")
        : bNoContract ? TEXT("Talk to hear this resident's story")
@@ -1221,6 +1230,17 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    else if(Hero->bResidentMoralMenu){
     DrawText(MoralReview.IsEmpty()?FString(TEXT("Choose an outcome to review")):MoralReview,FLinearColor(0.96f,0.82f,0.58f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
+   }
+   else if(HuntReward) {
+    const auto B=MoonfallDragonRewards::Bonus(Resident->DragonContractId);
+    const int Values[]={B.Crit,B.Haste,B.Mastery,B.Versatility,B.Armor,B.Mana,B.Stamina};
+    const TCHAR* Labels[]={TEXT("Crit"),TEXT("Haste"),TEXT("Mastery"),TEXT("Versatility"),TEXT("Mitigation"),TEXT("Mana regen"),TEXT("Stamina regen")};
+    FString Stats;
+    for(int I=0;I<7;++I)if(Values[I]>0) {
+     if(!Stats.IsEmpty())Stats+=TEXT(" | ");
+     Stats+=FString::Printf(TEXT("+%.1f%% %s"),Values[I]/100.f,Labels[I]);
+    }
+    DrawText(Stats,FLinearColor(.85f,.78f,.98f),L+18.f,T+99.f,nullptr,W<390.f?.6f:.72f);
    }
    else if (bQuestRewardVisible) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);
@@ -4137,7 +4157,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 Rows=FMath::Min(Limit,Preview->GetActiveDragonContracts());
    HudRect(FLinearColor(.025f,.045f,.07f,.92f),X,Y,276.f,72.f+32.f*Rows);
    HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
-   HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):TEXT("")),
+   HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):!Preview->IsDragonSaveEnabled()?TEXT(" (session)"):TEXT("")),
       FLinearColor::White,X+8,Y+27,nullptr,.74f);
    HudText(FString::Printf(TEXT("Contracts %d | Lore %d | Relics %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount(),Preview->GetDragonCraftCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
    int32 Row=0;
