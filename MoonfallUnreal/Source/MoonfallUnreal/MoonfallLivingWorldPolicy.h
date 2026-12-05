@@ -197,6 +197,17 @@ static_assert(ResolveSocialOutcome(70,70,true,false,3)==SocialOutcome::Ordinary,
 static_assert(ResolveSocialOutcome(25,70,true,false,5)==SocialOutcome::Disappointment,"Unequal friendship expectations");
 static_assert(SocialExchangeDelta(61,true,SocialOutcome::FriendlyConflict)==-1&&SocialExchangeDelta(60,true,SocialOutcome::FriendlyConflict)==0,"Incidental conflict cannot erase friendship");
 static_assert(SocialExchangeDelta(70,true,SocialOutcome::Disappointment)==0,"Disappointment is not punishment");
+// Social jealousy needs an actual witnessed friendly encounter, a strong
+// existing attachment and unequal familiarity. It never changes trust.
+constexpr bool MayFeelSocialJealousy(int attachment,int reverseAttachment,int otherTrust,int pairTrust,Personality observer,unsigned roll){
+ if(attachment<60||reverseAttachment<15||otherTrust<0||otherTrust>=15||pairTrust<15)return false;
+ const unsigned chance=observer.Kind==Temperament::Proud?25u:observer.Kind==Temperament::Reserved?15u:observer.Kind==Temperament::Patient?5u:10u;
+ return roll%100u<chance;
+}
+static_assert(MayFeelSocialJealousy(70,30,0,20,PersonalityFor(4),15),"Proud friend may feel left out");
+static_assert(!MayFeelSocialJealousy(70,30,0,20,PersonalityFor(3),15),"Patient friend is less reactive");
+static_assert(!MayFeelSocialJealousy(20,30,0,20,PersonalityFor(4),0),"Established attachment required");
+static_assert(!MayFeelSocialJealousy(70,30,20,20,PersonalityFor(4),0),"Familiar third party reduces insecurity");
 constexpr bool LoyalPair(int first,int second){return first>=80&&second>=80;}
 static_assert(LoyalPair(80,80)&&!LoyalPair(80,79),"Mutual loyalty only");
 // Rank equally eligible casual partners by mutual trust, without overriding
