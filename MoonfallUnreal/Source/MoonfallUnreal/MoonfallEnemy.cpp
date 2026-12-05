@@ -1143,10 +1143,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    return;
   }
-  const bool bAtLanding=FVector::DistSquared(Origin,DragonLandingGoal)<=FMath::Square(12.f);
+  const bool bAtLanding=Mode==EFlightMode::Landing&&FVector::DistSquared(Origin,DragonLandingGoal)<=FMath::Square(12.f);
+  bool bLandingSupported=false;
+  if(bAtLanding){
+   FCollisionQueryParams TouchdownQuery(SCENE_QUERY_STAT(MoonfallDragonTouchdown),false);
+   TouchdownQuery.AddIgnoredActor(this);TouchdownQuery.AddIgnoredActor(Hero);
+   FHitResult Floor;
+   bLandingSupported=GetWorld()->LineTraceSingleByChannel(Floor,Origin,Origin-FVector(0,0,180),ECC_Visibility,TouchdownQuery)
+      &&MoonfallDragonTactics::SupportedLanding(float(Floor.ImpactNormal.Z),float(Origin.Z-Floor.ImpactPoint.Z));
+  }
   if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
   else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
-  else if (Mode==EFlightMode::Landing && bAtLanding) ChangeMode(EFlightMode::Grounded);
+  else if (Mode==EFlightMode::Landing && bAtLanding && bLandingSupported) ChangeMode(EFlightMode::Grounded);
   else if (Now>=DragonModeUntil && Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
   }
@@ -1154,7 +1162,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if(Now<PostureBrokenUntil) { CancelDragonAttack(); return; }
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
-   if(Mode==EFlightMode::Landing) Destination=DragonLandingGoal;
+   if(Mode==EFlightMode::Landing) {
+    Destination=DragonLandingGoal;
+    Destination.Z+=MoonfallDragonTactics::LandingClearance(float((Origin-Destination).Size2D()),float(Origin.Z-Destination.Z));
+   }
    if (Mode==EFlightMode::Circling) {
     const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f + MoonfallDragonTactics::OrbitOffset(DragonProfileId,DragonPopulationId);
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
@@ -1164,12 +1175,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
     if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
     AddActorWorldOffset(Step,true,&MoveHit);
-    if(Mode==EFlightMode::Landing&&MoveHit.bBlockingHit&&Now>=DragonLandingRetryAt) {
+    const bool bStalled=Step.SizeSquared()>FMath::Square(1.f)&&FVector::DistSquared(Origin,GetActorLocation())<FMath::Square(.5f);
+    if(Mode==EFlightMode::Landing&&(MoveHit.bBlockingHit||bStalled||(bAtLanding&&!bLandingSupported))&&Now>=DragonLandingRetryAt) {
      // Try one alternate supported pad per retry, never teleport or disable collision.
      DragonLandingRetryAt=Now+.4f;
-     DragonLandingCandidate=(DragonLandingCandidate+1)%9;
-     const float A=float(DragonLandingCandidate-1)*PI/4.f;
-     const FVector Shift=DragonLandingCandidate==0?FVector::ZeroVector:FVector(FMath::Cos(A)*450.f,FMath::Sin(A)*450.f,0);
+     DragonLandingCandidate=MoonfallDragonTactics::NextLandingPad(DragonLandingCandidate);
+     const float A=float(MoonfallDragonTactics::LandingAngle(DragonLandingCandidate))*PI/4.f;
+     const float R=MoonfallDragonTactics::LandingRadius(DragonLandingCandidate);
+     const FVector Shift(FMath::Cos(A)*R,FMath::Sin(A)*R,0);
      const FVector Probe=DungeonHomePosition+Shift;
      FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
      LandingQuery.AddIgnoredActor(this);
