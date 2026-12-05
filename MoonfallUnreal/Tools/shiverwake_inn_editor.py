@@ -188,6 +188,11 @@ def install_shiverwake_inns(actors, npc_class):
                 ("roof",(x,y,330),(3.6,2.6,.18)),
                 ("left post",(x-155,y+100,165),(.16,.16,3.3)),
                 ("right post",(x+155,y+100,165),(.16,.16,3.3)),
+                ("bar base",(x,y-145,45),(2.8,.55,.9)),
+                ("bar top",(x,y-145,94),(3,.75,.08)),
+                ("kitchen base",(x,y+360,42),(.6,1.15,.84)),
+                ("kitchen worktop",(x,y+360,88),(.75,1.3,.08)),
+
             ):
                 label = name + " " + part
                 if labels.get(label):
