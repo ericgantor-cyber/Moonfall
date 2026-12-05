@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallDragonPopulation.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -5404,7 +5405,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bOptionsOpen = false;
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bDragonBestiaryOpen=false;
   QuestLogSelection = 0;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
@@ -5634,10 +5635,12 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
  } else bQuestLogOpen=!bQuestLogOpen;
+ bDragonBestiaryOpen=false;
  QuestLogSelection=0;
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
+ if(bDragonBestiaryOpen){const int R=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);DragonBestiaryRow=FMath::Clamp(FMath::Clamp(DragonBestiaryRow,0,MoonfallDragonPopulation::Regions[R].Count-1)+Direction,0,MoonfallDragonPopulation::Regions[R].Count-1);return;}
  const int Last=FMath::Max(0,MoonfallQuestJournal::Count(GetActiveQuestMask())-1);
  QuestLogSelection=FMath::Clamp(FMath::Clamp(QuestLogSelection,0,Last)+Direction,0,Last);
 }
@@ -5649,13 +5652,14 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
  int32 ViewW=0, ViewH=0;
  PC->GetViewportSize(ViewW,ViewH);
  if (ViewW<300 || ViewH<240) return;
+ if(bDragonBestiaryOpen){StepDragonBestiaryRegion(Direction);return;}
  namespace J=MoonfallQuestJournal;
  const auto AtlasViewport=MoonfallMenuScale::Viewport(float(ViewW),float(ViewH));
  QuestLogSelection=J::SelectPage(QuestLogSelection,J::PageRows(AtlasViewport.Height),
      J::Count(GetActiveQuestMask()),Direction);
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(!bAtlasOpen||!bQuestLogOpen||bDragonBestiaryOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -5671,7 +5675,7 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  bManualQuestTracking=true;
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(!bAtlasOpen||!bQuestLogOpen||bDragonBestiaryOpen) return;
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -5681,7 +5685,7 @@ void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
  if (bTalentWebOpen) return;
  // Tab remains the Atlas Chronicle shortcut and NEVER changes C pages.
  if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;
- if (bQuestLogOpen) return;
+ if (bQuestLogOpen) {ToggleDragonBestiary();return;}
  ResetStrongholdTravelSelection();
  bAtlasChronicleFocus = !bAtlasChronicleFocus;
  // An untouched selection follows the recommended revealed chapter. Once a
@@ -5868,14 +5872,14 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
- bQuestLogOpen=false;
+ bQuestLogOpen=false; bDragonBestiaryOpen=false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
- if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
+ if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; bDragonBestiaryOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
  if (FocusedResident.IsValid()) CloseResidentContext();
  if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
@@ -9663,7 +9667,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentRespecArmed = false;
  if (bQuestLogOpen) {
   bAtlasOpen = false;
-  bQuestLogOpen = false;
+  bQuestLogOpen = false; bDragonBestiaryOpen=false;
   QuestLogSelection = 0;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
@@ -9710,7 +9714,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen = false; bDragonBestiaryOpen=false;QuestLogSelection = 0;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
@@ -10906,6 +10910,13 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      ToggleQuestLog(); return;
     }
     if(bQuestLogOpen) {
+     if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+12.f&&MouseX<=PanelL+132.f){ToggleDragonBestiary();return;}
+     if(bDragonBestiaryOpen){
+      if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-92.f&&MouseX<=PanelL+PanelW-52.f){StepDragonBestiaryRegion(-1);return;}
+      if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-48.f&&MouseX<=PanelL+PanelW-8.f){StepDragonBestiaryRegion(1);return;}
+      if(MouseY>=PanelT+PanelH-25.f){StepQuestLog(MouseX<PanelL+PanelW*.5f?-1:1);return;}
+      return;
+     }
      if (QuestButtons.HitAuto(MouseX-PanelL,MouseY-PanelT)) { ResetQuestTracking(); return; }
      const int Rows=MoonfallQuestJournal::PageRows(AtlasViewport.Height);
      const int Count=MoonfallQuestJournal::Count(GetActiveQuestMask());
@@ -11926,4 +11937,16 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  }
  if (Reward.LevelsGained > 0) OnHealthChanged(Health, MaxHealth);
  return true;
+}
+
+void AMoonfallHeroPawn::ToggleDragonBestiary(){
+ if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;
+ bDragonBestiaryOpen=!bDragonBestiaryOpen;
+ DragonBestiaryRegion=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);
+ DragonBestiaryRow=0;
+}
+void AMoonfallHeroPawn::StepDragonBestiaryRegion(int32 Direction){
+ if(!bAtlasOpen||!bQuestLogOpen||!bDragonBestiaryOpen)return;
+ DragonBestiaryRegion=MoonfallDragonPopulation::StepRegion(DragonBestiaryRegion,Direction);
+ DragonBestiaryRow=0;
 }
