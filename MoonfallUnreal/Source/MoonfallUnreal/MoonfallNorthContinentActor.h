@@ -24,6 +24,8 @@ public:
  TObjectPtr<UInstancedStaticMeshComponent> DragonLairFloors;
  UPROPERTY(Transient)
  TArray<TObjectPtr<class AMoonfallEnemy>> PreviewDragons;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class AMoonfallWorldNPC>> PreviewDragonWardens;
 
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> ProvincePads;
