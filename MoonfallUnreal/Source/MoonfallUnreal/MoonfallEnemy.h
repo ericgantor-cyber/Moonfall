@@ -4,6 +4,7 @@
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallAINutrition.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -46,6 +47,12 @@ public:
  bool bDragonFeeding=false;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonFed(float HealthRestored);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIFeeding=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ int32 AIFoodDiet=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
+ void OnAIFed(float HealthRestored);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
  float GetAquaticWarningRemaining(float Now) const;
@@ -290,6 +297,7 @@ private:
  float DragonGroundHoldUntil=-1.f;
  float DragonGroundBlockedSince=-1.f;
  float DragonFlightBlockedSince=-1.f;
+ MoonfallAINutrition::FState AINutrition;
  float DragonMealDueAt=-1.f,DragonFoodScanAt=-1.f,DragonFoodGiveUpAt=-1.f,DragonMealEndsAt=-1.f;
  TWeakObjectPtr<AActor> DragonFoodTarget;
  TWeakObjectPtr<AActor> DragonGeneratedFood;

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallAINutrition.h"
 #include "MoonfallWorldNPC.generated.h"
 class UStaticMeshComponent;
 class AMoonfallHeroPawn;
@@ -54,6 +55,15 @@ public:
  bool bAllowLocalScoutGuidance=true;
  // Refreshed by the existing budgeted world pulse, not per-frame Tick.
  void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
+ void AdvanceNutrition(float Now,bool bOccupied);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bEatingMeal=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 FoodDiet=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 MealsEaten=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Nutrition")
+ void OnMealFinished();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  int32 LocalWelfareScore=0;
  int32 GetLocalRegionalDanger() const;
@@ -61,6 +71,7 @@ public:
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ MoonfallAINutrition::FState Nutrition;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:

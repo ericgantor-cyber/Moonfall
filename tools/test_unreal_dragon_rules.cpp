@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAINutrition.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonHunts.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCampaignDragonSites.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonPopulation.h"
@@ -508,6 +509,20 @@ int main(){
   assert(EncounterFeeding(-1).Interval==0.f);
   for(int OriginalId=0;OriginalId<5;++OriginalId)assert(EncounterFeeding(LegacyFeedingSpecies(OriginalId)).Interval>0.f);
   assert(LegacyFeedingSpecies(-1)==-1&&LegacyFeedingSpecies(5)==-1);
+  const auto RationPlan=MoonfallAINutrition::Plan(0,unsigned(Id),false,false,false,false);
+  MoonfallAINutrition::FState RationState;
+  assert(!MoonfallAINutrition::Advance(RationState,RationPlan,0.f,true));
+  assert(!MoonfallAINutrition::Advance(RationState,RationPlan,RationState.Due,true)&&RationState.Eating);
+  const float RationEnd=RationState.Ends;
+  assert(!MoonfallAINutrition::Advance(RationState,RationPlan,RationEnd,false)&&!RationState.Eating);
+  assert(!MoonfallAINutrition::Advance(RationState,RationPlan,RationEnd+1.f,true)&&RationState.Eating);
+  assert(MoonfallAINutrition::Advance(RationState,RationPlan,RationState.Ends,true)&&RationState.Meals==1u);
+  assert(MoonfallAINutrition::Restore(RationPlan,99.f,100.f)==1.f);
+  assert(MoonfallAINutrition::Restore(RationPlan,0.f,100.f)==0.f);
+  assert(MoonfallAINutrition::Plan(8,0u,false,false,false,true).Diet==MoonfallAINutrition::EDiet::Plants);
+  assert(MoonfallAINutrition::Plan(0,0u,true,false,false,false).Diet==MoonfallAINutrition::EDiet::Fish);
+  assert(MoonfallAINutrition::Plan(0,0u,false,true,false,false).Diet==MoonfallAINutrition::EDiet::Essence);
+  assert(MoonfallAINutrition::Plan(0,0u,false,false,true,false).Diet==MoonfallAINutrition::EDiet::Meat);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

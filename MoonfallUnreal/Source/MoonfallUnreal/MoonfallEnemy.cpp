@@ -937,6 +937,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   bDragonFeeding=false;DragonFoodTarget.Reset();DragonMealEndsAt=-1.f;
+  MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1057,6 +1058,25 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!IsValid(Hero) || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f) return;
  }
  const bool Staggered = Now < HitReactionEndsAt;
+ // Every non-dragon combat actor has a bounded individual nutrition clock.
+ // Do not stall combat, return-to-post, movement, or boss phase processing.
+ if(HasAuthority()&&DragonProfileId<0&&!MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,
+      bBoss&&!DungeonBossFamily.IsNone()&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))),!DivineBossId.IsNone())){
+  const bool bAquaticMeal=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const bool bBeastMeal=ActorHasTag(FName(TEXT("MoonfallBeast")))||ActorHasTag(FName(TEXT("MoonfallWildlife")))||ActorHasTag(FName(TEXT("MoonfallLivestock")));
+  const bool bPracticeMeal=ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")));
+  const auto NutritionPlan=MoonfallAINutrition::Plan(RaceId,GetUniqueID(),bAquaticMeal,!DivineBossId.IsNone()||ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct"))),bBeastMeal,false);
+  AIFoodDiet=static_cast<int32>(NutritionPlan.Diet);
+  const bool bSafeMeal=!Staggered&&Now>=PostureBrokenUntil&&Now>=BossPhaseMessageUntil&&WindupEndsAt<0.f&&!bComboSecondHitActive&&!bComboSecondHitPending&&!bCompanionAttackCommitted&&!bSupportCastCommitted&&!bSupportWardCommitted&&!bDivineSignatureActive&&Now-LastHitTime>=12.f&&Now-LastSawHeroAt>=12.f&&Now>=SearchTravelEndsAt&&Now>=InvestigationEndsAt&&
+   FVector::DistSquared2D(GetActorLocation(),DungeonHomePosition)<=FMath::Square(350.f)&&FVector::DistSquared2D(GetActorLocation(),Hero->GetActorLocation())>FMath::Square(2400.f);
+  const bool bCompletedMeal=MoonfallAINutrition::Advance(AINutrition,NutritionPlan,Now,bSafeMeal);
+  bAIFeeding=AINutrition.Eating;
+  if(bCompletedMeal){
+   const float Restored=bPracticeMeal?0.f:MoonfallAINutrition::Restore(NutritionPlan,Health,MaxHealthAtSpawn);
+   Health+=Restored;OnAIFed(Restored);
+   if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;
+  }
+ }
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
     FString::Printf(TEXT("BOSS PHASE %d"),BossPhase),

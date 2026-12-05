@@ -1,0 +1,31 @@
+#pragma once
+#include <cmath>
+// Shared portable nutrition policy. A meal uses personal provisions rather
+// than player inventory, NPC stock, quest items or a living target.
+namespace MoonfallAINutrition {
+enum class EDiet { Mixed, Meat, Plants, Fish, Essence };
+struct FPlan {float Interval,Duration,Recovery;EDiet Diet;};
+constexpr FPlan Plan(int Race,unsigned Seed,bool Aquatic,bool Supernatural,bool Beast,bool Resident){
+ const auto Diet=Supernatural?EDiet::Essence:Aquatic?EDiet::Fish:Beast?EDiet::Meat:Race==8?EDiet::Plants:EDiet::Mixed;
+ return { (Resident?180.f:Aquatic?100.f:Beast?90.f:120.f)+float(Seed%17u)*3.f,Resident?5.f:3.f,Resident?0.f:.02f,Diet};
+}
+struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
+inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
+inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
+ if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||!std::isfinite(P.Duration)||P.Interval<=0.f||P.Duration<=0.f){Interrupt(S);return false;}
+ if(S.Last>=0.f&&(Now<S.Last||Now-S.Last>15.f))Interrupt(S);
+ S.Last=Now;
+ if(!std::isfinite(S.Due)||S.Due<0.f)S.Due=Now+P.Interval;
+ if(!Safe){Interrupt(S);return false;}
+ if(Now<S.Due)return false;
+ if(!S.Eating){S.Eating=true;S.Ends=Now+P.Duration;return false;}
+ if(Now<S.Ends)return false;
+ Interrupt(S);S.Due=Now+P.Interval;if(S.Meals<1000000u)++S.Meals;
+ return true;
+}
+inline float Restore(const FPlan& P,float Health,float Maximum){
+ if(!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=Health||!std::isfinite(P.Recovery)||P.Recovery<=0.f)return 0.f;
+ const float Cap=Maximum*P.Recovery;
+ return Maximum-Health<Cap?Maximum-Health:Cap;
+}
+}

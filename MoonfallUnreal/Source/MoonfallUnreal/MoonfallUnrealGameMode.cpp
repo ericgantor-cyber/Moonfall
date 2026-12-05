@@ -1132,6 +1132,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      }
     }
    }
+   if(auto* Visitor=Cast<AMoonfallWorldNPC>(Active)){
+    Visitor->AdvanceNutrition(Now,bTalkingToVisitor||bCombatNearby||ActiveSupplyRegion>=0);
+    if(!IsValid(Active)||Active->IsActorBeingDestroyed())return;
+   }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
     Active->Destroy();
@@ -1210,7 +1214,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
-      if(bRecruited||ReturningCompanion.Get()==NPC)return;
+      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));
+      if(!IsValid(NPC)||NPC->IsActorBeingDestroyed()||bRecruited||ReturningCompanion.Get()==NPC)return;
       const int32 Bond=NPC->GetBondWithHero(Hero);
       if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
        if(TryAdvanceWantedGuard(NPC,Hero,bPursuitBudgetUsed)){
