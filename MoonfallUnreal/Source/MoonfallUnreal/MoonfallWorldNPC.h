@@ -21,6 +21,9 @@ public:
  void OnInnSpill(bool bDrink);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnInnSpillCleaned(bool bDrink);
+ // Local reaction only: authored glance, gesture or brief spoken line.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnNearbyInnSpill(bool bDrink);
  // Merchants, blacksmiths, innkeepers and quest givers are protected.
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
@@ -67,6 +70,7 @@ private:
  FName LastEnvironmentPresentationCue = NAME_None;
  FName LastPatronPresentationCue=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
+ bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
