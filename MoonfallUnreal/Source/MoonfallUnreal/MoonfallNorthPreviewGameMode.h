@@ -29,7 +29,8 @@ public:
  bool DiscoverDragon(int32 Id);
  bool DefeatDragon(int32 Id);
  bool IsDragonSaveBlocked() const {return bDragonSaveBlocked;}
- bool IsDragonSaveDirty() const {return bDragonSaveDirty;}
+ bool IsDragonSaveDirty() const {return bDragonSaveEnabled&&bDragonSaveDirty;}
+ bool IsDragonSaveEnabled() const {return bDragonSaveEnabled;}
 
  int32 GetDragonQuestState(int32 Id) const {return DragonHunts.QuestState(Id);}
  bool InvestigateDragon(int32 Id);
