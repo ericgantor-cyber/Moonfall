@@ -150,7 +150,7 @@ static_assert(DiplomacyProgress(1,0)==1&&DiplomacyProgress(3,0)==2);
 static_assert(NextDiplomaticQuest(0)==0&&NextDiplomaticQuest(3)==1&&NextDiplomaticQuest(1023)==-1);
 static_assert(NextDiplomaticQuest(15)==2&&NextDiplomaticQuest(1024)==-1);
 inline constexpr const char* PathTitles[PathCount]={"Hands of Mercy","Shadow of Dread","Common Ground"};
-inline constexpr const char* PathObjectives[PathCount]={"AID DECISIONS","THREAT DECISIONS","RESIDENT CONTRACTS"};
+inline constexpr const char* PathObjectives[PathCount]={"AID DECISIONS","HARMFUL DECISIONS","RESIDENT CONTRACTS"};
 constexpr int PathTarget(int path){return path==2?3:path>=0&&path<2?6:0;}
 constexpr int PathForAlignment(int score){return score>=100?0:score<=-100?1:2;}
 constexpr bool PathActive(int path,int score,int progress){
