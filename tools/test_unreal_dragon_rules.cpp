@@ -286,6 +286,14 @@ int main(){
   assert(DiveFinished(Dive,false,false,std::numeric_limits<float>::quiet_NaN()));
   const auto LegacyDive=DiveStyle(D.Species,-1);
   assert(LegacyDive.HalfWidth==DiveHalfWidth&&LegacyDive.Overshoot==160.f&&!LegacyDive.FlyThrough);
+  assert(CanClimbAfterDive(D.Species,Id,false,false,false,true,0.f)==Dive.FlyThrough);
+  assert(!CanClimbAfterDive(D.Species,Id,true,false,false,true,0.f));
+  assert(!CanClimbAfterDive(D.Species,Id,false,true,false,true,0.f));
+  assert(!CanClimbAfterDive(D.Species,Id,false,false,true,true,0.f));
+  assert(!CanClimbAfterDive(D.Species,Id,false,false,false,false,0.f));
+  assert(!CanClimbAfterDive(D.Species,Id,false,false,false,true,15.01f));
+  assert(!CanClimbAfterDive(D.Species,-1,false,false,false,true,0.f));
+  assert(!CanClimbAfterDive(D.Species,Id,false,false,false,true,std::numeric_limits<float>::quiet_NaN()));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

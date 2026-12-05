@@ -336,6 +336,12 @@ constexpr FDiveStyle DiveStyle(int Species,int PopulationId){
 inline bool DiveFinished(const FDiveStyle& Style,bool Blocked,bool Hit,float Remaining){
  return Blocked||!std::isfinite(Remaining)||Remaining<=15.f||(Hit&&!Style.FlyThrough);
 }
+// A successful uninterrupted fly-through can lead into another airborne pass,
+// but never indefinitely. Touchdown replenishes this single extra pass.
+inline bool CanClimbAfterDive(int Species,int PopulationId,bool UsedPass,bool Blocked,bool GroundOnly,bool Visible,float Remaining){
+ return DiveStyle(Species,PopulationId).FlyThrough&&!UsedPass&&!Blocked&&!GroundOnly&&Visible&&
+   std::isfinite(Remaining)&&Remaining>=0.f&&Remaining<=15.f;
+}
 inline constexpr float LineHalfWidth=100.f;
 inline constexpr float GroundConeCos=.5f;
 // Regional tail sweeps cover the rear half of the body, not a full circle.

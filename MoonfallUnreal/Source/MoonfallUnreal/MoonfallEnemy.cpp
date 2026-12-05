@@ -1142,6 +1142,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonFlightMode=static_cast<int32>(Mode);
    DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
    DragonPreviousMove=-1;
+   if(Mode==EFlightMode::Grounded)bDragonExtraAirPassUsed=false;
    bDragonDiveActive=false;
    DragonBreathPulses=0;
    if(Mode==EFlightMode::Landing) {
@@ -1228,9 +1229,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // A synchronous parry/posture break already initialized forced descent.
    if(bDragonForcedLanding)return;
-   if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,float(FVector::Dist(Actual,DragonDiveEnd)))) {
+   const float Remaining=float(FVector::Dist(Actual,DragonDiveEnd));
+   if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,Remaining)) {
     bDragonDiveActive=false;
-    ChangeMode(EFlightMode::Landing);
+    FHitResult Recheck;
+    const bool bCanClimb=MoonfallDragonTactics::CanClimbAfterDive(DragonProfileId,DragonPopulationId,
+       bDragonExtraAirPassUsed,Hit.bBlockingHit,bGroundOnly,bInitialClear,Remaining)
+       &&!GetWorld()->LineTraceSingleByChannel(Recheck,Actual,Hero->GetActorLocation(),ECC_Visibility,SightParams);
+    if(bCanClimb){
+     bDragonExtraAirPassUsed=true;
+     ChangeMode(EFlightMode::TakingOff);
+    }else ChangeMode(EFlightMode::Landing);
    }
    return;
   }
