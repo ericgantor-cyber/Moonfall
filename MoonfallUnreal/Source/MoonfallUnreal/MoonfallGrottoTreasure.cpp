@@ -2,6 +2,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "Components/SphereComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -26,6 +27,40 @@ AMoonfallGrottoTreasure::AMoonfallGrottoTreasure()
     ChestMesh->SetRelativeScale3D(FVector(0.9f, 0.6f, 0.5f));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (Cube.Succeeded()) ChestMesh->SetStaticMesh(Cube.Object);
+    LidHinge=CreateDefaultSubobject<USceneComponent>(TEXT("LidHinge"));
+    LidHinge->SetupAttachment(PickupZone);
+    LidHinge->SetRelativeLocation(FVector(0,-30,25));
+    ChestLid=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ChestLid"));
+    ChestLid->SetupAttachment(LidHinge);
+    ChestLid->SetRelativeLocation(FVector(0,30,5));
+    ChestLid->SetRelativeScale3D(FVector(.92,.62,.10));
+    ChestLid->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ChestLid->SetGenerateOverlapEvents(false);
+    ChestLid->SetCanEverAffectNavigation(false);
+    if(Cube.Succeeded())ChestLid->SetStaticMesh(Cube.Object);
+    ChestLid->SetHiddenInGame(true);
+}
+
+void AMoonfallGrottoTreasure::BeginPlay()
+{
+    Super::BeginPlay();
+    if(IsValid(ChestLid))ChestLid->SetHiddenInGame(ResourceIndex!=-1);
+}
+void AMoonfallGrottoTreasure::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if(GetWorld())GetWorldTimerManager().ClearTimer(OpenTimer);
+    Super::EndPlay(EndPlayReason);
+}
+void AMoonfallGrottoTreasure::AnimateChestOpen()
+{
+    const auto* Hero=OpeningHero.Get();
+    if(!GetWorld()||IsActorBeingDestroyed())return;
+    const double Age=GetWorld()->GetTimeSeconds()-OpenStartedAt;
+    if(!IsValid(Hero)||Hero->bReduceMotion||!FMath::IsFinite(Age)||Age<0.0||Age>=.9){
+        GetWorldTimerManager().ClearTimer(OpenTimer);Destroy();return;
+    }
+    const double T=FMath::Clamp(Age/.55,0.0,1.0);
+    if(IsValid(LidHinge))LidHinge->SetRelativeRotation(FRotator(0,0,-100.0*T*T*(3.0-2.0*T)));
 }
 
 bool AMoonfallGrottoTreasure::TryClaim(AMoonfallHeroPawn* Hero, bool bManual)
@@ -55,6 +90,16 @@ bool AMoonfallGrottoTreasure::TryClaim(AMoonfallHeroPawn* Hero, bool bManual)
     if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) return false;
     if (ResourceIndex == -1) {
         if (!Mode->ClaimGrotto(GrottoIndex)) return false;
+        if(IsActorBeingDestroyed())return true;
+        bResourceDepleted=true;
+        SetActorEnableCollision(false);
+        if(GetNetMode()!=NM_DedicatedServer&&IsValid(Hero)&&Hero->IsLocallyControlled()&&!Hero->bReduceMotion&&IsValid(LidHinge)){
+            OpeningHero=Hero;OpenStartedAt=GetWorld()->GetTimeSeconds();
+            if(FMath::IsFinite(OpenStartedAt)){
+                GetWorldTimerManager().SetTimer(OpenTimer,this,&AMoonfallGrottoTreasure::AnimateChestOpen,1.f/30.f,true);
+                return true;
+            }
+        }
         Destroy();
         return true;
     }
