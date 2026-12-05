@@ -48,6 +48,19 @@ class InnNetwork(unittest.TestCase):
                 self.assertGreater((x-px)**2+(y-py)**2, 440**2)
         self.assertIn('keeper.set_editor_property("social_role", unreal.Name("Innkeeper"))', source)
 
+    def test_one_named_cook_per_inn(self):
+        source = ARENA.read_text(encoding="utf-8")
+        names = source.split("static const TCHAR* CookNames[]={",1)[1].split("};",1)[0]
+        self.assertEqual(len(set(re.findall(r'TEXT\("([^"]+)"\)', names))), 11)
+        self.assertIn('SpawnInnCook(TEXT("PipHearthfoot"),TEXT("Elsie Hearth")', source)
+        self.assertIn('SpawnInnCook(Inn.Id,CookName', source)
+        self.assertIn('Cook->SocialRole=FName(TEXT("Cook"));', source)
+        self.assertIn('InnId+TEXT("_cook")', source)
+        island = PREVIEW.read_text(encoding="utf-8")
+        self.assertIn('cook_id = inn_id + "_cook"', island)
+        self.assertIn('cook.set_editor_property("social_role", unreal.Name("Cook"))', island)
+        self.assertIn("Duplicate cook:", island)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
