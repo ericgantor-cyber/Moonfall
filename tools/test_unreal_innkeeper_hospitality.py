@@ -111,6 +111,24 @@ class InnkeeperIntegration(unittest.TestCase):
         safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
 
+    def test_conversation_topic_menu_is_read_only_and_accessible(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
+        reply = hero.split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()",1)[0]
+        for token in ("CanOpenResidentTopics()", "Topic<0||Topic>2", "GetCurrentActivity()", "GetRegionalDanger(Region)", "GetBondWithHero(this)", "GetFactionReputation", "GetMoralityAlignment()", "GetTotalDefeatedDungeonBosses()"):
+            self.assertIn(token, reply)
+        for token in ("SaveWorldProgress", "ChangeResidentBond", "ChangeFactionReputation", "WalletCopper", "ResolvedMoralityChoices.Add"):
+            self.assertNotIn(token, reply)
+        self.assertIn("if(bResidentTopicsMenu)return 4;", hero)
+        action = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bInnDrinksMenu)",1)[0]
+        self.assertIn("if(Choice==3){bResidentTopicsMenu=false", action)
+        self.assertIn("ResidentFeedbackMessage=GetResidentTopicReply(Choice)", action)
+        self.assertIn("if(!CanOpenResidentTopics()){CloseResidentContext();return false;}", action)
+        self.assertIn("bResidentTopicsMenu=false;", hero.split("void AMoonfallHeroPawn::CloseResidentContext()",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0])
+        for label in ("Ask about daily life", "Ask about local news", "Ask how they see you", "Back to conversation"):
+            self.assertIn(label, hud)
+        self.assertIn("Hero->bResidentTopicsMenu&&!Hero->ResidentFeedbackMessage.IsEmpty()", hud)
+
     def test_named_personal_dialogue_and_context(self):
         import re
         import shutil
