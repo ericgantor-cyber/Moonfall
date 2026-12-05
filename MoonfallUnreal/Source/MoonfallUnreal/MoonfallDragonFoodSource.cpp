@@ -33,3 +33,11 @@ void AMoonfallDragonFoodSource::ConfigureProvision(int32 Diet,bool bShared){
  else Tags.Remove(FName(TEXT("MoonfallAISharedFood")));
  if(IsValid(FoodMesh))FoodMesh->SetRelativeScale3D(FVector(.25f,.2f,.15f));
 }
+
+void AMoonfallDragonFoodSource::ConfigureCarrion(){
+ if(!HasAuthority())return;
+ ConfigureProvision(1,true);
+ Tags.AddUnique(FName(TEXT("MoonfallDragonFood")));
+ Tags.AddUnique(FName(TEXT("MoonfallCarrion")));
+ if(IsValid(FoodMesh))FoodMesh->SetRelativeScale3D(FVector(.45f,.3f,.15f));
+}

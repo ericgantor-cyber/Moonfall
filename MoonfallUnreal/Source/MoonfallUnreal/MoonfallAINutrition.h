@@ -31,6 +31,10 @@ constexpr bool AcceptsFood(EDiet Diet,EDiet Food){
 inline bool FoodReach(float Distance,float Height,bool Clear){
  return Clear&&std::isfinite(Distance)&&std::isfinite(Height)&&Distance>=0.f&&Distance<=120.f&&std::abs(Height)<=130.f;
 }
+// Only explicitly identified, ordinary wildlife can leave edible remains.
+constexpr bool CanLeaveCarrion(bool Wildlife,bool Protected,bool Boss,bool Elite,bool Aquatic,bool Practice,bool Quest){
+ return Wildlife&&!Protected&&!Boss&&!Elite&&!Aquatic&&!Practice&&!Quest;
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

@@ -552,6 +552,14 @@ int main(){
   assert(!MoonfallAINutrition::FoodReach(121.f,0.f,true));
   assert(!MoonfallAINutrition::FoodReach(100.f,131.f,true));
   assert(!MoonfallAINutrition::FoodReach(100.f,0.f,false));
+  assert(MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,false,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(false,false,false,false,false,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,true,false,false,false,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,true,false,false,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,true,false,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,true,false,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,false,true,false));
+  assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,false,false,true));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

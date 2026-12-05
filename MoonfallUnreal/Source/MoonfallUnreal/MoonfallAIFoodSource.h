@@ -31,7 +31,7 @@ inline bool Prepare(AActor* Eater,MoonfallAINutrition::FState& State,const Moonf
   Release(Eater,Portion,Generated);return false;
  }
  if(State.Eating){
-  if(Portion.IsStale()||Generated&&!Portion.IsValid()){Release(Eater,Portion,Generated);return false;}
+  if(Portion.IsStale()||(Generated&&!Portion.IsValid())){Release(Eater,Portion,Generated);return false;}
   if(auto* Source=Cast<AMoonfallDragonFoodSource>(Portion.Get())){
    if(Source->GetOwner()!=Eater||!Reachable(Eater,Source)){Release(Eater,Portion,Generated);return false;}
   }

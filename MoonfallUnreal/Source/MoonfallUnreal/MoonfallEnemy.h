@@ -362,6 +362,8 @@ private:
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
  void TickDefeatAnimation(float DeltaSeconds);
+ void ReleaseDragonFood();
+ bool bCarrionCreated=false;
  // One bounded counter-sweep opportunity after a successful elite parry.
  MoonfallEliteTactics::DefenseMemory LearnedDefense;
  float AdaptiveSweepReadyUntil = -1.f;

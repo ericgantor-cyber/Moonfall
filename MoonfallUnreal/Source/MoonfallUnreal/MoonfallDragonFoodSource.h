@@ -14,6 +14,7 @@ public:
  void ConfigureProvision(int32 Diet,bool bShared);
  int32 GetProvisionDiet() const { return ProvisionDiet; }
  bool IsAIProvision() const { return ProvisionDiet>=0; }
+ void ConfigureCarrion();
 private:
  int32 ProvisionDiet=-1;
 private:
