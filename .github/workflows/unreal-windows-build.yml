@@ -113,7 +113,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exe = & .\MoonfallUnreal\Build\Find-PackagedGame.ps1 -PackageDirectory 'MoonfallUnrealPackaged'
           foreach ($renderer in @('DX12','DX11')) {
-            & .\MoonfallUnreal\Build\Test-PackagedGame.ps1 -GameExecutable $exe.FullName -ObservationSeconds 8 -GraphicsRHI $renderer
+            & .\MoonfallUnreal\Build\Test-PackagedGame.ps1 -GameExecutable $exe.FullName -ObservationSeconds 30 -GraphicsRHI $renderer -RequireAudioBank
             if (-not $?) { throw "Packaged Moonfall $renderer launch smoke test failed." }
             "Packaged game remained running for the eight-second $renderer smoke test. Graphics and gameplay are not verified." >> $env:GITHUB_STEP_SUMMARY
           }
@@ -209,7 +209,7 @@ jobs:
             }
             $check = Start-Process -FilePath $launcher -ArgumentList '--check-install' -WorkingDirectory $directory -PassThru -Wait
             if ($check.ExitCode -ne 0) { throw "Installed launcher failed integrity check: $($check.ExitCode)" }
-            & .\\MoonfallUnreal\\Build\\Test-PackagedGame.ps1 -GameExecutable $game -ObservationSeconds 8
+            & .\\MoonfallUnreal\\Build\\Test-PackagedGame.ps1 -GameExecutable $game -ObservationSeconds 30 -RequireAudioBank
             if (-not $?) { throw 'Installed Unreal game launch test failed.' }
             Write-Host 'UE5 installed game and launcher smoke tests passed; checking uninstall next.'
           }
