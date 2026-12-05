@@ -1020,6 +1020,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   else if(bSameSettlement&&IsWorking(SpeakerIntent)&&IsWorking(ListenerIntent)
        &&FVector::DistSquared(Speaker->AuthoredHomeLocation,Other->AuthoredHomeLocation)<=FMath::Square(300.0))
    Context=FName(TEXT("Workplace"));
+  // A shared social hobby can strengthen bonds, but solitary pastimes
+  // do not falsely count as group activities.
+  if(Context.IsNone()&&bSameSettlement&&SpeakerIntent==ListenerIntent
+      &&(SpeakerIntent==TEXT("Practicing Music")||SpeakerIntent==TEXT("Sharing Stories")))
+   Context=FName(TEXT("SharedInterest"));
   if(bDining&&!bNews&&Context.IsNone())continue;
   if(!bNews&&(!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
