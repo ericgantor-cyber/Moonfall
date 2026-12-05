@@ -57,7 +57,7 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor,step)
         self.assertLess(step.index("FootstepDistance<Stride"),step.index("LineTraceSingleByChannel"))
         self.assertIn("RefreshFootstepAudio(bSprinting);",hero)
-        self.assertIn("OptionCount=12;",options)
+        self.assertIn("OptionCount=13;",options)
         self.assertIn("OptionsSelection==9",hero)
         self.assertIn('TEXT("SfxVolume")',hero)
         self.assertIn('TEXT("SFX volume")',hud)
@@ -83,13 +83,27 @@ class SfxTests(unittest.TestCase):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
         for anchor in ("BossMusicUntil=Now+8.0", "bBossActive?", "bCombat?", "MusicSanctuary",
-                       "UpdateAmbienceLayer(MusicLayer", "Gain*ChannelVolume",
+                       "UpdateMusicLayer(DesiredMusic)", "Gain*ChannelVolume",
                        "SetMusicVolume", "SetAmbienceVolume"):
             self.assertIn(anchor,source)
         self.assertIn("OptionsSelection==10||OptionsSelection==11",hero)
         self.assertIn('TEXT("Music volume")',hud)
         self.assertIn('TEXT("Ambience volume")',hud)
         self.assertEqual(len(PROFILES),66)
+
+    def test_master_gain_and_bounded_crossfade(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        for anchor in ("MasterVolume*SfxVolume", "ActiveSfx.Num()>=32",
+                       "ActiveSfx.RemoveAll", "RetiringMusic->FadeOut(FadeSeconds,0.f)",
+                       "MusicLayer->FadeIn(FadeSeconds,1.f)", "RetiringMusic->Stop()",
+                       "MasterVolume<=0.f", "MusicVolume*MasterVolume"):
+            self.assertIn(anchor,source)
+        self.assertIn("OptionsSelection==12",hero)
+        self.assertIn('TEXT("Master volume")',hud)
+        config = (ROOT / "MoonfallUnreal/Config/DefaultGame.ini").read_text()
+        self.assertIn('DirectoriesToAlwaysCook=(Path="/Game/MoonfallAudio/SFX")',config)
 
 if __name__ == "__main__":
     unittest.main()
