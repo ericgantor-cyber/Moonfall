@@ -89,6 +89,7 @@ private:
  FName CurrentInnEntertainmentRole=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
  UPROPERTY() TObjectPtr<UStaticMesh> KitchenSphereMesh;
+ UPROPERTY() TObjectPtr<UStaticMesh> KitchenCylinderMesh;
  UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> KitchenFamiliarParts;
  void RefreshKitchenFamiliar(bool bCooking,const FVector& Observer,float Now);
  void ClearKitchenFamiliar();
