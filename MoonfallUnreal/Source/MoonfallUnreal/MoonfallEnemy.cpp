@@ -1245,6 +1245,27 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
     AddActorWorldOffset(Step,true,&MoveHit);
     const bool bStalled=Step.SizeSquared()>FMath::Square(1.f)&&FVector::DistSquared(Origin,GetActorLocation())<FMath::Square(.5f);
+    // A blocked climb or orbit can recover via a bounded vertical/lateral
+    // sweep. Only attempt detours when the direct move made no displacement.
+    if(bRegionalTactics&&MoveHit.bBlockingHit&&GetActorLocation().Equals(Origin,.0001f)){
+     FVector Facing=Step.GetSafeNormal2D();
+     if(Facing.IsNearlyZero())Facing=GetActorForwardVector().GetSafeNormal2D();
+     const FVector Side(-Facing.Y,Facing.X,0.f);
+     for(int Attempt=0;Attempt<3;++Attempt){
+      const auto Detour=MoonfallDragonTactics::FlightDetour(DragonProfileId,DragonPopulationId,Mode,SafeAIDelta,Attempt);
+      const FVector Candidate=Origin+Side*Detour.Side+FVector(0,0,Detour.Up);
+      const FVector Relative=Candidate-DungeonHomePosition;
+      if(Candidate.Equals(Origin,.0001f)||!MoonfallDragonTactics::SafeFlightDetour(float(Relative.Size2D()),float(Relative.Z)))continue;
+      FHitResult DetourHit;
+      AddActorWorldOffset(Candidate-Origin,true,&DetourHit);
+      const FVector Actual=GetActorLocation();
+      if(!Actual.Equals(Origin,.0001f)){
+       const FVector Heading=(Actual-Origin).GetSafeNormal2D();
+       if(!Heading.IsNearlyZero())SetActorRotation(FRotator(0,Heading.Rotation().Yaw,0));
+       break;
+      }
+     }
+    }
     if(Mode==EFlightMode::Landing&&(MoveHit.bBlockingHit||bStalled||(bAtLanding&&!bLandingSupported))&&Now>=DragonLandingRetryAt) {
      // Try one alternate supported pad per retry, never teleport or disable collision.
      DragonLandingRetryAt=Now+.4f;

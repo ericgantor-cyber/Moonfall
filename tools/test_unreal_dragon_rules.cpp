@@ -174,6 +174,20 @@ int main(){
    const float Radius=LandingRadius(PadIndex);
    assert(PreferredLandingPad(std::cos(Angle)*Radius,std::sin(Angle)*Radius)==PadIndex);
   }
+  for(auto AirMode:{EFlightMode::Circling,EFlightMode::Hovering,EFlightMode::TakingOff,EFlightMode::Landing}){
+   for(int Attempt=0;Attempt<3;++Attempt){
+    const auto Detour=FlightDetour(D.Species,Id,AirMode,1.f,Attempt);
+    assert(Detour.Up>0.f&&std::hypot(Detour.Side,Detour.Up)<=T.FlightSpeed*.1f+.001f);
+    assert(FlightDetour(D.Species,-1,AirMode,.1f,Attempt).Up==0.f);
+   }
+   const auto A=FlightDetour(D.Species,Id,AirMode,.1f,1),B=FlightDetour(D.Species,Id,AirMode,.1f,2);
+   assert(A.Side==-B.Side&&A.Side!=0.f);
+  }
+  assert(FlightDetour(D.Species,Id,EFlightMode::Grounded,.1f,0).Up==0.f);
+  assert(FlightDetour(D.Species,Id,EFlightMode::Hovering,-1.f,0).Up==0.f);
+  assert(FlightDetour(D.Species,Id,EFlightMode::Hovering,.1f,3).Up==0.f);
+  assert(SafeFlightDetour(1050.f,500.f)&&!SafeFlightDetour(1051.f,500.f)&&!SafeFlightDetour(100.f,501.f));
+  assert(!SafeFlightDetour(100.f,-1.f)&&!SafeFlightDetour(std::numeric_limits<float>::quiet_NaN(),100.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -105,6 +105,22 @@ inline float HoverAdvance(int Species,int PopulationId,float Horizontal){
  const auto T=Individual(Species,PopulationId);
  return Bounded(Horizontal-T.PreferredRange,0.f,450.f);
 }
+// Local, bounded flight avoidance. Only attempted after a direct sweep
+// makes no progress; committed attacks never use these alternative paths.
+struct FFlightDetour {float Side,Up;};
+inline FFlightDetour FlightDetour(int Species,int PopulationId,EFlightMode Mode,float Delta,int Attempt){
+ if(Temperament(Species,PopulationId)==ETemperament::Baseline||!std::isfinite(Delta)||Delta<=0.f||
+    (Mode!=EFlightMode::Circling&&Mode!=EFlightMode::Hovering&&Mode!=EFlightMode::TakingOff&&Mode!=EFlightMode::Landing)||
+    Attempt<0||Attempt>=3)return {};
+ const float Budget=Individual(Species,PopulationId).FlightSpeed*Bounded(Delta,0.f,.1f);
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Sign=D.Slot%2==0?1.f:-1.f;
+ if(Attempt==0)return {0.f,Budget};
+ return {Budget*.8f*Sign*(Attempt==1?1.f:-1.f),Budget*.6f};
+}
+inline bool SafeFlightDetour(float Horizontal,float Height){
+ return std::isfinite(Horizontal)&&std::isfinite(Height)&&Horizontal>=0.f&&Horizontal<=1050.f&&Height>=0.f&&Height<=500.f;
+}
 constexpr float DiveSpeed(int Species,int PopulationId){
  switch(Temperament(Species,PopulationId)){
  case ETemperament::Relentless:return 720.f;
