@@ -11,13 +11,13 @@
 #include "Containers/ArrayView.h"
 namespace {
 struct FDragonSite { int32 Id,Province,X,Y; };
-constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0},{16,0,4000,0},{17,1,4000,0},{18,2,-4000,0},{19,4,4000,0},{20,2,0,4000},{21,4,0,4000},{24,1,0,4000},{25,3,0,4000},{26,5,0,4000},{27,6,0,-4000},{28,7,0,4000},{29,8,0,4000},{30,0,0,4000},{31,1,0,-4000},{32,2,0,-4000},{33,3,0,-4000},{34,4,0,-4000},{35,5,0,-4000},{36,6,0,4000},{37,8,0,-4000}};
+constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0},{16,0,4000,0},{17,1,4000,0},{18,2,-4000,0},{19,4,4000,0},{20,2,0,4000},{21,4,0,4000},{24,1,0,4000},{25,3,0,4000},{26,5,0,4000},{27,6,0,-4000},{28,7,0,4000},{29,8,0,4000},{30,0,0,4000},{31,1,0,-4000},{32,2,0,-4000},{33,3,0,-4000},{34,4,0,-4000},{35,5,0,-4000},{36,6,0,4000},{37,8,0,-4000},{38,0,0,-4000},{39,1,-4000,-4000},{40,2,4000,4000},{41,3,-4000,4000},{42,4,-4000,-4000},{43,5,-4000,4000},{44,7,0,-4000}};
 // Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
-constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0},{22,0,0,4000},{23,0,0,-4000}};
+constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0},{22,0,0,4000},{23,0,0,-4000},{45,0,4000,4000}};
 constexpr bool ValidDragonSites() {
  uint64 Seen=0;
  for(const auto& S:DragonSites) {
-  if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
+  if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||!((S.X==0||S.X==4000||S.X==-4000)&&(S.Y==0||S.Y==4000||S.Y==-4000)&&(S.X!=0||S.Y!=0)))return false;
   if(MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(uint64{1}<<S.Id)))return false;
   Seen|=uint64{1}<<S.Id;
   for(const auto& Other:DragonSites)if(S.Id!=Other.Id) {
@@ -30,7 +30,7 @@ constexpr bool ValidDragonSites() {
   }
  }
  for(const auto& S:HellforgeSites) {
-  if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
+  if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||!((S.X==0||S.X==4000||S.X==-4000)&&(S.Y==0||S.Y==4000||S.Y==-4000)&&(S.X!=0||S.Y!=0)))return false;
   if(!MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(uint64{1}<<S.Id)))return false;
   Seen|=uint64{1}<<S.Id;
   for(const auto& Other:HellforgeSites)if(S.Id!=Other.Id&&S.X==Other.X&&S.Y==Other.Y)return false;
@@ -182,7 +182,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
    DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(36.f,36.f,.4f)));
    const auto& P=MoonfallNorth::ContinentCenters[S.Province];
    const FVector Mid=(Center+FVector(P.Xcm,P.Ycm,0))*.5f;
-   DragonLairFloors->AddInstance(FTransform(SiteDirection(S).Rotation(),Mid+FVector(0,0,-20),FVector(40.f,8.f,.4f)));
+   DragonLairFloors->AddInstance(FTransform(SiteDirection(S).Rotation(),Mid+FVector(0,0,-20),FVector(FVector(S.X,S.Y,0).Size2D()/100.f,8.f,.4f)));
   }
  }
  // Hellforge uses only its own arrival court, trail and lair, not the northern continent.
@@ -311,7 +311,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   const auto* P=MoonfallDragons::Profile(S.Id);
   if(!P)continue;
   const auto& Hub=MoonfallNorth::ContinentCenters[S.Province];
-  const FVector WardenLocation=GetActorTransform().TransformPosition(FVector(Hub.Xcm,Hub.Ycm,80.f)+SiteDirection(S)*850.f+FVector(-SiteDirection(S).Y,SiteDirection(S).X,0)*500.f);
+  const FVector WardenLocation=GetActorTransform().TransformPosition(FVector(Hub.Xcm,Hub.Ycm,80.f)+SiteDirection(S)*1150.f+FVector(-SiteDirection(S).Y,SiteDirection(S).X,0)*150.f);
   const FTransform WardenTransform(FRotator::ZeroRotator,WardenLocation);
   auto* Warden=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),WardenTransform,this,nullptr,
     ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
