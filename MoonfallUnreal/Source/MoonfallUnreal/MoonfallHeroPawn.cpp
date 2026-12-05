@@ -11120,8 +11120,8 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  using MoonfallWorldPolicy::PersonalFeeling;
  const auto Feeling=MoonfallWorldPolicy::FeelingFor(Grievance,Bond,Reputation);
  if(Feeling==PersonalFeeling::Hateful)return TEXT("I hate how you have treated me. I need distance.");
- if(Grievance>=40)return TEXT("I still resent the things you said to me.");
- if(Grievance>0)return TEXT("Your words hurt me. I am not ready to forget them.");
+ if(Grievance>=40)return TEXT("I still resent the way you treated me.");
+ if(Grievance>0)return TEXT("What happened hurt me. I am not ready to forget it.");
  if(Bond<=-60)return TEXT("I have not forgotten what you did.");
  if(Bond>=60)return TEXT("You have earned my trust.");
  if(Reputation<0)return TEXT("Our people are still wary of you.");
@@ -11659,6 +11659,11 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  const int32 BeforeRep=bHadRep?*StoredRep:0;
  if(BeforeRep<-100||BeforeRep>100)return false;
  const int32 NextRep=MoonfallWorldPolicy::ResidentMoralFactionAfter(BeforeRep,Choice);
+ const int32 BeforeGrievance=GetResidentGrievance(Id);
+ const FTCHARToUTF8 StableResident(*Id.ToString());
+ const bool bTracksGrievance=IsNamedMoonfallResident(Id)||MoonfallWorldPolicy::CourtshipEligibleId(StableResident.Get());
+ const int32 NextGrievance=bTracksGrievance?MoonfallWorldPolicy::GrievanceAfterMoralDeed(BeforeGrievance,Decision.Outcome):BeforeGrievance;
+ if(NextGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,NextGrievance);
  Salvage-=Decision.Cost;
  if(NextRep!=BeforeRep)FactionReputation.Add(Faction,NextRep);
  if(NextBond!=BeforeBond)ResidentBonds.Add(Id,NextBond);
@@ -11666,6 +11671,9 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Decision.Outcome,true,false);
  if(!SaveWorldProgress()){
   MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);
+  if(NextGrievance!=BeforeGrievance){
+   if(BeforeGrievance>0)ResidentGrievances.Add(Id,BeforeGrievance);else ResidentGrievances.Remove(Id);
+  }
   if(bHadBond)ResidentBonds.Add(Id,BeforeBond);else ResidentBonds.Remove(Id);
   if(bHadRep)FactionReputation.Add(Faction,BeforeRep);else FactionReputation.Remove(Faction);
   return false;
