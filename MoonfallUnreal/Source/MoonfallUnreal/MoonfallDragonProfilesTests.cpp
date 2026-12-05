@@ -1,6 +1,7 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonHunts.h"
 #include "MoonfallDragonTactics.h"
+#include "MoonfallDragonBreath.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include <limits>
@@ -61,6 +62,19 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  }
  TestTrue(TEXT("Bone spends longer on ground than celestial"),MoonfallDragonTactics::Get(3)->GroundSeconds>MoonfallDragonTactics::Get(1)->GroundSeconds);
  TestTrue(TEXT("Blood prefers close combat"),MoonfallDragonTactics::Get(0)->PreferredRange<MoonfallDragonTactics::Get(6)->PreferredRange);
+ for(int Id=0;Id<Count;++Id) {
+  const auto* B=MoonfallDragonBreath::Get(Id);
+  const auto* P=Profile(Id);
+  TestTrue(TEXT("Breath profile valid"),B&&P);
+  if(!B||!P)continue;
+  TestTrue(TEXT("Pulse budget bounded"),B->Pulses>=3&&B->Pulses<=6);
+  TestTrue(TEXT("Total damage budget"),FMath::IsNearlyEqual(MoonfallDragonBreath::PulseScale(*B)*B->Pulses,B->TotalScale));
+  TestTrue(TEXT("Target in breath cone"),MoonfallDragonBreath::Inside(*B,100.f,P->Breath.Reach,1.f));
+  TestFalse(TEXT("Exit cone"),MoonfallDragonBreath::Inside(*B,100.f,P->Breath.Reach,0.f));
+  TestFalse(TEXT("Out of range"),MoonfallDragonBreath::Inside(*B,P->Breath.Reach+1.f,P->Breath.Reach,1.f));
+  TestFalse(TEXT("Nonfinite distance"),MoonfallDragonBreath::Inside(*B,std::numeric_limits<float>::quiet_NaN(),P->Breath.Reach,1.f));
+ }
+ TestTrue(TEXT("Infernal has extended breath"),MoonfallDragonBreath::Get(5)->Pulses>MoonfallDragonBreath::Get(3)->Pulses);
  MoonfallDragonHunts::FLedger Hunts;
  for(int Id=0;Id<Count;++Id) {
   TestFalse(TEXT("No victory before discovery"),Hunts.Defeat(Id));
