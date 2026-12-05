@@ -11,6 +11,7 @@ void FMoonfallDragonPopulationState::Load(UWorld* World) {
  bPersistent=World->WorldType==EWorldType::Game&&World->GetNetMode()==NM_Standalone;
  if(!bPersistent)return;
  bool bAny=false,bValid=false;
+ MoonfallDragonPopulation::FDefeats Best;
  for(int32 I=0;I<2;++I){
   if(!UGameplayStatics::DoesSaveGameExist(Slot(I),0))continue;
   bAny=true;
@@ -21,12 +22,13 @@ void FMoonfallDragonPopulationState::Load(UWorld* World) {
   bool bIdsValid=true;
   for(int32 Id:Save->DefeatedIds)if(!Candidate.Mark(Id)){bIdsValid=false;break;}
   if(!bIdsValid||!Candidate.Valid())continue;
-  if(!bValid||Save->Sequence>Sequence){Defeats=Candidate;Sequence=Save->Sequence;bValid=true;}
+  if(!bValid||Save->Sequence>Sequence){Best=Candidate;Sequence=Save->Sequence;bValid=true;}
  }
  bBlocked=bAny&&!bValid;
+ if(!bBlocked&&bValid)Defeats=Best;
 }
 bool FMoonfallDragonPopulationState::Record(int32 Id){
- if(!bLoaded||bBlocked||!Defeats.Mark(Id))return false;
+ if(!bLoaded||bBlocked||!Defeats.Valid()||!Defeats.Mark(Id))return false;
  bDirty=true;Flush();return true;
 }
 bool FMoonfallDragonPopulationState::Flush(){
