@@ -120,6 +120,10 @@ class InnNetwork(unittest.TestCase):
         self.assertNotIn("SetVisibility", guest)
         header = ARENA.with_name("MoonfallWorldNPC.h").read_text(encoding="utf-8")
         self.assertIn("FName PrivateGuestWardrobeProfile=NAME_None;", header)
+        self.assertIn("FName CommonRoomGuestWardrobeProfile=NAME_None;", header)
+        self.assertIn('Guest->CommonRoomGuestWardrobeProfile=FName(TEXT("AdultCommonRoomTopless"))', guest)
+        self.assertLess(guest.index("Guest->CommonRoomGuestWardrobeProfile="), guest.index("Guest->FinishSpawning(Pose)"))
+
 
     def test_lodging_apron_connects_to_road_and_clears_shrine(self):
         source = ARENA.read_text(encoding="utf-8")
