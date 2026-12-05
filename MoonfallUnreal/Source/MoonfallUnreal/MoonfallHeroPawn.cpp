@@ -12007,6 +12007,8 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
       : FString::Printf(TEXT("Contract complete | +%d XP"),Reward.RewardXP))
      : FText::FromString(TEXT("Contract could not be completed."));
    if(bSucceeded)Message=FText::FromString(Message.ToString()+FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(Coins)));
+   if(bSucceeded&&GetResidentDialogueOutcome(Resident->ResidentId)==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Betrayal))
+    Message=FText::FromString(Message.ToString()+TEXT(" | Promise fulfilled; previous betrayal remembered."));
   }
  } else {
   Message = FText::FromString(TEXT("This contract is already complete."));
@@ -12334,6 +12336,10 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  const int32 PreviousBond=bHadBond?*StoredBond:0;
  const int32 PreviousRep=bHadRep?*StoredRep:0;
  if(PreviousBond<-100||PreviousBond>100||PreviousRep<-100||PreviousRep>100)return false;
+ const int32 BeforeGrievance=GetResidentGrievance(Id);
+ const bool bBetrayed=GetResidentDialogueOutcome(Id)==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Betrayal);
+ const int32 AfterGrievance=MoonfallWorldPolicy::GrievanceAfterKeptPromise(BeforeGrievance,bBetrayed,true);
+ if(AfterGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,AfterGrievance);
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
@@ -12359,6 +12365,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   SpellPowerMultiplier = PreviousSpellPower;
   Salvage = PreviousSalvage;
   WalletCopper=PreviousWallet;
+  if(AfterGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,BeforeGrievance);
   ResidentQuestStates.Add(Id, 1);
   MoralityAlignment=PreviousAlignment;
   ResolvedMoralityChoices.Remove(DecisionId);
