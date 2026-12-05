@@ -1105,10 +1105,12 @@ void AMoonfallHeroPawn::BeginPlay() {
  if(GConfig){
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),MusicVolume,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),AmbienceVolume,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),MasterVolume,GGameUserSettingsIni);
  }
  MusicVolume=FMath::IsFinite(MusicVolume)?FMath::Clamp(MusicVolume,0.f,1.f):1.f;
  AmbienceVolume=FMath::IsFinite(AmbienceVolume)?FMath::Clamp(AmbienceVolume,0.f,1.f):1.f;
- if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){Audio->SetSfxVolume(SfxVolume);Audio->SetMusicVolume(MusicVolume);Audio->SetAmbienceVolume(AmbienceVolume);}
+ MasterVolume=FMath::IsFinite(MasterVolume)?FMath::Clamp(MasterVolume,0.f,1.f):1.f;
+ if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){Audio->SetSfxVolume(SfxVolume);Audio->SetMusicVolume(MusicVolume);Audio->SetAmbienceVolume(AmbienceVolume);Audio->SetMasterVolume(MasterVolume);}
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
  // Keep the inventory-selected combat hand across relaunches without changing
  // the established world-save schema or risking a checkpoint migration.
@@ -6818,6 +6820,11 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
    if(bMusic)Audio->SetMusicVolume(Volume);else Audio->SetAmbienceVolume(Volume);
   }
   if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),bMusic?TEXT("MusicVolume"):TEXT("AmbienceVolume"),Volume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
+  return;
+ } else if(OptionsSelection==12){
+  MasterVolume=FMath::Clamp(FMath::RoundToFloat((MasterVolume+Direction*0.1f)*10.f)/10.f,0.f,1.f);
+  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetMasterVolume(MasterVolume);
+  if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),MasterVolume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
   return;
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
