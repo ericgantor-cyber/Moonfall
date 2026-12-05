@@ -200,7 +200,7 @@ void AMoonfallEnemy::CancelDragonAttack() {
   DragonLandingGoal=DungeonHomePosition;
   DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
  }
- DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
+ DragonBehavior=FText::FromString(bDragonForcedLanding?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
 }
 
 void AMoonfallEnemy::BeginPlay() {
@@ -443,6 +443,22 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
  bComboSecondHitPending = false;
  bComboSecondHitActive = false;
  NextAttackAt = FMath::Max(NextAttackAt, PostureBrokenUntil + 0.35f);
+ const auto DragonOpening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
+ if(DragonOpening.GroundHold>0.f){
+  const bool bWasAirborne=DragonFlightMode!=static_cast<int32>(MoonfallDragons::EFlightMode::Grounded);
+  CancelDragonAttack();
+  if(bWasAirborne){
+   // Cancel active damage immediately, then descend using normal swept flight.
+   bDragonForcedLanding=true;
+   DragonFlightMode=static_cast<int32>(MoonfallDragons::EFlightMode::Landing);
+   DragonLandingGoal=DungeonHomePosition;
+   DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
+   DragonModeUntil=Now+3.f;
+   DragonBehavior=FText::FromString(TEXT("FORCED LANDING"));
+  }else{
+   DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,PostureBrokenUntil+DragonOpening.GroundHold);
+  }
+ }
  bHasCachedNavigationWaypoint = false;
  CachedWaypoint = FVector::ZeroVector;
  OnPostureChanged(Posture, MaxPosture);
@@ -1084,7 +1100,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
-  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&!bTracking);
+  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&(!bTracking||MoonfallDragonTactics::HoldGround(Now,DragonGroundHoldUntil,bDragonForcedLanding)));
   // Validate a landing pad before selecting it. No teleport or collision bypass.
   auto TryDragonLandingPad=[&](int Index) {
    const float A=float(MoonfallDragonTactics::LandingAngle(Index))*PI/4.f;
@@ -1118,7 +1134,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
-   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+   DragonBehavior=FText::FromString(bDragonForcedLanding&&Mode==EFlightMode::Landing?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
   };
   UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
@@ -1204,7 +1220,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
   else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
-  else if (Mode==EFlightMode::Landing && bAtLanding && bLandingSupported) ChangeMode(EFlightMode::Grounded);
+  else if (Mode==EFlightMode::Landing && bAtLanding && bLandingSupported) {
+   if(bDragonForcedLanding){
+    const auto Opening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
+    bDragonForcedLanding=false;
+    DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,Now+Opening.GroundHold);
+    NextAttackAt=FMath::Max(NextAttackAt,Now+Opening.AttackRecovery);
+   }
+   ChangeMode(EFlightMode::Grounded);
+  }
   else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
    // Only visible targets influence early flight decisions. A circling dragon

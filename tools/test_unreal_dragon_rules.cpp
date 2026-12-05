@@ -188,6 +188,16 @@ int main(){
   assert(FlightDetour(D.Species,Id,EFlightMode::Hovering,.1f,3).Up==0.f);
   assert(SafeFlightDetour(1050.f,500.f)&&!SafeFlightDetour(1051.f,500.f)&&!SafeFlightDetour(100.f,501.f));
   assert(!SafeFlightDetour(100.f,-1.f)&&!SafeFlightDetour(std::numeric_limits<float>::quiet_NaN(),100.f));
+  const auto Opening=PostureLanding(D.Species,Id);
+  assert(Opening.GroundHold>=5.f&&Opening.GroundHold<=8.f);
+  assert(Opening.AttackRecovery>=1.25f&&Opening.AttackRecovery<=2.f&&Opening.AttackRecovery<Opening.GroundHold);
+  assert(PostureLanding(D.Species,-1).GroundHold==0.f);
+  assert(PostureLanding((D.Species+1)%Count,Id).AttackRecovery==0.f);
+  assert(HoldGround(10.f,10.f+Opening.GroundHold,false));
+  assert(!HoldGround(10.f+Opening.GroundHold,10.f+Opening.GroundHold,false));
+  assert(HoldGround(100.f,-1.f,true));
+  assert(!HoldGround(100.f,-1.f,false));
+  assert(!HoldGround(std::numeric_limits<float>::quiet_NaN(),100.f,false));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -138,6 +138,21 @@ inline float DiveDuration(int Species,int PopulationId,float Distance){
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
+// A genuine posture break interrupts flight without imposing a health phase.
+// Grounded recovery is measured from safe touchdown, not the start of descent.
+struct FPostureLanding {float GroundHold,AttackRecovery;};
+constexpr FPostureLanding PostureLanding(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return {5.f,1.25f};
+ case ETemperament::Skydancer:return {6.f,1.5f};
+ case ETemperament::Sentinel:return {8.f,2.f};
+ case ETemperament::Stalker:return {7.f,1.75f};
+ default:return {};
+ }
+}
+inline bool HoldGround(float Now,float Until,bool ForcedLanding){
+ return ForcedLanding||(std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f&&Now<Until);
+}
 // Adaptive, recurring flight decisions. Never interrupt a committed attack.
 // Timers remain the baseline, with bounded extensions or early transitions.
 inline bool ReadyToChangeMode(int Species,int PopulationId,EFlightMode Mode,float Elapsed,float Horizontal,bool Visible,bool Reachable){
