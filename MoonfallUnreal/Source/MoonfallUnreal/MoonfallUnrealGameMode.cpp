@@ -1373,9 +1373,38 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        Bard->LivingIntent=TEXT("Traveling the road");
        if(Bard->AdvanceFollowerToward(ActiveBardDestination,Now,40.f,65.f)){
         Bard->Tags.Remove(FName(TEXT("MoonfallBardTravel")));
-        Bard->LivingIntent=TEXT("Resting on the road");
+        if(!ActiveBardInn.IsNone()){
+         ActiveBardVisitUntil=FMath::Min(Now+16.f,ActiveAmbientExpiresAt);
+         Bard->LivingIntent=TEXT("Visiting the inn");
+         Bard->Greeting=FText::FromString(TEXT("I have reached the inn. A short rest and a few stories before the next road."));
+        }else Bard->LivingIntent=TEXT("Resting on the road");
        }
       }else if(!bTalkingToVisitor)Bard->LivingIntent=TEXT("Waiting for safe passage");
+     }
+    }
+   }
+   // The same transient bard can visit an inn, then return to the road.
+   if(bHeroReady&&Now<ActiveAmbientExpiresAt&&!ActiveBardInn.IsNone()&&ActiveBardVisitUntil>=0.f
+       &&Active->ActorHasTag(FName(TEXT("MoonfallTravelingBard")))){
+    if(auto* Bard=Cast<AMoonfallWorldNPC>(Active)){
+     const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Bard->GetActorLocation().X);
+     if(Region>=0&&Region<DungeonZoneCount&&!bTalkingToVisitor){
+      const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
+      const bool bSafe=MoonfallLivingSimulation::CanAdvanceCaravan(Weather,GetRegionalDanger(Region),false,bCombatNearby);
+      if(!bSafe)Bard->LivingIntent=TEXT("Waiting for safe passage");
+      else if(Now>=ActiveBardVisitUntil){
+       ActiveBardInn=NAME_None;ActiveBardVisitUntil=-1.f;
+       ActiveBardDestination=ActiveBardDeparture;
+       Bard->Tags.AddUnique(FName(TEXT("MoonfallBardTravel")));
+       Bard->LivingIntent=TEXT("Returning to the road");
+      }else{
+       const float Hour=FMath::Fmod(FMath::Fmod(Now,720.f)/30.f+6.f,24.f);
+       const FTCHARToUTF8 StableInn(*ActiveBardInn.ToString());
+       const auto Event=MoonfallInnkeeper::EventFor(Hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableInn.Get()),
+          static_cast<unsigned>(FMath::FloorToInt64(Now/720.f)),true);
+       Bard->LivingIntent=Event==MoonfallInnkeeper::CommunityEvent::MusicNight?TEXT("Sharing songs at the inn"):
+          Event==MoonfallInnkeeper::CommunityEvent::StoryCircle?TEXT("Sharing stories at the inn"):TEXT("Resting at the inn");
+      }
      }
     }
    }
@@ -1786,10 +1815,26 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyDestination=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  ActiveBardDestination=FVector::ZeroVector;
+ ActiveBardInn=NAME_None;ActiveBardDeparture=SpawnPosition;ActiveBardVisitUntil=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  if(bTravelingBard){
   const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
-  if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
+  // Choose a nearby inn apron from the already bounded settlement index.
+  // Keep the target away from the keeper and the existing eight seats.
+  double BestInnDistance=FMath::Square(800.0)+1.0;
+  for(const auto& Inn:InnHomes){
+   const FVector Target=Inn.Value+FVector(0,-200,0);
+   const double Dist=FVector::DistSquared2D(SpawnPosition,Target);
+   if(!Target.ContainsNaN()&&MoonfallInnkeeper::CanVisitInn(Dist,
+       MoonfallLivingSimulation::RegionFromWorldX(Target.X)==Region,
+       FMath::Abs(Target.Z-SpawnPosition.Z)<=50.0)
+       &&(Dist<BestInnDistance||(Dist==BestInnDistance&&Inn.Key.LexicalLess(ActiveBardInn)))){
+    BestInnDistance=Dist;ActiveBardDestination=Target;ActiveBardInn=Inn.Key;
+   }
+  }
+  if(!ActiveBardInn.IsNone()){
+   Spawned->Tags.AddUnique(FName(TEXT("MoonfallBardTravel")));
+  }else if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
    ActiveBardDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
    Spawned->Tags.AddUnique(FName(TEXT("MoonfallBardTravel")));
   }
