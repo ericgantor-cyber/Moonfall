@@ -4368,8 +4368,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
-    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const bool bDragonBoss=Boss->bBoss && Boss->DragonProfileId>=0 && !Boss->DragonTitle.IsEmpty();
+  const FString BossTitle = bDragonBoss ? Boss->DragonForm.ToString() : (bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS")));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
@@ -4415,7 +4416,7 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+   const FString MoveName = (bRegionalBoss || bDragonBoss) && !Boss->DungeonBossAttackLabel.IsEmpty()
      ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
