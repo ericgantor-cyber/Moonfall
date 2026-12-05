@@ -1075,6 +1075,22 @@ bool AMoonfallHeroPawn::CommitDamnationDistrictEvidence(const AMoonfallArena* Re
  if(!SaveWorldProgress()){DamnationDistrictEvidence=Old;Salvage=OldSalvage;return false;}
  SecondsSinceLastWorldSave=0.f;return true;
 }
+bool AMoonfallHeroPawn::ClaimDamnationTreasure(const AMoonfallArena* Realm,int32 District){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationTreasureAuthorized(District)||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ namespace D=MoonfallDamnationDistrictQuest;
+ const int Next=D::ClaimTreasure(DamnationTreasureMask,DamnationDistrictEvidence,District);
+ if(Next<0)return false;
+ const int Old=DamnationTreasureMask,OldSalvage=Salvage;
+ DamnationTreasureMask=Next;
+ Salvage+=FMath::Min(D::TreasureReward,100000000-Salvage);
+ if(!SaveWorldProgress()){DamnationTreasureMask=Old;Salvage=OldSalvage;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
+}
 bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
  if(bDamnationVictory)return true;
  if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
@@ -8992,6 +9008,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->DamnationQuestMilestone=DamnationQuestMilestone;
  if(!MoonfallDamnationDistrictQuest::Valid(DamnationDistrictEvidence))return false;
  Save->DamnationDistrictEvidence=DamnationDistrictEvidence;
+ if(!MoonfallDamnationDistrictQuest::ValidTreasures(DamnationTreasureMask,DamnationDistrictEvidence))return false;
+ Save->DamnationTreasureMask=DamnationTreasureMask;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9145,7 +9163,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)
     ||!MoonfallAscendant::ValidQuestMilestone(Save->DamnationQuestMilestone)
     ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)
-    ||!MoonfallDamnationDistrictQuest::Valid(Save->DamnationDistrictEvidence)){
+    ||!MoonfallDamnationDistrictQuest::Valid(Save->DamnationDistrictEvidence)
+    ||!MoonfallDamnationDistrictQuest::ValidTreasures(Save->DamnationTreasureMask,Save->DamnationDistrictEvidence)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -9542,6 +9561,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;
  DamnationQuestMilestone=Save->DamnationVictoryVersion>=3?Save->DamnationQuestMilestone:(bDamnationVictory?6:0);
  DamnationDistrictEvidence=Save->DamnationDistrictEvidence;
+ DamnationTreasureMask=Save->DamnationTreasureMask;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
