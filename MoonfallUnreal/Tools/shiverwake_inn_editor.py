@@ -27,7 +27,29 @@ def install_shiverwake_inns(actors, npc_class):
     cube = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube.Cube")
     if cube is None:
         raise RuntimeError("Missing basic cube mesh")
+    cook_names = {"inn_shiverwake_anchor": "Maren Salt", "inn_shiverwake_moon": "Eamon Tide"}
     planned = []
+    for inn_id, name, _, pos in SHIVERWAKE_INNS:
+        cook_id = inn_id + "_cook"
+        cook_pos = (pos[0], pos[1]+230.0, pos[2])
+        occupants = ids.get(cook_id, [])
+        if len(occupants) > 1:
+            raise RuntimeError("Duplicate cook: " + cook_id)
+        if occupants:
+            cook = occupants[0]
+            p = cook.get_actor_location()
+            if (str(cook.get_editor_property("social_role")).lower() != "cook" or
+                    (p.x-cook_pos[0])**2+(p.y-cook_pos[1])**2+(p.z-cook_pos[2])**2 > 100):
+                raise RuntimeError("Customized cook preserved: " + cook_id)
+        else:
+            if labels.get(name + " cook"):
+                raise RuntimeError("Conflicting cook label: " + name)
+            for other in all_actors:
+                if isinstance(other, npc_class):
+                    p = other.get_actor_location()
+                    if (p.x-cook_pos[0])**2+(p.y-cook_pos[1])**2+(p.z-cook_pos[2])**2 < 160**2:
+                        raise RuntimeError("Authored NPC too close to cook: " + name)
+
     for inn_id, name, keeper_name, pos in SHIVERWAKE_INNS:
         occupants = ids.get(inn_id.lower(), [])
         if len(occupants) > 1:
@@ -69,6 +91,16 @@ def install_shiverwake_inns(actors, npc_class):
                 keeper.set_editor_property("greeting", unreal.Text("Welcome to " + name + ". Take a seat and warm yourself."))
                 if str(keeper.get_editor_property("resident_id")).lower() != inn_id:
                     raise RuntimeError("Resident ID not retained")
+            cook_id = inn_id + "_cook"
+            if not ids.get(cook_id):
+                cook = spawn(npc_class,(x,y+230.0,z),name + " cook")
+                cook.set_editor_property("resident_id", unreal.Name(cook_id))
+                cook.set_editor_property("display_name", unreal.Text(cook_names[inn_id]))
+                cook.set_editor_property("settlement_id", unreal.Name(inn_id))
+                cook.set_editor_property("social_role", unreal.Name("Cook"))
+                cook.set_editor_property("greeting", unreal.Text("Fresh fish and hot stew from the kitchen."))
+                if str(cook.get_editor_property("resident_id")).lower() != cook_id:
+                    raise RuntimeError("Cook ID not retained")
             sign_label = name + " sign"
             if not labels.get(sign_label):
                 sign = spawn(unreal.TextRenderActor,(x,y,280),sign_label)
