@@ -1007,7 +1007,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   int32 Priority=0;
   const FString& ListenerIntent=Other->LivingIntent;
   const bool bDining=IsDining(SpeakerIntent)||IsDining(ListenerIntent);
-  const bool bNews=!bDining&&!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  // Meals defer ordinary gossip, never credible danger warnings.
+  const bool bUsefulNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  const bool bNews=bUsefulNews&&(!bDining||Priority>100);
   FName Context=NAME_None;
   if(bSameSettlement&&IsGathering(SpeakerIntent)&&IsGathering(ListenerIntent))
    Context=SpeakerIntent==TEXT("Eating at Inn")&&ListenerIntent==TEXT("Eating at Inn")
@@ -1015,7 +1017,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   else if(bSameSettlement&&IsWorking(SpeakerIntent)&&IsWorking(ListenerIntent)
        &&FVector::DistSquared(Speaker->AuthoredHomeLocation,Other->AuthoredHomeLocation)<=FMath::Square(300.0))
    Context=FName(TEXT("Workplace"));
-  if(bDining&&Context.IsNone())continue;
+  if(bDining&&!bNews&&Context.IsNone())continue;
   if(!bNews&&(!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
   // News always outranks shared activities, which outrank incidental talk.
@@ -1493,7 +1495,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && NPC->LivingIntent!=TEXT("Sheltering Guests") && NPC->LivingIntent!=TEXT("Securing the Kitchen")
           && NPC->LivingIntent!=TEXT("Helping Guests Find Shelter")
           && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
-          // Seated diners can exchange local small talk, never news during meals.
+          // Diners can exchange local small talk and urgent danger warnings.
           && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))
        SocialCandidates.Add(NPC);
