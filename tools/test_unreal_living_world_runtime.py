@@ -3240,6 +3240,22 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_regional_crafting_cost_shared_by_inventory_and_transactions(self):
+        money=(SRC/"MoonfallMoney.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RegionalCraftCost(100,3,34)==95",money)
+        self.assertIn("RegionalCraftCost(100,5,35)==100",money)
+        self.assertIn("RegionalCraftCost(1,5,0)==1",money)
+        quote=hero.split("int32 AMoonfallHeroPawn::GetRegionalCraftCost(",1)[1].split("bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(",1)[0]
+        self.assertIn("IsCompanionPartyRestoreReady()",quote)
+        self.assertIn("IsNearStartingSanctuary()",quote)
+        self.assertIn("GetDefeatedDungeonBossCount(Zone),Mode->GetRegionalDanger(Zone)",quote)
+        self.assertIn("GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity))",hero)
+        self.assertIn("GetRegionalCraftCost(20 + Tier * 3 + Rarity * 15)",hero)
+        self.assertIn("Hero->GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity))",hud)
+        self.assertIn("Hero->GetRegionalCraftCost(20 + SelectedTier * 3 + SelectedRarity * 15)",hud)
+
     def test_regional_merchant_specialties_require_victories_safety_and_standing(self):
         money=(SRC/"MoonfallMoney.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
