@@ -285,6 +285,16 @@ static_assert(SocialWillingness(PersonalityFor(2),60,true)>SocialWillingness(Per
 static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends sometimes decline");
 static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
 enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense, Disappointed };
+// Hostility is directed: resentment belongs to the resident who holds it.
+ // A neutral recipient is wary, not automatically angry at the other resident.
+constexpr SocialReaction RivalEncounterReaction(int ownTrust,int otherTrust){
+ return ownTrust<=-20?SocialReaction::Annoyed:
+        otherTrust<=-20?SocialReaction::Tense:SocialReaction::Neutral;
+}
+static_assert(RivalEncounterReaction(-80,40)==SocialReaction::Annoyed,"Hostile resident expresses resentment");
+static_assert(RivalEncounterReaction(40,-80)==SocialReaction::Tense,"Recipient is wary, not hostile");
+static_assert(RivalEncounterReaction(-40,-30)==SocialReaction::Annoyed,"Mutual rivalry");
+static_assert(RivalEncounterReaction(0,0)==SocialReaction::Neutral,"No fabricated hostility");
 constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
  if(outcome==SocialOutcome::FriendlyConflict)return SocialReaction::Annoyed;
  if(outcome==SocialOutcome::Disappointment)return SocialReaction::Disappointed;
