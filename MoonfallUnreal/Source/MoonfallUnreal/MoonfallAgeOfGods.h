@@ -24,11 +24,31 @@ inline constexpr std::array<Quest,4> Quests{{
  {"morvella", "The Last Names", "Gravewind Barrens",
   {"Find the missing funerary procession","Recover the ledger of unclaimed souls","Protect the keeper of names","Choose the terms of the death oath","Resolve the oath with Morvella"},
   {"Uphold the oath","Break the oath","Negotiate a humane passage"},"Gravewhisper","The crypt of forgotten names"},
- {"heaven_to_hell", "The Shattered Halo", "Unassigned sanctuary",
-  {"Investigate the fallen sanctuary","Recover the fractured halo","Protect the surviving pilgrim","Choose the fate of the celestial seal","Resolve the divine confrontation"},
+ {"heaven_to_hell", "The Shattered Halo", "Dom the Hell King | Gate of Damnation",
+  {"Investigate the fallen sanctuary","Recover the fractured halo","Protect the surviving pilgrim","Choose the fate of the celestial seal","Resolve the confrontation with Dom the Hell King"},
   {"Preserve the seal","Destroy the seal","Reforge the seal"},"Fallen Dawn","The sealed celestial undercroft"}
 }};
 constexpr bool Valid(God g) { return static_cast<unsigned>(g)<Quests.size(); }
+// Canonical encounter IDs shared by the campaign, divine ability and Dom
+// branches. Saved campaign keys and enum ordinals remain unchanged.
+inline constexpr std::array<const char*,4> EncounterIds{{
+ "z_void_reaper","nyra_eclipse_queen","death_goddess_crimson_reaper","heaven_hell_ascendant"
+}};
+constexpr bool SameEncounterId(const char* a,const char* b){
+ if(!a||!b)return false;
+ while(*a&&*a==*b){++a;++b;}
+ return *a==*b;
+}
+constexpr int EncounterIndex(const char* id){
+ for(unsigned i=0;i<EncounterIds.size();++i)
+  if(SameEncounterId(id,EncounterIds[i]))return static_cast<int>(i);
+ return -1;
+}
+// Only the two currently connected encounter paths can publish victory.
+// Enable the remaining paths only when their real defeat transactions join.
+constexpr bool VictoryIntegrated(int index){return index==0||index==1;}
+static_assert(EncounterIds.size()==Quests.size());
+static_assert(EncounterIndex("heaven_hell_ascendant")==3);
 constexpr bool Valid(Choice c) { return c==Choice::Support||c==Choice::Defy||c==Choice::Mediate; }
 struct Record { Phase Stage=Phase::Hidden; Choice Decision=Choice::None; Outcome Result=Outcome::None; };
 constexpr Outcome ResultFor(Choice c) {

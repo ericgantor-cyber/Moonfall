@@ -48,8 +48,10 @@ bool AMoonfallHeroPawn::RecordDivineCampaignVictory(const AMoonfallEnemy* Enemy)
  // Restrict to canonical IDs verified on the current base. Remaining gods
  // require their actual encounter integration and must not inherit this proof.
  int32 GodIndex=INDEX_NONE;
- if(Enemy->DivineBossId==FName(TEXT("z_void_reaper")))GodIndex=0;
- if(Enemy->DivineBossId==FName(TEXT("nyra_eclipse_queen")))GodIndex=1;
+ for(int32 I=0;I<static_cast<int32>(Age::EncounterIds.size());++I){
+  if(Enemy->DivineBossId==FName(UTF8_TO_TCHAR(Age::EncounterIds[I]))){GodIndex=I;break;}
+ }
+ if(!Age::VictoryIntegrated(GodIndex))return false;
  return CommitDivineCampaignEvent(GodIndex,static_cast<int32>(Age::Event::Resolve),0,true);
 }
 bool AMoonfallHeroPawn::CommitDivineCampaignEvent(int32 GodIndex,int32 EventIndex,int32 ChoiceIndex,bool bBossDefeated){

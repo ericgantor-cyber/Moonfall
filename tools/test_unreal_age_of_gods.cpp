@@ -7,6 +7,14 @@
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
+ static_assert(EncounterIndex("z_void_reaper")==0);
+ static_assert(EncounterIndex("nyra_eclipse_queen")==1);
+ static_assert(EncounterIndex("death_goddess_crimson_reaper")==2);
+ static_assert(EncounterIndex("heaven_hell_ascendant")==3);
+ static_assert(EncounterIndex("heaven_to_hell")==-1);
+ static_assert(EncounterIndex(nullptr)==-1&&EncounterIndex("")==-1);
+ static_assert(EncounterIndex("heaven_hell_ascendant_extra")==-1);
+ for(int i=-1;i<=4;++i)assert(VictoryIntegrated(i)==(i==0||i==1));
  for(unsigned g=0;g<Quests.size();++g){
   assert(Valid(static_cast<God>(g)));
   for(auto c:{Choice::Support,Choice::Defy,Choice::Mediate}){
@@ -40,6 +48,9 @@ int main(){
  namespace J=MoonfallQuestJournal;
  static_assert(J::DivineStart==J::DiplomacyStart+J::DiplomacyCount);
  static_assert(J::TotalEntryCount==J::DivineStart+4);
+ static_assert(J::SupplementalDamnationStart==J::DivineStart+4);
+ static_assert(J::SupplementalDamnationCount==2);
+ static_assert(J::SupplementalDamnationStart+2<=J::MaskCapacity);
  for(int code=-1;code<128;++code){
   Record r;
   const bool active=Decode(code,r)&&r.Stage!=Phase::Hidden&&r.Stage!=Phase::Resolved;

@@ -100,6 +100,9 @@ inline constexpr int EntryCount=DiplomacyStart+DiplomacyCount;
 inline constexpr int DivineStart=EntryCount;
 inline constexpr int DivineCount=static_cast<int>(MoonfallAgeOfGods::Quests.size());
 inline constexpr int TotalEntryCount=DivineStart+DivineCount;
+// Supplemental Dom quest IDs are reserved, not activated by this branch.
+inline constexpr int SupplementalDamnationStart=TotalEntryCount;
+inline constexpr int SupplementalDamnationCount=2;
 inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
  "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
 };
@@ -126,7 +129,7 @@ constexpr bool PathActive(int path,int score,int progress){
 static_assert(PathForAlignment(100)==0&&PathForAlignment(-100)==1&&PathForAlignment(99)==2);
 static_assert(PathActive(0,100,5)&&!PathActive(0,100,6)&&!PathActive(0,-100,0));
 inline constexpr int MaskCapacity=MaxStoredRecords+64;
-static_assert(TotalEntryCount<=MaskCapacity);
+static_assert(SupplementalDamnationStart+SupplementalDamnationCount<=MaskCapacity);
 struct FMask {
  std::uint64_t Words[MaskCapacity/64]{};
  constexpr bool Has(int Id) const {
