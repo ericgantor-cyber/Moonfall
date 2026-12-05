@@ -285,25 +285,29 @@ void UMoonfallSfxSubsystem::EmitDragonVariantEvent(AActor* Dragon,FName Cue,int3
  // Stable individual pitch, no random state or gameplay mutation. Keep base
  // cue for shared rate limits and priority; a missing variant falls back.
  const float Pitch=Identity>=0?.88f+float(uint32(Identity)%25u)*.01f:1.f;
+ TrackBossMusic(Dragon,Cue,Dragon->GetActorLocation());
  Play(Dragon,Cue,Dragon->GetActorLocation(),false,Variant,Pitch);
+}
+void UMoonfallSfxSubsystem::TrackBossMusic(const AActor* Source,FName Cue,const FVector& Position){
+ if(!IsValid(Source)||!GetWorld())return;
+ if((Cue==FName(TEXT("EnemyDefeat"))||Cue==FName(TEXT("DragonDefeat")))&&BossMusicSource.Get()==Source){
+  BossMusicSource.Reset();BossMusicUntil=-1.0;return;
+ }
+ if(Cue!=FName(TEXT("BossTell"))&&Cue!=FName(TEXT("BossPhase"))&&Cue!=FName(TEXT("DivineRelease"))
+    &&Cue!=FName(TEXT("DragonRoar"))&&Cue!=FName(TEXT("DragonBreath")))return;
+ const auto* Listener=UGameplayStatics::GetPlayerPawn(GetWorld(),0);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(IsValid(Listener)&&Listener->IsLocallyControlled()&&FMath::IsFinite(Now)
+    &&!Position.ContainsNaN()&&!Listener->GetActorLocation().ContainsNaN()
+    &&FVector::DistSquared(Position,Listener->GetActorLocation())<=FMath::Square(HearRange)){
+  BossMusicUntil=Now+8.0;
+  BossMusicSource=const_cast<AActor*>(Source);
+ }
 }
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
  if(auto* Audio=Source->GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){
-  // Boss music follows actual nearby attack/phase events, even when SFX is muted.
-  if(Cue==FName(TEXT("BossTell"))||Cue==FName(TEXT("BossPhase"))||Cue==FName(TEXT("DivineRelease"))){
-   const auto* Listener=UGameplayStatics::GetPlayerPawn(Source,0);
-   const double Now=Source->GetWorld()->GetTimeSeconds();
-   if(IsValid(Listener)&&Listener->IsLocallyControlled()&&FMath::IsFinite(Now)
-      &&!Position.ContainsNaN()&&!Listener->GetActorLocation().ContainsNaN()
-      &&FVector::DistSquared(Position,Listener->GetActorLocation())<=FMath::Square(HearRange)){
-    Audio->BossMusicUntil=Now+8.0;
-    Audio->BossMusicSource=const_cast<AActor*>(Source);
-   }
-  }
-  if(Cue==FName(TEXT("EnemyDefeat"))&&Audio->BossMusicSource.Get()==Source){
-   Audio->BossMusicSource.Reset();Audio->BossMusicUntil=-1.0;
-  }
+  Audio->TrackBossMusic(Source,Cue,Position);
   Audio->Play(Source,Cue,Position,bLocal2D,Override);
  }
 }
