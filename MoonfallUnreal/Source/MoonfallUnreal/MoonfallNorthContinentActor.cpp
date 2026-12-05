@@ -11,22 +11,22 @@
 #include "Containers/ArrayView.h"
 namespace {
 struct FDragonSite { int32 Id,Province,X,Y; };
-constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0}};
+constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0},{16,0,4000,0},{17,1,4000,0},{18,2,-4000,0},{19,4,4000,0},{20,2,0,4000},{21,4,0,4000}};
 // Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
-constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0}};
+constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0},{22,0,0,4000},{23,0,0,-4000}};
 constexpr bool ValidDragonSites() {
  unsigned Seen=0;
  for(const auto& S:DragonSites) {
-  if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||S.Y!=0||(S.X!=4000&&S.X!=-4000))return false;
+  if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
   if(MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(1u<<S.Id)))return false;
   Seen|=1u<<S.Id;
-  for(const auto& Other:DragonSites)if(S.Id!=Other.Id&&S.Province==Other.Province&&S.X==Other.X)return false;
+  for(const auto& Other:DragonSites)if(S.Id!=Other.Id&&S.Province==Other.Province&&S.X==Other.X&&S.Y==Other.Y)return false;
  }
  for(const auto& S:HellforgeSites) {
-  if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||S.Y!=0||(S.X!=4000&&S.X!=-4000))return false;
+  if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
   if(!MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(1u<<S.Id)))return false;
   Seen|=1u<<S.Id;
-  for(const auto& Other:HellforgeSites)if(S.Id!=Other.Id&&S.X==Other.X)return false;
+  for(const auto& Other:HellforgeSites)if(S.Id!=Other.Id&&S.X==Other.X&&S.Y==Other.Y)return false;
  }
  return Seen==((1u<<MoonfallDragons::Count)-1u);
 }
@@ -35,6 +35,7 @@ TArrayView<const FDragonSite> ActiveDragonSites(bool bHellforge) {
  return bHellforge?TArrayView<const FDragonSite>(HellforgeSites,UE_ARRAY_COUNT(HellforgeSites)):
                    TArrayView<const FDragonSite>(DragonSites,UE_ARRAY_COUNT(DragonSites));
 }
+FVector SiteDirection(const FDragonSite& S) { return FVector(S.X,S.Y,0).GetSafeNormal2D(); }
 FVector SitePosition(const FDragonSite& S) {
  const auto& P=MoonfallNorth::ContinentCenters[S.Province];
  return FVector(P.Xcm+S.X,P.Ycm+S.Y,0.f);
@@ -166,15 +167,15 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      auto* Sign=DragonLairSigns[LairIndex].Get();
      Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\n%s"),UTF8_TO_TCHAR(Profile->Lair),UTF8_TO_TCHAR(D->Clue))));
      Sign->SetTextRenderColor(FColor(D->Red,D->Green,D->Blue));
-     Sign->SetRelativeLocation(Center+FVector(S.X>0?-1550.f:1550.f,0,200.f));
-     Sign->SetRelativeRotation(FRotator(0,S.X>0?180.f:0.f,0));
+     Sign->SetRelativeLocation(Center-SiteDirection(S)*1550.f+FVector(0,0,200));
+     Sign->SetRelativeRotation((-SiteDirection(S)).Rotation());
     }
    }
    ++LairIndex;
    DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(36.f,36.f,.4f)));
    const auto& P=MoonfallNorth::ContinentCenters[S.Province];
    const FVector Mid=(Center+FVector(P.Xcm,P.Ycm,0))*.5f;
-   DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Mid+FVector(0,0,-20),FVector(40.f,8.f,.4f)));
+   DragonLairFloors->AddInstance(FTransform(SiteDirection(S).Rotation(),Mid+FVector(0,0,-20),FVector(40.f,8.f,.4f)));
   }
  }
  // Hellforge uses only its own arrival court, trail and lair, not the northern continent.
@@ -185,7 +186,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
   const FVector Center(Hub.Xcm,Hub.Ycm,0);
   ProvincePads->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(30,30,.4f)));
   if(IsValid(ProvinceSigns[0])) {
-   ProvinceSigns[0]->SetText(FText::FromString(TEXT("DOM'S HELLFORGE\\nTHE HELL KING'S WYRM")));
+   ProvinceSigns[0]->SetText(FText::FromString(TEXT("DOM'S HELLFORGE\nTHE HELL KING'S WYRM")));
    ProvinceSigns[0]->SetTextRenderColor(FColor(242,100,48));
    ProvinceSigns[0]->SetRelativeLocation(Center+FVector(0,-900,240));
   }
@@ -303,7 +304,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   const auto* P=MoonfallDragons::Profile(S.Id);
   if(!P)continue;
   const auto& Hub=MoonfallNorth::ContinentCenters[S.Province];
-  const FVector WardenLocation=GetActorTransform().TransformPosition(FVector(Hub.Xcm+(S.X>0?850.f:-850.f),Hub.Ycm+500.f,80.f));
+  const FVector WardenLocation=GetActorTransform().TransformPosition(FVector(Hub.Xcm,Hub.Ycm,80.f)+SiteDirection(S)*850.f+FVector(-SiteDirection(S).Y,SiteDirection(S).X,0)*500.f);
   const FTransform WardenTransform(FRotator::ZeroRotator,WardenLocation);
   auto* Warden=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),WardenTransform,this,nullptr,
     ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
@@ -322,7 +323,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   // Lore remains inspectable after a dragon is slain; never gate the fight on it.
   const auto* Design=MoonfallDragonLairs::Design(S.Id);
   if(Design) {
-   const FVector CluePosition=GetActorTransform().TransformPosition(SitePosition(S)+FVector(S.X>0?-1450.f:1450.f,240.f,80.f));
+   const FVector CluePosition=GetActorTransform().TransformPosition(SitePosition(S)-SiteDirection(S)*1450.f+FVector(-SiteDirection(S).Y,SiteDirection(S).X,0)*240.f+FVector(0,0,80.f));
    const FTransform ClueTransform(FRotator::ZeroRotator,CluePosition);
    auto* Clue=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),ClueTransform,this,nullptr,
       ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
