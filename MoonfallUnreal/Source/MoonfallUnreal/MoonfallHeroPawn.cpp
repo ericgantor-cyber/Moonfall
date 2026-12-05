@@ -11041,6 +11041,10 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  if(ResidentActiveTopic==2&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Trust);
  if(ResidentActiveTopic==3&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Company);
  if(ResidentActiveTopic==5&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Reconciliation);
+ if(ResidentActiveTopic==3&&Choice==0){
+  const FString Aspiration=Resident->GetPersonalAspiration();
+  if(!Aspiration.IsEmpty())return Personal?FString(UTF8_TO_TCHAR(Personal))+TEXT(" ")+Aspiration:Aspiration;
+ }
  if(Personal){
   FString Result=UTF8_TO_TCHAR(Personal);
   if(Color)Result+=FString(TEXT(" "))+UTF8_TO_TCHAR(Color);
