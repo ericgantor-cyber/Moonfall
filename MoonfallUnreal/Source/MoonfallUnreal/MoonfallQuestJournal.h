@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "MoonfallWorldQuest.h"
+#include "MoonfallAgeOfGods.h"
 // Stable UI-only resident catalog and bounded quest selection rules.
 // Does not spawn NPCs, change rewards, or alter persistent save formats.
 // Match names/races to the existing native sanctuary and Crossroads authoring.
@@ -95,6 +96,13 @@ inline constexpr int PathCount=3;
 inline constexpr int DiplomacyStart=PathStart+PathCount;
 inline constexpr int DiplomacyCount=5;
 inline constexpr int EntryCount=DiplomacyStart+DiplomacyCount;
+// Append without shifting the original journal IDs.
+inline constexpr int DivineStart=EntryCount;
+inline constexpr int DivineCount=static_cast<int>(MoonfallAgeOfGods::Quests.size());
+inline constexpr int TotalEntryCount=DivineStart+DivineCount;
+// Supplemental Dom quest IDs are reserved, not activated by this branch.
+inline constexpr int SupplementalDamnationStart=TotalEntryCount;
+inline constexpr int SupplementalDamnationCount=2;
 inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
  "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
 };
@@ -121,7 +129,7 @@ constexpr bool PathActive(int path,int score,int progress){
 static_assert(PathForAlignment(100)==0&&PathForAlignment(-100)==1&&PathForAlignment(99)==2);
 static_assert(PathActive(0,100,5)&&!PathActive(0,100,6)&&!PathActive(0,-100,0));
 inline constexpr int MaskCapacity=MaxStoredRecords+64;
-static_assert(EntryCount<=MaskCapacity);
+static_assert(SupplementalDamnationStart+SupplementalDamnationCount<=MaskCapacity);
 struct FMask {
  std::uint64_t Words[MaskCapacity/64]{};
  constexpr bool Has(int Id) const {
@@ -148,6 +156,24 @@ constexpr int Count(FMask Mask) {
  int N=0;
  for(auto Word:Mask.Words) while(Word){Word&=Word-1;++N;}
  return N;
+}
+constexpr bool DivineActive(int Code){
+ MoonfallAgeOfGods::Record r;
+ return MoonfallAgeOfGods::Decode(Code,r)&&r.Stage!=MoonfallAgeOfGods::Phase::Hidden
+     &&r.Stage!=MoonfallAgeOfGods::Phase::Resolved;
+}
+constexpr int CountDivine(FMask Mask){
+ int n=0;
+ for(int i=0;i<DivineCount;++i)if(Mask.Has(DivineStart+i))++n;
+ return n;
+}
+constexpr int AppendDivine(FMask& tracked,FMask active){
+ int added=0;
+ for(int i=0;i<DivineCount&&Count(tracked)<MaxTracked;++i){
+  const int id=DivineStart+i;
+  if(active.Has(id)&&!tracked.Has(id)){tracked.Add(id);++added;}
+ }
+ return added;
 }
 constexpr bool CanAccept(int Active) {return Active>=0&&Active<MaxActive;}
 constexpr FMask Toggle(FMask Mask,FMask Active,int Id) {

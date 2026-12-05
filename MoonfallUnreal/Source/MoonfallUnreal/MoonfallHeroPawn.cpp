@@ -1,4 +1,6 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallAgeOfGods.h"
+#include "MoonfallDivineCombat.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -3433,6 +3435,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      GetElementMasteryRank(PartnerSchool),RegionVictories,
      GetDefeatedDungeonBossCount(MoonfallSkillMastery::EchoRegion(PartnerSchool)),GetTotalDefeatedDungeonBosses());
  const auto EvolutionEffects=MoonfallSkillMastery::EvolutionFor(School,Evolution);
+ const int32 CastDivineIndex=GetEquippedDivineWeaponIndex();
  const auto CastWeaponStyle=GetEquippedWeaponMoveset();
  const auto MagicMoveset=MoonfallSpellBook::MagicalMoveset(static_cast<int32>(CastWeaponStyle),School);
  const int32 CastSlot=MoonfallSpellBook::CastMontageSlot(static_cast<int32>(CastWeaponStyle),School,Hand,bDualCast);
@@ -3549,6 +3552,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
+     * MoonfallDivineCombat::Spell(GetEquippedDivineWeaponIndex()==CastDivineIndex?CastDivineIndex:INDEX_NONE,School)
      * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction;
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
@@ -3611,6 +3615,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bReactionEligible&&TargetUsable())Enemy->ObserveConfirmedDivineHit(this,false,ActualSpellDamage);
    if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
     if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
@@ -4319,6 +4324,8 @@ float AMoonfallHeroPawn::GetEquippedShieldProtection() const
 
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetEquippedWeaponMoveset() const
 {
+ const int32 DivineStyle=MoonfallDivineCombat::Style(GetEquippedDivineWeaponIndex());
+ if(DivineStyle>=0)return static_cast<EMoonfallWeaponMoveset>(DivineStyle);
  return GetWeaponMovesetForCode(GetEquipmentSlotCode(0));
 }
 EMoonfallWeaponMoveset AMoonfallHeroPawn::GetWeaponMovesetForCode(int32 Code) const
@@ -4349,7 +4356,8 @@ FString AMoonfallHeroPawn::GetWeaponItemLabel(int32 Code) const{
 bool AMoonfallHeroPawn::IsSwordFlowForEquippedWeapon() const
 {
  return LastSwingWeaponCode==GetEquipmentSlotCode(0)
-     &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset());
+     &&LastSwingWeaponStyle==static_cast<int32>(GetEquippedWeaponMoveset())
+     &&LastSwingDivineIndex==GetEquippedDivineWeaponIndex();
 }
 
 void AMoonfallHeroPawn::MeleeAttack()
@@ -4397,13 +4405,15 @@ void AMoonfallHeroPawn::MeleeAttack()
  };
  const int32 WeaponStyleIndex=static_cast<int32>(GetEquippedWeaponMoveset());
  const int32 SwingWeaponCode=GetEquipmentSlotCode(0);
- if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex){
+ const int32 SwingDivineIndex=GetEquippedDivineWeaponIndex();
+ if(LastSwingWeaponCode!=SwingWeaponCode||LastSwingWeaponStyle!=WeaponStyleIndex||LastSwingDivineIndex!=SwingDivineIndex){
   MoonfallOmniattack::Reset(SwordFlow);
   ResetMeleeHitCombo();
   CurrentSwordAngle=-1;
   SwordFlowStep=0;
   LastSwingWeaponCode=SwingWeaponCode;
   LastSwingWeaponStyle=WeaponStyleIndex;
+  LastSwingDivineIndex=SwingDivineIndex;
  }
  // Recent actual target gives priority to openings and known reach.
  AMoonfallEnemy* Prior = LastHitComboTarget.Get();
@@ -4542,6 +4552,7 @@ void AMoonfallHeroPawn::MeleeAttack()
       &&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!bGuarding
       &&bWaterSwimming==bCommittedWater&&CurrentSwordAngle==CommittedAngle
       &&GetEquipmentSlotCode(0)==SwingWeaponCode
+      &&GetEquippedDivineWeaponIndex()==SwingDivineIndex
       &&static_cast<int32>(GetEquippedWeaponMoveset())==WeaponStyleIndex
       &&!GetActorLocation().ContainsNaN()
       &&MoonfallOmniattack::ContactStillLocal(FVector::DistSquared(Position,GetActorLocation()));
@@ -4645,6 +4656,7 @@ void AMoonfallHeroPawn::MeleeAttack()
  const float Damage = (18.f + Tier * 1.15f
      + FMath::Clamp(FMath::IsFinite(Might) ? Might : 0.f, 0.f, 200.f) * 0.12f)
      * AngleBonus * HitComboMultiplier * GuardScale * CounterMultiplier * (1.f + GetMasteryBonus())
+     * MoonfallDivineCombat::Melee(SwingDivineIndex,CurrentSwordAngle,EffectiveIncomingStage)
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
       * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
@@ -4668,7 +4680,10 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
- if (bConnected) RecordPlayerPhysiqueHit(Now,Tier>=15.f);
+ if (bConnected){
+  Enemy->ObserveConfirmedDivineHit(this,true,Dealt);
+  RecordPlayerPhysiqueHit(Now,Tier>=15.f);
+ }
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  if(bResolvedSwordKill&&HealthBefore>0.f
     &&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
@@ -4698,7 +4713,7 @@ void AMoonfallHeroPawn::MeleeAttack()
   }
   // Low sweeps pressure posture; the original enemy posture-break caps apply.
   if (Enemy->Health > 0.f)
-   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
+   Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * MoonfallDivineCombat::Posture(SwingDivineIndex,ResolvedSwordAngle) * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
   if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
   const float Window = FMath::IsFinite(HitComboWindowSeconds)
@@ -5589,6 +5604,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
  const int Diplomatic=GetActiveDiplomaticQuest();
  if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
+ for(int i=0;i<J::DivineCount;++i)if(J::DivineActive(GetDivineCampaignRecord(i)))Mask.Add(J::DivineStart+i);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5613,11 +5629,12 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  const bool bTrackPath=C.TrackedCount<J::MaxTracked&&J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path));
  const int Diplomatic=GetActiveDiplomaticQuest();
  const bool bTrackDiplomatic=Diplomatic>=0&&C.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
- const auto G=W::Select(Seen,Won,W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0));
  J::FMask Mask{};
  for(int I=0;I<C.TrackedCount;++I) Mask.Add(C.TrackedIndices[I]);
  if(bTrackPath)Mask.Add(J::PathStart+Path);
  if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
+ J::AppendDivine(Mask,GetActiveQuestMask());
+ const auto G=W::Select(Seen,Won,W::MaxVisible-J::Count(Mask));
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
  return Mask;
 }
@@ -5957,7 +5974,7 @@ bool AMoonfallHeroPawn::SalvageInventoryItem(int32 InventoryIndex)
  if (SalvageReward <= 0 || SalvageReward > MaxSalvage - Salvage) return false;
  // Salvage is irreversible only after both the bag and reward are saved.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(HasSocketedBagItem(InventoryIndex)||IsExplicitlyWornBagItem(InventoryIndex))return false;
+ if(HasSocketedBagItem(InventoryIndex)||IsExplicitlyWornBagItem(InventoryIndex)||IsDivineWeaponInstance(GetBagItemInstanceId(InventoryIndex)))return false;
  const int32 PreviousSalvage=Salvage;
  Salvage = PreviousSalvage + SalvageReward;
  const int64 RemovedInstanceId=BagInstanceIds[InventoryIndex];
@@ -8872,6 +8889,19 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->CompanionGear = CompanionGear;
  Save->CompanionParty = CompanionParty;
  Save->ResidentQuestStates = ResidentQuestStates;
+ if (DivineCampaignRecords.Num()!=0 && DivineCampaignRecords.Num()!=4) return false;
+ for (const int32 Code : DivineCampaignRecords) {
+  MoonfallAgeOfGods::Record Decoded;
+  if (!MoonfallAgeOfGods::Decode(Code,Decoded)) return false;
+ }
+ std::array<MoonfallAgeOfGods::Record,4> DivineRecords{};
+ for(int i=0;i<DivineCampaignRecords.Num();++i)
+  if(!MoonfallAgeOfGods::Decode(DivineCampaignRecords[i],DivineRecords[i]))return false;
+ if(!MoonfallAgeOfGods::ValidClaims(DivineRewardClaims,DivineRecords))return false;
+ Save->DivineCampaignRecords=DivineCampaignRecords;
+ Save->DivineRewardClaims=DivineRewardClaims;
+ if(!ValidateDivineWeaponInstances(DivineRewardClaims,DivineWeaponInstances,BagInstanceIds,InventoryItemCodes,VaultInstanceIds,VaultItemCodes,NextInventoryInstanceId))return false;
+ Save->DivineWeaponInstances=DivineWeaponInstances;
  Save->bRaceChosen = bRaceChosen;
  Save->PlayerMuscle=MoonfallPhysique::Sanitize(PlayerMuscle);
  Save->PlayerConditioning=MoonfallPhysique::Sanitize(PlayerConditioning);
@@ -9348,6 +9378,19 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   UE_LOG(LogTemp, Warning, TEXT("Moonfall talent resource caps are invalid; original save protected."));
   return false;
  }
+ // Validate additive divine state before any live progress or teleport changes.
+ if (Save->DivineCampaignRecords.Num()!=0 && Save->DivineCampaignRecords.Num()!=4) {
+  bPersistentSaveWritesBlocked=true;return false;
+ }
+ for (const int32 Code : Save->DivineCampaignRecords) {
+  MoonfallAgeOfGods::Record Decoded;
+  if (!MoonfallAgeOfGods::Decode(Code,Decoded)) {bPersistentSaveWritesBlocked=true;return false;}
+ }
+ std::array<MoonfallAgeOfGods::Record,4> LoadedDivineRecords{};
+ for(int i=0;i<Save->DivineCampaignRecords.Num();++i)
+  if(!MoonfallAgeOfGods::Decode(Save->DivineCampaignRecords[i],LoadedDivineRecords[i])){bPersistentSaveWritesBlocked=true;return false;}
+ if(!MoonfallAgeOfGods::ValidClaims(Save->DivineRewardClaims,LoadedDivineRecords)){bPersistentSaveWritesBlocked=true;return false;}
+ if(!ValidateDivineWeaponInstances(Save->DivineRewardClaims,Save->DivineWeaponInstances,Save->BagInstanceIds,Save->InventoryItemCodes,Save->VaultInstanceIds,Save->VaultItemCodes,Save->NextInventoryInstanceId)){bPersistentSaveWritesBlocked=true;return false;}
  // Validate and resolve the checkpoint before touching saved progression.
  // An unchecked SetActorLocation can embed the pawn inside solid geometry.
  const FVector SavedCheckpoint = Save->CheckpointLocation;
@@ -9384,6 +9427,9 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
+ DivineCampaignRecords=Save->DivineCampaignRecords;
+ DivineRewardClaims=Save->DivineRewardClaims;
+ DivineWeaponInstances=Save->DivineWeaponInstances;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
  RegionalTreatyMask=Save->RegionalTreatyMask;
@@ -10363,7 +10409,7 @@ void AMoonfallHeroPawn::SelectMerchantSaleItem(int32 Direction) {
 }
 int64 AMoonfallHeroPawn::GetMerchantSaleQuote() const {
  if(!CanOpenCoinMerchant()||!bResidentMerchantMenu||!InventoryItemCodes.IsValidIndex(MerchantSellIndex)
-    ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode) return 0;
+    ||InventoryItemCodes[MerchantSellIndex]!=MerchantSellCode||IsDivineWeaponInstance(GetBagItemInstanceId(MerchantSellIndex))) return 0;
  MoonfallEquipmentLayout::FFullLoadout Worn{};
  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot) Worn[Slot]=GetRawEquipmentSlotCode(Slot);
  if(!MoonfallEquipmentLayout::CanRemoveFullCopy(MerchantSellCode,Worn,MoonfallEquipmentLayout::ActiveSlotCount,InventoryItemCodes)) return 0;
@@ -10717,7 +10763,9 @@ FString AMoonfallHeroPawn::GetVaultTransferStatusText() const {
 FString AMoonfallHeroPawn::GetVaultSelectionText() const {
  const auto& Source=bVaultWithdraw?VaultItemCodes:InventoryItemCodes;
  if(!Source.IsValidIndex(VaultSelection))return TEXT("No items to transfer");
- return FString::Printf(TEXT("%d/%d %s"),VaultSelection+1,Source.Num(),*InventoryDisplay::Describe(Source[VaultSelection]));
+ const auto& Ids=bVaultWithdraw?VaultInstanceIds:BagInstanceIds;
+ const FString Relic=Ids.IsValidIndex(VaultSelection)?GetDivineWeaponName(Ids[VaultSelection]):FString();
+ return FString::Printf(TEXT("%d/%d %s%s%s"),VaultSelection+1,Source.Num(),*Relic,Relic.IsEmpty()?TEXT(""):TEXT(" | "),*InventoryDisplay::Describe(Source[VaultSelection]));
 }
 bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
  if(!HasAlignedInventoryInstances())return false;
@@ -11691,7 +11739,7 @@ bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slo
   if(Index==INDEX_NONE)return false;
  }else if(Old==0||!HasBagRoom())return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
- if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)))return false;
+ if(Index!=INDEX_NONE&&(HasSocketedBagItem(Index)||IsExplicitlyWornBagItem(Index)||IsDivineWeaponInstance(GetBagItemInstanceId(Index))))return false;
  const TArray<int32> PreviousBag=InventoryItemCodes;
  const TArray<int64> PreviousBagIds=BagInstanceIds;
  FMoonfallCompanionGearRecord Next=Previous;

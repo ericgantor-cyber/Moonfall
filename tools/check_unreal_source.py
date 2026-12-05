@@ -150,16 +150,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tracker = self.hud.split("// World-wide quest tracker", 1)[1].split(
             "// Compact circular resource HUD", 1)[0]
         for required in ("Hero->GetResidentQuestState(ResidentKeys[I])",
-                         "MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)",
+                         "const auto Mask=Hero->GetTrackedQuestMask()",
                          "VisibleRows(Available,TotalRows)",
-                         "Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0)",
+                         "Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0)+DivineRows",
                          "if(bTrackDiplomatic&&Row==Contracts.TrackedCount+(bTrackPath?1:0))",
-                         "Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)]",
+                         "const int ExtraRow=Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)",
                          "MoonfallQuestXP::Preview(Cost,Hero->Level,",
                          "Hero->Experience,Hero->ExperienceToNextLevel)",
                          'TEXT("MAX LEVEL")', 'TEXT(" | LEVEL UP")',
-                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows",
-                         "2.28f*OrbRadius-40.f-ExtraTop",
+                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0)+ActiveDivine,TotalRows,Rows",
+                         "2.28f*OrbRadius-40.f-ExtraTop", "const int GoalIndex=ExtraRow-DivineRows", "if(GoalIndex<0||GoalIndex>=Goals.Count)continue;",
                          'TEXT("SALVAGE READY")', 'TEXT("GATHER SALVAGE")'):
             self.assertIn(required, tracker)
         accept = self.hero_cpp.split("bool AMoonfallHeroPawn::AcceptResidentQuest(", 1)[1].split(
@@ -1181,7 +1181,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("DecodeFullItem(", sort.split("Order.Sort(", 1)[1])
         self.assertIn("const FSortKey& KA=Keys[A]", sort)
         self.assertIn("const FSortKey& KB=Keys[B]", sort)
-        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetWeaponItemLabel(SelectedCode):InventorySlotNames[SelectedSlot]', self.hud)
+        self.assertIn('&&MoonfallEquipmentLayout::IsRingSlot(SelectedSlot)?TEXT("Ring"):SelectedSlot==0?*Hero->GetBagWeaponLabel(Selected):InventorySlotNames[SelectedSlot]', self.hud)
         self.assertIn("return A < B;", sort)
         self.assertIn("if(CachedInventoryOrderRevision==EquipmentInventoryRevision", sort)
         self.assertNotIn("if (InventorySortMode == 0&&InventoryRarityFilter==-1&&InventorySearchText.IsEmpty()) return Order;", sort)
@@ -4867,7 +4867,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_divine_telegraph_event_observes_committed_cast_clock(self):
         enemy = self.enemy_cpp
-        start = enemy.index("// Use the number of *resolved* signatures")
+        start = enemy.index("const auto Signature=For(")
         end = enemy.index("OnDivineAttackTelegraphed(", start) + len("OnDivineAttackTelegraphed(") + 120
         cast = enemy[start:end]
         self.assertIn("WindupEndsAt = Now + CurrentWindup;", cast)
@@ -4938,8 +4938,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertEqual(tick.count("const int32 DivineSignatureInterval"), 1)
         policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
         self.assertIn("return Phase>=3?2:Phase==2?3:4;", policy)
-        self.assertIn("CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;", tick)
-        self.assertIn("DivineSignatureCastCount % 2 == 1;", tick)
+        self.assertIn("CurrentWindup=Signature.Warning;", tick)
+        self.assertIn("BossPhase,DivineSignatureCastCount);", tick)
+        forms=(ROOT / "MoonfallDivineForms.h").read_text(encoding="utf-8")
+        self.assertIn("phase==3?1.2f:1.7f", forms)
         self.assertEqual(tick.count("Nav->FindPathToLocationSynchronously("), 1)
 
     def test_divine_signatures_can_cast_at_range_without_ranged_melee(self):
@@ -4960,11 +4962,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_alternation_only_advances_after_completed_cast(self):
         enemy = self.enemy_cpp
         impact = enemy.split("const FName ResolvedMove = ActiveDivineMoveId;", 1)[1]
-        selection = enemy.split("// Use the number of *resolved* signatures", 1)[1]
+        selection = enemy.split("const auto Signature=For(", 1)[1]
         self.assertIn("DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);", impact)
         self.assertLess(impact.index("DivineSignatureCastCount = FMath::Min("),
                         impact.index("OnDivineAttackResolved("))
-        self.assertIn("DivineSignatureCastCount % 2 == 1;", selection)
+        self.assertIn("BossPhase,DivineSignatureCastCount);", selection)
         self.assertNotIn("++DivineSignatureCastCount;", selection)
         interruption = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {", 1)[1].split("void AMoonfallEnemy::ApplyPostureDamage(", 1)[0]
         self.assertNotIn("DivineSignatureCastCount + 1", interruption)
@@ -4975,11 +4977,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bool bDivineAlternateGeometry = false;", self.enemy_h)
         self.assertIn("int32 DivineSignatureCastCount = 0;", self.enemy_h)
         self.assertIn("DivineSignatureCastCount = FMath::Min(DivineSignatureCastCount + 1, 100000);", enemy)
-        self.assertIn("BossPhase >= 3 && DivineSignatureCastCount % 2 == 1", enemy)
-        self.assertIn("bVoidReaper ? GetActorLocation() : HeroPosition", enemy)
-        self.assertIn("bVoidReaper ? HeroPosition : GetActorLocation()", enemy)
-        self.assertIn("bVoidReaper ? 440.f : 350.f", enemy)
-        self.assertIn("bVoidReaper ? 300.f : 410.f", enemy)
+        forms=(ROOT / "MoonfallDivineForms.h").read_text(encoding="utf-8")
+        self.assertIn("phase==3?resolved%2==1:phase==2&&resolved%3==2",forms)
+        self.assertIn("z?(alternate?440.f:300.f):(alternate?350.f:410.f)",forms)
+        self.assertIn("DivineSignatureCenter=Signature.HeroCentered?HeroPosition:GetActorLocation();",enemy)
+        self.assertIn("DivineSignatureRadius=Signature.Radius;",enemy)
         self.assertIn('TEXT("VOID COLLAPSE")', enemy)
         self.assertIn('TEXT("ECLIPSE MARK")', enemy)
         self.assertIn("DivineSignatureCastCount = 0;", enemy)
@@ -4995,9 +4997,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('const bool bVoidReaper = DivineBossId == FName(TEXT("z_void_reaper"));', enemy)
         self.assertIn('const bool bEclipseQueen = DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
         self.assertIn("AttackSequence % DivineSignatureInterval == 0", enemy)
-        self.assertIn("DivineSignatureCenter = bDivineAlternateGeometry", enemy)
-        self.assertIn("DivineSignatureRadius = bDivineAlternateGeometry", enemy)
-        self.assertIn("CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;", enemy)
+        self.assertIn("DivineSignatureCenter=Signature.HeroCentered?HeroPosition:GetActorLocation();", enemy)
+        self.assertIn("DivineSignatureRadius=Signature.Radius;", enemy)
+        self.assertIn("CurrentWindup=Signature.Warning;", enemy)
         self.assertIn("FVector::DistSquared2D(HeroPosition, DivineSignatureCenter)", enemy)
         self.assertIn("const bool bWithinBasicAttack = !bDivineSignatureActive", enemy)
         self.assertIn("if (bWithinDivineMarker || bWithinBasicAttack)", enemy)
@@ -5274,7 +5276,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for callback, next_operation in (
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
-            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
+            ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * MoonfallDivineCombat::Posture(SwingDivineIndex,ResolvedSwordAngle) * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
@@ -6788,7 +6790,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("GUARD / PARRY / DODGE", hud)
         self.assertIn("Boss->DungeonBossAttackLabel.ToString()", hud)
         self.assertIn("Boss->DungeonBossAttackWarningDuration", hud)
-        self.assertIn("Seconds / Boss->DungeonBossAttackWarningDuration", hud)
+        self.assertIn("Seconds / WarningDuration", hud)
+        self.assertIn("bRegionalBoss?Boss->DungeonBossAttackWarningDuration:0.f", hud)
         self.assertIn("Hero->BossWarningScale", hud)
         self.assertIn("Hero->GetTotalDefeatedDungeonBosses()", hud)
         self.assertIn("Hero->GetClearedDungeonZoneCount()", hud)
@@ -6813,8 +6816,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("DungeonBossAttackLabel = FText::FromString(AttackLabel);", enemy)
         self.assertIn('DungeonBossAttackLabel = FText::FromString(TEXT("COMBO FOLLOW-UP"));', enemy)
         self.assertIn("DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);", enemy)
-        self.assertIn("Seconds / Boss->DungeonBossAttackWarningDuration", hud)
-        self.assertIn("FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)", hud)
+        self.assertIn("Seconds / WarningDuration", hud)
+        self.assertIn("bRegionalBoss?Boss->DungeonBossAttackWarningDuration:0.f", hud)
+        self.assertIn("FMath::IsFinite(WarningDuration) && WarningDuration > 0.f", hud)
         self.assertIn("FMath::Clamp(WarningRemaining, 0.f, 10.f)", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
         self.assertNotIn("TakeSpellDamage(", hud)

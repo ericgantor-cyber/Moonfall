@@ -1,0 +1,39 @@
+name: Unreal Age of Gods campaign policy
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAgeOfGods.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAdaptation.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineForms.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineQuestStation.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallPersistentSave.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingSimulation.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp'
+      - 'tools/test_unreal_age_of_gods.cpp'
+      - '.github/workflows/unreal-age-of-gods.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  campaign-policy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run portable campaign tests
+        shell: pwsh
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror tools/test_unreal_age_of_gods.cpp -o age-of-gods-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\age-of-gods-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
