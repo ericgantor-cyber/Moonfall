@@ -78,6 +78,12 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  float SavedVolume=1.f;
  if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SavedVolume,GGameUserSettingsIni);
  SetSfxVolume(SavedVolume);
+ float SavedAmbience=1.f,SavedMusic=1.f;
+ if(GConfig){
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),SavedAmbience,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),SavedMusic,GGameUserSettingsIni);
+ }
+ SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);
  // Load once, before combat. Missing optional imported assets remain silent.
  for(const TCHAR* Name:CueNames){
   const FString Path=FString::Printf(TEXT("/Game/MoonfallAudio/SFX/%s.%s"),Name,Name);
@@ -99,16 +105,37 @@ void UMoonfallSfxSubsystem::Deinitialize(){
 void UMoonfallSfxSubsystem::SetSfxVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  SfxVolume=FMath::Clamp(Volume,0.f,1.f);
- if(SfxVolume<=0.f)StopAmbience();
- else{
-  if(IsValid(RegionAmbience.Get()))RegionAmbience->SetVolumeMultiplier(.20f*SfxVolume);
-  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->SetVolumeMultiplier(.16f*SfxVolume);
- }
+}
+void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
+ if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
+ AmbienceVolume=FMath::Clamp(Volume,0.f,1.f);
+ if(IsValid(RegionAmbience.Get()))RegionAmbience->SetVolumeMultiplier(.20f*AmbienceVolume);
+ if(IsValid(WeatherAmbience.Get()))WeatherAmbience->SetVolumeMultiplier(.16f*AmbienceVolume);
+}
+void UMoonfallSfxSubsystem::SetMusicVolume(float Volume){
+ if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
+ MusicVolume=FMath::Clamp(Volume,0.f,1.f);
+ if(IsValid(MusicLayer.Get()))MusicLayer->SetVolumeMultiplier(.30f*MusicVolume);
 }
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
- if(auto* Audio=Source->GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())
+ if(auto* Audio=Source->GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){
+  // Boss music follows actual nearby attack/phase events, even when SFX is muted.
+  if(Cue==FName(TEXT("BossTell"))||Cue==FName(TEXT("BossPhase"))||Cue==FName(TEXT("DivineRelease"))){
+   const auto* Listener=UGameplayStatics::GetPlayerPawn(Source,0);
+   const double Now=Source->GetWorld()->GetTimeSeconds();
+   if(IsValid(Listener)&&Listener->IsLocallyControlled()&&FMath::IsFinite(Now)
+      &&!Position.ContainsNaN()&&!Listener->GetActorLocation().ContainsNaN()
+      &&FVector::DistSquared(Position,Listener->GetActorLocation())<=FMath::Square(HearRange)){
+    Audio->BossMusicUntil=Now+8.0;
+    Audio->BossMusicSource=const_cast<AActor*>(Source);
+   }
+  }
+  if(Cue==FName(TEXT("EnemyDefeat"))&&Audio->BossMusicSource.Get()==Source){
+   Audio->BossMusicSource.Reset();Audio->BossMusicUntil=-1.0;
+  }
   Audio->Play(Source,Cue,Position,bLocal2D,Override);
+ }
 }
 void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  UWorld* World=GetWorld();
@@ -139,11 +166,14 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
 void UMoonfallSfxSubsystem::StopAmbience(){
  if(IsValid(RegionAmbience.Get()))RegionAmbience->Stop();
  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->Stop();
+ if(IsValid(MusicLayer.Get()))MusicLayer->Stop();
+ MusicLayer=nullptr;MusicCue=NAME_None;
  RegionAmbience=nullptr;WeatherAmbience=nullptr;
  RegionAmbienceCue=NAME_None;WeatherAmbienceCue=NAME_None;
  AmbienceListener.Reset();NextAmbienceRefresh=-1.0;
 }
-void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain){
+void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain,float ChannelVolume){
+ if(ChannelVolume<=0.f)Desired=NAME_None;
  if(Current!=Desired){
   if(IsValid(Layer.Get()))Layer->Stop();
   Layer=nullptr;Current=Desired;
@@ -154,15 +184,15 @@ void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Lay
  if(!Entry||!IsValid(Entry->Get()))return;
  // One active component per layer. Finite prototype beds can repeat;
  // imported looping assets can remain playing without being restarted.
- Layer=UGameplayStatics::SpawnSound2D(GetWorld(),Entry->Get(),Gain*SfxVolume,1.f,0.f,nullptr,false,true);
+ Layer=UGameplayStatics::SpawnSound2D(GetWorld(),Entry->Get(),Gain*ChannelVolume,1.f,0.f,nullptr,false,true);
 }
-void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled){
+void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary){
  UWorld* World=GetWorld();
  if(!IsInGameThread()||!World||World->GetNetMode()==NM_DedicatedServer)return;
- if(!bEnabled||World->IsPaused()||SfxVolume<=0.f||!IsValid(Listener)
+ if(!bEnabled||World->IsPaused()||!IsValid(Listener)
     ||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
     ||Listener->GetActorLocation().ContainsNaN()){
-  if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone())StopAmbience();
+  if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone()||!MusicCue.IsNone())StopAmbience();
   return;
  }
  if(AmbienceListener.Get()!=Listener){StopAmbience();AmbienceListener=Listener;}
@@ -186,6 +216,14 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
    default:break;
   }
  }
- UpdateAmbienceLayer(RegionAmbience,RegionAmbienceCue,RegionCue,.20f);
- UpdateAmbienceLayer(WeatherAmbience,WeatherAmbienceCue,WeatherCue,.16f);
+ UpdateAmbienceLayer(RegionAmbience,RegionAmbienceCue,RegionCue,.20f,AmbienceVolume);
+ UpdateAmbienceLayer(WeatherAmbience,WeatherAmbienceCue,WeatherCue,.16f,AmbienceVolume);
+ static const FName MusicRegions[]={FName(TEXT("MusicAshen")),FName(TEXT("MusicForest")),FName(TEXT("MusicHollow")),
+  FName(TEXT("MusicFoundry")),FName(TEXT("MusicFrost")),FName(TEXT("MusicEclipse"))};
+ const AActor* Boss=BossMusicSource.Get();
+ const bool bBossActive=IsValid(Boss)&&!Boss->IsActorBeingDestroyed()&&Now<=BossMusicUntil&&Now>=BossMusicUntil-8.0
+     &&!Boss->GetActorLocation().ContainsNaN()&&FVector::DistSquared(Boss->GetActorLocation(),Listener->GetActorLocation())<=FMath::Square(HearRange);
+ const FName DesiredMusic=bBossActive?FName(TEXT("MusicBoss")):bCombat?FName(TEXT("MusicCombat")):
+  bSanctuary?FName(TEXT("MusicSanctuary")):Region>=0&&Region<UE_ARRAY_COUNT(MusicRegions)?MusicRegions[Region]:NAME_None;
+ UpdateAmbienceLayer(MusicLayer,MusicCue,DesiredMusic,.30f,MusicVolume);
 }
