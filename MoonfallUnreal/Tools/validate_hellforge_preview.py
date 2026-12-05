@@ -22,11 +22,11 @@ def main():
     forge = forge[0]
     require(forge.get_editor_property("b_hellforge_preview") and forge.get_editor_property("b_enable_dragon_lairs"), "Hellforge disabled")
     floor = forge.get_editor_property("dragon_lair_floors")
-    require(floor.get_instance_count() == 4 and floor.get_collision_enabled() == unreal.CollisionEnabled.QUERY_AND_PHYSICS, "Invalid arena floor or trail")
+    require(floor.get_instance_count() == 8 and floor.get_collision_enabled() == unreal.CollisionEnabled.QUERY_AND_PHYSICS, "Invalid arena floor or trail")
     require(forge.get_editor_property("province_pads").get_instance_count() == 1, "Expected isolated arrival court")
     require(forge.get_editor_property("province_roads").get_instance_count() == 0, "Northern road geometry leaked")
     ruins = forge.get_editor_property("dragon_lair_ruins")
-    require(ruins.get_instance_count() == 12 and ruins.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION, "Invalid forge scenery")
+    require(ruins.get_instance_count() == 28 and ruins.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION, "Invalid forge scenery")
     require(sum(a.get_class().get_name() == "PlayerStart" for a in actors) == 1, "Expected one player start")
     require(not any(a.get_class().get_name() in ("MoonfallEnemy", "MoonfallWorldNPC", "MoonfallArena") for a in actors), "Runtime actors must not be baked in")
     unreal.log("Hellforge editor validation passed; native combat remains unverified")
