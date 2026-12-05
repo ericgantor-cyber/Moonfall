@@ -10382,7 +10382,7 @@ FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
  auto* Resident=FocusedResident.Get();
- if(!ValidService(Choice)||!CanOpenInnServices()||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
+ if(!ValidService(Choice)||IsDrink(Choice)!=bInnDrinksMenu||!CanOpenInnServices()||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
  const auto Fail=[this](const TCHAR* Why){
   ClearInnConfirmation();ResidentFeedbackMessage=Why;
   ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+5.f:0.f;return false;
@@ -10409,8 +10409,8 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(PendingInnService!=Choice||InnConfirmWallet!=WalletCopper||InnConfirmResident!=Resident->ResidentId){
   PendingInnService=Choice;InnConfirmWallet=WalletCopper;InnConfirmResident=Resident->ResidentId;
   InnConfirmAfter=FPlatformTime::Seconds()+0.35;
-  ResidentFeedbackMessage=Choice==3?TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action."):
-    Choice==4?TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action."):
+  ResidentFeedbackMessage=Choice==3?FString(TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action.")):
+    Choice==4?FString(TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action.")):
     FString::Printf(TEXT("%ds intoxication | walk -%d%%, stamina regen -%d%%. %s"),DrinkDuration(Choice),
      FMath::RoundToInt((1.f-WalkScale(Choice))*100.f),FMath::RoundToInt((1.f-RegenScale(Choice))*100.f),
      Choice==5?TEXT("+15% stamina"):Choice==6?TEXT("+15% mana"):TEXT("No resource bonus"));
