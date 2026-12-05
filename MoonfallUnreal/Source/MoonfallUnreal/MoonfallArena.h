@@ -9,6 +9,7 @@ class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
 class AMoonfallEnemy;
+class AMoonfallWorldNPC;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
