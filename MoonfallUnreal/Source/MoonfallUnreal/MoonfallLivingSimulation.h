@@ -176,7 +176,20 @@ constexpr int RegionalDanger(int Pressure,int DefeatedBosses){
 constexpr const char* RegionalDangerName(int Danger){
  return Danger<0||Danger>100?"UNKNOWN":Danger>=65?"HIGH":Danger>=35?"WATCH":"CALM";
 }
-// Reuse the existing one-event scheduler. A dangerous province gets more
+// Contextual reports of confirmed dungeon progress. Danger always takes
+// priority; defeating all bosses does not guarantee safe roads.
+constexpr const char* RegionalVictoryReport(int danger,int victories){
+ if(danger<0||danger>100||victories<0||victories>5)return nullptr;
+ if(danger>=65)return "The roads remain dangerous, whatever victories have been won.";
+ if(victories==5)return danger>=35?"Every local dungeon boss has fallen, but we still keep watch.":"Every local dungeon boss has fallen. People are beginning to travel again.";
+ if(victories>=3)return "Several of the province's dungeon bosses have fallen. There is hope, but more work remains.";
+ if(victories>0)return "Word of a victory in the local dungeons has reached us. Other threats remain.";
+ return danger>=35?"We are keeping watch while the dungeon threats remain.":"The settlement is calm for now, though the dungeons remain dangerous.";
+}
+static_assert(RegionalVictoryReport(-1,5)==nullptr&&RegionalVictoryReport(0,6)==nullptr,"Invalid regional reports");
+static_assert(RegionalVictoryReport(65,5)[0]=='T',"Danger takes precedence over victory");
+static_assert(RegionalVictoryReport(34,5)[0]=='E',"Liberation acknowledged");
+ // Reuse the existing one-event scheduler. A dangerous province gets more
 // watch patrols; liberated provinces favour trade. Severe weather always wins.
 constexpr EEvent ReactiveEncounter(EEvent Planned,EWeather Weather,int Danger,int DefeatedBosses){
  if(Danger<0||Danger>100||DefeatedBosses<0||DefeatedBosses>5)return Planned;
