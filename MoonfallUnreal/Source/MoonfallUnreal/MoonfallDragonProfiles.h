@@ -85,6 +85,55 @@ constexpr const FMove* SelectMove(int Id,int Phase,unsigned Sequence) {
  return Slot==0?&P->Breath:Slot==1?&P->Flight:Slot==2?&P->Signature:
  Slot==3?&Advanced[Id].Cataclysm:&Advanced[Id].Apocalypse;
 }
+// Repeating behavior modes, not health-gated transformation phases.
+enum class EFlightMode { Circling, Hovering, Landing, Grounded, TakingOff };
+constexpr bool Wounded(float Ratio) { return Ratio>=0.f && Ratio<=.25f; }
+constexpr EFlightMode NextMode(EFlightMode Mode,bool GroundOnly) {
+ if(GroundOnly) return Mode==EFlightMode::Grounded?Mode:EFlightMode::Landing;
+ switch(Mode) {
+ case EFlightMode::Circling:return EFlightMode::Hovering;
+ case EFlightMode::Hovering:return EFlightMode::Landing;
+ case EFlightMode::Landing:return EFlightMode::Grounded;
+ case EFlightMode::Grounded:return EFlightMode::TakingOff;
+ case EFlightMode::TakingOff:return EFlightMode::Circling;
+ }
+ return EFlightMode::Landing;
+}
+constexpr float ModeDuration(EFlightMode Mode) {
+ return Mode==EFlightMode::Circling?4.f:Mode==EFlightMode::Hovering?5.f:
+ Mode==EFlightMode::Grounded?12.f:3.f;
+}
+constexpr const char* ModeName(EFlightMode Mode) {
+ switch(Mode) {
+ case EFlightMode::Circling:return "CIRCLING";
+ case EFlightMode::Hovering:return "AIRBORNE";
+ case EFlightMode::Landing:return "LANDING";
+ case EFlightMode::Grounded:return "GROUNDED";
+ case EFlightMode::TakingOff:return "TAKING OFF";
+ }
+ return "LANDING";
+}
+inline constexpr FMove Bite={"dragon_bite",EShape::Cone,1.15f,1.3f,210.f};
+inline constexpr FMove Tail={"dragon_tail_sweep",EShape::Ring,1.25f,1.5f,250.f};
+inline constexpr FMove Wing={"dragon_wing_buffet",EShape::Cone,1.1f,1.4f,290.f};
+constexpr const FMove* BehaviorMove(int Id,EFlightMode Mode,unsigned Sequence) {
+ const auto* P=Profile(Id);
+ if(!P)return nullptr;
+ if(Mode==EFlightMode::Hovering)return Sequence%2?&P->Flight:&P->Breath;
+ if(Mode!=EFlightMode::Grounded)return nullptr;
+ switch(Sequence%7) {
+ case 0:return &Bite;
+ case 1:return &P->Breath;
+ case 2:return &Tail;
+ case 3:return &P->Signature;
+ case 4:return &Wing;
+ case 5:return &Advanced[Id].Cataclysm;
+ default:return PhaseCount(Id)==5?&Advanced[Id].Apocalypse:&P->Breath;
+ }
+}
+static_assert(NextMode(EFlightMode::Grounded,true)==EFlightMode::Grounded,"Wounded dragon cannot take off");
+static_assert(NextMode(EFlightMode::Grounded,false)==EFlightMode::TakingOff,"Healthy dragon can take off again");
+static_assert(BehaviorMove(0,EFlightMode::Landing,0)==nullptr,"No attacks during landing");
 enum class EQuestStage { Discover, Investigate, EnterLair, Defeat, Return, Complete };
 constexpr EQuestStage Advance(EQuestStage Current,EQuestStage Completed) {
  if(Current!=Completed) return Current;
