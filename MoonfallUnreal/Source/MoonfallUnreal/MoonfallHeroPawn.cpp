@@ -2,6 +2,7 @@
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallInnkeeperPolicy.h"
 #include "MoonfallResidentDialogue.h"
+#include "MoonfallConversationFollowup.h"
 #include "MoonfallInnPersonalDialogue.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -10128,7 +10129,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
  ClearInnConfirmation();bInnDrinksMenu=false;
- bResidentTopicsMenu=false;
+ bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
@@ -10998,8 +10999,21 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  return TEXT("I do not know you well enough to judge.");
 }
 
+FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
+ using namespace MoonfallConversationFollowup;
+ if(!CanOpenResidentTopics()||!ValidTopic(ResidentActiveTopic)||!ValidChoice(Choice))return FString();
+ const auto* Resident=FocusedResident.Get();
+ if(ResidentActiveTopic==0&&Choice==0)return GetResidentTopicReply(0);
+ if(ResidentActiveTopic==1&&Choice==0)return GetResidentTopicReply(1);
+ if(ResidentActiveTopic==2&&Choice==0&&Resident->GetBondWithHero(this)<=-60)
+  return TEXT("Trust is not something you can demand after what happened.");
+ if(ResidentActiveTopic==5&&Choice==0)return GetResidentTopicReply(5);
+ if(const char* Line=Reply(ResidentActiveTopic,Choice))return UTF8_TO_TCHAR(Line);
+ return FString();
+}
+
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentTopicsMenu)return 7;
+ if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:7;
  if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -11499,12 +11513,23 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return false;
  }
  if(bResidentTopicsMenu){
-  if(Choice==6){bResidentTopicsMenu=false;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  using namespace MoonfallConversationFollowup;
+  if(ValidTopic(ResidentActiveTopic)){
+   if(Choice==3){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice==2){ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
+   if(!ValidChoice(Choice))return false;
+   ResidentFeedbackMessage=GetResidentFollowupReply(Choice);
+   ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
+  }
+  if(Choice==6){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
   if(Choice<0||Choice>5)return false;
   ResidentFeedbackMessage=GetResidentTopicReply(Choice);
+  if(ResidentFeedbackMessage.IsEmpty())return false;
+  ResidentActiveTopic=Choice;ResidentContextSelection=0;
   ResidentFeedbackUntil=0.f; // Topic replies remain visible until another choice.
-  return !ResidentFeedbackMessage.IsEmpty();
+  return true;
  }
  if(bInnDrinksMenu){
   if(!CanOpenInnServices()){CloseResidentContext();return false;}
@@ -11686,7 +11711,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(!IsValid(Resident)||Resident->IsActorBeingDestroyed()||FocusedResident.Get()!=Resident||!bResidentContextOpen)return false;
   ResidentFeedbackMessage = Resident->LastSpokenLine.ToString();
   ResidentFeedbackUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + 8.f : 0.f;
-  if(CanOpenResidentTopics()){bResidentTopicsMenu=true;ResidentContextSelection=0;}
+  if(CanOpenResidentTopics()){bResidentTopicsMenu=true;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;}
   return true;
  }
  if (Choice != 1) return false;
