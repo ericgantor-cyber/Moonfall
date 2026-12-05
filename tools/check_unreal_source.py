@@ -6291,7 +6291,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;", hud)
         self.assertIn("MoonfallQuestXP::Preview(ContractCost,Hero->Level", hud)
-        self.assertIn("else if (bQuestRewardVisible)", hud)
+        self.assertIn("else if (bQuestRewardVisible && !Hero->bResidentTopicsMenu)", hud)
         self.assertIn("MAX LEVEL", hud)
         self.assertIn("Confirm spending %d salvage | +%d XP", self.hero_cpp)
         self.assertIn("Complete! +%d XP | Level %d", self.hero_cpp)
