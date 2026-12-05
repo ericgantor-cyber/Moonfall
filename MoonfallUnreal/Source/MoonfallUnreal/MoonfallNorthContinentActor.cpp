@@ -1,6 +1,7 @@
 #include "MoonfallNorthContinentActor.h"
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonLairDesign.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallNorthPreviewGameMode.h"
@@ -37,6 +38,21 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  DragonLairFloors->SetupAttachment(GetRootComponent());
  DragonLairFloors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  DragonLairFloors->SetCollisionResponseToAllChannels(ECR_Block);
+ DragonLairRuins=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("DragonLairRuins"));
+ DragonLairRuins->SetupAttachment(GetRootComponent());
+ DragonLairRuins->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ DragonLairRuins->SetGenerateOverlapEvents(false);
+ DragonLairRuins->SetCanEverAffectNavigation(false);
+ DragonLairRuins->SetCullDistances(4500,6500);
+ for(int32 I=0;I<7;++I) {
+  auto* Sign=CreateDefaultSubobject<UTextRenderComponent>(FName(*FString::Printf(TEXT("DragonLairSign_%d"),I)));
+  Sign->SetupAttachment(GetRootComponent());
+  Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Sign->SetGenerateOverlapEvents(false);
+  Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+  Sign->SetWorldSize(55.f);
+  DragonLairSigns.Add(Sign);
+ }
  ProvinceLandmarks=CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ProvinceLandmarks"));
  ProvinceLandmarks->SetupAttachment(GetRootComponent());
  // One cheap surface group per biome keeps material color independent
@@ -53,6 +69,7 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   DragonLairFloors->SetStaticMesh(Cube.Object);
+  DragonLairRuins->SetStaticMesh(Cube.Object);
   ProvincePads->SetStaticMesh(Cube.Object);
   ProvinceRoads->SetStaticMesh(Cube.Object);
   ProvinceLandmarks->SetStaticMesh(Cube.Object);
@@ -93,6 +110,8 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
  if (!IsValid(ProvincePads) || !IsValid(ProvinceRoads) || !IsValid(ProvinceLandmarks)) return;
  ProvincePads->ClearInstances();
  if(IsValid(DragonLairFloors)) DragonLairFloors->ClearInstances();
+ if(IsValid(DragonLairRuins)) DragonLairRuins->ClearInstances();
+ for(const auto& Sign:DragonLairSigns)if(IsValid(Sign))Sign->SetText(FText::GetEmpty());
  ProvinceRoads->ClearInstances();
  ProvinceLandmarks->ClearInstances();
  for(UInstancedStaticMeshComponent* Overlay : BiomeSurfaceOverlays)
@@ -108,8 +127,28 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
      || !MoonfallNorth::ValidBiomeTones()) return;
  // Optional disconnected-from-towns lair pads connected by flat walkable trails.
  if(bEnableDragonLairs && IsValid(DragonLairFloors) && DragonLairFloors->GetStaticMesh()) {
+  int32 LairIndex=0;
   for(const auto& S:DragonSites) {
    const FVector Center=SitePosition(S);
+   const auto* D=MoonfallDragonLairs::Design(S.Id);
+   const auto* Profile=MoonfallDragons::Profile(S.Id);
+   if(D&&Profile&&IsValid(DragonLairRuins)&&DragonLairRuins->GetStaticMesh()) {
+    // Leave the central combat area and entrance trail open; scenery is nonblocking.
+    for(int32 I=0;I<D->Pillars;++I) {
+     const float Angle=2.f*PI*float(I)/float(D->Pillars);
+     const float H=float(D->Height)*(I%2==0?1.f:.65f);
+     const FVector At=Center+FVector(FMath::Cos(Angle)*D->Radius,FMath::Sin(Angle)*D->Radius,H*.5f);
+     DragonLairRuins->AddInstance(FTransform(FRotator(0,Angle*180.f/PI,0),At,FVector(1.2f,1.2f,H/100.f)));
+    }
+    if(DragonLairSigns.IsValidIndex(LairIndex)&&IsValid(DragonLairSigns[LairIndex])) {
+     auto* Sign=DragonLairSigns[LairIndex].Get();
+     Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\\n%s"),UTF8_TO_TCHAR(Profile->Lair),UTF8_TO_TCHAR(D->Clue))));
+     Sign->SetTextRenderColor(FColor(D->Red,D->Green,D->Blue));
+     Sign->SetRelativeLocation(Center+FVector(S.X>0?-1550.f:1550.f,0,200.f));
+     Sign->SetRelativeRotation(FRotator(0,S.X>0?180.f:0.f,0));
+    }
+   }
+   ++LairIndex;
    DragonLairFloors->AddInstance(FTransform(FRotator::ZeroRotator,Center+FVector(0,0,-20),FVector(36.f,36.f,.4f)));
    const auto& P=MoonfallNorth::ContinentCenters[S.Province];
    const FVector Mid=(Center+FVector(P.Xcm,P.Ycm,0))*.5f;
