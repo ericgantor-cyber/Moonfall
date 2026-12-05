@@ -37,9 +37,9 @@ int main(){
  assert(!L.ToggleEquip(-1));
  assert(Wounded(.25f)&&!Wounded(.26f));
  assert(NextMode(EFlightMode::Grounded,true)==EFlightMode::Grounded);
- assert(Count==38&&MoonfallDragonHunts::Bit(37)==137438953472ull);
- assert(L.HasDefeat(37)&&L.HasCraft(37)&&L.Materials(37)>0);
- assert(MoonfallDragonHunts::Bit(38)==0u);
+ assert(Count==46&&MoonfallDragonHunts::Bit(45)==35184372088832ull);
+ assert(L.HasDefeat(45)&&L.HasCraft(45)&&L.Materials(45)>0);
+ assert(MoonfallDragonHunts::Bit(46)==0u);
  auto Invalid=L;Invalid.Equipped=99;assert(!Invalid.Valid()&&Invalid.EquippedBonus().Crit==0);
  // Legacy territories may overlap in receipts. Union must never duplicate rewards.
  MoonfallDragonHunts::FLedger North,Hell;
