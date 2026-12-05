@@ -528,6 +528,44 @@ void AMoonfallArena::CreateDamnationScenery(){
   Group->RegisterComponent();
  }
 }
+bool AMoonfallArena::CreateDamnationDistricts(){
+ if(!bExpandDamnationDistricts||!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return false;
+ using namespace MoonfallAscendant;
+ // One static collision batch for all district floors and architecture.
+ auto* Blocks=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DamnationDistrictBlocks"));
+ if(!IsValid(Blocks))return false;
+ Blocks->SetupAttachment(GetRootComponent());
+ Blocks->SetMobility(EComponentMobility::Static);
+ Blocks->SetStaticMesh(DungeonRoad->GetStaticMesh());
+ Blocks->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ Blocks->SetCollisionResponseToAllChannels(ECR_Block);
+ Blocks->PreAllocateInstancesMemory(DistrictCount+DistrictWallCount);
+ for(const auto& D:Districts)
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(D.X,D.Y,-60),FVector(D.SX,D.SY,1)));
+ for(const auto& B:DistrictWalls)
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ)));
+ AddInstanceComponent(Blocks);Blocks->RegisterComponent();
+ if(!Blocks->IsRegistered()||Blocks->GetInstanceCount()!=DistrictCount+DistrictWallCount){
+  Blocks->DestroyComponent();return false;
+ }
+ if(GetNetMode()!=NM_DedicatedServer){
+  for(int i=0;i<DistrictCount;++i){
+   const auto& D=Districts[i];
+   auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("DamnationDistrictSign_%d"),i)));
+   if(!IsValid(Sign))continue;
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(D.X,D.Y+1900.f,360.f));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(70.f);
+   Sign->SetText(FText::FromString(UTF8_TO_TCHAR(D.Name)));
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   AddInstanceComponent(Sign);Sign->RegisterComponent();
+  }
+ }
+ return true;
+}
 void AMoonfallArena::CreateDamnationForecourt(){
  if(!bEnableDamnationForecourt||bDamnationForecourtReady||DamnationEntranceAnchor||DamnationReturnAnchor
     ||!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
@@ -545,7 +583,9 @@ void AMoonfallArena::CreateDamnationForecourt(){
  Floor->SetCollisionResponseToAllChannels(ECR_Block);
  AddInstanceComponent(Floor);Floor->RegisterComponent();
  if(!Floor->IsRegistered())return;
+ const bool bExpanded=CreateDamnationDistricts();
  for(int i=1;i<MoonfallAscendant::ForecourtBlockCount;++i){
+  if(!MoonfallAscendant::RetainForecourtBlock(i,bExpanded))continue;
   const auto& B=MoonfallAscendant::ForecourtBlocks[i];
   CreateBlock(FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ));
  }
@@ -579,6 +619,8 @@ bool AMoonfallArena::GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnP
 }
 void AMoonfallArena::CreateDamnationRealm(){
  if(!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
+ // Dedicated realm geometry stays fixed, including static portal floors.
+ if(bEnableDamnationForecourt&&GetRootComponent())GetRootComponent()->SetMobility(EComponentMobility::Static);
  // Fixed, fully enclosed arena; collision never shifts under the player.
  CreateBlock(FVector(0,0,-60),FVector(36,36,1));
  CreateBlock(FVector(-1800,0,150),FVector(1,36,4.2f));
