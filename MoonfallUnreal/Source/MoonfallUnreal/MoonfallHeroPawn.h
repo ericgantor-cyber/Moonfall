@@ -1106,6 +1106,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Crafting") int32 ForgeInventoryItemLevels(int32 InventoryIndex, int32 MaxLevels);
  void ForgeFiveSelectedInventoryItem();
  // Raise rarity one rank through explicit salvage crafting; worn stats update.
+ // Shared cost quote for the inventory UI and explicit craft transaction.
+ int32 GetRegionalCraftCost(int32 BaseCost) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Crafting") bool AscendInventoryItemRarity(int32 InventoryIndex);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Crafting") void AscendSelectedInventoryItem();
  // Reforge a rare-or-better item to a different Force/Ward/Focus affix.
