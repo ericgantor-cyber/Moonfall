@@ -2491,9 +2491,28 @@ class ProductionArtTests(unittest.TestCase):
         self.assertLess(recovery.index("Now<NextActivityCueAttempt"),
                         recovery.index("PlayPresentationCue(DesiredCue)"))
         self.assertIn("FName DesiredActivityPresentationCue=NAME_None;", header)
-        self.assertIn("RefreshActivityPresentation(!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue,Now)", npc)
+        self.assertIn("RefreshActivityPresentation(DesiredCue,Now)", npc)
         self.assertIn("RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0)", npc)
         self.assertNotIn("SetTimer(", recovery)
+
+    def test_resident_role_animation_allowlist_and_safety(self):
+        npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
+        mapping = npc.split("FName ResidentRoutineCue(", 1)[1].split("bool IsMerchantServiceRole(", 1)[0]
+        for cue in ("Guard.Inspect", "Guard.ReadReport", "Guard.Watch", "Resident.Eat",
+                    "Resident.Rest", "Resident.Trade", "Resident.Survey", "Resident.Read",
+                    "Resident.Handcraft", "Resident.Work", "Resident.Music", "Resident.Garden",
+                    "Resident.Story", "Resident.Stargaze", "Resident.Sketch"):
+            self.assertIn(cue, mapping)
+        self.assertIn('if(Role==FName(TEXT("Blacksmith")))return NAME_None;', mapping)
+        self.assertIn('bAtHome?FName(TEXT("Resident.Eat")):NAME_None', mapping)
+        self.assertIn('bAtHome?FName(TEXT("Resident.Rest")):NAME_None', mapping)
+        pose = npc.split("const auto UpdateActivityPose=", 1)[1].split("if(bAtInn){UpdateActivityPose", 1)[0]
+        self.assertIn("if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion)DesiredCue=NAME_None;", pose)
+        self.assertIn("DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines", pose)
+        self.assertIn("ResidentRoutineCue(SocialRole,LivingIntent,bAtHome)", pose)
+        self.assertIn("const bool bOwnActivityCue=!DesiredCue.IsNone();", pose)
+        self.assertLess(pose.index("if(bAlert||"), pose.index("RefreshActivityPresentation(DesiredCue,Now)"))
+        self.assertNotIn("SetTimer(", pose)
 
 if __name__ == "__main__":
     unittest.main()
