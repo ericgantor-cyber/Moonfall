@@ -22,6 +22,7 @@ class MOONFALLUNREAL_API AMoonfallCheckpointShrine : public AActor
 public:
  AMoonfallCheckpointShrine();
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  virtual void OnConstruction(const FTransform& Transform) override;
  // Update the status label when a shrine is discovered. No per-frame Tick.
  void RefreshShrineDisplay(const AMoonfallHeroPawn* Hero);
@@ -65,5 +66,11 @@ private:
  void RetryPendingDiscovery();
  TWeakObjectPtr<AMoonfallHeroPawn> PendingDiscoveryHero;
  FTimerHandle DiscoveryRetryTimer;
+ FTimerHandle ShrineAnimationTimer;
+ TWeakObjectPtr<AMoonfallHeroPawn> ShrineAnimationHero;
+ double ShrineAnimationStartedAt=-1.0;
+ void BeginShrineAnimation(AMoonfallHeroPawn* Hero);
+ void AnimateShrine();
+ void StopShrineAnimation();
  int32 DiscoveryRetryAttempts = 0;
 };
