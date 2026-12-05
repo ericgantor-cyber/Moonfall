@@ -5720,6 +5720,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  const int Diplomatic=GetActiveDiplomaticQuest();
  if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
  if(GetDamnationQuestStage()>=0)Mask.Add(J::DamnationQuestId);
+ if(MoonfallDamnationDistrictQuest::Active(DamnationDistrictEvidence))Mask.Add(J::DamnationDistrictQuestId);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5753,6 +5754,13 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  if(GetDamnationQuestStage()>=0&&(DamnationQuestMilestone>0||GetDamnationSealCount()>=MoonfallAscendant::RequiredSeals)){
   if(J::Count(Mask)>=J::MaxTracked)Mask.Remove(J::EntryAt(Mask,J::Count(Mask)-1));
   Mask.Add(J::DamnationQuestId);
+ }
+ if(MoonfallDamnationDistrictQuest::Active(DamnationDistrictEvidence)){
+  if(J::Count(Mask)>=J::MaxTracked){
+   for(int Id=J::EntryCount-1;Id>=0;--Id)
+    if(Id!=J::DamnationQuestId&&Mask.Has(Id)){Mask.Remove(Id);break;}
+  }
+  Mask.Add(J::DamnationDistrictQuestId);
  }
  return Mask;
 }
