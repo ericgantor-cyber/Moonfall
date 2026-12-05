@@ -10,6 +10,8 @@ DEST="/Game/MoonfallProduction/Rigs"
 def source_variants():
     manifest=json.loads((RIGS/"world_motion_manifest.json").read_text())
     names=[entry["variant"] for entry in manifest["assets"]]
+    creatures=json.loads((RIGS/"creature_motion_manifest.json").read_text())
+    names.extend(entry["file"] for entry in creatures["assets"])
     names+=["SK_MF_FirstlightCivilian_ExpandedMotion.gltf",
             "SK_MF_FirstlightMerchant_ExpandedMotion.gltf",
             "SK_MF_FirstlightQuestkeeper_ExpandedMotion.gltf",
