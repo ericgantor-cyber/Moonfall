@@ -1104,6 +1104,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
   const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&(!bTracking||MoonfallDragonTactics::HoldGround(Now,DragonGroundHoldUntil,bDragonForcedLanding)));
+  // Shared regional ground support for visible pursuit and last-seen searches.
+  auto AdjustDragonGround=[&](FVector& Candidate,const FVector& Start){
+   FHitResult Ground;
+   if(!GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams))return false;
+   const float Clearance=float(Candidate.Z-Ground.ImpactPoint.Z);
+   if(!bRegionalTactics)return MoonfallDragonTactics::SupportedLanding(float(Ground.ImpactNormal.Z),Clearance);
+   const auto Adjustment=MoonfallDragonTactics::FollowGround(float(Ground.ImpactNormal.Z),Clearance,
+     float((Candidate-Start).Size2D()),float(Candidate.Z-DungeonHomePosition.Z));
+   if(!Adjustment.Valid)return false;
+   Candidate.Z+=Adjustment.Vertical;
+   return !Candidate.ContainsNaN();
+  };
   // Validate a landing pad before selecting it. No teleport or collision bypass.
   auto TryDragonLandingPad=[&](int Index) {
    const float A=float(MoonfallDragonTactics::LandingAngle(Index))*PI/4.f;
@@ -1330,11 +1342,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector Side(-Forward.Y,Forward.X,0.f);
     for(int Attempt=0;Attempt<3;++Attempt){
      const auto Step=MoonfallDragonTactics::ObscuredStep(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),SafeAIDelta,!bTracking,Attempt);
-     const FVector Candidate=Origin+Forward*Step.Radial+Side*Step.Lateral;
+     FVector Candidate=Origin+Forward*Step.Radial+Side*Step.Lateral;
      if(Candidate.Equals(Origin,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
-     FHitResult Ground;
-     if(!GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams)||
-        !MoonfallDragonTactics::SupportedLanding(float(Ground.ImpactNormal.Z),float(Candidate.Z-Ground.ImpactPoint.Z)))continue;
+     if(!AdjustDragonGround(Candidate,Origin))continue;
      FHitResult MoveHit;
      AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
      const FVector Actual=GetActorLocation();
@@ -1415,12 +1425,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const auto GroundStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
    const FVector Towards=Offset.GetSafeNormal2D();
    const FVector Side(-Towards.Y,Towards.X,0.f);
-   const FVector Candidate=Origin+Towards*GroundStep.Radial+Side*GroundStep.Lateral;
-   // Stay on a supported, flat landing ground and never chase outside the lair.
+   FVector Candidate=Origin+Towards*GroundStep.Radial+Side*GroundStep.Lateral;
+   // Follow supported terrain and never chase outside the lair.
    if(!Candidate.Equals(Origin,.01f)&&FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
-    FHitResult Ground;
-    if(GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams)
-        && Ground.ImpactNormal.Z>=.7f && Candidate.Z-Ground.ImpactPoint.Z>=65.f && Candidate.Z-Ground.ImpactPoint.Z<=125.f) {
+    if(AdjustDragonGround(Candidate,Origin)) {
      FHitResult MoveHit;
      AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
      // Do not stall ranged attacks while a movement sweep is blocked.

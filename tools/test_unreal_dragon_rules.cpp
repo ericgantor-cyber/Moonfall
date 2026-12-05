@@ -220,6 +220,15 @@ int main(){
    assert(Front>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Front))!=&Tail);
   }
   assert(PositionPreference(&Wing,0.f)>PositionPreference(&Wing,1.f));
+  const auto Uphill=FollowGround(.8f,90.f,10.f,0.f),Downhill=FollowGround(.8f,110.f,10.f,0.f);
+  assert(Uphill.Valid&&Uphill.Vertical>0.f&&Uphill.Vertical<=7.f);
+  assert(Downhill.Valid&&Downhill.Vertical<0.f&&Downhill.Vertical>=-7.f);
+  assert(FollowGround(1.f,100.f,10.f,0.f).Valid&&FollowGround(1.f,100.f,10.f,0.f).Vertical==0.f);
+  assert(!FollowGround(.69f,100.f,10.f,0.f).Valid);
+  assert(!FollowGround(1.f,50.f,10.f,0.f).Valid&&!FollowGround(1.f,150.f,10.f,0.f).Valid);
+  assert(!FollowGround(1.f,90.f,0.f,0.f).Valid&&!FollowGround(1.f,90.f,30.f,0.f).Valid);
+  assert(!FollowGround(.8f,90.f,10.f,239.f).Valid);
+  assert(!FollowGround(1.f,std::numeric_limits<float>::quiet_NaN(),10.f,0.f).Valid);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

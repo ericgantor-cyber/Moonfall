@@ -215,6 +215,16 @@ inline float LandingClearance(float Horizontal,float HeightAbovePad){
 inline bool SupportedLanding(float NormalZ,float Clearance){
  return std::isfinite(NormalZ)&&std::isfinite(Clearance)&&NormalZ>=.7f&&NormalZ<=1.f&&Clearance>=65.f&&Clearance<=125.f;
 }
+// Follow supported terrain gradually rather than walking at the roost's height.
+struct FGroundAdjustment {bool Valid;float Vertical;};
+inline FGroundAdjustment FollowGround(float NormalZ,float Clearance,float Horizontal,float RelativeHeight){
+ if(!std::isfinite(NormalZ)||!std::isfinite(Clearance)||!std::isfinite(Horizontal)||!std::isfinite(RelativeHeight)||
+    NormalZ<.7f||NormalZ>1.f||Horizontal<=0.f||Horizontal>20.f||Clearance<65.f||Clearance>125.f)return {};
+ const float Limit=Bounded(Horizontal*.7f,0.f,12.f);
+ const float Vertical=Bounded(100.f-Clearance,-Limit,Limit);
+ if(!SupportedLanding(NormalZ,Clearance+Vertical)||std::abs(RelativeHeight+Vertical)>240.f)return {};
+ return {true,Vertical};
+}
 // Positive radial distance closes the gap; negative retreats. Lateral movement
 // is limited to recovery windows, so it never postpones a ready attack.
 struct FGroundStep {float Radial,Lateral;};
