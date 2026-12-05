@@ -35,6 +35,8 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  if (Mesh.Succeeded()){Body->SetStaticMesh(Mesh.Object);KitchenCylinderMesh=Mesh.Object;}
  static ConstructorHelpers::FObjectFinder<UStaticMesh> KitchenSphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
  if(KitchenSphere.Succeeded())KitchenSphereMesh=KitchenSphere.Object;
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> ForgeCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+ if(ForgeCube.Succeeded())ForgeCubeMesh=ForgeCube.Object;
  Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
  Body->SetCollisionResponseToAllChannels(ECR_Ignore);
  Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -133,10 +135,90 @@ void AMoonfallWorldNPC::BeginPlay() {
 }
 void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  ClearKitchenFamiliar();
+ ClearForgeVisual();
  if (UWorld* World=GetWorld())
   if (AMoonfallUnrealGameMode* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->UnregisterLivingResident(this);
  Super::EndPlay(EndPlayReason);
+}
+namespace {
+constexpr int32 ForgePartCount=7;
+constexpr double ForgeRangeSquared=900.0*900.0;
+constexpr float ForgeAnimationInterval=1.f/24.f;
+}
+void AMoonfallWorldNPC::ClearForgeVisual(){
+ if(GetWorld())GetWorld()->GetTimerManager().ClearTimer(ForgeAnimationTimer);
+ for(auto& Part:ForgeVisualParts)if(IsValid(Part.Get()))Part->DestroyComponent();
+ ForgeVisualParts.Reset();
+}
+void AMoonfallWorldNPC::RefreshForgeVisual(bool bWorking,const FVector& Observer){
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor||!bWorking
+    ||GetNetMode()==NM_DedicatedServer||!IsValid(Hero)||Hero->bReduceMotion
+    ||Observer.ContainsNaN()||GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Observer,GetActorLocation())>ForgeRangeSquared){
+  if(!ForgeVisualParts.IsEmpty())ClearForgeVisual();return;
+ }
+ for(const auto& Part:ForgeVisualParts)if(!IsValid(Part.Get())){ClearForgeVisual();break;}
+ if(ForgeVisualParts.Num()!=ForgePartCount){
+  ClearForgeVisual();
+  if(!IsValid(ForgeCubeMesh.Get())||!IsValid(KitchenSphereMesh.Get())||!GetRootComponent())return;
+  const auto Add=[this](UStaticMesh* Mesh,const FVector& Scale,const FLinearColor& Tint){
+   if(ForgeVisualParts.Num()>=ForgePartCount)return;
+   auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+   if(!IsValid(Part))return;
+   Part->SetupAttachment(GetRootComponent());
+   Part->SetMobility(EComponentMobility::Movable);
+   Part->SetAbsolute(false,false,true);
+   Part->SetStaticMesh(Mesh);Part->SetWorldScale3D(Scale);
+   Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Part->SetGenerateOverlapEvents(false);
+   Part->SetCanEverAffectNavigation(false);
+   Part->SetCastShadow(false);Part->SetCullDistance(1000.f);
+   if(auto* Mat=Part->CreateDynamicMaterialInstance(0))Mat->SetVectorParameterValue(TEXT("Color"),Tint);
+   Part->RegisterComponent();ForgeVisualParts.Add(Part);
+  };
+  const FLinearColor Iron(.15,.17,.20),Stone(.25,.22,.19),Hot(1,.30,.04),Wood(.32,.15,.07);
+  Add(ForgeCubeMesh.Get(),FVector(.42,.32,.15),Stone); // pedestal
+  Add(ForgeCubeMesh.Get(),FVector(.56,.27,.12),Iron); // anvil
+  Add(ForgeCubeMesh.Get(),FVector(.32,.07,.045),Hot); // heated workpiece
+  Add(ForgeCubeMesh.Get(),FVector(.045,.045,.28),Wood); // hammer handle
+  Add(ForgeCubeMesh.Get(),FVector(.19,.12,.10),Iron); // hammer head
+  Add(KitchenSphereMesh.Get(),FVector(.055),Hot); // two small sparks
+  Add(KitchenSphereMesh.Get(),FVector(.04),Hot);
+  if(ForgeVisualParts.Num()!=ForgePartCount){ClearForgeVisual();return;}
+ }
+ if(!GetWorldTimerManager().IsTimerActive(ForgeAnimationTimer))
+  GetWorldTimerManager().SetTimer(ForgeAnimationTimer,this,&AMoonfallWorldNPC::AnimateForgeVisual,ForgeAnimationInterval,true);
+ AnimateForgeVisual();
+}
+void AMoonfallWorldNPC::AnimateForgeVisual(){
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor
+    ||SocialRole!=FName(TEXT("Blacksmith"))||!IsValid(Hero)||Hero->bReduceMotion
+    ||Hero->GetActorLocation().ContainsNaN()||GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>ForgeRangeSquared
+    ||ForgeVisualParts.Num()!=ForgePartCount){ClearForgeVisual();return;}
+ for(const auto& Part:ForgeVisualParts)if(!IsValid(Part.Get())){ClearForgeVisual();return;}
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)){ClearForgeVisual();return;}
+ const double Phase=FMath::Fmod(FMath::Max(Now,0.0),1.6)/1.6;
+ // Slow lift and quick strike; sparks disperse briefly after contact.
+ const double Lift=Phase<.7?FMath::Sin(PI*.5*Phase/.7):FMath::Max(0.0,1.0-(Phase-.7)/.15);
+ const double Spark=FMath::Clamp((Phase-.85)/.15,0.0,1.0);
+ const FRotator Facing(0,GetActorRotation().Yaw,0);
+ const auto Pose=[this,&Facing](int32 I,const FVector& Offset,const FRotator& Rotation=FRotator::ZeroRotator){
+  ForgeVisualParts[I]->SetWorldLocationAndRotation(GetActorLocation()+Facing.RotateVector(Offset),Facing.Quaternion()*Rotation.Quaternion());
+ };
+ Pose(0,FVector(85,0,-35));Pose(1,FVector(85,0,-22));Pose(2,FVector(85,0,-13));
+ Pose(3,FVector(85-9*Lift,0,4+28*Lift),FRotator(-35*Lift,0,0));
+ Pose(4,FVector(85,0,-4+42*Lift),FRotator(-35*Lift,0,0));
+ const bool bSpark=Phase>=.85;
+ for(int32 I=5;I<7;++I){
+  ForgeVisualParts[I]->SetVisibility(bSpark);
+  const double Side=I==5?-1.0:1.0;
+  Pose(I,FVector(85+12*Spark,Side*(5+24*Spark),-8+20*Spark));
+ }
 }
 void AMoonfallWorldNPC::ClearKitchenFamiliar(){
  if(GetWorld())GetWorld()->GetTimerManager().ClearTimer(KitchenAnimationTimer);
@@ -435,6 +517,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN()){
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
+  if(ForgeVisualParts.Num())ClearForgeVisual();
   return;
  }
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
@@ -651,6 +734,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  if(bCook||KitchenFamiliarParts.Num())RefreshKitchenFamiliar(bCook&&StaffCue==FName(TEXT("Inn.Cook")),HeroLocation,Now);
+ const bool bForgeWork=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Blacksmith"))&&LivingIntent==TEXT("Working")
+      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+      &&Regional==RegionRoutine::Normal&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
+      &&!MoonfallLivingSimulation::Severe(Weather)&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0);
+ if(bForgeWork||ForgeVisualParts.Num())RefreshForgeVisual(bForgeWork,HeroLocation);
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
   LastStaffPresentationCue=StaffCue;
@@ -848,7 +936,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
       Motion.bMoving?State::Walk:bWorking?State::Work:!Reaction.IsNone()?State::Social:State::Idle;
   CharacterRig->SetAnimationState(Pose,Now);
-  const FName Cue=Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
+  const FName Cue=bForgeWork?FName(TEXT("Forge.Hammer")):Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
       ?FName(*FString::Printf(TEXT("Animation.Social.%s"),*Reaction.ToString())):NAME_None;
   CharacterRig->UpdateAmbientAnimationCue(Cue);
   if(IsActorBeingDestroyed())return;
