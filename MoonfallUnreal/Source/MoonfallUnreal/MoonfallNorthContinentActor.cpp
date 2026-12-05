@@ -278,6 +278,26 @@ void AMoonfallNorthContinentActor::BeginPlay() {
    Warden->FinishSpawning(WardenTransform);
    if(IsValid(Warden))PreviewDragonWardens.Add(Warden);
   }
+  // Lore remains inspectable after a dragon is slain; never gate the fight on it.
+  const auto* Design=MoonfallDragonLairs::Design(S.Id);
+  if(Design) {
+   const FVector CluePosition=GetActorTransform().TransformPosition(SitePosition(S)+FVector(S.X>0?-1450.f:1450.f,240.f,80.f));
+   const FTransform ClueTransform(FRotator::ZeroRotator,CluePosition);
+   auto* Clue=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),ClueTransform,this,nullptr,
+      ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+   if(IsValid(Clue)) {
+    Clue->DragonContractId=S.Id;
+    Clue->bEssentialQuestGiver=true;
+    Clue->bUsePersonalityRoutines=false;
+    Clue->bAllowLocalScoutGuidance=false;
+    Clue->ResidentId=FName(*FString::Printf(TEXT("DragonClue_%d"),S.Id));
+    Clue->DisplayName=FText::FromString(UTF8_TO_TCHAR(Design->Clue));
+    Clue->Greeting=FText::FromString(UTF8_TO_TCHAR(Design->Lore));
+    Clue->Tags.AddUnique(FName(TEXT("MoonfallDragonCluePreview")));
+    Clue->FinishSpawning(ClueTransform);
+    if(IsValid(Clue))PreviewDragonWardens.Add(Clue);
+   }
+  }
   if(Preview->HasDragonDefeat(S.Id))continue;
   const FVector Center=GetActorTransform().TransformPosition(SitePosition(S));
   FHitResult Ground;
