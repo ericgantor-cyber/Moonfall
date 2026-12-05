@@ -500,6 +500,10 @@ public:
  FString GetInnDrinkStatus() const;
  FString GetInnServiceLabel(int32 Choice) const;
  bool ChooseInnService(int32 Choice);
+ // Optional authored splash, dropped-food and cleanup presentation.
+ // This event never changes currency, inventory, recovery or collision.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpill(bool bDrink);
  int32 PendingInnService=INDEX_NONE;
  double InnConfirmAfter=0.0;
  int64 InnConfirmWallet=-1;
