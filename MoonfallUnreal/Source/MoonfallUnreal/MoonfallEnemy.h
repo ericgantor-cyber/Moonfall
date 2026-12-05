@@ -274,6 +274,12 @@ private:
  float DragonDiveDeadline=-1.f;
  bool bDragonDiveActive=false;
  bool bDragonDiveHit=false;
+ int32 DragonBreathPulses=0;
+ float DragonBreathNextAt=-1.f;
+ float DragonBreathEndsAt=-1.f;
+ FVector DragonBreathOrigin=FVector::ZeroVector;
+ FVector DragonBreathDirection=FVector::ZeroVector;
+
  int32 DragonPresentedPhase = 0;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
