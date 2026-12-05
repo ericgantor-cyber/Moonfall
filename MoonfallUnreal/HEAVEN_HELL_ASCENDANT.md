@@ -1,4 +1,6 @@
-# Heaven to Hell Ascendant
+# Dom the Hell King
+
+Heaven-to-Hell is Dom's four-form transformation, not his canonical name. The stable encounter ID `heaven_hell_ascendant` remains unchanged.
 Standalone opt-in UE5 boss preview: set Arena.FeaturedDivineBossId to heaven_hell_ascendant and EnemyCount above zero. Original gods remain unchanged.
 | Phase | HP | Appearance target | Signature |
 |---|---|---|---|
