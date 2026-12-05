@@ -72,6 +72,18 @@ void UMoonfallActorRigComponent::SampleAnimationMotion(double Now){
  }
  AnimationSampleLocation=Location;AnimationSampleAt=Now;
 }
+void UMoonfallActorRigComponent::RecordAnimationStep(const FVector& Before,double Now,double StepSeconds){
+ const auto* Owner=GetOwner();
+ if(!IsInGameThread()||!IsValid(Owner)||Owner->IsActorBeingDestroyed()||Owner->GetNetMode()==NM_DedicatedServer
+    ||!FMath::IsFinite(Now)||Now<0.0||!FMath::IsFinite(StepSeconds)||StepSeconds<.025||StepSeconds>1.0)return;
+ const FVector Location=Owner->GetActorLocation();
+ if(Location.ContainsNaN()||Before.ContainsNaN())return;
+ const FVector Displacement=Location-Before;
+ const FVector Candidate=Displacement/StepSeconds;
+ AnimationSampleVelocity=!Candidate.ContainsNaN()&&Displacement.SizeSquared()<=FMath::Square(300.0)
+    &&Candidate.SizeSquared()<=FMath::Square(2400.0)?Candidate:FVector::ZeroVector;
+ AnimationSampleLocation=Location;AnimationSampleAt=Now;
+}
 void UMoonfallActorRigComponent::SetAnimationState(EMoonfallAnimationState State,double Now){
  if(!IsInGameThread()||!IsValid(GetOwner())||GetOwner()->GetNetMode()==NM_DedicatedServer||!FMath::IsFinite(Now)||Now<0.0)return;
  if(AnimationState!=State||AnimationStateSince<0.0||Now<AnimationStateSince){AnimationState=State;AnimationStateSince=Now;}
