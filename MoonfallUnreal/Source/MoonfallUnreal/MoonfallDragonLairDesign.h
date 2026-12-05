@@ -14,7 +14,15 @@ inline constexpr FDesign Designs[]={
  {"Darkened sun dial","The sun's shadow never leaves the meridian.",90,45,125,8,560,1350},
  {"Hellforge seal","Dom's seal marks the dragon's forge.",215,62,24,6,480,1200},
  {"Lunar monolith","The crater echoes with the first moon's light.",120,185,230,5,490,1250},
- {"Broken hourglass","The last hour left its mark on these ruins.",180,140,85,9,430,1300}
+ {"Broken hourglass","The last hour left its mark on these ruins.",180,140,85,9,430,1300},
+ {"Briar relic","Roots have swallowed the old cathedral.",60,140,70,7,420,1250},
+ {"Prism shard","The vault refracts a light older than its ruins.",140,220,230,8,480,1200},
+ {"Withered seed","The last living seed waits beneath the blight.",110,135,45,5,300,1150},
+ {"Dream mirror","The sleeping spire remembers forgotten dreams.",155,100,195,8,550,1300},
+ {"Iron scale","The bastion was built around a single unbroken scale.",130,140,150,6,600,1200},
+ {"Storm tablet","A promise to the roaring sea was carved here.",80,150,235,7,400,1150},
+ {"Silent bell","The bell fell silent when its last keeper vanished.",170,205,215,9,570,1350},
+ {"Ashen crown","Dom's old crown lies beneath the crucible ashes.",155,78,48,6,480,1250}
 };
 constexpr const FDesign* Design(int Id){return MoonfallDragons::Profile(Id)?&Designs[Id]:nullptr;}
 constexpr bool Valid() {
