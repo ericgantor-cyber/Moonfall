@@ -1125,6 +1125,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       Outcome==FName(TEXT("Rivalry"))?SocialOutcome::Rivalry:
       Outcome==FName(TEXT("Disagreement"))?SocialOutcome::Disagreement:
       Outcome==FName(TEXT("Reconciliation"))?SocialOutcome::Reconciliation:SocialOutcome::Ordinary;
+  // A willing close friend can offer reassurance during an ordinary safe
+  // leisure exchange. The existing conversation cooldown already applies.
+  const FName PreviousListener=Listener->GetAmbientSocialReaction(),PreviousSpeaker=Speaker->GetAmbientSocialReaction();
+  const FTCHARToUTF8 ListenerFeeling(*PreviousListener.ToString()),SpeakerFeeling(*PreviousSpeaker.ToString());
+  const bool bSupportLeisure=SelectedContext==FName(TEXT("InnGathering"))||SelectedContext==FName(TEXT("CommunityGathering"))
+       ||SelectedContext==FName(TEXT("SharedInterest"))||SelectedContext.IsNone();
+  if(Outcome.IsNone()&&OffersFriendlySupport(Mutual,bSupportLeisure&&!IsWorking(SpeakerIntent)&&!IsWorking(Listener->LivingIntent)
+      &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent),
+      Speaker->IsAffectionReady()&&Listener->IsAffectionReady(),ListenerFeeling.Get(),SpeakerFeeling.Get(),SpeakerProfile,Roll)){
+   Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("FriendlySupport")));
+   return;
+  }
   const auto Reaction=ResolveSocialReaction(Mutual,SocialResult);
   const auto ListenerProfile=PersonalityFor(ListenerSeed);
   // Record both before any Blueprint callback, which may destroy actors.
