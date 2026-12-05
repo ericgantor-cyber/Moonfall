@@ -32,7 +32,14 @@ const TCHAR* const CueNames[]={
  TEXT("KitchenWork"),
  TEXT("TavernServe"),
  TEXT("TavernEat"),
- TEXT("TavernDrink")
+ TEXT("TavernDrink"),
+ TEXT("StepGeneric"),
+ TEXT("StepStone"),
+ TEXT("StepWood"),
+ TEXT("StepGrass"),
+ TEXT("StepSand"),
+ TEXT("StepSnow"),
+ TEXT("StepMetal")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
