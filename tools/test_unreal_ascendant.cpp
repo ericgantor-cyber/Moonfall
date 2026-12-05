@@ -131,6 +131,11 @@ int main(){
  for(int exit=0;exit<2;++exit)for(int ready=0;ready<2;++ready)for(int dead=0;dead<2;++dead)
   for(int hero=0;hero<2;++hero)for(int near=0;near<2;++near)
    assert(PortalAllowed(exit,ready,dead,hero,near)==bool(ready&&hero&&near&&(exit||!dead)));
+ assert(ForecourtBlockCount==16);
+ assert(ForecourtClear(0.f,ForecourtEntranceY)&&ForecourtClear(0.f,ForecourtReturnY));
+ assert(ForecourtEntranceY<-5150.f&&ForecourtReturnY<-5150.f);
+ for(int y=-8300;y<=-6100;y+=25)assert(ForecourtClear(0.f,float(y)));
+ assert(!ForecourtClear(-1700.f,-7000.f)&&!ForecourtClear(3000.f,-7000.f));
  assert(RealmPieceCount==24);
  for(int phase=1;phase<=4;++phase)for(int i=0;i<RealmPieceCount;++i){
   auto piece=RealmPiece(phase,i);
