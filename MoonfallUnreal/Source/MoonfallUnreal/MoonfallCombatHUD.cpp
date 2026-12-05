@@ -1080,12 +1080,15 @@ void AMoonfallCombatHUD::DrawHUD()
    FString MoralReview,MoralTransition;
    if(Hero->bResidentMoralMenu){
     using namespace MoonfallWorldPolicy;
-    static const TCHAR* Labels[]={TEXT("Give supplies"),TEXT("Decline"),TEXT("Threaten"),TEXT("Emergency aid"),TEXT("Community relief")};
+    static const TCHAR* Labels[]={TEXT("Give supplies"),TEXT("Decline"),TEXT("Threaten"),TEXT("Emergency aid"),TEXT("Community relief"),TEXT("Break promise")};
     static_assert(UE_ARRAY_COUNT(Labels)==ResidentMoralDecisionCount,"Moral menu labels");
     const int32 Current=ClampAlignment(Hero->GetMoralityAlignment());
     const int32 Bond=Hero->GetResidentBond(Resident->ResidentId);
     const int32 Rep=Hero->GetFactionReputation(Resident->FactionId);
     for(int32 Row=0;Row<ResidentMoralDecisionCount;++Row){
+     if(RequiresActivePromise(Row)&&Hero->GetResidentQuestState(Resident->ResidentId)!=1){
+      Names[Row]=TEXT("Break promise (no active contract)");continue;
+     }
      const auto Decision=ResidentMoralDecisionFor(Row);
      const int32 Delta=AlignmentAfterChoice(Current,Decision.Outcome,true,false)-Current;
      const int32 BondDelta=ResidentMoralBondAfter(Bond,Row)-Bond;
