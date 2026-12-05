@@ -23,6 +23,9 @@ public:
  // Preview-only lair pads and encounters, off by default for existing maps.
  UPROPERTY(EditAnywhere, Category="Moonfall|Dragon Preview")
  bool bEnableDragonLairs=false;
+ // Separate Hellforge encounter sandbox; never changes the campaign or Northern map.
+ UPROPERTY(EditAnywhere, Category="Moonfall|Dragon Preview")
+ bool bHellforgePreview=false;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
  TObjectPtr<UInstancedStaticMeshComponent> DragonLairFloors;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
