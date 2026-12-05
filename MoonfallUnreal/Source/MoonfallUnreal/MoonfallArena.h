@@ -66,6 +66,7 @@ public:
  bool TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply);
  void NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy);
  bool IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const;
+ bool IsDamnationTreasureAuthorized(int32 District) const;
  private:
  int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1;
  public:
