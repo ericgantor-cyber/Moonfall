@@ -22,11 +22,11 @@ public:
  float GetSfxVolume() const { return SfxVolume; }
  static void Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D=false,USoundBase* Override=nullptr);
  // Local listener only; two managed layers, no ambient actor scan or timer.
- void RefreshAmbience(const APawn* Listener,bool bSubmerged,bool bEnabled);
+ void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled);
 private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
- TWeakObjectPtr<const APawn> AmbienceListener;
+ TWeakObjectPtr<APawn> AmbienceListener;
  FName RegionAmbienceCue=NAME_None;
  FName WeatherAmbienceCue=NAME_None;
  double NextAmbienceRefresh=-1.0;
