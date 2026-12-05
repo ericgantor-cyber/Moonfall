@@ -478,6 +478,17 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
   LastStaffPresentationCue=StaffCue;
+  // A transition is a single opportunity; never roll on an unchanged cue.
+  const auto CarryingStaff=[](FName Cue){
+   return Cue==FName(TEXT("Inn.Serve"))||Cue==FName(TEXT("Inn.Cook"))||Cue==FName(TEXT("Inn.Prep"));
+  };
+  const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bSpill=CanSpill(CarryingStaff(StaffCue)|| (bInterrupted&&CarryingStaff(Previous)),
+     CarryingStaff(StaffCue),bInterrupted&&CarryingStaff(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now));
+  if(bSpill&&GetNetMode()!=NM_DedicatedServer){
+   OnInnSpill(bMaid&&FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f)>=21.f);
+   if(IsActorBeingDestroyed())return;
+  }
   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
    if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
@@ -526,6 +537,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
   const FName Previous=LastPatronPresentationCue;LastPatronPresentationCue=PatronCue;
+  const auto CarryingPatron=[](FName Cue){
+   return Cue==FName(TEXT("Inn.Eat"))||Cue==FName(TEXT("Inn.Drink"));
+  };
+  const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  if(CanSpill(CarryingPatron(PatronCue)||(bInterrupted&&CarryingPatron(Previous)),
+       CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))
+       &&GetNetMode()!=NM_DedicatedServer){
+   OnInnSpill((bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink")));
+   if(IsActorBeingDestroyed())return;
+  }
   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
    if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
