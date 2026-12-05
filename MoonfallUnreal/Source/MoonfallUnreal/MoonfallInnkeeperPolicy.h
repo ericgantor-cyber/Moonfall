@@ -94,6 +94,7 @@ static_assert(!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Meal,t
 enum class EntertainmentRole { None, Musician, Storyteller, ToastLeader, CelebrationHost, Listening, Dancing, Toasting, Celebrating };
 constexpr EntertainmentRole EntertainmentFor(CommunityEvent event,PatronActivity activity,bool arrived,bool lead,unsigned seed){
  if(!EventAttendance(event,activity,arrived))return EntertainmentRole::None;
+ lead=lead&&activity==PatronActivity::Socialize;
  switch(event){
   case CommunityEvent::MusicNight:
    return lead?EntertainmentRole::Musician:activity==PatronActivity::Socialize&&seed%3u==0u?EntertainmentRole::Dancing:EntertainmentRole::Listening;
@@ -119,6 +120,7 @@ constexpr const char* EntertainmentName(EntertainmentRole role){
 static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,true,true,0)==EntertainmentRole::Musician,"Nominated musician");
 static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,true,false,0)==EntertainmentRole::Dancing,"Sober dancing");
 static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Drink,true,false,0)==EntertainmentRole::Listening,"No dancing while carrying drinks");
+static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Drink,true,true,0)==EntertainmentRole::Listening,"Drinking patrons cannot lead");
 static_assert(EntertainmentFor(CommunityEvent::StoryCircle,PatronActivity::Socialize,true,true,0)==EntertainmentRole::Storyteller,"Story lead");
 static_assert(EntertainmentFor(CommunityEvent::None,PatronActivity::Socialize,true,true,0)==EntertainmentRole::None,"Quiet evening");
 static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,false,true,0)==EntertainmentRole::None,"Arrival required");
