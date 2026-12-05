@@ -552,7 +552,7 @@ int main(){
         self.assertIn("Other->SettlementId==Speaker->SettlementId",helper)
         self.assertIn("Other->FactionId==Speaker->FactionId",helper)
         self.assertIn("CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude)",helper)
-        self.assertLess(helper.index("CanExchangeSettlementNews("),helper.lastIndexOf("BestDistance=Distance;"))
+        self.assertLess(helper.index("CanExchangeSettlementNews("),helper.rindex("BestDistance=Distance;"))
         self.assertIn("Society->GetNpcRelationship(Speaker->ResidentId,Other->ResidentId,Attitude)",helper)
         self.assertLess(helper.index("if(MoonfallWorldPolicy::IsRivalPair(Attitude,ListenerAttitude))"),helper.index("BestDistance=Distance;"))
         self.assertLess(helper.index("if(MoonfallWorldPolicy::IsRivalPair(Attitude,ListenerAttitude))"),helper.index("Listener=Other;"))
