@@ -560,6 +560,13 @@ int main(){
   assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,true,false,false));
   assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,false,true,false));
   assert(!MoonfallAINutrition::CanLeaveCarrion(true,false,false,false,false,false,true));
+  assert(MoonfallAINutrition::HuntCandidate(true,true,true,100.f,650.f,650.f,150.f));
+  assert(!MoonfallAINutrition::HuntCandidate(true,false,true,100.f,650.f,650.f,150.f));
+  assert(!MoonfallAINutrition::HuntCandidate(true,true,false,100.f,650.f,650.f,150.f));
+  assert(!MoonfallAINutrition::HuntCandidate(true,true,true,100.f,651.f,650.f,150.f));
+  assert(!MoonfallAINutrition::HuntCandidate(true,true,true,100.f,650.f,651.f,150.f));
+  assert(!MoonfallAINutrition::HuntCandidate(true,true,true,0.f,100.f,100.f,0.f));
+  assert(std::abs(MoonfallAINutrition::HuntDamage(100.f)-35.f)<.001f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

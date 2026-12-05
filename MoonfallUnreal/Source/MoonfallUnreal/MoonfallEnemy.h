@@ -45,6 +45,10 @@ public:
  void OnDragonBehaviorChanged(FText Behavior);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  bool bDragonFeeding=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bDragonHunting=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
+ void OnDragonHuntBite();
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonFed(float HealthRestored);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
@@ -364,6 +368,12 @@ private:
  void TickDefeatAnimation(float DeltaSeconds);
  void ReleaseDragonFood();
  bool bCarrionCreated=false;
+ bool bPredationDamage=false;
+ float LastNonPredationHitAt=-1000.f;
+ TWeakObjectPtr<AMoonfallEnemy> DragonPrey;
+ float DragonHuntScanAt=-1.f,DragonHuntEndsAt=-1.f,DragonHuntBiteAt=-1.f;
+ bool IsEdibleWildlife() const;
+ void ReleaseDragonPrey();
  // One bounded counter-sweep opportunity after a successful elite parry.
  MoonfallEliteTactics::DefenseMemory LearnedDefense;
  float AdaptiveSweepReadyUntil = -1.f;

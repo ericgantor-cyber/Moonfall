@@ -35,6 +35,13 @@ inline bool FoodReach(float Distance,float Height,bool Clear){
 constexpr bool CanLeaveCarrion(bool Wildlife,bool Protected,bool Boss,bool Elite,bool Aquatic,bool Practice,bool Quest){
  return Wildlife&&!Protected&&!Boss&&!Elite&&!Aquatic&&!Practice&&!Quest;
 }
+// Explicit edible prey only, with a bounded territory and no player involvement.
+inline bool HuntCandidate(bool Eligible,bool OptedIn,bool PlayerClear,float Health,float Distance,float HomeDistance,float Height){
+ return Eligible&&OptedIn&&PlayerClear&&std::isfinite(Health)&&Health>0.f&&std::isfinite(Distance)&&Distance>=0.f&&Distance<=650.f&&std::isfinite(HomeDistance)&&HomeDistance>=0.f&&HomeDistance<=650.f&&std::isfinite(Height)&&std::abs(Height)<=150.f;
+}
+inline float HuntDamage(float MaxHealth){
+ return std::isfinite(MaxHealth)&&MaxHealth>0.f?MaxHealth*.35f:0.f;
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

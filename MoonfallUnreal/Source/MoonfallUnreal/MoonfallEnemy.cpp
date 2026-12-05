@@ -220,6 +220,16 @@ void AMoonfallEnemy::CancelDragonAttack() {
  DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
 }
 
+bool AMoonfallEnemy::IsEdibleWildlife() const {
+ return MoonfallAINutrition::CanLeaveCarrion(
+  ActorHasTag(FName(TEXT("MoonfallWildlife")))||ActorHasTag(FName(TEXT("MoonfallLivestock")))||ActorHasTag(FName(TEXT("MoonfallBeast"))),
+  ActorHasTag(FName(TEXT("MoonfallProtected")))||DragonProfileId>=0||!DivineBossId.IsNone(),bBoss,bElite,
+  ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice"))),
+  ActorHasTag(FName(TEXT("MoonfallQuestTarget")))||ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")))||ActorHasTag(FName(TEXT("MoonfallDungeonBoss"))));
+}
+void AMoonfallEnemy::ReleaseDragonPrey(){
+ DragonPrey.Reset();bDragonHunting=false;DragonHuntEndsAt=-1.f;DragonHuntBiteAt=-1.f;
+}
 void AMoonfallEnemy::ReleaseDragonFood(){
  if(HasAuthority()){
   if(auto* Source=Cast<AMoonfallDragonFoodSource>(DragonFoodTarget.Get()))
@@ -610,6 +620,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   const float ActualDamage = HealthBeforeHit - Health;
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
+  if(!bPredationDamage)LastNonPredationHitAt=Now;
   if (bShatterFinisher) bPostureFinisherAvailable = false;
   if (!bPeriodicDamageHit) {
   // Regional dragons react to direct damage without inventing a sighting.
@@ -622,7 +633,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   // A struck ordinary enemy investigates its attacker briefly. This does not
   // reveal the hero forever or share omniscient positions with other enemies.
-  if (!bBoss && ActualDamage > 0.f && GetWorld()) {
+  if (!bBoss && ActualDamage > 0.f && GetWorld() && !bPredationDamage) {
    const AMoonfallHeroPawn* Attacker = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
    if (IsValid(Attacker) && Attacker->Health > 0.f
        && !Attacker->GetActorLocation().ContainsNaN()
@@ -762,11 +773,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    SetActorEnableCollision(false);
    // Food is a separate ambient resource, never the corpse, loot or quest reward.
    // Create once at the authoritative defeat, not on streaming retirement.
-   if(HasAuthority()&&!bCarrionCreated&&MoonfallAINutrition::CanLeaveCarrion(
-       ActorHasTag(FName(TEXT("MoonfallWildlife")))||ActorHasTag(FName(TEXT("MoonfallLivestock")))||ActorHasTag(FName(TEXT("MoonfallBeast"))),
-       ActorHasTag(FName(TEXT("MoonfallProtected")))||DragonProfileId>=0||!DivineBossId.IsNone(),bBoss,bElite,
-       ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice"))),
-       ActorHasTag(FName(TEXT("MoonfallQuestTarget")))||ActorHasTag(FName(TEXT("MoonfallDungeonEncounter")))||ActorHasTag(FName(TEXT("MoonfallDungeonBoss"))))){
+   if(HasAuthority()&&!bCarrionCreated&&IsEdibleWildlife()){
     bCarrionCreated=true;
     const FVector OriginOfCarrion=GetActorLocation();
     FCollisionQueryParams CarrionQuery(SCENE_QUERY_STAT(MoonfallCarrion),false,this);
@@ -796,6 +803,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    // Set the fallback BEFORE registering: an immediately played finisher
    // shortens it to 1.25 seconds and must not be overridden afterward.
    SetLifeSpan(9.5f);
+   ReleaseDragonPrey();
+   if(bPredationDamage){SetLifeSpan(1.25f);OnEnemyDefeated(false);return;}
    // This is the actual killing blow, not room entry or a corpse expiration.
    // Only enemies tagged by our own dungeon layout may affect its boss ledger.
    if (bBoss && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))) {
@@ -970,7 +979,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
-  bDragonFeeding=false;ReleaseDragonFood();DragonMealEndsAt=-1.f;
+  bDragonFeeding=false;ReleaseDragonFood();ReleaseDragonPrey();DragonMealEndsAt=-1.f;
   MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;bAIUsingFoodSource=false;
   if(HasAuthority())MoonfallAIFoodSource::Release(this,AIFoodPortion,bAIFoodGenerated);
   MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;bAIWaterRoute=false;bAIUsingWaterSource=false;AIWaterVolume.Reset();
@@ -1298,6 +1307,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     MoonfallDragonTactics::DamageAlertActive(DragonProfileId,DragonPopulationId,Now,DragonDamageAlertUntil);
   const bool bHungry=MoonfallDragonTactics::Hungry(DragonProfileId,DragonPopulationId,Now,DragonMealDueAt,bFoodThreat);
   if(!bHungry||Mode!=EFlightMode::Grounded){
+   ReleaseDragonPrey();
    bDragonFeeding=false;DragonMealEndsAt=-1.f;ReleaseDragonFood();
   }
   const auto IdlePlan=MoonfallDragonTactics::IdleFlight(DragonProfileId,DragonPopulationId);
@@ -1606,7 +1616,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
   if(bRegionalTactics&&bClear){
    bAIWaterRoute=false;AIWaterVolume.Reset();bAIUsingWaterSource=false;bAIDrinking=false;MoonfallAINutrition::Interrupt(AIHydration);
-   bDragonFeeding=false;DragonMealEndsAt=-1.f;ReleaseDragonFood();
+   bDragonFeeding=false;DragonMealEndsAt=-1.f;ReleaseDragonFood();ReleaseDragonPrey();
    DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
    DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;DragonPatrolBestDistance=-1.f;DragonPatrolHardDeadline=-1.f;
   }
@@ -1645,7 +1655,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return !GetWorld()->LineTraceSingleByChannel(FoodHit,Origin,Source->GetActorLocation(),ECC_Visibility,FoodQuery);
     };
     if(bHungry){
-     if(!IsFood(DragonFoodTarget.Get())||Now>=DragonFoodGiveUpAt){
+     if(!bDragonHunting&&(!IsFood(DragonFoodTarget.Get())||Now>=DragonFoodGiveUpAt)){
       ReleaseDragonFood();bDragonFeeding=false;DragonMealEndsAt=-1.f;
       if(Now>=DragonFoodScanAt){
        DragonFoodScanAt=Now+10.f+float(DragonPopulationId%5);
@@ -1658,9 +1668,25 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
         const float Score=MoonfallDragonTactics::FoodScore(DragonProfileId,DragonPopulationId,Food,float(FVector::Dist(Origin,Source->GetActorLocation())));
         if(Score<BestScore&&FoodVisible(Source)){BestScore=Score;DragonFoodTarget=Source;}
        }
+       // Find opted-in prey before falling back to a generated cache.
+       if(!DragonFoodTarget.IsValid()&&Now>=DragonHuntScanAt&&MealPlan.Preferred==MoonfallDragonTactics::EFood::Meat){
+        DragonHuntScanAt=Now+30.f;
+        float BestPrey=650.f;
+        for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+         AMoonfallEnemy* Prey=*It;
+         if(Prey==this||!IsValid(Prey)||Prey->IsActorBeingDestroyed())continue;
+         const FVector PreyOffset=Prey->GetActorLocation()-Origin;
+         const float PreyDistance=float(PreyOffset.Size2D());
+         if(PreyDistance>=BestPrey||!MoonfallAINutrition::HuntCandidate(Prey->IsEdibleWildlife(),Prey->ActorHasTag(FName(TEXT("MoonfallHuntPrey"))),
+          FVector::DistSquared2D(Hero->GetActorLocation(),Prey->GetActorLocation())>FMath::Square(1800.f)&&Now-Prey->LastSawHeroAt>=15.f&&Now-Prey->LastNonPredationHitAt>=15.f,
+          Prey->Health,PreyDistance,float(FVector::Dist2D(Prey->GetActorLocation(),DungeonHomePosition)),float(PreyOffset.Z))||!FoodVisible(Prey))continue;
+         BestPrey=PreyDistance;DragonPrey=Prey;
+        }
+        if(DragonPrey.IsValid()){bDragonHunting=true;DragonHuntEndsAt=Now+18.f;DragonHuntBiteAt=Now+1.f;}
+       }
        // If no existing meal can be seen, generate a renewable lair cache
        // on supported terrain. Never allocate more than one per live dragon.
-       if(!DragonFoodTarget.IsValid()&&!DragonGeneratedFood.IsValid()){
+       if(!bDragonHunting&&!DragonFoodTarget.IsValid()&&!DragonGeneratedFood.IsValid()){
         for(unsigned SiteIndex=0;SiteIndex<4u;++SiteIndex){
          const auto Site=MoonfallDragonTactics::FoodSite(DragonProfileId,DragonPopulationId,SiteIndex);
          const FVector Probe=DungeonHomePosition+FVector(Site.X,Site.Y,0.f);
@@ -1705,12 +1731,35 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       bDragonFeeding=false;DragonMealEndsAt=-1.f;
      }
     }
+    if(bDragonHunting){
+     auto* Prey=DragonPrey.Get();
+     if(!IsValid(Prey)||Prey->IsActorBeingDestroyed()||Now>=DragonHuntEndsAt||bFoodThreat||!bHungry||
+        !MoonfallAINutrition::HuntCandidate(Prey->IsEdibleWildlife(),Prey->ActorHasTag(FName(TEXT("MoonfallHuntPrey"))),
+         FVector::DistSquared2D(Hero->GetActorLocation(),Prey->GetActorLocation())>FMath::Square(1800.f)&&Now-Prey->LastSawHeroAt>=15.f&&Now-Prey->LastNonPredationHitAt>=15.f,
+         Prey->Health,float(FVector::Dist2D(Origin,Prey->GetActorLocation())),float(FVector::Dist2D(Prey->GetActorLocation(),DungeonHomePosition)),float(Prey->GetActorLocation().Z-Origin.Z))||!FoodVisible(Prey)){
+      ReleaseDragonPrey();
+     }else{
+      Goal=Prey->GetActorLocation();
+      const FVector PreyOffset=Goal-Origin;
+      if(MoonfallDragonTactics::MealInReach(float(PreyOffset.Size2D()),float(PreyOffset.Z),true)){
+       if(Now>=DragonHuntBiteAt){
+        DragonHuntBiteAt=Now+2.f;
+        {TGuardValue<bool> PredationGuard(Prey->bPredationDamage,true);
+         Prey->TakeSpellDamage(MoonfallAINutrition::HuntDamage(Prey->GetMaxHealthAtSpawn()));}
+        if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+        if(!IsValid(Prey)||Prey->IsActorBeingDestroyed()||Prey->Health<=0.f){ReleaseDragonPrey();DragonFoodScanAt=Now;}
+        OnDragonHuntBite();
+       }
+       return;
+      }
+     }
+    }
     const bool bGoingToWater=bAIWaterRoute&&!bHungry&&!bTracking&&!bFoodThreat&&!DragonFoodTarget.IsValid();
     if(bGoingToWater){
      Goal=AIWaterBank;
      if(bAIDrinking)return;
     }else if(bAIDrinking&&!bHungry&&!bTracking&&!bFoodThreat)return;
-    const bool bPatrolling=!bGoingToWater&&!DragonFoodTarget.IsValid()&&MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
+    const bool bPatrolling=!bDragonHunting&&!bGoingToWater&&!DragonFoodTarget.IsValid()&&MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
     auto ResetPatrolProgress=[&](float Distance){
      DragonPatrolRetryAt=Now+8.f;DragonPatrolHardDeadline=Now+30.f;DragonPatrolBestDistance=Distance;
     };
