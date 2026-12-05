@@ -3240,6 +3240,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_blacksmith_work_dialogue_reflects_regional_crafting_and_loot(self):
+        dialogue=(SRC/"MoonfallConversationFollowup.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("ForgeProgressReply(-1,0)==nullptr",dialogue)
+        self.assertIn("ForgeProgressReply(5,65)",dialogue)
+        self.assertIn("ForgeProgressReply(2,34)",dialogue)
+        followup=hero.split("FString AMoonfallHeroPawn::GetResidentFollowupReply(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount(",1)[0]
+        self.assertIn('Resident->SocialRole==FName(TEXT("Blacksmith"))',followup)
+        self.assertIn("ForgeProgressReply(Victories,Danger)",followup)
+        self.assertIn("MoonfallAttributes::RegionalSetTrait(Zone)",followup)
+        self.assertIn("IsCompanionPartyRestoreReady()",followup)
+        self.assertIn("if(Danger<65)",followup)
+
     def test_regional_dungeon_treasure_favors_existing_set_families(self):
         attributes=(SRC/"MoonfallAttributes.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
