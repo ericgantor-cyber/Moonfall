@@ -43,7 +43,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES), 57)
+        self.assertEqual(len(PROFILES), 66)
 
     def test_exploration_footsteps_and_audio_option(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -57,7 +57,7 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor,step)
         self.assertLess(step.index("FootstepDistance<Stride"),step.index("LineTraceSingleByChannel"))
         self.assertIn("RefreshFootstepAudio(bSprinting);",hero)
-        self.assertIn("OptionCount=10;",options)
+        self.assertIn("OptionCount=12;",options)
         self.assertIn("OptionsSelection==9",hero)
         self.assertIn('TEXT("SfxVolume")',hero)
         self.assertIn('TEXT("SFX volume")',hud)
@@ -76,7 +76,20 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("DungeonEntry")',dungeon)
         self.assertIn('TEXT("DungeonChamber")',dungeon)
         self.assertNotIn("SetTimer(",source)
-        self.assertEqual(len(PROFILES),57)
+        self.assertEqual(len(PROFILES),66)
+
+    def test_adaptive_music_channels(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        for anchor in ("BossMusicUntil=Now+8.0", "bBossActive?", "bCombat?", "MusicSanctuary",
+                       "UpdateAmbienceLayer(MusicLayer", "Gain*ChannelVolume",
+                       "SetMusicVolume", "SetAmbienceVolume"):
+            self.assertIn(anchor,source)
+        self.assertIn("OptionsSelection==10||OptionsSelection==11",hero)
+        self.assertIn('TEXT("Music volume")',hud)
+        self.assertIn('TEXT("Ambience volume")',hud)
+        self.assertEqual(len(PROFILES),66)
 
 if __name__ == "__main__":
     unittest.main()
