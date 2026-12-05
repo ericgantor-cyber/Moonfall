@@ -7,6 +7,26 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_world_object_motion_is_cosmetic_bounded_and_accessible(self):
+        src=ROOT/"Source"/"MoonfallUnreal"
+        shrine=(src/"MoonfallCheckpointShrine.cpp").read_text()
+        projectile=(src/"MoonfallEnemyProjectile.cpp").read_text()
+        motion=shrine.split("void AMoonfallCheckpointShrine::AnimateShrine()",1)[1].split("void AMoonfallCheckpointShrine::EndPlay(",1)[0]
+        self.assertIn("Hero->bReduceMotion",motion)
+        self.assertIn("Age>=2.0",motion)
+        self.assertIn("StopShrineAnimation()",motion)
+        self.assertIn("ClearTimer(ShrineAnimationTimer)",shrine)
+        self.assertNotIn("DiscoverShrine(this)",motion)
+        self.assertNotIn("SetActorLocation",motion)
+        flight=projectile.split("void AMoonfallEnemyProjectile::Tick(",1)[1].split("void AMoonfallEnemyProjectile::HandleBeginOverlap(",1)[0]
+        self.assertIn("PrimaryActorTick.bStartWithTickEnabled=false",projectile)
+        self.assertIn("SetActorTickEnabled(bArcaneMotion)",projectile)
+        self.assertIn("Hero->bReduceMotion",flight)
+        self.assertIn("SetActorTickEnabled(false)",flight)
+        self.assertIn("Visual->SetRelativeScale3D",flight)
+        self.assertNotIn("Collision->",flight)
+        self.assertNotIn("Damage",flight)
+
     def test_divine_motion_preview_preserves_source_and_has_fourteen_new_clips(self):
         import base64
         import struct
