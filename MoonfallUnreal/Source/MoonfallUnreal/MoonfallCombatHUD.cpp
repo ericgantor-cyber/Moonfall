@@ -1033,6 +1033,7 @@ void AMoonfallCombatHUD::DrawHUD()
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenInnServices()){Names[3]=Hero->GetInnServiceLabel(3);Names[4]=Hero->GetInnServiceLabel(4);}
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
