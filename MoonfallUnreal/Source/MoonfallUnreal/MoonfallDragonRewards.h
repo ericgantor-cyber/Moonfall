@@ -27,6 +27,16 @@ inline constexpr FBonuses Bonuses[]={
 };
 constexpr FBonuses Bonus(int Id){return Get(Id)?Bonuses[Id]:FBonuses{};}
 static_assert(sizeof(Bonuses)/sizeof(Bonuses[0])==MoonfallDragons::Count,"Relic bonus catalog");
+constexpr bool ValidBonuses(){
+ for(const auto& B:Bonuses) {
+  const int Values[]={B.Crit,B.Haste,B.Mastery,B.Versatility,B.Armor,B.Mana,B.Stamina};
+  int Active=0;
+  for(int V:Values){if(V<0||V>800)return false;if(V>0)++Active;}
+  if(Active!=2)return false;
+ }
+ return true;
+}
+static_assert(ValidBonuses(),"Two bounded stat bonuses per relic");
 constexpr bool Valid(){
  for(const auto& R:Rewards)
   if(!*R.Material||!*R.Crafted||!*R.Description||R.KillQuantity<1||R.ReportQuantity<1||R.Cost<1||R.Cost>R.KillQuantity||R.KillQuantity+R.ReportQuantity>12)return false;
