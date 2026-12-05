@@ -112,6 +112,8 @@ private:
  TWeakObjectPtr<AMoonfallWorldNPC> DistrictKeepers[3],DistrictWitnesses[3];
  TWeakObjectPtr<AMoonfallEnemy> DistrictGuardians[3];
  int32 DistrictDefeatedRuntime=0;
+ bool bDamnationReliquariesReady=false;
+ TWeakObjectPtr<AMoonfallWorldNPC> DistrictReliquaries[3];
  bool bDamnationForecourtReady=false;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
