@@ -11116,6 +11116,12 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  }
  const int32 Bond=Resident->GetBondWithHero(this);
  const int32 Reputation=GetFactionReputation(Resident->FactionId);
+ const int32 Grievance=GetResidentGrievance(Resident->ResidentId);
+ using MoonfallWorldPolicy::PersonalFeeling;
+ const auto Feeling=MoonfallWorldPolicy::FeelingFor(Grievance,Bond,Reputation);
+ if(Feeling==PersonalFeeling::Hateful)return TEXT("I hate how you have treated me. I need distance.");
+ if(Grievance>=40)return TEXT("I still resent the things you said to me.");
+ if(Grievance>0)return TEXT("Your words hurt me. I am not ready to forget them.");
  if(Bond<=-60)return TEXT("I have not forgotten what you did.");
  if(Bond>=60)return TEXT("You have earned my trust.");
  if(Reputation<0)return TEXT("Our people are still wary of you.");
@@ -11132,6 +11138,8 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  if(ResidentActiveTopic==0&&Choice==0)return GetResidentTopicReply(0);
  if(ResidentActiveTopic==1&&Choice==0)return GetResidentTopicReply(1);
  const int32 Bond=Resident->GetBondWithHero(this);
+ if(ResidentActiveTopic==2&&GetResidentGrievance(Resident->ResidentId)>0)
+  return Choice==0?TEXT("I need to be treated with respect."):TEXT("An apology can help, but it will take time.");
  if(ResidentActiveTopic==2&&Choice==0&&Bond<=-60)
   return TEXT("Trust is not something you can demand after what happened.");
  if(ResidentActiveTopic==2&&Choice==1){
