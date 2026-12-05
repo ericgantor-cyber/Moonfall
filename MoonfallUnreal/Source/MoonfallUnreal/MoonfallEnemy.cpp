@@ -1172,10 +1172,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonLandingGoal=Candidate;
    return true;
   };
+  auto SelectDragonLandingPad=[&](bool Tactical){
+   const FVector Relative=GetActorLocation()-DungeonHomePosition;
+   const FVector Remembered=DragonLastSeenPosition-DungeonHomePosition;
+   unsigned Excluded=0u;
+   // Three ranked candidates per transition, then retain the normal retry path.
+   for(int Attempt=0;Attempt<3;++Attempt){
+    const int Pad=MoonfallDragonTactics::CombatLandingPad(DragonProfileId,DragonPopulationId,float(Relative.X),float(Relative.Y),
+      float(Remembered.X),float(Remembered.Y),Tactical,Excluded);
+    if(Pad<0)break;
+    if(TryDragonLandingPad(Pad)){DragonLandingCandidate=Pad;return;}
+    Excluded|=1u<<unsigned(Pad);
+   }
+  };
   if(bDragonForcedLanding&&Mode==EFlightMode::Landing&&DragonLandingRetryAt<0.f){
-   const FVector Relative=Origin-DungeonHomePosition;
-   const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
-   if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+   SelectDragonLandingPad(false);
    DragonLandingRetryAt=Now+.4f;
   }
   auto ChangeMode=[&](EFlightMode NewMode) {
@@ -1190,9 +1201,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     DragonLandingGoal=DungeonHomePosition; DragonLandingCandidate=0; DragonLandingRetryAt=-1.f;
     // Combat landings use nearby supported pads. Disengaged dragons return home.
     if(bRegionalTactics&&bTracking){
-     const FVector Relative=GetActorLocation()-DungeonHomePosition;
-     const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
-     if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+     SelectDragonLandingPad(!bDragonForcedLanding);
     }
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;

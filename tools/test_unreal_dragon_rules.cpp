@@ -392,6 +392,17 @@ int main(){
   assert(CombatOrbitAdvance(D.Species,Id,T.Radius+10.f,true)==10.f);
   assert(CombatOrbitAdvance(D.Species,-1,1400.f,true)==0.f);
   assert(CombatOrbitAdvance(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),true)==0.f);
+  assert(CombatLandingPad(D.Species,Id,450.f,0.f,0.f,0.f,false)==9);
+  assert(CombatLandingPad(D.Species,Id,450.f,0.f,0.f,0.f,false,1u<<9u)!=9);
+  unsigned RejectedPads=0u;
+  for(int Attempt=0;Attempt<LandingPads;++Attempt){
+   const int Pad=CombatLandingPad(D.Species,Id,200.f,50.f,800.f,100.f,true,RejectedPads);
+   assert(Pad>=0&&Pad<LandingPads&&!(RejectedPads&(1u<<unsigned(Pad))));
+   RejectedPads|=1u<<unsigned(Pad);
+  }
+  assert(CombatLandingPad(D.Species,Id,200.f,50.f,800.f,100.f,true,RejectedPads)==-1);
+  assert(CombatLandingPad(D.Species,Id,450.f,0.f,std::numeric_limits<float>::quiet_NaN(),0.f,true)==9);
+  assert(CombatLandingPad(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),0.f,0.f,0.f,false)==-1);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

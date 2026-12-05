@@ -231,6 +231,25 @@ inline int PreferredLandingPad(float X,float Y){
  }
  return Best;
 }
+// Rank candidate pads by travel cost and useful combat distance, using
+// only a remembered target. Exclude pads already rejected by terrain checks.
+inline int CombatLandingPad(int Species,int PopulationId,float X,float Y,float TX,float TY,bool Tracking,unsigned Excluded=0u){
+ if(!std::isfinite(X)||!std::isfinite(Y)||std::abs(X)>100000.f||std::abs(Y)>100000.f)return -1;
+ if(Tracking&&(!std::isfinite(TX)||!std::isfinite(TY)||std::abs(TX)>100000.f||std::abs(TY)>100000.f))Tracking=false;
+ const auto T=Individual(Species,PopulationId);
+ const auto Kind=Temperament(Species,PopulationId);
+ const float Weight=Tracking&&Kind!=ETemperament::Baseline?(Kind==ETemperament::Relentless?.8f:.55f):0.f;
+ int Best=-1;float BestScore=0.f;
+ for(int I=0;I<LandingPads;++I){
+  if(Excluded&(1u<<unsigned(I)))continue;
+  const float A=float(LandingAngle(I))*3.14159265358979323846f/4.f;
+  const float R=LandingRadius(I),PX=std::cos(A)*R,PY=std::sin(A)*R;
+  float Score=std::hypot(X-PX,Y-PY);
+  if(Weight>0.f)Score+=Weight*std::abs(std::hypot(TX-PX,TY-PY)-T.PreferredRange);
+  if(Best<0||Score<BestScore){Best=I;BestScore=Score;}
+ }
+ return Best;
+}
 inline float LandingClearance(float Horizontal,float HeightAbovePad){
  if(!std::isfinite(Horizontal)||!std::isfinite(HeightAbovePad)||Horizontal<=30.f)return 0.f;
  return Bounded(HeightAbovePad,150.f,400.f);
