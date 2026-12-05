@@ -1489,7 +1489,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
     DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
    }
-   CurrentWindup=Next->Windup;
+   CurrentWindup=MoonfallDragonTactics::AttackWindup(DragonProfileId,DragonPopulationId,Next);
    WindupEndsAt=Now+CurrentWindup;
    BossWarningEndTime=WindupEndsAt;
    DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(Next->Id));

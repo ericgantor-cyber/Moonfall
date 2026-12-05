@@ -362,6 +362,22 @@ constexpr unsigned AttackFamily(int Species,const FMove* Move){
  if(Move==&Advanced[Species].Cataclysm||Move==&Advanced[Species].Apocalypse)return FamilyPower;
  return FamilyBasic;
 }
+// Temperament-specific anticipation is fixed at commitment, not changed
+// mid-windup. Heavy attacks never receive shorter warnings.
+constexpr float AttackWindup(int Species,int PopulationId,const FMove* Move){
+ const auto* P=Profile(Species);
+ if(!P||!Move)return 0.f;
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return Move->Windup;
+ if(AttackFamily(Species,Move)==FamilyPower||Move==&P->Signature)
+  return Move->Windup+(Kind==ETemperament::Sentinel?.25f:.12f);
+ float Offset=0.f;
+ if(Kind==ETemperament::Relentless)Offset=Move==&Bite||Move==&Wing?-.15f:.05f;
+ else if(Kind==ETemperament::Skydancer)Offset=Move==&P->Flight||Move==&Wing?-.12f:.10f;
+ else if(Kind==ETemperament::Sentinel)Offset=.15f;
+ else if(Kind==ETemperament::Stalker)Offset=Move==&Tail||Move==&P->Breath?-.10f:.10f;
+ return Bounded(Move->Windup+Offset,1.1f,Move->Windup+.25f);
+}
 constexpr float FamilyCooldown(int Species,int PopulationId,unsigned Family){
  const auto Kind=Temperament(Species,PopulationId);
  if(Kind==ETemperament::Baseline)return 0.f;
@@ -381,7 +397,7 @@ struct FFamilyRecovery {
   const unsigned Family=AttackFamily(Species,Move);
   const float Cooldown=FamilyCooldown(Species,PopulationId,Family);
   if(Cooldown<=0.f)return;
-  const float End=Now+Move->Windup+Cooldown;
+  const float End=Now+AttackWindup(Species,PopulationId,Move)+Cooldown;
   if(!std::isfinite(End))return;
   if(Family==FamilyBreath&&End>BreathAt)BreathAt=End;
   if(Family==FamilyDive&&End>DiveAt)DiveAt=End;

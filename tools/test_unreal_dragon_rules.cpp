@@ -108,7 +108,7 @@ int main(){
   const auto* SpeciesProfile=Profile(D.Species);
   assert(Families.Available(10.f)==AllFamilies);
   Families.Commit(D.Species,Id,&SpeciesProfile->Breath,10.f);
-  const float BreathEnd=10.f+SpeciesProfile->Breath.Windup+FamilyCooldown(D.Species,Id,FamilyBreath);
+  const float BreathEnd=10.f+AttackWindup(D.Species,Id,&SpeciesProfile->Breath)+FamilyCooldown(D.Species,Id,FamilyBreath);
   assert(!(Families.Available(BreathEnd-.01f)&FamilyBreath));
   assert(Families.Available(BreathEnd)&FamilyBreath);
   assert(Families.Available(10.f)&FamilyDive);
@@ -242,6 +242,25 @@ int main(){
   assert(Strafe.Lateral==4.f&&std::abs(std::hypot(Strafe.Radial,Strafe.Lateral)-8.f)<.001f);
   assert(GroundAlternative(D.Species,Id,{10.f,0.f},3).Radial==0.f);
   assert(GroundAlternative(D.Species,Id,{std::numeric_limits<float>::quiet_NaN(),0.f},1).Radial==0.f);
+  for(auto WindupMode:{EFlightMode::Grounded,EFlightMode::Hovering}){
+   for(unsigned Slot=0;Slot<(WindupMode==EFlightMode::Grounded?7u:2u);++Slot){
+    const auto* Move=BehaviorMove(D.Species,WindupMode,Slot);
+    if(!Move)continue;
+    const float Windup=AttackWindup(D.Species,Id,Move);
+    assert(Windup>=1.1f&&Windup>=Move->Windup-.151f&&Windup<=Move->Windup+.251f);
+    assert(AttackWindup(D.Species,-1,Move)==Move->Windup);
+    if(AttackFamily(D.Species,Move)==FamilyPower||Move==&SpeciesProfile->Signature)assert(Windup>=Move->Windup);
+    if(AttackFamily(D.Species,Move)!=FamilyBasic){
+     FFamilyRecovery Clock;
+     Clock.Commit(D.Species,Id,Move,20.f);
+     const unsigned Family=AttackFamily(D.Species,Move);
+     const float ReadyAt=20.f+Windup+FamilyCooldown(D.Species,Id,Family);
+     assert(!(Clock.Available(ReadyAt-.01f)&Family));
+     assert(Clock.Available(ReadyAt)&Family);
+    }
+   }
+  }
+  assert(AttackWindup(D.Species,Id,nullptr)==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
