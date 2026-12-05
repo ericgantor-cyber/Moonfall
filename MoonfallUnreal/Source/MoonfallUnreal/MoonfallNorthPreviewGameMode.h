@@ -23,9 +23,14 @@ public:
  AMoonfallNorthPreviewGameMode();
  virtual void StartPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
- // Session-only preview hunts survive pawn respawn, never modify campaign saves.
- bool DiscoverDragon(int32 Id) {return HasAuthority()&&DragonHunts.Discover(Id);}
- bool DefeatDragon(int32 Id) {return HasAuthority()&&DragonHunts.Defeat(Id);}
+ // Called before the opt-in continent spawns any dragons. Standalone
+ // packaged previews persist separately from campaign and profession saves.
+ void EnsureDragonHuntsLoaded();
+ bool DiscoverDragon(int32 Id);
+ bool DefeatDragon(int32 Id);
+ bool IsDragonSaveBlocked() const {return bDragonSaveBlocked;}
+ bool IsDragonSaveDirty() const {return bDragonSaveDirty;}
+
  bool HasDragonDefeat(int32 Id) const {return DragonHunts.HasDefeat(Id);}
  int32 GetDragonVictories() const {return DragonHunts.Victories();}
  int32 GetDragonSightings() const {return DragonHunts.Sightings();}
@@ -134,6 +139,12 @@ public:
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
 private:
  MoonfallDragonHunts::FLedger DragonHunts;
+ bool bDragonLoadAttempted=false,bDragonSaveEnabled=false,bDragonSaveBlocked=false,bDragonSaveDirty=false;
+ int64 DragonSaveSequence=0;
+ FString DragonMapIdentity;
+ FTimerHandle DragonSaveTimer;
+ void FlushDragonHunts();
+
  bool bProfessionDirty=false,bProfessionSaveBlocked=false,bProfessionSaveEnabled=false;
  int64 ProfessionSequence=0;
  FTimerHandle ProfessionSaveTimer;
