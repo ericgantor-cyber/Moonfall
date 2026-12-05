@@ -511,6 +511,12 @@ inline int PositionPreference(const FMove* Move,float FacingDot){
  if(Move==&Bite)return FacingDot>=.55f?8:0;
  return 0;
 }
+// Once warned, finish the original move even if the player ducks behind
+// cover. Impact still requires visibility; leaving the territory cancels it.
+inline bool FinishCommittedWarning(int Species,int PopulationId,EFlightMode Mode,EFlightMode Committed,float Deadline,bool Engaged){
+ return Temperament(Species,PopulationId)!=ETemperament::Baseline&&Engaged&&Mode==Committed&&
+   (Mode==EFlightMode::Grounded||Mode==EFlightMode::Hovering)&&std::isfinite(Deadline)&&Deadline>=0.f;
+}
 inline bool GroundFootprint(const FMove& Move,float Distance,float Horizontal,float Forward,float Lateral,float Dot,int Species=-1,int PopulationId=-1){
  if(!std::isfinite(Distance)||!std::isfinite(Horizontal)||!std::isfinite(Forward)||!std::isfinite(Lateral)||!std::isfinite(Dot)||
     Distance<0.f||Horizontal<0.f||Lateral<0.f||!std::isfinite(Move.Reach)||Move.Reach<=0.f||Distance>Move.Reach)return false;

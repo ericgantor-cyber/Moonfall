@@ -422,6 +422,14 @@ int main(){
   assert(DiveEndHeight(300.f,-100.f,false)==35.f);
   assert(DiveEndHeight(300.f,-201.f,true)==35.f);
   assert(DiveEndHeight(300.f,std::numeric_limits<float>::quiet_NaN(),true)==35.f);
+  assert(FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,10.f,true));
+  assert(FinishCommittedWarning(D.Species,Id,EFlightMode::Hovering,EFlightMode::Hovering,10.f,true));
+  assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Landing,EFlightMode::Hovering,10.f,true));
+  assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Circling,EFlightMode::Circling,10.f,true));
+  assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,10.f,false));
+  assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,-1.f,true));
+  assert(!FinishCommittedWarning(D.Species,-1,EFlightMode::Grounded,EFlightMode::Grounded,10.f,true));
+  assert(!FinishCommittedWarning(D.Species,Id,EFlightMode::Grounded,EFlightMode::Grounded,std::numeric_limits<float>::quiet_NaN(),true));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

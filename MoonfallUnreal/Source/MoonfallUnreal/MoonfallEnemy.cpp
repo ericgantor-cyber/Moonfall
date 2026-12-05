@@ -1428,7 +1428,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
    DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
   }
-  if (!bClear) {
+  const bool bFinishWarning=MoonfallDragonTactics::FinishCommittedWarning(DragonProfileId,DragonPopulationId,Mode,static_cast<EFlightMode>(DragonCommittedMode),WindupEndsAt,bEngaged);
+  if (!bClear&&!bFinishWarning) {
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    // Regional dragons reposition behind cover or walk home after disengaging.
@@ -1545,7 +1546,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
-   const bool bInside=MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
+   const bool bInside=bClear&&MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
       float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
    if(bRegionalTactics)
     DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,MoonfallDragonTactics::MoveKey(DragonProfileId,Move),bInside);
