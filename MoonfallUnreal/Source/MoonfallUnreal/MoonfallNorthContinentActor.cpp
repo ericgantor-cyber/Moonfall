@@ -410,9 +410,15 @@ void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
   const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(Region));
   if(D.Id<0)continue;
   const FDragonSite* Site=nullptr;
-  for(const auto& Candidate:ActiveDragonSites(bHellforgePreview))
-   if((bHellforgePreview||Candidate.Province==Index)&&Preview->HasDragonDefeat(Candidate.Id)){Site=&Candidate;break;}
+  const FDragonSite* First=nullptr;
+  for(const auto& Candidate:ActiveDragonSites(bHellforgePreview)){
+   if(!bHellforgePreview&&Candidate.Province!=Index)continue;
+   if(!First)First=&Candidate;
+   if(Preview->HasDragonDefeat(Candidate.Id)){Site=&Candidate;break;}
+  }
+  if(!Site&&First)UMoonfallDragonPopulationSubsystem::RegisterRoost(this,Region,GetActorTransform().TransformPosition(SitePosition(*First)),true);
   if(!Site)continue;
+  UMoonfallDragonPopulationSubsystem::RegisterRoost(this,Region,GetActorTransform().TransformPosition(SitePosition(*Site)),false);
   const FVector Center=GetActorTransform().TransformPosition(SitePosition(*Site));
   const float Distance=FVector::Dist2D(Center,Hero->GetActorLocation());
   if(!FMath::IsFinite(Distance))continue;
