@@ -34,6 +34,8 @@ public:
  bool ShareUsefulRumor(FName Speaker, FName Listener);
  // Local small talk is distinct from news, player affinity and crime evidence.
  bool CanShareCasualConversation(FName Speaker,FName Listener) const;
+ bool CanShowRivalEncounter(FName Speaker,FName Listener) const;
+ bool RecordRivalEncounter(FName Speaker,FName Listener);
  bool ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity=false,bool bWorkplace=false,unsigned Roll=1u,FName* OutOutcome=nullptr);
  // Read-only selection lets the director skip neighbors who already know the news.
  FName FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority=nullptr) const;
