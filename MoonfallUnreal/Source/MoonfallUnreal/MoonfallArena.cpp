@@ -906,6 +906,69 @@ void AMoonfallArena::BeginPlay() {
    }
   }
  }
+ // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
+ // Use the road's existing collision-backed surface; shelters are nonblocking.
+ if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
+  struct FInnSite {int32 Zone; int32 Slot; const TCHAR* Id; const TCHAR* Name;
+   const TCHAR* Keeper; const TCHAR* Settlement; const TCHAR* Faction; int32 Race;};
+  static const FInnSite Inns[]={
+   {0,0,TEXT("inn_ashen_ember"),TEXT("The Ember Hearth"),TEXT("Bram Ashford"),TEXT("waystation_ashen"),TEXT("AshenClans"),0},
+   {0,1,TEXT("inn_ashen_cinder"),TEXT("The Cinder Cup"),TEXT("Mara Cinder"),TEXT("inn_ashen_cinder"),TEXT("AshenClans"),5},
+   {1,0,TEXT("inn_moonveil_leaf"),TEXT("The Silver Leaf"),TEXT("Liora Fern"),TEXT("waystation_moonveil"),TEXT("VerdantCircle"),2},
+   {1,1,TEXT("inn_moonveil_stag"),TEXT("The Wandering Stag"),TEXT("Rowan Greenbough"),TEXT("inn_moonveil_stag"),TEXT("VerdantCircle"),0},
+   {2,0,TEXT("inn_hollows_stone"),TEXT("The Deep Lantern"),TEXT("Dorian Flint"),TEXT("waystation_hollows"),TEXT("StoneHearth"),3},
+   {3,0,TEXT("inn_foundry_anvil"),TEXT("The Copper Anvil"),TEXT("Hilda Copper"),TEXT("waystation_foundry"),TEXT("StoneHearth"),3},
+   {3,1,TEXT("inn_foundry_spark"),TEXT("The Soot and Spark"),TEXT("Ronan Forge"),TEXT("inn_foundry_spark"),TEXT("StoneHearth"),0},
+   {4,0,TEXT("inn_frost_glass"),TEXT("The Winter Hearth"),TEXT("Freya Snow"),TEXT("waystation_frost"),TEXT("MoonCoven"),10},
+   {4,1,TEXT("inn_frost_wolf"),TEXT("The White Wolf"),TEXT("Torin Frost"),TEXT("inn_frost_wolf"),TEXT("MoonCoven"),0},
+   {5,0,TEXT("inn_eclipse_moon"),TEXT("The Last Moon"),TEXT("Selene Dusk"),TEXT("waystation_eclipse"),TEXT("MoonCoven"),9},
+   {5,1,TEXT("inn_eclipse_raven"),TEXT("The Black Raven"),TEXT("Lucan Night"),TEXT("inn_eclipse_raven"),TEXT("MoonCoven"),0}
+  };
+  auto* Shelter=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnShelters"));
+  if(IsValid(Shelter)){
+   Shelter->SetupAttachment(GetRootComponent());
+   Shelter->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   Shelter->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Shelter->SetGenerateOverlapEvents(false);
+   Shelter->SetCanEverAffectNavigation(false);
+   Shelter->SetCullDistances(7000,13000);
+   Shelter->RegisterComponent();
+  }
+  for(const auto& Inn:Inns){
+   const float Center=(static_cast<float>(Inn.Zone*5+2)-14.5f)*1350.f;
+   const FVector Local(Center+(Inn.Slot==0?0.f:1350.f),Inn.Slot==0?-2100.f:-2300.f,60.f);
+   const FTransform Pose(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+   auto* Keeper=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Pose,this);
+   if(!IsValid(Keeper))continue;
+   Keeper->ResidentId=FName(Inn.Id);
+   Keeper->DisplayName=FText::FromString(Inn.Keeper);
+   Keeper->Greeting=FText::FromString(FString::Printf(TEXT("Welcome to %s. Rest your feet and share a story."),Inn.Name));
+   Keeper->RaceId=Inn.Race;
+   Keeper->SettlementId=FName(Inn.Settlement);
+   Keeper->FactionId=FName(Inn.Faction);
+   Keeper->SocialRole=FName(TEXT("Innkeeper"));
+   Keeper->InteractRange=300.f;
+   Keeper->FinishSpawning(Pose);
+   if(IsValid(Shelter)){
+    Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(0,0,220),FVector(4.f,2.6f,.2f)));
+    for(float Side:{-175.f,175.f})
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Local+FVector(Side,100,80),FVector(.25f,.25f,2.8f)));
+   }
+   auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("InnSign_%s"),Inn.Id)));
+   if(IsValid(Sign)){
+    Sign->SetupAttachment(GetRootComponent());
+    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Sign->SetGenerateOverlapEvents(false);
+    Sign->SetCanEverAffectNavigation(false);
+    Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\\nINNKEEPER"),Inn.Name)));
+    Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
+    Sign->SetWorldSize(32.f);
+    Sign->SetTextRenderColor(FColor(255,216,148));
+    Sign->SetRelativeLocation(Local+FVector(0,0,250));
+    Sign->RegisterComponent();
+   }
+  }
+ }
  const int32 Count = FMath::Clamp(EnemyCount,0,12);
  for (int32 i=0;i<Count;++i) {
   float Angle = 2.f * PI * i / FMath::Max(1,Count);
