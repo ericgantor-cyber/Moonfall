@@ -61,6 +61,31 @@ class InnNetwork(unittest.TestCase):
         self.assertIn('cook.set_editor_property("social_role", unreal.Name("Cook"))', island)
         self.assertIn("Duplicate cook:", island)
 
+    def test_two_or_three_maids_per_inn(self):
+        source = ARENA.read_text(encoding="utf-8")
+        names = source.split("static const TCHAR* MaidNames[][3]={",1)[1].split("};",1)[0]
+        groups = re.findall(r'\{([^{}]+)\}', names)
+        roster = [re.findall(r'TEXT\("([^"]+)"\)', group) for group in groups]
+        self.assertEqual([len(group) for group in roster], [3,2,3,2,3,3,2,3,2,3,2])
+        self.assertEqual(sum(map(len, roster)), 28)
+        self.assertIn("MaidCount=Inn.Slot==0?3:2", source)
+        self.assertIn('Maid->SocialRole=FName(TEXT("Maid"));', source)
+        self.assertIn("DontSpawnIfColliding", source)
+        central = source.split("CrossroadsMaidNames[]={",1)[1].split("};",1)[0]
+        self.assertEqual(len(re.findall(r'TEXT\("([^"]+)"\)', central)), 3)
+        island = PREVIEW.read_text(encoding="utf-8")
+        self.assertIn("Duplicate maid:", island)
+        self.assertIn("Customized maid preserved:", island)
+        self.assertIn('maid.set_editor_property("social_role", unreal.Name("Maid"))', island)
+        tree = ast.parse(island)
+        assignment = next(node for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                          and any(isinstance(t, ast.Name) and t.id == "maid_names" for t in node.targets))
+        island_roster = ast.literal_eval(assignment.value)
+        self.assertEqual([len(group) for group in island_roster.values()], [3,3])
+        all_names = [name for group in roster for name in group] + re.findall(r'TEXT\("([^"]+)"\)', central) + [name for group in island_roster.values() for name in group]
+        self.assertEqual(len(all_names), 37)
+        self.assertEqual(len(set(all_names)), 37)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
