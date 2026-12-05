@@ -335,6 +335,21 @@ int main(){
   assert(AbortLowFlight(EFlightMode::TakingOff,100.f,300.f,5.f,3.f));
   assert(!AbortLowFlight(EFlightMode::Circling,250.f,300.f,5.f,3.f));
   assert(!AbortLowFlight(EFlightMode::Grounded,0.f,300.f,5.f,3.f));
+  for(unsigned Index=0;Index<5u;++Index){
+   const auto Point=PatrolPoint(D.Species,Id,Index);
+   const auto Repeat=PatrolPoint(D.Species,Id,Index+5u);
+   assert(Point.X==Repeat.X&&Point.Y==Repeat.Y&&Point.Wait==Repeat.Wait);
+   assert(std::hypot(Point.X,Point.Y)<=381.f&&Point.Wait>=2.f&&Point.Wait<=7.f);
+   if(Index==4u)assert(Point.X==0.f&&Point.Y==0.f);
+  }
+  assert(PatrolPoint(D.Species,-1,0u).Wait==0.f);
+  assert(CanPatrol(D.Species,Id,false,false,true));
+  assert(!CanPatrol(D.Species,Id,true,false,true));
+  assert(!CanPatrol(D.Species,Id,false,true,true));
+  assert(!CanPatrol(D.Species,Id,false,false,false));
+  assert(!CanPatrol(D.Species,-1,false,false,true));
+  assert(PatrolAdvance(10.f,10.f,30.f)&&!PatrolAdvance(9.f,10.f,30.f));
+  assert(!PatrolAdvance(10.f,10.f,31.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -285,6 +285,28 @@ inline bool RemembersTarget(int Species,int PopulationId,float Now,float LastSee
  const float Window=SearchSeconds(Species,PopulationId);
  return InTerritory&&Window>0.f&&std::isfinite(Now)&&std::isfinite(LastSeen)&&LastSeen>=0.f&&Now>=LastSeen&&Now-LastSeen<Window;
 }
+// Stable local patrols vary by temperament and individual. Combat and search
+// always take priority. Patrol waypoints are suggestions, not teleport targets.
+struct FPatrolPoint {float X,Y,Wait;};
+inline FPatrolPoint PatrolPoint(int Species,int PopulationId,unsigned Index){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return {};
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Radius=Kind==ETemperament::Sentinel?180.f:Kind==ETemperament::Stalker?380.f:Kind==ETemperament::Skydancer?300.f:240.f;
+ const float Wait=Kind==ETemperament::Sentinel?5.f:Kind==ETemperament::Stalker?2.f:3.f;
+ // Four compass points and the roost, staggered across individual dragons.
+ const unsigned Slot=Index%5u;
+ if(Slot==4u)return {0.f,0.f,Wait+2.f};
+ const unsigned Direction=(unsigned(D.Slot)%8u+Slot*2u)%8u;
+ const float Angle=float(Direction)*3.14159265358979323846f/4.f;
+ return {Radius*std::cos(Angle),Radius*std::sin(Angle),Wait};
+}
+inline bool CanPatrol(int Species,int PopulationId,bool Engaged,bool Tracking,bool Grounded){
+ return Grounded&&!Engaged&&!Tracking&&Temperament(Species,PopulationId)!=ETemperament::Baseline;
+}
+inline bool PatrolAdvance(float Now,float Deadline,float Distance){
+ return std::isfinite(Now)&&std::isfinite(Deadline)&&std::isfinite(Distance)&&Now>=Deadline&&Distance>=0.f&&Distance<=30.f;
+}
 // Bounded ground repositioning when cover blocks sight, or when returning home.
 inline FGroundStep ObscuredStep(int Species,int PopulationId,float Distance,float Delta,bool Returning,int Attempt){
  if(Temperament(Species,PopulationId)==ETemperament::Baseline||!std::isfinite(Distance)||!std::isfinite(Delta)||Distance<=25.f||Delta<=0.f||Attempt<0||Attempt>2)return {};
