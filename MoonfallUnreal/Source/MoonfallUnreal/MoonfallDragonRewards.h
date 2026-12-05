@@ -13,6 +13,20 @@ inline constexpr FReward Rewards[]={
  {"Temporal scales","Hourglass Charm","Chronal hunter's charm",5,2,5}
 };
 constexpr const FReward* Get(int Id){return MoonfallDragons::Profile(Id)?&Rewards[Id]:nullptr;}
+// Basis points: only one equipped hunt relic contributes at a time.
+struct FBonuses { int Crit,Haste,Mastery,Versatility,Armor,Mana,Stamina; };
+inline constexpr FBonuses Bonuses[]={
+ {350,0,0,100,0,0,0},
+ {200,0,350,0,0,0,0},
+ {0,0,450,0,0,250,0},
+ {0,0,0,0,400,0,250},
+ {250,300,0,0,0,0,0},
+ {0,0,0,300,0,0,500},
+ {0,0,200,0,0,800,0},
+ {0,450,0,0,0,0,300}
+};
+constexpr FBonuses Bonus(int Id){return Get(Id)?Bonuses[Id]:FBonuses{};}
+static_assert(sizeof(Bonuses)/sizeof(Bonuses[0])==MoonfallDragons::Count,"Relic bonus catalog");
 constexpr bool Valid(){
  for(const auto& R:Rewards)
   if(!*R.Material||!*R.Crafted||!*R.Description||R.KillQuantity<1||R.ReportQuantity<1||R.Cost<1||R.Cost>R.KillQuantity||R.KillQuantity+R.ReportQuantity>12)return false;
