@@ -31,6 +31,9 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMusicVolume(float Volume);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMasterVolume(float Volume);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetDialogueVolume(float Volume);
+ void PlayDialogue(APawn* Listener,AActor* Speaker,USoundBase* Recording);
+ void StopDialogue(APawn* Listener);
  void RegisterDungeon(AMoonfallDungeonLayout* Dungeon);
  void UnregisterDungeon(AMoonfallDungeonLayout* Dungeon);
 private:
@@ -50,6 +53,11 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringMusic;
  TArray<TWeakObjectPtr<UAudioComponent>> ActiveSfx;
  float MasterVolume=1.f;
+ float DialogueVolume=1.f;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> DialogueVoice;
+ TWeakObjectPtr<APawn> DialogueListener;
+ TWeakObjectPtr<AActor> DialogueSpeaker;
+ void ClearDialogue();
  void RefreshSfxGains();
  void UpdateMusicLayer(FName Desired);
  FName MusicCue=NAME_None;
