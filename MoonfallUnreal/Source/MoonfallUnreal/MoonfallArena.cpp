@@ -540,15 +540,21 @@ bool AMoonfallArena::CreateDamnationDistricts(){
  Blocks->SetStaticMesh(DungeonRoad->GetStaticMesh());
  Blocks->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  Blocks->SetCollisionResponseToAllChannels(ECR_Block);
- Blocks->PreAllocateInstancesMemory(DistrictCount+DistrictWallCount);
+ Blocks->PreAllocateInstancesMemory(DistrictCount+DistrictWallCount-3+ReliquaryBlockCount);
  for(const auto& D:Districts)
   Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(D.X,D.Y,-60),FVector(D.SX,D.SY,1)));
- for(const auto& B:DistrictWalls)
+ for(int i=0;i<DistrictWallCount;++i){
+  if(!RetainDistrictWall(i,true))continue;
+  const auto& B=DistrictWalls[i];
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ)));
+ }
+ for(const auto& B:ReliquaryBlocks)
   Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ)));
  AddInstanceComponent(Blocks);Blocks->RegisterComponent();
- if(!Blocks->IsRegistered()||Blocks->GetInstanceCount()!=DistrictCount+DistrictWallCount){
+ if(!Blocks->IsRegistered()||Blocks->GetInstanceCount()!=DistrictCount+DistrictWallCount-3+ReliquaryBlockCount){
   Blocks->DestroyComponent();return false;
  }
+ bDamnationReliquariesReady=true;
  if(GetNetMode()!=NM_DedicatedServer){
   for(int i=0;i<DistrictCount;++i){
    const auto& D=Districts[i];
@@ -612,6 +618,23 @@ void AMoonfallArena::PopulateDamnationDistricts(){
  namespace D=MoonfallDamnationDistrictQuest;
  for(int i=0;i<3;++i){
   const auto& Site=D::Sites[i];
+  if(bDamnationReliquariesReady&&!DistrictReliquaries[i].IsValid()){
+   const auto& R=D::Reliquaries[i];
+   if(MoonfallAscendant::ReliquaryPathClear(R.X,R.Y)){
+    const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(FVector(R.X,R.Y,60.f)));
+    auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Spawn,this,nullptr,
+      ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+    if(IsValid(NPC)){
+     NPC->DisplayName=FText::FromString(FString::Printf(TEXT("%s Keeper"),UTF8_TO_TCHAR(R.Name)));
+     NPC->Greeting=FText::FromString(TEXT("Only the witness's testimony reveals this relic's meaning."));
+     NPC->ResidentId=FName(*FString::Printf(TEXT("DamnationReliquary_%d"),i));
+     NPC->SocialRole=FName(TEXT("QuestGiver"));NPC->bEssentialQuestGiver=true;
+     NPC->bUsePersonalityRoutines=false;NPC->bAllowLocalScoutGuidance=false;NPC->InteractRange=250.f;
+     NPC->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictResident")));
+     DistrictReliquaries[i]=NPC;NPC->FinishSpawning(Spawn);
+    }
+   }
+  }
   for(int witness=0;witness<2;++witness){
    auto& Slot=witness?DistrictWitnesses[i]:DistrictKeepers[i];
    if(Slot.IsValid())continue;
@@ -636,12 +659,28 @@ bool AMoonfallArena::IsDamnationDistrictEvidenceAuthorized(int32 District,int32 
      FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&Evidence>=0&&Evidence<=2&&
      AuthorizedDistrict==District&&AuthorizedEvidence==Evidence;
 }
+bool AMoonfallArena::IsDamnationTreasureAuthorized(int32 District) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bDamnationReliquariesReady&&
+  FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&AuthorizedTreasure==District;
+}
 bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply){
  namespace D=MoonfallDamnationDistrictQuest;
  if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Resident)||!IsValid(Hero)||
     Resident->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||!Resident->CanHeroInteract(Hero)||
     UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!bDamnationForecourtReady||!bExpandDamnationDistricts)return false;
  for(int i=0;i<3;++i){
+  if(DistrictReliquaries[i].Get()==Resident){
+   const auto& R=D::Reliquaries[i];
+   if(!D::Has(Hero->GetDamnationDistrictEvidence(),i,D::Evidence::Testimony))
+    Reply=FText::FromString(TEXT("First uncover this district's testimony."));
+   else if(Hero->DamnationTreasureMask&(1<<i))Reply=FText::FromString(UTF8_TO_TCHAR(R.Lore));
+   else {
+    TGuardValue<int32> G(AuthorizedTreasure,i);
+    if(Hero->ClaimDamnationTreasure(this,i))Reply=FText::FromString(FString(UTF8_TO_TCHAR(R.Lore))+TEXT(" | Reliquary recovered."));
+    else Reply=FText::FromString(TEXT("The reward could not be saved. Speak again."));
+   }
+   return true;
+  }
   const bool keeper=DistrictKeepers[i].Get()==Resident,witness=DistrictWitnesses[i].Get()==Resident;
   if(!keeper&&!witness)continue;
   const auto Commit=[&](D::Evidence E){
@@ -677,6 +716,7 @@ bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfall
   }
   if(D::Has(Mask,i,D::Evidence::Testimony)){
    FString Line=UTF8_TO_TCHAR(Site.Secret);
+   if(bDamnationReliquariesReady)Line+=FString(TEXT(" "))+UTF8_TO_TCHAR(D::Reliquaries[i].Hint);
    if(D::Completed(Mask)==3)Line+=TEXT(" The three accounts are united. Dom's broken oath binds all three districts.");
    Reply=FText::FromString(Line);
   }else if(D::Has(Mask,i,D::Evidence::Guard))Reply=FText::FromString(TEXT("The guardian has fallen. Seek the district witness."));
