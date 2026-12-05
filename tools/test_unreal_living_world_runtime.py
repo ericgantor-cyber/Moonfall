@@ -3506,4 +3506,22 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("RivalEncounterReaction(40,-80)==SocialReaction::Tense",policy)
         self.assertIn("RivalEncounterReaction(-80,40)==SocialReaction::Annoyed",policy)
 
+    def test_friendship_support_and_current_feelings(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("mutual<60||!leisure||!ready",policy)
+        self.assertIn('AmbientReactionPriority("Concerned")>AmbientReactionPriority("Comfortable")',policy)
+        self.assertIn("AmbientReactionPriority(Incoming.Get())<MoonfallWorldPolicy::AmbientReactionPriority(Previous.Get())",npc)
+        support=mode.split("// A willing close friend can offer reassurance",1)[1].split("const auto Reaction=ResolveSocialReaction",1)[0]
+        self.assertIn("Outcome.IsNone()&&OffersFriendlySupport",support)
+        self.assertIn('TEXT("FriendlySupport")',support)
+        self.assertIn('TEXT("Reassured")',support)
+        self.assertNotIn("AdjustNpcRelationship",support)
+        self.assertNotIn("PresentAffection",support)
+        self.assertIn("AmbientFeelingLine(Reaction.Get())",hero)
+        self.assertIn("GetResidentGrievance(Resident->ResidentId)==0",hero)
+        self.assertIn("return Result+FeelingLine;",hero)
+
 if __name__=="__main__":unittest.main()
