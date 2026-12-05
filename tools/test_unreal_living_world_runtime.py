@@ -3173,6 +3173,20 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_npc_emotional_conflict_is_bounded_and_contextual(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("workplace&&sharedActivity&&speakerTrust>=60&&listenerTrust>60",policy)
+        self.assertIn("sharedActivity&&score>60?-1:0",policy)
+        self.assertIn("if(outcome==SocialOutcome::Disappointment)return 0;",policy)
+        self.assertIn("listenerTrust>=60&&speakerTrust>=15&&speakerTrust<40",policy)
+        self.assertIn('TEXT("FriendlyConflict")',society)
+        self.assertIn('TEXT("Disappointment")',society)
+        self.assertIn('Outcome==FName(TEXT("FriendlyConflict"))?SocialOutcome::FriendlyConflict',mode)
+        self.assertIn('Outcome==FName(TEXT("Disappointment"))?SocialOutcome::Disappointment',mode)
+        self.assertIn("SocialReaction::Disappointed",policy)
+
     def test_npc_solidarity_requires_mutual_friendship_and_shared_experience(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
