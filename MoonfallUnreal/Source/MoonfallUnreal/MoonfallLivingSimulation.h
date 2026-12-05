@@ -9,8 +9,8 @@ constexpr int RegionCount=6;
 // Distant residents cost only lightweight eligibility checks, not movement.
 constexpr int ResidentBudget=20;
 constexpr int ResidentRegistryBudget=128;
-// 27 original named residents + 11 innkeepers + 12 cooks + 31 maids + 6 patrons.
-static_assert(ResidentRegistryBudget>=87,"Complete mainland hospitality roster fits");
+// 27 original named residents + 11 innkeepers + 12 cooks + 31 maids + 6 patrons + 31 named guests.
+static_assert(ResidentRegistryBudget>=118,"Complete mainland hospitality roster fits");
 constexpr int ResidentWindowCount(int registered) {
  return registered<=0?0:(registered<ResidentBudget?registered:ResidentBudget);
 }
