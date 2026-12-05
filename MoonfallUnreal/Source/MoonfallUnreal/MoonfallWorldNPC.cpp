@@ -1204,7 +1204,35 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   const bool bMainland=IsValid(Mode)&&!AuthoredHomeLocation.ContainsNaN()
       &&SettlementId!=FName(TEXT("Firstlight"))&&!SettlementId.IsNone();
   const int32 HomeRegion=bMainland?MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X):-1;
-  if(const char* Line=MoonfallResidentDialogue::Conversation(Role,HomeRegion,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
+  // Named resident stories are keyed by stable identity rather than appearance.
+  struct FPersonalInnDialogue { const TCHAR* Id; const char* First; const char* Second; };
+  static const FPersonalInnDialogue Personal[]={
+   {TEXT("PipHearthfoot"),"I learned the value of a warm meal on a long journey.","I want this inn to feel like home, even to someone passing through."},
+   {TEXT("inn_ashen_ember"),"I prefer tending a hearth to wandering through the ash.","My favorite sound is a traveler laughing after a difficult journey."},
+   {TEXT("inn_ashen_cinder"),"I have a soft spot for people who arrive covered in road dust.","A little spice and a good story can rescue a miserable evening."},
+   {TEXT("inn_moonveil_leaf"),"I enjoy hearing the rain fall through the leaves outside.","I would rather keep a quiet inn than preside over a crowded palace."},
+   {TEXT("inn_moonveil_stag"),"I enjoy a tale from the road, especially one with a funny ending.","There is always room at my table for a weary traveler."},
+   {TEXT("inn_hollows_stone"),"I have grown fond of the sight of a lantern in the darkness.","The Deep Lantern is my little corner of the world."},
+   {TEXT("inn_foundry_anvil"),"I like sturdy furniture and honest people.","I have a great respect for anyone who works with their hands."},
+   {TEXT("inn_foundry_spark"),"I enjoy the banter of smiths after a long shift.","I would rather have a lively evening than an immaculate empty room."},
+   {TEXT("inn_frost_glass"),"Nothing pleases me more than seeing a cold traveler warm up.","I have always found winter evenings rather beautiful."},
+   {TEXT("inn_frost_wolf"),"I admire people who keep their word, whatever the weather.","I prefer a hearty supper and good company to fancy luxuries."},
+   {TEXT("inn_eclipse_moon"),"I find the night sky a good companion when the inn is quiet.","Some travelers have questions even the oldest stories cannot answer."},
+   {TEXT("inn_eclipse_raven"),"I like listening to a mystery without trying to solve it.","People often mistake a quiet innkeeper for an unfriendly one."},
+   {TEXT("PipHearthfoot_guest_1"),"I have never been very good at staying in one place.","One day I might settle down, but the road keeps calling."},
+   {TEXT("PipHearthfoot_guest_2"),"I like collecting little stories from people I meet.","I would trade a fine jewel for a truly unforgettable tale."},
+   {TEXT("PipHearthfoot_guest_3"),"I enjoy exploring ruins, though I dislike the dust.","I keep wondering what ordinary lives were like in those old places."}
+  };
+  const char* PersonalLine=nullptr;
+  if(InteractionCount>=2&&InteractionCount%3==0){
+   for(const auto& Entry:Personal){
+    if(ResidentId==FName(Entry.Id)){
+     PersonalLine=(InteractionCount/3)%2?Entry.First:Entry.Second;
+     break;
+    }
+   }
+  }
+  if(const char* Line=PersonalLine?PersonalLine:MoonfallResidentDialogue::Conversation(Role,HomeRegion,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
  }
  LastSpokenLine = Reaction;
