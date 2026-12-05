@@ -65,6 +65,9 @@ public:
  // Optional authored same-world portal. No automatic campaign placement.
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationReturnAnchor;
+ // Dedicated preview only; never replace an authored mainland portal.
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") bool bEnableDamnationForecourt=false;
+ UFUNCTION(BlueprintPure, Category="Dungeon|Divine") bool GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnPoint) const;
  UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryEnterDamnation(AMoonfallHeroPawn* Hero);
  UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryLeaveDamnation(AMoonfallHeroPawn* Hero);
  UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero);
@@ -94,6 +97,8 @@ private:
  TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
  int32 DamnationPhase=0;
  void CreateDamnationRealm();
+ void CreateDamnationForecourt();
+ bool bDamnationForecourtReady=false;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
  void CreateRegionalLandmarks();
