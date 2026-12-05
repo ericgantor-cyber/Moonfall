@@ -807,6 +807,37 @@ FName AMoonfallWorldNPC::GetInnCommunityEvent() const {
  const char* Name=MoonfallInnkeeper::EventName(Event);
  return Name&&CurrentInnCommunityEvent==FName(UTF8_TO_TCHAR(Name))?CurrentInnCommunityEvent:NAME_None;
 }
+FName AMoonfallWorldNPC::GetInnkeeperScheduledEvent() const {
+ if(!GetWorld()||IsActorBeingDestroyed()||bAmbientVisitor||!bUsePersonalityRoutines
+     ||SettlementId.IsNone()||SocialRole!=FName(TEXT("Innkeeper")))return NAME_None;
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0)return NAME_None;
+ const float Hour=FMath::Fmod(FMath::Fmod(Now,720.f)/30.f+6.f,24.f);
+ const auto Weather=MoonfallLivingSimulation::WeatherFor(MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),
+      MoonfallLivingSimulation::Phase(Now,360.f));
+ const bool bSafe=!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65
+      &&MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,Now-LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal;
+ const FTCHARToUTF8 StableSettlement(*SettlementId.ToString());
+ const auto Event=MoonfallInnkeeper::EventFor(Hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),
+      static_cast<unsigned>(FMath::FloorToInt64(Now/720.f)),bSafe);
+ if(const char* Name=MoonfallInnkeeper::EventName(Event))return FName(UTF8_TO_TCHAR(Name));
+ return NAME_None;
+}
+FString AMoonfallWorldNPC::GetInnRegionalTradition() const {
+ FName Name=GetInnCommunityEvent();
+ if(Name.IsNone())Name=GetInnkeeperScheduledEvent();
+ if(Name.IsNone()||AuthoredHomeLocation.ContainsNaN()||SettlementId==FName(TEXT("Firstlight")))return FString();
+ const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X);
+ using namespace MoonfallInnkeeper;
+ for(int32 Index=1;Index<=4;++Index){
+  const auto Event=static_cast<CommunityEvent>(Index);
+  if(Name==FName(UTF8_TO_TCHAR(EventName(Event)))){
+   if(const char* Tradition=RegionalTradition(Region,Event))return UTF8_TO_TCHAR(Tradition);
+   break;
+  }
+ }
+ return FString();
+}
 FName AMoonfallWorldNPC::GetInnEntertainmentRole() const {
  return GetInnCommunityEvent().IsNone()?NAME_None:CurrentInnEntertainmentRole;
 }
