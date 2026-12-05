@@ -255,6 +255,16 @@ inline int CombatLandingPad(int Species,int PopulationId,float X,float Y,float T
 inline bool ValidLandingSurface(float NormalZ,float FloorOffset,bool Regional){
  return std::isfinite(NormalZ)&&std::isfinite(FloorOffset)&&NormalZ>=.7f&&NormalZ<=1.f&&std::abs(FloorOffset)<=(Regional?100.f:35.f);
 }
+// Check support around the pad, not only its center. This rejects ledges
+// and small isolated surfaces while accepting moderately uneven ground.
+inline bool LandingFootprintSupport(float NormalZ,float NeighborOffset){
+ return std::isfinite(NormalZ)&&std::isfinite(NeighborOffset)&&NormalZ>=.7f&&NormalZ<=1.f&&std::abs(NeighborOffset)<=45.f;
+}
+constexpr float LandingProbeDepth(bool Regional){return Regional?220.f:160.f;}
+// Radial warnings follow the regional dragon's current ground clearance.
+constexpr float RingWarningZ(float ActorZ,float HomeZ,bool Regional,bool Debug){
+ return (Regional?ActorZ:HomeZ)-(Debug?55.f:95.f);
+}
 inline float LandingClearance(float Horizontal,float HeightAbovePad){
  if(!std::isfinite(Horizontal)||!std::isfinite(HeightAbovePad)||Horizontal<=30.f)return 0.f;
  return Bounded(HeightAbovePad,150.f,400.f);

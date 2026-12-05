@@ -408,6 +408,13 @@ int main(){
   assert(ValidLandingSurface(1.f,35.f,false)&&!ValidLandingSurface(1.f,35.01f,false));
   assert(!ValidLandingSurface(std::numeric_limits<float>::quiet_NaN(),0.f,true));
   assert(!ValidLandingSurface(1.f,std::numeric_limits<float>::infinity(),true));
+  assert(LandingProbeDepth(true)==220.f&&LandingProbeDepth(false)==160.f);
+  assert(LandingFootprintSupport(.7f,-45.f)&&LandingFootprintSupport(1.f,45.f));
+  assert(!LandingFootprintSupport(.69f,0.f)&&!LandingFootprintSupport(1.f,45.01f));
+  assert(!LandingFootprintSupport(1.f,std::numeric_limits<float>::quiet_NaN()));
+  assert(RingWarningZ(200.f,100.f,true,false)==105.f);
+  assert(RingWarningZ(200.f,100.f,false,false)==5.f);
+  assert(RingWarningZ(50.f,100.f,true,true)==-5.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

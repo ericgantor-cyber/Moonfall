@@ -1165,9 +1165,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
    LandingQuery.AddIgnoredActor(this);
    FHitResult Floor;
-   if(!GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
+   if(!GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,MoonfallDragonTactics::LandingProbeDepth(bRegionalTactics)),ECC_Visibility,LandingQuery)
       ||!MoonfallDragonTactics::ValidLandingSurface(float(Floor.ImpactNormal.Z),float(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f)),bRegionalTactics))return false;
    const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
+   if(bRegionalTactics){
+    const FVector Center=Floor.ImpactPoint;
+    for(const FVector& FootOffset:{FVector(65,0,0),FVector(-65,0,0),FVector(0,65,0),FVector(0,-65,0)}){
+     const FVector Sample=Center+FootOffset;
+     FHitResult SupportHit;
+     if(!GetWorld()->LineTraceSingleByChannel(SupportHit,Sample+FVector(0,0,65),Sample-FVector(0,0,65),ECC_Visibility,LandingQuery)||
+        !MoonfallDragonTactics::LandingFootprintSupport(float(SupportHit.ImpactNormal.Z),float(SupportHit.ImpactPoint.Z-Center.Z)))return false;
+    }
+   }
    if(Candidate.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))return false;
    DragonLandingGoal=Candidate;
    return true;
@@ -1493,7 +1502,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (Now<WindupEndsAt) {
     // Draw a stable trajectory for line attacks and a ground footprint for radial attacks.
     if(MoonfallDragonTactics::MeleeShape(DragonProfileId,DragonPopulationId,Move)==EShape::Ring)
-     DrawDebugCircle(GetWorld(),FVector(Origin.X,Origin.Y,DungeonHomePosition.Z-55.f),Move->Reach,32,FColor::Orange,false,.12f,0,2.f,FVector::ForwardVector,FVector::RightVector,false);
+     DrawDebugCircle(GetWorld(),FVector(Origin.X,Origin.Y,MoonfallDragonTactics::RingWarningZ(float(Origin.Z),float(DungeonHomePosition.Z),bRegionalTactics,true)),Move->Reach,32,FColor::Orange,false,.12f,0,2.f,FVector::ForwardVector,FVector::RightVector,false);
     else if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight)
      DrawDebugLine(GetWorld(),Origin,DragonDiveEnd,FColor::Orange,false,.12f,0,3.f);
     else {
@@ -2964,7 +2973,7 @@ bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direc
   HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
  }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
   Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).HalfWidth;
- }else if(Shape==static_cast<int32>(EShape::Ring))Origin.Z=DungeonHomePosition.Z-95.f;
+ }else if(Shape==static_cast<int32>(EShape::Ring))Origin.Z=MoonfallDragonTactics::RingWarningZ(float(Origin.Z),float(DungeonHomePosition.Z),MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline,false);
  else if(Move->Shape==EShape::Line)HalfWidth=MoonfallDragonTactics::LineHalfWidth;
  return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;
 }
