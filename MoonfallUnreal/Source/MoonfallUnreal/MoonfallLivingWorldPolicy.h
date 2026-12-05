@@ -530,7 +530,8 @@ static_assert(AlignmentAfterChoice(990,MoralityChoice::ProtectSettlement,true,fa
 static_assert(AlignmentAfterChoice(-990,MoralityChoice::TerrorizeSettlement,true,false)==-1000,"Evil cap");
 // Resident dialogue rows share one portable policy for UI and transactions.
 struct ResidentMoralDecision { MoralityChoice Outcome; int Cost; int BondDelta; int FactionDelta; };
-constexpr int ResidentMoralDecisionCount=5;
+constexpr int ResidentMoralDecisionCount=6;
+constexpr bool RequiresActivePromise(int row){return row==5;}
 constexpr bool ValidResidentMoralDecision(int row){return row>=0&&row<ResidentMoralDecisionCount;}
 constexpr ResidentMoralDecision ResidentMoralDecisionFor(int row){
  switch(row){
@@ -539,6 +540,7 @@ constexpr ResidentMoralDecision ResidentMoralDecisionFor(int row){
   case 2:return {MoralityChoice::Cruelty,0,-10,-3};
   case 3:return {MoralityChoice::Mercy,15,6,3};
   case 4:return {MoralityChoice::ProtectSettlement,30,10,6};
+  case 5:return {MoralityChoice::Betrayal,0,-15,-5};
   default:return {MoralityChoice::Neutral,0,0,0};
  }
 }
@@ -785,10 +787,11 @@ constexpr float WelfarePillarScale(SettlementWelfare tier){
 static_assert(WelfarePillarScale(SettlementWelfare::Distressed)<WelfarePillarScale(SettlementWelfare::Stable),"Deterioration");
 static_assert(WelfarePillarScale(SettlementWelfare::Thriving)>WelfarePillarScale(SettlementWelfare::Stable),"Restoration");
 // Personal memory derives only from existing committed dialogue and contract records.
-enum class ResidentMemory { None, Declined, Supplies, EmergencyAid, CommunityRelief, Threatened, ContractHelp, ThreatenedButHelped };
+enum class ResidentMemory { None, Declined, Supplies, EmergencyAid, CommunityRelief, Threatened, ContractHelp, ThreatenedButHelped, Betrayed, BetrayedButHelped };
 constexpr ResidentMemory ResolveResidentMemory(int dialogueOutcome,bool contractHelp){
  switch(dialogueOutcome){
   case static_cast<int>(MoralityChoice::Cruelty):return contractHelp?ResidentMemory::ThreatenedButHelped:ResidentMemory::Threatened;
+  case static_cast<int>(MoralityChoice::Betrayal):return contractHelp?ResidentMemory::BetrayedButHelped:ResidentMemory::Betrayed;
   case static_cast<int>(MoralityChoice::Generosity):return ResidentMemory::Supplies;
   case static_cast<int>(MoralityChoice::Mercy):return ResidentMemory::EmergencyAid;
   case static_cast<int>(MoralityChoice::ProtectSettlement):return ResidentMemory::CommunityRelief;
@@ -800,7 +803,9 @@ constexpr Mood ApplyResidentMemoryMood(Mood existing,ResidentMemory memory){
  if(existing!=Mood::Calm)return existing;
  switch(memory){
   case ResidentMemory::Threatened:
-  case ResidentMemory::ThreatenedButHelped:return Mood::Wary;
+  case ResidentMemory::ThreatenedButHelped:
+  case ResidentMemory::Betrayed:
+  case ResidentMemory::BetrayedButHelped:return Mood::Wary;
   case ResidentMemory::Supplies:
   case ResidentMemory::EmergencyAid:
   case ResidentMemory::CommunityRelief:
@@ -808,6 +813,8 @@ constexpr Mood ApplyResidentMemoryMood(Mood existing,ResidentMemory memory){
   default:return existing;
  }
 }
+static_assert(RequiresActivePromise(5)&&!RequiresActivePromise(4),"Only betrayal requires a promise");
+static_assert(ResolveResidentMemory(static_cast<int>(MoralityChoice::Betrayal),true)==ResidentMemory::BetrayedButHelped,"A later completed contract does not erase betrayal");
 static_assert(ResolveResidentMemory(-1,false)==ResidentMemory::None,"Unknown memory");
 static_assert(ResolveResidentMemory(0,false)==ResidentMemory::Declined,"Neutral choice remembered");
 static_assert(ResolveResidentMemory(static_cast<int>(MoralityChoice::Cruelty),true)==ResidentMemory::ThreatenedButHelped,"Mixed personal history");
