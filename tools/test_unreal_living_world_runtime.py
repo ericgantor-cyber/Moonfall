@@ -552,10 +552,10 @@ int main(){
         self.assertIn("Other->SettlementId==Speaker->SettlementId",helper)
         self.assertIn("Other->FactionId==Speaker->FactionId",helper)
         self.assertIn("CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude)",helper)
-        self.assertLess(helper.index("CanExchangeSettlementNews("),helper.index("BestDistance=Distance;"))
+        self.assertLess(helper.index("CanExchangeSettlementNews("),helper.lastIndexOf("BestDistance=Distance;"))
         self.assertIn("Society->GetNpcRelationship(Speaker->ResidentId,Other->ResidentId,Attitude)",helper)
-        self.assertLess(helper.index("if (Attitude<=-20) continue;"),helper.index("BestDistance=Distance;"))
-        self.assertLess(helper.index("if (Attitude<=-20) continue;"),helper.index("Listener=Other;"))
+        self.assertLess(helper.index("if(MoonfallWorldPolicy::IsRivalPair(Attitude,ListenerAttitude))"),helper.index("BestDistance=Distance;"))
+        self.assertLess(helper.index("if(MoonfallWorldPolicy::IsRivalPair(Attitude,ListenerAttitude))"),helper.index("Listener=Other;"))
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertNotIn("TActorIterator",helper)
         self.assertNotIn("SetTimer",helper)
@@ -3144,5 +3144,26 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("Insult them")',hud)
         self.assertIn('TEXT("Apologize")',hud)
         self.assertIn("AffectionGesture::Cuddle",npc)
+
+    def test_rivalries_use_existing_relationships_and_lowest_priority_presentation(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("SocialOutcome::Rivalry",policy)
+        self.assertIn("IsHatefulPair",policy)
+        self.assertIn("score<=-16?-20-score:-4",policy)
+        self.assertIn("Time-R.LastAmbientTrustAt>=90.0",society)
+        record=society.split("bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(",1)[1].split("bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(",1)[0]
+        self.assertNotIn("AdjustNpcRelationship",record)
+        self.assertNotIn("Relationships.Add",record)
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("BestTier=-1;BestDistance=Distance;Listener=Other;bSelectedRival=true",helper)
+        self.assertIn("bSelectedNews=bNews;bSelectedRival=false",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        rival=helper.split("if(bSelectedRival){",1)[1].split("if(!bSelectedNews)",1)[0]
+        self.assertIn("RecordRivalEncounter",rival)
+        self.assertIn('TEXT("Avoidance")',rival)
+        self.assertNotIn("ShareUsefulRumor",rival)
+        self.assertNotIn("PresentAffection",rival)
 
 if __name__=="__main__":unittest.main()
