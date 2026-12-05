@@ -7,6 +7,8 @@
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallRaceCatalog.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
@@ -29,6 +31,8 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
  if (Mesh.Succeeded()) Body->SetStaticMesh(Mesh.Object);
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> KitchenSphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+ if(KitchenSphere.Succeeded())KitchenSphereMesh=KitchenSphere.Object;
  Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
  Body->SetCollisionResponseToAllChannels(ECR_Ignore);
  Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
@@ -126,10 +130,60 @@ void AMoonfallWorldNPC::BeginPlay() {
  }
 }
 void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ ClearKitchenFamiliar();
  if (UWorld* World=GetWorld())
   if (AMoonfallUnrealGameMode* Mode=World->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->UnregisterLivingResident(this);
  Super::EndPlay(EndPlayReason);
+}
+void AMoonfallWorldNPC::ClearKitchenFamiliar(){
+ for(auto& Part:KitchenFamiliarParts)if(IsValid(Part.Get()))Part->DestroyComponent();
+ KitchenFamiliarParts.Reset();
+}
+void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Observer,float Now){
+ using namespace MoonfallInnkeeper;
+ const bool bShow=GetWorld()&&!IsActorBeingDestroyed()&&!Observer.ContainsNaN()&&!GetActorLocation().ContainsNaN()
+     &&FMath::IsFinite(Now)&&ShowKitchenFamiliar(bCooking,GetNetMode()!=NM_DedicatedServer,FVector::DistSquared(Observer,GetActorLocation()));
+ if(!bShow){if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();return;}
+ // Eleven non-colliding pieces form a small woolly kitchen spirit and ladle.
+ // Use cooked engine primitives; no synchronous asset load, spawned NPC or Tick.
+ if(KitchenFamiliarParts.IsEmpty()){
+  if(!IsValid(KitchenSphereMesh.Get())||!IsValid(Body)||!IsValid(Body->GetStaticMesh()))return;
+  const FLinearColor Wool(.85f,.91f,1.f),Face(.23f,.20f,.32f),Gold(.92f,.63f,.22f),Magic(.35f,.78f,1.f);
+  const auto Add=[this](UStaticMesh* Mesh,const FVector& Position,const FVector& Scale,const FLinearColor& Tint,const FRotator& Rotation=FRotator::ZeroRotator){
+   if(KitchenFamiliarParts.Num()>=MoonfallInnkeeper::KitchenFamiliarPartCap)return;
+   auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
+   if(!IsValid(Part))return;
+   Part->SetupAttachment(GetRootComponent());
+   Part->SetMobility(EComponentMobility::Movable);
+   Part->SetStaticMesh(Mesh);
+   Part->SetRelativeTransform(FTransform(Rotation,Position,Scale));
+   Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Part->SetGenerateOverlapEvents(false);
+   Part->SetCanEverAffectNavigation(false);
+   Part->SetCastShadow(false);
+   Part->SetCullDistance(1200.f);
+   if(auto* Material=Part->CreateDynamicMaterialInstance(0))Material->SetVectorParameterValue(TEXT("Color"),Tint);
+   Part->RegisterComponent();
+   KitchenFamiliarParts.Add(Part);
+  };
+  UStaticMesh* Sphere=KitchenSphereMesh.Get();
+  UStaticMesh* Cylinder=Body->GetStaticMesh();
+  Add(Sphere,FVector(68,0,-5),FVector(.40,.29,.30),Wool);
+  Add(Sphere,FVector(88,0,10),FVector(.20,.19,.22),Face);
+  Add(Sphere,FVector(87,-14,15),FVector(.12,.07,.06),Face);
+  Add(Sphere,FVector(87,14,15),FVector(.12,.07,.06),Face);
+  for(int X=0;X<2;++X)for(int Y=0;Y<2;++Y)
+   Add(Cylinder,FVector(57+X*19,-11+Y*22,-22),FVector(.055,.055,.14),Face);
+  Add(Sphere,FVector(88,0,24),FVector(.20,.20,.12),Wool);
+  Add(Cylinder,FVector(90,30,18),FVector(.025,.025,.25),Gold,FRotator(0,0,55));
+  Add(Sphere,FVector(90,40,27),FVector(.09,.07,.04),Magic);
+  if(KitchenFamiliarParts.Num()!=KitchenFamiliarPartCap){ClearKitchenFamiliar();return;}
+ }
+ // Small utensil motion rides the existing world pulse, not a new timer.
+ const float Bob=3.f*FMath::Sin(Now*2.f);
+ if(IsValid(KitchenFamiliarParts[9].Get()))KitchenFamiliarParts[9]->SetRelativeLocation(FVector(90,30,18+Bob));
+ if(IsValid(KitchenFamiliarParts[10].Get()))KitchenFamiliarParts[10]->SetRelativeLocation(FVector(90,40,27+Bob));
 }
 bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep){
  if(!HasAuthority()||!GetWorld()||Goal.ContainsNaN()||GetActorLocation().ContainsNaN()
@@ -290,8 +344,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
-     || GetActorLocation().ContainsNaN())
+     || GetActorLocation().ContainsNaN()){
+  if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   return;
+ }
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
  // placeholder residents have no rig and require no presentation work.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable)
@@ -503,6 +559,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     StaffCue=LastStaffPresentationCue;
   }
  }
+ if(bCook||KitchenFamiliarParts.Num())RefreshKitchenFamiliar(bCook&&StaffCue==FName(TEXT("Inn.Cook")),HeroLocation,Now);
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
   LastStaffPresentationCue=StaffCue;
