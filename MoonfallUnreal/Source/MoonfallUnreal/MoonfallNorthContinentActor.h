@@ -15,6 +15,16 @@ class MOONFALLUNREAL_API AMoonfallNorthContinentActor : public AActor {
 public:
  AMoonfallNorthContinentActor();
  virtual void OnConstruction(const FTransform& Transform) override;
+ virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+ // Preview-only lair pads and encounters, off by default for existing maps.
+ UPROPERTY(EditAnywhere, Category="Moonfall|Dragon Preview")
+ bool bEnableDragonLairs=false;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TObjectPtr<UInstancedStaticMeshComponent> DragonLairFloors;
+ UPROPERTY(Transient)
+ TArray<TObjectPtr<class AMoonfallEnemy>> PreviewDragons;
+
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> ProvincePads;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
