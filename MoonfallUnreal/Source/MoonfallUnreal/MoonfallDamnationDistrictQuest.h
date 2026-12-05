@@ -8,6 +8,7 @@ constexpr bool Valid(int mask){
  if(mask<0||mask>ValidMask)return false;
  for(int i=0;i<3;++i){
   const int bits=(mask>>(i*3))&7;
+  if((bits&2)&&!(bits&1))return false;
   if((bits&4)&&((bits&3)!=3))return false;
  }
  return true;
