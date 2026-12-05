@@ -33,6 +33,10 @@ public:
  FText DragonTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonForm;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ FText DragonBehavior;
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonBehaviorChanged(FText Behavior);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
@@ -254,6 +258,9 @@ private:
  int32 SupportWardsReceived=0;
  float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
+ int32 DragonFlightMode = 0;
+ float DragonModeUntil = -1.f;
+ bool bDragonGroundedPermanently = false;
  int32 DragonCommittedPhase = 1;
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;
