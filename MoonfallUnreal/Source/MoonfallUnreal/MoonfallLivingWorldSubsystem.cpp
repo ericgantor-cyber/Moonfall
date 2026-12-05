@@ -148,16 +148,24 @@ bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(FName Speaker,FNa
   return R.Score>-20&&(R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=60.0);
  return List->Num()<64;
 }
-bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity){
+bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome){
+ if(OutOutcome)*OutOutcome=NAME_None;
  if(!CanShareCasualConversation(Speaker,Listener))return false;
  auto* Session=GetSocialSession();if(!Session)return false;
  int32 Score=0;const bool bKnown=GetNpcRelationship(Listener,Speaker,Score);
  // Shared activities can build friendship; incidental talk remains capped.
  // Existing earned high scores and hostile pairs are never overwritten.
- const int32 Delta=MoonfallWorldPolicy::CasualTrustDelta(Score,bSharedActivity);
- if(!bKnown||Delta>0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
+ int32 SpeakerTrust=0;GetNpcRelationship(Speaker,Listener,SpeakerTrust);
+ using namespace MoonfallWorldPolicy;
+ const auto Outcome=ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll);
+ const int32 Delta=SocialExchangeDelta(Score,bSharedActivity,Outcome);
+ if(!bKnown||Delta!=0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
+  if(OutOutcome){
+   if(Outcome==SocialOutcome::Disagreement)*OutOutcome=FName(TEXT("Disagreement"));
+   else if(Outcome==SocialOutcome::Reconciliation)*OutOutcome=FName(TEXT("Reconciliation"));
+  }
   return true;
  }
  return false;
