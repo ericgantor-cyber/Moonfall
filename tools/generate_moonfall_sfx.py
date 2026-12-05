@@ -98,6 +98,22 @@ PROFILES = {
     "DragonBite": (0.42, 210, 50, 0.74, 5),
     "DragonFeed": (0.65, 90, 65, 0.7, 2),
     "DragonDefeat": (2.2, 130, 30, 0.5, 2),
+    "NpcPrepare": (0.33, 390, 170, 0.8, 4),
+    "NpcLinen": (0.25, 220, 90, 0.92, 3),
+    "NpcWelcome": (0.38, 480, 660, 0.12, 3),
+    "NpcRead": (0.22, 520, 200, 0.9, 4),
+    "NpcHandcraft": (0.33, 780, 180, 0.65, 5),
+    "NpcGarden": (0.3, 420, 110, 0.86, 3),
+    "NpcMusic": (0.85, 330, 495, 0.05, 2),
+    "NpcTrade": (0.35, 1250, 510, 0.35, 5),
+    "NpcSocial": (0.3, 300, 220, 0.5, 4),
+    "PlayerMeal": (0.4, 180, 90, 0.65, 3),
+    "PlayerDrink": (0.4, 320, 120, 0.85, 3),
+    "PlayerRest": (0.8, 330, 440, 0.08, 2),
+    "CraftSuccess": (0.65, 720, 1080, 0.18, 2),
+    "LevelUp": (1.4, 440, 880, 0.05, 1.6),
+    "QuestComplete": (1.1, 520, 780, 0.06, 1.8),
+    "EquipSuccess": (0.33, 640, 240, 0.45, 4),
 }
 
 def render_music(profile):
