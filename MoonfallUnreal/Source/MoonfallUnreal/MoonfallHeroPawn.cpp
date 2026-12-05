@@ -1,6 +1,8 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallInnkeeperPolicy.h"
+#include "MoonfallResidentDialogue.h"
+#include "MoonfallInnPersonalDialogue.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
@@ -10946,7 +10948,7 @@ bool AMoonfallHeroPawn::CanOpenResidentTopics() const{
     &&!IsRecentlyInCombatForAmbientAI()&&GetFactionReputation(Resident->FactionId)>-50;
 }
 FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
- if(!CanOpenResidentTopics()||Topic<0||Topic>2)return FString();
+ if(!CanOpenResidentTopics()||Topic<0||Topic>5)return FString();
  const auto* Resident=FocusedResident.Get();
  if(Topic==0){
   const FString Activity=Resident->GetCurrentActivity();
@@ -10960,6 +10962,31 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
   if(Danger>=0)return TEXT("Things are calmer here for now.");
   return TEXT("I cannot speak for the roads beyond this place.");
  }
+ if(Topic==3){
+  const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
+  if(const char* Story=MoonfallInnPersonalDialogue::Find(Id.Get()))return UTF8_TO_TCHAR(Story);
+  return Resident->Greeting.ToString();
+ }
+ if(Topic==4){
+  const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+  const int32 Region=IsValid(Mode)&&Resident->SettlementId!=FName(TEXT("Firstlight"))
+     ?MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X):-1;
+  if(const char* Story=MoonfallResidentDialogue::RegionLine(Region,GetTypeHash(Resident->ResidentId),3u))return UTF8_TO_TCHAR(Story);
+  return TEXT("Every settlement has its own stories.");
+ }
+ if(Topic==5){
+  using MoonfallWorldPolicy::ResidentMemory;
+  switch(MoonfallWorldPolicy::ResolveResidentMemory(GetResidentDialogueOutcome(Resident->ResidentId),HasResidentContractMemory(Resident->ResidentId))){
+   case ResidentMemory::Supplies:return TEXT("I remember the supplies you gave me.");
+   case ResidentMemory::EmergencyAid:return TEXT("You helped when I needed it most.");
+   case ResidentMemory::CommunityRelief:return TEXT("I remember your help for our community.");
+   case ResidentMemory::Threatened:return TEXT("I still remember your threat.");
+   case ResidentMemory::ThreatenedButHelped:return TEXT("You helped me, but I remember the threat.");
+   case ResidentMemory::Declined:return TEXT("You chose not to intervene.");
+   case ResidentMemory::ContractHelp:return TEXT("You kept your promise to help.");
+   default:return TEXT("We have no such history yet.");
+  }
+ }
  const int32 Bond=Resident->GetBondWithHero(this);
  const int32 Reputation=GetFactionReputation(Resident->FactionId);
  if(Bond<=-60)return TEXT("I have not forgotten what you did.");
@@ -10972,7 +10999,7 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
 }
 
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentTopicsMenu)return 4;
+ if(bResidentTopicsMenu)return 7;
  if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -11014,10 +11041,10 @@ int32 AMoonfallHeroPawn::GetResidentContextVisualRowCount() const {
  return bResidentMerchantMenu&&!bResidentVaultMenu&&MerchantTradeMode==0?7:GetResidentContextRowCount();
 }
 float AMoonfallHeroPawn::GetResidentContextPanelHeight(float ViewportHeight) const {
- return FMath::Min(345.f+53.f*(GetResidentContextVisualRowCount()-3),FMath::Max(270.f,ViewportHeight-24.f));
+ return FMath::Min(345.f+53.f*(GetResidentContextVisualRowCount()-3)+(bResidentTopicsMenu?48.f:0.f),FMath::Max(270.f,ViewportHeight-24.f));
 }
 float AMoonfallHeroPawn::GetResidentContextRowPitch(float PanelHeight) const {
- return FMath::Min(53.f,(PanelHeight-134.f)/GetResidentContextVisualRowCount());
+ return FMath::Min(53.f,(PanelHeight-134.f-(bResidentTopicsMenu?48.f:0.f))/GetResidentContextVisualRowCount());
 }
 FBox2D AMoonfallHeroPawn::GetResidentContextActionBounds(int32 Row,float PanelWidth,float PanelHeight) const {
  const float Pitch=GetResidentContextRowPitch(PanelHeight);
@@ -11027,7 +11054,7 @@ FBox2D AMoonfallHeroPawn::GetResidentContextActionBounds(int32 Row,float PanelWi
  const float HalfWidth=(PanelWidth-34.f)*0.5f;
  const float X=bSplit&&((Row==1)||(Row==8))?20.f+HalfWidth:14.f;
  const float Width=bSplit?HalfWidth:PanelWidth-28.f;
- const float Y=122.f+VisualRow*Pitch;
+ const float Y=122.f+(bResidentTopicsMenu?48.f:0.f)+VisualRow*Pitch;
  return FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+Pitch-10.f));
 }
 bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, float ViewportHeight) const {
@@ -11472,9 +11499,9 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return false;
  }
  if(bResidentTopicsMenu){
-  if(Choice==3){bResidentTopicsMenu=false;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==6){bResidentTopicsMenu=false;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
-  if(Choice<0||Choice>2)return false;
+  if(Choice<0||Choice>5)return false;
   ResidentFeedbackMessage=GetResidentTopicReply(Choice);
   ResidentFeedbackUntil=0.f; // Topic replies remain visible until another choice.
   return !ResidentFeedbackMessage.IsEmpty();
