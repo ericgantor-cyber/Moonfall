@@ -3,6 +3,7 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallProfessionSave.h"
+#include "MoonfallDragonHuntSave.h"
 #include "MoonfallProfessionLedger.h"
 #include "MoonfallGrottoTreasure.h"
 #include "Kismet/GameplayStatics.h"
@@ -37,7 +38,11 @@ void AMoonfallNorthPreviewGameMode::StartPlay() {
  GetWorldTimerManager().SetTimer(ProfessionSaveTimer,this,&AMoonfallNorthPreviewGameMode::FlushProfessions,2.f,true);
 }
 void AMoonfallNorthPreviewGameMode::EndPlay(const EEndPlayReason::Type Reason) {
- if(GetWorld()) GetWorldTimerManager().ClearTimer(ProfessionSaveTimer);
+ if(GetWorld()) {
+  GetWorldTimerManager().ClearTimer(ProfessionSaveTimer);
+  GetWorldTimerManager().ClearTimer(DragonSaveTimer);
+ }
+ FlushDragonHunts();
  FlushProfessions();
  Super::EndPlay(Reason);
 }
@@ -76,5 +81,66 @@ void AMoonfallNorthPreviewGameMode::FlushProfessions() {
  Save->Ledger.Append(Values,Count);
  if(UGameplayStatics::SaveGameToSlot(Save,ProfessionSlot(int32(Save->Sequence%2)),0)) {
   ProfessionSequence=Save->Sequence; bProfessionDirty=false;
+ }
+}
+
+namespace {
+FString DragonSlot(const FString& Map,int32 Index) {
+ return FString::Printf(TEXT("MoonfallDragonHunts_%s_%d"),*Map,Index);
+}
+}
+void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
+ if(bDragonLoadAttempted||!HasAuthority()||!GetWorld())return;
+ bDragonLoadAttempted=true;
+ // PIE and multiplayer never touch packaged single-player progression.
+ if(GetWorld()->WorldType!=EWorldType::Game||GetNetMode()!=NM_Standalone)return;
+ DragonMapIdentity=UGameplayStatics::GetCurrentLevelName(this,true);
+ if(DragonMapIdentity.IsEmpty()||DragonMapIdentity.Len()>100)return;
+ for(TCHAR C:DragonMapIdentity)
+  if(!FChar::IsAlnum(C)&&C!=TEXT('_')&&C!=TEXT('-'))return;
+ bDragonSaveEnabled=true;
+ bool bAny=false,bValid=false;
+ MoonfallDragonHunts::FLedger Best;
+ for(int32 I=0;I<2;++I) {
+  const FString Slot=DragonSlot(DragonMapIdentity,I);
+  if(!UGameplayStatics::DoesSaveGameExist(Slot,0))continue;
+  bAny=true;
+  const auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
+  if(IsValid(Save)&&Save->Version>1) {bDragonSaveBlocked=true;return;}
+  if(!IsValid(Save)||Save->Version!=1||Save->MapIdentity!=DragonMapIdentity
+    ||Save->Sequence<=0||Save->Sequence%2!=I||Save->Discovered<0||Save->Defeated<0)continue;
+  const MoonfallDragonHunts::FLedger Candidate{unsigned(Save->Discovered),unsigned(Save->Defeated)};
+  if(!Candidate.Valid())continue;
+  if(!bValid||Save->Sequence>DragonSaveSequence) {
+   Best=Candidate;DragonSaveSequence=Save->Sequence;bValid=true;
+  }
+ }
+ if(bAny&&!bValid){bDragonSaveBlocked=true;return;}
+ if(bValid)DragonHunts=Best;
+ GetWorldTimerManager().SetTimer(DragonSaveTimer,this,&AMoonfallNorthPreviewGameMode::FlushDragonHunts,2.f,true);
+}
+bool AMoonfallNorthPreviewGameMode::DiscoverDragon(int32 Id) {
+ EnsureDragonHuntsLoaded();
+ if(!HasAuthority()||!DragonHunts.Discover(Id))return false;
+ bDragonSaveDirty=true;return true;
+}
+bool AMoonfallNorthPreviewGameMode::DefeatDragon(int32 Id) {
+ EnsureDragonHuntsLoaded();
+ if(!HasAuthority()||!DragonHunts.Defeat(Id))return false;
+ bDragonSaveDirty=true;
+ FlushDragonHunts(); // rare first victory: commit trophy and defeat together
+ return true;
+}
+void AMoonfallNorthPreviewGameMode::FlushDragonHunts() {
+ if(!bDragonSaveEnabled||bDragonSaveBlocked||!bDragonSaveDirty||DragonSaveSequence==MAX_int64)return;
+ if(!DragonHunts.Valid()){bDragonSaveBlocked=true;return;}
+ auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::CreateSaveGameObject(UMoonfallDragonHuntSave::StaticClass()));
+ if(!IsValid(Save))return;
+ Save->MapIdentity=DragonMapIdentity;
+ Save->Sequence=DragonSaveSequence+1;
+ Save->Discovered=int32(DragonHunts.Discovered);
+ Save->Defeated=int32(DragonHunts.Defeated);
+ if(UGameplayStatics::SaveGameToSlot(Save,DragonSlot(DragonMapIdentity,int32(Save->Sequence%2)),0)){
+  DragonSaveSequence=Save->Sequence;bDragonSaveDirty=false;
  }
 }
