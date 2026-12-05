@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$GameExecutable,
     [int]$ObservationSeconds = 8,
-    [ValidateSet('DX12','DX11')][string]$GraphicsRHI = 'DX12'
+    [ValidateSet('DX12','DX11')][string]$GraphicsRHI = 'DX12',
+    [switch]$RequireAudioBank
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,12 +19,28 @@ if ($ObservationSeconds -lt 3 -or $ObservationSeconds -gt 60) {
 $rendererArgument = if ($GraphicsRHI -eq 'DX11') { '-dx11' } else { '-dx12' }
 Write-Host "Launching packaged game ($GraphicsRHI $rendererArgument) for $ObservationSeconds seconds: $game"
 $process = $null
+$receipt = $null
+$arguments = @($rendererArgument)
+if ($RequireAudioBank) {
+    $receipt = Join-Path ([IO.Path]::GetTempPath()) ("moonfall-runtime-audio-" + [Guid]::NewGuid().ToString('N') + '.json')
+    $arguments += ('-MoonfallAudioAudit="' + $receipt + '"')
+}
 try {
-    $process = Start-Process -FilePath $game -ArgumentList $rendererArgument -WorkingDirectory ([IO.Path]::GetDirectoryName($game)) -PassThru
+    $process = Start-Process -FilePath $game -ArgumentList $arguments -WorkingDirectory ([IO.Path]::GetDirectoryName($game)) -PassThru
     Start-Sleep -Seconds $ObservationSeconds
     $process.Refresh()
     if ($process.HasExited) {
         throw "Moonfall exited during the launch smoke test (exit code $($process.ExitCode)). Check Saved/Logs and Windows Event Viewer."
+    }
+    if ($RequireAudioBank) {
+        if (-not (Test-Path -LiteralPath $receipt -PathType Leaf)) {
+            throw 'Packaged game did not produce an audio bank runtime receipt.'
+        }
+        $audit = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+        if ($audit.expected -lt 1 -or $audit.loaded -ne $audit.expected) {
+            throw "Packaged audio bank incomplete: $($audit.loaded)/$($audit.expected)"
+        }
+        Write-Host "PASS: runtime loaded all $($audit.loaded) packaged sound assets."
     }
     Write-Host "PASS: packaged Moonfall process remained running with the $GraphicsRHI launch argument."
     Write-Warning 'This is only a process-launch check, not verification of graphics, controls, gameplay, saves, or performance.'
@@ -47,4 +64,5 @@ finally {
         }
         $process.Dispose()
     }
+    if ($null -ne $receipt -and (Test-Path -LiteralPath $receipt)) { Remove-Item -LiteralPath $receipt -Force }
 }
