@@ -12,6 +12,7 @@
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallInnkeeperPolicy.h"
 #include "MoonfallChronicle.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
@@ -1449,7 +1450,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
-    if(!InnEventLeads.Contains(Guest->SettlementId))InnEventLeads.Add(Guest->SettlementId,Guest);
+    if(!InnEventLeads.Contains(Guest->SettlementId)){
+     const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+     const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
+     if(MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize)
+      InnEventLeads.Add(Guest->SettlementId,Guest);
+    }
     break;
    }
   }
