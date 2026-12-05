@@ -7,6 +7,68 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_original_dragon_and_aquatic_motion_assets(self):
+        import base64
+        import struct
+        root=ART/"Rigs"
+        manifest=json.loads((root/"creature_motion_manifest.json").read_text())
+        self.assertEqual(manifest["schema"],1)
+        self.assertEqual({x["variant"] for x in manifest["assets"]},{"EclipseDragon","AbyssalHunter"})
+        self.assertEqual(sum(len(x["clips"]) for x in manifest["assets"]),31)
+        for entry in manifest["assets"]:
+            with self.subTest(variant=entry["variant"]):
+                rig=json.loads((root/entry["file"]).read_text())
+                data=base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1],validate=True)
+                self.assertEqual(len(data),rig["buffers"][0]["byteLength"])
+                joints=rig["skins"][0]["joints"]
+                self.assertEqual(len(joints),entry["joints"])
+                def read(index):
+                    a=rig["accessors"][index]
+                    v=rig["bufferViews"][a["bufferView"]]
+                    size={"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}[a["type"]]
+                    fmt={5126:"f",5123:"H"}[a["componentType"]]
+                    stride=struct.calcsize("<"+fmt*size)
+                    offset=v.get("byteOffset",0)+a.get("byteOffset",0)
+                    self.assertLessEqual(offset+stride*a["count"],v.get("byteOffset",0)+v["byteLength"])
+                    self.assertLessEqual(offset+stride*a["count"],len(data))
+                    return [struct.unpack_from("<"+fmt*size,data,offset+i*stride) for i in range(a["count"])]
+                vertices=triangles=0
+                for prim in rig["meshes"][0]["primitives"]:
+                    p=read(prim["attributes"]["POSITION"])
+                    n=read(prim["attributes"]["NORMAL"])
+                    uv=read(prim["attributes"]["TEXCOORD_0"])
+                    j=read(prim["attributes"]["JOINTS_0"])
+                    w=read(prim["attributes"]["WEIGHTS_0"])
+                    idx=read(prim["indices"])
+                    self.assertTrue(len(p)==len(n)==len(uv)==len(j)==len(w))
+                    self.assertTrue(all(all(math.isfinite(v) for v in q) for q in p))
+                    self.assertTrue(all(abs(sum(v*v for v in q)-1)<1e-5 for q in n))
+                    self.assertTrue(all(all(0<=v<=1 for v in q) for q in uv))
+                    self.assertTrue(all(all(0<=v<len(joints) for v in q) for q in j))
+                    self.assertTrue(all(abs(sum(q)-1)<1e-5 for q in w))
+                    self.assertTrue(all(0<=i[0]<len(p) for i in idx))
+                    self.assertEqual(len(idx)%3,0)
+                    vertices+=len(p)
+                    triangles+=len(idx)//3
+                self.assertEqual(vertices,entry["vertices"])
+                self.assertEqual(triangles,entry["triangles"])
+                self.assertEqual(len(read(rig["skins"][0]["inverseBindMatrices"])),len(joints))
+                self.assertEqual([a["name"] for a in rig["animations"]],entry["clips"])
+                for clip in rig["animations"]:
+                    self.assertGreaterEqual(len(clip["channels"]),4)
+                    for channel in clip["channels"]:
+                        self.assertIn(channel["target"]["node"],joints)
+                        self.assertNotEqual(channel["target"]["node"],0)
+                        self.assertEqual(channel["target"]["path"],"rotation")
+                        sampler=clip["samplers"][channel["sampler"]]
+                        times=[x[0] for x in read(sampler["input"])]
+                        q=read(sampler["output"])
+                        self.assertEqual(len(times),len(q))
+                        self.assertEqual(times[0],0)
+                        self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
+                        self.assertTrue(all(abs(sum(v*v for v in x)-1)<1e-5 for x in q))
+                        self.assertTrue(any(sum(v*v for v in x[:3])>1e-6 for x in q))
+
     def test_world_motion_variants_preserve_meshes_and_validate_clips(self):
         import base64
         import struct
