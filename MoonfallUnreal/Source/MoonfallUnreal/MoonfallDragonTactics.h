@@ -285,6 +285,24 @@ inline bool RemembersTarget(int Species,int PopulationId,float Now,float LastSee
  const float Window=SearchSeconds(Species,PopulationId);
  return InTerritory&&Window>0.f&&std::isfinite(Now)&&std::isfinite(LastSeen)&&LastSeen>=0.f&&Now>=LastSeen&&Now-LastSeen<Window;
 }
+// Idle awareness differs by temperament. Close proximity can reveal a target
+// from any direction, but a visibility trace is still required by the caller.
+struct FAwareness {float Range,NearRange,FacingDot;};
+constexpr FAwareness Awareness(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return {1000.f,300.f,-.25f};
+ case ETemperament::Skydancer:return {1150.f,275.f,-.35f};
+ case ETemperament::Sentinel:return {850.f,350.f,-.15f};
+ case ETemperament::Stalker:return {1250.f,325.f,-.5f};
+ default:return {1400.f,1400.f,-1.f};
+ }
+}
+inline bool CanNotice(int Species,int PopulationId,float Distance,float FacingDot,bool Alert){
+ if(!std::isfinite(Distance)||Distance<0.f||!std::isfinite(FacingDot)||FacingDot< -1.f||FacingDot>1.f)return false;
+ if(Alert||Temperament(Species,PopulationId)==ETemperament::Baseline)return true;
+ const auto A=Awareness(Species,PopulationId);
+ return Distance<=A.NearRange||(Distance<=A.Range&&FacingDot>=A.FacingDot);
+}
 // Stable local patrols vary by temperament and individual. Combat and search
 // always take priority. Patrol waypoints are suggestions, not teleport targets.
 struct FPatrolPoint {float X,Y,Wait;};

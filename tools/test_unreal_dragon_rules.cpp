@@ -350,6 +350,15 @@ int main(){
   assert(!CanPatrol(D.Species,-1,false,false,true));
   assert(PatrolAdvance(10.f,10.f,30.f)&&!PatrolAdvance(9.f,10.f,30.f));
   assert(!PatrolAdvance(10.f,10.f,31.f));
+  const auto AwarenessProfile=Awareness(D.Species,Id);
+  assert(AwarenessProfile.Range>=850.f&&AwarenessProfile.Range<=1250.f);
+  assert(CanNotice(D.Species,Id,AwarenessProfile.NearRange,-1.f,false));
+  assert(!CanNotice(D.Species,Id,AwarenessProfile.NearRange+.01f,-1.f,false));
+  assert(CanNotice(D.Species,Id,AwarenessProfile.Range,AwarenessProfile.FacingDot,false));
+  assert(!CanNotice(D.Species,Id,AwarenessProfile.Range+.01f,1.f,false));
+  assert(CanNotice(D.Species,Id,1400.f,-1.f,true));
+  assert(CanNotice(D.Species,-1,1400.f,-1.f,false));
+  assert(!CanNotice(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),1.f,true));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
