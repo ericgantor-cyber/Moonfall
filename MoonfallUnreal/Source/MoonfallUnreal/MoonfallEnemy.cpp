@@ -183,6 +183,21 @@ void AMoonfallEnemy::UpdateDragonPreviewArt(float Now,bool bReduceMotion) {
  if(!DragonRightWing->GetRelativeRotation().Equals(Right,0.25f))DragonRightWing->SetRelativeRotation(Right);
 }
 
+void AMoonfallEnemy::CancelDragonAttack() {
+ if(!MoonfallDragons::Profile(DragonProfileId))return;
+ const bool bWasDiving=bDragonDiveActive;
+ bDragonDiveActive=false;
+ DragonBreathPulses=0;
+ DragonBreathNextAt=-1.f;DragonBreathEndsAt=-1.f;DragonDiveDeadline=-1.f;
+ WindupEndsAt=-1.f;BossWarningEndTime=-1.f;
+ if(bWasDiving) {
+  DragonFlightMode=static_cast<int32>(MoonfallDragons::EFlightMode::Landing);
+  DragonLandingGoal=DungeonHomePosition;
+  DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
+ }
+ DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
+}
+
 void AMoonfallEnemy::BeginPlay() {
  Super::BeginPlay();
  DungeonHomePosition = GetActorLocation();
@@ -667,6 +682,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    // Defeat cancels pending divine warnings before notifying VFX and death
    // animations. Never leave a danger marker active on a defeated god.
    CancelDivineSignature();
+   CancelDragonAttack();
    WindupEndsAt = -1.f;
    BossWarningEndTime = -1.f;
    bComboSecondHitPending = false;
@@ -847,8 +863,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
-  DragonBreathPulses=0;
-  if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
+  CancelDragonAttack();
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1001,8 +1016,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
-  DragonBreathPulses=0;
-  if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
+  CancelDragonAttack();
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
@@ -1033,6 +1047,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonPreviousMove=-1;
    bDragonDiveActive=false;
    DragonBreathPulses=0;
+   if(Mode==EFlightMode::Landing) { DragonLandingGoal=DungeonHomePosition; DragonLandingCandidate=0; DragonLandingRetryAt=-1.f; }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
@@ -1108,17 +1123,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    return;
   }
-  const bool bAtHome=FVector::DistSquared(Origin,DungeonHomePosition)<=FMath::Square(12.f);
+  const bool bAtLanding=FVector::DistSquared(Origin,DragonLandingGoal)<=FMath::Square(12.f);
   if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
   else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
-  else if (Mode==EFlightMode::Landing && bAtHome) ChangeMode(EFlightMode::Grounded);
+  else if (Mode==EFlightMode::Landing && bAtLanding) ChangeMode(EFlightMode::Grounded);
   else if (Now>=DragonModeUntil && Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
   UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
+  if(Now<PostureBrokenUntil) { CancelDragonAttack(); return; }
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
+   if(Mode==EFlightMode::Landing) Destination=DragonLandingGoal;
    if (Mode==EFlightMode::Circling) {
     const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f;
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
@@ -1128,6 +1145,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
     if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
     AddActorWorldOffset(Step,true,&MoveHit);
+    if(Mode==EFlightMode::Landing&&MoveHit.bBlockingHit&&Now>=DragonLandingRetryAt) {
+     // Try one alternate supported pad per retry, never teleport or disable collision.
+     DragonLandingRetryAt=Now+.4f;
+     DragonLandingCandidate=(DragonLandingCandidate+1)%9;
+     const float A=float(DragonLandingCandidate-1)*PI/4.f;
+     const FVector Shift=DragonLandingCandidate==0?FVector::ZeroVector:FVector(FMath::Cos(A)*450.f,FMath::Sin(A)*450.f,0);
+     const FVector Probe=DungeonHomePosition+Shift;
+     FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
+     LandingQuery.AddIgnoredActor(this);
+     FHitResult Floor;
+     if(GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
+       &&Floor.ImpactNormal.Z>=.7f&&FMath::Abs(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))<=35.f) {
+      const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
+      if(!GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))
+       DragonLandingGoal=Candidate;
+     }
+    }
    }
    if (Mode!=EFlightMode::Hovering) return;
    if (WindupEndsAt<0.f && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
@@ -1159,8 +1193,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else {
      const FVector Forward=(Move==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection)*Move->Reach;
      DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
-     if(Move->Shape==EShape::Cone)for(float Side:{-1.f,1.f})
-      DrawDebugLine(GetWorld(),Origin,Origin+Forward.RotateAngleAxis(Side*60.f,FVector::UpVector),FColor::Orange,false,.12f,0,2.f);
+     if(Move->Shape==EShape::Cone) {
+      const bool bBreath=Move==&Profile(DragonProfileId)->Breath;
+      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Get(DragonProfileId)->ConeCos)):60.f;
+      const FVector Axis=bBreath?FVector::CrossProduct(DragonBreathDirection,FVector::RightVector).GetSafeNormal():FVector::UpVector;
+      // For a three-dimensional breath cone, use a stable axis perpendicular to aim.
+      const FVector ConeAxis=Axis.IsNearlyZero()?FVector::ForwardVector:Axis;
+      for(float Side:{-1.f,1.f})
+       DrawDebugLine(GetWorld(),Origin,Origin+Forward.RotateAngleAxis(Side*HalfAngle,ConeAxis),FColor::Orange,false,.12f,0,2.f);
+     }
     }
     DrawDebugString(GetWorld(),Origin+FVector(0,0,230),FString::Printf(TEXT("%s %.1fs"),
         UTF8_TO_TCHAR(Move->Id),WindupEndsAt-Now),nullptr,FColor::Orange,0.12f,false);
