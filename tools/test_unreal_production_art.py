@@ -7,6 +7,21 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_dungeon_entrance_motion_preserves_open_passage(self):
+        dungeon=(ROOT/"Source"/"MoonfallUnreal"/"MoonfallDungeonLayout.cpp").read_text()
+        self.assertIn("Rune->SetCollisionEnabled(ECollisionEnabled::NoCollision)",dungeon)
+        self.assertIn("Rune->SetCanEverAffectNavigation(false)",dungeon)
+        self.assertIn("PrimaryActorTick.bCanEverTick = false",dungeon)
+        motion=dungeon.split("void AMoonfallDungeonLayout::AnimateEntranceMotion()",1)[1].split("void AMoonfallDungeonLayout::EndPlay(",1)[0]
+        self.assertIn("Hero->bReduceMotion",motion)
+        self.assertIn("Age>=1.8",motion)
+        self.assertIn("StopEntranceMotion()",motion)
+        self.assertIn("ClearTimer(EntranceMotionTimer)",dungeon)
+        for token in ("Walls->","EntranceTrigger->","SetActorLocation","SpawnActor","DiscoverDungeonEntrance"):
+            self.assertNotIn(token,motion)
+        entry=dungeon.split("void AMoonfallDungeonLayout::HandleEntrance(",1)[1].split("void AMoonfallDungeonLayout::HandleFinalChamber(",1)[0]
+        self.assertLess(entry.index("DiscoverDungeonEntrance"),entry.index("StartEntranceMotion(Hero)"))
+
     def test_loot_and_claimed_chest_motion_preserve_reward_transactions(self):
         src=ROOT/"Source"/"MoonfallUnreal"
         loot=(src/"MoonfallGroundLoot.cpp").read_text()
