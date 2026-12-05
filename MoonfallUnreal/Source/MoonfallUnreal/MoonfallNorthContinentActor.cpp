@@ -365,12 +365,14 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   Enemy->FinishSpawning(Spawn);
   if(IsValid(Enemy)){PreviewDragons.Add(Enemy);Preview->RegisterDragonObjective(S.Id,2,Enemy);}
  }
- PopulationState.Load(GetWorld());
- if(!PopulationState.bBlocked){PopulationDragons.SetNum(10);GetWorldTimerManager().SetTimer(PopulationTimer,this,&AMoonfallNorthContinentActor::UpdatePopulationDragons,1.f,true);}
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared)return;
+ Shared->Load(GetWorld());
+ if(!Shared->bBlocked){PopulationDragons.SetNum(10);GetWorldTimerManager().SetTimer(PopulationTimer,this,&AMoonfallNorthContinentActor::UpdatePopulationDragons,1.f,true);}
 }
 void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
  if(GetWorld())GetWorldTimerManager().ClearTimer(PopulationTimer);
- PopulationState.Flush();
+ if(auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld()))Shared->Flush();
  for(const auto& Enemy:PopulationDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
  PopulationDragons.Reset();
  for(const auto& Enemy:PreviewDragons) if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
@@ -381,14 +383,18 @@ void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
 }
 
 void AMoonfallNorthContinentActor::RecordPopulationDragonDefeat(AMoonfallEnemy* Enemy) {
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
  if(!HasAuthority()||!IsValid(Enemy)||Enemy->GetOwner()!=this||Enemy->Health>0.f)return;
  const auto D=MoonfallDragonPopulation::Get(Enemy->DragonPopulationId);
  const int32 Index=D.Region-6;
  if(!PopulationDragons.IsValidIndex(Index)||PopulationDragons[Index].Get()!=Enemy||D.Species!=Enemy->DragonProfileId)return;
- if(PopulationState.Record(D.Id))bPopulationWaitForDeparture[Index]=true;
+ if(Shared->Record(D.Id))bPopulationWaitForDeparture[Index]=true;
 }
 void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
- if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!PopulationState.Flush()||PopulationDragons.Num()!=10)return;
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Shared->Flush()||PopulationDragons.Num()!=10)return;
  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
  if(!IsValid(Preview)||Preview->IsDragonSaveBlocked()||!IsValid(Hero)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||
@@ -401,7 +407,7 @@ void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
  // Reuse cleared lairs without replacing or duplicating their original hunt boss.
  for(int32 Index=bHellforgePreview?9:0;Index<(bHellforgePreview?10:9);++Index) {
   const int32 Region=Index+6;
-  const auto D=MoonfallDragonPopulation::Get(PopulationState.Defeats.Next(Region));
+  const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(Region));
   if(D.Id<0||IsValid(PopulationDragons[Index]))continue;
   const FDragonSite* Site=nullptr;
   for(const auto& Candidate:ActiveDragonSites(bHellforgePreview))
