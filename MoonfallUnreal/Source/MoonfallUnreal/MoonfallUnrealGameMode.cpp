@@ -1199,11 +1199,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    FVector(-300,-100,0),FVector(-100,-100,0),FVector(100,-100,0),FVector(300,-100,0),
    FVector(-300,-320,0),FVector(-100,-320,0),FVector(100,-320,0),FVector(300,-320,0)
   };
+  // Give resident lodging guests first choice of stations.
+  for(int32 Pass=0;Pass<2;++Pass){
   for(const auto& Ref:LivingResidents){
    const auto* Guest=Ref.Get();
    if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
       ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
    const FName Role=Guest->SocialRole;
+   if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;
    if(Role!=FName(TEXT("Guest"))&&Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
       &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
    const FVector* Inn=InnHomes.Find(Guest->SettlementId);
@@ -1220,6 +1223,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     InnStations.Add(Guest,Target);
     break;
    }
+  }
   }
  }
  const int32 ResidentCountAtStart=LivingResidents.Num();
