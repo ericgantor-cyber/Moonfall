@@ -55,7 +55,7 @@ void AMoonfallNorthPreviewGameMode::LoadProfessions() {
   if(!UGameplayStatics::DoesSaveGameExist(Slot,0)) continue;
   bAny=true;
   const auto* Save=Cast<UMoonfallProfessionSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
-  if(IsValid(Save)&&Save->Version>4) { bProfessionSaveBlocked=true; return; }
+  if(IsValid(Save)&&Save->Version>5) { bProfessionSaveBlocked=true; return; }
   FSnapshot Candidate;
   if(!IsValid(Save)||(Save->Version!=1&&Save->Version!=2&&Save->Version!=3)||Save->Ledger.Num()!=(Save->Version==1?LegacyCount:Save->Version==2?RegionalCount:Count)||Save->Sequence<=0||Save->Sequence%2!=I||
     !Candidate.Decode(Save->Ledger.GetData(),Save->Ledger.Num())) continue;
@@ -106,10 +106,10 @@ void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
   if(!UGameplayStatics::DoesSaveGameExist(Slot,0))continue;
   bAny=true;
   const auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
-  if(IsValid(Save)&&Save->Version>4) {bDragonSaveBlocked=true;return;}
-  if(!IsValid(Save)||(Save->Version<1||Save->Version>4)||Save->MapIdentity!=DragonMapIdentity
+  if(IsValid(Save)&&Save->Version>5) {bDragonSaveBlocked=true;return;}
+  if(!IsValid(Save)||(Save->Version<1||Save->Version>5)||Save->MapIdentity!=DragonMapIdentity
     ||Save->Sequence<=0||Save->Sequence%2!=I||Save->Discovered<0||Save->Defeated<0||Save->Accepted<0||Save->Reported<0||Save->Investigated<0||Save->Crafted<0)continue;
-  const MoonfallDragonHunts::FLedger Candidate{unsigned(Save->Discovered),unsigned(Save->Defeated),Save->Version>=2?unsigned(Save->Accepted):0u,Save->Version>=2?unsigned(Save->Reported):0u,Save->Version>=3?unsigned(Save->Investigated):0u,Save->Version>=4?unsigned(Save->Crafted):0u};
+  const MoonfallDragonHunts::FLedger Candidate{unsigned(Save->Discovered),unsigned(Save->Defeated),Save->Version>=2?unsigned(Save->Accepted):0u,Save->Version>=2?unsigned(Save->Reported):0u,Save->Version>=3?unsigned(Save->Investigated):0u,Save->Version>=4?unsigned(Save->Crafted):0u,Save->Version>=5?Save->Equipped:-1};
   if(!Candidate.Valid())continue;
   if(!bValid||Save->Sequence>DragonSaveSequence) {
    Best=Candidate;DragonSaveSequence=Save->Sequence;bValid=true;
@@ -144,6 +144,7 @@ void AMoonfallNorthPreviewGameMode::FlushDragonHunts() {
  Save->Reported=int32(DragonHunts.Reported);
  Save->Investigated=int32(DragonHunts.Investigated);
  Save->Crafted=int32(DragonHunts.Crafted);
+ Save->Equipped=DragonHunts.Equipped;
  if(UGameplayStatics::SaveGameToSlot(Save,DragonSlot(DragonMapIdentity,int32(Save->Sequence%2)),0)){
   DragonSaveSequence=Save->Sequence;bDragonSaveDirty=false;
  }
@@ -201,5 +202,11 @@ bool AMoonfallNorthPreviewGameMode::GetDragonObjective(int32 Id,FVector& Locatio
 bool AMoonfallNorthPreviewGameMode::CraftDragonRelic(int32 Id) {
  EnsureDragonHuntsLoaded();
  if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.Craft(Id))return false;
+ bDragonSaveDirty=true;FlushDragonHunts();return true;
+}
+
+bool AMoonfallNorthPreviewGameMode::ToggleDragonRelic(int32 Id) {
+ EnsureDragonHuntsLoaded();
+ if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.ToggleEquip(Id))return false;
  bDragonSaveDirty=true;FlushDragonHunts();return true;
 }
