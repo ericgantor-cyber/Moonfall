@@ -2147,15 +2147,15 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
    const FString Names[] = {TEXT("Resolution"), TEXT("Render scale"), TEXT("Quality"),
      TEXT("Frame gen"), TEXT("Reduced motion"), TEXT("Combat text"), TEXT("Boss alerts"),
-     TEXT("Display mode"), TEXT("FPS limit"), TEXT("SFX volume"), TEXT("Music volume"), TEXT("Ambience volume"), TEXT("Master volume")};
+     TEXT("Display mode"), TEXT("FPS limit"), TEXT("SFX volume"), TEXT("Music volume"), TEXT("Ambience volume"), TEXT("Master volume"), TEXT("Dialogue volume")};
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
-     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap"), TEXT("SFX"), TEXT("Music"), TEXT("Ambience"), TEXT("Master")};
+     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap"), TEXT("SFX"), TEXT("Music"), TEXT("Ambience"), TEXT("Master"), TEXT("Voice")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
      QualityName[Quality], FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
      Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
-     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped")), FString::Printf(TEXT("%.0f%%"),Hero->SfxVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->MusicVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->AmbienceVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->MasterVolume*100.f)};
+     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped")), FString::Printf(TEXT("%.0f%%"),Hero->SfxVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->MusicVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->AmbienceVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->MasterVolume*100.f), FString::Printf(TEXT("%.0f%%"),Hero->DialogueVolume*100.f)};
    const float MinusX = MenuLeft + MenuWidth - 145.f;
    const float PlusX = MenuLeft + MenuWidth - 37.f;
    // Options mouse hover is visual only; clicks still choose and adjust explicitly.
@@ -2213,12 +2213,12 @@ void AMoonfallCombatHUD::DrawHUD()
     TEXT("Scale the visibility of boss warnings"),
     TEXT("Choose Windowed, Borderless or Fullscreen"),
     TEXT("Limit FPS for steadier frame delivery; zero is uncapped"),
-    TEXT("Sound effect volume; zero mutes effects"), TEXT("Adaptive soundtrack volume"), TEXT("Regional and weather ambience volume"), TEXT("Master volume for all Moonfall audio")
+    TEXT("Sound effect volume; zero mutes effects"), TEXT("Adaptive soundtrack volume"), TEXT("Regional and weather ambience volume"), TEXT("Master volume for all Moonfall audio"), TEXT("Character dialogue volume")
   };
   const FString CompactHelp[] = {
     TEXT("Screen resolution"), TEXT("Render scaling"), TEXT("Graphics preset"),
     TEXT("FG preference only (inactive)"), TEXT("Less camera motion"),
-    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped"), TEXT("SFX volume"), TEXT("Music volume"), TEXT("Ambience volume"), TEXT("Master volume")
+    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped"), TEXT("SFX volume"), TEXT("Music volume"), TEXT("Ambience volume"), TEXT("Master volume"), TEXT("Dialogue volume")
   };
   const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);
   FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];
