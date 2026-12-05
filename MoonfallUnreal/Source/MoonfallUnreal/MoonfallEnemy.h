@@ -134,6 +134,10 @@ public:
  // Optional presentation hook: use the original god art in derived Blueprints.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat") int32 BossPhase = 1;
+ // Read-only presentation inputs; existing combat timing remains authoritative.
+ UFUNCTION(BlueprintPure, Category="Boss|Animation") FName GetCommittedDivineAnimationMove() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Animation") float GetBossTransformationAlpha() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Animation") float GetAttackAnimationWarningAlpha() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnHitFeedback(float Damage, float RemainingHealth);
