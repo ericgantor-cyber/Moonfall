@@ -497,6 +497,17 @@ int main(){
   assert(ValidFoodSite(.7f,-100.f)&&ValidFoodSite(1.f,100.f));
   assert(!ValidFoodSite(.69f,0.f)&&!ValidFoodSite(1.f,101.f));
   assert(!ValidFoodSite(1.f,std::numeric_limits<float>::quiet_NaN()));
+  const auto EncounterDiet=EncounterFeeding(D.Species);
+  assert(EncounterDiet.Interval>=120.f&&EncounterDiet.Interval<=140.f&&EncounterDiet.Duration==4.f);
+  assert(EncounterMealAllowed(100.f,100.f,1801.f,350.f,false,true));
+  assert(!EncounterMealAllowed(100.f,100.f,1800.f,350.f,false,true));
+  assert(!EncounterMealAllowed(100.f,100.f,1801.f,351.f,false,true));
+  assert(!EncounterMealAllowed(100.f,100.f,1801.f,350.f,true,true));
+  assert(!EncounterMealAllowed(100.f,100.f,1801.f,350.f,false,false));
+  assert(std::abs(EncounterMealHealing(50.f,100.f)-3.f)<.001f);
+  assert(EncounterFeeding(-1).Interval==0.f);
+  for(int OriginalId=0;OriginalId<5;++OriginalId)assert(EncounterFeeding(LegacyFeedingSpecies(OriginalId)).Interval>0.f);
+  assert(LegacyFeedingSpecies(-1)==-1&&LegacyFeedingSpecies(5)==-1);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

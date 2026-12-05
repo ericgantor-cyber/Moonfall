@@ -1101,6 +1101,60 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
   return;
  }
+ // Original grounded bosses and unnumbered dragon encounters share feeding
+ // presentation and food actors, not the regional flight or attack state machine.
+ if(HasAuthority()){
+  const bool bOriginalDragon=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,
+    bBoss&&!DungeonBossFamily.IsNone()&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))),!DivineBossId.IsNone());
+  const int MealSpecies=bOriginalDragon?MoonfallDragonTactics::LegacyFeedingSpecies(DragonProfileIndex):DragonPopulationId<0?DragonProfileId:-1;
+  const auto LairMeal=MoonfallDragonTactics::EncounterFeeding(MealSpecies);
+  if(LairMeal.Interval>0.f){
+   if(DragonMealDueAt<0.f)DragonMealDueAt=Now+LairMeal.Interval;
+   const FVector MealOrigin=GetActorLocation();
+   const bool bGrounded=bOriginalDragon||DragonFlightMode==static_cast<int32>(MoonfallDragons::EFlightMode::Grounded);
+   const bool bThreat=WindupEndsAt>=0.f||DragonBreathPulses>0||bDragonDiveActive||Now<PostureBrokenUntil;
+   if(MoonfallDragonTactics::EncounterMealAllowed(Now,DragonMealDueAt,float(FVector::Dist(Hero->GetActorLocation(),MealOrigin)),float(FVector::Dist2D(MealOrigin,DungeonHomePosition)),bThreat,bGrounded)){
+    if(!DragonGeneratedFood.IsValid()&&Now>=DragonFoodScanAt){
+     DragonFoodScanAt=Now+10.f;
+     FCollisionQueryParams MealQuery(SCENE_QUERY_STAT(MoonfallEncounterMeal),false);
+     MealQuery.AddIgnoredActor(this);MealQuery.AddIgnoredActor(Hero);
+     for(int MealSiteIndex=0;MealSiteIndex<4;++MealSiteIndex){
+      const float Angle=float(MealSiteIndex)*PI*.5f;
+      const FVector Probe=MealOrigin+FVector(FMath::Cos(Angle)*100.f,FMath::Sin(Angle)*100.f,0.f);
+      FHitResult MealFloor;
+      if(!GetWorld()->LineTraceSingleByChannel(MealFloor,Probe+FVector(0,0,180),Probe-FVector(0,0,220),ECC_Visibility,MealQuery)||
+         !MoonfallDragonTactics::ValidFoodSite(float(MealFloor.ImpactNormal.Z),float(MealFloor.ImpactPoint.Z-(MealOrigin.Z-100.f))))continue;
+      const FVector MealLocation=MealFloor.ImpactPoint+FVector(0,0,30.f);
+      FHitResult MealSight;
+      if(GetWorld()->LineTraceSingleByChannel(MealSight,MealOrigin,MealLocation,ECC_Visibility,MealQuery)||
+         GetWorld()->OverlapBlockingTestByChannel(MealLocation,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(25.f),MealQuery))continue;
+      FActorSpawnParameters MealParams;MealParams.Owner=this;MealParams.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+      if(auto* Cache=GetWorld()->SpawnActor<AMoonfallDragonFoodSource>(MealLocation,FRotator::ZeroRotator,MealParams)){
+       Cache->ConfigureFood(static_cast<int32>(LairMeal.Preferred));Cache->SetLifeSpan(180.f);DragonGeneratedFood=Cache;break;
+      }
+     }
+    }
+    if(AActor* MealActor=DragonGeneratedFood.Get()){
+     FCollisionQueryParams MealQuery(SCENE_QUERY_STAT(MoonfallEncounterMealSight),false);
+     MealQuery.AddIgnoredActor(this);MealQuery.AddIgnoredActor(MealActor);
+     FHitResult MealSight;
+     const FVector MealOffset=MealActor->GetActorLocation()-MealOrigin;
+     if(!MealActor->IsActorBeingDestroyed()&&MoonfallDragonTactics::MealInReach(float(MealOffset.Size2D()),float(MealOffset.Z),
+         !GetWorld()->LineTraceSingleByChannel(MealSight,MealOrigin,MealActor->GetActorLocation(),ECC_Visibility,MealQuery))){
+      if(!bDragonFeeding){bDragonFeeding=true;DragonMealEndsAt=Now+LairMeal.Duration;if(!MealOffset.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,MealOffset.Rotation().Yaw,0));}
+      if(Now>=DragonMealEndsAt){
+       bDragonFeeding=false;DragonMealEndsAt=-1.f;DragonGeneratedFood.Reset();
+       const bool bConsumed=MealActor->Destroy();
+       if(!IsValid(this)||IsActorBeingDestroyed())return;
+       if(bConsumed&&Health>0.f){const float Restored=MoonfallDragonTactics::EncounterMealHealing(Health,MaxHealthAtSpawn);Health+=Restored;DragonMealDueAt=Now+LairMeal.Interval;OnDragonFed(Restored);}
+      }
+      return;
+     }
+    }
+   }
+   bDragonFeeding=false;DragonMealEndsAt=-1.f;
+  }
+ }
  // Opt-in dragon actors cycle through flight, hover, landing and ground combat.
  // The authored spawn position must be a clear landing pad; all motion sweeps collision.
  if (MoonfallDragons::Profile(DragonProfileId)) {
