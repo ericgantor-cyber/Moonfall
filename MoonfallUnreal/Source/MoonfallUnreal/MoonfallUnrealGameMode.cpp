@@ -1115,7 +1115,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const FName Tone=MoonfallWorldPolicy::LoyalPair(Attitude,Reverse)?FName(TEXT("LoyalFriend")):Mutual>=60?FName(TEXT("Friend")):Mutual>=15?FName(TEXT("Familiar")):
       Mutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
   using namespace MoonfallWorldPolicy;
-  const auto SocialResult=Outcome==FName(TEXT("Solidarity"))?SocialOutcome::Solidarity:
+  const auto SocialResult=Outcome==FName(TEXT("FriendlyConflict"))?SocialOutcome::FriendlyConflict:
+      Outcome==FName(TEXT("Disappointment"))?SocialOutcome::Disappointment:
+      Outcome==FName(TEXT("Solidarity"))?SocialOutcome::Solidarity:
       Outcome==FName(TEXT("Rivalry"))?SocialOutcome::Rivalry:
       Outcome==FName(TEXT("Disagreement"))?SocialOutcome::Disagreement:
       Outcome==FName(TEXT("Reconciliation"))?SocialOutcome::Reconciliation:SocialOutcome::Ordinary;
