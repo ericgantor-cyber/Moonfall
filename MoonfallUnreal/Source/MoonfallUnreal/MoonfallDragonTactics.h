@@ -292,9 +292,24 @@ struct FFamilyRecovery {
   if(Family==FamilyPower&&End>PowerAt)PowerAt=End;
  }
 };
+// Three committed moves, shared across flight modes. Identical breath slots
+// map to the same key, so changing mode cannot erase recent attack history.
+constexpr unsigned MoveKey(int Species,const FMove* M){
+ const auto* P=Profile(Species);
+ if(!P||!M)return 0u;
+ return M==&Bite?1u:M==&Tail?2u:M==&Wing?3u:M==&P->Breath?4u:M==&P->Flight?5u:
+ M==&P->Signature?6u:M==&Advanced[Species].Cataclysm?7u:M==&Advanced[Species].Apocalypse&&Advanced[Species].bHasApocalypse?8u:0u;
+}
+constexpr unsigned RememberMove(unsigned History,unsigned Key){
+ return Key>=1u&&Key<=8u?((History<<4u)|Key)&0xfffu:History&0xfffu;
+}
+constexpr int HistoryPenalty(unsigned History,unsigned Key){
+ if(Key<1u||Key>8u)return 0;
+ return ((History&15u)==Key?24:0)+((History>>4u&15u)==Key?9:0)+((History>>8u&15u)==Key?4:0);
+}
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies) {
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
  const auto Kind=Temperament(Id,PopulationId);
@@ -308,7 +323,7 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
   int Score=0;
   if(M==Last)Score-=100;
   if(int(Slot)==Previous)Score-=1;
-  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I);
+  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I)-HistoryPenalty(RecentMoves,MoveKey(Id,M));
   const bool Melee=M==&Bite||M==&Tail||M==&Wing;
   if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T.Aggressive?4:2;
   if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;

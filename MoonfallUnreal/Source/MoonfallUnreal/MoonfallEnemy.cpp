@@ -1186,7 +1186,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Only visible targets influence early flight decisions. A circling dragon
    // evaluates the aerial move set it could use on entering hover.
    const auto AttackMode=Mode==EFlightMode::Circling?EFlightMode::Hovering:Mode;
-   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)>=0;
+   // On the ground, a cooldown is not a range failure; avoid taking off
+   // just because a long-range spell is temporarily recovering.
+   const unsigned TransitionFamilies=Mode==EFlightMode::Grounded?MoonfallDragonTactics::AllFamilies:AvailableFamilies;
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,TransitionFamilies,DragonRecentMoves)>=0;
    const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
    if(bChange&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
   }
@@ -1211,7 +1214,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
      &&bInitialClear
      &&Origin.Z>=DungeonHomePosition.Z+Tactics.Altitude*.75f
-     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)>=0;
+     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)>=0;
    if (WindupEndsAt<0.f&&!bReadyInAir) {
     FHitResult MoveHit;
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
@@ -1361,14 +1364,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      }
      if(!MoveHit.bBlockingHit&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
       const bool bLegacy=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)==MoonfallDragonTactics::ETemperament::Baseline;
-      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)<0)return;
+      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)<0)return;
      }
     }
    }
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies);
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves);
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
@@ -1377,6 +1380,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonPreviousMove=Selected;
    DragonCommittedMode=DragonFlightMode;
    DragonCommittedSequence=Sequence;
+   if(bRegionalTactics)DragonRecentMoves=MoonfallDragonTactics::RememberMove(DragonRecentMoves,MoonfallDragonTactics::MoveKey(DragonProfileId,Next));
    FamilyRecovery.Commit(DragonProfileId,DragonPopulationId,Next,Now);
    DragonFamilyReadyAt[0]=FamilyRecovery.BreathAt;
    DragonFamilyReadyAt[1]=FamilyRecovery.DiveAt;
