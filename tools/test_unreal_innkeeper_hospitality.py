@@ -72,6 +72,23 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Candidate.Debit(Price(Choice))", hero)
         self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
 
+    def test_spill_incidents_are_bounded_and_cleaned_by_nearby_maids(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        record = mode.split("void AMoonfallUnrealGameMode::RecordInnSpill(",1)[1].split("bool AMoonfallUnrealGameMode::GetInnSpill(",1)[0]
+        for guard in ("!HasAuthority()", "Settlement.IsNone()", "Position.ContainsNaN()", "bNearInn", "InnSpills.Contains(Settlement)", "InnSpills.Num()>=24", "Now+120.0"):
+            self.assertIn(guard, record)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn('Maid->SocialRole!=FName(TEXT("Maid"))', clean)
+        self.assertIn("FMath::Square(150.0)", clean)
+        self.assertIn("InnSpills.Remove(Settlement)>0", clean)
+        self.assertIn("if(bMaid&&bSafePatron)", npc)
+        self.assertIn("if(bCleanup)Target=CleanupTarget;", npc)
+        self.assertIn("OnInnSpillCleaned(bDrinkSpill)", npc)
+        self.assertIn("RecordInnSpill(Resident->SettlementId", hero)
+        self.assertNotIn("SpawnActor", record)
+
     def test_spills_are_cosmetic_and_edge_triggered(self):
         policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
