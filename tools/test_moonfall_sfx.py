@@ -32,5 +32,18 @@ class SfxTests(unittest.TestCase):
         self.assertIn('if (ActualDamage <= 0.f) return;\n  if(!bPeriodicDamageHit)UMoonfallSfxSubsystem::Emit',enemy)
         self.assertNotIn("bReduceMotion",source)
 
+    def test_world_audio_event_anchors(self):
+        enemy = (SRC / "MoonfallEnemy.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        npc = (SRC / "MoonfallWorldNPC.cpp").read_text()
+        for cue in ("EnemyTell","BossTell","BossPhase","DivineRelease","AquaticTell","AquaticAttack"):
+            self.assertIn('TEXT("' + cue + '")', enemy)
+        for cue in ("WaterEnter","WaterExit","WaterDive","WaterSurface","ShrineActivate"):
+            self.assertIn('TEXT("' + cue + '")', hero)
+        for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
+            self.assertIn('TEXT("' + cue + '")', npc)
+        self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
+        self.assertEqual(len(PROFILES), 37)
+
 if __name__ == "__main__":
     unittest.main()
