@@ -40,7 +40,20 @@ const TCHAR* const CueNames[]={
  TEXT("StepGrass"),
  TEXT("StepSand"),
  TEXT("StepSnow"),
- TEXT("StepMetal")
+ TEXT("StepMetal"),
+ TEXT("AmbAshen"),
+ TEXT("AmbForest"),
+ TEXT("AmbHollow"),
+ TEXT("AmbFoundry"),
+ TEXT("AmbFrost"),
+ TEXT("AmbEclipse"),
+ TEXT("AmbRain"),
+ TEXT("AmbStorm"),
+ TEXT("AmbSnow"),
+ TEXT("AmbAsh"),
+ TEXT("AmbUnderwater"),
+ TEXT("DungeonEntry"),
+ TEXT("DungeonChamber")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
