@@ -8,6 +8,7 @@ class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
+class AMoonfallEnemy;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -63,7 +64,15 @@ public:
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
+ // Campaign-only regional dragon roosts; separate from preview hunt saves.
+ UPROPERTY(EditAnywhere, Category="Moonfall|World|Dragons")
+ bool bEnableCampaignDragonRoosts=true;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|World|Dragons")
+ TObjectPtr<UInstancedStaticMeshComponent> CampaignDragonFloors;
+ UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> CampaignDragons;
+ UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> CampaignDragonSigns;
 private:
+ void BuildCampaignDragonRoosts();
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
  bool bCelestialLightResolved=false;
  bool bCelestialLightApplied=false;
