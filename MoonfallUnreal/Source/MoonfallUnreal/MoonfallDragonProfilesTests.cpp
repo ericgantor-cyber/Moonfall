@@ -1,5 +1,6 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonHunts.h"
+#include "MoonfallDragonTactics.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include <limits>
@@ -45,6 +46,21 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Landing cannot attack"),BehaviorMove(0,EFlightMode::Landing,0)==nullptr);
  TestTrue(TEXT("Grounded bite"),BehaviorMove(0,EFlightMode::Grounded,0)==&Bite);
  TestTrue(TEXT("Airborne breath"),BehaviorMove(0,EFlightMode::Hovering,0)==&Profiles[0].Breath);
+ for(int Id=0;Id<Count;++Id) {
+  const auto* T=MoonfallDragonTactics::Get(Id);
+  TestTrue(TEXT("Species tactical profile"),T!=nullptr);
+  for(float Range:{100.f,300.f,450.f}) {
+   const int Slot=MoonfallDragonTactics::Pick(Id,EFlightMode::Grounded,Range,0,-1);
+   const auto* Move=Slot>=0?BehaviorMove(Id,EFlightMode::Grounded,unsigned(Slot)):nullptr;
+   TestTrue(TEXT("Reachable attack selected"),Move&&Range<=Move->Reach-20.f);
+   const int Alternative=MoonfallDragonTactics::Pick(Id,EFlightMode::Grounded,Range,0,Slot);
+   TestTrue(TEXT("Avoid repeating attack"),Alternative>=0&&Alternative!=Slot);
+  }
+  TestEqual(TEXT("No distant attack"),MoonfallDragonTactics::Pick(Id,EFlightMode::Hovering,10000.f,0,-1),-1);
+  TestEqual(TEXT("No attack during takeoff"),MoonfallDragonTactics::Pick(Id,EFlightMode::TakingOff,100.f,0,-1),-1);
+ }
+ TestTrue(TEXT("Bone spends longer on ground than celestial"),MoonfallDragonTactics::Get(3)->GroundSeconds>MoonfallDragonTactics::Get(1)->GroundSeconds);
+ TestTrue(TEXT("Blood prefers close combat"),MoonfallDragonTactics::Get(0)->PreferredRange<MoonfallDragonTactics::Get(6)->PreferredRange);
  MoonfallDragonHunts::FLedger Hunts;
  for(int Id=0;Id<Count;++Id) {
   TestFalse(TEXT("No victory before discovery"),Hunts.Defeat(Id));
