@@ -70,6 +70,16 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Persist completed contracts"),RestoredContracts.Valid()&&RestoredContracts.QuestState(0)==3);
  const MoonfallDragonHunts::FLedger InvalidReport{1u,0u,1u,1u};
  TestFalse(TEXT("Reject report without victory"),InvalidReport.Valid());
+ MoonfallDragonHunts::FLedger Lore;
+ TestTrue(TEXT("Clue before accepting hunt"),Lore.Investigate(0));
+ TestFalse(TEXT("Duplicate clue rejected"),Lore.Investigate(0));
+ TestFalse(TEXT("Invalid clue rejected"),Lore.Investigate(Count));
+ TestTrue(TEXT("Clue does not imply dragon sighting"),!Lore.HasDiscovery(0)&&Lore.HasClue(0));
+ TestTrue(TEXT("Defeat without investigating remains allowed"),Lore.Discover(1)&&Lore.Defeat(1));
+ const MoonfallDragonHunts::FLedger RestoredLore{Lore.Discovered,Lore.Defeated,Lore.Accepted,Lore.Reported,Lore.Investigated};
+ TestTrue(TEXT("Clues survive snapshot"),RestoredLore.Valid()&&RestoredLore.HasClue(0)&&RestoredLore.Clues()==1);
+ const MoonfallDragonHunts::FLedger InvalidLore{0u,0u,0u,0u,1u<<Count};
+ TestFalse(TEXT("Reject corrupt clue mask"),InvalidLore.Valid());
  const MoonfallDragonHunts::FLedger Reloaded{Hunts.Discovered,Hunts.Defeated};
  TestTrue(TEXT("Reloaded hunt snapshot valid"),Reloaded.Valid());
  for(int Id=0;Id<Count;++Id)
