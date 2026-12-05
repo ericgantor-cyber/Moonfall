@@ -21,6 +21,7 @@
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
 #include "MoonfallAscendant.h"
+#include "MoonfallDamnationDistrictQuest.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -1056,6 +1057,23 @@ void AMoonfallHeroPawn::AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 
  if(Milestone==6&&!Realm->IsDamnationDefeated())return;
  DamnationQuestMilestone=Milestone;
  // Use existing autosave; portal actions and phase changes never allocate a new timer.
+}
+bool AMoonfallHeroPawn::CommitDamnationDistrictEvidence(const AMoonfallArena* Realm,int32 District,int32 Evidence){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationDistrictEvidenceAuthorized(District,Evidence)
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||IsActorBeingDestroyed()
+    ||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ namespace D=MoonfallDamnationDistrictQuest;
+ const int Next=D::Advance(DamnationDistrictEvidence,District,static_cast<D::Evidence>(Evidence));
+ if(Next<0)return false;
+ const int Old=DamnationDistrictEvidence,OldSalvage=Salvage;
+ DamnationDistrictEvidence=Next;
+ if(Evidence==int(D::Evidence::Guard))Salvage+=FMath::Min(50,100000000-Salvage);
+ if(!SaveWorldProgress()){DamnationDistrictEvidence=Old;Salvage=OldSalvage;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
 }
 bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
  if(bDamnationVictory)return true;
@@ -8964,6 +8982,8 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->bDamnationVictory=bDamnationVictory;
  Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;
  Save->DamnationQuestMilestone=DamnationQuestMilestone;
+ if(!MoonfallDamnationDistrictQuest::Valid(DamnationDistrictEvidence))return false;
+ Save->DamnationDistrictEvidence=DamnationDistrictEvidence;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -9116,7 +9136,8 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)
     ||!MoonfallAscendant::ValidQuestMilestone(Save->DamnationQuestMilestone)
-    ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)){
+    ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)
+    ||!MoonfallDamnationDistrictQuest::Valid(Save->DamnationDistrictEvidence)){
   bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
@@ -9512,6 +9533,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  bDamnationVictory=Save->bDamnationVictory;
  bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;
  DamnationQuestMilestone=Save->DamnationVictoryVersion>=3?Save->DamnationQuestMilestone:(bDamnationVictory?6:0);
+ DamnationDistrictEvidence=Save->DamnationDistrictEvidence;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
