@@ -784,6 +784,32 @@ FName AMoonfallWorldNPC::GetAmbientSocialReaction() const {
  const double Now=GetWorld()->GetTimeSeconds();
  return FMath::IsFinite(Now)&&Now<AmbientSocialReactionUntil?AmbientSocialReaction:NAME_None;
 }
+bool AMoonfallWorldNPC::IsAffectionReady() const {
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor||ResidentId.IsNone())return false;
+ const double Now=GetWorld()->GetTimeSeconds();
+ return FMath::IsFinite(Now)&&Now>=0.0&&Now-LastAffectionAt>=12.0
+     &&GetLocalRegionalDanger()<65
+     &&MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,Now-LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal;
+}
+void AMoonfallWorldNPC::RecordAffectionCooldown(){
+ if(GetWorld())LastAffectionAt=GetWorld()->GetTimeSeconds();
+}
+FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,bool bKiss){
+ if(!IsAffectionReady()||!CanHeroInteract(Hero)||Hero->IsRecentlyInCombatForAmbientAI()
+     ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(160.0))
+  return TEXT("Not right now. Give me a little space.");
+ using namespace MoonfallWorldPolicy;
+ const auto Gesture=bKiss?AffectionGesture::Kiss:AffectionGesture::Hug;
+ const auto Mood=GetEmotionalState(Hero);
+ const bool bComfortable=Mood==EMoonfallNpcMood::Calm||Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal;
+ const bool bRomantic=bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone();
+ if(!CanAcceptAffection(Gesture,GetBondWithHero(Hero),bAcceptFriendlyAffection,bRomantic,
+      bComfortable&&Hero->GetFactionReputation(FactionId)>=0))
+  return bKiss?TEXT("I would rather not kiss."):TEXT("I would rather not hug.");
+ RecordAffectionCooldown();
+ OnAffectionGesture(Hero,FName(UTF8_TO_TCHAR(AffectionName(Gesture))));
+ return bKiss?TEXT("They accept your kiss."):TEXT("They accept your hug.");
+}
 FString AMoonfallWorldNPC::GetSocialTemperament() const {
  if(ResidentId.IsNone())return TEXT("Balanced");
  const FTCHARToUTF8 StableId(*ResidentId.ToString());
