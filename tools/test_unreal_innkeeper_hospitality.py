@@ -115,19 +115,23 @@ class InnkeeperIntegration(unittest.TestCase):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         reply = hero.split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()",1)[0]
-        for token in ("CanOpenResidentTopics()", "Topic<0||Topic>2", "GetCurrentActivity()", "GetRegionalDanger(Region)", "GetBondWithHero(this)", "GetFactionReputation", "GetMoralityAlignment()", "GetTotalDefeatedDungeonBosses()"):
+        for token in ("CanOpenResidentTopics()", "Topic<0||Topic>5", "GetCurrentActivity()", "GetRegionalDanger(Region)", "GetBondWithHero(this)", "GetFactionReputation", "GetMoralityAlignment()", "GetTotalDefeatedDungeonBosses()"):
             self.assertIn(token, reply)
         for token in ("SaveWorldProgress", "ChangeResidentBond", "ChangeFactionReputation", "WalletCopper", "ResolvedMoralityChoices.Add"):
             self.assertNotIn(token, reply)
-        self.assertIn("if(bResidentTopicsMenu)return 4;", hero)
+        self.assertIn("if(bResidentTopicsMenu)return 7;", hero)
         action = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bInnDrinksMenu)",1)[0]
-        self.assertIn("if(Choice==3){bResidentTopicsMenu=false", action)
+        self.assertIn("if(Choice==6){bResidentTopicsMenu=false", action)
         self.assertIn("ResidentFeedbackMessage=GetResidentTopicReply(Choice)", action)
         self.assertIn("if(!CanOpenResidentTopics()){CloseResidentContext();return false;}", action)
         self.assertIn("bResidentTopicsMenu=false;", hero.split("void AMoonfallHeroPawn::CloseResidentContext()",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0])
-        for label in ("Ask about daily life", "Ask about local news", "Ask how they see you", "Back to conversation"):
+        for label in ("Ask about daily life", "Ask about local news", "Ask how they see you", "Ask about their story", "Ask about regional lore", "Ask about remembered deeds", "Back to conversation"):
             self.assertIn(label, hud)
         self.assertIn("Hero->bResidentTopicsMenu&&!Hero->ResidentFeedbackMessage.IsEmpty()", hud)
+        self.assertIn("ParseIntoArrayWS(Words)", hud)
+        self.assertIn("bResidentTopicsMenu?48.f:0.f", hero)
+        self.assertIn("MoonfallInnPersonalDialogue::Find(Id.Get())", reply)
+        self.assertIn("ResolveResidentMemory", reply)
 
     def test_named_personal_dialogue_and_context(self):
         import re
