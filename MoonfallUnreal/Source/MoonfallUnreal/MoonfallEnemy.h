@@ -37,6 +37,8 @@ public:
  FText DragonTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonBehavior;
+ // Native HUD reads the committed attack rather than relying on debug drawing.
+ bool GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,bool& bActive) const;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonBehaviorChanged(FText Behavior);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
