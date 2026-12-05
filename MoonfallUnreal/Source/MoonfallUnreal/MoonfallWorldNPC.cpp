@@ -511,6 +511,36 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
    CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
  }
 }
+void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now){
+ if(GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed()||!FMath::IsFinite(Now))return;
+ if(DesiredCue!=DesiredActivityPresentationCue){
+  const FName Previous=ActiveActivityPresentationCue;
+  DesiredActivityPresentationCue=DesiredCue;
+  ActiveActivityPresentationCue=NAME_None;
+  bActivityCueCompleted=false;
+  ActivityCueRetryUntil=-1.0;
+  NextActivityCueAttempt=-1.0;
+  if(!Previous.IsNone()&&IsValid(CharacterRig))CharacterRig->StopPresentationCue(Previous);
+  if(IsActorBeingDestroyed())return;
+ }
+ if(DesiredCue.IsNone()||bActivityCueCompleted||!IsValid(CharacterRig)
+    ||!CharacterRig->bRigAvailable||CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)return;
+ // The retry window begins only when the resident becomes visible enough
+ // to play. Never restart a successful one-shot on subsequent pulses.
+ if(ActivityCueRetryUntil<0.0){
+  ActivityCueRetryUntil=Now+3.0;
+  NextActivityCueAttempt=Now;
+ }
+ if(Now>ActivityCueRetryUntil){bActivityCueCompleted=true;return;}
+ if(Now<NextActivityCueAttempt)return;
+ NextActivityCueAttempt=Now+0.5;
+ if(!CharacterRig->HasPresentationCue(DesiredCue)){bActivityCueCompleted=true;return;}
+ // PlayPresentationCue refuses to interrupt any existing montage.
+ if(CharacterRig->PlayPresentationCue(DesiredCue)&&!IsActorBeingDestroyed()){
+  ActiveActivityPresentationCue=DesiredCue;
+  bActivityCueCompleted=true;
+ }
+}
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
@@ -518,6 +548,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || GetActorLocation().ContainsNaN()){
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   if(ForgeVisualParts.Num())ClearForgeVisual();
+  RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0);
   return;
  }
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
@@ -758,12 +789,6 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
-  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
-   if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
-   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
-   if(!StaffCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(StaffCue))CharacterRig->PlayPresentationCue(StaffCue);
-   if(IsActorBeingDestroyed())return;
-  }
  }
  using MoonfallInnkeeper::PatronActivity;
  const bool bGuest=SocialRole==FName(TEXT("Guest"));
@@ -845,12 +870,6 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
-  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
-   if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
-   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
-   if(!PatronCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
-       &&CharacterRig->HasPresentationCue(PatronCue))CharacterRig->PlayPresentationCue(PatronCue);
-  }
  }
  if(IsActorBeingDestroyed())return;
  if(GetNetMode()!=NM_DedicatedServer&&(PreviousEvent!=CurrentInnCommunityEvent||PreviousEntertainment!=CurrentInnEntertainmentRole)){
@@ -879,6 +898,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Update authored graph state even on stationary activity paths that return
  // before movement. Staff and patron montages retain ownership of their cues.
  const auto UpdateActivityPose=[&](bool bStationary,bool bTaskWork){
+  RefreshActivityPresentation(!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue,Now);
+  if(IsActorBeingDestroyed())return;
   if(!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||GetNetMode()==NM_DedicatedServer)return;
   using State=EMoonfallAnimationState;
   const auto Motion=CharacterRig->GetRigMotionSample();
@@ -925,17 +946,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      LivingIntent=TEXT("Cleaning a Spill");
      const FName CleaningCue(TEXT("Inn.CleanSpill"));
      // Only switch presentation once on arrival; optional authored montage.
-     if(LastStaffPresentationCue!=CleaningCue){
-      const FName Previous=LastStaffPresentationCue;
-      LastStaffPresentationCue=CleaningCue;
-      if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
-       if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
-       if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
-       if(CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(CleaningCue))
-        CharacterRig->PlayPresentationCue(CleaningCue);
-       if(IsActorBeingDestroyed())return;
-      }
-     }
+     if(LastStaffPresentationCue!=CleaningCue)LastStaffPresentationCue=CleaningCue;
      UpdateActivityPose(true,true);
      if(IsActorBeingDestroyed())return;
      if(Mode->CleanInnSpill(SettlementId,this)){
