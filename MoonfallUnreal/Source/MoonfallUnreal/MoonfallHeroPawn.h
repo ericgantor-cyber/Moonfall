@@ -800,6 +800,7 @@ public:
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float SfxVolume=1.f;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float MusicVolume=1.f;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float AmbienceVolume=1.f;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float MasterVolume=1.f;
  // Optional authored physical-material asset names mapped to the seven step cues.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Audio") TMap<FName,FName> FootstepMaterialCues;
  void RefreshFootstepAudio(bool bSprinting);
