@@ -165,14 +165,16 @@ static_assert(CanSpill(true,false,true,17),"Startled carrier can spill");
 static_assert(!CanSpill(true,false,false,16),"No repeated spill on unchanged activity");
 static_assert(!CanSpill(false,true,true,0),"Empty hands cannot spill");
 constexpr bool IsDrink(int choice){return choice>=5&&choice<=7;}
-constexpr bool ValidService(int choice){return choice>=3&&choice<=7;}
+constexpr bool IsArcaneMeal(int choice){return choice==8||choice==9;}
+constexpr bool IsMeal(int choice){return choice==3||IsArcaneMeal(choice);}
+constexpr bool ValidService(int choice){return choice>=3&&choice<=9;}
 constexpr int DrinkDuration(int choice){return choice==5?45:choice==6?75:choice==7?120:0;}
 constexpr float WalkScale(int choice){return choice==5?.95f:choice==6?.9f:choice==7?.8f:1.f;}
 constexpr float RegenScale(int choice){return choice==5?.9f:choice==6?.8f:choice==7?.65f:1.f;}
-constexpr int Price(int choice){return choice==3?25:choice==4?80:choice==5?12:choice==6?25:choice==7?40:0;}
-constexpr float HealthFraction(int choice){return choice==3?.25f:choice==4?.75f:0.f;}
-constexpr float ManaFraction(int choice){return choice==3?0.f:choice==4?.5f:choice==6?.15f:0.f;}
-constexpr float StaminaFraction(int choice){return choice==3?.5f:choice==4?1.f:choice==5?.15f:0.f;}
+constexpr int Price(int choice){return choice==3?25:choice==4?80:choice==5?12:choice==6?25:choice==7?40:choice==8?45:choice==9?95:0;}
+constexpr float HealthFraction(int choice){return choice==3?.25f:choice==4?.75f:choice==8?.15f:choice==9?.4f:0.f;}
+constexpr float ManaFraction(int choice){return choice==3?0.f:choice==4?.5f:choice==6?.15f:choice==8?.45f:choice==9?.8f:0.f;}
+constexpr float StaminaFraction(int choice){return choice==3?.5f:choice==4?1.f:choice==5?.15f:choice==8?.2f:choice==9?.65f:0.f;}
 static_assert(ResolveDuty(6,false,false,0)==DutyState::Breakfast,"Breakfast shift");
 static_assert(ResolveDuty(10,false,false,0)==DutyState::Cleaning,"Room cleaning");
 static_assert(ResolveDuty(13,false,false,0)==DutyState::Supplies,"Pantry shift");
@@ -186,5 +188,10 @@ static_assert(IsDrink(5)&&IsDrink(6)&&IsDrink(7)&&!IsDrink(4)&&!IsDrink(8),"Drin
 static_assert(DrinkDuration(5)<DrinkDuration(6)&&DrinkDuration(6)<DrinkDuration(7),"Distinct durations");
 static_assert(WalkScale(7)<WalkScale(6)&&WalkScale(6)<WalkScale(5)&&WalkScale(0)==1.f,"Movement tradeoffs");
 static_assert(RegenScale(7)<RegenScale(6)&&RegenScale(6)<RegenScale(5)&&RegenScale(0)==1.f,"Recovery tradeoffs");
-static_assert(!ValidService(2)&&!ValidService(8)&&Price(3)==25&&Price(4)==80,"Service boundaries");
+static_assert(!ValidService(2)&&!ValidService(10)&&Price(3)==25&&Price(4)==80,"Service boundaries");
+static_assert(IsMeal(8)&&IsMeal(9)&&!IsDrink(8)&&!IsDrink(9),"Arcane meals are sober food");
+static_assert(Price(8)==45&&Price(9)==95&&ManaFraction(8)==.45f&&ManaFraction(9)==.8f,"Distinct mana recovery dishes");
+static_assert(HealthFraction(3)==.25f&&ManaFraction(3)==0.f&&StaminaFraction(3)==.5f,"Ordinary meal unchanged");
+constexpr int ServiceForInnRow(int row){return row==6?8:row==7?9:row==3||row==4?row:-1;}
+static_assert(ServiceForInnRow(6)==8&&ServiceForInnRow(7)==9&&ServiceForInnRow(5)==-1,"Existing drinks menu retained");
 }
