@@ -30,6 +30,9 @@ public:
  // Opt-in placed dragon boss. -1 leaves all existing enemy behavior unchanged.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Dragon", meta=(ClampMin="-1",ClampMax="45"))
  int32 DragonProfileId = -1;
+ // Stable individual population identity; independent of species and preview contracts.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ int32 DragonPopulationId=-1;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
