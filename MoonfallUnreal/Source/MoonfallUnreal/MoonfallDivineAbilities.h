@@ -16,6 +16,27 @@ inline constexpr God Identity(std::string_view Id) {
 inline constexpr God CatalogIdentity(std::string_view Id){
  return Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
 }
+// Four forms only for recognized divine bosses; generic bosses keep their
+// separate three-phase policy. Invalid or lethal hits never trigger a form.
+inline constexpr int FormCount(God G){return G==God::None?3:4;}
+inline int ResolveForm(int Current,float Health,float Maximum){
+ if(Current<1||Current>4||!std::isfinite(Health)||!std::isfinite(Maximum)
+    ||Health<=0.f||Maximum<=0.f||Health>Maximum)return Current;
+ const float Ratio=Health/Maximum;
+ const int Desired=Ratio<=.25f?4:Ratio<=.50f?3:Ratio<=.75f?2:1;
+ return Desired>Current?Desired:Current;
+}
+inline constexpr const char* FormName(God G,int Phase){
+ if(Phase<1||Phase>4)return "";
+ constexpr const char* Names[][4]={
+  {"Void Reaper","Astral Reaper","Void Sovereign","Eternal Void God"},
+  {"Eclipse Queen","Lunar Ascendant","Crimson Eclipse","Eternal Eclipse Goddess"},
+  {"Crimson Reaper","Soul Harvester","Crimson Ascendant","Goddess of Final Death"},
+  {"Heavenly God","Infernal God","Abyssal God","Infernal Abyssal God"}
+ };
+ const int I=static_cast<int>(G)-1;
+ return I>=0&&I<4?Names[I][Phase-1]:"";
+}
 inline constexpr Move ZMoves[]={
  {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},
  {"VoidCollapse","VOID COLLAPSE",true,440,0,1.2f,1.8f},

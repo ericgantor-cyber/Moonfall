@@ -640,7 +640,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+   const int32 NewPhase = TransformationGod!=MoonfallDivineAbilities::God::None
+     ? MoonfallDivineAbilities::ResolveForm(BossPhase,Health,MaxHealthAtSpawn)
+     : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -944,11 +947,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
+  const int32 VisualPhaseCount=MoonfallDivineAbilities::FormCount(
+    MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*DivineBossId.ToString())));
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=VisualPhaseCount)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
-    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
+    CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(VisualPhaseCount-1));
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
@@ -1010,7 +1015,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    BossPhase == 4 ? TEXT("BOSS PHASE 4") : BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -2218,9 +2223,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     CurrentWindup = FMath::Max(CurrentWindup, MoonfallEliteTactics::CounterSweepWindup);
    if (bBoss && BossPhase >= 2) {
     // Phase three alternates swift strikes with pronounced heavy tells.
-    if (BossPhase == 3 && Pattern == 0) CurrentWindup *= 0.8f;
+    if (BossPhase >= 3 && Pattern == 0) CurrentWindup *= 0.8f;
     else CurrentWindup *= 0.95f;
-    CurrentAttackMultiplier *= BossPhase == 3 ? 1.2f : 1.1f;
+    CurrentAttackMultiplier *= BossPhase >= 3 ? 1.2f : 1.1f;
    }
    if (BossSpecialMove == 1) {
     // Moon cleave: a broad deliberate sweeping strike.

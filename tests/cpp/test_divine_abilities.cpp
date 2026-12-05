@@ -3,6 +3,22 @@
 #include <limits>
 using namespace MoonfallDivineAbilities;
 int main(){
+ assert(ResolveForm(1,100.f,100.f)==1);
+ assert(ResolveForm(1,75.f,100.f)==2);
+ assert(ResolveForm(2,50.f,100.f)==3);
+ assert(ResolveForm(3,25.f,100.f)==4);
+ assert(ResolveForm(4,100.f,100.f)==4);
+ assert(ResolveForm(1,1.f,100.f)==4);
+ assert(ResolveForm(1,0.f,100.f)==1);
+ assert(ResolveForm(1,std::numeric_limits<float>::quiet_NaN(),100.f)==1);
+ assert(ResolveForm(1,101.f,100.f)==1);
+ assert(ResolveForm(2,1.f,0.f)==2);
+ assert(FormCount(God::None)==3);
+ for(God g:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  assert(FormCount(g)==4);
+  for(int phase=1;phase<=4;++phase)assert(FormName(g,phase)[0]);
+  assert(!FormName(g,0)[0]&&!FormName(g,5)[0]);
+ }
  for(God g:{God::Z,God::Nyra,God::Morvella}){
   for(int p=1;p<=4;++p)for(int n=0;n<100;++n){
    auto m=Select(g,p,n);

@@ -4405,6 +4405,8 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bNyra = Boss->DivineBossId == FName(TEXT("nyra_eclipse_queen"));
   const bool bMorvella = Boss->DivineBossId == FName(TEXT("death_goddess_crimson_reaper"));
   const bool bDivine = bZ || bNyra || bMorvella;
+  const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*Boss->DivineBossId.ToString()));
+  const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
   const FString BossTitle = bDivine
     ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
       : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen") : TEXT("Morvella")))
@@ -4444,12 +4446,13 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
-    *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
+  HudText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+    *BossTitle,Boss->BossPhase,PhaseCount,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bDivine) {
    const bool bTransition=Boss->IsDivinePhaseTransition(WorldTime);
-   HudText(bTransition?TEXT("DIVINE PHASE ASCENDING"):TEXT("DIVINE BOSS"),DivineInk,X,Y-48.f,nullptr,0.76f);
+   const FString Form=UTF8_TO_TCHAR(MoonfallDivineAbilities::FormName(TransformationGod,Boss->BossPhase));
+   HudText(bTransition?FString(TEXT("ASCENDING | "))+Form:Form,DivineInk,X,Y-48.f,nullptr,0.76f);
   } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
@@ -4463,8 +4466,8 @@ void AMoonfallCombatHUD::DrawHUD()
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
   if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+   for (int32 Phase=1;Phase<=PhaseCount;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseCount-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);

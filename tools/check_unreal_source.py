@@ -500,10 +500,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=3",
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=VisualPhaseCount",
                       "MaterialScalars.Contains(PhaseControl)"):
             self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
-        self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
+        self.assertIn("float(BossPhase-1)/float(VisualPhaseCount-1)", phase_visual)
         self.assertNotIn("PlayPresentationCue", phase_visual)
         self.assertNotIn("NextAttackAt =", phase_visual)
         self.assertNotIn("WindupEndsAt =", phase_visual)
@@ -3914,6 +3914,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_boss_phase_thresholds_are_ordered(self):
         damage = self.enemy_cpp.split("void AMoonfallEnemy::TakeSpellDamage(float Amount) {", 1)[1].split("\n}", 1)[0]
         self.assertIn("MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn)", damage)
+        self.assertIn("MoonfallDivineAbilities::ResolveForm(BossPhase,Health,MaxHealthAtSpawn)", damage)
+        self.assertIn("TransformationGod!=MoonfallDivineAbilities::God::None", damage)
         policy = (ROOT / "MoonfallBossPhasePolicy.h").read_text(encoding="utf-8")
         self.assertIn("Ratio<=0.33f?3:Ratio<=0.66f?2:1", policy)
         self.assertIn("return Desired>Current?Desired:Current;", policy)
@@ -6785,7 +6787,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Boss->DungeonBossRank <= 5", hud)
         self.assertIn("Boss->DungeonBossFamily.IsNone()", hud)
         self.assertIn("REGIONAL BOSS  |  RANK %d / 5", hud)
-        self.assertIn("PHASE %d / 3", hud)
+        self.assertIn("PHASE %d / %d", hud)
+        self.assertIn("PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod)", hud)
+        self.assertIn("Phase<=PhaseCount", hud)
+        self.assertIn("MoonfallDivineAbilities::FormName(TransformationGod,Boss->BossPhase)", hud)
         self.assertIn("Boss->BossMaxHealth", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
         self.assertIn("FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f", hud)
