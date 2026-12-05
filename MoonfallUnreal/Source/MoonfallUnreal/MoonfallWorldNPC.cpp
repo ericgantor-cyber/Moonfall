@@ -514,7 +514,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bPatronRole=bGuest||SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
     ||SocialRole==FName(TEXT("Tinker"))||SocialRole==FName(TEXT("Elder"));
  const bool bSafePatron=!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
-    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal
+    &&!MoonfallLivingSimulation::Severe(Weather);
  const float PatronHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
  // Named lodging guests use the same budgeted visit and return behavior.
  // Sequential guest IDs distribute the meal waves across the three slots.
@@ -568,16 +569,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        &&CharacterRig->HasPresentationCue(PatronCue))CharacterRig->PlayPresentationCue(PatronCue);
   }
  }
- if(IsActorBeingDestroyed()||bAtInn)return;
- if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
-     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
-  LivingIntent=TEXT("Holding Position");return;
- }
- const bool bGuide=MoonfallWorldPolicy::CanLocalGuide(HeroBond,0,
-     FVector::DistSquared(HeroLocation,AuthoredHomeLocation),
-     FVector::DistSquared(HeroLocation,GetActorLocation()),
-     !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
-     bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ if(IsActorBeingDestroyed())return;
  // A nearby spill may prompt a brief reaction without interrupting movement,
  // transactions or combat. Reuse the resident pulse; no new actor scan.
  if((bPatronRole||bInnkeeper||bCook||bMaid)&&bUsePersonalityRoutines){
@@ -597,14 +589,24 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(IsActorBeingDestroyed())return;
   }
  }
+ if(IsActorBeingDestroyed()||bAtInn)return;
+ if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
+     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
+  LivingIntent=TEXT("Holding Position");return;
+ }
+ const bool bGuide=MoonfallWorldPolicy::CanLocalGuide(HeroBond,0,
+     FVector::DistSquared(HeroLocation,AuthoredHomeLocation),
+     FVector::DistSquared(HeroLocation,GetActorLocation()),
+     !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
+     bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
  // Housekeeping responds to actual incidents using the same safe movement
  // envelope. No additional actor tick or navigation task is introduced.
  FVector CleanupTarget=FVector::ZeroVector;
  bool bCleanup=false;
- if(bMaid&&!bSafePatron){
+ if(bMaid&&(!bSafePatron||!bUsePersonalityRoutines)){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->ReleaseInnSpill(SettlementId,this);
  }
- if(bMaid&&bSafePatron){
+ if(bMaid&&bSafePatron&&bUsePersonalityRoutines){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
    bool bDrinkSpill=false;
    if(Mode->GetInnSpill(SettlementId,CleanupTarget,bDrinkSpill)
