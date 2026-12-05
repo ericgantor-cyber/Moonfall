@@ -46,24 +46,30 @@ void AMoonfallIslandDragonRoost::BeginPlay(){
     UGameplayStatics::GetCurrentLevelName(this,true)!=TEXT("DeepWatersPreview")||
     RoostFloors->GetInstanceCount()!=2)return;
  for(TActorIterator<AMoonfallIslandDragonRoost> It(GetWorld());It;++It)
-  if(*It!=this&&It->Population.bLoaded)return;
- Population.Load(GetWorld());
- if(!Population.bBlocked)GetWorldTimerManager().SetTimer(EncounterTimer,this,&AMoonfallIslandDragonRoost::UpdateEncounter,1.f,true);
+  if(*It!=this&&It->GetWorldTimerManager().IsTimerActive(It->EncounterTimer))return;
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared)return;
+ Shared->Load(GetWorld());
+ if(!Shared->bBlocked)GetWorldTimerManager().SetTimer(EncounterTimer,this,&AMoonfallIslandDragonRoost::UpdateEncounter,1.f,true);
 }
 void AMoonfallIslandDragonRoost::EndPlay(const EEndPlayReason::Type Reason){
  if(GetWorld())GetWorldTimerManager().ClearTimer(EncounterTimer);
- Population.Flush();
+ if(auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld()))Shared->Flush();
  if(IsValid(ActiveDragon)&&!ActiveDragon->IsActorBeingDestroyed())ActiveDragon->Destroy();
  ActiveDragon=nullptr;
  Super::EndPlay(Reason);
 }
 void AMoonfallIslandDragonRoost::RecordDragonDefeat(AMoonfallEnemy* Enemy){
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
  if(!HasAuthority()||!IsValid(Enemy)||Enemy!=ActiveDragon.Get()||Enemy->GetOwner()!=this||Enemy->Health>0.f)return;
  const auto D=MoonfallDragonPopulation::Get(Enemy->DragonPopulationId);
- if(D.Region==IslandRegion&&D.Species==Enemy->DragonProfileId&&Population.Record(D.Id))bWaitForDeparture=true;
+ if(D.Region==IslandRegion&&D.Species==Enemy->DragonProfileId&&Shared->Record(D.Id))bWaitForDeparture=true;
 }
 void AMoonfallIslandDragonRoost::UpdateEncounter(){
- if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Population.Flush())return;
+ auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+ if(!Shared||!Shared->bLoaded)return;
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Shared->Flush())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
  if(!IsValid(Hero)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||Hero->bWaterSwimming||
     Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||
@@ -75,7 +81,7 @@ void AMoonfallIslandDragonRoost::UpdateEncounter(){
  if(!FMath::IsFinite(Distance)||FMath::Abs(Center.Z-Hero->GetActorLocation().Z)>250.f)return;
  if(bWaitForDeparture){if(Distance>2800.f)bWaitForDeparture=false;return;}
  if(IsValid(ActiveDragon)||Distance<1500.f||Distance>2400.f)return;
- const auto D=MoonfallDragonPopulation::Get(Population.Defeats.Next(IslandRegion));
+ const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(IslandRegion));
  if(D.Id<0)return;
  FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallIslandDragonGround),false);
  Query.AddIgnoredActor(Hero);
