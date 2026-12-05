@@ -10,5 +10,10 @@ class MOONFALLUNREAL_API UMoonfallDragonPopulationSubsystem : public UWorldSubsy
 public:
  FMoonfallDragonPopulationState State;
  static FMoonfallDragonPopulationState* GetState(UWorld* World);
+ static void RegisterRoost(AActor* Owner,int32 Region,const FVector& Location,bool bRequiresHunt);
+ static bool ResolveRoost(UWorld* World,int32 Region,FVector& Location,bool& bRequiresHunt);
  virtual void Deinitialize() override;
+private:
+ struct FRoost {TWeakObjectPtr<AActor> Owner;FVector Location=FVector::ZeroVector;bool bRequiresHunt=false;};
+ FRoost Roosts[MoonfallDragonPopulation::RegionCount];
 };
