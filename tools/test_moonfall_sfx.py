@@ -197,5 +197,24 @@ class SfxTests(unittest.TestCase):
             workflow = (ROOT / ".github/workflows" / name).read_text()
             self.assertLess(workflow.index("Prepare-AudioBank.ps1"),workflow.index("BuildCookRun"))
 
+    def test_packaged_audio_runtime_receipt(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        smoke = (ROOT / "MoonfallUnreal/Build/Test-PackagedGame.ps1").read_text()
+        local = (ROOT / "MoonfallUnreal/Build/Build-Windows.ps1").read_text()
+        workflow = (ROOT / ".github/workflows/unreal-windows-build.yml").read_text()
+        for anchor in ("Expected=UE_ARRAY_COUNT(CueNames)", "Loaded=Bank.Num()",
+                       'TEXT("MoonfallAudioAudit=")', "FPaths::IsRelative(ReceiptPath)",
+                       "FFileHelper::SaveStringToFile"):
+            self.assertIn(anchor,source)
+        for anchor in ("[switch]$RequireAudioBank", "NewGuid()", "-MoonfallAudioAudit=",
+                       "did not produce an audio bank runtime receipt",
+                       "$audit.loaded -ne $audit.expected", "Remove-Item -LiteralPath $receipt"):
+            self.assertIn(anchor,smoke)
+        self.assertLess(source.index("Bank.Add(FName(Name),Sound)"),
+                        source.index("Loaded=Bank.Num()"))
+        self.assertIn("-GraphicsRHI DX12 -ObservationSeconds 30 -RequireAudioBank",local)
+        self.assertIn("-GraphicsRHI DX11 -ObservationSeconds 30 -RequireAudioBank",local)
+        self.assertGreaterEqual(workflow.count("-RequireAudioBank"),2)
+
 if __name__ == "__main__":
     unittest.main()
