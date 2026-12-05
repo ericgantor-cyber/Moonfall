@@ -146,14 +146,14 @@ def main():
         floors = continent.get_editor_property("dragon_lair_floors")
         ruins = continent.get_editor_property("dragon_lair_ruins")
         signs = continent.get_editor_property("dragon_lair_signs")
-        require(floors is not None and floors.get_instance_count() == 40,
-                "Expected twenty lair pads and twenty access trails")
+        require(floors is not None and floors.get_instance_count() == 52,
+                "Expected twenty-six lair pads and twenty-six access trails")
         require(floors.get_collision_enabled() == unreal.CollisionEnabled.QUERY_AND_PHYSICS,
                 "Lair floors must support walking and landing")
-        require(ruins is not None and ruins.get_instance_count() >= 100
+        require(ruins is not None and ruins.get_instance_count() >= 130
                 and ruins.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION,
                 "Lair ruins must remain nonblocking")
-        require(len(signs) == 20, "Expected twenty readable lair entrances")
+        require(len(signs) == 26, "Expected twenty-six readable lair entrances")
         require(not any(actor.get_class().get_name() == "MoonfallEnemy" for actor in actors),
                 "Dragon enemies should spawn at runtime, not be baked into the map")
     pads = continent.get_editor_property("province_pads")
