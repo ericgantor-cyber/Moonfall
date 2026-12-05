@@ -3,6 +3,8 @@
 #include "GameFramework/Actor.h"
 #include "TimerManager.h"
 #include "MoonfallWorldNPC.generated.h"
+
+class USoundBase;
 class UStaticMeshComponent;
 class UStaticMesh;
 class AMoonfallHeroPawn;
@@ -142,6 +144,9 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") UStaticMeshComponent* Body;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FText DisplayName;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FText Greeting;
+ // Authored exact-text recordings only: dynamic replies remain text unless matched.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|NPC|Voice") TMap<FString,TObjectPtr<USoundBase>> DialogueRecordings;
+ USoundBase* FindDialogueRecording(const FString& SpokenText) const;
  // Native Canvas HUD can show spoken lines even without a Blueprint widget.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") FText LastSpokenLine;
  // Assigned by settlement/world spawner. Any ancestry may be friendly.
