@@ -3089,8 +3089,22 @@ class ResidentResolutionContract(unittest.TestCase):
             self.assertIn(token,request)
         self.assertNotIn("RewardResidentTrust",request)
         self.assertNotIn("SaveWorldProgress",request)
-        self.assertIn("Resident->RequestHeroAffection(this,Choice==1)",hero)
+        self.assertIn("Resident->RequestHeroAffection(this,Choice)",hero)
         self.assertIn("Speaker->RomanticPartnerId==Listener->ResidentId&&Listener->RomanticPartnerId==Speaker->ResidentId",mode)
         self.assertIn("bHandsFree",mode)
+
+    def test_expanded_affection_menu_and_authored_paired_cues(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("AffectionChoiceCount=7",policy)
+        for gesture in ("HoldHands","CheekKiss","HighFive","Handclasp","Wave","Hug","Kiss"):
+            self.assertIn("AffectionGesture::"+gesture,policy)
+        self.assertIn("AffectionChoiceCount+2",hero)
+        self.assertIn("AffectionChoiceLabel(I)",hud)
+        self.assertIn("OtherRig->HasPresentationCue(Cue)",npc)
+        self.assertIn("OtherRig->PlayPresentationCue(Cue)",npc)
+        self.assertIn("CharacterRig->StopPresentationCue(Cue)",npc)
 
 if __name__=="__main__":unittest.main()
