@@ -10949,8 +10949,9 @@ bool AMoonfallHeroPawn::CanOpenResidentTopics() const{
     &&!IsRecentlyInCombatForAmbientAI()&&GetFactionReputation(Resident->FactionId)>-50;
 }
 FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
- if(!CanOpenResidentTopics()||Topic<0||Topic>5)return FString();
+ if(!CanOpenResidentTopics()||Topic<0||Topic>=MoonfallConversationFollowup::TopicCount)return FString();
  const auto* Resident=FocusedResident.Get();
+ if(Topic==MoonfallConversationFollowup::AffectionTopic)return TEXT("Ask before sharing affection. I can always say no.");
  if(Topic==0){
   const FString Activity=Resident->GetCurrentActivity();
   FName Event=Resident->GetInnCommunityEvent();
@@ -11066,7 +11067,7 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
 }
 
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:7;
+ if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;
  if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -11572,12 +11573,16 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    if(Choice==2){ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
    if(!ValidChoice(Choice))return false;
+   if(ResidentActiveTopic==AffectionTopic){
+    ResidentFeedbackMessage=Resident->RequestHeroAffection(this,Choice==1);
+    ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
+   }
    ResidentFeedbackMessage=GetResidentFollowupReply(Choice);
    ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
   }
-  if(Choice==6){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==TopicCount){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
-  if(Choice<0||Choice>5)return false;
+  if(!ValidTopic(Choice))return false;
   ResidentFeedbackMessage=GetResidentTopicReply(Choice);
   if(ResidentFeedbackMessage.IsEmpty())return false;
   ResidentActiveTopic=Choice;ResidentContextSelection=0;
