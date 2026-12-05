@@ -367,6 +367,14 @@ int main(){
   assert(!DamageAlertActive(D.Species,Id,10.f,-1.f));
   assert(!DamageAlertActive(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),20.f));
   assert(DamageAlertSeconds(D.Species,-1)==0.f);
+  const auto FirstSearch=SearchPoint(D.Species,Id,0.f);
+  const auto NextSearch=SearchPoint(D.Species,Id,1.5f);
+  assert(std::hypot(FirstSearch.X,FirstSearch.Y)>=64.f&&std::hypot(FirstSearch.X,FirstSearch.Y)<=126.f);
+  assert(std::abs(FirstSearch.X*NextSearch.X+FirstSearch.Y*NextSearch.Y)<.1f);
+  assert(SearchPoint(D.Species,Id,SearchSeconds(D.Species,Id)).X==0.f);
+  assert(SearchPoint(D.Species,-1,0.f).X==0.f);
+  assert(SearchPoint(D.Species,Id,-1.f).Y==0.f);
+  assert(SearchPoint(D.Species,Id,std::numeric_limits<float>::quiet_NaN()).Y==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

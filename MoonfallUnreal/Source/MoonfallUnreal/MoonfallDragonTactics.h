@@ -285,6 +285,19 @@ inline bool RemembersTarget(int Species,int PopulationId,float Now,float LastSee
  const float Window=SearchSeconds(Species,PopulationId);
  return InTerritory&&Window>0.f&&std::isfinite(Now)&&std::isfinite(LastSeen)&&LastSeen>=0.f&&Now>=LastSeen&&Now-LastSeen<Window;
 }
+// Once the last observed position is reached, investigate nearby sectors.
+ // Never derive these offsets from an unseen player's current position.
+struct FSearchPoint {float X,Y;};
+inline FSearchPoint SearchPoint(int Species,int PopulationId,float Elapsed){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline||!std::isfinite(Elapsed)||Elapsed<0.f||Elapsed>=SearchSeconds(Species,PopulationId))return {};
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Radius=Kind==ETemperament::Sentinel?65.f:Kind==ETemperament::Stalker?125.f:Kind==ETemperament::Relentless?95.f:80.f;
+ const unsigned Sector=unsigned(Elapsed/1.5f);
+ const unsigned Direction=(unsigned(D.Slot)%8u+Sector*2u)%8u;
+ const float Angle=float(Direction)*3.14159265358979323846f/4.f;
+ return {Radius*std::cos(Angle),Radius*std::sin(Angle)};
+}
 // Idle awareness differs by temperament. Close proximity can reveal a target
 // from any direction, but a visibility trace is still required by the caller.
 struct FAwareness {float Range,NearRange,FacingDot;};

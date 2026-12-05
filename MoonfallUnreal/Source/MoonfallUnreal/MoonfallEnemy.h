@@ -270,6 +270,7 @@ private:
  FVector DragonLastSeenPosition=FVector::ZeroVector;
  float DragonLastSeenAt=-1.f;
  float DragonDamageAlertUntil=-1.f;
+ float DragonSearchArrivedAt=-1.f;
  FVector DragonMotionSamplePosition=FVector::ZeroVector;
  FVector DragonObservedVelocity=FVector::ZeroVector;
  float DragonMotionSampleAt=-1.f;

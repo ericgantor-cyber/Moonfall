@@ -925,7 +925,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitActive = false;
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
-  DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;
+  DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1114,8 +1114,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bRecentlyAlert||bAlreadyAttacking||MoonfallDragonTactics::DamageAlertActive(DragonProfileId,DragonPopulationId,Now,DragonDamageAlertUntil));
   const bool bInitialClear=bRegionalTactics&&bEngaged&&bCanNotice&&!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
   if(bRegionalTactics){
-   if(!bEngaged)DragonLastSeenAt=-1.f;
-   else if(bInitialClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;}
+   if(!bEngaged){DragonLastSeenAt=-1.f;DragonSearchArrivedAt=-1.f;}
+   else if(bInitialClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;}
    if(!bInitialClear){
     DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
    }else if(DragonMotionSampleAt<0.f||Now<DragonMotionSampleAt){
@@ -1384,7 +1384,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bClear=bEngaged&&(!bRegionalTactics||bCanNotice)&&(bRegionalTactics&&Origin.Equals(GetActorLocation(),.001f)&&Mode==EFlightMode::Grounded
     ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
   if(bRegionalTactics&&bClear){
-   DragonLastSeenPosition=Target;DragonLastSeenAt=Now;
+   DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
    DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
   }
   if (!bClear) {
@@ -1396,6 +1396,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     // Search only the last visible position, projected inside the ground leash.
     const FVector Remembered=DragonLastSeenPosition-DungeonHomePosition;
     FVector Goal=bTracking?DungeonHomePosition+FVector(Remembered.X,Remembered.Y,0.f).GetClampedToMaxSize(825.f):DungeonHomePosition;
+    if(bTracking){
+     if(DragonSearchArrivedAt<0.f&&FVector::DistSquared2D(Goal,Origin)<=FMath::Square(30.f))DragonSearchArrivedAt=Now;
+     if(DragonSearchArrivedAt>=0.f){
+      const auto Point=MoonfallDragonTactics::SearchPoint(DragonProfileId,DragonPopulationId,Now-DragonSearchArrivedAt);
+      Goal+=FVector(Point.X,Point.Y,0.f);
+      Goal=DungeonHomePosition+(Goal-DungeonHomePosition).GetClampedToMaxSize(825.f);
+     }
+    }else DragonSearchArrivedAt=-1.f;
     const bool bPatrolling=MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
     if(bPatrolling){
      auto Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
