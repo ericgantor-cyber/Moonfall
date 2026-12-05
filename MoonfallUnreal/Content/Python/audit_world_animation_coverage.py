@@ -12,6 +12,7 @@ def source_variants():
     names=[entry["variant"] for entry in manifest["assets"]]
     creatures=json.loads((RIGS/"creature_motion_manifest.json").read_text())
     names.extend(entry["file"] for entry in creatures["assets"])
+    names.append("SK_MF_DivineMotionPreview.gltf")
     names+=["SK_MF_FirstlightCivilian_ExpandedMotion.gltf",
             "SK_MF_FirstlightMerchant_ExpandedMotion.gltf",
             "SK_MF_FirstlightQuestkeeper_ExpandedMotion.gltf",
