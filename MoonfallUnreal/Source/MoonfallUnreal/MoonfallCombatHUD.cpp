@@ -4147,7 +4147,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
   }
  }
- // Compact active hunt journal: fixed eight-entry catalog, no actor scanning.
+ // Compact active hunt journal: fixed bounded catalog, no actor scanning.
  if(GetWorld() && HudViewport.Width>=620 && HudViewport.Height>=480) {
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if(IsValid(Preview)&&(Preview->GetDragonSightings()>0||Preview->GetDragonClueCount()>0||
@@ -4172,7 +4172,8 @@ void AMoonfallCombatHUD::DrawHUD()
     const float RY=Y+70.f+32.f*Row++;
     HudText(FString::Printf(TEXT("%s%s"),I==Tracked?TEXT("> "):TEXT(""),UTF8_TO_TCHAR(P->Quest)),FLinearColor(.95f,.83f,.55f),X+8,RY,nullptr,.7f);
     const FString Destination=Preview->GetDragonTravelDestination();
-    const bool bRemote=(Destination==TEXT("HellforgePreview")&&I==5)||(Destination==TEXT("DragonHuntPreview")&&I!=5);
+    const bool bHellforge=MoonfallDragons::Equal(P->Region,"dom_kingdom");
+    const bool bRemote=(Destination==TEXT("HellforgePreview")&&bHellforge)||(Destination==TEXT("DragonHuntPreview")&&!bHellforge);
     const TCHAR* Goal=bRemote?TEXT("Other territory"):State==2?TEXT("Return to warden"):Preview->HasDragonSighting(I)?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
     HudText(Goal,FLinearColor::White,X+8,RY+15.f,nullptr,.65f);
    }
