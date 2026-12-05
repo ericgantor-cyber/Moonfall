@@ -20,6 +20,7 @@
 #include "MoonfallChronicle.h"
 #include "MoonfallInnkeeperPolicy.h"
 #include "MoonfallResidentDialogue.h"
+#include "MoonfallInnPersonalDialogue.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -1232,7 +1233,41 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
     }
    }
   }
-  if(const char* Line=PersonalLine?PersonalLine:MoonfallResidentDialogue::Conversation(Role,HomeRegion,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
+  if(!PersonalLine&&InteractionCount>=2&&InteractionCount%3==0){
+   const FTCHARToUTF8 Id(*ResidentId.ToString());
+   PersonalLine=MoonfallInnPersonalDialogue::Find(Id.Get());
+  }
+  // One contextual line instead of stacking several long paragraphs.
+  const TCHAR* ActivityLine=nullptr;
+  if(InteractionCount>=2&&InteractionCount%4==0&&!PersonalLine){
+   const FString Activity=GetCurrentActivity();
+   struct FActivityLine { const TCHAR* Activity; const TCHAR* Line; };
+   static const FActivityLine ActivityLines[]={
+    {TEXT("Eating at Inn"),TEXT("A quiet meal is a welcome change from the road.")},
+    {TEXT("Drinking at Inn"),TEXT("I am taking my time with this drink.")},
+    {TEXT("Socializing at Inn"),TEXT("It is nice to sit and talk for a while.")},
+    {TEXT("Visiting Inn"),TEXT("I am looking forward to a little rest.")},
+    {TEXT("Returning from Inn"),TEXT("I ought to be getting back now.")},
+    {TEXT("Resting in Lodging"),TEXT("I needed a quiet place to recover from the journey.")},
+    {TEXT("Cooking Breakfast"),TEXT("The kitchen is busy this morning.")},
+    {TEXT("Cooking Supper"),TEXT("I am getting the evening meal ready.")},
+    {TEXT("Preparing Ingredients and Stock"),TEXT("I am checking ingredients for the next meal.")},
+    {TEXT("Cleaning a Spill"),TEXT("Someone has made a mess. I will have it cleaned up shortly.")},
+    {TEXT("Approaching a Spill"),TEXT("Excuse me, I need to take care of a spill.")},
+    {TEXT("Making Beds"),TEXT("I am making sure the beds are ready.")},
+    {TEXT("Washing Linens"),TEXT("I still have some washing to finish.")},
+    {TEXT("Serving Drinks"),TEXT("I am helping with the evening drinks.")},
+    {TEXT("Clearing Tables"),TEXT("I am clearing the tables for the next guests.")},
+    {TEXT("Studying"),TEXT("I have been puzzling over something I read.")},
+    {TEXT("Patrolling"),TEXT("I am keeping an eye on the settlement.")},
+    {TEXT("Reporting"),TEXT("I am taking stock of what I have seen.")},
+    {TEXT("Trading"),TEXT("I am looking after the goods for now.")},
+    {TEXT("Working"),TEXT("There is plenty to keep me occupied today.")}
+   };
+   for(const auto& Entry:ActivityLines)if(Activity==Entry.Activity){ActivityLine=Entry.Line;break;}
+  }
+  if(ActivityLine)Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+ActivityLine);
+  else if(const char* Line=PersonalLine?PersonalLine:MoonfallResidentDialogue::Conversation(Role,HomeRegion,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
  }
  LastSpokenLine = Reaction;
