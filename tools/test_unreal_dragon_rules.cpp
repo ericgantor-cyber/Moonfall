@@ -28,6 +28,29 @@ int main(){
   }
   assert(Population.Next(R)==-1&&Population.RegionVictories(R)==Region.Count&&Population.Victories()==Total);
  }
+ // Every individual uses a stable, bounded temperament; legacy encounters are unchanged.
+ using namespace MoonfallDragonTactics;
+ int TemperamentCounts[5]{};
+ for(int Id=0;Id<MoonfallDragonPopulation::Count;++Id){
+  const auto D=MoonfallDragonPopulation::Get(Id);
+  const auto T=Individual(D.Species,Id);
+  const auto Again=Individual(D.Species,Id);
+  const auto Base=Individual(D.Species,-1);
+  assert(Base.CircleSeconds==Get(D.Species)->CircleSeconds&&Base.Recovery==Get(D.Species)->Recovery);
+  assert(Temperament(D.Species,-1)==ETemperament::Baseline&&OrbitOffset(D.Species,-1)==0.f);
+  assert(Temperament((D.Species+1)%Count,Id)==ETemperament::Baseline);
+  ++TemperamentCounts[int(Temperament(D.Species,Id))];
+  assert(T.CircleSeconds>=3&&T.CircleSeconds<=7&&T.HoverSeconds>=4&&T.HoverSeconds<=8);
+  assert(T.GroundSeconds>=10&&T.GroundSeconds<=23&&T.Altitude>=200&&T.Altitude<=400);
+  assert(T.Radius>=180&&T.Radius<=350&&T.FlightSpeed>=200&&T.FlightSpeed<=350);
+  assert(T.GroundSpeed>=90&&T.GroundSpeed<=170&&T.Recovery>=1.5f&&T.Recovery<=2.5f);
+  assert(T.PreferredRange>=150&&T.PreferredRange<=450&&T.Recovery==Again.Recovery);
+  const int Move=Pick(D.Species,EFlightMode::Grounded,100.f,0,-1,Id);
+  assert(Move>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Move))->Reach>=120.f);
+  assert(Pick(D.Species,EFlightMode::Landing,100.f,0,-1,Id)==-1);
+ }
+ assert(TemperamentCounts[0]==0);
+ for(int I=1;I<5;++I)assert(TemperamentCounts[I]>0);
  assert(Total==222&&Population.Valid()&&Population.Has(63)&&Population.Has(64)&&Population.Has(127)&&Population.Has(128)&&Population.Has(191)&&Population.Has(192)&&Population.Has(221));
  assert(!Population.Mark(-1)&&!Population.Mark(222));
  Population.Words[3]|=std::uint64_t{1}<<30;
