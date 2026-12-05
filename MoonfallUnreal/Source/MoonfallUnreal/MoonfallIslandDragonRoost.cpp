@@ -50,7 +50,10 @@ void AMoonfallIslandDragonRoost::BeginPlay(){
  auto* Shared=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
  if(!Shared)return;
  Shared->Load(GetWorld());
- if(!Shared->bBlocked)GetWorldTimerManager().SetTimer(EncounterTimer,this,&AMoonfallIslandDragonRoost::UpdateEncounter,1.f,true);
+ if(!Shared->bBlocked){
+  UMoonfallDragonPopulationSubsystem::RegisterRoost(this,IslandRegion,GetActorTransform().TransformPosition(RoostCenter),false);
+  GetWorldTimerManager().SetTimer(EncounterTimer,this,&AMoonfallIslandDragonRoost::UpdateEncounter,1.f,true);
+ }
 }
 void AMoonfallIslandDragonRoost::EndPlay(const EEndPlayReason::Type Reason){
  if(GetWorld())GetWorldTimerManager().ClearTimer(EncounterTimer);
