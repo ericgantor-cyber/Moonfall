@@ -3023,4 +3023,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll,Profile)",society)
         self.assertIn("Context.canDefend=bGuard",npc)
 
+    def test_social_preference_and_transient_reactions_preserve_news_and_range(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertLess(helper.index("Distance>=FMath::Square(300.0)"),helper.index("if(!bNews)Distance*="))
+        self.assertIn("SocialPartnerWeight(FMath::Min(Attitude,ListenerAttitude),SpeakerProfile.Kind)",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertLess(helper.index("Listener->RecordAmbientSocialReaction"),helper.index("Speaker->OnAmbientConversation"))
+        self.assertLess(helper.index("Speaker->RecordAmbientSocialReaction"),helper.index("Speaker->OnAmbientConversation"))
+        self.assertIn("Now<AmbientSocialReactionUntil",npc)
+        self.assertIn("FMath::Clamp(DurationSeconds,0.0,30.0)",npc)
+        self.assertIn("SocialReaction::Annoyed",policy)
+        self.assertIn("SocialReaction::Reassured",policy)
+
 if __name__=="__main__":unittest.main()
