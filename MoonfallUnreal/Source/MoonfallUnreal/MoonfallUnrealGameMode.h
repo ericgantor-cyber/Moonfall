@@ -223,6 +223,9 @@ private:
  int32 ActiveSupplyRegion=INDEX_NONE;
  FVector ActiveSupplyDestination=FVector::ZeroVector;
  FVector ActiveBardDestination=FVector::ZeroVector;
+ FName ActiveBardInn=NAME_None;
+ FVector ActiveBardDeparture=FVector::ZeroVector;
+ float ActiveBardVisitUntil=-1.f;
  TWeakObjectPtr<AMoonfallHeroPawn> SupplyEscortOwner;
  int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
  float SupplyEscortLastNearbyAt=-1.f;
