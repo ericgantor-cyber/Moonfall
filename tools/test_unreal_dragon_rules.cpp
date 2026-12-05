@@ -81,6 +81,19 @@ int main(){
   assert(!MoonfallDragonBreath::Inside(Breath,301.f,300.f,1.f));
   const auto Mismatch=MoonfallDragonBreath::Individual((D.Species+1)%Count,Id);
   assert(Mismatch.ConeCos==MoonfallDragonBreath::Get((D.Species+1)%Count)->ConeCos);
+  for(int Attempt=0;Attempt<3;++Attempt){
+   const auto Search=ObscuredStep(D.Species,Id,500.f,1.f,false,Attempt);
+   const auto Return=ObscuredStep(D.Species,Id,500.f,1.f,true,Attempt);
+   assert(Search.Radial>0.f&&std::hypot(Search.Radial,Search.Lateral)<=T.GroundSpeed*.1f+.001f);
+   assert(Return.Radial>0.f&&std::hypot(Return.Radial,Return.Lateral)<=T.GroundSpeed*.08f+.001f);
+   assert(ObscuredStep(D.Species,-1,500.f,.1f,false,Attempt).Radial==0.f);
+   assert(ObscuredStep(D.Species,Id,25.f,.1f,true,Attempt).Radial==0.f);
+   assert(ObscuredStep(D.Species,Id,500.f,std::numeric_limits<float>::quiet_NaN(),false,Attempt).Radial==0.f);
+  }
+  const auto Left=ObscuredStep(D.Species,Id,500.f,.1f,false,1);
+  const auto Right=ObscuredStep(D.Species,Id,500.f,.1f,false,2);
+  assert(Left.Lateral==-Right.Lateral&&Left.Lateral!=0.f);
+  assert(ObscuredStep(D.Species,Id,500.f,.1f,false,3).Radial==0.f);
   const auto Approach=GroundStep(D.Species,Id,T.PreferredRange+100.f,.1f,false);
   assert(Approach.Radial>0.f&&Approach.Radial<=T.GroundSpeed*.1f&&Approach.Lateral==0.f);
   const auto Ready=GroundStep(D.Species,Id,T.PreferredRange,.1f,false);

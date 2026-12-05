@@ -1219,6 +1219,30 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!bClear) {
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
+   // Regional dragons reposition behind cover or walk home after disengaging.
+   // Never attack through cover, reset health, or alter population identity.
+   if(Mode==EFlightMode::Grounded&&MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline){
+    const FVector Goal=bEngaged?Target:DungeonHomePosition;
+    const FVector Flat=Goal-Origin;
+    const FVector Forward=Flat.GetSafeNormal2D();
+    const FVector Side(-Forward.Y,Forward.X,0.f);
+    for(int Attempt=0;Attempt<3;++Attempt){
+     const auto Step=MoonfallDragonTactics::ObscuredStep(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),SafeAIDelta,!bEngaged,Attempt);
+     const FVector Candidate=Origin+Forward*Step.Radial+Side*Step.Lateral;
+     if(Candidate.Equals(Origin,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
+     FHitResult Ground;
+     if(!GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams)||
+        !MoonfallDragonTactics::SupportedLanding(float(Ground.ImpactNormal.Z),float(Candidate.Z-Ground.ImpactPoint.Z)))continue;
+     FHitResult MoveHit;
+     AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
+     const FVector Actual=GetActorLocation();
+     // A swept move may partially succeed; stop after any displacement to preserve the budget.
+     if(!Actual.Equals(Origin,0.0001f)){
+      SetActorRotation(FRotator(0,(Actual-Origin).Rotation().Yaw,0));
+      break;
+     }
+    }
+   }
    return;
   }
   if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview"))))

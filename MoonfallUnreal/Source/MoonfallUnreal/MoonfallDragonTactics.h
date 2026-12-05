@@ -157,6 +157,16 @@ inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float 
  }
  return {};
 }
+// Bounded ground repositioning when cover blocks sight, or when returning home.
+inline FGroundStep ObscuredStep(int Species,int PopulationId,float Distance,float Delta,bool Returning,int Attempt){
+ if(Temperament(Species,PopulationId)==ETemperament::Baseline||!std::isfinite(Distance)||!std::isfinite(Delta)||Distance<=25.f||Delta<=0.f||Attempt<0||Attempt>2)return {};
+ const auto T=Individual(Species,PopulationId);
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Budget=Bounded(Distance-25.f,0.f,T.GroundSpeed*Bounded(Delta,0.f,.1f)*(Returning?.8f:1.f));
+ const float Side=(D.Slot%2==0?1.f:-1.f);
+ if(Attempt==0)return {Budget,0.f};
+ return {Budget*.6f,Budget*.8f*Side*(Attempt==1?1.f:-1.f)};
+}
 // Prefer different attack families based on temperament and current range.
 constexpr int Preference(int Id,ETemperament Kind,EFlightMode Mode,const FMove* M,float Distance){
  const auto* P=Profile(Id);
