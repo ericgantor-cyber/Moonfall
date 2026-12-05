@@ -866,7 +866,7 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
 
 static MoonfallDragonRewards::FBonuses PreviewDragonRelicBonus(const AMoonfallHeroPawn* Hero)
 {
- const auto* Preview=Hero&&Hero->GetWorld()?Hero->GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+ const auto* Preview=Hero&&Hero->GetWorld()&&Hero->GetNetMode()==NM_Standalone?Hero->GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
  return IsValid(Preview)?Preview->GetDragonRelicBonus():MoonfallDragonRewards::FBonuses{};
 }
 
