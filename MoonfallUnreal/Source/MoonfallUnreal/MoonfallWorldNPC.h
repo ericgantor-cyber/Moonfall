@@ -60,6 +60,7 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  FName LastPatronPresentationCue=NAME_None;
+ FName LastStaffPresentationCue=NAME_None;
  bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
