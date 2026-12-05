@@ -79,9 +79,22 @@ static_assert(LeisureWindow(19.5f,0,true,true,true),"Safe evening leisure");
 static_assert(!LeisureWindow(19.5f,0,false,true,true)&&!LeisureWindow(19.5f,0,true,false,true),"Danger and specialist roles win");
 static_assert(!LeisureWindow(19.5f,0,true,true,false)&&!LeisureWindow(12.f,0,true,true,true),"Never replace work or meals");
 // Occasional workplace friction is mild, deterministic, and never creates hostility.
-enum class SocialOutcome { Ordinary, Disagreement, Reconciliation };
+enum class SocialOutcome { Ordinary, Disagreement, Reconciliation, Rivalry };
+constexpr bool IsRivalPair(int first,int second){return first<=-20||second<=-20;}
+constexpr bool IsHatefulPair(int first,int second){return first<=-80||second<=-80;}
+constexpr bool CanShowRivalry(bool sameSettlement,bool safe,bool nearby,int first,int second){
+ return sameSettlement&&safe&&nearby&&IsRivalPair(first,second);
+}
+constexpr const char* RivalryTone(int first,int second){
+ return IsHatefulPair(first,second)?"Hateful":IsRivalPair(first,second)?"Rival":"Reserved";
+}
+static_assert(CanShowRivalry(true,true,true,-20,0)&&!CanShowRivalry(true,true,true,-19,0),"Established rivals");
+static_assert(!CanShowRivalry(false,true,true,-100,-100)&&!CanShowRivalry(true,false,true,-100,-100),"Local safe presentation only");
 constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,bool sharedActivity,bool workplace,unsigned roll,Personality personality=PersonalityFor(0)){
  if(speakerTrust<=-20||listenerTrust<=-20)return SocialOutcome::Ordinary;
+ // A rare recurring workplace conflict can deepen an existing grudge.
+ if(workplace&&sharedActivity&&listenerTrust<0&&listenerTrust>-20&&speakerTrust<15
+     &&personality.FrictionPeriod>0&&roll%(personality.FrictionPeriod*2u)==1u)return SocialOutcome::Rivalry;
  if(sharedActivity&&listenerTrust<0)return SocialOutcome::Reconciliation;
  if(workplace&&sharedActivity&&speakerTrust>=0&&speakerTrust<15&&listenerTrust>=0&&listenerTrust<15&&personality.FrictionPeriod>0&&roll%personality.FrictionPeriod==0)
   return SocialOutcome::Disagreement;
@@ -89,6 +102,7 @@ constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,
 }
 constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome,Personality personality=PersonalityFor(0)){
  if(score<=-20||score>100)return 0;
+ if(outcome==SocialOutcome::Rivalry&&sharedActivity&&score<0)return score<=-16?-20-score:-4;
  if(outcome==SocialOutcome::Disagreement&&sharedActivity&&score>=0&&score<15)return -3;
  if(outcome==SocialOutcome::Reconciliation&&sharedActivity&&score<0){
   const int step=personality.RepairStep<1?1:personality.RepairStep>4?4:personality.RepairStep;
@@ -104,6 +118,8 @@ static_assert(ResolveSocialOutcome(-20,0,true,true,0)==SocialOutcome::Ordinary,"
 static_assert(SocialExchangeDelta(0,true,SocialOutcome::Disagreement)==-3,"Mild disagreement");
 static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation)==1,"No reconciliation overshoot");
 static_assert(SocialExchangeDelta(-19,true,SocialOutcome::Reconciliation)==3,"Slow repair");
+static_assert(ResolveSocialOutcome(0,-10,true,true,1)==SocialOutcome::Rivalry,"Recurring workplace tension");
+static_assert(SocialExchangeDelta(-19,true,SocialOutcome::Rivalry)==-1,"Rivalry stops at hostility boundary");
 static_assert(SocialExchangeDelta(-20,true,SocialOutcome::Reconciliation)==0,"Hostile relationship protected");
 static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(4))==SocialOutcome::Disagreement,"Proud resident reacts more readily");
 static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(3))==SocialOutcome::Ordinary,"Patient resident tolerates friction");
@@ -119,8 +135,9 @@ constexpr double SocialPartnerWeight(int mutual,Temperament temperament){
  if(mutual>=15)return temperament==Temperament::Reserved?.75:.85;
  return temperament==Temperament::Warm?.90:1.0;
 }
-enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable };
+enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense };
 constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
+ if(outcome==SocialOutcome::Rivalry)return SocialReaction::Tense;
  if(outcome==SocialOutcome::Disagreement)return SocialReaction::Annoyed;
  if(outcome==SocialOutcome::Reconciliation)return SocialReaction::Reassured;
  if(mutual>=60)return SocialReaction::Pleased;
@@ -132,11 +149,13 @@ constexpr const char* SocialReactionName(SocialReaction reaction){
   case SocialReaction::Pleased:return "Pleased";
   case SocialReaction::Reassured:return "Reassured";
   case SocialReaction::Annoyed:return "Annoyed";
+  case SocialReaction::Tense:return "Tense";
   case SocialReaction::Comfortable:return "Comfortable";
   default:return "Neutral";
  }
 }
 constexpr double SocialReactionDuration(SocialReaction reaction,Temperament temperament){
+ if(reaction==SocialReaction::Tense)return 16.0;
  if(reaction==SocialReaction::Annoyed)return temperament==Temperament::Proud?24.0:12.0;
  if(reaction==SocialReaction::Reassured)return temperament==Temperament::Patient?20.0:12.0;
  return reaction==SocialReaction::Neutral?0.0:12.0;
