@@ -466,6 +466,16 @@ int main(){
   assert(PatrolProgressDeadline(27.f,100.f,90.f,29.f,30.f)==30.f);
   assert(PatrolProgressDeadline(30.f,100.f,90.f,30.f,30.f)==30.f);
   assert(PatrolProgressDeadline(10.f,100.f,std::numeric_limits<float>::quiet_NaN(),12.f,30.f)==12.f);
+  assert(FlightBlockedSince(10.f,-1.f,5.f,0.f)==10.f);
+  assert(FlightBlockedSince(11.f,10.f,5.f,.1f)==10.f);
+  assert(FlightBlockedSince(11.f,10.f,5.f,.5f)==-1.f);
+  assert(FlightBlockedSince(11.f,10.f,1.f,0.f)==-1.f);
+  assert(FlightBlockedSince(11.f,10.f,5.f,std::numeric_limits<float>::quiet_NaN())==-1.f);
+  assert(AbortBlockedFlight(D.Species,Id,EFlightMode::Circling,13.f,10.f));
+  assert(!AbortBlockedFlight(D.Species,Id,EFlightMode::Hovering,11.f,10.f));
+  assert(!AbortBlockedFlight(D.Species,Id,EFlightMode::Landing,13.f,10.f));
+  assert(!AbortBlockedFlight(D.Species,-1,EFlightMode::TakingOff,13.f,10.f));
+  assert(!AbortBlockedFlight(D.Species,Id,EFlightMode::TakingOff,13.f,-1.f));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -926,7 +926,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
-  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;
+  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1202,7 +1202,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
    DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
-   DragonPreviousMove=-1;DragonGroundBlockedSince=-1.f;
+   DragonPreviousMove=-1;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
    if(Mode==EFlightMode::Grounded)bDragonExtraAirPassUsed=false;
    bDragonDiveActive=false;
    DragonBreathPulses=0;
@@ -1411,6 +1411,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       }
      }
     }
+    if(bRegionalTactics&&Mode!=EFlightMode::Landing){
+     DragonFlightBlockedSince=MoonfallDragonTactics::FlightBlockedSince(Now,DragonFlightBlockedSince,float(Step.Size()),float(FVector::Dist(Origin,GetActorLocation())));
+     if(MoonfallDragonTactics::AbortBlockedFlight(DragonProfileId,DragonPopulationId,Mode,Now,DragonFlightBlockedSince)){
+      bDragonIdleFlight=false;
+      ChangeMode(EFlightMode::Landing);
+      return;
+     }
+    }
     if(Mode==EFlightMode::Landing&&(MoveHit.bBlockingHit||bStalled||(bAtLanding&&!bLandingSupported))&&Now>=DragonLandingRetryAt) {
      // Try one alternate supported pad per retry, never teleport or disable collision.
      DragonLandingRetryAt=Now+.4f;
@@ -1418,6 +1426,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      TryDragonLandingPad(DragonLandingCandidate);
     }
    }
+   if(WindupEndsAt>=0.f||bReadyInAir)DragonFlightBlockedSince=-1.f;
    if (Mode!=EFlightMode::Hovering) return;
    if (WindupEndsAt<0.f && !bReadyInAir && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
    Origin=GetActorLocation(); Offset=Target-Origin;

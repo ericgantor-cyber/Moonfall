@@ -141,6 +141,18 @@ inline bool AbortLowFlight(EFlightMode Mode,float Height,float Desired,float Ela
  return (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling||Mode==EFlightMode::Hovering)&&
   !ReachedFlightHeight(Height,Desired)&&std::isfinite(Elapsed)&&std::isfinite(Normal)&&Normal>0.f&&Elapsed>=Normal+2.f;
 }
+// Only count failed commanded motion, not deliberate hovering or windups.
+inline float FlightBlockedSince(float Now,float Previous,float Requested,float Actual){
+ if(!std::isfinite(Now)||!std::isfinite(Requested)||!std::isfinite(Actual)||Now<0.f||Requested<=1.f||Actual<0.f||Actual>=.5f)return -1.f;
+ return std::isfinite(Previous)&&Previous>=0.f&&Previous<=Now?Previous:Now;
+}
+inline bool AbortBlockedFlight(int Species,int PopulationId,EFlightMode Mode,float Now,float Since){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline||!std::isfinite(Now)||!std::isfinite(Since)||Since<0.f||Now<Since||
+    (Mode!=EFlightMode::TakingOff&&Mode!=EFlightMode::Circling&&Mode!=EFlightMode::Hovering))return false;
+ const float Delay=Kind==ETemperament::Skydancer?3.f:Kind==ETemperament::Stalker?2.5f:2.f;
+ return Now-Since>=Delay;
+}
 inline bool SafeFlightDetour(float Horizontal,float Height){
  return std::isfinite(Horizontal)&&std::isfinite(Height)&&Horizontal>=0.f&&Horizontal<=1050.f&&Height>=0.f&&Height<=500.f;
 }
@@ -437,7 +449,8 @@ inline bool PatrolAdvance(float Now,float Deadline,float Distance){
 inline float PatrolProgressDeadline(float Now,float BestDistance,float ActualDistance,float Deadline,float HardDeadline){
  if(!std::isfinite(Now)||!std::isfinite(BestDistance)||!std::isfinite(ActualDistance)||!std::isfinite(Deadline)||!std::isfinite(HardDeadline)||
     ActualDistance<0.f||BestDistance<0.f||Now>=HardDeadline||BestDistance-ActualDistance<5.f)return Deadline;
- return std::min(HardDeadline,std::max(Deadline,Now+8.f));
+ const float Renewed=Deadline>Now+8.f?Deadline:Now+8.f;
+ return Renewed<HardDeadline?Renewed:HardDeadline;
 }
 // Bounded ground repositioning when cover blocks sight, or when returning home.
 inline FGroundStep ObscuredStep(int Species,int PopulationId,float Distance,float Delta,bool Returning,int Attempt){
