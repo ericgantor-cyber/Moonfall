@@ -1598,13 +1598,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     InnStations.Add(Guest,Target);
     const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
     const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
-    if(MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize){
+    const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
+    if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink){
      const FTCHARToUTF8 StableSettlement(*Guest->SettlementId.ToString());
      const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
      const auto Event=MoonfallInnkeeper::EventFor(EventHour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),Day,true);
      if(Event!=MoonfallInnkeeper::CommunityEvent::None){
       const FTCHARToUTF8 StableResident(*Guest->ResidentId.ToString());
       const auto Seed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableResident.Get());
+      if(!MoonfallWorldPolicy::EveningPerformerEligible(Seed,Day,ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink))break;
       const auto Interest=MoonfallWorldPolicy::InterestFor(Seed).Kind;
       const bool bMatching=(Event==MoonfallInnkeeper::CommunityEvent::MusicNight&&Interest==MoonfallWorldPolicy::Interest::Music)
           ||(Event==MoonfallInnkeeper::CommunityEvent::StoryCircle&&Interest==MoonfallWorldPolicy::Interest::Storytelling);
