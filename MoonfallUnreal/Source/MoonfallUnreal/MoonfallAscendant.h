@@ -186,6 +186,32 @@ inline bool PortalNear(double DistanceSquared){
 inline bool PortalAllowed(bool IsExit,bool RealmReady,bool Defeated,bool HeroReady,bool Near){
  return RealmReady&&HeroReady&&Near&&(IsExit||!Defeated);
 }
+// Opt-in dedicated realm forecourt. Local coordinates in centimeters.
+// Separate from the throne chamber; travel remains an explicit portal action.
+struct FForecourtBlock{float X,Y,Z,SX,SY,SZ;};
+inline constexpr float ForecourtEntranceY=-6100.f,ForecourtReturnY=-8300.f;
+inline constexpr FForecourtBlock ForecourtBlocks[]={
+ {0,-7000,-60,60,50,1},
+ {-3000,-7000,150,1,50,4.2f},{3000,-7000,150,1,50,4.2f},
+ {0,-4500,150,60,1,4.2f},{0,-9500,150,60,1,4.2f},
+ {-1700,-8400,200,2,2,5},{1700,-8400,200,2,2,5},
+ {-1700,-7000,200,2,2,5},{1700,-7000,200,2,2,5},
+ {-1700,-5600,200,2,2,5},{1700,-5600,200,2,2,5},
+ {-450,-5900,280,2,2,6},{450,-5900,280,2,2,6},
+ {0,-5900,620,11,2,1},
+ {-2250,-7800,90,8,6,2},{2250,-7800,90,8,6,2}
+};
+inline constexpr int ForecourtBlockCount=sizeof(ForecourtBlocks)/sizeof(ForecourtBlocks[0]);
+inline constexpr bool ForecourtClear(float x,float y){
+ if(x<-2800.f||x>2800.f||y<-9300.f||y>-4700.f)return false;
+ for(int i=1;i<ForecourtBlockCount;++i){
+  const auto& b=ForecourtBlocks[i];
+  if(b.Z-b.SZ*50.f>=250.f)continue;
+  if(x>=b.X-b.SX*50.f-100.f&&x<=b.X+b.SX*50.f+100.f&&
+     y>=b.Y-b.SY*50.f-100.f&&y<=b.Y+b.SY*50.f+100.f)return false;
+ }
+ return true;
+}
 inline constexpr const char* RealmName="The Gate of Damnation";
 inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
 inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}
