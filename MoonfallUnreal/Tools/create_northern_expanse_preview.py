@@ -82,8 +82,8 @@ def main():
         continent.set_editor_property("b_enable_dragon_lairs", True)
         continent.rerun_construction_scripts()
         floors = continent.get_editor_property("dragon_lair_floors")
-        if floors is None or floors.get_instance_count() != 14:
-            raise RuntimeError("Dragon preview requires seven pads and seven trails")
+        if floors is None or floors.get_instance_count() != 28:
+            raise RuntimeError("Dragon preview requires fourteen pads and fourteen trails")
     weather = spawn(
         actor_subsystem, weather_class, (0.0, 0.0, 100.0),
         "Northern Expanse Weather Preview"
