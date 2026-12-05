@@ -2876,7 +2876,9 @@ int main(){
         self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed()||!GetWorld())return;",impact)
         self.assertLess(impact.index("if(bResolved||!HasAuthority()"),impact.index("bResolved=true;"))
         self.assertIn("InitialLifeSpan=3.5f;",projectile)
-        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+        self.assertIn("PrimaryActorTick.bStartWithTickEnabled=false;",projectile)
+        self.assertIn("bArcaneMotion=bSpellcaster&&",projectile)
+        self.assertIn("SetActorTickEnabled(bArcaneMotion)",projectile)
         self.assertIn("bSweepCollision=true;",projectile)
         self.assertLess(projectile.index("bResolved=true;",projectile.index("void AMoonfallEnemyProjectile::ResolveHeroImpact")),projectile.index("Hero->ApplyMoonfallDamageFrom("))
 
