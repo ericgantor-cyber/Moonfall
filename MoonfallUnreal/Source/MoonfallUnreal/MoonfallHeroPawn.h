@@ -498,6 +498,7 @@ public:
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
  bool CanOpenInnServices() const;
+ bool CanOpenCookServices() const;
  bool bInnDrinksMenu=false;
  int32 ActiveInnDrink=INDEX_NONE;
  double InnDrinkUntil=0.0;
@@ -517,7 +518,7 @@ public:
  void OnInnSpill(bool bDrink);
  // Optional summoned hearth-chef, floating utensils and meal VFX; never grants resources.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
- void OnArcaneMealServed(AMoonfallWorldNPC* Innkeeper,int32 MealChoice);
+ void OnArcaneMealServed(AMoonfallWorldNPC* FoodProvider,int32 MealChoice);
  int32 PendingInnService=INDEX_NONE;
  double InnConfirmAfter=0.0;
  int64 InnConfirmWallet=-1;
