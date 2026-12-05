@@ -227,5 +227,21 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor,source)
         self.assertEqual(len(PROFILES),118)
 
+    def test_cross_system_presentation_and_options(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        npc = (SRC / "MoonfallWorldNPC.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        options = (SRC / "MoonfallPerformanceAudit.h").read_text()
+        self.assertIn("TrackBossMusic(Dragon,Cue,Dragon->GetActorLocation())",source)
+        self.assertIn("Audio->TrackBossMusic(Source,Cue,Position)",source)
+        self.assertIn('Cue==FName(TEXT("DragonDefeat"))',source)
+        self.assertIn('DesiredCue==FName(TEXT("Inn.Clean"))',npc)
+        self.assertIn('DesiredCue==FName(TEXT("Resident.Story"))',npc)
+        self.assertIn("OptionsPerPage=7",options)
+        self.assertIn("OptionsPageStart(Hero->OptionsSelection)",hud)
+        self.assertIn("OptionsPageStart(OptionsSelection)",hero)
+        self.assertIn("VisibleRow>=0 && VisibleRow<PageRows",hero)
+
 if __name__ == "__main__":
     unittest.main()
