@@ -1141,7 +1141,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && !Hero->bInnDrinksMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
