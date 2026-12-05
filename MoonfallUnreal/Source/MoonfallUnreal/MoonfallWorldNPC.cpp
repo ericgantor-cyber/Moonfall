@@ -145,15 +145,18 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
  const bool bShow=GetWorld()&&!IsActorBeingDestroyed()&&!Observer.ContainsNaN()&&!GetActorLocation().ContainsNaN()
      &&FMath::IsFinite(Now)&&ShowKitchenFamiliar(bCooking,GetNetMode()!=NM_DedicatedServer,FVector::DistSquared(Observer,GetActorLocation()));
  if(!bShow){if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();return;}
+ // Recover safely if an externally removed visual component leaves a partial team.
+ for(const auto& Part:KitchenFamiliarParts)if(!IsValid(Part.Get())){ClearKitchenFamiliar();break;}
  const int32 DesiredChefs=KitchenChefCount(bCooking,true,FVector::DistSquared(Observer,GetActorLocation()),KitchenFamiliarParts.Num()/KitchenFamiliarPartsPerChef);
  const int32 DesiredParts=DesiredChefs*KitchenFamiliarPartsPerChef;
  // Remove only the distant-tier second familiar; keep the first intact.
  while(KitchenFamiliarParts.Num()>DesiredParts){if(IsValid(KitchenFamiliarParts.Last().Get()))KitchenFamiliarParts.Last()->DestroyComponent();KitchenFamiliarParts.Pop();}
- // Eleven non-colliding pieces per woolly kitchen spirit and utensil.
+ // Fifteen non-colliding pieces per spirit, utensil, cooking station and ingredients.
  // Use cooked engine primitives; no synchronous asset load, spawned NPC or Tick.
  if(KitchenFamiliarParts.Num()<DesiredParts){
   if(!IsValid(KitchenSphereMesh.Get())||!IsValid(KitchenCylinderMesh.Get())||!GetRootComponent())return;
   const FLinearColor Wool(.85f,.91f,1.f),Face(.23f,.20f,.32f),Gold(.92f,.63f,.22f),Magic(.35f,.78f,1.f);
+  const FLinearColor Iron(.16f,.19f,.23f),Wood(.38f,.20f,.10f),Herb(.30f,.73f,.32f);
   const auto Add=[this](UStaticMesh* Mesh,const FVector& Position,const FVector& Scale,const FLinearColor& Tint,const FRotator& Rotation=FRotator::ZeroRotator){
    if(KitchenFamiliarParts.Num()>=MoonfallInnkeeper::KitchenFamiliarPartCap)return;
    auto* Part=NewObject<UStaticMeshComponent>(this,NAME_None,RF_Transient);
@@ -185,18 +188,33 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
    Add(Sphere,Offset+FVector(88,0,24),FVector(.20,.20,.12),Hat);
    Add(Cylinder,Offset+FVector(90,30,18),FVector(.025,.025,.25),Gold,FRotator(0,0,55));
    Add(Sphere,Offset+FVector(90,40,27),Chef==0?FVector(.09,.07,.04):FVector(.14,.025,.05),Magic);
+   // A broth pot or chopping board and two magical ingredients.
+   Add(Cylinder,Offset+FVector(90,37,-4),Chef==0?FVector(.24,.24,.16):FVector(.27,.18,.035),Chef==0?Iron:Wood);
+   Add(Cylinder,Offset+FVector(90,37,4),Chef==0?FVector(.21,.21,.025):FVector(.18,.12,.02),Chef==0?Gold:Herb);
+   Add(Sphere,Offset+FVector(84,34,8),FVector(.055,.055,.055),Herb);
+   Add(Sphere,Offset+FVector(97,40,8),FVector(.05,.05,.05),Magic);
   }
   if(KitchenFamiliarParts.Num()!=DesiredParts){ClearKitchenFamiliar();return;}
  }
- // Small utensil motion rides the existing world pulse, not a new timer.
+ // Shared recipe stages keep both helpers coordinated. The cycle is
+ // cosmetic only, independent of paid meal recovery and buffs.
+ const float Cycle=FMath::Fmod(FMath::Max(Now,0.f),18.f);
+ const auto Stage=KitchenStageAt(FMath::FloorToInt(Cycle));
+ const float StageTime=FMath::Fmod(Cycle,6.f);
  for(int32 Chef=0;Chef<DesiredChefs;++Chef){
   const int32 Base=Chef*KitchenFamiliarPartsPerChef;
   const float Y=Chef==0?-40.f:40.f;
-  const float Phase=FMath::Fmod(Now,12.f)*(Chef==0?2.f:3.f);
-  const float Bob=3.f*FMath::Sin(Phase);
-  const float Stir=Chef==0?5.f*FMath::Cos(Phase):0.f;
+  const float Phase=StageTime*(Chef==0?2.f:3.f);
+  const float Bob=Stage==KitchenStage::Serve?8.f:3.f*FMath::Sin(Phase);
+  const float Stir=Stage==KitchenStage::Prepare&&Chef==0?5.f*FMath::Cos(Phase):0.f;
   if(IsValid(KitchenFamiliarParts[Base+9].Get()))KitchenFamiliarParts[Base+9]->SetRelativeLocation(FVector(90+Stir,Y+30,18+Bob));
   if(IsValid(KitchenFamiliarParts[Base+10].Get()))KitchenFamiliarParts[Base+10]->SetRelativeLocation(FVector(90+Stir,Y+40,27+Bob));
+  // During infusion the ingredients float above their pot/board, then
+  // settle together on the serving surface. No spawning each stage.
+  const float Lift=Stage==KitchenStage::Infuse?10.f+4.f*FMath::Sin(Phase):Stage==KitchenStage::Serve?3.f:0.f;
+  const float Orbit=Stage==KitchenStage::Infuse?5.f*FMath::Cos(Phase):0.f;
+  if(IsValid(KitchenFamiliarParts[Base+13].Get()))KitchenFamiliarParts[Base+13]->SetRelativeLocation(FVector(84+Orbit,Y+34,8+Lift));
+  if(IsValid(KitchenFamiliarParts[Base+14].Get()))KitchenFamiliarParts[Base+14]->SetRelativeLocation(FVector(97-Orbit,Y+40,8+Lift));
  }
 }
 bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep){
