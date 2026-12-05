@@ -49,6 +49,8 @@ public:
  // Registered live actors, not fabricated coordinates or per-frame world scans.
  void RegisterDragonObjective(int32 Id,int32 Kind,AActor* Actor);
  bool ToggleDragonTracking(int32 Id);
+ FString GetDragonTravelDestination() const;
+ bool TravelDragonTerritory();
  int32 GetTrackedDragon() const {return TrackedDragon;}
  bool GetDragonObjective(int32 Id,FVector& Location,FString& Label) const;
  int32 GetActiveDragonContracts() const {return DragonHunts.Count(DragonHunts.Accepted&~DragonHunts.Reported);}
