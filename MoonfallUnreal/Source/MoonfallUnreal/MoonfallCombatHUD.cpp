@@ -1040,6 +1040,7 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[8]=Hero->GetInnServiceLabel(10);Names[9]=Hero->GetInnServiceLabel(11);
     if(Hero->bInnDrinksMenu){for(int32 I=0;I<3;++I)Names[I]=Hero->GetInnServiceLabel(I+5);Names[3]=TEXT("Back to inn");}
    }
+   if(Hero->CanOpenCookServices())for(int32 I=0;I<4;++I)Names[3+I]=Hero->GetInnServiceLabel(8+I);
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
