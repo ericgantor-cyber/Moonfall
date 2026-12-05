@@ -12378,6 +12378,10 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  if (Cost < 1 || Cost > 30 || Salvage < Cost) return false;
  const FName Id = Resident->ResidentId;
  const FName Faction = Resident->FactionId;
+ const FTCHARToUTF8 ContractId(*Id.ToString());
+ const auto ForgeRequirement=MoonfallQuestJournal::ForgeContract(ContractId.Get());
+ const auto ContractRune=MoonfallRuneSockets::RegionalVictoryRune(ForgeRequirement.Zone,3,Level);
+ const auto PreviousContractRuneBag=RuneLedger.Bag;
  // One stable decision per authored contract, independent of spawn instance.
  const FName DecisionId(*FString::Printf(TEXT("Contract.%s"),*Id.ToString()));
  if(ResolvedMoralityChoices.Contains(DecisionId)||ResolvedMoralityChoices.Num()>=1024)return false;
@@ -12407,6 +12411,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  Salvage -= Cost;
  WalletCopper=PreviousWallet+Coins;
  ResidentQuestStates.Add(Id, 2);
+ if(ContractRune!=MoonfallRuneSockets::Rune::Empty)RuneLedger.Bag.Grant(ContractRune);
  ResolvedMoralityChoices.Add(DecisionId,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::HelpResident));
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(PreviousAlignment,MoonfallWorldPolicy::MoralityChoice::HelpResident,true,false);
  ResidentBonds.Add(Id, FMath::Clamp(PreviousBond + 6, -100, 100));
@@ -12429,6 +12434,7 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   SpellPowerMultiplier = PreviousSpellPower;
   Salvage = PreviousSalvage;
   WalletCopper=PreviousWallet;
+  RuneLedger.Bag=PreviousContractRuneBag;
   if(AfterGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,BeforeGrievance);
   ResidentQuestStates.Add(Id, 1);
   MoralityAlignment=PreviousAlignment;
