@@ -790,6 +790,11 @@ void AMoonfallWorldNPC::RecordAmbientSocialReaction(FName Reaction,double Durati
  if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(DurationSeconds))return;
  const double Now=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(Now))return;
+ // Ordinary greetings should not erase a stronger, still-active reaction.
+ if(Now<AmbientSocialReactionUntil){
+  const FTCHARToUTF8 Previous(*AmbientSocialReaction.ToString()),Incoming(*Reaction.ToString());
+  if(MoonfallWorldPolicy::AmbientReactionPriority(Incoming.Get())<MoonfallWorldPolicy::AmbientReactionPriority(Previous.Get()))return;
+ }
  AmbientSocialReaction=Reaction;
  AmbientSocialReactionUntil=Now+FMath::Clamp(DurationSeconds,0.0,30.0);
 }
