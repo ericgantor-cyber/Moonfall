@@ -1120,7 +1120,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     ChangeMode(EFlightMode::Landing);
     return;
    }
-   const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(650.f*SafeAIDelta);
+   const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(MoonfallDragonTactics::DiveSpeed(DragonProfileId,DragonPopulationId)*SafeAIDelta);
    FHitResult Hit;
    AddActorWorldOffset(Step,true,&Hit);
    const FVector Actual=GetActorLocation();
@@ -1167,10 +1167,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     Destination.Z+=MoonfallDragonTactics::LandingClearance(float((Origin-Destination).Size2D()),float(Origin.Z-Destination.Z));
    }
    if (Mode==EFlightMode::Circling) {
-    const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f + MoonfallDragonTactics::OrbitOffset(DragonProfileId,DragonPopulationId);
+    const double Angle=MoonfallDragonTactics::OrbitAngle(DragonProfileId,DragonPopulationId,Now);
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
-   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=Tactics.Altitude;
-   if (WindupEndsAt<0.f) {
+   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) {
+    Destination.Z+=Tactics.Altitude;
+    if(Mode==EFlightMode::Hovering&&bEngaged){
+     const FVector Flat(Target.X-DungeonHomePosition.X,Target.Y-DungeonHomePosition.Y,0.f);
+     Destination+=Flat.GetSafeNormal2D()*MoonfallDragonTactics::HoverAdvance(DragonProfileId,DragonPopulationId,float(Flat.Size2D()));
+    }
+   }
+   const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
+     &&MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline
+     &&Origin.Z>=DungeonHomePosition.Z+Tactics.Altitude*.75f
+     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)>=0;
+   if (WindupEndsAt<0.f&&!bReadyInAir) {
     FHitResult MoveHit;
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
     if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
@@ -1196,7 +1206,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
    if (Mode!=EFlightMode::Hovering) return;
-   if (WindupEndsAt<0.f && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
+   if (WindupEndsAt<0.f && !bReadyInAir && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
    Origin=GetActorLocation(); Offset=Target-Origin;
   }
   FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
@@ -1244,7 +1254,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight) {
     bDragonDiveActive=true;
     bDragonDiveHit=false;
-    DragonDiveDeadline=Now+2.f;
+    DragonDiveDeadline=Now+MoonfallDragonTactics::DiveDuration(DragonProfileId,DragonPopulationId,float((DragonDiveEnd-Origin).Size()));
     DragonBehavior=FText::FromString(TEXT("DIVING"));
     OnDragonBehaviorChanged(DragonBehavior);
     return;
