@@ -9,7 +9,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('SocialRole==FName(TEXT("Innkeeper"))', npc)
         self.assertIn("LivingIntent=InnActivity", npc)
         self.assertIn("bRoutineHome=true", npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
         self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
         self.assertIn("if(IsProtectedResident())return 0.f", npc)
 
@@ -36,7 +36,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("return CookActivity(Now", npc)
         for duty in ("Cooking Breakfast", "Cleaning Kitchen and Preparing Lunch", "Preparing Ingredients and Stock", "Cooking Supper", "Securing the Kitchen"):
             self.assertIn(duty, npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
 
     def test_maid_duties_and_protection(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
@@ -45,7 +45,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("return MaidActivity(Now", npc)
         for duty in ("Making Beds", "Cleaning Guest Rooms", "Washing Linens", "Serving Supper", "Serving Drinks", "Helping Guests Find Shelter"):
             self.assertIn(duty, npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
 
     def test_transaction_order_and_confirmation(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
@@ -70,6 +70,14 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("DrinkDuration(5)<DrinkDuration(6)", policy)
         self.assertIn("WalkScale(7)<WalkScale(6)", policy)
 
+    def test_guest_rest_presentation_requires_arrival(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        gate = npc.split("const bool bAtGuestLodging=",1)[1].split("const FName PatronCue=",1)[0]
+        for guard in ("bGuest", "!bVisiting", "!bReturningFromInn", "bSafePatron", 'LivingIntent==TEXT("Resting in Lodging")', "FMath::Square(38.0)", "AuthoredHomeLocation.Z"):
+            self.assertIn(guard, gate)
+        self.assertIn('bAtGuestLodging?FName(TEXT("Inn.Rest"))', npc)
+        self.assertIn("else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", npc)
+
     def test_gathering_station_allocation_is_bounded_and_prioritizes_guests(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         station = mode.split("TMap<FName,uint8> InnOccupiedStations;",1)[1].split("const int32 ResidentCountAtStart",1)[0]
@@ -92,7 +100,7 @@ class InnkeeperIntegration(unittest.TestCase):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
-        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
+        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
             self.assertIn(token, npc)
         for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(Guest->SettlementId)", "InnStations.Find(NPC)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
             self.assertIn(token, mode)
