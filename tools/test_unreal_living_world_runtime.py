@@ -3189,6 +3189,17 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_fulfilled_broken_promise_repairs_grievance_without_erasing_history(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("GrievanceAfterKeptPromise(40,true,true)==30",policy)
+        self.assertIn("GrievanceAfterKeptPromise(5,true,true)==1",policy)
+        complete=hero.split("bool AMoonfallHeroPawn::CompleteResidentQuest(",1)[1]
+        self.assertIn("GetResidentDialogueOutcome(Id)==static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Betrayal)",complete)
+        self.assertLess(complete.index("ResidentGrievances.Add(Id,AfterGrievance)"),complete.index("if (!SaveWorldProgress())"))
+        self.assertIn("if(AfterGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,BeforeGrievance)",complete)
+        self.assertIn("Promise fulfilled; previous betrayal remembered.",hero)
+
     def test_betrayal_counts_toward_local_welfare_and_dark_path(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
