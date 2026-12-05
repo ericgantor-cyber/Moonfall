@@ -10,6 +10,11 @@
 int main(){
  using namespace MoonfallDragons;
  assert(MoonfallDragonPopulation::Valid());
+ assert(MoonfallDragonPopulation::StepRegion(0,-1)==0&&MoonfallDragonPopulation::StepRegion(16,1)==16);
+ assert(MoonfallDragonPopulation::PageRows(650.f)==16&&MoonfallDragonPopulation::PageStart(13,5,14)==10);
+ assert(MoonfallDragonPopulation::CanRetire(4300.f,400.f,400.f));
+ assert(!MoonfallDragonPopulation::CanRetire(4200.f,400.f,400.f)&&!MoonfallDragonPopulation::CanRetire(5000.f,399.f,400.f));
+ assert(!MoonfallDragonPopulation::CanRetire(std::numeric_limits<float>::quiet_NaN(),400.f,400.f));
  MoonfallDragonPopulation::FDefeats Population;
  int Total=0;
  for(int R=0;R<MoonfallDragonPopulation::RegionCount;++R){
