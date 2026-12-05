@@ -90,6 +90,35 @@ constexpr FTactics Individual(int Species,int PopulationId){
 constexpr float OrbitOffset(int Species,int PopulationId){
  return Temperament(Species,PopulationId)==ETemperament::Baseline?0.f:float(PopulationId%17)*.3696f;
 }
+// A continuous orbit never asks the dragon to travel faster than its flight speed.
+inline double OrbitAngle(int Species,int PopulationId,double Seconds){
+ if(!Get(Species)||!std::isfinite(Seconds)||Seconds<0.0)return 0.0;
+ const auto T=Individual(Species,PopulationId);
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const bool Reverse=D.Id>=0&&D.Species==Species&&(D.Slot/4)%2!=0;
+ const double Rate=Bounded(.75f*T.FlightSpeed/T.Radius,.35f,.8f)*(Reverse?-1.0:1.0);
+ return std::fmod(Seconds*Rate+double(Species)*.7+OrbitOffset(Species,PopulationId),6.283185307179586);
+}
+// Hover toward a reachable target instead of waiting above the roost indefinitely.
+inline float HoverAdvance(int Species,int PopulationId,float Horizontal){
+ if(!Get(Species)||!std::isfinite(Horizontal)||Horizontal<0.f||Temperament(Species,PopulationId)==ETemperament::Baseline)return 0.f;
+ const auto T=Individual(Species,PopulationId);
+ return Bounded(Horizontal-T.PreferredRange,0.f,450.f);
+}
+constexpr float DiveSpeed(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return 720.f;
+ case ETemperament::Skydancer:return 760.f;
+ case ETemperament::Sentinel:return 600.f;
+ case ETemperament::Stalker:return 700.f;
+ default:return 650.f;
+ }
+}
+inline float DiveDuration(int Species,int PopulationId,float Distance){
+ if(!Get(Species)||!std::isfinite(Distance)||Distance<0.f)return 0.f;
+ if(Temperament(Species,PopulationId)==ETemperament::Baseline)return 2.f;
+ return Bounded(Distance/DiveSpeed(Species,PopulationId)+.25f,.75f,2.5f);
+}
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
