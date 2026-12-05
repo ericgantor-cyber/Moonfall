@@ -1106,11 +1106,13 @@ void AMoonfallHeroPawn::BeginPlay() {
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MusicVolume"),MusicVolume,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("AmbienceVolume"),AmbienceVolume,GGameUserSettingsIni);
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),MasterVolume,GGameUserSettingsIni);
+  GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("DialogueVolume"),DialogueVolume,GGameUserSettingsIni);
  }
  MusicVolume=FMath::IsFinite(MusicVolume)?FMath::Clamp(MusicVolume,0.f,1.f):1.f;
  AmbienceVolume=FMath::IsFinite(AmbienceVolume)?FMath::Clamp(AmbienceVolume,0.f,1.f):1.f;
  MasterVolume=FMath::IsFinite(MasterVolume)?FMath::Clamp(MasterVolume,0.f,1.f):1.f;
- if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){Audio->SetSfxVolume(SfxVolume);Audio->SetMusicVolume(MusicVolume);Audio->SetAmbienceVolume(AmbienceVolume);Audio->SetMasterVolume(MasterVolume);}
+ DialogueVolume=FMath::IsFinite(DialogueVolume)?FMath::Clamp(DialogueVolume,0.f,1.f):1.f;
+ if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>()){Audio->SetSfxVolume(SfxVolume);Audio->SetMusicVolume(MusicVolume);Audio->SetAmbienceVolume(AmbienceVolume);Audio->SetMasterVolume(MasterVolume);Audio->SetDialogueVolume(DialogueVolume);}
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
  // Keep the inventory-selected combat hand across relaunches without changing
  // the established world-save schema or risking a checkpoint migration.
@@ -6826,6 +6828,11 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetMasterVolume(MasterVolume);
   if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),TEXT("MasterVolume"),MasterVolume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
   return;
+ } else if(OptionsSelection==13){
+  DialogueVolume=FMath::Clamp(FMath::RoundToFloat((DialogueVolume+Direction*0.1f)*10.f)/10.f,0.f,1.f);
+  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetDialogueVolume(DialogueVolume);
+  if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),TEXT("DialogueVolume"),DialogueVolume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
+  return;
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
@@ -10319,6 +10326,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
  return Nearest;
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
+ if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->StopDialogue(this);
  ClearInnConfirmation();bInnDrinksMenu=false;
  bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;bConfirmCourtshipEnd=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
@@ -11988,6 +11996,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
    if(!ValidChoice(Choice))return false;
    ResidentFeedbackMessage=GetResidentFollowupReply(Choice);
+   if(GetWorld()&&IsValid(Resident))if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(this,Resident,Resident->FindDialogueRecording(ResidentFeedbackMessage));
    ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
   }
   if(Choice==TopicCount){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
@@ -11995,6 +12004,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(!ValidTopic(Choice))return false;
   ResidentFeedbackMessage=GetResidentTopicReply(Choice);
   if(ResidentFeedbackMessage.IsEmpty())return false;
+  if(GetWorld()&&IsValid(Resident))if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(this,Resident,Resident->FindDialogueRecording(ResidentFeedbackMessage));
   ResidentActiveTopic=Choice;ResidentContextSelection=0;
   ResidentFeedbackUntil=0.f; // Topic replies remain visible until another choice.
   return true;
