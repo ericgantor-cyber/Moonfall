@@ -45,6 +45,18 @@ int main(){
   assert(T.Radius>=180&&T.Radius<=350&&T.FlightSpeed>=200&&T.FlightSpeed<=350);
   assert(T.GroundSpeed>=90&&T.GroundSpeed<=170&&T.Recovery>=1.5f&&T.Recovery<=2.5f);
   assert(T.PreferredRange>=150&&T.PreferredRange<=450&&T.Recovery==Again.Recovery);
+  const auto Breath=MoonfallDragonBreath::Individual(D.Species,Id);
+  const auto Legacy=MoonfallDragonBreath::Individual(D.Species,-1);
+  const auto* SpeciesBreath=MoonfallDragonBreath::Get(D.Species);
+  assert(SpeciesBreath&&Legacy.Pulses==SpeciesBreath->Pulses&&Legacy.Interval==SpeciesBreath->Interval&&Legacy.ConeCos==SpeciesBreath->ConeCos);
+  assert(Breath.Pulses>=3&&Breath.Pulses<=6&&Breath.Interval>=.25f&&Breath.Interval<=.6f);
+  assert(Breath.ConeCos>=.4f&&Breath.ConeCos<=.8f&&Breath.TotalScale==Legacy.TotalScale);
+  assert(std::abs(MoonfallDragonBreath::PulseScale(Breath)*Breath.Pulses-Legacy.TotalScale)<.0001f);
+  assert(MoonfallDragonBreath::Inside(Breath,100.f,300.f,Breath.ConeCos));
+  assert(!MoonfallDragonBreath::Inside(Breath,100.f,300.f,Breath.ConeCos-.001f));
+  assert(!MoonfallDragonBreath::Inside(Breath,301.f,300.f,1.f));
+  const auto Mismatch=MoonfallDragonBreath::Individual((D.Species+1)%Count,Id);
+  assert(Mismatch.ConeCos==MoonfallDragonBreath::Get((D.Species+1)%Count)->ConeCos);
   const int Move=Pick(D.Species,EFlightMode::Grounded,100.f,0,-1,Id);
   assert(Move>=0&&BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Move))->Reach>=120.f);
   assert(Pick(D.Species,EFlightMode::Landing,100.f,0,-1,Id)==-1);
