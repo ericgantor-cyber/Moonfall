@@ -54,7 +54,7 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
  void AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr);
+                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr, bool bInnEventLead=false);
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
@@ -82,6 +82,7 @@ private:
  double AmbientSocialReactionUntil=0.0;
  FName LastPatronPresentationCue=NAME_None;
  FName CurrentInnCommunityEvent=NAME_None;
+ FName CurrentInnEntertainmentRole=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
@@ -144,6 +145,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalInterest() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalAspiration() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnCommunityEvent() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnEntertainmentRole() const;
+ // Optional cosmetic presentation. None/None ends the previous role.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
+ void OnInnEntertainmentChanged(FName Event,FName Role);
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FName FactionId = FName(TEXT("Wanderers"));
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC", meta=(ClampMin="50.0", ClampMax="400.0")) float InteractRange = 240.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") int32 InteractionCount = 0;
