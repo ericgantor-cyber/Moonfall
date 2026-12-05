@@ -63,6 +63,12 @@ public:
  FVector GetStartingSanctuaryLocation() const;
  void ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase);
  void NotifyDamnationVictory(const AMoonfallEnemy* Boss);
+ bool TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply);
+ void NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy);
+ bool IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const;
+ private:
+ int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1;
+ public:
  // Optional authored same-world portal. No automatic campaign placement.
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationReturnAnchor;
