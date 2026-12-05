@@ -741,6 +741,18 @@ bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
  return !bHit || Hit.GetActor() == this;
 }
 FString AMoonfallWorldNPC::GetRaceName() const { return FString(MoonfallRaces::Name(RaceId)); }
+void AMoonfallWorldNPC::RecordAmbientSocialReaction(FName Reaction,double DurationSeconds){
+ if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(DurationSeconds))return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return;
+ AmbientSocialReaction=Reaction;
+ AmbientSocialReactionUntil=Now+FMath::Clamp(DurationSeconds,0.0,30.0);
+}
+FName AMoonfallWorldNPC::GetAmbientSocialReaction() const {
+ if(!GetWorld()||IsActorBeingDestroyed())return NAME_None;
+ const double Now=GetWorld()->GetTimeSeconds();
+ return FMath::IsFinite(Now)&&Now<AmbientSocialReactionUntil?AmbientSocialReaction:NAME_None;
+}
 FString AMoonfallWorldNPC::GetSocialTemperament() const {
  if(ResidentId.IsNone())return TEXT("Balanced");
  const FTCHARToUTF8 StableId(*ResidentId.ToString());
