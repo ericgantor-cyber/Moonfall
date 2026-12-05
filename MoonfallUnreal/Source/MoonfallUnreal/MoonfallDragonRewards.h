@@ -18,7 +18,15 @@ inline constexpr FReward Rewards[]={
  {"Ironhide scales","Ironheart Medallion","Ironhide hunter's relic",5,2,5},
  {"Thundercrest scales","Thunder Crest Brooch","Thundercrest hunter's relic",6,2,6},
  {"Spectral scales","Ghostlight Focus","Spectral hunter's relic",4,2,4},
- {"Ashen scales","Cinder Crown","Ashen hunter's relic",5,2,5}
+ {"Ashen scales","Cinder Crown","Ashen hunter's relic",5,2,5},
+ {"Tidefang scales","Tide Pearl Pendant","Tidefang hunter's relic",4,2,4},
+ {"Amber scales","Amber Eye Charm","Amber hunter's relic",5,2,5},
+ {"Glacier scales","Glacier Ward","Glacier hunter's relic",6,2,6},
+ {"Runebound scales","Runebound Focus","Runebound hunter's relic",4,2,4},
+ {"Sandglass scales","Sandglass Lens","Sandglass hunter's relic",5,2,5},
+ {"Verdant scales","Elder Seed Charm","Verdant hunter's relic",6,2,6},
+ {"Obsidian scales","Obsidian Aegis","Obsidian hunter's relic",4,2,4},
+ {"Soulfire scales","Soulfire Lantern Relic","Soulfire hunter's relic",5,2,5}
 };
 constexpr const FReward* Get(int Id){return MoonfallDragons::Profile(Id)?&Rewards[Id]:nullptr;}
 // Basis points: only one equipped hunt relic contributes at a time.
@@ -39,7 +47,15 @@ inline constexpr FBonuses Bonuses[]={
  {0,0,0,0,500,0,250},
  {250,400,0,0,0,0,0},
  {0,0,450,0,0,350,0},
- {0,0,0,350,0,0,450}
+ {0,0,0,350,0,0,450},
+ {0,0,0,200,0,400,0},
+ {200,0,0,0,250,0,0},
+ {0,0,0,0,400,0,300},
+ {0,0,350,0,0,400,0},
+ {200,300,0,0,0,0,0},
+ {0,0,0,250,0,0,400},
+ {0,0,0,200,500,0,0},
+ {0,350,350,0,0,0,0}
 };
 constexpr FBonuses Bonus(int Id){return Get(Id)?Bonuses[Id]:FBonuses{};}
 static_assert(sizeof(Bonuses)/sizeof(Bonuses[0])==MoonfallDragons::Count,"Relic bonus catalog");
