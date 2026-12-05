@@ -721,7 +721,8 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
-  Reaction = FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("Welcome to the hearth. A hot meal and a place to rest await."):TEXT("Browse my wares when the market opens."));
+  Reaction = SocialRole==FName(TEXT("Innkeeper")) && !Greeting.IsEmpty() && !Greeting.EqualTo(FText::FromString(TEXT("The road stretches on. Need directions?")))
+      ? Greeting : FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("Welcome to the hearth. A hot meal and a place to rest await."):TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam
