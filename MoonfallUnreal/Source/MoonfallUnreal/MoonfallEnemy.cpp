@@ -540,7 +540,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = DragonProfileId>=0 ? MoonfallDragons::ResolvePhase(DragonProfileId,BossPhase,Health,MaxHealthAtSpawn) : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const int32 NewPhase = DragonProfileId>=0 ? 1 : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -949,37 +949,60 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
   return;
  }
- // Opt-in anchored dragon encounters use the shared boss phase and damage
- // pipeline. A dive is presently a locked line strike, not a flight animation.
- if (const auto* Dragon=MoonfallDragons::Profile(DragonProfileId)) {
+ // Opt-in dragon actors cycle through flight, hover, landing and ground combat.
+ // The authored spawn position must be a clear landing pad; all motion sweeps collision.
+ if (MoonfallDragons::Profile(DragonProfileId)) {
   if (!HasAuthority()) return;
+  using namespace MoonfallDragons;
+  auto Mode=static_cast<EFlightMode>(DragonFlightMode);
   const FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
   const FVector Offset=Target-Origin;
-  const bool bEngaged=FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f)
-    && FMath::Abs(Offset.Z)<=250.f;
+  const bool bEngaged=FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
+  if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
+  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged;
+  auto ChangeMode=[&](EFlightMode NewMode) {
+   Mode=NewMode;
+   DragonFlightMode=static_cast<int32>(Mode);
+   DragonModeUntil=Now+ModeDuration(Mode);
+   WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
+   NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+   OnDragonBehaviorChanged(DragonBehavior);
+  };
+  const bool bAtHome=FVector::DistSquared(Origin,DungeonHomePosition)<=FMath::Square(12.f);
+  if (DragonModeUntil<0.f) ChangeMode(bGroundOnly?EFlightMode::Landing:EFlightMode::Circling);
+  else if (bGroundOnly && Mode!=EFlightMode::Grounded && Mode!=EFlightMode::Landing) ChangeMode(EFlightMode::Landing);
+  else if (Mode==EFlightMode::Landing && bAtHome) ChangeMode(EFlightMode::Grounded);
+  else if (Now>=DragonModeUntil && Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
+   if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
+  }
+  if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
+  if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
+   FVector Destination=DungeonHomePosition;
+   if (Mode==EFlightMode::Circling) {
+    const float Angle=FMath::Fmod(Now,100.f)*0.8f;
+    Destination+=FVector(FMath::Cos(Angle)*260.f,FMath::Sin(Angle)*260.f,300.f);
+   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=300.f;
+   if (WindupEndsAt<0.f) {
+    FHitResult MoveHit;
+    AddActorWorldOffset((Destination-Origin).GetClampedToMaxSize(260.f*SafeAIDelta),true,&MoveHit);
+   }
+   if (Mode!=EFlightMode::Hovering) return;
+   if (WindupEndsAt<0.f && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
+  }
   FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
-  SightParams.AddIgnoredActor(this);
-  SightParams.AddIgnoredActor(Hero);
+  SightParams.AddIgnoredActor(this); SightParams.AddIgnoredActor(Hero);
   FHitResult Sight;
   const bool bClear=bEngaged && !GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
-  if (DragonPresentedPhase!=BossPhase) {
-   DragonPresentedPhase=BossPhase;
-   DragonAttackSequence=0;
-   const char* FormName=MoonfallDragons::Form(DragonProfileId,BossPhase);
-   DragonForm=FText::FromString(UTF8_TO_TCHAR(FormName?FormName:Dragon->Name));
-   OnDragonFormChanged(DragonForm,BossPhase);
-   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()
-       ||Health<=0.f||Hero->Health<=0.f) return;
-  }
   if (!bClear) {
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    return;
   }
   if (WindupEndsAt>=0.f) {
-   const auto* Move=MoonfallDragons::SelectMove(DragonProfileId,DragonCommittedPhase,DragonCommittedSequence);
-   if (!Move || DragonCommittedPhase!=BossPhase) {
+   const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedPhase),DragonCommittedSequence);
+   if (!Move || DragonCommittedPhase!=DragonFlightMode) {
     WindupEndsAt=-1.f; BossWarningEndTime=-1.f; return;
    }
    if (Now<WindupEndsAt) {
@@ -988,17 +1011,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
-   NextAttackAt=Now+MoonfallDragons::Recovery(BossPhase);
+   NextAttackAt=Now+2.f;
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=Offset.SizeSquared()<=FMath::Square(Move->Reach)
-    && (Move->Shape==MoonfallDragons::EShape::Ring || Flat.IsNearlyZero()
-      || (Move->Shape==MoonfallDragons::EShape::Cone
+    && (Move->Shape==EShape::Ring || Flat.IsNearlyZero()
+      || (Move->Shape==EShape::Cone
        ? FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)>=0.5f
        : Forward>=0.f && (Flat-LockedAttackDirection*Forward).SizeSquared()<=FMath::Square(100.f)));
    if (bInside) {
-    const float Damage=AttackDamage*Move->DamageScale;
-    const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,Origin);
+    const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Origin);
     if (IsValid(this)&&!IsActorBeingDestroyed()&&Health>0.f) {
      if (bParried) ApplyPostureDamage(ParryPostureDamage);
      else OnEnemyAttack();
@@ -1006,10 +1028,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    return;
   }
-  const auto* Next=MoonfallDragons::SelectMove(DragonProfileId,BossPhase,DragonAttackSequence);
-  if (Next && Now>=NextAttackAt && Offset.SizeSquared()<=FMath::Square(Next->Reach-20.f)) {
-   DragonCommittedPhase=BossPhase;
-   DragonCommittedSequence=DragonAttackSequence++;
+  if (Now<NextAttackAt) return;
+  // Skip out-of-range melee options, so ranged players still face breath pressure.
+  for (unsigned Try=0;Try<7;++Try) {
+   const unsigned Sequence=DragonAttackSequence++;
+   const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
+   if (!Next||Offset.SizeSquared()>FMath::Square(Next->Reach-20.f)) continue;
+   DragonCommittedPhase=DragonFlightMode;
+   DragonCommittedSequence=Sequence;
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
    CurrentWindup=Next->Windup;
@@ -1019,6 +1045,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DungeonBossAttackWarningDuration=CurrentWindup;
    bDungeonBossAttackDodgeOnly=false;
    OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,LockedAttackDirection,Next->Reach,CurrentWindup);
+   break;
   }
   return;
  }
