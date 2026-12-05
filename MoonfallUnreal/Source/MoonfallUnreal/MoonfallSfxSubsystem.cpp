@@ -64,7 +64,7 @@ const TCHAR* const CueNames[]={
  TEXT("MusicEclipse"),
  TEXT("MusicSanctuary"),
  TEXT("MusicCombat"),
- TEXT("MusicBoss")
+ TEXT("MusicBoss"), TEXT("AmbDungeon"), TEXT("MusicDungeon")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
