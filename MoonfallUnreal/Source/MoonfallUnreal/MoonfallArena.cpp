@@ -1046,6 +1046,9 @@ void AMoonfallArena::UpdateCampaignDragonPopulation() {
    if(Distance>2800.f)bDragonWaitForDeparture[Zone]=false;
    continue;
   }
+ if(IsValid(CampaignDragons[Zone])&&MoonfallDragonPopulation::CanRetire(Distance,CampaignDragons[Zone]->Health,CampaignDragons[Zone]->GetMaxHealthAtSpawn())){
+  CampaignDragons[Zone]->Destroy();CampaignDragons[Zone]=nullptr;
+ }
   if(IsValid(CampaignDragons[Zone])||Distance>2400.f||Distance<1500.f)continue;
   const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(Zone));
   if(D.Id<0)continue;
