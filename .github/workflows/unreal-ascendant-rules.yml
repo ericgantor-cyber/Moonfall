@@ -4,6 +4,7 @@ on:
     paths:
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAscendant.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationDistrictQuest.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationPolitics.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.cpp'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp'
