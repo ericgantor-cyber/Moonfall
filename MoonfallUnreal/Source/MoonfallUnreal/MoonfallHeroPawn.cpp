@@ -6035,6 +6035,17 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  return true;
 }
 
+int32 AMoonfallHeroPawn::GetRegionalCraftCost(int32 BaseCost) const {
+ if(!GetWorld()||!IsCompanionPartyRestoreReady()||IsNearStartingSanctuary())return BaseCost;
+ const FVector Location=GetActorLocation();
+ if(Location.ContainsNaN()||Location.Y>-1800.f)return BaseCost;
+ const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>();
+ if(!IsValid(Mode))return BaseCost;
+ const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Location.X);
+ if(Zone<0||Zone>=MoonfallLivingSimulation::RegionCount)return BaseCost;
+ return MoonfallMoney::RegionalCraftCost(BaseCost,GetDefeatedDungeonBossCount(Zone),Mode->GetRegionalDanger(Zone));
+}
+
 bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
 {
  if (!HasAuthority() || !GetWorld() || IsActorBeingDestroyed() || !bWorldProgressInitialized || bWorldProgressLoadInProgress
@@ -6061,7 +6072,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
      MoonfallEquipmentLayout::EInventoryOperation::Reforge)) return false;
  // Reforge always yields a different nonzero affix, including for a
  // traitless Rare item. Weapon results are deterministic.
- const int32 Cost = MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity);
+ const int32 Cost = GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity));
  if (Cost<=0||Salvage < Cost) return false;
  // Weapons advance a predictable rune cycle; other slots retain their
  // existing random reforge behavior and economy.
@@ -6124,7 +6135,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
      MoonfallEquipmentLayout::EInventoryOperation::Ascend)) return false;
  // Rising rank requires progressively more materials, but costs remain
  // bounded. Validate the entire transaction before editing inventory.
- const int32 Cost = 20 + Tier * 3 + Rarity * 15;
+ const int32 Cost = GetRegionalCraftCost(20 + Tier * 3 + Rarity * 15);
  if (Salvage < Cost) return false;
  const int32 EquippedCode = GetEquipmentSlotCode(Slot);
  const bool bAscendingEquipped = Code == EquippedCode;
