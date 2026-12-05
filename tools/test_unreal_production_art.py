@@ -7,6 +7,56 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_expanded_resident_motion_preserves_original_rigs(self):
+        import base64
+        import struct
+        common = {"Concerned","Hopeful","Reassured","Jealous","Annoyed","Tense",
+                  "Disappointed","Pleased","Comfortable","Wave","Bow"}
+        roles = {"FirstlightCivilian":{"Cook","Clean","Serve","Study"},
+                 "FirstlightMerchant":{"InspectGoods","Negotiate","Restock"},
+                 "FirstlightQuestkeeper":{"ExplainPlan","WarnDanger","CelebrateCompletion"}}
+        for name, work in roles.items():
+            with self.subTest(role=name):
+                original = json.loads((ART / "Rigs" / ("SK_MF_"+name+".gltf")).read_text())
+                expanded = json.loads((ART / "Rigs" / ("SK_MF_"+name+"_ExpandedMotion.gltf")).read_text())
+                self.assertEqual(expanded["skins"],original["skins"])
+                self.assertEqual(expanded["meshes"],original["meshes"])
+                self.assertEqual(expanded["materials"],original["materials"])
+                self.assertEqual(expanded["nodes"][:-1],original["nodes"][:-1])
+                old_data=base64.b64decode(original["buffers"][0]["uri"].split(",",1)[1],validate=True)
+                data=base64.b64decode(expanded["buffers"][0]["uri"].split(",",1)[1],validate=True)
+                self.assertEqual(len(data),expanded["buffers"][0]["byteLength"])
+                self.assertTrue(data.startswith(old_data))
+                count=len(original["animations"])
+                self.assertEqual(expanded["animations"][:count],original["animations"])
+                self.assertEqual(expanded["accessors"][:len(original["accessors"])],original["accessors"])
+                self.assertEqual(expanded["bufferViews"][:len(original["bufferViews"])],original["bufferViews"])
+                new=expanded["animations"][count:]
+                self.assertEqual({a["name"] for a in new},common|work)
+                self.assertEqual(len(new),len(common|work))
+                def read(index,size):
+                    a=expanded["accessors"][index]
+                    v=expanded["bufferViews"][a["bufferView"]]
+                    self.assertEqual(a["componentType"],5126)
+                    offset=v.get("byteOffset",0)+a.get("byteOffset",0)
+                    self.assertLessEqual(offset+4*size*a["count"],v.get("byteOffset",0)+v["byteLength"])
+                    self.assertLessEqual(offset+4*size*a["count"],len(data))
+                    return [struct.unpack_from("<"+"f"*size,data,offset+i*4*size) for i in range(a["count"])]
+                for clip in new:
+                    self.assertGreaterEqual(len(clip["channels"]),4)
+                    for channel in clip["channels"]:
+                        self.assertIn(channel["target"]["node"],expanded["skins"][0]["joints"])
+                        self.assertNotEqual(channel["target"]["node"],0)
+                        self.assertEqual(channel["target"]["path"],"rotation")
+                        sampler=clip["samplers"][channel["sampler"]]
+                        times=[q[0] for q in read(sampler["input"],1)]
+                        q=read(sampler["output"],4)
+                        self.assertEqual(len(times),len(q))
+                        self.assertEqual(times[0],0)
+                        self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
+                        self.assertTrue(all(abs(sum(v*v for v in x)-1)<1e-5 for x in q))
+                        self.assertTrue(any(sum(v*v for v in x[:3])>1e-6 for x in q))
+
     def test_arcane_sheep_chef_skeletal_source(self):
         import base64
         import struct
