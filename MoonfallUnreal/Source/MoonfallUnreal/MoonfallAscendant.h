@@ -212,6 +212,49 @@ inline constexpr bool ForecourtClear(float x,float y){
  }
  return true;
 }
+// Three walkable districts share the forecourt floor elevation. Openings
+// replace its west/east/south walls; the throne remains portal-separated.
+inline constexpr int DistrictCount=3;
+struct FDistrict {const char* Name;float X,Y,SX,SY;};
+inline constexpr FDistrict Districts[DistrictCount]={
+ {"Ashen Citadel",-5500,-7000,50,50},
+ {"Abyssal Archive",5500,-7000,50,50},
+ {"Crown of Exiles",0,-12000,60,50}
+};
+inline constexpr FForecourtBlock DistrictWalls[]={
+ {-3000,-8450,150,1,21,4.2f},{-3000,-5550,150,1,21,4.2f},
+ {3000,-8450,150,1,21,4.2f},{3000,-5550,150,1,21,4.2f},
+ {-1700,-9500,150,26,1,4.2f},{1700,-9500,150,26,1,4.2f},
+ {-8000,-7000,150,1,50,4.2f},{8000,-7000,150,1,50,4.2f},
+ {-5500,-4500,150,50,1,4.2f},{5500,-4500,150,50,1,4.2f},
+ {-5500,-9500,150,50,1,4.2f},{5500,-9500,150,50,1,4.2f},
+ {-3000,-12000,150,1,50,4.2f},{3000,-12000,150,1,50,4.2f},
+ {0,-14500,150,60,1,4.2f},
+ // Distinct fixed architecture, outside the central paths.
+ {-6500,-7900,220,3,3,5.6f},{-6500,-6100,220,3,3,5.6f},
+ {-7200,-7900,100,6,5,2.2f},{-7200,-6100,100,6,5,2.2f},
+ {6500,-7900,220,2,8,5.6f},{6500,-6100,220,2,8,5.6f},
+ {7300,-7900,220,2,8,5.6f},{7300,-6100,220,2,8,5.6f},
+ {-1500,-11000,180,3,3,4.8f},{1500,-11000,180,3,3,4.8f},
+ {-1500,-13300,180,3,3,4.8f},{1500,-13300,180,3,3,4.8f},
+ {0,-13900,100,12,5,2.2f}
+};
+inline constexpr int DistrictWallCount=sizeof(DistrictWalls)/sizeof(DistrictWalls[0]);
+inline constexpr bool RetainForecourtBlock(int index,bool expanded){
+ return !expanded||(index!=1&&index!=2&&index!=4);
+}
+inline constexpr bool BlockObstructs(FForecourtBlock b,float x,float y){
+ return b.Z-b.SZ*50.f<250.f&&x>=b.X-b.SX*50.f-100.f&&x<=b.X+b.SX*50.f+100.f
+     &&y>=b.Y-b.SY*50.f-100.f&&y<=b.Y+b.SY*50.f+100.f;
+}
+inline constexpr bool DistrictPathClear(float x,float y){
+ if(!(x>=-7900.f&&x<=7900.f&&y>=-14400.f&&y<=-4600.f))return false;
+ if(y<-9500.f&&(x<-2900.f||x>2900.f))return false;
+ for(int i=1;i<ForecourtBlockCount;++i)
+  if(RetainForecourtBlock(i,true)&&BlockObstructs(ForecourtBlocks[i],x,y))return false;
+ for(const auto& b:DistrictWalls)if(BlockObstructs(b,x,y))return false;
+ return true;
+}
 inline constexpr const char* RealmName="The Gate of Damnation";
 inline constexpr const char* RealmStages[]={"The Shattered Heavens","Infernal Descent","Abyssal Dominion","The Throne of Damnation"};
 inline constexpr const char* RealmStage(int Phase){return Phase>=1&&Phase<=4?RealmStages[Phase-1]:"";}
