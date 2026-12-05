@@ -78,6 +78,8 @@ PROFILES = {
     "MusicSanctuary": (16, 60, 60, 0, 0),
     "MusicCombat": (16, 45, 96, 0, 0),
     "MusicBoss": (16, 38, 120, 0, 0),
+    "AmbDungeon": (4.5, 65, 40, 0.52, 0.5),
+    "MusicDungeon": (16, 43, 64, 0, 0),
 }
 
 def render_music(profile):
