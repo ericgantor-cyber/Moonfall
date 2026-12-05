@@ -451,6 +451,40 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
   bRoutineHome=true;
  }
+ // Staff work uses existing cosmetic cue slots and only fires on transitions.
+ using namespace MoonfallInnkeeper;
+ FName StaffCue=NAME_None;
+ if((bInnkeeper||bCook||bMaid)&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned
+      &&!bSheltering&&!bHoldPost&&Regional==RegionRoutine::Normal
+      &&GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
+      &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
+      &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0)){
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f),
+      Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  const auto Work=StaffWork(bCook?StaffRole::Cook:bMaid?StaffRole::Maid:StaffRole::Keeper,Duty,GetTypeHash(ResidentId),true);
+  switch(Work){
+   case StaffAction::Welcome:StaffCue=FName(TEXT("Inn.Welcome"));break;
+   case StaffAction::Serve:StaffCue=FName(TEXT("Inn.Serve"));break;
+   case StaffAction::Inspect:StaffCue=FName(TEXT("Inn.Inspect"));break;
+   case StaffAction::Cook:StaffCue=FName(TEXT("Inn.Cook"));break;
+   case StaffAction::Prep:StaffCue=FName(TEXT("Inn.Prep"));break;
+   case StaffAction::Clean:StaffCue=FName(TEXT("Inn.Clean"));break;
+   case StaffAction::Linen:StaffCue=FName(TEXT("Inn.Linen"));break;
+   case StaffAction::SetTables:StaffCue=FName(TEXT("Inn.SetTables"));break;
+   default:break;
+  }
+  if(!StaffCue.IsNone()&&!CharacterRig->HasPresentationCue(StaffCue))StaffCue=NAME_None;
+ }
+ if(StaffCue!=LastStaffPresentationCue){
+  const FName Previous=LastStaffPresentationCue;
+  LastStaffPresentationCue=StaffCue;
+  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+   if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+   if(!StaffCue.IsNone())CharacterRig->PlayPresentationCue(StaffCue);
+   if(IsActorBeingDestroyed())return;
+  }
+ }
  using MoonfallInnkeeper::PatronActivity;
  const bool bPatronRole=SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
     ||SocialRole==FName(TEXT("Tinker"))||SocialRole==FName(TEXT("Elder"));
