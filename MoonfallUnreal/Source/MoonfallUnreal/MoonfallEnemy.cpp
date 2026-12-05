@@ -2,6 +2,7 @@
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonArt.h"
+#include "MoonfallDragonTactics.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -1012,6 +1013,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (MoonfallDragons::Profile(DragonProfileId)) {
   if (!HasAuthority()) return;
   using namespace MoonfallDragons;
+  const auto& Tactics=*MoonfallDragonTactics::Get(DragonProfileId);
   auto Mode=static_cast<EFlightMode>(DragonFlightMode);
   FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
@@ -1022,7 +1024,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   auto ChangeMode=[&](EFlightMode NewMode) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
-   DragonModeUntil=Now+ModeDuration(Mode);
+   DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
+   DragonPreviousMove=-1;
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
@@ -1040,12 +1043,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
    if (Mode==EFlightMode::Circling) {
-    const float Angle=FMath::Fmod(Now,100.f)*0.8f;
-    Destination+=FVector(FMath::Cos(Angle)*260.f,FMath::Sin(Angle)*260.f,300.f);
-   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=300.f;
+    const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f;
+    Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
+   } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=Tactics.Altitude;
    if (WindupEndsAt<0.f) {
     FHitResult MoveHit;
-    const FVector Step=(Destination-Origin).GetClampedToMaxSize(260.f*SafeAIDelta);
+    const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
     if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
     AddActorWorldOffset(Step,true,&MoveHit);
    }
@@ -1076,7 +1079,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
-   NextAttackAt=Now+2.f;
+   NextAttackAt=Now+Tactics.Recovery;
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=Offset.SizeSquared()<=FMath::Square(Move->Reach)
@@ -1093,9 +1096,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    return;
   }
-  if (Mode==EFlightMode::Grounded && Offset.SizeSquared2D()>FMath::Square(380.f)) {
+  if (Mode==EFlightMode::Grounded && Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)) {
    const FVector Towards=Offset.GetSafeNormal2D();
-   const FVector Candidate=Origin+Towards*FMath::Min(110.f*SafeAIDelta,float(Offset.Size2D()-380.f));
+   const FVector Candidate=Origin+Towards*FMath::Min(Tactics.GroundSpeed*SafeAIDelta,float(Offset.Size2D()-Tactics.PreferredRange));
    // Stay on a supported, flat landing ground and never chase outside the lair.
    if(FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
     FHitResult Ground;
@@ -1103,16 +1106,26 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
         && Ground.ImpactNormal.Z>=.7f && Candidate.Z-Ground.ImpactPoint.Z>=65.f && Candidate.Z-Ground.ImpactPoint.Z<=125.f) {
      FHitResult MoveHit;
      AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
-     return;
+     // Do not stall ranged attacks while a movement sweep is blocked.
+     Origin=GetActorLocation(); Offset=Target-Origin;
+     {
+      // Revalidate the moved origin before a new telegraph.
+      FHitResult Recheck;
+      if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
+     }
+     if(!MoveHit.bBlockingHit&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive)return;
     }
    }
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
-  for (unsigned Try=0;Try<7;++Try) {
-   const unsigned Sequence=DragonAttackSequence++;
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove);
+  if(Selected>=0) {
+   const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
-   if (!Next||Offset.SizeSquared()>FMath::Square(Next->Reach-20.f)) continue;
+   if(!Next)return;
+   DragonAttackSequence=Sequence+1;
+   DragonPreviousMove=Selected;
    DragonCommittedPhase=DragonFlightMode;
    DragonCommittedSequence=Sequence;
    LockedAttackDirection=Offset.GetSafeNormal2D();
@@ -1125,7 +1138,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DungeonBossAttackWarningDuration=CurrentWindup;
    bDungeonBossAttackDodgeOnly=false;
    OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,LockedAttackDirection,Next->Reach,CurrentWindup);
-   break;
   }
   return;
  }
