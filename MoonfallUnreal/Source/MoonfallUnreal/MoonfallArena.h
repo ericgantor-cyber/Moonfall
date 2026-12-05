@@ -67,6 +67,9 @@ public:
  void NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy);
  bool IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const;
  bool IsDamnationTreasureAuthorized(int32 District) const;
+ bool CanBrokerDamnationAccord(const AMoonfallWorldNPC* Resident,const AMoonfallHeroPawn* Hero) const;
+ bool ChooseDamnationAllegiance(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,int32 Choice);
+ bool IsDamnationAllegianceAuthorized(int32 Choice) const;
  private:
  int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1,AuthorizedTreasure=-1;
  public:
