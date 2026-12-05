@@ -329,8 +329,9 @@ bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,floa
   MarkBlocked();return false;
  }
  FVector Move=End-Start;Move.Z=Ground.ImpactPoint.Z-OldGround.ImpactPoint.Z;
+ const FVector AnimationBefore=GetActorLocation();
  AddActorWorldOffset(Move,true);
- if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){CharacterRig->SampleAnimationMotion(Now);CharacterRig->SetAnimationState(EMoonfallAnimationState::Walk,Now);}
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){CharacterRig->RecordAnimationStep(AnimationBefore,Now,.4);CharacterRig->SetAnimationState(CharacterRig->GetRigMotionSample().bMoving?EMoonfallAnimationState::Walk:EMoonfallAnimationState::Idle,Now);}
  const FVector ActualMove=GetActorLocation()-Start;
  if(!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
   FollowerBlockedSteps=0;
@@ -842,7 +843,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   using State=EMoonfallAnimationState;
   const auto Motion=CharacterRig->GetRigMotionSample();
   const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
-  const bool bWorking=bCook||bMaid||bInnkeeper||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
+  const bool bWorking=!LastStaffPresentationCue.IsNone()||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
   const FName Reaction=GetAmbientSocialReaction();
   const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
       Motion.bMoving?State::Walk:bWorking?State::Work:!Reaction.IsNone()?State::Social:State::Idle;
@@ -911,7 +912,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
   }
+  const FVector AnimationBefore=GetActorLocation();
   AddActorWorldOffset(SafeStep,true);
+  if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+   CharacterRig->RecordAnimationStep(AnimationBefore,Now,.4);
+   if(CharacterRig->GetRigMotionSample().bMoving)CharacterRig->SetAnimationState(EMoonfallAnimationState::Walk,Now);
+  }
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
