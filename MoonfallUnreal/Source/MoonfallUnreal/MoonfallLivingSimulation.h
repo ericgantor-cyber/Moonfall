@@ -169,6 +169,15 @@ constexpr int ClampPressure(int Value){return Value<0?0:Value>60?60:Value;}
 constexpr int StepRegionalPressure(int Previous,bool LocalCombat){
  return ClampPressure(ClampPressure(Previous)+(LocalCombat?8:-2));
 }
+// A secured dungeon helps ordinary life recover faster between battles.
+ // This only changes the transient pressure decay, never enemy combat stats.
+constexpr int VictoryRecovery(int pressure,int victories,bool localCombat){
+ if(localCombat||victories<1||victories>5)return ClampPressure(pressure);
+ return ClampPressure(ClampPressure(pressure)-(victories>=5?3:victories>=3?2:1));
+}
+static_assert(VictoryRecovery(40,1,false)==39&&VictoryRecovery(40,3,false)==38&&VictoryRecovery(40,5,false)==37,"Recovery scales with cleared dungeons");
+static_assert(VictoryRecovery(40,5,true)==40,"Active combat prevents recovery bonus");
+static_assert(VictoryRecovery(1,5,false)==0&&VictoryRecovery(40,6,false)==40,"Bounded recovery");
 constexpr int RegionalDanger(int Pressure,int DefeatedBosses){
  if(DefeatedBosses<0||DefeatedBosses>5)return -1;
  return (5-DefeatedBosses)*8+ClampPressure(Pressure);
