@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallConversationFollowup.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
@@ -1130,6 +1131,11 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[4]=TEXT("Ask about regional lore");
     Names[5]=TEXT("Ask about remembered deeds");
     Names[6]=TEXT("Back to conversation");
+    if(MoonfallConversationFollowup::ValidTopic(Hero->ResidentActiveTopic)){
+     Names[0]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,0));
+     Names[1]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,1));
+     Names[2]=TEXT("Change topic");Names[3]=TEXT("Back to conversation");
+    }
    }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
