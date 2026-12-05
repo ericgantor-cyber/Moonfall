@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "MoonfallDragonPopulationState.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "TimerManager.h"
 #include "MoonfallNorthContinentActor.generated.h"
 class USceneComponent;
@@ -67,7 +67,6 @@ public:
  void RecordPopulationDragonDefeat(AMoonfallEnemy* Enemy);
 private:
  void UpdatePopulationDragons();
- FMoonfallDragonPopulationState PopulationState;
  FTimerHandle PopulationTimer;
  UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> PopulationDragons;
  bool bPopulationWaitForDeparture[10]={};
