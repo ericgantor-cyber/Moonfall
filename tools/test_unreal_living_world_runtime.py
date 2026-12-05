@@ -504,7 +504,7 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
@@ -3065,5 +3065,16 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertNotIn("AwardSupplyEscortCoins",travel)
         self.assertIn('TEXT("TRAVELING BARD | APPROACH TO TALK")',mode)
         self.assertIn('bAmbientVisitor&&ActorHasTag(FName(TEXT("MoonfallTravelingBard")))',npc)
+
+    def test_bard_inn_visit_uses_existing_encounter_lifetime(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallInnkeeperPolicy.h").read_text()
+        self.assertIn("distanceSquared<=800.0*800.0",policy)
+        self.assertIn("for(const auto& Inn:InnHomes)",mode)
+        self.assertIn("ActiveBardVisitUntil=FMath::Min(Now+16.f,ActiveAmbientExpiresAt)",mode)
+        self.assertIn("ActiveBardDestination=ActiveBardDeparture",mode)
+        self.assertIn('TEXT("Sharing songs at the inn")',mode)
+        self.assertIn('TEXT("Sharing stories at the inn")',mode)
+        self.assertIn("ActiveBardInn=NAME_None;ActiveBardDeparture=SpawnPosition",mode)
 
 if __name__=="__main__":unittest.main()
