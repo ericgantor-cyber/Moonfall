@@ -901,7 +901,7 @@ void AMoonfallArena::BeginPlay() {
    Person->SettlementId = FName(TEXT("Crossroads"));
    Person->SocialRole = FName(Resident.Role);
    if(bInnkeeper) {
-    Person->Greeting=FText::FromString(TEXT("Welcome in, traveler. Take a seat by the fire; you look like you could use a proper meal."));
+    Person->Greeting=FText::FromString(TEXT("Welcome to The Moonfall Inn, traveler. Take a seat by the fire; you look like you could use a proper meal."));
     Person->FinishSpawning(ResidentTransform);
    }
   }
@@ -960,7 +960,7 @@ void AMoonfallArena::BeginPlay() {
     Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Sign->SetGenerateOverlapEvents(false);
     Sign->SetCanEverAffectNavigation(false);
-    Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\\nINNKEEPER"),Inn.Name)));
+    Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\nINNKEEPER"),Inn.Name)));
     Sign->SetHorizontalAlignment(EHorizTextAligment::EHTA_Center);
     Sign->SetWorldSize(32.f);
     Sign->SetTextRenderColor(FColor(255,216,148));
