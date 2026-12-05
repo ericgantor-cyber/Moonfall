@@ -22,7 +22,15 @@ inline constexpr FDesign Designs[]={
  {"Iron scale","The bastion was built around a single unbroken scale.",130,140,150,6,600,1200},
  {"Storm tablet","A promise to the roaring sea was carved here.",80,150,235,7,400,1150},
  {"Silent bell","The bell fell silent when its last keeper vanished.",170,205,215,9,570,1350},
- {"Ashen crown","Dom's old crown lies beneath the crucible ashes.",155,78,48,6,480,1250}
+ {"Ashen crown","Dom's old crown lies beneath the crucible ashes.",155,78,48,6,480,1250},
+ {"Salt lantern","The keeper's light still shines beneath the tide.",35,145,165,6,420,1150},
+ {"Amber cocoon","The grove holds a memory trapped in golden resin.",218,157,45,7,370,1200},
+ {"Frozen arch","An old winter has never released these stones.",170,215,240,8,500,1300},
+ {"Rune tablet","The stones preserve words no living scholar remembers.",110,80,175,8,550,1250},
+ {"Dust-covered lens","The observatory charts a vanished sky.",198,160,96,7,430,1200},
+ {"Elder seed","A living shrine has grown around an ancient promise.",65,160,75,6,450,1250},
+ {"Black furnace shard","Dom's furnace has never softened this stone.",85,70,95,7,600,1300},
+ {"Soul lantern","The flame burns for those who never found their rest.",225,100,75,9,560,1350}
 };
 constexpr const FDesign* Design(int Id){return MoonfallDragons::Profile(Id)?&Designs[Id]:nullptr;}
 constexpr bool Valid() {
