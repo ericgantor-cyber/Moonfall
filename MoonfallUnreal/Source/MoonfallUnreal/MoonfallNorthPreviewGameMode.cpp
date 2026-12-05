@@ -163,3 +163,32 @@ bool AMoonfallNorthPreviewGameMode::InvestigateDragon(int32 Id) {
  if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.Investigate(Id))return false;
  bDragonSaveDirty=true;FlushDragonHunts();return true;
 }
+
+void AMoonfallNorthPreviewGameMode::RegisterDragonObjective(int32 Id,int32 Kind,AActor* Actor) {
+ if(!HasAuthority()||!MoonfallDragons::Profile(Id)||Kind<0||Kind>2||!IsValid(Actor)||Actor->GetWorld()!=GetWorld())return;
+ DragonObjectives[Id][Kind]=Actor;
+}
+bool AMoonfallNorthPreviewGameMode::ToggleDragonTracking(int32 Id) {
+ if(!HasAuthority()||bDragonSaveBlocked||!MoonfallDragons::Profile(Id))return false;
+ if(TrackedDragon==Id){TrackedDragon=-1;return true;}
+ if(DragonHunts.QuestState(Id)!=1&&DragonHunts.QuestState(Id)!=2)return false;
+ FVector Location;FString Label;
+ if(!GetDragonObjective(Id,Location,Label))return false;
+ TrackedDragon=Id;return true;
+}
+bool AMoonfallNorthPreviewGameMode::GetDragonObjective(int32 Id,FVector& Location,FString& Label) const {
+ const auto* P=MoonfallDragons::Profile(Id);
+ if(!P||bDragonSaveBlocked)return false;
+ const int State=DragonHunts.QuestState(Id);
+ if(State!=1&&State!=2)return false;
+ const auto* Warden=DragonObjectives[Id][0].Get();
+ const auto* Clue=DragonObjectives[Id][1].Get();
+ const auto* Dragon=DragonObjectives[Id][2].Get();
+ const bool bInvestigate=State==1&&!DragonHunts.HasClue(Id)&&!DragonHunts.HasDiscovery(Id)&&IsValid(Clue);
+ const AActor* Goal=State==2?Warden:bInvestigate?Clue:Dragon;
+ if(!IsValid(Goal)||Goal->IsActorBeingDestroyed()||Goal->GetWorld()!=GetWorld())return false;
+ Location=Goal->GetActorLocation();
+ if(Location.ContainsNaN())return false;
+ Label=State==2?FString(TEXT("Return to hunt warden")):bInvestigate?FString(TEXT("Investigate lair")):FString(UTF8_TO_TCHAR(P->Name));
+ return true;
+}
