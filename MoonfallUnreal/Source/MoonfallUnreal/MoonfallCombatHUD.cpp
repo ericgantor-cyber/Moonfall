@@ -4507,6 +4507,34 @@ void AMoonfallCombatHUD::DrawHUD()
   HudText(bBossPostureBroken ? TEXT("POSTURE SHATTERED") : TEXT("POSTURE"),
     bBossPostureBroken ? FLinearColor(1.f,0.84f,0.48f) : FLinearColor(0.85f,0.79f,1.f),
     X,Y+35.f,nullptr,0.78f);
+  // Shipping-safe projected attack outlines; no debug rendering dependency.
+  if(bDragonBoss&&GetOwningPlayerController()){
+   FVector Origin,Direction;float Reach=0.f,HalfAngle=0.f;int32 Shape=-1;bool bActive=false;
+   if(Boss->GetDragonTelegraph(GetWorld()->GetTimeSeconds(),Origin,Direction,Reach,Shape,HalfAngle,bActive)){
+    const FLinearColor Ink=bActive?FLinearColor(.95f,.22f,.16f,.9f):FLinearColor(1.f,.72f,.25f,.9f);
+    auto WorldLine=[&](const FVector& A,const FVector& B){
+     FVector2D PA,PB;
+     if(GetOwningPlayerController()->ProjectWorldLocationToScreen(A,PA)&&GetOwningPlayerController()->ProjectWorldLocationToScreen(B,PB)&&
+        FMath::IsFinite(PA.X)&&FMath::IsFinite(PA.Y)&&FMath::IsFinite(PB.X)&&FMath::IsFinite(PB.Y))
+      Canvas->K2_DrawLine(PA,PB,2.f*HudScale,Ink);
+    };
+    if(Shape==static_cast<int32>(MoonfallDragons::EShape::Ring)){
+     for(int32 I=0;I<24;++I){
+      const float A=2.f*PI*I/24.f,B=2.f*PI*(I+1)/24.f;
+      WorldLine(Origin+FVector(FMath::Cos(A)*Reach,FMath::Sin(A)*Reach,0),Origin+FVector(FMath::Cos(B)*Reach,FMath::Sin(B)*Reach,0));
+     }
+    }else{
+     const FVector Aim=Direction.GetSafeNormal()*Reach;
+     WorldLine(Origin,Origin+Aim);
+     if(Shape==static_cast<int32>(MoonfallDragons::EShape::Cone)){
+      FVector Axis=FVector::CrossProduct(Direction,FVector::RightVector).GetSafeNormal();
+      if(Axis.IsNearlyZero())Axis=FVector::UpVector;
+      WorldLine(Origin,Origin+Aim.RotateAngleAxis(HalfAngle,Axis));
+      WorldLine(Origin,Origin+Aim.RotateAngleAxis(-HalfAngle,Axis));
+     }
+    }
+   }
+  }
   const float WarningRemaining = Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds();
   if (FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f) {
    // Draw a concrete countdown, not just a vague warning. It uses the
