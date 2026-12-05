@@ -2466,7 +2466,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!InventoryItemCodes.IsValidIndex(InventoryIndex)", body)
         self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", body)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", body)
-        self.assertIn("const int32 Cost = MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity);", body)
+        self.assertIn("const int32 Cost = GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(Tier,Rarity));", body)
         policy = (ROOT / "MoonfallSpellBook.h").read_text(encoding="utf-8")
         self.assertIn("Tier<1||Tier>25||Rarity<2||Rarity>5?0:12+Tier*2+Rarity*8", policy)
         self.assertIn("Slot==0?MoonfallSpellBook::NextWeaponRune(Affix)", body)
@@ -2479,7 +2479,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(body.index("EquipInventoryItemWithPreviousTier(InventoryIndex, PreviousEquippedTier, Slot)"), body.index("Salvage -= Cost;"))
         self.assertIn("OnEquipmentReforged(NewCode, Cost);", body)
         self.assertNotIn("InventoryItemCodes.RemoveAt(", body)
-        self.assertIn("const int32 ReforgeCost = MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity);", hud)
+        self.assertIn("const int32 ReforgeCost = Hero->GetRegionalCraftCost(MoonfallSpellBook::ReforgeSalvageCost(SelectedTier,SelectedRarity));", hud)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Reforge", hud)
         self.assertIn("G / LB: reforge", hud)
 
@@ -2539,7 +2539,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!InventoryItemCodes.IsValidIndex(InventoryIndex)", body)
         self.assertIn("MoonfallEquipmentLayout::CanOperateFull(Code,MoonfallEquipmentLayout::ActiveSlotCount,", body)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Ascend", body)
-        self.assertIn("const int32 Cost = 20 + Tier * 3 + Rarity * 15;", body)
+        self.assertIn("const int32 Cost = GetRegionalCraftCost(20 + Tier * 3 + Rarity * 15);", body)
         self.assertIn("if (Salvage < Cost) return false;", body)
         self.assertIn("const bool bAscendingEquipped = Code == EquippedCode;", body)
         self.assertIn("if (bAscendingEquipped && !EquipInventoryItemWithPreviousTier(InventoryIndex, PreviousEquippedTier, Slot))", body)
@@ -2547,7 +2547,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(body.index("EquipInventoryItemWithPreviousTier(InventoryIndex, PreviousEquippedTier, Slot)"), body.index("Salvage -= Cost;"))
         self.assertIn("OnEquipmentAscended(NewCode, Cost);", body)
         self.assertNotIn("InventoryItemCodes.RemoveAt(", body)
-        self.assertIn("const int32 AscendCost = 20 + SelectedTier * 3 + SelectedRarity * 15;", hud)
+        self.assertIn("const int32 AscendCost = Hero->GetRegionalCraftCost(20 + SelectedTier * 3 + SelectedRarity * 15);", hud)
         self.assertIn("MoonfallEquipmentLayout::EInventoryOperation::Ascend", hud)
         self.assertIn("R / B: ascend", hud)
 
@@ -6694,7 +6694,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(token, header)
         block = cpp.split("bool AMoonfallHeroPawn::MarkDungeonBossDefeated(", 1)[1].split(
             "bool AMoonfallHeroPawn::HasDiscoveredDungeon(", 1)[0]
-        for token in ("HasDefeatedDungeonBoss(Zone, Dungeon)", "GetDefeatedDungeonBossCount(Zone) == 4",
+        for token in ("HasDefeatedDungeonBoss(Zone, Dungeon)", "RegionalVictories=GetDefeatedDungeonBossCount(Zone)+1",
+                      "bCompletesZone = RegionalVictories == 5", "RuneLedger.Bag=PreviousRuneBag;",
+                      "RecordedChronicleEnding=PreviousEnding;",
                       "GetTotalDefeatedDungeonBosses() == 29",
                       "20 + Zone * 5 + Dungeon * 2", "bCompletesZone ? 100 : 0",
                       "bCompletesWorld ? 500 : 0", "MaxSalvage = 100000000",
