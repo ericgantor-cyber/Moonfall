@@ -3240,6 +3240,17 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_regional_dungeon_treasure_favors_existing_set_families(self):
+        attributes=(SRC/"MoonfallAttributes.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("RegionalTreasureTrait(0,2,39,3)==1",attributes)
+        self.assertIn("RegionalTreasureTrait(0,2,40,3)==3",attributes)
+        self.assertIn("RegionalTreasureTrait(4,5,0,1)==2",attributes)
+        treasure=hero.split("int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(",1)[1].split("bool AMoonfallHeroPawn::HasDefeatedDungeonBoss(",1)[0]
+        self.assertIn("RegionalTreasureTrait(Zone,Rarity,Stream.RandRange(0,99),OriginalAffix)",treasure)
+        self.assertLess(treasure.index("DungeonTreasureStates[Key] != 0"),treasure.index("RegionalTreasureTrait("))
+        self.assertIn("DungeonTreasureStates = Previous",treasure)
+
     def test_atlas_previews_next_regional_rune_milestone(self):
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Victories<3?3:Victories<5?5:0",hud)
