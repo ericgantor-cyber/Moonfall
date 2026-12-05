@@ -761,6 +761,7 @@ constexpr int SettlementDeedWeight(int dialogueOutcome,bool completedContract){
   case static_cast<int>(MoralityChoice::Mercy):weight=2;break;
   case static_cast<int>(MoralityChoice::ProtectSettlement):weight=3;break;
   case static_cast<int>(MoralityChoice::Cruelty):weight=-3;break;
+  case static_cast<int>(MoralityChoice::Betrayal):weight=-2;break;
   default:break;
  }
  return weight+(completedContract?1:0);
@@ -771,6 +772,8 @@ constexpr SettlementWelfare WelfareForDeeds(int score){
         score>=5?SettlementWelfare::Thriving:score>=2?SettlementWelfare::Recovering:SettlementWelfare::Stable;
 }
 static_assert(SettlementDeedWeight(-1,false)==0,"No invented deeds");
+static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::Betrayal),false)==-2,"Broken promises strain local welfare");
+static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::Betrayal),true)==-1,"Later service partially repairs welfare");
 static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::Cruelty),true)==-2,"Aid does not erase cruelty");
 static_assert(SettlementDeedWeight(static_cast<int>(MoralityChoice::ProtectSettlement),true)==4,"Relief and contract counted once");
 static_assert(WelfareForDeeds(-5)==SettlementWelfare::Distressed&&WelfareForDeeds(5)==SettlementWelfare::Thriving,"Welfare endpoints");
