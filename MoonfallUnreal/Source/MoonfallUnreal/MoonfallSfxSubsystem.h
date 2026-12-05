@@ -22,16 +22,24 @@ public:
  float GetSfxVolume() const { return SfxVolume; }
  static void Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D=false,USoundBase* Override=nullptr);
  // Local listener only; two managed layers, no ambient actor scan or timer.
- void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled);
+ void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMusicVolume(float Volume);
 private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
+ FName MusicCue=NAME_None;
+ double BossMusicUntil=-1.0;
+ TWeakObjectPtr<AActor> BossMusicSource;
+ float AmbienceVolume=1.f;
+ float MusicVolume=1.f;
  TWeakObjectPtr<APawn> AmbienceListener;
  FName RegionAmbienceCue=NAME_None;
  FName WeatherAmbienceCue=NAME_None;
  double NextAmbienceRefresh=-1.0;
  void StopAmbience();
- void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain);
+ void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain,float ChannelVolume);
  UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
  UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
  float SfxVolume=1.f;
