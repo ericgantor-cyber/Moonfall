@@ -95,7 +95,8 @@ inline constexpr int PathCount=3;
 inline constexpr int DiplomacyStart=PathStart+PathCount;
 inline constexpr int DiplomacyCount=5;
 inline constexpr int DamnationQuestId=DiplomacyStart+DiplomacyCount;
-inline constexpr int EntryCount=DamnationQuestId+1;
+inline constexpr int DamnationDistrictQuestId=DamnationQuestId+1;
+inline constexpr int EntryCount=DamnationDistrictQuestId+1;
 inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
  "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
 };
