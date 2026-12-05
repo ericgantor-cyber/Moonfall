@@ -10953,9 +10953,12 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  const auto* Resident=FocusedResident.Get();
  if(Topic==0){
   const FString Activity=Resident->GetCurrentActivity();
-  const FName Event=Resident->GetInnCommunityEvent();
+  FName Event=Resident->GetInnCommunityEvent();
+  if(Event.IsNone())Event=Resident->GetInnkeeperScheduledEvent();
   if(!Event.IsNone()){
    FString Result=FString::Printf(TEXT("Right now: %s. Tonight's gathering is %s."),*Activity,*Event.ToString());
+   const FString Tradition=Resident->GetInnRegionalTradition();
+   if(!Tradition.IsEmpty())Result+=FString::Printf(TEXT(" Local tradition: %s."),*Tradition);
    const FName Entertainment=Resident->GetInnEntertainmentRole();
    if(!Entertainment.IsNone())Result+=FString::Printf(TEXT(" My role: %s."),*Entertainment.ToString());
    return Result;
