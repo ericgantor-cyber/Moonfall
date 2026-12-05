@@ -1,3 +1,4 @@
+#include "Sound/SoundBase.h"
 #include "MoonfallSfxSubsystem.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallActorRigComponent.h"
@@ -538,6 +539,11 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
   if(CharacterRig->MaterialScalars.Contains(WelfareControl))
    CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
  }
+}
+USoundBase* AMoonfallWorldNPC::FindDialogueRecording(const FString& SpokenText) const{
+ if(SpokenText.IsEmpty()||SpokenText.Len()>4096)return nullptr;
+ const auto* Entry=DialogueRecordings.Find(SpokenText);
+ return Entry?Entry->Get():nullptr;
 }
 void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now){
  if(GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed()||!FMath::IsFinite(Now))return;
