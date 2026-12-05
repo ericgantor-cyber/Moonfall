@@ -96,6 +96,12 @@ private:
  void ClearKitchenFamiliar();
  void AnimateKitchenFamiliar();
  FTimerHandle KitchenAnimationTimer;
+ UPROPERTY() TObjectPtr<UStaticMesh> ForgeCubeMesh;
+ UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ForgeVisualParts;
+ FTimerHandle ForgeAnimationTimer;
+ void RefreshForgeVisual(bool bWorking,const FVector& Observer);
+ void AnimateForgeVisual();
+ void ClearForgeVisual();
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
