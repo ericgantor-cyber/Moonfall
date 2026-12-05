@@ -8220,7 +8220,8 @@ int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
      Stream.RandRange(0, MoonfallEquipmentLayout::FullLootCategoryCount(MoonfallEquipmentLayout::ActiveSlotCount)-1),
      MoonfallEquipmentLayout::ActiveSlotCount);
  const int32 Rarity = Stream.RandRange(2, 5);
- const int32 Affix = Stream.RandRange(0, 3);
+ const int32 OriginalAffix = Stream.RandRange(0, 3);
+ const int32 Affix = MoonfallAttributes::RegionalTreasureTrait(Zone,Rarity,Stream.RandRange(0,99),OriginalAffix);
  const int32 Tier = FMath::Clamp(Level, 1, 25);
  const int32 Code = MoonfallEquipmentLayout::EncodeFullItem(Slot,Affix,Rarity,Tier);
  const TArray<int32> Previous = DungeonTreasureStates;
