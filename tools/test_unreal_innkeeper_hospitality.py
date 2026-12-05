@@ -9,7 +9,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('SocialRole==FName(TEXT("Innkeeper"))', npc)
         self.assertIn("LivingIntent=InnActivity", npc)
         self.assertIn("bRoutineHome=true", npc)
-        self.assertIn("if(bInnkeeper||bGuide", npc)
+        self.assertIn("if(bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
         self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
         self.assertIn("if(IsProtectedResident())return 0.f", npc)
 
@@ -35,6 +35,17 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("GetInnDrinkStatus()", hud)
         self.assertIn("DrinkDuration(5)<DrinkDuration(6)", policy)
         self.assertIn("WalkScale(7)<WalkScale(6)", policy)
+
+    def test_patron_visits_use_existing_budget_and_validated_movement(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
+            self.assertIn(token, npc)
+        for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(NPC->SettlementId)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
+            self.assertIn(token, mode)
+        self.assertIn("PatronFor(21,2,true,false)==PatronActivity::None", policy)
+        self.assertIn("PatronFor(21,2,false,true)==PatronActivity::None", policy)
 
 if __name__ == "__main__":
     unittest.main()
