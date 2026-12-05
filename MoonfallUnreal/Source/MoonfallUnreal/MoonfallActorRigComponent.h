@@ -144,6 +144,7 @@ public:
 
  // Caller-driven state and displacement sampling. No new timer or Tick.
  void SampleAnimationMotion(double Now);
+ void RecordAnimationStep(const FVector& Before,double Now,double StepSeconds);
  void SetAnimationState(EMoonfallAnimationState State,double Now);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Animation")
  EMoonfallAnimationState AnimationState=EMoonfallAnimationState::Idle;
