@@ -59,7 +59,9 @@ AMoonfallEnemyProjectile::AMoonfallEnemyProjectile()
  ProjectileMovement->MaxSimulationTimeStep=0.05f;
  ProjectileMovement->MaxSimulationIterations=4;
 
- PrimaryActorTick.bCanEverTick=false;
+ PrimaryActorTick.bCanEverTick=true;
+ PrimaryActorTick.bStartWithTickEnabled=false;
+ PrimaryActorTick.TickInterval=1.f/30.f;
  InitialLifeSpan=3.5f;
 }
 
@@ -90,6 +92,22 @@ void AMoonfallEnemyProjectile::Initialize(AMoonfallEnemy* InSourceEnemy,AMoonfal
  ProjectileMovement->Velocity=SafeDirection*Speed;
  Visual->SetRelativeScale3D(bSpellcaster?FVector(0.38f):FVector(0.48f,0.12f,0.12f));
  ArcaneGlow->SetVisibility(bSpellcaster);
+ bArcaneMotion=bSpellcaster&&GetNetMode()!=NM_DedicatedServer&&!TargetHero->bReduceMotion;
+ SetActorTickEnabled(bArcaneMotion);
+}
+
+void AMoonfallEnemyProjectile::Tick(float DeltaSeconds)
+{
+ Super::Tick(DeltaSeconds);
+ const auto* Hero=IntendedHero.Get();
+ if(!bArcaneMotion||bResolved||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->bReduceMotion||!IsValid(Visual)){
+  if(IsValid(Visual))Visual->SetRelativeScale3D(FVector(.38f));
+  bArcaneMotion=false;SetActorTickEnabled(false);return;
+ }
+ if(!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return;
+ ArcaneVisualAge=FMath::Fmod(ArcaneVisualAge+FMath::Min(DeltaSeconds,.1f),2.f);
+ const float Wave=FMath::Sin(2.f*PI*ArcaneVisualAge);
+ Visual->SetRelativeScale3D(FVector(.38f*(1.f+.12f*Wave),.38f*(1.f-.08f*Wave),.38f*(1.f-.08f*Wave)));
 }
 
 void AMoonfallEnemyProjectile::HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent,
