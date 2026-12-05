@@ -979,8 +979,8 @@ void AMoonfallArena::BeginPlay() {
   Guest->FactionId=FName(TEXT("Wanderers"));
   Guest->RaceId=Race;
   Guest->SocialRole=FName(TEXT("Guest"));
-  // Six adult guests have distinct private-lodging wardrobe art profiles.
-  // Public/common-room meshes remain clothed; these are authoring metadata only.
+  // Six adult guests have distinct wardrobe profiles for lodging and common rooms.
+  // These are art authoring metadata only; existing native fallback remains intact.
   static const FName PrivateWardrobeGuests[]={
    FName(TEXT("PipHearthfoot_guest_1")), FName(TEXT("PipHearthfoot_guest_2")),
    FName(TEXT("inn_ashen_ember_guest_1")), FName(TEXT("inn_ashen_ember_guest_2")),
@@ -989,6 +989,7 @@ void AMoonfallArena::BeginPlay() {
   for(const FName Id:PrivateWardrobeGuests)
    if(GuestId==Id){
     Guest->PrivateGuestWardrobeProfile=FName(TEXT("AdultPrivateTopless"));
+    Guest->CommonRoomGuestWardrobeProfile=FName(TEXT("AdultCommonRoomTopless"));
     break;
    }
 
