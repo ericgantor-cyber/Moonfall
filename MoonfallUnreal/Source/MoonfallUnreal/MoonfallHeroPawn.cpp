@@ -1,5 +1,6 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallDragonPopulation.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -5659,7 +5660,8 @@ void AMoonfallHeroPawn::StepQuestLogPage(int32 Direction) {
      J::Count(GetActiveQuestMask()),Direction);
 }
 void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen||bDragonBestiaryOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(!bAtlasOpen||!bQuestLogOpen||Health<=0.f||!FMath::IsFinite(Health)) return;
+ if(bDragonBestiaryOpen){TogglePopulationTracking();return;}
  namespace J=MoonfallQuestJournal;
  const auto Active=GetActiveQuestMask();
  const int Count=J::Count(Active);
@@ -5675,7 +5677,8 @@ void AMoonfallHeroPawn::ToggleSelectedQuestTracking() {
  bManualQuestTracking=true;
 }
 void AMoonfallHeroPawn::ResetQuestTracking() {
- if(!bAtlasOpen||!bQuestLogOpen||bDragonBestiaryOpen) return;
+ if(!bAtlasOpen||!bQuestLogOpen) return;
+ if(bDragonBestiaryOpen){TrackedPopulationRegion=-1;return;}
  bManualQuestTracking=false;
  ManualQuestMask={};
 }
@@ -10914,7 +10917,11 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      if(bDragonBestiaryOpen){
       if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-92.f&&MouseX<=PanelL+PanelW-52.f){StepDragonBestiaryRegion(-1);return;}
       if(MouseY>=PanelT+68.f&&MouseY<=PanelT+86.f&&MouseX>=PanelL+PanelW-48.f&&MouseX<=PanelL+PanelW-8.f){StepDragonBestiaryRegion(1);return;}
-      if(MouseY>=PanelT+PanelH-25.f){StepQuestLog(MouseX<PanelL+PanelW*.5f?-1:1);return;}
+      if(MouseY>=PanelT+PanelH-25.f){
+       if(MouseX>=PanelL+PanelW*.3f&&MouseX<=PanelL+PanelW*.7f)TogglePopulationTracking();
+       else StepQuestLog(MouseX<PanelL+PanelW*.5f?-1:1);
+       return;
+      }
       return;
      }
      if (QuestButtons.HitAuto(MouseX-PanelL,MouseY-PanelT)) { ResetQuestTracking(); return; }
@@ -11949,4 +11956,12 @@ void AMoonfallHeroPawn::StepDragonBestiaryRegion(int32 Direction){
  if(!bAtlasOpen||!bQuestLogOpen||!bDragonBestiaryOpen)return;
  DragonBestiaryRegion=MoonfallDragonPopulation::StepRegion(DragonBestiaryRegion,Direction);
  DragonBestiaryRow=0;
+}
+
+void AMoonfallHeroPawn::TogglePopulationTracking(){
+ if(!bAtlasOpen||!bQuestLogOpen||!bDragonBestiaryOpen||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const int32 Region=MoonfallDragonPopulation::ClampRegion(DragonBestiaryRegion);
+ if(TrackedPopulationRegion==Region){TrackedPopulationRegion=-1;return;}
+ FVector Location;bool bRequiresHunt=false;
+ if(UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),Region,Location,bRequiresHunt))TrackedPopulationRegion=Region;
 }
