@@ -102,6 +102,19 @@ const TCHAR* const CueNames[]={
  TEXT("QuestComplete"),
  TEXT("EquipSuccess")
 };
+// Reserve headroom for combat warnings and player feedback. No gameplay dependency.
+int32 CuePriority(FName Cue){
+ static const FName Critical[]={FName(TEXT("BossTell")),FName(TEXT("BossPhase")),FName(TEXT("DivineRelease")),
+  FName(TEXT("EnemyTell")),FName(TEXT("RangedTell")),FName(TEXT("CasterTell")),FName(TEXT("WardTell")),
+  FName(TEXT("HealTell")),FName(TEXT("AquaticTell")),FName(TEXT("HeroHurt")),FName(TEXT("DragonRoar")),
+  FName(TEXT("DragonBreath")),FName(TEXT("Parry")),FName(TEXT("LevelUp")),FName(TEXT("QuestComplete"))};
+ for(const FName Name:Critical)if(Cue==Name)return 2;
+ const FString Id=Cue.ToString();
+ if(Id.StartsWith(TEXT("Npc"))||Id.StartsWith(TEXT("Step"))||Id.StartsWith(TEXT("Tavern"))
+    ||Id.StartsWith(TEXT("Inn"))||Cue==FName(TEXT("ForgeWork"))||Cue==FName(TEXT("KitchenWork"))
+    ||Cue==FName(TEXT("DragonWingbeat"))||Cue==FName(TEXT("DragonFeed")))return 0;
+ return 1;
+}
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
  return false;
@@ -235,10 +248,15 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(WindowStart<0.0||Now<WindowStart){WindowStart=Now;WindowCount=0;LastCueAt.Reset();}
  else if(Now-WindowStart>=WindowSeconds){WindowStart=Now;WindowCount=0;}
  if(WindowCount>=MaxStartsPerWindow)return;
+ const int32 Priority=CuePriority(Cue);
+ const int32 StartLimit=Priority==2?MaxStartsPerWindow:Priority==1?12:8;
+ if(WindowCount>=StartLimit)return;
  if(const double* Previous=LastCueAt.Find(Cue))
   if(Now>=*Previous&&Now-*Previous<CueInterval)return;
  RefreshSfxGains();
  if(ActiveSfx.Num()>=32)return;
+ const int32 VoiceLimit=Priority==2?32:Priority==1?28:20;
+ if(ActiveSfx.Num()>=VoiceLimit)return;
  const float Gain=SfxVolume*MasterVolume;
  UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain):
   UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,1.f,0.f,SpatialAttenuation.Get());
