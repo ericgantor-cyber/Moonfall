@@ -979,6 +979,19 @@ void AMoonfallArena::BeginPlay() {
   Guest->FactionId=FName(TEXT("Wanderers"));
   Guest->RaceId=Race;
   Guest->SocialRole=FName(TEXT("Guest"));
+  // Six adult guests have distinct private-lodging wardrobe art profiles.
+  // Public/common-room meshes remain clothed; these are authoring metadata only.
+  static const FName PrivateWardrobeGuests[]={
+   FName(TEXT("PipHearthfoot_guest_1")), FName(TEXT("PipHearthfoot_guest_2")),
+   FName(TEXT("inn_ashen_ember_guest_1")), FName(TEXT("inn_ashen_ember_guest_2")),
+   FName(TEXT("inn_moonveil_leaf_guest_2")), FName(TEXT("inn_moonveil_leaf_guest_3"))
+  };
+  for(const FName Id:PrivateWardrobeGuests)
+   if(GuestId==Id){
+    Guest->PrivateGuestWardrobeProfile=FName(TEXT("AdultPrivateTopless"));
+    break;
+   }
+
   Guest->InteractRange=300.f;
   Guest->FinishSpawning(Pose);
  };
