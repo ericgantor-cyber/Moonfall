@@ -9,22 +9,36 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
   const auto* P=Profile(Id);
   TestEqual(TEXT("Stable ID lookup"),Find(P->Id),Id);
   TestTrue(TEXT("Three distinct moves"),!Equal(P->Breath.Id,P->Flight.Id)&&!Equal(P->Breath.Id,P->Signature.Id)&&!Equal(P->Flight.Id,P->Signature.Id));
-  for(int Phase=1;Phase<=3;++Phase) for(unsigned I=0;I<12;++I) {
+  for(int Phase=1;Phase<=PhaseCount(Id);++Phase) for(unsigned I=0;I<12;++I) {
    const auto* M=SelectMove(Id,Phase,I);
    TestTrue(TEXT("Valid phase move"),M && ValidMove(*M));
    if(M) {
-    TestTrue(TEXT("No early signature"),Phase==3 || M->Shape!=EShape::Ring);
+    TestTrue(TEXT("No early signature"),Phase>=3 || M->Shape!=EShape::Ring);
     TestTrue(TEXT("No early dive"),Phase>=2 || M->Shape!=EShape::Line);
    }
   }
  }
  TestTrue(TEXT("Invalid profile"),Profile(-1)==nullptr);
- TestTrue(TEXT("Invalid phase"),SelectMove(0,4,0)==nullptr);
- TestEqual(TEXT("Phase two threshold"),ResolvePhase(1,66.f,100.f),2);
- TestEqual(TEXT("Phase three threshold"),ResolvePhase(2,33.f,100.f),3);
- TestEqual(TEXT("No rewind after healing"),ResolvePhase(3,95.f,100.f),3);
- TestEqual(TEXT("No lethal transformation"),ResolvePhase(1,0.f,100.f),1);
- TestEqual(TEXT("Invalid health rejected"),ResolvePhase(1,std::numeric_limits<float>::quiet_NaN(),100.f),1);
+ TestTrue(TEXT("Invalid phase"),SelectMove(0,5,0)==nullptr);
+ TestEqual(TEXT("Four-phase second threshold"),ResolvePhase(0,1,75.f,100.f),2);
+ TestEqual(TEXT("Four-phase third threshold"),ResolvePhase(0,2,45.f,100.f),3);
+ TestEqual(TEXT("Four-phase final threshold"),ResolvePhase(0,3,20.f,100.f),4);
+ TestEqual(TEXT("Five-phase second threshold"),ResolvePhase(5,1,80.f,100.f),2);
+ TestEqual(TEXT("Five-phase third threshold"),ResolvePhase(5,2,55.f,100.f),3);
+ TestEqual(TEXT("Five-phase fourth threshold"),ResolvePhase(5,3,35.f,100.f),4);
+ TestEqual(TEXT("Five-phase final threshold"),ResolvePhase(5,4,15.f,100.f),5);
+ TestEqual(TEXT("No rewind after healing"),ResolvePhase(5,5,95.f,100.f),5);
+ TestEqual(TEXT("No lethal transformation"),ResolvePhase(5,1,0.f,100.f),1);
+ TestEqual(TEXT("Invalid health rejected"),ResolvePhase(5,1,std::numeric_limits<float>::quiet_NaN(),100.f),1);
+ for(int Id=0;Id<Count;++Id) {
+  TSet<FString> Forms, Moves;
+  for(int Phase=1;Phase<=PhaseCount(Id);++Phase) {
+   Forms.Add(FString(UTF8_TO_TCHAR(Form(Id,Phase))));
+   Moves.Add(FString(UTF8_TO_TCHAR(SelectMove(Id,Phase,Phase-1)->Id)));
+  }
+  TestEqual(TEXT("Unique transformation names"),Forms.Num(),PhaseCount(Id));
+  TestEqual(TEXT("New move every phase"),Moves.Num(),PhaseCount(Id));
+ }
  auto Stage=EQuestStage::Discover;
  for(int I=0;I<5;++I) {
   TestFalse(TEXT("Premature reward"),CanGrantQuestReward(Stage,false));
