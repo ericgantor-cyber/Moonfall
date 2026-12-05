@@ -1,3 +1,4 @@
+#include "MoonfallSfxSubsystem.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
@@ -495,6 +496,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   const float ActualDamage = HealthBeforeHit - Health;
   // Sub-precision hits must not consume a finisher or trigger hit reactions.
   if (ActualDamage <= 0.f) return;
+  if(!bPeriodicDamageHit)UMoonfallSfxSubsystem::Emit(this,bMeleeDamageHit?FName(TEXT("MeleeHit")):FName(TEXT("SpellHit")),GetActorLocation());
+  if(Health<=0.f)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("EnemyDefeat")),GetActorLocation());
   if (bShatterFinisher) bPostureFinisherAvailable = false;
   if (!bPeriodicDamageHit) {
   // A struck ordinary enemy investigates its attacker briefly. This does not
