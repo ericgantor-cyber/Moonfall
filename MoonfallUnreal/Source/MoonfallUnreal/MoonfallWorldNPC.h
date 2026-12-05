@@ -140,6 +140,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Race") bool SharesRaceWith(const AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC") FString GetCurrentActivity() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetSocialTemperament() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalInterest() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalAspiration() const;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FName FactionId = FName(TEXT("Wanderers"));
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC", meta=(ClampMin="50.0", ClampMax="400.0")) float InteractRange = 240.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") int32 InteractionCount = 0;
