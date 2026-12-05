@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationPolitics.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationDistrictQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAscendant.h"
 #include <cassert>
@@ -179,6 +180,20 @@ int main(){
   assert(D::ClaimTreasure(treasures,evidence,i)==-1);
  }
  assert(treasures==7&&!D::ValidTreasures(7,0));
+ namespace P=MoonfallDamnationPolitics;
+ for(int mask=-1;mask<=512;++mask)for(int choice=-1;choice<=4;++choice){
+  const bool allowed=choice>=1&&choice<=3&&D::Completed(mask)==3;
+  assert(P::Choose(0,choice,mask)==(allowed?choice:-1));
+  for(int existing=1;existing<=3;++existing)assert(P::Choose(existing,choice,mask)==-1);
+ }
+ for(int choice=1;choice<=3;++choice){
+  assert(P::Valid(choice,evidence));
+  for(int district=0;district<3;++district)assert(std::strlen(P::Reaction(choice,district))>0);
+ }
+ assert(P::Standing(1,0)==2&&P::Standing(1,1)==-2);
+ assert(P::Standing(2,0)==-2&&P::Standing(2,1)==2);
+ assert(P::Standing(3,0)==1&&P::Standing(3,1)==1&&P::Standing(3,2)==2);
+
  assert(D::ClaimTreasure(0,evidence,-1)==-1);
  for(int y=-11600;y<=-9600;y+=25){
   if(y>=-11100){assert(ReliquaryPathClear(-5500.f,float(y)));assert(ReliquaryPathClear(5500.f,float(y)));}
