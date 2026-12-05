@@ -66,6 +66,14 @@ struct FDefeats {
  constexpr bool Has(int Id) const {return Id>=0&&Id<Count&&(Words[Id/64]&(std::uint64_t{1}<<(Id%64)));}
  constexpr bool Mark(int Id){if(Id<0||Id>=Count||Has(Id))return false;Words[Id/64]|=std::uint64_t{1}<<(Id%64);return true;}
  constexpr bool Valid() const {return !(Words[3]>>30);}
+ constexpr int RegionVictories(int R) const {
+  if(!Valid()||R<0||R>=RegionCount)return 0;
+  int N=0;for(int S=0;S<Regions[R].Count;++S)if(Has(IdFor(R,S)))++N;return N;
+ }
+ constexpr int Victories() const {
+  if(!Valid())return 0;
+  int N=0;for(int R=0;R<RegionCount;++R)N+=RegionVictories(R);return N;
+ }
  constexpr int Next(int R) const {
   if(!Valid()||R<0||R>=RegionCount)return -1;
   for(int S=0;S<Regions[R].Count;++S){const int Id=IdFor(R,S);if(!Has(Id))return Id;}
