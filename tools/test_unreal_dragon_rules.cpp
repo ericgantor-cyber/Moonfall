@@ -460,6 +460,12 @@ int main(){
   const auto WideDetour=GroundAlternative(D.Species,Id,{10.f,0.f},1,true);
   assert(WideDetour.Radial==-5.f&&std::abs(std::hypot(WideDetour.Radial,WideDetour.Lateral)-10.f)<.01f);
   assert(GroundAlternative(D.Species,Id,{10.f,0.f},0,true).Radial==10.f);
+  assert(PatrolProgressDeadline(10.f,100.f,95.f,12.f,30.f)==18.f);
+  assert(PatrolProgressDeadline(10.f,100.f,96.f,12.f,30.f)==12.f);
+  assert(PatrolProgressDeadline(10.f,100.f,110.f,12.f,30.f)==12.f);
+  assert(PatrolProgressDeadline(27.f,100.f,90.f,29.f,30.f)==30.f);
+  assert(PatrolProgressDeadline(30.f,100.f,90.f,30.f,30.f)==30.f);
+  assert(PatrolProgressDeadline(10.f,100.f,std::numeric_limits<float>::quiet_NaN(),12.f,30.f)==12.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -1428,7 +1428,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
   if(bRegionalTactics&&bClear){
    DragonLastSeenPosition=Target;DragonLastSeenAt=Now;DragonSearchArrivedAt=-1.f;
-   DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
+   DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;DragonPatrolBestDistance=-1.f;DragonPatrolHardDeadline=-1.f;
   }
   const bool bFinishWarning=MoonfallDragonTactics::FinishCommittedWarning(DragonProfileId,DragonPopulationId,Mode,static_cast<EFlightMode>(DragonCommittedMode),WindupEndsAt,bEngaged);
   if (!bClear&&!bFinishWarning) {
@@ -1450,6 +1450,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      }
     }else DragonSearchArrivedAt=-1.f;
     const bool bPatrolling=MoonfallDragonTactics::CanPatrol(DragonProfileId,DragonPopulationId,bClear,bTracking,true);
+    auto ResetPatrolProgress=[&](float Distance){
+     DragonPatrolRetryAt=Now+8.f;DragonPatrolHardDeadline=Now+30.f;DragonPatrolBestDistance=Distance;
+    };
     if(bPatrolling){
      auto Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
      Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
@@ -1460,20 +1463,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       DragonPatrolIndex=(DragonPatrolIndex+1u)%5u;
       Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
       Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
-      bDragonPatrolWaiting=false;DragonPatrolRetryAt=Now+8.f;
+      bDragonPatrolWaiting=false;ResetPatrolProgress(float((Goal-Origin).Size2D()));
      }else{
       bDragonPatrolWaiting=false;
-      if(DragonPatrolRetryAt<0.f)DragonPatrolRetryAt=Now+8.f;
-      if(Now>=DragonPatrolRetryAt){
+      if(DragonPatrolRetryAt<0.f||DragonPatrolHardDeadline<0.f||DragonPatrolBestDistance<0.f)ResetPatrolProgress(Distance);
+      if(Now>=DragonPatrolRetryAt||Now>=DragonPatrolHardDeadline){
        // Skip a blocked waypoint, never bypass collision or walk off a ledge.
        DragonPatrolIndex=(DragonPatrolIndex+1u)%5u;
-       DragonPatrolRetryAt=Now+8.f;
        Point=MoonfallDragonTactics::PatrolPoint(DragonProfileId,DragonPopulationId,DragonPatrolIndex);
        Goal=DungeonHomePosition+FVector(Point.X,Point.Y,0.f);
+       ResetPatrolProgress(float((Goal-Origin).Size2D()));
       }
      }
     }else{
-     DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;
+     DragonPatrolIndex=4u;bDragonPatrolWaiting=false;DragonPatrolWaitUntil=-1.f;DragonPatrolRetryAt=-1.f;DragonPatrolBestDistance=-1.f;DragonPatrolHardDeadline=-1.f;
     }
     const FVector Flat=Goal-Origin;
     const FVector Forward=Flat.GetSafeNormal2D();
@@ -1489,6 +1492,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // A swept move may partially succeed; stop after any displacement to preserve the budget.
      if(!Actual.Equals(Origin,0.0001f)){
       SetActorRotation(FRotator(0,(Actual-Origin).Rotation().Yaw,0));
+      if(bPatrolling){
+       const float Remaining=float((Goal-Actual).Size2D());
+       if(DragonPatrolBestDistance-Remaining>=5.f){
+        DragonPatrolRetryAt=MoonfallDragonTactics::PatrolProgressDeadline(Now,DragonPatrolBestDistance,Remaining,DragonPatrolRetryAt,DragonPatrolHardDeadline);
+        DragonPatrolBestDistance=Remaining;
+       }
+      }
       break;
      }
     }

@@ -432,6 +432,13 @@ inline bool CanPatrol(int Species,int PopulationId,bool Engaged,bool Tracking,bo
 inline bool PatrolAdvance(float Now,float Deadline,float Distance){
  return std::isfinite(Now)&&std::isfinite(Deadline)&&std::isfinite(Distance)&&Now>=Deadline&&Distance>=0.f&&Distance<=30.f;
 }
+// Renew a patrol's stall deadline only after measurable improvement over
+// its best distance. A separate absolute deadline prevents oscillation loops.
+inline float PatrolProgressDeadline(float Now,float BestDistance,float ActualDistance,float Deadline,float HardDeadline){
+ if(!std::isfinite(Now)||!std::isfinite(BestDistance)||!std::isfinite(ActualDistance)||!std::isfinite(Deadline)||!std::isfinite(HardDeadline)||
+    ActualDistance<0.f||BestDistance<0.f||Now>=HardDeadline||BestDistance-ActualDistance<5.f)return Deadline;
+ return std::min(HardDeadline,std::max(Deadline,Now+8.f));
+}
 // Bounded ground repositioning when cover blocks sight, or when returning home.
 inline FGroundStep ObscuredStep(int Species,int PopulationId,float Distance,float Delta,bool Returning,int Attempt){
  if(Temperament(Species,PopulationId)==ETemperament::Baseline||!std::isfinite(Distance)||!std::isfinite(Delta)||Distance<=25.f||Delta<=0.f||Attempt<0||Attempt>2)return {};

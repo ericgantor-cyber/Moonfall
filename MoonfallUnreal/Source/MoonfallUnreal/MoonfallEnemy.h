@@ -286,6 +286,7 @@ private:
  float DragonGroundBlockedSince=-1.f;
  unsigned DragonPatrolIndex=4u;
  float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
+ float DragonPatrolBestDistance=-1.f,DragonPatrolHardDeadline=-1.f;
  bool bDragonPatrolWaiting=false;
  bool bDragonIdleFlight=false;
  float DragonIdleFlightReadyAt=-1.f,DragonIdleFlightUntil=-1.f;
