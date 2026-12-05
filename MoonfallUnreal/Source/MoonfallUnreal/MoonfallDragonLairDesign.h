@@ -36,7 +36,15 @@ inline constexpr FDesign Designs[]={
  {"Polar prism","The northern lights once gathered in this crown.",100,210,195,8,530,1300},
  {"Sunken monolith","The stone bears the weight of a forgotten sea.",65,85,100,6,600,1250},
  {"Fallen comet","A burning star came to rest among these ruins.",245,145,70,8,520,1300},
- {"Dread crest","The citadel's final banner never fell.",80,55,110,9,580,1350}
+ {"Dread crest","The citadel's final banner never fell.",80,55,110,9,580,1350},
+ {"Pearl altar","A gift from the ocean lies upon this altar.",205,223,215,6,340,1150},
+ {"Duskwood arch","The last evening wind passes through the arch.",110,95,145,7,450,1250},
+ {"White keep seal","The keep has stood silent through endless winters.",205,230,245,8,500,1300},
+ {"Carrion crown","A forgotten ruler left this crown in the ruins.",115,80,60,7,450,1250},
+ {"Jade idol","The canopy guards an ancient emerald promise.",40,160,110,6,420,1200},
+ {"Sun temple disc","The last rays gather upon the sun temple disc.",235,180,65,8,550,1350},
+ {"Deep crown","An old crown marks the edge of the abyss.",35,75,115,9,600,1350},
+ {"Black mirror","The mirror reflects a sky without stars.",80,85,125,8,580,1300}
 };
 constexpr const FDesign* Design(int Id){return MoonfallDragons::Profile(Id)?&Designs[Id]:nullptr;}
 constexpr bool Valid() {
