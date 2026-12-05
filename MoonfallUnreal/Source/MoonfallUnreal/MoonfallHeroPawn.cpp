@@ -10354,6 +10354,37 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
 namespace {
 // Service-only resident identities are not quest contracts. Keep the original
 // journal ordering and save whitelist unchanged (including regional objective IDs).
+// Individual dishes and drink names, with the established recovery/price
+// policy shared across inns so region travel cannot exploit service rewards.
+struct FInnMenuNames { const TCHAR* Id; const TCHAR* Meal; const TCHAR* Ale; const TCHAR* Wine; const TCHAR* Spirits; };
+const TCHAR* InnMenuName(FName Id,int32 Choice){
+ static const FInnMenuNames Menus[]={
+  {TEXT("PipHearthfoot"),TEXT("Pip's hearth stew"),TEXT("Hearth ale"),TEXT("Moonberry wine"),TEXT("Ember spirits")},
+  {TEXT("inn_ashen_ember"),TEXT("Ember-roasted venison"),TEXT("Cinder ale"),TEXT("Ashberry wine"),TEXT("Fireroot brandy")},
+  {TEXT("inn_ashen_cinder"),TEXT("Smoked pepper stew"),TEXT("Roadhouse ale"),TEXT("Red plum wine"),TEXT("Cinder spirits")},
+  {TEXT("inn_moonveil_leaf"),TEXT("Forest mushroom pie"),TEXT("Silverleaf ale"),TEXT("Moonpetal wine"),TEXT("Fernroot spirits")},
+  {TEXT("inn_moonveil_stag"),TEXT("Hunter's herb roast"),TEXT("Stag's amber ale"),TEXT("Wildberry wine"),TEXT("Juniper spirits")},
+  {TEXT("inn_hollows_stone"),TEXT("Deepstone mushroom stew"),TEXT("Lantern stout"),TEXT("Cavern fruit wine"),TEXT("Stoneheart spirits")},
+  {TEXT("inn_foundry_anvil"),TEXT("Copperpot meat pie"),TEXT("Anvil stout"),TEXT("Copperberry wine"),TEXT("Forge brandy")},
+  {TEXT("inn_foundry_spark"),TEXT("Iron skillet roast"),TEXT("Sparkfall ale"),TEXT("Dark cherry wine"),TEXT("Sootfire spirits")},
+  {TEXT("inn_frost_glass"),TEXT("Winter root stew"),TEXT("Frost malt ale"),TEXT("Snowberry wine"),TEXT("Winterroot spirits")},
+  {TEXT("inn_frost_wolf"),TEXT("Wolf-road venison"),TEXT("White Wolf ale"),TEXT("Iceberry wine"),TEXT("Frostfire brandy")},
+  {TEXT("inn_eclipse_moon"),TEXT("Midnight herb stew"),TEXT("Last Moon ale"),TEXT("Duskberry wine"),TEXT("Nightroot spirits")},
+  {TEXT("inn_eclipse_raven"),TEXT("Raven's pepper roast"),TEXT("Black Raven stout"),TEXT("Blackthorn wine"),TEXT("Eclipse brandy")}
+ };
+ if(Choice==4)return TEXT("Rest at inn");
+ for(const auto& Menu:Menus){
+  if(Id!=FName(Menu.Id))continue;
+  switch(Choice){
+   case 3:return Menu.Meal;
+   case 5:return Menu.Ale;
+   case 6:return Menu.Wine;
+   case 7:return Menu.Spirits;
+   default:return TEXT("Inn service");
+  }
+ }
+ return Choice==3?TEXT("Hot meal"):Choice==5?TEXT("Hearth ale"):Choice==6?TEXT("Moonberry wine"):Choice==7?TEXT("Ember spirits"):TEXT("Inn service");
+}
 bool IsRegionalInnServiceResident(FName Id){
  static const FName InnIds[]={
   FName(TEXT("inn_ashen_ember")),FName(TEXT("inn_ashen_cinder")),
@@ -10394,7 +10425,7 @@ FString AMoonfallHeroPawn::GetInnDrinkStatus() const {
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!CanOpenInnServices()||!MoonfallInnkeeper::ValidService(Choice))return FString();
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
-   Choice==3?TEXT("Hot meal"):Choice==4?TEXT("Rest at inn"):Choice==5?TEXT("Hearth ale"):Choice==6?TEXT("Moonberry wine"):TEXT("Ember spirits"),MoonfallInnkeeper::Price(Choice));
+   InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice));
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
@@ -10440,7 +10471,7 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
- ResidentFeedbackMessage=bDrink?GetInnDrinkStatus():Choice==3?FString(TEXT("Meal enjoyed. Health and stamina restored.")):FString(TEXT("Rested at the inn. Resources restored."));
+ ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
  OnHealthChanged(Health,MaxHealth);
  return true;
