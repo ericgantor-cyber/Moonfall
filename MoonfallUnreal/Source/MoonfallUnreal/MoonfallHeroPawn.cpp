@@ -11034,7 +11034,19 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  if(ResidentActiveTopic==2&&Choice==0)Personal=PersonalReply(Role.Get(),Perspective::Values);
  if(ResidentActiveTopic==3&&Choice==0)Personal=PersonalReply(Role.Get(),Perspective::Hopes);
  if(ResidentActiveTopic==3&&Choice==1)Personal=PersonalReply(Role.Get(),Perspective::Values);
- if(Personal)return UTF8_TO_TCHAR(Personal);
+ // Personality colors voluntary conversation, never overrides remembered
+ // deeds, hostile trust, current activity or actionable warning replies above.
+ const FTCHARToUTF8 Temperament(*Resident->GetSocialTemperament());
+ const char* Color=nullptr;
+ if(ResidentActiveTopic==2&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Trust);
+ if(ResidentActiveTopic==3&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Company);
+ if(ResidentActiveTopic==5&&Choice==1)Color=TemperamentReply(Temperament.Get(),TemperamentTopic::Reconciliation);
+ if(Personal){
+  FString Result=UTF8_TO_TCHAR(Personal);
+  if(Color)Result+=FString(TEXT(" "))+UTF8_TO_TCHAR(Color);
+  return Result;
+ }
+ if(Color)return UTF8_TO_TCHAR(Color);
  if(const char* Line=Reply(ResidentActiveTopic,Choice))return UTF8_TO_TCHAR(Line);
  return FString();
 }
