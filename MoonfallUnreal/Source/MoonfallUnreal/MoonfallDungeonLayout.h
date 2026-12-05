@@ -1,11 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallDungeonLayout.generated.h"
 
 class AMoonfallHeroPawn;
 class AMoonfallGroundLoot;
 class UBoxComponent;
+class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 class UPrimitiveComponent;
 
@@ -19,6 +21,7 @@ public:
  AMoonfallDungeonLayout();
  virtual void OnConstruction(const FTransform& Transform) override;
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
  static constexpr int32 ChamberCount = 14;
  static constexpr float ChamberLength = 1200.f;
@@ -137,6 +140,14 @@ public:
  void OnFinalChamberEntered(AMoonfallHeroPawn* Hero);
 
 private:
+ UPROPERTY(VisibleAnywhere) UStaticMeshComponent* EntranceRuneLeft=nullptr;
+ UPROPERTY(VisibleAnywhere) UStaticMeshComponent* EntranceRuneRight=nullptr;
+ FTimerHandle EntranceMotionTimer;
+ TWeakObjectPtr<AMoonfallHeroPawn> EntranceMotionHero;
+ double EntranceMotionStartedAt=-1.0;
+ void StartEntranceMotion(AMoonfallHeroPawn* Hero);
+ void AnimateEntranceMotion();
+ void StopEntranceMotion();
  // One runtime snapshot per physical dungeon: later chambers keep first-entry difficulty.
  // This is session-local; it does not change the existing save format.
  int32 GetOrLockEncounterLevel(const AMoonfallHeroPawn* Hero);
