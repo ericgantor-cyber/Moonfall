@@ -581,7 +581,7 @@ void AMoonfallArena::CreateDamnationRealm(){
  Enemy->bElite=true;
  Enemy->bBoss=true;
  Enemy->DivineBossId=FName(TEXT("heaven_hell_ascendant"));
- Enemy->DivineBossTitle=FText::FromString(TEXT("Heaven to Hell Ascendant"));
+ Enemy->DivineBossTitle=FText::FromString(TEXT("Dom the Hell King"));
  Enemy->DivineBossRegion=FName(UTF8_TO_TCHAR(MoonfallAscendant::RealmId));
  Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
  Enemy->Health*=5.f;
