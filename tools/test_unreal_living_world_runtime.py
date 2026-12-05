@@ -3524,6 +3524,25 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("GetResidentGrievance(Resident->ResidentId)==0",hero)
         self.assertIn("return Result+FeelingLine;",hero)
 
+    def test_divine_animation_inputs_follow_committed_combat_state(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        header=(SRC/"MoonfallEnemy.h").read_text()
+        rig=(SRC/"MoonfallActorRigComponent.h").read_text()
+        self.assertIn("Transform, Stagger, Recover",rig)
+        for name in ("GetCommittedDivineAnimationMove","GetBossTransformationAlpha","GetAttackAnimationWarningAlpha"):
+            self.assertIn(name,header)
+        read=enemy.split("FName AMoonfallEnemy::GetCommittedDivineAnimationMove() const",1)[1].split("void AMoonfallEnemy::CancelDivineSignature()",1)[0]
+        self.assertIn("!bDivineSignatureActive",read)
+        self.assertIn("return ActiveDivineMoveId;",read)
+        self.assertIn("MoonfallBossPhase::TransitionSeconds",read)
+        self.assertIn("CurrentWindup<=0.f",read)
+        self.assertIn("Now>=WindupEndsAt",read)
+        self.assertNotIn("Montage_Play",read)
+        self.assertNotIn("SetTimer(",read)
+        self.assertIn("bTransform?State::Transform",enemy)
+        self.assertIn("bStagger?State::Stagger",enemy)
+        self.assertIn("bSwim?State::Swim",enemy)
+
     def test_shared_character_animation_state_and_motion(self):
         rig=(SRC/"MoonfallActorRigComponent.cpp").read_text()
         header=(SRC/"MoonfallActorRigComponent.h").read_text()
