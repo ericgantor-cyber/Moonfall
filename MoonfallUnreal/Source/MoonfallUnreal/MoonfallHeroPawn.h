@@ -596,6 +596,14 @@ public:
  // One save-slot relationship per authored resident ID, never per spawned actor instance.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Bond") TMap<FName, int32> ResidentBonds;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Bond") int32 GetResidentBond(FName ResidentId) const;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") FName CourtshipResident=NAME_None;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") int32 CourtshipStage=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") int32 CourtshipDates=0;
+ int32 GetCourtshipStage(FName ResidentId) const;
+ FString GetCourtshipSummary() const;
+ FString ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int32 Choice);
+ double LastCourtshipActionAt=-1000.0;
+ bool bConfirmCourtshipEnd=false;
  UFUNCTION(BlueprintCallable, Category="Moonfall|NPC|Bond") bool ChangeResidentBond(FName ResidentId, int32 Delta);
  uint32 GetCompanionProfile(FName ResidentId) const;
  const FMoonfallCompanionPartyRecord& GetCompanionParty() const {return CompanionParty;}
