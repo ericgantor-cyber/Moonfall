@@ -1859,6 +1859,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  }else if(bAscensionPoseApplied||bAdornmentMotionApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
+  // One sound per transition; entering/exiting takes precedence over diving.
+  const FName WaterCue=bWasSwimming!=bWaterSwimming
+   ? (bWaterSwimming?FName(TEXT("WaterEnter")):FName(TEXT("WaterExit")))
+   : (bWaterSubmerged?FName(TEXT("WaterDive")):FName(TEXT("WaterSurface")));
+  UMoonfallSfxSubsystem::Emit(this,WaterCue,GetActorLocation(),true);
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
  }
@@ -8216,6 +8221,7 @@ bool AMoonfallHeroPawn::DiscoverShrine(AMoonfallCheckpointShrine* Shrine) {
  // Old shrines stop showing ACTIVE without a per-frame world scan.
  for (TActorIterator<AMoonfallCheckpointShrine> It(GetWorld()); It; ++It)
   if (IsValid(*It)) It->RefreshShrineDisplay(this);
+ UMoonfallSfxSubsystem::Emit(this,FName(TEXT("ShrineActivate")),Shrine->GetActorLocation());
  OnShrineDiscovered(ActiveShrineId);
  return true;
 }
