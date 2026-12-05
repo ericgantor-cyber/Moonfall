@@ -1019,7 +1019,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 ContractCost=bNoContract?0:Resident->GetContractSalvageCost();
    const auto QuestReward=MoonfallQuestXP::Preview(ContractCost,Hero->Level,
        Hero->Experience,Hero->ExperienceToNextLevel);
-   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;
+   const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && !Hero->bResidentInnMenu;
    const auto* IslandPreview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
    const bool bDragonWarden=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")));
    const bool bDragonClue=IsValid(IslandPreview)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")));
@@ -1054,6 +1054,15 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenInnServices())Names[3]=TEXT("Inn services");
+   if(Hero->bResidentInnMenu){
+    if(Hero->PendingInnService!=INDEX_NONE){
+     Names[0]=FString::Printf(TEXT("Confirm %lldc"),static_cast<long long>(Hero->InnReviewPrice));Names[1]=TEXT("Cancel");
+    }else{
+     for(int32 InnRow=0;InnRow<4;++InnRow)Names[InnRow]=Hero->GetInnServiceText(InnRow);
+     Names[4]=TEXT("Back");
+    }
+   }
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
@@ -1174,6 +1183,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DisplayContext=bDragonClue?FString(TEXT("DRAGON LORE")):FString::Printf(TEXT("HUNT | %s"),Status);
    }
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
+   if(Hero->bResidentInnMenu)DisplayContext=Hero->GetInnStatusText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
@@ -1197,6 +1207,7 @@ void AMoonfallCombatHUD::DrawHUD()
      FLinearColor(0.83f,0.81f,0.94f), L + 18.f, T + 77.f, nullptr, (Hero->bResidentMoralMenu||bShowLocalWelfare)&&W<440.f?0.60f:0.76f);
    if(H>=337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)){
     if(Hero->bResidentMoralMenu)DrawText(FString::Printf(TEXT("Available salvage: %d"),Hero->Salvage),FLinearColor(0.76f,0.87f,0.68f),L+18.f,T+H-58.f,nullptr,0.72f);
+    else if(Hero->bResidentInnMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
     else if(Hero->bResidentMerchantMenu)DrawCurrencyStrip(L+18.f,T+H-58.f,W-36.f,24.f,W<440.f?0.72f:0.86f,FString(),false,ResidentScale);
     else if(HuntReward)DrawText(FString::Printf(TEXT("%s: %d"),UTF8_TO_TCHAR(HuntReward->Material),IslandPreview->GetDragonMaterials(Resident->DragonContractId)),FLinearColor(.76f,.87f,.68f),L+18.f,T+H-58.f,nullptr,.74f);
     else DrawText(bIslandTrader ? FString::Printf(TEXT("Materials %d | Fish %d | Loan gear only"),IslandPreview->GetAvailableOceanMaterials(),IslandPreview->GetAvailableOceanFish()) : Resident->bAmbientVisitor

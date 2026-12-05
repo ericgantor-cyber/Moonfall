@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallInnPolicy.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAINutrition.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonHunts.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCampaignDragonSites.h"
@@ -580,6 +581,16 @@ int main(){
   assert(!MoonfallAINutrition::EscapeGround(1.f,36.f,700.f,100.f,110.f));
   assert(!MoonfallAINutrition::EscapeGround(1.f,0.f,801.f,100.f,110.f));
   assert(!MoonfallAINutrition::EscapeGround(1.f,0.f,700.f,100.f,99.f));
+  assert(MoonfallInn::Quote(0,0,0,0)==35);
+  assert(MoonfallInn::Quote(0,80,30,0)==26);
+  assert(MoonfallInn::Quote(0,-40,-30,70)==53);
+  assert(MoonfallInn::Stock(0,3,0)==3&&MoonfallInn::Stock(0,3,1)==12);
+  assert(MoonfallInn::Available(3,2,0,0)&&!MoonfallInn::Available(3,1,0,0));
+  assert(!MoonfallInn::Available(2,12,-50,0)&&!MoonfallInn::Available(2,12,0,85));
+  assert(MoonfallInn::Available(2,0,0,0));
+  assert(MoonfallInn::Gain(90.f,100.f,.7f)==10.f&&MoonfallInn::Gain(100.f,100.f,.7f)==0.f);
+  assert(!MoonfallInn::ValidResource(101.f,100.f));
+  assert(MoonfallInn::Quote(-1,0,0,0)==0);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

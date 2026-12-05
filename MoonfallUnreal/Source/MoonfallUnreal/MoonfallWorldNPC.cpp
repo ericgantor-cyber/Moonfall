@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallInnPolicy.h"
 #include "MoonfallAIWaterSource.h"
 #include "MoonfallAIFoodSource.h"
 #include "MoonfallDragonLairDesign.h"
@@ -240,6 +241,19 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
    CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
  }
 }
+int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {
+ return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;
+}
+void AMoonfallWorldNPC::RecordInnService(int32 Service,float Now){
+ if(!HasAuthority()||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return;
+ const int32 Cycle=MoonfallInn::Cycle(Now);
+ if(Cycle<0)return;
+ const int32 Stock=GetInnPortions(Now);
+ if(Stock<MoonfallInn::Service(Service).Portions)return;
+ InnStockCycle=Cycle;InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions;
+ InnGuestsServed=FMath::Min(InnGuestsServed+1,1000000);
+ OnInnServiceCompleted(Service);
+}
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
@@ -416,7 +430,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    case Action::Eat: LivingIntent=TEXT("Meal Break"); bRoutineHome=true; break;
    case Action::Talk: LivingIntent=TEXT("Ready to Talk"); break;
    case Action::Socialize: LivingIntent=TEXT("Socializing"); break;
-   case Action::Work: LivingIntent=TEXT("Working"); break;
+   case Action::Work: LivingIntent=IsInnkeeper()?TEXT("Preparing meals"):TEXT("Working"); break;
    default: LivingIntent=TEXT("Idle"); break;
   }
   // Merchants/scouts retain their authored shifts so quest greetings do not
@@ -559,6 +573,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  if(bEatingMeal&&!bResidentDefeated&&Nutrition.Last>=0.f&&Now-Nutrition.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT("Meal Break");
  if(bDrinking&&!bResidentDefeated&&Hydration.Last>=0.f&&Now-Hydration.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT("Drink Break");
+ if(IsInnkeeper()&&!MoonfallLivingSimulation::Severe(Weather))return GetInnPortions(Now)>0?TEXT("Welcoming Guests"):TEXT("Restocking Pantry");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
      LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
  const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
@@ -717,7 +732,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
-  Reaction = FText::FromString(TEXT("Browse my wares when the market opens."));
+  Reaction = FText::FromString(IsInnkeeper()?TEXT("Come in, traveler. A warm meal, a drink and a place to rest await."):TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam

@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallInnPolicy.h"
 #include "MoonfallDragonPopulation.h"
 #include "MoonfallDragonPopulationSubsystem.h"
 #include "MoonfallCurrencyLayout.h"
@@ -10140,6 +10141,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
  OceanRecipePage = -1;
  bResidentMerchantMenu=false;bResidentVaultMenu=false;bVaultWithdraw=false;VaultSelection=0;
+ bResidentInnMenu=false;ClearInnReview();
  MerchantSellIndex=0;MerchantSellCode=0;
  MerchantTradeMode=0;MerchantStockIndex=0;MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
@@ -10190,7 +10192,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  SwordBuffer.Clear();
  ReleaseBackpackPointer();
  FocusedResident = Resident;
- bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true; NotifyGuardModalEntry(this);
+ bResidentInnMenu=false;ClearInnReview();bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
  if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -10255,7 +10257,7 @@ void AMoonfallHeroPawn::CastRightMouse() {
     SwordBuffer.Clear();
     ReleaseBackpackPointer();
     FocusedResident = Resident;
-    bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true;    NotifyGuardModalEntry(this);
+    bResidentInnMenu=false;ClearInnReview();bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true;    NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
     bResidentTurnInPending = false;
        if (APlayerController* PC = Cast<APlayerController>(Controller)) {
@@ -10358,6 +10360,82 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
    UnequipRing(FingerIndex); // The existing bag retains the physical copy.
   }
  }
+}
+
+void AMoonfallHeroPawn::ClearInnReview(){
+ PendingInnService=INDEX_NONE;InnReviewPrice=0;InnReviewWallet=-1;InnReviewAfter=0.0;InnReviewResident=NAME_None;
+}
+bool AMoonfallHeroPawn::CanOpenInnServices() const {
+ const auto* Resident=FocusedResident.Get();
+ return bResidentContextOpen&&IsValid(Resident)&&Resident->IsInnkeeper()&&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+  &&HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&bWorldProgressInitialized&&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress;
+}
+int64 AMoonfallHeroPawn::GetInnQuote(int32 Service) const {
+ const auto* Resident=FocusedResident.Get();
+ if(!CanOpenInnServices()||!IsValid(Resident))return 0;
+ return MoonfallInn::Quote(Service,GetFactionReputation(Resident->FactionId),Resident->LocalWelfareScore,Resident->GetLocalRegionalDanger());
+}
+FString AMoonfallHeroPawn::GetInnServiceText(int32 Service) const {
+ static const TCHAR* Names[]={TEXT("Hot meal"),TEXT("Herbal drink"),TEXT("Rest at inn"),TEXT("Hearty feast")};
+ if(Service<0||Service>=MoonfallInn::Count)return FString(TEXT("Back"));
+ const int64 Price=GetInnQuote(Service);
+ return FString::Printf(TEXT("%s | %lldc"),Names[Service],static_cast<long long>(Price));
+}
+FString AMoonfallHeroPawn::GetInnStatusText() const {
+ const auto* Resident=FocusedResident.Get();
+ if(!CanOpenInnServices()||!IsValid(Resident))return TEXT("Inn unavailable");
+ if(PendingInnService>=0&&PendingInnService<MoonfallInn::Count){
+  const auto S=MoonfallInn::Service(PendingInnService);
+  return FString::Printf(TEXT("HP +%d%% | Mana +%d%% | Stamina +%d%%"),FMath::RoundToInt(S.Health*100.f),FMath::RoundToInt(S.Mana*100.f),FMath::RoundToInt(S.Stamina*100.f));
+ }
+ return FString::Printf(TEXT("Pantry %d/%d | %s"),Resident->GetInnPortions(GetWorld()->GetTimeSeconds()),MoonfallInn::Capacity,*GetWalletText());
+}
+bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
+ auto* Resident=FocusedResident.Get();
+ if(!bResidentInnMenu||!CanOpenInnServices()||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
+ if(PendingInnService==INDEX_NONE&&Choice==MoonfallInn::Count){
+  bResidentInnMenu=false;ClearInnReview();ResidentContextSelection=0;return true;
+ }
+ if(PendingInnService!=INDEX_NONE&&Choice==1){
+  const int32 Previous=PendingInnService;ClearInnReview();ResidentContextSelection=Previous;return true;
+ }
+ const int32 Service=PendingInnService==INDEX_NONE?Choice:PendingInnService;
+ if(Service<0||Service>=MoonfallInn::Count||(PendingInnService!=INDEX_NONE&&Choice!=0))return false;
+ const float Now=GetWorld()->GetTimeSeconds();
+ const auto S=MoonfallInn::Service(Service);
+ const int64 Price=GetInnQuote(Service);
+ const auto Fail=[&](const TCHAR* Reason){ResidentFeedbackMessage=Reason;ResidentFeedbackUntil=Now+5.f;return false;};
+ if(!FMath::IsFinite(Now)||IsActorBeingDestroyed()||!IsPlayerControlled()||Health<=0.f||bWaterSwimming||IsRecentlyInCombatForAmbientAI()
+    ||bEquipmentCraftInProgress||bTalentAllocationInProgress||bEquipBestInProgress||bMerchantSaleInProgress||bWorldProgressSaveInProgress)
+  return Fail(TEXT("Services unavailable during combat or another transaction."));
+ if(!MoonfallInn::ValidResource(Health,MaxHealth)||!MoonfallInn::ValidResource(Mana,MaxMana)||!MoonfallInn::ValidResource(Stamina,MaxStamina))return Fail(TEXT("Invalid resources."));
+ if(!MoonfallInn::Available(Service,Resident->GetInnPortions(Now),GetFactionReputation(Resident->FactionId),Resident->GetLocalRegionalDanger()))return Fail(TEXT("Service unavailable: pantry, danger or standing."));
+ const float Heal=MoonfallInn::Gain(Health,MaxHealth,S.Health);
+ const float Magic=MoonfallInn::Gain(Mana,MaxMana,S.Mana);
+ const float Energy=MoonfallInn::Gain(Stamina,MaxStamina,S.Stamina);
+ if(Heal<=0.f&&Magic<=0.f&&Energy<=0.f)return Fail(TEXT("Already refreshed; no coins charged."));
+ MoonfallMoney::FWallet Candidate{WalletCopper};
+ if(!Candidate.Debit(Price))return Fail(TEXT("Not enough coins."));
+ if(PendingInnService==INDEX_NONE){
+  PendingInnService=Service;InnReviewPrice=Price;InnReviewWallet=WalletCopper;InnReviewResident=Resident->ResidentId;
+  InnReviewAfter=FPlatformTime::Seconds()+.35;ResidentContextSelection=1;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
+ }
+ if(FPlatformTime::Seconds()<InnReviewAfter)return false;
+ if(Price!=InnReviewPrice||WalletCopper!=InnReviewWallet||Resident->ResidentId!=InnReviewResident){
+  ClearInnReview();ResidentContextSelection=Service;return Fail(TEXT("Quote changed. Review the service again."));
+ }
+ TGuardValue<bool> SaleGuard(bMerchantSaleInProgress,true);
+ const int64 PreviousWallet=WalletCopper;const float PreviousHealth=Health,PreviousMana=Mana,PreviousStamina=Stamina;
+ WalletCopper=Candidate.Copper;Health=FMath::Min(MaxHealth,Health+Heal);Mana=FMath::Min(MaxMana,Mana+Magic);Stamina=FMath::Min(MaxStamina,Stamina+Energy);
+ if(!SaveWorldProgress()){
+  WalletCopper=PreviousWallet;Health=PreviousHealth;Mana=PreviousMana;Stamina=PreviousStamina;
+  ClearInnReview();ResidentContextSelection=Service;return Fail(TEXT("Save failed. Payment and restoration reversed."));
+ }
+ ClearInnReview();ResidentContextSelection=Service;
+ ResidentFeedbackMessage=FString::Printf(TEXT("Restored HP %.0f / MP %.0f / stamina %.0f"),Heal,Magic,Energy);ResidentFeedbackUntil=Now+5.f;
+ Resident->RecordInnService(Service,Now);
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&Heal>0.f)OnHealthChanged(Health,MaxHealth);
+ return true;
 }
 
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
@@ -10769,7 +10847,7 @@ bool AMoonfallHeroPawn::ChooseVaultAction(int32 Choice) {
 }
 int32 AMoonfallHeroPawn::GetDiplomaticDelegateZone() const {
  const auto* Resident=FocusedResident.Get();
- if(!bResidentContextOpen||bResidentMerchantMenu||bResidentVaultMenu||bResidentMoralMenu||bResidentCompanionMenu
+ if(!bResidentContextOpen||bResidentMerchantMenu||bResidentVaultMenu||bResidentMoralMenu||bResidentCompanionMenu||bResidentInnMenu
     ||!IsValid(Resident)||Resident->bAmbientVisitor||Resident->bResidentDefeated
     ||Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
     ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
@@ -10781,7 +10859,7 @@ int32 AMoonfallHeroPawn::GetDiplomaticDelegateZone() const {
 int32 AMoonfallHeroPawn::GetDiplomaticChoiceBorder(int32 Choice) const {
  const int32 Zone=GetDiplomaticDelegateZone();
  if(Zone==INDEX_NONE)return INDEX_NONE;
- const int32 Base=(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3;
+ const int32 Base=(CanOpenCoinMerchant()||CanOfferResidentMoralChoice()||CanOpenInnServices())?4:3;
  if(Zone>0&&Choice==Base)return Zone-1;
  if(Zone<MoonfallLivingSimulation::RegionCount-1&&Choice==Base+(Zone>0?1:0))return Zone;
  return INDEX_NONE;
@@ -10811,6 +10889,7 @@ bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(bResidentInnMenu)return PendingInnService==INDEX_NONE?MoonfallInn::Count+1:2;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
@@ -10830,9 +10909,9 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  }
  const int32 DelegateZone=GetDiplomaticDelegateZone();
  if(DelegateZone!=INDEX_NONE)
-  return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
+  return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice()||CanOpenInnServices())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
- if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
+ if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice()||CanOpenInnServices())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
 }
@@ -11350,6 +11429,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;
   return true;
  }
+ if(bResidentInnMenu)return ChooseInnService(Choice);
  if(bResidentVaultMenu)return ChooseVaultAction(Choice);
  if(bResidentMerchantMenu){
   if(Choice==6){if(!CanOpenCoinMerchant())return false;ClearMerchantConfirmation();bResidentVaultMenu=true;bVaultWithdraw=false;VaultSelection=0;ResidentContextSelection=0;return true;}
@@ -11462,6 +11542,9 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
     :TEXT("Already signed or endorsement unavailable.");
   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
   return bSigned;
+ }
+ if(Choice==3&&CanOpenInnServices()){
+  bResidentTurnInPending=false;bResidentInnMenu=true;ClearInnReview();ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
  }
  if(Choice==3&&CanOpenCoinMerchant()){
   bResidentTurnInPending=false;bResidentMerchantMenu=true;bResidentVaultMenu=false;MerchantSellIndex=0;

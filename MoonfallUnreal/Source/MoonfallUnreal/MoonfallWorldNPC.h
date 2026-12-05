@@ -56,6 +56,13 @@ public:
  // Refreshed by the existing budgeted world pulse, not per-frame Tick.
  void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
  void AdvanceNutrition(float Now,bool bOccupied);
+ bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
+ int32 GetInnPortions(float Now) const;
+ void RecordInnService(int32 Service,float Now);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ int32 InnGuestsServed=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnInnServiceCompleted(int32 Service);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  bool bEatingMeal=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
@@ -84,6 +91,7 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  MoonfallAINutrition::FState Nutrition,Hydration;
+ int32 InnStockCycle=-1,InnPortionsRemaining=12;
  TWeakObjectPtr<AActor> FoodPortion;
  bool bFoodGenerated=false;
  FVector NearbyDrinkBank=FVector::ZeroVector;

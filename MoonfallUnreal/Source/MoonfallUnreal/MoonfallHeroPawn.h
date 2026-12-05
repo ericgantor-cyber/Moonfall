@@ -487,6 +487,17 @@ public:
  bool ChooseResidentMoralOutcome(int32 Choice);
  bool bResidentCompanionMenu=false;
  bool bResidentMerchantMenu=false;
+ bool bResidentInnMenu=false;
+ int32 PendingInnService=INDEX_NONE;
+ int64 InnReviewPrice=0,InnReviewWallet=-1;
+ double InnReviewAfter=0.0;
+ FName InnReviewResident=NAME_None;
+ bool CanOpenInnServices() const;
+ int64 GetInnQuote(int32 Service) const;
+ FString GetInnServiceText(int32 Service) const;
+ FString GetInnStatusText() const;
+ bool ChooseInnService(int32 Choice);
+ void ClearInnReview();
  bool bMerchantSaleInProgress=false;
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
