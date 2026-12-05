@@ -97,6 +97,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
+  if(Visitor->ActorHasTag(FName(TEXT("MoonfallTravelingBard"))))
+   return TEXT("TRAVELING BARD | APPROACH TO TALK");
   if(ActiveSupplyRegion!=INDEX_NONE){
    const int32 Progress=ActiveSupplyInitialDistance>0.f?FMath::Clamp(FMath::RoundToInt(100.0*(1.0-FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination)/ActiveSupplyInitialDistance)),0,99):0;
    return SupplyEscortOwner.IsValid()?FString::Printf(TEXT("SUPPLY ESCORT %d%% | STAY NEAR"),Progress)
@@ -1358,6 +1360,25 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      }
     }
    }
+   // Independent cosmetic travel leg, never an escort or delivery reward.
+   if(bHeroReady&&Now<ActiveAmbientExpiresAt&&Active->ActorHasTag(FName(TEXT("MoonfallBardTravel")))
+      &&!ActiveBardDestination.ContainsNaN()&&!Active->GetActorLocation().ContainsNaN()
+      &&FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())<FMath::Square(1500.f)){
+    if(auto* Bard=Cast<AMoonfallWorldNPC>(Active)){
+     const int32 BardRegion=MoonfallLivingSimulation::RegionFromWorldX(ActiveBardDestination.X);
+     if(Bard->bAmbientVisitor&&BardRegion>=0&&BardRegion<DungeonZoneCount
+         &&MoonfallLivingSimulation::RegionFromWorldX(Bard->GetActorLocation().X)==BardRegion){
+      const auto Weather=MoonfallLivingSimulation::WeatherFor(BardRegion,MoonfallLivingSimulation::Phase(Now,360.f));
+      if(MoonfallLivingSimulation::CanAdvanceCaravan(Weather,GetRegionalDanger(BardRegion),bTalkingToVisitor,bCombatNearby)){
+       Bard->LivingIntent=TEXT("Traveling the road");
+       if(Bard->AdvanceFollowerToward(ActiveBardDestination,Now,40.f,65.f)){
+        Bard->Tags.Remove(FName(TEXT("MoonfallBardTravel")));
+        Bard->LivingIntent=TEXT("Resting on the road");
+       }
+      }else if(!bTalkingToVisitor)Bard->LivingIntent=TEXT("Waiting for safe passage");
+     }
+    }
+   }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
     Active->Destroy();
@@ -1632,6 +1653,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
+ const bool bTravelingBard=MoonfallLivingSimulation::MayTravelingBard(PlannedEvent,Event,CurrentWeather,Danger,bTradePact,Region,Phase);
  AActor* Spawned=nullptr;
  if (Event==MoonfallLivingSimulation::EEvent::Monster) {
   // A single short-lived, ordinary enemy; no divine IDs or special loot.
@@ -1707,6 +1729,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      break;
     default:break;
    }
+   if(bTravelingBard){
+    Visitor->DisplayName=FText::FromString(TEXT("Traveling Bard"));
+    Visitor->SocialRole=FName(TEXT("Bard"));
+    Visitor->Tags.AddUnique(FName(TEXT("MoonfallTravelingBard")));
+    Visitor->LivingIntent=TEXT("Traveling the road");
+    const char* Tradition=MoonfallInnkeeper::RegionalTradition(Region,
+        DialogueVariant==1?MoonfallInnkeeper::CommunityEvent::StoryCircle:MoonfallInnkeeper::CommunityEvent::MusicNight);
+    FString Greeting=TEXT("I travel these roads gathering songs and stories for the inns.");
+    if(Tradition)Greeting+=FString::Printf(TEXT(" Here, the locals know %s."),UTF8_TO_TCHAR(Tradition));
+    Visitor->Greeting=FText::FromString(Greeting);
+   }
    // Each of the six lands has a distinct local history. This is
    // conversation flavour, not a fabricated quest or reputation reward.
    static const TCHAR* const RegionRumors[6] = {
@@ -1752,7 +1785,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyRegion=INDEX_NONE;
  ActiveSupplyDestination=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
+ ActiveBardDestination=FVector::ZeroVector;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+ if(bTravelingBard){
+  const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
+  if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
+   ActiveBardDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
+   Spawned->Tags.AddUnique(FName(TEXT("MoonfallBardTravel")));
+  }
+ }
  if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact&&
     MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
   const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
