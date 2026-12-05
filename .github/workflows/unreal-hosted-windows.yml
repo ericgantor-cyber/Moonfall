@@ -236,7 +236,11 @@ jobs:
           if (Test-Path -LiteralPath $out) {
             throw "Refusing to overwrite pre-existing packaged game directory: $out"
           }
-          & .\game-source\MoonfallUnreal\Build\Prepare-AudioBank.ps1 -UnrealRoot $env:UE54_ROOT
+          if ('${{ inputs.source_snapshot }}' -eq 'pr690-pinned') {
+            Write-Host 'Legacy pinned snapshot predates audio bank; preserving its original packaging contract.'
+          } else {
+            & .\game-source\MoonfallUnreal\Build\Prepare-AudioBank.ps1 -UnrealRoot $env:UE54_ROOT
+          }
           & $uat BuildCookRun "-project=$project" -noP4 -platform=Win64 -clientconfig=Development -build -cook "-map=/Game/Maps/MoonfallStart" -stage -pak -prereqs -archive "-archivedirectory=$out" -utf8output
           if ($LASTEXITCODE -ne 0) {
             throw "Real Unreal Win64 packaging failed: $LASTEXITCODE"
