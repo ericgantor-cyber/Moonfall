@@ -11465,6 +11465,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   return true;
  }
  if (Choice != 1) return false;
+ if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))||
+    Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bTrack=IsValid(Preview)&&HasAuthority()&&Preview->ToggleDragonTracking(Resident->DragonContractId);
+  ResidentFeedbackMessage=bTrack?(Preview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Hunt tracked. Follow the objective marker."):TEXT("Hunt tracking cleared.")):TEXT("Accept an available hunt before tracking.");
+  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+5.f:0.f;
+  return bTrack;
+ }
  if (Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
      && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
