@@ -18,6 +18,7 @@
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallQuestJournal.h"
 #include "MoonfallChronicle.h"
+#include "MoonfallInnkeeperPolicy.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -33,6 +34,21 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  Greeting = FText::FromString(TEXT("The road stretches on. Need directions?"));
 }
 namespace {
+ FString InnActivity(float Now,bool bDanger,bool bStorm,int32 RegionalDanger) {
+  using namespace MoonfallInnkeeper;
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f),bDanger,bStorm,RegionalDanger);
+  switch(Duty){
+   case DutyState::Emergency:return TEXT("Sheltering Guests");
+   case DutyState::Storm:return TEXT("Checking Doors");
+   case DutyState::Caution:return TEXT("Watching the Common Room");
+   case DutyState::Breakfast:return TEXT("Preparing Breakfast");
+   case DutyState::Cleaning:return TEXT("Cleaning Rooms");
+   case DutyState::Supplies:return TEXT("Checking Supplies");
+   case DutyState::Supper:return TEXT("Serving Supper");
+   case DutyState::Evening:return TEXT("Welcoming Travelers");
+   default:return TEXT("Resting at the Inn");
+  }
+ }
  bool IsMerchantServiceRole(FName Role) {
   return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
       ||Role==FName(TEXT("Innkeeper"));
@@ -384,6 +400,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // change. Ordinary residents return home when resting or on a meal break.
   if (bMerchant || bScout || bGuard || bInConversation) bRoutineHome=false;
  }
+ const bool bInnkeeper=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper"));
+ if(bInnkeeper&&!bInConversation&&!bHoldCompanion){
+  LivingIntent=InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  // Keep the innkeeper at the authored service location: no invented room waypoints.
+  bRoutineHome=true;
+ }
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");return;
@@ -434,7 +457,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+  if(bInnkeeper||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -505,6 +528,9 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  const int Shift=MoonfallLivingSimulation::Phase(Now,180.f)
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper")))
+  return InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
   if(LivingIntent==TEXT("Pursuing Suspect")||LivingIntent==TEXT("Confronting Suspect")){
@@ -651,7 +677,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
-  Reaction = FText::FromString(TEXT("Browse my wares when the market opens."));
+  Reaction = FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("Welcome to the hearth. A hot meal and a place to rest await."):TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam
@@ -659,7 +685,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole)
      && (GetCurrentActivity() == TEXT("Resting")
          || GetCurrentActivity() == TEXT("Sheltering")))
-  Reaction = FText::FromString(TEXT("The stall is closed while I restock."));
+  Reaction = FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("I am resting between shifts, but travelers are welcome."):TEXT("The stall is closed while I restock."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Scout"))
      && (GetCurrentActivity() == TEXT("Reporting")
          || GetCurrentActivity() == TEXT("Sheltering")))
@@ -873,6 +899,16 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
       SocialRole==FName(TEXT("Scout"))?TEXT(" The roads are dangerous. I am staying near the settlement."):
       TEXT(" The province is on alert. I am staying close to home.");
   Reaction=FText::FromString(Reaction.ToString()+RegionalWarning);
+ }
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper"))
+     &&Disposition!=TEXT("Hostile")&&!bWarningSpoken){
+  const FString Duty=GetCurrentActivity();
+  if(Duty==TEXT("Checking Doors")||Duty==TEXT("Sheltering Guests"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" The hearth is open, but keep away from the roads."));
+  else if(Duty==TEXT("Serving Supper")||Duty==TEXT("Preparing Breakfast"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" There is food on the fire."));
+  else if(Duty==TEXT("Checking Supplies"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" I am counting what remains in the pantry."));
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood
