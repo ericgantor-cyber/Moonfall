@@ -926,6 +926,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
+  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1130,7 +1131,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
-  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&(!bTracking||MoonfallDragonTactics::HoldGround(Now,DragonGroundHoldUntil,bDragonForcedLanding)));
+  const auto IdlePlan=MoonfallDragonTactics::IdleFlight(DragonProfileId,DragonPopulationId);
+  const bool bGroundRestricted=bDragonGroundedPermanently||MoonfallDragonTactics::HoldGround(Now,DragonGroundHoldUntil,bDragonForcedLanding);
+  if(bRegionalTactics&&IdlePlan.Duration>0.f){
+   if(DragonIdleFlightReadyAt<0.f)DragonIdleFlightReadyAt=Now+IdlePlan.Interval+float(DragonPopulationId%11);
+   if(bTracking||bGroundRestricted||Now>=DragonIdleFlightUntil)bDragonIdleFlight=false;
+   if(bTracking)DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
+   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&
+      MoonfallDragonTactics::StartIdleFlight(DragonProfileId,DragonPopulationId,Now,DragonIdleFlightReadyAt,bTracking,bGroundRestricted,FVector::DistSquared2D(Origin,DungeonHomePosition)<=FMath::Square(40.f))){
+    bDragonIdleFlight=true;
+    DragonIdleFlightUntil=Now+IdlePlan.Duration;
+    DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
+   }
+  }else bDragonIdleFlight=false;
+  const bool bGroundOnly=bGroundRestricted||(!bDragonIdleFlight&&(!bEngaged||(bRegionalTactics&&!bTracking)));
   // Shared regional ground support for visible pursuit and last-seen searches.
   auto AdjustDragonGround=[&](FVector& Candidate,const FVector& Start){
    FHitResult Ground;
@@ -1302,6 +1316,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    ChangeMode(EFlightMode::Grounded);
    if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
   }
+  else if(bDragonIdleFlight&&Mode==EFlightMode::Grounded) ChangeMode(EFlightMode::TakingOff);
   else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
    // Only visible targets influence early flight decisions. A circling dragon
@@ -1316,8 +1331,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bNeedsHeight=bRegionalTactics&&(Mode==EFlightMode::TakingOff||Mode==EFlightMode::Circling)&&
      !MoonfallDragonTactics::ReachedFlightHeight(Height,Tactics.Altitude);
    if(bRegionalTactics&&MoonfallDragonTactics::AbortLowFlight(Mode,Height,Tactics.Altitude,Elapsed,MoonfallDragonTactics::Duration(Tactics,Mode)))
-    ChangeMode(EFlightMode::Landing);
-   else if(bChange&&!bNeedsHeight&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
+    {bDragonIdleFlight=false;ChangeMode(EFlightMode::Landing);}
+   else if(bChange&&!bNeedsHeight&&(Mode!=EFlightMode::Grounded||!bGroundOnly)){
+    if(!bDragonIdleFlight||Mode!=EFlightMode::Circling)ChangeMode(NextMode(Mode,false));
+   }
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
   if(Now<PostureBrokenUntil&&!MoonfallDragonTactics::CanDescendDuringStagger(Mode,bDragonForcedLanding)) { CancelDragonAttack(); return; }

@@ -329,6 +329,20 @@ constexpr float DamageAlertSeconds(int Species,int PopulationId){
 inline bool DamageAlertActive(int Species,int PopulationId,float Now,float Until){
  return DamageAlertSeconds(Species,PopulationId)>0.f&&std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f&&Now<Until;
 }
+// Only aerial hunter temperaments take idle flights. A finite schedule
+// prevents repeated takeoff loops, and combat overrides ambient behavior.
+struct FIdleFlight {float Interval,Duration;};
+constexpr FIdleFlight IdleFlight(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Skydancer:return {45.f,10.f};
+ case ETemperament::Stalker:return {60.f,8.f};
+ default:return {};
+ }
+}
+inline bool StartIdleFlight(int Species,int PopulationId,float Now,float ReadyAt,bool Tracking,bool GroundOnly,bool NearRoost){
+ const auto Plan=IdleFlight(Species,PopulationId);
+ return Plan.Duration>0.f&&!Tracking&&!GroundOnly&&NearRoost&&std::isfinite(Now)&&std::isfinite(ReadyAt)&&ReadyAt>=0.f&&Now>=ReadyAt;
+}
 // Stable local patrols vary by temperament and individual. Combat and search
 // always take priority. Patrol waypoints are suggestions, not teleport targets.
 struct FPatrolPoint {float X,Y,Wait;};

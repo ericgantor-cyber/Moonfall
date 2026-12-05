@@ -286,6 +286,8 @@ private:
  unsigned DragonPatrolIndex=4u;
  float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
  bool bDragonPatrolWaiting=false;
+ bool bDragonIdleFlight=false;
+ float DragonIdleFlightReadyAt=-1.f,DragonIdleFlightUntil=-1.f;
  int32 DragonCommittedMode = 1;
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;

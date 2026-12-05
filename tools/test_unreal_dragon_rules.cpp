@@ -375,6 +375,16 @@ int main(){
   assert(SearchPoint(D.Species,-1,0.f).X==0.f);
   assert(SearchPoint(D.Species,Id,-1.f).Y==0.f);
   assert(SearchPoint(D.Species,Id,std::numeric_limits<float>::quiet_NaN()).Y==0.f);
+  const auto Idle=IdleFlight(D.Species,Id);
+  const bool AerialHunter=Temperament(D.Species,Id)==ETemperament::Skydancer||Temperament(D.Species,Id)==ETemperament::Stalker;
+  assert((Idle.Duration>0.f)==AerialHunter);
+  assert(StartIdleFlight(D.Species,Id,60.f,60.f,false,false,true)==AerialHunter);
+  assert(!StartIdleFlight(D.Species,Id,59.f,60.f,false,false,true));
+  assert(!StartIdleFlight(D.Species,Id,60.f,60.f,true,false,true));
+  assert(!StartIdleFlight(D.Species,Id,60.f,60.f,false,true,true));
+  assert(!StartIdleFlight(D.Species,Id,60.f,60.f,false,false,false));
+  assert(!StartIdleFlight(D.Species,-1,60.f,60.f,false,false,true));
+  assert(Idle.Duration<Idle.Interval||Idle.Duration==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
