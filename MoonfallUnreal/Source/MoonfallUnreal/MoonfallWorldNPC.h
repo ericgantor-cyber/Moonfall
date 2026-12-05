@@ -149,7 +149,8 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Affection") FName RomanticPartnerId=NAME_None;
  bool IsAffectionReady() const;
  void RecordAffectionCooldown();
- FString RequestHeroAffection(AMoonfallHeroPawn* Hero,bool bKiss);
+ FString RequestHeroAffection(AMoonfallHeroPawn* Hero,int32 Choice);
+ void PresentAffection(AActor* Other,FName Gesture);
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Affection")
  void OnAffectionGesture(AActor* Other,FName Gesture);
  double LastAffectionAt=-1000.0;
