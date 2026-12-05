@@ -7,7 +7,7 @@ UCLASS()
 class MOONFALLUNREAL_API UMoonfallDragonHuntSave : public USaveGame {
  GENERATED_BODY()
 public:
- UPROPERTY() int32 Version=5;
+ UPROPERTY() int32 Version=6;
  UPROPERTY() int64 Sequence=0;
  UPROPERTY() int32 Discovered=0;
  UPROPERTY() int32 Defeated=0;
