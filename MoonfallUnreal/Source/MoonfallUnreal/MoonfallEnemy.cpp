@@ -592,6 +592,14 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (ActualDamage <= 0.f) return;
   if (bShatterFinisher) bPostureFinisherAvailable = false;
   if (!bPeriodicDamageHit) {
+  // Regional dragons react to direct damage without inventing a sighting.
+  if(HasAuthority()&&Health>0.f&&GetWorld()){
+   const float Alert=MoonfallDragonTactics::DamageAlertSeconds(DragonProfileId,DragonPopulationId);
+   if(Alert>0.f&&FMath::IsFinite(Now)){
+    DragonDamageAlertUntil=MoonfallDragonTactics::ExtendRecovery(DragonDamageAlertUntil,Now,Alert);
+    if(PrimaryActorTick.TickInterval>.1f)SetActorTickInterval(.1f);
+   }
+  }
   // A struck ordinary enemy investigates its attacker briefly. This does not
   // reveal the hero forever or share omniscient positions with other enemies.
   if (!bBoss && ActualDamage > 0.f && GetWorld()) {
@@ -917,7 +925,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitActive = false;
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
-  DragonAttackOutcomes=0u;
+  DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1103,7 +1111,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bAlreadyAttacking=WindupEndsAt>=0.f||DragonBreathPulses>0||bDragonDiveActive;
   const bool bCanNotice=MoonfallDragonTactics::CanNotice(DragonProfileId,DragonPopulationId,float(Offset.Size()),
     FMath::Clamp(float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D())),-1.f,1.f),
-    bRecentlyAlert||bAlreadyAttacking);
+    bRecentlyAlert||bAlreadyAttacking||MoonfallDragonTactics::DamageAlertActive(DragonProfileId,DragonPopulationId,Now,DragonDamageAlertUntil));
   const bool bInitialClear=bRegionalTactics&&bEngaged&&bCanNotice&&!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
   if(bRegionalTactics){
    if(!bEngaged)DragonLastSeenAt=-1.f;

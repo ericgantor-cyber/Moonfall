@@ -359,6 +359,14 @@ int main(){
   assert(CanNotice(D.Species,Id,1400.f,-1.f,true));
   assert(CanNotice(D.Species,-1,1400.f,-1.f,false));
   assert(!CanNotice(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),1.f,true));
+  const float AlertSeconds=DamageAlertSeconds(D.Species,Id);
+  assert(AlertSeconds>=3.f&&AlertSeconds<=5.f);
+  assert(DamageAlertActive(D.Species,Id,10.f,10.f+AlertSeconds));
+  assert(!DamageAlertActive(D.Species,Id,10.f+AlertSeconds,10.f+AlertSeconds));
+  assert(!DamageAlertActive(D.Species,-1,10.f,20.f));
+  assert(!DamageAlertActive(D.Species,Id,10.f,-1.f));
+  assert(!DamageAlertActive(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),20.f));
+  assert(DamageAlertSeconds(D.Species,-1)==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

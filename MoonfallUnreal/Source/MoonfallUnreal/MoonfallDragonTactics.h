@@ -303,6 +303,19 @@ inline bool CanNotice(int Species,int PopulationId,float Distance,float FacingDo
  const auto A=Awareness(Species,PopulationId);
  return Distance<=A.NearRange||(Distance<=A.Range&&FacingDot>=A.FacingDot);
 }
+// Direct damage raises suspicion without providing the attacker's position.
+constexpr float DamageAlertSeconds(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return 3.5f;
+ case ETemperament::Skydancer:return 3.f;
+ case ETemperament::Sentinel:return 4.f;
+ case ETemperament::Stalker:return 5.f;
+ default:return 0.f;
+ }
+}
+inline bool DamageAlertActive(int Species,int PopulationId,float Now,float Until){
+ return DamageAlertSeconds(Species,PopulationId)>0.f&&std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f&&Now<Until;
+}
 // Stable local patrols vary by temperament and individual. Combat and search
 // always take priority. Patrol waypoints are suggestions, not teleport targets.
 struct FPatrolPoint {float X,Y,Wait;};
