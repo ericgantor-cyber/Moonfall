@@ -1115,6 +1115,13 @@ bool AMoonfallUnrealGameMode::ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* 
  Incident->CleaningStartedAt=-1.0;
  return true;
 }
+bool AMoonfallUnrealGameMode::HasInnSpillClaim(FName Settlement,const AMoonfallWorldNPC* Maid) const{
+ if(!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed())return false;
+ const auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ return Incident&&FMath::IsFinite(Now)&&Incident->ExpiresAt>Now
+     &&Incident->Cleaner.Get()==Maid&&Incident->ClaimUntil>Now;
+}
 void AMoonfallUnrealGameMode::ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
  if(auto* Incident=InnSpills.Find(Settlement))
   if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();Incident->ClaimUntil=0.0;Incident->CleaningStartedAt=-1.0;}
