@@ -1,6 +1,7 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonArt.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -136,6 +137,50 @@ void AMoonfallEnemy::NotifyRangedProjectileCountered(bool bPerfectDodge)
  else OnPerfectParried(Recovery);
 }
 
+void AMoonfallEnemy::BuildDragonPreviewArt() {
+ // Native placeholder enemies only; authored skeletal meshes and divine art are untouched.
+ if(GetClass()!=AMoonfallEnemy::StaticClass()||!DivineBossId.IsNone()||
+    !MoonfallDragonArt::Look(DragonProfileId)||!IsValid(Body)||!Body->GetStaticMesh()||
+    Body->GetStaticMesh()->GetPathName()!=TEXT("/Engine/BasicShapes/Sphere.Sphere")||
+    !IsValid(AttackTellMarker)||!AttackTellMarker->GetStaticMesh()||GetNetMode()==NM_DedicatedServer)return;
+ auto* Material=Body->CreateDynamicMaterialInstance(0);
+ if(IsValid(Material)) {
+  FLinearColor Original;
+  const FName Color(TEXT("Color"));
+  if(Material->GetVectorParameterValue(FMaterialParameterInfo(Color),Original))
+   Material->SetVectorParameterValue(Color,MoonfallDragonArt::Tint(DragonProfileId));
+ }
+ auto Batch=[&](const TCHAR* Name,UStaticMesh* Mesh,const TArray<FTransform>& Parts,const FVector& Pivot) {
+  auto* Component=NewObject<UInstancedStaticMeshComponent>(this,FName(Name));
+  if(!IsValid(Component))return static_cast<UInstancedStaticMeshComponent*>(nullptr);
+  Component->SetupAttachment(Body);
+  Component->SetRelativeLocation(Pivot);
+  Component->SetStaticMesh(Mesh);
+  if(IsValid(Material))Component->SetMaterial(0,Material);
+  Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Component->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Component->SetGenerateOverlapEvents(false);
+  Component->SetCanEverAffectNavigation(false);
+  Component->SetCastShadow(false);
+  Component->SetCullDistances(3500,5500);
+  AddInstanceComponent(Component);
+  Component->RegisterComponent();
+  for(const FTransform& Part:Parts)Component->AddInstance(Part);
+  return Component;
+ };
+ Batch(TEXT("DragonPreviewAnatomy"),Body->GetStaticMesh(),MoonfallDragonArt::BodyParts(DragonProfileId),FVector::ZeroVector);
+ Batch(TEXT("DragonPreviewHorns"),AttackTellMarker->GetStaticMesh(),MoonfallDragonArt::Horns(DragonProfileId),FVector::ZeroVector);
+ DragonLeftWing=Batch(TEXT("DragonPreviewLeftWing"),Body->GetStaticMesh(),MoonfallDragonArt::WingParts(DragonProfileId,-1.f),FVector(15,-34,12));
+ DragonRightWing=Batch(TEXT("DragonPreviewRightWing"),Body->GetStaticMesh(),MoonfallDragonArt::WingParts(DragonProfileId,1.f),FVector(15,34,12));
+}
+void AMoonfallEnemy::UpdateDragonPreviewArt(float Now,bool bReduceMotion) {
+ if(!IsValid(DragonLeftWing)||!IsValid(DragonRightWing)||!FMath::IsFinite(Now))return;
+ const float Roll=MoonfallDragonArt::WingRoll(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode),Now,bReduceMotion);
+ const FRotator Left(0,0,-Roll),Right(0,0,Roll);
+ if(!DragonLeftWing->GetRelativeRotation().Equals(Left,0.25f))DragonLeftWing->SetRelativeRotation(Left);
+ if(!DragonRightWing->GetRelativeRotation().Equals(Right,0.25f))DragonRightWing->SetRelativeRotation(Right);
+}
+
 void AMoonfallEnemy::BeginPlay() {
  Super::BeginPlay();
  DungeonHomePosition = GetActorLocation();
@@ -152,6 +197,7 @@ void AMoonfallEnemy::BeginPlay() {
    EncounterLevelOverride=EncounterLevelOverride>0?EncounterLevelOverride:Dragon->SuggestedLevel;
    DragonTitle=FText::FromString(UTF8_TO_TCHAR(Dragon->Name));
    DragonForm=DragonTitle;
+   BuildDragonPreviewArt();
   } else DragonProfileId=-1;
  } else DragonProfileId=-1;
  if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
@@ -990,6 +1036,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (Mode!=EFlightMode::Grounded||!bGroundOnly) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
+  UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
    if (Mode==EFlightMode::Circling) {
@@ -998,7 +1045,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=300.f;
    if (WindupEndsAt<0.f) {
     FHitResult MoveHit;
-    AddActorWorldOffset((Destination-Origin).GetClampedToMaxSize(260.f*SafeAIDelta),true,&MoveHit);
+    const FVector Step=(Destination-Origin).GetClampedToMaxSize(260.f*SafeAIDelta);
+    if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
+    AddActorWorldOffset(Step,true,&MoveHit);
    }
    if (Mode!=EFlightMode::Hovering) return;
    if (WindupEndsAt<0.f && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
@@ -1068,6 +1117,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonCommittedSequence=Sequence;
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
+   if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
    CurrentWindup=Next->Windup;
    WindupEndsAt=Now+CurrentWindup;
    BossWarningEndTime=WindupEndsAt;
