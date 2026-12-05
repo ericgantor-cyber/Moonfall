@@ -101,6 +101,7 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestFalse(TEXT("Unowned relic cannot equip"),Contracts.ToggleEquip(2));
  TestTrue(TEXT("Equip owned relic"),Contracts.ToggleEquip(0));
  TestEqual(TEXT("Blood relic critical rating"),Contracts.EquippedBonus().Crit,350);
+ TestTrue(TEXT("Discovery before acceptance"),Contracts.Discover(1)&&Contracts.Defeat(1)&&Contracts.Accept(1)&&Contracts.Report(1));
  TestTrue(TEXT("Craft another owned relic"),Contracts.Craft(1));
  TestTrue(TEXT("Switch relic"),Contracts.ToggleEquip(1));
  TestEqual(TEXT("No stacked crit"),Contracts.EquippedBonus().Crit,200);
@@ -113,7 +114,6 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestFalse(TEXT("Reject unowned equipped relic in save"),InvalidEquip.Valid());
  TestEqual(TEXT("Invalid ledger grants no bonuses"),InvalidEquip.EquippedBonus().Haste,0);
  TestEqual(TEXT("Completed quest no objective"),Contracts.Objective(0,true,true,true),-1);
- TestTrue(TEXT("Discovery before acceptance"),Contracts.Discover(1)&&Contracts.Defeat(1)&&Contracts.Accept(1)&&Contracts.Report(1));
  const MoonfallDragonHunts::FLedger RestoredContracts{Contracts.Discovered,Contracts.Defeated,Contracts.Accepted,Contracts.Reported};
  TestTrue(TEXT("Persist completed contracts"),RestoredContracts.Valid()&&RestoredContracts.QuestState(0)==3);
  const MoonfallDragonHunts::FLedger InvalidReport{1u,0u,1u,1u};
