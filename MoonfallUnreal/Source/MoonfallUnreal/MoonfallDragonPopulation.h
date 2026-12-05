@@ -63,6 +63,10 @@ static_assert(Valid(),"Exactly 222 individually addressable dragons across 17 re
 // Four words hold the entire population; no shifting by >=64.
 // Layout is shared by mouse hit testing and drawing. One bounded regional
 // page rather than materializing 222 UI widgets.
+// Only untouched, distant encounters can be retired; a damaged dragon is never reset.
+constexpr bool CanRetire(float Distance,float HP,float MaxHP){
+ return Distance>4200.f&&Distance<=1000000.f&&MaxHP>0.f&&MaxHP<=100000000.f&&HP==MaxHP;
+}
 constexpr int ClampRegion(int R){return R<0?0:R>=RegionCount?RegionCount-1:R;}
 constexpr int StepRegion(int R,int Direction){return ClampRegion(ClampRegion(R)+(Direction==1?1:Direction==-1?-1:0));}
 constexpr int PageRows(float H){const int N=H>=650.f?16:H>=240.f?int((H-118.f)/25.f):0;return N<1?1:N>16?16:N;}
