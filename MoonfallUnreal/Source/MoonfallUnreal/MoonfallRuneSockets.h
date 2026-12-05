@@ -119,6 +119,17 @@ inline constexpr Rune AtQuality(Rune R,int Quality){
  return ValidRune(R)&&Quality>=1&&Quality<=QualityCount
      ?static_cast<Rune>(int(BaseRune(R))+(Quality-1)*RuneFamilies):Rune::Empty;
 }
+// One authored reward at the third and fifth confirmed regional victory.
+inline constexpr Rune RegionalVictoryRune(int zone,int victories,int level){
+ if(zone<0||zone>=6||level<1||level>100||(victories!=3&&victories!=5))return Rune::Empty;
+ const Rune families[]={Rune::FlamePerk,Rune::RestorationPerk,Rune::Protection,Rune::Might,Rune::FrostPerk,Rune::Spellpower};
+ const int quality=victories==5&&level>=50?3:level>=20?2:1;
+ return AtQuality(families[zone],quality);
+}
+static_assert(RegionalVictoryRune(0,3,20)==Rune::GreaterFlamePerk,"Third victory reward");
+static_assert(RegionalVictoryRune(4,5,50)==Rune::MasterworkFrostPerk,"Liberation reward");
+static_assert(RegionalVictoryRune(0,5,19)==Rune::FlamePerk,"Existing quality level gate");
+static_assert(RegionalVictoryRune(0,4,50)==Rune::Empty&&RegionalVictoryRune(6,5,50)==Rune::Empty,"Only valid milestones");
 inline constexpr float QualityMultiplier(Rune R){return RuneQuality(R)==3?1.5f:RuneQuality(R)==2?1.25f:RuneQuality(R)==1?1.f:0.f;}
 static_assert(RuneCount==1+RuneFamilies*QualityCount,"Rune quality banks must preserve IDs");
 inline constexpr bool ValidTarget(Target T){return T==Target::Weapon||T==Target::Armor;}
