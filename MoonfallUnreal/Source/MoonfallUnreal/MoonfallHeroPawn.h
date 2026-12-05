@@ -492,6 +492,12 @@ public:
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
  bool CanOpenInnServices() const;
+ bool bInnDrinksMenu=false;
+ int32 ActiveInnDrink=INDEX_NONE;
+ double InnDrinkUntil=0.0;
+ int32 GetActiveInnDrink() const;
+ float GetInnDrinkSecondsRemaining() const;
+ FString GetInnDrinkStatus() const;
  FString GetInnServiceLabel(int32 Choice) const;
  bool ChooseInnService(int32 Choice);
  int32 PendingInnService=INDEX_NONE;
