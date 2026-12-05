@@ -21,7 +21,13 @@ inline constexpr FPattern Patterns[]={
  {6,.25f,1.2f,.42f},
  {4,.4f,1.25f,.5f},
  {3,.55f,1.45f,.68f},
- {5,.35f,1.4f,.57f}
+ {5,.35f,1.4f,.57f},
+ {4,.4f,1.1f,.48f},
+ {5,.32f,1.3f,.55f},
+ {4,.45f,1.3f,.65f},
+ {3,.55f,1.4f,.7f},
+ {5,.28f,1.4f,.57f},
+ {6,.3f,1.45f,.5f}
 };
 constexpr const FPattern* Get(int Id){return MoonfallDragons::Profile(Id)?&Patterns[Id]:nullptr;}
 constexpr float PulseScale(const FPattern& P){return P.Pulses>0?P.TotalScale/float(P.Pulses):0.f;}
