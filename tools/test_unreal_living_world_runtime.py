@@ -2979,7 +2979,7 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
         self.assertIn("OnAmbientConversation",helper)
         casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
-        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","SocialExchangeDelta(Score,bSharedActivity,Outcome)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
+        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","SocialExchangeDelta(Score,bSharedActivity,Outcome,Profile)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
             self.assertIn(token,casual)
         self.assertNotIn("PublishObservation(",casual)
         self.assertNotIn("RelayRumor(",casual)
@@ -2999,7 +2999,7 @@ class ResidentResolutionContract(unittest.TestCase):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
-        for token in ("roll%16u==0","speakerTrust<15","listenerTrust<15","listenerTrust<0","score<-3?3:-score","score<=-20"):
+        for token in ("roll%personality.FrictionPeriod==0","speakerTrust<15","listenerTrust<15","listenerTrust<0","score<-step?step:-score","score<=-20"):
             self.assertIn(token,policy)
         exchange=society.split("bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
         self.assertIn("if(!CanShareCasualConversation",exchange)
@@ -3009,5 +3009,18 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertIn('SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome',helper)
         self.assertIn("!Outcome.IsNone()?Outcome:",helper)
+
+    def test_stable_resident_personality_drives_routines_and_social_memory(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        for token in ("ResidentPersonalitySeed","Temperament::Warm","Temperament::Reserved","Temperament::Patient","Temperament::Proud","Temperament::Dutiful","Temperament::Balanced","personality.FrictionPeriod","personality.RepairStep"):
+            self.assertIn(token,policy)
+        for token in ("Profile.Courage","Profile.Sociability","Profile.Diligence","GetSocialTemperament() const"):
+            self.assertIn(token,npc)
+        self.assertIn("ResidentPersonalitySeed(StableId.Get())",npc)
+        self.assertIn("ResidentPersonalitySeed(StableId.Get())",society)
+        self.assertIn("ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll,Profile)",society)
+        self.assertIn("Context.canDefend=bGuard",npc)
 
 if __name__=="__main__":unittest.main()
