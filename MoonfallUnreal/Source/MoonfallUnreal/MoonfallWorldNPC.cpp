@@ -440,10 +440,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone(),
        LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing"))){
    const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
-   const auto Choice=MoonfallWorldPolicy::ChooseLeisure(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(InterestSeed,Day,1u));
+   const auto Choice=MoonfallWorldPolicy::AmbitionLeisure(InterestSeed,Day);
    if(Choice==MoonfallWorldPolicy::LeisureChoice::Quiet){
     LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;
-   }else LivingIntent=UTF8_TO_TCHAR(MoonfallWorldPolicy::DailyInterest(InterestSeed,Day).Activity);
+   }else LivingIntent=UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbitionDailyInterest(InterestSeed,Day).Activity);
   }
   // Merchants/scouts retain their authored shifts so quest greetings do not
   // change. Ordinary residents return home when resting or on a meal break.
@@ -919,7 +919,9 @@ FString AMoonfallWorldNPC::GetPersonalInterest() const {
 FString AMoonfallWorldNPC::GetPersonalAspiration() const {
  if(ResidentId.IsNone()||bAmbientVisitor||!bUsePersonalityRoutines)return FString();
  const FTCHARToUTF8 Id(*ResidentId.ToString());
- return UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(MoonfallWorldPolicy::ResidentPersonalitySeed(Id.Get())).Aspiration);
+ const auto Seed=MoonfallWorldPolicy::ResidentPersonalitySeed(Id.Get());
+ return FString(UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(Seed).Aspiration))
+     +TEXT(" ")+UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbitionFor(Seed).Dialogue);
 }
 FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if(bAmbientVisitor&&ActorHasTag(FName(TEXT("MoonfallTravelingBard")))&&!LivingIntent.IsEmpty())return LivingIntent;
