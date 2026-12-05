@@ -6,8 +6,9 @@ constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
 constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
 struct FLedger {
  unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0,Crafted=0;
+ int Equipped=-1;
  constexpr bool Valid() const {
-  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits)&&!(Crafted&~Defeated);
+  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits)&&!(Crafted&~Defeated)&&(Equipped==-1||(Bit(Equipped)&&(Crafted&Bit(Equipped))));
  }
  constexpr bool Discover(int Id) {
   const unsigned B=Bit(Id);
@@ -47,6 +48,13 @@ struct FLedger {
   const unsigned B=Bit(Id);
   if(!Valid()||!B||(Investigated&B))return false;
   Investigated|=B;return true;
+ }
+ constexpr bool ToggleEquip(int Id) {
+  if(!HasCraft(Id))return false;
+  Equipped=Equipped==Id?-1:Id;return true;
+ }
+ constexpr MoonfallDragonRewards::FBonuses EquippedBonus() const {
+  return Valid()?MoonfallDragonRewards::Bonus(Equipped):MoonfallDragonRewards::FBonuses{};
  }
  constexpr bool HasCraft(int Id) const {return Valid()&&(Crafted&Bit(Id));}
  constexpr int Materials(int Id) const {
