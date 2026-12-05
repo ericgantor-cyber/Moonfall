@@ -2969,4 +2969,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",click)
         self.assertLess(click.index("ResidentViewport.ToLogical(MouseX)"),click.index("GetResidentContextActionBounds("))
 
+    def test_casual_npc_conversations_use_existing_bounded_social_pulse(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        source = (ROOT / "MoonfallLivingWorldSubsystem.cpp").read_text()
+        helper = mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertIn("bNews?1+MoonfallWorldPolicy::WarningRecipientTier",helper)
+        self.assertIn("!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor",helper)
+        self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
+        self.assertIn("OnAmbientConversation",helper)
+        casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
+        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","Score<25?1:0","AdjustNpcRelationship(Listener,Speaker,Delta)"):
+            self.assertIn(token,casual)
+        self.assertNotIn("PublishObservation(",casual)
+        self.assertNotIn("RelayRumor(",casual)
+
 if __name__=="__main__":unittest.main()
