@@ -1042,6 +1042,8 @@ void AMoonfallCombatHUD::DrawHUD()
      State==0?TEXT("Accept hunt"):State==2?TEXT("Report victory"):TEXT("Talk");
     Names[1]=IslandPreview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Untrack hunt"):TEXT("Track hunt");
     if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+     const FString Destination=IslandPreview->GetDragonTravelDestination();
+     if(!Destination.IsEmpty())Names[4]=Destination==TEXT("HellforgePreview")?TEXT("Travel to Dom's Hellforge"):TEXT("Travel to Northern Expanse");
      const auto* Reward=MoonfallDragonRewards::Get(Resident->DragonContractId);
      if(Reward)Names[3]=IslandPreview->HasDragonCraft(Resident->DragonContractId)?
       FString::Printf(IslandPreview->GetEquippedDragonRelic()==Resident->DragonContractId?TEXT("Unequip %s"):TEXT("Equip %s"),UTF8_TO_TCHAR(Reward->Crafted)):
@@ -4169,7 +4171,9 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* P=MoonfallDragons::Profile(I);
     const float RY=Y+70.f+32.f*Row++;
     HudText(FString::Printf(TEXT("%s%s"),I==Tracked?TEXT("> "):TEXT(""),UTF8_TO_TCHAR(P->Quest)),FLinearColor(.95f,.83f,.55f),X+8,RY,nullptr,.7f);
-    const TCHAR* Goal=State==2?TEXT("Return to warden"):Preview->HasDragonSighting(I)?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
+    const FString Destination=Preview->GetDragonTravelDestination();
+    const bool bRemote=(Destination==TEXT("HellforgePreview")&&I==5)||(Destination==TEXT("DragonHuntPreview")&&I!=5);
+    const TCHAR* Goal=bRemote?TEXT("Other territory"):State==2?TEXT("Return to warden"):Preview->HasDragonSighting(I)?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
     HudText(Goal,FLinearColor::White,X+8,RY+15.f,nullptr,.65f);
    }
   }
