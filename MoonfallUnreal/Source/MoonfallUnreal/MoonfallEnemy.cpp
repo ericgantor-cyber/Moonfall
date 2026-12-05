@@ -1250,7 +1250,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
-   NextAttackAt=Now+Tactics.Recovery;
+   NextAttackAt=Now+MoonfallDragonTactics::AttackRecovery(DragonProfileId,DragonPopulationId,Move);
    if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight) {
     bDragonDiveActive=true;
     bDragonDiveHit=false;
