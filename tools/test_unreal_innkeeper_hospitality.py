@@ -72,6 +72,25 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Candidate.Debit(Price(Choice))", hero)
         self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
 
+    def test_spills_are_cosmetic_and_edge_triggered(self):
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("starting&&seed%16u==0u", policy)
+        self.assertIn("!CanSpill(true,false,false,16)", policy)
+        for cue in ("Inn.Serve","Inn.Cook","Inn.Prep","Inn.Eat","Inn.Drink"):
+            self.assertIn(cue, npc)
+        self.assertIn("if(StaffCue!=LastStaffPresentationCue)", npc)
+        self.assertIn("if(PatronCue!=LastPatronPresentationCue)", npc)
+        self.assertIn("bInterrupted&&CarryingStaff(Previous)", npc)
+        self.assertIn("bInterrupted&&CarryingPatron(Previous)", npc)
+        service = hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        self.assertLess(service.index("if(!SaveWorldProgress())"), service.index("OnInnSpill(bDrink)"))
+        self.assertLess(service.index("Health=NewHealth"), service.index("OnInnSpill(bDrink)"))
+        self.assertIn("CanSpill(Choice==3||bDrink,true,false", service)
+        for name in ("MoonfallHeroPawn.h","MoonfallWorldNPC.h"):
+            self.assertIn("void OnInnSpill(bool bDrink);", (ROOT / name).read_text())
+
     def test_drinks_menu_and_intoxication(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
