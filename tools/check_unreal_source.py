@@ -158,7 +158,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                          "MoonfallQuestXP::Preview(Cost,Hero->Level,",
                          "Hero->Experience,Hero->ExperienceToNextLevel)",
                          'TEXT("MAX LEVEL")', 'TEXT(" | LEVEL UP")',
-                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows",
+                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0)+(Hero->GetDamnationQuestStage()>=0?1:0)+(MoonfallDamnationDistrictQuest::Active(Hero->GetDamnationDistrictEvidence())?1:0),TotalRows,Rows",
                          "2.28f*OrbRadius-40.f-ExtraTop",
                          'TEXT("SALVAGE READY")', 'TEXT("GATHER SALVAGE")'):
             self.assertIn(required, tracker)
@@ -5122,7 +5122,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertIn(guard,scenery)
         self.assertIn("Group->SetVisibility(I==Phase-1)",arena)
         victory = arena.split("void AMoonfallArena::NotifyDamnationVictory(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
-        for guard in ("DamnationBoss.Get()!=Boss","Boss->Health>0.f","bDamnationDefeated=true","ASCENDANT DEFEATED"):
+        for guard in ("DamnationBoss.Get()!=Boss","Boss->Health>0.f","bDamnationDefeated=true","ApplyDamnationVictoryPresentation()","DOM DEFEATED"):
             self.assertIn(guard,victory)
         self.assertNotIn("SpawnActor",victory)
         self.assertIn("Realm->NotifyDamnationVictory(this);",self.enemy_cpp)
@@ -5130,9 +5130,17 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_damnation_portal_validates_anchors_combat_and_landing(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         travel = arena.split("bool AMoonfallArena::TryDamnationTravel(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
-        for guard in ("NM_Standalone","DamnationEntranceAnchor.Get()","DamnationReturnAnchor.Get()",
+        points = arena.split("bool AMoonfallArena::GetDamnationPortalPoints(",1)[1].split("void AMoonfallArena::CreateDamnationRealm()",1)[0]
+        for guard in ("DamnationEntranceAnchor.Get()","DamnationReturnAnchor.Get()",
+                      "DamnationEntranceAnchor->GetWorld()==GetWorld()",
+                      "DamnationReturnAnchor->GetWorld()==GetWorld()",
+                      "bDamnationForecourtReady&&!DamnationEntranceAnchor&&!DamnationReturnAnchor",
+                      "!Entrance.ContainsNaN()&&!ReturnPoint.ContainsNaN()"):
+            self.assertIn(guard,points)
+        for guard in ("NM_Standalone","GetDamnationPortalPoints(Entrance,Outside)",
                       "PortalNear","PortalAllowed","Hero->CanUseDamnationPortal()"):
             self.assertIn(guard,travel)
+        self.assertLess(travel.index("GetDamnationPortalPoints(Entrance,Outside)"),travel.index("Hero->TryDamnationPortalTravel("))
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
         landing = hero.split("bool AMoonfallHeroPawn::TryDamnationPortalTravel(",1)[1].split("bool AMoonfallHeroPawn::IsRecentlyInCombatForAmbientAI()",1)[0]
         for guard in ("CanUseDamnationPortal()","Floor.ImpactNormal.Z<0.7f","bWaterVolume",

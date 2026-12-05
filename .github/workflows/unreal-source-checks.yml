@@ -579,9 +579,11 @@ jobs:
 
       - name: Sanitize use-based skill mastery and orb progression
         id: check_sanitize_skill_mastery
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: bash tools/run_unreal_sanitizer.sh tools/test_unreal_skill_mastery.cpp
       - name: Sanitize Heaven to Hell Ascendant rules
         id: check_sanitize_ascendant
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: bash tools/run_unreal_sanitizer.sh tools/test_unreal_ascendant.cpp
       - name: Verify complete portable sanitizer coverage
         id: check_sanitizer_coverage
