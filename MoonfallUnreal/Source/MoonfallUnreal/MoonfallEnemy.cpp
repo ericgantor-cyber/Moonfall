@@ -3,6 +3,7 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonArt.h"
 #include "MoonfallDragonTactics.h"
+#include "MoonfallDragonBreath.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -846,6 +847,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
+  DragonBreathPulses=0;
   if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
@@ -999,6 +1001,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
+  DragonBreathPulses=0;
   if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
@@ -1029,11 +1032,51 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
    DragonPreviousMove=-1;
    bDragonDiveActive=false;
+   DragonBreathPulses=0;
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
   };
+  // Sustained breath holds its original aim. Each bounded pulse rechecks cover,
+  // range and target survival; a late frame never batches accumulated damage.
+  if(DragonBreathPulses>0) {
+   const auto* Breath=MoonfallDragonBreath::Get(DragonProfileId);
+   const auto* P=Profile(DragonProfileId);
+   if(!bEngaged||!Breath||!P||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
+      DragonBreathOrigin.ContainsNaN()||DragonBreathDirection.ContainsNaN()||
+      (bDragonGroundedPermanently&&Mode!=EFlightMode::Grounded)) {
+    DragonBreathPulses=0;
+   } else {
+    const FVector Delta=Target-DragonBreathOrigin;
+    const FVector Direction=Delta.GetSafeNormal();
+    const float Dot=float(FVector::DotProduct(Direction,DragonBreathDirection));
+    const FVector Aim=DragonBreathDirection*P->Breath.Reach;
+    if(!Hero->bReduceMotion)
+     DrawDebugLine(GetWorld(),DragonBreathOrigin,DragonBreathOrigin+Aim,FColor::Red,false,.12f,0,5.f);
+    if(Now>=DragonBreathNextAt) {
+     --DragonBreathPulses;
+     DragonBreathNextAt=Now+Breath->Interval;
+     FCollisionQueryParams BreathSight(SCENE_QUERY_STAT(MoonfallDragonBreath),false);
+     BreathSight.AddIgnoredActor(this);BreathSight.AddIgnoredActor(Hero);
+     FHitResult Block;
+     if(MoonfallDragonBreath::Inside(*Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
+        !GetWorld()->LineTraceSingleByChannel(Block,DragonBreathOrigin,Target,ECC_Visibility,BreathSight)) {
+      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::PulseScale(*Breath),DragonBreathOrigin);
+      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+      if(bParried) { DragonBreathPulses=0;ApplyPostureDamage(ParryPostureDamage); }
+      else OnEnemyAttack();
+      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->Health<=0.f)return;
+     }
+    }
+   }
+   if(DragonBreathPulses==0) {
+    NextAttackAt=Now+Tactics.Recovery;
+    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+    OnDragonBehaviorChanged(DragonBehavior);
+   }
+   return;
+  }
   // A committed dive follows a fixed path, never homes onto a dodging hero.
   if(bDragonDiveActive) {
    const auto* Move=BehaviorMove(DragonProfileId,EFlightMode::Hovering,DragonCommittedSequence);
@@ -1114,7 +1157,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if(Mode==EFlightMode::Hovering&&Move==&Profile(DragonProfileId)->Flight)
      DrawDebugLine(GetWorld(),Origin,DragonDiveEnd,FColor::Orange,false,.12f,0,3.f);
     else {
-     const FVector Forward=LockedAttackDirection*Move->Reach;
+     const FVector Forward=(Move==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection)*Move->Reach;
      DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
      if(Move->Shape==EShape::Cone)for(float Side:{-1.f,1.f})
       DrawDebugLine(GetWorld(),Origin,Origin+Forward.RotateAngleAxis(Side*60.f,FVector::UpVector),FColor::Orange,false,.12f,0,2.f);
@@ -1130,6 +1173,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bDragonDiveHit=false;
     DragonDiveDeadline=Now+2.f;
     DragonBehavior=FText::FromString(TEXT("DIVING"));
+    OnDragonBehaviorChanged(DragonBehavior);
+    return;
+   }
+   if(Move==&Profile(DragonProfileId)->Breath) {
+    const auto* Pattern=MoonfallDragonBreath::Get(DragonProfileId);
+    if(!Pattern)return;
+    DragonBreathPulses=Pattern->Pulses;
+    DragonBreathNextAt=Now;
+    DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(*Pattern)+.2f;
+    DragonBehavior=FText::FromString(TEXT("BREATH ATTACK"));
     OnDragonBehaviorChanged(DragonBehavior);
     return;
    }
@@ -1184,6 +1237,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
    if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));
+   if(Next==&Profile(DragonProfileId)->Breath) {
+    DragonBreathOrigin=Origin;
+    DragonBreathDirection=Offset.GetSafeNormal();
+    if(DragonBreathDirection.IsNearlyZero())DragonBreathDirection=LockedAttackDirection;
+   }
    if(Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight) {
     // Aim a little past the player, but never outside the lair or below its ground.
     const FVector Aim=Target+LockedAttackDirection*160.f;
