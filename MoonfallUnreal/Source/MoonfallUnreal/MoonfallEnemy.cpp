@@ -808,7 +808,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (Health <= 0.0f) {
    if(MoonfallDragons::Profile(DragonProfileId)||MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,
       bBoss&&!DungeonBossFamily.IsNone()&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))),!DivineBossId.IsNone()))
-    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonDefeat")));
+    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonDefeat")),DragonProfileId,DragonPopulationId);
    ElementPeriodic={};
    ElementPeriodicSource.Reset();
    // Defeat cancels pending divine warnings before notifying VFX and death
@@ -1314,7 +1314,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        bDragonFeeding=false;DragonMealEndsAt=-1.f;DragonGeneratedFood.Reset();
        const bool bConsumed=MealActor->Destroy();
        if(!IsValid(this)||IsActorBeingDestroyed())return;
-       if(bConsumed&&Health>0.f){const float Restored=MoonfallDragonTactics::EncounterMealHealing(Health,MaxHealthAtSpawn);Health+=Restored;DragonMealDueAt=Now+LairMeal.Interval;MoonfallDragonAudio::Emit(this,FName(TEXT("DragonFeed")));OnDragonFed(Restored);}
+       if(bConsumed&&Health>0.f){const float Restored=MoonfallDragonTactics::EncounterMealHealing(Health,MaxHealthAtSpawn);Health+=Restored;DragonMealDueAt=Now+LairMeal.Interval;MoonfallDragonAudio::Emit(this,FName(TEXT("DragonFeed")),DragonProfileId,DragonPopulationId);OnDragonFed(Restored);}
       }
       return;
      }
@@ -1458,9 +1458,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    if(Mode!=PreviousAudioMode){
-    if(Mode==EFlightMode::TakingOff)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonTakeoff")));
-    else if(Mode==EFlightMode::Grounded&&PreviousAudioMode==EFlightMode::Landing)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonLand")));
-    else if(Mode==EFlightMode::Circling||Mode==EFlightMode::Hovering)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonWingbeat")));
+    if(Mode==EFlightMode::TakingOff)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonTakeoff")),DragonProfileId,DragonPopulationId);
+    else if(Mode==EFlightMode::Grounded&&PreviousAudioMode==EFlightMode::Landing)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonLand")),DragonProfileId,DragonPopulationId);
+    else if(Mode==EFlightMode::Circling||Mode==EFlightMode::Hovering)MoonfallDragonAudio::Emit(this,FName(TEXT("DragonWingbeat")),DragonProfileId,DragonPopulationId);
    }
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
@@ -1791,7 +1791,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
         const bool bConsumed=Source->Destroy();
         bDragonFeeding=false;DragonMealEndsAt=-1.f;ReleaseDragonFood();
         if(!IsValid(this)||IsActorBeingDestroyed())return;
-        if(bConsumed&&Health>0.f){const float Applied=MoonfallDragonTactics::MealHealing(DragonProfileId,DragonPopulationId,Health,MaxHealthAtSpawn);Health+=FMath::Min(Restored,Applied);DragonMealDueAt=Now+MealPlan.Interval;MoonfallDragonAudio::Emit(this,FName(TEXT("DragonFeed")));OnDragonFed(FMath::Min(Restored,Applied));}
+        if(bConsumed&&Health>0.f){const float Applied=MoonfallDragonTactics::MealHealing(DragonProfileId,DragonPopulationId,Health,MaxHealthAtSpawn);Health+=FMath::Min(Restored,Applied);DragonMealDueAt=Now+MealPlan.Interval;MoonfallDragonAudio::Emit(this,FName(TEXT("DragonFeed")),DragonProfileId,DragonPopulationId);OnDragonFed(FMath::Min(Restored,Applied));}
        }
        return;
       }
@@ -1818,7 +1818,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          Prey->TakeSpellDamage(MoonfallAINutrition::HuntDamage(Prey->GetMaxHealthAtSpawn()));}
         if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
         if(!IsValid(Prey)||Prey->IsActorBeingDestroyed()||Prey->Health<=0.f){ReleaseDragonPrey();DragonFoodScanAt=Now;}
-        MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBite")));
+        MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBite")),DragonProfileId,DragonPopulationId);
         OnDragonHuntBite();
        }
        return;
@@ -1931,7 +1931,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const auto Pattern=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
     if(Pattern.Pulses<=0)return;
     DragonBreathPulses=Pattern.Pulses;
-    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBreath")));
+    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBreath")),DragonProfileId,DragonPopulationId);
     bDragonBreathContact=false;
     DragonBreathNextAt=Now;
     DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(Pattern)+.2f;
@@ -1943,7 +1943,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=bClear&&MoonfallDragonTactics::VerticalReach(DragonProfileId,DragonPopulationId,Mode,Move,float(Offset.Z))&&MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
       float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
-   MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBite")));
+   MoonfallDragonAudio::Emit(this,FName(TEXT("DragonBite")),DragonProfileId,DragonPopulationId);
    if(bRegionalTactics)
     DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,MoonfallDragonTactics::MoveKey(DragonProfileId,Move),bInside);
    if (bInside) {
@@ -2048,7 +2048,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bDive=Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight;
     const FVector WarningDirection=bDive?(DragonDiveEnd-Origin).GetSafeNormal():Next==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection;
     const float WarningReach=bDive?float((DragonDiveEnd-Origin).Size()):Next->Reach;
-    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonRoar")));
+    MoonfallDragonAudio::Emit(this,FName(TEXT("DragonRoar")),DragonProfileId,DragonPopulationId);
     OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,WarningDirection,WarningReach,CurrentWindup);
   }
   return;
@@ -3339,7 +3339,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : TEXT("CRUSH ATTACK");
     DungeonBossAttackLabel = FText::FromString(AttackLabel);
     if(DragonFury>0&&BossSpecialMove==DragonFury){
-     MoonfallDragonAudio::Emit(this,FName(TEXT("DragonRoar")));
+     MoonfallDragonAudio::Emit(this,FName(TEXT("DragonRoar")),DragonProfileId,DragonPopulationId);
      DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,AttackSequence)));
     }
     if (ActiveGuardianFootprint >= 0) {
