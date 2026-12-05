@@ -994,6 +994,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  const FTCHARToUTF8 StableSpeaker(*Speaker->ResidentId.ToString());
  const auto SpeakerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableSpeaker.Get());
  const auto SpeakerProfile=MoonfallWorldPolicy::PersonalityFor(SpeakerSeed);
+ const uint32 ChoiceWindow=GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0));
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -1046,6 +1047,18 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(bDining&&!bNews&&Context.IsNone())continue;
   if(!bNews&&(!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
+  // Both residents may independently decline ordinary contact; credible
+  // warnings and existing news delivery bypass these preferences.
+  if(!bNews){
+   const FTCHARToUTF8 StableOther(*Other->ResidentId.ToString());
+   const auto OtherSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableOther.Get());
+   const auto OtherProfile=MoonfallWorldPolicy::PersonalityFor(OtherSeed);
+   const bool bShared=!Context.IsNone();
+   const unsigned SpeakerChoice=HashCombine(HashCombine(SpeakerSeed,OtherSeed),ChoiceWindow);
+   const unsigned OtherChoice=HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow);
+   if(!MoonfallWorldPolicy::ChoosesSocialContact(SpeakerProfile,Attitude,bShared,SpeakerChoice)
+      ||!MoonfallWorldPolicy::ChoosesSocialContact(OtherProfile,ListenerAttitude,bShared,OtherChoice))continue;
+  }
   // News always outranks shared activities, which outrank incidental talk.
   const int32 Tier=bNews?2+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):Context.IsNone()?0:1;
   // Only casual choices receive preference weighting; real distance was
