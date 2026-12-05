@@ -486,12 +486,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  using MoonfallInnkeeper::PatronActivity;
- const bool bPatronRole=SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
+ const bool bGuest=SocialRole==FName(TEXT("Guest"));
+ const bool bPatronRole=bGuest||SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
     ||SocialRole==FName(TEXT("Tinker"))||SocialRole==FName(TEXT("Elder"));
  const bool bSafePatron=!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
  const float PatronHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
- const auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,GetTypeHash(ResidentId),
+ // Named lodging guests use the same budgeted visit and return behavior.
+ // Sequential guest IDs distribute the meal waves across the three slots.
+ const unsigned PatronSeed=bGuest?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*ResidentId.ToString().Right(1))-1)):GetTypeHash(ResidentId);
+ const auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,PatronSeed,
     bUsePersonalityRoutines&&bPatronRole&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
     bSafePatron&&InnGatheringPoint&&!InnGatheringPoint->ContainsNaN()
     &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(900.0)
@@ -506,6 +510,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }else if(bReturningFromInn&&!bInConversation&&!bHoldCompanion){
   if(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0))bReturningFromInn=false;
   else if(bSafePatron)LivingIntent=TEXT("Returning from Inn");
+ }
+ if(bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron){
+  LivingIntent=PatronHour<6.f||PatronHour>=22.f?TEXT("Resting in Lodging"):TEXT("Relaxing near the Inn");
+  bRoutineHome=true;
  }
  // Play optional one-shot authored presentation only on arrival/activity change.
  // No montage is created by the policy, and missing rigs remain functional.
