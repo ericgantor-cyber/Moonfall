@@ -7,6 +7,24 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_blacksmith_forge_motion_is_bounded_and_cosmetic(self):
+        npc=(ROOT/"Source"/"MoonfallUnreal"/"MoonfallWorldNPC.cpp").read_text()
+        forge=npc.split("constexpr int32 ForgePartCount=7;",1)[1].split("void AMoonfallWorldNPC::ClearKitchenFamiliar()",1)[0]
+        self.assertIn("ForgeRangeSquared=900.0*900.0",forge)
+        self.assertIn("ForgeAnimationInterval=1.f/24.f",forge)
+        self.assertIn("Hero->bReduceMotion",forge)
+        self.assertIn("ClearTimer(ForgeAnimationTimer)",forge)
+        self.assertIn("ForgeVisualParts.Num()>=ForgePartCount",forge)
+        self.assertIn("Part->SetCollisionEnabled(ECollisionEnabled::NoCollision)",forge)
+        self.assertIn("Part->SetCanEverAffectNavigation(false)",forge)
+        self.assertIn("Phase>=.85",forge)
+        self.assertNotIn("SpawnActor",forge)
+        self.assertNotIn("SaveWorldProgress",forge)
+        self.assertNotIn("WalletCopper",forge)
+        self.assertIn('LivingIntent==TEXT("Working")',npc)
+        self.assertIn('FName(TEXT("Forge.Hammer"))',npc)
+        self.assertIn("RefreshForgeVisual(bForgeWork,HeroLocation)",npc)
+
     def test_dungeon_entrance_motion_preserves_open_passage(self):
         dungeon=(ROOT/"Source"/"MoonfallUnreal"/"MoonfallDungeonLayout.cpp").read_text()
         self.assertIn("Rune->SetCollisionEnabled(ECollisionEnabled::NoCollision)",dungeon)
