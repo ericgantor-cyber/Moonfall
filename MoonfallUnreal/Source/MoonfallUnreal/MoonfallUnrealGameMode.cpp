@@ -1038,9 +1038,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
  if(!bSelectedNews){
-  // Use the bounded pulse sequence rather than per-frame random rolls.
+  // Vary the deterministic roll by in-world minute so a fixed speaker
+  // rotation cannot trap a pair in repeated disagreement/reconciliation.
   const unsigned Roll=HashCombine(HashCombine(GetTypeHash(Speaker->ResidentId),GetTypeHash(Listener->ResidentId)),
-      GetTypeHash(SocialSpeakerCursor));
+      GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0)));
   FName Outcome=NAME_None;
   if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
        SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome))return;
