@@ -1041,7 +1041,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
      const auto* Reward=MoonfallDragonRewards::Get(Resident->DragonContractId);
      if(Reward)Names[3]=IslandPreview->HasDragonCraft(Resident->DragonContractId)?
-      FString::Printf(TEXT("Owned: %s"),UTF8_TO_TCHAR(Reward->Crafted)):
+      FString::Printf(IslandPreview->GetEquippedDragonRelic()==Resident->DragonContractId?TEXT("Unequip %s"):TEXT("Equip %s"),UTF8_TO_TCHAR(Reward->Crafted)):
       FString::Printf(TEXT("Craft %s (%d/%d)"),UTF8_TO_TCHAR(Reward->Crafted),IslandPreview->GetDragonMaterials(Resident->DragonContractId),Reward->Cost);
     }
 
