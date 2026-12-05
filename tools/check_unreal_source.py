@@ -818,7 +818,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                     "unreal-windows-build.yml").read_text(encoding="utf-8")
         self.assertIn("Smoke-test packaged Unreal game launch", workflow)
         self.assertIn("Test-PackagedGame.ps1", workflow)
-        self.assertIn("-ObservationSeconds 8", workflow)
+        self.assertIn("-ObservationSeconds 30", workflow)
+        self.assertIn("-RequireAudioBank", workflow)
         self.assertIn("foreach ($renderer in @('DX12','DX11'))", workflow)
         self.assertIn("-GraphicsRHI $renderer", workflow)
         self.assertLess(workflow.index("Smoke-test packaged Unreal game launch"),
