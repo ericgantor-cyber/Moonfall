@@ -11,7 +11,7 @@
 #include "Containers/ArrayView.h"
 namespace {
 struct FDragonSite { int32 Id,Province,X,Y; };
-constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0},{16,0,4000,0},{17,1,4000,0},{18,2,-4000,0},{19,4,4000,0},{20,2,0,4000},{21,4,0,4000}};
+constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0},{16,0,4000,0},{17,1,4000,0},{18,2,-4000,0},{19,4,4000,0},{20,2,0,4000},{21,4,0,4000},{24,1,0,4000},{25,3,0,4000},{26,5,0,4000},{27,6,0,-4000},{28,7,0,4000},{29,8,0,4000}};
 // Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
 constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0},{22,0,0,4000},{23,0,0,-4000}};
 constexpr bool ValidDragonSites() {
@@ -20,7 +20,14 @@ constexpr bool ValidDragonSites() {
   if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
   if(MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(1u<<S.Id)))return false;
   Seen|=1u<<S.Id;
-  for(const auto& Other:DragonSites)if(S.Id!=Other.Id&&S.Province==Other.Province&&S.X==Other.X&&S.Y==Other.Y)return false;
+  for(const auto& Other:DragonSites)if(S.Id!=Other.Id) {
+   const auto& A=MoonfallNorth::ContinentCenters[S.Province];
+   const auto& B=MoonfallNorth::ContinentCenters[Other.Province];
+   const int DX=A.Xcm+S.X-B.Xcm-Other.X;
+   const int DY=A.Ycm+S.Y-B.Ycm-Other.Y;
+   // All lair pads are 3600 cm square; preserve separation even across provinces.
+   if(DX>-3600&&DX<3600&&DY>-3600&&DY<3600)return false;
+  }
  }
  for(const auto& S:HellforgeSites) {
   if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||!((S.Y==0&&(S.X==4000||S.X==-4000))||(S.X==0&&(S.Y==4000||S.Y==-4000))))return false;
