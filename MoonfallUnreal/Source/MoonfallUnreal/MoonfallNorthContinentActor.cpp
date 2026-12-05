@@ -209,11 +209,17 @@ void AMoonfallNorthContinentActor::BeginPlay() {
  Super::BeginPlay();
  if(!bEnableDragonLairs||!HasAuthority()||!GetWorld()||!GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
     ||!IsValid(DragonLairFloors)||DragonLairFloors->GetInstanceCount()!=14) return;
+ auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+ if(!IsValid(Preview))return;
+ Preview->EnsureDragonHuntsLoaded();
+ // A corrupt or future-version save must not silently become a fresh hunt.
+ if(Preview->IsDragonSaveBlocked())return;
  // Avoid duplicate populations if a second continent preview is accidentally placed.
  for(TActorIterator<AMoonfallNorthContinentActor> It(GetWorld());It;++It)
   if(*It!=this && It->PreviewDragons.Num()>0) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDragonLairGround),false);
  for(const auto& S:DragonSites) {
+  if(Preview->HasDragonDefeat(S.Id))continue;
   const FVector Center=GetActorTransform().TransformPosition(SitePosition(S));
   FHitResult Ground;
   if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Params)
