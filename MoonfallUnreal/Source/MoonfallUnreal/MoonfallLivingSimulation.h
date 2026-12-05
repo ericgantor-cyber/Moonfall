@@ -416,6 +416,22 @@ constexpr EOutpost OutpostStage(FTerritory territory){
  if(territory.Defense>=45&&territory.Influence>=25)return EOutpost::Watchpost;
  return EOutpost::Refuge;
 }
+// Read-only next-tier requirements, derived from the same territory scores.
+struct FOutpostUpgrade { EOutpost Next; int DefenseNeeded; int InfluenceNeeded; };
+constexpr FOutpostUpgrade OutpostUpgrade(FTerritory territory){
+ const auto stage=OutpostStage(territory);
+ if(stage==EOutpost::Unrecorded||stage==EOutpost::Bastion)return {stage,0,0};
+ const bool refuge=stage==EOutpost::Refuge;
+ const int defense=refuge?45:75,influence=refuge?25:60;
+ return {refuge?EOutpost::Watchpost:EOutpost::Bastion,
+   territory.Defense<defense?defense-territory.Defense:0,
+   territory.Influence<influence?influence-territory.Influence:0};
+}
+static_assert(OutpostUpgrade({40,20}).DefenseNeeded==5&&OutpostUpgrade({40,20}).InfluenceNeeded==5);
+static_assert(OutpostUpgrade({75,24}).Next==EOutpost::Watchpost&&OutpostUpgrade({75,24}).DefenseNeeded==0);
+static_assert(OutpostUpgrade({45,25}).Next==EOutpost::Bastion&&OutpostUpgrade({45,25}).InfluenceNeeded==35);
+static_assert(OutpostUpgrade({75,60}).Next==EOutpost::Bastion&&OutpostUpgrade({75,60}).DefenseNeeded==0);
+static_assert(OutpostUpgrade({101,25}).Next==EOutpost::Unrecorded);
 constexpr float OutpostPillarScale(EOutpost stage){
  return stage==EOutpost::Bastion?1.35f:stage==EOutpost::Watchpost?1.15f:1.f;
 }

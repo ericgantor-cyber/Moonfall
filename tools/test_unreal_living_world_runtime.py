@@ -1752,6 +1752,13 @@ int main(){
         self.assertIn("IsRecentlyInCombatForAmbientAI()",travel)
         self.assertIn('if(Destination)return Reject(TEXT("INVALID DESTINATION"))',travel)
         self.assertIn("Enemy->GetActorLocation(),Target",travel)
+        # Threat checks must use the floor-adjusted destination, not the raw shrine point.
+        self.assertLess(travel.index("Target=Floor.ImpactPoint"),travel.index("Enemy->GetActorLocation(),Target"))
+        self.assertLess(travel.index("Enemy->GetActorLocation(),Target"),travel.index("TeleportTo(Target"))
+        self.assertIn('Reject(TEXT("INVALID TRAVEL CLOCK"))',travel)
+        armed=hero.split("bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const",1)[1].split("void AMoonfallHeroPawn::ResetStrongholdTravelSelection()",1)[0]
+        self.assertIn("FMath::IsFinite(StrongholdTravelConfirmAt)",armed)
+        self.assertIn("StrongholdTravelConfirmAt-Now<=0.351",armed)
         self.assertIn("OverlapBlockingTestByChannel(Target",travel)
         self.assertIn("TeleportTo(Target,GetActorRotation(),false,false)",travel)
         self.assertNotIn("RespawnCheckpointLocation=",travel)

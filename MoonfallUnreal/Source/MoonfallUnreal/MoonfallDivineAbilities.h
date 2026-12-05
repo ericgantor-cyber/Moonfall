@@ -1,0 +1,197 @@
+#pragma once
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <string_view>
+namespace MoonfallDivineAbilities {
+enum class God { None, Z, Nyra, Morvella, Dom };
+enum class Shape { Radial, Lane, Cross, TwinLanes, Prison, TripleBurst, Fork };
+struct Move { const char* Id; const char* Label; bool CasterCentered; float Outer; float Inner; float Windup; float Damage; Shape Geometry=Shape::Radial; };
+inline constexpr God Identity(std::string_view Id) {
+ return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
+  Id=="death_goddess_crimson_reaper"?God::Morvella:God::None;
+}
+// Catalog recognition is additive; live encounter eligibility stays unchanged
+// until Dom's actual four-form scheduler and realm are integrated.
+inline constexpr God CatalogIdentity(std::string_view Id){
+ return Id=="heaven_hell_ascendant"?God::Dom:Identity(Id);
+}
+// Four forms only for recognized divine bosses; generic bosses keep their
+// separate three-phase policy. Invalid or lethal hits never trigger a form.
+inline constexpr int FormCount(God G){return G==God::None?3:4;}
+inline int ResolveForm(int Current,float Health,float Maximum){
+ if(Current<1||Current>4||!std::isfinite(Health)||!std::isfinite(Maximum)
+    ||Health<=0.f||Maximum<=0.f||Health>Maximum)return Current;
+ const float Ratio=Health/Maximum;
+ const int Desired=Ratio<=.25f?4:Ratio<=.50f?3:Ratio<=.75f?2:1;
+ return Desired>Current?Desired:Current;
+}
+inline constexpr const char* FormName(God G,int Phase){
+ if(Phase<1||Phase>4)return "";
+ constexpr const char* Names[][4]={
+  {"Void Reaper","Astral Reaper","Void Sovereign","Eternal Void God"},
+  {"Eclipse Queen","Lunar Ascendant","Crimson Eclipse","Eternal Eclipse Goddess"},
+  {"Crimson Reaper","Soul Harvester","Crimson Ascendant","Goddess of Final Death"},
+  {"Heavenly God","Infernal God","Abyssal God","Infernal Abyssal God"}
+ };
+ const int I=static_cast<int>(G)-1;
+ return I>=0&&I<4?Names[I][Phase-1]:"";
+}
+inline constexpr Move ZMoves[]={
+ {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},
+ {"VoidCollapse","VOID COLLAPSE",true,440,0,1.2f,1.8f},
+ {"VoidRift","VOID RIFT",true,520,185,1.6f,2.05f},
+ {"AbyssalCleave","ABYSSAL CLEAVE",true,600,105,1.65f,2.1f,Shape::Lane},
+ {"VoidPrison","VOID PRISON",false,320,85,1.8f,2.2f,Shape::Prison},
+ {"AstralExtinction","ASTRAL EXTINCTION",false,360,0,1.65f,2.f},
+ {"EternalVoidCollapse","ETERNAL VOID COLLAPSE",true,450,0,1.8f,2.1f},
+ {"CosmicOblivion","COSMIC OBLIVION",true,470,197.4f,2.05f,2.2f}};
+inline constexpr Move NyraMoves[]={
+ {"EclipsePulse","ECLIPSE PULSE",true,410,0,1.7f,1.5f},
+ {"EclipseMark","ECLIPSE MARK",false,350,0,1.2f,1.5f},
+ {"LunarCrown","LUNAR CROWN",true,540,235,1.65f,1.9f},
+ {"AstralCross","ASTRAL CROSS",true,550,95,1.7f,2.0f,Shape::Cross},
+ {"MoonfallBarrage","MOONFALL BARRAGE",false,290,125,1.75f,2.1f,Shape::TripleBurst},
+ {"EternalEclipse","ETERNAL ECLIPSE",true,455,0,1.85f,2.f},
+ {"CrimsonMoonMark","CRIMSON MOON MARK",false,360,0,1.7f,1.9f},
+ {"EclipseApotheosis","ECLIPSE APOTHEOSIS",true,460,207,2.f,2.15f}};
+inline constexpr Move MorvellaMoves[]={
+ {"GraveNeedle","GRAVE NEEDLE",false,110,0,1.55f,1.3f},
+ {"SoulHarvest","SOUL HARVEST",true,345,0,1.7f,1.35f},
+ {"CrimsonEclipse","CRIMSON ECLIPSE",true,460,140,1.7f,1.9f},
+ {"ReapersProcession","REAPER\u0027S PROCESSION",true,560,80,1.8f,2.1f,Shape::TwinLanes},
+ {"DeathsVerdict","DEATH\u0027S VERDICT",true,650,75,1.85f,2.25f,Shape::Fork},
+ {"FinalRequiem","FINAL REQUIEM",true,510,220,2.05f,2.15f},
+ {"LastProcession","LAST PROCESSION",true,620,85,1.9f,2.2f,Shape::TwinLanes},
+ {"CrimsonSepulchre","CRIMSON SEPULCHRE",false,350,90,2.1f,2.25f,Shape::Prison}};
+// Dom's authored four forms retain their distinct three-attack rotations.
+inline constexpr Move DomMoves[]={
+ {"HolyJudgment","HOLY JUDGMENT",false,300,0,1.75f,1.35f},
+ {"SeraphicNova","SERAPHIC NOVA",true,330,0,1.8f,1.4f},
+ {"RadiantSpear","RADIANT SPEAR",false,240,0,1.5f,1.3f},
+ {"HellfireEruption","HELLFIRE ERUPTION",true,350,0,1.6f,1.55f},
+ {"BloodNova","BLOOD NOVA",false,280,0,1.65f,1.6f},
+ {"InfernalCrown","INFERNAL CROWN",true,390,156,1.9f,1.65f},
+ {"VoidRupture","VOID RUPTURE",false,380,0,1.5f,1.7f},
+ {"GravityCollapse","GRAVITY COLLAPSE",true,340,0,1.75f,1.8f},
+ {"AbyssalFlame","ABYSSAL FLAME",false,290,0,1.6f,1.85f},
+ {"HellvoidCommand","HELLVOID COMMAND",true,420,0,1.6f,1.9f},
+ {"SoulCataclysm","SOUL CATACLYSM",false,340,0,1.75f,2.05f},
+ {"VoidflameRupture","VOIDFLAME RUPTURE",true,470,202.1f,2.05f,2.2f}};
+inline constexpr Move Invalid={nullptr,nullptr,false,0,0,0,0};
+inline constexpr const Move* Moves(God G) {
+ return G==God::Z?ZMoves:G==God::Nyra?NyraMoves:G==God::Morvella?MorvellaMoves:G==God::Dom?DomMoves:nullptr;
+}
+inline constexpr int PoolCount(int Phase) { return Phase==1?1:Phase==2?3:Phase==3?5:Phase==4?8:0; }
+inline constexpr int PoolCount(God G,int Phase){
+ return !Moves(G)||Phase<1||Phase>4?0:G==God::Dom?3:PoolCount(Phase);
+}
+inline constexpr Move Select(God G,int Phase,int Resolved) {
+ const auto* Pool=Moves(G);
+ if(!Pool||!PoolCount(G,Phase)||Resolved<0)return Invalid;
+ if(G==God::Dom)return Pool[(Phase-1)*3+Resolved%3];
+ // New signature pools unlock at phases two and three. Advance only on resolution.
+ const int Index=Resolved%PoolCount(Phase);
+ Move M=Pool[Index];
+ if(Index==0&&Phase==3&&G!=God::Morvella)M.Windup=1.2f;
+ return M;
+}
+// A bounded shuffle bag preserves every unlocked ability, with no immediate
+// repetition where the phase offers alternatives. Planning is read-only;
+// an interrupted warning does not spend the selected ability.
+struct Rotation { int Phase=0; unsigned Remaining=0; int Last=-1; };
+inline constexpr unsigned Choices(const Rotation& R,int Phase) {
+ const int Count=PoolCount(Phase);
+ if(!Count)return 0;
+ const unsigned All=(1u<<Count)-1u;
+ unsigned Available=R.Phase==Phase?(R.Remaining&All):0u;
+ if(!Available)Available=All;
+ if(Count>1&&R.Last>=0&&R.Last<Count){
+  const unsigned Different=Available&~(1u<<R.Last);
+  if(Different)Available=Different;
+ }
+ return Available;
+}
+inline constexpr std::uint32_t Mix(std::uint32_t X) {
+ X^=X>>16;X*=0x7feb352du;X^=X>>15;X*=0x846ca68bu;return X^(X>>16);
+}
+inline constexpr int Plan(const Rotation& R,int Phase,std::uint32_t Seed,int Resolved) {
+ const unsigned Available=Choices(R,Phase);
+ if(!Available||Resolved<0)return -1;
+ unsigned Count=0;
+ for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I))++Count;
+ unsigned Pick=Mix(Seed^std::uint32_t(Resolved)^std::uint32_t(Phase)*0x9e3779b9u)%Count;
+ for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I)){if(!Pick)return I;--Pick;}
+ return -1;
+}
+inline constexpr bool Commit(Rotation& R,int Phase,int Index) {
+ const int Count=PoolCount(Phase);
+ if(Index<0||Index>=Count||!(Choices(R,Phase)&(1u<<Index)))return false;
+ const unsigned All=(1u<<Count)-1u;
+ if(R.Phase!=Phase||!(R.Remaining&All))R.Remaining=All;
+ R.Phase=Phase;
+ R.Remaining&=~(1u<<Index);
+ R.Last=Index;
+ return true;
+}
+inline constexpr float CastRange(Move M) {
+ return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;
+}
+inline constexpr Move Find(std::string_view Id) {
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})
+  for(int I=0;I<(G==God::Dom?12:8);++I)if(Id==Moves(G)[I].Id)return Moves(G)[I];
+ return Invalid;
+}
+inline constexpr const char* Label(std::string_view Id) { return Find(Id).Label; }
+inline constexpr const char* Evasion(Move M) {
+ if(!M.Id)return nullptr;
+ if(M.Geometry==Shape::Radial)return M.Inner>0?"SAFE CENTER / OUTSIDE":"MOVE CLEAR OF MARKER";
+ if(M.Geometry==Shape::Prison)return "AVOID THE PRISON WALLS";
+ if(M.Geometry==Shape::TripleBurst)return "MOVE BETWEEN MARKS";
+ return "LEAVE MARKED LANES";
+}
+inline bool Hit(double DistanceSquared,float Outer,float Inner) {
+ return std::isfinite(DistanceSquared)&&DistanceSquared>=0
+  &&std::isfinite(Outer)&&std::isfinite(Inner)&&Outer>0&&Inner>=0&&Inner<Outer
+  &&DistanceSquared<=double(Outer)*Outer&&DistanceSquared>=double(Inner)*Inner;
+}
+struct Rect { double X,Y,HalfX,HalfY; };
+struct Footprint { Rect Boxes[4]{}; int Count=0; };
+// Shared geometry for collision and warning outlines, in the locked cast frame.
+inline constexpr Footprint Rectangles(Shape S,float Reach,float Width) {
+ if(!(Reach>0&&Width>0&&Width<Reach))return {};
+ if(S==Shape::Lane)return {{{Reach*.5,0,Reach*.5,Width},{}},1};
+ if(S==Shape::Cross)return {{{0,0,Reach,Width},{0,0,Width,Reach}},2};
+ if(S==Shape::TwinLanes)return {{{0,Width*2.0,Reach,Width},{0,-Width*2.0,Reach,Width}},2};
+ if(S==Shape::Prison){
+  const double C=Reach-Width,Half=Reach-2.0*Width;
+  if(Half<=0)return {};
+  return {{{C,0,Width,Reach},{-C,0,Width,Reach},{0,C,Half,Width},{0,-C,Half,Width}},4};
+ }
+ if(S==Shape::Fork)return {{{Reach*.5,0,Reach*.5,Width},{Reach*.5,Width*3.0,Reach*.5,Width},{Reach*.5,-Width*3.0,Reach*.5,Width}},3};
+ return {};
+}
+struct Circle { double X,Y,Radius; };
+struct CircleFootprint { Circle Discs[3]{}; int Count=0; };
+inline constexpr CircleFootprint Circles(Shape S,float Reach,float Radius) {
+ if(S!=Shape::TripleBurst||!(Reach>2*Radius&&Radius>0))return {};
+ // The middle impact locks onto the player; flanking impacts leave two gaps.
+ return {{{0,0,Radius},{0,Reach,Radius},{0,-Reach,Radius}},3};
+}
+inline bool HitLocal(Shape S,double X,double Y,float Outer,float Inner) {
+ if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(Outer)||!std::isfinite(Inner))return false;
+ if(S==Shape::Radial)return Hit(X*X+Y*Y,Outer,Inner);
+ const auto C=Circles(S,Outer,Inner);
+ for(int I=0;I<C.Count;++I){
+  const auto& D=C.Discs[I];
+  const double DX=X-D.X,DY=Y-D.Y;
+  if(DX*DX+DY*DY<=D.Radius*D.Radius)return true;
+ }
+ const auto F=Rectangles(S,Outer,Inner);
+ for(int I=0;I<F.Count;++I){
+  const auto& B=F.Boxes[I];
+  if(std::abs(X-B.X)<=B.HalfX&&std::abs(Y-B.Y)<=B.HalfY)return true;
+ }
+ return false;
+}
+}

@@ -23,6 +23,7 @@
 #include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallWorldNPC.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -43,6 +44,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 namespace {
@@ -82,8 +84,20 @@ void AMoonfallCombatHUD::ReleaseCharacterPreview(){
  NextCharacterCaptureAt=-1.0;
  PortraitView={};bPortraitViewDirty=false;
 }
+UTexture2D* AMoonfallCombatHUD::ResolveDivineBossPortrait(const AMoonfallEnemy* Boss)
+{
+ if(!IsValid(Boss)||!Boss->bBoss)return nullptr;
+ const FName Id=Boss->DivineBossId;
+ if(Id!=FName(TEXT("z_void_reaper"))&&Id!=FName(TEXT("nyra_eclipse_queen")))return nullptr;
+ if(const TObjectPtr<UTexture2D>* Cached=DivinePortraitCache.Find(Id))return Cached->Get();
+ UTexture2D* Texture=Boss->GetDivinePortrait().LoadSynchronous();
+ DivinePortraitCache.Add(Id,Texture);
+ return Texture;
+}
+
 void AMoonfallCombatHUD::EndPlay(const EEndPlayReason::Type EndPlayReason){
  ReleaseCharacterPreview();
+ DivinePortraitCache.Reset();
  Super::EndPlay(EndPlayReason);
 }
 bool AMoonfallCombatHUD::HandleCharacterPreviewPointer(const AMoonfallHeroPawn* Hero,float X,float Y,int32 Width,int32 Height){
@@ -1861,6 +1875,13 @@ void AMoonfallCombatHUD::DrawHUD()
      Lines[4]=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc | Public works: %d/3"),
        static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),static_cast<long long>(Reserve.LooseCopper()),Hero->RegionalDevelopmentRanks[Selected]);
     }
+    const auto Upgrade=OutpostUpgrade(Territory);
+    if(Upgrade.Next!=EOutpost::Unrecorded&&OutpostStage(Territory)!=EOutpost::Bastion){
+     const FString NextTier=FString::Printf(TEXT("%s: DEF +%d INF +%d"),
+       UTF8_TO_TCHAR(OutpostLabel(Upgrade.Next)),Upgrade.DefenseNeeded,Upgrade.InfluenceNeeded);
+     // Keep the next milestone first so compact cards retain the requirements.
+     Lines[1]=NextTier+TEXT(" | ")+Lines[1];
+    }
     const int32 VisibleLines=FMath::Min(ChronicleCard.LoreLines,5);
     for(int32 Line=0;Line<VisibleLines;++Line)
      DrawText(Lines[Line].Left(MapWidth>=480.f?78:48),FLinearColor(0.79f,0.84f,0.93f),CL+10.f,CT+72.f+Line*17.f,nullptr,Scale*0.66f);
@@ -1927,7 +1948,16 @@ void AMoonfallCombatHUD::DrawHUD()
         AtlasRegions[HoveredDungeonSlot / 5], HoveredDungeonSlot + 1).Left(42),
         FLinearColor(0.82f, 0.80f, 0.75f), TooltipX + 7.f, TooltipY + 22.f,
         nullptr, Scale * 0.65f);
-    DrawText(bDungeonCleared ? TEXT("Boss defeated") : TEXT("Discovered | boss not defeated"),
+    int TreasureStates[12]{};
+    for(int Chamber=1;Chamber<=12;++Chamber)
+     TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
+    const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
+    FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
+    if(Treasure.Unclaimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot left: %d"),Treasure.Unclaimed);
+    else if(Treasure.Claimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot taken: %d"),Treasure.Claimed);
+    DrawText(DungeonStatus,
         FLinearColor(0.76f, 0.76f, 0.72f), TooltipX + 7.f, TooltipY + 37.f,
         nullptr, Scale * 0.60f);
    }
@@ -2160,16 +2190,19 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(Audit,FLinearColor(0.68f,0.84f,0.91f),MenuLeft+15.f,MenuTop+MenuHeight-47.f,nullptr,0.65f);
    if (MenuHeight>=510.f) {
     const auto& Sample=Hero->GetPerformanceAudit();
+    const bool bFreshSample=MoonfallPerformance::FreshSample(Hero->GetPerformanceSampleAge(FPlatformTime::Seconds()));
     float CurrentScale=100.f, Normalized=0.f, MinScale=50.f, MaxScale=100.f;
     if (Settings) Settings->GetResolutionScaleInformationEx(CurrentScale,Normalized,MinScale,MaxScale);
-    const auto Action=MoonfallPerformance::Recommend(Sample,
-      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale),Settings?Settings->GetFrameRateLimit():0.f);
-    const TCHAR* Hint=Action==MoonfallPerformance::EAction::LowerPreset?TEXT("Lower preset"):
+    const auto Action=bFreshSample?MoonfallPerformance::Recommend(Sample,
+      Settings?Settings->GetOverallScalabilityLevel():-1,CurrentScale,FMath::Max(50.f,MinScale),Settings?Settings->GetFrameRateLimit():0.f)
+      :MoonfallPerformance::EAction::Collect;
+    const TCHAR* Hint=Sample.Ready&&!bFreshSample?TEXT("Stale - resume play"):
+      Action==MoonfallPerformance::EAction::LowerPreset?TEXT("Lower preset"):
       Action==MoonfallPerformance::EAction::LowerRenderScale?TEXT("Lower scale"):
       Action==MoonfallPerformance::EAction::AtMinimum?TEXT("Try lower resolution"):
       Action==MoonfallPerformance::EAction::ReviewHitches?TEXT("Review stutters"):
       Action==MoonfallPerformance::EAction::Keep?TEXT("Keep & monitor"):TEXT("Collecting");
-    const auto Stage=MoonfallPerformance::LikelyStage(Hero->GetStageAudit(),Sample);
+    const auto Stage=bFreshSample?MoonfallPerformance::LikelyStage(Hero->GetStageAudit(),Sample):MoonfallPerformance::EStage::Unknown;
     const TCHAR* StageLabel=Stage==MoonfallPerformance::EStage::GPU?TEXT("GPU"):
       Stage==MoonfallPerformance::EStage::Game?TEXT("Game CPU"):
       Stage==MoonfallPerformance::EStage::Render?TEXT("Render CPU"):
@@ -4368,23 +4401,59 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
-    ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const bool bZ = Boss->DivineBossId == FName(TEXT("z_void_reaper"));
+  const bool bNyra = Boss->DivineBossId == FName(TEXT("nyra_eclipse_queen"));
+  const bool bMorvella = Boss->DivineBossId == FName(TEXT("death_goddess_crimson_reaper"));
+  const bool bDivine = bZ || bNyra || bMorvella;
+  const auto TransformationGod=MoonfallDivineAbilities::Identity(TCHAR_TO_UTF8(*Boss->DivineBossId.ToString()));
+  const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);
+  const FString BossTitle = bDivine
+    ? (!Boss->DivineBossTitle.IsEmpty() ? Boss->DivineBossTitle.ToString()
+      : FString(bZ ? TEXT("Z, Void Reaper") : bNyra ? TEXT("Nyra, Eclipse Queen") : TEXT("Morvella")))
+    : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+      ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
+  const FLinearColor DivineInk = bZ ? FLinearColor(0.76f,0.51f,1.f)
+    : bNyra ? FLinearColor(0.40f,0.86f,0.97f) : FLinearColor(0.98f,0.40f,0.49f);
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil = bDivine ? DivineInk : FLinearColor(0.75f,0.45f,0.35f,0.90f);
+  // Use a fixed side rail only if it fits; never cover the health/warning text.
+  // A missing approved portrait falls back to a symbolic sigil, not another god.
+  if(bDivine && X>=114.f && HudViewport.Height>=420.f){
+   constexpr float PanelW=84.f,PanelH=108.f;
+   const float PX=X-PanelW-14.f,PY=Y-40.f;
+   HudRect(FLinearColor(0.04f,0.025f,0.065f,0.94f),PX,PY,PanelW,PanelH);
+   HudRect(DivineInk,PX,PY,PanelW,1.f);
+   HudRect(DivineInk,PX,PY+PanelH-1.f,PanelW,1.f);
+   HudRect(DivineInk,PX,PY,1.f,PanelH);
+   HudRect(DivineInk,PX+PanelW-1.f,PY,1.f,PanelH);
+   UTexture2D* Portrait=ResolveDivineBossPortrait(Boss);
+   if(IsValid(Portrait)&&Portrait->GetSizeX()>0&&Portrait->GetSizeY()>0){
+    const float TW=float(Portrait->GetSizeX()),TH=float(Portrait->GetSizeY());
+    const float Fit=FMath::Min((PanelW-8.f)/TW,(PanelH-8.f)/TH);
+    const float W=TW*Fit,H=TH*Fit;
+    DrawTexture(Portrait,(PX+(PanelW-W)*0.5f)*HudScale,(PY+(PanelH-H)*0.5f)*HudScale,
+      W*HudScale,H*HudScale,0.f,0.f,1.f,1.f,FLinearColor::White,BLEND_Translucent);
+   }else{
+    HudSigil(PX+PanelW*0.5f,PY+PanelH*0.5f,24.f,DivineInk,bZ?0:bNyra?1:2);
+   }
+  }
   HudRect(BossFoil,X-2.f,Y-2.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y+17.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y-2.f,1.f,20.f);
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
-    *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
+  HudText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+    *BossTitle,Boss->BossPhase,PhaseCount,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
-  if (bRegionalBoss) {
+  if (bDivine) {
+   const bool bTransition=Boss->IsDivinePhaseTransition(WorldTime);
+   const FString Form=UTF8_TO_TCHAR(MoonfallDivineAbilities::FormName(TransformationGod,Boss->BossPhase));
+   HudText(bTransition?FString(TEXT("ASCENDING | "))+Form:Form,DivineInk,X,Y-48.f,nullptr,0.76f);
+  } else if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
   }
@@ -4397,8 +4466,8 @@ void AMoonfallCombatHUD::DrawHUD()
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
   if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+   for (int32 Phase=1;Phase<=PhaseCount;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseCount-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);
@@ -4415,8 +4484,13 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
-     ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
+   const FName DivineMove=Boss->GetActiveDivineMove(WorldTime);
+   const auto DivineProfile=MoonfallDivineAbilities::Find(TCHAR_TO_UTF8(*DivineMove.ToString()));
+   const char* DivineLabel=DivineProfile.Label;
+   const FString DivineName=DivineLabel?FString(UTF8_TO_TCHAR(DivineLabel)):FString();
+   const FString MoveName = !DivineName.IsEmpty() ? DivineName
+     : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+       ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
@@ -4426,7 +4500,10 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
-   const TCHAR* ActionCue = bRedDodge ? TEXT("RED - DODGE ONLY")
+   const char* DivineCue=MoonfallDivineAbilities::Evasion(DivineProfile);
+   const FString DivineAction=DivineCue?FString(UTF8_TO_TCHAR(DivineCue)):FString();
+   const TCHAR* ActionCue = !DivineAction.IsEmpty() ? *DivineAction
+     : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
      : TEXT("GUARD / PARRY / DODGE");
    HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
@@ -4705,7 +4782,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
    auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
    if(Hero->bManualQuestTracking||Diplomatic>=0) {

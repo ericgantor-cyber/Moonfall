@@ -8,19 +8,29 @@ import hashlib
 from pathlib import Path
 from html import escape
 import bpy
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "Saved/CustomPlayerArt"
-FBX = DIR / "SK_MF_CustomPlayerPhysiquePilot.fbx"
-REPORT = DIR / "roundtrip-report.json"
-DEST = DIR / "physique-comparison.svg"
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
+IS_PILOT = NAME == ALLOWED_BODIES[0]
+SUFFIX = "" if IS_PILOT else NAME.removeprefix("SK_MF_") + "_"
+SOURCE = ROOT / "Art/Production/Rigs" / (NAME + ".gltf")
+FBX = DIR / (NAME + ".fbx")
+REPORT = DIR / ("roundtrip-report.json" if IS_PILOT else NAME + "-roundtrip-report.json")
+DEST = DIR / (SUFFIX + "physique-comparison.svg")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
 
 def run():
     if not bpy.app.background or not FBX.is_file() or not REPORT.is_file() or DEST.exists():
         raise RuntimeError("Require a verified FBX and a fresh output path.")
     evidence = json.loads(REPORT.read_text(encoding="utf-8"))
-    if evidence.get("status") != "passed" or evidence.get("fbx_sha256") != hashlib.sha256(FBX.read_bytes()).hexdigest():
+    if (evidence.get("status") != "passed"
+            or evidence.get("source_sha256") != hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+            or evidence.get("fbx_sha256") != hashlib.sha256(FBX.read_bytes()).hexdigest()):
         raise RuntimeError("FBX round trip is not verified for this exact file.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if "FINISHED" not in bpy.ops.import_scene.fbx(filepath=str(FBX)):
@@ -42,7 +52,7 @@ def run():
         raise RuntimeError("Unexpected comparison geometry.")
     zmin = min(p.z for p in neutral)
     zmax = max(p.z for p in neutral)
-    scale = 328.0 / (zmax-zmin)
+    scale = 170.0  # Same metres-to-pixels scale for all body variants.
     # Draw actual deformed triangular surfaces, with fixed framing and depth
     # ordering. Color is a neutral illustrative shading, not game material.
     def cell(cx, cy, angle, weights, cell_scale=scale):
@@ -65,7 +75,7 @@ def run():
     svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1230" viewBox="0 0 1120 1230">',
          '<rect width="1120" height="1230" fill="#151b25"/>',
          '<g font-family="Arial,sans-serif" fill="#eef1f6">',
-         '<text x="30" y="38" font-size="24" font-weight="bold">Moonfall | Custom player physique pilot</text>',
+         '<text x="30" y="38" font-size="24" font-weight="bold">Moonfall | Custom player physique</text>',
          '<text x="30" y="63" font-size="13" fill="#c6ced9">Actual FBX geometry, fixed scale. Neutral illustrative shading; not final game art.</text>']
     for col,(label,weight) in enumerate((("Starting",0.0),("Developed",0.5),("Fully developed",1.0))):
         cx=200+360*col
@@ -82,7 +92,7 @@ def run():
         weights=tuple(1.0 if j==i else 0.0 for j in range(4))
         svg.append(f'<text x="{cx}" y="930" text-anchor="middle" font-size="16">{escape(label)}</text>')
         svg.append(f'<rect x="{cx-125}" y="942" width="250" height="264" rx="8" fill="#202938"/>')
-        svg.append(cell(cx,1196,0.0,weights,250.0/(zmax-zmin)))
+        svg.append(cell(cx,1196,0.0,weights,130.0))
     svg.extend(['</g></svg>'])
     DEST.write_text("\n".join(svg),encoding="utf-8")
     print("Actual FBX comparison generated:", DEST)

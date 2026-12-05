@@ -29,6 +29,8 @@ inline float StepRenderScale(float Current,float Minimum,float Maximum,int Direc
                               :(std::ceil(Current/5.f-0.0001f)-1.f)*5.f;
  return std::clamp(Next,Lower,Upper);
 }
+// A retained menu snapshot can remain readable but must not drive advice indefinitely.
+inline bool FreshSample(double Age){return std::isfinite(Age)&&Age>=0.0&&Age<=30.0;}
 struct FSnapshot {
  double AverageFPS=0, MeanMs=0, P95Ms=0, WorstMs=0, OnePercentLowFPS=0;
  unsigned Samples=0, SlowFrames=0, Hitches=0;

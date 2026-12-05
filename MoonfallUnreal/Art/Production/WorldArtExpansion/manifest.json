@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "status": "source only; editor import and runtime binding unverified",
+  "assets": [
+    {
+      "file": "Meshes/SM_MF_GothicWaystone.obj",
+      "role": "world landmark",
+      "triangles": 256
+    },
+    {
+      "file": "Meshes/SM_MF_RunicBrazier.obj",
+      "role": "shrine architecture",
+      "triangles": 624
+    },
+    {
+      "file": "Meshes/SM_MF_TravelChest.obj",
+      "role": "travel and loot prop",
+      "triangles": 108
+    },
+    {
+      "file": "Meshes/SM_MF_MoonWardScepter.obj",
+      "role": "equipment",
+      "triangles": 352
+    },
+    {
+      "file": "Meshes/SM_MF_ForgeAnvil.obj",
+      "role": "crafting station",
+      "triangles": 96
+    },
+    {
+      "file": "Meshes/SM_MF_CryptReliquary.obj",
+      "role": "dungeon prop",
+      "triangles": 496
+    },
+    {
+      "file": "Icons/sword.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/shield.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/armor.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/bow.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/dungeon.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/forge.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/fishing.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/diving.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/blood_magic.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/lightning.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/stronghold.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Icons/moon_sage.svg",
+      "role": "interface icon"
+    },
+    {
+      "file": "Rigs/SK_MF_DuskCivilian.gltf",
+      "role": "NPC",
+      "source": "SK_MF_FirstlightCivilian.gltf",
+      "changedMaterials": 5
+    },
+    {
+      "file": "Rigs/SK_MF_CrimsonMerchant.gltf",
+      "role": "NPC",
+      "source": "SK_MF_FirstlightMerchant.gltf",
+      "changedMaterials": 6
+    },
+    {
+      "file": "Rigs/SK_MF_MoonQuestkeeper.gltf",
+      "role": "NPC",
+      "source": "SK_MF_FirstlightQuestkeeper.gltf",
+      "changedMaterials": 7
+    },
+    {
+      "file": "Rigs/SK_MF_EmberWarden.gltf",
+      "role": "enemy",
+      "source": "SK_MF_AshenWarden.gltf",
+      "changedMaterials": 4
+    },
+    {
+      "file": "Rigs/SK_MF_WinterMoonfang.gltf",
+      "role": "creature",
+      "source": "SK_MF_Moonfang.gltf",
+      "changedMaterials": 3
+    },
+    {
+      "file": "Rigs/SK_MF_TwilightVeilwing.gltf",
+      "role": "creature",
+      "source": "SK_MF_Veilwing.gltf",
+      "changedMaterials": 3
+    }
+  ]
+}
