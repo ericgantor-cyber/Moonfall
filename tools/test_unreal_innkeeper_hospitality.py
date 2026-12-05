@@ -70,13 +70,31 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("DrinkDuration(5)<DrinkDuration(6)", policy)
         self.assertIn("WalkScale(7)<WalkScale(6)", policy)
 
+    def test_gathering_station_allocation_is_bounded_and_prioritizes_guests(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        station = mode.split("TMap<FName,uint8> InnOccupiedStations;",1)[1].split("const int32 ResidentCountAtStart",1)[0]
+        self.assertIn("for(int32 Pass=0;Pass<2;++Pass)", station)
+        self.assertIn('if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;', station)
+        self.assertIn("if(Occupied&Bit)continue;", station)
+        self.assertIn("Occupied|=Bit;", station)
+        self.assertIn("Attempt<UE_ARRAY_COUNT(Stations)", station)
+        self.assertIn("FMath::Square(900.0)", station)
+        self.assertIn("!bCombatNearby&&!Hero->bResidentContextOpen", station)
+        self.assertNotIn("TActorIterator", station)
+        import re
+        slots = re.findall(r'FVector\((-?\d+),(-?\d+),0\)', station)
+        self.assertEqual(len(set(slots)), 8)
+        for i, (x,y) in enumerate(slots):
+            for ox,oy in slots[:i]:
+                self.assertGreaterEqual((int(x)-int(ox))**2+(int(y)-int(oy))**2, 200**2)
+
     def test_patron_visits_use_existing_budget_and_validated_movement(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
         for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
             self.assertIn(token, npc)
-        for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(NPC->SettlementId)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
+        for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(Guest->SettlementId)", "InnStations.Find(NPC)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
             self.assertIn(token, mode)
         self.assertIn("PatronFor(21,2,true,false)==PatronActivity::None", policy)
         self.assertIn("PatronFor(21,2,false,true)==PatronActivity::None", policy)
