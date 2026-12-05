@@ -1140,7 +1140,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    AddActorWorldOffset(Step,true,&Hit);
    const FVector Actual=GetActorLocation();
    const FVector Closest=FMath::ClosestPointOnSegment(Target,Origin,Actual);
-   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(120.f)) {
+   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(MoonfallDragonTactics::DiveHalfWidth)) {
     FCollisionQueryParams DiveSight(SCENE_QUERY_STAT(MoonfallDragonDive),false);
     DiveSight.AddIgnoredActor(this);DiveSight.AddIgnoredActor(Hero);
     FHitResult Obstruction;
@@ -1318,11 +1318,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
-   const bool bInside=Offset.SizeSquared()<=FMath::Square(Move->Reach)
-    && (Move->Shape==EShape::Ring || Flat.IsNearlyZero()
-      || (Move->Shape==EShape::Cone
-       ? FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)>=0.5f
-       : Forward>=0.f && (Flat-LockedAttackDirection*Forward).SizeSquared()<=FMath::Square(100.f)));
+   const bool bInside=MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
+      float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)));
    if (bInside) {
     const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Origin);
     if (IsValid(this)&&!IsActorBeingDestroyed()&&Health>0.f) {
@@ -1393,7 +1390,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(Next->Id));
    DungeonBossAttackWarningDuration=CurrentWindup;
    bDungeonBossAttackDodgeOnly=false;
-   OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,Next==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection,Next->Reach,CurrentWindup);
+   const bool bDive=Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight;
+    const FVector WarningDirection=bDive?(DragonDiveEnd-Origin).GetSafeNormal():Next==&Profile(DragonProfileId)->Breath?DragonBreathDirection:LockedAttackDirection;
+    const float WarningReach=bDive?float((DragonDiveEnd-Origin).Size()):Next->Reach;
+    OnDragonAttackTelegraphed(FName(UTF8_TO_TCHAR(Next->Id)),Origin,WarningDirection,WarningReach,CurrentWindup);
   }
   return;
  }
@@ -2716,21 +2716,22 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
 }
 
-bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,bool& bActive) const {
+bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,float& HalfWidth,bool& bActive) const {
  using namespace MoonfallDragons;
  if(!Profile(DragonProfileId)||!FMath::IsFinite(Now)||!FMath::IsFinite(Health)||Health<=0.f||IsActorBeingDestroyed())return false;
  bActive=bDragonDiveActive||DragonBreathPulses>0;
  if(!bActive&&(!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now))return false;
  const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
  if(!Move)return false;
- Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=60.f;Shape=static_cast<int32>(Move->Shape);
+ Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonTactics::GroundConeCos));HalfWidth=0.f;Shape=static_cast<int32>(Move->Shape);
  if(Move==&Profile(DragonProfileId)->Breath){
   Origin=DragonBreathOrigin;Direction=DragonBreathDirection;
   const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
   if(Breath.Pulses<=0)return false;
   HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
  }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
-  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);
+  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveHalfWidth;
  }else if(Move->Shape==EShape::Ring)Origin.Z=DungeonHomePosition.Z-95.f;
+ else if(Move->Shape==EShape::Line)HalfWidth=MoonfallDragonTactics::LineHalfWidth;
  return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;
 }

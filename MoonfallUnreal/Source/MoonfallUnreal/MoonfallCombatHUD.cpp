@@ -4569,8 +4569,8 @@ void AMoonfallCombatHUD::DrawHUD()
     X,Y+35.f,nullptr,0.78f);
   // Shipping-safe projected attack outlines; no debug rendering dependency.
   if(bDragonBoss&&GetOwningPlayerController()){
-   FVector Origin,Direction;float Reach=0.f,HalfAngle=0.f;int32 Shape=-1;bool bActive=false;
-   if(Boss->GetDragonTelegraph(GetWorld()->GetTimeSeconds(),Origin,Direction,Reach,Shape,HalfAngle,bActive)){
+   FVector Origin,Direction;float Reach=0.f,HalfAngle=0.f,HalfWidth=0.f;int32 Shape=-1;bool bActive=false;
+   if(Boss->GetDragonTelegraph(GetWorld()->GetTimeSeconds(),Origin,Direction,Reach,Shape,HalfAngle,HalfWidth,bActive)){
     const FLinearColor Ink=bActive?FLinearColor(.95f,.22f,.16f,.9f):FLinearColor(1.f,.72f,.25f,.9f);
     auto WorldLine=[&](const FVector& A,const FVector& B){
      FVector2D PA,PB;
@@ -4587,10 +4587,23 @@ void AMoonfallCombatHUD::DrawHUD()
      const FVector Aim=Direction.GetSafeNormal()*Reach;
      WorldLine(Origin,Origin+Aim);
      if(Shape==static_cast<int32>(MoonfallDragons::EShape::Cone)){
-      FVector Axis=FVector::CrossProduct(Direction,FVector::RightVector).GetSafeNormal();
+      // Horizontal fan plus curved rim; keep the actual 3D breath aim.
+      FVector Axis=FVector::CrossProduct(Direction,FVector::CrossProduct(FVector::UpVector,Direction)).GetSafeNormal();
       if(Axis.IsNearlyZero())Axis=FVector::UpVector;
       WorldLine(Origin,Origin+Aim.RotateAngleAxis(HalfAngle,Axis));
       WorldLine(Origin,Origin+Aim.RotateAngleAxis(-HalfAngle,Axis));
+      for(int32 I=0;I<12;++I){
+       const float A=-HalfAngle+2.f*HalfAngle*I/12.f,B=-HalfAngle+2.f*HalfAngle*(I+1)/12.f;
+       WorldLine(Origin+Aim.RotateAngleAxis(A,Axis),Origin+Aim.RotateAngleAxis(B,Axis));
+      }
+     }else if(Shape==static_cast<int32>(MoonfallDragons::EShape::Line)&&HalfWidth>0.f){
+      FVector Side=FVector::CrossProduct(FVector::UpVector,Direction).GetSafeNormal();
+      if(Side.IsNearlyZero())Side=FVector::RightVector;
+      Side*=HalfWidth;
+      WorldLine(Origin-Side,Origin+Aim-Side);
+      WorldLine(Origin+Side,Origin+Aim+Side);
+      WorldLine(Origin-Side,Origin+Side);
+      WorldLine(Origin+Aim-Side,Origin+Aim+Side);
      }
     }
    }

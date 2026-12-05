@@ -123,6 +123,16 @@ int main(){
   FFamilyRecovery LegacyFamilies;
   LegacyFamilies.Commit(D.Species,-1,&SpeciesProfile->Breath,10.f);
   assert(LegacyFamilies.Available(10.f)==AllFamilies);
+  assert(GroundFootprint(Bite,100.f,100.f,50.f,86.f,GroundConeCos));
+  assert(!GroundFootprint(Bite,100.f,100.f,49.f,87.f,GroundConeCos-.01f));
+  assert(!GroundFootprint(Bite,211.f,211.f,211.f,0.f,1.f));
+  assert(GroundFootprint(Tail,250.f,250.f,-250.f,0.f,-1.f));
+  const FMove Line={"test_line",EShape::Line,1.f,1.5f,600.f};
+  assert(GroundFootprint(Line,200.f,200.f,150.f,LineHalfWidth,.75f));
+  assert(!GroundFootprint(Line,200.f,200.f,150.f,LineHalfWidth+.01f,.75f));
+  assert(!GroundFootprint(Line,100.f,100.f,-100.f,0.f,-1.f));
+  assert(!GroundFootprint(Line,std::numeric_limits<float>::quiet_NaN(),100.f,100.f,0.f,1.f));
+  assert(DiveHalfWidth>LineHalfWidth);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

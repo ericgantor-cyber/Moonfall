@@ -229,6 +229,18 @@ constexpr float AttackRecovery(int Species,int PopulationId,const FMove* Move){
  if(!Move||Temperament(Species,PopulationId)==ETemperament::Baseline)return T.Recovery;
  return Bounded(T.Recovery+(Move->DamageScale>=1.7f?.45f:Move->DamageScale>=1.5f?.25f:0.f),1.5f,3.f);
 }
+// Shared attack footprint parameters: damage and warning geometry use the same bounds.
+inline constexpr float DiveHalfWidth=120.f;
+inline constexpr float LineHalfWidth=100.f;
+inline constexpr float GroundConeCos=.5f;
+inline bool GroundFootprint(const FMove& Move,float Distance,float Horizontal,float Forward,float Lateral,float Dot){
+ if(!std::isfinite(Distance)||!std::isfinite(Horizontal)||!std::isfinite(Forward)||!std::isfinite(Lateral)||!std::isfinite(Dot)||
+    Distance<0.f||Horizontal<0.f||Lateral<0.f||!std::isfinite(Move.Reach)||Move.Reach<=0.f||Distance>Move.Reach)return false;
+ if(Move.Shape==EShape::Ring||Horizontal<=.001f)return true;
+ if(Move.Shape==EShape::Cone)return Dot>=GroundConeCos;
+ if(Move.Shape==EShape::Line)return Forward>=0.f&&Lateral<=LineHalfWidth;
+ return false;
+}
 // Independent move-family cooldowns survive takeoff, landing and interrupted windups.
 inline constexpr unsigned FamilyBasic=1u,FamilyBreath=2u,FamilyDive=4u,FamilyPower=8u,AllFamilies=15u;
 constexpr unsigned AttackFamily(int Species,const FMove* Move){
