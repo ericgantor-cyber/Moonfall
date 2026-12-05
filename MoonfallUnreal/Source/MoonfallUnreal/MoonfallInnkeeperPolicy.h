@@ -89,6 +89,29 @@ static_assert(EventFor(21,0,2,true)==CommunityEvent::None,"Quiet evening");
 static_assert(EventFor(22,0,0,true)==CommunityEvent::None&&EventFor(21,0,0,false)==CommunityEvent::None,"Closing and danger");
 static_assert(EventAttendance(CommunityEvent::MusicNight,PatronActivity::Socialize,true),"Arrived guest");
 static_assert(!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Meal,true)&&!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Drink,false),"No fictional attendance");
+// Regional traditions are flavor, not additional events or gameplay rewards.
+inline constexpr const char* RegionalTraditions[6][4]={
+ {"Ember Ballads","Tales of the Ash Roads","Hearthkeepers' Toast","Ashland Harvest"},
+ {"Moonlit Melodies","Tales beneath the Leaves","Woodland Welcome","Moonveil Gathering"},
+ {"Lantern Songs","Echoes of the Deep","Lamplighters' Toast","Deep Hearth Gathering"},
+ {"Forge Songs","Tales of the Smiths","Craftworkers' Toast","Foundry Gathering"},
+ {"Winter Ballads","Stories by the Fire","Snowbound Toast","Winter Hearth Gathering"},
+ {"Twilight Songs","Tales of the Eclipse","Starlight Toast","Gathering beneath the Eclipse"}
+};
+constexpr const char* RegionalTradition(int region,CommunityEvent event){
+ const int index=static_cast<int>(event)-1;
+ return region>=0&&region<6&&index>=0&&index<4?RegionalTraditions[region][index]:nullptr;
+}
+constexpr unsigned PerformerRank(bool matchingInterest,unsigned stableId,unsigned day){
+ // Daily deterministic tie-breaking, with interest preference above all ties.
+ unsigned mixed=stableId^(day*2654435761u);
+ mixed^=mixed>>16u; mixed*=2246822519u; mixed^=mixed>>13u;
+ return (matchingInterest?0x10000u:0u)+(mixed&0xffffu);
+}
+static_assert(RegionalTradition(0,CommunityEvent::MusicNight)!=nullptr,"Regional music");
+static_assert(RegionalTradition(6,CommunityEvent::MusicNight)==nullptr&&RegionalTradition(0,CommunityEvent::None)==nullptr,"Unknown location or event");
+static_assert(PerformerRank(true,0,0)>PerformerRank(false,123,456),"Matching hobby wins");
+static_assert(PerformerRank(false,123,1)!=PerformerRank(false,123,2),"Daily variation");
 // An event has at most one nominated lead. Drinking patrons remain
 // audience members, while sober socializers may dance or celebrate.
 enum class EntertainmentRole { None, Musician, Storyteller, ToastLeader, CelebrationHost, Listening, Dancing, Toasting, Celebrating };
