@@ -38,6 +38,9 @@ public:
  bool HasDragonCraft(int32 Id) const {return DragonHunts.HasCraft(Id);}
  int32 GetDragonCraftCount() const {return DragonHunts.Valid()?DragonHunts.Count(DragonHunts.Crafted):0;}
  bool CraftDragonRelic(int32 Id);
+ bool ToggleDragonRelic(int32 Id);
+ int32 GetEquippedDragonRelic() const {return !bDragonSaveBlocked&&DragonHunts.Valid()?DragonHunts.Equipped:-1;}
+ MoonfallDragonRewards::FBonuses GetDragonRelicBonus() const {return !bDragonSaveBlocked?DragonHunts.EquippedBonus():MoonfallDragonRewards::FBonuses{};}
  int32 GetDragonClueCount() const {return DragonHunts.Clues();}
  bool HasDragonSighting(int32 Id) const {return DragonHunts.HasDiscovery(Id);}
  int32 GetDragonContractsCompleted() const {return DragonHunts.Count(DragonHunts.Reported);}
