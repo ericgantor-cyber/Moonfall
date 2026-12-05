@@ -798,6 +798,8 @@ public:
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float SfxVolume=1.f;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float MusicVolume=1.f;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float AmbienceVolume=1.f;
  // Optional authored physical-material asset names mapped to the seven step cues.
  UPROPERTY(EditDefaultsOnly, Category="Moonfall|Audio") TMap<FName,FName> FootstepMaterialCues;
  void RefreshFootstepAudio(bool bSprinting);
