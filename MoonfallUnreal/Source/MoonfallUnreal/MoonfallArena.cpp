@@ -985,7 +985,7 @@ void AMoonfallArena::BeginPlay() {
  static const TCHAR* CrossroadsGuestNames[]={TEXT("Tobin Wayfarer"),TEXT("Mae Briar"),TEXT("Elias Vale")};
  for(int32 I=0;I<3;++I)
   SpawnInnGuest(TEXT("PipHearthfoot"),I,CrossroadsGuestNames[I],FName(TEXT("Crossroads")),I,
-     GetActorLocation()+FVector(-150.f,-1050.f+350.f*I,60.f));
+     GetActorLocation()+FVector(-150.f,-700.f+350.f*I,60.f));
  // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
  // Use the road's existing collision-backed surface; shelters are nonblocking.
  if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
