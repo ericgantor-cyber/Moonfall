@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallDragons.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonPopulation.h"
@@ -610,7 +611,9 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = DragonProfileId>=0 ? 1 : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const bool bLegacyDragon=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,
+     Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))&&!DungeonBossFamily.IsNone(),!DivineBossId.IsNone());
+   const int32 NewPhase = DragonProfileId>=0 ? 1 : (bLegacyDragon?BossPhase:MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn));
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -2472,6 +2475,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
+   const int DragonFury=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,bRegionalBoss,!DivineBossId.IsNone())
+      ?MoonfallLegacyDragons::FuryMove(DragonProfileIndex,AttackSequence):0;
+   if(DragonFury>0)BossSpecialMove=DragonFury;
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -2628,6 +2634,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
     DungeonBossAttackLabel = FText::FromString(AttackLabel);
+    if(DragonFury>0&&BossSpecialMove==DragonFury)
+     DungeonBossAttackLabel=FText::FromString(UTF8_TO_TCHAR(MoonfallLegacyDragons::FuryLabel(DragonProfileIndex,AttackSequence)));
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(
