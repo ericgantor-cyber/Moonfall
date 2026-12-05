@@ -1,5 +1,6 @@
 #include "MoonfallSfxSubsystem.h"
 #include "Engine/World.h"
+#include "Misc/ConfigCacheIni.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -50,6 +51,9 @@ bool KnownCue(FName Cue){
 void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
  Super::OnWorldBeginPlay(InWorld);
  if(!InWorld.IsGameWorld()||InWorld.GetNetMode()==NM_DedicatedServer)return;
+ float SavedVolume=1.f;
+ if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SavedVolume,GGameUserSettingsIni);
+ SetSfxVolume(SavedVolume);
  // Load once, before combat. Missing optional imported assets remain silent.
  for(const TCHAR* Name:CueNames){
   const FString Path=FString::Printf(TEXT("/Game/MoonfallAudio/SFX/%s.%s"),Name,Name);
