@@ -4,6 +4,7 @@
 #include "MoonfallDragonPopulation.h"
 #include "MoonfallArena.h"
 #include "MoonfallNorthContinentActor.h"
+#include "MoonfallIslandDragonRoost.h"
 #include "MoonfallDragonArt.h"
 #include "MoonfallDragonTactics.h"
 #include "MoonfallDragonBreath.h"
@@ -724,7 +725,10 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if(HasAuthority()&&ActorHasTag(FName(TEXT("MoonfallCampaignDragon"))))
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner()))Arena->RecordCampaignDragonDefeat(this);
    if(ActorHasTag(FName(TEXT("MoonfallPopulationDragon")))) {
-    if(HasAuthority())if(auto* Continent=Cast<AMoonfallNorthContinentActor>(GetOwner()))Continent->RecordPopulationDragonDefeat(this);
+    if(HasAuthority()){
+     if(auto* Continent=Cast<AMoonfallNorthContinentActor>(GetOwner()))Continent->RecordPopulationDragonDefeat(this);
+     else if(auto* Roost=Cast<AMoonfallIslandDragonRoost>(GetOwner()))Roost->RecordDragonDefeat(this);
+    }
     SetLifeSpan(1.25f);
     OnEnemyDefeated(bLastHitWasShatter);
     if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
