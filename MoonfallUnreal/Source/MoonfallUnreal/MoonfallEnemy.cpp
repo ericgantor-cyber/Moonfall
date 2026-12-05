@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallDragons.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
@@ -2058,6 +2059,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
+   const int DragonFury=bRegionalBoss&&DivineBossId.IsNone()?MoonfallDragons::FuryMove(DragonProfileIndex,BossPhase,AttackSequence):0;
+   if(DragonFury>0)BossSpecialMove=DragonFury;
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -2213,7 +2216,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       : Pattern == 1 ? TEXT("POWER STRIKE")
       : Pattern == 2 ? TEXT("WIDE SWEEP")
       : TEXT("CRUSH ATTACK");
-    DungeonBossAttackLabel = FText::FromString(AttackLabel);
+    DungeonBossAttackLabel = FText::FromString(DragonFury>0&&BossSpecialMove==DragonFury
+      ? UTF8_TO_TCHAR(MoonfallDragons::FuryLabel(DragonProfileIndex,BossPhase,AttackSequence)):AttackLabel);
     if (ActiveGuardianFootprint >= 0) {
      DungeonBossAttackLabel = FText::FromString(UTF8_TO_TCHAR(
        MoonfallGuardianFootprint::Name(
