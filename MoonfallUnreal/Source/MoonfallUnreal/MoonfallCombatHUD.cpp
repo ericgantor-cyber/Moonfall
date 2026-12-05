@@ -1037,6 +1037,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(Hero->CanOpenInnServices()){
     Names[3]=Hero->GetInnServiceLabel(3);Names[4]=Hero->GetInnServiceLabel(4);Names[5]=TEXT("Drinks menu");
     Names[6]=Hero->GetInnServiceLabel(8);Names[7]=Hero->GetInnServiceLabel(9);
+    Names[8]=Hero->GetInnServiceLabel(10);Names[9]=Hero->GetInnServiceLabel(11);
     if(Hero->bInnDrinksMenu){for(int32 I=0;I<3;++I)Names[I]=Hero->GetInnServiceLabel(I+5);Names[3]=TEXT("Back to inn");}
    }
    if(Hero->bResidentMerchantMenu){
@@ -4954,8 +4955,11 @@ void AMoonfallCombatHUD::DrawHUD()
     CX + Radius + 14.f, CY + 15.f, nullptr, 0.82f * LabelScale);
  }
  const FString InnDrinkStatus=Hero->GetInnDrinkStatus();
+ const FString MealStatus=Hero->GetArcaneMealStatus();
  if(!InnDrinkStatus.IsEmpty()&&!bCompactScreen)
   HudText(InnDrinkStatus,FLinearColor(1.f,.78f,.42f),CX+Radius+14.f,CY-7.f,nullptr,.80f*LabelScale);
+ if(!MealStatus.IsEmpty()&&!bCompactScreen)
+  HudText(MealStatus,FLinearColor(.62f,.84f,1.f),CX+Radius+14.f,CY-(InnDrinkStatus.IsEmpty()?7.f:27.f),nullptr,.80f*LabelScale);
  // Subtle, nonflashing right-hand readout. No extra HUD panels or asset changes.
  if (!bCompactScreen) {
   // Show the actual readied spell, not an ambiguous generic "SPELL".
