@@ -126,13 +126,13 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Defeat without investigating remains allowed"),Lore.Discover(1)&&Lore.Defeat(1));
  const MoonfallDragonHunts::FLedger RestoredLore{Lore.Discovered,Lore.Defeated,Lore.Accepted,Lore.Reported,Lore.Investigated};
  TestTrue(TEXT("Clues survive snapshot"),RestoredLore.Valid()&&RestoredLore.HasClue(0)&&RestoredLore.Clues()==1);
- const MoonfallDragonHunts::FLedger InvalidLore{0u,0u,0u,0u,1u<<Count};
+ const MoonfallDragonHunts::FLedger InvalidLore{0u,0u,0u,0u,MoonfallDragonHunts::FMask{1}<<Count};
  TestFalse(TEXT("Reject corrupt clue mask"),InvalidLore.Valid());
  const MoonfallDragonHunts::FLedger Reloaded{Hunts.Discovered,Hunts.Defeated};
  TestTrue(TEXT("Reloaded hunt snapshot valid"),Reloaded.Valid());
  for(int Id=0;Id<Count;++Id)
   TestTrue(TEXT("Reloaded defeat and trophy preserved"),Reloaded.HasDefeat(Id)&&Reloaded.Trophy(Id)!=nullptr);
- const MoonfallDragonHunts::FLedger InvalidMask{1u<<Count,0u};
+ const MoonfallDragonHunts::FLedger InvalidMask{MoonfallDragonHunts::FMask{1}<<Count,0u};
  const MoonfallDragonHunts::FLedger UnseenVictory{0u,1u};
  TestFalse(TEXT("Out-of-range discovery rejected"),InvalidMask.Valid());
  TestFalse(TEXT("Defeat without discovery rejected"),UnseenVictory.Valid());
