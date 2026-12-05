@@ -450,6 +450,16 @@ int main(){
   assert(ElevationSearchStep(D.Species,Id,{5.f,0.f},100.f,180.f,.1f,false,10.f).Radial==5.f);
   assert(ElevationSearchStep(D.Species,-1,{},100.f,180.f,.1f,false,10.f).Lateral==0.f);
   assert(ElevationSearchStep(D.Species,Id,{},100.f,180.f,.1f,false,std::numeric_limits<float>::quiet_NaN()).Lateral==0.f);
+  assert(EscapeBlockedGround(D.Species,Id,14.f,10.f,4.f,true,false,false));
+  assert(!EscapeBlockedGround(D.Species,Id,14.f,10.f,3.99f,true,false,false));
+  assert(!EscapeBlockedGround(D.Species,Id,11.f,10.f,4.f,true,false,false));
+  assert(!EscapeBlockedGround(D.Species,Id,14.f,10.f,4.f,true,true,false));
+  assert(!EscapeBlockedGround(D.Species,Id,14.f,10.f,4.f,true,false,true));
+  assert(!EscapeBlockedGround(D.Species,Id,14.f,10.f,4.f,false,false,false));
+  assert(!EscapeBlockedGround(D.Species,-1,14.f,10.f,4.f,true,false,false));
+  const auto WideDetour=GroundAlternative(D.Species,Id,{10.f,0.f},1,true);
+  assert(WideDetour.Radial==-5.f&&std::abs(std::hypot(WideDetour.Radial,WideDetour.Lateral)-10.f)<.01f);
+  assert(GroundAlternative(D.Species,Id,{10.f,0.f},0,true).Radial==10.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

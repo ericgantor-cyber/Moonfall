@@ -283,6 +283,7 @@ private:
  bool bDragonGroundedPermanently = false;
  bool bDragonForcedLanding=false;
  float DragonGroundHoldUntil=-1.f;
+ float DragonGroundBlockedSince=-1.f;
  unsigned DragonPatrolIndex=4u;
  float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
  bool bDragonPatrolWaiting=false;

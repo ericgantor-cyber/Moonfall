@@ -212,6 +212,14 @@ inline bool ReadyToChangeMode(int Species,int PopulationId,EFlightMode Mode,floa
  }
  return Elapsed>=Normal;
 }
+// Sustained failed ground movement may justify a new aerial approach, but
+// only when no attack can reach and ordinary grounding restrictions allow it.
+inline bool EscapeBlockedGround(int Species,int PopulationId,float Now,float BlockedSince,float ModeElapsed,bool Visible,bool Reachable,bool GroundOnly){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline||!Visible||Reachable||GroundOnly||!std::isfinite(Now)||!std::isfinite(BlockedSince)||!std::isfinite(ModeElapsed)||BlockedSince<0.f||Now<BlockedSince||ModeElapsed<4.f)return false;
+ const float Delay=Kind==ETemperament::Skydancer?1.5f:Kind==ETemperament::Stalker?2.f:Kind==ETemperament::Relentless?3.f:4.f;
+ return Now-BlockedSince>=Delay;
+}
 // Landing retries are bounded: home plus eight inner and eight outer pads.
 // Approach above a distant pad before descending, avoiding diagonal ground sweeps.
 inline constexpr int LandingPads=17;
@@ -320,13 +328,14 @@ inline FGroundStep ElevationSearchStep(int Species,int PopulationId,FGroundStep 
 }
 // Alternate a blocked ground step by sixty degrees to either side, retaining
 // its original horizontal budget. Retreats still retreat and strafes still strafe.
-inline FGroundStep GroundAlternative(int Species,int PopulationId,FGroundStep Desired,int Attempt){
+inline FGroundStep GroundAlternative(int Species,int PopulationId,FGroundStep Desired,int Attempt,bool Wide=false){
  if(!Get(Species)||!std::isfinite(Desired.Radial)||!std::isfinite(Desired.Lateral)||Attempt<0||Attempt>2)return {};
  if(Attempt==0)return Desired;
  if(Temperament(Species,PopulationId)==ETemperament::Baseline)return {};
  const auto D=MoonfallDragonPopulation::Get(PopulationId);
  const float Sin=.8660254038f*(D.Slot%2==0?1.f:-1.f)*(Attempt==1?1.f:-1.f);
- return {Desired.Radial*.5f-Desired.Lateral*Sin,Desired.Radial*Sin+Desired.Lateral*.5f};
+ const float Cos=Wide?-.5f:.5f;
+ return {Desired.Radial*Cos-Desired.Lateral*Sin,Desired.Radial*Sin+Desired.Lateral*Cos};
 }
 // Regional dragons remember a real sighting for a temperament-specific interval.
 // No save changes, global tracking, or omniscient pursuit through walls.

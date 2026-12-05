@@ -926,7 +926,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
   DragonAttackOutcomes=0u;DragonDamageAlertUntil=-1.f;DragonSearchArrivedAt=-1.f;
-  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;
+  bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1202,7 +1202,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
    DragonModeUntil=Now+MoonfallDragonTactics::Duration(Tactics,Mode);
-   DragonPreviousMove=-1;
+   DragonPreviousMove=-1;DragonGroundBlockedSince=-1.f;
    if(Mode==EFlightMode::Grounded)bDragonExtraAirPassUsed=false;
    bDragonDiveActive=false;
    DragonBreathPulses=0;
@@ -1351,6 +1351,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      !MoonfallDragonTactics::ReachedFlightHeight(Height,Tactics.Altitude);
    if(bRegionalTactics&&MoonfallDragonTactics::AbortLowFlight(Mode,Height,Tactics.Altitude,Elapsed,MoonfallDragonTactics::Duration(Tactics,Mode)))
     {bDragonIdleFlight=false;ChangeMode(EFlightMode::Landing);}
+   else if(Mode==EFlightMode::Grounded&&MoonfallDragonTactics::EscapeBlockedGround(DragonProfileId,DragonPopulationId,Now,DragonGroundBlockedSince,Elapsed,bInitialClear,bReachable,bGroundOnly||Now<PostureBrokenUntil))
+    ChangeMode(EFlightMode::TakingOff);
    else if(bChange&&!bNeedsHeight&&(Mode!=EFlightMode::Grounded||!bGroundOnly)){
     if(!bDragonIdleFlight||Mode!=EFlightMode::Circling)ChangeMode(NextMode(Mode,false));
    }
@@ -1430,6 +1432,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   const bool bFinishWarning=MoonfallDragonTactics::FinishCommittedWarning(DragonProfileId,DragonPopulationId,Mode,static_cast<EFlightMode>(DragonCommittedMode),WindupEndsAt,bEngaged);
   if (!bClear&&!bFinishWarning) {
+   DragonGroundBlockedSince=-1.f;
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    // Regional dragons reposition behind cover or walk home after disengaging.
@@ -1569,12 +1572,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bWantsMove=std::abs(GroundStep.Radial)+std::abs(GroundStep.Lateral)>.01f;
    // Local alternatives may only run when the original move made no progress.
    // Reuse terrain checks and sweeps, and never change a committed attack.
+   if(!bWantsMove)DragonGroundBlockedSince=-1.f;
    if(bWantsMove){
     const FVector Start=Origin;
+    const bool bWideDetour=bRegionalTactics&&DragonGroundBlockedSince>=0.f&&Now-DragonGroundBlockedSince>=1.5f;
     const int Attempts=bRegionalTactics?3:1;
     bool bMoved=false,bBlocked=false;
     for(int Attempt=0;Attempt<Attempts;++Attempt){
-     const auto Step=MoonfallDragonTactics::GroundAlternative(DragonProfileId,DragonPopulationId,GroundStep,Attempt);
+     const auto Step=MoonfallDragonTactics::GroundAlternative(DragonProfileId,DragonPopulationId,GroundStep,Attempt,bWideDetour);
      FVector Candidate=Start+Towards*Step.Radial+Side*Step.Lateral;
      if(Candidate.Equals(Start,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
      if(!AdjustDragonGround(Candidate,Start))continue;
@@ -1583,6 +1588,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      bBlocked=MoveHit.bBlockingHit;
      Origin=GetActorLocation();Offset=Target-Origin;
      if(!Origin.Equals(Start,.0001f)){bMoved=true;break;}
+    }
+    if(bRegionalTactics){
+     if(bMoved)DragonGroundBlockedSince=-1.f;
+     else if(DragonGroundBlockedSince<0.f)DragonGroundBlockedSince=Now;
     }
     if(bMoved){
      FHitResult Recheck;
@@ -1604,7 +1613,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonAttackSequence=Sequence+1;
    DragonPreviousMove=Selected;
    DragonCommittedMode=DragonFlightMode;
-   DragonCommittedSequence=Sequence;
+   DragonCommittedSequence=Sequence;DragonGroundBlockedSince=-1.f;
    if(bRegionalTactics)DragonRecentMoves=MoonfallDragonTactics::RememberMove(DragonRecentMoves,MoonfallDragonTactics::MoveKey(DragonProfileId,Next));
    FamilyRecovery.Commit(DragonProfileId,DragonPopulationId,Next,Now);
    DragonFamilyReadyAt[0]=FamilyRecovery.BreathAt;
