@@ -33,15 +33,11 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
- FText DragonForm;
- UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
  FText DragonBehavior;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonBehaviorChanged(FText Behavior);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
  void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
- UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
- void OnDragonFormChanged(FText Form, int32 Phase);
  float GetAquaticWarningRemaining(float Now) const;
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
@@ -271,7 +267,7 @@ private:
  void CancelDragonAttack();
 
  bool bDragonGroundedPermanently = false;
- int32 DragonCommittedPhase = 1;
+ int32 DragonCommittedMode = 1;
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;
  int32 DragonPreviousMove = -1;
@@ -285,7 +281,6 @@ private:
  FVector DragonBreathOrigin=FVector::ZeroVector;
  FVector DragonBreathDirection=FVector::ZeroVector;
 
- int32 DragonPresentedPhase = 0;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
