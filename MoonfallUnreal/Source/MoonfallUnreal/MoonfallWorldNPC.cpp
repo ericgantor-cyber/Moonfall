@@ -610,6 +610,19 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
 }
 bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!CanHeroInteract(Hero)) return false;
+ if(ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  const auto* P=MoonfallDragons::Profile(DragonContractId);
+  if(!IsValid(Preview)||!P||!HasAuthority()||Hero->bWaterSwimming)return false;
+  const int32 State=Preview->TalkDragonQuest(DragonContractId);
+  LastSpokenLine=FText::FromString(State<0?FString(TEXT("The hunt record is unavailable.")):
+   State==3?FString::Printf(TEXT("%s: complete. Your trophy, %s, is recorded."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Relic)):
+   State==2?FString(TEXT("You have slain the dragon. Speak to me again to report your victory.")):
+   FString::Printf(TEXT("%s: seek %s at %s. Defeat it and return."),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair)));
+  InteractionCount=FMath::Min(InteractionCount+1,1000000);
+  OnDialogueStarted(Hero,LastSpokenLine);
+  return true;
+ }
  if (ActorHasTag(FName(TEXT("MoonfallIslandPreview")))) {
   auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (!IsValid(Preview) || Hero->bWaterSwimming) return false;
