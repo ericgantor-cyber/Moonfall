@@ -49,6 +49,13 @@ PROFILES = {
     "TavernServe": (0.25, 950, 620, 0.25, 5),
     "TavernEat": (0.24, 180, 110, 0.7, 3),
     "TavernDrink": (0.28, 310, 150, 0.65, 3),
+    "StepGeneric": (0.13, 135, 55, 0.8, 5),
+    "StepStone": (0.16, 410, 100, 0.66, 5),
+    "StepWood": (0.17, 290, 95, 0.58, 4),
+    "StepGrass": (0.18, 560, 160, 0.9, 4),
+    "StepSand": (0.2, 330, 80, 0.95, 3),
+    "StepSnow": (0.22, 780, 170, 0.86, 3),
+    "StepMetal": (0.16, 950, 270, 0.45, 6),
 }
 
 def render(name, profile):
