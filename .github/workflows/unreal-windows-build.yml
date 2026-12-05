@@ -100,6 +100,7 @@ jobs:
           $uproject = (Resolve-Path 'MoonfallUnreal\MoonfallUnreal.uproject').Path
           $destination = Join-Path $env:GITHUB_WORKSPACE 'MoonfallUnrealPackaged'
           if (Test-Path -LiteralPath $destination) { throw 'Refusing to reuse a previous Windows package.' }
+          & .\MoonfallUnreal\Build\Prepare-AudioBank.ps1 -UnrealRoot $env:UE54_ROOT
           & $uat BuildCookRun "-project=$uproject" -noP4 -platform=Win64 -clientconfig=Development -build -cook "-map=/Game/Maps/MoonfallStart" -stage -pak -prereqs -archive "-archivedirectory=$destination" -utf8output
           if ($LASTEXITCODE -ne 0) { throw "Unreal packaging failed: $LASTEXITCODE" }
           $exe = & .\MoonfallUnreal\Build\Find-PackagedGame.ps1 -PackageDirectory $destination
