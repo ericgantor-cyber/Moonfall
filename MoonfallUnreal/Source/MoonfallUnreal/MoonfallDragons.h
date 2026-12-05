@@ -11,11 +11,13 @@ inline constexpr Profile Profiles[]={
  {"aetherion","Aetherion","All Elements","ELEMENTAL APOCALYPSE",1,1.30f,1.10f}
 };
 constexpr bool Valid(int id){return id>=0&&id<5;}
-constexpr int FuryMove(int id,int phase,int sequence){
- if(!Valid(id)||phase!=3||sequence<=0||sequence%6!=0)return 0;
+// Authored legacy encounters use recurring specials, never health phases.
+constexpr bool UsesRecurringCombat(int id,bool regional,bool divine){return Valid(id)&&regional&&!divine;}
+constexpr int FuryMove(int id,int sequence){
+ if(!Valid(id)||sequence<=0||sequence%6!=0)return 0;
  return id==4?1+((sequence/6-1)%5):Profiles[id].Signature;
 }
-constexpr const char* FuryLabel(int id,int phase,int sequence){
- return FuryMove(id,phase,sequence)?Profiles[id].Fury:"";
+constexpr const char* FuryLabel(int id,int sequence){
+ return FuryMove(id,sequence)?Profiles[id].Fury:"";
 }
 }
