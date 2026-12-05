@@ -13,11 +13,15 @@ constexpr DutyState ResolveDuty(float hour,bool danger,bool storm,int regionalDa
  if(hour>=21&&hour<24)return DutyState::Evening;
  return DutyState::Rest;
 }
-constexpr bool ValidService(int choice){return choice==3||choice==4;}
-constexpr int Price(int choice){return choice==3?25:choice==4?80:0;}
+constexpr bool IsDrink(int choice){return choice>=5&&choice<=7;}
+constexpr bool ValidService(int choice){return choice>=3&&choice<=7;}
+constexpr int DrinkDuration(int choice){return choice==5?45:choice==6?75:choice==7?120:0;}
+constexpr float WalkScale(int choice){return choice==5?.95f:choice==6?.9f:choice==7?.8f:1.f;}
+constexpr float RegenScale(int choice){return choice==5?.9f:choice==6?.8f:choice==7?.65f:1.f;}
+constexpr int Price(int choice){return choice==3?25:choice==4?80:choice==5?12:choice==6?25:choice==7?40:0;}
 constexpr float HealthFraction(int choice){return choice==3?.25f:choice==4?.75f:0.f;}
-constexpr float ManaFraction(int choice){return choice==3?0.f:choice==4?.5f:0.f;}
-constexpr float StaminaFraction(int choice){return choice==3?.5f:choice==4?1.f:0.f;}
+constexpr float ManaFraction(int choice){return choice==3?0.f:choice==4?.5f:choice==6?.15f:0.f;}
+constexpr float StaminaFraction(int choice){return choice==3?.5f:choice==4?1.f:choice==5?.15f:0.f;}
 static_assert(ResolveDuty(6,false,false,0)==DutyState::Breakfast,"Breakfast shift");
 static_assert(ResolveDuty(10,false,false,0)==DutyState::Cleaning,"Room cleaning");
 static_assert(ResolveDuty(13,false,false,0)==DutyState::Supplies,"Pantry shift");
@@ -27,5 +31,9 @@ static_assert(ResolveDuty(0,false,false,0)==DutyState::Rest,"Night shift");
 static_assert(ResolveDuty(18,true,true,90)==DutyState::Emergency,"Danger first");
 static_assert(ResolveDuty(18,false,true,90)==DutyState::Storm,"Storm before regional warning");
 static_assert(ResolveDuty(18,false,false,65)==DutyState::Caution,"Regional danger");
-static_assert(!ValidService(2)&&!ValidService(5)&&Price(3)==25&&Price(4)==80,"Service boundaries");
+static_assert(IsDrink(5)&&IsDrink(6)&&IsDrink(7)&&!IsDrink(4)&&!IsDrink(8),"Drink range");
+static_assert(DrinkDuration(5)<DrinkDuration(6)&&DrinkDuration(6)<DrinkDuration(7),"Distinct durations");
+static_assert(WalkScale(7)<WalkScale(6)&&WalkScale(6)<WalkScale(5)&&WalkScale(0)==1.f,"Movement tradeoffs");
+static_assert(RegenScale(7)<RegenScale(6)&&RegenScale(6)<RegenScale(5)&&RegenScale(0)==1.f,"Recovery tradeoffs");
+static_assert(!ValidService(2)&&!ValidService(8)&&Price(3)==25&&Price(4)==80,"Service boundaries");
 }
