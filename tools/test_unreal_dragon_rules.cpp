@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonHunts.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallCampaignDragonSites.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonTactics.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonBreath.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonLairDesign.h"
@@ -7,6 +8,8 @@
 #include <iostream>
 int main(){
  using namespace MoonfallDragons;
+ assert(MoonfallCampaignDragons::Valid()&&MoonfallCampaignDragons::Count==6);
+ for(int Zone=0;Zone<MoonfallCampaignDragons::Count;++Zone)assert(MoonfallCampaignDragons::Get(Zone));
  MoonfallDragonHunts::FLedger L;
  for(int I=0;I<Count;++I){
   const auto* R=MoonfallDragonRewards::Get(I);
