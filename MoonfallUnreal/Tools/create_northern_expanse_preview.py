@@ -17,6 +17,11 @@ LEVEL_PATH = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 TAG = "NorthExpansePreview"
 
 
+SHIVERWAKE_INNS = (
+    ("inn_shiverwake_anchor", "The Frosted Anchor", "Garrick Salt", (-950.0, 450.0, 60.0)),
+    ("inn_shiverwake_moon", "The Moonlit Sail", "Isolde Tide", (950.0, 450.0, 60.0)),
+)
+
 def required_class(name):
     result = getattr(unreal, name, None)
     if result is None:
@@ -45,6 +50,7 @@ def main():
     ferry_class = required_class("MoonfallNorthFerryGate")
     gothic_ship_class = required_class("MoonfallNorthGothicFerryActor")
     shrine_class = required_class("MoonfallCheckpointShrine")
+    npc_class = required_class("MoonfallWorldNPC")
     preview_game_mode = required_class("MoonfallNorthPreviewGameMode")
     dock_mesh = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cube.Cube")
     if dock_mesh is None:
@@ -147,6 +153,21 @@ def main():
     added_shrines = install_shiverwake_shrines(actor_subsystem, shrine_class)
     if added_shrines != 18:
         raise RuntimeError("New Northern preview must place exactly 2 shrines per zone (18)")
+
+    # Two Shiverwake inns on the first province's walkable 3000 cm pad.
+    # Keep the ferry landing and both existing shrine triggers clear.
+    for inn_id, inn_name, keeper_name, position in SHIVERWAKE_INNS:
+        keeper = spawn(actor_subsystem, npc_class, position, inn_name)
+        keeper.set_editor_property("resident_id", unreal.Name(inn_id))
+        keeper.set_editor_property("display_name", unreal.Text(keeper_name))
+        keeper.set_editor_property("settlement_id", unreal.Name(inn_id))
+        keeper.set_editor_property("social_role", unreal.Name("Innkeeper"))
+        keeper.set_editor_property("greeting", unreal.Text(
+            "Welcome to " + inn_name + ". Take a seat and warm yourself."))
+        sign = spawn(actor_subsystem, unreal.TextRenderActor,
+                     (position[0], position[1], 280.0), inn_name + " sign")
+        sign.get_editor_property("text_render").set_text(unreal.Text(inn_name))
+        sign.set_actor_enable_collision(False)
 
     # Spawn at mainland, walking distance from the boarding deck.
     spawn(
