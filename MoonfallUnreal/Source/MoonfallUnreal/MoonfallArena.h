@@ -8,6 +8,7 @@ class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
+class AMoonfallWorldNPC;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -59,6 +60,9 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
  bool bEnableStartingSanctuary = true;
  FVector GetStartingSanctuaryLocation() const;
+ // Optional dedicated adult Pip Hearthfoot character Blueprint; other residents remain native.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|World|Residents")
+ TSubclassOf<AMoonfallWorldNPC> CrossroadsInnkeeperClass;
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
  // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
