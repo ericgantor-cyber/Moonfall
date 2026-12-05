@@ -1380,6 +1380,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(Track,FLinearColor(.94f,.81f,.48f),Left+Width*.5f-45,Top+Height-22,nullptr,.65f);
     DrawText(TEXT("< Scroll"),FLinearColor::White,Left+18,Top+Height-22,nullptr,.65f);
     DrawText(TEXT("Scroll >"),FLinearColor::White,Left+Width-72,Top+Height-22,nullptr,.65f);
+    DrawLiveMenuHitCue();
     return;
    }
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
