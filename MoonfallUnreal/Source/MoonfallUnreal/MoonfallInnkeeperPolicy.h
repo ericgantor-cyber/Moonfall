@@ -89,6 +89,39 @@ static_assert(EventFor(21,0,2,true)==CommunityEvent::None,"Quiet evening");
 static_assert(EventFor(22,0,0,true)==CommunityEvent::None&&EventFor(21,0,0,false)==CommunityEvent::None,"Closing and danger");
 static_assert(EventAttendance(CommunityEvent::MusicNight,PatronActivity::Socialize,true),"Arrived guest");
 static_assert(!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Meal,true)&&!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Drink,false),"No fictional attendance");
+// An event has at most one nominated lead. Drinking patrons remain
+// audience members, while sober socializers may dance or celebrate.
+enum class EntertainmentRole { None, Musician, Storyteller, ToastLeader, CelebrationHost, Listening, Dancing, Toasting, Celebrating };
+constexpr EntertainmentRole EntertainmentFor(CommunityEvent event,PatronActivity activity,bool arrived,bool lead,unsigned seed){
+ if(!EventAttendance(event,activity,arrived))return EntertainmentRole::None;
+ switch(event){
+  case CommunityEvent::MusicNight:
+   return lead?EntertainmentRole::Musician:activity==PatronActivity::Socialize&&seed%3u==0u?EntertainmentRole::Dancing:EntertainmentRole::Listening;
+  case CommunityEvent::StoryCircle:return lead?EntertainmentRole::Storyteller:EntertainmentRole::Listening;
+  case CommunityEvent::CommunityToast:return lead?EntertainmentRole::ToastLeader:EntertainmentRole::Toasting;
+  case CommunityEvent::HarvestSupper:return lead?EntertainmentRole::CelebrationHost:EntertainmentRole::Celebrating;
+  default:return EntertainmentRole::None;
+ }
+}
+constexpr const char* EntertainmentName(EntertainmentRole role){
+ switch(role){
+  case EntertainmentRole::Musician:return "Musician";
+  case EntertainmentRole::Storyteller:return "Storyteller";
+  case EntertainmentRole::ToastLeader:return "Toast Leader";
+  case EntertainmentRole::CelebrationHost:return "Celebration Host";
+  case EntertainmentRole::Listening:return "Listening";
+  case EntertainmentRole::Dancing:return "Dancing";
+  case EntertainmentRole::Toasting:return "Toasting";
+  case EntertainmentRole::Celebrating:return "Celebrating";
+  default:return nullptr;
+ }
+}
+static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,true,true,0)==EntertainmentRole::Musician,"Nominated musician");
+static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,true,false,0)==EntertainmentRole::Dancing,"Sober dancing");
+static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Drink,true,false,0)==EntertainmentRole::Listening,"No dancing while carrying drinks");
+static_assert(EntertainmentFor(CommunityEvent::StoryCircle,PatronActivity::Socialize,true,true,0)==EntertainmentRole::Storyteller,"Story lead");
+static_assert(EntertainmentFor(CommunityEvent::None,PatronActivity::Socialize,true,true,0)==EntertainmentRole::None,"Quiet evening");
+static_assert(EntertainmentFor(CommunityEvent::MusicNight,PatronActivity::Socialize,false,true,0)==EntertainmentRole::None,"Arrival required");
 // A spill is presentation only. Check once on beginning a serving/eating
 // action, or once when that action is interrupted by danger.
 constexpr bool CanSpill(bool carrying,bool starting,bool interruptedByDanger,unsigned seed){
