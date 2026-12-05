@@ -2456,5 +2456,24 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token,source)
         self.assertNotIn("delete_asset(",source)
 
+    def test_resident_activity_pose_survives_stationary_returns(self):
+        npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
+        routine = npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(", 1)[1]
+        pose = routine.split("const auto UpdateActivityPose=", 1)[1].split(
+            "if(bAtInn){UpdateActivityPose", 1)[0]
+        for token in ("!CharacterRig->bRigAvailable", "NM_DedicatedServer",
+                      "!bStationary&&Motion.bMoving", "bTaskWork||",
+                      "bAtInn?State::Social", "bAtGuestLodging?State::Idle",
+                      "bForgeWork&&Pose==State::Work", "!bOwnActivityCue&&Pose==State::Social"):
+            self.assertIn(token, pose)
+        self.assertIn("if(bAtInn){UpdateActivityPose(true,false);return;}", routine)
+        self.assertIn('LivingIntent=TEXT("Holding Position");UpdateActivityPose(true,false);return;', routine)
+        self.assertIn("UpdateActivityPose(false,false);", routine)
+        cleaning = routine.split("if(Mode->BeginInnSpillCleanup", 1)[1].split(
+            "bCleanup=true;", 1)[0]
+        self.assertLess(cleaning.index("UpdateActivityPose(true,true);"),
+                        cleaning.index("Mode->CleanInnSpill(SettlementId,this)"))
+        self.assertNotIn("if(IsActorBeingDestroyed()||bAtInn)return;", routine)
+
 if __name__ == "__main__":
     unittest.main()
