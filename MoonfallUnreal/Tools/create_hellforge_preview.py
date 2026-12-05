@@ -28,8 +28,8 @@ def main():
     forge.set_editor_property("b_hellforge_preview", True)
     forge.set_editor_property("b_enable_dragon_lairs", True)
     forge.rerun_construction_scripts()
-    if forge.get_editor_property("dragon_lair_floors").get_instance_count() != 8:
-        raise RuntimeError("Four Hellforge lairs and approaches required")
+    if forge.get_editor_property("dragon_lair_floors").get_instance_count() != 10:
+        raise RuntimeError("Five Hellforge lairs and approaches required")
     if forge.get_editor_property("province_pads").get_instance_count() != 1:
         raise RuntimeError("Hellforge must have one arrival court")
     spawn(actors, unreal.PlayerStart, (0., -500., 190.), "Hellforge Arrival")
