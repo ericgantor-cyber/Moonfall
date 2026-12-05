@@ -1341,6 +1341,42 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Width=FMath::Min(900.f,AtlasViewport.Width-24.f);
    const float Height=FMath::Min(650.f,AtlasViewport.Height-24.f);
    const float Left=(AtlasViewport.Width-Width)*0.5f,Top=(AtlasViewport.Height-Height)*0.5f;
+   if(Hero->bDragonBestiaryOpen){
+    using namespace MoonfallDragonPopulation;
+    const int32 R=ClampRegion(Hero->DragonBestiaryRegion);
+    const auto& Region=Regions[R];
+    const int32 Rows=PageRows(Height),Start=PageStart(Hero->DragonBestiaryRow,Rows,Region.Count);
+    const auto* Population=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+    const bool bReady=Population&&Population->bLoaded&&!Population->bBlocked;
+    const float TextScale=FMath::Clamp(Width/650.f,.48f,1.f);
+    DrawRect(FLinearColor(.045f,.043f,.049f,.98f),Left,Top,Width,Height);
+    DrawModalChrome(Left,Top,Width,Height,FLinearColor(.55f,.46f,.30f,.98f));
+    DrawText(TEXT("DRAGON BESTIARY"),FLinearColor(.95f,.82f,.58f),Left+18,Top+13,nullptr,TextScale*1.15f);
+    DrawRect(FLinearColor(.37f,.16f,.22f),Left+Width-42,Top+12,28,28);
+    DrawText(TEXT("X"),FLinearColor::White,Left+Width-33,Top+16,nullptr,.9f);
+    DrawText(bReady?FString::Printf(TEXT("WORLD %d / 222 | REGION %d / %d"),Population->Victories,Population->RegionVictories[R],Region.Count):FString(TEXT("Progress unavailable in this world")),FLinearColor::White,Left+18,Top+36,nullptr,TextScale*.8f);
+    DrawText(FString::Printf(TEXT("%s | %d / %d"),UTF8_TO_TCHAR(Region.Name),R+1,RegionCount),FLinearColor(.94f,.81f,.48f),Left+18,Top+51,nullptr,TextScale*.83f);
+    DrawRect(FLinearColor(.20f,.24f,.30f),Left+12,Top+68,120,18);
+    DrawText(TEXT("QUEST LOG [TAB]"),FLinearColor::White,Left+17,Top+69,nullptr,.65f);
+    for(int32 I=0;I<2;++I){
+     const float X=Left+Width-92+44*I;
+     DrawRect(FLinearColor(.20f,.24f,.30f),X,Top+68,40,18);
+     DrawText(I==0?TEXT("<"):TEXT(">"),FLinearColor::White,X+15,Top+68,nullptr,.8f);
+    }
+    for(int32 I=0;I<Rows&&Start+I<Region.Count;++I){
+     const auto D=Get(IdFor(R,Start+I));
+     const auto* Species=MoonfallDragons::Profile(D.Species);
+     if(!Species)continue;
+     const bool bDefeated=bReady&&Population->Defeats.Has(D.Id);
+     const float Y=Top+88+25*I;
+     if(Start+I==Hero->DragonBestiaryRow)DrawRect(FLinearColor(.23f,.20f,.16f,.9f),Left+12,Y,Width-24,23);
+     DrawText(FString::Printf(TEXT("%03d | %s %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name),UTF8_TO_TCHAR(D.Title)),FLinearColor::White,Left+18,Y+4,nullptr,TextScale*.76f);
+     DrawText(FString::Printf(TEXT("LV %d | %s"),D.Level,!bReady?TEXT("UNKNOWN"):bDefeated?TEXT("DEFEATED"):TEXT("ALIVE")),bDefeated?FLinearColor(.60f,.86f,.65f):FLinearColor(.94f,.81f,.48f),Left+Width-112,Y+4,nullptr,TextScale*.72f);
+    }
+    DrawText(TEXT("< Scroll"),FLinearColor::White,Left+18,Top+Height-22,nullptr,.65f);
+    DrawText(TEXT("Scroll >"),FLinearColor::White,Left+Width-72,Top+Height-22,nullptr,.65f);
+    return;
+   }
    const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
    const int Count=J::Count(Active),Rows=J::PageRows(AtlasViewport.Height);
    const int Selected=FMath::Clamp(Hero->QuestLogSelection,0,FMath::Max(0,Count-1));
@@ -1370,6 +1406,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawHoverFrame(Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
     DrawText(TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
    }
+   DrawRect(FLinearColor(.20f,.24f,.30f),Left+12,Top+68,120,18);
+   DrawText(TEXT("BESTIARY [TAB]"),FLinearColor::White,Left+17,Top+69,nullptr,.65f);
    const bool bSlotsFull=J::Count(Tracked)>=J::MaxTracked;
    const bool bSelectedTracked=Tracked.Has(J::EntryAt(Active,Selected));
    DrawText(bSlotsFull&&!bSelectedTracked
