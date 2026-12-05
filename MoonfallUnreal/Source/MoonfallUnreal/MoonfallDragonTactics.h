@@ -229,9 +229,45 @@ constexpr float AttackRecovery(int Species,int PopulationId,const FMove* Move){
  if(!Move||Temperament(Species,PopulationId)==ETemperament::Baseline)return T.Recovery;
  return Bounded(T.Recovery+(Move->DamageScale>=1.7f?.45f:Move->DamageScale>=1.5f?.25f:0.f),1.5f,3.f);
 }
+// Independent move-family cooldowns survive takeoff, landing and interrupted windups.
+inline constexpr unsigned FamilyBasic=1u,FamilyBreath=2u,FamilyDive=4u,FamilyPower=8u,AllFamilies=15u;
+constexpr unsigned AttackFamily(int Species,const FMove* Move){
+ const auto* P=Profile(Species);
+ if(!P||!Move)return 0u;
+ if(Move==&P->Breath)return FamilyBreath;
+ if(Move==&P->Flight)return FamilyDive;
+ if(Move==&Advanced[Species].Cataclysm||Move==&Advanced[Species].Apocalypse)return FamilyPower;
+ return FamilyBasic;
+}
+constexpr float FamilyCooldown(int Species,int PopulationId,unsigned Family){
+ const auto Kind=Temperament(Species,PopulationId);
+ if(Kind==ETemperament::Baseline)return 0.f;
+ if(Family==FamilyBreath)return Kind==ETemperament::Sentinel?5.f:6.f;
+ if(Family==FamilyDive)return Kind==ETemperament::Skydancer?6.f:8.f;
+ if(Family==FamilyPower)return Kind==ETemperament::Relentless?10.f:12.f;
+ return 0.f;
+}
+struct FFamilyRecovery {
+ float BreathAt=-1.f,DiveAt=-1.f,PowerAt=-1.f;
+ unsigned Available(float Now) const {
+  if(!std::isfinite(Now)||Now<0.f)return 0u;
+  return FamilyBasic|(Now>=BreathAt?FamilyBreath:0u)|(Now>=DiveAt?FamilyDive:0u)|(Now>=PowerAt?FamilyPower:0u);
+ }
+ void Commit(int Species,int PopulationId,const FMove* Move,float Now){
+  if(!Move||!std::isfinite(Now)||Now<0.f)return;
+  const unsigned Family=AttackFamily(Species,Move);
+  const float Cooldown=FamilyCooldown(Species,PopulationId,Family);
+  if(Cooldown<=0.f)return;
+  const float End=Now+Move->Windup+Cooldown;
+  if(!std::isfinite(End))return;
+  if(Family==FamilyBreath&&End>BreathAt)BreathAt=End;
+  if(Family==FamilyDive&&End>DiveAt)DiveAt=End;
+  if(Family==FamilyPower&&End>PowerAt)PowerAt=End;
+ }
+};
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1) {
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
  const auto Kind=Temperament(Id,PopulationId);
@@ -241,7 +277,7 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
  for(unsigned I=0;I<N;++I) {
   const unsigned Slot=(Cursor+I)%N;
   const auto* M=BehaviorMove(Id,Mode,Slot);
-  if(!M||Distance>M->Reach-20.f)continue;
+  if(!M||Distance>M->Reach-20.f||!(AvailableFamilies&AttackFamily(Id,M)))continue;
   int Score=0;
   if(M==Last)Score-=100;
   if(int(Slot)==Previous)Score-=1;

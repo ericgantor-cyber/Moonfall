@@ -104,6 +104,25 @@ int main(){
    assert(!ReadyToChangeMode(D.Species,Id,EFlightMode::Hovering,T.HoverSeconds,400.f,true,true));
    assert(ReadyToChangeMode(D.Species,Id,EFlightMode::Hovering,T.HoverSeconds+2.f,400.f,true,true));
   }
+  FFamilyRecovery Families;
+  const auto* SpeciesProfile=Profile(D.Species);
+  assert(Families.Available(10.f)==AllFamilies);
+  Families.Commit(D.Species,Id,&SpeciesProfile->Breath,10.f);
+  const float BreathEnd=10.f+SpeciesProfile->Breath.Windup+FamilyCooldown(D.Species,Id,FamilyBreath);
+  assert(!(Families.Available(BreathEnd-.01f)&FamilyBreath));
+  assert(Families.Available(BreathEnd)&FamilyBreath);
+  assert(Families.Available(10.f)&FamilyDive);
+  Families.Commit(D.Species,Id,&SpeciesProfile->Flight,10.f);
+  Families.Commit(D.Species,Id,&Advanced[D.Species].Cataclysm,10.f);
+  assert(Families.Available(10.f)==FamilyBasic);
+  assert(Pick(D.Species,EFlightMode::Hovering,100.f,0,-1,Id,Families.Available(10.f))==-1);
+  const int BasicMove=Pick(D.Species,EFlightMode::Grounded,100.f,0,-1,Id,Families.Available(10.f));
+  assert(BasicMove>=0&&AttackFamily(D.Species,BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(BasicMove)))==FamilyBasic);
+  assert(Families.Available(100.f)==AllFamilies);
+  assert(Families.Available(std::numeric_limits<float>::quiet_NaN())==0u);
+  FFamilyRecovery LegacyFamilies;
+  LegacyFamilies.Commit(D.Species,-1,&SpeciesProfile->Breath,10.f);
+  assert(LegacyFamilies.Available(10.f)==AllFamilies);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

@@ -1055,6 +1055,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!HasAuthority()) return;
   using namespace MoonfallDragons;
   const auto Tactics=MoonfallDragonTactics::Individual(DragonProfileId,DragonPopulationId);
+  MoonfallDragonTactics::FFamilyRecovery FamilyRecovery{DragonFamilyReadyAt[0],DragonFamilyReadyAt[1],DragonFamilyReadyAt[2]};
+  const unsigned AvailableFamilies=FamilyRecovery.Available(Now);
   auto Mode=static_cast<EFlightMode>(DragonFlightMode);
   FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
@@ -1173,7 +1175,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Only visible targets influence early flight decisions. A circling dragon
    // evaluates the aerial move set it could use on entering hover.
    const auto AttackMode=Mode==EFlightMode::Circling?EFlightMode::Hovering:Mode;
-   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)>=0;
+   const bool bReachable=bInitialClear&&MoonfallDragonTactics::Pick(DragonProfileId,AttackMode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)>=0;
    const bool bChange=bRegionalTactics?MoonfallDragonTactics::ReadyToChangeMode(DragonProfileId,DragonPopulationId,Mode,Elapsed,float(Offset.Size2D()),bInitialClear,bReachable):Now>=DragonModeUntil;
    if(bChange&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
   }
@@ -1198,7 +1200,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
      &&bInitialClear
      &&Origin.Z>=DungeonHomePosition.Z+Tactics.Altitude*.75f
-     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)>=0;
+     &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)>=0;
    if (WindupEndsAt<0.f&&!bReadyInAir) {
     FHitResult MoveHit;
     const FVector Step=(Destination-Origin).GetClampedToMaxSize(Tactics.FlightSpeed*SafeAIDelta);
@@ -1351,14 +1353,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      }
      if(!MoveHit.bBlockingHit&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
       const bool bLegacy=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)==MoonfallDragonTactics::ETemperament::Baseline;
-      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)<0)return;
+      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies)<0)return;
      }
     }
    }
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId);
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies);
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
@@ -1367,6 +1369,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonPreviousMove=Selected;
    DragonCommittedMode=DragonFlightMode;
    DragonCommittedSequence=Sequence;
+   FamilyRecovery.Commit(DragonProfileId,DragonPopulationId,Next,Now);
+   DragonFamilyReadyAt[0]=FamilyRecovery.BreathAt;
+   DragonFamilyReadyAt[1]=FamilyRecovery.DiveAt;
+   DragonFamilyReadyAt[2]=FamilyRecovery.PowerAt;
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
    if(!LockedAttackDirection.IsNearlyZero())SetActorRotation(FRotator(0,LockedAttackDirection.Rotation().Yaw,0));

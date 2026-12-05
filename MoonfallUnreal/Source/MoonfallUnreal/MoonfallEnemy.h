@@ -279,6 +279,7 @@ private:
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;
  int32 DragonPreviousMove = -1;
+ float DragonFamilyReadyAt[3]{-1.f,-1.f,-1.f};
  FVector DragonDiveEnd=FVector::ZeroVector;
  float DragonDiveDeadline=-1.f;
  bool bDragonDiveActive=false;
