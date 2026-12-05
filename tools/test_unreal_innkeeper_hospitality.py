@@ -331,6 +331,8 @@ class InnkeeperIntegration(unittest.TestCase):
             self.assertIn(token,policy)
         self.assertIn("if(!InnEventLeads.Contains(Guest->SettlementId))",mode)
         self.assertIn("InnEventLeads.FindRef(NPC->SettlementId)==NPC",mode)
+        self.assertIn("PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize",mode)
+        self.assertIn("lead=lead&&activity==PatronActivity::Socialize",policy)
         self.assertIn("EntertainmentFor(Event,Patron,bAtInn,bInnEventLead,PatronSeed)",npc)
         self.assertIn("PreviousEntertainment!=CurrentInnEntertainmentRole",npc)
         self.assertIn("OnInnEntertainmentChanged(CurrentInnCommunityEvent,CurrentInnEntertainmentRole)",npc)
