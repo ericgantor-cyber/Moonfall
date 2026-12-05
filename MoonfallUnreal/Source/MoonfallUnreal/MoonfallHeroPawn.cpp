@@ -1633,6 +1633,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  if(ActiveInnDrink!=INDEX_NONE&&GetInnDrinkSecondsRemaining()<=0.f){ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;}
+ if(ActiveArcaneMeal!=INDEX_NONE&&GetArcaneMealSecondsRemaining()<=0.f){ActiveArcaneMeal=INDEX_NONE;ArcaneMealUntil=0.0;}
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -2101,6 +2102,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(ManaRegenPerSecond) && ManaRegenPerSecond > 0.f && Mana >= 0.f && Mana < MaxMana) {
   const int32 OwnedAccessoryCode = GetEquipmentSlotCode(2);
   Mana = FMath::Min(MaxMana, Mana + FMath::Clamp(ManaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceManaRegenBonus()) * MenuRecoveryBoost * CombatManaFactor
+      * MoonfallInnkeeper::Nourishment(GetActiveArcaneMeal()).ManaRegen
       * (1.f + MoonfallAttributes::AccessoryTierManaBonus(ValidEquippedTier(OwnedAccessoryCode, 2))
         + MoonfallAttributes::AccessoryFocusManaBonus(ValidEquippedTraitRarity(OwnedAccessoryCode, 2, 3) > 0.f)
         + MoonfallAttributes::AccessoryRarityManaBonus(ValidEquippedRarity(OwnedAccessoryCode, 2))
@@ -2204,7 +2206,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
     * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
-    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival))*MoonfallInnkeeper::RegenScale(GetActiveInnDrink()), 0.f, MaxStamina);
+    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival))*MoonfallInnkeeper::RegenScale(GetActiveInnDrink())
+    *MoonfallInnkeeper::Nourishment(GetActiveArcaneMeal()).StaminaRegen, 0.f, MaxStamina);
  }
 }
 void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -3548,6 +3551,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float Reaction=bReactionEligible
       ?MoonfallSpellBook::ReactionMultiplier(Enemy->ElementMark,School,Time,Enemy->bBoss):1.f;
   const float SpellDamage = (18.f + School * 5.f) * Multiplier * SpellPowerMultiplier
+    * MoonfallInnkeeper::Nourishment(GetActiveArcaneMeal()).SpellDamage
     * WeaponDamageBonus * CounterMultiplier * MomentumBonus * HitComboMultiplier
     * (1.f + GetMasteryBonus()) * (1.f + GetVersatilityBonus()) * ((GetWorld() && GetWorld()->GetTimeSeconds() < RacePowerActiveUntil && (RaceId == 1 || RaceId == 9 || RaceId == 10)) ? 1.15f : 1.f)
     * MoonfallAttributes::CriticalMultiplier(bCriticalSpell,bCriticalSpell&&HasLegendaryPerk(0)) * MightMultiplier * TalentMagicMultiplier
@@ -9687,6 +9691,7 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   SageTechniques[1]=RestoreTechnique(Save->RightSageTechnique,RightSpell);
  }
  // Location was already collision-checked before restoring inventory.
+ ActiveArcaneMeal=INDEX_NONE;ArcaneMealUntil=0.0;
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
  if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
@@ -9698,6 +9703,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;
+ ActiveArcaneMeal=INDEX_NONE;ArcaneMealUntil=0.0;
  WaterRecoveryVolume.Reset();
  WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
@@ -10426,6 +10432,8 @@ const TCHAR* InnMenuName(FName Id,int32 Choice){
  if(Choice==4)return TEXT("Rest at inn");
  if(Choice==8)return TEXT("Moonweave mana broth");
  if(Choice==9)return TEXT("Astral chef feast");
+ if(Choice==10)return TEXT("Starroot vitality pie");
+ if(Choice==11)return TEXT("Celestial hearth banquet");
  for(const auto& Menu:Menus){
   if(Id!=FName(Menu.Id))continue;
   switch(Choice){
@@ -10475,6 +10483,22 @@ FString AMoonfallHeroPawn::GetInnDrinkStatus() const {
  return FString::Printf(TEXT("%s | %ds"),Drink==5?TEXT("Tipsy"):Drink==6?TEXT("Intoxicated"):TEXT("Drunk"),
     FMath::CeilToInt(GetInnDrinkSecondsRemaining()));
 }
+float AMoonfallHeroPawn::GetArcaneMealSecondsRemaining() const {
+ if(!GetWorld()||!MoonfallInnkeeper::IsArcaneMeal(ActiveArcaneMeal)||!FMath::IsFinite(ArcaneMealUntil)
+     ||!FMath::IsFinite(Health)||Health<=0.f)return 0.f;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return 0.f;
+ return static_cast<float>(FMath::Clamp(ArcaneMealUntil-Now,0.0,static_cast<double>(MoonfallInnkeeper::Nourishment(ActiveArcaneMeal).Duration)));
+}
+int32 AMoonfallHeroPawn::GetActiveArcaneMeal() const {
+ return GetArcaneMealSecondsRemaining()>0.f?ActiveArcaneMeal:INDEX_NONE;
+}
+FString AMoonfallHeroPawn::GetArcaneMealStatus() const {
+ const int32 Meal=GetActiveArcaneMeal();
+ if(!MoonfallInnkeeper::IsArcaneMeal(Meal))return FString();
+ const TCHAR* Effect=Meal==8?TEXT("Mana regen +25%"):Meal==9?TEXT("Spell hits +8%"):Meal==10?TEXT("Stamina regen +20%"):TEXT("Regen +15%");
+ return FString::Printf(TEXT("%s | %ds"),Effect,FMath::CeilToInt(GetArcaneMealSecondsRemaining()));
+}
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!CanOpenInnServices()||!MoonfallInnkeeper::ValidService(Choice))return FString();
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
@@ -10499,12 +10523,13 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   return Fail(TEXT("Invalid recovery state."));
  const bool bDrink=IsDrink(Choice);
  if(bDrink&&GetActiveInnDrink()!=INDEX_NONE)return Fail(TEXT("Finish sobering up before ordering another drink."));
+ if(IsArcaneMeal(Choice)&&GetActiveArcaneMeal()!=INDEX_NONE)return Fail(TEXT("Your current magical nourishment is still active."));
  const double DrinkNow=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(DrinkNow))return Fail(TEXT("Invalid world time."));
  const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
  const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
  const float NewStamina=FMath::Min(MaxStamina,Stamina+MaxStamina*StaminaFraction(Choice));
- if(!bDrink&&NewHealth==Health&&NewMana==Mana&&NewStamina==Stamina)return Fail(TEXT("No recovery needed."));
+ if(!bDrink&&!IsArcaneMeal(Choice)&&NewHealth==Health&&NewMana==Mana&&NewStamina==Stamina)return Fail(TEXT("No recovery needed."));
  MoonfallMoney::FWallet Candidate{WalletCopper};
  if(!Candidate.Debit(Price(Choice)))return Fail(TEXT("Not enough copper."));
  if(PendingInnService!=Choice||InnConfirmWallet!=WalletCopper||InnConfirmResident!=Resident->ResidentId){
@@ -10512,7 +10537,7 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   InnConfirmAfter=FPlatformTime::Seconds()+0.35;
   ResidentFeedbackMessage=Choice==3?FString(TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action.")):
     Choice==4?FString(TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action.")):
-    IsArcaneMeal(Choice)?FString::Printf(TEXT("Arcane meal: up to %d%% HP, %d%% mana, %d%% stamina. Confirm."),FMath::RoundToInt(HealthFraction(Choice)*100.f),FMath::RoundToInt(ManaFraction(Choice)*100.f),FMath::RoundToInt(StaminaFraction(Choice)*100.f)):
+    IsArcaneMeal(Choice)?FString::Printf(TEXT("Restore %d%% HP / %d%% mana / %d%% stamina. Buff %ds: mana +%d%% / stamina +%d%% / spell hits +%d%%. Confirm."),FMath::RoundToInt(HealthFraction(Choice)*100.f),FMath::RoundToInt(ManaFraction(Choice)*100.f),FMath::RoundToInt(StaminaFraction(Choice)*100.f),Nourishment(Choice).Duration,FMath::RoundToInt((Nourishment(Choice).ManaRegen-1.f)*100.f),FMath::RoundToInt((Nourishment(Choice).StaminaRegen-1.f)*100.f),FMath::RoundToInt((Nourishment(Choice).SpellDamage-1.f)*100.f)):
     FString::Printf(TEXT("%ds intoxication | walk -%d%%, stamina regen -%d%%. %s"),DrinkDuration(Choice),
      FMath::RoundToInt((1.f-WalkScale(Choice))*100.f),FMath::RoundToInt((1.f-RegenScale(Choice))*100.f),
      Choice==5?TEXT("+15% stamina"):Choice==6?TEXT("+15% mana"):TEXT("No resource bonus"));
@@ -10525,7 +10550,8 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
- ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):IsArcaneMeal(Choice)?FString::Printf(TEXT("%s enjoyed. Mana-infused nourishment restored resources."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
+ if(IsArcaneMeal(Choice)){ActiveArcaneMeal=Choice;ArcaneMealUntil=DrinkNow+Nourishment(Choice).Duration;}
+ ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):IsArcaneMeal(Choice)?FString::Printf(TEXT("%s enjoyed. Magical nourishment active."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
  // A purchase produces at most one cosmetic spill opportunity, after the
  // successful transaction. It cannot change the paid recovery or intoxication.
@@ -11285,7 +11311,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(DelegateZone!=INDEX_NONE)
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
- if(CanOpenInnServices())return 8;
+ if(CanOpenInnServices())return 10;
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
