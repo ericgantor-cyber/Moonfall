@@ -76,6 +76,7 @@ public:
  void RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink);
  bool GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const;
  bool ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid);
+ bool HasInnSpillClaim(FName Settlement,const AMoonfallWorldNPC* Maid) const;
  void ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  bool BeginInnSpillCleanup(FName Settlement,const AMoonfallWorldNPC* Maid);
  bool CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
