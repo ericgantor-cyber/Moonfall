@@ -1861,6 +1861,13 @@ void AMoonfallCombatHUD::DrawHUD()
      Lines[4]=FString::Printf(TEXT("Levy reserve: %lldg %llds %lldc | Public works: %d/3"),
        static_cast<long long>(Reserve.Gold()),static_cast<long long>(Reserve.Silver()),static_cast<long long>(Reserve.LooseCopper()),Hero->RegionalDevelopmentRanks[Selected]);
     }
+    const auto Upgrade=OutpostUpgrade(Territory);
+    if(Upgrade.Next!=EOutpost::Unrecorded&&OutpostStage(Territory)!=EOutpost::Bastion){
+     const FString NextTier=FString::Printf(TEXT("%s: DEF +%d INF +%d"),
+       UTF8_TO_TCHAR(OutpostLabel(Upgrade.Next)),Upgrade.DefenseNeeded,Upgrade.InfluenceNeeded);
+     // Keep the next milestone first so compact cards retain the requirements.
+     Lines[1]=NextTier+TEXT(" | ")+Lines[1];
+    }
     const int32 VisibleLines=FMath::Min(ChronicleCard.LoreLines,5);
     for(int32 Line=0;Line<VisibleLines;++Line)
      DrawText(Lines[Line].Left(MapWidth>=480.f?78:48),FLinearColor(0.79f,0.84f,0.93f),CL+10.f,CT+72.f+Line*17.f,nullptr,Scale*0.66f);
@@ -1927,7 +1934,16 @@ void AMoonfallCombatHUD::DrawHUD()
         AtlasRegions[HoveredDungeonSlot / 5], HoveredDungeonSlot + 1).Left(42),
         FLinearColor(0.82f, 0.80f, 0.75f), TooltipX + 7.f, TooltipY + 22.f,
         nullptr, Scale * 0.65f);
-    DrawText(bDungeonCleared ? TEXT("Boss defeated") : TEXT("Discovered | boss not defeated"),
+    int TreasureStates[12]{};
+    for(int Chamber=1;Chamber<=12;++Chamber)
+     TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
+    const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
+    FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
+    if(Treasure.Unclaimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot left: %d"),Treasure.Unclaimed);
+    else if(Treasure.Claimed>0)
+     DungeonStatus+=FString::Printf(TEXT(" | Loot taken: %d"),Treasure.Claimed);
+    DrawText(DungeonStatus,
         FLinearColor(0.76f, 0.76f, 0.72f), TooltipX + 7.f, TooltipY + 37.f,
         nullptr, Scale * 0.60f);
    }
@@ -4708,7 +4724,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
    auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
    if(Hero->bManualQuestTracking||Diplomatic>=0) {

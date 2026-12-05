@@ -23,6 +23,22 @@ constexpr bool FreshWorld() {
     && R.Indices[5] == 10;
 }
 static_assert(FreshWorld(), "Unvisited zones should offer six discovery goals.");
+
+constexpr bool LocalQuestFocus() {
+ int Seen[6]{1,0,0,0,2,0}, Dead[6]{0,0,0,0,1,0};
+ auto R=W::Select(Seen,Dead,3,4);
+ if(!R.Valid||R.Count!=3||R.Indices[0]!=8||R.Indices[1]!=9||R.Indices[2]!=0)return false;
+ R=W::Select(Seen,Dead,1,5);
+ if(R.Count!=1||R.Indices[0]!=10)return false;
+ R=W::Select(Seen,Dead,3,99);
+ if(R.Count!=3||R.Indices[0]!=0||R.Indices[1]!=1||R.Indices[2]!=8)return false;
+ Seen[4]=5;Dead[4]=5;
+ R=W::Select(Seen,Dead,7,4);
+ for(int I=0;I<R.Count;++I)if(R.Indices[I]==8||R.Indices[I]==9)return false;
+ return R.Valid&&R.Completed==2&&R.Count==6;
+}
+static_assert(LocalQuestFocus(),"Local region focus preserves quest availability and completion.");
+
 constexpr bool ZoneInProgress() {
  int Seen[6]{1, 0, 0, 0, 0, 0}, Dead[6]{};
  const auto R = W::Select(Seen, Dead, 7);
