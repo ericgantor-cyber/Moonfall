@@ -131,6 +131,21 @@ int main(){
  for(int exit=0;exit<2;++exit)for(int ready=0;ready<2;++ready)for(int dead=0;dead<2;++dead)
   for(int hero=0;hero<2;++hero)for(int near=0;near<2;++near)
    assert(PortalAllowed(exit,ready,dead,hero,near)==bool(ready&&hero&&near&&(exit||!dead)));
+ assert(DistrictCount==3&&DistrictWallCount==28);
+ float districtArea=0.f;
+ for(const auto& d:Districts){
+  districtArea+=d.SX*d.SY;
+  assert(std::strlen(d.Name)>0);
+ }
+ assert(districtArea==8000.f);
+ for(int x=-7400;x<=7400;x+=25)assert(DistrictPathClear(float(x),-6750.f));
+ for(int y=-13200;y<=-6100;y+=25)assert(DistrictPathClear(0.f,float(y)));
+ assert(!DistrictPathClear(-3000.f,-8450.f)&&!DistrictPathClear(3000.f,-5550.f));
+ assert(!DistrictPathClear(-1700.f,-9500.f)&&!DistrictPathClear(6500.f,-7900.f));
+ for(int i=0;i<ForecourtBlockCount;++i){
+  assert(RetainForecourtBlock(i,false));
+  assert(RetainForecourtBlock(i,true)==(i!=1&&i!=2&&i!=4));
+ }
  assert(ForecourtBlockCount==16);
  assert(ForecourtClear(0.f,ForecourtEntranceY)&&ForecourtClear(0.f,ForecourtReturnY));
  assert(ForecourtEntranceY<-5150.f&&ForecourtReturnY<-5150.f);
