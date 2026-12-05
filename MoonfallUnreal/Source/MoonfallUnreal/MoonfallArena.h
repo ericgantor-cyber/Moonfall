@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "MoonfallDragonPopulationState.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "TimerManager.h"
 #include "MoonfallArena.generated.h"
 class UInstancedStaticMeshComponent;
@@ -77,7 +77,6 @@ public:
 private:
  void BuildCampaignDragonRoosts();
  void UpdateCampaignDragonPopulation();
- FMoonfallDragonPopulationState CampaignDragonState;
  FTimerHandle CampaignDragonTimer;
  bool bDragonWaitForDeparture[6]={};
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
