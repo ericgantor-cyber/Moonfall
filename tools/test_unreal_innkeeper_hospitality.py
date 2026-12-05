@@ -115,13 +115,13 @@ class InnkeeperIntegration(unittest.TestCase):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         reply = hero.split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()",1)[0]
-        for token in ("CanOpenResidentTopics()", "Topic<0||Topic>5", "GetCurrentActivity()", "GetRegionalDanger(Region)", "GetBondWithHero(this)", "GetFactionReputation", "GetMoralityAlignment()", "GetTotalDefeatedDungeonBosses()"):
+        for token in ("CanOpenResidentTopics()", "Topic<0||Topic>=MoonfallConversationFollowup::TopicCount", "GetCurrentActivity()", "GetRegionalDanger(Region)", "GetBondWithHero(this)", "GetFactionReputation", "GetMoralityAlignment()", "GetTotalDefeatedDungeonBosses()"):
             self.assertIn(token, reply)
         for token in ("SaveWorldProgress", "ChangeResidentBond", "ChangeFactionReputation", "WalletCopper", "ResolvedMoralityChoices.Add"):
             self.assertNotIn(token, reply)
-        self.assertIn("if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:7;", hero)
+        self.assertIn("if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;", hero)
         action = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bInnDrinksMenu)",1)[0]
-        self.assertIn("if(Choice==6){bResidentTopicsMenu=false", action)
+        self.assertIn("if(Choice==TopicCount){bResidentTopicsMenu=false", action)
         self.assertIn("ResidentFeedbackMessage=GetResidentTopicReply(Choice)", action)
         self.assertIn("if(!CanOpenResidentTopics()){CloseResidentContext();return false;}", action)
         self.assertIn("bResidentTopicsMenu=false;", hero.split("void AMoonfallHeroPawn::CloseResidentContext()",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0])
@@ -137,7 +137,7 @@ class InnkeeperIntegration(unittest.TestCase):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         catalog = (ROOT / "MoonfallConversationFollowup.h").read_text()
-        self.assertIn("TopicCount=6", catalog)
+        self.assertIn("TopicCount=7", catalog)
         self.assertIn("AnswerCount=2", catalog)
         self.assertIn("ValidTopic(topic)&&ValidChoice(choice)", catalog)
         self.assertIn("ResidentActiveTopic=Choice;ResidentContextSelection=0;", hero)
