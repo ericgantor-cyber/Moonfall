@@ -269,6 +269,7 @@ private:
  int32 DragonCommittedPhase = 1;
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;
+ int32 DragonPreviousMove = -1;
  int32 DragonPresentedPhase = 0;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
