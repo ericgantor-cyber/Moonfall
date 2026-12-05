@@ -135,6 +135,24 @@ constexpr double SocialPartnerWeight(int mutual,Temperament temperament){
  if(mutual>=15)return temperament==Temperament::Reserved?.75:.85;
  return temperament==Temperament::Warm?.90:1.0;
 }
+// Residents independently decide whether to socialize. A stable roll for each
+// time window avoids constantly changing their mind while the pulse rotates.
+// News and emergency behavior are deliberately outside this casual-choice gate.
+constexpr unsigned SocialWillingness(Personality profile,int trust,bool sharedActivity){
+ if(trust<=-20)return 0u;
+ const int base=static_cast<int>(profile.Sociability*100.f);
+ const int affinity=trust>=60?25:trust>=15?15:trust<0?-20:0;
+ const int chance=base+affinity+(sharedActivity?20:0);
+ return static_cast<unsigned>(chance<5?5:chance>95?95:chance);
+}
+constexpr bool ChoosesSocialContact(Personality profile,int trust,bool sharedActivity,unsigned roll){
+ return roll%100u<SocialWillingness(profile,trust,sharedActivity);
+}
+static_assert(!ChoosesSocialContact(PersonalityFor(1),-20,true,0),"Hostility vetoes casual contact");
+static_assert(SocialWillingness(PersonalityFor(1),0,false)>SocialWillingness(PersonalityFor(2),0,false),"Warm residents are more outgoing");
+static_assert(SocialWillingness(PersonalityFor(2),60,true)>SocialWillingness(PersonalityFor(2),0,false),"Friends and shared interests encourage contact");
+static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends sometimes decline");
+static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
 enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense };
 constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
  if(outcome==SocialOutcome::Rivalry)return SocialReaction::Tense;
