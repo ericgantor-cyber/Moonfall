@@ -938,6 +938,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bDragonIdleFlight=false;DragonIdleFlightUntil=-1.f;DragonIdleFlightReadyAt=-1.f;DragonGroundBlockedSince=-1.f;DragonFlightBlockedSince=-1.f;
   bDragonFeeding=false;DragonFoodTarget.Reset();DragonMealEndsAt=-1.f;
   MoonfallAINutrition::Interrupt(AINutrition);bAIFeeding=false;
+  MoonfallAINutrition::Interrupt(AIHydration);bAIDrinking=false;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1058,6 +1059,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!IsValid(Hero) || !Hero->IsPlayerControlled() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f) return;
  }
  const bool Staggered = Now < HitReactionEndsAt;
+ // A separate hydration clock includes both dragon families. Food wins
+ // when due; hydration never heals, changes resources or stalls combat.
+ if(HasAuthority()){
+  const bool bOriginalHydration=MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,bBoss&&!DungeonBossFamily.IsNone()&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))),!DivineBossId.IsNone());
+  const bool bDragonHydration=DragonProfileId>=0||bOriginalHydration;
+  const bool bAquaticDrink=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const bool bEssenceDrink=!DivineBossId.IsNone()||ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct")));
+  const auto DrinkPlan=MoonfallAINutrition::Hydration(GetUniqueID(),bAquaticDrink,bEssenceDrink,false,bDragonHydration);
+  AIDrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(bAquaticDrink,bEssenceDrink));
+  const bool bMealPriority=bAIFeeding||bDragonFeeding||DragonFoodTarget.IsValid()||
+    (bDragonHydration?DragonMealDueAt>=0.f&&Now>=DragonMealDueAt:AINutrition.Due>=0.f&&Now>=AINutrition.Due);
+  const bool bDrinkSafe=!bMealPriority&&!Staggered&&Now>=PostureBrokenUntil&&Now>=BossPhaseMessageUntil&&WindupEndsAt<0.f&&!bComboSecondHitActive&&!bComboSecondHitPending&&!bCompanionAttackCommitted&&!bSupportCastCommitted&&!bSupportWardCommitted&&!bDivineSignatureActive&&!bDragonDiveActive&&DragonBreathPulses<=0&&Now-LastHitTime>=12.f&&Now-LastSawHeroAt>=12.f&&Now>=SearchTravelEndsAt&&Now>=InvestigationEndsAt&&
+   (!bDragonHydration||bOriginalHydration||DragonFlightMode==static_cast<int32>(MoonfallDragons::EFlightMode::Grounded))&&
+   FVector::DistSquared2D(GetActorLocation(),DungeonHomePosition)<=FMath::Square(350.f)&&FVector::DistSquared2D(GetActorLocation(),Hero->GetActorLocation())>FMath::Square(2400.f);
+  const bool bDrank=MoonfallAINutrition::Advance(AIHydration,DrinkPlan,Now,bDrinkSafe);
+  bAIDrinking=AIHydration.Eating;
+  if(bDrank){OnAIDrank();if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed())return;}
+ }
  // Every non-dragon combat actor has a bounded individual nutrition clock.
  // Do not stall combat, return-to-post, movement, or boss phase processing.
  if(HasAuthority()&&DragonProfileId<0&&!MoonfallLegacyDragons::UsesRecurringCombat(DragonProfileIndex,

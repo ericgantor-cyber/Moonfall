@@ -9,6 +9,14 @@ constexpr FPlan Plan(int Race,unsigned Seed,bool Aquatic,bool Supernatural,bool 
  const auto Diet=Supernatural?EDiet::Essence:Aquatic?EDiet::Fish:Beast?EDiet::Meat:Race==8?EDiet::Plants:EDiet::Mixed;
  return { (Resident?180.f:Aquatic?100.f:Beast?90.f:120.f)+float(Seed%17u)*3.f,Resident?5.f:3.f,Resident?0.f:.02f,Diet};
 }
+enum class EDrink { Water, Brine, Essence };
+constexpr EDrink DrinkKind(bool Aquatic,bool Supernatural){
+ return Supernatural?EDrink::Essence:Aquatic?EDrink::Brine:EDrink::Water;
+}
+constexpr FPlan Hydration(unsigned Seed,bool Aquatic,bool Supernatural,bool Resident,bool Dragon){
+ return { (Dragon?95.f:Resident?105.f:Aquatic?150.f:80.f)+float(Seed%19u)*2.f,Dragon?4.f:2.f,0.f,
+    Supernatural?EDiet::Essence:Aquatic?EDiet::Fish:EDiet::Mixed};
+}
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){

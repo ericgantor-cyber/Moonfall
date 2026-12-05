@@ -238,7 +238,7 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
- if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated){MoonfallAINutrition::Interrupt(Nutrition);bEatingMeal=false;return;}
+ if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
  const auto MealPlan=MoonfallAINutrition::Plan(RaceId,ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,
@@ -247,7 +247,13 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  const bool bSafe=!bOccupied&&!bCompanionDowned&&Now-LastDangerAt>=20.f&&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65;
  const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bSafe);
  bEatingMeal=Nutrition.Eating;MealsEaten=static_cast<int32>(Nutrition.Meals);
+ const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;
+ const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);
+ DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));
+ const bool bDrank=MoonfallAINutrition::Advance(Hydration,DrinkPlan,Now,bSafe&&!bEatingMeal&&!bFinished);
+ bDrinking=Hydration.Eating;DrinksTaken=static_cast<int32>(Hydration.Meals);
  if(bFinished)OnMealFinished();
+ else if(bDrank)OnDrinkFinished();
 }
 
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
@@ -376,6 +382,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
   else if (bEatingMeal&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT("Meal Break"); bRoutineHome=true; }
+  else if (bDrinking&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT("Drink Break"); bRoutineHome=true; }
   else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
   else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
   else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
@@ -534,6 +541,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  if(bEatingMeal&&!bResidentDefeated&&Nutrition.Last>=0.f&&Now-Nutrition.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT("Meal Break");
+ if(bDrinking&&!bResidentDefeated&&Hydration.Last>=0.f&&Now-Hydration.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT("Drink Break");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
      LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
  const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),

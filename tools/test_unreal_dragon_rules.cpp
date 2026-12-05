@@ -523,6 +523,16 @@ int main(){
   assert(MoonfallAINutrition::Plan(0,0u,true,false,false,false).Diet==MoonfallAINutrition::EDiet::Fish);
   assert(MoonfallAINutrition::Plan(0,0u,false,true,false,false).Diet==MoonfallAINutrition::EDiet::Essence);
   assert(MoonfallAINutrition::Plan(0,0u,false,false,true,false).Diet==MoonfallAINutrition::EDiet::Meat);
+  const auto DrinkTestPlan=MoonfallAINutrition::Hydration(unsigned(Id),false,false,false,true);
+  assert(DrinkTestPlan.Interval>=95.f&&DrinkTestPlan.Interval<=131.f&&DrinkTestPlan.Duration==4.f&&DrinkTestPlan.Recovery==0.f);
+  assert(MoonfallAINutrition::DrinkKind(true,false)==MoonfallAINutrition::EDrink::Brine);
+  assert(MoonfallAINutrition::DrinkKind(false,true)==MoonfallAINutrition::EDrink::Essence);
+  assert(MoonfallAINutrition::DrinkKind(false,false)==MoonfallAINutrition::EDrink::Water);
+  MoonfallAINutrition::FState DrinkTestState;
+  assert(!MoonfallAINutrition::Advance(DrinkTestState,DrinkTestPlan,0.f,true));
+  assert(!MoonfallAINutrition::Advance(DrinkTestState,DrinkTestPlan,DrinkTestState.Due,true)&&DrinkTestState.Eating);
+  assert(!MoonfallAINutrition::Advance(DrinkTestState,DrinkTestPlan,DrinkTestState.Ends,false)&&!DrinkTestState.Eating);
+  assert(MoonfallAINutrition::Restore(DrinkTestPlan,50.f,100.f)==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
