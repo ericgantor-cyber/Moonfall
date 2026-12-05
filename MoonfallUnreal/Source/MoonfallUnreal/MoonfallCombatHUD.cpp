@@ -1677,6 +1677,21 @@ void AMoonfallCombatHUD::DrawHUD()
   // Named region caption is public knowledge; geographic details stay fogged.
   DrawText(FString(AtlasRegions[Selected]), FLinearColor(0.90f, 0.81f, 0.66f),
       MapLeft + 10.f, MapTop + 10.f, nullptr, Scale * 0.82f);
+  // Read-only milestone preview, not a claim or an additional reward.
+  // Fit alongside the region caption without covering the compass.
+  if(MapWidth>=420.f&&!Hero->bAtlasChronicleFocus&&Hero->IsCompanionPartyRestoreReady()){
+   const int32 Victories=Hero->GetDefeatedDungeonBossCount(Selected);
+   const int32 Milestone=Victories<3?3:Victories<5?5:0;
+   const auto Rune=MoonfallRuneSockets::RegionalVictoryRune(Selected,Milestone,Hero->Level);
+   const FString Preview=MoonfallRuneSockets::ValidRune(Rune)
+       ?FString::Printf(TEXT("%d/5 bosses: %s rune"),Milestone,UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name))
+       :Victories==5?FString(TEXT("Rune milestones complete")):FString();
+   float CaptionW=0.f,CaptionH=0.f,PreviewW=0.f,PreviewH=0.f;
+   GetTextSize(AtlasRegions[Selected],CaptionW,CaptionH,nullptr,Scale*0.82f);
+   GetTextSize(*Preview,PreviewW,PreviewH,nullptr,Scale*0.66f);
+   if(!Preview.IsEmpty()&&CaptionW+PreviewW+90.f<=MapWidth)
+    DrawText(Preview,FLinearColor(0.85f,0.76f,0.48f),MapLeft+CaptionW+22.f,MapTop+12.f,nullptr,Scale*0.66f);
+  }
   // Do not reveal the complete road through unexplored territory.
   // Show only road segments around previously discovered dungeons.
   const float RoadY = ProjectY(-2500.f);
