@@ -3038,6 +3038,21 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("SocialReaction::Annoyed",policy)
         self.assertIn("SocialReaction::Reassured",policy)
 
+    def test_daily_autonomy_preserves_meals_and_safety(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        self.assertIn("PersonalChoiceRoll",policy)
+        self.assertIn("ChooseLeisure",policy)
+        self.assertIn('LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;',npc)
+        self.assertIn("DailyInterest(InterestSeed,Day)",npc)
+        choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bVisiting=",1)[0]
+        self.assertIn("if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize)",choice)
+        self.assertIn("WantsEveningInn",choice)
+        self.assertIn("WantsEveningDrink",choice)
+        self.assertIn("Patron=PatronActivity::Socialize",choice)
+        self.assertNotIn("PatronActivity::Meal",choice)
+        self.assertIn("FMath::Max(Now,0.f)/720.f",choice)
+
     def test_resident_leisure_and_aspirations_preserve_priority(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
