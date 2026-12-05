@@ -7,6 +7,28 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_alignment_adornment_and_weapon_motion_preserve_existing_art(self):
+        src=ROOT/"Source"/"MoonfallUnreal"
+        hero=(src/"MoonfallHeroPawn.cpp").read_text()
+        header=(src/"MoonfallHeroPawn.h").read_text()
+        motion=hero.split("void AMoonfallHeroPawn::RefreshMoralityAdornments()",1)[1].split("void AMoonfallHeroPawn::RefreshImmersionVisual(",1)[0]
+        self.assertIn("Stage!=0&&!bReduceMotion",motion)
+        self.assertIn("WingBreath",motion)
+        self.assertIn("CrownFloat",motion)
+        self.assertIn("CrownYaw",motion)
+        self.assertIn("MoralityAdornmentPieces.Num()==18",motion)
+        self.assertIn("bAdornmentMotionApplied",motion)
+        self.assertIn("NextAdornmentAnimationAt=AnimationNow+1.0/30.0",hero)
+        self.assertNotIn("SetSkeletalMesh",motion)
+        self.assertNotIn("SetTimer(",motion)
+        self.assertIn("GetWeaponAttunementAnimationPulse",header)
+        pulse=hero.split("float AMoonfallHeroPawn::GetWeaponAttunementAnimationPulse(",1)[1].split("bool AMoonfallHeroPawn::RegisterEquipmentVisualEntry(",1)[0]
+        self.assertIn("GetWeaponAttunementVisualStrength(School)",pulse)
+        self.assertIn("EMoonfallAnimationState::Attack",pulse)
+        self.assertIn("Age>=.30f",pulse)
+        self.assertIn("Strength*4.f*T*(1.f-T)",pulse)
+        self.assertNotIn("SetMaterial",pulse)
+
     def test_blacksmith_forge_motion_is_bounded_and_cosmetic(self):
         npc=(ROOT/"Source"/"MoonfallUnreal"/"MoonfallWorldNPC.cpp").read_text()
         forge=npc.split("constexpr int32 ForgePartCount=7;",1)[1].split("void AMoonfallWorldNPC::ClearKitchenFamiliar()",1)[0]
