@@ -87,6 +87,12 @@ enum class EMoonfallRigVisualTier : uint8
  Minimal
 };
 
+UENUM(BlueprintType)
+enum class EMoonfallAnimationState : uint8
+{
+ Idle, Walk, Sprint, Swim, Airborne, Work, Social, Alert, Attack, Defeated
+};
+
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
 // it never replaces an imported mesh, skeleton, material or animation asset.
 UCLASS(ClassGroup=(Moonfall), meta=(BlueprintSpawnableComponent))
@@ -135,6 +141,16 @@ public:
  // Does not modify movement, mesh, animation mode, or gameplay.
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  FMoonfallRigMotionSample GetRigMotionSample() const;
+
+ // Caller-driven state and displacement sampling. No new timer or Tick.
+ void SampleAnimationMotion(double Now);
+ void SetAnimationState(EMoonfallAnimationState State,double Now);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Rig|Animation")
+ EMoonfallAnimationState AnimationState=EMoonfallAnimationState::Idle;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Animation")
+ float GetAnimationStateSeconds() const;
+ // Optional authored ambient state or reaction cue, retried only on state change.
+ void UpdateAmbientAnimationCue(FName Cue);
 
  // Read on the game thread; authored animation graphs may blend these
  // angles into head/neck motion. No automatic target acquisition.
@@ -249,6 +265,11 @@ private:
  // Cleanup only a recorded mesh/asset pair and its still-owned slots.
  bool RestoreOwnedMaterialSlot(USkeletalMeshComponent* Mesh, int32 MaterialSlot);
  void ReleaseOwnedMaterials(USkeletalMeshComponent* Mesh);
+ FVector AnimationSampleLocation=FVector::ZeroVector;
+ FVector AnimationSampleVelocity=FVector::ZeroVector;
+ double AnimationSampleAt=-1.0;
+ double AnimationStateSince=-1.0;
+ FName LastAmbientAnimationCue=NAME_None;
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
  TMap<int32, TWeakObjectPtr<UMaterialInterface>> OriginalMaterials;
