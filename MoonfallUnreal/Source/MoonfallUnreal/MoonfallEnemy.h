@@ -26,6 +26,17 @@ public:
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
+ // Opt-in placed dragon boss. -1 leaves all existing enemy behavior unchanged.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Dragon", meta=(ClampMin="-1",ClampMax="7"))
+ int32 DragonProfileId = -1;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ FText DragonTitle;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ FText DragonForm;
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonFormChanged(FText Form, int32 Phase);
  float GetAquaticWarningRemaining(float Now) const;
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
@@ -243,6 +254,10 @@ private:
  int32 SupportWardsReceived=0;
  float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
+ int32 DragonCommittedPhase = 1;
+ unsigned DragonAttackSequence = 0;
+ unsigned DragonCommittedSequence = 0;
+ int32 DragonPresentedPhase = 0;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
