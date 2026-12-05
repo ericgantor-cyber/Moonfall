@@ -56,6 +56,33 @@ def install_shiverwake_inns(actors, npc_class):
                         if (p.x-maid_pos[0])**2+(p.y-maid_pos[1])**2+(p.z-maid_pos[2])**2 < 160**2:
                             raise RuntimeError("Authored NPC too close to maid: " + label)
             maid_sites.setdefault(inn_id, []).append((maid_id,label,maid_names[inn_id][index],maid_pos))
+    guest_names = {"inn_shiverwake_anchor": ("Soren Gull", "Mara Harbor", "Finn Salt"),
+                   "inn_shiverwake_moon": ("Iona Sail", "Drew Tide", "Bryn Coast")}
+    guest_sites = {}
+    for inn_id, name, _, pos in SHIVERWAKE_INNS:
+        x, y, z = pos
+        inward = 1 if x < 0 else -1
+        for index, dy in enumerate((-230,0,230)):
+            guest_id = inn_id + "_guest_" + str(index+1)
+            guest_pos = (x+inward*460,y+dy,z)
+            label = name + " guest " + str(index+1)
+            existing = ids.get(guest_id, [])
+            if len(existing) > 1:
+                raise RuntimeError("Duplicate guest: " + guest_id)
+            if existing:
+                p = existing[0].get_actor_location()
+                if (str(existing[0].get_editor_property("social_role")).lower() != "guest" or
+                        (p.x-guest_pos[0])**2+(p.y-guest_pos[1])**2+(p.z-guest_pos[2])**2 > 100):
+                    raise RuntimeError("Customized guest preserved: " + guest_id)
+            else:
+                if labels.get(label):
+                    raise RuntimeError("Conflicting guest label: " + label)
+                for other in all_actors:
+                    if isinstance(other, npc_class):
+                        p = other.get_actor_location()
+                        if (p.x-guest_pos[0])**2+(p.y-guest_pos[1])**2+(p.z-guest_pos[2])**2 < 160**2:
+                            raise RuntimeError("Authored NPC too close to guest: " + label)
+            guest_sites.setdefault(inn_id, []).append((guest_id,label,guest_names[inn_id][index],guest_pos))
     planned = []
     for inn_id, name, _, pos in SHIVERWAKE_INNS:
         cook_id = inn_id + "_cook"
@@ -140,6 +167,17 @@ def install_shiverwake_inns(actors, npc_class):
                 maid.set_editor_property("greeting", unreal.Text("The guest rooms and tables will be ready for you."))
                 if str(maid.get_editor_property("resident_id")).lower() != maid_id:
                     raise RuntimeError("Maid ID not retained")
+            for guest_id, label, display_name, guest_pos in guest_sites[inn_id]:
+                if ids.get(guest_id):
+                    continue
+                guest = spawn(npc_class,guest_pos,label)
+                guest.set_editor_property("resident_id", unreal.Name(guest_id))
+                guest.set_editor_property("display_name", unreal.Text(display_name))
+                guest.set_editor_property("settlement_id", unreal.Name(inn_id))
+                guest.set_editor_property("social_role", unreal.Name("Guest"))
+                guest.set_editor_property("greeting", unreal.Text("I am waiting for the ferry. The hearth here is a welcome sight."))
+                if str(guest.get_editor_property("resident_id")).lower() != guest_id:
+                    raise RuntimeError("Guest ID not retained")
             sign_label = name + " sign"
             if not labels.get(sign_label):
                 sign = spawn(unreal.TextRenderActor,(x,y,280),sign_label)
