@@ -3173,6 +3173,21 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_social_jealousy_requires_attachment_and_bounded_observation(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("attachment<60||reverseAttachment<15||otherTrust<0||otherTrust>=15||pairTrust<15",policy)
+        witness=mode.split("// Occasionally a nearby friend may feel left out",1)[1].split("// Existing LOS and social cooldown",1)[0]
+        self.assertIn("FMath::Min(8,Candidates.Num())",witness)
+        self.assertIn("Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u",witness)
+        self.assertIn("MayFeelSocialJealousy",witness)
+        self.assertIn("Observer->SettlementId!=Speaker->SettlementId",witness)
+        self.assertIn("GetAmbientSocialReaction().IsNone()",witness)
+        self.assertEqual(witness.count("LineTraceTestByChannel("),1)
+        self.assertIn('TEXT("Jealous")',witness)
+        self.assertNotIn("AdjustNpcRelationship",witness)
+        self.assertNotIn("PresentAffection",witness)
+
     def test_npc_emotional_conflict_is_bounded_and_contextual(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         society=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
