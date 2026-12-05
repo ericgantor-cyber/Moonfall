@@ -43,7 +43,25 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES), 37)
+        self.assertEqual(len(PROFILES), 44)
+
+    def test_exploration_footsteps_and_audio_option(self):
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        options = (SRC / "MoonfallPerformanceAudit.h").read_text()
+        step = hero.split("void AMoonfallHeroPawn::RefreshFootstepAudio(",1)[1].split("void AMoonfallHeroPawn::TickPlayerPhysique(",1)[0]
+        for anchor in ("Movement->IsMovingOnGround()", "!bWaterSwimming", "Travel>300.0",
+                       "FootstepDistance<Stride", "Query.bReturnPhysicalMaterial=true",
+                       "FootstepMaterialCues.Find", "StepGeneric", "StepStone", "StepWood",
+                       "StepGrass", "StepSand", "StepSnow", "StepMetal"):
+            self.assertIn(anchor,step)
+        self.assertLess(step.index("FootstepDistance<Stride"),step.index("LineTraceSingleByChannel"))
+        self.assertIn("RefreshFootstepAudio(bSprinting);",hero)
+        self.assertIn("OptionCount=10;",options)
+        self.assertIn("OptionsSelection==9",hero)
+        self.assertIn('TEXT("SfxVolume")',hero)
+        self.assertIn('TEXT("SFX volume")',hud)
+        self.assertNotIn("bReduceMotion",step)
 
 if __name__ == "__main__":
     unittest.main()
