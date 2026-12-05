@@ -3240,6 +3240,18 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_regional_victory_reports_reflect_confirmed_dungeon_progress(self):
+        simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("RegionalVictoryReport(int danger,int victories)",simulation)
+        self.assertIn("RegionalVictoryReport(-1,5)==nullptr",simulation)
+        self.assertIn("RegionalVictoryReport(65,5)",simulation)
+        self.assertIn("RegionalVictoryReport(Danger,GetDefeatedDungeonBossCount(Region))",hero)
+        topic=hero.split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[1].split("if(Topic==3)",1)[0]
+        self.assertLess(topic.index("if(Danger>=65)"),topic.index("RegionalVictoryReport("))
+        self.assertIn("!Resident->bAmbientVisitor",topic)
+        self.assertIn("IsCompanionPartyRestoreReady()",topic)
+
     def test_melee_posture_is_not_double_counted_as_spell_pressure(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
