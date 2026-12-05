@@ -8873,6 +8873,12 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ResolvedMoralityChoices=ResolvedMoralityChoices;
  Save->FactionReputation = FactionReputation;
  Save->ResidentBonds = ResidentBonds;
+ if(!MoonfallWorldPolicy::ValidCourtship(!CourtshipResident.IsNone(),CourtshipStage,CourtshipDates))return false;
+ if(!CourtshipResident.IsNone()){
+  const FTCHARToUTF8 Id(*CourtshipResident.ToString());
+  if(!MoonfallWorldPolicy::CourtshipEligibleId(Id.Get()))return false;
+ }
+ Save->CourtshipResident=CourtshipResident;Save->CourtshipStage=CourtshipStage;Save->CourtshipDates=CourtshipDates;
  Save->CompanionProfiles = CompanionProfiles;
  Save->CompanionGear = CompanionGear;
  Save->CompanionParty = CompanionParty;
@@ -9426,6 +9432,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CompanionProfiles.Reset();
  if(Save->Version>=14)CompanionProfiles=Save->CompanionProfiles;
  ResidentBonds.Reset();
+ CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;
+ LastCourtshipActionAt=-1000.0;bConfirmCourtshipEnd=false;
+ if(MoonfallWorldPolicy::ValidCourtship(!Save->CourtshipResident.IsNone(),Save->CourtshipStage,Save->CourtshipDates)&&!Save->CourtshipResident.IsNone()){
+  const FTCHARToUTF8 Id(*Save->CourtshipResident.ToString());
+  if(MoonfallWorldPolicy::CourtshipEligibleId(Id.Get())){
+   CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;CourtshipDates=Save->CourtshipDates;
+  }
+ }
  if (Save->Version >= 5) {
   for (FName Key : NamedMoonfallResidentIds()) {
    if (const int32* Value = Save->ResidentBonds.Find(Key))
@@ -10129,7 +10143,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
  ClearInnConfirmation();bInnDrinksMenu=false;
- bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;
+ bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;bConfirmCourtshipEnd=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
@@ -10948,9 +10962,67 @@ bool AMoonfallHeroPawn::CanOpenResidentTopics() const{
     &&Resident->CanHeroInteract(this)&&FMath::IsFinite(Health)&&Health>0.f
     &&!IsRecentlyInCombatForAmbientAI()&&GetFactionReputation(Resident->FactionId)>-50;
 }
+int32 AMoonfallHeroPawn::GetCourtshipStage(FName ResidentId) const{
+ return !ResidentId.IsNone()&&CourtshipResident==ResidentId?CourtshipStage:0;
+}
+FString AMoonfallHeroPawn::GetCourtshipSummary() const{
+ using namespace MoonfallWorldPolicy;
+ if(CourtshipResident.IsNone())return TEXT("Single. You can express interest to a willing adult.");
+ const TCHAR* Stage=CourtshipStage==3?TEXT("Partners"):CourtshipStage==2?TEXT("Courting"):TEXT("Mutual interest");
+ const auto* Resident=FocusedResident.Get();
+ const FString Name=IsValid(Resident)&&Resident->ResidentId==CourtshipResident?Resident->DisplayName.ToString():TEXT("Your current romantic interest");
+ return FString::Printf(TEXT("%s: %s. Shared moments %d/3."),*Name,Stage,DateCount(CourtshipDates));
+}
+FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int32 Choice){
+ using namespace MoonfallWorldPolicy;
+ if(!HasAuthority()||!CanOpenResidentTopics()||!IsValid(Resident)||Resident!=FocusedResident.Get()
+     ||Choice<0||Choice>=CourtshipActionCount||!bWorldProgressInitialized||bWorldProgressLoadInProgress
+     ||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked||bEquipmentCraftInProgress
+     ||bMerchantSaleInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return TEXT("Not available right now.");
+ const FName OldId=CourtshipResident;const int32 OldStage=CourtshipStage,OldDates=CourtshipDates;
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now))return TEXT("Not available right now.");
+ FString Reply;
+ if(Choice==5){
+  if(CourtshipResident.IsNone())return TEXT("You are not in a relationship.");
+  if(!bConfirmCourtshipEnd){bConfirmCourtshipEnd=true;return TEXT("Choose End the relationship again to confirm. You can change your mind.");}
+  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
+ }else{
+  bConfirmCourtshipEnd=false;
+  const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
+  if(!CourtshipEligibleId(Id.Get())||!Resident->bAdultRomanticCharacter||!Resident->bOpenToHeroRomance
+      ||!Resident->RomanticPartnerId.IsNone())return TEXT("I am not interested in a romantic relationship.");
+  if(!CourtshipResident.IsNone()&&CourtshipResident!=Resident->ResidentId)return TEXT("You already have a romantic interest. Resolve that relationship first.");
+  if(!Resident->IsAffectionReady()||GetFactionReputation(Resident->FactionId)<0||Resident->GetBondWithHero(this)<0)
+   return TEXT("I am not comfortable with that right now.");
+  if(Now-LastCourtshipActionAt<20.0)return TEXT("Let us take our time together.");
+  if(Choice==0){
+   if(CourtshipStage!=0)return TEXT("We have already talked about our feelings.");
+   CourtshipResident=Resident->ResidentId;CourtshipStage=1;Reply=TEXT("I would like to get to know you better, too.");
+  }else if(Choice>=1&&Choice<=3){
+   if(CourtshipStage==0)return TEXT("Let us talk about our feelings first.");
+   const int32 Bit=DateBit(Choice);
+   if(CourtshipDates&Bit)return TEXT("I remember that time we shared. Let us try something different.");
+   CourtshipStage=FMath::Max(2,CourtshipStage);CourtshipDates|=Bit;
+   Reply=Choice==1?TEXT("We share stories about our lives and listen to each other."):
+     Choice==2?TEXT("I would enjoy sharing a meal with you. We talk about what makes a good evening."):
+     TEXT("We talk about the constellations and places we hope to see someday.");
+  }else{
+   if(CourtshipStage!=2||DateCount(CourtshipDates)<2)return TEXT("I would like us to share more time before making that commitment.");
+   CourtshipStage=3;Reply=TEXT("Yes. I would like us to be partners.");
+  }
+ }
+ if(!SaveWorldProgress()){
+  CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates;
+  return TEXT("Relationship change could not be saved. Nothing changed.");
+ }
+ LastCourtshipActionAt=Now;bConfirmCourtshipEnd=false;
+ return Reply;
+}
 FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  if(!CanOpenResidentTopics()||Topic<0||Topic>=MoonfallConversationFollowup::TopicCount)return FString();
  const auto* Resident=FocusedResident.Get();
+ if(Topic==MoonfallConversationFollowup::RomanceTopic)return GetCourtshipSummary();
  if(Topic==MoonfallConversationFollowup::AffectionTopic)return TEXT("Ask before sharing affection. I can always say no.");
  if(Topic==0){
   const FString Activity=Resident->GetCurrentActivity();
@@ -11068,6 +11140,7 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
 
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentTopicsMenu){
+  if(ResidentActiveTopic==MoonfallConversationFollowup::RomanceTopic)return MoonfallWorldPolicy::CourtshipActionCount+2;
   if(ResidentActiveTopic==MoonfallConversationFollowup::AffectionTopic)return MoonfallWorldPolicy::AffectionChoiceCount+2;
   return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;
  }
@@ -11571,6 +11644,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(bResidentTopicsMenu){
   using namespace MoonfallConversationFollowup;
+  if(ResidentActiveTopic==RomanceTopic){
+   const int32 Count=MoonfallWorldPolicy::CourtshipActionCount;
+   if(Choice==Count+1){bConfirmCourtshipEnd=false;bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice==Count){bConfirmCourtshipEnd=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice<0||Choice>=Count)return false;
+   ResidentFeedbackMessage=ChooseCourtshipAction(Resident,Choice);
+   ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
+  }
   if(ResidentActiveTopic==AffectionTopic){
    const int32 Count=MoonfallWorldPolicy::AffectionChoiceCount;
    if(Choice==Count+1){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
