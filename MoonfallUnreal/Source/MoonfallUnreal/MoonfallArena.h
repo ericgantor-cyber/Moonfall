@@ -71,7 +71,7 @@ public:
  bool ChooseDamnationAllegiance(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,int32 Choice);
  bool IsDamnationAllegianceAuthorized(int32 Choice) const;
  private:
- int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1,AuthorizedTreasure=-1;
+ int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1,AuthorizedTreasure=-1,AuthorizedAllegiance=0;
  public:
  // Optional authored same-world portal. No automatic campaign placement.
  UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
