@@ -20,6 +20,9 @@
 #include "MoonfallChronicleUI.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallPersistentSave.h"
+#include "MoonfallAscendant.h"
+#include "MoonfallDamnationDistrictQuest.h"
+#include "MoonfallDamnationPolitics.h"
 #include "MoonfallMasterySave.h"
 #include "MoonfallMasteryOrb.h"
 #include "Misc/CommandLine.h"
@@ -1036,6 +1039,175 @@ AMoonfallEnemy* AMoonfallHeroPawn::GetRecentCompanionAssistTarget(float& Age) co
      ||Now<RecentCompanionAssistHitAt||Now-RecentCompanionAssistHitAt>5.f)return nullptr;
  Age=Now-RecentCompanionAssistHitAt;
  return RecentCompanionAssistTarget.Get();
+}
+int32 AMoonfallHeroPawn::GetDamnationSealCount() const {
+ int32 Seals=0;
+ for(int32 Zone=0;Zone<6;++Zone)if(GetDefeatedDungeonBossCount(Zone)>0)++Seals;
+ return FMath::Min(Seals,MoonfallAscendant::RequiredSeals);
+}
+int32 AMoonfallHeroPawn::GetDamnationQuestStage() const {
+ return MoonfallAscendant::QuestStage(DamnationQuestMilestone,GetDamnationSealCount(),bDamnationVictory,bDamnationLegendaryClaimed);
+}
+void AMoonfallHeroPawn::AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 Milestone){
+ if(!HasAuthority()||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||Realm->FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||!MoonfallAscendant::ValidQuestMilestone(Milestone)
+    ||Milestone<=DamnationQuestMilestone)return;
+ if(Milestone>=3&&Milestone<=5&&DamnationQuestMilestone<2)return;
+ if(Milestone==6&&!Realm->IsDamnationDefeated())return;
+ DamnationQuestMilestone=Milestone;
+ // Use existing autosave; portal actions and phase changes never allocate a new timer.
+}
+bool AMoonfallHeroPawn::CommitDamnationDistrictEvidence(const AMoonfallArena* Realm,int32 District,int32 Evidence){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationDistrictEvidenceAuthorized(District,Evidence)
+    ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bPersistentSaveWritesBlocked||bMerchantSaleInProgress||bEquipmentCraftInProgress
+    ||bEquipBestInProgress||bTalentAllocationInProgress||IsActorBeingDestroyed()
+    ||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ namespace D=MoonfallDamnationDistrictQuest;
+ const int Next=D::Advance(DamnationDistrictEvidence,District,static_cast<D::Evidence>(Evidence));
+ if(Next<0)return false;
+ const int Old=DamnationDistrictEvidence,OldSalvage=Salvage;
+ DamnationDistrictEvidence=Next;
+ if(Evidence==int(D::Evidence::Guard))Salvage+=FMath::Min(50,100000000-Salvage);
+ if(!SaveWorldProgress()){DamnationDistrictEvidence=Old;Salvage=OldSalvage;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
+}
+bool AMoonfallHeroPawn::ClaimDamnationTreasure(const AMoonfallArena* Realm,int32 District){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationTreasureAuthorized(District)||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ namespace D=MoonfallDamnationDistrictQuest;
+ const int Next=D::ClaimTreasure(DamnationTreasureMask,DamnationDistrictEvidence,District);
+ if(Next<0)return false;
+ const int Old=DamnationTreasureMask,OldSalvage=Salvage;
+ DamnationTreasureMask=Next;
+ Salvage+=FMath::Min(D::TreasureReward,100000000-Salvage);
+ if(!SaveWorldProgress()){DamnationTreasureMask=Old;Salvage=OldSalvage;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
+}
+bool AMoonfallHeroPawn::CommitDamnationAllegiance(const AMoonfallArena* Realm,int32 Choice){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!IsValid(Realm)||Realm->GetWorld()!=GetWorld()
+    ||!Realm->IsDamnationAllegianceAuthorized(Choice)||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||IsRecentlyInCombatForAmbientAI())return false;
+ const int Next=MoonfallDamnationPolitics::Choose(DamnationAllegiance,Choice,DamnationDistrictEvidence);
+ if(Next<0)return false;
+ const int Old=DamnationAllegiance;DamnationAllegiance=Next;
+ if(!SaveWorldProgress()){DamnationAllegiance=Old;return false;}
+ SecondsSinceLastWorldSave=0.f;return true;
+}
+bool AMoonfallHeroPawn::CanChooseDamnationAllegiance() const{
+ const auto* Resident=FocusedResident.Get();
+ const auto* Realm=IsValid(Resident)?Cast<AMoonfallArena>(Resident->GetOwner()):nullptr;
+ return bResidentContextOpen&&IsValid(Realm)&&Realm->CanBrokerDamnationAccord(Resident,this);
+}
+FString AMoonfallHeroPawn::GetDamnationChoiceLabel(int32 Row) const{
+ if(!CanChooseDamnationAllegiance())return FString();
+ if(PendingDamnationAllegiance>=1&&PendingDamnationAllegiance<=3)
+  return Row==0?FString(TEXT("Confirm permanent allegiance")):Row==1?FString(TEXT("Return to choices")):FString();
+ if(Row>=0&&Row<3)return FString(UTF8_TO_TCHAR(MoonfallDamnationPolitics::Factions[Row].Pledge));
+ return Row==3?FString(TEXT("Hear the Chronicler")):Row==4?FString(TEXT("Close")):FString();
+}
+bool AMoonfallHeroPawn::RecordDamnationVictory(const AMoonfallArena* Realm){
+ if(bDamnationVictory)return true;
+ if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
+    ||!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsLocallyControlled()
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked
+    ||!FMath::IsFinite(Health)||Health<=0.f||Salvage<0||Salvage>100000000)return false;
+ const int32 PreviousSalvage=Salvage;
+ const int32 PreviousMilestone=DamnationQuestMilestone;
+ DamnationQuestMilestone=FMath::Max(DamnationQuestMilestone,5);
+ bDamnationVictory=true;
+ Salvage+=MoonfallAscendant::VictoryReward(Salvage);
+ if(!SaveWorldProgress()){
+  bDamnationVictory=false;
+  DamnationQuestMilestone=PreviousMilestone;
+  Salvage=PreviousSalvage;
+  return false;
+ }
+ return true;
+}
+bool AMoonfallHeroPawn::ClaimDamnationLegendary(const AMoonfallArena* Realm){
+ if(!IsValid(Realm)||Realm->GetWorld()!=GetWorld()||!Realm->IsDamnationDefeated()
+    ||!CanUseDamnationPortal()||!bWorldProgressInitialized||!HasAlignedInventoryInstances()
+    ||!MoonfallAscendant::CanClaimLegendary(bDamnationVictory,bDamnationLegendaryClaimed,HasBagRoom())
+    ||InventoryItemCodes.Num()>=10000||Level<1||Level>100)return false;
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ const int32 Tier=MoonfallAttributes::LootTier(Level,true,true);
+ const int32 Code=MoonfallEquipmentLayout::EncodeFullItem(MoonfallAscendant::RewardSlot,
+     MoonfallAscendant::RewardAffix,MoonfallAscendant::RewardRarity,Tier);
+ if(!ValidMoonfallItemCode(Code))return false;
+ const int64 PreviousNext=NextInventoryInstanceId;
+ const int64 Id=AllocateInventoryInstanceId();
+ if(Id<=0)return false;
+ const int32 Index=InventoryItemCodes.Add(Code);
+ BagInstanceIds.Add(Id);
+ bDamnationLegendaryClaimed=true;
+ MarkEquipmentInventoryDirty();
+ if(!SaveWorldProgress()){
+  InventoryItemCodes.RemoveAt(Index);
+  BagInstanceIds.RemoveAt(Index);
+  NextInventoryInstanceId=PreviousNext;
+  bDamnationLegendaryClaimed=false;
+  MarkEquipmentInventoryDirty();
+  return false;
+ }
+ ReconcileCraftedInventorySelection();
+ SecondsSinceLastWorldSave=0.f;
+ return true;
+}
+bool AMoonfallHeroPawn::CanUseDamnationPortal() const {
+ const auto* Movement=GetCharacterMovement();
+ return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&IsLocallyControlled()
+  &&GetNetMode()==NM_Standalone&&UGameplayStatics::GetPlayerPawn(this,0)==this
+  &&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f
+  &&IsValid(Movement)&&Movement->IsMovingOnGround()
+  &&!bInventoryOpen&&!bTalentWebOpen&&!bSpellBookOpen&&!bQuestLogOpen&&!bOptionsOpen&&!bAtlasOpen
+  &&!bResidentContextOpen&&!FocusedResident.IsValid()&&!bWaterSwimming
+  &&!bPersistentSaveWritesBlocked&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+  &&!bMerchantSaleInProgress&&!bEquipmentCraftInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress
+  &&!IsRecentlyInCombatForAmbientAI();
+}
+bool AMoonfallHeroPawn::TryDamnationPortalTravel(const FVector& Target){
+ if(!CanUseDamnationPortal()||Target.ContainsNaN()||Target.SizeSquared()>=1.0e14
+    ||GetActorQuat().ContainsNaN())return false;
+ const auto* Capsule=GetCapsuleComponent();
+ if(!IsValid(Capsule))return false;
+ float Radius=0.f,HalfHeight=0.f;
+ Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
+ if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDamnationPortal),false,this);
+ FHitResult Floor;
+ const FVector Foot=Target-FVector(0,0,HalfHeight);
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,100),Foot-FVector(0,0,200),ECC_Visibility,Params)
+    ||!Floor.bBlockingHit||!IsValid(Floor.GetComponent())||Floor.ImpactPoint.ContainsNaN()
+    ||Floor.ImpactNormal.ContainsNaN()||Floor.ImpactNormal.Z<0.7f
+    ||Floor.GetComponent()->Mobility!=EComponentMobility::Static
+    ||Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return false;
+ const FVector Landing=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
+ const FVector Extent(Radius,Radius,HalfHeight);
+ const FBox LandingBounds(Landing-Extent,Landing+Extent);
+ for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It){
+  if(IsValid(*It)&&It->bWaterVolume){
+   const FBox Bounds=It->GetComponentsBoundingBox(true);
+   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()||Bounds.Intersect(LandingBounds))return false;
+  }
+ }
+ if(GetWorld()->OverlapBlockingTestByChannel(Landing,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
+    ||GetWorld()->OverlapBlockingTestByProfile(Landing,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
+ if(!TeleportTo(Landing,GetActorRotation(),false,false))return false;
+ if(IsValid(this)&&!IsActorBeingDestroyed()&&GetCharacterMovement())GetCharacterMovement()->StopMovementImmediately();
+ return true;
 }
 bool AMoonfallHeroPawn::IsRecentlyInCombatForAmbientAI() const {
  if (!GetWorld() || !FMath::IsFinite(Health) || Health<=0.f
@@ -5589,6 +5761,8 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask() const {
  if(J::PathActive(Path,MoralityAlignment,GetMoralityPathQuestProgress(Path)))Mask.Add(J::PathStart+Path);
  const int Diplomatic=GetActiveDiplomaticQuest();
  if(Diplomatic>=0)Mask.Add(J::DiplomacyStart+Diplomatic);
+ if(GetDamnationQuestStage()>=0)Mask.Add(J::DamnationQuestId);
+ if(MoonfallDamnationDistrictQuest::Active(DamnationDistrictEvidence))Mask.Add(J::DamnationDistrictQuestId);
  return Mask;
 }
 MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
@@ -5619,6 +5793,17 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  if(bTrackPath)Mask.Add(J::PathStart+Path);
  if(bTrackDiplomatic)Mask.Add(J::DiplomacyStart+Diplomatic);
  for(int I=0;I<G.Count;++I) Mask.Add(J::ResidentCount+G.Indices[I]);
+ if(GetDamnationQuestStage()>=0&&(DamnationQuestMilestone>0||GetDamnationSealCount()>=MoonfallAscendant::RequiredSeals)){
+  if(J::Count(Mask)>=J::MaxTracked)Mask.Remove(J::EntryAt(Mask,J::Count(Mask)-1));
+  Mask.Add(J::DamnationQuestId);
+ }
+ if(MoonfallDamnationDistrictQuest::Active(DamnationDistrictEvidence)){
+  if(J::Count(Mask)>=J::MaxTracked){
+   for(int Id=J::EntryCount-1;Id>=0;--Id)
+    if(Id!=J::DamnationQuestId&&Mask.Has(Id)){Mask.Remove(Id);break;}
+  }
+  Mask.Add(J::DamnationDistrictQuestId);
+ }
  return Mask;
 }
 void AMoonfallHeroPawn::ToggleQuestLog() {
@@ -8843,6 +9028,16 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  Save->ExploredZoneFogMasks = ExploredZoneFogMasks;
  Save->DiscoveredDungeonMask = DiscoveredDungeonMask;
  Save->DefeatedDungeonBossMask = DefeatedDungeonBossMask;
+ Save->DamnationVictoryVersion=MoonfallAscendant::VictoryRecordVersion;
+ Save->bDamnationVictory=bDamnationVictory;
+ Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;
+ Save->DamnationQuestMilestone=DamnationQuestMilestone;
+ if(!MoonfallDamnationDistrictQuest::Valid(DamnationDistrictEvidence))return false;
+ Save->DamnationDistrictEvidence=DamnationDistrictEvidence;
+ if(!MoonfallDamnationDistrictQuest::ValidTreasures(DamnationTreasureMask,DamnationDistrictEvidence))return false;
+ Save->DamnationTreasureMask=DamnationTreasureMask;
+ if(!MoonfallDamnationPolitics::Valid(DamnationAllegiance,DamnationDistrictEvidence))return false;
+ Save->DamnationAllegiance=DamnationAllegiance;
  Save->DungeonTreasureStates = DungeonTreasureStates;
  Save->PendingWorldLoot = PendingWorldLoot;
  Save->RaceId = FMath::Clamp(RaceId, 0, 11);
@@ -8992,6 +9187,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   bPersistentSaveWritesBlocked = true;
   UE_LOG(LogTemp, Warning, TEXT("Moonfall save slot is unreadable or has an unsupported version; writes disabled."));
   return false;
+ }
+ if(!MoonfallAscendant::ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)
+    ||!MoonfallAscendant::ValidQuestMilestone(Save->DamnationQuestMilestone)
+    ||(Save->DamnationVictoryVersion<3&&Save->DamnationQuestMilestone!=0)
+    ||!MoonfallDamnationDistrictQuest::Valid(Save->DamnationDistrictEvidence)
+    ||!MoonfallDamnationDistrictQuest::ValidTreasures(Save->DamnationTreasureMask,Save->DamnationDistrictEvidence)
+    ||!MoonfallDamnationPolitics::Valid(Save->DamnationAllegiance,Save->DamnationDistrictEvidence)){
+  bPersistentSaveWritesBlocked=true;return false;
  }
  if(Save->ResolvedMoralityChoices.Num()>1024){bPersistentSaveWritesBlocked=true;return false;}
  for(const auto& Pair:Save->ResolvedMoralityChoices){
@@ -9383,6 +9586,12 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  ExploredZoneFogMasks = Save->Version >= 12 ? Save->ExploredZoneFogMasks : TArray<int64>();
  DiscoveredDungeonMask = Save->Version >= 8 ? Save->DiscoveredDungeonMask : 0;
  DefeatedDungeonBossMask = Save->Version >= 10 ? Save->DefeatedDungeonBossMask : 0;
+ bDamnationVictory=Save->bDamnationVictory;
+ bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;
+ DamnationQuestMilestone=Save->DamnationVictoryVersion>=3?Save->DamnationQuestMilestone:(bDamnationVictory?6:0);
+ DamnationDistrictEvidence=Save->DamnationDistrictEvidence;
+ DamnationTreasureMask=Save->DamnationTreasureMask;
+ DamnationAllegiance=Save->DamnationAllegiance;
  RecordedChronicleEnding=Save->RecordedChronicleEnding;
  RegionalTreasuryCopper=Save->RegionalTreasuryCopper;
  RegionalDevelopmentRanks=Save->RegionalDevelopmentRanks;
@@ -10131,6 +10340,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  MerchantTradeMode=0;MerchantStockIndex=0;MerchantBuybackIndex=0;
  ClearMerchantConfirmation();
  bResidentContextOpen = false;
+ PendingDamnationAllegiance=0;
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;
  FocusedResident.Reset();
  SwordBuffer.Clear();
@@ -10177,6 +10387,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  SwordBuffer.Clear();
  ReleaseBackpackPointer();
  FocusedResident = Resident;
+ PendingDamnationAllegiance=0;
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE; bResidentContextOpen = true; NotifyGuardModalEntry(this);
     OceanRecipePage = -1;
  bResidentTurnInPending = false;
@@ -10798,6 +11009,7 @@ bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(CanChooseDamnationAllegiance())return PendingDamnationAllegiance>0?2:5;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
@@ -11293,6 +11505,23 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  if (!bResidentContextOpen || !IsValid(Resident) || !Resident->CanHeroInteract(this)) {
   CloseResidentContext();
   return false;
+ }
+ if(CanChooseDamnationAllegiance()){
+  if(PendingDamnationAllegiance>0){
+   if(Choice==1){PendingDamnationAllegiance=0;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();return true;}
+   if(Choice!=0)return false;
+   auto* Realm=Cast<AMoonfallArena>(Resident->GetOwner());
+   const bool bSaved=IsValid(Realm)&&Realm->ChooseDamnationAllegiance(Resident,this,PendingDamnationAllegiance);
+   if(bSaved){PendingDamnationAllegiance=0;ResidentContextSelection=0;ResidentFeedbackMessage=TEXT("Allegiance recorded.");}
+   else {ResidentContextSelection=1;ResidentFeedbackMessage=TEXT("Decision not saved. Retry or return.");}
+   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return bSaved;
+  }
+  if(Choice==4){CloseResidentContext();return true;}
+  if(Choice==3){if(!Resident->TryTalk(this))return false;ResidentFeedbackMessage=Resident->LastSpokenLine.ToString();ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return true;}
+  if(Choice<0||Choice>2)return false;
+  PendingDamnationAllegiance=Choice+1;ResidentContextSelection=1;
+  ResidentFeedbackMessage=UTF8_TO_TCHAR(MoonfallDamnationPolitics::Factions[Choice].Consequence);
+  ResidentFeedbackUntil=0.f;return true;
  }
  if(bResidentMoralMenu){
   using namespace MoonfallWorldPolicy;

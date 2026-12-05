@@ -1,0 +1,24 @@
+name: UE5 ascendant rules
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallAscendant.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationDistrictQuest.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationPolitics.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallPersistentSave.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallQuestJournal.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp'
+      - 'tools/test_unreal_ascendant.cpp'
+      - '.github/workflows/unreal-ascendant-rules.yml'
+  workflow_dispatch:
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_unreal_ascendant.cpp -o /tmp/ascendant-test && /tmp/ascendant-test

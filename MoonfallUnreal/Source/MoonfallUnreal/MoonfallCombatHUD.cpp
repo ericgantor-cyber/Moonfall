@@ -12,6 +12,8 @@
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallWorldQuest.h"
 #include "MoonfallQuestJournal.h"
+#include "MoonfallAscendant.h"
+#include "MoonfallDamnationDistrictQuest.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallPhysiqueRules.h"
@@ -1110,6 +1112,8 @@ void AMoonfallCombatHUD::DrawHUD()
    for(int32 Row=0;Row<Hero->GetResidentContextRowCount()&&Row<UE_ARRAY_COUNT(Names);++Row){
     const FString TreatyLabel=Hero->GetDiplomaticChoiceText(Row);
     if(!TreatyLabel.IsEmpty())Names[Row]=TreatyLabel;
+    const FString DamnationLabel=Hero->GetDamnationChoiceLabel(Row);
+    if(!DamnationLabel.IsEmpty())Names[Row]=DamnationLabel;
    }
    if(Resident->bAmbientVisitor){
     const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
@@ -1150,6 +1154,13 @@ void AMoonfallCombatHUD::DrawHUD()
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
+   if(Hero->CanChooseDamnationAllegiance()){
+    const int Pending=Hero->PendingDamnationAllegiance;
+    DisplayContext=Pending==1?TEXT("Loyalists welcome you | Exiles reject you"):
+      Pending==2?TEXT("Exiles welcome you | Loyalists reject you"):
+      Pending==3?TEXT("Independent accord | Both sides accept"):
+      TEXT("THE BROKEN OATH | Choose the kingdom's future");
+   }
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
       &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
@@ -1316,7 +1327,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const int Accepted=J::CountContracts(Active);
    const int ActivePath=J::PathForAlignment(Hero->GetMoralityAlignment());
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
-   const int PathQuests=(Active.Has(J::PathStart+ActivePath)?1:0)+(Diplomatic>=0?1:0);
+   const int PathQuests=(Active.Has(J::PathStart+ActivePath)?1:0)+(Diplomatic>=0?1:0)+(Active.Has(J::DamnationQuestId)?1:0)+(Active.Has(J::DamnationDistrictQuestId)?1:0);
    DrawText(FString::Printf(TEXT("%d/%d CONTRACTS | %d REGIONAL | %d PATH | %d/7 TRACKED"),
        Accepted,J::MaxActive,Count-Accepted-PathQuests,PathQuests,J::Count(Tracked)),
        FLinearColor(0.82f,0.9f,0.95f),Left+18.f,Top+36.f,nullptr,Scale*0.72f);
@@ -1360,7 +1371,15 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
-    } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
+    } else if(Id==J::DamnationDistrictQuestId) {
+     Title=TEXT("DIVINE | The Broken Oath");
+     Detail=FString::Printf(TEXT("Uncover three district testimonies | %d/3"),MoonfallDamnationDistrictQuest::Completed(Hero->GetDamnationDistrictEvidence()));
+    } else if(Id==J::DamnationQuestId) {
+     const int Stage=Hero->GetDamnationQuestStage();
+     Title=FString::Printf(TEXT("DIVINE | %s"),UTF8_TO_TCHAR(MoonfallAscendant::QuestTitle(Stage)));
+     Detail=FString(UTF8_TO_TCHAR(MoonfallAscendant::QuestObjective(Stage)));
+     if(Stage==1)Detail+=FString::Printf(TEXT(" | %d/3"),Hero->GetDamnationSealCount());
+    } else if(Id>=J::DiplomacyStart&&Id<J::DiplomacyStart+J::DiplomacyCount) {
      const int Border=Id-J::DiplomacyStart;
      Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
      Detail=FString::Printf(TEXT("%d/2 signatures | %s / %s"),
@@ -4368,20 +4387,24 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Percent = FMath::Clamp(Boss->Health / FMath::Max(1.f, MaxHP), 0.f, 1.f);
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
-  const FString BossTitle = bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+  const bool bAscendantBoss = Boss->HasDivineTransformations();
+  const int32 PhaseCount = bAscendantBoss ? 4 : 3;
+  const FString BossTitle = bAscendantBoss ? Boss->GetDivineFormLabel()
+    : bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
     ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS"));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
     X-6.f,Y-40.f,Width+12.f,120.f);
   // Gothic boss-bar frame stays outside the actual health fill and labels.
-  const FLinearColor BossFoil(0.75f,0.45f,0.35f,0.90f);
+  const FLinearColor BossFoil=bAscendantBoss?Boss->GetDivineFormColor():FLinearColor(0.75f,0.45f,0.35f,0.90f);
   HudRect(BossFoil,X-2.f,Y-2.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y+17.f,Width+4.f,1.f);
   HudRect(BossFoil,X-2.f,Y-2.f,1.f,20.f);
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
-  HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
+  HudRect(bAscendantBoss?Boss->GetDivineFormColor():Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
+  HudText(FString::Printf(bAscendantBoss ? TEXT("%s | PHASE %d / 4 | %.0f / %.0f HP")
+      : TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bRegionalBoss) {
@@ -4397,8 +4420,8 @@ void AMoonfallCombatHUD::DrawHUD()
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
   if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+   for (int32 Phase=1;Phase<=PhaseCount;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseCount-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);
@@ -4415,7 +4438,9 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
+   const FString AscendantAttack = bAscendantBoss ? Boss->GetAscendantAttackLabel() : FString();
+   const FString MoveName = !AscendantAttack.IsEmpty() ? AscendantAttack
+     : bRegionalBoss && !Boss->DungeonBossAttackLabel.IsEmpty()
      ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
@@ -4426,7 +4451,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor CueColor = bRedDodge ? FLinearColor(1.f,0.22f,0.26f)
      : bBlueParry ? FLinearColor(0.26f,0.72f,1.f)
      : FLinearColor(1.f,0.81f,0.35f);
-   const TCHAR* ActionCue = bRedDodge ? TEXT("RED - DODGE ONLY")
+   const TCHAR* ActionCue = bAscendantBoss && Boss->HasDivineAnnularWarning() ? TEXT("RING ATTACK")
+     : bRedDodge ? TEXT("RED - DODGE ONLY")
      : bBlueParry ? TEXT("BLUE - PARRY / DODGE")
      : TEXT("GUARD / PARRY / DODGE");
    HudRect(CueColor,X-6.f,Y+51.f,5.f,22.f);
@@ -4444,6 +4470,11 @@ void AMoonfallCombatHUD::DrawHUD()
     HudRect(CueColor,
       X,Y+73.f,Width*WarningProgress,4.f);
    }
+  }
+  if (bAscendantBoss && Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds()) && !(WarningRemaining>0.f)) {
+   HudText(TEXT("DIVINE TRANSFORMATION"),BossFoil,X,Y+55.f,nullptr,0.84f);
+   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y+73.f,Width,4.f);
+   HudRect(BossFoil,X,Y+73.f,Width*Boss->GetDivineTransformationProgress(),4.f);
   }
   if (bRegionalBoss && HudViewport.Height > 600.f)
    HudText(FString::Printf(TEXT("DUNGEONS CLEARED  %d / 30  |  ZONES  %d / 6"),
@@ -4708,7 +4739,9 @@ void AMoonfallCombatHUD::DrawHUD()
       MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0));
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
    bool bTrackDiplomatic=false;
-   if(Hero->bManualQuestTracking||Diplomatic>=0) {
+   const bool bTrackDamnation=Hero->GetTrackedQuestMask().Has(J::DamnationQuestId);
+   const bool bTrackDistrict=Hero->GetTrackedQuestMask().Has(J::DamnationDistrictQuestId);
+   if(Hero->bManualQuestTracking||Diplomatic>=0||bTrackDamnation||bTrackDistrict) {
     const auto Mask=Hero->GetTrackedQuestMask();
     bTrackDiplomatic=Diplomatic>=0&&Mask.Has(J::DiplomacyStart+Diplomatic);
     Contracts.TrackedCount=0; Goals.Count=0;
@@ -4718,7 +4751,7 @@ void AMoonfallCombatHUD::DrawHUD()
      else Goals.Indices[Goals.Count++]=Id-J::ResidentCount;
     }
    }
-   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0);
+   const int TotalRows=Contracts.TrackedCount+Goals.Count+(bTrackPath?1:0)+(bTrackDiplomatic?1:0)+(bTrackDamnation?1:0)+(bTrackDistrict?1:0);
    static_assert(MoonfallQuestJournal::MaxTracked==MoonfallWorldQuest::MaxVisible);
    const float ExtraTop=Top+132.f;
    const float OrbRadius=FMath::Clamp(FMath::Min(HudViewport.Width,HudViewport.Height)*0.092f,50.f,80.f);
@@ -4731,10 +4764,24 @@ void AMoonfallCombatHUD::DrawHUD()
     // A matching etched top rail ties the quest ledger to the main tracker.
     HudRect(FLinearColor(0.48f,0.65f,0.76f,0.80f),Left,ExtraTop,Width,1.f);
     HudRect(FLinearColor(0.30f,0.72f,0.92f,0.95f),Left,ExtraTop,3.f,Height);
-    HudText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows),
+    HudText(FString::Printf(TEXT("QUESTS | %d ACTIVE | %d TRACKED | %d SHOWN"),Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0)+(Hero->GetDamnationQuestStage()>=0?1:0)+(MoonfallDamnationDistrictQuest::Active(Hero->GetDamnationDistrictEvidence())?1:0),TotalRows,Rows),
       FLinearColor(0.72f,0.92f,1.f),Left+14.f,ExtraTop+4.f,nullptr,0.76f);
-    for (int Row=0; Row<Rows; ++Row) {
-     const float Y=ExtraTop+MoonfallWorldQuest::HeaderHeight+Row*MoonfallWorldQuest::RowHeight;
+    for (int DisplayRow=0; DisplayRow<Rows; ++DisplayRow) {
+     const float Y=ExtraTop+MoonfallWorldQuest::HeaderHeight+DisplayRow*MoonfallWorldQuest::RowHeight;
+     if(bTrackDistrict&&DisplayRow==0){
+      HudText(TEXT("THE BROKEN OATH"),FLinearColor(0.95f,0.75f,0.48f),Left+14.f,Y+1.f,nullptr,0.70f);
+      HudText(FString::Printf(TEXT("District testimonies %d/3"),MoonfallDamnationDistrictQuest::Completed(Hero->GetDamnationDistrictEvidence())),FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
+      continue;
+     }
+     const int Row=DisplayRow-(bTrackDamnation?1:0)-(bTrackDistrict?1:0);
+     if(Row<0){
+      const int Stage=Hero->GetDamnationQuestStage();
+      HudText(UTF8_TO_TCHAR(MoonfallAscendant::QuestTitle(Stage)),FLinearColor(0.95f,0.75f,0.48f),Left+14.f,Y+1.f,nullptr,0.70f);
+      const FString Objective=Stage==1?FString::Printf(TEXT("Regional boss seals %d/3"),Hero->GetDamnationSealCount())
+       :FString(UTF8_TO_TCHAR(MoonfallAscendant::QuestObjective(Stage)));
+      HudText(Objective,FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
+      continue;
+     }
      if (Row<Contracts.TrackedCount) {
       const int Index=Contracts.TrackedIndices[Row];
       const auto& Entry=MoonfallQuestJournal::Residents[Index];

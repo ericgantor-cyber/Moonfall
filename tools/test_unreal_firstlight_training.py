@@ -145,7 +145,7 @@ int main() {
     def test_tutorial_only_new_players_near_sanctuary(self):
         self.assertIn("MoonfallFirstlightTutorial::FProgress FirstlightTutorial;",self.hero_h)
         mark=self.hero.split("void AMoonfallHeroPawn::RecordFirstlightAction(",1)[1].split(
-            "bool AMoonfallHeroPawn::IsNearStartingSanctuary()",1)[0]
+            "\n}",1)[0]
         self.assertIn("bStartingSanctuaryPlaced && IsNearStartingSanctuary()",mark)
         self.assertIn("FirstlightTutorial.Mark(Action);",mark)
         self.assertNotIn("SaveWorldProgress",mark)

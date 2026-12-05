@@ -8,6 +8,8 @@ class UTextRenderComponent;
 class UPointLightComponent;
 class UDirectionalLightComponent;
 class AMoonfallHeroPawn;
+class AMoonfallEnemy;
+class AMoonfallWorldNPC;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallArena : public AActor {
  GENERATED_BODY()
@@ -59,9 +61,32 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Starting Zone")
  bool bEnableStartingSanctuary = true;
  FVector GetStartingSanctuaryLocation() const;
+ void ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase);
+ void NotifyDamnationVictory(const AMoonfallEnemy* Boss);
+ bool TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply);
+ void NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy);
+ bool IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const;
+ bool IsDamnationTreasureAuthorized(int32 District) const;
+ bool CanBrokerDamnationAccord(const AMoonfallWorldNPC* Resident,const AMoonfallHeroPawn* Hero) const;
+ bool ChooseDamnationAllegiance(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,int32 Choice);
+ bool IsDamnationAllegianceAuthorized(int32 Choice) const;
+ private:
+ int32 AuthorizedDistrict=-1,AuthorizedEvidence=-1,AuthorizedTreasure=-1,AuthorizedAllegiance=0;
+ public:
+ // Optional authored same-world portal. No automatic campaign placement.
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationEntranceAnchor;
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") TObjectPtr<AActor> DamnationReturnAnchor;
+ // Dedicated preview only; never replace an authored mainland portal.
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") bool bEnableDamnationForecourt=false;
+ UPROPERTY(EditInstanceOnly, Category="Dungeon|Divine") bool bExpandDamnationDistricts=false;
+ UFUNCTION(BlueprintPure, Category="Dungeon|Divine") bool GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnPoint) const;
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryEnterDamnation(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryLeaveDamnation(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintCallable, Category="Dungeon|Divine") bool TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero);
+ UFUNCTION(BlueprintPure, Category="Dungeon|Divine") bool IsDamnationDefeated() const {return bDamnationDefeated;}
  UPROPERTY(EditAnywhere, Category="Dungeon") int32 EnemyCount = 5;
  // NAME_None keeps the previous combined showcase. Select one god per arena
- // by setting this to z_void_reaper or nyra_eclipse_queen in the editor.
+ // by setting this to z_void_reaper, nyra_eclipse_queen or heaven_hell_ascendant in the editor.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Dungeon|Divine") FName FeaturedDivineBossId = NAME_None;
 private:
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
@@ -74,6 +99,25 @@ private:
  UPROPERTY() UStaticMesh* ProductionLantern = nullptr;
  UPROPERTY() UStaticMesh* ProductionObelisk = nullptr;
  UPROPERTY() UStaticMesh* ProductionBrazier = nullptr;
+ UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> DamnationLights;
+ UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> DamnationStageSign;
+ UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> DamnationScenery;
+ bool bDamnationDefeated=false;
+ void CreateDamnationScenery();
+ void ApplyDamnationVictoryPresentation();
+ bool TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit);
+ TWeakObjectPtr<AMoonfallEnemy> DamnationBoss;
+ int32 DamnationPhase=0;
+ void CreateDamnationRealm();
+ void CreateDamnationForecourt();
+ bool CreateDamnationDistricts();
+ void PopulateDamnationDistricts();
+ TWeakObjectPtr<AMoonfallWorldNPC> DistrictKeepers[3],DistrictWitnesses[3];
+ TWeakObjectPtr<AMoonfallEnemy> DistrictGuardians[3];
+ int32 DistrictDefeatedRuntime=0;
+ bool bDamnationReliquariesReady=false;
+ TWeakObjectPtr<AMoonfallWorldNPC> DistrictReliquaries[3];
+ bool bDamnationForecourtReady=false;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
  void CreateRegionalLandmarks();

@@ -2137,7 +2137,13 @@ int main(){
         journal=(SRC/"MoonfallQuestJournal.h").read_text()
         self.assertIn("PathStart=ResidentCount+MoonfallWorldQuest::GoalCount",journal)
         self.assertIn("DiplomacyStart=PathStart+PathCount",journal)
-        self.assertIn("EntryCount=DiplomacyStart+DiplomacyCount",journal)
+        self.assertIn("DivineCampaignStart=DiplomacyStart+DiplomacyCount",journal)
+        self.assertIn("DivineCampaignSlots=4",journal)
+        self.assertIn("DamnationQuestId=DivineCampaignStart+DivineCampaignSlots",journal)
+        self.assertIn("Id>=J::DiplomacyStart&&Id<J::DiplomacyStart+J::DiplomacyCount",hud)
+        self.assertIn("DamnationDistrictQuestId=DamnationQuestId+1",journal)
+        self.assertIn("EntryCount=DamnationDistrictQuestId+1",journal)
+        self.assertIn("static_assert(EntryCount<=MaskCapacity)",journal)
         progress=hero.split("int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(",1)[1].split("MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetActiveQuestMask()",1)[0]
         for token in ("IsCompanionPartyRestoreReady()","J::Residents","ResolvedMoralityChoices.Find","GetResidentQuestState(Key.Resident)==2","J::PathTarget(Path)"):
             self.assertIn(token,progress)

@@ -1,4 +1,5 @@
 #include "MoonfallWorldNPC.h"
+#include "MoonfallArena.h"
 #include "MoonfallActorRigComponent.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -610,6 +611,12 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
 }
 bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!CanHeroInteract(Hero)) return false;
+ if(ActorHasTag(FName(TEXT("MoonfallDamnationDistrictResident")))){
+  auto* Realm=Cast<AMoonfallArena>(GetOwner());
+  if(!IsValid(Realm)||!Realm->TalkDamnationDistrict(this,Hero,LastSpokenLine))return false;
+  InteractionCount=FMath::Min(InteractionCount+1,1000000);
+  OnDialogueStarted(Hero,LastSpokenLine);return true;
+ }
  if (ActorHasTag(FName(TEXT("MoonfallIslandPreview")))) {
   auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (!IsValid(Preview) || Hero->bWaterSwimming) return false;

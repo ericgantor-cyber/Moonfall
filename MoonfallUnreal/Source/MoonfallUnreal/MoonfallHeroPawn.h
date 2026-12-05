@@ -28,6 +28,7 @@ class AMoonfallEnemy;
 class AMoonfallUnrealGameMode;
 class AMoonfallWorldNPC;
 class AMoonfallCheckpointShrine;
+class AMoonfallArena;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UStaticMesh;
@@ -425,6 +426,27 @@ public:
  FVector StartingSanctuaryAnchor = FVector::ZeroVector;
  bool IsNearStartingSanctuary() const;
  bool IsRecentlyInCombatForAmbientAI() const;
+ bool CanUseDamnationPortal() const;
+ bool HasDamnationVictory() const {return bDamnationVictory;}
+ int32 GetDamnationSealCount() const;
+ int32 GetDamnationQuestStage() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|Quest") int32 GetDamnationDistrictEvidence() const {return DamnationDistrictEvidence;}
+ bool CommitDamnationDistrictEvidence(const AMoonfallArena* Realm,int32 District,int32 Evidence);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationDistrictEvidence=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationTreasureMask=0;
+ bool ClaimDamnationTreasure(const AMoonfallArena* Realm,int32 District);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationAllegiance=0;
+ int32 PendingDamnationAllegiance=0;
+ bool CanChooseDamnationAllegiance() const;
+ FString GetDamnationChoiceLabel(int32 Row) const;
+ bool CommitDamnationAllegiance(const AMoonfallArena* Realm,int32 Choice);
+ void AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 Milestone);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationQuestMilestone=0;
+ bool RecordDamnationVictory(const AMoonfallArena* Realm);
+ bool ClaimDamnationLegendary(const AMoonfallArena* Realm);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationLegendaryClaimed=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Progression") bool bDamnationVictory=false;
+ bool TryDamnationPortalTravel(const FVector& Target);
  AMoonfallEnemy* GetRecentCompanionAssistTarget(float& Age) const;
  // Original Moonfall set themes use existing Force/Ward/Focus traits
  // on three equipped slots. No changes to encoded item IDs or saved gear.

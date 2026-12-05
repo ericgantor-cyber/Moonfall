@@ -6,8 +6,11 @@
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
+class UPointLightComponent;
+class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
+class AMoonfallArena;
 class AMoonfallWorldNPC;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
@@ -134,6 +137,19 @@ public:
  // Optional presentation hook: use the original god art in derived Blueprints.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat") int32 BossPhase = 1;
+ // Read-only presentation; no HUD scan or state mutation.
+ bool IsAscendantBoss() const;
+ TWeakObjectPtr<AMoonfallArena> DivineRealmOwner;
+ bool HasDivineTransformations() const;
+ FString GetDivineFormLabel() const;
+ FLinearColor GetDivineFormColor() const;
+ bool IsDivineTransforming(float Now) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetDivineTransformationCue() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineTransformationProgress() const;
+ FString GetAscendantPhaseLabel() const;
+ FString GetAscendantAttackLabel() const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") float GetDivineSignatureInnerRadius() const;
+ bool HasDivineAnnularWarning() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossMaxHealth = 0.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnHitFeedback(float Damage, float RemainingHealth);
@@ -203,6 +219,17 @@ private:
  float MaxHealthAtSpawn = 0.f;
  int32 SpawnBalanceLevel = 1;
  float BossPhaseMessageUntil = 0.f;
+ int32 DivinePreviousPhase = 1;
+ // Created only for recognized gods, never ordinary enemies.
+ UPROPERTY(Transient) TObjectPtr<UPointLightComponent> DivineAuraLight;
+ void InitializeDivineAura();
+ void RefreshDivineAura(float DistanceSquared,bool bReduceMotion);
+ void HideDivineAura();
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineGroundTell;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineInnerTell;
+ void InitializeDivineGroundTell();
+ void ShowDivineGroundTell();
+ void HideDivineGroundTell();
  float NextAttackAt = 0.f;
  float NextPathRefreshAt = 0.f;
  float NextBlockedRepathAt = 0.f;
@@ -285,6 +312,7 @@ private:
  int32 DivineSignatureCastCount = 0;
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
+ float DivineSignatureInnerRadius = 0.f;
  float CurrentWindup = 0.5f;
  float CurrentAttackMultiplier = 1.f;
  float CurrentAttackRangeMultiplier = 1.f;

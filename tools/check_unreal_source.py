@@ -158,7 +158,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                          "MoonfallQuestXP::Preview(Cost,Hero->Level,",
                          "Hero->Experience,Hero->ExperienceToNextLevel)",
                          'TEXT("MAX LEVEL")', 'TEXT(" | LEVEL UP")',
-                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0),TotalRows,Rows",
+                         "Contracts.Active+MoonfallWorldQuest::ActiveCount(Seen,Defeated)+(bPathActive?1:0)+(Diplomatic>=0?1:0)+(Hero->GetDamnationQuestStage()>=0?1:0)+(MoonfallDamnationDistrictQuest::Active(Hero->GetDamnationDistrictEvidence())?1:0),TotalRows,Rows",
                          "2.28f*OrbRadius-40.f-ExtraTop",
                          'TEXT("SALVAGE READY")', 'TEXT("GATHER SALVAGE")'):
             self.assertIn(required, tracker)
@@ -500,10 +500,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertNotIn("ResolveCurrentRig()", tier_update)
         self.assertIn("CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority)", enemy)
         phase_visual = enemy.split("// Optional authored boss material", 1)[1].split("// A corrupt nonfinite windup", 1)[0]
-        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=3",
+        for guard in ("bBoss", "bVisualEligible", "BossPhase>=1 && BossPhase<=(HasDivineTransformations()?4:3)",
                       "MaterialScalars.Contains(PhaseControl)"):
             self.assertLess(phase_visual.index(guard), phase_visual.index("SetRigMaterialScalar(PhaseControl"))
         self.assertIn("0.5f * float(BossPhase-1)", phase_visual)
+        self.assertIn("MoonfallAscendant::VisualProgress(BossPhase)", phase_visual)
         self.assertNotIn("PlayPresentationCue", phase_visual)
         self.assertNotIn("NextAttackAt =", phase_visual)
         self.assertNotIn("WindupEndsAt =", phase_visual)
@@ -4916,12 +4917,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_divine_phase_transitions_open_with_readable_signature(self):
         enemy = self.enemy_cpp
         self.assertIn("void OnDivinePhaseEntered(FName BossId, int32 NewPhase, float RecoverySeconds);", self.enemy_h)
-        self.assertIn('const bool bDivinePhase = DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
+        self.assertIn('const bool bDivinePhase = bAscendant || DivineBossId == FName(TEXT("z_void_reaper"))', enemy)
+        self.assertIn('HasDivineTransformations() ? MoonfallAscendant::Resolve(BossPhase,Health,MaxHealthAtSpawn)', enemy)
         self.assertIn('|| DivineBossId == FName(TEXT("nyra_eclipse_queen"));', enemy)
         self.assertIn("const int32 NewDivineInterval = MoonfallBossPhase::SignatureInterval(BossPhase);", enemy)
         self.assertIn("AttackSequence = bDivinePhase ? NewDivineInterval - 1 : 0;", enemy)
         self.assertIn("NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);", enemy)
-        self.assertIn("if (bDivinePhase && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
+        self.assertIn("if (HasDivineTransformations() && Health>0.f) OnDivinePhaseEntered(DivineBossId, BossPhase, MoonfallBossPhase::TransitionSeconds);", enemy)
         phase = enemy.split("if (NewPhase > BossPhase) {", 1)[1].split("OnBossPhaseChanged(BossPhase);", 1)[0]
         self.assertLess(phase.index("CancelDivineSignature();"), phase.index("AttackSequence = bDivinePhase"))
         self.assertLess(phase.index("NextAttackAt = MoonfallBossPhase::RecoveryDeadline("), phase.index("AttackSequence = bDivinePhase"))
@@ -5007,6 +5009,190 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->ApplyMoonfallDamageFrom(", enemy)
         self.assertIn("Hero->TryRewardPerfectDodge()", enemy)
 
+    def test_ascendant_hud_and_initial_presentation(self):
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("const int32 PhaseCount = bAscendantBoss ? 4 : 3;", hud)
+        self.assertIn("PHASE %d / 4", hud)
+        self.assertIn("PHASE %d / 3", hud)
+        self.assertIn("Boss->GetAscendantAttackLabel()", hud)
+        self.assertIn("Boss->GetDivineFormLabel()", hud)
+        self.assertIn("Boss->GetDivineFormColor()", hud)
+        self.assertIn("Boss->IsDivineTransforming(GetWorld()->GetTimeSeconds())", hud)
+        self.assertIn("DIVINE TRANSFORMATION", hud)
+        self.assertIn("Boss->GetDivineTransformationProgress()", hud)
+        self.assertIn("DivinePreviousPhase=BossPhase;", self.enemy_cpp)
+        self.assertIn("MoonfallAscendant::BlendVisual(GodIdentity(DivineBossId),DivinePreviousPhase,BossPhase,", self.enemy_cpp)
+        self.assertIn("GetDivineTransformationProgress(),Hero->bReduceMotion", self.enemy_cpp)
+        self.assertIn("FName GetDivineTransformationCue() const;", self.enemy_h)
+        for name in ("Wings","Crown","Aura"):
+            self.assertIn('TEXT("Divine.'+name+'")', self.enemy_cpp)
+            self.assertIn("MaterialScalars.Contains("+name+")", self.enemy_cpp)
+        self.assertIn("Boss->HasDivineTransformations()", hud)
+        self.assertIn("MoonfallAscendant::FinalGodMove(GodIdentity(DivineBossId),DivineSignatureCastCount)", self.enemy_cpp)
+        self.assertIn("Phase<=PhaseCount", hud)
+        self.assertIn("OnDivinePhaseEntered(DivineBossId,1,0.f);", self.enemy_cpp)
+        self.assertIn("AttackSequence=MoonfallBossPhase::SignatureInterval(1)-1;", self.enemy_cpp)
+
+    def test_divine_aura_is_bounded_cosmetic_and_cleans_up(self):
+        enemy = self.enemy_cpp
+        setup = enemy.split("void AMoonfallEnemy::InitializeDivineAura(){",1)[1].split("void AMoonfallEnemy::HideDivineAura(){",1)[0]
+        self.assertIn("!HasDivineTransformations()", setup)
+        self.assertIn("NM_DedicatedServer", setup)
+        self.assertIn("IsValid(DivineAuraLight)", setup)
+        self.assertIn("SetCastShadows(false)", setup)
+        self.assertEqual(setup.count("NewObject<UPointLightComponent>"),1)
+        refresh = enemy.split("void AMoonfallEnemy::RefreshDivineAura(",1)[1].split("bool AMoonfallEnemy::IsAscendantBoss()",1)[0]
+        self.assertIn("MoonfallAscendant::AuraVisible", refresh)
+        self.assertIn("GetDivineTransformationProgress(),bReduceMotion", refresh)
+        self.assertNotIn("NewObject",refresh)
+        self.assertNotIn("AttackDamage",refresh)
+        self.assertNotIn("SetActorScale",refresh)
+        death = enemy.split("if (Health <= 0.0f) {",1)[1].split("SetActorTickEnabled(false);",1)[0]
+        self.assertIn("HideDivineAura();",death)
+        self.assertIn("RefreshDivineAura(FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation()),Hero->bReduceMotion);",enemy)
+
+    def test_divine_native_ground_tell_is_locked_and_noncolliding(self):
+        enemy = self.enemy_cpp
+        setup = enemy.split("void AMoonfallEnemy::InitializeDivineGroundTell(){",1)[1].split("void AMoonfallEnemy::HideDivineGroundTell(){",1)[0]
+        for guard in ("UsesCircularTell", "NM_DedicatedServer", "SetAbsolute(true,true,true)",
+                      "SetCollisionEnabled(ECollisionEnabled::NoCollision)", "SetCanEverAffectNavigation(false)",
+                      "SetCastShadow(false)", "RingSegments"):
+            self.assertIn(guard,setup)
+        self.assertEqual(setup.count("NewObject<UInstancedStaticMeshComponent>"),1)
+        show = enemy.split("void AMoonfallEnemy::ShowDivineGroundTell(){",1)[1].split("void AMoonfallEnemy::HideDivineAura(){",1)[0]
+        self.assertIn("RingScale(DivineSignatureRadius)",show)
+        self.assertIn("DivineSignatureCenter-FVector(0.f,0.f,55.f)",show)
+        self.assertNotIn("NewObject",show)
+        self.assertNotIn("AddInstance",show)
+        cancel = enemy.split("void AMoonfallEnemy::CancelDivineSignature() {",1)[1].split("void AMoonfallEnemy::ApplyPostureDamage",1)[0]
+        self.assertIn("HideDivineGroundTell();",cancel)
+        self.assertIn("HideDivineGroundTell();\n   OnDivineAttackResolved",enemy)
+        self.assertIn("ShowDivineGroundTell();\n    OnDivineAttackTelegraphed",enemy)
+
+    def test_divine_phase_tactics_preserve_committed_signature_and_recovery(self):
+        enemy = self.enemy_cpp
+        self.assertIn("MoonfallAscendant::RecoveryScale(GodIdentity(DivineBossId),BossPhase,bDivineSignatureActive)",enemy)
+        self.assertIn("FMath::Max(0.65f,RecoveryCooldown * DivineRecoveryScale)",enemy)
+        self.assertIn("HasDivineTransformations()&&!bDivineSignatureActive&&BossSpecialMove==0",enemy)
+        self.assertIn("CurrentAttackMultiplier=MoonfallAscendant::MeleeDamage",enemy)
+        self.assertIn("CurrentWindup=MoonfallAscendant::MeleeWarning",enemy)
+        resolved = enemy.split("OnDivineAttackResolved(ResolvedMove, ResolvedCenter, bWithinDivineMarker);",1)[1].split("if (bWithinDivineMarker || bWithinBasicAttack)",1)[0]
+        self.assertIn("IsActorBeingDestroyed()",resolved)
+        self.assertIn("Hero->Health<=0.f",resolved)
+
+    def test_divine_extra_signatures_use_completed_cast_count(self):
+        enemy = self.enemy_cpp
+        self.assertIn("MoonfallAscendant::ExtraSignature(GodIdentity(DivineBossId),BossPhase,DivineSignatureCastCount)",enemy)
+        self.assertIn("DivineSignatureCenter=Profile.CasterCentered?GetActorLocation():HeroPosition;",enemy)
+        self.assertIn("DivineSignatureRadius=Profile.Radius;",enemy)
+        self.assertIn("ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Extra->Id));",enemy)
+        self.assertIn("return FString(UTF8_TO_TCHAR(Extra->Label));",enemy)
+
+    def test_divine_annular_footprints_match_inner_visual_boundary(self):
+        enemy = self.enemy_cpp
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("MoonfallAscendant::HitsFootprint(FVector::DistSquared2D(HeroPosition, DivineSignatureCenter)",enemy)
+        self.assertIn("DivineSignatureRadius,DivineSignatureInnerRadius);",enemy)
+        self.assertIn("DivineSignatureInnerRadius=DivineSignatureRadius*MoonfallAscendant::InnerFraction(",enemy)
+        self.assertIn("DivineSignatureInnerRadius/MoonfallAscendant::RingUnitRadius",enemy)
+        self.assertIn("DivineInnerTell->SetVisibility(false)",enemy)
+        self.assertIn('DivineInnerTell=BuildRing(FName(TEXT("DivineInnerTell")));',enemy)
+        self.assertIn("RING ATTACK",hud)
+        self.assertIn("GetDivineSignatureInnerRadius() const;",self.enemy_h)
+
+    def test_damnation_realm_isolated_from_mainland(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        realm = arena.split("void AMoonfallArena::CreateDamnationRealm(){",1)[1].split("void AMoonfallArena::ApplyDamnationPhase",1)[0]
+        self.assertEqual(realm.count("SpawnActorDeferred<AMoonfallEnemy>"),1)
+        self.assertIn("Enemy->DivineRealmOwner=this;",realm)
+        self.assertIn("DamnationBoss=Enemy;",realm)
+        self.assertIn("if(!HasAuthority())return;",realm)
+        self.assertNotIn("AMoonfallWorldNPC",realm)
+        self.assertIn("CreateDamnationRealm();\n  return;",arena)
+        self.assertIn("DamnationBoss.Get()!=Boss",arena)
+        self.assertIn("Phase<=DamnationPhase",arena)
+        self.assertIn("RealmLight(Phase,I)",arena)
+        self.assertIn("Realm->ApplyDamnationPhase(this,BossPhase)",self.enemy_cpp)
+
+    def test_damnation_scenery_and_victory_are_cosmetic(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        scenery = arena.split("void AMoonfallArena::CreateDamnationScenery(){",1)[1].split("void AMoonfallArena::CreateDamnationRealm(){",1)[0]
+        for guard in ("NM_DedicatedServer","DamnationScenery.SetNum(4)","SetCollisionEnabled(ECollisionEnabled::NoCollision)",
+                      "SetCanEverAffectNavigation(false)","RealmPieceCount","SetCastShadow(false)"):
+            self.assertIn(guard,scenery)
+        self.assertIn("Group->SetVisibility(I==Phase-1)",arena)
+        victory = arena.split("void AMoonfallArena::NotifyDamnationVictory(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
+        for guard in ("DamnationBoss.Get()!=Boss","Boss->Health>0.f","bDamnationDefeated=true","ApplyDamnationVictoryPresentation()","DOM DEFEATED"):
+            self.assertIn(guard,victory)
+        self.assertNotIn("SpawnActor",victory)
+        self.assertIn("Realm->NotifyDamnationVictory(this);",self.enemy_cpp)
+
+    def test_damnation_portal_validates_anchors_combat_and_landing(self):
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        travel = arena.split("bool AMoonfallArena::TryDamnationTravel(",1)[1].split("void AMoonfallArena::BeginPlay()",1)[0]
+        points = arena.split("bool AMoonfallArena::GetDamnationPortalPoints(",1)[1].split("void AMoonfallArena::CreateDamnationRealm()",1)[0]
+        for guard in ("DamnationEntranceAnchor.Get()","DamnationReturnAnchor.Get()",
+                      "DamnationEntranceAnchor->GetWorld()==GetWorld()",
+                      "DamnationReturnAnchor->GetWorld()==GetWorld()",
+                      "bDamnationForecourtReady&&!DamnationEntranceAnchor&&!DamnationReturnAnchor",
+                      "!Entrance.ContainsNaN()&&!ReturnPoint.ContainsNaN()"):
+            self.assertIn(guard,points)
+        for guard in ("NM_Standalone","GetDamnationPortalPoints(Entrance,Outside)",
+                      "PortalNear","PortalAllowed","Hero->CanUseDamnationPortal()"):
+            self.assertIn(guard,travel)
+        self.assertLess(travel.index("GetDamnationPortalPoints(Entrance,Outside)"),travel.index("Hero->TryDamnationPortalTravel("))
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        landing = hero.split("bool AMoonfallHeroPawn::TryDamnationPortalTravel(",1)[1].split("bool AMoonfallHeroPawn::IsRecentlyInCombatForAmbientAI()",1)[0]
+        for guard in ("CanUseDamnationPortal()","Floor.ImpactNormal.Z<0.7f","bWaterVolume",
+                      "OverlapBlockingTestByChannel","OverlapBlockingTestByProfile"):
+            self.assertIn(guard,landing)
+        self.assertIn("TeleportTo(Landing,GetActorRotation(),false,false)",landing)
+        self.assertNotIn("SpawnActor",travel)
+
+    def test_damnation_victory_save_is_atomic_and_idempotent(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        save = (ROOT / "MoonfallPersistentSave.h").read_text(encoding="utf-8")
+        record = hero.split("bool AMoonfallHeroPawn::RecordDamnationVictory(",1)[1].split("bool AMoonfallHeroPawn::CanUseDamnationPortal()",1)[0]
+        for guard in ("if(bDamnationVictory)return true;", "Realm->IsDamnationDefeated()", "bDamnationVictory=true;",
+                      "if(!SaveWorldProgress())", "bDamnationVictory=false;", "Salvage=PreviousSalvage;"):
+            self.assertIn(guard,record)
+        self.assertIn("DamnationVictoryVersion = 0;",save)
+        self.assertIn("ValidVictoryRecord(Save->DamnationVictoryVersion,Save->bDamnationVictory,Save->bDamnationLegendaryClaimed)",hero)
+        self.assertIn("Save->bDamnationVictory=bDamnationVictory;",hero)
+        self.assertIn("bDamnationVictory=Save->bDamnationVictory;",hero)
+        self.assertIn("Hero->HasDamnationVictory()&&!bDamnationDefeated",arena)
+        self.assertIn("if(bExit&&bDamnationDefeated){",arena)
+        self.assertIn("Hero->RecordDamnationVictory(this);",arena)
+
+    def test_damnation_legendary_claim_survives_full_bags_and_failed_save(self):
+        hero=(ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena=(ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        claim=hero.split("bool AMoonfallHeroPawn::ClaimDamnationLegendary(",1)[1].split("bool AMoonfallHeroPawn::CanUseDamnationPortal()",1)[0]
+        for guard in ("CanClaimLegendary(bDamnationVictory,bDamnationLegendaryClaimed,HasBagRoom())",
+                      "EncodeFullItem(MoonfallAscendant::RewardSlot","BagInstanceIds.Add(Id)",
+                      "bDamnationLegendaryClaimed=true;", "if(!SaveWorldProgress())",
+                      "NextInventoryInstanceId=PreviousNext;", "bDamnationLegendaryClaimed=false;"):
+            self.assertIn(guard,claim)
+        self.assertIn("Save->bDamnationLegendaryClaimed=bDamnationLegendaryClaimed;",hero)
+        self.assertIn("bDamnationLegendaryClaimed=Save->bDamnationLegendaryClaimed;",hero)
+        self.assertIn("TryClaimDamnationLegendary(Hero);",arena)
+
+    def test_damnation_story_uses_journal_portal_and_persistent_milestones(self):
+        hero=(ROOT / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        arena=(ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
+        hud=(ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("GetDefeatedDungeonBossCount(Zone)>0",hero)
+        self.assertIn("Mask.Add(J::DamnationQuestId)",hero)
+        self.assertIn("J::Count(Mask)>=J::MaxTracked",hero)
+        self.assertIn("Save->DamnationQuestMilestone=DamnationQuestMilestone;",hero)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,Phase+1)",arena)
+        self.assertIn("Hero->GetDamnationSealCount()<MoonfallAscendant::RequiredSeals",arena)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,2)",arena)
+        self.assertIn("Hero->AdvanceDamnationQuest(this,6)",arena)
+        self.assertIn("Id==J::DamnationQuestId",hud)
+        self.assertIn("bTrackDamnation",hud)
+
     def test_divine_arena_presets_are_individual_and_use_static_cover(self):
         arena = (ROOT / "MoonfallArena.cpp").read_text(encoding="utf-8")
         header = (ROOT / "MoonfallArena.h").read_text(encoding="utf-8")
@@ -5014,6 +5200,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('FeaturedDivineBossId == FName(TEXT("z_void_reaper"))', arena)
         self.assertIn('FeaturedDivineBossId == FName(TEXT("nyra_eclipse_queen"))', arena)
         self.assertIn("const bool bSingleDivineEncounter = bZEncounter || bNyraEncounter;", arena)
+        self.assertIn('FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))', arena)
+        self.assertIn("CreateDamnationRealm();", arena)
         self.assertIn("if (bSingleDivineEncounter) {", arena)
         self.assertIn("const float CoverOffset = bZEncounter ? 850.f : 700.f;", arena)
         self.assertIn("const FVector CoverScale = bZEncounter ?", arena)
@@ -6760,7 +6948,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                      "BossSpecialMove = 3;", "BossSpecialMove = 4;", "BossSpecialMove = 5;"):
             self.assertIn(code, attack)
         self.assertIn("void OnDungeonBossAttackTelegraphed(FName FamilyId, FName MoveId, float WarningSeconds);", header)
-        telegraph = enemy.split("   if (bDivineSignatureActive) {\n    OnDivineAttackTelegraphed(", 1)[1]
+        telegraph = enemy.split("   if (bDivineSignatureActive) {\n    ShowDivineGroundTell();\n    OnDivineAttackTelegraphed(", 1)[1]
         self.assertIn("} else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5)", telegraph)
         self.assertIn("OnDungeonBossAttackTelegraphed(DungeonBossFamily, SpecialId, CurrentWindup);", telegraph)
         for move in ("MoonCleave", "EclipseSlam", "DashStrike", "SpinningSweep", "SkyfallSlam"):

@@ -1,4 +1,7 @@
 #include "MoonfallArena.h"
+#include "MoonfallAscendant.h"
+#include "MoonfallDamnationDistrictQuest.h"
+#include "MoonfallDamnationPolitics.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallHeroPawn.h"
@@ -107,6 +110,8 @@ void AMoonfallArena::CreateBlock(FVector Position, FVector Scale) {
  Block->RegisterComponent();
 }
 FVector AMoonfallArena::GetStartingSanctuaryLocation() const {
+ if(FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant")))
+  return GetActorTransform().TransformPosition(FVector(0.f,-1150.f,120.f));
  return GetActorTransform().TransformPosition(FVector(0.f, 3500.f, 120.f));
 }
 void AMoonfallArena::CreateSanctuaryAtmosphere() {
@@ -501,8 +506,438 @@ void AMoonfallArena::UpdateRegionWeather(float WorldTime,double CelestialTime) {
   AppliedRegionWeather[Zone]=WeatherId;
  }
 }
+void AMoonfallArena::CreateDamnationScenery(){
+ if(GetNetMode()==NM_DedicatedServer||!DungeonRoad||!DungeonRoad->GetStaticMesh()||!DamnationScenery.IsEmpty())return;
+ DamnationScenery.SetNum(4);
+ for(int32 Phase=1;Phase<=4;++Phase){
+  auto* Group=NewObject<UInstancedStaticMeshComponent>(this,FName(*FString::Printf(TEXT("DamnationScenery_%d"),Phase)));
+  if(!IsValid(Group))continue;
+  Group->SetupAttachment(GetRootComponent());
+  Group->SetMobility(EComponentMobility::Movable);
+  Group->SetStaticMesh(DungeonRoad->GetStaticMesh());
+  Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Group->SetGenerateOverlapEvents(false);
+  Group->SetCanEverAffectNavigation(false);
+  Group->SetCastShadow(false);
+  Group->SetVisibility(false);
+  Group->PreAllocateInstancesMemory(MoonfallAscendant::RealmPieceCount);
+  for(int32 I=0;I<MoonfallAscendant::RealmPieceCount;++I){
+   const auto P=MoonfallAscendant::RealmPiece(Phase,I);
+   Group->AddInstance(FTransform(FRotator(P.Pitch,P.Yaw,P.Roll),FVector(P.X,P.Y,P.Z),FVector(P.SX,P.SY,P.SZ)));
+  }
+  DamnationScenery[Phase-1]=Group;
+  AddInstanceComponent(Group);
+  Group->RegisterComponent();
+ }
+}
+bool AMoonfallArena::CreateDamnationDistricts(){
+ if(!bExpandDamnationDistricts||!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return false;
+ using namespace MoonfallAscendant;
+ // One static collision batch for all district floors and architecture.
+ auto* Blocks=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DamnationDistrictBlocks"));
+ if(!IsValid(Blocks))return false;
+ Blocks->SetupAttachment(GetRootComponent());
+ Blocks->SetMobility(EComponentMobility::Static);
+ Blocks->SetStaticMesh(DungeonRoad->GetStaticMesh());
+ Blocks->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ Blocks->SetCollisionResponseToAllChannels(ECR_Block);
+ Blocks->PreAllocateInstancesMemory(DistrictCount+DistrictWallCount-3+ReliquaryBlockCount);
+ for(const auto& D:Districts)
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(D.X,D.Y,-60),FVector(D.SX,D.SY,1)));
+ for(int i=0;i<DistrictWallCount;++i){
+  if(!RetainDistrictWall(i,true))continue;
+  const auto& B=DistrictWalls[i];
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ)));
+ }
+ for(const auto& B:ReliquaryBlocks)
+  Blocks->AddInstance(FTransform(FRotator::ZeroRotator,FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ)));
+ AddInstanceComponent(Blocks);Blocks->RegisterComponent();
+ if(!Blocks->IsRegistered()||Blocks->GetInstanceCount()!=DistrictCount+DistrictWallCount-3+ReliquaryBlockCount){
+  Blocks->DestroyComponent();return false;
+ }
+ bDamnationReliquariesReady=true;
+ if(GetNetMode()!=NM_DedicatedServer){
+  for(int i=0;i<DistrictCount;++i){
+   const auto& D=Districts[i];
+   auto* Sign=NewObject<UTextRenderComponent>(this,FName(*FString::Printf(TEXT("DamnationDistrictSign_%d"),i)));
+   if(!IsValid(Sign))continue;
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(D.X,D.Y+1900.f,360.f));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(70.f);
+   Sign->SetText(FText::FromString(UTF8_TO_TCHAR(D.Name)));
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   AddInstanceComponent(Sign);Sign->RegisterComponent();
+  }
+ }
+ return true;
+}
+void AMoonfallArena::CreateDamnationForecourt(){
+ if(!bEnableDamnationForecourt||bDamnationForecourtReady||DamnationEntranceAnchor||DamnationReturnAnchor
+    ||!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
+ // The floor must satisfy the same static walkable-surface check as an
+ // authored return anchor. All other pieces reuse fixed block geometry.
+ auto* Floor=NewObject<UStaticMeshComponent>(this,TEXT("DamnationForecourtFloor"));
+ if(!IsValid(Floor))return;
+ const auto& P=MoonfallAscendant::ForecourtBlocks[0];
+ Floor->SetupAttachment(GetRootComponent());
+ Floor->SetStaticMesh(DungeonRoad->GetStaticMesh());
+ Floor->SetRelativeLocation(FVector(P.X,P.Y,P.Z));
+ Floor->SetRelativeScale3D(FVector(P.SX,P.SY,P.SZ));
+ Floor->SetMobility(EComponentMobility::Static);
+ Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+ Floor->SetCollisionResponseToAllChannels(ECR_Block);
+ AddInstanceComponent(Floor);Floor->RegisterComponent();
+ if(!Floor->IsRegistered())return;
+ const bool bExpanded=CreateDamnationDistricts();
+ for(int i=1;i<MoonfallAscendant::ForecourtBlockCount;++i){
+  if(!MoonfallAscendant::RetainForecourtBlock(i,bExpanded))continue;
+  const auto& B=MoonfallAscendant::ForecourtBlocks[i];
+  CreateBlock(FVector(B.X,B.Y,B.Z),FVector(B.SX,B.SY,B.SZ));
+ }
+ bDamnationForecourtReady=true;
+ if(bExpanded)PopulateDamnationDistricts();
+ if(GetNetMode()!=NM_DedicatedServer){
+  auto* Sign=NewObject<UTextRenderComponent>(this,TEXT("DamnationForecourtSign"));
+  if(IsValid(Sign)){
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(0,-6000,450));
+   Sign->SetRelativeRotation(FRotator(0,-90,0));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(65.f);
+   Sign->SetText(FText::FromString(TEXT("DOM THE HELL KING | GATE OF DAMNATION")));
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   AddInstanceComponent(Sign);Sign->RegisterComponent();
+  }
+ }
+}
+void AMoonfallArena::PopulateDamnationDistricts(){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!bDamnationForecourtReady)return;
+ namespace D=MoonfallDamnationDistrictQuest;
+ for(int i=0;i<3;++i){
+  const auto& Site=D::Sites[i];
+  if(bDamnationReliquariesReady&&!DistrictReliquaries[i].IsValid()){
+   const auto& R=D::Reliquaries[i];
+   if(MoonfallAscendant::ReliquaryPathClear(R.X,R.Y)){
+    const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(FVector(R.X,R.Y,60.f)));
+    auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Spawn,this,nullptr,
+      ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+    if(IsValid(NPC)){
+     NPC->DisplayName=FText::FromString(FString::Printf(TEXT("%s Keeper"),UTF8_TO_TCHAR(R.Name)));
+     NPC->Greeting=FText::FromString(TEXT("Only the witness's testimony reveals this relic's meaning."));
+     NPC->ResidentId=FName(*FString::Printf(TEXT("DamnationReliquary_%d"),i));
+     NPC->SocialRole=FName(TEXT("QuestGiver"));NPC->bEssentialQuestGiver=true;
+     NPC->bUsePersonalityRoutines=false;NPC->bAllowLocalScoutGuidance=false;NPC->InteractRange=250.f;
+     NPC->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictResident")));
+     DistrictReliquaries[i]=NPC;NPC->FinishSpawning(Spawn);
+    }
+   }
+  }
+  for(int witness=0;witness<2;++witness){
+   auto& Slot=witness?DistrictWitnesses[i]:DistrictKeepers[i];
+   if(Slot.IsValid())continue;
+   const FVector Local(witness?Site.WX:Site.KX,witness?Site.WY:Site.KY,60.f);
+   if(!MoonfallAscendant::DistrictPathClear(Local.X,Local.Y))continue;
+   const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+   auto* NPC=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),Spawn,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+   if(!IsValid(NPC))continue;
+   NPC->DisplayName=FText::FromString(UTF8_TO_TCHAR(witness?Site.Witness:Site.Keeper));
+   NPC->Greeting=FText::FromString(UTF8_TO_TCHAR(witness?"There is more to Dom's history than his crown.":Site.Clue));
+   NPC->ResidentId=FName(*FString::Printf(TEXT("DamnationDistrict_%d_%d"),i,witness));
+   NPC->SocialRole=FName(TEXT("QuestGiver"));NPC->bEssentialQuestGiver=true;
+   NPC->bUsePersonalityRoutines=false;NPC->bAllowLocalScoutGuidance=false;NPC->InteractRange=300.f;
+   NPC->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictResident")));
+   Slot=NPC;NPC->FinishSpawning(Spawn);
+  }
+ }
+}
+bool AMoonfallArena::IsDamnationDistrictEvidenceAuthorized(int32 District,int32 Evidence) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&
+     FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&Evidence>=0&&Evidence<=2&&
+     AuthorizedDistrict==District&&AuthorizedEvidence==Evidence;
+}
+bool AMoonfallArena::IsDamnationTreasureAuthorized(int32 District) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bDamnationReliquariesReady&&
+  FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))&&District>=0&&District<3&&AuthorizedTreasure==District;
+}
+bool AMoonfallArena::CanBrokerDamnationAccord(const AMoonfallWorldNPC* Resident,const AMoonfallHeroPawn* Hero) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&IsValid(Resident)&&
+  Resident==DistrictKeepers[2].Get()&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()&&
+  Hero->DamnationAllegiance==0&&MoonfallDamnationDistrictQuest::Completed(Hero->GetDamnationDistrictEvidence())==3;
+}
+bool AMoonfallArena::IsDamnationAllegianceAuthorized(int32 Choice) const{
+ return HasAuthority()&&bDamnationForecourtReady&&bExpandDamnationDistricts&&Choice>=1&&Choice<=3&&AuthorizedAllegiance==Choice;
+}
+bool AMoonfallArena::ChooseDamnationAllegiance(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,int32 Choice){
+ if(!CanBrokerDamnationAccord(Resident,Hero)||!Resident->CanHeroInteract(Hero)||
+   UGameplayStatics::GetPlayerPawn(this,0)!=Hero||Choice<1||Choice>3)return false;
+ TGuardValue<int32> Guard(AuthorizedAllegiance,Choice);
+ return Hero->CommitDamnationAllegiance(this,Choice);
+}
+bool AMoonfallArena::TalkDamnationDistrict(AMoonfallWorldNPC* Resident,AMoonfallHeroPawn* Hero,FText& Reply){
+ namespace D=MoonfallDamnationDistrictQuest;
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Resident)||!IsValid(Hero)||
+    Resident->GetOwner()!=this||Hero->GetWorld()!=GetWorld()||!Resident->CanHeroInteract(Hero)||
+    UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!bDamnationForecourtReady||!bExpandDamnationDistricts)return false;
+ for(int i=0;i<3;++i){
+  if(DistrictReliquaries[i].Get()==Resident){
+   const auto& R=D::Reliquaries[i];
+   if(!D::Has(Hero->GetDamnationDistrictEvidence(),i,D::Evidence::Testimony))
+    Reply=FText::FromString(TEXT("First uncover this district's testimony."));
+   else if(Hero->DamnationTreasureMask&(1<<i))Reply=FText::FromString(UTF8_TO_TCHAR(R.Lore));
+   else {
+    TGuardValue<int32> G(AuthorizedTreasure,i);
+    if(Hero->ClaimDamnationTreasure(this,i))Reply=FText::FromString(FString(UTF8_TO_TCHAR(R.Lore))+TEXT(" | Reliquary recovered."));
+    else Reply=FText::FromString(TEXT("The reward could not be saved. Speak again."));
+   }
+   return true;
+  }
+  const bool keeper=DistrictKeepers[i].Get()==Resident,witness=DistrictWitnesses[i].Get()==Resident;
+  if(!keeper&&!witness)continue;
+  const auto Commit=[&](D::Evidence E){
+   TGuardValue<int32> G1(AuthorizedDistrict,i),G2(AuthorizedEvidence,int(E));
+   return Hero->CommitDamnationDistrictEvidence(this,i,int(E));
+  };
+  const auto& Site=D::Sites[i];
+  int Mask=Hero->GetDamnationDistrictEvidence();
+  if(keeper&&!D::Has(Mask,i,D::Evidence::Clue)){
+   if(!Commit(D::Evidence::Clue)){Reply=FText::FromString(TEXT("Your investigation could not be saved. Speak again."));return true;}
+   Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if((DistrictDefeatedRuntime&(1<<i))&&!D::Has(Mask,i,D::Evidence::Guard)){
+   Commit(D::Evidence::Guard);Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if(witness&&D::Has(Mask,i,D::Evidence::Clue)&&D::Has(Mask,i,D::Evidence::Guard)&&!D::Has(Mask,i,D::Evidence::Testimony)){
+   if(!Commit(D::Evidence::Testimony)){Reply=FText::FromString(TEXT("Your testimony could not be saved. Speak again."));return true;}
+   Mask=Hero->GetDamnationDistrictEvidence();
+  }
+  if(keeper&&D::Has(Mask,i,D::Evidence::Clue)&&!D::Has(Mask,i,D::Evidence::Guard)&&
+     !(DistrictDefeatedRuntime&(1<<i))&&!DistrictGuardians[i].IsValid()){
+   const FVector Local(Site.GX,Site.GY,60.f);
+   if(MoonfallAscendant::DistrictPathClear(Local.X,Local.Y)){
+    const FTransform Spawn(GetActorRotation(),GetActorTransform().TransformPosition(Local));
+    auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+    if(IsValid(Enemy)){
+     Enemy->bElite=true;Enemy->bBoss=false;Enemy->RaceId=3+i;Enemy->TacticalPersonality=i+1;
+     Enemy->Health*=1.4f;Enemy->Tags.AddUnique(FName(TEXT("MoonfallDamnationDistrictGuardian")));
+     DistrictGuardians[i]=Enemy;Enemy->FinishSpawning(Spawn);
+    }
+   }
+  }
+  if(D::Has(Mask,i,D::Evidence::Testimony)){
+   FString Line=UTF8_TO_TCHAR(Site.Secret);
+   if(bDamnationReliquariesReady)Line+=FString(TEXT(" "))+UTF8_TO_TCHAR(D::Reliquaries[i].Hint);
+   if(D::Completed(Mask)==3)Line+=TEXT(" The three accounts are united. Dom's broken oath binds all three districts.");
+   const int Choice=Hero->DamnationAllegiance;
+   if(Choice>=1&&Choice<=3)Line+=FString(TEXT(" "))+UTF8_TO_TCHAR(MoonfallDamnationPolitics::Reaction(Choice,i));
+   else if(D::Completed(Mask)==3)Line+=TEXT(" Speak to the Crown Chronicler to decide the oath's future.");
+   Reply=FText::FromString(Line);
+  }else if(D::Has(Mask,i,D::Evidence::Guard))Reply=FText::FromString(TEXT("The guardian has fallen. Seek the district witness."));
+  else if(witness&&!D::Has(Mask,i,D::Evidence::Clue))Reply=FText::FromString(TEXT("Speak to the district keeper first."));
+  else Reply=FText::FromString(UTF8_TO_TCHAR(Site.Clue));
+  return true;
+ }
+ return false;
+}
+void AMoonfallArena::NotifyDamnationDistrictDefeat(const AMoonfallEnemy* Enemy){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Enemy)||Enemy->GetOwner()!=this||
+    !FMath::IsFinite(Enemy->Health)||Enemy->Health>0.f)return;
+ for(int i=0;i<3;++i){
+  if(DistrictGuardians[i].Get()!=Enemy)continue;
+  DistrictDefeatedRuntime|=1<<i;
+  if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0))){
+   TGuardValue<int32> G1(AuthorizedDistrict,i),G2(AuthorizedEvidence,1);
+   Hero->CommitDamnationDistrictEvidence(this,i,1);
+  }
+  return;
+ }
+}
+bool AMoonfallArena::GetDamnationPortalPoints(FVector& Entrance,FVector& ReturnPoint) const{
+ Entrance=ReturnPoint=FVector::ZeroVector;
+ if(!GetWorld()||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return false;
+ if(IsValid(DamnationEntranceAnchor.Get())&&IsValid(DamnationReturnAnchor.Get())&&
+    DamnationEntranceAnchor->GetWorld()==GetWorld()&&DamnationReturnAnchor->GetWorld()==GetWorld()){
+  Entrance=DamnationEntranceAnchor->GetActorLocation();ReturnPoint=DamnationReturnAnchor->GetActorLocation();
+ }else if(bDamnationForecourtReady&&!DamnationEntranceAnchor&&!DamnationReturnAnchor){
+  Entrance=GetActorTransform().TransformPosition(FVector(0,MoonfallAscendant::ForecourtEntranceY,120));
+  ReturnPoint=GetActorTransform().TransformPosition(FVector(0,MoonfallAscendant::ForecourtReturnY,120));
+ }else return false;
+ return !Entrance.ContainsNaN()&&!ReturnPoint.ContainsNaN();
+}
+void AMoonfallArena::CreateDamnationRealm(){
+ if(!GetWorld()||!DungeonRoad||!DungeonRoad->GetStaticMesh())return;
+ // Dedicated realm geometry stays fixed, including static portal floors.
+ if(bEnableDamnationForecourt&&GetRootComponent())GetRootComponent()->SetMobility(EComponentMobility::Static);
+ // Fixed, fully enclosed arena; collision never shifts under the player.
+ CreateBlock(FVector(0,0,-60),FVector(36,36,1));
+ CreateBlock(FVector(-1800,0,150),FVector(1,36,4.2f));
+ CreateBlock(FVector(1800,0,150),FVector(1,36,4.2f));
+ CreateBlock(FVector(0,-1800,150),FVector(36,1,4.2f));
+ CreateBlock(FVector(0,1800,150),FVector(36,1,4.2f));
+ for(int Side:{-1,1}){
+  for(int End:{-1,1}){
+   CreateBlock(FVector(Side*1050.f,End*950.f,180.f),FVector(1.5f,1.5f,3.8f));
+   CreateBlock(FVector(Side*1450.f,End*1450.f,270.f),FVector(1.1f,1.1f,5.6f));
+  }
+ }
+ CreateDamnationForecourt();
+ // One visual theme per phase, without changing combat collision.
+ CreateDamnationScenery();
+ if(GetNetMode()!=NM_DedicatedServer){
+  for(int32 I=0;I<4;++I){
+   auto* Light=NewObject<UPointLightComponent>(this,FName(*FString::Printf(TEXT("DamnationLight_%d"),I)));
+   if(!IsValid(Light))continue;
+   Light->SetupAttachment(GetRootComponent());
+   Light->SetRelativeLocation(FVector(I%2==0?-1100.f:1100.f,I<2?-1100.f:1100.f,320.f));
+   Light->SetMobility(EComponentMobility::Movable);
+   Light->SetCastShadows(false);
+   Light->SetAttenuationRadius(1650.f);
+   Light->SetIntensity(0.f);
+   AddInstanceComponent(Light);
+   Light->RegisterComponent();
+   DamnationLights.Add(Light);
+  }
+  auto* Sign=NewObject<UTextRenderComponent>(this,TEXT("DamnationStage"));
+  if(IsValid(Sign)){
+   Sign->SetupAttachment(GetRootComponent());
+   Sign->SetRelativeLocation(FVector(0.f,1660.f,350.f));
+   Sign->SetRelativeRotation(FRotator(0.f,-90.f,0.f));
+   Sign->SetHorizontalAlignment(EHTA_Center);
+   Sign->SetWorldSize(65.f);
+   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Sign->SetCanEverAffectNavigation(false);
+   Sign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION")));
+   AddInstanceComponent(Sign);
+   Sign->RegisterComponent();
+   DamnationStageSign=Sign;
+  }
+ }
+ if(!HasAuthority())return;
+ const FTransform SpawnTransform(GetActorRotation(),GetActorTransform().TransformPosition(FVector(0.f,420.f,60.f)));
+ auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),SpawnTransform,this,nullptr,
+   ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+ if(!IsValid(Enemy))return;
+ Enemy->bElite=true;
+ Enemy->bBoss=true;
+ Enemy->DivineBossId=FName(TEXT("heaven_hell_ascendant"));
+ Enemy->DivineBossTitle=FText::FromString(TEXT("Dom the Hell King"));
+ Enemy->DivineBossRegion=FName(UTF8_TO_TCHAR(MoonfallAscendant::RealmId));
+ Enemy->Tags.Add(FName(TEXT("DivineWorldBoss")));
+ Enemy->Health*=5.f;
+ Enemy->AttackCooldown*=1.15f;
+ Enemy->DivineRealmOwner=this;
+ DamnationBoss=Enemy;
+ Enemy->FinishSpawning(SpawnTransform);
+}
+void AMoonfallArena::ApplyDamnationPhase(const AMoonfallEnemy* Boss,int32 Phase){
+ if(!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
+    ||bDamnationDefeated||Phase<1||Phase>4||Phase<=DamnationPhase)return;
+ DamnationPhase=Phase;
+ if(Phase>=2)
+  if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0)))
+   Hero->AdvanceDamnationQuest(this,Phase+1);
+ for(int32 I=0;I<DamnationScenery.Num();++I)
+  if(auto* Group=DamnationScenery[I].Get())Group->SetVisibility(I==Phase-1);
+ for(int32 I=0;I<DamnationLights.Num();++I){
+  auto* Light=DamnationLights[I].Get();
+  if(!IsValid(Light))continue;
+  const auto V=MoonfallAscendant::RealmLight(Phase,I);
+  Light->SetLightColor(FLinearColor(V.R,V.G,V.B));
+  Light->SetIntensity(V.Intensity);
+ }
+ if(IsValid(DamnationStageSign))
+  DamnationStageSign->SetText(FText::FromString(FString::Printf(TEXT("THE GATE OF DAMNATION | %s"),
+    UTF8_TO_TCHAR(MoonfallAscendant::RealmStage(Phase)))));
+}
+void AMoonfallArena::NotifyDamnationVictory(const AMoonfallEnemy* Boss){
+ if(!HasAuthority()||!IsValid(Boss)||DamnationBoss.Get()!=Boss||!Boss->IsAscendantBoss()
+    ||bDamnationDefeated||!FMath::IsFinite(Boss->Health)||Boss->Health>0.f)return;
+ bDamnationDefeated=true;
+ ApplyDamnationVictoryPresentation();
+ if(auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0)))
+  Hero->RecordDamnationVictory(this);
+}
+void AMoonfallArena::ApplyDamnationVictoryPresentation(){
+ for(auto& Group:DamnationScenery)
+  if(IsValid(Group.Get()))Group->SetVisibility(false);
+ for(auto& Entry:DamnationLights)
+  if(auto* Light=Entry.Get()){
+   Light->SetLightColor(FLinearColor(.8f,.72f,.55f));
+   Light->SetIntensity(650.f);
+  }
+ if(IsValid(DamnationStageSign))
+  DamnationStageSign->SetText(FText::FromString(TEXT("THE GATE OF DAMNATION | DOM DEFEATED")));
+}
+bool AMoonfallArena::TryEnterDamnation(AMoonfallHeroPawn* Hero){
+ return TryDamnationTravel(Hero,false);
+}
+bool AMoonfallArena::TryLeaveDamnation(AMoonfallHeroPawn* Hero){
+ return TryDamnationTravel(Hero,true);
+}
+bool AMoonfallArena::TryClaimDamnationLegendary(AMoonfallHeroPawn* Hero){
+ if(!HasAuthority()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
+    ||FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant"))||!Hero->HasDamnationVictory())return false;
+ const bool bNearInside=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),GetStartingSanctuaryLocation()));
+ FVector Entrance,ReturnPoint;
+ const bool bNearOutside=GetDamnationPortalPoints(Entrance,ReturnPoint)&&
+    MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Entrance));
+ if(!bNearInside&&!bNearOutside)return false;
+ if(!bDamnationDefeated){
+  bDamnationDefeated=true;
+  if(auto* Boss=DamnationBoss.Get())Boss->Destroy();
+  DamnationBoss.Reset();
+  ApplyDamnationVictoryPresentation();
+ }
+ return Hero->ClaimDamnationLegendary(this);
+}
+bool AMoonfallArena::TryDamnationTravel(AMoonfallHeroPawn* Hero,bool bExit){
+ if(!HasAuthority()||!GetWorld()||GetNetMode()!=NM_Standalone||!IsValid(Hero)
+    ||Hero->GetWorld()!=GetWorld())return false;
+ FVector Entrance,Outside;
+ if(!GetDamnationPortalPoints(Entrance,Outside))return false;
+ if(FeaturedDivineBossId!=FName(TEXT("heaven_hell_ascendant")))return false;
+ if(Hero->HasDamnationVictory()&&!bDamnationDefeated){
+  bDamnationDefeated=true;
+  if(auto* Boss=DamnationBoss.Get())Boss->Destroy();
+  DamnationBoss.Reset();
+  ApplyDamnationVictoryPresentation();
+ }
+ const bool bRealmReady=FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))
+    &&(DamnationBoss.IsValid()||bDamnationDefeated);
+ const FVector Inside=GetStartingSanctuaryLocation();
+ const FVector Approach=bExit?Inside:Entrance;
+ if(Inside.ContainsNaN()||Outside.ContainsNaN()||Approach.ContainsNaN()
+    ||FVector::DistSquared(Inside,Outside)<FMath::Square(4000.f)
+    ||FVector::DistSquared(Inside,Entrance)<FMath::Square(4000.f))return false;
+ const bool bNear=MoonfallAscendant::PortalNear(FVector::DistSquared(Hero->GetActorLocation(),Approach));
+ if(!MoonfallAscendant::PortalAllowed(bExit,bRealmReady,bDamnationDefeated,Hero->CanUseDamnationPortal(),bNear))return false;
+ if(!bExit){
+  Hero->AdvanceDamnationQuest(this,1);
+  if(Hero->GetDamnationSealCount()<MoonfallAscendant::RequiredSeals)return false;
+ }
+ // Retry a failed completion save, but never trap the player if disk writes fail.
+ if(bExit&&bDamnationDefeated){
+  Hero->RecordDamnationVictory(this);
+  TryClaimDamnationLegendary(Hero);
+ }
+ if(!Hero->TryDamnationPortalTravel(bExit?Outside:Inside))return false;
+ if(IsValid(Hero)&&!Hero->IsActorBeingDestroyed()){
+  if(!bExit)Hero->AdvanceDamnationQuest(this,2);
+  else if(bDamnationDefeated)Hero->AdvanceDamnationQuest(this,6);
+ }
+ return true;
+}
 void AMoonfallArena::BeginPlay() {
  Super::BeginPlay();
+ if(FeaturedDivineBossId==FName(TEXT("heaven_hell_ascendant"))){
+  CreateDamnationRealm();
+  return;
+ }
  CreateBlock(FVector(0,0,-60),FVector(30,30,1));
  CreateBlock(FVector(1500,0,200),FVector(1,30,5));
  CreateBlock(FVector(-1500,0,200),FVector(1,30,5));

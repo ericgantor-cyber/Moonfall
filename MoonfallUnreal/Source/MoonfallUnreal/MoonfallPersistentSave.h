@@ -82,6 +82,13 @@ public:
  UPROPERTY() TArray<FMoonfallWorldLootRecord> PendingWorldLoot;
  // One permanent defeat bit per dungeon; older saves default to no victories.
  UPROPERTY() int32 DefeatedDungeonBossMask = 0;
+ UPROPERTY() int32 DamnationVictoryVersion = 0;
+ UPROPERTY() bool bDamnationVictory = false;
+ UPROPERTY() bool bDamnationLegendaryClaimed = false;
+ UPROPERTY() int32 DamnationQuestMilestone = 0;
+ UPROPERTY() int32 DamnationDistrictEvidence=0;
+ UPROPERTY() int32 DamnationTreasureMask=0;
+ UPROPERTY() int32 DamnationAllegiance=0;
  // 30 dungeons * 14 rooms. 0: ungenerated, positive: pending, -1: collected.
  UPROPERTY() TArray<int32> DungeonTreasureStates;
  UPROPERTY() int32 DiscoveredDungeonMask = 0;
