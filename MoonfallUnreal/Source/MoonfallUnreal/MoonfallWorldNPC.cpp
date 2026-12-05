@@ -480,7 +480,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
    FVector SpillPosition;bool bDrinkSpill=false;
-   if(Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
+   if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
       &&FVector::DistSquared2D(GetActorLocation(),SpillPosition)<=FMath::Square(150.0)
       &&FMath::Abs(GetActorLocation().Z-SpillPosition.Z)<=100.0)
     StaffCue=LastStaffPresentationCue;
@@ -740,7 +740,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
     &&(LivingIntent==TEXT("Cleaning a Spill")||LivingIntent==TEXT("Approaching a Spill"))){
   if(const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
    FVector SpillPosition;bool bDrinkSpill=false;
-   if(Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
+   if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
   }
  }
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid")))
