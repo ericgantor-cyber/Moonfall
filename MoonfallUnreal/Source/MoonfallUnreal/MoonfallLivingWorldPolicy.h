@@ -88,6 +88,34 @@ constexpr InterestProfile DailyInterest(std::uint32_t seed,unsigned day){
  return ChooseLeisure(PersonalityFor(seed),PersonalChoiceRoll(seed,day,1u))==LeisureChoice::Alternate
      ?InterestFor(seed+6u):InterestFor(seed);
 }
+// A stable personal ambition influences discretionary choices without
+// pretending that an intention alone completes an objective.
+enum class Ambition { MasterCraft, BuildCommunity, Explore, Learn, SeekPeace, EarnRespect };
+struct AmbitionProfile { Ambition Kind; const char* Name; const char* Dialogue; };
+constexpr AmbitionProfile AmbitionFor(std::uint32_t seed){
+ switch((seed/48u)%6u){
+ case 1:return {Ambition::BuildCommunity,"Build Community","I want to build a circle of people who can depend on each other."};
+ case 2:return {Ambition::Explore,"Explore","I hope to see more of the world when the roads are safe."};
+ case 3:return {Ambition::Learn,"Learn","I want to understand more than I did yesterday."};
+ case 4:return {Ambition::SeekPeace,"Seek Peace","I would like a peaceful life with time to think."};
+ case 5:return {Ambition::EarnRespect,"Earn Respect","I hope my work will earn the respect of those around me."};
+ default:return {Ambition::MasterCraft,"Master Craft","I want to become truly skilled at something of my own."};
+ }
+}
+constexpr LeisureChoice AmbitionLeisure(std::uint32_t seed,unsigned day){
+ const unsigned roll=PersonalChoiceRoll(seed,day,4u);
+ const auto goal=AmbitionFor(seed).Kind;
+ if(goal==Ambition::SeekPeace&&roll<35u)return LeisureChoice::Quiet;
+ if((goal==Ambition::MasterCraft||goal==Ambition::EarnRespect)&&roll<30u)return LeisureChoice::Preferred;
+ if((goal==Ambition::Explore||goal==Ambition::Learn)&&roll<30u)return LeisureChoice::Alternate;
+ return ChooseLeisure(PersonalityFor(seed),PersonalChoiceRoll(seed,day,1u));
+}
+constexpr InterestProfile AmbitionDailyInterest(std::uint32_t seed,unsigned day){
+ return AmbitionLeisure(seed,day)==LeisureChoice::Alternate?InterestFor(seed+6u):InterestFor(seed);
+}
+static_assert(AmbitionFor(0).Kind==Ambition::MasterCraft&&AmbitionFor(48).Kind==Ambition::BuildCommunity,"Independent stable ambition dimension");
+static_assert(AmbitionFor(288).Kind==Ambition::MasterCraft,"Bounded ambition catalog");
+static_assert(AmbitionFor(192).Kind==Ambition::SeekPeace,"Quiet life ambition");
 constexpr bool WantsEveningInn(Personality profile,unsigned roll){
  const unsigned chance=static_cast<unsigned>(25.f+profile.Sociability*65.f);
  return roll%100u<chance;
@@ -101,7 +129,12 @@ constexpr bool WantsEveningDrink(Personality profile,unsigned roll){
 enum class EveningChoice { StayHome, Socialize, Drink };
 constexpr EveningChoice DailyEveningChoice(std::uint32_t seed,unsigned day,bool scheduledDrink){
  const auto profile=PersonalityFor(seed);
- if(!WantsEveningInn(profile,PersonalChoiceRoll(seed,day,2u)))return EveningChoice::StayHome;
+ const auto goal=AmbitionFor(seed).Kind;
+ const unsigned roll=PersonalChoiceRoll(seed,day,2u);
+ // Personal goals shift the odds without making attendance compulsory.
+ const unsigned adjusted=goal==Ambition::BuildCommunity?(roll>15u?roll-15u:0u):
+     goal==Ambition::SeekPeace?(roll<85u?roll+15u:99u):roll;
+ if(!WantsEveningInn(profile,adjusted))return EveningChoice::StayHome;
  if(scheduledDrink&&WantsEveningDrink(profile,PersonalChoiceRoll(seed,day,3u)))return EveningChoice::Drink;
  return EveningChoice::Socialize;
 }
