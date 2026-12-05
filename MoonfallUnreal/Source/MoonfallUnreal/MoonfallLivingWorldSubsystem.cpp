@@ -135,6 +135,33 @@ void UMoonfallLivingWorldSubsystem::CreditUsefulNews(FName Listener,FName Speake
  if(Delta<=0||!AdjustNpcRelationship(Listener,Speaker,Delta))return;
  if(auto* List=Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){R.LastAmbientTrustAt=Time;break;}
 }
+bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(FName Speaker,FName Listener) const {
+ if(Speaker.IsNone()||Listener.IsNone()||Speaker==Listener)return false;
+ const auto* Session=GetSocialSession();if(!Session)return false;
+ const double Time=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Time)||Time<0)return false;
+ int32 Attitude=0;GetNpcRelationship(Speaker,Listener,Attitude);
+ if(Attitude<=-20)return false;
+ const auto* List=Session->Relationships.Find(Listener);
+ if(!List)return Session->Relationships.Num()<512;
+ for(const auto& R:*List)if(R.Other==Speaker)
+  return R.Score>-20&&(R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=60.0);
+ return List->Num()<64;
+}
+bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener){
+ if(!CanShareCasualConversation(Speaker,Listener))return false;
+ auto* Session=GetSocialSession();if(!Session)return false;
+ int32 Score=0;const bool bKnown=GetNpcRelationship(Listener,Speaker,Score);
+ // Small talk slowly builds familiarity, not deep friendship. Existing
+ // earned high scores remain untouched; hostile pairs are never repaired here.
+ const int32 Delta=Score<25?1:0;
+ if(!bKnown||Delta>0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
+ if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
+  R.LastAmbientTrustAt=FPlatformTime::Seconds();
+  return true;
+ }
+ return false;
+}
 bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return false;
  const double Time=Now();if(!FMath::IsFinite(Time))return false;
