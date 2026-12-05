@@ -865,6 +865,27 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
     TEXT("Bring me %d salvage. Select Turn In when ready."), GetContractSalvageCost()));
  else if (!bAmbientVisitor && Disposition != TEXT("Hostile") && Hero->GetResidentQuestState(ResidentId) == 2)
   Reaction = FText::FromString(TEXT("Our people remember your help. Thank you."));
+ // New hospitality contracts retain the actual salvage mechanic while telling
+ // the player why the supplies matter. Existing authored dialogue is untouched.
+ if(!bAmbientVisitor&&Disposition!=TEXT("Hostile")&&Hero->SupportsResidentContract(ResidentId)){
+  using namespace MoonfallQuestJournal;
+  for(int32 I=OriginalResidentCount;I<ResidentCount;++I){
+   const auto& Entry=Residents[I];
+   if(ResidentId!=FName(UTF8_TO_TCHAR(Entry.Id)))continue;
+   const int32 State=Hero->GetResidentQuestState(ResidentId);
+   const TCHAR* Purpose=SocialRole==FName(TEXT("Cook"))?TEXT("repair our kitchen equipment"):
+      SocialRole==FName(TEXT("Maid"))?TEXT("repair and furnish the guest rooms"):TEXT("keep this inn open for travelers");
+   if(State==0)
+    Reaction=FText::FromString(FString::Printf(TEXT("%s: I need %d salvage to %s. Select Accept."),
+       UTF8_TO_TCHAR(Entry.QuestTitle),Cost(I),Purpose));
+   else if(State==1)
+    Reaction=FText::FromString(FString::Printf(TEXT("%s: %d/%d salvage. Return it here when ready."),
+       UTF8_TO_TCHAR(Entry.QuestTitle),FMath::Clamp(Hero->Salvage,0,Cost(I)),Cost(I)));
+   else if(State==2)
+    Reaction=FText::FromString(FString::Printf(TEXT("Thank you for helping with %s."),UTF8_TO_TCHAR(Entry.QuestTitle)));
+   break;
+  }
+ }
  // Short-lived witness memory never changes quests or faction reputation.
  bool bWarningSpoken=false;
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
