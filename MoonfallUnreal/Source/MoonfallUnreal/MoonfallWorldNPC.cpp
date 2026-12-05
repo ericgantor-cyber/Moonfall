@@ -808,7 +808,7 @@ FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,int32 Ch
  const bool bComfortable=Mood==EMoonfallNpcMood::Calm||Mood==EMoonfallNpcMood::Warm||Mood==EMoonfallNpcMood::Loyal;
  const int32 Stage=Hero->GetCourtshipStage(ResidentId);
  const bool bRomantic=bAdultRomanticCharacter&&bOpenToHeroRomance&&RomanticPartnerId.IsNone()&&Stage>=2;
- if(!CanAcceptAffection(Gesture,CourtshipTrust(Stage,GetBondWithHero(Hero)),bAcceptFriendlyAffection,bRomantic,
+ if(!CanAcceptAffection(Gesture,EffectiveAffectionTrust(CourtshipTrust(Stage,GetBondWithHero(Hero)),Hero->GetResidentGrievance(ResidentId)),bAcceptFriendlyAffection,bRomantic,
       bComfortable&&Hero->GetFactionReputation(FactionId)>=0))
   return TEXT("I would rather not right now.");
  RecordAffectionCooldown();
@@ -821,6 +821,7 @@ FString AMoonfallWorldNPC::RequestHeroAffection(AMoonfallHeroPawn* Hero,int32 Ch
  case AffectionGesture::HighFive:return TEXT("They return your high five.");
  case AffectionGesture::Handclasp:return TEXT("They clasp your hand.");
  case AffectionGesture::Wave:return TEXT("They wave back.");
+ case AffectionGesture::Cuddle:return TEXT("They agree to cuddle with you.");
  default:return FString();
  }
 }
@@ -1026,6 +1027,13 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
  auto ResolvedMood=MoonfallWorldPolicy::ApplyMoralityMood(BaseMood,
      IsValid(Hero)?Hero->GetMoralityAlignment():0,bGuard);
  using MoonfallWorldPolicy::Mood;
+ if(IsValid(Hero)&&!bAmbientVisitor&&Hero->GetWorld()==GetWorld()&&ResolvedMood!=Mood::Afraid&&ResolvedMood!=Mood::Vigilant){
+  using namespace MoonfallWorldPolicy;
+  const auto Feeling=FeelingFor(Hero->GetResidentGrievance(ResidentId),GetBondWithHero(Hero),Hero->GetFactionReputation(FactionId));
+  if(Feeling==PersonalFeeling::Hateful)return EMoonfallNpcMood::Hateful;
+  if(Feeling==PersonalFeeling::Resentful)ResolvedMood=Mood::Resentful;
+  else if(Hero->GetResidentGrievance(ResidentId)>0&&ResolvedMood!=Mood::Resentful)ResolvedMood=Mood::Wary;
+ }
  // The historical regime colors only otherwise calm reactions. Current
  // danger, reputation, memory, trust and alignment retain precedence.
  if(ResolvedMood==Mood::Calm&&IsValid(Hero)&&Hero->GetWorld()==GetWorld()
