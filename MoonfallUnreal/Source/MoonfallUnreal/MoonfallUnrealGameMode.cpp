@@ -1080,6 +1080,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
  if(bSelectedRival){
+  const FTCHARToUTF8 RivalId(*Listener->ResidentId.ToString());
+  const auto RivalSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(RivalId.Get());
+  const unsigned TruceRoll=HashCombine(HashCombine(SpeakerSeed,RivalSeed),ChoiceWindow);
+  if(Society->TryResidentTruce(Speaker->ResidentId,Listener->ResidentId,TruceRoll)){
+   Speaker->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Reserved")),FName(TEXT("Truce")));
+   return;
+  }
   if(!Society->RecordRivalEncounter(Speaker->ResidentId,Listener->ResidentId))return;
   int32 A=0,B=0;Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,A);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,B);
