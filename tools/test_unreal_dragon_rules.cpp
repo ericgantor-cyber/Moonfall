@@ -1,0 +1,42 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonHunts.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonTactics.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonBreath.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragonLairDesign.h"
+#include <cassert>
+#include <limits>
+#include <iostream>
+int main(){
+ using namespace MoonfallDragons;
+ MoonfallDragonHunts::FLedger L;
+ for(int I=0;I<Count;++I){
+  const auto* R=MoonfallDragonRewards::Get(I);
+  const auto* B=MoonfallDragonBreath::Get(I);
+  assert(R&&B&&MoonfallDragonLairs::Design(I)&&MoonfallDragonTactics::Get(I));
+  assert(!L.Defeat(I)&&!L.Craft(I)&&!L.ToggleEquip(I));
+  assert(L.Accept(I)&&L.Objective(I,true,true,true)==1);
+  assert(L.Investigate(I)&&!L.Investigate(I)&&L.Objective(I,true,true,true)==2);
+  assert(L.Discover(I)&&L.Defeat(I)&&!L.Defeat(I));
+  assert(L.Objective(I,true,true,false)==0);
+  assert(L.Materials(I)==R->KillQuantity);
+  assert(L.Craft(I)&&!L.Craft(I)&&L.ToggleEquip(I)&&L.Equipped==I);
+  assert(L.Materials(I)==R->KillQuantity-R->Cost);
+  assert(L.Report(I)&&!L.Report(I)&&L.Materials(I)==R->KillQuantity-R->Cost+R->ReportQuantity);
+  assert(L.Objective(I,true,true,true)==-1&&L.Valid());
+  assert(MoonfallDragonBreath::Inside(*B,100.f,300.f,1.f));
+  assert(!MoonfallDragonBreath::Inside(*B,100.f,300.f,0.f));
+  assert(!MoonfallDragonBreath::Inside(*B,std::numeric_limits<float>::quiet_NaN(),300.f,1.f));
+  for(float D:{100.f,300.f,450.f}){
+   const int Pick=MoonfallDragonTactics::Pick(I,EFlightMode::Grounded,D,0,-1);
+   assert(Pick>=0&&BehaviorMove(I,EFlightMode::Grounded,unsigned(Pick))->Reach>=D+20.f);
+   assert(MoonfallDragonTactics::Pick(I,EFlightMode::Grounded,D,0,Pick)!=Pick);
+  }
+  assert(MoonfallDragonTactics::Pick(I,EFlightMode::Landing,100.f,0,-1)==-1);
+ }
+ assert(L.Victories()==Count&&L.Clues()==Count&&L.Equipped==Count-1);
+ assert(L.ToggleEquip(Count-1)&&L.Equipped==-1);
+ assert(!L.ToggleEquip(-1));
+ assert(Wounded(.25f)&&!Wounded(.26f));
+ assert(NextMode(EFlightMode::Grounded,true)==EFlightMode::Grounded);
+ auto Invalid=L;Invalid.Equipped=99;assert(!Invalid.Valid()&&Invalid.EquippedBonus().Crit==0);
+ std::cout<<"Dragon rules passed (portable only, not a native Unreal build).\n";
+}
