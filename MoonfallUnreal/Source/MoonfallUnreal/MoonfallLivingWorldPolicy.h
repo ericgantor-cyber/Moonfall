@@ -342,6 +342,39 @@ static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,60,59,0,0,Person
 static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,60,60,0,-20,PersonalityFor(1),0)==WitnessEmpathy::None,"Hostile bystander excluded");
 static_assert(ResolveWitnessEmpathy(SocialOutcome::Ordinary,80,80,80,80,PersonalityFor(1),0)==WitnessEmpathy::None,"No imagined conflict");
 static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,80,80,0,0,PersonalityFor(1),99)==WitnessEmpathy::None,"Residents need not always react");
+// A friend's emotional state is distinct from their trust toward the hero.
+// Support is voluntary, short-lived and creates no relationship score.
+constexpr bool NeedsFriendlySupport(std::string_view reaction){
+ return reaction=="Concerned"||reaction=="Disappointed"||reaction=="Tense";
+}
+constexpr bool OffersFriendlySupport(int mutual,bool leisure,bool ready,std::string_view listener,std::string_view speaker,Personality profile,unsigned roll){
+ if(mutual<60||!leisure||!ready||!NeedsFriendlySupport(listener)||NeedsFriendlySupport(speaker)||speaker=="Annoyed"||speaker=="Jealous")return false;
+ const unsigned chance=profile.Kind==Temperament::Warm?70u:profile.Kind==Temperament::Patient?60u:profile.Kind==Temperament::Dutiful?50u:30u;
+ return roll%100u<chance;
+}
+constexpr int AmbientReactionPriority(std::string_view reaction){
+ if(reaction=="Tense"||reaction=="Annoyed"||reaction=="Disappointed"||reaction=="Concerned"||reaction=="Jealous")return 2;
+ if(reaction=="Reassured"||reaction=="Hopeful")return 2;
+ if(reaction=="Pleased"||reaction=="Comfortable")return 1;
+ return 0;
+}
+constexpr const char* AmbientFeelingLine(std::string_view reaction){
+ if(reaction=="Concerned")return "I am worried about a friend.";
+ if(reaction=="Hopeful")return "I hope things are getting better between people here.";
+ if(reaction=="Tense")return "I need a little time to settle my nerves.";
+ if(reaction=="Annoyed")return "Something has been bothering me.";
+ if(reaction=="Disappointed")return "I had hoped things would go differently.";
+ if(reaction=="Jealous")return "I felt a little left out earlier.";
+ if(reaction=="Reassured")return "I feel a little more at ease now.";
+ if(reaction=="Pleased")return "I have enjoyed the company today.";
+ return nullptr;
+}
+static_assert(OffersFriendlySupport(60,true,true,"Concerned","",PersonalityFor(1),0),"Close friends offer support");
+static_assert(!OffersFriendlySupport(59,true,true,"Concerned","",PersonalityFor(1),0),"No unsolicited familiarity");
+static_assert(!OffersFriendlySupport(80,false,true,"Tense","",PersonalityFor(1),0),"Respect work and rest");
+static_assert(!OffersFriendlySupport(80,true,true,"Tense","Annoyed",PersonalityFor(1),0),"Do not force support from distressed friends");
+static_assert(AmbientReactionPriority("Concerned")>AmbientReactionPriority("Comfortable"),"Small talk must not erase concern");
+static_assert(AmbientFeelingLine("Neutral")==nullptr,"No invented emotional dialogue");
 constexpr const char* SocialReactionName(SocialReaction reaction){
  switch(reaction){
   case SocialReaction::Pleased:return "Pleased";
