@@ -329,7 +329,7 @@ class InnkeeperIntegration(unittest.TestCase):
         mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
         for token in ("EntertainmentRole::Musician","EntertainmentRole::Storyteller","EntertainmentRole::Dancing","EntertainmentRole::Listening","EntertainmentRole::ToastLeader","EntertainmentRole::CelebrationHost"):
             self.assertIn(token,policy)
-        self.assertIn("if(!InnEventLeads.Contains(Guest->SettlementId))",mode)
+        self.assertIn("if(!InnEventLeads.Contains(Guest->SettlementId)||Rank>InnEventLeadRanks.FindRef(Guest->SettlementId))",mode)
         self.assertIn("InnEventLeads.FindRef(NPC->SettlementId)==NPC",mode)
         self.assertIn("PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize",mode)
         self.assertIn("lead=lead&&activity==PatronActivity::Socialize",policy)
@@ -337,6 +337,20 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("PreviousEntertainment!=CurrentInnEntertainmentRole",npc)
         self.assertIn("OnInnEntertainmentChanged(CurrentInnCommunityEvent,CurrentInnEntertainmentRole)",npc)
         self.assertIn("GetInnCommunityEvent().IsNone()?NAME_None:CurrentInnEntertainmentRole",npc)
+
+    def test_regional_traditions_and_performer_preferences(self):
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("RegionalTraditions[6][4]",policy)
+        self.assertIn("PerformerRank(bMatching,Seed,Day)",mode)
+        self.assertIn("Interest==MoonfallWorldPolicy::Interest::Music",mode)
+        self.assertIn("Interest==MoonfallWorldPolicy::Interest::Storytelling",mode)
+        self.assertIn("GetInnkeeperScheduledEvent()",npc)
+        self.assertIn("GetInnRegionalTradition()",hero)
+        self.assertIn("GetInnkeeperScheduledEvent()",hero)
+        self.assertIn('SettlementId==FName(TEXT("Firstlight"))',npc)
 
 if __name__ == "__main__":
     unittest.main()
