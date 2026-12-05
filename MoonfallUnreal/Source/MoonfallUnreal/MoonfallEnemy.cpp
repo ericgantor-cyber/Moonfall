@@ -1051,7 +1051,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (MoonfallDragons::Profile(DragonProfileId)) {
   if (!HasAuthority()) return;
   using namespace MoonfallDragons;
-  const auto& Tactics=*MoonfallDragonTactics::Get(DragonProfileId);
+  const auto Tactics=MoonfallDragonTactics::Individual(DragonProfileId,DragonPopulationId);
   auto Mode=static_cast<EFlightMode>(DragonFlightMode);
   FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
@@ -1156,7 +1156,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    FVector Destination=DungeonHomePosition;
    if(Mode==EFlightMode::Landing) Destination=DragonLandingGoal;
    if (Mode==EFlightMode::Circling) {
-    const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f;
+    const float Angle=FMath::Fmod(Now,100.f)*0.8f + float(DragonProfileId)*0.7f + MoonfallDragonTactics::OrbitOffset(DragonProfileId,DragonPopulationId);
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
    } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) Destination.Z+=Tactics.Altitude;
    if (WindupEndsAt<0.f) {
@@ -1285,7 +1285,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove);
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId);
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);
