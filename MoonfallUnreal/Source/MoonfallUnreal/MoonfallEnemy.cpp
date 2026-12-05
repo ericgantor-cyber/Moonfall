@@ -2149,7 +2149,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bComboSecondHitPending=false;
     BossSpecialMove=0;
    }
-   // Every fourth ordinary attack can use a role-specific readable strike.
+   // Ordinary enemies use distinct role-specific readable strike cadences.
    // Preserve elite, boss and authored practice/aquatic attack schedules.
    const auto Special=MoonfallPackTactics::SpecializedStrike(TacticalPersonality,AttackSequence,
        !bBoss&&!bElite&&!bSanctuaryPractice&&!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))),
