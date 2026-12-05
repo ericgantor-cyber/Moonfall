@@ -544,6 +544,12 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
  if(DesiredCue!=DesiredActivityPresentationCue){
   const FName Previous=ActiveActivityPresentationCue;
   DesiredActivityPresentationCue=DesiredCue;
+  // Activity sound does not depend on an assigned animation montage or reduced motion.
+  const FName WorkSound=DesiredCue==FName(TEXT("Inn.Cook"))?FName(TEXT("KitchenWork")):
+   DesiredCue==FName(TEXT("Inn.Serve"))?FName(TEXT("TavernServe")):
+   DesiredCue==FName(TEXT("Inn.Eat"))?FName(TEXT("TavernEat")):
+   DesiredCue==FName(TEXT("Inn.Drink"))?FName(TEXT("TavernDrink")):NAME_None;
+  if(!WorkSound.IsNone())UMoonfallSfxSubsystem::Emit(this,WorkSound,GetActorLocation());
   ActiveActivityPresentationCue=NAME_None;
   bActivityCueCompleted=false;
   ActivityCueRetryUntil=-1.0;
@@ -797,6 +803,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
       &&Regional==RegionRoutine::Normal&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
       &&!MoonfallLivingSimulation::Severe(Weather)&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0);
+ // Reuse the routine pulse for audible forge work even with reduced motion.
+ if(bForgeWork)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("ForgeWork")),GetActorLocation());
  if(bForgeWork||ForgeVisualParts.Num())RefreshForgeVisual(bForgeWork,HeroLocation);
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
