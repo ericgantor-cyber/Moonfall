@@ -70,6 +70,10 @@ public:
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
  void UnregisterLivingResident(AMoonfallWorldNPC* Resident);
+ // Transient spill incidents: at most one per settlement, bounded globally.
+ void RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink);
+ bool GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const;
+ bool CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  // Called only after a confirmed player-caused resident death commits.
  void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
  // World-local single-player status; no persistent bounty or morality coupling.
@@ -147,6 +151,12 @@ private:
  bool bLivingResidentCacheInitialized = false;
  TWeakObjectPtr<AMoonfallArena> LivingArena;
  TArray<TWeakObjectPtr<AMoonfallWorldNPC>> LivingResidents;
+ struct FInnSpillIncident {
+  FVector Position=FVector::ZeroVector;
+  double ExpiresAt=0.0;
+  bool bDrink=false;
+ };
+ TMap<FName,FInnSpillIncident> InnSpills;
  // Round-robin slices 20 nearby residents every four seconds. Registers
  // more than one settlement without unbounded per-pulse NPC updates.
  int32 NextResidentPulseIndex = 0;
