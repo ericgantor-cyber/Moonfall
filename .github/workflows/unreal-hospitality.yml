@@ -1,0 +1,22 @@
+name: UE5 hospitality source regression
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/**'
+      - 'tools/test_unreal_innkeeper_hospitality.py'
+      - '.github/workflows/unreal-hospitality.yml'
+  push:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/**'
+      - 'tools/test_unreal_innkeeper_hospitality.py'
+      - '.github/workflows/unreal-hospitality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hospitality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run hospitality source regression tests
+        run: python3 -m unittest -v tools.test_unreal_innkeeper_hospitality
