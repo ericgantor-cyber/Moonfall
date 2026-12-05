@@ -157,19 +157,45 @@ inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float 
  }
  return {};
 }
+// Prefer different attack families based on temperament and current range.
+constexpr int Preference(int Id,ETemperament Kind,EFlightMode Mode,const FMove* M,float Distance){
+ const auto* P=Profile(Id);
+ if(!P||!M||Kind==ETemperament::Baseline)return 0;
+ if(Mode==EFlightMode::Hovering){
+  if(Kind==ETemperament::Skydancer||Kind==ETemperament::Relentless)return M==&P->Flight?3:0;
+  return M==&P->Breath?3:0;
+ }
+ if(Mode!=EFlightMode::Grounded)return 0;
+ switch(Kind){
+ case ETemperament::Relentless:return Distance<210.f&&M==&Bite?4:Distance<270.f&&M==&Wing?3:0;
+ case ETemperament::Skydancer:return M==&Wing?4:M==&P->Breath?2:0;
+ case ETemperament::Sentinel:return M->Shape==EShape::Ring&&Distance<260.f?4:M==&P->Breath?3:0;
+ case ETemperament::Stalker:return M==&Tail&&Distance<230.f?4:M->Shape==EShape::Line?3:0;
+ default:return 0;
+ }
+}
+constexpr float AttackRecovery(int Species,int PopulationId,const FMove* Move){
+ const auto T=Individual(Species,PopulationId);
+ if(!Move||Temperament(Species,PopulationId)==ETemperament::Baseline)return T.Recovery;
+ return Bounded(T.Recovery+(Move->DamageScale>=1.7f?.45f:Move->DamageScale>=1.5f?.25f:0.f),1.5f,3.f);
+}
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
 inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
+ const auto Kind=Temperament(Id,PopulationId);
  const unsigned N=Mode==EFlightMode::Hovering?2u:Mode==EFlightMode::Grounded?7u:0u;
+ const auto* Last=Previous>=0&&unsigned(Previous)<N?BehaviorMove(Id,Mode,unsigned(Previous)):nullptr;
  int Best=-1,BestScore=-1000;
  for(unsigned I=0;I<N;++I) {
   const unsigned Slot=(Cursor+I)%N;
   const auto* M=BehaviorMove(Id,Mode,Slot);
   if(!M||Distance>M->Reach-20.f)continue;
   int Score=0;
-  if(int(Slot)==Previous)Score-=100;
+  if(M==Last)Score-=100;
+  if(int(Slot)==Previous)Score-=1;
+  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I);
   const bool Melee=M==&Bite||M==&Tail||M==&Wing;
   if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T.Aggressive?4:2;
   if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;
