@@ -319,6 +319,16 @@ int main(){
   assert(updates==20);
  }
  for(int i=0;i<80;++i)assert(crowdedVisits[i]==(i<40?2:0));
+ // Full expanded hospitality registry: every resident receives a turn.
+ int expandedVisits[ResidentRegistryBudget]={};
+ nextCursor=0;
+ for(int pulse=0;pulse<7;++pulse){
+  int updates=0;
+  nextCursor=ProcessNearbyResidents(nextCursor,ResidentRegistryBudget,
+   [](int){return true;},[&](int i){++expandedVisits[i];++updates;});
+  assert(updates==ResidentBudget);
+ }
+ for(int i=0;i<ResidentRegistryBudget;++i)assert(expandedVisits[i]>=1&&expandedVisits[i]<=2);
  // Sparse/empty/invalid registries must not run any routines or divide by 0.
  int calls=0;
  assert(ProcessNearbyResidents(17,0,
@@ -1346,7 +1356,7 @@ int main(){
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split(
             "void AMoonfallUnrealGameMode::SpawnDungeonBatch()",1)[0]
         self.assertIn("constexpr int ResidentBudget=20;",policy)
-        self.assertIn("constexpr int ResidentRegistryBudget=80;",policy)
+        self.assertIn("constexpr int ResidentRegistryBudget=128;",policy)
         self.assertIn("ResidentWindowIndex(int cursor,int step,int registered)",policy)
         self.assertIn("int32 NextResidentPulseIndex = 0;",header)
         self.assertIn("ProcessNearbyResidents(",pulse)
@@ -1378,7 +1388,7 @@ int main(){
         self.assertNotIn("Checked <",search)
         self.assertIn("Candidate->CanHeroInteract(this)",search)
         self.assertIn("DistSq < BestDistSq",search)
-        self.assertIn("constexpr int ResidentRegistryBudget=80;",policy)
+        self.assertIn("constexpr int ResidentRegistryBudget=128;",policy)
         self.assertIn("Visitor->bAmbientVisitor=true;",mode)
         # Nearest-NPC lookups are input-triggered, never performed per frame.
         self.assertIn("AMoonfallWorldNPC* Resident = GetNearestResidentNPC();",
