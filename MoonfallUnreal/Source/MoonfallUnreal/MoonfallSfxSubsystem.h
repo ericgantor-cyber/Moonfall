@@ -5,6 +5,8 @@
 
 class USoundBase;
 class USoundAttenuation;
+class UAudioComponent;
+class APawn;
 
 // Presentation only: one bounded bank per game world, never a gameplay authority.
 UCLASS()
@@ -19,7 +21,17 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Audio")
  float GetSfxVolume() const { return SfxVolume; }
  static void Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D=false,USoundBase* Override=nullptr);
+ // Local listener only; two managed layers, no ambient actor scan or timer.
+ void RefreshAmbience(const APawn* Listener,bool bSubmerged,bool bEnabled);
 private:
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
+ TWeakObjectPtr<const APawn> AmbienceListener;
+ FName RegionAmbienceCue=NAME_None;
+ FName WeatherAmbienceCue=NAME_None;
+ double NextAmbienceRefresh=-1.0;
+ void StopAmbience();
+ void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain);
  UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
  UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
  float SfxVolume=1.f;
