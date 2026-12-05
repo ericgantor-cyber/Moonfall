@@ -25,10 +25,16 @@ public:
  void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMusicVolume(float Volume);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMasterVolume(float Volume);
 private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringMusic;
+ TArray<TWeakObjectPtr<UAudioComponent>> ActiveSfx;
+ float MasterVolume=1.f;
+ void RefreshSfxGains();
+ void UpdateMusicLayer(FName Desired);
  FName MusicCue=NAME_None;
  double BossMusicUntil=-1.0;
  TWeakObjectPtr<AActor> BossMusicSource;
