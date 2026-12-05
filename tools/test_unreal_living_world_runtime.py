@@ -3107,4 +3107,23 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("OtherRig->PlayPresentationCue(Cue)",npc)
         self.assertIn("CharacterRig->StopPresentationCue(Cue)",npc)
 
+    def test_courtship_is_persistent_bounded_and_independent_of_quest_bonds(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        for token in ("CourtshipResident","CourtshipStage","CourtshipDates"):
+            self.assertIn(token,save)
+            self.assertIn("Save->"+token,hero)
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        for token in ("CourtshipEligibleId","bAdultRomanticCharacter","bOpenToHeroRomance","RomanticPartnerId.IsNone()","DateCount(CourtshipDates)<2","CourtshipDates&Bit","bConfirmCourtshipEnd","SaveWorldProgress()","CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates"):
+            self.assertIn(token,action)
+        for token in ("ChangeResidentBond","AwardSupplyEscortCoins","ResidentQuestStates.Add"):
+            self.assertNotIn(token,action)
+        self.assertIn("CourtshipTrust(Stage,GetBondWithHero(Hero))",npc)
+        self.assertIn("CourtshipActionCount+2",hero)
+        self.assertIn("CourtshipLabel(I)",hud)
+        self.assertIn("ValidCourtship",policy)
+
 if __name__=="__main__":unittest.main()
