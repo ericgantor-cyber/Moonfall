@@ -5557,7 +5557,8 @@ int32 AMoonfallHeroPawn::GetMoralityPathQuestProgress(int32 Path) const {
   const bool bAid=*Choice==static_cast<int32>(MoralityChoice::Generosity)
        ||*Choice==static_cast<int32>(MoralityChoice::Mercy)
        ||*Choice==static_cast<int32>(MoralityChoice::ProtectSettlement);
-  const bool bThreat=*Choice==static_cast<int32>(MoralityChoice::Cruelty);
+  const bool bThreat=*Choice==static_cast<int32>(MoralityChoice::Cruelty)
+       ||*Choice==static_cast<int32>(MoralityChoice::Betrayal);
   const bool bService=*Choice==static_cast<int32>(MoralityChoice::HelpResident)
        &&Path==2&&GetResidentQuestState(Key.Resident)==2;
   if((Path==0&&bAid)||(Path==1&&bThreat)||bService)++Progress;
