@@ -59,6 +59,16 @@ static_assert(PatronFor(21,2,true,true)==PatronActivity::Drink,"Evening drinks")
 static_assert(PatronFor(21,1,true,true)==PatronActivity::Socialize,"Sober patrons");
 static_assert(PatronFor(21,2,true,false)==PatronActivity::None,"Emergency interrupts visitors");
 static_assert(PatronFor(21,2,false,true)==PatronActivity::None,"Role exclusions");
+// A spill is presentation only. Check once on beginning a serving/eating
+// action, or once when that action is interrupted by danger.
+constexpr bool CanSpill(bool carrying,bool starting,bool interruptedByDanger,unsigned seed){
+ return carrying&&(interruptedByDanger||(starting&&seed%16u==0u));
+}
+static_assert(CanSpill(true,true,false,16),"Occasional spill");
+static_assert(!CanSpill(true,true,false,17),"Most servings remain intact");
+static_assert(CanSpill(true,false,true,17),"Startled carrier can spill");
+static_assert(!CanSpill(true,false,false,16),"No repeated spill on unchanged activity");
+static_assert(!CanSpill(false,true,true,0),"Empty hands cannot spill");
 constexpr bool IsDrink(int choice){return choice>=5&&choice<=7;}
 constexpr bool ValidService(int choice){return choice>=3&&choice<=7;}
 constexpr int DrinkDuration(int choice){return choice==5?45:choice==6?75:choice==7?120:0;}
