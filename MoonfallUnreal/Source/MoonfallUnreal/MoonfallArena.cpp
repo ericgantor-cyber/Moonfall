@@ -906,6 +906,30 @@ void AMoonfallArena::BeginPlay() {
    }
   }
  }
+ // Dedicated kitchen staff use stable service IDs, not persistent quest contracts.
+ const auto SpawnInnCook=[this](const FString& InnId,const TCHAR* Name,const FName Settlement,
+                              const FName Faction,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName CookId(*(InnId+TEXT("_cook")));
+  UClass* CookClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(CookId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))CookClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Cook=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(CookClass,Pose,this);
+  if(!IsValid(Cook))return;
+  Cook->ResidentId=CookId;
+  Cook->DisplayName=FText::FromString(Name);
+  Cook->Greeting=FText::FromString(TEXT("Fresh food from the kitchen. Ask the innkeeper for today's meals."));
+  Cook->SettlementId=Settlement;
+  Cook->FactionId=Faction;
+  Cook->RaceId=Race;
+  Cook->SocialRole=FName(TEXT("Cook"));
+  Cook->InteractRange=300.f;
+  Cook->FinishSpawning(Pose);
+ };
+ SpawnInnCook(TEXT("PipHearthfoot"),TEXT("Elsie Hearth"),FName(TEXT("Crossroads")),
+    FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-850.f,-680.f,60.f));
  // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
  // Use the road's existing collision-backed surface; shelters are nonblocking.
  if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
@@ -924,6 +948,11 @@ void AMoonfallArena::BeginPlay() {
    {5,0,TEXT("inn_eclipse_moon"),TEXT("The Last Moon"),TEXT("Selene Dusk"),TEXT("waystation_eclipse"),TEXT("MoonCoven"),9},
    {5,1,TEXT("inn_eclipse_raven"),TEXT("The Black Raven"),TEXT("Lucan Night"),TEXT("inn_eclipse_raven"),TEXT("MoonCoven"),0}
   };
+  static const TCHAR* CookNames[]={TEXT("Tessa Coal"),TEXT("Oric Pepper"),TEXT("Nessa Thyme"),
+   TEXT("Galen Moss"),TEXT("Bera Flint"),TEXT("Merrin Brass"),TEXT("Jory Soot"),
+   TEXT("Astrid Snow"),TEXT("Borin Frost"),TEXT("Vela Dusk"),TEXT("Corvin Ash")};
+  static_assert(UE_ARRAY_COUNT(CookNames)==UE_ARRAY_COUNT(Inns),"One cook per regional inn");
+  int32 CookIndex=0;
   auto* Shelter=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnShelters"));
   if(IsValid(Shelter)){
    Shelter->SetupAttachment(GetRootComponent());
@@ -935,6 +964,7 @@ void AMoonfallArena::BeginPlay() {
    Shelter->RegisterComponent();
   }
   for(const auto& Inn:Inns){
+   const TCHAR* CookName=CookNames[CookIndex++];
    const float Center=(static_cast<float>(Inn.Zone*5+2)-14.5f)*1350.f;
    const FVector Local(Center+(Inn.Slot==0?0.f:1350.f),Inn.Slot==0?-2100.f:-2300.f,60.f);
    const FTransform Pose(GetActorRotation(),GetActorTransform().TransformPosition(Local));
@@ -954,6 +984,8 @@ void AMoonfallArena::BeginPlay() {
    Keeper->SocialRole=FName(TEXT("Innkeeper"));
    Keeper->InteractRange=300.f;
    Keeper->FinishSpawning(Pose);
+   SpawnInnCook(Inn.Id,CookName,FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
+      GetActorTransform().TransformPosition(Local+FVector(-220.f,-200.f,0.f)));
    // Independent roadside settlements otherwise have no eligible patrons.
    // Emberwatch's existing scout/merchant are excluded by hospitality policy.
    if(Inn.Slot==1 || Inn.Zone==0){
