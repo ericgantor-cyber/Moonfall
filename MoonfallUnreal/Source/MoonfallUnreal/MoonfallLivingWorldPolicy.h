@@ -8,6 +8,14 @@ inline int AmbientTrustDelta(int score,int confidence,double elapsed){
  if(score<0||score>=30||confidence<56||confidence>100||!std::isfinite(elapsed)||elapsed<60.0)return 0;
  return 1;
 }
+// Shared activities can build stronger friendships than incidental small talk.
+constexpr int CasualTrustDelta(int score,bool sharedActivity){
+ const int cap=sharedActivity?65:25;
+ return score<=-20||score>=cap?0:(sharedActivity&&score<cap-1?2:1);
+}
+static_assert(CasualTrustDelta(24,false)==1&&CasualTrustDelta(25,false)==0,"Small talk cap");
+static_assert(CasualTrustDelta(63,true)==2&&CasualTrustDelta(64,true)==1&&CasualTrustDelta(65,true)==0,"Shared activity cap");
+static_assert(CasualTrustDelta(-20,true)==0&&CasualTrustDelta(100,true)==0,"Hostility and existing loyalty protected");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
