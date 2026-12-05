@@ -2676,6 +2676,20 @@ int main(){
         self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
+    def test_crossroads_innkeeper_character_isolated(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        loop=arena.split("for (const FResident& Resident : Residents)",1)[1].split("const int32 Count",1)[0]
+        self.assertIn("TSubclassOf<AMoonfallWorldNPC> CrossroadsInnkeeperClass;",header)
+        self.assertIn('const bool bInnkeeper=FName(Resident.Role)==FName(TEXT("Innkeeper"));',loop)
+        self.assertIn("if(bInnkeeper && CrossroadsInnkeeperClass",loop)
+        self.assertIn("CLASS_Abstract",loop)
+        self.assertIn("ResidentClass=AMoonfallWorldNPC::StaticClass();",loop)
+        self.assertIn("SpawnActorDeferred<AMoonfallWorldNPC>(ResidentClass,ResidentTransform)",loop)
+        for field in ("ResidentId", "RaceId", "FactionId", "SettlementId", "SocialRole"):
+            self.assertLess(loop.index("Person->"+field),loop.index("Person->FinishSpawning(ResidentTransform)"))
+        self.assertIn("if(bInnkeeper) {",loop)
+
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()

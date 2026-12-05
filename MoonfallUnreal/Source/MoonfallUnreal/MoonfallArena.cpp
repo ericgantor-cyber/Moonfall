@@ -884,14 +884,26 @@ void AMoonfallArena::BeginPlay() {
   {TEXT("Ashscale"), 11, TEXT("AshenClans"), TEXT("Elder"), FVector(-600.f,1050.f,60.f)}
  };
  for (const FResident& Resident : Residents) {
-  if (AMoonfallWorldNPC* Person = GetWorld()->SpawnActor<AMoonfallWorldNPC>(
-      AMoonfallWorldNPC::StaticClass(), GetActorLocation() + Resident.Offset, FRotator::ZeroRotator)) {
+  const bool bInnkeeper=FName(Resident.Role)==FName(TEXT("Innkeeper"));
+  const FTransform ResidentTransform(FRotator::ZeroRotator, GetActorLocation()+Resident.Offset);
+  // Only Pip can select this authored appearance. Configure identity before BeginPlay.
+  UClass* ResidentClass=AMoonfallWorldNPC::StaticClass();
+  if(bInnkeeper && CrossroadsInnkeeperClass && !CrossroadsInnkeeperClass->HasAnyClassFlags(CLASS_Abstract))
+   ResidentClass=CrossroadsInnkeeperClass.Get();
+  AMoonfallWorldNPC* Person=bInnkeeper
+   ? GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(ResidentClass,ResidentTransform)
+   : GetWorld()->SpawnActor<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),GetActorLocation()+Resident.Offset,FRotator::ZeroRotator);
+  if(Person) {
    Person->DisplayName = FText::FromString(Resident.Name);
    Person->ResidentId = FName(FString(Resident.Name).Replace(TEXT(" "), TEXT("")));
    Person->RaceId = Resident.Race;
    Person->FactionId = FName(Resident.Faction);
    Person->SettlementId = FName(TEXT("Crossroads"));
    Person->SocialRole = FName(Resident.Role);
+   if(bInnkeeper) {
+    Person->Greeting=FText::FromString(TEXT("Welcome in, traveler. Take a seat by the fire; you look like you could use a proper meal."));
+    Person->FinishSpawning(ResidentTransform);
+   }
   }
  }
  const int32 Count = FMath::Clamp(EnemyCount,0,12);
