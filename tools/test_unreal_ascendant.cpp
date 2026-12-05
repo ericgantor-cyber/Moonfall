@@ -168,6 +168,23 @@ int main(){
   assert(DistrictPathClear(site.KX,site.KY)&&DistrictPathClear(site.WX,site.WY)&&DistrictPathClear(site.GX,site.GY));
  }
  assert(evidence==511&&!D::Active(evidence));
+ assert(ReliquaryBlockCount==21);
+ assert(D::ClaimTreasure(0,0,0)==-1);
+ int treasures=0;
+ for(int i=0;i<3;++i){
+  const auto& r=D::Reliquaries[i];
+  assert(ReliquaryPathClear(r.X,r.Y));
+  treasures=D::ClaimTreasure(treasures,evidence,i);
+  assert(treasures>=0&&D::ValidTreasures(treasures,evidence));
+  assert(D::ClaimTreasure(treasures,evidence,i)==-1);
+ }
+ assert(treasures==7&&!D::ValidTreasures(7,0));
+ assert(D::ClaimTreasure(0,evidence,-1)==-1);
+ for(int y=-11600;y<=-9600;y+=25){
+  if(y>=-11100){assert(ReliquaryPathClear(-5500.f,float(y)));assert(ReliquaryPathClear(5500.f,float(y)));}
+ }
+ for(int y=-16200;y<=-14700;y+=25)assert(ReliquaryPathClear(0.f,float(y)));
+
  assert(ForecourtBlockCount==16);
  assert(ForecourtClear(0.f,ForecourtEntranceY)&&ForecourtClear(0.f,ForecourtReturnY));
  assert(ForecourtEntranceY<-5150.f&&ForecourtReturnY<-5150.f);
