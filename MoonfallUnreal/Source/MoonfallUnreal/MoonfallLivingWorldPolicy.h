@@ -72,6 +72,36 @@ constexpr bool LeisureWindow(float hour,unsigned seed,bool safe,bool ordinaryRol
  return safe&&ordinaryRole&&idle&&hour>=19.f&&hour<22.f&&
      (static_cast<unsigned>((hour-19.f)*2.f)+seed%3u)%3u!=0u;
 }
+// Stable daily choice, independent of actor tick frequency or spawn order.
+constexpr unsigned PersonalChoiceRoll(std::uint32_t seed,unsigned day,unsigned purpose){
+ std::uint32_t value=seed^(day*0x9e3779b9u)^(purpose*0x85ebca6bu);
+ value^=value>>16;value*=0x7feb352du;value^=value>>15;value*=0x846ca68bu;value^=value>>16;
+ return value%100u;
+}
+enum class LeisureChoice { Preferred, Alternate, Quiet };
+constexpr LeisureChoice ChooseLeisure(Personality profile,unsigned roll){
+ const unsigned choice=roll%100u;
+ const unsigned quiet=profile.Kind==Temperament::Reserved?30u:15u;
+ return choice<quiet?LeisureChoice::Quiet:choice<quiet+20u?LeisureChoice::Alternate:LeisureChoice::Preferred;
+}
+constexpr InterestProfile DailyInterest(std::uint32_t seed,unsigned day){
+ return ChooseLeisure(PersonalityFor(seed),PersonalChoiceRoll(seed,day,1u))==LeisureChoice::Alternate
+     ?InterestFor(seed+6u):InterestFor(seed);
+}
+constexpr bool WantsEveningInn(Personality profile,unsigned roll){
+ const unsigned chance=static_cast<unsigned>(25.f+profile.Sociability*65.f);
+ return roll%100u<chance;
+}
+constexpr bool WantsEveningDrink(Personality profile,unsigned roll){
+ const unsigned chance=profile.Kind==Temperament::Dutiful?25u:profile.Kind==Temperament::Warm?55u:40u;
+ return roll%100u<chance;
+}
+static_assert(ChooseLeisure(PersonalityFor(2),25)==LeisureChoice::Quiet,"Reserved resident may prefer solitude");
+static_assert(ChooseLeisure(PersonalityFor(1),25)==LeisureChoice::Alternate,"Other interests remain possible");
+static_assert(ChooseLeisure(PersonalityFor(1),99)==LeisureChoice::Preferred,"Preferred hobby remains common");
+static_assert(WantsEveningInn(PersonalityFor(1),65)&&!WantsEveningInn(PersonalityFor(2),65),"Personality affects optional outings");
+static_assert(!WantsEveningDrink(PersonalityFor(5),30)&&WantsEveningDrink(PersonalityFor(1),30),"Residents can decline drinks");
+static_assert(PersonalChoiceRoll(42,1,2)<100u,"Bounded daily choice");
 constexpr bool IsSocialInterest(Interest kind){return kind==Interest::Music||kind==Interest::Storytelling;}
 static_assert(InterestFor(0).Kind==Interest::Reading&&InterestFor(6).Kind==Interest::Music,"Separate temperament and interest dimensions");
 static_assert(InterestFor(48).Kind==Interest::Reading,"Bounded interest catalog");
