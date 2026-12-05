@@ -223,6 +223,40 @@ static_assert(!CanAcceptAffection(AffectionGesture::HoldHands,100,true,false,tru
 static_assert(!CanAcceptAffection(AffectionGesture::CheekKiss,100,true,false,true),"No inferred romance");
 static_assert(AffectionForChoice(7)==AffectionGesture::None&&AffectionChoiceLabel(-1)==nullptr,"Invalid choice");
 static_assert(AffectionForChoice(6)==AffectionGesture::Wave,"All seven choices");
+// Separate romance record: no quest, currency, or friendship XP rewards.
+enum class CourtshipStage { None, Interested, Courting, Partners };
+enum class CourtshipAction { Flirt, ShareStory, ShareMeal, WatchStars, Commit, End };
+constexpr int CourtshipActionCount=6;
+constexpr bool ValidCourtship(bool hasPartner,int stage,int dates){
+ return stage>=0&&stage<=3&&dates>=0&&dates<=7&&
+     (hasPartner==(stage!=0))&&(stage>=2||dates==0)&&(stage!=3||dates==3||dates==5||dates==6||dates==7);
+}
+constexpr int DateBit(int choice){return choice>=1&&choice<=3?1<<(choice-1):0;}
+constexpr int DateCount(int mask){return (mask&1?1:0)+(mask&2?1:0)+(mask&4?1:0);}
+constexpr int CourtshipTrust(int stage,int bond){
+ if(bond<0)return bond;
+ const int minimum=stage==3?85:stage==2?70:stage==1?30:0;
+ return bond>minimum?bond:minimum;
+}
+constexpr const char* CourtshipLabel(int choice){
+ switch(choice){
+ case 0:return "Express romantic interest";
+ case 1:return "Share a personal story";
+ case 2:return "Invite them to share a meal";
+ case 3:return "Talk about the night sky";
+ case 4:return "Ask to become partners";
+ case 5:return "End the relationship";
+ default:return nullptr;
+ }
+}
+constexpr bool CourtshipEligibleId(std::string_view id){
+ return id=="inn_ashen_ember_guest_1"||id=="inn_ashen_ember_guest_2"||
+        id=="inn_moonveil_leaf_guest_2"||id=="inn_moonveil_leaf_guest_3";
+}
+static_assert(ValidCourtship(false,0,0)&&ValidCourtship(true,3,3),"Valid relationship records");
+static_assert(!ValidCourtship(true,3,1)&&!ValidCourtship(false,2,3),"Reject inconsistent records");
+static_assert(CourtshipTrust(3,-5)==-5&&CourtshipTrust(3,0)==85,"Romance never erases distrust");
+static_assert(DateCount(7)==3&&DateBit(4)==0,"Unique dates only");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
