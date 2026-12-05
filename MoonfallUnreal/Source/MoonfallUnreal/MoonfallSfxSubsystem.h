@@ -1,0 +1,30 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "MoonfallSfxSubsystem.generated.h"
+
+class USoundBase;
+class USoundAttenuation;
+
+// Presentation only: one bounded bank per game world, never a gameplay authority.
+UCLASS()
+class MOONFALLUNREAL_API UMoonfallSfxSubsystem : public UWorldSubsystem
+{
+ GENERATED_BODY()
+public:
+ virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+ virtual void Deinitialize() override;
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio")
+ void SetSfxVolume(float Volume);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Audio")
+ float GetSfxVolume() const { return SfxVolume; }
+ static void Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D=false,USoundBase* Override=nullptr);
+private:
+ UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
+ UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
+ float SfxVolume=1.f;
+ double WindowStart=-1.0;
+ int32 WindowCount=0;
+ TMap<FName,double> LastCueAt;
+ void Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override);
+};
