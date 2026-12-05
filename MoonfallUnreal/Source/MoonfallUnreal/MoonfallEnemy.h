@@ -276,6 +276,7 @@ private:
  int32 DragonLandingCandidate=0;
  float DragonLandingRetryAt=-1.f;
  void CancelDragonAttack();
+ void FinishDragonAbility(unsigned Family,float Now);
 
  bool bDragonGroundedPermanently = false;
  bool bDragonForcedLanding=false;

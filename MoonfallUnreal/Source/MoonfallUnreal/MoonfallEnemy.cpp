@@ -188,9 +188,22 @@ void AMoonfallEnemy::UpdateDragonPreviewArt(float Now,bool bReduceMotion) {
  if(!DragonRightWing->GetRelativeRotation().Equals(Right,0.25f))DragonRightWing->SetRelativeRotation(Right);
 }
 
+void AMoonfallEnemy::FinishDragonAbility(unsigned Family,float Now) {
+ MoonfallDragonTactics::FFamilyRecovery Recovery{DragonFamilyReadyAt[0],DragonFamilyReadyAt[1],DragonFamilyReadyAt[2]};
+ Recovery.Finish(DragonProfileId,DragonPopulationId,Family,Now);
+ DragonFamilyReadyAt[0]=Recovery.BreathAt;
+ DragonFamilyReadyAt[1]=Recovery.DiveAt;
+ DragonFamilyReadyAt[2]=Recovery.PowerAt;
+}
+
 void AMoonfallEnemy::CancelDragonAttack() {
  if(!MoonfallDragons::Profile(DragonProfileId))return;
  const bool bWasDiving=bDragonDiveActive;
+ if(GetWorld()){
+  const float Now=GetWorld()->GetTimeSeconds();
+  if(bWasDiving)FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+  if(DragonBreathPulses>0)FinishDragonAbility(MoonfallDragonTactics::FamilyBreath,Now);
+ }
  bDragonDiveActive=false;
  DragonBreathPulses=0;
  DragonBreathNextAt=-1.f;DragonBreathEndsAt=-1.f;DragonDiveDeadline=-1.f;
@@ -1199,6 +1212,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
    if(DragonBreathPulses==0) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyBreath,Now);
+    DragonBreathNextAt=-1.f;DragonBreathEndsAt=-1.f;
     NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Tactics.Recovery);
     DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(static_cast<EFlightMode>(DragonFlightMode))));
     OnDragonBehaviorChanged(DragonBehavior);
@@ -1209,6 +1224,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if(bDragonDiveActive) {
    const auto* Move=BehaviorMove(DragonProfileId,EFlightMode::Hovering,DragonCommittedSequence);
    if(bGroundOnly||!Move||!FMath::IsFinite(DragonDiveDeadline)||Now>=DragonDiveDeadline||DragonDiveEnd.ContainsNaN()||Now<PostureBrokenUntil) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+    DragonDiveDeadline=-1.f;
     bDragonDiveActive=false;
     ChangeMode(EFlightMode::Landing);
     return;
@@ -1229,13 +1246,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Closest);
      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
      if(bParried)ApplyPostureDamage(ParryPostureDamage);else OnEnemyAttack();
-     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+     if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->Health<=0.f)return;
     }
    }
    // A synchronous parry/posture break already initialized forced descent.
    if(bDragonForcedLanding)return;
    const float Remaining=float(FVector::Dist(Actual,DragonDiveEnd));
    if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,Remaining)) {
+    FinishDragonAbility(MoonfallDragonTactics::FamilyDive,Now);
+    DragonDiveDeadline=-1.f;
     if(bRegionalTactics&&(!Hit.bBlockingHit||bDragonDiveHit))
      DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,5u,bDragonDiveHit);
     bDragonDiveActive=false;

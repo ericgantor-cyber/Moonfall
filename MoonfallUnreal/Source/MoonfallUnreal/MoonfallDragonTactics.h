@@ -413,6 +413,16 @@ struct FFamilyRecovery {
   if(!std::isfinite(Now)||Now<0.f)return 0u;
   return FamilyBasic|(Now>=BreathAt?FamilyBreath:0u)|(Now>=DiveAt?FamilyDive:0u)|(Now>=PowerAt?FamilyPower:0u);
  }
+ // Sustained attacks finish their family cooldown after actual completion.
+ // Interrupted windups still retain their original commitment deadline.
+ void Finish(int Species,int PopulationId,unsigned Family,float Now){
+  if(!std::isfinite(Now)||Now<0.f)return;
+  const float Cooldown=FamilyCooldown(Species,PopulationId,Family);
+  if(Cooldown<=0.f)return;
+  if(Family==FamilyBreath)BreathAt=ExtendRecovery(BreathAt,Now,Cooldown);
+  if(Family==FamilyDive)DiveAt=ExtendRecovery(DiveAt,Now,Cooldown);
+  if(Family==FamilyPower)PowerAt=ExtendRecovery(PowerAt,Now,Cooldown);
+ }
  void Commit(int Species,int PopulationId,const FMove* Move,float Now){
   if(!Move||!std::isfinite(Now)||Now<0.f)return;
   const unsigned Family=AttackFamily(Species,Move);
