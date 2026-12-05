@@ -77,6 +77,22 @@ names = (
     "DragonBite",
     "DragonFeed",
     "DragonDefeat",
+    "NpcPrepare",
+    "NpcLinen",
+    "NpcWelcome",
+    "NpcRead",
+    "NpcHandcraft",
+    "NpcGarden",
+    "NpcMusic",
+    "NpcTrade",
+    "NpcSocial",
+    "PlayerMeal",
+    "PlayerDrink",
+    "PlayerRest",
+    "CraftSuccess",
+    "LevelUp",
+    "QuestComplete",
+    "EquipSuccess",
 )
 for name in names:
     if not (source / (name + ".wav")).is_file():
