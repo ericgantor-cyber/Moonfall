@@ -149,6 +149,12 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("!CanOpenResidentTopics()", reply)
         self.assertNotIn("SaveWorldProgress", reply)
         self.assertNotIn("ChangeResidentBond", reply)
+        self.assertIn("PersonalReply(Role.Get(),Perspective::Work)", reply)
+        self.assertIn("PersonalReply(Role.Get(),Perspective::Values)", reply)
+        self.assertIn("PersonalReply(Role.Get(),Perspective::Hopes)", reply)
+        self.assertIn("ResidentMemory::ThreatenedButHelped", reply)
+        self.assertIn("Bond>=60", reply)
+        self.assertIn("PerspectiveCoverage()", catalog)
 
     def test_named_personal_dialogue_and_context(self):
         import re
@@ -171,7 +177,7 @@ class InnkeeperIntegration(unittest.TestCase):
         if compiler:
             with tempfile.TemporaryDirectory() as folder:
                 source = Path(folder) / "dialogue.cpp"
-                source.write_text('#include "MoonfallResidentDialogue.h"\n#include "MoonfallInnPersonalDialogue.h"\nint main(){return MoonfallInnPersonalDialogue::Find("inn_shiverwake_anchor")?0:1;}\n')
+                source.write_text('#include "MoonfallResidentDialogue.h"\n#include "MoonfallInnPersonalDialogue.h"\n#include "MoonfallConversationFollowup.h"\nint main(){return MoonfallInnPersonalDialogue::Find("inn_shiverwake_anchor")?0:1;}\n')
                 binary = Path(folder) / "dialogue"
                 subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", str(ROOT), str(source), "-o", str(binary)], check=True)
                 subprocess.run([str(binary)], check=True)
