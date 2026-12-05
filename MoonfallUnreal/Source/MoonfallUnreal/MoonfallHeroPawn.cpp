@@ -10595,7 +10595,17 @@ int32 AMoonfallHeroPawn::GetMerchantStockCode() const {
  }
  if(MerchantStockIndex<Count)return MoonfallEquipmentLayout::EncodeFullItem(MerchantStockIndex,0,0,Tier);
  const int32 Slot=MoonfallMoney::SpecialtySlot(MerchantStockFaction);
- const int32 Rarity=MoonfallMoney::SpecialtyRarity(MerchantStockLevel,MerchantStockStanding);
+ int32 Rarity=MoonfallMoney::SpecialtyRarity(MerchantStockLevel,MerchantStockStanding);
+ const auto* Resident=FocusedResident.Get();
+ const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+ if(IsValid(Resident)&&IsValid(Mode)&&!Resident->bAmbientVisitor
+    &&!Resident->SettlementId.IsNone()&&Resident->SettlementId!=FName(TEXT("Firstlight"))
+    &&!Resident->AuthoredHomeLocation.ContainsNaN()&&IsCompanionPartyRestoreReady()){
+  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
+  if(Zone>=0&&Zone<MoonfallLivingSimulation::RegionCount)
+   Rarity=MoonfallMoney::RegionalSpecialtyRarity(MerchantStockLevel,MerchantStockStanding,
+       GetDefeatedDungeonBossCount(Zone),Mode->GetRegionalDanger(Zone));
+ }
  return MoonfallEquipmentLayout::EncodeFullItem(Slot<Count?Slot:2,Rarity?MoonfallMoney::SpecialtyTrait(MerchantStockFaction):0,Rarity,Tier);
 }
 int32 AMoonfallHeroPawn::GetMerchantChronicleRegime() const {
