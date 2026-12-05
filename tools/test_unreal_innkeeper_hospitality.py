@@ -137,7 +137,7 @@ class InnkeeperIntegration(unittest.TestCase):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         catalog = (ROOT / "MoonfallConversationFollowup.h").read_text()
-        self.assertIn("TopicCount=7", catalog)
+        self.assertIn("TopicCount=8", catalog)
         self.assertIn("AnswerCount=2", catalog)
         self.assertIn("ValidTopic(topic)&&ValidChoice(choice)", catalog)
         self.assertIn("ResidentActiveTopic=Choice;ResidentContextSelection=0;", hero)
