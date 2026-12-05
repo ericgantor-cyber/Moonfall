@@ -89,6 +89,33 @@ namespace {
    default:return TEXT("Resting after Housekeeping Shift");
   }
  }
+ // Explicit allowlist mirrors existing AI intents; no invented activities.
+ FName ResidentRoutineCue(FName Role,const FString& Intent,bool bAtHome){
+  if(Intent==TEXT("Investigating Crime"))return FName(TEXT("Guard.Inspect"));
+  if(Intent==TEXT("Reviewing Reports"))return FName(TEXT("Guard.ReadReport"));
+  if(Intent==TEXT("Regional Watch")||Intent==TEXT("Overseer Watch")||Intent==TEXT("On Duty"))
+   return FName(TEXT("Guard.Watch"));
+  if(Intent==TEXT("Meal Break"))return bAtHome?FName(TEXT("Resident.Eat")):NAME_None;
+  if(Intent==TEXT("Resting")||Intent==TEXT("Taking a Quiet Break"))
+   return bAtHome?FName(TEXT("Resident.Rest")):NAME_None;
+  if(Intent==TEXT("Working")||Intent==TEXT("Cautious Work")){
+   if(Role==FName(TEXT("Blacksmith")))return NAME_None; // Existing forge owns this.
+   if(Role==FName(TEXT("Merchant")))return FName(TEXT("Resident.Trade"));
+   if(Role==FName(TEXT("Scout")))return FName(TEXT("Resident.Survey"));
+   if(Role==FName(TEXT("Scholar")))return FName(TEXT("Resident.Read"));
+   if(Role==FName(TEXT("Tinker")))return FName(TEXT("Resident.Handcraft"));
+   if(Role==FName(TEXT("Innkeeper"))||Role==FName(TEXT("Cook"))||Role==FName(TEXT("Maid")))return NAME_None;
+   return FName(TEXT("Resident.Work"));
+  }
+  if(Intent==TEXT("Reading for Pleasure"))return FName(TEXT("Resident.Read"));
+  if(Intent==TEXT("Practicing Music"))return FName(TEXT("Resident.Music"));
+  if(Intent==TEXT("Tending Plants"))return FName(TEXT("Resident.Garden"));
+  if(Intent==TEXT("Practicing Handcraft"))return FName(TEXT("Resident.Handcraft"));
+  if(Intent==TEXT("Sharing Stories"))return FName(TEXT("Resident.Story"));
+  if(Intent==TEXT("Watching the Sky"))return FName(TEXT("Resident.Stargaze"));
+  if(Intent==TEXT("Sketching"))return FName(TEXT("Resident.Sketch"));
+  return NAME_None;
+ }
  bool IsMerchantServiceRole(FName Role) {
   return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
       ||Role==FName(TEXT("Innkeeper"));
@@ -898,20 +925,31 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Update authored graph state even on stationary activity paths that return
  // before movement. Staff and patron montages retain ownership of their cues.
  const auto UpdateActivityPose=[&](bool bStationary,bool bTaskWork){
-  RefreshActivityPresentation(!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue,Now);
+  const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bHasRig=IsValid(CharacterRig)&&CharacterRig->bRigAvailable;
+  const bool bMoving=bHasRig&&CharacterRig->GetRigMotionSample().bMoving&&!bStationary;
+  const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
+      &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
+  FName DesiredCue=!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue;
+  if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion)DesiredCue=NAME_None;
+  else if(DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines)
+   DesiredCue=ResidentRoutineCue(SocialRole,LivingIntent,bAtHome);
+  RefreshActivityPresentation(DesiredCue,Now);
   if(IsActorBeingDestroyed())return;
   if(!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||GetNetMode()==NM_DedicatedServer)return;
   using State=EMoonfallAnimationState;
   const auto Motion=CharacterRig->GetRigMotionSample();
-  const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
-  const bool bWorking=bTaskWork||!LastStaffPresentationCue.IsNone()||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
+  const bool bWorking=bTaskWork||!LastStaffPresentationCue.IsNone()||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading")
+      ||LivingIntent==TEXT("Cautious Work")||LivingIntent==TEXT("Reviewing Reports")||LivingIntent==TEXT("Investigating Crime")
+      ||LivingIntent==TEXT("Tending Plants")||LivingIntent==TEXT("Practicing Handcraft")||LivingIntent==TEXT("Sketching");
+  const bool bSocialIntent=LivingIntent==TEXT("Socializing")||LivingIntent==TEXT("Ready to Talk")||LivingIntent==TEXT("Sharing Stories")||LivingIntent==TEXT("Practicing Music");
   const FName Reaction=GetAmbientSocialReaction();
   const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
       !bStationary&&Motion.bMoving?State::Walk:bWorking?State::Work:bAtInn?State::Social:
-      bAtGuestLodging?State::Idle:!Reaction.IsNone()?State::Social:State::Idle;
+      bAtGuestLodging?State::Idle:bSocialIntent||!Reaction.IsNone()?State::Social:State::Idle;
   CharacterRig->SetAnimationState(Pose,Now);
   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
-  const bool bOwnActivityCue=!LastStaffPresentationCue.IsNone()||!LastPatronPresentationCue.IsNone();
+  const bool bOwnActivityCue=!DesiredCue.IsNone();
   const FName Cue=bForgeWork&&Pose==State::Work?FName(TEXT("Forge.Hammer")):
       !bOwnActivityCue&&Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
       ?FName(*FString::Printf(TEXT("Animation.Social.%s"),*Reaction.ToString())):NAME_None;
