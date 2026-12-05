@@ -6149,7 +6149,7 @@ bool AMoonfallHeroPawn::UpgradeInventoryItem(int32 InventoryIndex)
  if (bUpgradingEquipped && Slot == 1 && PreviousEquippedTier != Tier + 1)
   OnHealthChanged(Health, MaxHealth);
  AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
- if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentCrafted(NewCode, Cost);
+ if (IsValid(this) && !IsActorBeingDestroyed()) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("CraftSuccess")),GetActorLocation(),true); OnEquipmentCrafted(NewCode, Cost);}
  return true;
 }
 
@@ -6217,7 +6217,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
  ReconcileCraftedInventorySelection();
  LastLootAffix = NewAffix;
  AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
- if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentReforged(NewCode, Cost);
+ if (IsValid(this) && !IsActorBeingDestroyed()) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("CraftSuccess")),GetActorLocation(),true); OnEquipmentReforged(NewCode, Cost);}
  return true;
 }
 
@@ -6272,7 +6272,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
  ReconcileCraftedInventorySelection();
  LastLootRarity = Rarity + 1;
  AwardConfirmedSkillMastery(MoonfallSkillMastery::Action::CompletedCraft);
- if (IsValid(this) && !IsActorBeingDestroyed()) OnEquipmentAscended(NewCode, Cost);
+ if (IsValid(this) && !IsActorBeingDestroyed()) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("CraftSuccess")),GetActorLocation(),true); OnEquipmentAscended(NewCode, Cost);}
  return true;
 }
 
@@ -7149,7 +7149,7 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
  if (Level >= 100) Experience = 0;
  // Publish only the final coherent progression state. A Blueprint listener
  // must not run between level mutations or before the max-level XP reset.
- if (Level != PreviousLevel) OnHealthChanged(Health, MaxHealth);
+ if (Level != PreviousLevel) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("LevelUp")),GetActorLocation(),true);OnHealthChanged(Health, MaxHealth);}
 }
 
 int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
@@ -7951,7 +7951,7 @@ int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades()
       || InventoryItemCodes[Index] != Plan.Codes[Slot]) continue;
   if (EquipInventoryItem(Index)) ++UpgradesEquipped;
  }
- if (IsValid(this) && !IsActorBeingDestroyed()) OnBestLoadoutEquipped(UpgradesEquipped);
+ if (IsValid(this) && !IsActorBeingDestroyed()) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("EquipSuccess")),GetActorLocation(),true); OnBestLoadoutEquipped(UpgradesEquipped);}
  return UpgradesEquipped;
 }
 
@@ -8022,7 +8022,7 @@ int32 AMoonfallHeroPawn::EquipBestExpandedLoadout()
    RefreshEquipmentTier();
   }
  }
- if(IsValid(this)&&!IsActorBeingDestroyed())OnBestLoadoutEquipped(Applied);
+ if(IsValid(this)&&!IsActorBeingDestroyed()){UMoonfallSfxSubsystem::Emit(this,FName(TEXT("EquipSuccess")),GetActorLocation(),true);OnBestLoadoutEquipped(Applied);}
  return Applied;
 }
 
@@ -8546,7 +8546,7 @@ bool AMoonfallHeroPawn::DiscoverDungeonEntrance(int32 Zone, int32 Dungeon)
   SpellPowerMultiplier = PreviousSpellPower;
   return false;
  }
- if (Reward.LevelsGained > 0) OnHealthChanged(Health, MaxHealth);
+ if (Reward.LevelsGained > 0) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("LevelUp")),GetActorLocation(),true);OnHealthChanged(Health, MaxHealth);}
  if (IsActorBeingDestroyed() || !GetWorld()) return true;
  OnDungeonDiscovered(Zone, Dungeon);
  if (IsActorBeingDestroyed() || !GetWorld()) return true;
@@ -10698,6 +10698,7 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  WalletCopper=Candidate.Copper;
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
+ UMoonfallSfxSubsystem::Emit(this,bDrink?FName(TEXT("PlayerDrink")):IsMeal(Choice)?FName(TEXT("PlayerMeal")):FName(TEXT("PlayerRest")),GetActorLocation(),true);
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
  if(IsArcaneMeal(Choice)){ActiveArcaneMeal=Choice;ArcaneMealUntil=DrinkNow+Nourishment(Choice).Duration;}
  ResidentFeedbackMessage=bDrink?FString::Printf(TEXT("%s | %s"),InnMenuName(Resident->ResidentId,Choice),*GetInnDrinkStatus()):Choice==3?FString::Printf(TEXT("%s enjoyed. Health and stamina restored."),InnMenuName(Resident->ResidentId,Choice)):IsArcaneMeal(Choice)?FString::Printf(TEXT("%s enjoyed. Magical nourishment active."),InnMenuName(Resident->ResidentId,Choice)):FString(TEXT("Rested at the inn. Resources restored."));
@@ -12252,6 +12253,7 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
       Level,Experience,ExperienceToNextLevel);
    const int64 Coins=MoonfallMoney::ContractCredit(Resident->GetContractSalvageCost(),Level,WalletCopper);
    bSucceeded = Resident->TurnInResidentQuest(this);
+   if(bSucceeded)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("QuestComplete")),GetActorLocation(),true);
    Message = bSucceeded ? FText::FromString(Reward.LevelsGained>0
       ? FString::Printf(TEXT("Complete! +%d XP | Level %d"),Reward.RewardXP,Reward.FinalLevel)
       : FString::Printf(TEXT("Contract complete | +%d XP"),Reward.RewardXP))
@@ -12638,6 +12640,6 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
   else FactionReputation.Add(Faction, PreviousRep);
   return false;
  }
- if (Reward.LevelsGained > 0) OnHealthChanged(Health, MaxHealth);
+ if (Reward.LevelsGained > 0) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("LevelUp")),GetActorLocation(),true);OnHealthChanged(Health, MaxHealth);}
  return true;
 }
