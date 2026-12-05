@@ -33,6 +33,22 @@ PROFILES = {
     "InnDrinkSpill": (.37, 750, 130, .78, 4),
     "InnFoodSpill": (.19, 100, 45, .65, 5),
     "InnClean": (.25, 220, 110, .78, 2),
+    "EnemyTell": (0.25, 160, 75, 0.6, 3),
+    "BossTell": (0.55, 110, 55, 0.28, 2),
+    "BossPhase": (0.9, 90, 420, 0.45, 2),
+    "DivineRelease": (0.62, 900, 110, 0.65, 3),
+    "AquaticTell": (0.45, 200, 75, 0.7, 2),
+    "AquaticAttack": (0.38, 100, 45, 0.85, 4),
+    "WaterEnter": (0.4, 500, 95, 0.86, 3),
+    "WaterExit": (0.3, 250, 70, 0.8, 4),
+    "WaterDive": (0.5, 140, 50, 0.62, 2),
+    "WaterSurface": (0.3, 430, 120, 0.78, 3),
+    "ShrineActivate": (0.95, 440, 880, 0.08, 1.8),
+    "ForgeWork": (0.22, 1250, 310, 0.45, 6),
+    "KitchenWork": (0.55, 380, 170, 0.85, 2),
+    "TavernServe": (0.25, 950, 620, 0.25, 5),
+    "TavernEat": (0.24, 180, 110, 0.7, 3),
+    "TavernDrink": (0.28, 310, 150, 0.65, 3),
 }
 
 def render(name, profile):
