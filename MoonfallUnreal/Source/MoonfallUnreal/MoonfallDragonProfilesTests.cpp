@@ -88,6 +88,16 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
  TestTrue(TEXT("Report victory"),Contracts.Report(0));
  TestFalse(TEXT("No duplicate report"),Contracts.Report(0));
  TestEqual(TEXT("Completed"),Contracts.QuestState(0),3);
+ const auto* Reward=MoonfallDragonRewards::Get(0);
+ TestEqual(TEXT("Victory and turn-in materials"),Contracts.Materials(0),Reward->KillQuantity+Reward->ReportQuantity);
+ TestTrue(TEXT("Craft unique relic"),Contracts.Craft(0));
+ TestEqual(TEXT("Exact material consumption"),Contracts.Materials(0),Reward->KillQuantity+Reward->ReportQuantity-Reward->Cost);
+ TestFalse(TEXT("Cannot duplicate crafted relic"),Contracts.Craft(0));
+ TestFalse(TEXT("Cannot craft before victory"),Contracts.Craft(2));
+ const MoonfallDragonHunts::FLedger CraftReload{Contracts.Discovered,Contracts.Defeated,Contracts.Accepted,Contracts.Reported,Contracts.Investigated,Contracts.Crafted};
+ TestTrue(TEXT("Craft survives reload"),CraftReload.Valid()&&CraftReload.HasCraft(0)&&CraftReload.Materials(0)==Contracts.Materials(0));
+ const MoonfallDragonHunts::FLedger InvalidCraft{0u,0u,0u,0u,0u,1u};
+ TestFalse(TEXT("Reject craft without victory"),InvalidCraft.Valid());
  TestEqual(TEXT("Completed quest no objective"),Contracts.Objective(0,true,true,true),-1);
  TestTrue(TEXT("Discovery before acceptance"),Contracts.Discover(1)&&Contracts.Defeat(1)&&Contracts.Accept(1)&&Contracts.Report(1));
  const MoonfallDragonHunts::FLedger RestoredContracts{Contracts.Discovered,Contracts.Defeated,Contracts.Accepted,Contracts.Reported};
