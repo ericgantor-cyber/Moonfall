@@ -1165,6 +1165,8 @@ void AMoonfallHeroPawn::ClearMoralityAdornments()
   if(IsValid(Piece))Piece->DestroyComponent();
  MoralityAdornmentPieces.Reset();
  CurrentMoralityAdornmentStage=0;
+ bAdornmentMotionApplied=false;
+ NextAdornmentAnimationAt=0.0;
 }
 
 void AMoonfallHeroPawn::RefreshMoralityAdornments()
@@ -1184,12 +1186,18 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  const float AscensionAge=WorldNow-AscensionPresentationStartedAt;
  const float AscensionCue=Health>0.f&&((bRadiant&&AscensionPresentationPath==1)||(Stage<0&&AscensionPresentationPath==2))
      ?MoonfallWorldPolicy::AscensionEnvelope(AscensionAge,bReduceMotion):0.f;
+ const bool bAnimateAdornments=Stage!=0&&!bReduceMotion&&FMath::IsFinite(WorldNow);
+ const double MotionPhase=bAnimateAdornments?FMath::Fmod(static_cast<double>(WorldNow),120.0):0.0;
+ const float WingBreath=bAnimateAdornments?static_cast<float>(FMath::Sin(MotionPhase*(bCombat?3.0:1.8))):0.f;
+ const float CrownFloat=bAnimateAdornments?static_cast<float>(3.0*FMath::Sin(MotionPhase*1.6)):0.f;
+ const float CrownYaw=bAnimateAdornments?static_cast<float>(0.12*FMath::Sin(MotionPhase*1.4)):0.f;
  const float WingSpread=bRadiant?FMath::Min(1.65f,Seraph.WingSpread-(bFinisher&&!bReduceMotion?0.20f*(1.f-Flourish):0.f)+0.35f*AscensionCue)
       :1.f+0.35f*AscensionCue;
  const double RepairNow=FPlatformTime::Seconds();
  const bool bStageChanged=Stage!=CurrentMoralityAdornmentStage;
  bool bDamagedLayout=false;
  if(Stage!=0&&!bStageChanged&&FMath::IsFinite(RepairNow)&&RepairNow>=NextMoralityAdornmentRepairAt){
+  NextMoralityAdornmentRepairAt=RepairNow+2.0;
   bDamagedLayout=MoralityAdornmentPieces.Num()!=(bCrown?18:12)||
       (bCrown&&!IsValid(MoralityCrownGlow));
   if(!bDamagedLayout){
@@ -1256,18 +1264,31 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
  }
  // Keep the bounded component count and adjust only the radiant wing pose.
  if(Stage!=0&&CurrentMoralityAdornmentStage==Stage&&MoralityAdornmentPieces.Num()==(bCrown?18:12)
-     &&(bRadiant||AscensionCue>0.f||bAscensionPoseApplied)){
+     &&(bRadiant||AscensionCue>0.f||bAscensionPoseApplied||bAnimateAdornments||bAdornmentMotionApplied)){
   for(int32 Index=0;Index<12;++Index){
    UStaticMeshComponent* Piece=MoralityAdornmentPieces[Index];
    if(!IsValid(Piece))continue;
    const int32 Side=Index<6?-1:1;
    const float T=(Index%6)/5.f;
    const FVector From(-30.f,Side*(13.f+25.f*T),HalfHeight*0.38f-22.f*T);
-   const FVector To(-55.f-32.f*T,Side*(112.f+20.f*T)*WingSpread,
-       HalfHeight*0.38f+(bRadiant?82.f:60.f)-T*(bRadiant?144.f:170.f));
+   const float Articulation=WingBreath*(bRadiant?5.f:7.f)*(0.35f+0.65f*T);
+   const FVector To(-55.f-32.f*T,Side*((112.f+20.f*T)*WingSpread+Articulation),
+       HalfHeight*0.38f+(bRadiant?82.f:60.f)-T*(bRadiant?144.f:170.f)+Articulation);
    const FTransform Pose(FRotationMatrix::MakeFromZ(To-From).Rotator(),
        (From+To)*0.5f,FVector((23.f-5.f*T)/100.f,12.f/100.f,(To-From).Size()/100.f));
    if(!Piece->GetRelativeTransform().Equals(Pose,0.001f))Piece->SetRelativeTransform(Pose);
+  }
+ }
+ if(bCrown&&CurrentMoralityAdornmentStage==Stage&&MoralityAdornmentPieces.Num()==18){
+  for(int32 Index=0;Index<6;++Index){
+   auto* Piece=MoralityAdornmentPieces[12+Index];
+   if(!IsValid(Piece))continue;
+   const float Angle=Index*PI/3.f+CrownYaw;
+   const FVector Radial(FMath::Cos(Angle),FMath::Sin(Angle),0.f);
+   const FVector From=CrownCenter+Radial*17.f+FVector(0,0,CrownFloat);
+   const FVector To=CrownCenter+Radial*23.f+FVector(0,0,22.f+(Index%2)*9.f+CrownFloat);
+   const FTransform Pose(FRotationMatrix::MakeFromZ(To-From).Rotator(),(From+To)*.5f,FVector(.14,.14,(To-From).Size()/100.f));
+   if(!Piece->GetRelativeTransform().Equals(Pose,.001f))Piece->SetRelativeTransform(Pose);
   }
  }
  if(bCrown&&IsValid(MoralityCrownGlow)){
@@ -1276,6 +1297,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
    MoralityCrownGlow->SetIntensity(Intensity);
  }
  bAscensionPoseApplied=AscensionCue>0.f;
+ bAdornmentMotionApplied=bAnimateAdornments;
  // Authored looping fire is optional; the native crown and glow remain
  // visible even without it. Reduced-motion mode suppresses moving particles.
  UNiagaraSystem* SelectedFire=bRadiant&&IsValid(SeraphCrownFireSystem)?SeraphCrownFireSystem:CrownFireSystem;
@@ -1294,6 +1316,7 @@ void AMoonfallHeroPawn::RefreshMoralityAdornments()
    MoralityCrownFire->Activate(true);
   }
  }
+ if(IsValid(MoralityCrownFire))MoralityCrownFire->SetRelativeLocation(CrownCenter+FVector(0,0,CrownFloat));
 }
 
 void AMoonfallHeroPawn::RefreshImmersionVisual(bool bForce)
@@ -1434,6 +1457,17 @@ float AMoonfallHeroPawn::GetWeaponAttunementVisualStrength(int32 School) const
  int32 Trait=0,Rarity=0,Tier=0;
  if(!DecodeEquippedItem(GetEquipmentSlotCode(0),0,Trait,Rarity,Tier))return 0.f;
  return MoonfallSpellBook::AttunementVisualStrength(School,Trait,Tier,Rarity,Trait==3?GetSetPieceCount(3):0);
+}
+
+float AMoonfallHeroPawn::GetWeaponAttunementAnimationPulse(int32 School) const
+{
+ const float Strength=GetWeaponAttunementVisualStrength(School);
+ if(!FMath::IsFinite(Strength)||Strength<=0.f||!IsValid(CharacterRig)
+    ||CharacterRig->AnimationState!=EMoonfallAnimationState::Attack)return 0.f;
+ const float Age=CharacterRig->GetAnimationStateSeconds();
+ if(!FMath::IsFinite(Age)||Age<0.f||Age>=.30f)return 0.f;
+ const float T=Age/.30f;
+ return Strength*4.f*T*(1.f-T);
 }
 
 bool AMoonfallHeroPawn::RegisterEquipmentVisualEntry(UStaticMeshComponent* Visual,int32 Slot,int32 ItemCode,int32 LastItemCode,int32 MagicalStyle,FName CoverageGroup,int32 LayerPriority)
@@ -1815,10 +1849,14 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  RefreshImmersionVisual(bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged);
  // Smooth the short pose using the existing hero Tick, never a new timer.
  if(GetWorld()&&!bReduceMotion&&Health>0.f){
-  const float Age=GetWorld()->GetTimeSeconds()-AscensionPresentationStartedAt;
-  if((Age>=0.f&&Age<MoonfallWorldPolicy::AscensionPresentationSeconds)||bAscensionPoseApplied)
+  const double AnimationNow=GetWorld()->GetTimeSeconds();
+  const float Age=static_cast<float>(AnimationNow-AscensionPresentationStartedAt);
+  const bool bActiveAdornment=CurrentMoralityAdornmentStage!=0||(Age>=0.f&&Age<MoonfallWorldPolicy::AscensionPresentationSeconds)||bAscensionPoseApplied;
+  if(bActiveAdornment&&FMath::IsFinite(AnimationNow)&&(AnimationNow>=NextAdornmentAnimationAt||NextAdornmentAnimationAt-AnimationNow>1.0)){
+   NextAdornmentAnimationAt=AnimationNow+1.0/30.0;
    RefreshMoralityAdornments();
- }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
+  }
+ }else if(bAscensionPoseApplied||bAdornmentMotionApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
   if (IsActorBeingDestroyed()) return;
