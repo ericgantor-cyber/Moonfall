@@ -10809,7 +10809,10 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
- if(IsValid(Resident)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview"))))return 4;
+ if(IsValid(Resident)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  const auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  return IsValid(Preview)&&!Preview->GetDragonTravelDestination().IsEmpty()?5:4;
+ }
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
@@ -11453,6 +11456,12 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(Choice==3&&CanOfferResidentMoralChoice()){
   bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
+ }
+ if(Choice==4&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bTravel=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&Health>0.f&&!IsRecentlyInCombatForAmbientAI()&&Preview->TravelDragonTerritory();
+  if(!bTravel){ResidentFeedbackMessage=TEXT("Travel unavailable: combat, missing map or unsaved hunts.");ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+6.f:0.f;}
+  return bTravel;
  }
  if(Choice==3&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
   auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
