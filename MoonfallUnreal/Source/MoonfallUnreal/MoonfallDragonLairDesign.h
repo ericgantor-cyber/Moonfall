@@ -30,7 +30,13 @@ inline constexpr FDesign Designs[]={
  {"Dust-covered lens","The observatory charts a vanished sky.",198,160,96,7,430,1200},
  {"Elder seed","A living shrine has grown around an ancient promise.",65,160,75,6,450,1250},
  {"Black furnace shard","Dom's furnace has never softened this stone.",85,70,95,7,600,1300},
- {"Soul lantern","The flame burns for those who never found their rest.",225,100,75,9,560,1350}
+ {"Soul lantern","The flame burns for those who never found their rest.",225,100,75,9,560,1350},
+ {"Veiled stone","The glade remembers a path lost in the mist.",125,170,165,5,320,1150},
+ {"Crypt lantern","A lonely ember burns for the forgotten dead.",150,70,48,7,440,1250},
+ {"Polar prism","The northern lights once gathered in this crown.",100,210,195,8,530,1300},
+ {"Sunken monolith","The stone bears the weight of a forgotten sea.",65,85,100,6,600,1250},
+ {"Fallen comet","A burning star came to rest among these ruins.",245,145,70,8,520,1300},
+ {"Dread crest","The citadel's final banner never fell.",80,55,110,9,580,1350}
 };
 constexpr const FDesign* Design(int Id){return MoonfallDragons::Profile(Id)?&Designs[Id]:nullptr;}
 constexpr bool Valid() {
