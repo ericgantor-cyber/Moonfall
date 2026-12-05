@@ -94,29 +94,52 @@ void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
  bDragonLoadAttempted=true;
  // PIE and multiplayer never touch packaged single-player progression.
  if(GetWorld()->WorldType!=EWorldType::Game||GetNetMode()!=NM_Standalone)return;
- DragonMapIdentity=UGameplayStatics::GetCurrentLevelName(this,true);
- if(DragonMapIdentity.IsEmpty()||DragonMapIdentity.Len()>100)return;
- for(TCHAR C:DragonMapIdentity)
+ const FString CurrentMap=UGameplayStatics::GetCurrentLevelName(this,true);
+ if(CurrentMap.IsEmpty()||CurrentMap.Len()>100)return;
+ for(TCHAR C:CurrentMap)
   if(!FChar::IsAlnum(C)&&C!=TEXT('_')&&C!=TEXT('-'))return;
+ const bool bShared=CurrentMap==TEXT("DragonHuntPreview")||CurrentMap==TEXT("HellforgePreview");
+ DragonMapIdentity=bShared?FString(TEXT("DragonExpeditionV1")):CurrentMap;
  bDragonSaveEnabled=true;
- bool bAny=false,bValid=false;
- MoonfallDragonHunts::FLedger Best;
- for(int32 I=0;I<2;++I) {
-  const FString Slot=DragonSlot(DragonMapIdentity,I);
-  if(!UGameplayStatics::DoesSaveGameExist(Slot,0))continue;
-  bAny=true;
-  const auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
-  if(IsValid(Save)&&Save->Version>5) {bDragonSaveBlocked=true;return;}
-  if(!IsValid(Save)||(Save->Version<1||Save->Version>5)||Save->MapIdentity!=DragonMapIdentity
-    ||Save->Sequence<=0||Save->Sequence%2!=I||Save->Discovered<0||Save->Defeated<0||Save->Accepted<0||Save->Reported<0||Save->Investigated<0||Save->Crafted<0)continue;
-  const MoonfallDragonHunts::FLedger Candidate{unsigned(Save->Discovered),unsigned(Save->Defeated),Save->Version>=2?unsigned(Save->Accepted):0u,Save->Version>=2?unsigned(Save->Reported):0u,Save->Version>=3?unsigned(Save->Investigated):0u,Save->Version>=4?unsigned(Save->Crafted):0u,Save->Version>=5?Save->Equipped:-1};
-  if(!Candidate.Valid())continue;
-  if(!bValid||Save->Sequence>DragonSaveSequence) {
-   Best=Candidate;DragonSaveSequence=Save->Sequence;bValid=true;
+ // Return 0 for absent slots, 1 for a valid newest snapshot, -1 for an
+ // unreadable collection or a future schema. Never overwrite either case.
+ auto Load=[&](const FString& Identity,MoonfallDragonHunts::FLedger& Best,int64& Sequence)->int32 {
+  bool bAny=false,bValid=false;
+  Sequence=0;
+  for(int32 I=0;I<2;++I) {
+   const FString Slot=DragonSlot(Identity,I);
+   if(!UGameplayStatics::DoesSaveGameExist(Slot,0))continue;
+   bAny=true;
+   const auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
+   if(IsValid(Save)&&Save->Version>5)return -1;
+   if(!IsValid(Save)||Save->Version<1||Save->Version>5||Save->MapIdentity!=Identity
+     ||Save->Sequence<=0||Save->Sequence%2!=I||Save->Discovered<0||Save->Defeated<0||
+     Save->Accepted<0||Save->Reported<0||Save->Investigated<0||Save->Crafted<0)continue;
+   const MoonfallDragonHunts::FLedger Candidate{unsigned(Save->Discovered),unsigned(Save->Defeated),
+    Save->Version>=2?unsigned(Save->Accepted):0u,Save->Version>=2?unsigned(Save->Reported):0u,
+    Save->Version>=3?unsigned(Save->Investigated):0u,Save->Version>=4?unsigned(Save->Crafted):0u,
+    Save->Version>=5?Save->Equipped:-1};
+   if(!Candidate.Valid())continue;
+   if(!bValid||Save->Sequence>Sequence){Best=Candidate;Sequence=Save->Sequence;bValid=true;}
   }
+  return bValid?1:bAny?-1:0;
+ };
+ MoonfallDragonHunts::FLedger Best;
+ const int32 Result=Load(DragonMapIdentity,Best,DragonSaveSequence);
+ if(Result<0){bDragonSaveBlocked=true;return;}
+ if(Result==0&&bShared) {
+  // Only import the old slots before the shared collection exists. Keep
+  // their originals untouched. Current territory wins equipment conflicts.
+  MoonfallDragonHunts::FLedger Local,Remote;
+  int64 OldSequence=0;
+  const FString Other=CurrentMap==TEXT("HellforgePreview")?TEXT("DragonHuntPreview"):TEXT("HellforgePreview");
+  const int32 A=Load(CurrentMap,Local,OldSequence),B=Load(Other,Remote,OldSequence);
+  if(A<0||B<0||!MoonfallDragonHunts::MergeLegacy(Local,Remote)){bDragonSaveBlocked=true;return;}
+  Best=Local;
+  bDragonSaveDirty=A>0||B>0;
  }
- if(bAny&&!bValid){bDragonSaveBlocked=true;return;}
- if(bValid)DragonHunts=Best;
+ DragonHunts=Best;
+ if(bDragonSaveDirty)FlushDragonHunts();
  GetWorldTimerManager().SetTimer(DragonSaveTimer,this,&AMoonfallNorthPreviewGameMode::FlushDragonHunts,2.f,true);
 }
 bool AMoonfallNorthPreviewGameMode::DiscoverDragon(int32 Id) {
