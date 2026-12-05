@@ -795,7 +795,7 @@ float AMoonfallHeroPawn::GetEffectiveWalkSpeed() const
  const float Base=FMath::IsFinite(NormalWalkSpeed)&&NormalWalkSpeed>0.f?NormalWalkSpeed:600.f;
  const float Bonus=GetSpeedBonus();
  const float Speed=Base*(1.f+(FMath::IsFinite(Bonus)?Bonus:0.f));
- return FMath::IsFinite(Speed)&&Speed>0.f?Speed:600.f;
+ return (FMath::IsFinite(Speed)&&Speed>0.f?Speed:600.f)*MoonfallInnkeeper::WalkScale(GetActiveInnDrink());
 }
 
 int32 AMoonfallHeroPawn::GetMight() const
@@ -1629,6 +1629,7 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(ActiveInnDrink!=INDEX_NONE&&GetInnDrinkSecondsRemaining()<=0.f){ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;}
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -2200,7 +2201,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
      && FMath::IsFinite(StaminaRegenPerSecond) && StaminaRegenPerSecond > 0.f) {
   Stamina = FMath::Clamp(Stamina + FMath::Clamp(StaminaRegenPerSecond, 0.f, 250.f) * (1.f + GetRaceStaminaRegenBonus()) * StaminaDelta * MenuRecoveryBoost
     * (1.f + MoonfallAttributes::ResolveStaminaBonus(GetResolve()))
-    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival)), 0.f, MaxStamina);
+    * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Survival))*MoonfallInnkeeper::RegenScale(GetActiveInnDrink()), 0.f, MaxStamina);
  }
 }
 void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
@@ -9646,6 +9647,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
+ ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;
  WaterRecoveryVolume.Reset();
  WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
@@ -10123,7 +10125,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
  return Nearest;
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
- ClearInnConfirmation();
+ ClearInnConfirmation();bInnDrinksMenu=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
@@ -10356,10 +10358,26 @@ bool AMoonfallHeroPawn::CanOpenInnServices() const {
   &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
   &&GetDiplomaticDelegateZone()==INDEX_NONE;
 }
+int32 AMoonfallHeroPawn::GetActiveInnDrink() const {
+ return GetInnDrinkSecondsRemaining()>0.f?ActiveInnDrink:INDEX_NONE;
+}
+float AMoonfallHeroPawn::GetInnDrinkSecondsRemaining() const {
+ if(!GetWorld()||!MoonfallInnkeeper::IsDrink(ActiveInnDrink)||!FMath::IsFinite(InnDrinkUntil)
+    ||!FMath::IsFinite(Health)||Health<=0.f)return 0.f;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return 0.f;
+ return static_cast<float>(FMath::Clamp(InnDrinkUntil-Now,0.0,static_cast<double>(MoonfallInnkeeper::DrinkDuration(ActiveInnDrink))));
+}
+FString AMoonfallHeroPawn::GetInnDrinkStatus() const {
+ const int32 Drink=GetActiveInnDrink();
+ if(!MoonfallInnkeeper::IsDrink(Drink))return FString();
+ return FString::Printf(TEXT("%s | %ds"),Drink==5?TEXT("Tipsy"):Drink==6?TEXT("Intoxicated"):TEXT("Drunk"),
+    FMath::CeilToInt(GetInnDrinkSecondsRemaining()));
+}
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!CanOpenInnServices()||!MoonfallInnkeeper::ValidService(Choice))return FString();
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
-   Choice==3?TEXT("Hot meal"):TEXT("Rest at inn"),MoonfallInnkeeper::Price(Choice));
+   Choice==3?TEXT("Hot meal"):Choice==4?TEXT("Rest at inn"):Choice==5?TEXT("Hearth ale"):Choice==6?TEXT("Moonberry wine"):TEXT("Ember spirits"),MoonfallInnkeeper::Price(Choice));
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
@@ -10378,17 +10396,24 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
     ||!FMath::IsFinite(Stamina)||!FMath::IsFinite(MaxStamina)||Health<=0.f||MaxHealth<=0.f
     ||MaxMana<=0.f||MaxStamina<=0.f||Health>MaxHealth||Mana<0.f||Mana>MaxMana||Stamina<0.f||Stamina>MaxStamina)
   return Fail(TEXT("Invalid recovery state."));
+ const bool bDrink=IsDrink(Choice);
+ if(bDrink&&GetActiveInnDrink()!=INDEX_NONE)return Fail(TEXT("Finish sobering up before ordering another drink."));
+ const double DrinkNow=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(DrinkNow))return Fail(TEXT("Invalid world time."));
  const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
  const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
  const float NewStamina=FMath::Min(MaxStamina,Stamina+MaxStamina*StaminaFraction(Choice));
- if(NewHealth==Health&&NewMana==Mana&&NewStamina==Stamina)return Fail(TEXT("No recovery needed."));
+ if(!bDrink&&NewHealth==Health&&NewMana==Mana&&NewStamina==Stamina)return Fail(TEXT("No recovery needed."));
  MoonfallMoney::FWallet Candidate{WalletCopper};
  if(!Candidate.Debit(Price(Choice)))return Fail(TEXT("Not enough copper."));
  if(PendingInnService!=Choice||InnConfirmWallet!=WalletCopper||InnConfirmResident!=Resident->ResidentId){
   PendingInnService=Choice;InnConfirmWallet=WalletCopper;InnConfirmResident=Resident->ResidentId;
   InnConfirmAfter=FPlatformTime::Seconds()+0.35;
   ResidentFeedbackMessage=Choice==3?TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action."):
-    TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action.");
+    Choice==4?TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action."):
+    FString::Printf(TEXT("%ds intoxication | walk -%d%%, stamina regen -%d%%. %s"),DrinkDuration(Choice),
+     FMath::RoundToInt((1.f-WalkScale(Choice))*100.f),FMath::RoundToInt((1.f-RegenScale(Choice))*100.f),
+     Choice==5?TEXT("+15% stamina"):Choice==6?TEXT("+15% mana"):TEXT("No resource bonus"));
   ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return true;
  }
  if(FPlatformTime::Seconds()<InnConfirmAfter)return false;
@@ -10397,7 +10422,8 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  WalletCopper=Candidate.Copper;
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
- ResidentFeedbackMessage=Choice==3?TEXT("Meal enjoyed. Health and stamina restored."):TEXT("Rested at the inn. Resources restored.");
+ if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
+ ResidentFeedbackMessage=bDrink?GetInnDrinkStatus():Choice==3?FString(TEXT("Meal enjoyed. Health and stamina restored.")):FString(TEXT("Rested at the inn. Resources restored."));
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
  OnHealthChanged(Health,MaxHealth);
  return true;
@@ -10853,6 +10879,7 @@ bool AMoonfallHeroPawn::EndorseRegionalTreaty(int32 Border){
  return true;
 }
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
+ if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
  if(bResidentVaultMenu)return 7;
@@ -10870,7 +10897,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(DelegateZone!=INDEX_NONE)
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
- if(CanOpenInnServices())return 5;
+ if(CanOpenInnServices())return 6;
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
@@ -11350,8 +11377,15 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   CloseResidentContext();
   return false;
  }
- if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenInnServices()&&MoonfallInnkeeper::ValidService(Choice)){
-  bResidentTurnInPending=false;return ChooseInnService(Choice);
+ if(bInnDrinksMenu){
+  if(!CanOpenInnServices()){CloseResidentContext();return false;}
+  if(Choice==3){ClearInnConfirmation();bInnDrinksMenu=false;ResidentContextSelection=5;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice>=0&&Choice<3)return ChooseInnService(Choice+5);
+  return false;
+ }
+ if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenInnServices()){
+  if(Choice==5){ClearInnConfirmation();bResidentTurnInPending=false;bInnDrinksMenu=true;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+  if(Choice==3||Choice==4){bResidentTurnInPending=false;return ChooseInnService(Choice);}
  }
  ClearInnConfirmation();
  if(bResidentMoralMenu){
