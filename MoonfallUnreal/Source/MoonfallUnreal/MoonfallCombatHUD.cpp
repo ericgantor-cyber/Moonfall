@@ -1154,7 +1154,13 @@ void AMoonfallCombatHUD::DrawHUD()
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
-   if(Hero->CanChooseDamnationAllegiance())DisplayContext=Hero->PendingDamnationAllegiance>0?TEXT("REVIEW | Permanent political decision"):TEXT("THE BROKEN OATH | Choose the kingdom's future");
+   if(Hero->CanChooseDamnationAllegiance()){
+    const int Pending=Hero->PendingDamnationAllegiance;
+    DisplayContext=Pending==1?TEXT("Loyalists welcome you | Exiles reject you"):
+      Pending==2?TEXT("Exiles welcome you | Loyalists reject you"):
+      Pending==3?TEXT("Independent accord | Both sides accept"):
+      TEXT("THE BROKEN OATH | Choose the kingdom's future");
+   }
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
       &&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu
