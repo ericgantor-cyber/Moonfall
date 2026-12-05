@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
@@ -4174,7 +4175,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const FString Destination=Preview->GetDragonTravelDestination();
     const bool bHellforge=MoonfallDragons::Equal(P->Region,"dom_kingdom");
     const bool bRemote=(Destination==TEXT("HellforgePreview")&&bHellforge)||(Destination==TEXT("DragonHuntPreview")&&!bHellforge);
-    const TCHAR* Goal=bRemote?TEXT("Other territory"):State==2?TEXT("Return to warden"):Preview->HasDragonSighting(I)?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
+    const TCHAR* Goal=bRemote?TEXT("Other territory"):State==2?TEXT("Return to warden"):(Preview->HasDragonSighting(I)||Preview->HasDragonClue(I))?TEXT("Defeat dragon"):TEXT("Locate dragon lair");
     HudText(Goal,FLinearColor::White,X+8,RY+15.f,nullptr,.65f);
    }
   }
@@ -4470,6 +4471,16 @@ void AMoonfallCombatHUD::DrawHUD()
   HudText(bDragonBoss ? FString::Printf(TEXT("%s  |  %s  |  %.0f / %.0f HP"),*BossTitle,*Boss->DragonBehavior.ToString(),FMath::Max(0.f,Boss->Health),MaxHP) : FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,PhaseTotal,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
+  if(bDragonBoss&&Boss->DragonPopulationId>=0) {
+   const auto Individual=MoonfallDragonPopulation::Get(Boss->DragonPopulationId);
+   const auto* Population=UMoonfallDragonPopulationSubsystem::GetState(GetWorld());
+   if(Individual.Region>=0&&Population&&Population->bLoaded&&!Population->bBlocked) {
+    const auto& Region=MoonfallDragonPopulation::Regions[Individual.Region];
+    HudText(FString::Printf(TEXT("LV %d | REGION %d/%d | WORLD %d/222%s"),Individual.Level,
+      Population->RegionVictories[Individual.Region],Region.Count,Population->Victories,Population->bDirty?TEXT(" *"):TEXT("")),
+      FLinearColor(.94f,.81f,.48f),X,Y-48.f,nullptr,.76f);
+   }
+  }
   if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
      FLinearColor(0.83f,0.87f,1.f),X,Y-48.f,nullptr,0.76f);
