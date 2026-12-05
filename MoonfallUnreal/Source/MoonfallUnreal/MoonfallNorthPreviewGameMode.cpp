@@ -1,4 +1,5 @@
 #include "MoonfallNorthPreviewGameMode.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "Engine/World.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCombatHUD.h"
@@ -262,6 +263,7 @@ bool AMoonfallNorthPreviewGameMode::TravelDragonTerritory() {
  if(!FPackageName::DoesPackageExist(Package))return false;
  FlushDragonHunts();
  if(bDragonSaveDirty||bDragonSaveBlocked)return false;
+ if(auto* Population=UMoonfallDragonPopulationSubsystem::GetState(GetWorld()))if(!Population->Flush())return false;
  UGameplayStatics::OpenLevel(this,FName(*Package),true);
  return true;
 }
