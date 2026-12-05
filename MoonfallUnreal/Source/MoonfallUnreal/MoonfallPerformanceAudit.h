@@ -7,6 +7,17 @@
 // Portable bounded CPU-side frame-interval diagnostics. Not GPU timing.
 namespace MoonfallPerformance {
 inline constexpr int OptionCount=14;
+inline constexpr int OptionsPerPage=7;
+inline constexpr int OptionsPageCount=(OptionCount+OptionsPerPage-1)/OptionsPerPage;
+inline constexpr int OptionsPageStart(int Selected){
+ return std::clamp(Selected,0,OptionCount-1)/OptionsPerPage*OptionsPerPage;
+}
+inline constexpr int OptionsPageRows(int Selected){
+ return std::min(OptionsPerPage,OptionCount-OptionsPageStart(Selected));
+}
+inline constexpr int NextOptionsPage(int Selected){
+ return (OptionsPageStart(Selected)+OptionsPerPage)%OptionCount;
+}
 inline constexpr std::array<float,6> FrameLimits{{0.f,30.f,60.f,90.f,120.f,144.f}};
 inline float StepFrameLimit(float Current,int Direction){
  if(!std::isfinite(Current)||Current<0.f||(Direction!=1&&Direction!=-1))return Current;
