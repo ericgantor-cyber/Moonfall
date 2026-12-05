@@ -121,12 +121,12 @@ void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
 }
 bool AMoonfallNorthPreviewGameMode::DiscoverDragon(int32 Id) {
  EnsureDragonHuntsLoaded();
- if(!HasAuthority()||!DragonHunts.Discover(Id))return false;
+ if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.Discover(Id))return false;
  bDragonSaveDirty=true;return true;
 }
 bool AMoonfallNorthPreviewGameMode::DefeatDragon(int32 Id) {
  EnsureDragonHuntsLoaded();
- if(!HasAuthority()||!DragonHunts.Defeat(Id))return false;
+ if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.Defeat(Id))return false;
  bDragonSaveDirty=true;
  FlushDragonHunts(); // rare first victory: commit trophy and defeat together
  return true;
@@ -154,6 +154,7 @@ int32 AMoonfallNorthPreviewGameMode::TalkDragonQuest(int32 Id) {
  const int32 Before=DragonHunts.QuestState(Id);
  if(Before==0?DragonHunts.Accept(Id):Before==2?DragonHunts.Report(Id):false) {
   bDragonSaveDirty=true;FlushDragonHunts();
+  if(Before==0&&TrackedDragon<0) { FVector Location;FString Label;if(GetDragonObjective(Id,Location,Label))TrackedDragon=Id; }
  }
  if(DragonHunts.QuestState(Id)==3&&TrackedDragon==Id)TrackedDragon=-1;
  return DragonHunts.QuestState(Id);
@@ -185,8 +186,10 @@ bool AMoonfallNorthPreviewGameMode::GetDragonObjective(int32 Id,FVector& Locatio
  const auto* Warden=DragonObjectives[Id][0].Get();
  const auto* Clue=DragonObjectives[Id][1].Get();
  const auto* Dragon=DragonObjectives[Id][2].Get();
- const bool bInvestigate=State==1&&!DragonHunts.HasClue(Id)&&!DragonHunts.HasDiscovery(Id)&&IsValid(Clue);
- const AActor* Goal=State==2?Warden:bInvestigate?Clue:Dragon;
+ const auto Live=[this](const AActor* A){return IsValid(A)&&!A->IsActorBeingDestroyed()&&A->GetWorld()==GetWorld();};
+ const int Kind=DragonHunts.Objective(Id,Live(Warden),Live(Clue),Live(Dragon));
+ const bool bInvestigate=Kind==1;
+ const AActor* Goal=Kind==0?Warden:Kind==1?Clue:Kind==2?Dragon:nullptr;
  if(!IsValid(Goal)||Goal->IsActorBeingDestroyed()||Goal->GetWorld()!=GetWorld())return false;
  Location=Goal->GetActorLocation();
  if(Location.ContainsNaN())return false;
