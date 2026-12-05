@@ -49,6 +49,21 @@ namespace {
    default:return TEXT("Resting at the Inn");
   }
  }
+ FString CookActivity(float Now,bool bDanger,bool bStorm,int32 RegionalDanger) {
+  using namespace MoonfallInnkeeper;
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f),bDanger,bStorm,RegionalDanger);
+  switch(Duty){
+   case DutyState::Emergency:return TEXT("Securing the Kitchen");
+   case DutyState::Storm:return TEXT("Tending the Hearth");
+   case DutyState::Caution:return TEXT("Preparing Emergency Meals");
+   case DutyState::Breakfast:return TEXT("Cooking Breakfast");
+   case DutyState::Cleaning:return TEXT("Cleaning Kitchen and Preparing Lunch");
+   case DutyState::Supplies:return TEXT("Preparing Ingredients and Stock");
+   case DutyState::Supper:return TEXT("Cooking Supper");
+   case DutyState::Evening:return TEXT("Preparing Late Meals");
+   default:return TEXT("Resting after Kitchen Shift");
+  }
+ }
  bool IsMerchantServiceRole(FName Role) {
   return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
       ||Role==FName(TEXT("Innkeeper"));
@@ -61,6 +76,7 @@ bool AMoonfallWorldNPC::IsProtectedResident() const {
    if(ResidentId==FName(UTF8_TO_TCHAR(Entry.Id))){bQuestContract=true;break;}
   }
  }
+ if(SocialRole==FName(TEXT("Cook")))return true; // Keep essential food service staffed.
  return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
      bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")),
      SocialRole==FName(TEXT("Blacksmith")),SocialRole==FName(TEXT("Innkeeper")));
@@ -407,6 +423,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // Keep the innkeeper at the authored service location: no invented room waypoints.
   bRoutineHome=true;
  }
+ const bool bCook=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Cook"));
+ if(bCook&&!bInConversation&&!bHoldCompanion){
+  LivingIntent=CookActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  bRoutineHome=true;
+ }
  using MoonfallInnkeeper::PatronActivity;
  const bool bPatronRole=SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
     ||SocialRole==FName(TEXT("Tinker"))||SocialRole==FName(TEXT("Elder"));
@@ -497,7 +519,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bInnkeeper||bVisiting||bReturningFromInn||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+  if(bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -568,6 +590,9 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  const int Shift=MoonfallLivingSimulation::Phase(Now,180.f)
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Cook")))
+  return CookActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper")))
   return InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
       MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
