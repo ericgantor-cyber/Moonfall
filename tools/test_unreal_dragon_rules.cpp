@@ -57,6 +57,18 @@ int main(){
   assert(T.Radius>=180&&T.Radius<=350&&T.FlightSpeed>=200&&T.FlightSpeed<=350);
   assert(T.GroundSpeed>=90&&T.GroundSpeed<=170&&T.Recovery>=1.5f&&T.Recovery<=2.5f);
   assert(T.PreferredRange>=150&&T.PreferredRange<=450&&T.Recovery==Again.Recovery);
+  const double AngleA=OrbitAngle(D.Species,Id,99.99);
+  const double AngleB=OrbitAngle(D.Species,Id,100.01);
+  assert(std::abs(std::sin(AngleA)-std::sin(AngleB))<.02);
+  assert(std::abs(std::cos(AngleA)-std::cos(AngleB))<.02);
+  assert(OrbitAngle(D.Species,Id,std::numeric_limits<double>::quiet_NaN())==0.);
+  assert(HoverAdvance(D.Species,Id,T.PreferredRange)==0.f);
+  assert(HoverAdvance(D.Species,Id,10000.f)==450.f);
+  assert(HoverAdvance(D.Species,-1,10000.f)==0.f);
+  assert(DiveSpeed(D.Species,Id)>=600.f&&DiveSpeed(D.Species,Id)<=760.f);
+  assert(DiveDuration(D.Species,Id,0.f)==.75f&&DiveDuration(D.Species,Id,10000.f)==2.5f);
+  assert(DiveDuration(D.Species,-1,500.f)==2.f&&DiveSpeed(D.Species,-1)==650.f);
+  assert(DiveDuration(D.Species,Id,-1.f)==0.f);
   const auto Breath=MoonfallDragonBreath::Individual(D.Species,Id);
   const auto Legacy=MoonfallDragonBreath::Individual(D.Species,-1);
   const auto* SpeciesBreath=MoonfallDragonBreath::Get(D.Species);
