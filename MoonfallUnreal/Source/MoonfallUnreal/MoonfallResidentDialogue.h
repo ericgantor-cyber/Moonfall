@@ -58,6 +58,51 @@ constexpr const char* Line(Role role,unsigned seed,unsigned conversation){
  }
  return nullptr;
 }
+// Regional reflections are deliberately not quest hints or factual reports.
+constexpr const char* RegionLine(int region,unsigned seed,unsigned visit){
+ if(visit<2u||region<0||region>=6)return nullptr;
+ const unsigned slot=(seed%5u+((visit-2u)/2u)%5u)%5u;
+ switch(region){
+ case 0: { // Ashen Wilds
+  constexpr const char* Reflections[]={"Ash gets into everything here, even the bread.","I judge the wind before setting out across the Wilds.","The red horizon is beautiful from a safe distance.","We learn to keep our belongings covered when the ash comes down.","A traveler once told me the Wilds looked like a sea of embers."};
+  return Reflections[slot];
+ }
+ case 1: { // Moonveil Forest
+  constexpr const char* Reflections[]={"The forest is never quite as quiet as it seems.","Moonlight through the branches makes even a familiar road look strange.","I prefer the smell of wet leaves to the dust of the open road.","Some old stories say the forest remembers every footstep.","There is comfort in a place where the trees still outnumber the houses."};
+  return Reflections[slot];
+ }
+ case 2: { // Hollow Depths
+  constexpr const char* Reflections[]={"The silence of the depths can be more unsettling than noise.","A steady lantern is a welcome sight down here.","People tell different stories about the oldest tunnels.","I always appreciate the open sky after a journey through the hollows.","Even the smallest sound seems important in the dark."};
+  return Reflections[slot];
+ }
+ case 3: { // Iron Foundry
+  constexpr const char* Reflections[]={"The sound of working metal reminds me of home.","A little soot is a small price for a well-made tool.","I wonder how many blades have passed through these lands.","Metalwork takes a kind of patience not everyone understands.","The glow of the forge is a welcome thing on a cold evening."};
+  return Reflections[slot];
+ }
+ case 4: { // Frostbound Reach
+  constexpr const char* Reflections[]={"A cold wind makes me appreciate the hearth.","Snow can make the whole world look new.","I never tire of watching the light on the frost.","Winter teaches people to value a good neighbor.","It takes a certain stubbornness to call the Reach home."};
+  return Reflections[slot];
+ }
+ case 5: { // Eclipse Wastes
+  constexpr const char* Reflections[]={"The sky over the Wastes puts strange thoughts in my head.","There is beauty in these lands, though not everyone sees it.","I have heard more stories about the eclipse than I could ever remember.","The horizon seems impossibly far away out here.","A familiar face means a great deal in a lonely landscape."};
+  return Reflections[slot];
+ }
+ }
+ return nullptr;
+}
+// Alternate professions and region stories; cycle through both without
+// skipping every other professional line.
+constexpr const char* Conversation(Role role,int region,unsigned seed,unsigned visit){
+ if(visit<2u)return nullptr;
+ if((visit%2u)==1u){
+  if(const char* Local=RegionLine(region,seed,visit))return Local;
+ }
+ return Line(role,seed,2u+(visit-2u)/2u);
+}
+static_assert(Conversation(Role::Guard,0,0,1)==nullptr,"Keep first greeting");
+static_assert(Conversation(Role::Guard,0,0,2)==Line(Role::Guard,0,2),"Professional story");
+static_assert(Conversation(Role::Guard,0,0,3)==RegionLine(0,0,3),"Regional story");
+static_assert(RegionLine(-1,0,3)==nullptr&&RegionLine(6,0,3)==nullptr,"Unknown regions");
 static_assert(Line(Role::Guest,0,1)==nullptr,"Preserve first greeting");
 static_assert(Line(Role::Guest,0,2)!=nullptr,"Repeat dialogue");
 static_assert(Line(Role::Guest,0,2)==Line(Role::Guest,0,7),"Bounded rotation");
