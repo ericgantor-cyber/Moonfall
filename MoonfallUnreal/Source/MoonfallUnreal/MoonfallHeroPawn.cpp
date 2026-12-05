@@ -11099,6 +11099,14 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
  if(Topic==MoonfallConversationFollowup::AffectionTopic)return TEXT("Ask before sharing affection. I can always say no.");
  if(Topic==0){
   const FString Activity=Resident->GetCurrentActivity();
+  FString FeelingLine;
+  // Personal conversation must not contradict danger or hostility.
+  const auto Mood=Resident->GetEmotionalState(this);
+  if(Resident->IsAffectionReady()&&Resident->GetBondWithHero(this)>=15&&GetResidentGrievance(Resident->ResidentId)==0
+      &&GetFactionReputation(Resident->FactionId)>=0&&Mood!=EMoonfallNpcMood::Afraid&&Mood!=EMoonfallNpcMood::Vigilant){
+   const FTCHARToUTF8 Reaction(*Resident->GetAmbientSocialReaction().ToString());
+   if(const char* Line=MoonfallWorldPolicy::AmbientFeelingLine(Reaction.Get()))FeelingLine=FString(TEXT(" "))+UTF8_TO_TCHAR(Line);
+  }
   FName Event=Resident->GetInnCommunityEvent();
   if(Event.IsNone())Event=Resident->GetInnkeeperScheduledEvent();
   if(!Event.IsNone()){
@@ -11107,9 +11115,9 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
    if(!Tradition.IsEmpty())Result+=FString::Printf(TEXT(" Local tradition: %s."),*Tradition);
    const FName Entertainment=Resident->GetInnEntertainmentRole();
    if(!Entertainment.IsNone())Result+=FString::Printf(TEXT(" My role: %s."),*Entertainment.ToString());
-   return Result;
+   return Result+FeelingLine;
   }
-  return FString::Printf(TEXT("Right now: %s."),*Activity);
+  return FString::Printf(TEXT("Right now: %s."),*Activity)+FeelingLine;
  }
  if(Topic==1){
   const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
