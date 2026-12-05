@@ -9,6 +9,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
@@ -85,6 +86,24 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   HazardPlates->SetStaticMesh(Cube.Object);
   WallCrownArt->SetStaticMesh(Cube.Object);
  }
+ // Decorative paired entrance markers outside the existing 360-unit path.
+ EntranceRuneLeft=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EntranceRuneLeft"));
+ EntranceRuneRight=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EntranceRuneRight"));
+ for(auto* Rune:{EntranceRuneLeft,EntranceRuneRight}){
+  Rune->SetupAttachment(Root);
+  Rune->SetMobility(EComponentMobility::Movable);
+  Rune->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Rune->SetGenerateOverlapEvents(false);
+  Rune->SetCanEverAffectNavigation(false);
+  Rune->SetCastShadow(false);
+  Rune->SetCullDistance(3500.f);
+  Rune->SetRelativeScale3D(FVector(.18,.36,.36));
+  if(Cube.Succeeded())Rune->SetStaticMesh(Cube.Object);
+ }
+ EntranceRuneLeft->SetRelativeLocation(FVector(-400,-250,160));
+ EntranceRuneRight->SetRelativeLocation(FVector(-400,250,160));
+ EntranceRuneLeft->SetRelativeRotation(FRotator(0,0,45));
+ EntranceRuneRight->SetRelativeRotation(FRotator(0,0,45));
  // Instanced geometry supports physical collision without one actor per tile.
  Floors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
  Floors->SetCollisionResponseToAllChannels(ECR_Block);
@@ -511,6 +530,57 @@ int32 AMoonfallDungeonLayout::GetOrLockEncounterLevel(const AMoonfallHeroPawn* H
  return LockedEncounterLevel;
 }
 
+void AMoonfallDungeonLayout::StartEntranceMotion(AMoonfallHeroPawn* Hero)
+{
+ if(!GetWorld()||GetNetMode()==NM_DedicatedServer||IsActorBeingDestroyed()||!IsValid(Hero)
+    ||Hero->IsActorBeingDestroyed()||!Hero->IsLocallyControlled()||Hero->bReduceMotion
+    ||!IsValid(EntranceRuneLeft)||!IsValid(EntranceRuneRight))return;
+ if(GetWorldTimerManager().IsTimerActive(EntranceMotionTimer))return;
+ EntranceMotionHero=Hero;
+ EntranceMotionStartedAt=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(EntranceMotionStartedAt)){StopEntranceMotion();return;}
+ GetWorldTimerManager().SetTimer(EntranceMotionTimer,this,&AMoonfallDungeonLayout::AnimateEntranceMotion,1.f/30.f,true);
+ AnimateEntranceMotion();
+}
+void AMoonfallDungeonLayout::StopEntranceMotion()
+{
+ if(GetWorld())GetWorldTimerManager().ClearTimer(EntranceMotionTimer);
+ EntranceMotionStartedAt=-1.0;EntranceMotionHero.Reset();
+ if(IsValid(EntranceRuneLeft)){
+  EntranceRuneLeft->SetRelativeLocation(FVector(-400,-250,160));
+  EntranceRuneLeft->SetRelativeRotation(FRotator(0,0,45));
+ }
+ if(IsValid(EntranceRuneRight)){
+  EntranceRuneRight->SetRelativeLocation(FVector(-400,250,160));
+  EntranceRuneRight->SetRelativeRotation(FRotator(0,0,45));
+ }
+}
+void AMoonfallDungeonLayout::AnimateEntranceMotion()
+{
+ const auto* Hero=EntranceMotionHero.Get();
+ if(!GetWorld()||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()
+    ||Hero->bReduceMotion||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->GetActorLocation().ContainsNaN()||GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(950.0)){
+  StopEntranceMotion();return;
+ }
+ const double Age=GetWorld()->GetTimeSeconds()-EntranceMotionStartedAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>=1.8){StopEntranceMotion();return;}
+ const double Wave=FMath::Sin(PI*Age/1.8);
+ if(IsValid(EntranceRuneLeft)){
+  EntranceRuneLeft->SetRelativeLocation(FVector(-400,-250-28*Wave,160+45*Wave));
+  EntranceRuneLeft->SetRelativeRotation(FRotator(0,0,45+90*Wave));
+ }
+ if(IsValid(EntranceRuneRight)){
+  EntranceRuneRight->SetRelativeLocation(FVector(-400,250+28*Wave,160+45*Wave));
+  EntranceRuneRight->SetRelativeRotation(FRotator(0,0,45-90*Wave));
+ }
+}
+void AMoonfallDungeonLayout::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ StopEntranceMotion();
+ Super::EndPlay(EndPlayReason);
+}
 void AMoonfallDungeonLayout::HandleEntrance(
  UPrimitiveComponent* Overlapped, AActor* OtherActor,
  UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep,
@@ -525,6 +595,7 @@ void AMoonfallDungeonLayout::HandleEntrance(
  if (!Hero->HasDiscoveredDungeon(ZoneIndex, DungeonIndex)
      && !Hero->DiscoverDungeonEntrance(ZoneIndex, DungeonIndex)) return;
  GetOrLockEncounterLevel(Hero);
+ StartEntranceMotion(Hero);
 }
 
 void AMoonfallDungeonLayout::HandleFinalChamber(
