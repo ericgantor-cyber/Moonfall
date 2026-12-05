@@ -506,6 +506,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
   LastStaffPresentationCue=StaffCue;
+  const bool bWasArcane=ArcaneKitchenWork(bCook,Previous==FName(TEXT("Inn.Cook"))?StaffAction::Cook:StaffAction::None);
+  const bool bIsArcane=ArcaneKitchenWork(bCook,StaffCue==FName(TEXT("Inn.Cook"))?StaffAction::Cook:StaffAction::None);
+  if(bWasArcane!=bIsArcane&&GetNetMode()!=NM_DedicatedServer){OnArcaneKitchenChanged(bIsArcane);if(IsActorBeingDestroyed())return;}
   // A transition is a single opportunity; never roll on an unchanged cue.
   const auto CarryingStaff=[](FName Cue){
    return Cue==FName(TEXT("Inn.Serve"))||Cue==FName(TEXT("Inn.Cook"))||Cue==FName(TEXT("Inn.Prep"));
