@@ -408,7 +408,7 @@ void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
  for(int32 Index=bHellforgePreview?9:0;Index<(bHellforgePreview?10:9);++Index) {
   const int32 Region=Index+6;
   const auto D=MoonfallDragonPopulation::Get(Shared->Defeats.Next(Region));
-  if(D.Id<0||IsValid(PopulationDragons[Index]))continue;
+  if(D.Id<0)continue;
   const FDragonSite* Site=nullptr;
   for(const auto& Candidate:ActiveDragonSites(bHellforgePreview))
    if((bHellforgePreview||Candidate.Province==Index)&&Preview->HasDragonDefeat(Candidate.Id)){Site=&Candidate;break;}
@@ -417,7 +417,10 @@ void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
   const float Distance=FVector::Dist2D(Center,Hero->GetActorLocation());
   if(!FMath::IsFinite(Distance))continue;
   if(bPopulationWaitForDeparture[Index]){if(Distance>2800.f)bPopulationWaitForDeparture[Index]=false;continue;}
-  if(Distance<1500.f||Distance>2400.f)continue;
+  if(IsValid(PopulationDragons[Index])&&MoonfallDragonPopulation::CanRetire(Distance,PopulationDragons[Index]->Health,PopulationDragons[Index]->GetMaxHealthAtSpawn())){
+   PopulationDragons[Index]->Destroy();PopulationDragons[Index]=nullptr;
+  }
+  if(IsValid(PopulationDragons[Index])||Distance<1500.f||Distance>2400.f)continue;
   FHitResult Ground;
   if(!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Query)||
      (Ground.GetComponent()!=DragonLairFloors.Get()&&Ground.GetComponent()!=ProvinceRoads.Get())||Ground.ImpactNormal.Z<.7f)continue;
