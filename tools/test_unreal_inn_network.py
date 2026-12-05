@@ -106,6 +106,21 @@ class InnNetwork(unittest.TestCase):
         self.assertIn("Duplicate guest:", island)
         self.assertIn('guest.set_editor_property("social_role", unreal.Name("Guest"))', island)
 
+    def test_private_guest_wardrobe_profiles(self):
+        source = ARENA.read_text(encoding="utf-8")
+        guest = source.split("const auto SpawnInnGuest=",1)[1].split("static const TCHAR* CrossroadsGuestNames",1)[0]
+        profiles = guest.split("static const FName PrivateWardrobeGuests[]={",1)[1].split("};",1)[0]
+        ids = re.findall(r'FName\(TEXT\("([^"]+)"\)\)', profiles)
+        self.assertEqual(len(ids), 6)
+        self.assertEqual(len(set(ids)), 6)
+        self.assertTrue(all("_guest_" in value for value in ids))
+        self.assertIn('Guest->PrivateGuestWardrobeProfile=FName(TEXT("AdultPrivateTopless"))', guest)
+        self.assertLess(guest.index("Guest->PrivateGuestWardrobeProfile="), guest.index("Guest->FinishSpawning(Pose)"))
+        self.assertNotIn("SetSkeletalMesh", guest)
+        self.assertNotIn("SetVisibility", guest)
+        header = ARENA.with_name("MoonfallWorldNPC.h").read_text(encoding="utf-8")
+        self.assertIn("FName PrivateGuestWardrobeProfile=NAME_None;", header)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
