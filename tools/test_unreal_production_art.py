@@ -7,6 +7,63 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_arcane_sheep_chef_skeletal_source(self):
+        import base64
+        import struct
+        rig = json.loads((ART / "Rigs" / "SK_MF_ArcaneSheepChef.gltf").read_text())
+        data = base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1], validate=True)
+        self.assertEqual(len(data), rig["buffers"][0]["byteLength"])
+        self.assertEqual(len(rig["skins"][0]["joints"]), 15)
+        self.assertEqual(len(rig["materials"]), 6)
+        def read(index):
+            a = rig["accessors"][index]
+            view = rig["bufferViews"][a["bufferView"]]
+            size = {"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}[a["type"]]
+            fmt = {5126:"f",5123:"H"}[a["componentType"]]
+            offset = view.get("byteOffset",0) + a.get("byteOffset",0)
+            stride = struct.calcsize("<"+fmt)*size
+            self.assertLessEqual(offset+stride*a["count"], view.get("byteOffset",0)+view["byteLength"])
+            self.assertLessEqual(offset+stride*a["count"],len(data))
+            return [struct.unpack_from("<"+fmt*size,data,offset+i*stride) for i in range(a["count"])]
+        positions = []
+        for prim in rig["meshes"][0]["primitives"]:
+            p = read(prim["attributes"]["POSITION"])
+            n = read(prim["attributes"]["NORMAL"])
+            uv = read(prim["attributes"]["TEXCOORD_0"])
+            joints = read(prim["attributes"]["JOINTS_0"])
+            weights = read(prim["attributes"]["WEIGHTS_0"])
+            idx = read(prim["indices"])
+            self.assertEqual(len(p),len(n))
+            self.assertEqual(len(p),len(uv))
+            self.assertEqual(len(p),len(joints))
+            self.assertEqual(len(p),len(weights))
+            self.assertTrue(all(all(math.isfinite(v) for v in q) for q in p))
+            self.assertTrue(all(abs(sum(x*x for x in q)-1)<1e-5 for q in n))
+            self.assertTrue(all(all(0<=v<=1 for v in q) for q in uv))
+            self.assertTrue(all(all(0<=j<15 for j in q) for q in joints))
+            self.assertTrue(all(abs(sum(q)-1)<1e-5 for q in weights))
+            self.assertTrue(all(0<=i[0]<len(p) for i in idx))
+            self.assertEqual(len(idx)%3,0)
+            positions.extend(p)
+        self.assertGreater(len(positions),3000)
+        self.assertLess(len(positions),4000)
+        self.assertEqual(len(read(rig["skins"][0]["inverseBindMatrices"])),15)
+        self.assertEqual({a["name"] for a in rig["animations"]},
+                         {"Idle","Walk","Stir","Chop","Infuse","Serve","Bow","Greet","Celebrate","Dismiss"})
+        for clip in rig["animations"]:
+            self.assertGreaterEqual(len(clip["channels"]),4)
+            for channel in clip["channels"]:
+                self.assertNotEqual(channel["target"]["node"],0)
+                self.assertEqual(channel["target"]["path"],"rotation")
+                sampler=clip["samplers"][channel["sampler"]]
+                times=[q[0] for q in read(sampler["input"])]
+                rotations=read(sampler["output"])
+                self.assertEqual(len(times),len(rotations))
+                self.assertEqual(times[0],0)
+                self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
+                self.assertTrue(all(abs(sum(v*v for v in q)-1)<1e-5 for q in rotations))
+                self.assertTrue(any(abs(q[3])<.999 for q in rotations))
+
     def test_optional_art_package_probes_cached_only_in_packaged_builds(self):
         src = ROOT / "Source" / "MoonfallUnreal"
         cache = (src / "MoonfallOptionalArt.h").read_text()
