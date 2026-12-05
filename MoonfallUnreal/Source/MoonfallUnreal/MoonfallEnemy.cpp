@@ -1076,9 +1076,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Sustained breath holds its original aim. Each bounded pulse rechecks cover,
   // range and target survival; a late frame never batches accumulated damage.
   if(DragonBreathPulses>0) {
-   const auto* Breath=MoonfallDragonBreath::Get(DragonProfileId);
+   const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
    const auto* P=Profile(DragonProfileId);
-   if(!bEngaged||!Breath||!P||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
+   if(!bEngaged||Breath.Pulses<=0||!P||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
       DragonBreathOrigin.ContainsNaN()||DragonBreathDirection.ContainsNaN()||
       (bDragonGroundedPermanently&&Mode!=EFlightMode::Grounded)) {
     DragonBreathPulses=0;
@@ -1091,13 +1091,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DrawDebugLine(GetWorld(),DragonBreathOrigin,DragonBreathOrigin+Aim,FColor::Red,false,.12f,0,5.f);
     if(Now>=DragonBreathNextAt) {
      --DragonBreathPulses;
-     DragonBreathNextAt=Now+Breath->Interval;
+     DragonBreathNextAt=Now+Breath.Interval;
      FCollisionQueryParams BreathSight(SCENE_QUERY_STAT(MoonfallDragonBreath),false);
      BreathSight.AddIgnoredActor(this);BreathSight.AddIgnoredActor(Hero);
      FHitResult Block;
-     if(MoonfallDragonBreath::Inside(*Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
+     if(MoonfallDragonBreath::Inside(Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
         !GetWorld()->LineTraceSingleByChannel(Block,DragonBreathOrigin,Target,ECC_Visibility,BreathSight)) {
-      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::PulseScale(*Breath),DragonBreathOrigin);
+      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::PulseScale(Breath),DragonBreathOrigin);
       if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
       if(bParried) { DragonBreathPulses=0;ApplyPostureDamage(ParryPostureDamage); }
       else OnEnemyAttack();
@@ -1214,7 +1214,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      DrawDebugLine(GetWorld(),Origin,Origin+Forward,FColor::Orange,false,.12f,0,2.f);
      if(Move->Shape==EShape::Cone) {
       const bool bBreath=Move==&Profile(DragonProfileId)->Breath;
-      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Get(DragonProfileId)->ConeCos)):60.f;
+      const float HalfAngle=bBreath?FMath::RadiansToDegrees(FMath::Acos(MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId).ConeCos)):60.f;
       const FVector Axis=bBreath?FVector::CrossProduct(DragonBreathDirection,FVector::RightVector).GetSafeNormal():FVector::UpVector;
       // For a three-dimensional breath cone, use a stable axis perpendicular to aim.
       const FVector ConeAxis=Axis.IsNearlyZero()?FVector::ForwardVector:Axis;
@@ -1237,11 +1237,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    if(Move==&Profile(DragonProfileId)->Breath) {
-    const auto* Pattern=MoonfallDragonBreath::Get(DragonProfileId);
-    if(!Pattern)return;
-    DragonBreathPulses=Pattern->Pulses;
+    const auto Pattern=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
+    if(Pattern.Pulses<=0)return;
+    DragonBreathPulses=Pattern.Pulses;
     DragonBreathNextAt=Now;
-    DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(*Pattern)+.2f;
+    DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(Pattern)+.2f;
     DragonBehavior=FText::FromString(TEXT("BREATH ATTACK"));
     OnDragonBehaviorChanged(DragonBehavior);
     return;
@@ -2642,9 +2642,9 @@ bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direc
  Origin=GetActorLocation();Direction=LockedAttackDirection;Reach=Move->Reach;HalfAngle=60.f;Shape=static_cast<int32>(Move->Shape);
  if(Move==&Profile(DragonProfileId)->Breath){
   Origin=DragonBreathOrigin;Direction=DragonBreathDirection;
-  const auto* Breath=MoonfallDragonBreath::Get(DragonProfileId);
-  if(!Breath)return false;
-  HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath->ConeCos));
+  const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
+  if(Breath.Pulses<=0)return false;
+  HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
  }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
   Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);
  }else if(Move->Shape==EShape::Ring)Origin.Z=DungeonHomePosition.Z-95.f;
