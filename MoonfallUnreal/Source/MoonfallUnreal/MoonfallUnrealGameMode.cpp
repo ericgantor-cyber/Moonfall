@@ -1086,9 +1086,38 @@ bool AMoonfallUnrealGameMode::GetInnSpill(FName Settlement,FVector& Position,boo
  if(!Incident||Incident->ExpiresAt<=GetWorld()->GetTimeSeconds())return false;
  Position=Incident->Position;bDrink=Incident->bDrink;return true;
 }
+bool AMoonfallUnrealGameMode::ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()
+    ||Maid->GetWorld()!=GetWorld()||Maid->SettlementId!=Settlement
+    ||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor||!Maid->bUsePersonalityRoutines)return false;
+ auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!Incident||!FMath::IsFinite(Now)||Incident->ExpiresAt<=Now)return false;
+ const double DistanceSq=FVector::DistSquared2D(Maid->GetActorLocation(),Incident->Position);
+ if(!FMath::IsFinite(DistanceSq)||FVector::DistSquared2D(Maid->AuthoredHomeLocation,Incident->Position)>FMath::Square(900.0)
+    ||FMath::Abs(Maid->AuthoredHomeLocation.Z-Incident->Position.Z)>100.0)return false;
+ if(Incident->Cleaner.IsValid()&&Incident->ClaimUntil>Now){
+  if(Incident->Cleaner.Get()!=Maid)return false;
+  // Only progress renews the lease; a blocked worker cannot monopolize cleanup.
+  if(DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq){
+   Incident->BestDistanceSq=DistanceSq;Incident->ClaimUntil=Now+24.0;
+  }
+  return true;
+ }
+ // Do not immediately reacquire an expired, stalled assignment.
+ if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();return false;}
+ Incident->Cleaner=Maid;Incident->BestDistanceSq=DistanceSq;Incident->ClaimUntil=Now+24.0;
+ return true;
+}
+void AMoonfallUnrealGameMode::ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(auto* Incident=InnSpills.Find(Settlement))
+  if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();Incident->ClaimUntil=0.0;}
+}
 bool AMoonfallUnrealGameMode::CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
  if(!HasAuthority()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()||Maid->GetWorld()!=GetWorld()
     ||Maid->SettlementId!=Settlement||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
+ const auto* Claim=InnSpills.Find(Settlement);
+ if(!Claim||Claim->Cleaner.Get()!=Maid||Claim->ClaimUntil<=GetWorld()->GetTimeSeconds())return false;
  FVector Position;bool bDrink=false;
  if(!GetInnSpill(Settlement,Position,bDrink)
     ||FVector::DistSquared2D(Maid->GetActorLocation(),Position)>FMath::Square(150.0)
