@@ -276,7 +276,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
    Warden->Greeting=FText::FromString(UTF8_TO_TCHAR(P->Quest));
    Warden->Tags.AddUnique(FName(TEXT("MoonfallDragonQuestPreview")));
    Warden->FinishSpawning(WardenTransform);
-   if(IsValid(Warden))PreviewDragonWardens.Add(Warden);
+   if(IsValid(Warden)){PreviewDragonWardens.Add(Warden);Preview->RegisterDragonObjective(S.Id,0,Warden);}
   }
   // Lore remains inspectable after a dragon is slain; never gate the fight on it.
   const auto* Design=MoonfallDragonLairs::Design(S.Id);
@@ -295,7 +295,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
     Clue->Greeting=FText::FromString(UTF8_TO_TCHAR(Design->Lore));
     Clue->Tags.AddUnique(FName(TEXT("MoonfallDragonCluePreview")));
     Clue->FinishSpawning(ClueTransform);
-    if(IsValid(Clue))PreviewDragonWardens.Add(Clue);
+    if(IsValid(Clue)){PreviewDragonWardens.Add(Clue);Preview->RegisterDragonObjective(S.Id,1,Clue);}
    }
   }
   if(Preview->HasDragonDefeat(S.Id))continue;
@@ -312,7 +312,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   Enemy->DragonProfileId=S.Id;
   Enemy->Tags.AddUnique(FName(TEXT("MoonfallDragonLairPreview")));
   Enemy->FinishSpawning(Spawn);
-  if(IsValid(Enemy))PreviewDragons.Add(Enemy);
+  if(IsValid(Enemy)){PreviewDragons.Add(Enemy);Preview->RegisterDragonObjective(S.Id,2,Enemy);}
  }
 }
 void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
