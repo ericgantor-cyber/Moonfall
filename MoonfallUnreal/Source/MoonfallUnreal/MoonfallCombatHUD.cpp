@@ -1038,6 +1038,13 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[0]=Resident->ActorHasTag(FName(TEXT("MoonfallDragonCluePreview")))?TEXT("Investigate"):
      State==0?TEXT("Accept hunt"):State==2?TEXT("Report victory"):TEXT("Talk");
     Names[1]=IslandPreview->GetTrackedDragon()==Resident->DragonContractId?TEXT("Untrack hunt"):TEXT("Track hunt");
+    if(Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+     const auto* Reward=MoonfallDragonRewards::Get(Resident->DragonContractId);
+     if(Reward)Names[3]=IslandPreview->HasDragonCraft(Resident->DragonContractId)?
+      FString::Printf(TEXT("Owned: %s"),UTF8_TO_TCHAR(Reward->Crafted)):
+      FString::Printf(TEXT("Craft %s (%d/%d)"),UTF8_TO_TCHAR(Reward->Crafted),IslandPreview->GetDragonMaterials(Resident->DragonContractId),Reward->Cost);
+    }
+
    }
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
@@ -4132,7 +4139,7 @@ void AMoonfallCombatHUD::DrawHUD()
    HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
    HudText(Preview->IsDragonSaveBlocked()?FString(TEXT("Hunt save unavailable")):FString::Printf(TEXT("Sighted %d | trophies %d%s"),Preview->GetDragonSightings(),Preview->GetDragonVictories(),Preview->IsDragonSaveDirty()?TEXT(" *"):TEXT("")),
       FLinearColor::White,X+8,Y+27,nullptr,.74f);
-   HudText(FString::Printf(TEXT("Contracts: %d | Lore: %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
+   HudText(FString::Printf(TEXT("Contracts %d | Lore %d | Relics %d"),Preview->GetDragonContractsCompleted(),Preview->GetDragonClueCount(),Preview->GetDragonCraftCount()),FLinearColor::White,X+8,Y+47,nullptr,.74f);
    int32 Row=0;
    const int32 Tracked=Preview->GetTrackedDragon();
    for(int32 Pass=0;Pass<2&&Row<Rows;++Pass)for(int32 I=0;I<MoonfallDragons::Count&&Row<Rows;++I) {
