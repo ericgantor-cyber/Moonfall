@@ -57,7 +57,7 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor,step)
         self.assertLess(step.index("FootstepDistance<Stride"),step.index("LineTraceSingleByChannel"))
         self.assertIn("RefreshFootstepAudio(bSprinting);",hero)
-        self.assertIn("OptionCount=13;",options)
+        self.assertIn("OptionCount=14;",options)
         self.assertIn("OptionsSelection==9",hero)
         self.assertIn('TEXT("SfxVolume")',hero)
         self.assertIn('TEXT("SFX volume")',hud)
@@ -161,6 +161,23 @@ class SfxTests(unittest.TestCase):
             self.assertIn('TEXT("' + cue + '")',hero)
         self.assertIn('if(bSucceeded)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("QuestComplete"))',hero)
         self.assertEqual(len(PROFILES),102)
+
+    def test_resident_recorded_dialogue_channel(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        npc = (SRC / "MoonfallWorldNPC.cpp").read_text()
+        hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
+        hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
+        for anchor in ("void UMoonfallSfxSubsystem::PlayDialogue", "ClearDialogue();",
+                       "Listener->IsLocallyControlled()", "Speaker->GetWorld()!=World",
+                       "DialogueVolume*MasterVolume", "DialogueSpeaker.IsValid()",
+                       "SetDialogueVolume(DialogueVolume)"):
+            self.assertIn(anchor,source)
+        self.assertIn("DialogueRecordings.Find(SpokenText)",npc)
+        self.assertIn("FindDialogueRecording(Reaction.ToString())",npc)
+        self.assertIn("FindDialogueRecording(ResidentFeedbackMessage)",hero)
+        self.assertIn("Audio->StopDialogue(this)",hero)
+        self.assertIn("OptionsSelection==13",hero)
+        self.assertIn('TEXT("Dialogue volume")',hud)
 
 if __name__ == "__main__":
     unittest.main()
