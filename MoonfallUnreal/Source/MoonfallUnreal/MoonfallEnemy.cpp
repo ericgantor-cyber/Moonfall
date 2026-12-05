@@ -200,7 +200,7 @@ void AMoonfallEnemy::CancelDragonAttack() {
   DragonLandingGoal=DungeonHomePosition;
   DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
  }
- DragonBehavior=FText::FromString(bDragonForcedLanding?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
+ DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
 }
 
 void AMoonfallEnemy::BeginPlay() {
@@ -454,7 +454,7 @@ void AMoonfallEnemy::ApplyPostureDamage(float Amount) {
    DragonLandingGoal=DungeonHomePosition;
    DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
    DragonModeUntil=Now+3.f;
-   DragonBehavior=FText::FromString(TEXT("FORCED LANDING"));
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(MoonfallDragons::EFlightMode::Landing)));
   }else{
    DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,PostureBrokenUntil+DragonOpening.GroundHold);
   }
@@ -1143,7 +1143,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
-   DragonBehavior=FText::FromString(bDragonForcedLanding&&Mode==EFlightMode::Landing?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(ModeName(Mode)));
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
    OnDragonBehaviorChanged(DragonBehavior);
   };
   UpdateDragonPreviewArt(Now,Hero->bReduceMotion);
@@ -1181,7 +1181,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    if(DragonBreathPulses==0) {
     NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Tactics.Recovery);
-    DragonBehavior=FText::FromString(bDragonForcedLanding?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(ModeName(Mode)));
+    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(static_cast<EFlightMode>(DragonFlightMode))));
     OnDragonBehaviorChanged(DragonBehavior);
    }
    return;
@@ -1236,12 +1236,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const auto Opening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
     bDragonForcedLanding=false;
     DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,Now+Opening.GroundHold);
-    DragonTouchdownRecoveryUntil=MoonfallDragonTactics::ExtendRecovery(DragonTouchdownRecoveryUntil,Now,Opening.AttackRecovery);
-    NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Opening.AttackRecovery);
    }
    ChangeMode(EFlightMode::Grounded);
    if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
-   if(Now<DragonTouchdownRecoveryUntil)DragonBehavior=FText::FromString(TEXT("RECOVERING"));
   }
   else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
@@ -1257,11 +1254,6 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
   if(Now<PostureBrokenUntil&&!MoonfallDragonTactics::CanDescendDuringStagger(Mode,bDragonForcedLanding)) { CancelDragonAttack(); return; }
-  if(Mode==EFlightMode::Grounded&&Now<DragonTouchdownRecoveryUntil)return;
-  if(Mode==EFlightMode::Grounded&&DragonTouchdownRecoveryUntil>=0.f){
-   DragonTouchdownRecoveryUntil=-1.f;
-   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
-  }
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
    if(Mode==EFlightMode::Landing) {

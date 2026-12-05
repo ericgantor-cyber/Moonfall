@@ -280,7 +280,6 @@ private:
  bool bDragonGroundedPermanently = false;
  bool bDragonForcedLanding=false;
  float DragonGroundHoldUntil=-1.f;
- float DragonTouchdownRecoveryUntil=-1.f;
  int32 DragonCommittedMode = 1;
  unsigned DragonAttackSequence = 0;
  unsigned DragonCommittedSequence = 0;

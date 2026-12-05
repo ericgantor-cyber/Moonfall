@@ -190,9 +190,8 @@ int main(){
   assert(!SafeFlightDetour(100.f,-1.f)&&!SafeFlightDetour(std::numeric_limits<float>::quiet_NaN(),100.f));
   const auto Opening=PostureLanding(D.Species,Id);
   assert(Opening.GroundHold>=5.f&&Opening.GroundHold<=8.f);
-  assert(Opening.AttackRecovery>=1.25f&&Opening.AttackRecovery<=2.f&&Opening.AttackRecovery<Opening.GroundHold);
   assert(PostureLanding(D.Species,-1).GroundHold==0.f);
-  assert(PostureLanding((D.Species+1)%Count,Id).AttackRecovery==0.f);
+  assert(PostureLanding((D.Species+1)%Count,Id).GroundHold==0.f);
   assert(HoldGround(10.f,10.f+Opening.GroundHold,false));
   assert(!HoldGround(10.f+Opening.GroundHold,10.f+Opening.GroundHold,false));
   assert(HoldGround(100.f,-1.f,true));

@@ -139,14 +139,14 @@ constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
 // A genuine posture break interrupts flight without imposing a health phase.
-// Grounded recovery is measured from safe touchdown, not the start of descent.
-struct FPostureLanding {float GroundHold,AttackRecovery;};
+// Ground hold only prevents takeoff; it does not restrict ground combat.
+struct FPostureLanding {float GroundHold;};
 constexpr FPostureLanding PostureLanding(int Species,int PopulationId){
  switch(Temperament(Species,PopulationId)){
- case ETemperament::Relentless:return {5.f,1.25f};
- case ETemperament::Skydancer:return {6.f,1.5f};
- case ETemperament::Sentinel:return {8.f,2.f};
- case ETemperament::Stalker:return {7.f,1.75f};
+ case ETemperament::Relentless:return {5.f};
+ case ETemperament::Skydancer:return {6.f};
+ case ETemperament::Sentinel:return {8.f};
+ case ETemperament::Stalker:return {7.f};
  default:return {};
  }
 }
