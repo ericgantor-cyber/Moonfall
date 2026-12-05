@@ -2085,7 +2085,9 @@ void AMoonfallCombatHUD::DrawHUD()
   const float MenuHeight = FMath::Min(550.f, FMath::Max(280.f, OptionsViewport.Height - 24.f));
   const float MenuLeft = OptionsViewport.Width * 0.5f - MenuWidth * 0.5f;
   const float MenuTop = OptionsViewport.Height * 0.5f - MenuHeight * 0.5f;
-  const float MenuRowGap = (MenuHeight - 130.f) / MoonfallPerformance::OptionCount;
+  const int32 PageStart=MoonfallPerformance::OptionsPageStart(Hero->OptionsSelection);
+  const int32 PageRows=MoonfallPerformance::OptionsPageRows(Hero->OptionsSelection);
+  const float MenuRowGap = (MenuHeight - 130.f) / PageRows;
   const float RowHeight = FMath::Min(38.f, MenuRowGap - 2.f);
   const float FirstRowY = MenuTop + 63.f;
   const bool bCompactOptions = MenuWidth < 420.f;
@@ -2122,8 +2124,13 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
   DrawHoverFrame(MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
   DrawText(TEXT("WAIT [A]"),FLinearColor::White,MenuLeft+14.f,MenuTop+43.f,nullptr,0.65f);
-  DrawText(bCompactOptions ? TEXT("MOONFALL | OPTIONS") : TEXT("MOONFALL | GRAPHICS, AUDIO & ACCESSIBILITY"),
-      FLinearColor::White, MenuLeft + 18.f, MenuTop + 17.f, nullptr, bCompactOptions ? 0.83f : 1.05f);
+  DrawText(bCompactOptions?TEXT("OPTIONS"):TEXT("MOONFALL | OPTIONS"),
+      FLinearColor::White,MenuLeft+18.f,MenuTop+17.f,nullptr,bCompactOptions?.78f:1.05f);
+  const float PageX=MenuLeft+MenuWidth-120.f;
+  DrawRect(FLinearColor(.18f,.29f,.37f,.98f),PageX,MenuTop+12.f,72.f,28.f);
+  DrawHoverFrame(PageX,MenuTop+12.f,72.f,28.f);
+  DrawText(FString::Printf(TEXT("%d/%d >"),PageStart/MoonfallPerformance::OptionsPerPage+1,MoonfallPerformance::OptionsPageCount),
+      FLinearColor::White,PageX+10.f,MenuTop+18.f,nullptr,.78f);
   const float ReportX=MenuLeft+MenuWidth-150.f;
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),ReportX,MenuTop+42.f,140.f,18.f);
   DrawHoverFrame(ReportX,MenuTop+42.f,140.f,18.f);
@@ -2166,8 +2173,9 @@ void AMoonfallCombatHUD::DrawHUD()
       && PC->GetMousePosition(OptionsCursorX, OptionsCursorY);
    OptionsCursorX=OptionsViewport.ToLogical(OptionsCursorX);
    OptionsCursorY=OptionsViewport.ToLogical(OptionsCursorY);
-   for (int32 i = 0; i < MoonfallPerformance::OptionCount; ++i) {
-    const float Y = FirstRowY + i * MenuRowGap;
+   for (int32 Row=0; Row<PageRows; ++Row) {
+    const int32 i=PageStart+Row;
+    const float Y = FirstRowY + Row * MenuRowGap;
     const bool bSelected = Hero->OptionsSelection == i;
     const bool bHoveredRow = bOptionsCursorVisible
       && OptionsCursorX >= MenuLeft + 10.f && OptionsCursorX <= MenuLeft + MenuWidth - 10.f
