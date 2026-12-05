@@ -93,6 +93,28 @@ constexpr float OrbitOffset(int Species,int PopulationId){
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
+// Positive radial distance closes the gap; negative retreats. Lateral movement
+// is limited to recovery windows, so it never postpones a ready attack.
+struct FGroundStep {float Radial,Lateral;};
+inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float Delta,bool Recovering){
+ if(!Get(Species)||!std::isfinite(Distance)||!std::isfinite(Delta)||Distance<0.f||Delta<=0.f)return {};
+ const auto T=Individual(Species,PopulationId);
+ const auto Kind=Temperament(Species,PopulationId);
+ const float Budget=T.GroundSpeed*Bounded(Delta,0.f,.1f);
+ if(Distance>T.PreferredRange+30.f)return {Bounded(Distance-T.PreferredRange,0.f,Budget),0.f};
+ if(!Recovering||Distance<1.f||Kind==ETemperament::Baseline||Kind==ETemperament::Relentless)return {};
+ if(Kind==ETemperament::Sentinel||Kind==ETemperament::Skydancer){
+  const float Minimum=T.PreferredRange*(Kind==ETemperament::Sentinel?.75f:.60f);
+  if(Distance<Minimum-20.f)return {-Bounded(Minimum-Distance,0.f,Budget*.65f),0.f};
+ }
+ if(Kind==ETemperament::Stalker||Kind==ETemperament::Skydancer){
+  // Distinct stable orbit direction per pair of regional slots.
+  const auto D=MoonfallDragonPopulation::Get(PopulationId);
+  const float Side=(D.Slot/4)%2==0?1.f:-1.f;
+  return {0.f,Side*Budget*(Kind==ETemperament::Stalker?.7f:.45f)};
+ }
+ return {};
+}
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
 inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1) {
