@@ -44,7 +44,15 @@ inline constexpr FTactics Tactics[]={
  {4,5,16,280,240,275,145,1.9f,205,true},
  {6,7,10,390,340,335,115,2.0f,400,false},
  {4,6,19,290,270,255,110,2.3f,350,false},
- {6,6,12,370,320,315,130,2.1f,380,false}
+ {6,6,12,370,320,315,130,2.1f,380,false},
+ {4,5,12,260,225,265,135,1.85f,230,false},
+ {3,4,16,280,250,295,150,1.7f,180,true},
+ {5,6,13,320,270,280,110,2.05f,360,false},
+ {3,4,20,210,180,225,100,2.25f,165,true},
+ {4,5,17,240,220,250,155,1.85f,190,true},
+ {6,7,10,390,340,335,120,2.0f,390,false},
+ {6,6,11,370,320,315,110,2.2f,410,false},
+ {4,6,17,290,260,270,145,1.9f,220,true}
 };
 constexpr const FTactics* Get(int Id){return Profile(Id)?&Tactics[Id]:nullptr;}
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
