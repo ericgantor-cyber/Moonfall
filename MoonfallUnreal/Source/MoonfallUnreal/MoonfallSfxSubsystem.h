@@ -7,6 +7,7 @@ class USoundBase;
 class USoundAttenuation;
 class UAudioComponent;
 class APawn;
+class AMoonfallDungeonLayout;
 
 // Presentation only: one bounded bank per game world, never a gameplay authority.
 UCLASS()
@@ -26,7 +27,14 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMusicVolume(float Volume);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetMasterVolume(float Volume);
+ void RegisterDungeon(AMoonfallDungeonLayout* Dungeon);
+ void UnregisterDungeon(AMoonfallDungeonLayout* Dungeon);
 private:
+ TArray<TWeakObjectPtr<AMoonfallDungeonLayout>> AcousticDungeons;
+ bool bListenerInDungeon=false;
+ bool bListenerSubmerged=false;
+ bool IsDungeonInterior(const FVector& Position) const;
+ void UpdateSfxFilters();
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
