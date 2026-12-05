@@ -213,7 +213,6 @@ void AMoonfallEnemy::BeginPlay() {
    AttackDamage=FMath::Max(18.f,AttackDamage);
    EncounterLevelOverride=EncounterLevelOverride>0?EncounterLevelOverride:Dragon->SuggestedLevel;
    DragonTitle=FText::FromString(UTF8_TO_TCHAR(Dragon->Name));
-   DragonForm=DragonTitle;
    BuildDragonPreviewArt();
   } else DragonProfileId=-1;
  } else DragonProfileId=-1;
@@ -920,8 +919,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  const int32 PhaseTotal=DragonProfileId>=0?MoonfallDragons::PhaseCount(DragonProfileId):3;
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=PhaseTotal && PhaseTotal>1)
+  const int32 PhaseTotal=3;
+  if (bBoss && DragonProfileId<0 && bVisualEligible && BossPhase>=1 && BossPhase<=PhaseTotal && PhaseTotal>1)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
@@ -1180,8 +1179,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>())
     Preview->DiscoverDragon(DragonProfileId);
   if (WindupEndsAt>=0.f) {
-   const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedPhase),DragonCommittedSequence);
-   if (!Move || DragonCommittedPhase!=DragonFlightMode) {
+   const auto* Move=BehaviorMove(DragonProfileId,static_cast<EFlightMode>(DragonCommittedMode),DragonCommittedSequence);
+   if (!Move || DragonCommittedMode!=DragonFlightMode) {
     WindupEndsAt=-1.f; BossWarningEndTime=-1.f; return;
    }
    if (Now<WindupEndsAt) {
@@ -1273,7 +1272,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(!Next)return;
    DragonAttackSequence=Sequence+1;
    DragonPreviousMove=Selected;
-   DragonCommittedPhase=DragonFlightMode;
+   DragonCommittedMode=DragonFlightMode;
    DragonCommittedSequence=Sequence;
    LockedAttackDirection=Offset.GetSafeNormal2D();
    if (LockedAttackDirection.IsNearlyZero()) LockedAttackDirection=GetActorForwardVector().GetSafeNormal2D();
