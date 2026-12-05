@@ -16,6 +16,7 @@ class MOONFALLUNREAL_API AMoonfallEnemyProjectile : public AActor
  GENERATED_BODY()
 public:
  AMoonfallEnemyProjectile();
+ virtual void Tick(float DeltaSeconds) override;
  void Initialize(AMoonfallEnemy* SourceEnemy,AMoonfallHeroPawn* TargetHero,float InDamage,const FVector& Direction,
                  float Speed,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
@@ -33,6 +34,8 @@ private:
  TWeakObjectPtr<AMoonfallHeroPawn> IntendedHero;
  float Damage = 1.f;
  bool bResolved = false;
+ bool bArcaneMotion=false;
+ float ArcaneVisualAge=0.f;
  UFUNCTION()
  void HandleBeginOverlap(UPrimitiveComponent* OverlappedComponent,AActor* OtherActor,
    UPrimitiveComponent* OtherComponent,int32 OtherBodyIndex,bool bFromSweep,
