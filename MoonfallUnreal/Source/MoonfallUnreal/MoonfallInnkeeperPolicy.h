@@ -13,6 +13,24 @@ constexpr DutyState ResolveDuty(float hour,bool danger,bool storm,int regionalDa
  if(hour>=21&&hour<24)return DutyState::Evening;
  return DutyState::Rest;
 }
+enum class PatronActivity { None, Meal, Drink, Socialize };
+constexpr PatronActivity PatronFor(float Hour,unsigned Seed,bool Eligible,bool Safe){
+ if(!Eligible||!Safe)return PatronActivity::None;
+ // Stagger arrival waves so the common room does not fill at once.
+ if(Hour>=7.f&&Hour<9.f&&Seed%3u==0u)return PatronActivity::Meal;
+ if(Hour>=12.f&&Hour<14.f&&Seed%3u==1u)return PatronActivity::Meal;
+ if(Hour>=18.f&&Hour<20.f&&Seed%3u==2u)return PatronActivity::Meal;
+ if(Hour>=20.f&&Hour<22.f&&Seed%2u==0u)return PatronActivity::Drink;
+ if(Hour>=20.f&&Hour<22.f)return PatronActivity::Socialize;
+ return PatronActivity::None;
+}
+static_assert(PatronFor(7.5f,0,true,true)==PatronActivity::Meal,"Breakfast visitors");
+static_assert(PatronFor(13,1,true,true)==PatronActivity::Meal,"Lunch visitors");
+static_assert(PatronFor(19,2,true,true)==PatronActivity::Meal,"Supper visitors");
+static_assert(PatronFor(21,2,true,true)==PatronActivity::Drink,"Evening drinks");
+static_assert(PatronFor(21,1,true,true)==PatronActivity::Socialize,"Sober patrons");
+static_assert(PatronFor(21,2,true,false)==PatronActivity::None,"Emergency interrupts visitors");
+static_assert(PatronFor(21,2,false,true)==PatronActivity::None,"Role exclusions");
 constexpr bool IsDrink(int choice){return choice>=5&&choice<=7;}
 constexpr bool ValidService(int choice){return choice>=3&&choice<=7;}
 constexpr int DrinkDuration(int choice){return choice==5?45:choice==6?75:choice==7?120:0;}
