@@ -440,6 +440,16 @@ int main(){
   assert(!VerticalReach(D.Species,Id,EFlightMode::Grounded,&Bite,std::numeric_limits<float>::quiet_NaN()));
   assert(Pick(D.Species,EFlightMode::Grounded,180.f,0,-1,Id,FamilyBasic,0u,2.f,0u,180.f)==-1||
     VerticalReach(D.Species,Id,EFlightMode::Grounded,BehaviorMove(D.Species,EFlightMode::Grounded,unsigned(Pick(D.Species,EFlightMode::Grounded,180.f,0,-1,Id,FamilyBasic,0u,2.f,0u,180.f))),180.f));
+  const auto ElevationProbe=ElevationSearchStep(D.Species,Id,{},100.f,180.f,.1f,false,10.f);
+  const auto ReverseProbe=ElevationSearchStep(D.Species,Id,{},100.f,180.f,.1f,false,12.f);
+  assert(ElevationProbe.Radial>0.f&&std::abs(ElevationProbe.Lateral)>0.f);
+  assert(ElevationProbe.Lateral==-ReverseProbe.Lateral);
+  assert(std::hypot(ElevationProbe.Radial,ElevationProbe.Lateral)<=T.GroundSpeed*.1f);
+  assert(ElevationSearchStep(D.Species,Id,{},100.f,180.f,.1f,true,10.f).Radial==0.f);
+  assert(ElevationSearchStep(D.Species,Id,{},100.f,85.f,.1f,false,10.f).Lateral==0.f);
+  assert(ElevationSearchStep(D.Species,Id,{5.f,0.f},100.f,180.f,.1f,false,10.f).Radial==5.f);
+  assert(ElevationSearchStep(D.Species,-1,{},100.f,180.f,.1f,false,10.f).Lateral==0.f);
+  assert(ElevationSearchStep(D.Species,Id,{},100.f,180.f,.1f,false,std::numeric_limits<float>::quiet_NaN()).Lateral==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

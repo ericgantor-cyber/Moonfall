@@ -1560,7 +1560,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    return;
   }
   if (Mode==EFlightMode::Grounded) {
-   const auto GroundStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
+   const auto NormalStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
+   const bool bElevationCheck=bRegionalTactics&&FMath::Abs(Offset.Z)>85.f&&std::abs(NormalStep.Radial)+std::abs(NormalStep.Lateral)<=.01f;
+   const bool bAnyReachable=!bElevationCheck||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,MoonfallDragonTactics::AllFamilies,DragonRecentMoves,2.f,DragonAttackOutcomes,float(Offset.Z))>=0;
+   const auto GroundStep=MoonfallDragonTactics::ElevationSearchStep(DragonProfileId,DragonPopulationId,NormalStep,float(Offset.Size2D()),float(Offset.Z),SafeAIDelta,bAnyReachable,Now);
    const FVector Towards=Offset.GetSafeNormal2D();
    const FVector Side(-Towards.Y,Towards.X,0.f);
    const bool bWantsMove=std::abs(GroundStep.Radial)+std::abs(GroundStep.Lateral)>.01f;

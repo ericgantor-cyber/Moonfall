@@ -304,6 +304,20 @@ inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float 
  }
  return {};
 }
+// When a visible target is vertically out of reach and no move fits,
+// probe sideways for supported approaches rather than stand in place.
+// Existing attack-ready and pursuit behavior takes priority.
+inline FGroundStep ElevationSearchStep(int Species,int PopulationId,FGroundStep Normal,float Distance,float Height,float Delta,bool Reachable,float Now){
+ if(Temperament(Species,PopulationId)==ETemperament::Baseline||Reachable||!std::isfinite(Distance)||!std::isfinite(Height)||!std::isfinite(Delta)||!std::isfinite(Now)||Now<0.f||
+    Distance<1.f||std::abs(Height)<=85.f||Delta<=0.f||std::abs(Normal.Radial)+std::abs(Normal.Lateral)>.01f)return Normal;
+ const auto T=Individual(Species,PopulationId);
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ // Alternate search directions every two seconds, staggered by individual.
+ const float Phase=std::fmod(Now+float(D.Slot%4),4.f);
+ const float Sign=Phase<2.f?1.f:-1.f;
+ const float Budget=T.GroundSpeed*Bounded(Delta,0.f,.1f);
+ return {Budget*.35f,Sign*Budget*.8f};
+}
 // Alternate a blocked ground step by sixty degrees to either side, retaining
 // its original horizontal budget. Retreats still retreat and strafes still strafe.
 inline FGroundStep GroundAlternative(int Species,int PopulationId,FGroundStep Desired,int Attempt){
