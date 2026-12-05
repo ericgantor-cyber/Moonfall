@@ -439,7 +439,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        &&!MoonfallLivingSimulation::Severe(Weather),
        SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone(),
        LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing"))){
-   LivingIntent=UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(InterestSeed).Activity);
+   const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
+   const auto Choice=MoonfallWorldPolicy::ChooseLeisure(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(InterestSeed,Day,1u));
+   if(Choice==MoonfallWorldPolicy::LeisureChoice::Quiet){
+    LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;
+   }else LivingIntent=UTF8_TO_TCHAR(MoonfallWorldPolicy::DailyInterest(InterestSeed,Day).Activity);
   }
   // Merchants/scouts retain their authored shifts so quest greetings do not
   // change. Ordinary residents return home when resting or on a meal break.
@@ -533,11 +537,23 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Named lodging guests use the same budgeted visit and return behavior.
  // Sequential guest IDs distribute the meal waves across the three slots.
  const unsigned PatronSeed=bGuest?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*ResidentId.ToString().Right(1))-1)):GetTypeHash(ResidentId);
- const auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,PatronSeed,
+ auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,PatronSeed,
     bUsePersonalityRoutines&&bPatronRole&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
     bSafePatron&&InnGatheringPoint&&!InnGatheringPoint->ContainsNaN()
     &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(900.0)
     &&FMath::Abs(InnGatheringPoint->Z-AuthoredHomeLocation.Z)<=50.0);
+ // Only optional evening outings are discretionary. Meals and staff duties
+ // retain their authored schedules; danger still cancels all visits.
+ if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize){
+  const FTCHARToUTF8 StablePatron(*ResidentId.ToString());
+  const auto ChoiceSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StablePatron.Get());
+  const auto Profile=MoonfallWorldPolicy::PersonalityFor(ChoiceSeed);
+  const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
+  if(!MoonfallWorldPolicy::WantsEveningInn(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(ChoiceSeed,Day,2u)))
+   Patron=PatronActivity::None;
+  else if(Patron==PatronActivity::Drink&&!MoonfallWorldPolicy::WantsEveningDrink(Profile,MoonfallWorldPolicy::PersonalChoiceRoll(ChoiceSeed,Day,3u)))
+   Patron=PatronActivity::Socialize;
+ }
  const bool bVisiting=Patron!=PatronActivity::None;
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
