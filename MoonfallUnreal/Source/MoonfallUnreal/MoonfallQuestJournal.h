@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string_view>
 #include "MoonfallWorldQuest.h"
 // Stable UI-only resident catalog and bounded quest selection rules.
 // Does not spawn NPCs, change rewards, or alter persistent save formats.
@@ -87,6 +88,16 @@ constexpr int Cost(int Index) {
  return Index < 0 || Index >= ResidentCount ? 0
    : Index == 0 ? 10 : 10 + (Residents[Index].Race % 4) * 5;
 }
+// Existing artisan contracts gain a combat prerequisite without changing
+// their stable IDs or invalidating already completed contracts.
+struct FForgeContract { int Zone=-1; int Victories=0; };
+constexpr FForgeContract ForgeContract(std::string_view id){
+ return id=="waystation_ashen_artisan"?FForgeContract{0,1}:
+        id=="waystation_foundry_tinker"?FForgeContract{3,3}:FForgeContract{};
+}
+static_assert(ForgeContract("waystation_ashen_artisan").Victories==1);
+static_assert(ForgeContract("waystation_foundry_tinker").Zone==3&&ForgeContract("waystation_foundry_tinker").Victories==3);
+static_assert(ForgeContract("Anvilkeeper").Victories==0);
 // World tracker supports up to seven quests at once. Compact windows may
 // display a smaller subset, but never discard the remaining tracked quests.
 // Completed quests remain recorded in existing saves, not displayed as active.
@@ -102,20 +113,20 @@ struct FSummary {
 // State 1 is accepted, 2 completed. Fill up to seven slots, ready-to-turn-in
 // first, then quests needing salvage. Within each group, catalog order is
 // deterministic and independent of saved TMap iteration or game RNG.
-constexpr FSummary Summarize(const int* States, int StateCount, int Salvage) {
+constexpr FSummary Summarize(const int* States, int StateCount, int Salvage,const bool* CombatReady=nullptr) {
  FSummary Result{};
  if (!States || StateCount != ResidentCount || Salvage < 0) return Result;
  for (int I = 0; I < ResidentCount; ++I) {
   if (States[I] == 2) { ++Result.Completed; continue; }
   if (States[I] == 1) {
    ++Result.Active;
-   if (Salvage >= Cost(I)) ++Result.Ready;
+   if (Salvage >= Cost(I)&&(!CombatReady||CombatReady[I])) ++Result.Ready;
   }
  }
  for (int Priority = 0; Priority < 2 && Result.TrackedCount < MaxTracked; ++Priority) {
   const bool bWantReady = Priority == 0;
   for (int I = 0; I < ResidentCount && Result.TrackedCount < MaxTracked; ++I) {
-   if (States[I] != 1 || (Salvage >= Cost(I)) != bWantReady) continue;
+   if (States[I] != 1 || (Salvage >= Cost(I)&&(!CombatReady||CombatReady[I])) != bWantReady) continue;
    Result.TrackedIndices[Result.TrackedCount++] = I;
   }
  }
