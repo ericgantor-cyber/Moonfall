@@ -84,6 +84,20 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("GetArcaneMealStatus()",hud)
         self.assertIn("Nourishment(-1).Duration==0",policy)
 
+    def test_native_arcane_kitchen_familiar_is_bounded_and_cosmetic(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        helper=npc.split("void AMoonfallWorldNPC::RefreshKitchenFamiliar(",1)[1].split("bool AMoonfallWorldNPC::AdvanceFollowerToward(",1)[0]
+        self.assertIn("KitchenFamiliarPartCap=11",policy)
+        self.assertIn("KitchenFamiliarRange=1100.0",policy)
+        for token in ("ShowKitchenFamiliar", "NM_DedicatedServer", "RF_Transient", "ECollisionEnabled::NoCollision", "SetGenerateOverlapEvents(false)", "SetCanEverAffectNavigation(false)", "SetCastShadow(false)", "SetCullDistance(1200.f)", "KitchenFamiliarParts.Num()!=KitchenFamiliarPartCap"):
+            self.assertIn(token,helper)
+        self.assertNotIn("SpawnActor",helper)
+        self.assertNotIn("SetTimer",helper)
+        self.assertIn("Part->DestroyComponent()",npc)
+        self.assertIn("RefreshKitchenFamiliar(bCook&&StaffCue",npc)
+        self.assertIn("void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n ClearKitchenFamiliar();",npc)
+
     def test_existing_cooks_offer_arcane_food_only(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
