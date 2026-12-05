@@ -142,6 +142,17 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Race") bool SharesRaceWith(const AMoonfallHeroPawn* Hero) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC") FString GetCurrentActivity() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetSocialTemperament() const;
+ // Explicit authoring preferences: romantic consent never follows from trust alone.
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Affection") bool bAcceptFriendlyAffection=true;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Affection") bool bAdultRomanticCharacter=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Affection") bool bOpenToHeroRomance=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Affection") FName RomanticPartnerId=NAME_None;
+ bool IsAffectionReady() const;
+ void RecordAffectionCooldown();
+ FString RequestHeroAffection(AMoonfallHeroPawn* Hero,bool bKiss);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Affection")
+ void OnAffectionGesture(AActor* Other,FName Gesture);
+ double LastAffectionAt=-1000.0;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalInterest() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalAspiration() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnCommunityEvent() const;
