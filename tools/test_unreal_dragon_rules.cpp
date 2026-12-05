@@ -162,6 +162,18 @@ int main(){
   assert(RememberMove(History,0u)==History);
   const int OnlyBreath=Pick(D.Species,EFlightMode::Hovering,100.f,0,-1,Id,FamilyBreath,RememberMove(0u,4u));
   assert(OnlyBreath==0);
+  assert(PreferredLandingPad(0.f,0.f)==0);
+  assert(PreferredLandingPad(250.f,0.f)==1);
+  assert(PreferredLandingPad(450.f,0.f)==9);
+  assert(PreferredLandingPad(0.f,450.f)==11);
+  assert(PreferredLandingPad(-450.f,0.f)==13);
+  assert(PreferredLandingPad(0.f,-450.f)==15);
+  assert(PreferredLandingPad(std::numeric_limits<float>::quiet_NaN(),0.f)==0);
+  for(int PadIndex=1;PadIndex<LandingPads;++PadIndex){
+   const float Angle=float(LandingAngle(PadIndex))*3.14159265358979323846f/4.f;
+   const float Radius=LandingRadius(PadIndex);
+   assert(PreferredLandingPad(std::cos(Angle)*Radius,std::sin(Angle)*Radius)==PadIndex);
+  }
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

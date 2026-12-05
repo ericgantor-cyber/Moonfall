@@ -1085,6 +1085,21 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
   const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&!bTracking);
+  // Validate a landing pad before selecting it. No teleport or collision bypass.
+  auto TryDragonLandingPad=[&](int Index) {
+   const float A=float(MoonfallDragonTactics::LandingAngle(Index))*PI/4.f;
+   const float R=MoonfallDragonTactics::LandingRadius(Index);
+   const FVector Probe=DungeonHomePosition+FVector(FMath::Cos(A)*R,FMath::Sin(A)*R,0.f);
+   FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
+   LandingQuery.AddIgnoredActor(this);
+   FHitResult Floor;
+   if(!GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
+      ||Floor.ImpactNormal.Z<.7f||FMath::Abs(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))>35.f)return false;
+   const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
+   if(Candidate.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))return false;
+   DragonLandingGoal=Candidate;
+   return true;
+  };
   auto ChangeMode=[&](EFlightMode NewMode) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
@@ -1092,7 +1107,15 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonPreviousMove=-1;
    bDragonDiveActive=false;
    DragonBreathPulses=0;
-   if(Mode==EFlightMode::Landing) { DragonLandingGoal=DungeonHomePosition; DragonLandingCandidate=0; DragonLandingRetryAt=-1.f; }
+   if(Mode==EFlightMode::Landing) {
+    DragonLandingGoal=DungeonHomePosition; DragonLandingCandidate=0; DragonLandingRetryAt=-1.f;
+    // Combat landings use nearby supported pads. Disengaged dragons return home.
+    if(bRegionalTactics&&bTracking){
+     const FVector Relative=GetActorLocation()-DungeonHomePosition;
+     const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
+     if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+    }
+   }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
@@ -1147,6 +1170,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(MoonfallDragonTactics::DiveSpeed(DragonProfileId,DragonPopulationId)*SafeAIDelta);
+   if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
    FHitResult Hit;
    AddActorWorldOffset(Step,true,&Hit);
    const FVector Actual=GetActorLocation();
@@ -1225,19 +1249,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      // Try one alternate supported pad per retry, never teleport or disable collision.
      DragonLandingRetryAt=Now+.4f;
      DragonLandingCandidate=MoonfallDragonTactics::NextLandingPad(DragonLandingCandidate);
-     const float A=float(MoonfallDragonTactics::LandingAngle(DragonLandingCandidate))*PI/4.f;
-     const float R=MoonfallDragonTactics::LandingRadius(DragonLandingCandidate);
-     const FVector Shift(FMath::Cos(A)*R,FMath::Sin(A)*R,0);
-     const FVector Probe=DungeonHomePosition+Shift;
-     FCollisionQueryParams LandingQuery(SCENE_QUERY_STAT(MoonfallDragonLanding),false);
-     LandingQuery.AddIgnoredActor(this);
-     FHitResult Floor;
-     if(GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
-       &&Floor.ImpactNormal.Z>=.7f&&FMath::Abs(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))<=35.f) {
-      const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
-      if(!GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))
-       DragonLandingGoal=Candidate;
-     }
+     TryDragonLandingPad(DragonLandingCandidate);
     }
    }
    if (Mode!=EFlightMode::Hovering) return;

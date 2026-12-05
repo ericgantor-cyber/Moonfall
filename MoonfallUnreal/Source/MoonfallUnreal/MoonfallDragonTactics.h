@@ -153,6 +153,19 @@ inline constexpr int LandingPads=17;
 constexpr int NextLandingPad(int Index){return Index<0||Index>=LandingPads-1?0:Index+1;}
 constexpr float LandingRadius(int Index){return Index<=0||Index>=LandingPads?0.f:Index<=8?250.f:450.f;}
 constexpr int LandingAngle(int Index){return Index<=0||Index>=LandingPads?0:(Index-1)%8;}
+// Pick the nearest authored pad to the current horizontal position. The
+// candidate must still pass the engine's terrain and occupancy checks.
+inline int PreferredLandingPad(float X,float Y){
+ if(!std::isfinite(X)||!std::isfinite(Y)||std::abs(X)>100000.f||std::abs(Y)>100000.f)return 0;
+ int Best=0;float BestDistance=X*X+Y*Y;
+ for(int I=1;I<LandingPads;++I){
+  const float A=float(LandingAngle(I))*3.14159265358979323846f/4.f;
+  const float R=LandingRadius(I),DX=X-std::cos(A)*R,DY=Y-std::sin(A)*R;
+  const float Distance=DX*DX+DY*DY;
+  if(Distance<BestDistance){BestDistance=Distance;Best=I;}
+ }
+ return Best;
+}
 inline float LandingClearance(float Horizontal,float HeightAbovePad){
  if(!std::isfinite(Horizontal)||!std::isfinite(HeightAbovePad)||Horizontal<=30.f)return 0.f;
  return Bounded(HeightAbovePad,150.f,400.f);
