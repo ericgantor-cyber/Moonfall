@@ -578,6 +578,25 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ // A nearby spill may prompt a brief reaction without interrupting movement,
+ // transactions or combat. Reuse the resident pulse; no new actor scan.
+ if((bPatronRole||bInnkeeper||bCook||bMaid)&&bUsePersonalityRoutines){
+  bool bNearbySpill=false,bDrinkSpill=false;
+  if(bSafePatron&&GetNetMode()!=NM_DedicatedServer){
+   if(const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+    FVector SpillPosition;
+    bNearbySpill=Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
+       &&FVector::DistSquared2D(GetActorLocation(),SpillPosition)<=FMath::Square(250.0)
+       &&FMath::Abs(GetActorLocation().Z-SpillPosition.Z)<=100.0;
+   }
+  }
+  const bool bNewReaction=bNearbySpill&&!bNoticedNearbyInnSpill;
+  bNoticedNearbyInnSpill=bNearbySpill;
+  if(bNewReaction){
+   OnNearbyInnSpill(bDrinkSpill);
+   if(IsActorBeingDestroyed())return;
+  }
+ }
  // Housekeeping responds to actual incidents using the same safe movement
  // envelope. No additional actor tick or navigation task is introduced.
  FVector CleanupTarget=FVector::ZeroVector;
