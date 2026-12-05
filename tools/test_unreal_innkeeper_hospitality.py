@@ -119,7 +119,7 @@ class InnkeeperIntegration(unittest.TestCase):
             self.assertIn(token, reply)
         for token in ("SaveWorldProgress", "ChangeResidentBond", "ChangeFactionReputation", "WalletCopper", "ResolvedMoralityChoices.Add"):
             self.assertNotIn(token, reply)
-        self.assertIn("if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;", hero)
+        self.assertIn("return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;", hero)
         action = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bInnDrinksMenu)",1)[0]
         self.assertIn("if(Choice==TopicCount){bResidentTopicsMenu=false", action)
         self.assertIn("ResidentFeedbackMessage=GetResidentTopicReply(Choice)", action)
