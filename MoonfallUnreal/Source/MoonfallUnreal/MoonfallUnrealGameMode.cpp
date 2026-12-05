@@ -1082,7 +1082,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if(bSelectedRival){
   const FTCHARToUTF8 RivalId(*Listener->ResidentId.ToString());
   const auto RivalSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(RivalId.Get());
-  const unsigned TruceRoll=HashCombine(HashCombine(SpeakerSeed,RivalSeed),ChoiceWindow);
+  const unsigned TruceRoll=HashCombine(HashCombine(FMath::Min(SpeakerSeed,RivalSeed),FMath::Max(SpeakerSeed,RivalSeed)),ChoiceWindow);
   if(Society->TryResidentTruce(Speaker->ResidentId,Listener->ResidentId,TruceRoll)){
    Speaker->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
    Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
@@ -1093,8 +1093,12 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   int32 A=0,B=0;Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,A);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,B);
   const FName Tone(UTF8_TO_TCHAR(MoonfallWorldPolicy::RivalryTone(A,B)));
-  Speaker->RecordAmbientSocialReaction(FName(TEXT("Tense")),16.0);
-  Listener->RecordAmbientSocialReaction(FName(TEXT("Tense")),16.0);
+  using namespace MoonfallWorldPolicy;
+  const auto RivalProfile=PersonalityFor(RivalSeed);
+  const auto SpeakerReaction=RivalEncounterReaction(A,B);
+  const auto ListenerReaction=RivalEncounterReaction(B,A);
+  Speaker->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(SpeakerReaction))),SocialReactionDuration(SpeakerReaction,SpeakerProfile.Kind));
+  Listener->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(ListenerReaction))),SocialReactionDuration(ListenerReaction,RivalProfile.Kind));
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("Avoidance")));
   return;
  }
