@@ -7,6 +7,56 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_world_motion_variants_preserve_meshes_and_validate_clips(self):
+        import base64
+        import struct
+        root=ART/"Rigs"
+        manifest=json.loads((root/"world_motion_manifest.json").read_text())
+        self.assertEqual(manifest["schema"],1)
+        self.assertEqual(len(manifest["assets"]),6)
+        self.assertEqual(sum(len(a["added_clips"]) for a in manifest["assets"]),51)
+        for entry in manifest["assets"]:
+            with self.subTest(variant=entry["variant"]):
+                source=json.loads((root/entry["source"]).read_text())
+                rig=json.loads((root/entry["variant"]).read_text())
+                for field in ("skins","meshes","materials"):
+                    self.assertEqual(rig[field],source[field])
+                self.assertEqual(rig["nodes"][:-1],source["nodes"][:-1])
+                original=base64.b64decode(source["buffers"][0]["uri"].split(",",1)[1],validate=True)
+                data=base64.b64decode(rig["buffers"][0]["uri"].split(",",1)[1],validate=True)
+                self.assertEqual(len(data),rig["buffers"][0]["byteLength"])
+                self.assertTrue(data.startswith(original))
+                for field in ("bufferViews","accessors","animations"):
+                    self.assertEqual(rig[field][:len(source[field])],source[field])
+                self.assertEqual(len(source["animations"]),entry["original_clips"])
+                self.assertEqual(len(rig["animations"]),entry["total_clips"])
+                new=rig["animations"][entry["original_clips"]:]
+                self.assertEqual([a["name"] for a in new],entry["added_clips"])
+                self.assertEqual(len({a["name"] for a in rig["animations"]}),len(rig["animations"]))
+                def read(index,size):
+                    a=rig["accessors"][index]
+                    v=rig["bufferViews"][a["bufferView"]]
+                    self.assertEqual(a["componentType"],5126)
+                    offset=v.get("byteOffset",0)+a.get("byteOffset",0)
+                    end=offset+4*size*a["count"]
+                    self.assertLessEqual(end,v.get("byteOffset",0)+v["byteLength"])
+                    self.assertLessEqual(end,len(data))
+                    return [struct.unpack_from("<"+"f"*size,data,offset+i*4*size) for i in range(a["count"])]
+                for clip in new:
+                    self.assertGreaterEqual(len(clip["channels"]),4)
+                    for channel in clip["channels"]:
+                        self.assertIn(channel["target"]["node"],rig["skins"][0]["joints"])
+                        self.assertNotEqual(channel["target"]["node"],0)
+                        self.assertEqual(channel["target"]["path"],"rotation")
+                        sampler=clip["samplers"][channel["sampler"]]
+                        times=[x[0] for x in read(sampler["input"],1)]
+                        q=read(sampler["output"],4)
+                        self.assertEqual(len(times),len(q))
+                        self.assertEqual(times[0],0)
+                        self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
+                        self.assertTrue(all(abs(sum(v*v for v in x)-1)<1e-5 for x in q))
+                        self.assertTrue(any(sum(v*v for v in x[:3])>1e-6 for x in q))
+
     def test_expanded_resident_motion_preserves_original_rigs(self):
         import base64
         import struct
