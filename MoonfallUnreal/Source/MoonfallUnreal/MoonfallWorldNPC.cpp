@@ -1199,7 +1199,12 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    else if(SocialRole==FName(TEXT("Tinker")))Role=RoleType::Tinker;
    else if(SocialRole==FName(TEXT("Elder")))Role=RoleType::Elder;
    else if(SocialRole==FName(TEXT("Citizen")))Role=RoleType::Citizen;
-  if(const char* Line=MoonfallResidentDialogue::Line(Role,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
+  // Use the authored home region, not a transient walking position.
+  // The northern preview uses its own geography and never inherits mainland lore.
+  const bool bMainland=IsValid(Mode)&&!AuthoredHomeLocation.ContainsNaN()
+      &&SettlementId!=FName(TEXT("Firstlight"))&&!SettlementId.IsNone();
+  const int32 HomeRegion=bMainland?MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X):-1;
+  if(const char* Line=MoonfallResidentDialogue::Conversation(Role,HomeRegion,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
  }
  LastSpokenLine = Reaction;
