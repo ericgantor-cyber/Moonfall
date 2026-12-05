@@ -53,11 +53,26 @@ class InnkeeperIntegration(unittest.TestCase):
         for guard in ("HasAuthority()", "CanHeroInteract(this)", "IsRecentlyInCombatForAmbientAI()", "bWorldProgressSaveInProgress", "Candidate.Debit(Price(Choice))", "InnConfirmWallet!=WalletCopper", "InnConfirmResident!=Resident->ResidentId", "FPlatformTime::Seconds()<InnConfirmAfter"):
             self.assertIn(guard, service)
         self.assertLess(service.index("if(!SaveWorldProgress()){WalletCopper=Before;"), service.index("Health=NewHealth;Mana=NewMana;Stamina=NewStamina;"))
-        self.assertIn("if(CanOpenInnServices())return 6;", hero)
+        self.assertIn("if(CanOpenInnServices())return 8;", hero)
         self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();bInnDrinksMenu=false;", hero)
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
+
+    def test_arcane_food_uses_paid_recovery_and_accessible_rows(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
+        service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        self.assertIn("IsArcaneMeal(Choice)",service)
+        self.assertIn("ManaFraction(Choice)",service)
+        self.assertIn("Candidate.Debit(Price(Choice))",service)
+        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index("OnArcaneMealServed(Resident,Choice)"))
+        self.assertIn("ServiceForInnRow(Choice)",hero)
+        self.assertIn("Names[6]=Hero->GetInnServiceLabel(8)",hud)
+        self.assertIn("Names[7]=Hero->GetInnServiceLabel(9)",hud)
+        self.assertIn("ManaFraction(8)==.45f&&ManaFraction(9)==.8f",policy)
+        self.assertIn("!IsDrink(8)&&!IsDrink(9)",policy)
 
     def test_twelve_inns_have_distinct_menus_without_repricing(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
@@ -257,7 +272,7 @@ class InnkeeperIntegration(unittest.TestCase):
         service = hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
         self.assertLess(service.index("if(!SaveWorldProgress())"), service.index("OnInnSpill(bDrink)"))
         self.assertLess(service.index("Health=NewHealth"), service.index("OnInnSpill(bDrink)"))
-        self.assertIn("CanSpill(Choice==3||bDrink,true,false", service)
+        self.assertIn("CanSpill(IsMeal(Choice)||bDrink,true,false", service)
         for name in ("MoonfallHeroPawn.h","MoonfallWorldNPC.h"):
             self.assertIn("void OnInnSpill(bool bDrink);", (ROOT / name).read_text())
 
