@@ -25,10 +25,11 @@ void FMoonfallDragonPopulationState::Load(UWorld* World) {
   if(!bValid||Save->Sequence>Sequence){Best=Candidate;Sequence=Save->Sequence;bValid=true;}
  }
  bBlocked=bAny&&!bValid;
- if(!bBlocked&&bValid)Defeats=Best;
+ if(!bBlocked&&bValid){Defeats=Best;Victories=Defeats.Victories();for(int R=0;R<MoonfallDragonPopulation::RegionCount;++R)RegionVictories[R]=Defeats.RegionVictories(R);}
 }
 bool FMoonfallDragonPopulationState::Record(int32 Id){
  if(!bLoaded||bBlocked||!Defeats.Valid()||!Defeats.Mark(Id))return false;
+ ++Victories;++RegionVictories[MoonfallDragonPopulation::Get(Id).Region];
  bDirty=true;Flush();return true;
 }
 bool FMoonfallDragonPopulationState::Flush(){
