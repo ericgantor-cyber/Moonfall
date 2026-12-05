@@ -355,9 +355,24 @@ constexpr int AffectionTrust(int mutual,bool authoredPartners){
  return authoredPartners&&mutual>=0&&mutual<80?80:mutual;
 }
 static_assert(AffectionTrust(0,true)==80&&AffectionTrust(-1,true)==-1&&AffectionTrust(65,false)==65,"Authored romance does not erase distrust");
+// The authored relationship permits romantic offers, not automatic acceptance.
+constexpr unsigned AffectionWillingness(Personality profile,int trust,bool romantic){
+ if(trust<0)return 0;
+ const int base=static_cast<int>(profile.Sociability*70.f)+20;
+ const int affinity=trust>=80?15:trust>=60?10:0;
+ const int chance=base+affinity+(romantic?5:0);
+ return static_cast<unsigned>(chance>95?95:chance);
+}
+constexpr bool ChoosesAffection(Personality profile,int trust,bool romantic,unsigned roll){
+ return roll%100u<AffectionWillingness(profile,trust,romantic);
+}
+static_assert(!ChoosesAffection(PersonalityFor(1),-1,true,0),"Distrust blocks voluntary touch");
+static_assert(!ChoosesAffection(PersonalityFor(1),100,true,99),"Even close partners may decline");
+static_assert(AffectionWillingness(PersonalityFor(1),80,true)>AffectionWillingness(PersonalityFor(2),80,true),"Temperament affects willingness");
 constexpr AffectionGesture AmbientAffection(int mutual,bool friendlyConsent,bool romanticConsent,bool safe,unsigned roll){
  if(!safe)return AffectionGesture::None;
  if(CanAcceptAffection(AffectionGesture::Kiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%8u==0u)return AffectionGesture::Kiss;
+ if(CanAcceptAffection(AffectionGesture::Cuddle,mutual,friendlyConsent,romanticConsent,safe)&&roll%13u==0u)return AffectionGesture::Cuddle;
  if(CanAcceptAffection(AffectionGesture::CheekKiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%11u==0u)return AffectionGesture::CheekKiss;
  if(CanAcceptAffection(AffectionGesture::HoldHands,mutual,friendlyConsent,romanticConsent,safe)&&roll%7u==0u)return AffectionGesture::HoldHands;
  if(CanAcceptAffection(AffectionGesture::Hug,mutual,friendlyConsent,false,safe)&&roll%5u==0u)return AffectionGesture::Hug;
@@ -382,6 +397,8 @@ static_assert(!CanAcceptAffection(AffectionGesture::Kiss,100,true,false,true),"T
 static_assert(!CanAcceptAffection(AffectionGesture::Hug,100,true,true,false),"Danger blocks touch");
 static_assert(AmbientAffection(100,true,true,true,0)==AffectionGesture::Kiss,"Mutually eligible partners");
 static_assert(AmbientAffection(65,true,false,true,0)==AffectionGesture::Hug,"Friends may hug, never infer romance");
+static_assert(AmbientAffection(85,true,true,true,13)==AffectionGesture::Cuddle,"Established partners may cuddle");
+static_assert(AmbientAffection(85,true,false,true,13)!=AffectionGesture::Cuddle,"No romantic touch without permission");
 static_assert(AmbientAffection(100,false,false,true,1)==AffectionGesture::None,"No forced touch");
 constexpr int AffectionChoiceCount=8;
 constexpr AffectionGesture AffectionForChoice(int choice){
