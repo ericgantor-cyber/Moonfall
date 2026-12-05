@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 // Read-only conversation branches, shared by Canvas labels and runtime.
 namespace MoonfallConversationFollowup {
 constexpr int TopicCount=6;
@@ -19,4 +20,43 @@ constexpr const char* Reply(int topic,int choice){return ValidTopic(topic)&&Vali
 static_assert(sizeof(Branches)/sizeof(Branches[0])==TopicCount,"Every topic has follow-up choices");
 static_assert(Question(0,0)!=nullptr&&Reply(5,1)!=nullptr,"Valid endpoints");
 static_assert(Question(-1,0)==nullptr&&Reply(6,0)==nullptr&&Reply(0,2)==nullptr,"Reject invalid choices");
+enum class Perspective { Work, Values, Hopes };
+struct RolePerspective { const char* Role; const char* Work; const char* Values; const char* Hopes; };
+inline constexpr RolePerspective Perspectives[]={
+ {"Innkeeper","I enjoy seeing weary travelers finally relax.","A guest should feel safe under my roof.","I hope to leave this inn in good hands one day."},
+ {"Cook","I enjoy turning simple ingredients into something memorable.","A full plate and a fair share matter to me.","I would like to learn recipes from every province."},
+ {"Maid","I take pride in leaving a room better than I found it.","A little respect for the people who do the quiet work goes a long way.","I hope to have more time for my own plans."},
+ {"Guest","I enjoy discovering how different settlements live.","A trustworthy traveling companion is worth a great deal.","I hope the next road leads somewhere I have never seen."},
+ {"Guard","I enjoy a shift that ends without anyone getting hurt.","Keeping people safe matters more than looking formidable.","I hope to see the next generation grow up in peace."},
+ {"Scout","I enjoy finding a route that others overlooked.","Knowing when to turn back matters as much as courage.","I hope to chart a path that makes travel easier for others."},
+ {"Merchant","I enjoy finding something a customer has searched for.","A fair deal matters more than a quick profit.","I hope to build a trade that survives the next hard winter."},
+ {"Blacksmith","I enjoy hearing that a tool I made has lasted for years.","Careful workmanship matters more than an impressive display.","I hope to pass on what I have learned at the forge."},
+ {"Scholar","I enjoy finding a better question than the one I started with.","An honest uncertainty is better than an invented answer.","I hope to preserve stories that might otherwise disappear."},
+ {"Tinker","I enjoy making something broken useful again.","A repair should be understandable to the next person.","I hope to invent something ordinary people can rely on."},
+ {"Elder","I enjoy having time to listen to the younger folk.","Kindness and keeping one's word matter to me.","I hope the people here remember to look after one another."},
+ {"Citizen","I enjoy the small routines that make this place home.","Good neighbors matter more than grand promises.","I hope to make a little more time for the people I love."}
+};
+constexpr const char* PersonalReply(std::string_view role,Perspective perspective){
+ for(const auto& entry:Perspectives)if(role==entry.Role){
+  switch(perspective){
+   case Perspective::Work:return entry.Work;
+   case Perspective::Values:return entry.Values;
+   case Perspective::Hopes:return entry.Hopes;
+  }
+ }
+ return nullptr;
+}
+constexpr bool PerspectiveCoverage(){
+ for(unsigned i=0;i<sizeof(Perspectives)/sizeof(Perspectives[0]);++i){
+  const auto& entry=Perspectives[i];
+  if(!*entry.Role||!*entry.Work||!*entry.Values||!*entry.Hopes)return false;
+  for(unsigned j=i+1;j<sizeof(Perspectives)/sizeof(Perspectives[0]);++j)
+   if(std::string_view(entry.Role)==Perspectives[j].Role)return false;
+ }
+ return true;
+}
+static_assert(sizeof(Perspectives)/sizeof(Perspectives[0])==12,"All professions");
+static_assert(PerspectiveCoverage(),"Unique roles with complete perspectives");
+static_assert(PersonalReply("unknown",Perspective::Work)==nullptr,"Unknown role uses generic fallback");
+static_assert(PersonalReply("Cook",static_cast<Perspective>(99))==nullptr,"Invalid perspective");
 }
