@@ -1027,7 +1027,7 @@ void AMoonfallCombatHUD::DrawHUD()
        : bNoContract ? TEXT("No contract")
      : Quest == 0 ? TEXT("Accept contract")
      : Quest == 1 ? (Hero->Salvage<ContractCost ? TEXT("Need salvage") : TEXT("Turn in salvage")) : TEXT("Completed");
-   FString Names[9] = { TEXT("Talk"),
+   FString Names[10] = { TEXT("Talk"),
      Quest == 1 && Hero->bResidentTurnInPending && Hero->GetWorld()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
        ? FString(TEXT("Confirm turn-in")) : QuestAction,
@@ -1133,7 +1133,12 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[6]=TEXT("Affection");
     Names[7]=TEXT("Romance and courtship");
     Names[8]=TEXT("Back to conversation");
-    if(Hero->ResidentActiveTopic==MoonfallConversationFollowup::RomanceTopic){
+    if(Hero->ResidentActiveTopic==2){
+     Names[0]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(2,0));
+     Names[1]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(2,1));
+     Names[2]=TEXT("Insult them");Names[3]=TEXT("Apologize");
+     Names[4]=TEXT("Change topic");Names[5]=TEXT("Back to conversation");
+    }else if(Hero->ResidentActiveTopic==MoonfallConversationFollowup::RomanceTopic){
      for(int32 I=0;I<MoonfallWorldPolicy::CourtshipActionCount;++I)Names[I]=UTF8_TO_TCHAR(MoonfallWorldPolicy::CourtshipLabel(I));
      Names[MoonfallWorldPolicy::CourtshipActionCount]=TEXT("Change topic");
      Names[MoonfallWorldPolicy::CourtshipActionCount+1]=TEXT("Back to conversation");
