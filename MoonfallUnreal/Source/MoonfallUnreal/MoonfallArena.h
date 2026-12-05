@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallDragonPopulation.h"
+#include "TimerManager.h"
 #include "MoonfallArena.generated.h"
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
@@ -71,8 +73,13 @@ public:
  TObjectPtr<UInstancedStaticMeshComponent> CampaignDragonFloors;
  UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> CampaignDragons;
  UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> CampaignDragonSigns;
+ void RecordCampaignDragonDefeat(AMoonfallEnemy* Enemy);
 private:
  void BuildCampaignDragonRoosts();
+ void UpdateCampaignDragonPopulation();
+ MoonfallDragonPopulation::FDefeats CampaignDragonDefeats;
+ FTimerHandle CampaignDragonTimer;
+ bool bDragonWaitForDeparture[6]={};
  TWeakObjectPtr<UDirectionalLightComponent> CelestialDirectionalLight;
  bool bCelestialLightResolved=false;
  bool bCelestialLightApplied=false;
