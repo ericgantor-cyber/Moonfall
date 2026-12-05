@@ -7,6 +7,7 @@
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
+class UInstancedStaticMeshComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
 UCLASS()
@@ -258,6 +259,10 @@ private:
  int32 SupportWardsReceived=0;
  float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DragonLeftWing;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DragonRightWing;
+ void BuildDragonPreviewArt();
+ void UpdateDragonPreviewArt(float Now,bool bReduceMotion);
  int32 DragonFlightMode = 0;
  float DragonModeUntil = -1.f;
  bool bDragonGroundedPermanently = false;
