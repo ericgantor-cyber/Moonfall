@@ -109,7 +109,7 @@ static_assert(LeisureWindow(19.5f,0,true,true,true),"Safe evening leisure");
 static_assert(!LeisureWindow(19.5f,0,false,true,true)&&!LeisureWindow(19.5f,0,true,false,true),"Danger and specialist roles win");
 static_assert(!LeisureWindow(19.5f,0,true,true,false)&&!LeisureWindow(12.f,0,true,true,true),"Never replace work or meals");
 // Occasional workplace friction is mild, deterministic, and never creates hostility.
-enum class SocialOutcome { Ordinary, Disagreement, Reconciliation, Rivalry };
+enum class SocialOutcome { Ordinary, Disagreement, Reconciliation, Rivalry, Solidarity };
 constexpr bool IsRivalPair(int first,int second){return first<=-20||second<=-20;}
 constexpr bool IsHatefulPair(int first,int second){return first<=-80||second<=-80;}
 constexpr bool CanShowRivalry(bool sameSettlement,bool safe,bool nearby,int first,int second){
@@ -141,6 +141,10 @@ constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,
  // A rare recurring workplace conflict can deepen an existing grudge.
  if(workplace&&sharedActivity&&listenerTrust<0&&listenerTrust>-20&&speakerTrust<15
      &&personality.FrictionPeriod>0&&roll%(personality.FrictionPeriod*2u)==1u)return SocialOutcome::Rivalry;
+ // Established mutual friends can deepen loyalty through rare shared moments.
+ if(sharedActivity&&speakerTrust>=60&&listenerTrust>=60&&listenerTrust<85
+     &&roll%(personality.Kind==Temperament::Dutiful?8u:personality.Kind==Temperament::Warm?10u:16u)==0u)
+  return SocialOutcome::Solidarity;
  if(sharedActivity&&listenerTrust<0)return SocialOutcome::Reconciliation;
  if(workplace&&sharedActivity&&speakerTrust>=0&&speakerTrust<15&&listenerTrust>=0&&listenerTrust<15&&personality.FrictionPeriod>0&&roll%personality.FrictionPeriod==0)
   return SocialOutcome::Disagreement;
@@ -148,6 +152,7 @@ constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,
 }
 constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome,Personality personality=PersonalityFor(0)){
  if(score<=-20||score>100)return 0;
+ if(outcome==SocialOutcome::Solidarity)return sharedActivity&&score>=60&&score<85?1:0;
  if(outcome==SocialOutcome::Rivalry&&sharedActivity&&score<0)return score<=-16?-20-score:-4;
  if(outcome==SocialOutcome::Disagreement&&sharedActivity&&score>=0&&score<15)return -3;
  if(outcome==SocialOutcome::Reconciliation&&sharedActivity&&score<0){
@@ -172,6 +177,13 @@ static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(3))==SocialOut
 static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(4))==1,"Proud resident holds on to distrust");
 static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(1))==4,"Warm resident repairs quickly");
 static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation,PersonalityFor(1))==1,"Temperament never overshoots neutrality");
+static_assert(ResolveSocialOutcome(60,60,true,false,16)==SocialOutcome::Solidarity,"Mutual friends deepen loyalty");
+static_assert(ResolveSocialOutcome(59,60,true,false,16)==SocialOutcome::Ordinary,"One-sided friendship cannot confer solidarity");
+static_assert(ResolveSocialOutcome(60,60,false,false,16)==SocialOutcome::Ordinary,"Shared experience required");
+static_assert(SocialExchangeDelta(84,true,SocialOutcome::Solidarity)==1&&SocialExchangeDelta(85,true,SocialOutcome::Solidarity)==0,"Loyalty cap");
+static_assert(SocialExchangeDelta(-20,true,SocialOutcome::Solidarity)==0,"No hostility bypass");
+constexpr bool LoyalPair(int first,int second){return first>=80&&second>=80;}
+static_assert(LoyalPair(80,80)&&!LoyalPair(80,79),"Mutual loyalty only");
 // Rank equally eligible casual partners by mutual trust, without overriding
 // the physical interaction radius, danger news, or shared-activity priority.
 constexpr double SocialPartnerWeight(int mutual,Temperament temperament){
@@ -201,6 +213,7 @@ static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends
 static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
 enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense };
 constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
+ if(outcome==SocialOutcome::Solidarity)return SocialReaction::Pleased;
  if(outcome==SocialOutcome::Rivalry)return SocialReaction::Tense;
  if(outcome==SocialOutcome::Disagreement)return SocialReaction::Annoyed;
  if(outcome==SocialOutcome::Reconciliation)return SocialReaction::Reassured;
