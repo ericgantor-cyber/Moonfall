@@ -487,9 +487,14 @@ int main(){
         policy=(SRC/"MoonfallInnkeeperPolicy.h").read_text()
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         cue=movement.split("FName StaffCue=NAME_None;",1)[1].split("using MoonfallInnkeeper::PatronActivity;",1)[0]
-        for guard in ("!bInConversation", "!bHoldCompanion", "!bCompanionDowned", "!bSheltering", "Regional==RegionRoutine::Normal", "NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal", "HasPresentationCue", "StaffCue!=LastStaffPresentationCue"):
+        for guard in ("!bInConversation", "!bHoldCompanion", "!bCompanionDowned", "!bSheltering", "Regional==RegionRoutine::Normal", "StaffCue!=LastStaffPresentationCue"):
             self.assertIn(guard,cue)
-        self.assertLess(cue.index("StopPresentationCue(Previous)"),cue.index("PlayPresentationCue(StaffCue)"))
+        recovery=npc.split("void AMoonfallWorldNPC::RefreshActivityPresentation(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        for guard in ("NM_DedicatedServer","EMoonfallRigVisualTier::Minimal","HasPresentationCue(DesiredCue)","bActivityCueCompleted","ActivityCueRetryUntil"):
+            self.assertIn(guard,recovery)
+        self.assertLess(recovery.index("StopPresentationCue(Previous)"),recovery.index("PlayPresentationCue(DesiredCue)"))
+        self.assertIn("RefreshActivityPresentation(DesiredCue,Now)",movement)
+        self.assertNotIn("SetTimer",recovery)
         for role in ("Inn.Cook","Inn.Prep","Inn.Clean","Inn.Linen","Inn.SetTables","Inn.Serve","Inn.Welcome"):
             self.assertIn(role,cue)
         self.assertIn("StaffWork(StaffRole::Cook,DutyState::Emergency,0,true)==StaffAction::None",policy)
