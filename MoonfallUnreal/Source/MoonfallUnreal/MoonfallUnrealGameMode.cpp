@@ -1104,20 +1104,45 @@ bool AMoonfallUnrealGameMode::ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* 
   }
   return true;
  }
- // Do not immediately reacquire an expired, stalled assignment.
- if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();return false;}
+ // Give another maid a fair opportunity after an expired assignment.
+ if(Incident->Cleaner.IsValid()){
+  Incident->StalledCleaner=Incident->Cleaner;
+  Incident->StalledUntil=Now+16.0;
+  Incident->Cleaner.Reset();Incident->CleaningStartedAt=-1.0;
+ }
+ if(Incident->StalledCleaner.Get()==Maid&&Incident->StalledUntil>Now)return false;
  Incident->Cleaner=Maid;Incident->BestDistanceSq=DistanceSq;Incident->ClaimUntil=Now+24.0;
+ Incident->CleaningStartedAt=-1.0;
  return true;
 }
 void AMoonfallUnrealGameMode::ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
  if(auto* Incident=InnSpills.Find(Settlement))
-  if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();Incident->ClaimUntil=0.0;}
+  if(Incident->Cleaner.Get()==Maid){Incident->Cleaner.Reset();Incident->ClaimUntil=0.0;Incident->CleaningStartedAt=-1.0;}
+}
+bool AMoonfallUnrealGameMode::BeginInnSpillCleanup(FName Settlement,const AMoonfallWorldNPC* Maid){
+ if(!HasAuthority()||!GetWorld()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()
+    ||Maid->GetWorld()!=GetWorld()||Maid->SettlementId!=Settlement
+    ||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
+ auto* Incident=InnSpills.Find(Settlement);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!Incident||!FMath::IsFinite(Now)||Incident->ExpiresAt<=Now
+    ||Incident->Cleaner.Get()!=Maid||Incident->ClaimUntil<=Now)return false;
+ if(FVector::DistSquared2D(Maid->GetActorLocation(),Incident->Position)>FMath::Square(150.0)
+    ||FMath::Abs(Maid->GetActorLocation().Z-Incident->Position.Z)>100.0){
+  Incident->CleaningStartedAt=-1.0;return false;
+ }
+ if(Incident->CleaningStartedAt<0.0){
+  Incident->CleaningStartedAt=Now;
+  Incident->ClaimUntil=Now+24.0;
+ }
+ return true;
 }
 bool AMoonfallUnrealGameMode::CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid){
  if(!HasAuthority()||!IsValid(Maid)||Maid->IsActorBeingDestroyed()||Maid->GetWorld()!=GetWorld()
     ||Maid->SettlementId!=Settlement||Maid->SocialRole!=FName(TEXT("Maid"))||Maid->bAmbientVisitor)return false;
  const auto* Claim=InnSpills.Find(Settlement);
  if(!Claim||Claim->Cleaner.Get()!=Maid||Claim->ClaimUntil<=GetWorld()->GetTimeSeconds())return false;
+ if(Claim->CleaningStartedAt<0.0||GetWorld()->GetTimeSeconds()-Claim->CleaningStartedAt<(Claim->bDrink?8.0:12.0))return false;
  FVector Position;bool bDrink=false;
  if(!GetInnSpill(Settlement,Position,bDrink)
     ||FVector::DistSquared2D(Maid->GetActorLocation(),Position)>FMath::Square(150.0)
