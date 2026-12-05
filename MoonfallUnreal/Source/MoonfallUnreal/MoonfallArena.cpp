@@ -408,7 +408,7 @@ void AMoonfallArena::UpdateCelestialGlobalLighting(double CelestialTime) {
  bCelestialLightApplied=true;
 }
 void AMoonfallArena::EndPlay(const EEndPlayReason::Type EndPlayReason){
- for(auto* Enemy:CampaignDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
+ for(const auto& Enemy:CampaignDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
  CampaignDragons.Reset();
  if(auto* Light=CelestialDirectionalLight.Get()){
   if(bCelestialLightApplied&&IsValid(Light)&&Light->Mobility==EComponentMobility::Movable)
@@ -984,11 +984,13 @@ void AMoonfallArena::BuildCampaignDragonRoosts() {
     !GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()||
     !IsValid(CampaignDragonFloors)||!CampaignDragonFloors->GetStaticMesh()||CampaignDragons.Num()>0)return;
  using namespace MoonfallCampaignDragons;
+ for(TActorIterator<AMoonfallArena> It(GetWorld());It;++It)
+  if(*It!=this&&It->CampaignDragonFloors&&It->CampaignDragonFloors->GetInstanceCount()>0)return;
  CampaignDragonFloors->ClearInstances();
  for(int32 Zone=0;Zone<Count;++Zone) {
   const auto* Site=Get(Zone);
   const float X=CenterX(Zone);
-  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,LairY,-20),FVector(32,32,.4f)));
+  CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,LairY,-20),FVector(36,36,.4f)));
   CampaignDragonFloors->AddInstance(FTransform(FRotator::ZeroRotator,FVector(X,(LairY+RoadY)*.5f,-20),FVector(6,45,.4f)));
   auto* Sign=NewObject<UTextRenderComponent>(this);
   if(IsValid(Sign)) {
