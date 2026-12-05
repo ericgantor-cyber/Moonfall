@@ -1026,7 +1026,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? FString::Printf(TEXT("Buy breath tonic (%d credits)"),IslandPreview->GetIslandTonicPrice())
        : bNoContract ? TEXT("No contract")
      : Quest == 0 ? TEXT("Accept contract")
-     : Quest == 1 ? (Hero->Salvage<ContractCost ? TEXT("Need salvage") : TEXT("Turn in salvage")) : TEXT("Completed");
+     : Quest == 1 ? (Hero->GetResidentContractBossesRemaining(Resident->ResidentId)>0 ? TEXT("Defeat regional bosses") : Hero->Salvage<ContractCost ? TEXT("Need salvage") : TEXT("Turn in salvage")) : TEXT("Completed");
    FString Names[10] = { TEXT("Talk"),
      Quest == 1 && Hero->bResidentTurnInPending && Hero->GetWorld()
        && Hero->GetWorld()->GetTimeSeconds() <= Hero->ResidentTurnInConfirmUntil
@@ -1419,6 +1419,8 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%s | Salvage %d/%d | %s"),UTF8_TO_TCHAR(Entry.Name),
        FMath::Clamp(Hero->Salvage,0,Cost),Cost,*RewardLabel);
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
+     if(const int Remaining=Hero->GetResidentContractBossesRemaining(FName(UTF8_TO_TCHAR(Entry.Id)));Remaining>0)
+      Detail=FString::Printf(TEXT("Bosses remaining: %d | "),Remaining)+Detail;
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
      const int Border=Id-J::DiplomacyStart;
      Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
@@ -4769,10 +4771,13 @@ void AMoonfallCombatHUD::DrawHUD()
     return Keys;
    }();
    int States[MoonfallQuestJournal::ResidentCount]{};
-   for (int I=0; I<MoonfallQuestJournal::ResidentCount; ++I)
+   bool CombatReady[MoonfallQuestJournal::ResidentCount]{};
+   for (int I=0; I<MoonfallQuestJournal::ResidentCount; ++I){
     States[I]=Hero->GetResidentQuestState(ResidentKeys[I]);
+    CombatReady[I]=States[I]!=1||Hero->GetResidentContractBossesRemaining(ResidentKeys[I])==0;
+   }
    auto Contracts=MoonfallQuestJournal::Summarize(States,
-      MoonfallQuestJournal::ResidentCount,Hero->Salvage);
+      MoonfallQuestJournal::ResidentCount,Hero->Salvage,CombatReady);
    namespace J=MoonfallQuestJournal;
    const int Path=J::PathForAlignment(Hero->GetMoralityAlignment());
    const int PathProgress=Hero->GetMoralityPathQuestProgress(Path);
@@ -4814,11 +4819,12 @@ void AMoonfallCombatHUD::DrawHUD()
       const auto& Entry=MoonfallQuestJournal::Residents[Index];
       const int Cost=MoonfallQuestJournal::Cost(Index);
       const int Salvage=FMath::Clamp(Hero->Salvage,0,Cost);
-      const bool bReady=Salvage>=Cost;
+      const int Remaining=Hero->GetResidentContractBossesRemaining(ResidentKeys[Index]);
+      const bool bReady=Salvage>=Cost&&Remaining==0;
       const FLinearColor Tint=bReady?FLinearColor(0.48f,0.93f,0.65f)
          :FLinearColor(0.95f,0.78f,0.45f);
       HudText(FString::Printf(TEXT("%s | %s | %s"),UTF8_TO_TCHAR(Entry.Name),
-          UTF8_TO_TCHAR(Entry.Location),bReady?TEXT("SALVAGE READY"):TEXT("GATHER SALVAGE")),
+          UTF8_TO_TCHAR(Entry.Location),Remaining>0?TEXT("DEFEAT BOSSES"):bReady?TEXT("SALVAGE READY"):TEXT("GATHER SALVAGE")),
          Tint,Left+14.f,Y+1.f,nullptr,0.68f);
       const auto Reward=MoonfallQuestXP::Preview(Cost,Hero->Level,
           Hero->Experience,Hero->ExperienceToNextLevel);
@@ -4826,7 +4832,8 @@ void AMoonfallCombatHUD::DrawHUD()
         : FString::Printf(TEXT("+%d XP%s"),Reward.RewardXP,
             Reward.LevelsGained>0?TEXT(" | LEVEL UP"):TEXT(""));
       const FString CoinLabel=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
-      HudText(FString::Printf(TEXT("Salvage %d/%d | %s"),Salvage,Cost,*RewardLabel)+CoinLabel,
+      const FString BossLabel=Remaining>0?FString::Printf(TEXT("Bosses left %d | "),Remaining):FString();
+      HudText(BossLabel+FString::Printf(TEXT("Salvage %d/%d | %s"),Salvage,Cost,*RewardLabel)+CoinLabel,
          FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+12.f,nullptr,0.64f);
       continue;
      }
