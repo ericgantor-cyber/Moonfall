@@ -320,6 +320,28 @@ constexpr bool MayFeelEitherSocialJealousy(int attachmentA,int reverseA,int atta
 }
 static_assert(MayFeelEitherSocialJealousy(0,0,70,30,20,PersonalityFor(4),0),"Attachment to either participant qualifies");
 static_assert(!MayFeelEitherSocialJealousy(70,30,70,30,20,PersonalityFor(4),0),"Two familiar friends are not strangers");
+// Witnessed friction or reconciliation can elicit empathy from genuine
+// friends. A bystander must not be hostile toward either participant.
+enum class WitnessEmpathy { None, Concerned, Hopeful };
+constexpr WitnessEmpathy ResolveWitnessEmpathy(SocialOutcome outcome,int a,int reverseA,int b,int reverseB,Personality profile,unsigned roll){
+ if(a<0||reverseA<0||b<0||reverseB<0)return WitnessEmpathy::None;
+ if(!((a>=60&&reverseA>=60)||(b>=60&&reverseB>=60)))return WitnessEmpathy::None;
+ const unsigned chance=profile.Kind==Temperament::Warm?50u:profile.Kind==Temperament::Patient?40u:profile.Kind==Temperament::Dutiful?35u:20u;
+ if(roll%100u>=chance)return WitnessEmpathy::None;
+ if(outcome==SocialOutcome::Disagreement||outcome==SocialOutcome::FriendlyConflict||outcome==SocialOutcome::Rivalry)
+  return WitnessEmpathy::Concerned;
+ if(outcome==SocialOutcome::Reconciliation)return WitnessEmpathy::Hopeful;
+ return WitnessEmpathy::None;
+}
+constexpr const char* WitnessEmpathyName(WitnessEmpathy reaction){
+ return reaction==WitnessEmpathy::Concerned?"Concerned":reaction==WitnessEmpathy::Hopeful?"Hopeful":nullptr;
+}
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,60,60,0,0,PersonalityFor(1),0)==WitnessEmpathy::Concerned,"Friends notice conflict");
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Reconciliation,0,0,60,60,PersonalityFor(1),0)==WitnessEmpathy::Hopeful,"Friends welcome reconciliation");
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,60,59,0,0,PersonalityFor(1),0)==WitnessEmpathy::None,"Mutual friendship required");
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,60,60,0,-20,PersonalityFor(1),0)==WitnessEmpathy::None,"Hostile bystander excluded");
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Ordinary,80,80,80,80,PersonalityFor(1),0)==WitnessEmpathy::None,"No imagined conflict");
+static_assert(ResolveWitnessEmpathy(SocialOutcome::Disagreement,80,80,0,0,PersonalityFor(1),99)==WitnessEmpathy::None,"Residents need not always react");
 constexpr const char* SocialReactionName(SocialReaction reaction){
  switch(reaction){
   case SocialReaction::Pleased:return "Pleased";
