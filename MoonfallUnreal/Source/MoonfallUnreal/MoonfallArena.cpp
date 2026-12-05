@@ -988,11 +988,19 @@ void AMoonfallArena::BeginPlay() {
   };
   for(const FName Id:PrivateWardrobeGuests)
    if(GuestId==Id){
+    Guest->bAdultRomanticCharacter=true;
+    Guest->bOpenToHeroRomance=true;
     Guest->PrivateGuestWardrobeProfile=FName(TEXT("AdultPrivateTopless"));
     Guest->CommonRoomGuestWardrobeProfile=FName(TEXT("AdultCommonRoomTopless"));
     break;
    }
 
+  // An authored adult couple, not a romance inferred from ordinary friendship.
+  if(GuestId==FName(TEXT("PipHearthfoot_guest_1"))||GuestId==FName(TEXT("PipHearthfoot_guest_2"))){
+   Guest->bOpenToHeroRomance=false;
+   Guest->RomanticPartnerId=GuestId==FName(TEXT("PipHearthfoot_guest_1"))
+       ?FName(TEXT("PipHearthfoot_guest_2")):FName(TEXT("PipHearthfoot_guest_1"));
+  }
   Guest->InteractRange=300.f;
   Guest->FinishSpawning(Pose);
  };
