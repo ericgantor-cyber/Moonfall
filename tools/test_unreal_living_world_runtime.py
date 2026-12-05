@@ -864,7 +864,7 @@ int main(){
         self.assertNotIn("bResidentCompanionTalents=true",hero)
         self.assertNotIn("COMPANION TALENTS | Select a path",hud)
         self.assertIn("345.f+53.f*(GetResidentContextVisualRowCount()-3)",hero)
-        self.assertIn("FString Names[9]",hud)
+        self.assertIn("FString Names[10]",hud)
 
     def test_v27_companion_training_budget_prerequisites_and_ui(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -3098,7 +3098,7 @@ class ResidentResolutionContract(unittest.TestCase):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        self.assertIn("AffectionChoiceCount=7",policy)
+        self.assertIn("AffectionChoiceCount=8",policy)
         for gesture in ("HoldHands","CheekKiss","HighFive","Handclasp","Wave","Hug","Kiss"):
             self.assertIn("AffectionGesture::"+gesture,policy)
         self.assertIn("AffectionChoiceCount+2",hero)
@@ -3125,5 +3125,24 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("CourtshipActionCount+2",hero)
         self.assertIn("CourtshipLabel(I)",hud)
         self.assertIn("ValidCourtship",policy)
+
+    def test_personal_hatred_and_reconciliation_are_saved_and_gate_affection(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("PersonalFeeling::Hateful",policy)
+        self.assertIn("grievance>=75",policy)
+        self.assertIn("GrievanceAfter(Before,bApology)",hero)
+        self.assertIn("Save->ResidentGrievances=ResidentGrievances",hero)
+        self.assertIn("ResidentGrievances",save)
+        self.assertIn("ResidentGrievances.Add(Key,Before)",hero)
+        self.assertIn("EffectiveAffectionTrust(CourtshipTrust",npc)
+        self.assertIn("EMoonfallNpcMood::Hateful",npc)
+        self.assertIn("I hate how you have treated me",hero)
+        self.assertIn('TEXT("Insult them")',hud)
+        self.assertIn('TEXT("Apologize")',hud)
+        self.assertIn("AffectionGesture::Cuddle",npc)
 
 if __name__=="__main__":unittest.main()
