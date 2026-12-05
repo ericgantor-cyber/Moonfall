@@ -1166,7 +1166,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LandingQuery.AddIgnoredActor(this);
    FHitResult Floor;
    if(!GetWorld()->LineTraceSingleByChannel(Floor,Probe+FVector(0,0,220),Probe-FVector(0,0,160),ECC_Visibility,LandingQuery)
-      ||Floor.ImpactNormal.Z<.7f||FMath::Abs(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))>35.f)return false;
+      ||!MoonfallDragonTactics::ValidLandingSurface(float(Floor.ImpactNormal.Z),float(Floor.ImpactPoint.Z-(DungeonHomePosition.Z-100.f)),bRegionalTactics))return false;
    const FVector Candidate=Floor.ImpactPoint+FVector(0,0,100.f);
    if(Candidate.ContainsNaN()||GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(80.f),LandingQuery))return false;
    DragonLandingGoal=Candidate;

@@ -396,13 +396,18 @@ int main(){
   assert(CombatLandingPad(D.Species,Id,450.f,0.f,0.f,0.f,false,1u<<9u)!=9);
   unsigned RejectedPads=0u;
   for(int Attempt=0;Attempt<LandingPads;++Attempt){
-   const int Pad=CombatLandingPad(D.Species,Id,200.f,50.f,800.f,100.f,true,RejectedPads);
-   assert(Pad>=0&&Pad<LandingPads&&!(RejectedPads&(1u<<unsigned(Pad))));
-   RejectedPads|=1u<<unsigned(Pad);
+   const int RankedPad=CombatLandingPad(D.Species,Id,200.f,50.f,800.f,100.f,true,RejectedPads);
+   assert(RankedPad>=0&&RankedPad<LandingPads&&!(RejectedPads&(1u<<unsigned(RankedPad))));
+   RejectedPads|=1u<<unsigned(RankedPad);
   }
   assert(CombatLandingPad(D.Species,Id,200.f,50.f,800.f,100.f,true,RejectedPads)==-1);
   assert(CombatLandingPad(D.Species,Id,450.f,0.f,std::numeric_limits<float>::quiet_NaN(),0.f,true)==9);
   assert(CombatLandingPad(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),0.f,0.f,0.f,false)==-1);
+  assert(ValidLandingSurface(.7f,100.f,true)&&ValidLandingSurface(1.f,-100.f,true));
+  assert(!ValidLandingSurface(.69f,0.f,true)&&!ValidLandingSurface(1.f,100.01f,true));
+  assert(ValidLandingSurface(1.f,35.f,false)&&!ValidLandingSurface(1.f,35.01f,false));
+  assert(!ValidLandingSurface(std::numeric_limits<float>::quiet_NaN(),0.f,true));
+  assert(!ValidLandingSurface(1.f,std::numeric_limits<float>::infinity(),true));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

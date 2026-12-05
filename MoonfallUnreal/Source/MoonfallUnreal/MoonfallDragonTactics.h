@@ -250,6 +250,11 @@ inline int CombatLandingPad(int Species,int PopulationId,float X,float Y,float T
  }
  return Best;
 }
+// Regional landing pads can follow moderate changes in terrain elevation.
+// Require a walkable surface and remain within the ground movement envelope.
+inline bool ValidLandingSurface(float NormalZ,float FloorOffset,bool Regional){
+ return std::isfinite(NormalZ)&&std::isfinite(FloorOffset)&&NormalZ>=.7f&&NormalZ<=1.f&&std::abs(FloorOffset)<=(Regional?100.f:35.f);
+}
 inline float LandingClearance(float Horizontal,float HeightAbovePad){
  if(!std::isfinite(Horizontal)||!std::isfinite(HeightAbovePad)||Horizontal<=30.f)return 0.f;
  return Bounded(HeightAbovePad,150.f,400.f);
