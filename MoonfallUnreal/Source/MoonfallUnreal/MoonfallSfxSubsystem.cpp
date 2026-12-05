@@ -1,6 +1,10 @@
 #include "MoonfallSfxSubsystem.h"
 #include "Engine/World.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -135,11 +139,24 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
   GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("DialogueVolume"),SavedDialogue,GGameUserSettingsIni);
  }
  SetAmbienceVolume(SavedAmbience);SetMusicVolume(SavedMusic);SetMasterVolume(SavedMaster);SetDialogueVolume(SavedDialogue);
- // Load once, before combat. Missing optional imported assets remain silent.
+ // Load once, before combat. Missing optional imported assets remain silent during ordinary play.
  for(const TCHAR* Name:CueNames){
   const FString Path=FString::Printf(TEXT("/Game/MoonfallAudio/SFX/%s.%s"),Name,Name);
   if(USoundBase* Sound=LoadObject<USoundBase>(nullptr,*Path,nullptr,LOAD_NoWarn|LOAD_Quiet))
    Bank.Add(FName(Name),Sound);
+ }
+ const int32 Expected=UE_ARRAY_COUNT(CueNames);
+ const int32 Loaded=Bank.Num();
+ if(Loaded!=Expected)UE_LOG(LogTemp,Warning,TEXT("Moonfall audio bank incomplete: %d/%d"),Loaded,Expected);
+ else UE_LOG(LogTemp,Display,TEXT("Moonfall audio bank ready: %d/%d"),Loaded,Expected);
+ // Explicit diagnostic only; ordinary gameplay does not write an audit file.
+ FString ReceiptPath;
+ if(FParse::Value(FCommandLine::Get(),TEXT("MoonfallAudioAudit="),ReceiptPath)
+    &&!ReceiptPath.IsEmpty()&&!FPaths::IsRelative(ReceiptPath)
+    &&FPaths::GetExtension(ReceiptPath).Equals(TEXT("json"),ESearchCase::IgnoreCase)){
+  const FString Receipt=FString::Printf(TEXT("{\"expected\":%d,\"loaded\":%d}"),Expected,Loaded);
+  if(!FFileHelper::SaveStringToFile(Receipt,*ReceiptPath,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+   UE_LOG(LogTemp,Warning,TEXT("Moonfall audio audit receipt could not be written"));
  }
  SpatialAttenuation=NewObject<USoundAttenuation>(this);
  SpatialAttenuation->Attenuation.bAttenuate=true;
