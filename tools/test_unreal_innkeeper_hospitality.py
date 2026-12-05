@@ -111,6 +111,32 @@ class InnkeeperIntegration(unittest.TestCase):
         safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
 
+    def test_named_personal_dialogue_and_context(self):
+        import re
+        import shutil
+        import subprocess
+        import tempfile
+        catalog = (ROOT / "MoonfallInnPersonalDialogue.h").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        entries = re.findall(r'\{"([^"]+)","([^"]+)","([^"]+)"\}', catalog)
+        self.assertEqual(len(entries), 87)
+        self.assertEqual(len({entry[0] for entry in entries}), 87)
+        self.assertEqual(len({entry[2] for entry in entries}), 87)
+        self.assertEqual(sum(entry[0].startswith("inn_shiverwake_") for entry in entries), 16)
+        context = npc.split("static const FActivityLine ActivityLines[]={",1)[1].split("};",1)[0]
+        self.assertEqual(len(re.findall(r'\{TEXT\("', context)), 20)
+        self.assertIn("MoonfallInnPersonalDialogue::Find(Id.Get())", npc)
+        self.assertIn("InteractionCount%4==0&&!PersonalLine", npc)
+        self.assertIn("else if(const char* Line=PersonalLine?PersonalLine:", npc)
+        compiler = shutil.which("g++") or shutil.which("clang++")
+        if compiler:
+            with tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / "dialogue.cpp"
+                source.write_text('#include "MoonfallResidentDialogue.h"\n#include "MoonfallInnPersonalDialogue.h"\nint main(){return MoonfallInnPersonalDialogue::Find("inn_shiverwake_anchor")?0:1;}\n')
+                binary = Path(folder) / "dialogue"
+                subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", str(ROOT), str(source), "-o", str(binary)], check=True)
+                subprocess.run([str(binary)], check=True)
+
     def test_resident_dialogue_rotation_and_priority(self):
         catalog = (ROOT / "MoonfallResidentDialogue.h").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
