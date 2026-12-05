@@ -540,7 +540,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     ApplyPostureDamage(ActualDamage * FMath::Clamp(SpellPostureScale, 0.f, 2.f));
   if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld() || !FMath::IsFinite(Health)) return;
   if (bBoss && Health > 0.f) {
-   const int32 NewPhase = MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
+   const int32 NewPhase = DragonProfileId>=0 ? MoonfallDragons::ResolvePhase(DragonProfileId,BossPhase,Health,MaxHealthAtSpawn) : MoonfallBossPhase::Resolve(BossPhase,Health,MaxHealthAtSpawn);
    if (NewPhase > BossPhase) {
     BossPhase = NewPhase;
     WindupEndsAt = -1.f;
@@ -843,11 +843,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Optional authored boss material communicates the current phase without
   // playing a montage, changing attack timing, or replacing any base art.
   // Retry after rig swaps; the adapter suppresses unchanged scalar writes.
-  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=3)
+  const int32 PhaseTotal=DragonProfileId>=0?MoonfallDragons::PhaseCount(DragonProfileId):3;
+  if (bBoss && bVisualEligible && BossPhase>=1 && BossPhase<=PhaseTotal && PhaseTotal>1)
   {
    static const FName PhaseControl(TEXT("Combat.BossPhase"));
    if (CharacterRig->MaterialScalars.Contains(PhaseControl))
-    CharacterRig->SetRigMaterialScalar(PhaseControl, 0.5f * float(BossPhase-1));
+    CharacterRig->SetRigMaterialScalar(PhaseControl, float(BossPhase-1)/float(PhaseTotal-1));
   }
   // Authored wear/damage appearance is independent of boss phase and combat.
   // Quantize to ten steps to avoid tiny changes from frequent health updates.
@@ -909,7 +910,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    FString::Printf(TEXT("BOSS PHASE %d"),BossPhase),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -965,7 +966,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (DragonPresentedPhase!=BossPhase) {
    DragonPresentedPhase=BossPhase;
    DragonAttackSequence=0;
-   DragonForm=FText::FromString(UTF8_TO_TCHAR(BossPhase==3?Dragon->FinalForm:BossPhase==2?Dragon->Ascension:Dragon->Name));
+   const char* FormName=MoonfallDragons::Form(DragonProfileId,BossPhase);
+   DragonForm=FText::FromString(UTF8_TO_TCHAR(FormName?FormName:Dragon->Name));
    OnDragonFormChanged(DragonForm,BossPhase);
    if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()
        ||Health<=0.f||Hero->Health<=0.f) return;
@@ -986,7 +988,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     return;
    }
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
-   NextAttackAt=Now+(BossPhase==3?2.0f:BossPhase==2?2.4f:2.8f);
+   NextAttackAt=Now+MoonfallDragons::Recovery(BossPhase);
    const FVector Flat(Offset.X,Offset.Y,0.f);
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=Offset.SizeSquared()<=FMath::Square(Move->Reach)
