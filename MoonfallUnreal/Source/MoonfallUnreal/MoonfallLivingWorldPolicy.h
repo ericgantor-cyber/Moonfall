@@ -53,6 +53,31 @@ static_assert(ResidentPersonalitySeed("PipHearthfoot")==ResidentPersonalitySeed(
 static_assert(PersonalityFor(4).RepairStep==1&&PersonalityFor(3).RepairStep==4,"Different reconciliation pace");
 static_assert(PersonalityFor(1).Sociability>PersonalityFor(2).Sociability,"Social preferences differ");
 static_assert(PersonalityFor(5).Diligence>PersonalityFor(0).Diligence,"Work preferences differ");
+// Stable leisure interests use a separate hash dimension from temperament.
+enum class Interest { Reading, Music, Gardening, Handcraft, Storytelling, Stargazing, Walking, Sketching };
+struct InterestProfile { Interest Kind; const char* Name; const char* Activity; const char* Aspiration; bool Social; };
+constexpr InterestProfile InterestFor(std::uint32_t seed){
+ switch((seed/6u)%8u){
+  case 1:return {Interest::Music,"Music","Practicing Music","I would like to learn enough songs to share them with others.",true};
+  case 2:return {Interest::Gardening,"Gardening","Tending Plants","I hope to grow something beautiful in even the smallest patch of earth.",false};
+  case 3:return {Interest::Handcraft,"Handcraft","Practicing Handcraft","I would like to make something with my own hands that lasts.",false};
+  case 4:return {Interest::Storytelling,"Storytelling","Sharing Stories","I hope to remember the stories that would otherwise be forgotten.",true};
+  case 5:return {Interest::Stargazing,"Stargazing","Watching the Sky","I want to learn the patterns in the night sky.",false};
+  case 6:return {Interest::Walking,"Walking","Taking a Leisure Break","I hope to discover more of the world beyond familiar roads.",false};
+  case 7:return {Interest::Sketching,"Sketching","Sketching","I would like to fill a notebook with places worth remembering.",false};
+  default:return {Interest::Reading,"Reading","Reading for Pleasure","I hope to read more of the books I have heard about.",false};
+ }
+}
+constexpr bool LeisureWindow(float hour,unsigned seed,bool safe,bool ordinaryRole,bool idle){
+ return safe&&ordinaryRole&&idle&&hour>=19.f&&hour<22.f&&
+     (static_cast<unsigned>((hour-19.f)*2.f)+seed%3u)%3u!=0u;
+}
+constexpr bool IsSocialInterest(Interest kind){return kind==Interest::Music||kind==Interest::Storytelling;}
+static_assert(InterestFor(0).Kind==Interest::Reading&&InterestFor(6).Kind==Interest::Music,"Separate temperament and interest dimensions");
+static_assert(InterestFor(48).Kind==Interest::Reading,"Bounded interest catalog");
+static_assert(LeisureWindow(19.5f,0,true,true,true),"Safe evening leisure");
+static_assert(!LeisureWindow(19.5f,0,false,true,true)&&!LeisureWindow(19.5f,0,true,false,true),"Danger and specialist roles win");
+static_assert(!LeisureWindow(19.5f,0,true,true,false)&&!LeisureWindow(12.f,0,true,true,true),"Never replace work or meals");
 // Occasional workplace friction is mild, deterministic, and never creates hostility.
 enum class SocialOutcome { Ordinary, Disagreement, Reconciliation };
 constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,bool sharedActivity,bool workplace,unsigned roll,Personality personality=PersonalityFor(0)){
