@@ -14,6 +14,23 @@ struct FDragonSite { int32 Id,Province,X,Y; };
 constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0}};
 // Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
 constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0}};
+constexpr bool ValidDragonSites() {
+ unsigned Seen=0;
+ for(const auto& S:DragonSites) {
+  if(!MoonfallDragons::Profile(S.Id)||S.Province<0||S.Province>=MoonfallNorth::ZoneCount||S.Y!=0||(S.X!=4000&&S.X!=-4000))return false;
+  if(MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(1u<<S.Id)))return false;
+  Seen|=1u<<S.Id;
+  for(const auto& Other:DragonSites)if(S.Id!=Other.Id&&S.Province==Other.Province&&S.X==Other.X)return false;
+ }
+ for(const auto& S:HellforgeSites) {
+  if(!MoonfallDragons::Profile(S.Id)||S.Province!=0||S.Y!=0||(S.X!=4000&&S.X!=-4000))return false;
+  if(!MoonfallDragons::Equal(MoonfallDragons::Profiles[S.Id].Region,"dom_kingdom")||(Seen&(1u<<S.Id)))return false;
+  Seen|=1u<<S.Id;
+  for(const auto& Other:HellforgeSites)if(S.Id!=Other.Id&&S.X==Other.X)return false;
+ }
+ return Seen==((1u<<MoonfallDragons::Count)-1u);
+}
+static_assert(ValidDragonSites(),"Every dragon must have exactly one distinct lair");
 TArrayView<const FDragonSite> ActiveDragonSites(bool bHellforge) {
  return bHellforge?TArrayView<const FDragonSite>(HellforgeSites,UE_ARRAY_COUNT(HellforgeSites)):
                    TArrayView<const FDragonSite>(DragonSites,UE_ARRAY_COUNT(DragonSites));
