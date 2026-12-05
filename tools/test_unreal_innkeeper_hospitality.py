@@ -72,6 +72,21 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Candidate.Debit(Price(Choice))", hero)
         self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
 
+    def test_spill_visual_lifetime_and_ground_projection(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        visual = mode.split("UStaticMeshComponent* AMoonfallUnrealGameMode::CreateInnSpillVisual(",1)[1].split("void AMoonfallUnrealGameMode::PruneInnSpills(",1)[0]
+        for guard in ("NM_DedicatedServer", "LineTraceSingleByChannel", "Ground.ImpactNormal.Z<.95", "AddIgnoredActor", "ECollisionEnabled::NoCollision", "SetCanEverAffectNavigation(false)", "SetCastShadow(false)", "RF_Transient"):
+            self.assertIn(guard, visual)
+        self.assertNotIn("SpawnActor", visual)
+        self.assertIn("Incident.Visual=CreateInnSpillVisual(Position,bDrink)", mode)
+        prune = mode.split("void AMoonfallUnrealGameMode::PruneInnSpills(",1)[1].split("void AMoonfallUnrealGameMode::RecordInnSpill(",1)[0]
+        self.assertLess(prune.index("Visual->DestroyComponent()"), prune.index("It.RemoveCurrent()"))
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertLess(clean.index("Visual->DestroyComponent()"), clean.index("InnSpills.Remove(Settlement)"))
+        end = mode.split("void AMoonfallUnrealGameMode::EndPlay(",1)[1].split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[0]
+        self.assertIn("InnSpills.Empty()", end)
+        self.assertIn("Visual->DestroyComponent()", end)
+
     def test_spill_incidents_are_bounded_and_cleaned_by_nearby_maids(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
