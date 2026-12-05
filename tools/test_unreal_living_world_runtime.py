@@ -3240,6 +3240,16 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_ambient_affection_requires_independent_mutual_willingness(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("ChoosesAffection(PersonalityFor(1),100,true,99)",policy)
+        self.assertIn("AmbientAffection(85,true,true,true,13)==AffectionGesture::Cuddle",policy)
+        self.assertIn("AmbientAffection(85,true,false,true,13)!=AffectionGesture::Cuddle",policy)
+        self.assertIn("ChoosesAffection(SpeakerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(SpeakerSeed,ChoiceWindow,11u))",mode)
+        self.assertIn("ChoosesAffection(ListenerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(ListenerSeed,ChoiceWindow,11u))",mode)
+        self.assertIn("bRomantic,bMutualTouch,Roll)",mode)
+
     def test_social_jealousy_requires_attachment_and_bounded_observation(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
