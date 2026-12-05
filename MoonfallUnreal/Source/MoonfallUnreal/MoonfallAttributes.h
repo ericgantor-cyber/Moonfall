@@ -126,6 +126,19 @@ namespace MoonfallAttributes {
   }
   return Out;
  }
+ // Regional dungeon traditions favor existing set families, without adding
+ // incompatible item IDs or excluding other builds from any province.
+ constexpr int RegionalSetTrait(int zone){
+  return zone==0||zone==3?1:zone==2||zone==4?2:zone==1||zone==5?3:0;
+ }
+ constexpr int RegionalTreasureTrait(int zone,int rarity,int roll,int original){
+  const int preferred=RegionalSetTrait(zone);
+  if(!preferred||rarity<2||rarity>5||roll<0||roll>=100||original<0||original>3)return original;
+  return roll<40?preferred:original;
+ }
+ static_assert(RegionalTreasureTrait(0,2,39,3)==1&&RegionalTreasureTrait(0,2,40,3)==3,"Regional preference, not exclusivity");
+ static_assert(RegionalTreasureTrait(4,5,0,1)==2&&RegionalTreasureTrait(5,3,0,2)==3,"All three set families");
+ static_assert(RegionalTreasureTrait(-1,2,0,3)==3&&RegionalTreasureTrait(0,1,0,3)==3,"Invalid or low quality unchanged");
  // Shared raw set rules: Force (crit/mastery), Ward (versatility/armor),
  // Focus (haste/mana regeneration). Use the exact original float values.
  constexpr float TwoPieceSetBonus(int Trait,int Pieces) {
