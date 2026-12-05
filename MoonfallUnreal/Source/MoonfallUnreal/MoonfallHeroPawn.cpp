@@ -10618,9 +10618,11 @@ int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const {
  const int32 Regime=GetMerchantChronicleRegime();
  const auto* Resident=FocusedResident.Get();
  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
- if(!Regime||!IsValid(Resident)||!IsValid(Mode))return 100;
+ if(!CanOpenCoinMerchant()||!IsValid(Resident)||!IsValid(Mode)
+    ||Resident->SettlementId.IsNone()||Resident->SettlementId==FName(TEXT("Firstlight"))
+    ||Resident->bAmbientVisitor||Resident->AuthoredHomeLocation.ContainsNaN())return 100;
  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
- return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::RegionalSupply(
+ return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::CampaignSupply(
    Zone,Regime,Mode->GetRegionalDanger(Zone),RegionalTreatyMask));
 }
 FString AMoonfallHeroPawn::GetMerchantStandingText() const {
