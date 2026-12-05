@@ -9,6 +9,7 @@
 #include "MoonfallDragonArt.h"
 #include "MoonfallDragonTactics.h"
 #include "MoonfallDragonBreath.h"
+#include "MoonfallDragonFoodSource.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallAttributes.h"
@@ -215,6 +216,13 @@ void AMoonfallEnemy::CancelDragonAttack() {
   DragonLandingCandidate=0;DragonLandingRetryAt=-1.f;
  }
  DragonBehavior=FText::FromString(UTF8_TO_TCHAR(MoonfallDragons::ModeName(static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode))));
+}
+
+void AMoonfallEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason) {
+ if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)
+  if(AActor* Cache=DragonGeneratedFood.Get())if(IsValid(Cache)&&!Cache->IsActorBeingDestroyed())Cache->Destroy();
+ DragonGeneratedFood.Reset();DragonFoodTarget.Reset();
+ Super::EndPlay(EndPlayReason);
 }
 
 void AMoonfallEnemy::BeginPlay() {
@@ -1147,7 +1155,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(DragonIdleFlightReadyAt<0.f)DragonIdleFlightReadyAt=Now+IdlePlan.Interval+float(DragonPopulationId%11);
    if(bTracking||bGroundRestricted||Now>=DragonIdleFlightUntil)bDragonIdleFlight=false;
    if(bTracking)DragonIdleFlightReadyAt=Now+IdlePlan.Interval;
-   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&!bDragonFeeding&&!DragonFoodTarget.IsValid()&&
+   if(Mode==EFlightMode::Grounded&&WindupEndsAt<0.f&&!bHungry&&!bDragonFeeding&&!DragonFoodTarget.IsValid()&&
       MoonfallDragonTactics::StartIdleFlight(DragonProfileId,DragonPopulationId,Now,DragonIdleFlightReadyAt,bTracking,bGroundRestricted,FVector::DistSquared2D(Origin,DungeonHomePosition)<=FMath::Square(40.f))){
     bDragonIdleFlight=true;
     DragonIdleFlightUntil=Now+IdlePlan.Duration;
@@ -1497,6 +1505,28 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
         const float Score=MoonfallDragonTactics::FoodScore(DragonProfileId,DragonPopulationId,Food,float(FVector::Dist(Origin,Source->GetActorLocation())));
         if(Score<BestScore&&FoodVisible(Source)){BestScore=Score;DragonFoodTarget=Source;}
        }
+       // If no existing meal can be seen, generate a renewable lair cache
+       // on supported terrain. Never allocate more than one per live dragon.
+       if(!DragonFoodTarget.IsValid()&&!DragonGeneratedFood.IsValid()){
+        for(unsigned SiteIndex=0;SiteIndex<4u;++SiteIndex){
+         const auto Site=MoonfallDragonTactics::FoodSite(DragonProfileId,DragonPopulationId,SiteIndex);
+         const FVector Probe=DungeonHomePosition+FVector(Site.X,Site.Y,0.f);
+         FHitResult FoodGround;
+         if(!GetWorld()->LineTraceSingleByChannel(FoodGround,Probe+FVector(0,0,220),Probe-FVector(0,0,220),ECC_Visibility,SightParams)||
+           !MoonfallDragonTactics::ValidFoodSite(float(FoodGround.ImpactNormal.Z),float(FoodGround.ImpactPoint.Z-(DungeonHomePosition.Z-100.f))))continue;
+         const FVector MealLocation=FoodGround.ImpactPoint+FVector(0,0,30.f);
+         FHitResult FoodObstruction;
+         if(GetWorld()->LineTraceSingleByChannel(FoodObstruction,Origin,MealLocation,ECC_Visibility,SightParams))continue;
+         if(GetWorld()->OverlapBlockingTestByChannel(MealLocation,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(25.f),SightParams))continue;
+         FActorSpawnParameters Params;Params.Owner=this;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+         if(auto* Cache=GetWorld()->SpawnActor<AMoonfallDragonFoodSource>(MealLocation,FRotator::ZeroRotator,Params)){
+          Cache->ConfigureFood(static_cast<int32>(MealPlan.Preferred));
+          Cache->SetLifeSpan(180.f);
+          DragonGeneratedFood=Cache;DragonFoodTarget=Cache;
+          break;
+         }
+        }
+       }
        DragonFoodGiveUpAt=Now+20.f;
       }
      }
@@ -1511,7 +1541,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
         const bool bConsumed=Source->Destroy();
         bDragonFeeding=false;DragonMealEndsAt=-1.f;DragonFoodTarget.Reset();
         if(!IsValid(this)||IsActorBeingDestroyed())return;
-        if(bConsumed){Health+=Restored;DragonMealDueAt=Now+MealPlan.Interval;OnDragonFed(Restored);}
+        if(bConsumed&&Health>0.f){const float Applied=MoonfallDragonTactics::MealHealing(DragonProfileId,DragonPopulationId,Health,MaxHealthAtSpawn);Health+=FMath::Min(Restored,Applied);DragonMealDueAt=Now+MealPlan.Interval;OnDragonFed(FMath::Min(Restored,Applied));}
        }
        return;
       }

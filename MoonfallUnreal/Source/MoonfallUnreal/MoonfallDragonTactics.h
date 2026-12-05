@@ -442,6 +442,19 @@ inline float FoodScore(int Species,int PopulationId,EFood Food,float Distance){
  if(!std::isfinite(Distance)||Distance<0.f)return 1000000.f;
  return Distance+(Feeding(Species,PopulationId).Preferred==Food?0.f:200.f);
 }
+// Renewable lair caches are generated only for a hungry active individual.
+// The four deterministic candidate offsets do not depend on hidden targets.
+struct FFoodSite {float X,Y;};
+inline FFoodSite FoodSite(int Species,int PopulationId,unsigned Attempt){
+ if(Feeding(Species,PopulationId).Interval<=0.f||Attempt>=4u)return {};
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Angle=float((unsigned(D.Slot)%8u+Attempt*2u)%8u)*3.14159265358979323846f/4.f;
+ const float Radius=220.f+float(D.Slot%4)*45.f;
+ return {Radius*std::cos(Angle),Radius*std::sin(Angle)};
+}
+inline bool ValidFoodSite(float NormalZ,float Offset){
+ return std::isfinite(NormalZ)&&std::isfinite(Offset)&&NormalZ>=.7f&&NormalZ<=1.f&&std::abs(Offset)<=100.f;
+}
 inline bool MealInReach(float Horizontal,float Vertical,bool Clear){
  return Clear&&std::isfinite(Horizontal)&&std::isfinite(Vertical)&&Horizontal>=0.f&&Horizontal<=140.f&&std::abs(Vertical)<=150.f;
 }

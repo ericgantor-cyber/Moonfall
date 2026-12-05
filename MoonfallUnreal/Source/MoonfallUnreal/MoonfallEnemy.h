@@ -21,6 +21,7 @@ public:
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
  virtual void Tick(float DeltaSeconds) override;
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // Dungeon encounter level captured on first entry. Zero preserves ordinary world scaling.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Encounter")
  int32 EncounterLevelOverride = 0;
@@ -291,6 +292,7 @@ private:
  float DragonFlightBlockedSince=-1.f;
  float DragonMealDueAt=-1.f,DragonFoodScanAt=-1.f,DragonFoodGiveUpAt=-1.f,DragonMealEndsAt=-1.f;
  TWeakObjectPtr<AActor> DragonFoodTarget;
+ TWeakObjectPtr<AActor> DragonGeneratedFood;
  unsigned DragonPatrolIndex=4u;
  float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
  float DragonPatrolBestDistance=-1.f,DragonPatrolHardDeadline=-1.f;

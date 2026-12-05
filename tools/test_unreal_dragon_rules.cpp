@@ -488,6 +488,15 @@ int main(){
   assert(MealHealing(D.Species,Id,99.f,100.f)==1.f);
   assert(MealHealing(D.Species,Id,0.f,100.f)==0.f);
   assert(MealHealing(D.Species,-1,50.f,100.f)==0.f);
+  for(unsigned FoodIndex=0;FoodIndex<4u;++FoodIndex){
+   const auto CacheSite=FoodSite(D.Species,Id,FoodIndex);
+   assert(std::hypot(CacheSite.X,CacheSite.Y)>=219.f&&std::hypot(CacheSite.X,CacheSite.Y)<=356.f);
+  }
+  assert(FoodSite(D.Species,Id,4u).X==0.f);
+  assert(FoodSite(D.Species,-1,0u).Y==0.f);
+  assert(ValidFoodSite(.7f,-100.f)&&ValidFoodSite(1.f,100.f));
+  assert(!ValidFoodSite(.69f,0.f)&&!ValidFoodSite(1.f,101.f));
+  assert(!ValidFoodSite(1.f,std::numeric_limits<float>::quiet_NaN()));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
