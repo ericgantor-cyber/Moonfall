@@ -1,6 +1,8 @@
 #include "MoonfallEnemy.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonPopulation.h"
+#include "MoonfallArena.h"
 #include "MoonfallDragonArt.h"
 #include "MoonfallDragonTactics.h"
 #include "MoonfallDragonBreath.h"
@@ -213,6 +215,10 @@ void AMoonfallEnemy::BeginPlay() {
    AttackDamage=FMath::Max(18.f,AttackDamage);
    EncounterLevelOverride=EncounterLevelOverride>0?EncounterLevelOverride:Dragon->SuggestedLevel;
    DragonTitle=FText::FromString(UTF8_TO_TCHAR(Dragon->Name));
+   const auto Individual=MoonfallDragonPopulation::Get(DragonPopulationId);
+   if(Individual.Id>=0&&Individual.Species==DragonProfileId)
+    DragonTitle=FText::FromString(FString::Printf(TEXT("%s %s"),UTF8_TO_TCHAR(Dragon->Name),UTF8_TO_TCHAR(Individual.Title)));
+   else DragonPopulationId=-1;
    BuildDragonPreviewArt();
   } else DragonProfileId=-1;
  } else DragonProfileId=-1;
@@ -714,6 +720,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     }
    }
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
+   if(HasAuthority()&&ActorHasTag(FName(TEXT("MoonfallCampaignDragon"))))
+    if(auto* Arena=Cast<AMoonfallArena>(GetOwner()))Arena->RecordCampaignDragonDefeat(this);
    // Preview dragons grant exactly one hunt receipt and no campaign loot.
    if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview")))) {
     if (HasAuthority()) {
