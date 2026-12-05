@@ -155,22 +155,30 @@ bool UMoonfallLivingWorldSubsystem::CanShowRivalEncounter(FName Speaker,FName Li
  if(!MoonfallWorldPolicy::IsRivalPair(A,B))return false;
  const double Time=FPlatformTime::Seconds();
  if(!FMath::IsFinite(Time)||Time<0)return false;
- // Reuse an existing hostile edge; do not create a relationship just for a reaction.
- const auto* List=Session->Relationships.Find(A<=-20?Speaker:Listener);
- if(!List)return false;
- for(const auto& R:*List)if(R.Other==(A<=-20?Listener:Speaker))
-  return R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=90.0;
- return false;
+ // Both directions share the same cooldown. A reversed speaker must not
+ // bypass a recent encounter, including after a truce crosses the boundary.
+ const auto Ready=[&](FName Observer,FName Other){
+  if(const auto* List=Session->Relationships.Find(Observer))
+   for(const auto& R:*List)if(R.Other==Other)
+    return R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=90.0;
+  return true;
+ };
+ return Ready(Speaker,Listener)&&Ready(Listener,Speaker);
 }
 bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(FName Speaker,FName Listener){
  if(!CanShowRivalEncounter(Speaker,Listener))return false;
  auto* Session=GetSocialSession();if(!Session)return false;
- int32 A=0;GetNpcRelationship(Speaker,Listener,A);
- if(auto* List=Session->Relationships.Find(A<=-20?Speaker:Listener))
-  for(auto& R:*List)if(R.Other==(A<=-20?Listener:Speaker)){
-   R.LastAmbientTrustAt=FPlatformTime::Seconds();return true;
-  }
- return false;
+ const double Time=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Time)||Time<0)return false;
+ bool bRecorded=false;
+ const auto Stamp=[&](FName Observer,FName Other){
+  if(auto* List=Session->Relationships.Find(Observer))
+   for(auto& R:*List)if(R.Other==Other){
+    R.LastAmbientTrustAt=Time;bRecorded=true;break;
+   }
+ };
+ Stamp(Speaker,Listener);Stamp(Listener,Speaker);
+ return bRecorded;
 }
 bool UMoonfallLivingWorldSubsystem::TryResidentTruce(FName Speaker,FName Listener,unsigned Roll){
  if(!CanShowRivalEncounter(Speaker,Listener))return false;
