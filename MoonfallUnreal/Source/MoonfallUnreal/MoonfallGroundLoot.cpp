@@ -210,8 +210,52 @@ void AMoonfallGroundLoot::InitializeLoot(int32 InItemCode)
   if (IsValid(PickupDetailB) && IsValid(PickupDetailB->GetStaticMesh()))
    PickupDetailB->SetMaterial(0, PickupMaterial);
  }
+ StartLootReveal();
 }
 
+void AMoonfallGroundLoot::StartLootReveal()
+{
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!GetWorld()||GetNetMode()==NM_DedicatedServer||!IsValid(Hero)||Hero->bReduceMotion
+    ||!Hero->IsLocallyControlled()||bCollected||IsActorBeingDestroyed()
+    ||Hero->GetActorLocation().ContainsNaN()||GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(1200.0))return;
+ if(!IsValid(PickupMesh)||!IsValid(PickupDetailA)||!IsValid(PickupDetailB))return;
+ RevealRest[0]=PickupMesh->GetRelativeLocation();
+ RevealRest[1]=PickupDetailA->GetRelativeLocation();
+ RevealRest[2]=PickupDetailB->GetRelativeLocation();
+ RevealStartedAt=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(RevealStartedAt)){RevealStartedAt=-1.0;return;}
+ GetWorldTimerManager().SetTimer(RevealTimer,this,&AMoonfallGroundLoot::AnimateLootReveal,1.f/30.f,true);
+ AnimateLootReveal();
+}
+void AMoonfallGroundLoot::StopLootReveal()
+{
+ if(GetWorld())GetWorldTimerManager().ClearTimer(RevealTimer);
+ if(RevealStartedAt<0.0)return;
+ RevealStartedAt=-1.0;
+ UStaticMeshComponent* Parts[]={PickupMesh,PickupDetailA,PickupDetailB};
+ for(int32 I=0;I<3;++I)if(IsValid(Parts[I]))Parts[I]->SetRelativeLocation(RevealRest[I]);
+}
+void AMoonfallGroundLoot::AnimateLootReveal()
+{
+ const auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!GetWorld()||!IsValid(Hero)||Hero->bReduceMotion||!Hero->IsLocallyControlled()||bCollected
+    ||IsActorBeingDestroyed()||Hero->GetActorLocation().ContainsNaN()||GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Hero->GetActorLocation(),GetActorLocation())>FMath::Square(1200.0)){
+  StopLootReveal();return;
+ }
+ const double Age=GetWorld()->GetTimeSeconds()-RevealStartedAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>=1.2){StopLootReveal();return;}
+ const double Lift=18.0*FMath::Sin(PI*Age/1.2);
+ UStaticMeshComponent* Parts[]={PickupMesh,PickupDetailA,PickupDetailB};
+ for(int32 I=0;I<3;++I)if(IsValid(Parts[I]))Parts[I]->SetRelativeLocation(RevealRest[I]+FVector(0,0,Lift));
+}
+void AMoonfallGroundLoot::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ StopLootReveal();
+ Super::EndPlay(EndPlayReason);
+}
 void AMoonfallGroundLoot::SetPersistentDropId(const FGuid& InId)
 {
  // World-drop identity is immutable and must never replace dungeon reward
