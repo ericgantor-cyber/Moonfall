@@ -43,7 +43,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_exploration_footsteps_and_audio_option(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -76,7 +76,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("DungeonEntry")',dungeon)
         self.assertIn('TEXT("DungeonChamber")',dungeon)
         self.assertNotIn("SetTimer(",source)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_adaptive_music_channels(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -89,7 +89,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("OptionsSelection==10||OptionsSelection==11",hero)
         self.assertIn('TEXT("Music volume")',hud)
         self.assertIn('TEXT("Ambience volume")',hud)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_master_gain_and_bounded_crossfade(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -116,7 +116,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("Audio->RegisterDungeon(this)",dungeon)
         self.assertIn("Audio->UnregisterDungeon(this)",dungeon)
         self.assertNotIn("TActorIterator",source)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_native_reverb_and_occlusion_lifecycle(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -144,7 +144,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("Dragon->GetWorld()!=GetWorld()",bridge)
         self.assertIn("if(Cue==Name)",bridge)
         self.assertIn("AquaticProfileId<UE_ARRAY_COUNT(AquaticCues)",enemy)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_priority_reservations_and_living_world_audio(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -160,7 +160,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("PlayerMeal","PlayerDrink","PlayerRest","CraftSuccess","LevelUp","QuestComplete","EquipSuccess"):
             self.assertIn('TEXT("' + cue + '")',hero)
         self.assertIn('if(bSucceeded)UMoonfallSfxSubsystem::Emit(this,FName(TEXT("QuestComplete"))',hero)
-        self.assertEqual(len(PROFILES),102)
+        self.assertEqual(len(PROFILES),118)
 
     def test_resident_recorded_dialogue_channel(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -215,6 +215,17 @@ class SfxTests(unittest.TestCase):
         self.assertIn("-GraphicsRHI DX12 -ObservationSeconds 30 -RequireAudioBank",local)
         self.assertIn("-GraphicsRHI DX11 -ObservationSeconds 30 -RequireAudioBank",local)
         self.assertGreaterEqual(workflow.count("-RequireAudioBank"),2)
+
+    def test_elemental_dragon_variants(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        for family in ("Fire","Frost","Storm","Void","Celestial","Nature","Stone","Water"):
+            for event in ("Roar","Breath"):
+                self.assertIn("Dragon"+event+family,PROFILES)
+        for anchor in ("Family<UE_ARRAY_COUNT(Families)", "Bank.Find(Key)",
+                       "uint32(Identity)%25u", "Play(Dragon,Cue,Dragon->GetActorLocation(),false,Variant,Pitch)",
+                       "FMath::Clamp(Pitch,.75f,1.25f)"):
+            self.assertIn(anchor,source)
+        self.assertEqual(len(PROFILES),118)
 
 if __name__ == "__main__":
     unittest.main()
