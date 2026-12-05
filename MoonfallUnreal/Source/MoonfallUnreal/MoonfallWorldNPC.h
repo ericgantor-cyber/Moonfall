@@ -15,6 +15,10 @@ class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
  GENERATED_BODY()
 public:
  AMoonfallWorldNPC();
+ // Optional authored splash, dropped-food and cleanup presentation.
+ // This event never changes currency, inventory, recovery or collision.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpill(bool bDrink);
  // Merchants, blacksmiths, innkeepers and quest givers are protected.
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
