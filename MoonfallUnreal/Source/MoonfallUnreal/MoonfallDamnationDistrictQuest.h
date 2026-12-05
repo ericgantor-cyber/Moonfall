@@ -26,6 +26,7 @@ constexpr int Completed(int mask){
  if(!Valid(mask))return 0;
  int n=0;for(int i=0;i<3;++i)if(Has(mask,i,Evidence::Testimony))++n;return n;
 }
+constexpr bool Active(int mask){return Valid(mask)&&mask!=0&&Completed(mask)<3;}
 struct Site {const char* Keeper;const char* Witness;const char* Clue;const char* Secret;const char* Title;float KX,KY,WX,WY,GX,GY;};
 inline constexpr Site Sites[]={
  {"Ashen Castellan","Exiled Standard-Bearer","The citadel's guard conceals the truth of Dom's first fall. Defeat it, then find the exiled standard-bearer.","The heavenly crown was broken before Dom descended. Seek the Abyssal Archive for the missing record.","The Broken Standard",-4200,-6400,-7300,-5600,-5800,-7400},
