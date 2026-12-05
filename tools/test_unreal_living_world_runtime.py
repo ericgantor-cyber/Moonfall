@@ -3240,6 +3240,25 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_six_regional_contracts_award_runes_atomically(self):
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        for resident, zone, victories in (
+            ("waystation_ashen_artisan",0,1),
+            ("waystation_moonveil_scholar",1,2),
+            ("waystation_hollows_tinker",2,2),
+            ("waystation_foundry_tinker",3,3),
+            ("waystation_frost_scholar",4,3),
+            ("waystation_eclipse_elder",5,4),
+        ):
+            self.assertIn(f'id=="{resident}"?FForgeContract{{{zone},{victories}}}',journal)
+        completion=hero.split("bool AMoonfallHeroPawn::CompleteResidentQuest(",1)[1]
+        self.assertIn("RegionalVictoryRune(ForgeRequirement.Zone,3,Level)",completion)
+        self.assertLess(completion.index("RuneLedger.Bag.Grant(ContractRune)"),completion.index("if (!SaveWorldProgress())"))
+        self.assertIn("RuneLedger.Bag=PreviousContractRuneBag",completion)
+        self.assertIn("RegionalVictoryRune(Forge.Zone,3,Hero->Level)",hud)
+
     def test_artisan_contracts_require_regional_boss_victories(self):
         journal=(SRC/"MoonfallQuestJournal.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
