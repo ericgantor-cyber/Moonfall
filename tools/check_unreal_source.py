@@ -6763,7 +6763,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                      "BossSpecialMove = 3;", "BossSpecialMove = 4;", "BossSpecialMove = 5;"):
             self.assertIn(code, attack)
         self.assertIn("void OnDungeonBossAttackTelegraphed(FName FamilyId, FName MoveId, float WarningSeconds);", header)
-        telegraph = enemy.split("   if (bDivineSignatureActive) {\n    OnDivineAttackTelegraphed(", 1)[1]
+        telegraph = enemy.split("    OnDivineAttackTelegraphed(ActiveDivineMoveId,", 1)[1]
         self.assertIn("} else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5)", telegraph)
         self.assertIn("OnDungeonBossAttackTelegraphed(DungeonBossFamily, SpecialId, CurrentWindup);", telegraph)
         for move in ("MoonCleave", "EclipseSlam", "DashStrike", "SpinningSweep", "SkyfallSlam"):
