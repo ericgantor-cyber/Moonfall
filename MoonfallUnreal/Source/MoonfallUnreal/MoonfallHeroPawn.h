@@ -797,6 +797,14 @@ public:
  const FString& GetBugReportStatus() const { return BugReportStatus; }
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") bool bOptionsOpen = false;
  UPROPERTY(BlueprintReadOnly, Category="Moonfall|Options") int32 OptionsSelection = 0;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|Audio") float SfxVolume=1.f;
+ // Optional authored physical-material asset names mapped to the seven step cues.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Audio") TMap<FName,FName> FootstepMaterialCues;
+ void RefreshFootstepAudio(bool bSprinting);
+ FVector PreviousFootstepPosition=FVector::ZeroVector;
+ bool bFootstepPositionValid=false;
+ double FootstepDistance=0.0;
+ double LastFootstepAt=-1.0;
  bool bCelestialWaitOpen=false;
  int32 CelestialWaitHours=1;
  FString CelestialWaitStatus;
