@@ -63,6 +63,7 @@ private:
  void ClearDialogue();
  void RefreshSfxGains();
  void UpdateMusicLayer(FName Desired);
+ void TrackBossMusic(const AActor* Source,FName Cue,const FVector& Position);
  FName MusicCue=NAME_None;
  double BossMusicUntil=-1.0;
  TWeakObjectPtr<AActor> BossMusicSource;
