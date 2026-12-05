@@ -4432,8 +4432,9 @@ void AMoonfallCombatHUD::DrawHUD()
    // Draw a concrete countdown, not just a vague warning. It uses the
    // authoritative attack clock and remains readable in reduced-motion mode.
    const float Seconds = FMath::Clamp(WarningRemaining, 0.f, 10.f);
-   const FString MoveName = (bRegionalBoss || bDragonBoss) && !Boss->DungeonBossAttackLabel.IsEmpty()
+   FString MoveName = (bRegionalBoss || bDragonBoss) && !Boss->DungeonBossAttackLabel.IsEmpty()
      ? Boss->DungeonBossAttackLabel.ToString() : FString(TEXT("INCOMING ATTACK"));
+   if(bDragonBoss) { MoveName.ReplaceInline(TEXT("_"),TEXT(" ")); MoveName=MoveName.ToUpper(); }
    // Phantom Blade-inspired readable parry/dodge vocabulary, paired with
    // Wukong-style anticipation. Color is redundant with the explicit text.
    // Red is truly dodge-only in the damage path. Blue stays parryable.
@@ -4453,7 +4454,7 @@ void AMoonfallCombatHUD::DrawHUD()
    // A fixed, non-flashing impact cue remains readable with Reduce Motion.
    if (Seconds <= 0.3f)
     HudText(TEXT("IMPACT SOON"),CueColor,X,Y+89.f,nullptr,0.78f);
-   if (bRegionalBoss && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
+   if ((bRegionalBoss || bDragonBoss) && FMath::IsFinite(Boss->DungeonBossAttackWarningDuration)
        && Boss->DungeonBossAttackWarningDuration > 0.f) {
     const float WarningProgress = FMath::Clamp(
       Seconds / Boss->DungeonBossAttackWarningDuration, 0.f, 1.f);
