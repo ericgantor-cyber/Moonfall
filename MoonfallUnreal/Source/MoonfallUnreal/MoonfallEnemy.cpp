@@ -904,6 +904,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitActive = false;
   CancelDragonAttack();
   DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
+  DragonAttackOutcomes=0u;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1185,12 +1186,16 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FHitResult Block;
      if(MoonfallDragonBreath::Inside(Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
         !GetWorld()->LineTraceSingleByChannel(Block,DragonBreathOrigin,Target,ECC_Visibility,BreathSight)) {
+      bDragonBreathContact=true;
       const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::IndividualPulseScale(DragonProfileId,DragonPopulationId,Breath,PulseIndex),DragonBreathOrigin);
       if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
       if(bParried) { DragonBreathPulses=0;ApplyPostureDamage(ParryPostureDamage); }
       else OnEnemyAttack();
       if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f||!IsValid(Hero)||Hero->Health<=0.f)return;
      }
+     // Count only resolved pulse trains, including contact on a parried pulse.
+     if(bRegionalTactics&&DragonBreathPulses==0)
+      DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,4u,bDragonBreathContact);
     }
    }
    if(DragonBreathPulses==0) {
@@ -1231,6 +1236,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(bDragonForcedLanding)return;
    const float Remaining=float(FVector::Dist(Actual,DragonDiveEnd));
    if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,Remaining)) {
+    if(bRegionalTactics&&(!Hit.bBlockingHit||bDragonDiveHit))
+     DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,5u,bDragonDiveHit);
     bDragonDiveActive=false;
     FHitResult Recheck;
     const bool bCanClimb=MoonfallDragonTactics::CanClimbAfterDive(DragonProfileId,DragonPopulationId,
@@ -1413,6 +1420,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const auto Pattern=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
     if(Pattern.Pulses<=0)return;
     DragonBreathPulses=Pattern.Pulses;
+    bDragonBreathContact=false;
     DragonBreathNextAt=Now;
     DragonBreathEndsAt=Now+MoonfallDragonBreath::Duration(Pattern)+.2f;
     DragonBehavior=FText::FromString(TEXT("BREATH ATTACK"));
@@ -1423,6 +1431,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const float Forward=FVector::DotProduct(Flat,LockedAttackDirection);
    const bool bInside=MoonfallDragonTactics::GroundFootprint(*Move,float(Offset.Size()),float(Flat.Size()),Forward,
       float((Flat-LockedAttackDirection*Forward).Size()),float(FVector::DotProduct(Flat.GetSafeNormal(),LockedAttackDirection)),DragonProfileId,DragonPopulationId);
+   if(bRegionalTactics)
+    DragonAttackOutcomes=MoonfallDragonTactics::RememberOutcome(DragonAttackOutcomes,MoonfallDragonTactics::MoveKey(DragonProfileId,Move),bInside);
    if (bInside) {
     const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*Move->DamageScale,Origin);
     if (IsValid(this)&&!IsActorBeingDestroyed()&&Health>0.f) {
@@ -1466,7 +1476,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
   const float FacingDot=float(FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(),Offset.GetSafeNormal2D()));
-  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f));
+  const int32 Selected=MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves,FMath::Clamp(FacingDot,-1.f,1.f),DragonAttackOutcomes);
   if(Selected>=0) {
    const unsigned Sequence=static_cast<unsigned>(Selected);
    const auto* Next=BehaviorMove(DragonProfileId,Mode,Sequence);

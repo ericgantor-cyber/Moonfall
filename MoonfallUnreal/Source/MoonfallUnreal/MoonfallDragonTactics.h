@@ -440,9 +440,26 @@ constexpr int HistoryPenalty(unsigned History,unsigned Key){
  if(Key<1u||Key>8u)return 0;
  return ((History&15u)==Key?24:0)+((History>>4u&15u)==Key?9:0)+((History>>8u&15u)==Key?4:0);
 }
+// Three resolved geometric outcomes: four-bit move key and one miss bit.
+// Interrupted moves are excluded; contact does not imply damage penetrated defense.
+constexpr unsigned RememberOutcome(unsigned History,unsigned Key,bool Contact){
+ return Key>=1u&&Key<=8u?((History<<5u)|Key|(Contact?0u:16u))&0x7fffu:History&0x7fffu;
+}
+constexpr int MissPenalty(unsigned History,unsigned Key){
+ if(Key<1u||Key>8u)return 0;
+ int Penalty=0;
+ for(unsigned I=0;I<3u;++I){
+  const unsigned Entry=(History>>(5u*I))&31u;
+  if((Entry&15u)==Key){
+   if(!(Entry&16u))break;
+   Penalty+=I==0?18:I==1?10:5;
+  }
+ }
+ return Penalty;
+}
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u,float FacingDot=2.f) {
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1,unsigned AvailableFamilies=AllFamilies,unsigned RecentMoves=0u,float FacingDot=2.f,unsigned Outcomes=0u) {
  if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
  const auto T=Individual(Id,PopulationId);
  const auto Kind=Temperament(Id,PopulationId);
@@ -457,7 +474,7 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
   int Score=0;
   if(M==Last)Score-=100;
   if(int(Slot)==Previous)Score-=1;
-  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I)-HistoryPenalty(RecentMoves,MoveKey(Id,M))+(Mode==EFlightMode::Grounded?PositionPreference(M,FacingDot):0);
+  if(Kind!=ETemperament::Baseline)Score+=Preference(Id,Kind,Mode,M,Distance)-int(I)-HistoryPenalty(RecentMoves,MoveKey(Id,M))-MissPenalty(Outcomes,MoveKey(Id,M))+(Mode==EFlightMode::Grounded?PositionPreference(M,FacingDot):0);
   const bool Melee=M==&Bite||M==&Tail||M==&Wing;
   if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T.Aggressive?4:2;
   if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;
