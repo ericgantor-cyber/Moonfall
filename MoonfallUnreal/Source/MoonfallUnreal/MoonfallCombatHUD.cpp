@@ -1421,6 +1421,10 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail+=FString::Printf(TEXT(" | +%lldc"),static_cast<long long>(MoonfallMoney::ContractCredit(Cost,Hero->Level,Hero->WalletCopper)));
      if(const int Remaining=Hero->GetResidentContractBossesRemaining(FName(UTF8_TO_TCHAR(Entry.Id)));Remaining>0)
       Detail=FString::Printf(TEXT("Bosses remaining: %d | "),Remaining)+Detail;
+     const auto Forge=J::ForgeContract(Entry.Id);
+     const auto Rune=MoonfallRuneSockets::RegionalVictoryRune(Forge.Zone,3,Hero->Level);
+     if(MoonfallRuneSockets::ValidRune(Rune))
+      Detail+=FString::Printf(TEXT(" | %s rune"),UTF8_TO_TCHAR(MoonfallRuneSockets::Catalog[static_cast<int>(Rune)].Name));
     } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
      const int Border=Id-J::DiplomacyStart;
      Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
