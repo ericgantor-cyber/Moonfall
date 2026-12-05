@@ -13,6 +13,21 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
         self.assertIn("if(IsProtectedResident())return 0.f", npc)
 
+    def test_regional_service_identity_does_not_change_quest_whitelist(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        import re
+        allowlist = hero.split("bool IsRegionalInnServiceResident(FName Id)",1)[1].split("bool AMoonfallHeroPawn::CanOpenInnServices()",1)[0]
+        ids = re.findall(r'FName\(TEXT\("(inn_[a-z_]+)"\)\)', allowlist)
+        self.assertEqual(len(ids), 11)
+        self.assertEqual(len(set(ids)), 11)
+        self.assertNotIn("inn_shiverwake", allowlist)
+        gate = hero.split("bool AMoonfallHeroPawn::CanOpenInnServices() const",1)[1].split("int32 AMoonfallHeroPawn::GetActiveInnDrink()",1)[0]
+        self.assertIn("IsNamedMoonfallResident(Resident->ResidentId)||IsRegionalInnServiceResident(Resident->ResidentId)", gate)
+        self.assertIn('Resident->SocialRole==FName(TEXT("Innkeeper"))', gate)
+        self.assertIn('!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))', gate)
+        journal = (ROOT / "MoonfallQuestJournal.h").read_text()
+        self.assertIn("ResidentCount == 27", journal)
+
     def test_transaction_order_and_confirmation(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         service = hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
