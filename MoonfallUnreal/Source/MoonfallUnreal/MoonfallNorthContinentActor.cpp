@@ -3,6 +3,8 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonLairDesign.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallHeroPawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "Engine/World.h"
@@ -363,11 +365,66 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   Enemy->FinishSpawning(Spawn);
   if(IsValid(Enemy)){PreviewDragons.Add(Enemy);Preview->RegisterDragonObjective(S.Id,2,Enemy);}
  }
+ PopulationState.Load(GetWorld());
+ if(!PopulationState.bBlocked){PopulationDragons.SetNum(10);GetWorldTimerManager().SetTimer(PopulationTimer,this,&AMoonfallNorthContinentActor::UpdatePopulationDragons,1.f,true);}
 }
 void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
+ if(GetWorld())GetWorldTimerManager().ClearTimer(PopulationTimer);
+ PopulationState.Flush();
+ for(const auto& Enemy:PopulationDragons)if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
+ PopulationDragons.Reset();
  for(const auto& Enemy:PreviewDragons) if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
  PreviewDragons.Reset();
  for(const auto& Warden:PreviewDragonWardens)if(IsValid(Warden)&&!Warden->IsActorBeingDestroyed())Warden->Destroy();
  PreviewDragonWardens.Reset();
  Super::EndPlay(Reason);
+}
+
+void AMoonfallNorthContinentActor::RecordPopulationDragonDefeat(AMoonfallEnemy* Enemy) {
+ if(!HasAuthority()||!IsValid(Enemy)||Enemy->GetOwner()!=this||Enemy->Health>0.f)return;
+ const auto D=MoonfallDragonPopulation::Get(Enemy->DragonPopulationId);
+ const int32 Index=D.Region-6;
+ if(!PopulationDragons.IsValidIndex(Index)||PopulationDragons[Index].Get()!=Enemy||D.Species!=Enemy->DragonProfileId)return;
+ if(PopulationState.Record(D.Id))bPopulationWaitForDeparture[Index]=true;
+}
+void AMoonfallNorthContinentActor::UpdatePopulationDragons() {
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!PopulationState.Flush()||PopulationDragons.Num()!=10)return;
+ auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+ auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!IsValid(Preview)||Preview->IsDragonSaveBlocked()||!IsValid(Hero)||Hero->Health<=0.f||
+    Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||
+    Hero->bTalentWebOpen||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bQuestLogOpen||
+    Hero->IsRecentlyInCombatForAmbientAI())return;
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallPopulationDragonGround),false);
+ Query.AddIgnoredActor(Hero);
+ // Reuse cleared lairs without replacing or duplicating their original hunt boss.
+ for(int32 Index=bHellforgePreview?9:0;Index<(bHellforgePreview?10:9);++Index) {
+  const int32 Region=Index+6;
+  const auto D=MoonfallDragonPopulation::Get(PopulationState.Defeats.Next(Region));
+  if(D.Id<0||IsValid(PopulationDragons[Index]))continue;
+  const FDragonSite* Site=nullptr;
+  for(const auto& Candidate:ActiveDragonSites(bHellforgePreview))
+   if((bHellforgePreview||Candidate.Province==Index)&&Preview->HasDragonDefeat(Candidate.Id)){Site=&Candidate;break;}
+  if(!Site)continue;
+  const FVector Center=GetActorTransform().TransformPosition(SitePosition(*Site));
+  const float Distance=FVector::Dist2D(Center,Hero->GetActorLocation());
+  if(!FMath::IsFinite(Distance))continue;
+  if(bPopulationWaitForDeparture[Index]){if(Distance>2800.f)bPopulationWaitForDeparture[Index]=false;continue;}
+  if(Distance<1500.f||Distance>2400.f)continue;
+  FHitResult Ground;
+  if(!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Query)||
+     (Ground.GetComponent()!=DragonLairFloors.Get()&&Ground.GetComponent()!=ProvinceRoads.Get())||Ground.ImpactNormal.Z<.7f)continue;
+  const FVector Landing=Ground.ImpactPoint+FVector(0,0,100);
+  if(GetWorld()->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(75.f),Query))continue;
+  const FTransform Spawn(FRotator::ZeroRotator,Landing);
+  auto* Enemy=GetWorld()->SpawnActorDeferred<AMoonfallEnemy>(AMoonfallEnemy::StaticClass(),Spawn,this,nullptr,ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Enemy))continue;
+  Enemy->DragonProfileId=D.Species;
+  Enemy->DragonPopulationId=D.Id;
+  Enemy->EncounterLevelOverride=D.Level;
+  Enemy->Tags.AddUnique(FName(TEXT("MoonfallPopulationDragon")));
+  Enemy->FinishSpawning(Spawn);
+  if(IsValid(Enemy))PopulationDragons[Index]=Enemy;
+  break;
+ }
 }
