@@ -5606,9 +5606,9 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
   for(const auto& Entry:J::Residents) Out.Add(FName(UTF8_TO_TCHAR(Entry.Id)));
   return Out;
  }();
- int States[J::ResidentCount]{};
- for(int I=0;I<J::ResidentCount;++I) States[I]=GetResidentQuestState(Keys[I]);
- const auto C=J::Summarize(States,J::ResidentCount,Salvage);
+ int States[J::ResidentCount]{};bool CombatReady[J::ResidentCount]{};
+ for(int I=0;I<J::ResidentCount;++I){States[I]=GetResidentQuestState(Keys[I]);CombatReady[I]=States[I]!=1||GetResidentContractBossesRemaining(Keys[I])==0;}
+ const auto C=J::Summarize(States,J::ResidentCount,Salvage,CombatReady);
  int Seen[W::ZoneCount]{},Won[W::ZoneCount]{};
  for(int Z=0;Z<W::ZoneCount;++Z)
   for(int D=0;D<5;++D) {
@@ -12034,7 +12034,10 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   Message = bSucceeded ? FText::FromString(TEXT("Contract accepted."))
     : FText::FromString(TEXT("Contract unavailable."));
  } else if (State == 1) {
-  if (Salvage < Resident->GetContractSalvageCost()) {
+  if(const int32 Remaining=GetResidentContractBossesRemaining(Resident->ResidentId);Remaining>0){
+   bResidentTurnInPending=false;
+   Message=FText::FromString(FString::Printf(TEXT("Defeat %d more regional dungeon boss(es) before turning in supplies."),Remaining));
+  } else if (Salvage < Resident->GetContractSalvageCost()) {
    bResidentTurnInPending = false;
    Message = FText::FromString(TEXT("Not enough salvage to complete this contract."));
   } else if (!bResidentTurnInPending || !GetWorld()
@@ -12319,6 +12322,12 @@ bool AMoonfallHeroPawn::ChangeResidentBond(FName ResidentId, int32 Delta) {
  return true;
 }
 
+int32 AMoonfallHeroPawn::GetResidentContractBossesRemaining(FName ResidentId) const {
+ const FTCHARToUTF8 Id(*ResidentId.ToString());
+ const auto Requirement=MoonfallQuestJournal::ForgeContract(Id.Get());
+ if(Requirement.Zone<0||GetResidentQuestState(ResidentId)==2)return 0;
+ return FMath::Max(0,Requirement.Victories-GetDefeatedDungeonBossCount(Requirement.Zone));
+}
 int32 AMoonfallHeroPawn::GetResidentQuestState(FName ResidentId) const {
  if (!IsNamedMoonfallResident(ResidentId)) return 0;
  if (const int32* Value = ResidentQuestStates.Find(ResidentId))
@@ -12363,7 +12372,8 @@ bool AMoonfallHeroPawn::CompleteResidentQuest(AMoonfallWorldNPC* Resident) {
  if (!IsValid(Resident) || Resident->bAmbientVisitor || !Resident->CanHeroInteract(this)
      || GetFactionReputation(Resident->FactionId) <= -50
      || !IsNamedMoonfallResident(Resident->ResidentId)
-     || GetResidentQuestState(Resident->ResidentId) != 1) return false;
+     || GetResidentQuestState(Resident->ResidentId) != 1
+     || GetResidentContractBossesRemaining(Resident->ResidentId)>0) return false;
  const int32 Cost = Resident->GetContractSalvageCost();
  if (Cost < 1 || Cost > 30 || Salvage < Cost) return false;
  const FName Id = Resident->ResidentId;
