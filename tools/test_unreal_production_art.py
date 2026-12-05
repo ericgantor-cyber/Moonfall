@@ -7,6 +7,29 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal"
 ART = ROOT / "Art" / "Production"
 class ProductionArtTests(unittest.TestCase):
+    def test_loot_and_claimed_chest_motion_preserve_reward_transactions(self):
+        src=ROOT/"Source"/"MoonfallUnreal"
+        loot=(src/"MoonfallGroundLoot.cpp").read_text()
+        chest=(src/"MoonfallGrottoTreasure.cpp").read_text()
+        motion=loot.split("void AMoonfallGroundLoot::AnimateLootReveal()",1)[1].split("void AMoonfallGroundLoot::EndPlay(",1)[0]
+        self.assertIn("Age>=1.2",motion)
+        self.assertIn("Hero->bReduceMotion",motion)
+        self.assertIn("StopLootReveal()",motion)
+        self.assertIn("ClearTimer(RevealTimer)",loot)
+        self.assertNotIn("SetActorLocation",motion)
+        self.assertNotIn("CollectGroundEquipmentCode",motion)
+        self.assertIn("ChestLid->SetCollisionEnabled(ECollisionEnabled::NoCollision)",chest)
+        self.assertIn("ChestLid->SetHiddenInGame(ResourceIndex!=-1)",chest)
+        claim=chest.split("if (!Mode->ClaimGrotto(GrottoIndex)) return false;",1)[1].split("if (!Mode->CollectOceanResource",1)[0]
+        self.assertLess(claim.index("bResourceDepleted=true"),claim.index("SetTimer(OpenTimer"))
+        self.assertLess(claim.index("SetActorEnableCollision(false)"),claim.index("SetTimer(OpenTimer"))
+        opening=chest.split("void AMoonfallGrottoTreasure::AnimateChestOpen()",1)[1].split("bool AMoonfallGrottoTreasure::TryClaim",1)[0]
+        self.assertIn("Age>=.9",opening)
+        self.assertIn("Hero->bReduceMotion",opening)
+        self.assertIn("Destroy();",opening)
+        self.assertNotIn("ClaimGrotto",opening)
+        self.assertNotIn("CollectOceanResource",opening)
+
     def test_world_object_motion_is_cosmetic_bounded_and_accessible(self):
         src=ROOT/"Source"/"MoonfallUnreal"
         shrine=(src/"MoonfallCheckpointShrine.cpp").read_text()
