@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallWorldNPC.generated.h"
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -93,6 +94,8 @@ private:
  UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> KitchenFamiliarParts;
  void RefreshKitchenFamiliar(bool bCooking,const FVector& Observer,float Now);
  void ClearKitchenFamiliar();
+ void AnimateKitchenFamiliar();
+ FTimerHandle KitchenAnimationTimer;
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  float NextLocalWelfareRefreshAt=-1.f;
