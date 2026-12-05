@@ -987,6 +987,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       ||Intent==TEXT("Cleaning Kitchen and Preparing Lunch")||Intent==TEXT("Cleaning Guest Rooms");
  };
  const FString SpeakerIntent=Speaker->LivingIntent;
+ const FTCHARToUTF8 StableSpeaker(*Speaker->ResidentId.ToString());
+ const auto SpeakerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableSpeaker.Get());
+ const auto SpeakerProfile=MoonfallWorldPolicy::PersonalityFor(SpeakerSeed);
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -994,7 +997,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const bool bSameSettlement=Other->SettlementId==Speaker->SettlementId;
   const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
   if(!bSameSettlement&&!bSameFaction)continue;
-  const double Distance=FVector::DistSquared(SpeakerLocation,Other->GetActorLocation());
+  double Distance=FVector::DistSquared(SpeakerLocation,Other->GetActorLocation());
   if (!FMath::IsFinite(Distance) || Distance>=FMath::Square(300.0)) continue;
   // Reject hostile listeners before nearest-neighbor selection. Otherwise
   // the same hostile neighbor can permanently block all friendly exchanges.
@@ -1022,6 +1025,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
   // News always outranks shared activities, which outrank incidental talk.
   const int32 Tier=bNews?2+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):Context.IsNone()?0:1;
+  // Only casual choices receive preference weighting; real distance was
+  // already checked above and news retains its original nearest-peer order.
+  if(!bNews)Distance*=MoonfallWorldPolicy::SocialPartnerWeight(FMath::Min(Attitude,ListenerAttitude),SpeakerProfile.Kind);
   if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
   BestTier=Tier;
   BestDistance=Distance;
@@ -1040,10 +1046,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if(!bSelectedNews){
   // Vary the deterministic roll by in-world minute so a fixed speaker
   // rotation cannot trap a pair in repeated disagreement/reconciliation.
-  const FTCHARToUTF8 StableSpeaker(*Speaker->ResidentId.ToString());
   const FTCHARToUTF8 StableListener(*Listener->ResidentId.ToString());
-  const unsigned Roll=HashCombine(HashCombine(MoonfallWorldPolicy::ResidentPersonalitySeed(StableSpeaker.Get()),
-      MoonfallWorldPolicy::ResidentPersonalitySeed(StableListener.Get())),
+  const auto ListenerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableListener.Get());
+  const unsigned Roll=HashCombine(HashCombine(SpeakerSeed,ListenerSeed),
       GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0)));
   FName Outcome=NAME_None;
   if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
@@ -1054,6 +1059,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const int32 Mutual=FMath::Min(Attitude,Reverse);
   const FName Tone=Mutual>=60?FName(TEXT("Friend")):Mutual>=15?FName(TEXT("Familiar")):
       Mutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
+  using namespace MoonfallWorldPolicy;
+  const auto SocialResult=Outcome==FName(TEXT("Disagreement"))?SocialOutcome::Disagreement:
+      Outcome==FName(TEXT("Reconciliation"))?SocialOutcome::Reconciliation:SocialOutcome::Ordinary;
+  const auto Reaction=ResolveSocialReaction(Mutual,SocialResult);
+  const auto ListenerProfile=PersonalityFor(ListenerSeed);
+  // Record both before any Blueprint callback, which may destroy actors.
+  const FName ReactionName(UTF8_TO_TCHAR(SocialReactionName(Reaction)));
+  Listener->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,ListenerProfile.Kind));
+  Speaker->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,SpeakerProfile.Kind));
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
       !Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
   return;
