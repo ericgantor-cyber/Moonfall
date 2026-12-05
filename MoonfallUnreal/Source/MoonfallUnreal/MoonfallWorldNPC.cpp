@@ -548,7 +548,15 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
   const FName WorkSound=DesiredCue==FName(TEXT("Inn.Cook"))?FName(TEXT("KitchenWork")):
    DesiredCue==FName(TEXT("Inn.Serve"))?FName(TEXT("TavernServe")):
    DesiredCue==FName(TEXT("Inn.Eat"))?FName(TEXT("TavernEat")):
-   DesiredCue==FName(TEXT("Inn.Drink"))?FName(TEXT("TavernDrink")):NAME_None;
+   DesiredCue==FName(TEXT("Inn.Drink"))?FName(TEXT("TavernDrink")):
+   DesiredCue==FName(TEXT("Inn.Prep"))||DesiredCue==FName(TEXT("Inn.SetTables"))?FName(TEXT("NpcPrepare")):
+   DesiredCue==FName(TEXT("Inn.Linen"))?FName(TEXT("NpcLinen")):
+   DesiredCue==FName(TEXT("Inn.Welcome"))?FName(TEXT("NpcWelcome")):
+   DesiredCue==FName(TEXT("Resident.Read"))||DesiredCue==FName(TEXT("Guard.ReadReport"))?FName(TEXT("NpcRead")):
+   DesiredCue==FName(TEXT("Resident.Handcraft"))?FName(TEXT("NpcHandcraft")):
+   DesiredCue==FName(TEXT("Resident.Garden"))?FName(TEXT("NpcGarden")):
+   DesiredCue==FName(TEXT("Resident.Music"))?FName(TEXT("NpcMusic")):
+   DesiredCue==FName(TEXT("Resident.Trade"))?FName(TEXT("NpcTrade")):NAME_None;
   if(!WorkSound.IsNone())UMoonfallSfxSubsystem::Emit(this,WorkSound,GetActorLocation());
   ActiveActivityPresentationCue=NAME_None;
   bActivityCueCompleted=false;
@@ -1187,7 +1195,10 @@ void AMoonfallWorldNPC::PresentAffection(AActor* Other,FName Gesture){
    }
   }
  }
- if(!IsActorBeingDestroyed()&&IsValid(Other)&&!Other->IsActorBeingDestroyed())OnAffectionGesture(Other,Gesture);
+ if(!IsActorBeingDestroyed()&&IsValid(Other)&&!Other->IsActorBeingDestroyed()){
+  UMoonfallSfxSubsystem::Emit(this,FName(TEXT("NpcSocial")),GetActorLocation());
+  OnAffectionGesture(Other,Gesture);
+ }
 }
 FString AMoonfallWorldNPC::GetSocialTemperament() const {
  if(ResidentId.IsNone())return TEXT("Balanced");
