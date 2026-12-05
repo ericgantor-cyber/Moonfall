@@ -1132,7 +1132,11 @@ void AMoonfallCombatHUD::DrawHUD()
     Names[5]=TEXT("Ask about remembered deeds");
     Names[6]=TEXT("Affection");
     Names[7]=TEXT("Back to conversation");
-    if(MoonfallConversationFollowup::ValidTopic(Hero->ResidentActiveTopic)){
+    if(Hero->ResidentActiveTopic==MoonfallConversationFollowup::AffectionTopic){
+     for(int32 I=0;I<MoonfallWorldPolicy::AffectionChoiceCount;++I)Names[I]=UTF8_TO_TCHAR(MoonfallWorldPolicy::AffectionChoiceLabel(I));
+     Names[MoonfallWorldPolicy::AffectionChoiceCount]=TEXT("Change topic");
+     Names[MoonfallWorldPolicy::AffectionChoiceCount+1]=TEXT("Back to conversation");
+    }else if(MoonfallConversationFollowup::ValidTopic(Hero->ResidentActiveTopic)){
      Names[0]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,0));
      Names[1]=UTF8_TO_TCHAR(MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,1));
      Names[2]=TEXT("Change topic");Names[3]=TEXT("Back to conversation");
