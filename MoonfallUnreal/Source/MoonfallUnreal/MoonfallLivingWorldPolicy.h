@@ -147,7 +147,7 @@ static_assert(ResolveSocialReaction(60,SocialOutcome::Disagreement)==SocialReact
 static_assert(ResolveSocialReaction(0,SocialOutcome::Reconciliation)==SocialReaction::Reassured,"Reconciliation reaction");
 static_assert(SocialReactionDuration(SocialReaction::Annoyed,Temperament::Proud)>SocialReactionDuration(SocialReaction::Annoyed,Temperament::Patient),"Temperament controls reaction duration");
 // Affection is a voluntary presentation interaction, not relationship XP.
-enum class AffectionGesture { None, Wave, Handclasp, Hug, Kiss, HoldHands, CheekKiss, HighFive };
+enum class AffectionGesture { None, Wave, Handclasp, Hug, Kiss, HoldHands, CheekKiss, HighFive, Cuddle };
 constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friendlyConsent,bool romanticConsent,bool safe){
  if(!safe)return false;
  switch(gesture){
@@ -158,6 +158,7 @@ constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friend
   case AffectionGesture::HoldHands:return romanticConsent&&trust>=70;
   case AffectionGesture::CheekKiss:return romanticConsent&&trust>=75;
   case AffectionGesture::HighFive:return friendlyConsent&&trust>=20;
+  case AffectionGesture::Cuddle:return romanticConsent&&trust>=85;
   default:return false;
  }
 }
@@ -186,6 +187,7 @@ constexpr const char* AffectionName(AffectionGesture gesture){
  case AffectionGesture::HoldHands:return "HoldHands";
  case AffectionGesture::CheekKiss:return "CheekKiss";
  case AffectionGesture::HighFive:return "HighFive";
+ case AffectionGesture::Cuddle:return "Cuddle";
  default:return nullptr;
  }
 }
@@ -194,7 +196,7 @@ static_assert(!CanAcceptAffection(AffectionGesture::Hug,100,true,true,false),"Da
 static_assert(AmbientAffection(100,true,true,true,0)==AffectionGesture::Kiss,"Mutually eligible partners");
 static_assert(AmbientAffection(65,true,false,true,0)==AffectionGesture::Hug,"Friends may hug, never infer romance");
 static_assert(AmbientAffection(100,false,false,true,1)==AffectionGesture::None,"No forced touch");
-constexpr int AffectionChoiceCount=7;
+constexpr int AffectionChoiceCount=8;
 constexpr AffectionGesture AffectionForChoice(int choice){
  switch(choice){
  case 0:return AffectionGesture::Hug;
@@ -204,6 +206,7 @@ constexpr AffectionGesture AffectionForChoice(int choice){
  case 4:return AffectionGesture::HighFive;
  case 5:return AffectionGesture::Handclasp;
  case 6:return AffectionGesture::Wave;
+ case 7:return AffectionGesture::Cuddle;
  default:return AffectionGesture::None;
  }
 }
@@ -216,12 +219,13 @@ constexpr const char* AffectionChoiceLabel(int choice){
  case 4:return "Offer a high five";
  case 5:return "Offer a handclasp";
  case 6:return "Wave";
+ case 7:return "Ask to cuddle";
  default:return nullptr;
  }
 }
 static_assert(!CanAcceptAffection(AffectionGesture::HoldHands,100,true,false,true),"No inferred romance");
 static_assert(!CanAcceptAffection(AffectionGesture::CheekKiss,100,true,false,true),"No inferred romance");
-static_assert(AffectionForChoice(7)==AffectionGesture::None&&AffectionChoiceLabel(-1)==nullptr,"Invalid choice");
+static_assert(AffectionForChoice(8)==AffectionGesture::None&&AffectionChoiceLabel(-1)==nullptr,"Invalid choice");
 static_assert(AffectionForChoice(6)==AffectionGesture::Wave,"All seven choices");
 // Separate romance record: no quest, currency, or friendship XP rewards.
 enum class CourtshipStage { None, Interested, Courting, Partners };
@@ -257,6 +261,25 @@ static_assert(ValidCourtship(false,0,0)&&ValidCourtship(true,3,3),"Valid relatio
 static_assert(!ValidCourtship(true,3,1)&&!ValidCourtship(false,2,3),"Reject inconsistent records");
 static_assert(CourtshipTrust(3,-5)==-5&&CourtshipTrust(3,0)==85,"Romance never erases distrust");
 static_assert(DateCount(7)==3&&DateBit(4)==0,"Unique dates only");
+// Grievances are personal, independent of faction and quest progression.
+enum class PersonalFeeling { Neutral, Hurt, Resentful, Hateful };
+constexpr PersonalFeeling FeelingFor(int grievance,int bond,int reputation){
+ return grievance>=75||bond<=-80||reputation<=-80?PersonalFeeling::Hateful:
+        grievance>=40||bond<=-50||reputation<=-50?PersonalFeeling::Resentful:
+        grievance>0||bond<0||reputation<0?PersonalFeeling::Hurt:PersonalFeeling::Neutral;
+}
+constexpr int GrievanceAfter(int before,bool apology){
+ if(before<0||before>100)return before;
+ return apology?(before>15?before-15:0):(before<75?before+25:100);
+}
+constexpr bool ValidGrievance(int score){return score>0&&score<=100;}
+constexpr int EffectiveAffectionTrust(int trust,int grievance){
+ return grievance>=25?-grievance:trust;
+}
+static_assert(FeelingFor(75,0,0)==PersonalFeeling::Hateful,"Repeated cruelty can create hatred");
+static_assert(FeelingFor(0,-80,0)==PersonalFeeling::Hateful,"Existing severe personal distrust");
+static_assert(GrievanceAfter(100,true)==85&&GrievanceAfter(5,true)==0,"Gradual reconciliation");
+static_assert(EffectiveAffectionTrust(85,25)==-25,"Affection is suspended during unresolved conflict");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
