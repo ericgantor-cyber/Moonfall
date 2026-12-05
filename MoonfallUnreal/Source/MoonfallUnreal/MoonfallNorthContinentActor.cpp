@@ -17,7 +17,6 @@ FVector SitePosition(const FDragonSite& S) {
  return FVector(P.Xcm+S.X,P.Ycm+S.Y,0.f);
 }
 }
-#include "MoonfallNorthContinentLayout.h"
 #include "MoonfallNorthLandmarks.h"
 #include "MoonfallNorthClimate.h"
 #include "MoonfallNorthBiomeTones.h"
@@ -142,7 +141,7 @@ void AMoonfallNorthContinentActor::OnConstruction(const FTransform& Transform) {
     }
     if(DragonLairSigns.IsValidIndex(LairIndex)&&IsValid(DragonLairSigns[LairIndex])) {
      auto* Sign=DragonLairSigns[LairIndex].Get();
-     Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\\n%s"),UTF8_TO_TCHAR(Profile->Lair),UTF8_TO_TCHAR(D->Clue))));
+     Sign->SetText(FText::FromString(FString::Printf(TEXT("%s\n%s"),UTF8_TO_TCHAR(Profile->Lair),UTF8_TO_TCHAR(D->Clue))));
      Sign->SetTextRenderColor(FColor(D->Red,D->Green,D->Blue));
      Sign->SetRelativeLocation(Center+FVector(S.X>0?-1550.f:1550.f,0,200.f));
      Sign->SetRelativeRotation(FRotator(0,S.X>0?180.f:0.f,0));
@@ -302,7 +301,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
   const FVector Center=GetActorTransform().TransformPosition(SitePosition(S));
   FHitResult Ground;
   if(Center.ContainsNaN()||!GetWorld()->LineTraceSingleByChannel(Ground,Center+FVector(0,0,300),Center-FVector(0,0,100),ECC_Visibility,Params)
-    ||Ground.GetComponent()!=DragonLairFloors.Get()||Ground.ImpactNormal.Z<.7f) continue;
+    ||(Ground.GetComponent()!=DragonLairFloors.Get()&&Ground.GetComponent()!=ProvinceRoads.Get())||Ground.ImpactNormal.Z<.7f) continue;
   const FVector Landing=Ground.ImpactPoint+FVector(0,0,100);
   if(GetWorld()->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(75.f),Params))continue;
   const FTransform Spawn(FRotator::ZeroRotator,Landing);
