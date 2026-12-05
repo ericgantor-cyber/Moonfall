@@ -1432,7 +1432,8 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
   if (!IsValid(Preview) || Hero->bWaterSwimming) return false;
   if (ResidentId==FName(TEXT("MoonwatchTrader"))) {
    LastSpokenLine=FText::FromString(FString::Printf(TEXT("Breath tonic: %d credits. Carry up to three."),Preview->GetIslandTonicPrice()));
-   OnDialogueStarted(Hero,LastSpokenLine);
+   if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(Hero,this,FindDialogueRecording(LastSpokenLine.ToString()));
+  OnDialogueStarted(Hero,LastSpokenLine);
    return true;
   }
   const int32 Id=ResidentId==FName(TEXT("MoonwatchWarden"))?0:
@@ -1447,6 +1448,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
       FString::Printf(TEXT("%s (%d/%d), then return and speak to me."),Objective,
        Preview->GetIslandQuestProgress(Id),MoonfallIslandQuest::Required(Id)));
   InteractionCount=FMath::Min(InteractionCount+1,1000000);
+  if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(Hero,this,FindDialogueRecording(LastSpokenLine.ToString()));
   OnDialogueStarted(Hero,LastSpokenLine);
   return true;
  }
@@ -1817,6 +1819,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  // The established dialogue callback stays authoritative. Optional mood
  // montages are attempted only afterward, if the NPC and rig still exist.
  const TWeakObjectPtr<AMoonfallWorldNPC> Self(this);
+ if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(Hero,this,FindDialogueRecording(Reaction.ToString()));
  OnDialogueStarted(Hero, Reaction);
  if (Self.IsValid() && !Self->IsActorBeingDestroyed() && IsValid(Self->CharacterRig))
  {
