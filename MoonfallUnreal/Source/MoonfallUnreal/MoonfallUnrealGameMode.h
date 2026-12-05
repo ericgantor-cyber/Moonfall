@@ -75,6 +75,8 @@ public:
  // Transient spill incidents: at most one per settlement, bounded globally.
  void RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink);
  bool GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const;
+ bool ClaimInnSpill(FName Settlement,AMoonfallWorldNPC* Maid);
+ void ReleaseInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  bool CleanInnSpill(FName Settlement,const AMoonfallWorldNPC* Maid);
  // Called only after a confirmed player-caused resident death commits.
  void PublishResidentKillWitnesses(const AMoonfallHeroPawn* Hero,const AMoonfallWorldNPC* Victim);
@@ -162,6 +164,9 @@ private:
   double ExpiresAt=0.0;
   bool bDrink=false;
   TWeakObjectPtr<UStaticMeshComponent> Visual;
+  TWeakObjectPtr<AMoonfallWorldNPC> Cleaner;
+  double ClaimUntil=0.0;
+  double BestDistanceSq=0.0;
  };
  TMap<FName,FInnSpillIncident> InnSpills;
  // Round-robin slices 20 nearby residents every four seconds. Registers
