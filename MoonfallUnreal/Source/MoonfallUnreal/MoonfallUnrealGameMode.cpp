@@ -16,6 +16,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -44,6 +48,8 @@ AMoonfallUnrealGameMode::AMoonfallUnrealGameMode()
 {
  DefaultPawnClass = AMoonfallHeroPawn::StaticClass();
  HUDClass = AMoonfallCombatHUD::StaticClass();
+ static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> SpillMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+ InnSpillVisualMesh=SpillMesh.Get();
 }
 
 bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
@@ -928,6 +934,8 @@ void AMoonfallUnrealGameMode::BeginPlay()
 void AMoonfallUnrealGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
  bDungeonStartupStopped = true;
+ for(auto& Entry:InnSpills)if(auto* Visual=Entry.Value.Visual.Get())Visual->DestroyComponent();
+ InnSpills.Empty();
  if (GetWorld()) {
   GetWorldTimerManager().ClearTimer(DungeonSpawnTimer);
   GetWorldTimerManager().ClearTimer(LivingWorldPulseTimer);
@@ -1011,6 +1019,45 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
+UStaticMeshComponent* AMoonfallUnrealGameMode::CreateInnSpillVisual(const FVector& Position,bool bDrink){
+ auto* World=GetWorld();
+ auto* Arena=LivingArena.Get();
+ if(!World||GetNetMode()==NM_DedicatedServer||!IsValid(Arena)||Arena->IsActorBeingDestroyed()
+    ||!Arena->GetRootComponent()||!IsValid(InnSpillVisualMesh)||Position.ContainsNaN())return nullptr;
+ // Project onto a real flat surface rather than leaving puddles floating
+ // at capsule height. Ignore residents and the player during this trace.
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallInnSpill),false);
+ if(auto* Hero=UGameplayStatics::GetPlayerPawn(this,0))Params.AddIgnoredActor(Hero);
+ for(const auto& Ref:LivingResidents)if(Ref.IsValid())Params.AddIgnoredActor(Ref.Get());
+ FHitResult Ground;
+ if(!World->LineTraceSingleByChannel(Ground,Position+FVector(0,0,30),Position-FVector(0,0,150),ECC_Visibility,Params)
+    ||Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.Z<.95)return nullptr;
+ auto* Visual=NewObject<UStaticMeshComponent>(Arena,NAME_None,RF_Transient);
+ if(!IsValid(Visual))return nullptr;
+ Visual->SetupAttachment(Arena->GetRootComponent());
+ Visual->SetMobility(EComponentMobility::Movable);
+ Visual->SetStaticMesh(InnSpillVisualMesh);
+ Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Visual->SetGenerateOverlapEvents(false);
+ Visual->SetCanEverAffectNavigation(false);
+ Visual->SetCastShadow(false);
+ Visual->SetCullDistance(2400.f);
+ Visual->SetWorldTransform(FTransform(FRotator::ZeroRotator,Ground.ImpactPoint+FVector(0,0,1.2),
+      bDrink?FVector(.58,.36,.018):FVector(.34,.27,.032)));
+ if(auto* Material=Visual->CreateDynamicMaterialInstance(0)){
+  Material->SetVectorParameterValue(TEXT("Color"),bDrink?FLinearColor(.30f,.09f,.018f):FLinearColor(.19f,.10f,.045f));
+ }
+ Visual->RegisterComponent();
+ return Visual;
+}
+void AMoonfallUnrealGameMode::PruneInnSpills(double Now){
+ for(auto It=InnSpills.CreateIterator();It;++It){
+  if(It.Value().ExpiresAt>Now)continue;
+  if(auto* Visual=It.Value().Visual.Get())Visual->DestroyComponent();
+  It.RemoveCurrent();
+ }
+}
+
 void AMoonfallUnrealGameMode::RecordInnSpill(FName Settlement,const FVector& Position,bool bDrink){
  if(!HasAuthority()||!GetWorld()||Settlement.IsNone()||Position.ContainsNaN())return;
  const double Now=GetWorld()->GetTimeSeconds();
@@ -1025,11 +1072,12 @@ void AMoonfallUnrealGameMode::RecordInnSpill(FName Settlement,const FVector& Pos
      &&FMath::Abs(NPC->AuthoredHomeLocation.Z-Position.Z)<=100.0){bNearInn=true;break;}
  }
  if(!bNearInn)return;
- for(auto It=InnSpills.CreateIterator();It;++It)if(It.Value().ExpiresAt<=Now)It.RemoveCurrent();
+ PruneInnSpills(Now);
  // Keep the original incident until it is cleaned or expires.
  if(InnSpills.Contains(Settlement)||InnSpills.Num()>=24)return;
  FInnSpillIncident Incident;
  Incident.Position=Position;Incident.ExpiresAt=Now+120.0;Incident.bDrink=bDrink;
+ Incident.Visual=CreateInnSpillVisual(Position,bDrink);
  InnSpills.Add(Settlement,Incident);
 }
 bool AMoonfallUnrealGameMode::GetInnSpill(FName Settlement,FVector& Position,bool& bDrink) const{
@@ -1045,6 +1093,8 @@ bool AMoonfallUnrealGameMode::CleanInnSpill(FName Settlement,const AMoonfallWorl
  if(!GetInnSpill(Settlement,Position,bDrink)
     ||FVector::DistSquared2D(Maid->GetActorLocation(),Position)>FMath::Square(150.0)
     ||FMath::Abs(Maid->GetActorLocation().Z-Position.Z)>100.0)return false;
+ if(auto* Incident=InnSpills.Find(Settlement))
+  if(auto* Visual=Incident->Visual.Get())Visual->DestroyComponent();
  return InnSpills.Remove(Settlement)>0;
 }
 
@@ -1053,7 +1103,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  if (!World) return;
  const float Now=World->GetTimeSeconds();
  if (!FMath::IsFinite(Now) || Now<0.f) return;
- for(auto It=InnSpills.CreateIterator();It;++It)if(It.Value().ExpiresAt<=Now)It.RemoveCurrent();
+ PruneInnSpills(Now);
  if(auto* SocialMemory=World->GetSubsystem<UMoonfallLivingWorldSubsystem>())SocialMemory->FlushSocialMemory();
  if (!LivingArena.IsValid()) {
   for (TActorIterator<AMoonfallArena> It(World); It; ++It) {
