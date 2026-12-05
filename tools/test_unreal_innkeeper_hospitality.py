@@ -19,11 +19,22 @@ class InnkeeperIntegration(unittest.TestCase):
         for guard in ("HasAuthority()", "CanHeroInteract(this)", "IsRecentlyInCombatForAmbientAI()", "bWorldProgressSaveInProgress", "Candidate.Debit(Price(Choice))", "InnConfirmWallet!=WalletCopper", "InnConfirmResident!=Resident->ResidentId", "FPlatformTime::Seconds()<InnConfirmAfter"):
             self.assertIn(guard, service)
         self.assertLess(service.index("if(!SaveWorldProgress()){WalletCopper=Before;"), service.index("Health=NewHealth;Mana=NewMana;Stamina=NewStamina;"))
-        self.assertIn("if(CanOpenInnServices())return 5;", hero)
-        self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();", hero)
+        self.assertIn("if(CanOpenInnServices())return 6;", hero)
+        self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();bInnDrinksMenu=false;", hero)
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
+
+    def test_drinks_menu_and_intoxication(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("if(bInnDrinksMenu)return 4;", "ChooseInnService(Choice+5)", "IsDrink(Choice)!=bInnDrinksMenu", "bDrink&&GetActiveInnDrink()!=INDEX_NONE", "WalkScale(GetActiveInnDrink())", "RegenScale(GetActiveInnDrink())", "ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;"):
+            self.assertIn(token, hero)
+        self.assertIn('Names[5]=TEXT("Drinks menu")', hud)
+        self.assertIn("GetInnDrinkStatus()", hud)
+        self.assertIn("DrinkDuration(5)<DrinkDuration(6)", policy)
+        self.assertIn("WalkScale(7)<WalkScale(6)", policy)
 
 if __name__ == "__main__":
     unittest.main()
