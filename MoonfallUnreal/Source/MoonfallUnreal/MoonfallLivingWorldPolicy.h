@@ -16,6 +16,30 @@ constexpr int CasualTrustDelta(int score,bool sharedActivity){
 static_assert(CasualTrustDelta(24,false)==1&&CasualTrustDelta(25,false)==0,"Small talk cap");
 static_assert(CasualTrustDelta(63,true)==2&&CasualTrustDelta(64,true)==1&&CasualTrustDelta(65,true)==0,"Shared activity cap");
 static_assert(CasualTrustDelta(-20,true)==0&&CasualTrustDelta(100,true)==0,"Hostility and existing loyalty protected");
+// Occasional workplace friction is mild, deterministic, and never creates hostility.
+enum class SocialOutcome { Ordinary, Disagreement, Reconciliation };
+constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,bool sharedActivity,bool workplace,unsigned roll){
+ if(speakerTrust<=-20||listenerTrust<=-20)return SocialOutcome::Ordinary;
+ if(sharedActivity&&listenerTrust<0)return SocialOutcome::Reconciliation;
+ if(workplace&&sharedActivity&&speakerTrust>=0&&speakerTrust<15&&listenerTrust>=0&&listenerTrust<15&&roll%16u==0)
+  return SocialOutcome::Disagreement;
+ return SocialOutcome::Ordinary;
+}
+constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome){
+ if(score<=-20||score>100)return 0;
+ if(outcome==SocialOutcome::Disagreement&&sharedActivity&&score>=0&&score<15)return -3;
+ if(outcome==SocialOutcome::Reconciliation&&sharedActivity&&score<0)return score<-3?3:-score;
+ return CasualTrustDelta(score,sharedActivity);
+}
+static_assert(ResolveSocialOutcome(0,0,true,true,16)==SocialOutcome::Disagreement,"Rare workplace friction");
+static_assert(ResolveSocialOutcome(0,0,true,true,17)==SocialOutcome::Ordinary,"Most exchanges are friendly");
+static_assert(ResolveSocialOutcome(15,0,true,true,0)==SocialOutcome::Ordinary,"Established familiarity protected");
+static_assert(ResolveSocialOutcome(0,-3,true,true,0)==SocialOutcome::Reconciliation,"Repair mild distrust");
+static_assert(ResolveSocialOutcome(-20,0,true,true,0)==SocialOutcome::Ordinary,"Hostility cannot be repaired by casual talk");
+static_assert(SocialExchangeDelta(0,true,SocialOutcome::Disagreement)==-3,"Mild disagreement");
+static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation)==1,"No reconciliation overshoot");
+static_assert(SocialExchangeDelta(-19,true,SocialOutcome::Reconciliation)==3,"Slow repair");
+static_assert(SocialExchangeDelta(-20,true,SocialOutcome::Reconciliation)==0,"Hostile relationship protected");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
