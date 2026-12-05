@@ -3051,4 +3051,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("SharedInterest")',mode)
         self.assertIn('SpeakerIntent==TEXT("Practicing Music")||SpeakerIntent==TEXT("Sharing Stories")',mode)
 
+    def test_traveling_bard_preserves_encounter_budget_and_supply_rewards(self):
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        self.assertIn("planned==EEvent::Merchant&&finalEvent==EEvent::Merchant&&!treaty",policy)
+        self.assertIn("MayTravelingBard(PlannedEvent,Event,CurrentWeather,Danger,bTradePact,Region,Phase)",mode)
+        self.assertIn('Visitor->SocialRole=FName(TEXT("Bard"))',mode)
+        self.assertIn("Bard->AdvanceFollowerToward(ActiveBardDestination,Now,40.f,65.f)",mode)
+        travel=mode.split("// Independent cosmetic travel leg",1)[1].split("ShouldRetireAmbient(",1)[0]
+        self.assertIn("bTalkingToVisitor,bCombatNearby",travel)
+        self.assertNotIn("DeliveredSupplyPressure",travel)
+        self.assertNotIn("AwardSupplyEscortCoins",travel)
+        self.assertIn('TEXT("TRAVELING BARD | APPROACH TO TALK")',mode)
+        self.assertIn('bAmbientVisitor&&ActorHasTag(FName(TEXT("MoonfallTravelingBard")))',npc)
+
 if __name__=="__main__":unittest.main()
