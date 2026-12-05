@@ -11067,7 +11067,10 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
 }
 
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
- if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;
+ if(bResidentTopicsMenu){
+  if(ResidentActiveTopic==MoonfallConversationFollowup::AffectionTopic)return MoonfallWorldPolicy::AffectionChoiceCount+2;
+  return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;
+ }
  if(bInnDrinksMenu)return 4;
  if(bResidentMoralMenu&&PendingResidentMoralChoice!=INDEX_NONE)return 2;
  if(bResidentMoralMenu)return MoonfallWorldPolicy::ResidentMoralDecisionCount+1;
@@ -11568,15 +11571,20 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(bResidentTopicsMenu){
   using namespace MoonfallConversationFollowup;
+  if(ResidentActiveTopic==AffectionTopic){
+   const int32 Count=MoonfallWorldPolicy::AffectionChoiceCount;
+   if(Choice==Count+1){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice==Count){ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
+   if(Choice<0||Choice>=Count)return false;
+   ResidentFeedbackMessage=Resident->RequestHeroAffection(this,Choice);
+   ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
+  }
   if(ValidTopic(ResidentActiveTopic)){
    if(Choice==3){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(Choice==2){ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
    if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
    if(!ValidChoice(Choice))return false;
-   if(ResidentActiveTopic==AffectionTopic){
-    ResidentFeedbackMessage=Resident->RequestHeroAffection(this,Choice==1);
-    ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
-   }
    ResidentFeedbackMessage=GetResidentFollowupReply(Choice);
    ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
   }
