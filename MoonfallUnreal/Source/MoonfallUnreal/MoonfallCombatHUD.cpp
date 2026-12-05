@@ -1122,6 +1122,12 @@ void AMoonfallCombatHUD::DrawHUD()
      else if(Mode->IsSupplyEscortActive(Resident))Names[3]=TEXT("Escort underway");
     }
    }
+   if(Hero->bResidentTopicsMenu){
+    Names[0]=TEXT("Ask about daily life");
+    Names[1]=TEXT("Ask about local news");
+    Names[2]=TEXT("Ask how they see you");
+    Names[3]=TEXT("Back to conversation");
+   }
    // Mouse hover and gamepad selection share row geometry.
    float CursorX = -1.f, CursorY = -1.f;
    bool bCursorInMenu = false;
@@ -1141,7 +1147,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && !Hero->bInnDrinksMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && !Hero->bInnDrinksMenu && !Hero->bResidentTopicsMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1151,6 +1157,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString ContextStatus=bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
+   if(Hero->bResidentTopicsMenu)DisplayContext=TEXT("CONVERSATION | Choose a topic");
    if(Hero->bInnDrinksMenu)DisplayContext=Hero->GetInnDrinkStatus().IsEmpty()?TEXT("TAVERN | Choose a drink"):Hero->GetInnDrinkStatus();
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
@@ -1200,7 +1207,8 @@ void AMoonfallCombatHUD::DrawHUD()
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
      DrawText(Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
-   if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
+   if ((Hero->bResidentTopicsMenu&&!Hero->ResidentFeedbackMessage.IsEmpty())||
+       (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil))
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
         L + 18.f, T + 99.f, nullptr, W<390.f?0.60f:0.72f);
    else if(Hero->bResidentVaultMenu){
@@ -1212,7 +1220,7 @@ void AMoonfallCombatHUD::DrawHUD()
    else if(Hero->bResidentMoralMenu){
     DrawText(MoralReview.IsEmpty()?FString(TEXT("Choose an outcome to review")):MoralReview,FLinearColor(0.96f,0.82f,0.58f),L+18.f,T+99.f,nullptr,W<440.f?0.60f:0.72f);
    }
-   else if (bQuestRewardVisible) {
+   else if (bQuestRewardVisible && !Hero->bResidentTopicsMenu) {
     FString RewardLabel=FString::Printf(TEXT("%d salvage | +%d XP"),ContractCost,QuestReward.RewardXP);
     if (Hero->Level==100) RewardLabel=FString::Printf(TEXT("%d salvage | MAX LEVEL"),ContractCost);
     else if (QuestReward.LevelsGained>0) RewardLabel+=FString::Printf(TEXT(" | Lv %d"),QuestReward.FinalLevel);
