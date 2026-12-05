@@ -34,6 +34,10 @@ public:
  int32 GetDragonQuestState(int32 Id) const {return DragonHunts.QuestState(Id);}
  bool InvestigateDragon(int32 Id);
  bool HasDragonClue(int32 Id) const {return DragonHunts.HasClue(Id);}
+ int32 GetDragonMaterials(int32 Id) const {return DragonHunts.Materials(Id);}
+ bool HasDragonCraft(int32 Id) const {return DragonHunts.HasCraft(Id);}
+ int32 GetDragonCraftCount() const {return DragonHunts.Valid()?DragonHunts.Count(DragonHunts.Crafted):0;}
+ bool CraftDragonRelic(int32 Id);
  int32 GetDragonClueCount() const {return DragonHunts.Clues();}
  bool HasDragonSighting(int32 Id) const {return DragonHunts.HasDiscovery(Id);}
  int32 GetDragonContractsCompleted() const {return DragonHunts.Count(DragonHunts.Reported);}
