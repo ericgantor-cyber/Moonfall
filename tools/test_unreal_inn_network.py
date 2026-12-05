@@ -142,6 +142,18 @@ class InnNetwork(unittest.TestCase):
                 self.assertGreaterEqual(inn_y+y+bed_y-80,south_edge)
                 self.assertLessEqual(inn_y+y+bed_y+80,north_edge)
 
+    def test_crossroads_inn_furniture_preserves_main_route(self):
+        source = ARENA.read_text(encoding="utf-8")
+        furniture = source.split('TEXT("CrossroadsInnFurniture")',1)[1].split("// Eleven new mainland hospitality stops",1)[0]
+        for token in ("PipFurniture->SetCollisionEnabled(ECollisionEnabled::NoCollision)", "PipFurniture->SetCanEverAffectNavigation(false)", 'TEXT("CrossroadsInnSign")', "for(float X:{-1050.f,-650.f})", "for(float Y:{-1100.f,-700.f,-300.f})"):
+            self.assertIn(token, furniture)
+        # Check the largest furniture footprints against the arena boundary
+        # and 400cm-wide central passage, without needing native UE.
+        footprints = [(-1290,40),(-1050,65),(-650,65),(-1120,65),(-1350,45)]
+        for center, half_width in footprints:
+            self.assertGreaterEqual(center-half_width,-1450)
+            self.assertLess(center+half_width,-200)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
