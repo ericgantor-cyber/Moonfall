@@ -1423,6 +1423,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // One lead nomination per settlement, chosen during the existing station
  // allocation, not by a separate actor scan or a new performer spawn.
  TMap<FName,const AMoonfallWorldNPC*> InnEventLeads;
+ TMap<FName,unsigned> InnEventLeadRanks;
  if(!bCombatNearby&&!Hero->bResidentContextOpen){
   static const FVector Stations[]={
    FVector(-300,-100,0),FVector(-100,-100,0),FVector(100,-100,0),FVector(300,-100,0),
@@ -1450,11 +1451,24 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
-    if(!InnEventLeads.Contains(Guest->SettlementId)){
-     const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
-     const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
-     if(MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize)
-      InnEventLeads.Add(Guest->SettlementId,Guest);
+    const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+    const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
+    if(MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true)==MoonfallInnkeeper::PatronActivity::Socialize){
+     const FTCHARToUTF8 StableSettlement(*Guest->SettlementId.ToString());
+     const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
+     const auto Event=MoonfallInnkeeper::EventFor(EventHour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),Day,true);
+     if(Event!=MoonfallInnkeeper::CommunityEvent::None){
+      const FTCHARToUTF8 StableResident(*Guest->ResidentId.ToString());
+      const auto Seed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableResident.Get());
+      const auto Interest=MoonfallWorldPolicy::InterestFor(Seed).Kind;
+      const bool bMatching=(Event==MoonfallInnkeeper::CommunityEvent::MusicNight&&Interest==MoonfallWorldPolicy::Interest::Music)
+          ||(Event==MoonfallInnkeeper::CommunityEvent::StoryCircle&&Interest==MoonfallWorldPolicy::Interest::Storytelling);
+      const unsigned Rank=MoonfallInnkeeper::PerformerRank(bMatching,Seed,Day);
+      if(!InnEventLeads.Contains(Guest->SettlementId)||Rank>InnEventLeadRanks.FindRef(Guest->SettlementId)){
+       InnEventLeads.Add(Guest->SettlementId,Guest);
+       InnEventLeadRanks.Add(Guest->SettlementId,Rank);
+      }
+     }
     }
     break;
    }
