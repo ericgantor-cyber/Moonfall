@@ -58,6 +58,9 @@ public:
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
+ // Transient presentation state only; never used as player hostility or combat authority.
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetAmbientSocialReaction() const;
+ void RecordAmbientSocialReaction(FName Reaction,double DurationSeconds);
  // Indirect reports are not firsthand danger and cannot trigger arrest or combat.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  bool bReviewingCombatReport=false;
@@ -75,6 +78,8 @@ public:
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ FName AmbientSocialReaction=NAME_None;
+ double AmbientSocialReactionUntil=0.0;
  FName LastPatronPresentationCue=NAME_None;
  FName LastStaffPresentationCue=NAME_None;
  bool bNoticedNearbyInnSpill=false;
