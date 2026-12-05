@@ -23,6 +23,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Audio")
  float GetSfxVolume() const { return SfxVolume; }
  static void Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D=false,USoundBase* Override=nullptr);
+ // Presentation bridge for authored dragon animation notifies and AI events.
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Audio|Dragon")
+ void EmitDragonEvent(AActor* Dragon,FName Cue);
  // Local listener only; two managed layers, no ambient actor scan or timer.
  void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
