@@ -4384,8 +4384,8 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
   const bool bDragonBoss=Boss->bBoss && Boss->DragonProfileId>=0 && !Boss->DragonTitle.IsEmpty();
-  const int32 PhaseTotal=bDragonBoss?MoonfallDragons::PhaseCount(Boss->DragonProfileId):3;
-  const FString BossTitle = bDragonBoss ? Boss->DragonForm.ToString() : (bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
+  const int32 PhaseTotal=3;
+  const FString BossTitle = bDragonBoss ? Boss->DragonTitle.ToString() : (bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
     ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS")));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
   HudRect(FLinearColor(0.07f,0.04f,0.10f,0.94f),
