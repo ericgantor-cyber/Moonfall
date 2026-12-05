@@ -955,9 +955,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (!HasAuthority()) return;
   using namespace MoonfallDragons;
   auto Mode=static_cast<EFlightMode>(DragonFlightMode);
-  const FVector Origin=GetActorLocation();
+  FVector Origin=GetActorLocation();
   const FVector Target=Hero->GetActorLocation();
-  const FVector Offset=Target-Origin;
+  FVector Offset=Target-Origin;
   const bool bEngaged=FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
   const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged;
@@ -990,6 +990,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    if (Mode!=EFlightMode::Hovering) return;
    if (WindupEndsAt<0.f && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
+   Origin=GetActorLocation(); Offset=Target-Origin;
   }
   FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
   SightParams.AddIgnoredActor(this); SightParams.AddIgnoredActor(Hero);
@@ -1027,6 +1028,20 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
    return;
+  }
+  if (Mode==EFlightMode::Grounded && Offset.SizeSquared2D()>FMath::Square(380.f)) {
+   const FVector Towards=Offset.GetSafeNormal2D();
+   const FVector Candidate=Origin+Towards*FMath::Min(110.f*SafeAIDelta,float(Offset.Size2D()-380.f));
+   // Stay on a supported, flat landing ground and never chase outside the lair.
+   if(FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
+    FHitResult Ground;
+    if(GetWorld()->LineTraceSingleByChannel(Ground,Candidate,Candidate-FVector(0,0,180),ECC_Visibility,SightParams)
+        && Ground.ImpactNormal.Z>=.7f && Candidate.Z-Ground.ImpactPoint.Z>=65.f && Candidate.Z-Ground.ImpactPoint.Z<=125.f) {
+     FHitResult MoveHit;
+     AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
+     return;
+    }
+   }
   }
   if (Now<NextAttackAt) return;
   // Skip out-of-range melee options, so ranged players still face breath pressure.
