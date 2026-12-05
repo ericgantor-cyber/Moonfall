@@ -4,7 +4,7 @@
 using namespace MoonfallDivineAbilities;
 int main(){
  for(God g:{God::Z,God::Nyra,God::Morvella}){
-  for(int p=1;p<=3;++p)for(int n=0;n<100;++n){
+  for(int p=1;p<=4;++p)for(int n=0;n<100;++n){
    auto m=Select(g,p,n);
    assert(m.Id&&Label(m.Id)&&m.Outer>m.Inner&&m.Inner>=0&&m.Windup>=1.2f&&m.Damage<=2.3f);
    assert(m.Id==Moves(g)[n%PoolCount(p)].Id);
@@ -16,7 +16,7 @@ int main(){
   }
  }
  assert(!Select(God::None,1,0).Id);
- assert(!Select(God::Z,4,0).Id);
+ assert(!Select(God::Z,5,0).Id);
  assert(!Select(God::Nyra,1,-1).Id);
  assert(!Label("Unknown"));
  for(God g:{God::Z,God::Nyra,God::Morvella}){
@@ -37,7 +37,7 @@ int main(){
  assert(!HitLocal(Shape::Lane,std::numeric_limits<double>::quiet_NaN(),0,600,105));
  assert(!Hit(std::numeric_limits<double>::quiet_NaN(),300,0));
  assert(!Hit(0,0,0));
- assert(PoolCount(1)==1&&PoolCount(2)==3&&PoolCount(3)==5);
+ assert(PoolCount(1)==1&&PoolCount(2)==3&&PoolCount(3)==5&&PoolCount(4)==8);
  for(God g:{God::Z,God::Nyra,God::Morvella}){
   for(int i=0;i<5;++i){
    const auto m=Select(g,3,i);
@@ -64,7 +64,7 @@ int main(){
  assert(!HitLocal(fork.Geometry,-1,0,650,75));
  for(std::uint32_t seed=0;seed<128;++seed){
   Rotation r;
-  for(int p=1;p<=3;++p){
+  for(int p=1;p<=4;++p){
    int n=0;
    for(int cycle=0;cycle<20;++cycle){
     unsigned seen=0;
@@ -79,6 +79,30 @@ int main(){
     }
     assert(seen==(1u<<PoolCount(p))-1u);
    }
+  }
+ }
+ static_assert(Identity("heaven_hell_ascendant")==God::Dom);
+ for(int p=1;p<=4;++p){
+  assert(PoolCount(God::Dom,p)==3);
+  for(int n=0;n<24;++n){
+   const auto m=Select(God::Dom,p,n);
+   assert(m.Id==DomMoves[(p-1)*3+n%3].Id);
+   assert(Find(m.Id).Outer==m.Outer&&Evasion(m));
+   assert(m.Outer>m.Inner&&m.Windup>=1.2f&&m.Damage<=2.3f);
+   assert(HitLocal(m.Geometry,m.Outer,0,m.Outer,m.Inner));
+   assert(!HitLocal(m.Geometry,m.Outer+1,0,m.Outer,m.Inner));
+  }
+ }
+ assert(!Select(God::Dom,0,0).Id&&!Select(God::Dom,5,0).Id);
+ assert(!Select(God::Dom,1,-1).Id);
+ for(God g:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  const int count=g==God::Dom?12:8;
+  for(int i=0;i<count;++i){
+   const auto m=Moves(g)[i];
+   assert(Find(m.Id).Id==m.Id);
+   for(God h:{God::Z,God::Nyra,God::Morvella,God::Dom})
+    for(int j=0;j<(h==God::Dom?12:8);++j)
+     if(g!=h||i!=j)assert(std::string_view(m.Id)!=Moves(h)[j].Id);
   }
  }
  Rotation invalid;

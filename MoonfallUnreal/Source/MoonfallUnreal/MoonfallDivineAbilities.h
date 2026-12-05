@@ -4,39 +4,67 @@
 #include <initializer_list>
 #include <string_view>
 namespace MoonfallDivineAbilities {
-enum class God { None, Z, Nyra, Morvella };
+enum class God { None, Z, Nyra, Morvella, Dom };
 enum class Shape { Radial, Lane, Cross, TwinLanes, Prison, TripleBurst, Fork };
 struct Move { const char* Id; const char* Label; bool CasterCentered; float Outer; float Inner; float Windup; float Damage; Shape Geometry=Shape::Radial; };
 inline constexpr God Identity(std::string_view Id) {
  return Id=="z_void_reaper"?God::Z:Id=="nyra_eclipse_queen"?God::Nyra:
-  Id=="death_goddess_crimson_reaper"?God::Morvella:God::None;
+  Id=="death_goddess_crimson_reaper"?God::Morvella:
+  Id=="heaven_hell_ascendant"?God::Dom:God::None;
 }
 inline constexpr Move ZMoves[]={
  {"VoidJudgment","VOID JUDGMENT",false,300,0,1.7f,1.8f},
  {"VoidCollapse","VOID COLLAPSE",true,440,0,1.2f,1.8f},
  {"VoidRift","VOID RIFT",true,520,185,1.6f,2.05f},
  {"AbyssalCleave","ABYSSAL CLEAVE",true,600,105,1.65f,2.1f,Shape::Lane},
- {"VoidPrison","VOID PRISON",false,320,85,1.8f,2.2f,Shape::Prison}};
+ {"VoidPrison","VOID PRISON",false,320,85,1.8f,2.2f,Shape::Prison},
+ {"AstralExtinction","ASTRAL EXTINCTION",false,360,0,1.65f,2.f},
+ {"EternalVoidCollapse","ETERNAL VOID COLLAPSE",true,450,0,1.8f,2.1f},
+ {"CosmicOblivion","COSMIC OBLIVION",true,470,197.4f,2.05f,2.2f}};
 inline constexpr Move NyraMoves[]={
  {"EclipsePulse","ECLIPSE PULSE",true,410,0,1.7f,1.5f},
  {"EclipseMark","ECLIPSE MARK",false,350,0,1.2f,1.5f},
  {"LunarCrown","LUNAR CROWN",true,540,235,1.65f,1.9f},
  {"AstralCross","ASTRAL CROSS",true,550,95,1.7f,2.0f,Shape::Cross},
- {"MoonfallBarrage","MOONFALL BARRAGE",false,290,125,1.75f,2.1f,Shape::TripleBurst}};
+ {"MoonfallBarrage","MOONFALL BARRAGE",false,290,125,1.75f,2.1f,Shape::TripleBurst},
+ {"EternalEclipse","ETERNAL ECLIPSE",true,455,0,1.85f,2.f},
+ {"CrimsonMoonMark","CRIMSON MOON MARK",false,360,0,1.7f,1.9f},
+ {"EclipseApotheosis","ECLIPSE APOTHEOSIS",true,460,207,2.f,2.15f}};
 inline constexpr Move MorvellaMoves[]={
  {"GraveNeedle","GRAVE NEEDLE",false,110,0,1.55f,1.3f},
  {"SoulHarvest","SOUL HARVEST",true,345,0,1.7f,1.35f},
  {"CrimsonEclipse","CRIMSON ECLIPSE",true,460,140,1.7f,1.9f},
  {"ReapersProcession","REAPER\u0027S PROCESSION",true,560,80,1.8f,2.1f,Shape::TwinLanes},
- {"DeathsVerdict","DEATH\u0027S VERDICT",true,650,75,1.85f,2.25f,Shape::Fork}};
+ {"DeathsVerdict","DEATH\u0027S VERDICT",true,650,75,1.85f,2.25f,Shape::Fork},
+ {"FinalRequiem","FINAL REQUIEM",true,510,220,2.05f,2.15f},
+ {"LastProcession","LAST PROCESSION",true,620,85,1.9f,2.2f,Shape::TwinLanes},
+ {"CrimsonSepulchre","CRIMSON SEPULCHRE",false,350,90,2.1f,2.25f,Shape::Prison}};
+// Dom's authored four forms retain their distinct three-attack rotations.
+inline constexpr Move DomMoves[]={
+ {"HolyJudgment","HOLY JUDGMENT",false,300,0,1.75f,1.35f},
+ {"SeraphicNova","SERAPHIC NOVA",true,330,0,1.8f,1.4f},
+ {"RadiantSpear","RADIANT SPEAR",false,240,0,1.5f,1.3f},
+ {"HellfireEruption","HELLFIRE ERUPTION",true,350,0,1.6f,1.55f},
+ {"BloodNova","BLOOD NOVA",false,280,0,1.65f,1.6f},
+ {"InfernalCrown","INFERNAL CROWN",true,390,156,1.9f,1.65f},
+ {"VoidRupture","VOID RUPTURE",false,380,0,1.5f,1.7f},
+ {"GravityCollapse","GRAVITY COLLAPSE",true,340,0,1.75f,1.8f},
+ {"AbyssalFlame","ABYSSAL FLAME",false,290,0,1.6f,1.85f},
+ {"HellvoidCommand","HELLVOID COMMAND",true,420,0,1.6f,1.9f},
+ {"SoulCataclysm","SOUL CATACLYSM",false,340,0,1.75f,2.05f},
+ {"VoidflameRupture","VOIDFLAME RUPTURE",true,470,202.1f,2.05f,2.2f}};
 inline constexpr Move Invalid={nullptr,nullptr,false,0,0,0,0};
 inline constexpr const Move* Moves(God G) {
- return G==God::Z?ZMoves:G==God::Nyra?NyraMoves:G==God::Morvella?MorvellaMoves:nullptr;
+ return G==God::Z?ZMoves:G==God::Nyra?NyraMoves:G==God::Morvella?MorvellaMoves:G==God::Dom?DomMoves:nullptr;
 }
-inline constexpr int PoolCount(int Phase) { return Phase==1?1:Phase==2?3:Phase==3?5:0; }
+inline constexpr int PoolCount(int Phase) { return Phase==1?1:Phase==2?3:Phase==3?5:Phase==4?8:0; }
+inline constexpr int PoolCount(God G,int Phase){
+ return !Moves(G)||Phase<1||Phase>4?0:G==God::Dom?3:PoolCount(Phase);
+}
 inline constexpr Move Select(God G,int Phase,int Resolved) {
  const auto* Pool=Moves(G);
- if(!Pool||Phase<1||Phase>3||Resolved<0)return Invalid;
+ if(!Pool||!PoolCount(G,Phase)||Resolved<0)return Invalid;
+ if(G==God::Dom)return Pool[(Phase-1)*3+Resolved%3];
  // New signature pools unlock at phases two and three. Advance only on resolution.
  const int Index=Resolved%PoolCount(Phase);
  Move M=Pool[Index];
@@ -66,9 +94,9 @@ inline constexpr int Plan(const Rotation& R,int Phase,std::uint32_t Seed,int Res
  const unsigned Available=Choices(R,Phase);
  if(!Available||Resolved<0)return -1;
  unsigned Count=0;
- for(int I=0;I<5;++I)if(Available&(1u<<I))++Count;
+ for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I))++Count;
  unsigned Pick=Mix(Seed^std::uint32_t(Resolved)^std::uint32_t(Phase)*0x9e3779b9u)%Count;
- for(int I=0;I<5;++I)if(Available&(1u<<I)){if(!Pick)return I;--Pick;}
+ for(int I=0;I<PoolCount(Phase);++I)if(Available&(1u<<I)){if(!Pick)return I;--Pick;}
  return -1;
 }
 inline constexpr bool Commit(Rotation& R,int Phase,int Index) {
@@ -85,8 +113,8 @@ inline constexpr float CastRange(Move M) {
  return !M.Id?0.f:M.CasterCentered?M.Outer:750.f;
 }
 inline constexpr Move Find(std::string_view Id) {
- for(God G:{God::Z,God::Nyra,God::Morvella})
-  for(int I=0;I<5;++I)if(Id==Moves(G)[I].Id)return Moves(G)[I];
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom})
+  for(int I=0;I<(G==God::Dom?12:8);++I)if(Id==Moves(G)[I].Id)return Moves(G)[I];
  return Invalid;
 }
 inline constexpr const char* Label(std::string_view Id) { return Find(Id).Label; }
