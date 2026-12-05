@@ -66,7 +66,25 @@ const TCHAR* const CueNames[]={
  TEXT("MusicEclipse"),
  TEXT("MusicSanctuary"),
  TEXT("MusicCombat"),
- TEXT("MusicBoss"), TEXT("AmbDungeon"), TEXT("MusicDungeon")
+ TEXT("MusicBoss"), TEXT("AmbDungeon"), TEXT("MusicDungeon"),
+ TEXT("AquaticBite"),
+ TEXT("AquaticRam"),
+ TEXT("AquaticShock"),
+ TEXT("AquaticLunge"),
+ TEXT("AquaticRazor"),
+ TEXT("AquaticCrush"),
+ TEXT("RangedTell"),
+ TEXT("CasterTell"),
+ TEXT("WardTell"),
+ TEXT("HealTell"),
+ TEXT("DragonRoar"),
+ TEXT("DragonBreath"),
+ TEXT("DragonWingbeat"),
+ TEXT("DragonTakeoff"),
+ TEXT("DragonLand"),
+ TEXT("DragonBite"),
+ TEXT("DragonFeed"),
+ TEXT("DragonDefeat")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
