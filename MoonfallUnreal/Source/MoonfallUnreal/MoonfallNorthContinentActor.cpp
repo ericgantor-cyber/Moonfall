@@ -2,6 +2,7 @@
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallWorldNPC.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -216,9 +217,28 @@ void AMoonfallNorthContinentActor::BeginPlay() {
  if(Preview->IsDragonSaveBlocked())return;
  // Avoid duplicate populations if a second continent preview is accidentally placed.
  for(TActorIterator<AMoonfallNorthContinentActor> It(GetWorld());It;++It)
-  if(*It!=this && It->PreviewDragons.Num()>0) return;
+  if(*It!=this && (It->PreviewDragons.Num()>0||It->PreviewDragonWardens.Num()>0)) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDragonLairGround),false);
  for(const auto& S:DragonSites) {
+  const auto* P=MoonfallDragons::Profile(S.Id);
+  if(!P)continue;
+  const auto& Hub=MoonfallNorth::ContinentCenters[S.Province];
+  const FVector WardenLocation=GetActorTransform().TransformPosition(FVector(Hub.Xcm+(S.X>0?850.f:-850.f),Hub.Ycm+500.f,80.f));
+  const FTransform WardenTransform(FRotator::ZeroRotator,WardenLocation);
+  auto* Warden=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(AMoonfallWorldNPC::StaticClass(),WardenTransform,this,nullptr,
+    ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(IsValid(Warden)) {
+   Warden->DragonContractId=S.Id;
+   Warden->bEssentialQuestGiver=true;
+   Warden->bUsePersonalityRoutines=false;
+   Warden->bAllowLocalScoutGuidance=false;
+   Warden->ResidentId=FName(*FString::Printf(TEXT("DragonWarden_%d"),S.Id));
+   Warden->DisplayName=FText::FromString(FString::Printf(TEXT("%s Hunt Warden"),UTF8_TO_TCHAR(P->Name)));
+   Warden->Greeting=FText::FromString(UTF8_TO_TCHAR(P->Quest));
+   Warden->Tags.AddUnique(FName(TEXT("MoonfallDragonQuestPreview")));
+   Warden->FinishSpawning(WardenTransform);
+   if(IsValid(Warden))PreviewDragonWardens.Add(Warden);
+  }
   if(Preview->HasDragonDefeat(S.Id))continue;
   const FVector Center=GetActorTransform().TransformPosition(SitePosition(S));
   FHitResult Ground;
@@ -239,5 +259,7 @@ void AMoonfallNorthContinentActor::BeginPlay() {
 void AMoonfallNorthContinentActor::EndPlay(const EEndPlayReason::Type Reason) {
  for(const auto& Enemy:PreviewDragons) if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())Enemy->Destroy();
  PreviewDragons.Reset();
+ for(const auto& Warden:PreviewDragonWardens)if(IsValid(Warden)&&!Warden->IsActorBeingDestroyed())Warden->Destroy();
+ PreviewDragonWardens.Reset();
  Super::EndPlay(Reason);
 }
