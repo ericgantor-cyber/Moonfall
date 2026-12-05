@@ -2122,7 +2122,7 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
   DrawHoverFrame(MenuLeft+10.f,MenuTop+42.f,80.f,18.f);
   DrawText(TEXT("WAIT [A]"),FLinearColor::White,MenuLeft+14.f,MenuTop+43.f,nullptr,0.65f);
-  DrawText(bCompactOptions ? TEXT("MOONFALL | OPTIONS") : TEXT("MOONFALL | GRAPHICS & ACCESSIBILITY"),
+  DrawText(bCompactOptions ? TEXT("MOONFALL | OPTIONS") : TEXT("MOONFALL | GRAPHICS, AUDIO & ACCESSIBILITY"),
       FLinearColor::White, MenuLeft + 18.f, MenuTop + 17.f, nullptr, bCompactOptions ? 0.83f : 1.05f);
   const float ReportX=MenuLeft+MenuWidth-150.f;
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),ReportX,MenuTop+42.f,140.f,18.f);
@@ -2147,15 +2147,15 @@ void AMoonfallCombatHUD::DrawHUD()
      : Hero->FrameGenerationPreference == 1 ? TEXT("Auto") : TEXT("On");
    const FString Names[] = {TEXT("Resolution"), TEXT("Render scale"), TEXT("Quality"),
      TEXT("Frame gen"), TEXT("Reduced motion"), TEXT("Combat text"), TEXT("Boss alerts"),
-     TEXT("Display mode"), TEXT("FPS limit")};
+     TEXT("Display mode"), TEXT("FPS limit"), TEXT("SFX volume")};
    const FString CompactNames[] = {TEXT("Res"), TEXT("Scale"), TEXT("Quality"),
-     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap")};
+     TEXT("Frame"), TEXT("Motion"), TEXT("Text"), TEXT("Alerts"), TEXT("Mode"), TEXT("FPS cap"), TEXT("SFX")};
    const FString Values[] = {ResLabel, FString::Printf(TEXT("%.0f%%"), ScalePct),
      QualityName[Quality], FrameStatus, Hero->bReduceMotion ? TEXT("On") : TEXT("Off"),
      FString::Printf(TEXT("%.0f%%"), Hero->CombatTextScale * 100.f),
      FString::Printf(TEXT("%.0f%%"), Hero->BossWarningScale * 100.f),
      Settings->GetFullscreenMode() == EWindowMode::Windowed ? TEXT("Windowed") : Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen ? TEXT("Borderless") : TEXT("Fullscreen"),
-     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped"))};
+     Settings->GetFrameRateLimit()>0.f?FString::Printf(TEXT("%.0f FPS"),Settings->GetFrameRateLimit()):FString(TEXT("Uncapped")), FString::Printf(TEXT("%.0f%%"),Hero->SfxVolume*100.f)};
    const float MinusX = MenuLeft + MenuWidth - 145.f;
    const float PlusX = MenuLeft + MenuWidth - 37.f;
    // Options mouse hover is visual only; clicks still choose and adjust explicitly.
@@ -2212,12 +2212,13 @@ void AMoonfallCombatHUD::DrawHUD()
     TEXT("Scale damage numbers in combat"),
     TEXT("Scale the visibility of boss warnings"),
     TEXT("Choose Windowed, Borderless or Fullscreen"),
-    TEXT("Limit FPS for steadier frame delivery; zero is uncapped")
+    TEXT("Limit FPS for steadier frame delivery; zero is uncapped"),
+    TEXT("Sound effect volume; zero mutes new effects")
   };
   const FString CompactHelp[] = {
     TEXT("Screen resolution"), TEXT("Render scaling"), TEXT("Graphics preset"),
     TEXT("FG preference only (inactive)"), TEXT("Less camera motion"),
-    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped")
+    TEXT("Damage text size"), TEXT("Boss alert size"), TEXT("Window mode"), TEXT("Limit FPS; zero is uncapped"), TEXT("SFX volume")
   };
   const int32 HelpIndex = FMath::Clamp(Hero->OptionsSelection, 0, MoonfallPerformance::OptionCount-1);
   FString HelpText = bCompactOptions ? CompactHelp[HelpIndex] : SettingHelp[HelpIndex];
