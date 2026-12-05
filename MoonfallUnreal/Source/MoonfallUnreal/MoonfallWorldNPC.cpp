@@ -19,6 +19,7 @@
 #include "MoonfallQuestJournal.h"
 #include "MoonfallChronicle.h"
 #include "MoonfallInnkeeperPolicy.h"
+#include "MoonfallResidentDialogue.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -1177,6 +1178,29 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" There is food on the fire."));
   else if(Duty==TEXT("Checking Supplies"))
    Reaction=FText::FromString(Reaction.ToString()+TEXT(" I am counting what remains in the pantry."));
+ }
+ // Optional small talk on repeat visits, subordinate to urgent news,
+ // quest instructions, political aftermath and personal history.
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&!bActiveCompanion&&!bWarningSpoken&&!bMemorySpoken
+    &&(Disposition==TEXT("Neutral")||Disposition==TEXT("Friendly")||Disposition==TEXT("Trusted"))
+    &&Bond>-60&&RegionalDanger<65&&!Hero->IsRecentlyInCombatForAmbientAI()
+    &&(!Hero->SupportsResidentContract(ResidentId)||Hero->GetResidentQuestState(ResidentId)==2)){
+  using RoleType=MoonfallResidentDialogue::Role;
+  RoleType Role=RoleType::Citizen;
+   if(SocialRole==FName(TEXT("Innkeeper")))Role=RoleType::Innkeeper;
+   else if(SocialRole==FName(TEXT("Cook")))Role=RoleType::Cook;
+   else if(SocialRole==FName(TEXT("Maid")))Role=RoleType::Maid;
+   else if(SocialRole==FName(TEXT("Guest")))Role=RoleType::Guest;
+   else if(SocialRole==FName(TEXT("Guard")))Role=RoleType::Guard;
+   else if(SocialRole==FName(TEXT("Scout")))Role=RoleType::Scout;
+   else if(SocialRole==FName(TEXT("Merchant")))Role=RoleType::Merchant;
+   else if(SocialRole==FName(TEXT("Blacksmith")))Role=RoleType::Blacksmith;
+   else if(SocialRole==FName(TEXT("Scholar")))Role=RoleType::Scholar;
+   else if(SocialRole==FName(TEXT("Tinker")))Role=RoleType::Tinker;
+   else if(SocialRole==FName(TEXT("Elder")))Role=RoleType::Elder;
+   else if(SocialRole==FName(TEXT("Citizen")))Role=RoleType::Citizen;
+  if(const char* Line=MoonfallResidentDialogue::Line(Role,GetTypeHash(ResidentId),static_cast<unsigned>(InteractionCount)))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" ")+UTF8_TO_TCHAR(Line));
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood
