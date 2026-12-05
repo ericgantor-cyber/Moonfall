@@ -16,6 +16,7 @@ from shiverwake_shrine_layout import (
 
 MAP = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 EXPECTED_PROVINCES = 9
+EXPECT_DRAGON_LAIRS = False
 
 
 def require(condition, message):
@@ -139,6 +140,22 @@ def main():
         require(not gate.get_editor_property("b_auto_voyage_in_progress"),
                 "Editor preview gate should not start sailing before PIE")
 
+    require(bool(continent.get_editor_property("b_enable_dragon_lairs")) == EXPECT_DRAGON_LAIRS,
+            "Unexpected dragon lair enablement")
+    if EXPECT_DRAGON_LAIRS:
+        floors = continent.get_editor_property("dragon_lair_floors")
+        ruins = continent.get_editor_property("dragon_lair_ruins")
+        signs = continent.get_editor_property("dragon_lair_signs")
+        require(floors is not None and floors.get_instance_count() == 14,
+                "Expected seven lair pads and seven access trails")
+        require(floors.get_collision_enabled() == unreal.CollisionEnabled.QUERY_AND_PHYSICS,
+                "Lair floors must support walking and landing")
+        require(ruins is not None and ruins.get_instance_count() >= 35
+                and ruins.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION,
+                "Lair ruins must remain nonblocking")
+        require(len(signs) == 7, "Expected seven readable lair entrances")
+        require(not any(actor.get_class().get_name() == "MoonfallEnemy" for actor in actors),
+                "Dragon enemies should spawn at runtime, not be baked into the map")
     pads = continent.get_editor_property("province_pads")
     roads = continent.get_editor_property("province_roads")
     landmarks = continent.get_editor_property("province_landmarks")
