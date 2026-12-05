@@ -1,5 +1,6 @@
 #pragma once
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonPopulation.h"
 namespace MoonfallDragonTactics {
 using namespace MoonfallDragons;
 struct FTactics {
@@ -55,14 +56,48 @@ inline constexpr FTactics Tactics[]={
  {4,6,17,290,260,270,145,1.9f,220,true}
 };
 constexpr const FTactics* Get(int Id){return Profile(Id)?&Tactics[Id]:nullptr;}
+// Temperament is derived from stable regional slot, not frame RNG or save changes.
+// Named legacy encounters retain their exact species baseline.
+enum class ETemperament { Baseline, Relentless, Skydancer, Sentinel, Stalker };
+constexpr ETemperament Temperament(int Species,int PopulationId){
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ if(D.Id<0||D.Species!=Species)return ETemperament::Baseline;
+ return static_cast<ETemperament>(1+D.Slot%4);
+}
+constexpr float Bounded(float V,float Low,float High){return V<Low?Low:V>High?High:V;}
+constexpr FTactics Individual(int Species,int PopulationId){
+ const auto* Base=Get(Species);
+ if(!Base)return {};
+ auto T=*Base;
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:
+  T.CircleSeconds-=1;T.GroundSeconds+=3;T.GroundSpeed+=12;T.Recovery-=.15f;T.PreferredRange-=25;T.Aggressive=true;break;
+ case ETemperament::Skydancer:
+  T.CircleSeconds+=1;T.HoverSeconds+=1;T.GroundSeconds-=2;T.Altitude+=20;T.Radius+=20;T.FlightSpeed+=12;T.Aggressive=false;break;
+ case ETemperament::Sentinel:
+  T.GroundSeconds+=2;T.GroundSpeed-=10;T.PreferredRange+=35;T.Recovery+=.15f;T.Aggressive=false;break;
+ case ETemperament::Stalker:
+  T.CircleSeconds+=.5f;T.HoverSeconds-=.5f;T.Radius-=15;T.FlightSpeed+=10;T.PreferredRange-=15;break;
+ default:return T;
+ }
+ T.CircleSeconds=Bounded(T.CircleSeconds,3,7);T.HoverSeconds=Bounded(T.HoverSeconds,4,8);
+ T.GroundSeconds=Bounded(T.GroundSeconds,10,23);T.Altitude=Bounded(T.Altitude,200,400);
+ T.Radius=Bounded(T.Radius,180,350);T.FlightSpeed=Bounded(T.FlightSpeed,200,350);
+ T.GroundSpeed=Bounded(T.GroundSpeed,90,170);T.Recovery=Bounded(T.Recovery,1.5f,2.5f);
+ T.PreferredRange=Bounded(T.PreferredRange,150,450);
+ return T;
+}
+constexpr float OrbitOffset(int Species,int PopulationId){
+ return Temperament(Species,PopulationId)==ETemperament::Baseline?0.f:float(PopulationId%17)*.3696f;
+}
 constexpr float Duration(const FTactics& T,EFlightMode Mode){
  return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
 }
 // Choose only a reachable move; avoid repeating a committed move if another
 // fits. A fixed candidate budget means no per-frame allocation or RNG loop.
-inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous) {
- const auto* T=Get(Id);
- if(!T||!std::isfinite(Distance)||Distance<0.f)return -1;
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous,int PopulationId=-1) {
+ if(!Get(Id)||!std::isfinite(Distance)||Distance<0.f)return -1;
+ const auto T=Individual(Id,PopulationId);
  const unsigned N=Mode==EFlightMode::Hovering?2u:Mode==EFlightMode::Grounded?7u:0u;
  int Best=-1,BestScore=-1000;
  for(unsigned I=0;I<N;++I) {
@@ -72,7 +107,7 @@ inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previ
   int Score=0;
   if(int(Slot)==Previous)Score-=100;
   const bool Melee=M==&Bite||M==&Tail||M==&Wing;
-  if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T->Aggressive?4:2;
+  if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T.Aggressive?4:2;
   if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;
   if(Score>BestScore){BestScore=Score;Best=int(Slot);}
  }
