@@ -483,6 +483,8 @@ public:
  bool bResidentContextOpen = false;
  // Session-only conversation topics; no save or reward mutations.
  bool bResidentTopicsMenu=false;
+ int32 ResidentActiveTopic=INDEX_NONE;
+ FString GetResidentFollowupReply(int32 Choice) const;
  bool CanOpenResidentTopics() const;
  FString GetResidentTopicReply(int32 Topic) const;
  bool bResidentMoralMenu=false;
