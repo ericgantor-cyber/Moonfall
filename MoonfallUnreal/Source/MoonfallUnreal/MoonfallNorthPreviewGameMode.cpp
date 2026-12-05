@@ -112,8 +112,8 @@ void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
    if(!UGameplayStatics::DoesSaveGameExist(Slot,0))continue;
    bAny=true;
    const auto* Save=Cast<UMoonfallDragonHuntSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
-   if(IsValid(Save)&&Save->Version>9)return -1;
-   if(!IsValid(Save)||Save->Version<1||Save->Version>9||Save->MapIdentity!=Identity
+   if(IsValid(Save)&&Save->Version>10)return -1;
+   if(!IsValid(Save)||Save->Version<1||Save->Version>10||Save->MapIdentity!=Identity
      ||Save->Sequence<=0||Save->Sequence%2!=I)continue;
    using MoonfallDragonHunts::FMask;
    MoonfallDragonHunts::FLedger Candidate;
@@ -128,7 +128,7 @@ void AMoonfallNorthPreviewGameMode::EnsureDragonHuntsLoaded() {
      Save->Version>=3?FMask(Save->Investigated):0,Save->Version>=4?FMask(Save->Crafted):0,
      Save->Version>=5?Save->Equipped:-1};
    }
-   const FMask LegacyMask=Save->Version<6?255ull:Save->Version==6?65535ull:Save->Version==7?16777215ull:Save->Version==8?1073741823ull:MoonfallDragonHunts::AllBits;
+   const FMask LegacyMask=Save->Version<6?255ull:Save->Version==6?65535ull:Save->Version==7?16777215ull:Save->Version==8?1073741823ull:Save->Version==9?274877906943ull:MoonfallDragonHunts::AllBits;
    if(!Candidate.Valid()||((Candidate.Discovered|Candidate.Defeated|Candidate.Accepted|Candidate.Reported|Candidate.Investigated|Candidate.Crafted)&~LegacyMask))continue;
    if(!bValid||Save->Sequence>Sequence){Best=Candidate;Sequence=Save->Sequence;bValid=true;}
   }
