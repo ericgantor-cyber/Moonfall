@@ -23,6 +23,7 @@
 #include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
 #include "MoonfallEnemy.h"
+#include "MoonfallDragonProfiles.h"
 #include "MoonfallWorldNPC.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -4369,6 +4370,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bRegionalBoss = Boss->bBoss && Boss->DungeonBossRank >= 1
     && Boss->DungeonBossRank <= 5 && !Boss->DungeonBossFamily.IsNone();
   const bool bDragonBoss=Boss->bBoss && Boss->DragonProfileId>=0 && !Boss->DragonTitle.IsEmpty();
+  const int32 PhaseTotal=bDragonBoss?MoonfallDragons::PhaseCount(Boss->DragonProfileId):3;
   const FString BossTitle = bDragonBoss ? Boss->DragonForm.ToString() : (bRegionalBoss && !Boss->DungeonBossTitle.IsEmpty()
     ? Boss->DungeonBossTitle.ToString() : FString(TEXT("BOSS")));
   const float AlertScale = FMath::Clamp(Hero->BossWarningScale, 1.f, 2.f);
@@ -4382,8 +4384,8 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / 3  |  %.0f / %.0f HP"),
-    *BossTitle,Boss->BossPhase,FMath::Max(0.f,Boss->Health),MaxHP),
+  HudText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+    *BossTitle,Boss->BossPhase,PhaseTotal,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bRegionalBoss) {
    HudText(FString::Printf(TEXT("REGIONAL BOSS  |  RANK %d / 5"),Boss->DungeonBossRank),
@@ -4398,8 +4400,8 @@ void AMoonfallCombatHUD::DrawHUD()
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
   if (Width>=360.f) {
-   for (int32 Phase=1;Phase<=3;++Phase) {
-    const float PX=X+Width-45.f-float(3-Phase)*15.f;
+   for (int32 Phase=1;Phase<=PhaseTotal;++Phase) {
+    const float PX=X+Width-45.f-float(PhaseTotal-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
       ? FLinearColor(0.96f,0.66f,0.34f):FLinearColor(0.35f,0.29f,0.35f);
     HudLine(PX,Y+35.f,PX+4.f,Y+40.f,Ink,1.2f);
