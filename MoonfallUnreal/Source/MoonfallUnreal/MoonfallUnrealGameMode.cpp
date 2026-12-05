@@ -1126,7 +1126,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   // Record both before any Blueprint callback, which may destroy actors.
   const FName ReactionName(UTF8_TO_TCHAR(SocialReactionName(Reaction)));
   Listener->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,ListenerProfile.Kind));
-  Speaker->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,SpeakerProfile.Kind));
+  const auto SpeakerReaction=SpeakerSocialReaction(Mutual,SocialResult);
+  Speaker->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(SpeakerReaction))),SocialReactionDuration(SpeakerReaction,SpeakerProfile.Kind));
   // Occasionally a nearby friend may feel left out after actually seeing
   // a friendly exchange. Bound the observer search and both witness visibility tests.
   // No relationship penalty, forced interaction or new gameplay target.
@@ -1141,14 +1142,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
     const FVector ObserverLocation=Observer->GetActorLocation();
     if(ObserverLocation.ContainsNaN()||FVector::DistSquared(ObserverLocation,SpeakerLocation)>FMath::Square(220.0)
         ||FVector::DistSquared(ObserverLocation,Listener->GetActorLocation())>FMath::Square(220.0))continue;
-    int32 Attachment=0,ReverseAttachment=0,OtherTrust=0;
+    int32 Attachment=0,ReverseAttachment=0,OtherTrust=0,ReverseOtherTrust=0;
     Society->GetNpcRelationship(Observer->ResidentId,Speaker->ResidentId,Attachment);
     Society->GetNpcRelationship(Speaker->ResidentId,Observer->ResidentId,ReverseAttachment);
     Society->GetNpcRelationship(Observer->ResidentId,Listener->ResidentId,OtherTrust);
+    Society->GetNpcRelationship(Listener->ResidentId,Observer->ResidentId,ReverseOtherTrust);
     const FTCHARToUTF8 ObserverId(*Observer->ResidentId.ToString());
     const auto ObserverSeed=ResidentPersonalitySeed(ObserverId.Get());
     const auto ObserverProfile=PersonalityFor(ObserverSeed);
-    if(!MayFeelSocialJealousy(Attachment,ReverseAttachment,OtherTrust,Mutual,ObserverProfile,
+    if(!MayFeelEitherSocialJealousy(Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,Mutual,ObserverProfile,
         HashCombine(ObserverSeed,Roll)))continue;
     FCollisionQueryParams WitnessParams(SCENE_QUERY_STAT(MoonfallSocialWitnessLOS),false);
     WitnessParams.AddIgnoredActor(Observer);WitnessParams.AddIgnoredActor(Speaker);WitnessParams.AddIgnoredActor(Listener);
