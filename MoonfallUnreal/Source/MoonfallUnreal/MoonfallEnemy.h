@@ -59,6 +59,7 @@ public:
  FText DungeonBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss")
  int32 DungeonBossRank = 0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss") int32 DragonProfileIndex=-1;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon|Boss")
  void OnDungeonBossIdentityReady(FName FamilyId, FText Title, int32 Rank);
  // Fires once when a regional special warning actually begins. A Blueprint
