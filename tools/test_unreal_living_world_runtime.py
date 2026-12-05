@@ -3189,6 +3189,22 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("HashCombine(HashCombine(OtherSeed,SpeakerSeed),ChoiceWindow)",gate)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
 
+    def test_confirmed_broken_promise_preserves_history_and_rolls_back_contract(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("RequiresActivePromise(int row){return row==5;}",policy)
+        self.assertIn("MoralityChoice::Betrayal,0,-15,-5",policy)
+        self.assertIn("ResidentMemory::BetrayedButHelped",policy)
+        choice=hero.split("bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(",1)[1].split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[0]
+        self.assertIn("if(bBreakPromise&&GetResidentQuestState(Id)!=1)return false;",choice)
+        self.assertLess(choice.index("if(bBreakPromise)ResidentQuestStates.Remove(Id)"),choice.index("if(!SaveWorldProgress())"))
+        rollback=choice.split("if(!SaveWorldProgress())",1)[1].split("// Publish only after",1)[0]
+        self.assertIn("if(bBreakPromise)ResidentQuestStates.Add(Id,1)",rollback)
+        self.assertIn("RequiresActivePromise(Choice)&&GetResidentQuestState(Resident->ResidentId)!=1",hero)
+        self.assertIn('TEXT("Break promise")',hud)
+        self.assertIn("RequiresActivePromise(Row)",hud)
+
     def test_confirmed_moral_threats_persist_personal_grievance_atomically(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
