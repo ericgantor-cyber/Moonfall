@@ -3240,6 +3240,16 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_melee_posture_is_not_double_counted_as_spell_pressure(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        melee=enemy.split("void AMoonfallEnemy::TakeMeleeDamage(",1)[1].split("void AMoonfallEnemy::TakeArcaneDispelDamage(",1)[0]
+        self.assertIn("TGuardValue<bool> MeleeGuard(bMeleeDamageHit,true)",melee)
+        self.assertIn("TakeSpellDamage(Amount)",melee)
+        self.assertIn("!bMeleeDamageHit && ActualDamage > 0.f",enemy)
+        self.assertIn("ApplyPostureDamage(Dealt * Attack.PostureScale",hero)
+        self.assertIn("ApplyPostureDamage(SideDealt*Attack.PostureScale",hero)
+
     def test_ambient_affection_requires_independent_mutual_willingness(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
