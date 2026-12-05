@@ -4,18 +4,20 @@
 #include <limits>
 namespace MoonfallLivingSimulation {
 constexpr int RegionCount=6;
-// Up to 80 weak resident references; select at most 20 nearby residents
+// Up to 128 weak resident references; select at most 20 nearby residents
 // per world pulse, with rotating fairness when a settlement is crowded.
 // Distant residents cost only lightweight eligibility checks, not movement.
 constexpr int ResidentBudget=20;
-constexpr int ResidentRegistryBudget=80;
+constexpr int ResidentRegistryBudget=128;
+// 27 original named residents + 11 innkeepers + 12 cooks + 31 maids + 6 patrons.
+static_assert(ResidentRegistryBudget>=87,"Complete mainland hospitality roster fits");
 constexpr int ResidentWindowCount(int registered) {
  return registered<=0?0:(registered<ResidentBudget?registered:ResidentBudget);
 }
 constexpr int ResidentWindowIndex(int cursor,int step,int registered) {
  return registered<=0 || cursor<0 || step<0 ? -1 : static_cast<int>((static_cast<long long>(cursor)+step)%registered);
 }
-// This engine-free selector evaluates at most 80 cheap eligibility predicates
+// This engine-free selector evaluates at most 128 cheap eligibility predicates
 // and executes at most 20 expensive resident routines. When <=20 are nearby
 // they are all updated on every 4-second pulse, regardless of registry slot.
 // With >20 nearby, continuation begins immediately after the last inspected
