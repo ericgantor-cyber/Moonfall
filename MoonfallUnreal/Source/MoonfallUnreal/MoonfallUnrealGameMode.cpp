@@ -1135,7 +1135,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   // Occasionally a nearby friend may feel left out after actually seeing
   // a friendly exchange. Bound the observer search and both witness visibility tests.
   // No relationship penalty, forced interaction or new gameplay target.
-  if(Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
+  const bool bJealousyWindow=Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u;
+  const bool bEmpathyWindow=SocialResult==SocialOutcome::Disagreement||SocialResult==SocialOutcome::FriendlyConflict
+      ||SocialResult==SocialOutcome::Rivalry||SocialResult==SocialOutcome::Reconciliation;
+  if((bJealousyWindow||bEmpathyWindow)&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
    for(int32 Offset=0;Offset<FMath::Min(8,Candidates.Num());++Offset){
     auto* Observer=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
     if(!IsValid(Observer)||Observer==Speaker||Observer==Listener||Observer->IsActorBeingDestroyed()
@@ -1154,13 +1157,16 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
     const FTCHARToUTF8 ObserverId(*Observer->ResidentId.ToString());
     const auto ObserverSeed=ResidentPersonalitySeed(ObserverId.Get());
     const auto ObserverProfile=PersonalityFor(ObserverSeed);
-    if(!MayFeelEitherSocialJealousy(Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,Mutual,ObserverProfile,
-        HashCombine(ObserverSeed,Roll)))continue;
+    const unsigned WitnessRoll=HashCombine(ObserverSeed,Roll);
+    const bool bJealous=bJealousyWindow&&MayFeelEitherSocialJealousy(Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,Mutual,ObserverProfile,WitnessRoll);
+    const auto Empathy=bEmpathyWindow?ResolveWitnessEmpathy(SocialResult,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll):WitnessEmpathy::None;
+    if(!bJealous&&Empathy==WitnessEmpathy::None)continue;
+    const FName WitnessReaction=bJealous?FName(TEXT("Jealous")):FName(UTF8_TO_TCHAR(WitnessEmpathyName(Empathy)));
     FCollisionQueryParams WitnessParams(SCENE_QUERY_STAT(MoonfallSocialWitnessLOS),false);
     WitnessParams.AddIgnoredActor(Observer);WitnessParams.AddIgnoredActor(Speaker);WitnessParams.AddIgnoredActor(Listener);
     if(!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,SpeakerLocation+EyeOffset,ECC_Visibility,WitnessParams)
         &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams))
-     Observer->RecordAmbientSocialReaction(FName(TEXT("Jealous")),ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
+     Observer->RecordAmbientSocialReaction(WitnessReaction,ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
     break;
    }
   }
