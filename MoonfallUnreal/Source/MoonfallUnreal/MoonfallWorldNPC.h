@@ -145,6 +145,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalInterest() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetPersonalAspiration() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnCommunityEvent() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FString GetInnRegionalTradition() const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnkeeperScheduledEvent() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") FName GetInnEntertainmentRole() const;
  // Optional cosmetic presentation. None/None ends the previous role.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
