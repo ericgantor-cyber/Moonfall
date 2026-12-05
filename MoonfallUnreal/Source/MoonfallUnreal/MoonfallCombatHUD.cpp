@@ -1374,6 +1374,10 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawText(Entry,FLinearColor::White,Left+18,Y+4,nullptr,TextScale*.76f);
      DrawText(FString::Printf(TEXT("LV %d | %s"),D.Level,!bReady?TEXT("UNKNOWN"):bDefeated?TEXT("DEFEATED"):TEXT("ALIVE")),bDefeated?FLinearColor(.60f,.86f,.65f):FLinearColor(.94f,.81f,.48f),Left+Width-112,Y+4,nullptr,TextScale*.72f);
     }
+    FVector Roost;bool bRequiresHunt=false;
+    const bool bLocal=UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),R,Roost,bRequiresHunt);
+    const TCHAR* Track=Hero->TrackedPopulationRegion==R?TEXT("UNTRACK"):bLocal?TEXT("TRACK ROOST"):TEXT("UNAVAILABLE");
+    DrawText(Track,FLinearColor(.94f,.81f,.48f),Left+Width*.5f-45,Top+Height-22,nullptr,.65f);
     DrawText(TEXT("< Scroll"),FLinearColor::White,Left+18,Top+Height-22,nullptr,.65f);
     DrawText(TEXT("Scroll >"),FLinearColor::White,Left+Width-72,Top+Height-22,nullptr,.65f);
     return;
@@ -4219,7 +4223,23 @@ void AMoonfallCombatHUD::DrawHUD()
    }
   }
  }
- if(GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
+ bool bPopulationGuide=false;
+ if(GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240){
+  FVector Roost;bool bRequiresHunt=false;
+  if(UMoonfallDragonPopulationSubsystem::ResolveRoost(GetWorld(),Hero->TrackedPopulationRegion,Roost,bRequiresHunt)){
+   const FVector Delta=Roost-Hero->GetActorLocation();
+   if(!Delta.ContainsNaN()&&FMath::IsFinite(Delta.Size2D())){
+    bPopulationGuide=true;
+    const float X=HudViewport.Width*.5f,Y=82.f,Meters=float(Delta.Size2D()/100.0);
+    const FVector Local=Hero->GetActorRotation().UnrotateVector(Delta.GetSafeNormal2D());
+    HudRect(FLinearColor(.04f,.07f,.11f,.90f),X-145,Y-8,290,43);
+    HudText(FString::Printf(TEXT("%s | %.0fm"),bRequiresHunt?TEXT("Clear dragon lair"):TEXT("Dragon roost"),Meters),FLinearColor(.94f,.82f,.48f),X-137,Y,nullptr,.74f);
+    if(Meters>3.f)Canvas->K2_DrawLine(FVector2D(X,Y+24)*HudScale,FVector2D(X+Local.Y*15,Y+24-Local.X*9)*HudScale,2.f*HudScale,FLinearColor(.94f,.82f,.48f));
+    else HudText(TEXT("Roost nearby"),FLinearColor::White,X-55,Y+19,nullptr,.65f);
+   }
+  }
+ }
+ if(!bPopulationGuide&&GetWorld()&&!Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   FVector Goal;FString Label;
   if(IsValid(Preview)&&Preview->GetDragonObjective(Preview->GetTrackedDragon(),Goal,Label)) {
