@@ -43,7 +43,7 @@ class SfxTests(unittest.TestCase):
         for cue in ("ForgeWork","KitchenWork","TavernServe","TavernEat","TavernDrink"):
             self.assertIn('TEXT("' + cue + '")', npc)
         self.assertIn("if(bForgeWork)UMoonfallSfxSubsystem::Emit", npc)
-        self.assertEqual(len(PROFILES), 66)
+        self.assertEqual(len(PROFILES),68)
 
     def test_exploration_footsteps_and_audio_option(self):
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
@@ -76,7 +76,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("DungeonEntry")',dungeon)
         self.assertIn('TEXT("DungeonChamber")',dungeon)
         self.assertNotIn("SetTimer(",source)
-        self.assertEqual(len(PROFILES),66)
+        self.assertEqual(len(PROFILES),68)
 
     def test_adaptive_music_channels(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -89,7 +89,7 @@ class SfxTests(unittest.TestCase):
         self.assertIn("OptionsSelection==10||OptionsSelection==11",hero)
         self.assertIn('TEXT("Music volume")',hud)
         self.assertIn('TEXT("Ambience volume")',hud)
-        self.assertEqual(len(PROFILES),66)
+        self.assertEqual(len(PROFILES),68)
 
     def test_master_gain_and_bounded_crossfade(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
@@ -104,6 +104,19 @@ class SfxTests(unittest.TestCase):
         self.assertIn('TEXT("Master volume")',hud)
         config = (ROOT / "MoonfallUnreal/Config/DefaultGame.ini").read_text()
         self.assertIn('DirectoriesToAlwaysCook=(Path="/Game/MoonfallAudio/SFX")',config)
+
+    def test_dungeon_acoustic_context_and_filters(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        dungeon = (SRC / "MoonfallDungeonLayout.cpp").read_text()
+        for anchor in ("AcousticDungeons.Num()<64", "InverseTransformPosition(Position)",
+                       "Local.X>=260.0", "Local.Z>=-40.0", "bListenerSubmerged?950.f:7800.f",
+                       "SetLowPassFilterEnabled", "UpdateSfxFilters()", "AmbDungeon", "MusicDungeon",
+                       "!bSubmerged&&!bDungeon", "bDungeon!=bListenerInDungeon"):
+            self.assertIn(anchor,source)
+        self.assertIn("Audio->RegisterDungeon(this)",dungeon)
+        self.assertIn("Audio->UnregisterDungeon(this)",dungeon)
+        self.assertNotIn("TActorIterator",source)
+        self.assertEqual(len(PROFILES),68)
 
 if __name__ == "__main__":
     unittest.main()
