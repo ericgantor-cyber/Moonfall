@@ -1,0 +1,22 @@
+#pragma once
+#include "MoonfallDragonProfiles.h"
+namespace MoonfallDragonRewards {
+struct FReward { const char* Material; const char* Crafted; const char* Description; int KillQuantity,ReportQuantity,Cost; };
+inline constexpr FReward Rewards[]={
+ {"Blood dragon scales","Crimson Fang Talisman","Blood-carved hunting relic",4,2,4},
+ {"Celestial scales","Starforged Circlet","Celestial hunter's ceremonial circlet",5,2,5},
+ {"Abyssal scales","Voidheart Focus","Abyssal crystal focus",5,3,5},
+ {"Bone dragon shards","Ossuary Ward","Carved bone ward",4,2,4},
+ {"Eclipse scales","Twilight Sigil","Shadow-meridian sigil",6,2,6},
+ {"Infernal scales","Hellforged Emblem","Hellforge emblem",5,2,5},
+ {"Ancient moon scales","Silver Moon Pendant","Lunar hunter's pendant",5,3,5},
+ {"Temporal scales","Hourglass Charm","Chronal hunter's charm",5,2,5}
+};
+constexpr const FReward* Get(int Id){return MoonfallDragons::Profile(Id)?&Rewards[Id]:nullptr;}
+constexpr bool Valid(){
+ for(const auto& R:Rewards)
+  if(!*R.Material||!*R.Crafted||!*R.Description||R.KillQuantity<1||R.ReportQuantity<1||R.Cost<1||R.Cost>R.KillQuantity||R.KillQuantity+R.ReportQuantity>12)return false;
+ return true;
+}
+static_assert(sizeof(Rewards)/sizeof(Rewards[0])==MoonfallDragons::Count&&Valid(),"Stable reward catalog");
+}
