@@ -19,6 +19,8 @@ public:
  // This event never changes currency, inventory, recovery or collision.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnInnSpill(bool bDrink);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpillCleaned(bool bDrink);
  // Merchants, blacksmiths, innkeepers and quest givers are protected.
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
