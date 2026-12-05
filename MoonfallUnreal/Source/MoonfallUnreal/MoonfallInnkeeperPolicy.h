@@ -1,0 +1,95 @@
+#pragma once
+// Shared, engine-independent hospitality decisions. No Tick or save schema.
+namespace MoonfallInnkeeper {
+enum class DutyState { Emergency, Storm, Caution, Breakfast, Cleaning, Supplies, Supper, Evening, Rest };
+constexpr DutyState ResolveDuty(float hour,bool danger,bool storm,int regionalDanger){
+ if(danger)return DutyState::Emergency;
+ if(storm)return DutyState::Storm;
+ if(regionalDanger>=65&&regionalDanger<=100)return DutyState::Caution;
+ if(hour>=6&&hour<10)return DutyState::Breakfast;
+ if(hour>=10&&hour<13)return DutyState::Cleaning;
+ if(hour>=13&&hour<17)return DutyState::Supplies;
+ if(hour>=17&&hour<21)return DutyState::Supper;
+ if(hour>=21&&hour<24)return DutyState::Evening;
+ return DutyState::Rest;
+}
+// Staff cues are cosmetic only, never a gameplay requirement.
+enum class StaffRole { Keeper, Cook, Maid };
+enum class StaffAction { None, Welcome, Serve, Inspect, Cook, Prep, Clean, Linen, SetTables };
+constexpr StaffAction StaffWork(StaffRole role,DutyState duty,unsigned seed,bool available){
+ if(!available||duty==DutyState::Emergency||duty==DutyState::Storm||duty==DutyState::Caution||duty==DutyState::Rest)return StaffAction::None;
+ switch(role){
+ case StaffRole::Keeper:
+  return duty==DutyState::Breakfast||duty==DutyState::Supper?StaffAction::Serve:
+    duty==DutyState::Evening?StaffAction::Welcome:StaffAction::Inspect;
+ case StaffRole::Cook:
+  return duty==DutyState::Breakfast||duty==DutyState::Supper||duty==DutyState::Evening?StaffAction::Cook:
+    duty==DutyState::Cleaning&&seed%2u==0u?StaffAction::Clean:StaffAction::Prep;
+ case StaffRole::Maid:
+  if(duty==DutyState::Breakfast)return seed%2u?StaffAction::Serve:StaffAction::Linen;
+  if(duty==DutyState::Cleaning)return seed%2u?StaffAction::Clean:StaffAction::Linen;
+  if(duty==DutyState::Supplies)return seed%2u?StaffAction::Inspect:StaffAction::SetTables;
+  if(duty==DutyState::Supper)return seed%2u?StaffAction::Serve:StaffAction::Clean;
+  return seed%2u?StaffAction::Linen:StaffAction::Serve;
+ }
+ return StaffAction::None;
+}
+static_assert(StaffWork(StaffRole::Cook,DutyState::Breakfast,0,true)==StaffAction::Cook,"Kitchen duty");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Breakfast,0,true)==StaffAction::Linen,"Housekeeping rotation");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Breakfast,1,true)==StaffAction::Serve,"Breakfast service");
+static_assert(StaffWork(StaffRole::Keeper,DutyState::Evening,0,true)==StaffAction::Welcome,"Greeting guests");
+static_assert(StaffWork(StaffRole::Cook,DutyState::Emergency,0,true)==StaffAction::None,"Danger interrupts work cues");
+static_assert(StaffWork(StaffRole::Maid,DutyState::Rest,0,true)==StaffAction::None,"Rest interrupts work cues");
+static_assert(StaffWork(StaffRole::Keeper,DutyState::Supper,0,false)==StaffAction::None,"Conversation interrupts work cues");
+enum class PatronActivity { None, Meal, Drink, Socialize };
+constexpr PatronActivity PatronFor(float Hour,unsigned Seed,bool Eligible,bool Safe){
+ if(!Eligible||!Safe)return PatronActivity::None;
+ // Stagger arrival waves so the common room does not fill at once.
+ if(Hour>=7.f&&Hour<9.f&&Seed%3u==0u)return PatronActivity::Meal;
+ if(Hour>=12.f&&Hour<14.f&&Seed%3u==1u)return PatronActivity::Meal;
+ if(Hour>=18.f&&Hour<20.f&&Seed%3u==2u)return PatronActivity::Meal;
+ if(Hour>=20.f&&Hour<22.f&&Seed%2u==0u)return PatronActivity::Drink;
+ if(Hour>=20.f&&Hour<22.f)return PatronActivity::Socialize;
+ return PatronActivity::None;
+}
+static_assert(PatronFor(7.5f,0,true,true)==PatronActivity::Meal,"Breakfast visitors");
+static_assert(PatronFor(13,1,true,true)==PatronActivity::Meal,"Lunch visitors");
+static_assert(PatronFor(19,2,true,true)==PatronActivity::Meal,"Supper visitors");
+static_assert(PatronFor(21,2,true,true)==PatronActivity::Drink,"Evening drinks");
+static_assert(PatronFor(21,1,true,true)==PatronActivity::Socialize,"Sober patrons");
+static_assert(PatronFor(21,2,true,false)==PatronActivity::None,"Emergency interrupts visitors");
+static_assert(PatronFor(21,2,false,true)==PatronActivity::None,"Role exclusions");
+// A spill is presentation only. Check once on beginning a serving/eating
+// action, or once when that action is interrupted by danger.
+constexpr bool CanSpill(bool carrying,bool starting,bool interruptedByDanger,unsigned seed){
+ return carrying&&(interruptedByDanger||(starting&&seed%16u==0u));
+}
+static_assert(CanSpill(true,true,false,16),"Occasional spill");
+static_assert(!CanSpill(true,true,false,17),"Most servings remain intact");
+static_assert(CanSpill(true,false,true,17),"Startled carrier can spill");
+static_assert(!CanSpill(true,false,false,16),"No repeated spill on unchanged activity");
+static_assert(!CanSpill(false,true,true,0),"Empty hands cannot spill");
+constexpr bool IsDrink(int choice){return choice>=5&&choice<=7;}
+constexpr bool ValidService(int choice){return choice>=3&&choice<=7;}
+constexpr int DrinkDuration(int choice){return choice==5?45:choice==6?75:choice==7?120:0;}
+constexpr float WalkScale(int choice){return choice==5?.95f:choice==6?.9f:choice==7?.8f:1.f;}
+constexpr float RegenScale(int choice){return choice==5?.9f:choice==6?.8f:choice==7?.65f:1.f;}
+constexpr int Price(int choice){return choice==3?25:choice==4?80:choice==5?12:choice==6?25:choice==7?40:0;}
+constexpr float HealthFraction(int choice){return choice==3?.25f:choice==4?.75f:0.f;}
+constexpr float ManaFraction(int choice){return choice==3?0.f:choice==4?.5f:choice==6?.15f:0.f;}
+constexpr float StaminaFraction(int choice){return choice==3?.5f:choice==4?1.f:choice==5?.15f:0.f;}
+static_assert(ResolveDuty(6,false,false,0)==DutyState::Breakfast,"Breakfast shift");
+static_assert(ResolveDuty(10,false,false,0)==DutyState::Cleaning,"Room cleaning");
+static_assert(ResolveDuty(13,false,false,0)==DutyState::Supplies,"Pantry shift");
+static_assert(ResolveDuty(17,false,false,0)==DutyState::Supper,"Supper shift");
+static_assert(ResolveDuty(21,false,false,0)==DutyState::Evening,"Evening shift");
+static_assert(ResolveDuty(0,false,false,0)==DutyState::Rest,"Night shift");
+static_assert(ResolveDuty(18,true,true,90)==DutyState::Emergency,"Danger first");
+static_assert(ResolveDuty(18,false,true,90)==DutyState::Storm,"Storm before regional warning");
+static_assert(ResolveDuty(18,false,false,65)==DutyState::Caution,"Regional danger");
+static_assert(IsDrink(5)&&IsDrink(6)&&IsDrink(7)&&!IsDrink(4)&&!IsDrink(8),"Drink range");
+static_assert(DrinkDuration(5)<DrinkDuration(6)&&DrinkDuration(6)<DrinkDuration(7),"Distinct durations");
+static_assert(WalkScale(7)<WalkScale(6)&&WalkScale(6)<WalkScale(5)&&WalkScale(0)==1.f,"Movement tradeoffs");
+static_assert(RegenScale(7)<RegenScale(6)&&RegenScale(6)<RegenScale(5)&&RegenScale(0)==1.f,"Recovery tradeoffs");
+static_assert(!ValidService(2)&&!ValidService(8)&&Price(3)==25&&Price(4)==80,"Service boundaries");
+}

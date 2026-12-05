@@ -491,6 +491,24 @@ public:
  int32 MerchantSellIndex=0;
  int32 MerchantSellCode=0;
  bool CanOpenCoinMerchant() const;
+ bool CanOpenInnServices() const;
+ bool bInnDrinksMenu=false;
+ int32 ActiveInnDrink=INDEX_NONE;
+ double InnDrinkUntil=0.0;
+ int32 GetActiveInnDrink() const;
+ float GetInnDrinkSecondsRemaining() const;
+ FString GetInnDrinkStatus() const;
+ FString GetInnServiceLabel(int32 Choice) const;
+ bool ChooseInnService(int32 Choice);
+ // Optional authored splash, dropped-food and cleanup presentation.
+ // This event never changes currency, inventory, recovery or collision.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
+ void OnInnSpill(bool bDrink);
+ int32 PendingInnService=INDEX_NONE;
+ double InnConfirmAfter=0.0;
+ int64 InnConfirmWallet=-1;
+ FName InnConfirmResident=NAME_None;
+ void ClearInnConfirmation(){PendingInnService=INDEX_NONE;InnConfirmAfter=0.0;InnConfirmWallet=-1;InnConfirmResident=NAME_None;}
  void SelectMerchantSaleItem(int32 Direction);
  int64 GetMerchantSaleQuote() const;
  FString GetMerchantSaleItemText() const;

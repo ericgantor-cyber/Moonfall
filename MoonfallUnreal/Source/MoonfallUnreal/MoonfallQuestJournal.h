@@ -40,9 +40,47 @@ inline constexpr FResident Residents[] = {
  {"waystation_frost_scholar", "Orin Snowbind", "Frozen Archive", "Winterglass Lodge", 1},
  {"waystation_eclipse_scout", "Sable Nightroad", "Frontier Supplies", "Duskwatch Refuge", 9},
  {"waystation_eclipse_elder", "Vesper Rune", "Eclipse Remnants", "Duskwatch Refuge", 11},
+ // Hospitality contracts: append only; preserve all original resident keys and positions.
+ {"PipHearthfoot_cook", "Elsie Hearth", "Tools for Elsie's Kitchen", "Crossroads", 4},
+ {"PipHearthfoot_maid_1", "Ada Hearth", "A Welcome Room", "Crossroads", 4},
+ {"inn_ashen_ember", "Bram Ashford", "Hearth Repairs", "Ember Hearth", 0},
+ {"inn_ashen_ember_cook", "Tessa Coal", "Iron for the Kitchen", "Ember Hearth", 0},
+ {"inn_ashen_ember_maid_1", "Alba Coal", "Fresh Guest Linens", "Ember Hearth", 0},
+ {"inn_ashen_cinder", "Mara Cinder", "Roadside Relief", "Cinder Cup", 5},
+ {"inn_ashen_cinder_cook", "Oric Pepper", "A Sturdy Cookpot", "Cinder Cup", 5},
+ {"inn_ashen_cinder_maid_1", "Della Ember", "Mending the Rooms", "Cinder Cup", 5},
+ {"inn_moonveil_leaf", "Liora Fern", "Shelter for Wanderers", "Silver Leaf", 2},
+ {"inn_moonveil_leaf_cook", "Nessa Thyme", "Forest Kitchen Tools", "Silver Leaf", 2},
+ {"inn_moonveil_leaf_maid_1", "Faye Fern", "A Clean Refuge", "Silver Leaf", 2},
+ {"inn_moonveil_stag", "Rowan Greenbough", "The Stag's Repairs", "Wandering Stag", 0},
+ {"inn_moonveil_stag_cook", "Galen Moss", "Tools for the Feast", "Wandering Stag", 0},
+ {"inn_moonveil_stag_maid_1", "Iris Brook", "Traveler's Comfort", "Wandering Stag", 0},
+ {"inn_hollows_stone", "Dorian Flint", "Keep the Lantern Lit", "Deep Lantern", 3},
+ {"inn_hollows_stone_cook", "Bera Flint", "Stone Hearth Repairs", "Deep Lantern", 3},
+ {"inn_hollows_stone_maid_1", "Kira Stone", "Rooms Below the Mountain", "Deep Lantern", 3},
+ {"inn_foundry_anvil", "Hilda Copper", "The Copper Hearth", "Copper Anvil", 3},
+ {"inn_foundry_anvil_cook", "Merrin Brass", "Kitchen Forge Supplies", "Copper Anvil", 3},
+ {"inn_foundry_anvil_maid_1", "Nora Brass", "Polish and Repair", "Copper Anvil", 3},
+ {"inn_foundry_spark", "Ronan Forge", "A Roof against the Ash", "Soot and Spark", 0},
+ {"inn_foundry_spark_cook", "Jory Soot", "A Better Cooking Rack", "Soot and Spark", 0},
+ {"inn_foundry_spark_maid_1", "Rina Soot", "Clear the Soot", "Soot and Spark", 0},
+ {"inn_frost_glass", "Freya Snow", "Shelter from the Cold", "Winter Hearth", 10},
+ {"inn_frost_glass_cook", "Astrid Snow", "Winter Kitchen Stock", "Winter Hearth", 10},
+ {"inn_frost_glass_maid_1", "Talia Snow", "Warm Beds", "Winter Hearth", 10},
+ {"inn_frost_wolf", "Torin Frost", "A Safe Winter Stop", "White Wolf", 0},
+ {"inn_frost_wolf_cook", "Borin Frost", "Repair the Stewpot", "White Wolf", 0},
+ {"inn_frost_wolf_maid_1", "Willa Frost", "Mend the Blankets", "White Wolf", 0},
+ {"inn_eclipse_moon", "Selene Dusk", "A Light in the Eclipse", "Last Moon", 9},
+ {"inn_eclipse_moon_cook", "Vela Dusk", "The Midnight Kitchen", "Last Moon", 9},
+ {"inn_eclipse_moon_maid_1", "Zella Moon", "Nightfall Guest Rooms", "Last Moon", 9},
+ {"inn_eclipse_raven", "Lucan Night", "The Raven's Refuge", "Black Raven", 0},
+ {"inn_eclipse_raven_cook", "Corvin Ash", "Repair the Oven", "Black Raven", 0},
+ {"inn_eclipse_raven_maid_1", "Cora Raven", "Rooms for the Road", "Black Raven", 0},
 };
 inline constexpr int ResidentCount = static_cast<int>(sizeof(Residents) / sizeof(Residents[0]));
-static_assert(ResidentCount == 27, "Match the current resident save whitelist");
+inline constexpr int OriginalResidentCount=27;
+inline constexpr int HospitalityContractCount=35;
+static_assert(ResidentCount == OriginalResidentCount+HospitalityContractCount, "Match resident save whitelist");
 
 // Match AMoonfallWorldNPC::GetContractSalvageCost, including the Guide exception.
 constexpr int Cost(int Index) {

@@ -319,6 +319,16 @@ int main(){
   assert(updates==20);
  }
  for(int i=0;i<80;++i)assert(crowdedVisits[i]==(i<40?2:0));
+ // Full expanded hospitality registry: every resident receives a turn.
+ int expandedVisits[ResidentRegistryBudget]={};
+ nextCursor=0;
+ for(int pulse=0;pulse<7;++pulse){
+  int updates=0;
+  nextCursor=ProcessNearbyResidents(nextCursor,ResidentRegistryBudget,
+   [](int){return true;},[&](int i){++expandedVisits[i];++updates;});
+  assert(updates==ResidentBudget);
+ }
+ for(int i=0;i<ResidentRegistryBudget;++i)assert(expandedVisits[i]>=1&&expandedVisits[i]<=2);
  // Sparse/empty/invalid registries must not run any routines or divide by 0.
  int calls=0;
  assert(ProcessNearbyResidents(17,0,
@@ -457,6 +467,20 @@ int main(){
         self.assertNotIn("TActorIterator",movement)
         self.assertNotIn("SetTimer",movement)
 
+    def test_hospitality_staff_cues_use_existing_rig_and_pulse(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallInnkeeperPolicy.h").read_text()
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        cue=movement.split("FName StaffCue=NAME_None;",1)[1].split("using MoonfallInnkeeper::PatronActivity;",1)[0]
+        for guard in ("!bInConversation", "!bHoldCompanion", "!bCompanionDowned", "!bSheltering", "Regional==RegionRoutine::Normal", "NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal", "HasPresentationCue", "StaffCue!=LastStaffPresentationCue"):
+            self.assertIn(guard,cue)
+        self.assertLess(cue.index("StopPresentationCue(Previous)"),cue.index("PlayPresentationCue(StaffCue)"))
+        for role in ("Inn.Cook","Inn.Prep","Inn.Clean","Inn.Linen","Inn.SetTables","Inn.Serve","Inn.Welcome"):
+            self.assertIn(role,cue)
+        self.assertIn("StaffWork(StaffRole::Cook,DutyState::Emergency,0,true)==StaffAction::None",policy)
+        self.assertNotIn("SetTimer",cue)
+        self.assertNotIn("AddActorWorldOffset",cue)
+
     def test_alerted_residents_can_move_near_hero_without_interrupting_talk(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         npc_h=(SRC/"MoonfallWorldNPC.h").read_text()
@@ -465,9 +489,11 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint)",movement)
         self.assertIn("PauseResidentMotion(",movement)
-        self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
+        self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
+        self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
+        self.assertIn("FMath::Square(180.0):bNearHero",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
@@ -496,7 +522,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split(
-            "void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+            "UStaticMeshComponent* AMoonfallUnrealGameMode::CreateInnSpillVisual(",1)[0]
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split(
             "void AMoonfallUnrealGameMode::SpawnDungeonBatch()",1)[0]
         self.assertIn("TInlineAllocator<MoonfallLivingSimulation::ResidentBudget>> SocialCandidates",pulse)
@@ -1344,7 +1370,7 @@ int main(){
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split(
             "void AMoonfallUnrealGameMode::SpawnDungeonBatch()",1)[0]
         self.assertIn("constexpr int ResidentBudget=20;",policy)
-        self.assertIn("constexpr int ResidentRegistryBudget=80;",policy)
+        self.assertIn("constexpr int ResidentRegistryBudget=128;",policy)
         self.assertIn("ResidentWindowIndex(int cursor,int step,int registered)",policy)
         self.assertIn("int32 NextResidentPulseIndex = 0;",header)
         self.assertIn("ProcessNearbyResidents(",pulse)
@@ -1376,7 +1402,7 @@ int main(){
         self.assertNotIn("Checked <",search)
         self.assertIn("Candidate->CanHeroInteract(this)",search)
         self.assertIn("DistSq < BestDistSq",search)
-        self.assertIn("constexpr int ResidentRegistryBudget=80;",policy)
+        self.assertIn("constexpr int ResidentRegistryBudget=128;",policy)
         self.assertIn("Visitor->bAmbientVisitor=true;",mode)
         # Nearest-NPC lookups are input-triggered, never performed per frame.
         self.assertIn("AMoonfallWorldNPC* Resident = GetNearestResidentNPC();",
@@ -1704,7 +1730,7 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
@@ -2794,7 +2820,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))

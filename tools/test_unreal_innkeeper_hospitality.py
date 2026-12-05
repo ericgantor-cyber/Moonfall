@@ -1,0 +1,212 @@
+"""Source-level integration checks for native inn hospitality (not gameplay tests)."""
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "MoonfallUnreal/Source/MoonfallUnreal"
+class InnkeeperIntegration(unittest.TestCase):
+    def test_role_and_bounded_pulse(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        self.assertIn('SocialRole==FName(TEXT("Innkeeper"))', npc)
+        self.assertIn("LivingIntent=InnActivity", npc)
+        self.assertIn("bRoutineHome=true", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+        self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
+        self.assertIn("if(IsProtectedResident())return 0.f", npc)
+
+    def test_regional_service_identity_does_not_change_quest_whitelist(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        import re
+        allowlist = hero.split("bool IsRegionalInnServiceResident(FName Id)",1)[1].split("bool AMoonfallHeroPawn::CanOpenInnServices()",1)[0]
+        ids = re.findall(r'FName\(TEXT\("(inn_[a-z_]+)"\)\)', allowlist)
+        self.assertEqual(len(ids), 11)
+        self.assertEqual(len(set(ids)), 11)
+        self.assertNotIn("inn_shiverwake", allowlist)
+        gate = hero.split("bool AMoonfallHeroPawn::CanOpenInnServices() const",1)[1].split("int32 AMoonfallHeroPawn::GetActiveInnDrink()",1)[0]
+        self.assertIn("IsNamedMoonfallResident(Resident->ResidentId)||IsRegionalInnServiceResident(Resident->ResidentId)", gate)
+        self.assertIn('Resident->SocialRole==FName(TEXT("Innkeeper"))', gate)
+        self.assertIn('!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))', gate)
+        journal = (ROOT / "MoonfallQuestJournal.h").read_text()
+        self.assertIn("OriginalResidentCount=27", journal)
+        self.assertIn("HospitalityContractCount=35", journal)
+
+    def test_cook_duties_and_protection(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        self.assertIn('if(SocialRole==FName(TEXT("Cook")))return true;', npc)
+        self.assertIn("LivingIntent=CookActivity", npc)
+        self.assertIn("return CookActivity(Now", npc)
+        for duty in ("Cooking Breakfast", "Cleaning Kitchen and Preparing Lunch", "Preparing Ingredients and Stock", "Cooking Supper", "Securing the Kitchen"):
+            self.assertIn(duty, npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+
+    def test_maid_duties_and_protection(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        self.assertIn('if(SocialRole==FName(TEXT("Maid")))return true;', npc)
+        self.assertIn("LivingIntent=MaidActivity", npc)
+        self.assertIn("return MaidActivity(Now", npc)
+        for duty in ("Making Beds", "Cleaning Guest Rooms", "Washing Linens", "Serving Supper", "Serving Drinks", "Helping Guests Find Shelter"):
+            self.assertIn(duty, npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+
+    def test_transaction_order_and_confirmation(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        service = hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        for guard in ("HasAuthority()", "CanHeroInteract(this)", "IsRecentlyInCombatForAmbientAI()", "bWorldProgressSaveInProgress", "Candidate.Debit(Price(Choice))", "InnConfirmWallet!=WalletCopper", "InnConfirmResident!=Resident->ResidentId", "FPlatformTime::Seconds()<InnConfirmAfter"):
+            self.assertIn(guard, service)
+        self.assertLess(service.index("if(!SaveWorldProgress()){WalletCopper=Before;"), service.index("Health=NewHealth;Mana=NewMana;Stamina=NewStamina;"))
+        self.assertIn("if(CanOpenInnServices())return 6;", hero)
+        self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();bInnDrinksMenu=false;", hero)
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
+        self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
+
+    def test_twelve_inns_have_distinct_menus_without_repricing(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        import re
+        menu = hero.split("const TCHAR* InnMenuName(",1)[1].split("bool IsRegionalInnServiceResident",1)[0]
+        rows = re.findall(r'\{TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\),TEXT\("([^"]+)"\)\}', menu)
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(len({row[0] for row in rows}), 12)
+        for column in range(1, 5):
+            self.assertEqual(len({row[column] for row in rows}), 12)
+        self.assertIn("InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice)", hero)
+        self.assertIn("Candidate.Debit(Price(Choice))", hero)
+        self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
+
+    def test_spill_visual_lifetime_and_ground_projection(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        visual = mode.split("UStaticMeshComponent* AMoonfallUnrealGameMode::CreateInnSpillVisual(",1)[1].split("void AMoonfallUnrealGameMode::PruneInnSpills(",1)[0]
+        for guard in ("NM_DedicatedServer", "LineTraceSingleByChannel", "Ground.ImpactNormal.Z<.95", "AddIgnoredActor", "ECollisionEnabled::NoCollision", "SetCanEverAffectNavigation(false)", "SetCastShadow(false)", "RF_Transient"):
+            self.assertIn(guard, visual)
+        self.assertNotIn("SpawnActor", visual)
+        self.assertIn("Incident.Visual=CreateInnSpillVisual(Position,bDrink)", mode)
+        prune = mode.split("void AMoonfallUnrealGameMode::PruneInnSpills(",1)[1].split("void AMoonfallUnrealGameMode::RecordInnSpill(",1)[0]
+        self.assertLess(prune.index("Visual->DestroyComponent()"), prune.index("It.RemoveCurrent()"))
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertLess(clean.index("Visual->DestroyComponent()"), clean.index("InnSpills.Remove(Settlement)"))
+        end = mode.split("void AMoonfallUnrealGameMode::EndPlay(",1)[1].split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[0]
+        self.assertIn("InnSpills.Empty()", end)
+        self.assertIn("Visual->DestroyComponent()", end)
+
+    def test_cleanup_requires_sustained_work_before_removal(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        begin = mode.split("bool AMoonfallUnrealGameMode::BeginInnSpillCleanup(",1)[1].split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[0]
+        for token in ("Incident->Cleaner.Get()!=Maid", "FMath::Square(150.0)", "Incident->CleaningStartedAt=-1.0;return false;", "Incident->CleaningStartedAt=Now"):
+            self.assertIn(token, begin)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertLess(clean.index("Claim->CleaningStartedAt<0.0"), clean.index("InnSpills.Remove(Settlement)"))
+        self.assertIn("(Claim->bDrink?8.0:12.0)", clean)
+        self.assertLess(npc.index("Mode->BeginInnSpillCleanup(SettlementId,this)"), npc.index("Mode->CleanInnSpill(SettlementId,this)"))
+
+    def test_nearby_spill_reactions_are_local_and_edge_triggered(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        header = (ROOT / "MoonfallWorldNPC.h").read_text()
+        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("if(IsActorBeingDestroyed()||bAtInn)return;",1)[0]
+        for guard in ("bPatronRole||bInnkeeper||bCook||bMaid", "bSafePatron", "NM_DedicatedServer", "GetInnSpill(SettlementId", "FMath::Square(250.0)", "bNearbySpill&&!bNoticedNearbyInnSpill", "bNoticedNearbyInnSpill=bNearbySpill", "OnNearbyInnSpill(bDrinkSpill)"):
+            self.assertIn(guard, reaction)
+        self.assertNotIn("SpawnActor", reaction)
+        self.assertNotIn("SetActorLocation", reaction)
+        self.assertIn("void OnNearbyInnSpill(bool bDrink);", header)
+        self.assertLess(npc.index("OnNearbyInnSpill(bDrinkSpill)"), npc.index("if(IsActorBeingDestroyed()||bAtInn)return;"))
+        safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
+        self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
+
+    def test_cleanup_has_one_worker_and_a_progress_lease(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        claim = mode.split("bool AMoonfallUnrealGameMode::ClaimInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::ReleaseInnSpill(",1)[0]
+        for guard in ("Incident->Cleaner.Get()!=Maid", "Incident->ClaimUntil>Now", "DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq", "Incident->ClaimUntil=Now+24.0", "Incident->StalledCleaner.Get()==Maid&&Incident->StalledUntil>Now","Incident->StalledUntil=Now+16.0"):
+            self.assertIn(guard, claim)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn("Claim->Cleaner.Get()!=Maid", clean)
+        self.assertIn("Claim->ClaimUntil<=GetWorld()->GetTimeSeconds()", clean)
+        self.assertIn("Mode->ClaimInnSpill(SettlementId,this)", npc)
+        self.assertIn("if(bMaid&&(!bSafePatron||!bUsePersonalityRoutines))", npc)
+        self.assertIn("Mode->ReleaseInnSpill(SettlementId,this)", npc)
+
+    def test_spill_incidents_are_bounded_and_cleaned_by_nearby_maids(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        record = mode.split("void AMoonfallUnrealGameMode::RecordInnSpill(",1)[1].split("bool AMoonfallUnrealGameMode::GetInnSpill(",1)[0]
+        for guard in ("!HasAuthority()", "Settlement.IsNone()", "Position.ContainsNaN()", "bNearInn", "InnSpills.Contains(Settlement)", "InnSpills.Num()>=24", "Now+120.0"):
+            self.assertIn(guard, record)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn('Maid->SocialRole!=FName(TEXT("Maid"))', clean)
+        self.assertIn("FMath::Square(150.0)", clean)
+        self.assertIn("InnSpills.Remove(Settlement)>0", clean)
+        self.assertIn("if(bMaid&&bSafePatron&&bUsePersonalityRoutines)", npc)
+        self.assertIn("if(bCleanup)Target=CleanupTarget;", npc)
+        self.assertIn("OnInnSpillCleaned(bDrinkSpill)", npc)
+        self.assertIn("RecordInnSpill(Resident->SettlementId", hero)
+        self.assertNotIn("SpawnActor", record)
+
+    def test_spills_are_cosmetic_and_edge_triggered(self):
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        self.assertIn("starting&&seed%16u==0u", policy)
+        self.assertIn("!CanSpill(true,false,false,16)", policy)
+        for cue in ("Inn.Serve","Inn.Cook","Inn.Prep","Inn.Eat","Inn.Drink"):
+            self.assertIn(cue, npc)
+        self.assertIn("if(StaffCue!=LastStaffPresentationCue)", npc)
+        self.assertIn("if(PatronCue!=LastPatronPresentationCue)", npc)
+        self.assertIn("bInterrupted&&CarryingStaff(Previous)", npc)
+        self.assertIn("bInterrupted&&CarryingPatron(Previous)", npc)
+        service = hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        self.assertLess(service.index("if(!SaveWorldProgress())"), service.index("OnInnSpill(bDrink)"))
+        self.assertLess(service.index("Health=NewHealth"), service.index("OnInnSpill(bDrink)"))
+        self.assertIn("CanSpill(Choice==3||bDrink,true,false", service)
+        for name in ("MoonfallHeroPawn.h","MoonfallWorldNPC.h"):
+            self.assertIn("void OnInnSpill(bool bDrink);", (ROOT / name).read_text())
+
+    def test_drinks_menu_and_intoxication(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("if(bInnDrinksMenu)return 4;", "ChooseInnService(Choice+5)", "IsDrink(Choice)!=bInnDrinksMenu", "bDrink&&GetActiveInnDrink()!=INDEX_NONE", "WalkScale(GetActiveInnDrink())", "RegenScale(GetActiveInnDrink())", "ActiveInnDrink=INDEX_NONE;InnDrinkUntil=0.0;"):
+            self.assertIn(token, hero)
+        self.assertIn('Names[5]=TEXT("Drinks menu")', hud)
+        self.assertIn("GetInnDrinkStatus()", hud)
+        self.assertIn("DrinkDuration(5)<DrinkDuration(6)", policy)
+        self.assertIn("WalkScale(7)<WalkScale(6)", policy)
+
+    def test_guest_rest_presentation_requires_arrival(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        gate = npc.split("const bool bAtGuestLodging=",1)[1].split("const FName PatronCue=",1)[0]
+        for guard in ("bGuest", "!bVisiting", "!bReturningFromInn", "bSafePatron", 'LivingIntent==TEXT("Resting in Lodging")', "FMath::Square(38.0)", "AuthoredHomeLocation.Z"):
+            self.assertIn(guard, gate)
+        self.assertIn('bAtGuestLodging?FName(TEXT("Inn.Rest"))', npc)
+        self.assertIn("else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", npc)
+
+    def test_gathering_station_allocation_is_bounded_and_prioritizes_guests(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        station = mode.split("TMap<FName,uint8> InnOccupiedStations;",1)[1].split("const int32 ResidentCountAtStart",1)[0]
+        self.assertIn("for(int32 Pass=0;Pass<2;++Pass)", station)
+        self.assertIn('if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;', station)
+        self.assertIn("if(Occupied&Bit)continue;", station)
+        self.assertIn("Occupied|=Bit;", station)
+        self.assertIn("Attempt<UE_ARRAY_COUNT(Stations)", station)
+        self.assertIn("FMath::Square(900.0)", station)
+        self.assertIn("!bCombatNearby&&!Hero->bResidentContextOpen", station)
+        self.assertNotIn("TActorIterator", station)
+        import re
+        slots = re.findall(r'FVector\((-?\d+),(-?\d+),0\)', station)
+        self.assertEqual(len(set(slots)), 8)
+        for i, (x,y) in enumerate(slots):
+            for ox,oy in slots[:i]:
+                self.assertGreaterEqual((int(x)-int(ox))**2+(int(y)-int(oy))**2, 200**2)
+
+    def test_patron_visits_use_existing_budget_and_validated_movement(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        policy = (ROOT / "MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("PatronFor(PatronHour", "bSafePatron", "if(bVisiting)Target=*InnGatheringPoint", "else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", "if(IsActorBeingDestroyed()||bAtInn)return", "StopPresentationCue(Previous)", "FMath::Square(900.0)"):
+            self.assertIn(token, npc)
+        for token in ("TMap<FName,FVector> InnHomes", "InnHomes.Find(Guest->SettlementId)", "InnStations.Find(NPC)", "Bond,bGuide,bHold,GatheringPoint", "ProcessNearbyResidents("):
+            self.assertIn(token, mode)
+        self.assertIn("PatronFor(21,2,true,false)==PatronActivity::None", policy)
+        self.assertIn("PatronFor(21,2,false,true)==PatronActivity::None", policy)
+
+if __name__ == "__main__":
+    unittest.main()

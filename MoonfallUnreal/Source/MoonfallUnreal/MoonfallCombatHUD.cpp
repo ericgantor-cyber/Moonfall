@@ -1033,6 +1033,10 @@ void AMoonfallCombatHUD::DrawHUD()
      TEXT("Close"), TEXT("Report deeds"), TEXT("Talents") };
    if(Hero->CanOfferResidentMoralChoice())Names[3]=TEXT("Moral decision");
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
+   if(Hero->CanOpenInnServices()){
+    Names[3]=Hero->GetInnServiceLabel(3);Names[4]=Hero->GetInnServiceLabel(4);Names[5]=TEXT("Drinks menu");
+    if(Hero->bInnDrinksMenu){for(int32 I=0;I<3;++I)Names[I]=Hero->GetInnServiceLabel(I+5);Names[3]=TEXT("Back to inn");}
+   }
    if(Hero->bResidentMerchantMenu){
     const int32 Mode=Hero->MerchantTradeMode;
     const FString Quote=Hero->GetMerchantTradeQuoteText();
@@ -1137,7 +1141,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if (Row == Hero->ResidentContextSelection)
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
-    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bRecipeDetail && Row==0 && !bRecipeReady) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && !Hero->bInnDrinksMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
@@ -1147,6 +1151,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const FString ContextStatus=bIslandTrader ? FString::Printf(TEXT("Credits %d | Tonics %d/3 | Rep %d"),IslandPreview->GetIslandCredits(),IslandPreview->GetBreathingTonicCharges(),IslandPreview->GetIslandReputation())
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
+   if(Hero->bInnDrinksMenu)DisplayContext=Hero->GetInnDrinkStatus().IsEmpty()?TEXT("TAVERN | Choose a drink"):Hero->GetInnDrinkStatus();
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
    if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
@@ -4867,6 +4872,9 @@ void AMoonfallCombatHUD::DrawHUD()
     FLinearColor(1.f,0.80f,0.40f),
     CX + Radius + 14.f, CY + 15.f, nullptr, 0.82f * LabelScale);
  }
+ const FString InnDrinkStatus=Hero->GetInnDrinkStatus();
+ if(!InnDrinkStatus.IsEmpty()&&!bCompactScreen)
+  HudText(InnDrinkStatus,FLinearColor(1.f,.78f,.42f),CX+Radius+14.f,CY-7.f,nullptr,.80f*LabelScale);
  // Subtle, nonflashing right-hand readout. No extra HUD panels or asset changes.
  if (!bCompactScreen) {
   // Show the actual readied spell, not an ambiguous generic "SPELL".

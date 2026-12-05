@@ -18,6 +18,7 @@
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallQuestJournal.h"
 #include "MoonfallChronicle.h"
+#include "MoonfallInnkeeperPolicy.h"
 
 AMoonfallWorldNPC::AMoonfallWorldNPC() {
  PrimaryActorTick.bCanEverTick = false;
@@ -33,6 +34,51 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  Greeting = FText::FromString(TEXT("The road stretches on. Need directions?"));
 }
 namespace {
+ FString InnActivity(float Now,bool bDanger,bool bStorm,int32 RegionalDanger) {
+  using namespace MoonfallInnkeeper;
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f),bDanger,bStorm,RegionalDanger);
+  switch(Duty){
+   case DutyState::Emergency:return TEXT("Sheltering Guests");
+   case DutyState::Storm:return TEXT("Checking Doors");
+   case DutyState::Caution:return TEXT("Watching the Common Room");
+   case DutyState::Breakfast:return TEXT("Preparing Breakfast");
+   case DutyState::Cleaning:return TEXT("Cleaning Rooms");
+   case DutyState::Supplies:return TEXT("Checking Supplies");
+   case DutyState::Supper:return TEXT("Serving Supper");
+   case DutyState::Evening:return TEXT("Welcoming Travelers");
+   default:return TEXT("Resting at the Inn");
+  }
+ }
+ FString CookActivity(float Now,bool bDanger,bool bStorm,int32 RegionalDanger) {
+  using namespace MoonfallInnkeeper;
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f),bDanger,bStorm,RegionalDanger);
+  switch(Duty){
+   case DutyState::Emergency:return TEXT("Securing the Kitchen");
+   case DutyState::Storm:return TEXT("Tending the Hearth");
+   case DutyState::Caution:return TEXT("Preparing Emergency Meals");
+   case DutyState::Breakfast:return TEXT("Cooking Breakfast");
+   case DutyState::Cleaning:return TEXT("Cleaning Kitchen and Preparing Lunch");
+   case DutyState::Supplies:return TEXT("Preparing Ingredients and Stock");
+   case DutyState::Supper:return TEXT("Cooking Supper");
+   case DutyState::Evening:return TEXT("Preparing Late Meals");
+   default:return TEXT("Resting after Kitchen Shift");
+  }
+ }
+ FString MaidActivity(float Now,unsigned Seed,bool bDanger,bool bStorm,int32 RegionalDanger) {
+  using namespace MoonfallInnkeeper;
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f),bDanger,bStorm,RegionalDanger);
+  switch(Duty){
+   case DutyState::Emergency:return TEXT("Helping Guests Find Shelter");
+   case DutyState::Storm:return TEXT("Drying Floors and Linens");
+   case DutyState::Caution:return TEXT("Preparing Safe Guest Rooms");
+   case DutyState::Breakfast:return Seed%2u?TEXT("Serving Breakfast"):TEXT("Making Beds");
+   case DutyState::Cleaning:return Seed%2u?TEXT("Cleaning Guest Rooms"):TEXT("Washing Linens");
+   case DutyState::Supplies:return Seed%2u?TEXT("Restocking Guest Supplies"):TEXT("Setting Tables");
+   case DutyState::Supper:return Seed%2u?TEXT("Serving Supper"):TEXT("Clearing Tables");
+   case DutyState::Evening:return Seed%2u?TEXT("Preparing Guest Rooms"):TEXT("Serving Drinks");
+   default:return TEXT("Resting after Housekeeping Shift");
+  }
+ }
  bool IsMerchantServiceRole(FName Role) {
   return Role==FName(TEXT("Merchant"))||Role==FName(TEXT("Blacksmith"))
       ||Role==FName(TEXT("Innkeeper"));
@@ -45,6 +91,8 @@ bool AMoonfallWorldNPC::IsProtectedResident() const {
    if(ResidentId==FName(UTF8_TO_TCHAR(Entry.Id))){bQuestContract=true;break;}
   }
  }
+ if(SocialRole==FName(TEXT("Cook")))return true; // Keep essential food service staffed.
+ if(SocialRole==FName(TEXT("Maid")))return true; // Preserve inn housekeeping services.
  return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
      bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")),
      SocialRole==FName(TEXT("Blacksmith")),SocialRole==FName(TEXT("Innkeeper")));
@@ -237,7 +285,7 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
+                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
@@ -384,6 +432,164 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // change. Ordinary residents return home when resting or on a meal break.
   if (bMerchant || bScout || bGuard || bInConversation) bRoutineHome=false;
  }
+ const bool bInnkeeper=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper"));
+ if(bInnkeeper&&!bInConversation&&!bHoldCompanion){
+  LivingIntent=InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  // Keep the innkeeper at the authored service location: no invented room waypoints.
+  bRoutineHome=true;
+ }
+ const bool bCook=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Cook"));
+ if(bCook&&!bInConversation&&!bHoldCompanion){
+  LivingIntent=CookActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  bRoutineHome=true;
+ }
+ const bool bMaid=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid"));
+ if(bMaid&&!bInConversation&&!bHoldCompanion){
+  LivingIntent=MaidActivity(Now,GetTypeHash(ResidentId),Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  bRoutineHome=true;
+ }
+ // Staff work uses existing cosmetic cue slots and only fires on transitions.
+ using namespace MoonfallInnkeeper;
+ FName StaffCue=NAME_None;
+ if((bInnkeeper||bCook||bMaid)&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned
+      &&!bSheltering&&!bHoldPost&&Regional==RegionRoutine::Normal
+      &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0)){
+  const auto Duty=ResolveDuty(FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f),
+      Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+  const auto Work=StaffWork(bCook?StaffRole::Cook:bMaid?StaffRole::Maid:StaffRole::Keeper,Duty,GetTypeHash(ResidentId),true);
+  switch(Work){
+   case StaffAction::Welcome:StaffCue=FName(TEXT("Inn.Welcome"));break;
+   case StaffAction::Serve:StaffCue=FName(TEXT("Inn.Serve"));break;
+   case StaffAction::Inspect:StaffCue=FName(TEXT("Inn.Inspect"));break;
+   case StaffAction::Cook:StaffCue=FName(TEXT("Inn.Cook"));break;
+   case StaffAction::Prep:StaffCue=FName(TEXT("Inn.Prep"));break;
+   case StaffAction::Clean:StaffCue=FName(TEXT("Inn.Clean"));break;
+   case StaffAction::Linen:StaffCue=FName(TEXT("Inn.Linen"));break;
+   case StaffAction::SetTables:StaffCue=FName(TEXT("Inn.SetTables"));break;
+   default:break;
+  }
+  // Logical work is independent of optional rig assets.
+ }
+ // Keep an active cleaning montage during the normal staff-duty evaluation.
+ // Cleanup is revalidated below, and the cue is released if the task ends.
+ if(bMaid&&LastStaffPresentationCue==FName(TEXT("Inn.CleanSpill"))
+    &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+   FVector SpillPosition;bool bDrinkSpill=false;
+   if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
+      &&FVector::DistSquared2D(GetActorLocation(),SpillPosition)<=FMath::Square(150.0)
+      &&FMath::Abs(GetActorLocation().Z-SpillPosition.Z)<=100.0)
+    StaffCue=LastStaffPresentationCue;
+  }
+ }
+ if(StaffCue!=LastStaffPresentationCue){
+  const FName Previous=LastStaffPresentationCue;
+  LastStaffPresentationCue=StaffCue;
+  // A transition is a single opportunity; never roll on an unchanged cue.
+  const auto CarryingStaff=[](FName Cue){
+   return Cue==FName(TEXT("Inn.Serve"))||Cue==FName(TEXT("Inn.Cook"))||Cue==FName(TEXT("Inn.Prep"));
+  };
+  const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bSpill=CanSpill(CarryingStaff(StaffCue)|| (bInterrupted&&CarryingStaff(Previous)),
+     CarryingStaff(StaffCue),bInterrupted&&CarryingStaff(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now));
+  if(bSpill){
+   const bool bDrinkSpill=!bCook&&(bMaid||bInnkeeper)&&FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f)>=20.f;
+   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
+   if(IsActorBeingDestroyed())return;
+  }
+  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+   if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+   if(!StaffCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(StaffCue))CharacterRig->PlayPresentationCue(StaffCue);
+   if(IsActorBeingDestroyed())return;
+  }
+ }
+ using MoonfallInnkeeper::PatronActivity;
+ const bool bGuest=SocialRole==FName(TEXT("Guest"));
+ const bool bPatronRole=bGuest||SocialRole==FName(TEXT("Citizen"))||SocialRole==FName(TEXT("Scholar"))
+    ||SocialRole==FName(TEXT("Tinker"))||SocialRole==FName(TEXT("Elder"));
+ const bool bSafePatron=!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal
+    &&!MoonfallLivingSimulation::Severe(Weather);
+ const float PatronHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+ // Named lodging guests use the same budgeted visit and return behavior.
+ // Sequential guest IDs distribute the meal waves across the three slots.
+ const unsigned PatronSeed=bGuest?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*ResidentId.ToString().Right(1))-1)):GetTypeHash(ResidentId);
+ const auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,PatronSeed,
+    bUsePersonalityRoutines&&bPatronRole&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
+    bSafePatron&&InnGatheringPoint&&!InnGatheringPoint->ContainsNaN()
+    &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(900.0)
+    &&FMath::Abs(InnGatheringPoint->Z-AuthoredHomeLocation.Z)<=50.0);
+ const bool bVisiting=Patron!=PatronActivity::None;
+ const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
+    &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
+ if(bVisiting){
+  bReturningFromInn=true;
+  LivingIntent=!bAtInn?TEXT("Visiting Inn"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
+      Patron==PatronActivity::Drink?TEXT("Drinking at Inn"):TEXT("Socializing at Inn");
+ }else if(bReturningFromInn&&!bInConversation&&!bHoldCompanion){
+  if(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0))bReturningFromInn=false;
+  else if(bSafePatron)LivingIntent=TEXT("Returning from Inn");
+ }
+ if(bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron){
+  LivingIntent=PatronHour<6.f||PatronHour>=22.f?TEXT("Resting in Lodging"):TEXT("Relaxing near the Inn");
+  bRoutineHome=true;
+ }
+ // Play optional one-shot authored presentation only on arrival/activity change.
+ // No montage is created by the policy, and missing rigs remain functional.
+ const bool bAtGuestLodging=bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron
+    &&LivingIntent==TEXT("Resting in Lodging")
+    &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
+    &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
+ const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):!bAtInn?NAME_None:
+    Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
+    Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
+ if(PatronCue!=LastPatronPresentationCue){
+  const FName Previous=LastPatronPresentationCue;LastPatronPresentationCue=PatronCue;
+  const auto CarryingPatron=[](FName Cue){
+   return Cue==FName(TEXT("Inn.Eat"))||Cue==FName(TEXT("Inn.Drink"));
+  };
+  const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  if(CanSpill(CarryingPatron(PatronCue)||(bInterrupted&&CarryingPatron(Previous)),
+       CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))){
+   const bool bDrinkSpill=(bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink"));
+   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
+   if(IsActorBeingDestroyed())return;
+  }
+  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+   if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+   if(!PatronCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
+       &&CharacterRig->HasPresentationCue(PatronCue))CharacterRig->PlayPresentationCue(PatronCue);
+  }
+ }
+ if(IsActorBeingDestroyed())return;
+ // A nearby spill may prompt a brief reaction without interrupting movement,
+ // transactions or combat. Reuse the resident pulse; no new actor scan.
+ if((bPatronRole||bInnkeeper||bCook||bMaid)&&bUsePersonalityRoutines){
+  bool bNearbySpill=false,bDrinkSpill=false;
+  if(bSafePatron&&GetNetMode()!=NM_DedicatedServer){
+   if(const auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+    FVector SpillPosition;
+    bNearbySpill=Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill)
+       &&FVector::DistSquared2D(GetActorLocation(),SpillPosition)<=FMath::Square(250.0)
+       &&FMath::Abs(GetActorLocation().Z-SpillPosition.Z)<=100.0;
+   }
+  }
+  const bool bNewReaction=bNearbySpill&&!bNoticedNearbyInnSpill;
+  bNoticedNearbyInnSpill=bNearbySpill;
+  if(bNewReaction){
+   OnNearbyInnSpill(bDrinkSpill);
+   if(IsActorBeingDestroyed())return;
+  }
+ }
+ if(IsActorBeingDestroyed()||bAtInn)return;
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");return;
@@ -393,8 +599,49 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ // Housekeeping responds to actual incidents using the same safe movement
+ // envelope. No additional actor tick or navigation task is introduced.
+ FVector CleanupTarget=FVector::ZeroVector;
+ bool bCleanup=false;
+ if(bMaid&&(!bSafePatron||!bUsePersonalityRoutines)){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->ReleaseInnSpill(SettlementId,this);
+ }
+ if(bMaid&&bSafePatron&&bUsePersonalityRoutines){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+   bool bDrinkSpill=false;
+   if(Mode->GetInnSpill(SettlementId,CleanupTarget,bDrinkSpill)
+      &&FVector::DistSquared2D(CleanupTarget,AuthoredHomeLocation)<=FMath::Square(900.0)
+      &&FMath::Abs(CleanupTarget.Z-AuthoredHomeLocation.Z)<=100.0
+      &&Mode->ClaimInnSpill(SettlementId,this)){
+    if(Mode->BeginInnSpillCleanup(SettlementId,this)){
+     LivingIntent=TEXT("Cleaning a Spill");
+     const FName CleaningCue(TEXT("Inn.CleanSpill"));
+     // Only switch presentation once on arrival; optional authored montage.
+     if(LastStaffPresentationCue!=CleaningCue){
+      const FName Previous=LastStaffPresentationCue;
+      LastStaffPresentationCue=CleaningCue;
+      if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
+       if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+       if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+       if(CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(CleaningCue))
+        CharacterRig->PlayPresentationCue(CleaningCue);
+       if(IsActorBeingDestroyed())return;
+      }
+     }
+     if(Mode->CleanInnSpill(SettlementId,this)){
+      if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
+     }
+     return;
+    }
+    bCleanup=true;
+    LivingIntent=TEXT("Approaching a Spill");
+   }
+  }
+ }
+ const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?
+    FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
+      bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
@@ -416,6 +663,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
  }
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
+ if(bVisiting)Target=*InnGatheringPoint;
+ else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation;
+ if(bCleanup)Target=CleanupTarget;
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
  if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
@@ -434,7 +684,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+  if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -505,6 +755,24 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  const int Shift=MoonfallLivingSimulation::Phase(Now,180.f)
       + static_cast<int>(GetTypeHash(ResidentId)%4u);
  const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid"))
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
+    &&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65
+    &&(LivingIntent==TEXT("Cleaning a Spill")||LivingIntent==TEXT("Approaching a Spill"))){
+  if(const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr){
+   FVector SpillPosition;bool bDrinkSpill=false;
+   if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
+  }
+ }
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid")))
+  return MaidActivity(Now,GetTypeHash(ResidentId),Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Cook")))
+  return CookActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper")))
+  return InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
+      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
  if(Role==ERole::Scout&&(LivingIntent==TEXT("Following")||LivingIntent==TEXT("Holding Position")||LivingIntent==TEXT("Passive")||LivingIntent==TEXT("Returning Home")||LivingIntent==TEXT("Moving to order")||LivingIntent==TEXT("Intercepting")||LivingIntent==TEXT("Flanking")||LivingIntent==TEXT("Withdrawing")||LivingIntent==TEXT("Downed")))return LivingIntent;
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
   if(LivingIntent==TEXT("Pursuing Suspect")||LivingIntent==TEXT("Confronting Suspect")){
@@ -537,6 +805,10 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
        !MoonfallLivingSimulation::Severe(Weather)))return LivingIntent;
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Scout
      && !MoonfallLivingSimulation::Severe(Weather) && (LivingIntent==TEXT("Guiding Nearby")||LivingIntent==TEXT("Holding Position"))) return LivingIntent;
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&!MoonfallLivingSimulation::Severe(Weather)
+    &&(LivingIntent==TEXT("Visiting Inn")||LivingIntent==TEXT("Eating at Inn")||LivingIntent==TEXT("Drinking at Inn")
+       ||LivingIntent==TEXT("Socializing at Inn")||LivingIntent==TEXT("Returning from Inn"))
+    &&MoonfallLivingSimulation::RegionalAllowsSocial(GetLocalRegionalDanger()))return LivingIntent;
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Citizen
      && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent)
   return LivingIntent;
@@ -651,7 +923,8 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  else if (Disposition == TEXT("Trusted")) Reaction = FText::FromString(TEXT("Welcome back, friend of our people."));
  // Citizens provide contextual opening lines without spawning dialogue actors.
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole))
-  Reaction = FText::FromString(TEXT("Browse my wares when the market opens."));
+  Reaction = SocialRole==FName(TEXT("Innkeeper")) && !Greeting.IsEmpty() && !Greeting.EqualTo(FText::FromString(TEXT("The road stretches on. Need directions?")))
+      ? Greeting : FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("Welcome to the hearth. A hot meal and a place to rest await."):TEXT("Browse my wares when the market opens."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Guard")))
   Reaction = FText::FromString(TEXT("Keep the peace inside our walls."));
  // Activity is determined only when interacted with; inhabitants never spam
@@ -659,7 +932,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && IsMerchantServiceRole(SocialRole)
      && (GetCurrentActivity() == TEXT("Resting")
          || GetCurrentActivity() == TEXT("Sheltering")))
-  Reaction = FText::FromString(TEXT("The stall is closed while I restock."));
+  Reaction = FText::FromString(SocialRole==FName(TEXT("Innkeeper"))?TEXT("I am resting between shifts, but travelers are welcome."):TEXT("The stall is closed while I restock."));
  else if (!bAmbientVisitor && Disposition == TEXT("Neutral") && !SharesRaceWith(Hero) && SocialRole == FName(TEXT("Scout"))
      && (GetCurrentActivity() == TEXT("Reporting")
          || GetCurrentActivity() == TEXT("Sheltering")))
@@ -710,6 +983,27 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
     TEXT("Bring me %d salvage. Select Turn In when ready."), GetContractSalvageCost()));
  else if (!bAmbientVisitor && Disposition != TEXT("Hostile") && Hero->GetResidentQuestState(ResidentId) == 2)
   Reaction = FText::FromString(TEXT("Our people remember your help. Thank you."));
+ // New hospitality contracts retain the actual salvage mechanic while telling
+ // the player why the supplies matter. Existing authored dialogue is untouched.
+ if(!bAmbientVisitor&&Disposition!=TEXT("Hostile")&&Hero->SupportsResidentContract(ResidentId)){
+  using namespace MoonfallQuestJournal;
+  for(int32 I=OriginalResidentCount;I<ResidentCount;++I){
+   const auto& Entry=Residents[I];
+   if(ResidentId!=FName(UTF8_TO_TCHAR(Entry.Id)))continue;
+   const int32 State=Hero->GetResidentQuestState(ResidentId);
+   const TCHAR* Purpose=SocialRole==FName(TEXT("Cook"))?TEXT("repair our kitchen equipment"):
+      SocialRole==FName(TEXT("Maid"))?TEXT("repair and furnish the guest rooms"):TEXT("keep this inn open for travelers");
+   if(State==0)
+    Reaction=FText::FromString(FString::Printf(TEXT("%s: I need %d salvage to %s. Select Accept."),
+       UTF8_TO_TCHAR(Entry.QuestTitle),Cost(I),Purpose));
+   else if(State==1)
+    Reaction=FText::FromString(FString::Printf(TEXT("%s: %d/%d salvage. Return it here when ready."),
+       UTF8_TO_TCHAR(Entry.QuestTitle),FMath::Clamp(Hero->Salvage,0,Cost(I)),Cost(I)));
+   else if(State==2)
+    Reaction=FText::FromString(FString::Printf(TEXT("Thank you for helping with %s."),UTF8_TO_TCHAR(Entry.QuestTitle)));
+   break;
+  }
+ }
  // Short-lived witness memory never changes quests or faction reputation.
  bool bWarningSpoken=false;
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -873,6 +1167,16 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
       SocialRole==FName(TEXT("Scout"))?TEXT(" The roads are dangerous. I am staying near the settlement."):
       TEXT(" The province is on alert. I am staying close to home.");
   Reaction=FText::FromString(Reaction.ToString()+RegionalWarning);
+ }
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Innkeeper"))
+     &&Disposition!=TEXT("Hostile")&&!bWarningSpoken){
+  const FString Duty=GetCurrentActivity();
+  if(Duty==TEXT("Checking Doors")||Duty==TEXT("Sheltering Guests"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" The hearth is open, but keep away from the roads."));
+  else if(Duty==TEXT("Serving Supper")||Duty==TEXT("Preparing Breakfast"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" There is food on the fire."));
+  else if(Duty==TEXT("Checking Supplies"))
+   Reaction=FText::FromString(Reaction.ToString()+TEXT(" I am counting what remains in the pantry."));
  }
  LastSpokenLine = Reaction;
  // The established dialogue callback stays authoritative. Optional mood

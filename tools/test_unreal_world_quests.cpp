@@ -78,6 +78,16 @@ constexpr bool RejectCorruption() {
 static_assert(RejectCorruption(), "Bad saved counts must not produce a quest.");
 namespace J = MoonfallQuestJournal;
 static_assert(J::MaxTracked == W::MaxVisible);
+static_assert(J::OriginalResidentCount==27&&J::HospitalityContractCount==35&&J::ResidentCount==62);
+static_assert(J::Residents[5].Race==4&&J::Cost(5)==10,"Pip retains original contract");
+constexpr bool HospitalityContractsTrack(){
+ int States[J::ResidentCount]{};
+ for(int I=J::OriginalResidentCount;I<J::ResidentCount;++I)States[I]=1;
+ const auto R=J::Summarize(States,J::ResidentCount,25);
+ return R.Active==35&&R.Ready==35&&R.TrackedCount==7&&R.TrackedIndices[0]==27;
+}
+static_assert(HospitalityContractsTrack(),"Hospitality contracts participate in normal quest tracking");
+
 constexpr bool ManualTracking() {
  J::FMask Active{}, M{};
  for(int I=0;I<100;++I) Active.Add(I);
