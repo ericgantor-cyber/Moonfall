@@ -987,6 +987,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       ||Intent==TEXT("Cleaning Kitchen and Preparing Lunch")||Intent==TEXT("Cleaning Guest Rooms");
  };
  const FString SpeakerIntent=Speaker->LivingIntent;
+ const FName SpeakerEvent=Speaker->GetInnCommunityEvent();
  const FTCHARToUTF8 StableSpeaker(*Speaker->ResidentId.ToString());
  const auto SpeakerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableSpeaker.Get());
  const auto SpeakerProfile=MoonfallWorldPolicy::PersonalityFor(SpeakerSeed);
@@ -1025,6 +1026,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(Context.IsNone()&&bSameSettlement&&SpeakerIntent==ListenerIntent
       &&(SpeakerIntent==TEXT("Practicing Music")||SpeakerIntent==TEXT("Sharing Stories")))
    Context=FName(TEXT("SharedInterest"));
+  if(bSameSettlement&&!SpeakerEvent.IsNone()&&SpeakerEvent==Other->GetInnCommunityEvent())
+   Context=FName(TEXT("CommunityGathering"));
   if(bDining&&!bNews&&Context.IsNone())continue;
   if(!bNews&&(!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor
       ||!Society->CanShareCasualConversation(Speaker->ResidentId,Other->ResidentId)))continue;
