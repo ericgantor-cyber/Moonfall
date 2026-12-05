@@ -3,6 +3,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineWorld.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineCombat.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAdaptation.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineForms.h"
 #include <cassert>
 using namespace MoonfallAgeOfGods;
 int main(){
@@ -140,6 +141,23 @@ int main(){
  assert(memory.Count==12&&memory.Preferred(23.f,15)==1);
  for(int i=0;i<6;++i)memory.Observe(true,23.f+float(i)*.1f);
  assert(memory.Preferred(24.f,15)==-1);
+ namespace DF=MoonfallDivineForms;
+ for(auto god:{DF::God::VoidReaper,DF::God::EclipseQueen}){
+  for(int phase=1;phase<=3;++phase){
+   assert(DF::Form(god,phase)[0]!='\0');
+   for(int cast=0;cast<24;++cast){
+    const auto p=DF::For(god,phase,cast);
+    assert(p.Alternate==(phase==3?cast%2==1:phase==2&&cast%3==2));
+    assert(p.HeroCentered==((god==DF::God::VoidReaper)!=p.Alternate));
+    assert(p.Radius>=300.f&&p.Radius<=475.f);
+    assert(p.Warning==(phase==3?1.2f:1.7f));
+    assert(p.Damage>=1.5f&&p.Damage<=2.3f);
+    assert(p.Move[0]!='\0'&&p.Label[0]!='\0');
+   }
+  }
+  assert(DF::For(god,0,1).Radius==0.f);
+  assert(DF::For(god,3,-1).Radius==0.f);
+ }
  int valid=0;
  for(int code=-256;code<=256;++code){
   Record r;
