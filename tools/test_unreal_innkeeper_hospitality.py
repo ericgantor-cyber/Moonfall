@@ -84,6 +84,25 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("GetArcaneMealStatus()",hud)
         self.assertIn("Nourishment(-1).Duration==0",policy)
 
+    def test_existing_cooks_offer_arcane_food_only(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        arena=(ROOT/"MoonfallArena.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        gate=hero.split("bool AMoonfallHeroPawn::CanOpenCookServices() const",1)[1].split("int32 AMoonfallHeroPawn::GetActiveInnDrink()",1)[0]
+        self.assertIn('SocialRole!=FName(TEXT("Cook"))',gate)
+        self.assertIn('RemoveFromEnd(TEXT("_cook")',gate)
+        self.assertIn("IsRegionalInnServiceResident(ParentInn)",gate)
+        self.assertIn("CanOpenCookServices()&&IsArcaneMeal(Choice)",hero)
+        self.assertIn("if(CanOpenCookServices())return 7;",hero)
+        self.assertIn("ServiceForCookRow(Choice)",hero)
+        self.assertIn("Names[3+I]=Hero->GetInnServiceLabel(8+I)",hud)
+        self.assertIn("ServiceForCookRow(2)==-1",policy)
+        self.assertIn("Ask me about magical meals",arena)
+        self.assertIn("bWasArcane!=bIsArcane",npc)
+        self.assertIn("OnArcaneKitchenChanged(bIsArcane)",npc)
+
     def test_twelve_inns_have_distinct_menus_without_repricing(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
         import re
