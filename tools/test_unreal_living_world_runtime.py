@@ -3240,6 +3240,13 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_atlas_previews_next_regional_rune_milestone(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("Victories<3?3:Victories<5?5:0",hud)
+        self.assertIn("RegionalVictoryRune(Selected,Milestone,Hero->Level)",hud)
+        self.assertIn("Rune milestones complete",hud)
+        self.assertIn("CaptionW+PreviewW+90.f<=MapWidth",hud)
+
     def test_regional_milestone_runes_saved_with_boss_victory(self):
         runes=(SRC/"MoonfallRuneSockets.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
