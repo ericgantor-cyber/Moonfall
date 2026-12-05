@@ -8,6 +8,7 @@
 #include "Sound/SoundAttenuation.h"
 #include "Components/AudioComponent.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallDungeonLayout.h"
 
 namespace {
 constexpr int32 MaxStartsPerWindow=16;
@@ -100,7 +101,7 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
 void UMoonfallSfxSubsystem::Deinitialize(){
  StopAmbience();
  for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
- ActiveSfx.Reset();
+ ActiveSfx.Reset();AcousticDungeons.Reset();
  Bank.Reset();LastCueAt.Reset();SpatialAttenuation=nullptr;
  WindowStart=-1.0;WindowCount=0;
  Super::Deinitialize();
@@ -177,9 +178,42 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  const float Gain=SfxVolume*MasterVolume;
  UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain):
   UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,1.f,0.f,SpatialAttenuation.Get());
- if(IsValid(Voice)){ActiveSfx.Add(Voice);LastCueAt.Add(Cue,Now);++WindowCount;}
+ if(IsValid(Voice)){
+  Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
+  if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
+  ActiveSfx.Add(Voice);LastCueAt.Add(Cue,Now);++WindowCount;
+ }
 }
 
+void UMoonfallSfxSubsystem::RegisterDungeon(AMoonfallDungeonLayout* Dungeon){
+ if(!IsInGameThread()||!IsValid(Dungeon)||!GetWorld()||Dungeon->GetWorld()!=GetWorld()||GetWorld()->GetNetMode()==NM_DedicatedServer)return;
+ AcousticDungeons.RemoveAll([](const auto& Entry){return !Entry.IsValid();});
+ if(AcousticDungeons.Num()<64)AcousticDungeons.AddUnique(TWeakObjectPtr<AMoonfallDungeonLayout>(Dungeon));
+}
+void UMoonfallSfxSubsystem::UnregisterDungeon(AMoonfallDungeonLayout* Dungeon){
+ AcousticDungeons.RemoveAll([Dungeon](const auto& Entry){return !Entry.IsValid()||Entry.Get()==Dungeon;});
+}
+bool UMoonfallSfxSubsystem::IsDungeonInterior(const FVector& Position) const{
+ if(Position.ContainsNaN())return false;
+ for(const auto& Entry:AcousticDungeons){
+  const auto* Dungeon=Entry.Get();
+  if(!IsValid(Dungeon)||Dungeon->IsActorBeingDestroyed())continue;
+  const FVector Local=Dungeon->GetActorTransform().InverseTransformPosition(Position);
+  if(Local.ContainsNaN())continue;
+  // Chamber floors extend half a chamber beyond the end centers.
+  // Leave entrance apron outside the enclosed acoustic zone.
+  if(Local.X>=260.0&&Local.X<=(AMoonfallDungeonLayout::ChamberCount-.5)*AMoonfallDungeonLayout::ChamberLength
+     &&FMath::Abs(Local.Y)<AMoonfallDungeonLayout::ChamberWidth*.5-20.0
+     &&Local.Z>=-40.0&&Local.Z<=300.0)return true;
+ }
+ return false;
+}
+void UMoonfallSfxSubsystem::UpdateSfxFilters(){
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get()){
+  Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
+  if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
+ }
+}
 void UMoonfallSfxSubsystem::StopAmbience(){
  if(IsValid(RegionAmbience.Get()))RegionAmbience->Stop();
  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->Stop();
@@ -189,6 +223,7 @@ void UMoonfallSfxSubsystem::StopAmbience(){
  RegionAmbience=nullptr;WeatherAmbience=nullptr;
  RegionAmbienceCue=NAME_None;WeatherAmbienceCue=NAME_None;
  AmbienceListener.Reset();NextAmbienceRefresh=-1.0;
+ bListenerInDungeon=false;bListenerSubmerged=false;UpdateSfxFilters();
 }
 void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain,float ChannelVolume){
  if(ChannelVolume<=0.f)Desired=NAME_None;
@@ -239,13 +274,15 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  if(!FMath::IsFinite(Now)){StopAmbience();return;}
  if(Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
  NextAmbienceRefresh=Now+.5;
+ const bool bDungeon=IsDungeonInterior(Listener->GetActorLocation());
+ if(bDungeon!=bListenerInDungeon||bSubmerged!=bListenerSubmerged){bListenerInDungeon=bDungeon;bListenerSubmerged=bSubmerged;UpdateSfxFilters();}
  const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(Listener->GetActorLocation().X);
  static const FName Regions[]={FName(TEXT("AmbAshen")),FName(TEXT("AmbForest")),FName(TEXT("AmbHollow")),
   FName(TEXT("AmbFoundry")),FName(TEXT("AmbFrost")),FName(TEXT("AmbEclipse"))};
- const FName RegionCue=bSubmerged?FName(TEXT("AmbUnderwater")):
+ const FName RegionCue=bSubmerged?FName(TEXT("AmbUnderwater")):bDungeon?FName(TEXT("AmbDungeon")):
   Region>=0&&Region<UE_ARRAY_COUNT(Regions)?Regions[Region]:NAME_None;
  FName WeatherCue=NAME_None;
- if(!bSubmerged&&Region>=0&&Region<UE_ARRAY_COUNT(Regions)){
+ if(!bSubmerged&&!bDungeon&&Region>=0&&Region<UE_ARRAY_COUNT(Regions)){
   using namespace MoonfallLivingSimulation;
   switch(WeatherFor(Region,Phase(Now,360.f))){
    case EWeather::Rain:WeatherCue=FName(TEXT("AmbRain"));break;
@@ -263,6 +300,6 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  const bool bBossActive=IsValid(Boss)&&!Boss->IsActorBeingDestroyed()&&Now<=BossMusicUntil&&Now>=BossMusicUntil-8.0
      &&!Boss->GetActorLocation().ContainsNaN()&&FVector::DistSquared(Boss->GetActorLocation(),Listener->GetActorLocation())<=FMath::Square(HearRange);
  const FName DesiredMusic=bBossActive?FName(TEXT("MusicBoss")):bCombat?FName(TEXT("MusicCombat")):
-  bSanctuary?FName(TEXT("MusicSanctuary")):Region>=0&&Region<UE_ARRAY_COUNT(MusicRegions)?MusicRegions[Region]:NAME_None;
+  bDungeon?FName(TEXT("MusicDungeon")):bSanctuary?FName(TEXT("MusicSanctuary")):Region>=0&&Region<UE_ARRAY_COUNT(MusicRegions)?MusicRegions[Region]:NAME_None;
  UpdateMusicLayer(DesiredMusic);
 }
