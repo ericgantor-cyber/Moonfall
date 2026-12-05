@@ -3,6 +3,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "MoonfallSfxSubsystem.generated.h"
 
+#define MOONFALL_DRAGON_AUDIO_VARIANTS 1
+
 class USoundBase;
 class USoundAttenuation;
 class UReverbEffect;
@@ -26,6 +28,7 @@ public:
  // Presentation bridge for authored dragon animation notifies and AI events.
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio|Dragon")
  void EmitDragonEvent(AActor* Dragon,FName Cue);
+ void EmitDragonVariantEvent(AActor* Dragon,FName Cue,int32 Family,int32 Identity);
  // Local listener only; two managed layers, no ambient actor scan or timer.
  void RefreshAmbience(APawn* Listener,bool bSubmerged,bool bEnabled,bool bCombat,bool bSanctuary);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Audio") void SetAmbienceVolume(float Volume);
@@ -77,5 +80,5 @@ private:
  double WindowStart=-1.0;
  int32 WindowCount=0;
  TMap<FName,double> LastCueAt;
- void Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override);
+ void Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override,float Pitch=1.f);
 };
