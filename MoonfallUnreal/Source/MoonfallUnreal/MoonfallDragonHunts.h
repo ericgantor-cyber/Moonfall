@@ -4,9 +4,9 @@ namespace MoonfallDragonHunts {
 constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
 constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
 struct FLedger {
- unsigned Discovered=0,Defeated=0;
+ unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0;
  constexpr bool Valid() const {
-  return !(Discovered&~AllBits)&&!(Defeated&~Discovered);
+  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated));
  }
  constexpr bool Discover(int Id) {
   const unsigned B=Bit(Id);
@@ -17,6 +17,21 @@ struct FLedger {
   const unsigned B=Bit(Id);
   if(!Valid()||!B||!(Discovered&B)||(Defeated&B))return false;
   Defeated|=B;return true;
+ }
+ // 0 available, 1 hunt, 2 return, 3 reported. Exploration before
+ // accepting a contract remains valid; reporting never repeats a trophy.
+ constexpr int QuestState(int Id) const {
+  const unsigned B=Bit(Id);
+  if(!Valid()||!B)return -1;
+  return Reported&B?3:!(Accepted&B)?0:Defeated&B?2:1;
+ }
+ constexpr bool Accept(int Id) {
+  if(QuestState(Id)!=0)return false;
+  Accepted|=Bit(Id);return true;
+ }
+ constexpr bool Report(int Id) {
+  if(QuestState(Id)!=2)return false;
+  Reported|=Bit(Id);return true;
  }
  constexpr bool HasDefeat(int Id) const {return Valid()&&(Defeated&Bit(Id));}
  constexpr bool HasDiscovery(int Id) const {return Valid()&&(Discovered&Bit(Id));}
