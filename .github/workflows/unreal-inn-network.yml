@@ -1,0 +1,19 @@
+name: UE5 inn network roster and placement
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.*'
+      - 'MoonfallUnreal/Tools/*inn*'
+      - 'MoonfallUnreal/Tools/create_northern_expanse_preview.py'
+      - 'tools/test_unreal_inn_network.py'
+      - '.github/workflows/unreal-inn-network.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inn-network:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate roster and placement
+        run: python3 -m unittest -v tools.test_unreal_inn_network
