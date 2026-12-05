@@ -38,6 +38,13 @@ public:
  bool HasDragonSighting(int32 Id) const {return DragonHunts.HasDiscovery(Id);}
  int32 GetDragonContractsCompleted() const {return DragonHunts.Count(DragonHunts.Reported);}
  int32 TalkDragonQuest(int32 Id);
+ // Registered live actors, not fabricated coordinates or per-frame world scans.
+ void RegisterDragonObjective(int32 Id,int32 Kind,AActor* Actor);
+ bool ToggleDragonTracking(int32 Id);
+ int32 GetTrackedDragon() const {return TrackedDragon;}
+ bool GetDragonObjective(int32 Id,FVector& Location,FString& Label) const;
+ int32 GetActiveDragonContracts() const {return DragonHunts.Count(DragonHunts.Accepted&~DragonHunts.Reported);}
+
  bool HasDragonDefeat(int32 Id) const {return DragonHunts.HasDefeat(Id);}
  int32 GetDragonVictories() const {return DragonHunts.Victories();}
  int32 GetDragonSightings() const {return DragonHunts.Sightings();}
@@ -146,6 +153,9 @@ public:
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
 private:
  MoonfallDragonHunts::FLedger DragonHunts;
+ TWeakObjectPtr<AActor> DragonObjectives[MoonfallDragons::Count][3];
+ int32 TrackedDragon=-1;
+
  bool bDragonLoadAttempted=false,bDragonSaveEnabled=false,bDragonSaveBlocked=false,bDragonSaveDirty=false;
  int64 DragonSaveSequence=0;
  FString DragonMapIdentity;
