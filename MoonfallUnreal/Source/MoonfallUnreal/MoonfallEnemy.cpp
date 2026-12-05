@@ -437,7 +437,9 @@ float AMoonfallEnemy::GetDivineTransformationProgress() const {
   GetWorld()->GetTimeSeconds(),BossPhaseMessageUntil,MoonfallBossPhase::TransitionSeconds):1.f;
 }
 FString AMoonfallEnemy::GetDivineFormLabel() const {
- return HasDivineTransformations()?FString(UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase))):FString();
+ if(!HasDivineTransformations())return FString();
+ const FString Form=UTF8_TO_TCHAR(MoonfallAscendant::GodForm(GodIdentity(DivineBossId),BossPhase));
+ return IsAscendantBoss()?FString(TEXT("Dom the Hell King | "))+Form:Form;
 }
 FString AMoonfallEnemy::GetAscendantPhaseLabel() const {
  return IsAscendantBoss()?FString(UTF8_TO_TCHAR(MoonfallAscendant::PhaseName(BossPhase))):FString();
