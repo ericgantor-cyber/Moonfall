@@ -481,6 +481,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC") AMoonfallWorldNPC* GetNearestResidentNPC() const;
  UPROPERTY(Transient) TWeakObjectPtr<AMoonfallWorldNPC> FocusedResident;
  bool bResidentContextOpen = false;
+ // Session-only conversation topics; no save or reward mutations.
+ bool bResidentTopicsMenu=false;
+ bool CanOpenResidentTopics() const;
+ FString GetResidentTopicReply(int32 Topic) const;
  bool bResidentMoralMenu=false;
  int32 PendingResidentMoralChoice=INDEX_NONE;
  bool CanOfferResidentMoralChoice() const;
