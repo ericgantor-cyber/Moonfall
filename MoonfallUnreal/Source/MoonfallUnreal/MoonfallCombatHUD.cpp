@@ -2093,7 +2093,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const bool bCompactOptions = MenuWidth < 420.f;
   DrawRect(FLinearColor(0.04f,0.03f,0.11f,0.94f), MenuLeft, MenuTop, MenuWidth, MenuHeight);
   DrawModalChrome(MenuLeft,MenuTop,MenuWidth,MenuHeight,FLinearColor(0.35f,0.52f,0.70f,0.98f));
-  if (MenuWidth>=480.f) DrawMoonfallSigil(MenuLeft+MenuWidth-66.f,MenuTop+25.f,10.f,FLinearColor(0.52f,0.77f,0.95f),2);
+  // Page navigation owns the space beside the close button.
   const float OptionsCloseX = MenuLeft + MenuWidth - 42.f;
   DrawRect(FLinearColor(0.37f,0.16f,0.22f,0.96f), OptionsCloseX, MenuTop + 12.f, 28.f, 28.f);
   DrawHoverFrame(OptionsCloseX,MenuTop+12.f,28.f,28.f);
