@@ -214,7 +214,8 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
   if(OutOutcome){
-   if(Outcome==SocialOutcome::Rivalry)*OutOutcome=FName(TEXT("Rivalry"));
+   if(Outcome==SocialOutcome::Solidarity)*OutOutcome=FName(TEXT("Solidarity"));
+   else if(Outcome==SocialOutcome::Rivalry)*OutOutcome=FName(TEXT("Rivalry"));
    else if(Outcome==SocialOutcome::Disagreement)*OutOutcome=FName(TEXT("Disagreement"));
    else if(Outcome==SocialOutcome::Reconciliation)*OutOutcome=FName(TEXT("Reconciliation"));
   }
