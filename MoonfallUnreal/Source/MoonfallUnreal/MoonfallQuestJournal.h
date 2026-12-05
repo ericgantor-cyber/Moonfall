@@ -94,9 +94,15 @@ inline constexpr int PathCount=3;
 // Append five diplomatic objectives; old quest IDs and mask width stay stable.
 inline constexpr int DiplomacyStart=PathStart+PathCount;
 inline constexpr int DiplomacyCount=5;
-inline constexpr int DamnationQuestId=DiplomacyStart+DiplomacyCount;
+// Reserve the four Age of Gods campaign slots before Dom's supplemental quests.
+// These transient journal indices do not alter persisted quest records.
+inline constexpr int DivineCampaignStart=DiplomacyStart+DiplomacyCount;
+inline constexpr int DivineCampaignSlots=4;
+inline constexpr int DamnationQuestId=DivineCampaignStart+DivineCampaignSlots;
 inline constexpr int DamnationDistrictQuestId=DamnationQuestId+1;
 inline constexpr int EntryCount=DamnationDistrictQuestId+1;
+static_assert(DamnationQuestId==DiplomacyStart+DiplomacyCount+4);
+static_assert(DamnationDistrictQuestId>DamnationQuestId);
 inline constexpr const char* DiplomacyTitles[DiplomacyCount]={
  "Emberleaf Accord","Deepwood Covenant","Ironstone Pact","Winterforge Treaty","Eclipse Compact"
 };

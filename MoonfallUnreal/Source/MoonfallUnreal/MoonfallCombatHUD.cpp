@@ -1379,7 +1379,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Title=FString::Printf(TEXT("DIVINE | %s"),UTF8_TO_TCHAR(MoonfallAscendant::QuestTitle(Stage)));
      Detail=FString(UTF8_TO_TCHAR(MoonfallAscendant::QuestObjective(Stage)));
      if(Stage==1)Detail+=FString::Printf(TEXT(" | %d/3"),Hero->GetDamnationSealCount());
-    } else if(Id>=J::DiplomacyStart&&Id<J::EntryCount) {
+    } else if(Id>=J::DiplomacyStart&&Id<J::DiplomacyStart+J::DiplomacyCount) {
      const int Border=Id-J::DiplomacyStart;
      Title=FString::Printf(TEXT("DIPLOMACY | %s"),UTF8_TO_TCHAR(J::DiplomacyTitles[Border]));
      Detail=FString::Printf(TEXT("%d/2 signatures | %s / %s"),
