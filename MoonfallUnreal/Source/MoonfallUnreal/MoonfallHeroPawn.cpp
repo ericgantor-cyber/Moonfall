@@ -10803,6 +10803,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentVaultMenu)return 7;
  if(bResidentMerchantMenu)return MerchantTradeMode==0?9:7;
  const auto* Resident=FocusedResident.Get();
+ if(IsValid(Resident)&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview"))))return 4;
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
@@ -11446,6 +11447,13 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(Choice==3&&CanOfferResidentMoralChoice()){
   bResidentTurnInPending=false;bResidentMoralMenu=true;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;
+ }
+ if(Choice==3&&Resident->ActorHasTag(FName(TEXT("MoonfallDragonQuestPreview")))) {
+  auto* Preview=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>():nullptr;
+  const bool bCrafted=IsValid(Preview)&&HasAuthority()&&!bWaterSwimming&&!IsRecentlyInCombatForAmbientAI()&&Preview->CraftDragonRelic(Resident->DragonContractId);
+  ResidentFeedbackMessage=bCrafted?TEXT("Relic crafted and added to your hunt collection."):TEXT("Craft unavailable: materials, prior craft, combat or save.");
+  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+6.f:0.f;
+  return bCrafted;
  }
  if(Choice==3&&!Resident->bAmbientVisitor&&Resident->SocialRole==FName(TEXT("Scout"))&&GetResidentContextRowCount()==4){
   const bool bReported=ReportScoutDeeds(Resident);
