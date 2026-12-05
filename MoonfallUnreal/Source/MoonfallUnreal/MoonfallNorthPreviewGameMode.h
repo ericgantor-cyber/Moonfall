@@ -31,6 +31,9 @@ public:
  bool IsDragonSaveBlocked() const {return bDragonSaveBlocked;}
  bool IsDragonSaveDirty() const {return bDragonSaveDirty;}
 
+ int32 GetDragonQuestState(int32 Id) const {return DragonHunts.QuestState(Id);}
+ int32 GetDragonContractsCompleted() const {return DragonHunts.Count(DragonHunts.Reported);}
+ int32 TalkDragonQuest(int32 Id);
  bool HasDragonDefeat(int32 Id) const {return DragonHunts.HasDefeat(Id);}
  int32 GetDragonVictories() const {return DragonHunts.Victories();}
  int32 GetDragonSightings() const {return DragonHunts.Sightings();}
