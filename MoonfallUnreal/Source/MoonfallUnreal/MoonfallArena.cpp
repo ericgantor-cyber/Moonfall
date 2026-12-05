@@ -1011,6 +1011,8 @@ void AMoonfallArena::BuildCampaignDragonRoosts() {
  if(!Shared)return;
  Shared->Load(GetWorld());
  if(Shared->bBlocked)return;
+ for(int32 Zone=0;Zone<Count;++Zone)
+  UMoonfallDragonPopulationSubsystem::RegisterRoost(this,Zone,GetActorTransform().TransformPosition(FVector(CenterX(Zone),LairY,0)),false);
  CampaignDragons.SetNum(Count);
  GetWorldTimerManager().SetTimer(CampaignDragonTimer,this,&AMoonfallArena::UpdateCampaignDragonPopulation,1.f,true);
 }
