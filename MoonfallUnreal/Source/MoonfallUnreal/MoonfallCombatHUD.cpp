@@ -1036,6 +1036,7 @@ void AMoonfallCombatHUD::DrawHUD()
    if(Hero->CanOpenCoinMerchant())Names[3]=TEXT("Trade equipment");
    if(Hero->CanOpenInnServices()){
     Names[3]=Hero->GetInnServiceLabel(3);Names[4]=Hero->GetInnServiceLabel(4);Names[5]=TEXT("Drinks menu");
+    Names[6]=Hero->GetInnServiceLabel(8);Names[7]=Hero->GetInnServiceLabel(9);
     if(Hero->bInnDrinksMenu){for(int32 I=0;I<3;++I)Names[I]=Hero->GetInnServiceLabel(I+5);Names[3]=TEXT("Back to inn");}
    }
    if(Hero->bResidentMerchantMenu){
