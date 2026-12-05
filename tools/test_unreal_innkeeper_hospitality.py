@@ -98,6 +98,16 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("(Claim->bDrink?8.0:12.0)", clean)
         self.assertLess(npc.index("Mode->BeginInnSpillCleanup(SettlementId,this)"), npc.index("Mode->CleanInnSpill(SettlementId,this)"))
 
+    def test_nearby_spill_reactions_are_local_and_edge_triggered(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        header = (ROOT / "MoonfallWorldNPC.h").read_text()
+        reaction = npc.split("// A nearby spill may prompt a brief reaction",1)[1].split("// Housekeeping responds",1)[0]
+        for guard in ("bPatronRole||bInnkeeper||bCook||bMaid", "bSafePatron", "NM_DedicatedServer", "GetInnSpill(SettlementId", "FMath::Square(250.0)", "bNearbySpill&&!bNoticedNearbyInnSpill", "bNoticedNearbyInnSpill=bNearbySpill", "OnNearbyInnSpill(bDrinkSpill)"):
+            self.assertIn(guard, reaction)
+        self.assertNotIn("SpawnActor", reaction)
+        self.assertNotIn("SetActorLocation", reaction)
+        self.assertIn("void OnNearbyInnSpill(bool bDrink);", header)
+
     def test_cleanup_has_one_worker_and_a_progress_lease(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
