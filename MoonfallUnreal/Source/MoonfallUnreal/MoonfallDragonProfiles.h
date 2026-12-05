@@ -47,16 +47,43 @@ constexpr int Find(const char* Id) {
  for(int I=0;I<Count;++I) if(Equal(Profiles[I].Id,Id)) return I;
  return -1;
 }
-inline int ResolvePhase(int Current,float HP,float MaxHP) {
- return MoonfallBossPhase::Resolve(Current,HP,MaxHP);
+struct FAdvanced {
+ int Phases; const char* MiddleForm; const char* PenultimateForm;
+ FMove Cataclysm; FMove Apocalypse;
+};
+inline constexpr FAdvanced Advanced[]={
+ {4,"Bloodstorm",nullptr,{"crimson_deluge",EShape::Ring,1.8f,2.3f,630.f},{}},
+ {5,"Solar Seraph","Astral Ascendant",{"solar_spear",EShape::Line,1.75f,2.2f,850.f},{"heavenfall",EShape::Ring,1.95f,2.5f,700.f}},
+ {5,"Void Incarnate","Gravity Devourer",{"rift_lance",EShape::Line,1.8f,2.3f,850.f},{"event_horizon",EShape::Ring,2.f,2.5f,700.f}},
+ {4,"Ossuary Titan",nullptr,{"bone_cataclysm",EShape::Ring,1.8f,2.3f,620.f},{}},
+ {5,"Duskwrought","Total Eclipse",{"nightfall_ray",EShape::Line,1.8f,2.2f,850.f},{"black_sunfall",EShape::Ring,1.95f,2.5f,710.f}},
+ {5,"Hellforged","Emperor of Embers",{"hellforge_lance",EShape::Line,1.8f,2.2f,850.f},{"infernal_cataclysm",EShape::Ring,2.f,2.5f,700.f}},
+ {4,"Lunar Ascendant",nullptr,{"silver_cataclysm",EShape::Ring,1.8f,2.4f,650.f},{}},
+ {5,"Chrono Ascendant","Hourbreaker",{"epoch_lance",EShape::Line,1.8f,2.3f,850.f},{"timefall",EShape::Ring,1.95f,2.5f,710.f}}
+};
+constexpr int PhaseCount(int Id) { return Profile(Id)?Advanced[Id].Phases:0; }
+constexpr const char* Form(int Id,int Phase) {
+ const auto* P=Profile(Id);
+ if(!P||Phase<1||Phase>PhaseCount(Id))return nullptr;
+ return Phase==1?P->Name:Phase==2?P->Ascension:Phase==PhaseCount(Id)?P->FinalForm:
+ Phase==3?Advanced[Id].MiddleForm:Advanced[Id].PenultimateForm;
 }
-// Every phase keeps readable breath attacks; phase two introduces diving,
-// phase three introduces the signature. Sequence advances only after commit.
+inline int ResolvePhase(int Id,int Current,float HP,float MaxHP) {
+ const int N=PhaseCount(Id);
+ if(Current<1||Current>N||!std::isfinite(HP)||!std::isfinite(MaxHP)||HP<=0.f||MaxHP<=0.f||HP>MaxHP)return Current;
+ const float Ratio=HP/MaxHP;
+ const int Desired=N==5?(Ratio<=.15f?5:Ratio<=.35f?4:Ratio<=.55f?3:Ratio<=.80f?2:1):
+ (Ratio<=.20f?4:Ratio<=.45f?3:Ratio<=.75f?2:1);
+ return Desired>Current?Desired:Current;
+}
+constexpr float Recovery(int Phase) { return Phase>=5?1.7f:Phase==4?1.9f:Phase==3?2.1f:Phase==2?2.4f:2.8f; }
+// Add a new committed move at each phase, retaining previous attack options.
 constexpr const FMove* SelectMove(int Id,int Phase,unsigned Sequence) {
  const auto* P=Profile(Id);
- if(!P || Phase<1 || Phase>3) return nullptr;
+ if(!P||Phase<1||Phase>PhaseCount(Id))return nullptr;
  const unsigned Slot=Sequence%static_cast<unsigned>(Phase);
- return Slot==0 ? &P->Breath : Slot==1 ? &P->Flight : &P->Signature;
+ return Slot==0?&P->Breath:Slot==1?&P->Flight:Slot==2?&P->Signature:
+ Slot==3?&Advanced[Id].Cataclysm:&Advanced[Id].Apocalypse;
 }
 enum class EQuestStage { Discover, Investigate, EnterLair, Defeat, Return, Complete };
 constexpr EQuestStage Advance(EQuestStage Current,EQuestStage Completed) {
@@ -82,7 +109,8 @@ constexpr bool ValidCatalog() {
  for(int I=0;I<Count;++I) {
   const auto& P=Profiles[I];
   if(!ValidMove(P.Breath)||!ValidMove(P.Flight)||!ValidMove(P.Signature)
-    ||P.SuggestedLevel<=0 || !*P.Quest || !*P.Relic || !*P.Material) return false;
+    ||PhaseCount(I)<4||PhaseCount(I)>5||!ValidMove(Advanced[I].Cataclysm)
+    ||(PhaseCount(I)==5&&!ValidMove(Advanced[I].Apocalypse))||P.SuggestedLevel<=0 || !*P.Quest || !*P.Relic || !*P.Material) return false;
   for(int J=0;J<I;++J) if(Equal(P.Id,Profiles[J].Id)||Equal(P.Relic,Profiles[J].Relic))return false;
  }
  return true;
@@ -94,6 +122,8 @@ static_assert(Profile(-1)==nullptr && Profile(Count)==nullptr,"Invalid IDs fail 
 static_assert(SelectMove(0,1,2)->Shape==EShape::Cone,"Phase one breath only");
 static_assert(SelectMove(0,2,1)->Shape==EShape::Line,"Phase two dive");
 static_assert(SelectMove(0,3,2)->Shape==EShape::Ring,"Phase three signature");
+static_assert(PhaseCount(0)==4 && PhaseCount(5)==5,"Distinct dragon phase counts");
+static_assert(SelectMove(0,5,4)==nullptr && SelectMove(5,5,4)!=nullptr,"Respect authored phase count");
 static_assert(Advance(EQuestStage::Discover,EQuestStage::Defeat)==EQuestStage::Discover,"No quest skipping");
 static_assert(!CanGrantQuestReward(EQuestStage::Complete,true),"No duplicate quest reward");
 }
