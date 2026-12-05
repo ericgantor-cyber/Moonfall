@@ -1061,6 +1061,19 @@ void AMoonfallArena::BeginPlay() {
    Shelter->SetCullDistances(7000,13000);
    Shelter->RegisterComponent();
   }
+  // Extend the northern edge of each roadside site with a walkable lodging
+  // apron. Regional waystations already supply the northern floor, so the
+  // larger inns retain their existing approach and avoid the shrine plaza.
+  auto* LodgingFloor=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnLodgingFloors"));
+  if(IsValid(LodgingFloor)){
+   LodgingFloor->SetupAttachment(GetRootComponent());
+   LodgingFloor->SetStaticMesh(DungeonRoad->GetStaticMesh());
+   LodgingFloor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+   LodgingFloor->SetCollisionResponseToAllChannels(ECR_Block);
+   LodgingFloor->SetGenerateOverlapEvents(false);
+   LodgingFloor->SetCullDistances(7000,13000);
+   LodgingFloor->RegisterComponent();
+  }
   for(const auto& Inn:Inns){
    const TCHAR* CookName=CookNames[CookIndex++];
    const float Center=(static_cast<float>(Inn.Zone*5+2)-14.5f)*1350.f;
@@ -1091,7 +1104,22 @@ void AMoonfallArena::BeginPlay() {
        GetActorTransform().TransformPosition(Local+MaidOffset));
    }
    const int32 GuestCount=Inn.Slot==0?3:2;
-   const FVector GuestOffsets[]={FVector(-440.f,0.f,0.f),FVector(440.f,0.f,0.f),FVector(0.f,-240.f,0.f)};
+   // Resting stations lie outside the eight southern dining positions.
+   const FVector GuestOffsets[]={FVector(-440.f,0.f,0.f),FVector(440.f,0.f,0.f),FVector(0.f,110.f,0.f)};
+   if(Inn.Slot==1&&IsValid(LodgingFloor)){
+    // Existing road ends at -2050; the annex overlaps it by 80cm.
+    LodgingFloor->AddInstance(FTransform(FRotator::ZeroRotator,
+       FVector(Local.X,-1930.f,-20.f),FVector(10.8f,4.f,.4f)));
+   }
+   // Low-cost bed silhouettes mark sleeping locations. These are placeholders,
+   // not enclosed rooms or interactable furniture; keep approach lanes clear.
+   if(IsValid(Shelter)){
+    for(int32 I=0;I<GuestCount;++I){
+     const FVector Bed=Local+GuestOffsets[I]+FVector(0,Inn.Slot==1?320.f:100.f,-60.f);
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bed+FVector(0,0,30),FVector(.9f,1.6f,.6f)));
+     Shelter->AddInstance(FTransform(FRotator::ZeroRotator,Bed+FVector(0,50,65),FVector(.8f,.45f,.12f)));
+    }
+   }
    for(int32 I=0;I<GuestCount;++I)
     SpawnInnGuest(Inn.Id,I,GuestNames[CookIndex-1][I],FName(Inn.Settlement),(Inn.Race+I+1)%12,
        GetActorTransform().TransformPosition(Local+GuestOffsets[I]));
