@@ -5,6 +5,8 @@
 class USceneComponent;
 class UInstancedStaticMeshComponent;
 class UTextRenderComponent;
+class AMoonfallEnemy;
+class AMoonfallWorldNPC;
 
 // Optional editor-placeable one-piece connected Northern Expanse greybox.
 // No combat actors, travel teleporters, level streaming or save changes.
@@ -22,10 +24,14 @@ public:
  bool bEnableDragonLairs=false;
  UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
  TObjectPtr<UInstancedStaticMeshComponent> DragonLairFloors;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TObjectPtr<UInstancedStaticMeshComponent> DragonLairRuins;
+ UPROPERTY(VisibleAnywhere, Category="Moonfall|Dragon Preview")
+ TArray<TObjectPtr<UTextRenderComponent>> DragonLairSigns;
  UPROPERTY(Transient)
- TArray<TObjectPtr<class AMoonfallEnemy>> PreviewDragons;
+ TArray<TObjectPtr<AMoonfallEnemy>> PreviewDragons;
  UPROPERTY(Transient)
- TArray<TObjectPtr<class AMoonfallWorldNPC>> PreviewDragonWardens;
+ TArray<TObjectPtr<AMoonfallWorldNPC>> PreviewDragonWardens;
 
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Northern Expanse")
  TObjectPtr<UInstancedStaticMeshComponent> ProvincePads;
