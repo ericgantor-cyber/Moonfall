@@ -86,6 +86,26 @@ class InnNetwork(unittest.TestCase):
         self.assertEqual(len(all_names), 37)
         self.assertEqual(len(set(all_names)), 37)
 
+    def test_named_guest_roster(self):
+        source = ARENA.read_text(encoding="utf-8")
+        names = source.split("static const TCHAR* GuestNames[][3]={",1)[1].split("};",1)[0]
+        groups = re.findall(r'\{([^{}]+)\}', names)
+        roster = [re.findall(r'TEXT\("([^"]+)"\)', group) for group in groups]
+        self.assertEqual([len(group) for group in roster], [3,2,3,2,3,3,2,3,2,3,2])
+        central = source.split("CrossroadsGuestNames[]={",1)[1].split("};",1)[0]
+        all_names = [name for group in roster for name in group] + re.findall(r'TEXT\("([^"]+)"\)', central)
+        self.assertEqual(len(all_names), 31)
+        self.assertIn('Guest->SocialRole=FName(TEXT("Guest"));', source)
+        island = PREVIEW.read_text(encoding="utf-8")
+        tree = ast.parse(island)
+        assignment = next(node for node in ast.walk(tree) if isinstance(node, ast.Assign)
+                          and any(isinstance(t, ast.Name) and t.id == "guest_names" for t in node.targets))
+        all_names += [name for group in ast.literal_eval(assignment.value).values() for name in group]
+        self.assertEqual(len(all_names), 37)
+        self.assertEqual(len(set(all_names)), 37)
+        self.assertIn("Duplicate guest:", island)
+        self.assertIn('guest.set_editor_property("social_role", unreal.Name("Guest"))', island)
+
     def test_existing_map_installer_safety(self):
         source = PREVIEW.read_text(encoding="utf-8")
         self.assertIn('world.get_path_name().split(".")[0] != LEVEL_PATH', source)
