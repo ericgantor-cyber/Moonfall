@@ -90,7 +90,7 @@ enum class EMoonfallRigVisualTier : uint8
 UENUM(BlueprintType)
 enum class EMoonfallAnimationState : uint8
 {
- Idle, Walk, Sprint, Swim, Airborne, Work, Social, Alert, Attack, Defeated
+ Idle, Walk, Sprint, Swim, Airborne, Work, Social, Alert, Attack, Defeated, Transform, Stagger, Recover
 };
 
 // Optional adapter for Blueprint NPCs and other actors. Unlike combat pawns,
