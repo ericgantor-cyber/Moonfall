@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "assets": [
+    {
+      "source": "SK_MF_FirstlightCityGuard_CombatMotion.gltf",
+      "variant": "SK_MF_FirstlightCityGuard_CombatMotion_WorldMotion.gltf",
+      "original_clips": 12,
+      "added_clips": [
+        "CombatReady",
+        "DodgeLeft",
+        "DodgeRight",
+        "Parry",
+        "Cast",
+        "Recover",
+        "Roar",
+        "Inspect",
+        "Signal",
+        "Rest"
+      ],
+      "total_clips": 22
+    },
+    {
+      "source": "SK_MF_FirstlightWarden_ExpandedMotion.gltf",
+      "variant": "SK_MF_FirstlightWarden_ExpandedMotion_WorldMotion.gltf",
+      "original_clips": 9,
+      "added_clips": [
+        "CombatReady",
+        "DodgeLeft",
+        "DodgeRight",
+        "Parry",
+        "Cast",
+        "Recover",
+        "Roar"
+      ],
+      "total_clips": 16
+    },
+    {
+      "source": "SK_MF_AshenWarden_BossMotion.gltf",
+      "variant": "SK_MF_AshenWarden_BossMotion_WorldMotion.gltf",
+      "original_clips": 13,
+      "added_clips": [
+        "CombatReady",
+        "DodgeLeft",
+        "DodgeRight",
+        "Parry",
+        "Cast",
+        "Recover",
+        "Roar",
+        "PhaseAscend",
+        "PhaseCollapse",
+        "AreaCast"
+      ],
+      "total_clips": 23
+    },
+    {
+      "source": "SK_MF_FrostboundWarden.gltf",
+      "variant": "SK_MF_FrostboundWarden_WorldMotion.gltf",
+      "original_clips": 9,
+      "added_clips": [
+        "CombatReady",
+        "DodgeLeft",
+        "DodgeRight",
+        "Parry",
+        "Cast",
+        "Recover",
+        "Roar",
+        "FrostChannel"
+      ],
+      "total_clips": 17
+    },
+    {
+      "source": "SK_MF_Moonfang.gltf",
+      "variant": "SK_MF_Moonfang_WorldMotion.gltf",
+      "original_clips": 8,
+      "added_clips": [
+        "Sniff",
+        "Eat",
+        "Howl",
+        "Rest",
+        "TurnLeft",
+        "TurnRight",
+        "Claw",
+        "Stagger"
+      ],
+      "total_clips": 16
+    },
+    {
+      "source": "SK_MF_Veilwing.gltf",
+      "variant": "SK_MF_Veilwing_WorldMotion.gltf",
+      "original_clips": 5,
+      "added_clips": [
+        "Takeoff",
+        "Land",
+        "BankLeft",
+        "BankRight",
+        "Bite",
+        "Feed",
+        "Cry",
+        "Defeat"
+      ],
+      "total_clips": 13
+    }
+  ],
+  "coverage": "Source assets only; runtime assignment and native verification required"
+}
