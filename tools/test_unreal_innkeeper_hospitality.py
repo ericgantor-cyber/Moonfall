@@ -111,6 +111,23 @@ class InnkeeperIntegration(unittest.TestCase):
         safety = npc.split("const bool bSafePatron=",1)[1].split("const float PatronHour=",1)[0]
         self.assertIn("!MoonfallLivingSimulation::Severe(Weather)", safety)
 
+    def test_resident_dialogue_rotation_and_priority(self):
+        catalog = (ROOT / "MoonfallResidentDialogue.h").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        import re
+        groups = re.findall(r'constexpr const char\* Lines\[\]=\{([^}]+)\}', catalog)
+        self.assertEqual(len(groups), 12)
+        lines = [line for group in groups for line in re.findall(r'"([^"]+)"', group)]
+        self.assertEqual(len(lines), 60)
+        self.assertEqual(len(set(lines)), 60)
+        self.assertIn("if(conversation<2u)return nullptr;", catalog)
+        self.assertIn("(conversation-2u)%LineCount", catalog)
+        block = npc.split("// Optional small talk on repeat visits",1)[1].split("LastSpokenLine = Reaction;",1)[0]
+        for guard in ("!bWarningSpoken", "!bMemorySpoken", "!bActiveCompanion", "RegionalDanger<65", "!Hero->IsRecentlyInCombatForAmbientAI()", "Hero->GetResidentQuestState(ResidentId)==2"):
+            self.assertIn(guard, block)
+        self.assertIn("Reaction.ToString()+TEXT", block)
+        self.assertNotIn("SaveWorldProgress", block)
+
     def test_cleanup_has_one_worker_and_a_progress_lease(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
