@@ -9,7 +9,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('SocialRole==FName(TEXT("Innkeeper"))', npc)
         self.assertIn("LivingIntent=InnActivity", npc)
         self.assertIn("bRoutineHome=true", npc)
-        self.assertIn("if(bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
         self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
         self.assertIn("if(IsProtectedResident())return 0.f", npc)
 
@@ -35,7 +35,16 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("return CookActivity(Now", npc)
         for duty in ("Cooking Breakfast", "Cleaning Kitchen and Preparing Lunch", "Preparing Ingredients and Stock", "Cooking Supper", "Securing the Kitchen"):
             self.assertIn(duty, npc)
-        self.assertIn("if(bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
+
+    def test_maid_duties_and_protection(self):
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        self.assertIn('if(SocialRole==FName(TEXT("Maid")))return true;', npc)
+        self.assertIn("LivingIntent=MaidActivity", npc)
+        self.assertIn("return MaidActivity(Now", npc)
+        for duty in ("Making Beds", "Cleaning Guest Rooms", "Washing Linens", "Serving Supper", "Serving Drinks", "Helping Guests Find Shelter"):
+            self.assertIn(duty, npc)
+        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide", npc)
 
     def test_transaction_order_and_confirmation(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
