@@ -5,7 +5,7 @@
 
 namespace MoonfallDragons {
 enum class EShape { Cone, Ring, Line };
-enum class EDragon { Blood, Celestial, Abyssal, Bone, Eclipse, Infernal, Moon, Time, Count };
+enum class EDragon { Blood, Celestial, Abyssal, Bone, Eclipse, Infernal, Moon, Time, Thornback, Prismatic, Plague, Dreamweaver, Ironhide, Thundercrest, Spectral, Ashen, Count };
 struct FMove {
  const char* Id;
  EShape Shape;
@@ -33,7 +33,23 @@ inline constexpr FProfile Profiles[] = {
  {"dragon_moon","Ancient Moon Dragon","The Silver Crater","north_08","Echoes of the First Moon","Lunar Diadem","ancient_moon_scale",42,
  {"lunar_breath",EShape::Cone,1.1f,1.5f,630.f},{"spectral_dive",EShape::Line,1.3f,1.6f,770.f},{"moonfall_pulse",EShape::Ring,1.55f,2.05f,540.f}},
  {"dragon_time","Time Dragon","The Shattered Hour","north_07","The Last Second","Hourglass Core","temporal_scale",43,
- {"temporal_breath",EShape::Cone,1.1f,1.6f,620.f},{"delayed_dive",EShape::Line,1.35f,1.8f,800.f},{"fractured_hour",EShape::Ring,1.6f,2.3f,550.f}}
+ {"temporal_breath",EShape::Cone,1.1f,1.6f,620.f},{"delayed_dive",EShape::Line,1.35f,1.8f,800.f},{"fractured_hour",EShape::Ring,1.6f,2.3f,550.f}},
+ {"dragon_thornback","Thornback Dragon","The Briar Cathedral","north_05","Roots of Ruin","Thornheart","thornback_scale",22,
+ {"venom_breath",EShape::Cone,1.15f,1.5f,560.f},{"briar_dive",EShape::Line,1.3f,1.6f,720.f},{"rootburst",EShape::Ring,1.55f,2.0f,490.f}},
+ {"dragon_prismatic","Prismatic Dragon","The Glass Vault","north_03","Fractured Light","Prism Heart","prismatic_scale",18,
+ {"prism_breath",EShape::Cone,1.1f,1.5f,570.f},{"shard_dive",EShape::Line,1.3f,1.6f,730.f},{"refraction",EShape::Ring,1.55f,2.0f,500.f}},
+ {"dragon_plague","Plague Dragon","The Withered Fen","north_02","The Last Green Leaf","Blighted Fang","plague_scale",16,
+ {"blight_breath",EShape::Cone,1.15f,1.5f,580.f},{"rotwing_dive",EShape::Line,1.3f,1.6f,740.f},{"spore_burst",EShape::Ring,1.55f,2.0f,510.f}},
+ {"dragon_dreamweaver","Dreamweaver Dragon","The Sleeping Spire","north_08","A Dream Unbroken","Dreamstone","dreamweaver_scale",38,
+ {"dream_breath",EShape::Cone,1.1f,1.5f,590.f},{"dream_dive",EShape::Line,1.3f,1.6f,750.f},{"nightmare_ring",EShape::Ring,1.55f,2.0f,520.f}},
+ {"dragon_ironhide","Ironhide Dragon","The Iron Bastion","north_06","The Unbroken Scale","Ironheart","ironhide_scale",30,
+ {"iron_breath",EShape::Cone,1.15f,1.5f,600.f},{"iron_dive",EShape::Line,1.3f,1.6f,760.f},{"iron_quake",EShape::Ring,1.55f,2.0f,530.f}},
+ {"dragon_thundercrest","Thundercrest Dragon","The Roaring Cape","north_01","The Storm's Oath","Thunder Crest","thundercrest_scale",12,
+ {"thunder_breath",EShape::Cone,1.1f,1.5f,610.f},{"thunder_dive",EShape::Line,1.3f,1.6f,770.f},{"storm_ring",EShape::Ring,1.55f,2.0f,540.f}},
+ {"dragon_spectral","Spectral Dragon","The Hollow Belfry","north_09","The Bell of Silence","Spectral Eye","spectral_scale",46,
+ {"spectral_breath",EShape::Cone,1.15f,1.5f,620.f},{"phantom_dive",EShape::Line,1.3f,1.6f,780.f},{"haunting_ring",EShape::Ring,1.55f,2.0f,550.f}},
+ {"dragon_ashen","Ashen Dragon","The Ashen Crucible","dom_kingdom","Ashes of the Crown","Ashen Heart","ashen_scale",34,
+ {"ash_breath",EShape::Cone,1.1f,1.5f,630.f},{"cinder_dive",EShape::Line,1.3f,1.6f,790.f},{"ashfall",EShape::Ring,1.55f,2.0f,560.f}}
 };
 inline constexpr int Count = static_cast<int>(EDragon::Count);
 constexpr const FProfile* Profile(int Id) { return Id>=0 && Id<Count ? &Profiles[Id] : nullptr; }
@@ -57,7 +73,15 @@ inline constexpr FAdvanced Advanced[]={
  {true,{"nightfall_ray",EShape::Line,1.8f,2.2f,850.f},{"black_sunfall",EShape::Ring,1.95f,2.5f,710.f}},
  {true,{"hellforge_lance",EShape::Line,1.8f,2.2f,850.f},{"infernal_cataclysm",EShape::Ring,2.f,2.5f,700.f}},
  {false,{"silver_cataclysm",EShape::Ring,1.8f,2.4f,650.f},{}},
- {true,{"epoch_lance",EShape::Line,1.8f,2.3f,850.f},{"timefall",EShape::Ring,1.95f,2.5f,710.f}}
+ {true,{"epoch_lance",EShape::Line,1.8f,2.3f,850.f},{"timefall",EShape::Ring,1.95f,2.5f,710.f}},
+ {false,{"thornstorm",EShape::Ring,1.8f,2.3f,650.f},{}},
+ {false,{"crystal_lance",EShape::Line,1.8f,2.3f,665.f},{}},
+ {false,{"pestilent_wave",EShape::Ring,1.8f,2.3f,680.f},{}},
+ {false,{"dream_shatter",EShape::Line,1.8f,2.3f,695.f},{}},
+ {false,{"steel_cataclysm",EShape::Ring,1.8f,2.3f,710.f},{}},
+ {false,{"thunder_lance",EShape::Line,1.8f,2.3f,725.f},{}},
+ {false,{"phantom_lance",EShape::Ring,1.8f,2.3f,740.f},{}},
+ {false,{"cinder_cataclysm",EShape::Line,1.8f,2.3f,755.f},{}}
 };
 // Repeating behavior modes, not health-gated transformation phases.
 enum class EFlightMode { Circling, Hovering, Landing, Grounded, TakingOff };
@@ -135,7 +159,7 @@ constexpr bool ValidCatalog() {
  return true;
 }
 static_assert(sizeof(Profiles)/sizeof(Profiles[0])==Count,"Missing dragon profile");
-static_assert(Count==8 && ValidCatalog(),"Eight distinct valid expansion profiles");
+static_assert(Count==16 && ValidCatalog(),"Sixteen distinct valid expansion profiles");
 static_assert(Find("dragon_infernal")==5 && Find("legacy_fire")==-1,"Stable additive identities");
 static_assert(Profile(-1)==nullptr && Profile(Count)==nullptr,"Invalid IDs fail closed");
 
