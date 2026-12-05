@@ -155,6 +155,12 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("ResidentMemory::ThreatenedButHelped", reply)
         self.assertIn("Bond>=60", reply)
         self.assertIn("PerspectiveCoverage()", catalog)
+        self.assertIn("TemperamentCoverage()", catalog)
+        self.assertIn("TemperamentReply(Temperament.Get(),TemperamentTopic::Trust)", reply)
+        self.assertIn("TemperamentReply(Temperament.Get(),TemperamentTopic::Company)", reply)
+        self.assertIn("TemperamentReply(Temperament.Get(),TemperamentTopic::Reconciliation)", reply)
+        self.assertLess(reply.index("ResidentMemory::ThreatenedButHelped"), reply.index("TemperamentReply("))
+        self.assertLess(reply.index("Bond>=60"), reply.index("TemperamentReply("))
 
     def test_named_personal_dialogue_and_context(self):
         import re
