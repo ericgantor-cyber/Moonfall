@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -137,6 +138,7 @@ void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {
  Super::EndPlay(EndPlayReason);
 }
 void AMoonfallWorldNPC::ClearKitchenFamiliar(){
+ if(GetWorld())GetWorld()->GetTimerManager().ClearTimer(KitchenAnimationTimer);
  for(auto& Part:KitchenFamiliarParts)if(IsValid(Part.Get()))Part->DestroyComponent();
  KitchenFamiliarParts.Reset();
 }
@@ -151,7 +153,7 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
  const int32 DesiredParts=DesiredChefs*KitchenFamiliarPartsPerChef;
  // Remove only the distant-tier second familiar; keep the first intact.
  while(KitchenFamiliarParts.Num()>DesiredParts){if(IsValid(KitchenFamiliarParts.Last().Get()))KitchenFamiliarParts.Last()->DestroyComponent();KitchenFamiliarParts.Pop();}
- // Fifteen non-colliding pieces per spirit, utensil, cooking station and ingredients.
+ // Twenty non-colliding pieces per articulated chef and its cooking station.
  // Use cooked engine primitives; no synchronous asset load, spawned NPC or Tick.
  if(KitchenFamiliarParts.Num()<DesiredParts){
   if(!IsValid(KitchenSphereMesh.Get())||!IsValid(KitchenCylinderMesh.Get())||!GetRootComponent())return;
@@ -179,42 +181,88 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
   for(int32 Chef=KitchenFamiliarParts.Num()/KitchenFamiliarPartsPerChef;Chef<DesiredChefs;++Chef){
    const FVector Offset(0,Chef==0?-40.f:40.f,0);
    const FLinearColor Hat=Chef==0?Wool:Magic;
-   Add(Sphere,Offset+FVector(68,0,-5),FVector(.40,.29,.30),Wool);
-   Add(Sphere,Offset+FVector(88,0,10),FVector(.20,.19,.22),Face);
-   Add(Sphere,Offset+FVector(87,-14,15),FVector(.12,.07,.06),Face);
-   Add(Sphere,Offset+FVector(87,14,15),FVector(.12,.07,.06),Face);
-   for(int X=0;X<2;++X)for(int Y=0;Y<2;++Y)
-    Add(Cylinder,Offset+FVector(57+X*19,-11+Y*22,-22),FVector(.055,.055,.14),Face);
-   Add(Sphere,Offset+FVector(88,0,24),FVector(.20,.20,.12),Hat);
-   Add(Cylinder,Offset+FVector(90,30,18),FVector(.025,.025,.25),Gold,FRotator(0,0,55));
-   Add(Sphere,Offset+FVector(90,40,27),Chef==0?FVector(.09,.07,.04):FVector(.14,.025,.05),Magic);
+   // Upright woolly chef: torso, head, ears, feet, arms and hat.
+   Add(Sphere,Offset+FVector(68,0,0),FVector(.30,.29,.38),Wool);
+   Add(Sphere,Offset+FVector(72,0,29),FVector(.23,.22,.23),Face);
+   Add(Sphere,Offset+FVector(72,-15,33),FVector(.10,.13,.07),Face);
+   Add(Sphere,Offset+FVector(72,15,33),FVector(.10,.13,.07),Face);
+   Add(Cylinder,Offset+FVector(66,-9,-24),FVector(.075,.075,.12),Face);
+   Add(Cylinder,Offset+FVector(66,9,-24),FVector(.075,.075,.12),Face);
+   Add(Sphere,Offset+FVector(76,-17,9),FVector(.085,.085,.19),Wool,FRotator(35,0,0));
+   Add(Sphere,Offset+FVector(76,17,9),FVector(.085,.085,.19),Wool,FRotator(35,0,0));
+   Add(Cylinder,Offset+FVector(72,0,43),FVector(.22,.22,.045),Hat);
+   Add(Cylinder,Offset+FVector(100,0,18),FVector(.025,.025,.25),Gold,FRotator(45,0,0));
+   Add(Sphere,Offset+FVector(108,0,12),Chef==0?FVector(.09,.07,.04):FVector(.14,.025,.05),Magic);
    // A broth pot or chopping board and two magical ingredients.
-   Add(Cylinder,Offset+FVector(90,37,-4),Chef==0?FVector(.24,.24,.16):FVector(.27,.18,.035),Chef==0?Iron:Wood);
-   Add(Cylinder,Offset+FVector(90,37,4),Chef==0?FVector(.21,.21,.025):FVector(.18,.12,.02),Chef==0?Gold:Herb);
-   Add(Sphere,Offset+FVector(84,34,8),FVector(.055,.055,.055),Herb);
-   Add(Sphere,Offset+FVector(97,40,8),FVector(.05,.05,.05),Magic);
+   Add(Cylinder,Offset+FVector(108,0,-4),Chef==0?FVector(.24,.24,.16):FVector(.27,.18,.035),Chef==0?Iron:Wood);
+   Add(Cylinder,Offset+FVector(108,0,4),Chef==0?FVector(.21,.21,.025):FVector(.18,.12,.02),Chef==0?Gold:Herb);
+   Add(Sphere,Offset+FVector(104,-5,8),FVector(.055,.055,.055),Herb);
+   Add(Sphere,Offset+FVector(113,5,8),FVector(.05,.05,.05),Magic);
+   // Face and chef clothing are separate articulated pieces.
+   Add(Sphere,Offset+FVector(89,-7,33),FVector(.04,.04,.045),Gold);
+   Add(Sphere,Offset+FVector(89,7,33),FVector(.04,.04,.045),Gold);
+   Add(Sphere,Offset+FVector(80,0,-2),FVector(.075,.21,.25),Hat);
+   Add(Sphere,Offset+FVector(72,0,52),FVector(.21,.21,.15),Hat);
+   Add(Sphere,Offset+FVector(91,0,24),FVector(.06,.09,.05),Face);
   }
   if(KitchenFamiliarParts.Num()!=DesiredParts){ClearKitchenFamiliar();return;}
  }
- // Shared recipe stages keep both helpers coordinated. The cycle is
- // cosmetic only, independent of paid meal recovery and buffs.
+ // Start one local cosmetic timer only while this cook has visible helpers.
+ if(!GetWorld()->GetTimerManager().IsTimerActive(KitchenAnimationTimer))
+  GetWorld()->GetTimerManager().SetTimer(KitchenAnimationTimer,this,&AMoonfallWorldNPC::AnimateKitchenFamiliar,KitchenAnimationInterval,true);
+ AnimateKitchenFamiliar();
+}
+void AMoonfallWorldNPC::AnimateKitchenFamiliar(){
+ using namespace MoonfallInnkeeper;
+ if(!GetWorld()||IsActorBeingDestroyed()||GetNetMode()==NM_DedicatedServer||KitchenFamiliarParts.IsEmpty()
+    ||KitchenFamiliarParts.Num()>KitchenFamiliarPartCap||KitchenFamiliarParts.Num()%KitchenFamiliarPartsPerChef!=0){
+  ClearKitchenFamiliar();return;
+ }
+ const float Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)){ClearKitchenFamiliar();return;}
+ const int32 DesiredChefs=KitchenFamiliarParts.Num()/KitchenFamiliarPartsPerChef;
+ // Shared recipe stages are cosmetic; pose sampling is independent of AI.
  const float Cycle=FMath::Fmod(FMath::Max(Now,0.f),18.f);
  const auto Stage=KitchenStageAt(FMath::FloorToInt(Cycle));
  const float StageTime=FMath::Fmod(Cycle,6.f);
  for(int32 Chef=0;Chef<DesiredChefs;++Chef){
   const int32 Base=Chef*KitchenFamiliarPartsPerChef;
   const float Y=Chef==0?-40.f:40.f;
-  const float Phase=StageTime*(Chef==0?2.f:3.f);
-  const float Bob=Stage==KitchenStage::Serve?8.f:3.f*FMath::Sin(Phase);
-  const float Stir=Stage==KitchenStage::Prepare&&Chef==0?5.f*FMath::Cos(Phase):0.f;
-  if(IsValid(KitchenFamiliarParts[Base+9].Get()))KitchenFamiliarParts[Base+9]->SetRelativeLocation(FVector(90+Stir,Y+30,18+Bob));
-  if(IsValid(KitchenFamiliarParts[Base+10].Get()))KitchenFamiliarParts[Base+10]->SetRelativeLocation(FVector(90+Stir,Y+40,27+Bob));
+  const float Phase=StageTime*(Chef==0?3.f:5.f);
+  const float Blend=FMath::Sin(PI*StageTime/6.f);
+  const float Wave=FMath::Sin(Phase)*Blend;
+  const float Breath=.7f*FMath::Sin(Now*2.f+Chef);
+  const float Bow=Stage==KitchenStage::Serve?8.f*Blend:0.f;
+  const float Nod=Stage==KitchenStage::Prepare?4.f*Wave:Stage==KitchenStage::Infuse?3.f*Blend:Bow;
+  const float Reach=Stage==KitchenStage::Prepare?6.f*Wave:Stage==KitchenStage::Infuse?9.f*Blend:4.f*Blend;
+  const float Raise=Stage==KitchenStage::Infuse?12.f*Blend:Stage==KitchenStage::Serve?7.f*Blend:3.f*Wave;
+  const auto Pose=[this,Base,Y](int32 Index,const FVector& Position,const FRotator& Rotation=FRotator::ZeroRotator){
+   if(auto* Part=KitchenFamiliarParts[Base+Index].Get();IsValid(Part))Part->SetRelativeLocationAndRotation(Position+FVector(0,Y,0),Rotation);
+  };
+  Pose(0,FVector(68+Bow*.25f,0,Breath),FRotator(Nod*.4f,0,0));
+  Pose(1,FVector(72+Bow*.5f,0,29+Breath-Nod*.3f),FRotator(Nod,0,0));
+  Pose(2,FVector(72+Bow*.5f,-15,33+Breath-Nod*.3f),FRotator(Nod,0,-8.f*Wave));
+  Pose(3,FVector(72+Bow*.5f,15,33+Breath-Nod*.3f),FRotator(Nod,0,8.f*Wave));
+  Pose(4,FVector(66,-9,-24+FMath::Max(0.f,Wave)),FRotator(0,0,0));
+  Pose(5,FVector(66,9,-24+FMath::Max(0.f,-Wave)),FRotator(0,0,0));
+  Pose(6,FVector(76+Reach,-17,9+Raise),FRotator(35+Raise*2.f,0,-Reach));
+  Pose(7,FVector(76+Reach,17,9+Raise*.65f),FRotator(35+Raise,0,Reach));
+  Pose(8,FVector(72+Bow*.5f,0,43+Breath-Nod*.3f),FRotator(Nod,0,0));
+  Pose(9,FVector(100+Reach,0,18+Raise),FRotator(45+Wave*12.f,0,0));
+  Pose(10,FVector(108+Reach,0,12+Raise),FRotator(Wave*12.f,0,0));
+  Pose(15,FVector(89+Bow*.5f,-7,33+Breath-Nod*.3f));
+  Pose(16,FVector(89+Bow*.5f,7,33+Breath-Nod*.3f));
+  Pose(17,FVector(80+Bow*.25f,0,-2+Breath),FRotator(Nod*.4f,0,0));
+  Pose(18,FVector(72+Bow*.5f,0,52+Breath-Nod*.3f),FRotator(Nod,0,0));
+  Pose(19,FVector(91+Bow*.5f,0,24+Breath-Nod*.3f));
+  const float Blink=FMath::Fmod(Now+Chef*.7f,4.f)<.13f?.12f:1.f;
+  for(int32 Eye=15;Eye<=16;++Eye)if(auto* Part=KitchenFamiliarParts[Base+Eye].Get();IsValid(Part))Part->SetRelativeScale3D(FVector(.04,.04,.045*Blink));
   // During infusion the ingredients float above their pot/board, then
   // settle together on the serving surface. No spawning each stage.
-  const float Lift=Stage==KitchenStage::Infuse?10.f+4.f*FMath::Sin(Phase):Stage==KitchenStage::Serve?3.f:0.f;
-  const float Orbit=Stage==KitchenStage::Infuse?5.f*FMath::Cos(Phase):0.f;
-  if(IsValid(KitchenFamiliarParts[Base+13].Get()))KitchenFamiliarParts[Base+13]->SetRelativeLocation(FVector(84+Orbit,Y+34,8+Lift));
-  if(IsValid(KitchenFamiliarParts[Base+14].Get()))KitchenFamiliarParts[Base+14]->SetRelativeLocation(FVector(97-Orbit,Y+40,8+Lift));
+  const float Lift=Stage==KitchenStage::Infuse?(10.f+4.f*FMath::Sin(Phase))*Blend:Stage==KitchenStage::Serve?3.f*Blend:0.f;
+  const float Orbit=Stage==KitchenStage::Infuse?5.f*FMath::Cos(Phase)*Blend:0.f;
+  if(IsValid(KitchenFamiliarParts[Base+13].Get()))KitchenFamiliarParts[Base+13]->SetRelativeLocation(FVector(104+Orbit,Y-5,8+Lift));
+  if(IsValid(KitchenFamiliarParts[Base+14].Get()))KitchenFamiliarParts[Base+14]->SetRelativeLocation(FVector(113-Orbit,Y+5,8+Lift));
  }
 }
 bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep){
