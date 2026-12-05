@@ -846,7 +846,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
-  bDragonDiveActive=false;
+  if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -999,7 +999,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
-  bDragonDiveActive=false;
+  if(bDragonDiveActive) { bDragonDiveActive=false; DragonModeUntil=-1.f; }
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
