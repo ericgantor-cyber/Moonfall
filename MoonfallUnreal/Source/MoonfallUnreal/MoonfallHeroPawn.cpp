@@ -2153,6 +2153,12 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   if (Stamina <= 0.f) bSprintExhausted = true;
  }
  const bool bSprinting = bCanSprint && !bSprintExhausted;
+ if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable&&GetWorld()){
+  using State=EMoonfallAnimationState;
+  const auto Motion=CharacterRig->GetRigMotionSample();
+  CharacterRig->SetAnimationState(Health<=0.f?State::Defeated:bWaterSwimming?State::Swim:Motion.bFalling?State::Airborne:
+      bSprinting?State::Sprint:bGuarding?State::Alert:Motion.bMoving?State::Walk:State::Idle,GetWorld()->GetTimeSeconds());
+ }
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
  // BreakGuard also restores movement speed and clears the counterattack window.
