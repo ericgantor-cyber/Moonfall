@@ -146,6 +146,39 @@ static_assert(SocialPartnerWeight(0,Temperament::Warm)<SocialPartnerWeight(0,Tem
 static_assert(ResolveSocialReaction(60,SocialOutcome::Disagreement)==SocialReaction::Annoyed,"Immediate outcome first");
 static_assert(ResolveSocialReaction(0,SocialOutcome::Reconciliation)==SocialReaction::Reassured,"Reconciliation reaction");
 static_assert(SocialReactionDuration(SocialReaction::Annoyed,Temperament::Proud)>SocialReactionDuration(SocialReaction::Annoyed,Temperament::Patient),"Temperament controls reaction duration");
+// Affection is a voluntary presentation interaction, not relationship XP.
+enum class AffectionGesture { None, Wave, Handclasp, Hug, Kiss };
+constexpr bool CanAcceptAffection(AffectionGesture gesture,int trust,bool friendlyConsent,bool romanticConsent,bool safe){
+ if(!safe)return false;
+ switch(gesture){
+  case AffectionGesture::Wave:return trust>=0;
+  case AffectionGesture::Handclasp:return friendlyConsent&&trust>=15;
+  case AffectionGesture::Hug:return friendlyConsent&&trust>=60;
+  case AffectionGesture::Kiss:return romanticConsent&&trust>=80;
+  default:return false;
+ }
+}
+constexpr AffectionGesture AmbientAffection(int mutual,bool friendlyConsent,bool romanticConsent,bool safe,unsigned roll){
+ if(!safe)return AffectionGesture::None;
+ if(CanAcceptAffection(AffectionGesture::Kiss,mutual,friendlyConsent,romanticConsent,safe)&&roll%8u==0u)return AffectionGesture::Kiss;
+ if(CanAcceptAffection(AffectionGesture::Hug,mutual,friendlyConsent,false,safe)&&roll%5u==0u)return AffectionGesture::Hug;
+ if(CanAcceptAffection(AffectionGesture::Handclasp,mutual,friendlyConsent,false,safe)&&roll%4u==0u)return AffectionGesture::Handclasp;
+ return mutual>=0&&roll%3u==0u?AffectionGesture::Wave:AffectionGesture::None;
+}
+constexpr const char* AffectionName(AffectionGesture gesture){
+ switch(gesture){
+ case AffectionGesture::Wave:return "Wave";
+ case AffectionGesture::Handclasp:return "Handclasp";
+ case AffectionGesture::Hug:return "Hug";
+ case AffectionGesture::Kiss:return "Kiss";
+ default:return nullptr;
+ }
+}
+static_assert(!CanAcceptAffection(AffectionGesture::Kiss,100,true,false,true),"Trust cannot imply romantic consent");
+static_assert(!CanAcceptAffection(AffectionGesture::Hug,100,true,true,false),"Danger blocks touch");
+static_assert(AmbientAffection(100,true,true,true,0)==AffectionGesture::Kiss,"Mutually eligible partners");
+static_assert(AmbientAffection(65,true,false,true,0)==AffectionGesture::Hug,"Friends may hug, never infer romance");
+static_assert(AmbientAffection(100,false,false,true,1)==AffectionGesture::None,"No forced touch");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
