@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "MoonfallDragonPopulationState.h"
+#include "MoonfallDragonPopulationSubsystem.h"
 #include "TimerManager.h"
 #include "MoonfallIslandDragonRoost.generated.h"
 
@@ -24,7 +24,6 @@ public:
 private:
  UPROPERTY() TObjectPtr<UTextRenderComponent> EntranceSign;
  UPROPERTY(Transient) TObjectPtr<AMoonfallEnemy> ActiveDragon;
- FMoonfallDragonPopulationState Population;
  FTimerHandle EncounterTimer;
  bool bWaitForDeparture=false;
  void UpdateEncounter();
