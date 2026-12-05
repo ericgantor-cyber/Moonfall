@@ -955,6 +955,10 @@ public:
  bool bManualQuestTracking = false;
  MoonfallQuestJournal::FMask ManualQuestMask{};
  int32 QuestLogSelection = 0;
+ bool bDragonBestiaryOpen=false;
+ int32 DragonBestiaryRegion=0,DragonBestiaryRow=0;
+ void ToggleDragonBestiary();
+ void StepDragonBestiaryRegion(int32 Direction);
  int32 GetMoralityPathQuestProgress(int32 Path) const;
  int32 GetActiveDiplomaticQuest() const;
  MoonfallQuestJournal::FMask GetActiveQuestMask() const;
