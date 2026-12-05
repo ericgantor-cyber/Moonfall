@@ -177,6 +177,9 @@ if ($CompileOnly) {
     exit 0
 }
 
+# Generate and validate prototype audio before deleting previous managed output.
+& (Join-Path $PSScriptRoot 'Prepare-AudioBank.ps1') -UnrealRoot $UnrealRoot
+
 # Only clear previous installer and cooked output after Editor compilation succeeds.
 # Never recursively delete an arbitrary existing 'Game' folder.
 # Require a dedicated marker created by this script on an earlier run.
