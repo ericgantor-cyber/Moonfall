@@ -4,8 +4,12 @@
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallDivineAbilities.h"
 #include "MoonfallEnemy.generated.h"
+
+class UTexture2D;
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
@@ -127,6 +131,11 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossId = NAME_None;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FText DivineBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Divine") FName DivineBossRegion = NAME_None;
+ // Approved portrait path for boss UI and encounter Blueprints; never a player selection.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") TSoftObjectPtr<UTexture2D> GetDivinePortrait() const;
+ // Read-only committed signature; never predict a move from the current phase.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") FName GetActiveDivineMove(float Now) const;
+ UFUNCTION(BlueprintPure, Category="Boss|Divine") bool IsDivinePhaseTransition(float Now) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
@@ -276,15 +285,26 @@ private:
  int32 BossSpecialMove = 0;
  // Distinct, telegraphed divine signatures use the standard damage pipeline.
  void CancelDivineSignature();
+ void ShowDivineFootprint();
+ void ClearDivineFootprint();
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DivineFootprintMesh;
+ void InitializeDivineOrnament();
+ void RefreshDivineOrnament();
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
+ int32 DisplayedDivineOrnamentPhase = 0;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
  float NextDivineCastSightAt = 0.f;
  bool bDivineCastLineClear = false;
  bool bDivineSignatureActive = false;
  FName ActiveDivineMoveId = NAME_None;
- bool bDivineAlternateGeometry = false;
  int32 DivineSignatureCastCount = 0;
+ MoonfallDivineAbilities::Rotation DivineRotation;
+ int32 CommittedDivineIndex=-1;
  FVector DivineSignatureCenter = FVector::ZeroVector;
  float DivineSignatureRadius = 0.f;
+ float DivineSignatureInnerRadius = 0.f;
+ MoonfallDivineAbilities::Shape DivineSignatureShape=MoonfallDivineAbilities::Shape::Radial;
+ FVector DivineSignatureForward=FVector::ForwardVector;
  float CurrentWindup = 0.5f;
  float CurrentAttackMultiplier = 1.f;
  float CurrentAttackRangeMultiplier = 1.f;

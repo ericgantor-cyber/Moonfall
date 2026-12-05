@@ -8,6 +8,8 @@ class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class USkeletalMeshComponent;
 class USkeletalMesh;
+class UTexture2D;
+class AMoonfallEnemy;
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallCombatHUD : public AHUD
 {
@@ -19,6 +21,9 @@ public:
 private:
  bool UpdateCharacterPreview(const AMoonfallHeroPawn* Hero);
  void ReleaseCharacterPreview();
+ UTexture2D* ResolveDivineBossPortrait(const AMoonfallEnemy* Boss);
+ // Cache both successful and missing lookups; no load attempt every frame.
+ UPROPERTY(Transient) TMap<FName,TObjectPtr<UTexture2D>> DivinePortraitCache;
  UPROPERTY(Transient) USceneCaptureComponent2D* CharacterCapture=nullptr;
  UPROPERTY(Transient) UTextureRenderTarget2D* CharacterTarget=nullptr;
  TWeakObjectPtr<USkeletalMeshComponent> PreviewMesh;
