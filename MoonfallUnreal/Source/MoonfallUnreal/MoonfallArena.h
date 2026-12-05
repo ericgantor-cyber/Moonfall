@@ -100,6 +100,9 @@ private:
  void CreateDamnationRealm();
  void CreateDamnationForecourt();
  bool CreateDamnationDistricts();
+ void PopulateDamnationDistricts();
+ TWeakObjectPtr<AMoonfallWorldNPC> DistrictKeepers[3],DistrictWitnesses[3];
+ TWeakObjectPtr<AMoonfallEnemy> DistrictGuardians[3];
  bool bDamnationForecourtReady=false;
  void CreateBlock(FVector Position, FVector Scale);
  void CreateSanctuaryAtmosphere();
