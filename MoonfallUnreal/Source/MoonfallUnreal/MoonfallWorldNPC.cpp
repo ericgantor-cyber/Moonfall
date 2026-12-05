@@ -456,8 +456,6 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FName StaffCue=NAME_None;
  if((bInnkeeper||bCook||bMaid)&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned
       &&!bSheltering&&!bHoldPost&&Regional==RegionRoutine::Normal
-      &&GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
-      &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal
       &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0)){
   const auto Duty=ResolveDuty(FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f),
       Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
@@ -473,7 +471,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    case StaffAction::SetTables:StaffCue=FName(TEXT("Inn.SetTables"));break;
    default:break;
   }
-  if(!StaffCue.IsNone()&&!CharacterRig->HasPresentationCue(StaffCue))StaffCue=NAME_None;
+  // Logical work is independent of optional rig assets.
  }
  if(StaffCue!=LastStaffPresentationCue){
   const FName Previous=LastStaffPresentationCue;
@@ -485,14 +483,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
   const bool bSpill=CanSpill(CarryingStaff(StaffCue)|| (bInterrupted&&CarryingStaff(Previous)),
      CarryingStaff(StaffCue),bInterrupted&&CarryingStaff(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now));
-  if(bSpill&&GetNetMode()!=NM_DedicatedServer){
-   OnInnSpill(bMaid&&FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f)>=21.f);
+  if(bSpill){
+   const bool bDrinkSpill=!bCook&&(bMaid||bInnkeeper)&&FMath::Fmod(FMath::Max(Now,0.f)/30.f+6.f,24.f)>=20.f;
+   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
    if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
-   if(!StaffCue.IsNone())CharacterRig->PlayPresentationCue(StaffCue);
+   if(!StaffCue.IsNone()&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&CharacterRig->HasPresentationCue(StaffCue))CharacterRig->PlayPresentationCue(StaffCue);
    if(IsActorBeingDestroyed())return;
   }
  }
@@ -542,9 +542,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   };
   const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
   if(CanSpill(CarryingPatron(PatronCue)||(bInterrupted&&CarryingPatron(Previous)),
-       CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))
-       &&GetNetMode()!=NM_DedicatedServer){
-   OnInnSpill((bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink")));
+       CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))){
+   const bool bDrinkSpill=(bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink"));
+   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(SettlementId,GetActorLocation(),bDrinkSpill);
+   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrinkSpill);
    if(IsActorBeingDestroyed())return;
   }
   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
@@ -564,7 +565,27 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
- const bool bPauseNearHero=(bVisiting||bReturningFromInn)?
+ // Housekeeping responds to actual incidents using the same safe movement
+ // envelope. No additional actor tick or navigation task is introduced.
+ FVector CleanupTarget=FVector::ZeroVector;
+ bool bCleanup=false;
+ if(bMaid&&bSafePatron){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>()){
+   bool bDrinkSpill=false;
+   if(Mode->GetInnSpill(SettlementId,CleanupTarget,bDrinkSpill)
+      &&FVector::DistSquared2D(CleanupTarget,AuthoredHomeLocation)<=FMath::Square(900.0)
+      &&FMath::Abs(CleanupTarget.Z-AuthoredHomeLocation.Z)<=100.0){
+    if(Mode->CleanInnSpill(SettlementId,this)){
+     LivingIntent=TEXT("Cleaning a Spill");
+     if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
+     return;
+    }
+    bCleanup=true;
+    LivingIntent=TEXT("Approaching a Spill");
+   }
+  }
+ }
+ const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?
     FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
@@ -591,6 +612,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
  if(bVisiting)Target=*InnGatheringPoint;
  else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation;
+ if(bCleanup)Target=CleanupTarget;
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
  if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
