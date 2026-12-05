@@ -726,6 +726,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  if (Health <= 0.f) {
   if (IsValid(AttackTellMarker) && AttackTellMarker->IsVisible())
    AttackTellMarker->SetVisibility(false);
+  if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Defeated,GetWorld()->GetTimeSeconds());
   TickDefeatAnimation(DeltaSeconds);
   return;
  }
@@ -819,6 +820,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const bool bPriority = bBoss || !DivineBossId.IsNone() || WindupEndsAt > Now;
   const auto PreviousVisualTier=CharacterRig->VisualTier;
   CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
+  CharacterRig->SampleAnimationMotion(Now);
+  using State=EMoonfallAnimationState;
+  CharacterRig->SetAnimationState(WindupEndsAt>Now?State::Attack:Now<PostureBrokenUntil?State::Alert:CharacterRig->GetRigMotionSample().bMoving?State::Walk:State::Idle,Now);
   // Stagger continuous material reads; keep boss phase and break signals immediate.
   const bool bVisualEligible=GetNetMode()!=NM_DedicatedServer &&
       CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
