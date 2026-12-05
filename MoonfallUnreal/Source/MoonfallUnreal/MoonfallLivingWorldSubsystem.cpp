@@ -157,8 +157,10 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  // Existing earned high scores and hostile pairs are never overwritten.
  int32 SpeakerTrust=0;GetNpcRelationship(Speaker,Listener,SpeakerTrust);
  using namespace MoonfallWorldPolicy;
- const auto Outcome=ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll);
- const int32 Delta=SocialExchangeDelta(Score,bSharedActivity,Outcome);
+ const FTCHARToUTF8 StableId(*Listener.ToString());
+ const auto Profile=PersonalityFor(ResidentPersonalitySeed(StableId.Get()));
+ const auto Outcome=ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll,Profile);
+ const int32 Delta=SocialExchangeDelta(Score,bSharedActivity,Outcome,Profile);
  if(!bKnown||Delta!=0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
