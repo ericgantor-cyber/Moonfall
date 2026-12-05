@@ -4111,6 +4111,19 @@ void AMoonfallCombatHUD::DrawHUD()
    }
   }
  }
+ // Preview hunt collection shares the existing HUD, with no per-frame actor scan.
+ if(GetWorld() && HudViewport.Width>=620 && HudViewport.Height>=480) {
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  if(IsValid(Preview)&&Preview->GetDragonSightings()>0) {
+   int32 Active=0;
+   for(int32 I=0;I<3;++I) if(Preview->GetIslandQuestState(I)==1) ++Active;
+   const float X=HudViewport.Width-270.f,Y=Active>0?146.f+22.f*Active:110.f;
+   HudRect(FLinearColor(.025f,.045f,.07f,.92f),X,Y,258.f,52.f);
+   HudText(TEXT("DRAGON HUNTS"),FLinearColor(.95f,.79f,.42f),X+8,Y+5,nullptr,.8f);
+   HudText(FString::Printf(TEXT("Sighted %d | trophies %d"),Preview->GetDragonSightings(),Preview->GetDragonVictories()),
+      FLinearColor::White,X+8,Y+27,nullptr,.74f);
+  }
+ }
  // Local direction and straight-line distance only; no fabricated navigation route.
  if(Hero->HasRegionalWaypoint()&&HudViewport.Width>=360&&HudViewport.Height>=240) {
   const FVector Delta=Hero->RegionalWaypointLocation-Hero->GetActorLocation();
