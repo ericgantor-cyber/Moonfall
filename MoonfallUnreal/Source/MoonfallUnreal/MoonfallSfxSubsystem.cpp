@@ -84,7 +84,23 @@ const TCHAR* const CueNames[]={
  TEXT("DragonLand"),
  TEXT("DragonBite"),
  TEXT("DragonFeed"),
- TEXT("DragonDefeat")
+ TEXT("DragonDefeat"),
+ TEXT("NpcPrepare"),
+ TEXT("NpcLinen"),
+ TEXT("NpcWelcome"),
+ TEXT("NpcRead"),
+ TEXT("NpcHandcraft"),
+ TEXT("NpcGarden"),
+ TEXT("NpcMusic"),
+ TEXT("NpcTrade"),
+ TEXT("NpcSocial"),
+ TEXT("PlayerMeal"),
+ TEXT("PlayerDrink"),
+ TEXT("PlayerRest"),
+ TEXT("CraftSuccess"),
+ TEXT("LevelUp"),
+ TEXT("QuestComplete"),
+ TEXT("EquipSuccess")
 };
 bool KnownCue(FName Cue){
  for(const TCHAR* Name:CueNames)if(Cue==FName(Name))return true;
