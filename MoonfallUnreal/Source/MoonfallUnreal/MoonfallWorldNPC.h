@@ -7,7 +7,7 @@ class AMoonfallHeroPawn;
 class UMoonfallActorRigComponent;
 
 UENUM(BlueprintType)
-enum class EMoonfallNpcMood : uint8 { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal };
+enum class EMoonfallNpcMood : uint8 { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal, Hateful };
 
 // Lightweight one-world NPC: idle without Tick; usable from player or UI actions.
 UCLASS(Blueprintable)
