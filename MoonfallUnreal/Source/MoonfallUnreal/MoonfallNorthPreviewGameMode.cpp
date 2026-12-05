@@ -155,6 +155,7 @@ int32 AMoonfallNorthPreviewGameMode::TalkDragonQuest(int32 Id) {
  if(Before==0?DragonHunts.Accept(Id):Before==2?DragonHunts.Report(Id):false) {
   bDragonSaveDirty=true;FlushDragonHunts();
  }
+ if(DragonHunts.QuestState(Id)==3&&TrackedDragon==Id)TrackedDragon=-1;
  return DragonHunts.QuestState(Id);
 }
 
