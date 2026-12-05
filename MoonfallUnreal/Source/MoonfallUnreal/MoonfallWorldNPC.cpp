@@ -431,6 +431,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    case Action::Work: LivingIntent=TEXT("Working"); break;
    default: LivingIntent=TEXT("Idle"); break;
   }
+  // Leisure is subordinate to shelter, welfare, work, inn schedules and dialogue.
+  const auto InterestSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get());
+  if(MoonfallWorldPolicy::LeisureWindow(Context.hour,InterestSeed,
+       !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!bAmbientVisitor
+       &&Regional==RegionRoutine::Normal&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
+       &&!MoonfallLivingSimulation::Severe(Weather),
+       SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone(),
+       LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing"))){
+   LivingIntent=UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(InterestSeed).Activity);
+  }
   // Merchants/scouts retain their authored shifts so quest greetings do not
   // change. Ordinary residents return home when resting or on a meal break.
   if (bMerchant || bScout || bGuard || bInConversation) bRoutineHome=false;
@@ -758,6 +768,16 @@ FString AMoonfallWorldNPC::GetSocialTemperament() const {
  const FTCHARToUTF8 StableId(*ResidentId.ToString());
  const auto Profile=MoonfallWorldPolicy::PersonalityFor(MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
  return UTF8_TO_TCHAR(MoonfallWorldPolicy::TemperamentName(Profile.Kind));
+}
+FString AMoonfallWorldNPC::GetPersonalInterest() const {
+ if(ResidentId.IsNone()||bAmbientVisitor||!bUsePersonalityRoutines)return FString();
+ const FTCHARToUTF8 Id(*ResidentId.ToString());
+ return UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(MoonfallWorldPolicy::ResidentPersonalitySeed(Id.Get())).Name);
+}
+FString AMoonfallWorldNPC::GetPersonalAspiration() const {
+ if(ResidentId.IsNone()||bAmbientVisitor||!bUsePersonalityRoutines)return FString();
+ const FTCHARToUTF8 Id(*ResidentId.ToString());
+ return UTF8_TO_TCHAR(MoonfallWorldPolicy::InterestFor(MoonfallWorldPolicy::ResidentPersonalitySeed(Id.Get())).Aspiration);
 }
 FString AMoonfallWorldNPC::GetCurrentActivity() const {
  // Weather-aware daily shifts: queried on demand, never on an NPC Tick.
