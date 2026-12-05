@@ -96,6 +96,20 @@ constexpr bool WantsEveningDrink(Personality profile,unsigned roll){
  const unsigned chance=profile.Kind==Temperament::Dutiful?25u:profile.Kind==Temperament::Warm?55u:40u;
  return roll%100u<chance;
 }
+// Resolve the same daily evening choice in the station allocator and the NPC
+// routine so a reluctant resident is never nominated as an event performer.
+enum class EveningChoice { StayHome, Socialize, Drink };
+constexpr EveningChoice DailyEveningChoice(std::uint32_t seed,unsigned day,bool scheduledDrink){
+ const auto profile=PersonalityFor(seed);
+ if(!WantsEveningInn(profile,PersonalChoiceRoll(seed,day,2u)))return EveningChoice::StayHome;
+ if(scheduledDrink&&WantsEveningDrink(profile,PersonalChoiceRoll(seed,day,3u)))return EveningChoice::Drink;
+ return EveningChoice::Socialize;
+}
+constexpr bool EveningPerformerEligible(std::uint32_t seed,unsigned day,bool scheduledDrink){
+ return DailyEveningChoice(seed,day,scheduledDrink)==EveningChoice::Socialize;
+}
+static_assert(DailyEveningChoice(42,3,false)!=EveningChoice::Drink,"Sober schedules never become drinking");
+static_assert(EveningPerformerEligible(42,3,true)==(DailyEveningChoice(42,3,true)==EveningChoice::Socialize),"Nomination matches autonomous routine");
 static_assert(ChooseLeisure(PersonalityFor(2),25)==LeisureChoice::Quiet,"Reserved resident may prefer solitude");
 static_assert(ChooseLeisure(PersonalityFor(1),25)==LeisureChoice::Alternate,"Other interests remain possible");
 static_assert(ChooseLeisure(PersonalityFor(1),99)==LeisureChoice::Preferred,"Preferred hobby remains common");
