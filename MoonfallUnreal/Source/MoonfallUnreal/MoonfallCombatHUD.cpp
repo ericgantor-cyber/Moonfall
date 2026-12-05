@@ -1370,7 +1370,8 @@ void AMoonfallCombatHUD::DrawHUD()
      const bool bDefeated=bReady&&Population->Defeats.Has(D.Id);
      const float Y=Top+88+25*I;
      if(Start+I==Hero->DragonBestiaryRow)DrawRect(FLinearColor(.23f,.20f,.16f,.9f),Left+12,Y,Width-24,23);
-     DrawText(FString::Printf(TEXT("%03d | %s %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name),UTF8_TO_TCHAR(D.Title)),FLinearColor::White,Left+18,Y+4,nullptr,TextScale*.76f);
+     const FString Entry=Width<480.f?FString::Printf(TEXT("%03d | %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name)):FString::Printf(TEXT("%03d | %s %s"),D.Id+1,UTF8_TO_TCHAR(Species->Name),UTF8_TO_TCHAR(D.Title));
+     DrawText(Entry,FLinearColor::White,Left+18,Y+4,nullptr,TextScale*.76f);
      DrawText(FString::Printf(TEXT("LV %d | %s"),D.Level,!bReady?TEXT("UNKNOWN"):bDefeated?TEXT("DEFEATED"):TEXT("ALIVE")),bDefeated?FLinearColor(.60f,.86f,.65f):FLinearColor(.94f,.81f,.48f),Left+Width-112,Y+4,nullptr,TextScale*.72f);
     }
     DrawText(TEXT("< Scroll"),FLinearColor::White,Left+18,Top+Height-22,nullptr,.65f);
@@ -1414,7 +1415,7 @@ void AMoonfallCombatHUD::DrawHUD()
        ? TEXT("7/7 TRACKED | Untrack another quest first | Home: auto")
        : TEXT("PgUp/PgDn or D-pad: row | LB/RB: page | A/End/click: track"),
        bSlotsFull&&!bSelectedTracked?FLinearColor(0.95f,0.78f,0.45f):FLinearColor(0.75f,0.79f,0.85f),
-       Left+18.f,Top+67.f,nullptr,Scale*0.60f);
+       Left+140.f,Top+69.f,nullptr,Scale*0.48f);
    if(Count==0) DrawText(TEXT("No active quests."),FLinearColor::White,Left+18.f,Top+93.f,nullptr,Scale);
    for(int Row=0;Row<Rows&&Start+Row<Count;++Row) {
     const int Id=J::EntryAt(Active,Start+Row);
