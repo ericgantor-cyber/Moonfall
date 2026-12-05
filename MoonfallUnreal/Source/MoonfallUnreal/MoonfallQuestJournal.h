@@ -93,7 +93,11 @@ constexpr int Cost(int Index) {
 struct FForgeContract { int Zone=-1; int Victories=0; };
 constexpr FForgeContract ForgeContract(std::string_view id){
  return id=="waystation_ashen_artisan"?FForgeContract{0,1}:
-        id=="waystation_foundry_tinker"?FForgeContract{3,3}:FForgeContract{};
+        id=="waystation_moonveil_scholar"?FForgeContract{1,2}:
+        id=="waystation_hollows_tinker"?FForgeContract{2,2}:
+        id=="waystation_foundry_tinker"?FForgeContract{3,3}:
+        id=="waystation_frost_scholar"?FForgeContract{4,3}:
+        id=="waystation_eclipse_elder"?FForgeContract{5,4}:FForgeContract{};
 }
 static_assert(ForgeContract("waystation_ashen_artisan").Victories==1);
 static_assert(ForgeContract("waystation_foundry_tinker").Zone==3&&ForgeContract("waystation_foundry_tinker").Victories==3);
