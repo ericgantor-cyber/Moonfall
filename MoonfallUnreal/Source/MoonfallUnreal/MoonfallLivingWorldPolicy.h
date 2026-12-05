@@ -85,6 +85,42 @@ static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(3))==SocialOut
 static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(4))==1,"Proud resident holds on to distrust");
 static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(1))==4,"Warm resident repairs quickly");
 static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation,PersonalityFor(1))==1,"Temperament never overshoots neutrality");
+// Rank equally eligible casual partners by mutual trust, without overriding
+// the physical interaction radius, danger news, or shared-activity priority.
+constexpr double SocialPartnerWeight(int mutual,Temperament temperament){
+ if(mutual<=-20)return 1.0;
+ if(mutual<0)return 1.20;
+ if(mutual>=60)return temperament==Temperament::Reserved?.55:.70;
+ if(mutual>=15)return temperament==Temperament::Reserved?.75:.85;
+ return temperament==Temperament::Warm?.90:1.0;
+}
+enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable };
+constexpr SocialReaction ResolveSocialReaction(int mutual,SocialOutcome outcome){
+ if(outcome==SocialOutcome::Disagreement)return SocialReaction::Annoyed;
+ if(outcome==SocialOutcome::Reconciliation)return SocialReaction::Reassured;
+ if(mutual>=60)return SocialReaction::Pleased;
+ if(mutual>=15)return SocialReaction::Comfortable;
+ return SocialReaction::Neutral;
+}
+constexpr const char* SocialReactionName(SocialReaction reaction){
+ switch(reaction){
+  case SocialReaction::Pleased:return "Pleased";
+  case SocialReaction::Reassured:return "Reassured";
+  case SocialReaction::Annoyed:return "Annoyed";
+  case SocialReaction::Comfortable:return "Comfortable";
+  default:return "Neutral";
+ }
+}
+constexpr double SocialReactionDuration(SocialReaction reaction,Temperament temperament){
+ if(reaction==SocialReaction::Annoyed)return temperament==Temperament::Proud?24.0:12.0;
+ if(reaction==SocialReaction::Reassured)return temperament==Temperament::Patient?20.0:12.0;
+ return reaction==SocialReaction::Neutral?0.0:12.0;
+}
+static_assert(SocialPartnerWeight(60,Temperament::Reserved)<SocialPartnerWeight(0,Temperament::Reserved),"Reserved residents prefer friends");
+static_assert(SocialPartnerWeight(0,Temperament::Warm)<SocialPartnerWeight(0,Temperament::Reserved),"Warm residents welcome new company");
+static_assert(ResolveSocialReaction(60,SocialOutcome::Disagreement)==SocialReaction::Annoyed,"Immediate outcome first");
+static_assert(ResolveSocialReaction(0,SocialOutcome::Reconciliation)==SocialReaction::Reassured,"Reconciliation reaction");
+static_assert(SocialReactionDuration(SocialReaction::Annoyed,Temperament::Proud)>SocialReactionDuration(SocialReaction::Annoyed,Temperament::Patient),"Temperament controls reaction duration");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
