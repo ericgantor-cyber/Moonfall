@@ -309,5 +309,19 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("PatronFor(21,2,true,false)==PatronActivity::None", policy)
         self.assertIn("PatronFor(21,2,false,true)==PatronActivity::None", policy)
 
+    def test_community_events_use_existing_arrival_and_social_budget(self):
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        for token in ("CommunityEvent::MusicNight","CommunityEvent::StoryCircle","CommunityEvent::CommunityToast","CommunityEvent::HarvestSupper","EventAttendance","EventFor(22"):
+            self.assertIn(token,policy)
+        self.assertIn("if(bAtInn&&!bAmbientVisitor)",npc)
+        self.assertIn("EventAttendance(Event,Patron,bAtInn)",npc)
+        self.assertIn("CurrentInnCommunityEvent=NAME_None",npc)
+        self.assertIn("SpeakerEvent==Other->GetInnCommunityEvent()",mode)
+        self.assertIn('TEXT("CommunityGathering")',mode)
+        self.assertIn("Tonight's gathering is %s",hero)
+
 if __name__ == "__main__":
     unittest.main()
