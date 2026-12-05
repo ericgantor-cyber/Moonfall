@@ -81,6 +81,18 @@ int main(){
   assert(!MoonfallDragonBreath::Inside(Breath,301.f,300.f,1.f));
   const auto Mismatch=MoonfallDragonBreath::Individual((D.Species+1)%Count,Id);
   assert(Mismatch.ConeCos==MoonfallDragonBreath::Get((D.Species+1)%Count)->ConeCos);
+  const float SearchWindow=SearchSeconds(D.Species,Id);
+  assert(SearchWindow>=3.f&&SearchWindow<=7.f);
+  assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
+  assert(RemembersTarget(D.Species,Id,10.f+SearchWindow-.01f,10.f,true));
+  assert(!RemembersTarget(D.Species,Id,10.f+SearchWindow,10.f,true));
+  assert(!RemembersTarget(D.Species,Id,10.f,10.f,false));
+  assert(!RemembersTarget(D.Species,Id,9.f,10.f,true));
+  assert(!RemembersTarget(D.Species,Id,10.f,-1.f,true));
+  assert(!RemembersTarget(D.Species,-1,10.f,10.f,true));
+  assert(!RemembersTarget((D.Species+1)%Count,Id,10.f,10.f,true));
+  assert(!RemembersTarget(D.Species,Id,std::numeric_limits<float>::quiet_NaN(),10.f,true));
+  assert(!RemembersTarget(D.Species,Id,10.f,std::numeric_limits<float>::infinity(),true));
   for(int Attempt=0;Attempt<3;++Attempt){
    const auto Search=ObscuredStep(D.Species,Id,500.f,1.f,false,Attempt);
    const auto Return=ObscuredStep(D.Species,Id,500.f,1.f,true,Attempt);

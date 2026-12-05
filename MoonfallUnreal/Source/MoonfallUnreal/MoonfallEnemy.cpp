@@ -1060,8 +1060,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   const FVector Target=Hero->GetActorLocation();
   FVector Offset=Target-Origin;
   const bool bEngaged=!Hero->bWaterSwimming&&!Target.ContainsNaN()&&!Origin.ContainsNaN()&&FVector::DistSquared(Target,DungeonHomePosition)<=FMath::Square(1400.f);
+  const bool bRegionalTactics=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline;
+  FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
+  SightParams.AddIgnoredActor(this); SightParams.AddIgnoredActor(Hero);
+  FHitResult Sight;
+  const bool bInitialClear=bRegionalTactics&&bEngaged&&!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
+  if(bRegionalTactics){
+   if(!bEngaged)DragonLastSeenAt=-1.f;
+   else if(bInitialClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;}
+  }
+  const bool bTracking=bRegionalTactics&&MoonfallDragonTactics::RemembersTarget(DragonProfileId,DragonPopulationId,Now,DragonLastSeenAt,bEngaged)&&!DragonLastSeenPosition.ContainsNaN();
   if (MaxHealthAtSpawn>0.f && Wounded(Health/MaxHealthAtSpawn)) bDragonGroundedPermanently=true;
-  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged;
+  const bool bGroundOnly=bDragonGroundedPermanently||!bEngaged||(bRegionalTactics&&!bTracking);
   auto ChangeMode=[&](EFlightMode NewMode) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
@@ -1174,13 +1184,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     Destination+=FVector(FMath::Cos(Angle)*Tactics.Radius,FMath::Sin(Angle)*Tactics.Radius,Tactics.Altitude);
    } else if (Mode==EFlightMode::TakingOff||Mode==EFlightMode::Hovering) {
     Destination.Z+=Tactics.Altitude;
-    if(Mode==EFlightMode::Hovering&&bEngaged){
-     const FVector Flat(Target.X-DungeonHomePosition.X,Target.Y-DungeonHomePosition.Y,0.f);
+    if(Mode==EFlightMode::Hovering&&bTracking){
+     const FVector Flat(DragonLastSeenPosition.X-DungeonHomePosition.X,DragonLastSeenPosition.Y-DungeonHomePosition.Y,0.f);
      Destination+=Flat.GetSafeNormal2D()*MoonfallDragonTactics::HoverAdvance(DragonProfileId,DragonPopulationId,float(Flat.Size2D()));
     }
    }
    const bool bReadyInAir=Mode==EFlightMode::Hovering&&WindupEndsAt<0.f&&Now>=NextAttackAt
-     &&MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline
+     &&bInitialClear
      &&Origin.Z>=DungeonHomePosition.Z+Tactics.Altitude*.75f
      &&MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId)>=0;
    if (WindupEndsAt<0.f&&!bReadyInAir) {
@@ -1212,22 +1222,24 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (WindupEndsAt<0.f && !bReadyInAir && FVector::DistSquared(GetActorLocation(),Destination)>FMath::Square(30.f)) return;
    Origin=GetActorLocation(); Offset=Target-Origin;
   }
-  FCollisionQueryParams SightParams(SCENE_QUERY_STAT(MoonfallDragonSight),false);
-  SightParams.AddIgnoredActor(this); SightParams.AddIgnoredActor(Hero);
-  FHitResult Sight;
-  const bool bClear=bEngaged && !GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams);
+  // Recheck after airborne movement; stationary regional dragons reuse the initial sight query.
+  const bool bClear=bEngaged&&(bRegionalTactics&&Origin.Equals(GetActorLocation(),.001f)&&Mode==EFlightMode::Grounded
+    ?bInitialClear:!GetWorld()->LineTraceSingleByChannel(Sight,Origin,Target,ECC_Visibility,SightParams));
+  if(bRegionalTactics&&bClear){DragonLastSeenPosition=Target;DragonLastSeenAt=Now;}
   if (!bClear) {
    WindupEndsAt=-1.f; BossWarningEndTime=-1.f;
    NextAttackAt=FMath::Max(NextAttackAt,Now+0.35f);
    // Regional dragons reposition behind cover or walk home after disengaging.
    // Never attack through cover, reset health, or alter population identity.
-   if(Mode==EFlightMode::Grounded&&MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)!=MoonfallDragonTactics::ETemperament::Baseline){
-    const FVector Goal=bEngaged?Target:DungeonHomePosition;
+   if(Mode==EFlightMode::Grounded&&bRegionalTactics){
+    // Search only the last visible position, projected inside the ground leash.
+    const FVector Remembered=DragonLastSeenPosition-DungeonHomePosition;
+    const FVector Goal=bTracking?DungeonHomePosition+FVector(Remembered.X,Remembered.Y,0.f).GetClampedToMaxSize(825.f):DungeonHomePosition;
     const FVector Flat=Goal-Origin;
     const FVector Forward=Flat.GetSafeNormal2D();
     const FVector Side(-Forward.Y,Forward.X,0.f);
     for(int Attempt=0;Attempt<3;++Attempt){
-     const auto Step=MoonfallDragonTactics::ObscuredStep(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),SafeAIDelta,!bEngaged,Attempt);
+     const auto Step=MoonfallDragonTactics::ObscuredStep(DragonProfileId,DragonPopulationId,float(Flat.Size2D()),SafeAIDelta,!bTracking,Attempt);
      const FVector Candidate=Origin+Forward*Step.Radial+Side*Step.Lateral;
      if(Candidate.Equals(Origin,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
      FHitResult Ground;

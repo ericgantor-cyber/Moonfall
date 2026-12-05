@@ -267,6 +267,8 @@ private:
  void UpdateDragonPreviewArt(float Now,bool bReduceMotion);
  int32 DragonFlightMode = 0;
  float DragonModeUntil = -1.f;
+ FVector DragonLastSeenPosition=FVector::ZeroVector;
+ float DragonLastSeenAt=-1.f;
  FVector DragonLandingGoal=FVector::ZeroVector;
  int32 DragonLandingCandidate=0;
  float DragonLandingRetryAt=-1.f;

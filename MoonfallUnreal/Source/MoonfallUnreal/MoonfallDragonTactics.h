@@ -157,6 +157,21 @@ inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float 
  }
  return {};
 }
+// Regional dragons remember a real sighting for a temperament-specific interval.
+// No save changes, global tracking, or omniscient pursuit through walls.
+constexpr float SearchSeconds(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return 6.f;
+ case ETemperament::Skydancer:return 4.f;
+ case ETemperament::Sentinel:return 3.f;
+ case ETemperament::Stalker:return 7.f;
+ default:return 0.f;
+ }
+}
+inline bool RemembersTarget(int Species,int PopulationId,float Now,float LastSeen,bool InTerritory){
+ const float Window=SearchSeconds(Species,PopulationId);
+ return InTerritory&&Window>0.f&&std::isfinite(Now)&&std::isfinite(LastSeen)&&LastSeen>=0.f&&Now>=LastSeen&&Now-LastSeen<Window;
+}
 // Bounded ground repositioning when cover blocks sight, or when returning home.
 inline FGroundStep ObscuredStep(int Species,int PopulationId,float Distance,float Delta,bool Returning,int Attempt){
  if(Temperament(Species,PopulationId)==ETemperament::Baseline||!std::isfinite(Distance)||!std::isfinite(Delta)||Distance<=25.f||Delta<=0.f||Attempt<0||Attempt>2)return {};
