@@ -21,12 +21,12 @@ int main(){
    assert(D.Id==Id&&D.Region==R&&D.Slot==S&&Profile(D.Species));
    assert(!Population.Has(Id)&&Population.Mark(Id)&&Population.Has(Id)&&!Population.Mark(Id));
   }
-  assert(Population.Next(R)==-1);
+  assert(Population.Next(R)==-1&&Population.RegionVictories(R)==Region.Count&&Population.Victories()==Total);
  }
  assert(Total==222&&Population.Valid()&&Population.Has(63)&&Population.Has(64)&&Population.Has(127)&&Population.Has(128)&&Population.Has(191)&&Population.Has(192)&&Population.Has(221));
  assert(!Population.Mark(-1)&&!Population.Mark(222));
  Population.Words[3]|=std::uint64_t{1}<<30;
- assert(!Population.Valid()&&Population.Next(0)==-1);
+ assert(!Population.Valid()&&Population.Next(0)==-1&&Population.Victories()==0&&Population.RegionVictories(0)==0);
 
  assert(MoonfallCampaignDragons::Valid()&&MoonfallCampaignDragons::Count==6);
  for(int Zone=0;Zone<MoonfallCampaignDragons::Count;++Zone)assert(MoonfallCampaignDragons::Get(Zone));
