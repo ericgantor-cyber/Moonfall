@@ -27,7 +27,13 @@ inline constexpr FLook Looks[]={
  {2.5f,1.1f,1.55f,1.2f,198,160,96},
  {2.15f,1.3f,1.5f,1.2f,65,160,75},
  {1.9f,.95f,1.2f,1.7f,42,40,52},
- {2.8f,1.3f,1.5f,1.4f,225,100,75}
+ {2.8f,1.3f,1.5f,1.4f,225,100,75},
+ {2.35f,1.2f,1.4f,1.05f,125,170,165},
+ {2.1f,1.0f,1.4f,1.55f,110,55,45},
+ {2.8f,1.3f,1.2f,1.3f,100,210,195},
+ {1.9f,.95f,1.2f,1.7f,65,85,100},
+ {2.75f,1.1f,1.5f,1.4f,245,145,70},
+ {2.5f,1.2f,1.6f,1.6f,48,35,68}
 };
 constexpr const FLook* Look(int Id){return MoonfallDragons::Profile(Id)?&Looks[Id]:nullptr;}
 inline FLinearColor Tint(int Id) {
