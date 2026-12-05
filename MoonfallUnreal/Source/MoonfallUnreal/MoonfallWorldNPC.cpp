@@ -876,10 +876,31 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(IsActorBeingDestroyed())return;
   }
  }
- if(IsActorBeingDestroyed()||bAtInn)return;
+ // Update authored graph state even on stationary activity paths that return
+ // before movement. Staff and patron montages retain ownership of their cues.
+ const auto UpdateActivityPose=[&](bool bStationary,bool bTaskWork){
+  if(!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||GetNetMode()==NM_DedicatedServer)return;
+  using State=EMoonfallAnimationState;
+  const auto Motion=CharacterRig->GetRigMotionSample();
+  const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bWorking=bTaskWork||!LastStaffPresentationCue.IsNone()||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
+  const FName Reaction=GetAmbientSocialReaction();
+  const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
+      !bStationary&&Motion.bMoving?State::Walk:bWorking?State::Work:bAtInn?State::Social:
+      bAtGuestLodging?State::Idle:!Reaction.IsNone()?State::Social:State::Idle;
+  CharacterRig->SetAnimationState(Pose,Now);
+  if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+  const bool bOwnActivityCue=!LastStaffPresentationCue.IsNone()||!LastPatronPresentationCue.IsNone();
+  const FName Cue=bForgeWork&&Pose==State::Work?FName(TEXT("Forge.Hammer")):
+      !bOwnActivityCue&&Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
+      ?FName(*FString::Printf(TEXT("Animation.Social.%s"),*Reaction.ToString())):NAME_None;
+  CharacterRig->UpdateAmbientAnimationCue(Cue);
+ };
+ if(IsActorBeingDestroyed())return;
+ if(bAtInn){UpdateActivityPose(true,false);return;}
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
-  LivingIntent=TEXT("Holding Position");return;
+  LivingIntent=TEXT("Holding Position");UpdateActivityPose(true,false);return;
  }
  const bool bGuide=MoonfallWorldPolicy::CanLocalGuide(HeroBond,0,
      FVector::DistSquared(HeroLocation,AuthoredHomeLocation),
@@ -915,6 +936,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        if(IsActorBeingDestroyed())return;
       }
      }
+     UpdateActivityPose(true,true);
+     if(IsActorBeingDestroyed())return;
      if(Mode->CleanInnSpill(SettlementId,this)){
       if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
      }
@@ -925,22 +948,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    }
   }
  }
- // Existing AI intent drives animation graphs and optional authored social
- // cues; never replace the resident mesh or its work/affection montages.
- if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable&&GetNetMode()!=NM_DedicatedServer){
-  using State=EMoonfallAnimationState;
-  const auto Motion=CharacterRig->GetRigMotionSample();
-  const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
-  const bool bWorking=!LastStaffPresentationCue.IsNone()||LivingIntent==TEXT("Working")||LivingIntent==TEXT("Studying")||LivingIntent==TEXT("Trading");
-  const FName Reaction=GetAmbientSocialReaction();
-  const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
-      Motion.bMoving?State::Walk:bWorking?State::Work:!Reaction.IsNone()?State::Social:State::Idle;
-  CharacterRig->SetAnimationState(Pose,Now);
-  const FName Cue=bForgeWork?FName(TEXT("Forge.Hammer")):Pose==State::Social&&!bInConversation&&!Reaction.IsNone()
-      ?FName(*FString::Printf(TEXT("Animation.Social.%s"),*Reaction.ToString())):NAME_None;
-  CharacterRig->UpdateAmbientAnimationCue(Cue);
-  if(IsActorBeingDestroyed())return;
- }
+ UpdateActivityPose(false,false);
+ if(IsActorBeingDestroyed())return;
  const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?
     FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
