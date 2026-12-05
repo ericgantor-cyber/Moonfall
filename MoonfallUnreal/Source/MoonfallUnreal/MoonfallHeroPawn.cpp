@@ -8879,6 +8879,13 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   if(!MoonfallWorldPolicy::CourtshipEligibleId(Id.Get()))return false;
  }
  Save->CourtshipResident=CourtshipResident;Save->CourtshipStage=CourtshipStage;Save->CourtshipDates=CourtshipDates;
+ if(ResidentGrievances.Num()>MoonfallQuestJournal::ResidentCount+4)return false;
+ for(const auto& Entry:ResidentGrievances){
+  const FTCHARToUTF8 Id(*Entry.Key.ToString());
+  if((!IsNamedMoonfallResident(Entry.Key)&&!MoonfallWorldPolicy::CourtshipEligibleId(Id.Get()))
+     ||!MoonfallWorldPolicy::ValidGrievance(Entry.Value))return false;
+ }
+ Save->ResidentGrievances=ResidentGrievances;
  Save->CompanionProfiles = CompanionProfiles;
  Save->CompanionGear = CompanionGear;
  Save->CompanionParty = CompanionParty;
@@ -9432,6 +9439,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  CompanionProfiles.Reset();
  if(Save->Version>=14)CompanionProfiles=Save->CompanionProfiles;
  ResidentBonds.Reset();
+ ResidentGrievances.Reset();LastConflictActionAt=-1000.0;
+ if(Save->ResidentGrievances.Num()<=MoonfallQuestJournal::ResidentCount+4){
+  for(const auto& Entry:Save->ResidentGrievances){
+   const FTCHARToUTF8 Id(*Entry.Key.ToString());
+   if((IsNamedMoonfallResident(Entry.Key)||MoonfallWorldPolicy::CourtshipEligibleId(Id.Get()))
+      &&MoonfallWorldPolicy::ValidGrievance(Entry.Value))ResidentGrievances.Add(Entry.Key,Entry.Value);
+  }
+ }
  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;
  LastCourtshipActionAt=-1000.0;bConfirmCourtshipEnd=false;
  if(MoonfallWorldPolicy::ValidCourtship(!Save->CourtshipResident.IsNone(),Save->CourtshipStage,Save->CourtshipDates)&&!Save->CourtshipResident.IsNone()){
@@ -10965,6 +10980,34 @@ bool AMoonfallHeroPawn::CanOpenResidentTopics() const{
 int32 AMoonfallHeroPawn::GetCourtshipStage(FName ResidentId) const{
  return !ResidentId.IsNone()&&CourtshipResident==ResidentId?CourtshipStage:0;
 }
+int32 AMoonfallHeroPawn::GetResidentGrievance(FName ResidentId) const{
+ const int32* Score=ResidentGrievances.Find(ResidentId);
+ return Score&&MoonfallWorldPolicy::ValidGrievance(*Score)?*Score:0;
+}
+FString AMoonfallHeroPawn::ChooseResidentConflict(AMoonfallWorldNPC* Resident,bool bApology){
+ using namespace MoonfallWorldPolicy;
+ if(!HasAuthority()||!CanOpenResidentTopics()||!IsValid(Resident)||Resident!=FocusedResident.Get()
+     ||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+     ||bPersistentSaveWritesBlocked||bEquipmentCraftInProgress||bMerchantSaleInProgress
+     ||bEquipBestInProgress||bTalentAllocationInProgress)return TEXT("Not available right now.");
+ const FName Key=Resident->ResidentId;
+ const FTCHARToUTF8 Id(*Key.ToString());
+ if(!IsNamedMoonfallResident(Key)&&!CourtshipEligibleId(Id.Get()))return TEXT("This resident does not track personal grievances.");
+ const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now)||Now-LastConflictActionAt<20.0)return TEXT("Give me some time before we talk about this again.");
+ const int32 Before=GetResidentGrievance(Key),After=GrievanceAfter(Before,bApology);
+ if(Before==After)return bApology?TEXT("There is no personal grievance to repair."):TEXT("I have heard enough.");
+ if(After>0)ResidentGrievances.Add(Key,After);else ResidentGrievances.Remove(Key);
+ if(!SaveWorldProgress()){
+  if(Before>0)ResidentGrievances.Add(Key,Before);else ResidentGrievances.Remove(Key);
+  return TEXT("The relationship change could not be saved.");
+ }
+ LastConflictActionAt=Now;
+ if(bApology)return After==0?TEXT("I accept your apology. We can start again."):
+     TEXT("I appreciate the apology, but trust takes time to repair.");
+ return After>=75?TEXT("I cannot stand the way you treat me. Leave me alone."):
+     After>=40?TEXT("I resent how you speak to me."):TEXT("That hurt. Please do not speak to me like that.");
+}
 FString AMoonfallHeroPawn::GetCourtshipSummary() const{
  using namespace MoonfallWorldPolicy;
  if(CourtshipResident.IsNone())return TEXT("Single. You can express interest to a willing adult.");
@@ -10993,7 +11036,7 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
   if(!CourtshipEligibleId(Id.Get())||!Resident->bAdultRomanticCharacter||!Resident->bOpenToHeroRomance
       ||!Resident->RomanticPartnerId.IsNone())return TEXT("I am not interested in a romantic relationship.");
   if(!CourtshipResident.IsNone()&&CourtshipResident!=Resident->ResidentId)return TEXT("You already have a romantic interest. Resolve that relationship first.");
-  if(!Resident->IsAffectionReady()||GetFactionReputation(Resident->FactionId)<0||Resident->GetBondWithHero(this)<0)
+  if(!Resident->IsAffectionReady()||GetFactionReputation(Resident->FactionId)<0||Resident->GetBondWithHero(this)<0||GetResidentGrievance(Resident->ResidentId)>=25)
    return TEXT("I am not comfortable with that right now.");
   if(Now-LastCourtshipActionAt<20.0)return TEXT("Let us take our time together.");
   if(Choice==0){
@@ -11140,6 +11183,7 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
 
 int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(bResidentTopicsMenu){
+  if(ResidentActiveTopic==2)return 6;
   if(ResidentActiveTopic==MoonfallConversationFollowup::RomanceTopic)return MoonfallWorldPolicy::CourtshipActionCount+2;
   if(ResidentActiveTopic==MoonfallConversationFollowup::AffectionTopic)return MoonfallWorldPolicy::AffectionChoiceCount+2;
   return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:MoonfallConversationFollowup::TopicCount+1;
@@ -11644,6 +11688,15 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
  }
  if(bResidentTopicsMenu){
   using namespace MoonfallConversationFollowup;
+  if(ResidentActiveTopic==2){
+   if(Choice==5){bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(Choice==4){ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
+   if(!CanOpenResidentTopics()){CloseResidentContext();return false;}
+   if(Choice==2||Choice==3)ResidentFeedbackMessage=ChooseResidentConflict(Resident,Choice==3);
+   else if(ValidChoice(Choice))ResidentFeedbackMessage=GetResidentFollowupReply(Choice);
+   else return false;
+   ResidentFeedbackUntil=0.f;return !ResidentFeedbackMessage.IsEmpty();
+  }
   if(ResidentActiveTopic==RomanceTopic){
    const int32 Count=MoonfallWorldPolicy::CourtshipActionCount;
    if(Choice==Count+1){bConfirmCourtshipEnd=false;bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;ResidentContextSelection=0;ResidentFeedbackMessage.Empty();ResidentFeedbackUntil=0.f;return true;}
