@@ -1,5 +1,6 @@
 #include "MoonfallHeroPawn.h"
 #include "MoonfallCurrencyLayout.h"
+#include "MoonfallInnkeeperPolicy.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
 #include "MoonfallActorRigComponent.h"
@@ -10122,6 +10123,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
  return Nearest;
 }
 void AMoonfallHeroPawn::CloseResidentContext() {
+ ClearInnConfirmation();
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
  if (!bResidentContextOpen && !FocusedResident.IsValid()) return;
@@ -10347,6 +10349,59 @@ void AMoonfallHeroPawn::ReleaseInventoryPointer()
  }
 }
 
+bool AMoonfallHeroPawn::CanOpenInnServices() const {
+ const auto* Resident=FocusedResident.Get();
+ return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor
+  &&IsNamedMoonfallResident(Resident->ResidentId)&&Resident->SocialRole==FName(TEXT("Innkeeper"))
+  &&!Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+  &&GetDiplomaticDelegateZone()==INDEX_NONE;
+}
+FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
+ if(!CanOpenInnServices()||!MoonfallInnkeeper::ValidService(Choice))return FString();
+ return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
+   Choice==3?TEXT("Hot meal"):TEXT("Rest at inn"),MoonfallInnkeeper::Price(Choice));
+}
+bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
+ using namespace MoonfallInnkeeper;
+ auto* Resident=FocusedResident.Get();
+ if(!ValidService(Choice)||!CanOpenInnServices()||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
+ const auto Fail=[this](const TCHAR* Why){
+  ClearInnConfirmation();ResidentFeedbackMessage=Why;
+  ResidentFeedbackUntil=GetWorld()?GetWorld()->GetTimeSeconds()+5.f:0.f;return false;
+ };
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()
+    ||bPersistentSaveWritesBlocked||!bWorldProgressInitialized||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
+    ||bWaterSwimming||IsRecentlyInCombatForAmbientAI()||GetFactionReputation(Resident->FactionId)<=-50)
+  return Fail(TEXT("Inn service unavailable during combat, hostility or blocked progress."));
+ if(!FMath::IsFinite(Health)||!FMath::IsFinite(MaxHealth)||!FMath::IsFinite(Mana)||!FMath::IsFinite(MaxMana)
+    ||!FMath::IsFinite(Stamina)||!FMath::IsFinite(MaxStamina)||Health<=0.f||MaxHealth<=0.f
+    ||MaxMana<=0.f||MaxStamina<=0.f||Health>MaxHealth||Mana<0.f||Mana>MaxMana||Stamina<0.f||Stamina>MaxStamina)
+  return Fail(TEXT("Invalid recovery state."));
+ const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
+ const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
+ const float NewStamina=FMath::Min(MaxStamina,Stamina+MaxStamina*StaminaFraction(Choice));
+ if(NewHealth==Health&&NewMana==Mana&&NewStamina==Stamina)return Fail(TEXT("No recovery needed."));
+ MoonfallMoney::FWallet Candidate{WalletCopper};
+ if(!Candidate.Debit(Price(Choice)))return Fail(TEXT("Not enough copper."));
+ if(PendingInnService!=Choice||InnConfirmWallet!=WalletCopper||InnConfirmResident!=Resident->ResidentId){
+  PendingInnService=Choice;InnConfirmWallet=WalletCopper;InnConfirmResident=Resident->ResidentId;
+  InnConfirmAfter=FPlatformTime::Seconds()+0.35;
+  ResidentFeedbackMessage=Choice==3?TEXT("Meal: up to 25% HP and 50% stamina. Confirm or select another action."):
+    TEXT("Rest: up to 75% HP, 50% mana and full stamina. Confirm or select another action.");
+  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;return true;
+ }
+ if(FPlatformTime::Seconds()<InnConfirmAfter)return false;
+ ClearInnConfirmation();
+ const int64 Before=WalletCopper;
+ WalletCopper=Candidate.Copper;
+ if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
+ Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
+ ResidentFeedbackMessage=Choice==3?TEXT("Meal enjoyed. Health and stamina restored."):TEXT("Rested at the inn. Resources restored.");
+ ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+5.f;
+ OnHealthChanged(Health,MaxHealth);
+ return true;
+}
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
  const auto* Resident=FocusedResident.Get();
  return bResidentContextOpen&&IsValid(Resident)&&!Resident->bAmbientVisitor&&IsNamedMoonfallResident(Resident->ResidentId)
@@ -10815,6 +10870,7 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if(DelegateZone!=INDEX_NONE)
   return ((CanOpenCoinMerchant()||CanOfferResidentMoralChoice())?4:3)
     +(DelegateZone>0?1:0)+(DelegateZone<MoonfallLivingSimulation::RegionCount-1?1:0);
+ if(CanOpenInnServices())return 5;
  if(CanOpenCoinMerchant()||CanOfferResidentMoralChoice())return 4;
  return !bResidentCompanionMenu&&IsValid(Resident)&&!Resident->bAmbientVisitor
      &&Resident->SocialRole==FName(TEXT("Scout"))?4:3;
@@ -11294,6 +11350,10 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   CloseResidentContext();
   return false;
  }
+ if(!bResidentMoralMenu&&!bResidentMerchantMenu&&!bResidentVaultMenu&&CanOpenInnServices()&&MoonfallInnkeeper::ValidService(Choice)){
+  bResidentTurnInPending=false;return ChooseInnService(Choice);
+ }
+ ClearInnConfirmation();
  if(bResidentMoralMenu){
   using namespace MoonfallWorldPolicy;
   if(PendingResidentMoralChoice!=INDEX_NONE){
