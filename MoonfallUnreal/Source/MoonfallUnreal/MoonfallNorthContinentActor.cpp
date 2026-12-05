@@ -11,9 +11,9 @@
 #include "Containers/ArrayView.h"
 namespace {
 struct FDragonSite { int32 Id,Province,X,Y; };
-constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0}};
+constexpr FDragonSite DragonSites[]={{0,3,-4000,0},{1,5,-4000,0},{2,6,4000,0},{3,3,4000,0},{4,8,4000,0},{6,7,-4000,0},{7,6,-4000,0},{8,4,-4000,0},{9,2,4000,0},{10,1,-4000,0},{11,7,4000,0},{12,5,4000,0},{13,0,-4000,0},{14,8,-4000,0}};
 // Infernal is exclusive to the separate Hellforge sandbox, not a northern province.
-constexpr FDragonSite HellforgeSites[]={{5,0,4000,0}};
+constexpr FDragonSite HellforgeSites[]={{5,0,4000,0},{15,0,-4000,0}};
 TArrayView<const FDragonSite> ActiveDragonSites(bool bHellforge) {
  return bHellforge?TArrayView<const FDragonSite>(HellforgeSites,UE_ARRAY_COUNT(HellforgeSites)):
                    TArrayView<const FDragonSite>(DragonSites,UE_ARRAY_COUNT(DragonSites));
@@ -49,7 +49,7 @@ AMoonfallNorthContinentActor::AMoonfallNorthContinentActor() {
  DragonLairRuins->SetGenerateOverlapEvents(false);
  DragonLairRuins->SetCanEverAffectNavigation(false);
  DragonLairRuins->SetCullDistances(4500,6500);
- for(int32 I=0;I<7;++I) {
+ for(int32 I=0;I<UE_ARRAY_COUNT(DragonSites);++I) {
   auto* Sign=CreateDefaultSubobject<UTextRenderComponent>(FName(*FString::Printf(TEXT("DragonLairSign_%d"),I)));
   Sign->SetupAttachment(GetRootComponent());
   Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
