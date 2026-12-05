@@ -517,7 +517,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  // Play optional one-shot authored presentation only on arrival/activity change.
  // No montage is created by the policy, and missing rigs remain functional.
- const FName PatronCue=!bAtInn?NAME_None:Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
+ const bool bAtGuestLodging=bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron
+    &&LivingIntent==TEXT("Resting in Lodging")
+    &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
+    &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
+ const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):!bAtInn?NAME_None:
+    Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
   const FName Previous=LastPatronPresentationCue;LastPatronPresentationCue=PatronCue;
@@ -564,7 +569,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
  if(bVisiting)Target=*InnGatheringPoint;
- else if(bReturningFromInn)Target=AuthoredHomeLocation;
+ else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation;
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
  if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
@@ -583,7 +588,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+  if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
