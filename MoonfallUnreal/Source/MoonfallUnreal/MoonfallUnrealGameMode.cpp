@@ -1038,7 +1038,12 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
  if(!bSelectedNews){
-  if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone()))return;
+  // Use the bounded pulse sequence rather than per-frame random rolls.
+  const unsigned Roll=HashCombine(HashCombine(GetTypeHash(Speaker->ResidentId),GetTypeHash(Listener->ResidentId)),
+      GetTypeHash(SocialSpeakerCursor));
+  FName Outcome=NAME_None;
+  if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
+       SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome))return;
   int32 Attitude=0,Reverse=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,Attitude);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,Reverse);
@@ -1046,7 +1051,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const FName Tone=Mutual>=60?FName(TEXT("Friend")):Mutual>=15?FName(TEXT("Familiar")):
       Mutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
-      SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
+      !Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
