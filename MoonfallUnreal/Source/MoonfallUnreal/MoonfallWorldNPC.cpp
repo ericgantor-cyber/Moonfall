@@ -787,7 +787,10 @@ FName AMoonfallWorldNPC::GetAmbientSocialReaction() const {
 bool AMoonfallWorldNPC::IsAffectionReady() const {
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor||ResidentId.IsNone())return false;
  const double Now=GetWorld()->GetTimeSeconds();
- return FMath::IsFinite(Now)&&Now>=0.0&&Now-LastAffectionAt>=12.0
+ if(!FMath::IsFinite(Now)||Now<0.0)return false;
+ const auto Weather=MoonfallLivingSimulation::WeatherFor(MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X),
+      MoonfallLivingSimulation::Phase(Now,360.f));
+ return Now-LastAffectionAt>=12.0&&!MoonfallLivingSimulation::Severe(Weather)
      &&GetLocalRegionalDanger()<65
      &&MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,Now-LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal;
 }
