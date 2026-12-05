@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallGroundLoot.generated.h"
 
 class USceneComponent;
@@ -14,6 +15,7 @@ class MOONFALLUNREAL_API AMoonfallGroundLoot : public AActor
  GENERATED_BODY()
 public:
  AMoonfallGroundLoot();
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  void InitializeLoot(int32 InItemCode);
  // Validated dungeon coordinates bind pickup to the persisted V9 claim.
  void InitializeDungeonReward(int32 Zone, int32 Dungeon, int32 Chamber);
@@ -48,4 +50,10 @@ private:
  int32 RewardChamber = INDEX_NONE;
  FGuid PersistentDropId;
  bool bCollected = false;
+ FTimerHandle RevealTimer;
+ double RevealStartedAt=-1.0;
+ FVector RevealRest[3];
+ void StartLootReveal();
+ void AnimateLootReveal();
+ void StopLootReveal();
 };
