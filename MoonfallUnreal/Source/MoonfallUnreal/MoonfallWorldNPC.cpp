@@ -579,9 +579,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&FVector::DistSquared2D(CleanupTarget,AuthoredHomeLocation)<=FMath::Square(900.0)
       &&FMath::Abs(CleanupTarget.Z-AuthoredHomeLocation.Z)<=100.0
       &&Mode->ClaimInnSpill(SettlementId,this)){
-    if(Mode->CleanInnSpill(SettlementId,this)){
+    if(Mode->BeginInnSpillCleanup(SettlementId,this)){
      LivingIntent=TEXT("Cleaning a Spill");
-     if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
+     if(Mode->CleanInnSpill(SettlementId,this)){
+      if(GetNetMode()!=NM_DedicatedServer)OnInnSpillCleaned(bDrinkSpill);
+     }
      return;
     }
     bCleanup=true;
