@@ -1190,6 +1190,38 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      ||Inn->AuthoredHomeLocation.ContainsNaN()||InnHomes.Contains(Inn->SettlementId))continue;
   InnHomes.Add(Inn->SettlementId,Inn->AuthoredHomeLocation);
  }
+ // Allocate distinct gathering stations in stable registry order, not rotating
+ // update order. Excess visitors remain at home rather than crowding a station.
+ TMap<FName,uint8> InnOccupiedStations;
+ TMap<const AMoonfallWorldNPC*,FVector> InnStations;
+ if(!bCombatNearby&&!Hero->bResidentContextOpen){
+  static const FVector Stations[]={
+   FVector(-300,-100,0),FVector(-100,-100,0),FVector(100,-100,0),FVector(300,-100,0),
+   FVector(-300,-320,0),FVector(-100,-320,0),FVector(100,-320,0),FVector(300,-320,0)
+  };
+  for(const auto& Ref:LivingResidents){
+   const auto* Guest=Ref.Get();
+   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
+      ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
+   const FName Role=Guest->SocialRole;
+   if(Role!=FName(TEXT("Guest"))&&Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
+      &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
+   const FVector* Inn=InnHomes.Find(Guest->SettlementId);
+   if(!Inn||FMath::Abs(Inn->Z-Guest->AuthoredHomeLocation.Z)>50.f)continue;
+   uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
+   const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
+   for(uint32 Attempt=0;Attempt<UE_ARRAY_COUNT(Stations);++Attempt){
+    const uint32 Slot=(Start+Attempt)%UE_ARRAY_COUNT(Stations);
+    const uint8 Bit=static_cast<uint8>(1u<<Slot);
+    if(Occupied&Bit)continue;
+    const FVector Target=*Inn+Stations[Slot];
+    if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
+    Occupied|=Bit;
+    InnStations.Add(Guest,Target);
+    break;
+   }
+  }
+ }
  const int32 ResidentCountAtStart=LivingResidents.Num();
  const int32 ResidentCursorAtStart=ResidentCountAtStart>0
      ? MoonfallLivingSimulation::ResidentWindowIndex(NextResidentPulseIndex,0,ResidentCountAtStart) : 0;
@@ -1246,10 +1278,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       FVector InnPoint=FVector::ZeroVector;
       const FVector* GatheringPoint=nullptr;
       if(!bCombatNearby&&!Hero->bResidentContextOpen){
-       if(const FVector* Inn=InnHomes.Find(NPC->SettlementId)){
-        // Stable spread around the inn service point, not claimed interior furniture.
-        const float Angle=float(GetTypeHash(NPC->ResidentId)%8u)*PI/4.f;
-        InnPoint=*Inn+FVector(FMath::Cos(Angle)*140.f,FMath::Sin(Angle)*140.f,0.f);
+       if(const FVector* Station=InnStations.Find(NPC)){
+        InnPoint=*Station;
         GatheringPoint=&InnPoint;
        }
       }
@@ -1261,6 +1291,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
+          && NPC->LivingIntent!=TEXT("Resting in Lodging")
           && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
           && NPC->LivingIntent!=TEXT("Eating at Inn") && NPC->LivingIntent!=TEXT("Drinking at Inn")
           && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
