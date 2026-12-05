@@ -8256,7 +8256,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             self.assertLess(award.index(guard), award.index("Experience = FMath::Min("))
         self.assertEqual(award.count("OnHealthChanged("), 1)
         self.assertLess(award.index("if (Level >= 100) Experience = 0;"),
-                        award.index("if (Level != PreviousLevel) {UMoonfallSfxSubsystem::Emit"))
+                        award.index('if (Level != PreviousLevel) {UMoonfallSfxSubsystem::Emit(this,FName(TEXT("LevelUp")),GetActorLocation(),true);OnHealthChanged(Health, MaxHealth);}'))
 
     def test_loot_initialization_checks_spawn_liveness_and_pickup_state(self):
         for name in ("RegisterPersistentEquipmentDrops", "RestorePendingWorldEquipmentDrops", "SpawnGroundEquipmentDrop"):
