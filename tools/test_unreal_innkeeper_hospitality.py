@@ -54,7 +54,10 @@ class InnkeeperIntegration(unittest.TestCase):
             self.assertIn(guard, service)
         self.assertLess(service.index("if(!SaveWorldProgress()){WalletCopper=Before;"), service.index("Health=NewHealth;Mana=NewMana;Stamina=NewStamina;"))
         self.assertIn("if(CanOpenInnServices())return 10;", hero)
-        self.assertIn("void AMoonfallHeroPawn::CloseResidentContext() {\n ClearInnConfirmation();bInnDrinksMenu=false;", hero)
+        close = hero.split("void AMoonfallHeroPawn::CloseResidentContext() {",1)[1].split("void AMoonfallHeroPawn::OpenFocusedResidentContext()",1)[0]
+        self.assertIn("Audio->StopDialogue(this)",close)
+        self.assertIn("ClearInnConfirmation();bInnDrinksMenu=false;",close)
+        self.assertLess(close.index("ClearInnConfirmation()"),close.index("if (!bResidentContextOpen && !FocusedResident.IsValid()) return;"))
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
