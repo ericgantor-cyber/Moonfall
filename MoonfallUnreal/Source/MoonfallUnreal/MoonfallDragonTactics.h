@@ -1,0 +1,51 @@
+#pragma once
+#include "MoonfallDragonProfiles.h"
+namespace MoonfallDragonTactics {
+using namespace MoonfallDragons;
+struct FTactics {
+ float CircleSeconds,HoverSeconds,GroundSeconds,Altitude,Radius,FlightSpeed,GroundSpeed,Recovery,PreferredRange;
+ bool Aggressive;
+};
+inline constexpr FTactics Tactics[]={
+ {3,4,15,260,230,280,155,1.6f,170,true}, // blood: aggressive melee
+ {6,7,10,390,340,320,100,2.1f,390,false}, // celestial: aerial pressure
+ {4,6,13,310,270,255,115,2.0f,360,false}, // abyssal: ranged control
+ {3,4,19,230,200,230,125,1.9f,180,true}, // bone: sustained ground combat
+ {5,6,11,350,320,310,135,1.7f,330,false}, // eclipse: mobile hunter
+ {3,5,16,280,250,285,150,1.7f,190,true}, // infernal: close assault
+ {6,6,12,360,310,280,105,2.2f,400,false}, // moon: patient caster
+ {5,5,14,320,290,300,130,1.85f,300,false} // time: alternating pressure
+};
+constexpr const FTactics* Get(int Id){return Profile(Id)?&Tactics[Id]:nullptr;}
+constexpr float Duration(const FTactics& T,EFlightMode Mode){
+ return Mode==EFlightMode::Circling?T.CircleSeconds:Mode==EFlightMode::Hovering?T.HoverSeconds:Mode==EFlightMode::Grounded?T.GroundSeconds:3.f;
+}
+// Choose only a reachable move; avoid repeating a committed move if another
+// fits. A fixed candidate budget means no per-frame allocation or RNG loop.
+inline int Pick(int Id,EFlightMode Mode,float Distance,unsigned Cursor,int Previous) {
+ const auto* T=Get(Id);
+ if(!T||!std::isfinite(Distance)||Distance<0.f)return -1;
+ const unsigned N=Mode==EFlightMode::Hovering?2u:Mode==EFlightMode::Grounded?7u:0u;
+ int Best=-1,BestScore=-1000;
+ for(unsigned I=0;I<N;++I) {
+  const unsigned Slot=(Cursor+I)%N;
+  const auto* M=BehaviorMove(Id,Mode,Slot);
+  if(!M||Distance>M->Reach-20.f)continue;
+  int Score=0;
+  if(int(Slot)==Previous)Score-=100;
+  const bool Melee=M==&Bite||M==&Tail||M==&Wing;
+  if(Mode==EFlightMode::Grounded&&Distance<185.f&&Melee)Score+=T->Aggressive?4:2;
+  if(Mode==EFlightMode::Grounded&&Distance>300.f&&!Melee)Score+=3;
+  if(Score>BestScore){BestScore=Score;Best=int(Slot);}
+ }
+ return Best;
+}
+constexpr bool Valid(){
+ for(const auto& T:Tactics)
+  if(T.CircleSeconds<3||T.HoverSeconds<4||T.GroundSeconds<10||T.Altitude<200||T.Altitude>400||
+     T.Radius<180||T.Radius>350||T.FlightSpeed<200||T.FlightSpeed>350||T.GroundSpeed<90||
+     T.GroundSpeed>170||T.Recovery<1.5f||T.Recovery>2.5f||T.PreferredRange<150||T.PreferredRange>450)return false;
+ return true;
+}
+static_assert(sizeof(Tactics)/sizeof(Tactics[0])==Count&&Valid(),"Bounded dragon tactical profiles");
+}
