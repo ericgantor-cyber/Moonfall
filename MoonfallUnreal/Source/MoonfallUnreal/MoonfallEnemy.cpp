@@ -1425,22 +1425,29 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const auto GroundStep=MoonfallDragonTactics::GroundStep(DragonProfileId,DragonPopulationId,float(Offset.Size2D()),SafeAIDelta,Now<NextAttackAt);
    const FVector Towards=Offset.GetSafeNormal2D();
    const FVector Side(-Towards.Y,Towards.X,0.f);
-   FVector Candidate=Origin+Towards*GroundStep.Radial+Side*GroundStep.Lateral;
-   // Follow supported terrain and never chase outside the lair.
-   if(!Candidate.Equals(Origin,.01f)&&FVector::DistSquared2D(Candidate,DungeonHomePosition)<=FMath::Square(850.f)) {
-    if(AdjustDragonGround(Candidate,Origin)) {
+   const bool bWantsMove=std::abs(GroundStep.Radial)+std::abs(GroundStep.Lateral)>.01f;
+   // Local alternatives may only run when the original move made no progress.
+   // Reuse terrain checks and sweeps, and never change a committed attack.
+   if(bWantsMove){
+    const FVector Start=Origin;
+    const int Attempts=bRegionalTactics?3:1;
+    bool bMoved=false,bBlocked=false;
+    for(int Attempt=0;Attempt<Attempts;++Attempt){
+     const auto Step=MoonfallDragonTactics::GroundAlternative(DragonProfileId,DragonPopulationId,GroundStep,Attempt);
+     FVector Candidate=Start+Towards*Step.Radial+Side*Step.Lateral;
+     if(Candidate.Equals(Start,.01f)||FVector::DistSquared2D(Candidate,DungeonHomePosition)>FMath::Square(850.f))continue;
+     if(!AdjustDragonGround(Candidate,Start))continue;
      FHitResult MoveHit;
-     AddActorWorldOffset(Candidate-Origin,true,&MoveHit);
-     // Do not stall ranged attacks while a movement sweep is blocked.
-     Origin=GetActorLocation(); Offset=Target-Origin;
-     {
-      // Revalidate the moved origin before a new telegraph.
-      FHitResult Recheck;
-      if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
-     }
-     if(!MoveHit.bBlockingHit&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
-      const bool bLegacy=MoonfallDragonTactics::Temperament(DragonProfileId,DragonPopulationId)==MoonfallDragonTactics::ETemperament::Baseline;
-      if(bLegacy||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)<0)return;
+     AddActorWorldOffset(Candidate-Start,true,&MoveHit);
+     bBlocked=MoveHit.bBlockingHit;
+     Origin=GetActorLocation();Offset=Target-Origin;
+     if(!Origin.Equals(Start,.0001f)){bMoved=true;break;}
+    }
+    if(bMoved){
+     FHitResult Recheck;
+     if(GetWorld()->LineTraceSingleByChannel(Recheck,Origin,Target,ECC_Visibility,SightParams))return;
+     if(!bBlocked&&GroundStep.Radial>0.f&&Offset.SizeSquared2D()>FMath::Square(Tactics.PreferredRange+30.f)&&Tactics.Aggressive){
+      if(!bRegionalTactics||Now<NextAttackAt||MoonfallDragonTactics::Pick(DragonProfileId,Mode,float(Offset.Size()),DragonAttackSequence,DragonPreviousMove,DragonPopulationId,AvailableFamilies,DragonRecentMoves)<0)return;
      }
     }
    }

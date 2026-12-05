@@ -229,6 +229,19 @@ int main(){
   assert(!FollowGround(1.f,90.f,0.f,0.f).Valid&&!FollowGround(1.f,90.f,30.f,0.f).Valid);
   assert(!FollowGround(.8f,90.f,10.f,239.f).Valid);
   assert(!FollowGround(1.f,std::numeric_limits<float>::quiet_NaN(),10.f,0.f).Valid);
+  for(float Sign:{-1.f,1.f}){
+   const FGroundStep Desired{Sign*10.f,0.f};
+   const auto Direct=GroundAlternative(D.Species,Id,Desired,0);
+   const auto A=GroundAlternative(D.Species,Id,Desired,1),B=GroundAlternative(D.Species,Id,Desired,2);
+   assert(Direct.Radial==Desired.Radial&&Direct.Lateral==0.f);
+   assert(A.Radial==Sign*5.f&&B.Radial==A.Radial&&A.Lateral==-B.Lateral);
+   assert(std::abs(std::hypot(A.Radial,A.Lateral)-10.f)<.001f);
+   assert(GroundAlternative(D.Species,-1,Desired,1).Radial==0.f);
+  }
+  const auto Strafe=GroundAlternative(D.Species,Id,{0.f,8.f},1);
+  assert(Strafe.Lateral==4.f&&std::abs(std::hypot(Strafe.Radial,Strafe.Lateral)-8.f)<.001f);
+  assert(GroundAlternative(D.Species,Id,{10.f,0.f},3).Radial==0.f);
+  assert(GroundAlternative(D.Species,Id,{std::numeric_limits<float>::quiet_NaN(),0.f},1).Radial==0.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

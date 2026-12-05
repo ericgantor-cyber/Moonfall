@@ -247,6 +247,16 @@ inline FGroundStep GroundStep(int Species,int PopulationId,float Distance,float 
  }
  return {};
 }
+// Alternate a blocked ground step by sixty degrees to either side, retaining
+// its original horizontal budget. Retreats still retreat and strafes still strafe.
+inline FGroundStep GroundAlternative(int Species,int PopulationId,FGroundStep Desired,int Attempt){
+ if(!Get(Species)||!std::isfinite(Desired.Radial)||!std::isfinite(Desired.Lateral)||Attempt<0||Attempt>2)return {};
+ if(Attempt==0)return Desired;
+ if(Temperament(Species,PopulationId)==ETemperament::Baseline)return {};
+ const auto D=MoonfallDragonPopulation::Get(PopulationId);
+ const float Sin=.8660254038f*(D.Slot%2==0?1.f:-1.f)*(Attempt==1?1.f:-1.f);
+ return {Desired.Radial*.5f-Desired.Lateral*Sin,Desired.Radial*Sin+Desired.Lateral*.5f};
+}
 // Regional dragons remember a real sighting for a temperament-specific interval.
 // No save changes, global tracking, or omniscient pursuit through walls.
 constexpr float SearchSeconds(int Species,int PopulationId){
