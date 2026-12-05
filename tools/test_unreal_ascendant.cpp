@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallDamnationDistrictQuest.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAscendant.h"
 #include <cassert>
 #include <limits>
@@ -146,6 +147,27 @@ int main(){
   assert(RetainForecourtBlock(i,false));
   assert(RetainForecourtBlock(i,true)==(i!=1&&i!=2&&i!=4));
  }
+ namespace D=MoonfallDamnationDistrictQuest;
+ for(int mask=-1;mask<=512;++mask){
+  if(!D::Valid(mask)){assert(!D::Active(mask));continue;}
+  for(int i=0;i<3;++i)for(int e=0;e<3;++e){
+   const auto kind=static_cast<D::Evidence>(e);
+   const int next=D::Advance(mask,i,kind);
+   if(next>=0){assert(D::Valid(next)&&D::Has(next,i,kind));assert(D::Advance(next,i,kind)==-1);}
+  }
+ }
+ int evidence=0;
+ for(int i=0;i<3;++i){
+  assert(D::Advance(evidence,i,D::Evidence::Testimony)==-1);
+  evidence=D::Advance(evidence,i,D::Evidence::Clue);
+  assert(D::Active(evidence));
+  evidence=D::Advance(evidence,i,D::Evidence::Guard);
+  evidence=D::Advance(evidence,i,D::Evidence::Testimony);
+  assert(D::Completed(evidence)==i+1);
+  const auto& site=D::Sites[i];
+  assert(DistrictPathClear(site.KX,site.KY)&&DistrictPathClear(site.WX,site.WY)&&DistrictPathClear(site.GX,site.GY));
+ }
+ assert(evidence==511&&!D::Active(evidence));
  assert(ForecourtBlockCount==16);
  assert(ForecourtClear(0.f,ForecourtEntranceY)&&ForecourtClear(0.f,ForecourtReturnY));
  assert(ForecourtEntranceY<-5150.f&&ForecourtReturnY<-5150.f);
