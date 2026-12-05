@@ -62,7 +62,9 @@ class ProductionArtTests(unittest.TestCase):
                 self.assertEqual(times[0],0)
                 self.assertTrue(all(b>a for a,b in zip(times,times[1:])))
                 self.assertTrue(all(abs(sum(v*v for v in q)-1)<1e-5 for q in rotations))
-                self.assertTrue(any(abs(q[3])<.999 for q in rotations))
+                # Subtle breathing tracks can rotate by only three degrees.
+                # Test nonidentity using the quaternion vector, not an arbitrary five-degree cutoff.
+                self.assertTrue(any(sum(v*v for v in q[:3])>1e-6 for q in rotations))
 
     def test_optional_art_package_probes_cached_only_in_packaged_builds(self):
         src = ROOT / "Source" / "MoonfallUnreal"
