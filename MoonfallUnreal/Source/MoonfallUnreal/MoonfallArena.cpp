@@ -930,6 +930,33 @@ void AMoonfallArena::BeginPlay() {
  };
  SpawnInnCook(TEXT("PipHearthfoot"),TEXT("Elsie Hearth"),FName(TEXT("Crossroads")),
     FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-850.f,-680.f,60.f));
+ // Housekeeping staff have stable service identities, independent of quest saves.
+ const auto SpawnInnMaid=[this](const FString& InnId,int32 Index,const TCHAR* Name,FName Settlement,
+                               FName Faction,int32 Race,const FVector& Position){
+  if(!GetWorld())return;
+  const FName MaidId(*FString::Printf(TEXT("%s_maid_%d"),*InnId,Index+1));
+  UClass* MaidClass=AMoonfallWorldNPC::StaticClass();
+  if(const auto* Authored=RegionalInnkeeperClasses.Find(MaidId)){
+   if(Authored->Get()&&!Authored->Get()->HasAnyClassFlags(CLASS_Abstract))MaidClass=Authored->Get();
+  }
+  const FTransform Pose(GetActorRotation(),Position);
+  auto* Maid=GetWorld()->SpawnActorDeferred<AMoonfallWorldNPC>(MaidClass,Pose,this,nullptr,
+       ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
+  if(!IsValid(Maid))return;
+  Maid->ResidentId=MaidId;
+  Maid->DisplayName=FText::FromString(Name);
+  Maid->Greeting=FText::FromString(TEXT("I'll make sure the tables and guest rooms are ready for you."));
+  Maid->SettlementId=Settlement;
+  Maid->FactionId=Faction;
+  Maid->RaceId=Race;
+  Maid->SocialRole=FName(TEXT("Maid"));
+  Maid->InteractRange=300.f;
+  Maid->FinishSpawning(Pose);
+ };
+ static const TCHAR* CrossroadsMaidNames[]={TEXT("Ada Hearth"),TEXT("Bess Willow"),TEXT("Clara Reed")};
+ for(int32 I=0;I<3;++I)
+  SpawnInnMaid(TEXT("PipHearthfoot"),I,CrossroadsMaidNames[I],FName(TEXT("Crossroads")),
+    FName(TEXT("Wanderers")),4,GetActorLocation()+FVector(-350.f,-1050.f+350.f*I,60.f));
  // Eleven new mainland hospitality stops plus existing Pip (Hollow Depths).
  // Use the road's existing collision-backed surface; shelters are nonblocking.
  if(bEnableRegionalWaystations && GetWorld() && IsValid(DungeonRoad) && DungeonRoad->GetStaticMesh()){
@@ -952,6 +979,21 @@ void AMoonfallArena::BeginPlay() {
    TEXT("Galen Moss"),TEXT("Bera Flint"),TEXT("Merrin Brass"),TEXT("Jory Soot"),
    TEXT("Astrid Snow"),TEXT("Borin Frost"),TEXT("Vela Dusk"),TEXT("Corvin Ash")};
   static_assert(UE_ARRAY_COUNT(CookNames)==UE_ARRAY_COUNT(Inns),"One cook per regional inn");
+  // Large regional inns employ three; roadside inns employ two.
+  static const TCHAR* MaidNames[][3]={
+   {TEXT("Alba Coal"),TEXT("Brina Ash"),TEXT("Celia Flint")},
+   {TEXT("Della Ember"),TEXT("Etta Cinder"),nullptr},
+   {TEXT("Faye Fern"),TEXT("Gwen Leaf"),TEXT("Hana Moss")},
+   {TEXT("Iris Brook"),TEXT("Jessa Vale"),nullptr},
+   {TEXT("Kira Stone"),TEXT("Lena Quartz"),TEXT("Mina Deep")},
+   {TEXT("Nora Brass"),TEXT("Orla Steel"),TEXT("Pella Copper")},
+   {TEXT("Rina Soot"),TEXT("Sera Spark"),nullptr},
+   {TEXT("Talia Snow"),TEXT("Una Ice"),TEXT("Vera Glass")},
+   {TEXT("Willa Frost"),TEXT("Yara Pine"),nullptr},
+   {TEXT("Zella Moon"),TEXT("Anya Dusk"),TEXT("Bryn Night")},
+   {TEXT("Cora Raven"),TEXT("Dina Shade"),nullptr}
+  };
+  static_assert(UE_ARRAY_COUNT(MaidNames)==UE_ARRAY_COUNT(Inns),"Match housekeeping roster");
   int32 CookIndex=0;
   auto* Shelter=NewObject<UInstancedStaticMeshComponent>(this,TEXT("RegionalInnShelters"));
   if(IsValid(Shelter)){
@@ -986,6 +1028,12 @@ void AMoonfallArena::BeginPlay() {
    Keeper->FinishSpawning(Pose);
    SpawnInnCook(Inn.Id,CookName,FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
       GetActorTransform().TransformPosition(Local+FVector(-220.f,-200.f,0.f)));
+   const int32 MaidCount=Inn.Slot==0?3:2;
+   for(int32 I=0;I<MaidCount;++I){
+    const FVector MaidOffset(-440.f+440.f*I,-440.f,0.f);
+    SpawnInnMaid(Inn.Id,I,MaidNames[CookIndex-1][I],FName(Inn.Settlement),FName(Inn.Faction),Inn.Race,
+       GetActorTransform().TransformPosition(Local+MaidOffset));
+   }
    // Independent roadside settlements otherwise have no eligible patrons.
    // Emberwatch's existing scout/merchant are excluded by hospitality policy.
    if(Inn.Slot==1 || Inn.Zone==0){
