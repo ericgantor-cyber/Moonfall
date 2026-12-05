@@ -69,9 +69,49 @@ PROFILES = {
     "AmbUnderwater": (4.5, 95, 62, 0.55, 0.5),
     "DungeonEntry": (1.3, 250, 80, 0.4, 2),
     "DungeonChamber": (1.1, 440, 150, 0.4, 2),
+    "MusicAshen": (16, 48, 72, 0, 0),
+    "MusicForest": (16, 55, 66, 0, 0),
+    "MusicHollow": (16, 45, 58, 0, 0),
+    "MusicFoundry": (16, 43, 76, 0, 0),
+    "MusicFrost": (16, 50, 62, 0, 0),
+    "MusicEclipse": (16, 40, 52, 0, 0),
+    "MusicSanctuary": (16, 60, 60, 0, 0),
+    "MusicCombat": (16, 45, 96, 0, 0),
+    "MusicBoss": (16, 38, 120, 0, 0),
 }
 
+def render_music(profile):
+    """Original four-bar synth sketch: bass, triads, arpeggios and pulse."""
+    duration, root, tempo, _, _ = profile
+    count = int(RATE * duration)
+    samples = bytearray()
+    beat_seconds = 60 / tempo
+    progression = (0, -2, -4, -5)
+    for i in range(count):
+        t = i / RATE
+        beat = t / beat_seconds
+        chord = root + progression[int(beat / 4) % 4]
+        minor = 3 if tempo != 60 else 4
+        def hz(note):
+            return 440 * 2 ** ((note - 69) / 12)
+        # Bar and note envelopes prevent discontinuities at chord changes.
+        bar_phase = (beat % 4) / 4
+        pad_env = min(1, bar_phase * 12, (1 - bar_phase) * 12)
+        pad = sum(math.sin(math.tau * hz(chord + n) * t) for n in (0, minor, 7)) / 3
+        step = int(beat * 2)
+        note = chord + (12, 19, 12 + minor, 24)[step % 4]
+        local = (beat * 2) % 1
+        arp = math.sin(math.tau * hz(note) * t) * min(1, local * 20) * (1 - local) ** 2
+        bass = math.sin(math.tau * hz(chord - 12) * t) * pad_env
+        pulse = math.sin(math.tau * 55 * t) * math.exp(-12 * (beat % 1))
+        edge = min(1, t / .35, (duration - t) / .35)
+        value = edge * (.23 * pad * pad_env + .12 * bass + .13 * arp + (.1 if tempo >= 90 else .025) * pulse)
+        samples.extend(struct.pack("<h", round(max(-1, min(1, value)) * 32767)))
+    return samples
+
 def render(name, profile):
+    if name.startswith("Music"):
+        return render_music(profile)
     duration, start, end, noise_mix, decay = profile
     count = int(RATE * duration)
     rng = random.Random(name)
