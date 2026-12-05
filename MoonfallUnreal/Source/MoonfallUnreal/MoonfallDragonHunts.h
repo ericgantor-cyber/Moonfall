@@ -1,12 +1,13 @@
 #pragma once
 #include "MoonfallDragonProfiles.h"
+#include "MoonfallDragonRewards.h"
 namespace MoonfallDragonHunts {
 constexpr unsigned AllBits=(1u<<MoonfallDragons::Count)-1u;
 constexpr unsigned Bit(int Id){return Id>=0&&Id<MoonfallDragons::Count?1u<<Id:0u;}
 struct FLedger {
- unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0;
+ unsigned Discovered=0,Defeated=0,Accepted=0,Reported=0,Investigated=0,Crafted=0;
  constexpr bool Valid() const {
-  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits);
+  return !(Discovered&~AllBits)&&!(Defeated&~Discovered)&&!(Accepted&~AllBits)&&!(Reported&~(Accepted&Defeated))&&!(Investigated&~AllBits)&&!(Crafted&~Defeated);
  }
  constexpr bool Discover(int Id) {
   const unsigned B=Bit(Id);
@@ -46,6 +47,17 @@ struct FLedger {
   const unsigned B=Bit(Id);
   if(!Valid()||!B||(Investigated&B))return false;
   Investigated|=B;return true;
+ }
+ constexpr bool HasCraft(int Id) const {return Valid()&&(Crafted&Bit(Id));}
+ constexpr int Materials(int Id) const {
+  const auto* R=MoonfallDragonRewards::Get(Id);
+  if(!R||!HasDefeat(Id))return 0;
+  return R->KillQuantity+((Reported&Bit(Id))?R->ReportQuantity:0)-(HasCraft(Id)?R->Cost:0);
+ }
+ constexpr bool Craft(int Id) {
+  const auto* R=MoonfallDragonRewards::Get(Id);
+  if(!R||!HasDefeat(Id)||HasCraft(Id)||Materials(Id)<R->Cost)return false;
+  Crafted|=Bit(Id);return true;
  }
  constexpr bool HasClue(int Id) const {return Valid()&&(Investigated&Bit(Id));}
  constexpr int Clues() const {return Valid()?Count(Investigated):0;}
