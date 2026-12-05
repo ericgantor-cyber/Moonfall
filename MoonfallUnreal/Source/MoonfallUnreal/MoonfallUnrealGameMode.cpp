@@ -1419,6 +1419,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // update order. Excess visitors remain at home rather than crowding a station.
  TMap<FName,uint8> InnOccupiedStations;
  TMap<const AMoonfallWorldNPC*,FVector> InnStations;
+ // One lead nomination per settlement, chosen during the existing station
+ // allocation, not by a separate actor scan or a new performer spawn.
+ TMap<FName,const AMoonfallWorldNPC*> InnEventLeads;
  if(!bCombatNearby&&!Hero->bResidentContextOpen){
   static const FVector Stations[]={
    FVector(-300,-100,0),FVector(-100,-100,0),FVector(100,-100,0),FVector(300,-100,0),
@@ -1446,6 +1449,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
+    if(!InnEventLeads.Contains(Guest->SettlementId))InnEventLeads.Add(Guest->SettlementId,Guest);
     break;
    }
   }
@@ -1514,7 +1518,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold,GatheringPoint);
+          Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
