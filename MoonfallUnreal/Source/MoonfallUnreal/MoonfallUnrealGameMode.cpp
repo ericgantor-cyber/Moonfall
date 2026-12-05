@@ -953,7 +953,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (!World || Candidates.Num()<2) return;
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
  if (!Society) return;
- // At most one speaker and one line trace per four-second world pulse.
+ // One speaker and primary LOS trace per four-second pulse; rare jealousy may add two witness traces.
  const int32 SpeakerIndex=SocialSpeakerCursor%Candidates.Num();
  const bool bPriorityTurn=SocialSpeakerCursor%4==0;
  SocialSpeakerCursor=(SocialSpeakerCursor+1)%MoonfallLivingSimulation::ResidentRegistryBudget;
@@ -1128,7 +1128,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   Listener->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,ListenerProfile.Kind));
   Speaker->RecordAmbientSocialReaction(ReactionName,SocialReactionDuration(Reaction,SpeakerProfile.Kind));
   // Occasionally a nearby friend may feel left out after actually seeing
-  // a friendly exchange. Bound the observer search and extra visibility test.
+  // a friendly exchange. Bound the observer search and both witness visibility tests.
   // No relationship penalty, forced interaction or new gameplay target.
   if(Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
    for(int32 Offset=0;Offset<FMath::Min(8,Candidates.Num());++Offset){
@@ -1152,7 +1152,8 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
         HashCombine(ObserverSeed,Roll)))continue;
     FCollisionQueryParams WitnessParams(SCENE_QUERY_STAT(MoonfallSocialWitnessLOS),false);
     WitnessParams.AddIgnoredActor(Observer);WitnessParams.AddIgnoredActor(Speaker);WitnessParams.AddIgnoredActor(Listener);
-    if(!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,SpeakerLocation+EyeOffset,ECC_Visibility,WitnessParams))
+    if(!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,SpeakerLocation+EyeOffset,ECC_Visibility,WitnessParams)
+        &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams))
      Observer->RecordAmbientSocialReaction(FName(TEXT("Jealous")),ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
     break;
    }
