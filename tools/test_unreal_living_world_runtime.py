@@ -2974,14 +2974,25 @@ class ResidentResolutionContract(unittest.TestCase):
         source = (SRC / "MoonfallLivingWorldSubsystem.cpp").read_text()
         helper = mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
-        self.assertIn("bNews?1+MoonfallWorldPolicy::WarningRecipientTier",helper)
+        self.assertIn("bNews?2+MoonfallWorldPolicy::WarningRecipientTier",helper)
         self.assertIn("!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor",helper)
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
         self.assertIn("OnAmbientConversation",helper)
         casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
-        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","Score<25?1:0","AdjustNpcRelationship(Listener,Speaker,Delta)"):
+        for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","CasualTrustDelta(Score,bSharedActivity)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
             self.assertIn(token,casual)
         self.assertNotIn("PublishObservation(",casual)
         self.assertNotIn("RelayRumor(",casual)
+
+    def test_shared_activities_build_friendship_without_extra_social_work(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        for token in ('TEXT("SharedMeal")','TEXT("InnGathering")','TEXT("Workplace")','!bDining&&!Society->FindUsefulRumor','if(bDining&&Context.IsNone())continue','!SelectedContext.IsNone()'):
+            self.assertIn(token,helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertIn("sharedActivity?65:25",policy)
+        self.assertIn("CasualTrustDelta(64,true)==1",policy)
+        self.assertIn("CasualTrustDelta(-20,true)==0",policy)
 
 if __name__=="__main__":unittest.main()
