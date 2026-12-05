@@ -1,0 +1,41 @@
+name: Moonfall audio bank
+on:
+  push:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallSfxSubsystem.*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallPerformanceAudit.h'
+      - 'MoonfallUnreal/Content/Python/import_moonfall_sfx.py'
+      - 'MoonfallUnreal/Config/DefaultGame.ini'
+      - 'tools/generate_moonfall_sfx.py'
+      - 'tools/test_moonfall_sfx.py'
+      - '.github/workflows/unreal-audio-bank.yml'
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/**'
+      - 'tools/generate_moonfall_sfx.py'
+      - 'tools/test_moonfall_sfx.py'
+      - '.github/workflows/unreal-audio-bank.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audio-bank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run audio source and synthesis regression tests
+        run: python3 tools/test_moonfall_sfx.py
+      - name: Generate original prototype WAV bank
+        run: python3 tools/generate_moonfall_sfx.py "${{ runner.temp }}/moonfall-sfx"
+      - name: Upload WAV bank for Unreal Editor import
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonfall-prototype-audio-bank
+          path: ${{ runner.temp }}/moonfall-sfx/*.wav
+          if-no-files-found: error
+          retention-days: 14
