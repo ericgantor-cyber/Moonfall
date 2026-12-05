@@ -294,6 +294,25 @@ void AMoonfallEnemy::BeginPlay() {
  BasePostureAtSpawn = MaxPosture;
 }
 
+FName AMoonfallEnemy::GetCommittedDivineAnimationMove() const {
+ if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||DivineBossId.IsNone()||!bDivineSignatureActive||ActiveDivineMoveId.IsNone())return NAME_None;
+ return ActiveDivineMoveId;
+}
+float AMoonfallEnemy::GetBossTransformationAlpha() const {
+ if(!GetWorld()||!bBoss||BossPhase<2||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!FMath::IsFinite(BossPhaseMessageUntil))return 0.f;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now>=BossPhaseMessageUntil)return 0.f;
+ return static_cast<float>(FMath::Clamp(1.0-(BossPhaseMessageUntil-Now)/MoonfallBossPhase::TransitionSeconds,0.0,1.0));
+}
+float AMoonfallEnemy::GetAttackAnimationWarningAlpha() const {
+ if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||!FMath::IsFinite(WindupEndsAt)||!FMath::IsFinite(CurrentWindup)||CurrentWindup<=0.f)return 0.f;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now>=WindupEndsAt)return 0.f;
+ return static_cast<float>(FMath::Clamp(1.0-(WindupEndsAt-Now)/CurrentWindup,0.0,1.0));
+}
 void AMoonfallEnemy::CancelDivineSignature() {
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
@@ -541,6 +560,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // Publish the cancelled attack and recovery before any Blueprint event.
     NextAttackAt = MoonfallBossPhase::RecoveryDeadline(Now,NextAttackAt,PostureBrokenUntil);
     BossPhaseMessageUntil = Now + MoonfallBossPhase::TransitionSeconds;
+    if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Transform,Now);
     CancelDivineSignature();
     if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
     // A divine boss opens each escalated phase with its own signature
@@ -822,7 +842,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   CharacterRig->UpdateVisualTierFromObserver(Hero->GetActorLocation(), bPriority);
   CharacterRig->SampleAnimationMotion(Now);
   using State=EMoonfallAnimationState;
-  CharacterRig->SetAnimationState(WindupEndsAt>Now?State::Attack:Now<PostureBrokenUntil?State::Alert:CharacterRig->GetRigMotionSample().bMoving?State::Walk:State::Idle,Now);
+  const bool bTransform=bBoss&&BossPhase>=2&&FMath::IsFinite(BossPhaseMessageUntil)&&Now<BossPhaseMessageUntil;
+  const bool bStagger=FMath::IsFinite(PostureBrokenUntil)&&Now<PostureBrokenUntil;
+  const bool bSwim=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  CharacterRig->SetAnimationState(bTransform?State::Transform:WindupEndsAt>Now?State::Attack:bStagger?State::Stagger:
+      bSwim?State::Swim:CharacterRig->GetRigMotionSample().bMoving?State::Walk:Now<NextAttackAt?State::Recover:State::Idle,Now);
   // Stagger continuous material reads; keep boss phase and break signals immediate.
   const bool bVisualEligible=GetNetMode()!=NM_DedicatedServer &&
       CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal && !CharacterRig->MaterialScalars.IsEmpty();
@@ -2239,6 +2263,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    // Blueprint hooks run synchronously. Publish a fully initialized warning
    // clock before notifying the animation / accessible combat indicator.
    if (bDivineSignatureActive) {
+    if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable)CharacterRig->SetAnimationState(EMoonfallAnimationState::Attack,Now);
     OnDivineAttackTelegraphed(ActiveDivineMoveId, DivineSignatureCenter, DivineSignatureRadius, CurrentWindup);
    } else if (bRegionalBoss && BossSpecialMove >= 1 && BossSpecialMove <= 5) {
     const FName SpecialId = BossSpecialMove == 1 ? FName(TEXT("MoonCleave"))
