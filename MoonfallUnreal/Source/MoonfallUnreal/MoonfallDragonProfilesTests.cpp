@@ -39,6 +39,11 @@ bool FMoonfallDragonExpansionTest::RunTest(const FString& Parameters) {
   TestEqual(TEXT("Unique transformation names"),Forms.Num(),PhaseCount(Id));
   TestEqual(TEXT("New move every phase"),Moves.Num(),PhaseCount(Id));
  }
+ TestTrue(TEXT("Wounded dragon stays grounded"),NextMode(EFlightMode::Grounded,true)==EFlightMode::Grounded);
+ TestTrue(TEXT("Healthy dragon repeats flight"),NextMode(EFlightMode::Grounded,false)==EFlightMode::TakingOff);
+ TestTrue(TEXT("Landing cannot attack"),BehaviorMove(0,EFlightMode::Landing,0)==nullptr);
+ TestTrue(TEXT("Grounded bite"),BehaviorMove(0,EFlightMode::Grounded,0)==&Bite);
+ TestTrue(TEXT("Airborne breath"),BehaviorMove(0,EFlightMode::Hovering,0)==&Profiles[0].Breath);
  auto Stage=EQuestStage::Discover;
  for(int I=0;I<5;++I) {
   TestFalse(TEXT("Premature reward"),CanGrantQuestReward(Stage,false));
