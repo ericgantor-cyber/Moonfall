@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "Misc/PackageName.h"
 
 AMoonfallNorthPreviewGameMode::AMoonfallNorthPreviewGameMode() {
  DefaultPawnClass=AMoonfallHeroPawn::StaticClass();
@@ -232,4 +233,26 @@ bool AMoonfallNorthPreviewGameMode::ToggleDragonRelic(int32 Id) {
  EnsureDragonHuntsLoaded();
  if(!HasAuthority()||bDragonSaveBlocked||!DragonHunts.ToggleEquip(Id))return false;
  bDragonSaveDirty=true;FlushDragonHunts();return true;
+}
+
+FString AMoonfallNorthPreviewGameMode::GetDragonTravelDestination() const {
+ if(!GetWorld()||GetWorld()->WorldType!=EWorldType::Game||GetNetMode()!=NM_Standalone)return FString();
+ const FString Map=UGameplayStatics::GetCurrentLevelName(this,true);
+ if(Map==TEXT("DragonHuntPreview"))return TEXT("HellforgePreview");
+ if(Map==TEXT("HellforgePreview"))return TEXT("DragonHuntPreview");
+ return FString();
+}
+bool AMoonfallNorthPreviewGameMode::TravelDragonTerritory() {
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused())return false;
+ EnsureDragonHuntsLoaded();
+ if(!bDragonSaveEnabled||bDragonSaveBlocked||DragonMapIdentity!=TEXT("DragonExpeditionV1"))return false;
+ const FString Destination=GetDragonTravelDestination();
+ if(Destination.IsEmpty())return false;
+ const FString Package=FString(TEXT("/Game/NorthernExpanse/Maps/"))+Destination;
+ // Missing/uncooked maps must not trigger a destructive level transition.
+ if(!FPackageName::DoesPackageExist(Package))return false;
+ FlushDragonHunts();
+ if(bDragonSaveDirty||bDragonSaveBlocked)return false;
+ UGameplayStatics::OpenLevel(this,FName(*Package),true);
+ return true;
 }
