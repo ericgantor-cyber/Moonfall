@@ -10477,7 +10477,11 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  // successful transaction. It cannot change the paid recovery or intoxication.
  const bool bSpill=CanSpill(Choice==3||bDrink,true,false,GetTypeHash(DrinkNow)^GetTypeHash(Choice));
  OnHealthChanged(Health,MaxHealth);
- if(!IsActorBeingDestroyed()&&bSpill&&GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
+ if(!IsActorBeingDestroyed()&&bSpill){
+  if(IsValid(Resident)&&!Resident->IsActorBeingDestroyed())
+   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())Mode->RecordInnSpill(Resident->SettlementId,GetActorLocation(),bDrink);
+  if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
+ }
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
