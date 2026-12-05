@@ -65,6 +65,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Components/CapsuleComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -1099,6 +1100,9 @@ void AMoonfallHeroPawn::BeginPlay() {
  if (GConfig) GConfig->GetInt(TEXT("Moonfall.Graphics"), TEXT("FrameGenerationPreference"), SavedPreference, GGameUserSettingsIni);
  FrameGenerationPreference = FMath::Clamp(SavedPreference, 0, 2);
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Accessibility"), TEXT("ReduceMotion"), bReduceMotion, GGameUserSettingsIni);
+ if(GConfig)GConfig->GetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SfxVolume,GGameUserSettingsIni);
+ SfxVolume=FMath::IsFinite(SfxVolume)?FMath::Clamp(SfxVolume,0.f,1.f):1.f;
+ if(GetWorld()&&IsLocallyControlled())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetSfxVolume(SfxVolume);
  if (GConfig) GConfig->GetBool(TEXT("Moonfall.Gameplay"), TEXT("AutoLootEnabled"), bAutoLootEnabled, GGameUserSettingsIni);
  // Keep the inventory-selected combat hand across relaunches without changing
  // the established world-save schema or risking a checkpoint migration.
@@ -2205,6 +2209,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   CharacterRig->SetAnimationState(!FMath::IsFinite(Health)||Health<=0.f?State::Defeated:bAttackPose?State::Attack:bWaterSwimming?State::Swim:Motion.bFalling?State::Airborne:
       bSprinting?State::Sprint:bGuarding?State::Alert:Motion.bMoving?State::Walk:State::Idle,AnimationNow);
  }
+ RefreshFootstepAudio(bSprinting);
  TickPlayerPhysique(SafeTimerDelta,bSprinting);
  // Invalid Blueprint resource tuning cannot leave the hero guarding forever.
  // BreakGuard also restores movement speed and clears the counterattack window.
@@ -5122,6 +5127,44 @@ void AMoonfallHeroPawn::RecordPlayerPhysiqueHit(float Now,bool bHeavy) {
  const auto Gain=MoonfallPhysique::Melee(bHeavy);
  AdvancePlayerPhysique(Gain.Upper,Gain.Core,Gain.Legs,Gain.Conditioning);
 }
+void AMoonfallHeroPawn::RefreshFootstepAudio(bool bSprinting){
+ const auto* Movement=GetCharacterMovement();
+ const auto* Capsule=GetCapsuleComponent();
+ const FVector Position=GetActorLocation();
+ const bool bEligible=IsLocallyControlled()&&GetNetMode()!=NM_DedicatedServer&&GetWorld()&&
+    !GetWorld()->IsPaused()&&!IsActorBeingDestroyed()&&FMath::IsFinite(Health)&&Health>0.f&&
+    !bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress&&!bWaterSwimming&&
+    !bOptionsOpen&&!bInventoryOpen&&!bAtlasOpen&&!bTalentWebOpen&&!bResidentContextOpen&&
+    !FocusedResident.IsValid()&&!bCharacterStatsOpen&&!bCharacterRacePageOpen&&
+    !bCharacterRepPageOpen&&!bCharacterProfessionsPageOpen&&!bSpellBookOpen&&!bQuestLogOpen&&
+    IsValid(Movement)&&IsValid(Capsule)&&Movement->IsMovingOnGround()&&
+    !Position.ContainsNaN()&&!GetVelocity().ContainsNaN()&&GetVelocity().SizeSquared2D()>FMath::Square(35.f);
+ if(!bEligible){bFootstepPositionValid=false;FootstepDistance=0.0;return;}
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)){bFootstepPositionValid=false;FootstepDistance=0.0;return;}
+ if(!bFootstepPositionValid){PreviousFootstepPosition=Position;bFootstepPositionValid=true;return;}
+ const double Travel=FVector::Dist2D(PreviousFootstepPosition,Position);
+ PreviousFootstepPosition=Position;
+ if(!FMath::IsFinite(Travel)||Travel>300.0){FootstepDistance=0.0;return;}
+ const double Stride=bSprinting?180.0:115.0;
+ FootstepDistance=FMath::Min(FootstepDistance+Travel,Stride);
+ if(FootstepDistance<Stride||(Now>=LastFootstepAt&&Now-LastFootstepAt<0.18))return;
+ FootstepDistance=0.0;LastFootstepAt=Now;
+ // One short query only at an actual stride, never every frame.
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallFootstep),false,this);
+ Query.bReturnPhysicalMaterial=true;
+ FHitResult Ground;
+ const FVector End=Position-FVector(0,0,Capsule->GetScaledCapsuleHalfHeight()+35.0);
+ FName Cue(TEXT("StepGeneric"));
+ if(GetWorld()->LineTraceSingleByChannel(Ground,Position,End,ECC_Visibility,Query)&&Ground.PhysMaterial.IsValid()){
+  if(const FName* Authored=FootstepMaterialCues.Find(Ground.PhysMaterial->GetFName())){
+   static const FName Allowed[]={FName(TEXT("StepStone")),FName(TEXT("StepWood")),FName(TEXT("StepGrass")),
+    FName(TEXT("StepSand")),FName(TEXT("StepSnow")),FName(TEXT("StepMetal")),FName(TEXT("StepGeneric"))};
+   for(const FName Name:Allowed)if(*Authored==Name){Cue=Name;break;}
+  }
+ }
+ UMoonfallSfxSubsystem::Emit(this,Cue,Position);
+}
 void AMoonfallHeroPawn::TickPlayerPhysique(float DeltaSeconds,bool bSprinting) {
  if(!HasCustomPlayerPhysique()){
   for(float& Seconds:PlayerMovementTrainingSeconds)Seconds=0.f;
@@ -6752,6 +6795,11 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
   const float Next=MoonfallPerformance::StepFrameLimit(Current,Direction);
   if(!FMath::IsFinite(Next)||FMath::IsNearlyEqual(Current,Next))return;
   Settings->SetFrameRateLimit(Next);
+ } else if(OptionsSelection==9){
+  SfxVolume=FMath::Clamp(FMath::RoundToFloat((SfxVolume+Direction*0.1f)*10.f)/10.f,0.f,1.f);
+  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->SetSfxVolume(SfxVolume);
+  if(GConfig){GConfig->SetFloat(TEXT("Moonfall.Audio"),TEXT("SfxVolume"),SfxVolume,GGameUserSettingsIni);GConfig->Flush(false,GGameUserSettingsIni);}
+  return;
  }
  BugBreadcrumbs.Record(MoonfallDiagnostics::EEvent::GraphicsChanged,FPlatformTime::Seconds());
  PerformanceAudit.Reset();
