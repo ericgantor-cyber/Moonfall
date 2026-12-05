@@ -1,5 +1,7 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
+#include <string_view>
 namespace MoonfallWorldPolicy {
 inline int Clamp(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
 inline int Relationship(int current,int delta){return Clamp(Clamp(current,-100,100)+Clamp(delta,-100,100),-100,100);}
@@ -16,19 +18,57 @@ constexpr int CasualTrustDelta(int score,bool sharedActivity){
 static_assert(CasualTrustDelta(24,false)==1&&CasualTrustDelta(25,false)==0,"Small talk cap");
 static_assert(CasualTrustDelta(63,true)==2&&CasualTrustDelta(64,true)==1&&CasualTrustDelta(65,true)==0,"Shared activity cap");
 static_assert(CasualTrustDelta(-20,true)==0&&CasualTrustDelta(100,true)==0,"Hostility and existing loyalty protected");
+// Stable ID-derived personality, independent of runtime FName table order.
+constexpr std::uint32_t ResidentPersonalitySeed(std::string_view id){
+ std::uint32_t hash=2166136261u;
+ for(unsigned char ch:id){
+  if(ch>='A'&&ch<='Z')ch=static_cast<unsigned char>(ch-'A'+'a');
+  hash=(hash^ch)*16777619u;
+ }
+ return hash;
+}
+enum class Temperament { Balanced, Warm, Reserved, Patient, Proud, Dutiful };
+struct Personality { Temperament Kind; float Courage; float Sociability; float Diligence; unsigned FrictionPeriod; int RepairStep; };
+constexpr Personality PersonalityFor(std::uint32_t seed){
+ switch(seed%6u){
+  case 1:return {Temperament::Warm,.40f,.80f,.65f,24u,4};
+  case 2:return {Temperament::Reserved,.30f,.35f,.75f,16u,2};
+  case 3:return {Temperament::Patient,.45f,.65f,.70f,32u,4};
+  case 4:return {Temperament::Proud,.55f,.50f,.70f,8u,1};
+  case 5:return {Temperament::Dutiful,.50f,.45f,.90f,20u,3};
+  default:return {Temperament::Balanced,.40f,.55f,.65f,16u,3};
+ }
+}
+constexpr const char* TemperamentName(Temperament kind){
+ switch(kind){
+  case Temperament::Warm:return "Warm";
+  case Temperament::Reserved:return "Reserved";
+  case Temperament::Patient:return "Patient";
+  case Temperament::Proud:return "Proud";
+  case Temperament::Dutiful:return "Dutiful";
+  default:return "Balanced";
+ }
+}
+static_assert(ResidentPersonalitySeed("PipHearthfoot")==ResidentPersonalitySeed("piphearthfoot"),"Stable ASCII identity casing");
+static_assert(PersonalityFor(4).RepairStep==1&&PersonalityFor(3).RepairStep==4,"Different reconciliation pace");
+static_assert(PersonalityFor(1).Sociability>PersonalityFor(2).Sociability,"Social preferences differ");
+static_assert(PersonalityFor(5).Diligence>PersonalityFor(0).Diligence,"Work preferences differ");
 // Occasional workplace friction is mild, deterministic, and never creates hostility.
 enum class SocialOutcome { Ordinary, Disagreement, Reconciliation };
-constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,bool sharedActivity,bool workplace,unsigned roll){
+constexpr SocialOutcome ResolveSocialOutcome(int speakerTrust,int listenerTrust,bool sharedActivity,bool workplace,unsigned roll,Personality personality=PersonalityFor(0)){
  if(speakerTrust<=-20||listenerTrust<=-20)return SocialOutcome::Ordinary;
  if(sharedActivity&&listenerTrust<0)return SocialOutcome::Reconciliation;
- if(workplace&&sharedActivity&&speakerTrust>=0&&speakerTrust<15&&listenerTrust>=0&&listenerTrust<15&&roll%16u==0)
+ if(workplace&&sharedActivity&&speakerTrust>=0&&speakerTrust<15&&listenerTrust>=0&&listenerTrust<15&&personality.FrictionPeriod>0&&roll%personality.FrictionPeriod==0)
   return SocialOutcome::Disagreement;
  return SocialOutcome::Ordinary;
 }
-constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome){
+constexpr int SocialExchangeDelta(int score,bool sharedActivity,SocialOutcome outcome,Personality personality=PersonalityFor(0)){
  if(score<=-20||score>100)return 0;
  if(outcome==SocialOutcome::Disagreement&&sharedActivity&&score>=0&&score<15)return -3;
- if(outcome==SocialOutcome::Reconciliation&&sharedActivity&&score<0)return score<-3?3:-score;
+ if(outcome==SocialOutcome::Reconciliation&&sharedActivity&&score<0){
+  const int step=personality.RepairStep<1?1:personality.RepairStep>4?4:personality.RepairStep;
+  return score<-step?step:-score;
+ }
  return CasualTrustDelta(score,sharedActivity);
 }
 static_assert(ResolveSocialOutcome(0,0,true,true,16)==SocialOutcome::Disagreement,"Rare workplace friction");
@@ -40,6 +80,11 @@ static_assert(SocialExchangeDelta(0,true,SocialOutcome::Disagreement)==-3,"Mild 
 static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation)==1,"No reconciliation overshoot");
 static_assert(SocialExchangeDelta(-19,true,SocialOutcome::Reconciliation)==3,"Slow repair");
 static_assert(SocialExchangeDelta(-20,true,SocialOutcome::Reconciliation)==0,"Hostile relationship protected");
+static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(4))==SocialOutcome::Disagreement,"Proud resident reacts more readily");
+static_assert(ResolveSocialOutcome(0,0,true,true,8,PersonalityFor(3))==SocialOutcome::Ordinary,"Patient resident tolerates friction");
+static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(4))==1,"Proud resident holds on to distrust");
+static_assert(SocialExchangeDelta(-10,true,SocialOutcome::Reconciliation,PersonalityFor(1))==4,"Warm resident repairs quickly");
+static_assert(SocialExchangeDelta(-1,true,SocialOutcome::Reconciliation,PersonalityFor(1))==1,"Temperament never overshoots neutrality");
 // Cross-settlement communication requires an established faction link and
 // mutual non-hostility; unfamiliar or neutral same-settlement residents
 // retain ordinary local communication.
