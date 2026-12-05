@@ -1,0 +1,19 @@
+name: UE5 world art expansion checks
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Art/Production/WorldArtExpansion/**'
+      - 'MoonfallUnreal/Art/Production/Rigs/**'
+      - 'tools/test_unreal_world_art_expansion.py'
+      - '.github/workflows/ue5-world-art-expansion.yml'
+permissions:
+  contents: read
+jobs:
+  verify-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/test_unreal_world_art_expansion.py

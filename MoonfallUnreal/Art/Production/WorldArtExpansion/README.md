@@ -1,0 +1,3 @@
+# World art expansion
+
+Additive source art pack: six static models (centimetres), twelve 128x128 vector interface icons, and six alternate NPC/enemy/creature material palettes. Existing source models, rig topology, animation, and hero artwork remain unchanged. Static models use local MTL surface slots. Rig variants preserve vertex data, joint data, clips and mesh definitions; these are color variants, not new anatomy or animation. Import into an isolated UE5 namespace after checking units, UV seams, normals, materials, collision, skeletal compatibility and LODs. Do not overwrite existing content packages. UI SVGs require rasterization or an approved vector import path. No native or in-game tests are claimed.
