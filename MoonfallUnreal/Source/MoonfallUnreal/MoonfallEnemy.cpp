@@ -1202,18 +1202,19 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // A committed dive follows a fixed path, never homes onto a dodging hero.
   if(bDragonDiveActive) {
    const auto* Move=BehaviorMove(DragonProfileId,EFlightMode::Hovering,DragonCommittedSequence);
-   if(bGroundOnly||!Move||Now>=DragonDiveDeadline||DragonDiveEnd.ContainsNaN()||Now<PostureBrokenUntil) {
+   if(bGroundOnly||!Move||!FMath::IsFinite(DragonDiveDeadline)||Now>=DragonDiveDeadline||DragonDiveEnd.ContainsNaN()||Now<PostureBrokenUntil) {
     bDragonDiveActive=false;
     ChangeMode(EFlightMode::Landing);
     return;
    }
+   const auto DiveStyle=MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId);
    const FVector Step=(DragonDiveEnd-Origin).GetClampedToMaxSize(MoonfallDragonTactics::DiveSpeed(DragonProfileId,DragonPopulationId)*SafeAIDelta);
    if(!Step.GetSafeNormal2D().IsNearlyZero())SetActorRotation(FRotator(0,Step.Rotation().Yaw,0));
    FHitResult Hit;
    AddActorWorldOffset(Step,true,&Hit);
    const FVector Actual=GetActorLocation();
    const FVector Closest=FMath::ClosestPointOnSegment(Target,Origin,Actual);
-   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(MoonfallDragonTactics::DiveHalfWidth)) {
+   if(!bDragonDiveHit&&FVector::DistSquared(Closest,Target)<=FMath::Square(DiveStyle.HalfWidth)) {
     FCollisionQueryParams DiveSight(SCENE_QUERY_STAT(MoonfallDragonDive),false);
     DiveSight.AddIgnoredActor(this);DiveSight.AddIgnoredActor(Hero);
     FHitResult Obstruction;
@@ -1227,7 +1228,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    // A synchronous parry/posture break already initialized forced descent.
    if(bDragonForcedLanding)return;
-   if(Hit.bBlockingHit||FVector::DistSquared(Actual,DragonDiveEnd)<=FMath::Square(15.f)||bDragonDiveHit) {
+   if(MoonfallDragonTactics::DiveFinished(DiveStyle,Hit.bBlockingHit,bDragonDiveHit,float(FVector::Dist(Actual,DragonDiveEnd)))) {
     bDragonDiveActive=false;
     ChangeMode(EFlightMode::Landing);
    }
@@ -1486,7 +1487,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    }
    if(Mode==EFlightMode::Hovering&&Next==&Profile(DragonProfileId)->Flight) {
     // Aim a little past the player, but never outside the lair or below its ground.
-    const FVector Aim=Origin+PredictedOffset+LockedAttackDirection*160.f;
+    const FVector Aim=Origin+PredictedOffset+LockedAttackDirection*MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).Overshoot;
     const FVector Flat(Aim.X-DungeonHomePosition.X,Aim.Y-DungeonHomePosition.Y,0);
     DragonDiveEnd=DungeonHomePosition+Flat.GetClampedToMaxSize(1050.f)+FVector(0,0,35.f);
    }
@@ -2836,7 +2837,7 @@ bool AMoonfallEnemy::GetDragonTelegraph(float Now,FVector& Origin,FVector& Direc
   if(Breath.Pulses<=0)return false;
   HalfAngle=FMath::RadiansToDegrees(FMath::Acos(Breath.ConeCos));
  }else if(DragonCommittedMode==static_cast<int32>(EFlightMode::Hovering)&&Move==&Profile(DragonProfileId)->Flight){
-  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveHalfWidth;
+  Direction=(DragonDiveEnd-Origin).GetSafeNormal();Reach=float((DragonDiveEnd-Origin).Size());Shape=static_cast<int32>(EShape::Line);HalfWidth=MoonfallDragonTactics::DiveStyle(DragonProfileId,DragonPopulationId).HalfWidth;
  }else if(Shape==static_cast<int32>(EShape::Ring))Origin.Z=DungeonHomePosition.Z-95.f;
  else if(Move->Shape==EShape::Line)HalfWidth=MoonfallDragonTactics::LineHalfWidth;
  return !Origin.ContainsNaN()&&!Direction.ContainsNaN()&&FMath::IsFinite(Reach)&&Reach>0.f&&Reach<=2000.f;

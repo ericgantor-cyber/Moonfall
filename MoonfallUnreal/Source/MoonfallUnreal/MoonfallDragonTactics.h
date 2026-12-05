@@ -321,6 +321,21 @@ inline float AimLead(int Species,int PopulationId,const FMove* Move,float Speed,
 }
 // Shared attack footprint parameters: damage and warning geometry use the same bounds.
 inline constexpr float DiveHalfWidth=120.f;
+// Individual dives share their exact corridor with the warning renderer.
+// Fly-through hunters can pass a struck target, but never strike it twice.
+struct FDiveStyle {float HalfWidth,Overshoot;bool FlyThrough;};
+constexpr FDiveStyle DiveStyle(int Species,int PopulationId){
+ switch(Temperament(Species,PopulationId)){
+ case ETemperament::Relentless:return {135.f,150.f,false};
+ case ETemperament::Skydancer:return {105.f,240.f,true};
+ case ETemperament::Sentinel:return {145.f,100.f,false};
+ case ETemperament::Stalker:return {110.f,200.f,true};
+ default:return {DiveHalfWidth,160.f,false};
+ }
+}
+inline bool DiveFinished(const FDiveStyle& Style,bool Blocked,bool Hit,float Remaining){
+ return Blocked||!std::isfinite(Remaining)||Remaining<=15.f||(Hit&&!Style.FlyThrough);
+}
 inline constexpr float LineHalfWidth=100.f;
 inline constexpr float GroundConeCos=.5f;
 // Regional tail sweeps cover the rear half of the body, not a full circle.

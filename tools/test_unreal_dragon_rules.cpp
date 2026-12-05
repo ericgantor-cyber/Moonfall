@@ -276,6 +276,16 @@ int main(){
   if(Temperament(D.Species,Id)==ETemperament::Relentless)assert(FirstPulse>LastPulse);
   if(Temperament(D.Species,Id)==ETemperament::Sentinel||Temperament(D.Species,Id)==ETemperament::Stalker)assert(LastPulse>FirstPulse);
   if(Temperament(D.Species,Id)==ETemperament::Skydancer)assert(FirstPulse>MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,1));
+  const auto Dive=DiveStyle(D.Species,Id);
+  assert(Dive.HalfWidth>=105.f&&Dive.HalfWidth<=145.f&&Dive.Overshoot>=100.f&&Dive.Overshoot<=240.f);
+  assert(Dive.FlyThrough==(Temperament(D.Species,Id)==ETemperament::Skydancer||Temperament(D.Species,Id)==ETemperament::Stalker));
+  assert(DiveFinished(Dive,true,false,200.f));
+  assert(DiveFinished(Dive,false,false,15.f));
+  assert(!DiveFinished(Dive,false,false,15.01f));
+  assert(DiveFinished(Dive,false,true,200.f)==!Dive.FlyThrough);
+  assert(DiveFinished(Dive,false,false,std::numeric_limits<float>::quiet_NaN()));
+  const auto LegacyDive=DiveStyle(D.Species,-1);
+  assert(LegacyDive.HalfWidth==DiveHalfWidth&&LegacyDive.Overshoot==160.f&&!LegacyDive.FlyThrough);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));
