@@ -261,6 +261,21 @@ int main(){
    }
   }
   assert(AttackWindup(D.Species,Id,nullptr)==0.f);
+  float WeightedTotal=0.f;
+  for(int Pulse=0;Pulse<Breath.Pulses;++Pulse){
+   const float Scale=MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,Pulse);
+   assert(Scale>0.f&&Scale<=MoonfallDragonBreath::PulseScale(Breath)*1.6f);
+   WeightedTotal+=Scale;
+  }
+  assert(std::abs(WeightedTotal-Breath.TotalScale)<.0001f);
+  assert(MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,-1)==0.f);
+  assert(MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,Breath.Pulses)==0.f);
+  assert(MoonfallDragonBreath::IndividualPulseScale(D.Species,-1,Legacy,0)==MoonfallDragonBreath::PulseScale(Legacy));
+  const float FirstPulse=MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,0);
+  const float LastPulse=MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,Breath.Pulses-1);
+  if(Temperament(D.Species,Id)==ETemperament::Relentless)assert(FirstPulse>LastPulse);
+  if(Temperament(D.Species,Id)==ETemperament::Sentinel||Temperament(D.Species,Id)==ETemperament::Stalker)assert(LastPulse>FirstPulse);
+  if(Temperament(D.Species,Id)==ETemperament::Skydancer)assert(FirstPulse>MoonfallDragonBreath::IndividualPulseScale(D.Species,Id,Breath,1));
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

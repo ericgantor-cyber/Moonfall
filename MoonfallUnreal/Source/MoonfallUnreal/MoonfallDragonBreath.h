@@ -73,6 +73,27 @@ constexpr FPattern Individual(int Species,int PopulationId){
  return P;
 }
 constexpr float PulseScale(const FPattern& P){return P.Pulses>0?P.TotalScale/float(P.Pulses):0.f;}
+// Distinct sustained-breath rhythms, normalized to the original damage budget.
+ // Missed pulses are never redistributed to later hits. Legacy profiles stay flat.
+constexpr float PulseWeight(MoonfallDragonTactics::ETemperament Kind,int Count,int Index){
+ if(Count<3||Count>6||Index<0||Index>=Count)return 0.f;
+ using MoonfallDragonTactics::ETemperament;
+ switch(Kind){
+ case ETemperament::Relentless:return 1.3f-.6f*float(Index)/float(Count-1);
+ case ETemperament::Skydancer:return Index%2==0?1.2f:.8f;
+ case ETemperament::Sentinel:return .7f+.6f*float(Index)/float(Count-1);
+ case ETemperament::Stalker:return Index==Count-1?1.45f:.9f;
+ default:return 1.f;
+ }
+}
+constexpr float IndividualPulseScale(int Species,int PopulationId,const FPattern& P,int Index){
+ if(Index<0||Index>=P.Pulses||P.Pulses<3||P.Pulses>6)return 0.f;
+ const auto Kind=MoonfallDragonTactics::Temperament(Species,PopulationId);
+ if(Kind==MoonfallDragonTactics::ETemperament::Baseline)return PulseScale(P);
+ float Total=0.f;
+ for(int I=0;I<P.Pulses;++I)Total+=PulseWeight(Kind,P.Pulses,I);
+ return Total>0.f?P.TotalScale*PulseWeight(Kind,P.Pulses,Index)/Total:0.f;
+}
 constexpr float Duration(const FPattern& P){return P.Pulses*P.Interval;}
 inline bool Inside(const FPattern& P,float Distance,float Reach,float Dot){
  return std::isfinite(Distance)&&std::isfinite(Reach)&&std::isfinite(Dot)&&Distance>=0.f&&Reach>0.f&&Distance<=Reach&&Dot>=P.ConeCos;

@@ -1164,7 +1164,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if(DragonBreathPulses>0) {
    const auto Breath=MoonfallDragonBreath::Individual(DragonProfileId,DragonPopulationId);
    const auto* P=Profile(DragonProfileId);
-   if(!bEngaged||Breath.Pulses<=0||!P||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
+   if(!bEngaged||Breath.Pulses<=0||DragonBreathPulses>Breath.Pulses||!P||!FMath::IsFinite(DragonBreathEndsAt)||!FMath::IsFinite(DragonBreathNextAt)||Now>=DragonBreathEndsAt||Now<PostureBrokenUntil||
       DragonBreathOrigin.ContainsNaN()||DragonBreathDirection.ContainsNaN()||
       (bDragonGroundedPermanently&&Mode!=EFlightMode::Grounded)) {
     DragonBreathPulses=0;
@@ -1176,6 +1176,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     if(!Hero->bReduceMotion)
      DrawDebugLine(GetWorld(),DragonBreathOrigin,DragonBreathOrigin+Aim,FColor::Red,false,.12f,0,5.f);
     if(Now>=DragonBreathNextAt) {
+     const int PulseIndex=Breath.Pulses-DragonBreathPulses;
      --DragonBreathPulses;
      DragonBreathNextAt=Now+Breath.Interval;
      FCollisionQueryParams BreathSight(SCENE_QUERY_STAT(MoonfallDragonBreath),false);
@@ -1183,7 +1184,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      FHitResult Block;
      if(MoonfallDragonBreath::Inside(Breath,float(Delta.Size()),P->Breath.Reach,Dot)&&
         !GetWorld()->LineTraceSingleByChannel(Block,DragonBreathOrigin,Target,ECC_Visibility,BreathSight)) {
-      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::PulseScale(Breath),DragonBreathOrigin);
+      const bool bParried=Hero->ApplyMoonfallDamageFrom(AttackDamage*P->Breath.DamageScale*MoonfallDragonBreath::IndividualPulseScale(DragonProfileId,DragonPopulationId,Breath,PulseIndex),DragonBreathOrigin);
       if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
       if(bParried) { DragonBreathPulses=0;ApplyPostureDamage(ParryPostureDamage); }
       else OnEnemyAttack();
