@@ -433,6 +433,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Quest") int32 GetDamnationDistrictEvidence() const {return DamnationDistrictEvidence;}
  bool CommitDamnationDistrictEvidence(const AMoonfallArena* Realm,int32 District,int32 Evidence);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationDistrictEvidence=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationTreasureMask=0;
+ bool ClaimDamnationTreasure(const AMoonfallArena* Realm,int32 District);
  void AdvanceDamnationQuest(const AMoonfallArena* Realm,int32 Milestone);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Quest") int32 DamnationQuestMilestone=0;
  bool RecordDamnationVictory(const AMoonfallArena* Realm);
