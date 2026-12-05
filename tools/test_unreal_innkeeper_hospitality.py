@@ -87,6 +87,19 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnSpills.Empty()", end)
         self.assertIn("Visual->DestroyComponent()", end)
 
+    def test_cleanup_has_one_worker_and_a_progress_lease(self):
+        mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
+        npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
+        claim = mode.split("bool AMoonfallUnrealGameMode::ClaimInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::ReleaseInnSpill(",1)[0]
+        for guard in ("Incident->Cleaner.Get()!=Maid", "Incident->ClaimUntil>Now", "DistanceSq+FMath::Square(20.0)<Incident->BestDistanceSq", "Incident->ClaimUntil=Now+24.0", "Incident->Cleaner.Reset();return false;"):
+            self.assertIn(guard, claim)
+        clean = mode.split("bool AMoonfallUnrealGameMode::CleanInnSpill(",1)[1].split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[0]
+        self.assertIn("Claim->Cleaner.Get()!=Maid", clean)
+        self.assertIn("Claim->ClaimUntil<=GetWorld()->GetTimeSeconds()", clean)
+        self.assertIn("Mode->ClaimInnSpill(SettlementId,this)", npc)
+        self.assertIn("if(bMaid&&!bSafePatron)", npc)
+        self.assertIn("Mode->ReleaseInnSpill(SettlementId,this)", npc)
+
     def test_spill_incidents_are_bounded_and_cleaned_by_nearby_maids(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
