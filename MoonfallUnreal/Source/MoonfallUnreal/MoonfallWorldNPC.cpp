@@ -30,7 +30,7 @@ AMoonfallWorldNPC::AMoonfallWorldNPC() {
  SetRootComponent(Body);
  CharacterRig = CreateDefaultSubobject<UMoonfallActorRigComponent>(TEXT("CharacterPresentationRig"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
- if (Mesh.Succeeded()) Body->SetStaticMesh(Mesh.Object);
+ if (Mesh.Succeeded()){Body->SetStaticMesh(Mesh.Object);KitchenCylinderMesh=Mesh.Object;}
  static ConstructorHelpers::FObjectFinder<UStaticMesh> KitchenSphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
  if(KitchenSphere.Succeeded())KitchenSphereMesh=KitchenSphere.Object;
  Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -145,10 +145,14 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
  const bool bShow=GetWorld()&&!IsActorBeingDestroyed()&&!Observer.ContainsNaN()&&!GetActorLocation().ContainsNaN()
      &&FMath::IsFinite(Now)&&ShowKitchenFamiliar(bCooking,GetNetMode()!=NM_DedicatedServer,FVector::DistSquared(Observer,GetActorLocation()));
  if(!bShow){if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();return;}
- // Eleven non-colliding pieces form a small woolly kitchen spirit and ladle.
+ const int32 DesiredChefs=KitchenChefCount(bCooking,true,FVector::DistSquared(Observer,GetActorLocation()),KitchenFamiliarParts.Num()/KitchenFamiliarPartsPerChef);
+ const int32 DesiredParts=DesiredChefs*KitchenFamiliarPartsPerChef;
+ // Remove only the distant-tier second familiar; keep the first intact.
+ while(KitchenFamiliarParts.Num()>DesiredParts){if(IsValid(KitchenFamiliarParts.Last().Get()))KitchenFamiliarParts.Last()->DestroyComponent();KitchenFamiliarParts.Pop();}
+ // Eleven non-colliding pieces per woolly kitchen spirit and utensil.
  // Use cooked engine primitives; no synchronous asset load, spawned NPC or Tick.
- if(KitchenFamiliarParts.IsEmpty()){
-  if(!IsValid(KitchenSphereMesh.Get())||!IsValid(Body)||!IsValid(Body->GetStaticMesh()))return;
+ if(KitchenFamiliarParts.Num()<DesiredParts){
+  if(!IsValid(KitchenSphereMesh.Get())||!IsValid(KitchenCylinderMesh.Get())||!GetRootComponent())return;
   const FLinearColor Wool(.85f,.91f,1.f),Face(.23f,.20f,.32f),Gold(.92f,.63f,.22f),Magic(.35f,.78f,1.f);
   const auto Add=[this](UStaticMesh* Mesh,const FVector& Position,const FVector& Scale,const FLinearColor& Tint,const FRotator& Rotation=FRotator::ZeroRotator){
    if(KitchenFamiliarParts.Num()>=MoonfallInnkeeper::KitchenFamiliarPartCap)return;
@@ -168,22 +172,32 @@ void AMoonfallWorldNPC::RefreshKitchenFamiliar(bool bCooking,const FVector& Obse
    KitchenFamiliarParts.Add(Part);
   };
   UStaticMesh* Sphere=KitchenSphereMesh.Get();
-  UStaticMesh* Cylinder=Body->GetStaticMesh();
-  Add(Sphere,FVector(68,0,-5),FVector(.40,.29,.30),Wool);
-  Add(Sphere,FVector(88,0,10),FVector(.20,.19,.22),Face);
-  Add(Sphere,FVector(87,-14,15),FVector(.12,.07,.06),Face);
-  Add(Sphere,FVector(87,14,15),FVector(.12,.07,.06),Face);
-  for(int X=0;X<2;++X)for(int Y=0;Y<2;++Y)
-   Add(Cylinder,FVector(57+X*19,-11+Y*22,-22),FVector(.055,.055,.14),Face);
-  Add(Sphere,FVector(88,0,24),FVector(.20,.20,.12),Wool);
-  Add(Cylinder,FVector(90,30,18),FVector(.025,.025,.25),Gold,FRotator(0,0,55));
-  Add(Sphere,FVector(90,40,27),FVector(.09,.07,.04),Magic);
-  if(KitchenFamiliarParts.Num()!=KitchenFamiliarPartCap){ClearKitchenFamiliar();return;}
+  UStaticMesh* Cylinder=KitchenCylinderMesh.Get();
+  for(int32 Chef=KitchenFamiliarParts.Num()/KitchenFamiliarPartsPerChef;Chef<DesiredChefs;++Chef){
+   const FVector Offset(0,Chef==0?-40.f:40.f,0);
+   const FLinearColor Hat=Chef==0?Wool:Magic;
+   Add(Sphere,Offset+FVector(68,0,-5),FVector(.40,.29,.30),Wool);
+   Add(Sphere,Offset+FVector(88,0,10),FVector(.20,.19,.22),Face);
+   Add(Sphere,Offset+FVector(87,-14,15),FVector(.12,.07,.06),Face);
+   Add(Sphere,Offset+FVector(87,14,15),FVector(.12,.07,.06),Face);
+   for(int X=0;X<2;++X)for(int Y=0;Y<2;++Y)
+    Add(Cylinder,Offset+FVector(57+X*19,-11+Y*22,-22),FVector(.055,.055,.14),Face);
+   Add(Sphere,Offset+FVector(88,0,24),FVector(.20,.20,.12),Hat);
+   Add(Cylinder,Offset+FVector(90,30,18),FVector(.025,.025,.25),Gold,FRotator(0,0,55));
+   Add(Sphere,Offset+FVector(90,40,27),Chef==0?FVector(.09,.07,.04):FVector(.14,.025,.05),Magic);
+  }
+  if(KitchenFamiliarParts.Num()!=DesiredParts){ClearKitchenFamiliar();return;}
  }
  // Small utensil motion rides the existing world pulse, not a new timer.
- const float Bob=3.f*FMath::Sin(Now*2.f);
- if(IsValid(KitchenFamiliarParts[9].Get()))KitchenFamiliarParts[9]->SetRelativeLocation(FVector(90,30,18+Bob));
- if(IsValid(KitchenFamiliarParts[10].Get()))KitchenFamiliarParts[10]->SetRelativeLocation(FVector(90,40,27+Bob));
+ for(int32 Chef=0;Chef<DesiredChefs;++Chef){
+  const int32 Base=Chef*KitchenFamiliarPartsPerChef;
+  const float Y=Chef==0?-40.f:40.f;
+  const float Phase=FMath::Fmod(Now,12.f)*(Chef==0?2.f:3.f);
+  const float Bob=3.f*FMath::Sin(Phase);
+  const float Stir=Chef==0?5.f*FMath::Cos(Phase):0.f;
+  if(IsValid(KitchenFamiliarParts[Base+9].Get()))KitchenFamiliarParts[Base+9]->SetRelativeLocation(FVector(90+Stir,Y+30,18+Bob));
+  if(IsValid(KitchenFamiliarParts[Base+10].Get()))KitchenFamiliarParts[Base+10]->SetRelativeLocation(FVector(90+Stir,Y+40,27+Bob));
+ }
 }
 bool AMoonfallWorldNPC::AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep){
  if(!HasAuthority()||!GetWorld()||Goal.ContainsNaN()||GetActorLocation().ContainsNaN()
