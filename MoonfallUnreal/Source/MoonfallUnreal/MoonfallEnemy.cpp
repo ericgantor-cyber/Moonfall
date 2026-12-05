@@ -776,6 +776,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   }
   if (Health <= 0.0f) {
    if(auto* Realm=DivineRealmOwner.Get())Realm->NotifyDamnationVictory(this);
+   if(ActorHasTag(FName(TEXT("MoonfallDamnationDistrictGuardian"))))
+    if(auto* Realm=Cast<AMoonfallArena>(GetOwner()))Realm->NotifyDamnationDistrictDefeat(this);
    HideDivineAura();
    ElementPeriodic={};
    ElementPeriodicSource.Reset();
@@ -817,7 +819,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    OnEnemyDefeated(bLastHitWasShatter);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     // No campaign rewards or finisher movement from preview creatures.
-    if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
+    if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))||ActorHasTag(FName(TEXT("MoonfallDamnationDistrictGuardian")))) {
      SetLifeSpan(1.25f);
      return;
     }
