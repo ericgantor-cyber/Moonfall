@@ -3,6 +3,7 @@
 #include "MoonfallDragonProfiles.h"
 #include "MoonfallDragonPopulation.h"
 #include "MoonfallArena.h"
+#include "MoonfallNorthContinentActor.h"
 #include "MoonfallDragonArt.h"
 #include "MoonfallDragonTactics.h"
 #include "MoonfallDragonBreath.h"
@@ -722,6 +723,12 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
    if(HasAuthority()&&ActorHasTag(FName(TEXT("MoonfallCampaignDragon"))))
     if(auto* Arena=Cast<AMoonfallArena>(GetOwner()))Arena->RecordCampaignDragonDefeat(this);
+   if(ActorHasTag(FName(TEXT("MoonfallPopulationDragon")))) {
+    if(HasAuthority())if(auto* Continent=Cast<AMoonfallNorthContinentActor>(GetOwner()))Continent->RecordPopulationDragonDefeat(this);
+    SetLifeSpan(1.25f);
+    OnEnemyDefeated(bLastHitWasShatter);
+    return;
+   }
    // Preview dragons grant exactly one hunt receipt and no campaign loot.
    if (ActorHasTag(FName(TEXT("MoonfallDragonLairPreview")))) {
     if (HasAuthority()) {
