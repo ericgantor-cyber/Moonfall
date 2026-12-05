@@ -3240,6 +3240,19 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("ResidentGrievances.Add(Id,BeforeGrievance)",rollback)
         self.assertIn("ResidentGrievances.Remove(Id)",rollback)
 
+    def test_artisan_contracts_require_regional_boss_victories(self):
+        journal=(SRC/"MoonfallQuestJournal.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn('ForgeContract("waystation_ashen_artisan").Victories==1',journal)
+        self.assertIn('ForgeContract("waystation_foundry_tinker").Victories==3',journal)
+        self.assertIn("!CombatReady||CombatReady[I]",journal)
+        self.assertIn("Requirement.Zone<0||GetResidentQuestState(ResidentId)==2",hero)
+        self.assertIn("GetResidentContractBossesRemaining(Resident->ResidentId)>0) return false;",hero)
+        self.assertIn("J::Summarize(States,J::ResidentCount,Salvage,CombatReady)",hero)
+        self.assertIn("Bosses remaining: %d",hud)
+        self.assertIn("MoonfallQuestJournal::ResidentCount,Hero->Salvage,CombatReady",hud)
+
     def test_blacksmith_work_dialogue_reflects_regional_crafting_and_loot(self):
         dialogue=(SRC/"MoonfallConversationFollowup.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
