@@ -1025,9 +1025,10 @@ void AMoonfallArena::UpdateCampaignDragonPopulation() {
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(CampaignDragonFloors)||CampaignDragons.Num()!=Count)return;
  if(!CampaignDragonState.Flush())return;
  auto* Hero=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));
- if(!IsValid(Hero)||Hero->Health<=0.f||Hero->IsNearStartingSanctuary())return;
+ if(!IsValid(Hero)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f||Hero->IsNearStartingSanctuary())return;
  if(Hero->bInventoryOpen||Hero->bOptionsOpen||Hero->bAtlasOpen||Hero->bResidentContextOpen||
     Hero->bTalentWebOpen||Hero->bCharacterStatsOpen||Hero->bSpellBookOpen||Hero->bQuestLogOpen||
+    Hero->bCharacterRacePageOpen||Hero->bCharacterRepPageOpen||Hero->bCharacterProfessionsPageOpen||Hero->FocusedResident.IsValid()||
     Hero->IsRecentlyInCombatForAmbientAI())return;
  FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallCampaignDragonGround),false);
  Query.AddIgnoredActor(Hero);
