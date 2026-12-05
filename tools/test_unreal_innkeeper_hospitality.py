@@ -119,7 +119,7 @@ class InnkeeperIntegration(unittest.TestCase):
             self.assertIn(token, reply)
         for token in ("SaveWorldProgress", "ChangeResidentBond", "ChangeFactionReputation", "WalletCopper", "ResolvedMoralityChoices.Add"):
             self.assertNotIn(token, reply)
-        self.assertIn("if(bResidentTopicsMenu)return 7;", hero)
+        self.assertIn("if(bResidentTopicsMenu)return MoonfallConversationFollowup::ValidTopic(ResidentActiveTopic)?4:7;", hero)
         action = hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split("if(bInnDrinksMenu)",1)[0]
         self.assertIn("if(Choice==6){bResidentTopicsMenu=false", action)
         self.assertIn("ResidentFeedbackMessage=GetResidentTopicReply(Choice)", action)
@@ -132,6 +132,23 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("bResidentTopicsMenu?48.f:0.f", hero)
         self.assertIn("MoonfallInnPersonalDialogue::Find(Id.Get())", reply)
         self.assertIn("ResolveResidentMemory", reply)
+
+    def test_conversation_followup_branches(self):
+        hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
+        hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
+        catalog = (ROOT / "MoonfallConversationFollowup.h").read_text()
+        self.assertIn("TopicCount=6", catalog)
+        self.assertIn("AnswerCount=2", catalog)
+        self.assertIn("ValidTopic(topic)&&ValidChoice(choice)", catalog)
+        self.assertIn("ResidentActiveTopic=Choice;ResidentContextSelection=0;", hero)
+        self.assertIn("if(Choice==2){ResidentActiveTopic=INDEX_NONE", hero)
+        self.assertIn("ResidentFeedbackMessage=GetResidentFollowupReply(Choice)", hero)
+        self.assertIn("MoonfallConversationFollowup::Question(Hero->ResidentActiveTopic,0)", hud)
+        self.assertIn('Names[2]=TEXT("Change topic")', hud)
+        reply = hero.split("FString AMoonfallHeroPawn::GetResidentFollowupReply(",1)[1].split("int32 AMoonfallHeroPawn::GetResidentContextRowCount()",1)[0]
+        self.assertIn("!CanOpenResidentTopics()", reply)
+        self.assertNotIn("SaveWorldProgress", reply)
+        self.assertNotIn("ChangeResidentBond", reply)
 
     def test_named_personal_dialogue_and_context(self):
         import re
