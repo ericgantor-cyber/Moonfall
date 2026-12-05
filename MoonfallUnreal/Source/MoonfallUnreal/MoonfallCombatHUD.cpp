@@ -4384,7 +4384,7 @@ void AMoonfallCombatHUD::DrawHUD()
   HudRect(BossFoil,X+Width+1.f,Y-2.f,1.f,20.f);
   HudRect(FLinearColor(0.19f,0.10f,0.16f),X,Y,Width,16.f);
   HudRect(Boss->BossPhase >= 3 ? FLinearColor(0.86f,0.18f,0.67f) : FLinearColor(0.84f,0.15f,0.22f),X,Y,Width*Percent,16.f);
-  HudText(FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
+  HudText(bDragonBoss ? FString::Printf(TEXT("%s  |  %s  |  %.0f / %.0f HP"),*BossTitle,*Boss->DragonBehavior.ToString(),FMath::Max(0.f,Boss->Health),MaxHP) : FString::Printf(TEXT("%s  |  PHASE %d / %d  |  %.0f / %.0f HP"),
     *BossTitle,Boss->BossPhase,PhaseTotal,FMath::Max(0.f,Boss->Health),MaxHP),
     FLinearColor::White,X,Y-29.f,nullptr,HudViewport.Width < 850.f ? 0.73f : 0.95f);
   if (bRegionalBoss) {
@@ -4399,7 +4399,7 @@ void AMoonfallCombatHUD::DrawHUD()
   if (Width>=320.f) HudSigil(X+Width-13.f,Y+40.f,
     9.f,FLinearColor(0.95f,0.44f,0.59f),0);
   // Phase medallions are non-animated and redundant with the numeric phase.
-  if (Width>=360.f) {
+  if (!bDragonBoss && Width>=360.f) {
    for (int32 Phase=1;Phase<=PhaseTotal;++Phase) {
     const float PX=X+Width-45.f-float(PhaseTotal-Phase)*15.f;
     const FLinearColor Ink=Phase<=Boss->BossPhase
