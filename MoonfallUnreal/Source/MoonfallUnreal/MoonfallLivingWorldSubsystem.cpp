@@ -148,6 +148,30 @@ bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(FName Speaker,FNa
   return R.Score>-20&&(R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=60.0);
  return List->Num()<64;
 }
+bool UMoonfallLivingWorldSubsystem::CanShowRivalEncounter(FName Speaker,FName Listener) const {
+ if(Speaker.IsNone()||Listener.IsNone()||Speaker==Listener)return false;
+ const auto* Session=GetSocialSession();if(!Session)return false;
+ int32 A=0,B=0;GetNpcRelationship(Speaker,Listener,A);GetNpcRelationship(Listener,Speaker,B);
+ if(!MoonfallWorldPolicy::IsRivalPair(A,B))return false;
+ const double Time=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Time)||Time<0)return false;
+ // Reuse an existing hostile edge; do not create a relationship just for a reaction.
+ const auto* List=Session->Relationships.Find(A<=-20?Speaker:Listener);
+ if(!List)return false;
+ for(const auto& R:*List)if(R.Other==(A<=-20?Listener:Speaker))
+  return R.LastAmbientTrustAt<0||Time-R.LastAmbientTrustAt>=90.0;
+ return false;
+}
+bool UMoonfallLivingWorldSubsystem::RecordRivalEncounter(FName Speaker,FName Listener){
+ if(!CanShowRivalEncounter(Speaker,Listener))return false;
+ auto* Session=GetSocialSession();if(!Session)return false;
+ int32 A=0;GetNpcRelationship(Speaker,Listener,A);
+ if(auto* List=Session->Relationships.Find(A<=-20?Speaker:Listener))
+  for(auto& R:*List)if(R.Other==(A<=-20?Listener:Speaker)){
+   R.LastAmbientTrustAt=FPlatformTime::Seconds();return true;
+  }
+ return false;
+}
 bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome){
  if(OutOutcome)*OutOutcome=NAME_None;
  if(!CanShareCasualConversation(Speaker,Listener))return false;
@@ -165,7 +189,8 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
   if(OutOutcome){
-   if(Outcome==SocialOutcome::Disagreement)*OutOutcome=FName(TEXT("Disagreement"));
+   if(Outcome==SocialOutcome::Rivalry)*OutOutcome=FName(TEXT("Rivalry"));
+   else if(Outcome==SocialOutcome::Disagreement)*OutOutcome=FName(TEXT("Disagreement"));
    else if(Outcome==SocialOutcome::Reconciliation)*OutOutcome=FName(TEXT("Reconciliation"));
   }
   return true;
