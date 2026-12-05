@@ -198,6 +198,16 @@ int main(){
   assert(HoldGround(100.f,-1.f,true));
   assert(!HoldGround(100.f,-1.f,false));
   assert(!HoldGround(std::numeric_limits<float>::quiet_NaN(),100.f,false));
+  assert(CanDescendDuringStagger(EFlightMode::Landing,true));
+  assert(!CanDescendDuringStagger(EFlightMode::Landing,false));
+  assert(!CanDescendDuringStagger(EFlightMode::Grounded,true));
+  assert(!CanDescendDuringStagger(EFlightMode::Hovering,true));
+  assert(ExtendRecovery(20.f,10.f,2.f)==20.f);
+  assert(ExtendRecovery(11.f,10.f,2.f)==12.f);
+  assert(ExtendRecovery(-1.f,10.f,2.f)==12.f);
+  assert(ExtendRecovery(20.f,10.f,-1.f)==20.f);
+  assert(ExtendRecovery(20.f,std::numeric_limits<float>::quiet_NaN(),2.f)==20.f);
+  assert(ExtendRecovery(std::numeric_limits<float>::quiet_NaN(),10.f,2.f)==12.f);
   const float SearchWindow=SearchSeconds(D.Species,Id);
   assert(SearchWindow>=3.f&&SearchWindow<=7.f);
   assert(RemembersTarget(D.Species,Id,10.f,10.f,true));

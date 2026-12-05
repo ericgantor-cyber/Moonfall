@@ -153,6 +153,17 @@ constexpr FPostureLanding PostureLanding(int Species,int PopulationId){
 inline bool HoldGround(float Now,float Until,bool ForcedLanding){
  return ForcedLanding||(std::isfinite(Now)&&std::isfinite(Until)&&Now>=0.f&&Now<Until);
 }
+// Only forced descent can continue during a posture stun. No attacks or
+// ground movement are permitted by this exception.
+constexpr bool CanDescendDuringStagger(EFlightMode Mode,bool ForcedLanding){
+ return ForcedLanding&&Mode==EFlightMode::Landing;
+}
+inline float ExtendRecovery(float Existing,float Now,float Seconds){
+ if(!std::isfinite(Now)||Now<0.f||!std::isfinite(Seconds)||Seconds<0.f)return Existing;
+ const float End=Now+Seconds;
+ if(!std::isfinite(End))return Existing;
+ return !std::isfinite(Existing)||Existing<End?End:Existing;
+}
 // Adaptive, recurring flight decisions. Never interrupt a committed attack.
 // Timers remain the baseline, with bounded extensions or early transitions.
 inline bool ReadyToChangeMode(int Species,int PopulationId,EFlightMode Mode,float Elapsed,float Horizontal,bool Visible,bool Reachable){

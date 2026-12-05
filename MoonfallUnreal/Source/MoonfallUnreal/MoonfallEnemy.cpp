@@ -903,6 +903,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitPending = false;
   bComboSecondHitActive = false;
   CancelDragonAttack();
+  DragonLastSeenAt=-1.f;DragonMotionSampleAt=-1.f;DragonObservedVelocity=FVector::ZeroVector;
   LockedAttackDirection = FVector::ZeroVector;
   CommittedSwordAngle = -1;
   bHasCachedNavigationWaypoint = false;
@@ -1053,7 +1054,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   bComboSecondHitActive = false;
   return;
  }
- if (Staggered) {
+ const bool bForcedDragonDescent=MoonfallDragonTactics::CanDescendDuringStagger(
+   static_cast<MoonfallDragons::EFlightMode>(DragonFlightMode),bDragonForcedLanding);
+ if (Staggered&&!bForcedDragonDescent) {
   CancelDragonAttack();
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
@@ -1116,6 +1119,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    DragonLandingGoal=Candidate;
    return true;
   };
+  if(bDragonForcedLanding&&Mode==EFlightMode::Landing&&DragonLandingRetryAt<0.f){
+   const FVector Relative=Origin-DungeonHomePosition;
+   const int Preferred=MoonfallDragonTactics::PreferredLandingPad(float(Relative.X),float(Relative.Y));
+   if(Preferred>0&&TryDragonLandingPad(Preferred))DragonLandingCandidate=Preferred;
+   DragonLandingRetryAt=Now+.4f;
+  }
   auto ChangeMode=[&](EFlightMode NewMode) {
    Mode=NewMode;
    DragonFlightMode=static_cast<int32>(Mode);
@@ -1171,8 +1180,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
    }
    if(DragonBreathPulses==0) {
-    NextAttackAt=Now+Tactics.Recovery;
-    DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+    NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Tactics.Recovery);
+    DragonBehavior=FText::FromString(bDragonForcedLanding?TEXT("FORCED LANDING"):UTF8_TO_TCHAR(ModeName(Mode)));
     OnDragonBehaviorChanged(DragonBehavior);
    }
    return;
@@ -1203,6 +1212,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
     }
    }
+   // A synchronous parry/posture break already initialized forced descent.
+   if(bDragonForcedLanding)return;
    if(Hit.bBlockingHit||FVector::DistSquared(Actual,DragonDiveEnd)<=FMath::Square(15.f)||bDragonDiveHit) {
     bDragonDiveActive=false;
     ChangeMode(EFlightMode::Landing);
@@ -1225,9 +1236,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const auto Opening=MoonfallDragonTactics::PostureLanding(DragonProfileId,DragonPopulationId);
     bDragonForcedLanding=false;
     DragonGroundHoldUntil=FMath::Max(DragonGroundHoldUntil,Now+Opening.GroundHold);
-    NextAttackAt=FMath::Max(NextAttackAt,Now+Opening.AttackRecovery);
+    DragonTouchdownRecoveryUntil=MoonfallDragonTactics::ExtendRecovery(DragonTouchdownRecoveryUntil,Now,Opening.AttackRecovery);
+    NextAttackAt=MoonfallDragonTactics::ExtendRecovery(NextAttackAt,Now,Opening.AttackRecovery);
    }
    ChangeMode(EFlightMode::Grounded);
+   if(!IsValid(this)||IsActorBeingDestroyed()||Health<=0.f)return;
+   if(Now<DragonTouchdownRecoveryUntil)DragonBehavior=FText::FromString(TEXT("RECOVERING"));
   }
   else if (Mode!=EFlightMode::Landing && WindupEndsAt<0.f) {
    const float Elapsed=Now-(DragonModeUntil-MoonfallDragonTactics::Duration(Tactics,Mode));
@@ -1242,7 +1256,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if(bChange&&(Mode!=EFlightMode::Grounded||!bGroundOnly)) ChangeMode(NextMode(Mode,false));
   }
   if (!IsValid(this)||IsActorBeingDestroyed()||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Health<=0.f||Hero->Health<=0.f) return;
-  if(Now<PostureBrokenUntil) { CancelDragonAttack(); return; }
+  if(Now<PostureBrokenUntil&&!MoonfallDragonTactics::CanDescendDuringStagger(Mode,bDragonForcedLanding)) { CancelDragonAttack(); return; }
+  if(Mode==EFlightMode::Grounded&&Now<DragonTouchdownRecoveryUntil)return;
+  if(Mode==EFlightMode::Grounded&&DragonTouchdownRecoveryUntil>=0.f){
+   DragonTouchdownRecoveryUntil=-1.f;
+   DragonBehavior=FText::FromString(UTF8_TO_TCHAR(ModeName(Mode)));
+  }
   if (Mode==EFlightMode::Circling||Mode==EFlightMode::TakingOff||Mode==EFlightMode::Landing||Mode==EFlightMode::Hovering) {
    FVector Destination=DungeonHomePosition;
    if(Mode==EFlightMode::Landing) {
