@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallDivineForms.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallActorRigComponent.h"
@@ -294,6 +295,24 @@ void AMoonfallEnemy::BeginPlay() {
  BasePostureAtSpawn = MaxPosture;
 }
 
+FString AMoonfallEnemy::GetDivineFormName() const {
+ if(!bBoss)return FString();
+ using namespace MoonfallDivineForms;
+ if(DivineBossId==FName(TEXT("z_void_reaper")))return FString(UTF8_TO_TCHAR(Form(God::VoidReaper,BossPhase)));
+ if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))return FString(UTF8_TO_TCHAR(Form(God::EclipseQueen,BossPhase)));
+ return FString();
+}
+FString AMoonfallEnemy::GetDivineSignatureWarning() const {
+ if(!bDivineSignatureActive)return FString();
+ if(ActiveDivineMoveId==FName(TEXT("VoidJudgment")))return TEXT("VOID JUDGMENT");
+ if(ActiveDivineMoveId==FName(TEXT("VoidCollapse")))return TEXT("VOID COLLAPSE");
+ if(ActiveDivineMoveId==FName(TEXT("EclipsePulse")))return TEXT("ECLIPSE PULSE");
+ if(ActiveDivineMoveId==FName(TEXT("EclipseMark")))return TEXT("ECLIPSE MARK");
+ return FString();
+}
+float AMoonfallEnemy::GetDivineSignatureWarningDuration() const {
+ return bDivineSignatureActive&&FMath::IsFinite(CurrentWindup)?CurrentWindup:0.f;
+}
 void AMoonfallEnemy::CancelDivineSignature() {
  if (!bDivineSignatureActive) return;
  // Blueprint events are synchronous and may inspect this actor. Publish
@@ -911,7 +930,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  const bool Staggered = Now < HitReactionEndsAt;
  if (bBoss && Now < BossPhaseMessageUntil) {
   DrawDebugString(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 230.f),
-    BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2"),
+    GetDivineFormName().IsEmpty()?(BossPhase == 3 ? TEXT("BOSS PHASE 3") : TEXT("BOSS PHASE 2")):GetDivineFormName(),
     nullptr, FColor::Purple, 0.12f, false);
  }
  if (IsValid(Body)) {
@@ -2124,22 +2143,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (bBoss && (bVoidReaper || bEclipseQueen) && AttackSequence % DivineSignatureInterval == 0) {
     bDivineSignatureActive = true;
     BossSpecialMove = 0;
-    // Use the number of *resolved* signatures, not attempted windups.
-    // First complete cast is the normal mark, the second is the alternate.
-    bDivineAlternateGeometry = BossPhase >= 3 && DivineSignatureCastCount % 2 == 1;
-    DivineSignatureCenter = bDivineAlternateGeometry
-      ? (bVoidReaper ? GetActorLocation() : HeroPosition)
-      : (bVoidReaper ? HeroPosition : GetActorLocation());
-    DivineSignatureRadius = bDivineAlternateGeometry
-      ? (bVoidReaper ? 440.f : 350.f)
-      : (bVoidReaper ? 300.f : 410.f);
-    CurrentWindup = BossPhase >= 3 ? 1.2f : 1.7f;
-    CurrentAttackMultiplier = bVoidReaper ? 1.8f : 1.5f;
-    CurrentAttackRangeMultiplier = 1.f;
-    bComboSecondHitPending = false;
-    ActiveDivineMoveId = bVoidReaper
-      ? FName(bDivineAlternateGeometry ? TEXT("VoidCollapse") : TEXT("VoidJudgment"))
-      : FName(bDivineAlternateGeometry ? TEXT("EclipseMark") : TEXT("EclipsePulse"));
+    // Only resolved signatures advance the geometry rotation.
+    using namespace MoonfallDivineForms;
+    const auto Signature=For(bVoidReaper?God::VoidReaper:God::EclipseQueen,BossPhase,DivineSignatureCastCount);
+    bDivineAlternateGeometry=Signature.Alternate;
+    DivineSignatureCenter=Signature.HeroCentered?HeroPosition:GetActorLocation();
+    DivineSignatureRadius=Signature.Radius;
+    CurrentWindup=Signature.Warning;
+    CurrentAttackMultiplier=Signature.Damage;
+    CurrentAttackRangeMultiplier=1.f;
+    bComboSecondHitPending=false;
+    ActiveDivineMoveId=FName(UTF8_TO_TCHAR(Signature.Move));
    }
    if (!bDivineSignatureActive && bComboFollowUp && BossSpecialMove == 0) {
     CurrentWindup += 0.25f;
