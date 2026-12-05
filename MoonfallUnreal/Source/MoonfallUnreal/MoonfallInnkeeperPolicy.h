@@ -59,6 +59,36 @@ static_assert(PatronFor(21,2,true,true)==PatronActivity::Drink,"Evening drinks")
 static_assert(PatronFor(21,1,true,true)==PatronActivity::Socialize,"Sober patrons");
 static_assert(PatronFor(21,2,true,false)==PatronActivity::None,"Emergency interrupts visitors");
 static_assert(PatronFor(21,2,false,true)==PatronActivity::None,"Role exclusions");
+// Local evening gatherings rotate by settlement and simulated day.
+enum class CommunityEvent { None, MusicNight, StoryCircle, CommunityToast, HarvestSupper };
+constexpr CommunityEvent EventFor(float hour,unsigned settlementSeed,unsigned day,bool safe){
+ if(!safe||!(hour>=20.f&&hour<22.f))return CommunityEvent::None;
+ if((day+settlementSeed%3u)%3u==2u)return CommunityEvent::None;
+ switch((day+settlementSeed/3u)%4u){
+  case 1:return CommunityEvent::StoryCircle;
+  case 2:return CommunityEvent::CommunityToast;
+  case 3:return CommunityEvent::HarvestSupper;
+  default:return CommunityEvent::MusicNight;
+ }
+}
+constexpr const char* EventName(CommunityEvent event){
+ switch(event){
+  case CommunityEvent::MusicNight:return "Music Night";
+  case CommunityEvent::StoryCircle:return "Story Circle";
+  case CommunityEvent::CommunityToast:return "Community Toast";
+  case CommunityEvent::HarvestSupper:return "Harvest Gathering";
+  default:return nullptr;
+ }
+}
+constexpr bool EventAttendance(CommunityEvent event,PatronActivity activity,bool arrived){
+ return event!=CommunityEvent::None&&arrived&&(activity==PatronActivity::Drink||activity==PatronActivity::Socialize);
+}
+static_assert(EventFor(20,0,0,true)==CommunityEvent::MusicNight,"Opening evening");
+static_assert(EventFor(21,0,1,true)==CommunityEvent::StoryCircle,"Rotating event");
+static_assert(EventFor(21,0,2,true)==CommunityEvent::None,"Quiet evening");
+static_assert(EventFor(22,0,0,true)==CommunityEvent::None&&EventFor(21,0,0,false)==CommunityEvent::None,"Closing and danger");
+static_assert(EventAttendance(CommunityEvent::MusicNight,PatronActivity::Socialize,true),"Arrived guest");
+static_assert(!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Meal,true)&&!EventAttendance(CommunityEvent::MusicNight,PatronActivity::Drink,false),"No fictional attendance");
 // A spill is presentation only. Check once on beginning a serving/eating
 // action, or once when that action is interrupted by danger.
 constexpr bool CanSpill(bool carrying,bool starting,bool interruptedByDanger,unsigned seed){
