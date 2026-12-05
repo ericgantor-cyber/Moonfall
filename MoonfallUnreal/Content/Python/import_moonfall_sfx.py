@@ -58,7 +58,7 @@ names = (
     "MusicEclipse",
     "MusicSanctuary",
     "MusicCombat",
-    "MusicBoss",
+    "MusicBoss", "AmbDungeon", "MusicDungeon",
 )
 for name in names:
     if not (source / (name + ".wav")).is_file():
