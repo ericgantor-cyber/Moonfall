@@ -1170,7 +1170,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       &&Speaker->RomanticPartnerId==Listener->ResidentId&&Listener->RomanticPartnerId==Speaker->ResidentId;
   const bool bSafeGesture=Outcome.IsNone()&&bLeisure&&bHandsFree&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()
       &&FVector::DistSquared(SpeakerLocation,Listener->GetActorLocation())<=FMath::Square(160.0);
-  const auto Gesture=AmbientAffection(AffectionTrust(Mutual,bRomantic),Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bSafeGesture,Roll);
+  const int32 TouchTrust=AffectionTrust(Mutual,bRomantic);
+  const bool bMutualTouch=bSafeGesture
+      &&ChoosesAffection(SpeakerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(SpeakerSeed,ChoiceWindow,11u))
+      &&ChoosesAffection(ListenerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(ListenerSeed,ChoiceWindow,11u));
+  const auto Gesture=AmbientAffection(TouchTrust,Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bMutualTouch,Roll);
   if(const char* GestureName=AffectionName(Gesture)){
    Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
    Speaker->PresentAffection(Listener,FName(UTF8_TO_TCHAR(GestureName)));
