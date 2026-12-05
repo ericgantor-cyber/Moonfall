@@ -37,6 +37,19 @@ names = (
     "StepSand",
     "StepSnow",
     "StepMetal",
+    "AmbAshen",
+    "AmbForest",
+    "AmbHollow",
+    "AmbFoundry",
+    "AmbFrost",
+    "AmbEclipse",
+    "AmbRain",
+    "AmbStorm",
+    "AmbSnow",
+    "AmbAsh",
+    "AmbUnderwater",
+    "DungeonEntry",
+    "DungeonChamber",
 )
 for name in names:
     if not (source / (name + ".wav")).is_file():
