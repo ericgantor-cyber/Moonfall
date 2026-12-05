@@ -11107,6 +11107,8 @@ FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
    case ResidentMemory::Supplies:return TEXT("I remember the supplies you gave me.");
    case ResidentMemory::EmergencyAid:return TEXT("You helped when I needed it most.");
    case ResidentMemory::CommunityRelief:return TEXT("I remember your help for our community.");
+   case ResidentMemory::Betrayed:return TEXT("You promised to help and then walked away.");
+   case ResidentMemory::BetrayedButHelped:return TEXT("You eventually helped, but I remember your broken promise.");
    case ResidentMemory::Threatened:return TEXT("I still remember your threat.");
    case ResidentMemory::ThreatenedButHelped:return TEXT("You helped me, but I remember the threat.");
    case ResidentMemory::Declined:return TEXT("You chose not to intervene.");
@@ -11151,6 +11153,8 @@ FString AMoonfallHeroPawn::GetResidentFollowupReply(int32 Choice) const{
  if(ResidentActiveTopic==5&&Choice==1){
   using MoonfallWorldPolicy::ResidentMemory;
   switch(MoonfallWorldPolicy::ResolveResidentMemory(GetResidentDialogueOutcome(Resident->ResidentId),HasResidentContractMemory(Resident->ResidentId))){
+   case ResidentMemory::Betrayed:
+   case ResidentMemory::BetrayedButHelped:return TEXT("Keeping your word now matters, but I remember when you broke it.");
    case ResidentMemory::Threatened:
    case ResidentMemory::ThreatenedButHelped:return TEXT("Help can make a difference, but it does not erase a threat.");
    case ResidentMemory::Declined:return TEXT("There may be another chance to help. I cannot promise what tomorrow brings.");
@@ -11646,6 +11650,8 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  const auto Decision=MoonfallWorldPolicy::ResidentMoralDecisionFor(Choice);
  if(Salvage<Decision.Cost)return false;
  const FName Id=Resident->ResidentId;
+ const bool bBreakPromise=MoonfallWorldPolicy::RequiresActivePromise(Choice);
+ if(bBreakPromise&&GetResidentQuestState(Id)!=1)return false;
  const FName DecisionId(*FString::Printf(TEXT("Dialogue.%s"),*Id.ToString()));
  const int32 Before=MoralityAlignment,BeforeSalvage=Salvage;
  const int32* StoredBond=ResidentBonds.Find(Id);
@@ -11664,6 +11670,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  const bool bTracksGrievance=IsNamedMoonfallResident(Id)||MoonfallWorldPolicy::CourtshipEligibleId(StableResident.Get());
  const int32 NextGrievance=bTracksGrievance?MoonfallWorldPolicy::GrievanceAfterMoralDeed(BeforeGrievance,Decision.Outcome):BeforeGrievance;
  if(NextGrievance!=BeforeGrievance)ResidentGrievances.Add(Id,NextGrievance);
+ if(bBreakPromise)ResidentQuestStates.Remove(Id);
  Salvage-=Decision.Cost;
  if(NextRep!=BeforeRep)FactionReputation.Add(Faction,NextRep);
  if(NextBond!=BeforeBond)ResidentBonds.Add(Id,NextBond);
@@ -11671,6 +11678,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(Before,Decision.Outcome,true,false);
  if(!SaveWorldProgress()){
   MoralityAlignment=Before;Salvage=BeforeSalvage;ResolvedMoralityChoices.Remove(DecisionId);
+  if(bBreakPromise)ResidentQuestStates.Add(Id,1);
   if(NextGrievance!=BeforeGrievance){
    if(BeforeGrievance>0)ResidentGrievances.Add(Id,BeforeGrievance);else ResidentGrievances.Remove(Id);
   }
@@ -11691,7 +11699,7 @@ bool AMoonfallHeroPawn::ChooseResidentMoralOutcome(int32 Choice) {
  }
  bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;
  const int32 AppliedDelta=MoralityAlignment-MoonfallWorldPolicy::ClampAlignment(Before);
- static const TCHAR* OutcomeText[]={TEXT("You gave supplies."),TEXT("You chose not to intervene."),TEXT("You threatened the resident."),TEXT("You contributed emergency aid."),TEXT("You funded community relief.")};
+ static const TCHAR* OutcomeText[]={TEXT("You gave supplies."),TEXT("You chose not to intervene."),TEXT("You threatened the resident."),TEXT("You contributed emergency aid."),TEXT("You funded community relief."),TEXT("You broke your promise and withdrew from the contract.")};
  ResidentFeedbackMessage=FString::Printf(TEXT("%s Morality %+d | Bond %+d | Faction %+d."),OutcomeText[Choice],AppliedDelta,NextBond-BeforeBond,NextRep-BeforeRep);
  ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+8.f;
  return true;
@@ -11778,6 +11786,9 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   }
   if(Choice==ResidentMoralDecisionCount){bResidentMoralMenu=false;PendingResidentMoralChoice=INDEX_NONE;ResidentContextSelection=0;return true;}
   if(!ValidResidentMoralDecision(Choice)||!CanOfferResidentMoralChoice())return false;
+  if(RequiresActivePromise(Choice)&&GetResidentQuestState(Resident->ResidentId)!=1){
+   ResidentFeedbackMessage=TEXT("You have no active promise to break.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+  }
   if(Salvage<ResidentMoralDecisionFor(Choice).Cost){
    ResidentFeedbackMessage=TEXT("Not enough salvage.");ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
   }
