@@ -12,15 +12,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shiverwake_shrine_editor import install_shiverwake_shrines
+from shiverwake_inn_editor import install_shiverwake_inns
 
 LEVEL_PATH = "/Game/NorthernExpanse/Maps/NorthernExpansePreview"
 TAG = "NorthExpansePreview"
 
 
-SHIVERWAKE_INNS = (
-    ("inn_shiverwake_anchor", "The Frosted Anchor", "Garrick Salt", (-950.0, 450.0, 60.0)),
-    ("inn_shiverwake_moon", "The Moonlit Sail", "Isolde Tide", (950.0, 450.0, 60.0)),
-)
 
 def required_class(name):
     result = getattr(unreal, name, None)
@@ -154,20 +151,7 @@ def main():
     if added_shrines != 18:
         raise RuntimeError("New Northern preview must place exactly 2 shrines per zone (18)")
 
-    # Two Shiverwake inns on the first province's walkable 3000 cm pad.
-    # Keep the ferry landing and both existing shrine triggers clear.
-    for inn_id, inn_name, keeper_name, position in SHIVERWAKE_INNS:
-        keeper = spawn(actor_subsystem, npc_class, position, inn_name)
-        keeper.set_editor_property("resident_id", unreal.Name(inn_id))
-        keeper.set_editor_property("display_name", unreal.Text(keeper_name))
-        keeper.set_editor_property("settlement_id", unreal.Name(inn_id))
-        keeper.set_editor_property("social_role", unreal.Name("Innkeeper"))
-        keeper.set_editor_property("greeting", unreal.Text(
-            "Welcome to " + inn_name + ". Take a seat and warm yourself."))
-        sign = spawn(actor_subsystem, unreal.TextRenderActor,
-                     (position[0], position[1], 280.0), inn_name + " sign")
-        sign.get_editor_property("text_render").set_text(unreal.Text(inn_name))
-        sign.set_actor_enable_collision(False)
+    install_shiverwake_inns(actor_subsystem, npc_class)
 
     # Spawn at mainland, walking distance from the boarding deck.
     spawn(
