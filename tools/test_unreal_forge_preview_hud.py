@@ -26,8 +26,22 @@ class ForgeHUDPreview(unittest.TestCase):
     def test_forecast_matches_actual_single_upgrade_cost(self):
         self.assertIn("const int Cost(int Tier, int Rarity)", self.policy.replace("constexpr int Cost(int Tier, int Rarity)", "const int Cost(int Tier, int Rarity)"))
         self.assertIn("4 + Tier * 2 + Rarity * 3", self.policy)
-        self.assertIn("const int32 Cost = 4 + Tier * 2 + Rarity * 3;", self.hero)
+        self.assertIn("const int32 Cost = MoonfallForgeForecast::Cost(Tier, Rarity);", self.hero)
         self.assertIn("ForgeFiveSelectedInventoryItem", self.hero)
+
+    def test_batch_keeps_original_physical_item(self):
+        batch = self.hero.split("int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(", 1)[1].split("\n}\n", 1)[0]
+        capture = batch.index("const int64 InitialInstanceId = GetBagItemInstanceId(InventoryIndex);")
+        loop = batch.index("for (int32 Step = 0; Step < Limit; ++Step)")
+        self.assertLess(capture, loop)
+        self.assertIn("InitialInstanceId <= 0", batch[:loop])
+        self.assertIn("!HasAuthority()", batch[:loop])
+        self.assertIn("!bWorldProgressInitialized", batch[:loop])
+        body = batch[loop:]
+        for guard in ("GetBagItemInstanceId(InventoryIndex) != InitialInstanceId",
+                      "InventoryItemCodes[InventoryIndex] != InitialCode + Upgraded",
+                      "bMerchantSaleInProgress"):
+            self.assertLess(body.index(guard), body.index("if (!UpgradeInventoryItem(InventoryIndex))"))
 
     def test_respects_small_screens_and_keeps_existing_details(self):
         for item in ("Top + PanelHeight - 230.f", "Top + PanelHeight - 207.f",
