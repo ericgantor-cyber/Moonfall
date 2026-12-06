@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttackOutcome.h"
 #include <cassert>
+#include <limits>
 #include <string_view>
 #include <iostream>
 using namespace MoonfallAttackOutcome;
@@ -35,6 +36,13 @@ static_assert(std::string_view(RigCue(EResult::Miss))=="Combat.Impact.Miss");
 static_assert(std::string_view(RigCue(EResult::Cover))=="Combat.Impact.Cover");
 
 int main(){
+ assert(MayPlayImpactSound(0.f,-100.f));
+ assert(!MayPlayImpactSound(.05f,0.f));
+ assert(MayPlayImpactSound(ImpactSoundGap,0.f));
+ assert(MayPlayImpactSound(.5f,1.f));
+ assert(!MayPlayImpactSound(-1.f,0.f));
+ assert(!MayPlayImpactSound(std::numeric_limits<float>::infinity(),0.f));
+ assert(MayPlayImpactSound(1.f,std::numeric_limits<float>::quiet_NaN()));
  long checked=0;
  for (int mask=0;mask<8;++mask) {
   const bool reached=(mask&1)!=0, parried=(mask&2)!=0, dodged=(mask&4)!=0;
