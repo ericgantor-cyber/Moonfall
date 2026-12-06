@@ -212,6 +212,20 @@ constexpr bool RegionalQuestMapFocus(){
 }
 static_assert(RegionalQuestMapFocus(),"Only active regional quests select map regions.");
 
+constexpr bool RetainQuestSelection(){
+ J::FMask Active{};
+ Active.Add(0);Active.Add(3);Active.Add(J::ResidentCount+7);Active.Add(J::PathStart);
+ if(J::RestoreSelection(Active,J::ResidentCount+7,2)!=2)return false;
+ Active.Remove(0);
+ if(J::RestoreSelection(Active,J::ResidentCount+7,2)!=1)return false;
+ Active.Remove(J::ResidentCount+7);
+ return J::RestoreSelection(Active,J::ResidentCount+7,2)==1
+   &&J::RestoreSelection(Active,-1,-3)==0
+   &&J::RestoreSelection(J::FMask{},J::PathStart,8)==0;
+}
+static_assert(RetainQuestSelection(),"Journal selection survives row shifts and completed quest removal.");
+
+
 static_assert(J::CanAccept(99)&&!J::CanAccept(100)&&!J::CanAccept(-1));
 constexpr bool HeaderButtonGeometry() {
  for(int Width=276;Width<=900;++Width) {
