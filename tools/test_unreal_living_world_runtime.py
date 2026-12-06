@@ -1723,8 +1723,12 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
+        self.assertIn("Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()",move)
+        self.assertIn("ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()",move)
+        self.assertIn("ExistingGround.ImpactNormal.Z<0.7",move)
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
         self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
         self.assertNotIn("SetTimer(",move)
@@ -2820,7 +2824,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
