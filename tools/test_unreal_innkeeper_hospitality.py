@@ -83,6 +83,19 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("if(bNotify)OnInnServiceCompleted(Service);",npc)
         self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
 
+    def test_arrived_patrons_consume_one_shared_serving_per_window(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        block=npc.split("const bool bAtInn=bVisiting",1)[1].split("const FName PreviousEvent=",1)[0]
+        for token in ("bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)", "Day*4+Slot", "LastServedInnVisit!=Visit", "InnPantry->SettlementId==SettlementId", "InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)", "LastServedInnVisit=Visit", "else bWaitingForPantry=true"):
+            self.assertIn(token,block)
+        self.assertLess(block.index("RecordInnService("),block.index("LastServedInnVisit=Visit"))
+        self.assertIn("Waiting for Inn Supplies",npc)
+        self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
+        self.assertIn("if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry)",npc)
+        self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
+        self.assertIn("GatheringPoint?InnPantries.FindRef(NPC->SettlementId).Get():nullptr",mode)
+
     def test_pantry_status_and_purchase_share_bounded_lookup(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
@@ -200,7 +213,9 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertEqual(len({row[0] for row in rows}), 12)
         for column in range(1, 5):
             self.assertEqual(len({row[column] for row in rows}), 12)
-        self.assertIn("InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice)", hero)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("const TCHAR* Name=InnMenuName(FocusedResident->ResidentId,Choice);",label)
+        self.assertIn("Name,MoonfallInnkeeper::Price(Choice)",label)
         self.assertIn("Candidate.Debit(Price(Choice))", hero)
         self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
 
