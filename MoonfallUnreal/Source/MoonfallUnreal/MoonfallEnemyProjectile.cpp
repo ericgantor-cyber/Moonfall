@@ -119,8 +119,12 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
  // Retire the shot before publishing cover feedback; hit and stop callbacks
  // may both fire for the same collision.
  if(!Hit.ImpactPoint.ContainsNaN()&&!Hit.ImpactNormal.ContainsNaN()
-     &&OtherActor!=IntendedHero.Get())
+     &&OtherActor!=IntendedHero.Get()){
   OnProjectileBlocked(Hit.ImpactPoint,Hit.ImpactNormal);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(auto* Enemy=SourceEnemy.Get();IsValid(Enemy)&&Enemy->HasLiveEncounterParent())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Ranged")),0.f);
+ }
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
 }
 
@@ -182,4 +186,14 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  if(!IsValid(this)||IsActorBeingDestroyed())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::LifeSpanExpired()
+{
+ if(!bResolved&&HasAuthority()&&!IsActorBeingDestroyed()){
+  bResolved=true;
+  if(auto* Enemy=SourceEnemy.Get();IsValid(Enemy)&&Enemy->HasLiveEncounterParent())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Ranged")),0.f);
+ }
+ if(IsValid(this)&&!IsActorBeingDestroyed())Super::LifeSpanExpired();
 }
