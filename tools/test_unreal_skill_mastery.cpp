@@ -209,6 +209,15 @@ int main(){
  assert(Loadout.Equip(1,6,64u)&&Loadout.Matches(1,6,true));
  assert(Loadout.Equip(0,0,0u)&&!Loadout.Matches(0,1,true));
  Loadout.Clear();assert(!Loadout.Matches(1,6,true));
+ // Exhaustively verify rejected equipment requests leave both hands untouched.
+ for(int Hand=-1;Hand<=2;++Hand)for(int Id=-1;Id<=7;++Id)for(unsigned Mask=0;Mask<=128u;++Mask){
+  M::SageLoadout Candidate{};
+  assert(Candidate.Equip(0,1,2u)&&Candidate.Equip(1,6,64u));
+  const bool Valid=Hand>=0&&Hand<=1&&Id>=0&&Id<=6&&(Mask&~126u)==0u&&(Id==0||(Mask&(1u<<Id))!=0u);
+  assert(Candidate.Equip(Hand,Id,Mask)==Valid);
+  assert(Candidate.Reaction[0]==(Valid&&Hand==0?Id:1));
+  assert(Candidate.Reaction[1]==(Valid&&Hand==1?Id:6));
+ }
  assert(M::TechniqueFor(2,9,9,15,{2,12},4u)==Technique::None);
  assert(M::TechniqueFor(2,9,9,15,{3,11},4u)==Technique::None);
  assert(M::TechniqueFor(2,9,9,15,{3,12},4u)==Technique::ThunderSeal);
