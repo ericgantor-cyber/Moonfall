@@ -23,6 +23,9 @@ static_assert(std::string_view(PresentationName(EResult::Parry))=="Parry");
 static_assert(std::string_view(PresentationName(EResult::Dodge))=="Dodge");
 static_assert(std::string_view(PresentationName(EResult::Guard))=="NoDamage");
 static_assert(std::string_view(PresentationName(EResult::Miss))=="Miss");
+static_assert(std::string_view(PresentationName(EResult::Cover))=="Cover");
+static_assert(!MayPlayHitSound(EResult::Cover));
+static_assert(!MayPlayParrySound(EResult::Cover));
 
 int main(){
  long checked=0;
