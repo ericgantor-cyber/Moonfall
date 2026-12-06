@@ -112,6 +112,19 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("!ServingPresentationActive(PatronActivity::Meal,22.f,10.f)",policy)
         self.assertIn("!ServingPresentationActive(PatronActivity::Drink,18.f,10.f)",policy)
 
+    def test_interrupted_serving_cannot_restart_or_spill_after_expiration(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1]
+        self.assertIn("LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;",routine)
+        self.assertIn("LastDangerAt<LastInnServingAt",routine)
+        self.assertIn("ServingPresentationActive(PreviousServing,Now,LastInnServingAt)",routine)
+        self.assertIn("if(!bServingPresentation)LastInnServingAt=-1.f;",routine)
+        self.assertLess(routine.index("const bool bServingWasLive="),routine.index("if(!bServingPresentation)LastInnServingAt=-1.f;"))
+        self.assertIn("bServingWasLive&&!bServingPresentation&&Alert!=",routine)
+        self.assertEqual(routine.count("LastInnServingAt=Now;"),1)
+        self.assertEqual(routine.count("LastServedInnVisit=Visit;"),1)
+        self.assertNotIn("LastServedInnVisit=-1",routine)
+
     def test_confirmed_inn_servings_update_nutrition_only_after_stock_commit(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
