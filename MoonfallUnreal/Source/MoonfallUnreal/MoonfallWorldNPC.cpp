@@ -473,6 +473,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   UpdateRoutinePresentation(NAME_None);
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
+  const FVector MoveStart=GetActorLocation();
+  FVector Move=SafeStep;
   if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate ordinary personality routines and shelter/watch movement too.
    // Reuse the existing pulse and three-trace budget per moving resident.
@@ -489,8 +491,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
        ||ExistingGround.ImpactNormal.Z<0.7
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
+   // Preserve authored ground clearance as residents cross gentle grades.
+   Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;
   }
-  AddActorWorldOffset(SafeStep,true);
+  AddActorWorldOffset(Move,true);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  const FVector ActualMove=GetActorLocation()-MoveStart;
+  if(bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
+   FRotator Facing=GetActorRotation();
+   const float CurrentYaw=static_cast<float>(Facing.Yaw);
+   const float DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
+   if(!Facing.ContainsNaN()&&FMath::IsFinite(DesiredYaw)){
+    Facing.Yaw=FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f);
+    SetActorRotation(Facing);
+   }
+  }
  } else {
   // Home-only gestures start after arrival, not during travel.
   const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(1.0)
