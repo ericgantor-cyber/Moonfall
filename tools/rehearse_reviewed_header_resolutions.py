@@ -81,6 +81,37 @@ def main():
                 (output / pathlib.Path(path).name).write_text(merged, encoding="utf-8")
                 report["resolved"].append(path)
             report["remaining"] = conflicts()
+            # Git's clean text merge can still introduce duplicate declarations.
+            # The expanded living-world inn implementation is authoritative.
+            if not report["remaining"]:
+                hero = worktree / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.h"
+                text = hero.read_text(encoding="utf-8")
+                legacy = (
+                    " bool bResidentInnMenu=false;\n"
+                    " int32 PendingInnService=INDEX_NONE;\n"
+                    " int64 InnReviewPrice=0,InnReviewWallet=-1;\n"
+                    " double InnReviewAfter=0.0;\n"
+                    " FName InnReviewResident=NAME_None;\n"
+                    " bool CanOpenInnServices() const;\n"
+                    " int64 GetInnQuote(int32 Service) const;\n"
+                    " FString GetInnServiceText(int32 Service) const;\n"
+                    " FString GetInnStatusText() const;\n"
+                    " bool ChooseInnService(int32 Choice);\n"
+                    " void ClearInnReview();\n"
+                )
+                if text.count(legacy) != 1:
+                    raise ValueError("unexpected legacy inn header layout")
+                text = text.replace(legacy, "", 1)
+                for anchor in ("bool CanOpenInnServices() const;", "bool ChooseInnService(int32 Choice);",
+                               "int32 PendingInnService=INDEX_NONE;", "bool bDragonBestiaryOpen=false;",
+                               "bool bInnDrinksMenu=false;"):
+                    if text.count(anchor) != 1:
+                        raise ValueError("missing or duplicate merged declaration: " + anchor)
+                hero.write_text(text, encoding="utf-8")
+                git(worktree, "add", "--", str(hero.relative_to(worktree)))
+                (output / hero.name).write_text(text, encoding="utf-8")
+                report["semantic_cleanup"] = [str(hero.relative_to(worktree))]
+                report["combined_tree"] = git(worktree, "write-tree").stdout.strip()
             if set(report["initial_conflicts"]) - set(report["remaining"]) != set(report["resolved"]):
                 raise RuntimeError("unexpected conflict state change")
         finally:
