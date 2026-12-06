@@ -35,6 +35,22 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_managed_audio_mute_clears_active_and_outgoing_layers(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("static void StopManagedLayer(", header)
+        helper = source.split("void UMoonfallSfxSubsystem::StopManagedLayer(", 1)[1].split("void UMoonfallSfxSubsystem::SetAmbienceVolume(", 1)[0]
+        for anchor in ("Layer->Stop()", "Retiring->Stop()", "Layer=nullptr;Retiring=nullptr;Current=NAME_None;"):
+            self.assertIn(anchor, helper)
+        ambience = source.split("void UMoonfallSfxSubsystem::SetAmbienceVolume(", 1)[1].split("void UMoonfallSfxSubsystem::SetMusicVolume(", 1)[0]
+        music = source.split("void UMoonfallSfxSubsystem::SetMusicVolume(", 1)[1].split("void UMoonfallSfxSubsystem::EmitDragonEvent(", 1)[0]
+        for anchor in ("AmbienceVolume*MasterVolume<=0.f", "StopManagedLayer(RegionAmbience,RetiringRegionAmbience,RegionAmbienceCue)", "StopManagedLayer(WeatherAmbience,RetiringWeatherAmbience,WeatherAmbienceCue)", "NextAmbienceRefresh=-1.0"):
+            self.assertIn(anchor, ambience)
+        for anchor in ("MusicVolume*MasterVolume<=0.f", "StopManagedLayer(MusicLayer,RetiringMusic,MusicCue)", "NextAmbienceRefresh=-1.0"):
+            self.assertIn(anchor, music)
+        self.assertIn("if(Gain<=0.f)", source)
+        self.assertNotIn("if(Gain<=0.f)Desired=NAME_None;", source)
+
     def test_water_transitions_and_local_feedback_filters(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
