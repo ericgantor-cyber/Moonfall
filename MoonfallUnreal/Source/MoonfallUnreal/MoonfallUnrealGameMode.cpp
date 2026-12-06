@@ -1177,10 +1177,16 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   // Occasionally a nearby friend may feel left out after actually seeing
   // a friendly exchange. Bound the observer search and both witness visibility tests.
   // No relationship penalty, forced interaction or new gameplay target.
+  TWeakObjectPtr<AMoonfallWorldNPC> GroupListener;
   const bool bJealousyWindow=Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u;
   const bool bEmpathyWindow=SocialResult==SocialOutcome::Disagreement||SocialResult==SocialOutcome::FriendlyConflict
       ||SocialResult==SocialOutcome::Rivalry||SocialResult==SocialOutcome::Reconciliation;
-  if((bJealousyWindow||bEmpathyWindow)&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
+  const bool bPublicGroup=Outcome.IsNone()&&!bJealousyWindow&&!bEmpathyWindow&&Roll%4u==0u
+      &&(SelectedContext==FName(TEXT("CommunityGathering"))||SelectedContext==FName(TEXT("InnGathering"))
+         ||SelectedContext==FName(TEXT("SharedInterest")))
+      &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent)
+      &&!IsWorking(SpeakerIntent)&&!IsWorking(Listener->LivingIntent);
+  if((bJealousyWindow||bEmpathyWindow||bPublicGroup)&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
    for(int32 Offset=0;Offset<FMath::Min(8,Candidates.Num());++Offset){
     auto* Observer=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
     if(!IsValid(Observer)||Observer==Speaker||Observer==Listener||Observer->IsActorBeingDestroyed()
@@ -1202,13 +1208,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
     const unsigned WitnessRoll=HashCombine(ObserverSeed,Roll);
     const bool bJealous=bJealousyWindow&&MayFeelEitherSocialJealousy(Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,Mutual,ObserverProfile,WitnessRoll);
     const auto Empathy=bEmpathyWindow?ResolveWitnessEmpathy(SocialResult,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll):WitnessEmpathy::None;
-    if(!bJealous&&Empathy==WitnessEmpathy::None)continue;
-    const FName WitnessReaction=bJealous?FName(TEXT("Jealous")):FName(UTF8_TO_TCHAR(WitnessEmpathyName(Empathy)));
+    const bool bGroup=MayJoinPublicConversation(bPublicGroup,Outcome.IsNone(),
+        !Observer->bAmbientVisitor,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll)
+        &&ChoosesSocialContact(SpeakerProfile,ReverseAttachment,true,HashCombine(SpeakerSeed,WitnessRoll))
+        &&ChoosesSocialContact(ListenerProfile,ReverseOtherTrust,true,HashCombine(ListenerSeed,WitnessRoll));
+    if(!bJealous&&Empathy==WitnessEmpathy::None&&!bGroup)continue;
+    const FName WitnessReaction=bGroup?NAME_None:bJealous?FName(TEXT("Jealous")):FName(UTF8_TO_TCHAR(WitnessEmpathyName(Empathy)));
     FCollisionQueryParams WitnessParams(SCENE_QUERY_STAT(MoonfallSocialWitnessLOS),false);
     WitnessParams.AddIgnoredActor(Observer);WitnessParams.AddIgnoredActor(Speaker);WitnessParams.AddIgnoredActor(Listener);
     if(!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,SpeakerLocation+EyeOffset,ECC_Visibility,WitnessParams)
-        &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams))
-     Observer->RecordAmbientSocialReaction(WitnessReaction,ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
+        &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams)){
+     if(bGroup)GroupListener=Observer;
+     else Observer->RecordAmbientSocialReaction(WitnessReaction,ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
+    }
     break;
    }
   }
@@ -1251,7 +1263,23 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   }
   const FName SpeechContext=!Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext;
   SetPeerLine(Tone,SpeechContext);
+  // Only the ordinary public-speech path can publish a third participant.
+  // Defer the optional callback until after the original speaker event.
+  const TWeakObjectPtr<AMoonfallWorldNPC> SafeSpeaker(Speaker),SafeListener(Listener);
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,SpeechContext);
+  auto* Observer=GroupListener.Get();
+  if(IsValid(Observer)&&!Observer->IsActorBeingDestroyed()&&SafeSpeaker.IsValid()&&SafeListener.IsValid()
+     &&!SafeSpeaker->IsActorBeingDestroyed()&&!SafeListener->IsActorBeingDestroyed()
+     &&Observer->IsAffectionReady()&&SafeSpeaker->IsAffectionReady()&&SafeListener->IsAffectionReady()
+     &&Observer->SettlementId==SafeSpeaker->SettlementId&&Observer->SettlementId==SafeListener->SettlementId
+     &&FVector::DistSquared(Observer->GetActorLocation(),SafeSpeaker->GetActorLocation())<=FMath::Square(220.0)
+     &&FVector::DistSquared(Observer->GetActorLocation(),SafeListener->GetActorLocation())<=FMath::Square(220.0)){
+   const FTCHARToUTF8 ContextText(*SpeechContext.ToString());
+   Observer->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(GroupListenerLine(ContextText.Get(),Roll)));
+   Observer->RecordAmbientSocialReaction(FName(TEXT("Comfortable")),8.0);
+   if(IsValid(Observer->CharacterRig))Observer->CharacterRig->SetSocialAttention(SafeSpeaker.Get(),3.0);
+   Observer->OnAmbientGroupListener(SafeSpeaker->ResidentId,SafeListener->ResidentId,SpeechContext);
+  }
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
