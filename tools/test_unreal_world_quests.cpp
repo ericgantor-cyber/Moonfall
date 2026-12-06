@@ -193,6 +193,25 @@ constexpr bool ManualTracking() {
    &&J::Count(J::Toggle(M,Active,-1))==6;
 }
 static_assert(ManualTracking(), "100 accepted quests support seven independent tracking slots.");
+
+constexpr bool RegionalQuestMapFocus(){
+ J::FMask Active{};
+ Active.Add(0);
+ for(int Goal=0;Goal<W::GoalCount;++Goal)Active.Add(J::ResidentCount+Goal);
+ Active.Add(J::PathStart);
+ Active.Add(J::DiplomacyStart);
+ if(J::MapFocusRegion(Active,0)!=-1)return false;
+ for(int Goal=0;Goal<W::GoalCount;++Goal)
+  if(J::MapFocusRegion(Active,Goal+1)!=Goal/2)return false;
+ if(J::MapFocusRegion(Active,13)!=-1||J::MapFocusRegion(Active,14)!=-1||
+    J::MapFocusRegion(Active,15)!=-1||J::MapFocusRegion(Active,-1)!=-1)return false;
+ J::FMask Single{};
+ Single.Add(J::ResidentCount+11);
+ return J::MapFocusRegion(Single,0)==5&&J::MapFocusRegion(Single,1)==-1&&
+    J::MapFocusRegion(J::FMask{},0)==-1;
+}
+static_assert(RegionalQuestMapFocus(),"Only active regional quests select map regions.");
+
 static_assert(J::CanAccept(99)&&!J::CanAccept(100)&&!J::CanAccept(-1));
 constexpr bool HeaderButtonGeometry() {
  for(int Width=276;Width<=900;++Width) {
