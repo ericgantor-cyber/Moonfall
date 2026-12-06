@@ -736,6 +736,27 @@ constexpr const char* PartnerHistoryContext(bool partners,int mutual,bool love,i
  if(SharedContextCount(mask)==1)return "Love.Tradition";
  return "Love";
 }
+// Track only actual active game time since a newly committed partnership.
+// One simulated day uses the existing 720-second resident clock.
+constexpr double PartnershipDaySeconds=720.0;
+constexpr double PartnershipAgeCap=PartnershipDaySeconds*360.0*100.0;
+inline bool ValidPartnershipAge(int stage,double age){
+ return std::isfinite(age)&&(age==-1.0||(stage==3&&age>=0.0&&age<=PartnershipAgeCap));
+}
+inline double AdvancePartnershipAge(int stage,double age,double dt){
+ if(stage!=3||!ValidPartnershipAge(stage,age)||age<0.0||!std::isfinite(dt)||dt<=0.0)return age;
+ const double next=age+(dt>0.25?0.25:dt);
+ return next>PartnershipAgeCap?PartnershipAgeCap:next;
+}
+inline int PartnershipDays(int stage,double age){
+ return stage==3&&ValidPartnershipAge(stage,age)&&age>=0.0?static_cast<int>(age/PartnershipDaySeconds):-1;
+}
+inline const char* PartnerAnniversaryReply(int stage,double age,int choice){
+ const int day=PartnershipDays(stage,age);
+ if(choice!=7||day<=0||day%30!=0)return "";
+ if(day%360==0)return "Another year of our life together. I love you, and I'm glad we chose each other.";
+ return "Another thirty days together. I'm grateful for the time we share. I love you.";
+}
 constexpr bool CanEndCourtship(bool hasRelationship,bool withCurrentPartner){
  return hasRelationship&&withCurrentPartner;
 }
