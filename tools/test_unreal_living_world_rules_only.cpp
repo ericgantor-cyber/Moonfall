@@ -203,6 +203,22 @@ int main() {
     }
     assert(std::string_view(MoonfallWorldPolicy::RecallSharedHistory(8,7,60,true,true,0))=="Memory.LongHistory");
     assert(std::string_view(MoonfallWorldPolicy::RecallSharedHistory(5,1,60,true,true,0))=="Memory.MealTradition");
+    for(int stage=0;stage<=3;++stage)for(int dates=0;dates<8;++dates)for(int choice=0;choice<8;++choice)for(unsigned roll=0;roll<16;++roll){
+        using namespace MoonfallWorldPolicy;
+        const bool expected=stage==3&&ValidCourtship(true,stage,dates)&&choice==7&&roll%4u==0u;
+        assert(bool(*PartnerMilestoneReply(stage,dates,choice,roll))==expected);
+    }
+    for(int count=0;count<=255;++count)for(int mask=0;mask<=31;++mask){
+        using namespace MoonfallWorldPolicy;
+        assert(std::string_view(PartnerHistoryContext(false,100,true,count,mask))=="Love");
+        assert(std::string_view(PartnerHistoryContext(true,59,true,count,mask))=="Love");
+        assert(std::string_view(PartnerHistoryContext(true,100,false,count,mask))=="Love");
+        const std::string_view context=PartnerHistoryContext(true,100,true,count,mask);
+        if(context!="Love"){
+            assert(count>=5&&SharedContextCount(mask)<=count);
+            assert(std::string_view(PeerDialogueLine("Romantic",context,0))!=PeerDialogueLine("Polite",context,0));
+        }
+    }
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
