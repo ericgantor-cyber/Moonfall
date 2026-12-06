@@ -97,6 +97,9 @@ public:
  void OnCompanionRecovered();
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAmbientVisitor = false;
+ // Only the world director marks an actual temporary supply caravan.
+ bool bSupplyCaravan=false;
+ bool bCaravanRaided=false;
  float LastDangerAt = -1000.f;
  // One transient obstructed contact per resident. Never serialized.
  FName LastObstructedSocialListener=NAME_None;
