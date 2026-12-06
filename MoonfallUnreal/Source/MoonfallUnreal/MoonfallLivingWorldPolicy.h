@@ -5,6 +5,36 @@
 namespace MoonfallWorldPolicy {
 inline int Clamp(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
 inline int Relationship(int current,int delta){return Clamp(Clamp(current,-100,100)+Clamp(delta,-100,100),-100,100);}
+// Presentation only: dialogue follows an already resolved social context.
+constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view context,unsigned variant){
+ const bool alt=variant%2u!=0u;
+ if(context=="Warning")return alt?"Keep your eyes open. This is no idle rumor.":"Listen closely. This could matter.";
+ if(context=="News"){
+  if(tone=="Friend"||tone=="LoyalFriend")return alt?"Between friends, I wanted you to hear this first.":"I'd rather you heard it from me.";
+  if(tone=="Reserved")return alt?"Make of it what you will.":"I thought you ought to know. Nothing more.";
+  return alt?"Have a moment? There's news.":"Word has been going around.";
+ }
+ if(context=="Truce")return alt?"We could start again, slowly.":"Let's leave yesterday where it belongs.";
+ if(context=="Avoidance")return alt?"I'll keep to my side of the road.":"Best we leave each other be.";
+ if(context=="Disagreement"||context=="Rivalry")return alt?"That is not how I see it.":"We needn't agree on everything.";
+ if(context=="FriendlyConflict")return alt?"You're a stubborn one, even for a friend.":"Fine, we'll argue over supper.";
+ if(context=="Reconciliation")return alt?"Perhaps I judged too quickly.":"I'm willing to put that behind us.";
+ if(context=="Disappointment")return alt?"I had hoped for more.":"Give me a little time.";
+ if(context=="FriendlySupport"||context=="Solidarity")return alt?"You don't have to face it alone.":"I'll be here when you need me.";
+ if(tone=="Romantic"&&context=="Love")return alt?"Whatever tomorrow brings, I'm glad we're together.":"The best part of my day is finding you.";
+ if(tone=="Romantic"&&context=="Flirt")return alt?"Is that smile meant for me?":"You're making it rather hard to concentrate.";
+ if(context=="SharedMeal")return alt?"Pass the bread, would you?":"Good food makes the road feel shorter.";
+ if(context=="Workplace")return alt?"You call that a long day? Mine started yesterday.":"Save me a seat when the work is done.";
+ if(context=="CommunityGathering"||context=="InnGathering")return alt?"One more story before we turn in?":"The hearth's better with good company.";
+ if(context=="SharedInterest")return alt?"Show me that again sometime.":"There's always more to learn.";
+ if(tone=="Friend"||tone=="LoyalFriend")return alt?"The day's better with you around.":"Come by later. I'll put the kettle on.";
+ if(tone=="Familiar")return alt?"You always did have a good tale.":"What trouble have you found today?";
+ if(tone=="Reserved")return alt?"A quiet day would suit us both.":"I won't keep you long.";
+ return alt?"Seems there's always another chore.":"Here's hoping the weather holds.";
+}
+static_assert(std::string_view(PeerDialogueLine("Romantic","Flirt",0))!=PeerDialogueLine("Polite","Flirt",0),"Romantic context requires romantic tone");
+static_assert(std::string_view(PeerDialogueLine("Friend","Warning",0))==PeerDialogueLine("Reserved","Warning",0),"Urgency precedes relationship");
+static_assert(std::string_view(PeerDialogueLine("Friend","Workplace",0))!=PeerDialogueLine("Friend","SharedMeal",0),"Context changes dialogue");
 // Ambient news earns modest familiarity, not forgiveness or automatic loyalty.
 inline int AmbientTrustDelta(int score,int confidence,double elapsed){
  if(score<0||score>=30||confidence<56||confidence>100||!std::isfinite(elapsed)||elapsed<60.0)return 0;
