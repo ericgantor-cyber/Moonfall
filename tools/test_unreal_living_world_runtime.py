@@ -512,7 +512,7 @@ int main(){
         self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
-        self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
+        self.assertIn("const bool bPauseNearHero=bGuestCheckingIn?false:(bVisiting||bReturningFromInn||bCleanup)?",movement)
         self.assertIn("FMath::Square(180.0):bNearHero",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
@@ -3167,6 +3167,26 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("CourtshipActionCount+2",hero)
         self.assertIn("CourtshipLabel(I)",hud)
         self.assertIn("ValidCourtship",policy)
+
+    def test_romantic_words_are_mutual_repeatable_and_do_not_award_progress(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("CourtshipActionCount=8;",policy)
+        self.assertIn("RomanticWordsAllowed(7,3,true,true)",policy)
+        self.assertIn("!RomanticWordsAllowed(7,2,true,true)",policy)
+        self.assertIn("PartnerWords(false,100,true,true,0)==RomanticExchange::None",policy)
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        words=action.split("if(Choice>=6){",1)[1].split("if(Choice==0){",1)[0]
+        for token in ("RomanticWordsAllowed", "GetEmotionalState", "ChoosesAffection", "LastCourtshipActionAt=Now", "RecordAffectionCooldown", "RomanticReply", "PresentAffection"):
+            self.assertIn(token,words)
+        for token in ("SaveWorldProgress", "CourtshipStage=", "CourtshipDates|=", "ChangeResidentBond"):
+            self.assertNotIn(token,words)
+        self.assertIn("PartnerWords(bRomantic,Mutual,",mode)
+        self.assertIn("Words==RomanticExchange::Love",mode)
+        self.assertIn("FString Names[10]",hud)
+        self.assertIn("CourtshipActionCount+1",hud)
 
     def test_personal_hatred_and_reconciliation_are_saved_and_gate_affection(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
