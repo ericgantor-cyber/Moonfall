@@ -593,10 +593,21 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
  if(Now>ActivityCueRetryUntil){bActivityCueCompleted=true;return;}
  if(Now<NextActivityCueAttempt)return;
  NextActivityCueAttempt=Now+0.5;
- if(!CharacterRig->HasPresentationCue(DesiredCue)){bActivityCueCompleted=true;return;}
+ // Select an optional authored montage only at the existing activity attempt.
+ // Keep the original desired cue for sound, transition and retry bookkeeping.
+ FName PlaybackCue=DesiredCue;
+ const FTCHARToUTF8 BaseCue(*DesiredCue.ToString()),StableId(*ResidentId.ToString());
+ const char* Variant=MoonfallNpcPolicy::ActivityVariant(BaseCue.Get(),
+     static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),
+     MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()),LivingIntent==TEXT("On Duty"));
+ if(*Variant){
+  const FName Candidate(UTF8_TO_TCHAR(Variant));
+  if(CharacterRig->HasPresentationCue(Candidate))PlaybackCue=Candidate;
+ }
+ if(!CharacterRig->HasPresentationCue(PlaybackCue)){bActivityCueCompleted=true;return;}
  // PlayPresentationCue refuses to interrupt any existing montage.
- if(CharacterRig->PlayPresentationCue(DesiredCue)&&!IsActorBeingDestroyed()){
-  ActiveActivityPresentationCue=DesiredCue;
+ if(CharacterRig->PlayPresentationCue(PlaybackCue)&&!IsActorBeingDestroyed()){
+  ActiveActivityPresentationCue=PlaybackCue;
   bActivityCueCompleted=true;
  }
 }
@@ -1264,8 +1275,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
   FName DesiredCue=!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue;
   if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion)DesiredCue=NAME_None;
-  else if(DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines)
+  else if(DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines){
    DesiredCue=ResidentRoutineCue(SocialRole,LivingIntent,bAtHome);
+   // Optional calm gestures must not displace staff, patron or emotional poses.
+   if(DesiredCue.IsNone()&&bHasRig&&GetNetMode()!=NM_DedicatedServer
+      &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal&&GetAmbientSocialReaction().IsNone()
+      &&SocialRole==FName(TEXT("Citizen"))){
+    const FName CalmCue=LivingIntent==TEXT("Idle")?FName(TEXT("Resident.Idle")):
+        LivingIntent==TEXT("Ready to Talk")?FName(TEXT("Resident.Attentive")):
+        LivingIntent==TEXT("Socializing")?FName(TEXT("Resident.Socialize")):NAME_None;
+    if(!CalmCue.IsNone()&&CharacterRig->HasPresentationCue(CalmCue))DesiredCue=CalmCue;
+   }
+  }
   RefreshActivityPresentation(DesiredCue,Now);
   if(IsActorBeingDestroyed())return;
   if(!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||GetNetMode()==NM_DedicatedServer)return;
