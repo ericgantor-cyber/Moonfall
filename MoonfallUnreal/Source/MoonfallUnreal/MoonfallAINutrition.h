@@ -58,6 +58,13 @@ inline bool EscapeGround(float NormalZ,float HeightDelta,float HomeDistance,floa
 }
 struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;float LastExternalServing=-1.f;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
+// A planned inn order may briefly defer starting personal food or water.
+// Never interrupt a meal already underway or postpone an overdue need forever.
+inline constexpr float InnServingGrace=24.f;
+inline bool DeferPersonalServing(const FState& S,float Now,bool InnReady){
+ return InnReady&&!S.Eating&&std::isfinite(Now)&&std::isfinite(S.Due)&&Now>=0.f&&S.Due>=0.f
+    &&Now>=S.Due&&Now-S.Due<InnServingGrace;
+}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
  if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||!std::isfinite(P.Duration)||P.Interval<=0.f||P.Duration<=0.f){Interrupt(S);return false;}
  if(S.Last>=0.f&&(Now<S.Last||Now-S.Last>15.f))Interrupt(S);
