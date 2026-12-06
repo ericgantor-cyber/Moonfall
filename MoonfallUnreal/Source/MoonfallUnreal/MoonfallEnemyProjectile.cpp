@@ -160,6 +160,9 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
    Enemy->OnRangedProjectileResolved(false,true);
   if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Dodge,FName(TEXT("Ranged")),0.f);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
   OnProjectileImpact(ImpactPoint,false,true);
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
@@ -173,6 +176,9 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  }
  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
   Enemy->OnRangedProjectileResolved(bParried,false);
+ if(!IsValid(this)||IsActorBeingDestroyed())return;
+ if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+  Enemy->PublishAttackImpact(Outcome,FName(TEXT("Ranged")),ActualDamage);
  if(!IsValid(this)||IsActorBeingDestroyed())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
