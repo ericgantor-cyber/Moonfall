@@ -3112,6 +3112,23 @@ int main(){
         self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
 
+    def test_guard_immediate_alerts_override_remembered_crime_and_idle_banter(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const",1)[1].split("bool AMoonfallWorldNPC::SharesRace",1)[0]
+        self.assertLess(routine.index('else if (bHoldPost) LivingIntent=TEXT("On Alert")'),routine.index('else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime")'))
+        self.assertLess(routine.index('else if (bSheltering) LivingIntent=TEXT("Seeking Shelter")'),routine.index('else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime")'))
+        self.assertLess(activity.index('return TEXT("On Alert")'),activity.index('return TEXT("Investigating Crime")'))
+        self.assertLess(activity.index('return TEXT("Seeking Shelter")'),activity.index('return TEXT("Investigating Crime")'))
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        banter=helper.split("if(!bHasNews&&(bPriorityTurn",1)[1].split("const int32 Tier=",1)[0]
+        for duty in ("Weather Patrol","Investigating Crime","Reviewing Reports","Regional Watch","Overseer Watch"):
+            for actor in ("Speaker","Other"):
+                self.assertIn(actor+'->LivingIntent==TEXT("'+duty+'")',banter)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
+
     def test_warning_recipients_prioritize_eligible_guards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
