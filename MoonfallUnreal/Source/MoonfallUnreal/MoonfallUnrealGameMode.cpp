@@ -1631,6 +1631,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
    const FName Role=Guest->SocialRole;
    if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;
+   if(Role==FName(TEXT("Guest"))&&!Guest->bGuestRoomAssigned)continue;
    if(Role!=FName(TEXT("Guest"))&&Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
       &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
    const FVector* Inn=InnHomes.Find(Guest->SettlementId);
@@ -1765,6 +1766,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
           && NPC->LivingIntent!=TEXT("Resting in Lodging")
+          && NPC->LivingIntent!=TEXT("Changing for Bed")
+          && NPC->LivingIntent!=TEXT("Checking In at Inn")
+          && NPC->LivingIntent!=TEXT("Walking to Inn Reception")
+          && NPC->LivingIntent!=TEXT("Approaching Inn Entrance")
           && NPC->LivingIntent!=TEXT("Resting at the Inn") && NPC->LivingIntent!=TEXT("Resting after Kitchen Shift")
           && NPC->LivingIntent!=TEXT("Resting after Housekeeping Shift")
           && NPC->LivingIntent!=TEXT("Sheltering Guests") && NPC->LivingIntent!=TEXT("Securing the Kitchen")
