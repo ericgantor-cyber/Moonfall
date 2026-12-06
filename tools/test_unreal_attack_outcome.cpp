@@ -1,5 +1,6 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttackOutcome.h"
 #include <cassert>
+#include <string_view>
 #include <iostream>
 using namespace MoonfallAttackOutcome;
 
@@ -16,6 +17,12 @@ static_assert(!MayPlayHitSound(EResult::Guard));
 static_assert(MayPlayHitSound(EResult::Hit));
 static_assert(MayPlayParrySound(EResult::Parry));
 static_assert(!MayPlayParrySound(EResult::Hit));
+
+static_assert(std::string_view(PresentationName(EResult::Hit))=="Hit");
+static_assert(std::string_view(PresentationName(EResult::Parry))=="Parry");
+static_assert(std::string_view(PresentationName(EResult::Dodge))=="Dodge");
+static_assert(std::string_view(PresentationName(EResult::Guard))=="NoDamage");
+static_assert(std::string_view(PresentationName(EResult::Miss))=="Miss");
 
 int main(){
  long checked=0;
