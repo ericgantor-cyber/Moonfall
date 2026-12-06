@@ -342,6 +342,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
   const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
+  Context.hour=ResidentHour(Context.hour,GetTypeHash(ResidentId),!bMerchant&&!bScout&&!bGuard&&SocialRole==FName(TEXT("Citizen")));
   // Stable per-resident variation, independent of tick/frame or spawn order.
   const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
   Context.courage=bGuard?.95f:(bScout?.7f:.2f+Temperament*.4f);
