@@ -69,8 +69,13 @@ class InnkeeperIntegration(unittest.TestCase):
         for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "Inn->ResidentId==ParentInn", "Inn->SettlementId==Resident->SettlementId", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
             self.assertIn(token,service)
         self.assertLess(service.index("GetInnPortions(DrinkNow)"),service.index("Candidate.Debit(Price(Choice))"))
-        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index("Owner->RecordInnService(StockService,DrinkNow)"))
+        accounting="Owner->RecordInnService(StockService,DrinkNow,false)"
+        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index(accounting))
+        self.assertLess(service.index(accounting),service.index("UMoonfallSfxSubsystem::Emit("))
+        self.assertLess(service.index(accounting),service.index("OnHealthChanged(Health,MaxHealth)"))
+        self.assertLess(service.index(accounting),service.index("Owner->OnInnServiceCompleted(StockService)"))
         self.assertEqual(service.count("Owner->RecordInnService("),1)
+        self.assertIn("if(bNotify)OnInnServiceCompleted(Service);",npc)
         self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
 
     def test_arcane_food_uses_paid_recovery_and_accessible_rows(self):
