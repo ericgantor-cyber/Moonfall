@@ -492,6 +492,25 @@ int main(){
         self.assertNotIn("TActorIterator",movement)
         self.assertNotIn("SetTimer",movement)
 
+    def test_citizen_routine_animation_preserves_movement_and_urgent_cues(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        helper=npc.split("void AMoonfallWorldNPC::UpdateRoutinePresentation(",1)[1].split(
+            "void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
+            "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("NM_DedicatedServer",helper)
+        self.assertIn("EMoonfallRigVisualTier::Minimal",helper)
+        self.assertIn("if(Cue==LastRoutinePresentationCue)return;",helper)
+        self.assertLess(helper.index("StopPresentationCue(Previous)"),helper.index("PlayPresentationCue(Cue)"))
+        for cue in ("Sleep","Eat","Work","Socialize"):
+            self.assertIn('TEXT("Routine.'+cue+'")',movement)
+        self.assertIn("!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",movement)
+        self.assertLess(movement.index("if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None)"),
+                        movement.index("CharacterRig->PlayPresentationCue(Cue)"))
+        self.assertIn("bRoutineHome&&!bAtHome?NAME_None:RoutineCue",movement)
+        self.assertLess(movement.index("if (Step.SizeSquared2D()"),movement.index("UpdateRoutinePresentation(NAME_None);",movement.index("if (Step.SizeSquared2D()")))
+        self.assertNotIn("SetTimer",movement)
+
     def test_v27_bounded_social_rumors(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
