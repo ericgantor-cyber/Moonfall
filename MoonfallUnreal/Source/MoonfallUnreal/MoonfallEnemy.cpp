@@ -158,6 +158,7 @@ void AMoonfallEnemy::BeginPlay() {
    Destroy();
    return;
   }
+  AquaticAuthoredSlot=AquaticProfileId>=0&&AquaticProfileId<6?AquaticProfileId:-1;
   AquaticProfileId = MoonfallAquatic::SelectEncounter(AquaticProfileId, FMath::RandRange(0,99));
   const auto P = MoonfallAquatic::Profile(AquaticProfileId);
   Health = P.Health;
@@ -768,6 +769,8 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
     // No campaign rewards or finisher movement from preview creatures.
     if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
+     if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();IsValid(Mode)&&!Mode->IsActorBeingDestroyed())
+      Mode->RecordGrottoGuardian(AquaticAuthoredSlot);
      SetLifeSpan(1.25f);
      return;
     }

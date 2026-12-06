@@ -19,6 +19,20 @@ bool FMoonfallAquaticRewardsTest::RunTest(const FString& Parameters)
         }
         TestEqual(TEXT("Exact higher-rarity chance"),High,Slot==5?20:Slot>=3?15:20);
     }
+    FGuardianJournal Guardians;
+    TestFalse(TEXT("Invalid guardian rejected"),Guardians.Record(-1));
+    TestTrue(TEXT("First guardian recorded"),Guardians.Record(0));
+    TestFalse(TEXT("Guardian cannot count twice"),Guardians.Record(0));
+    TestFalse(TEXT("Different grotto remains unboosted"),Guardians.Has(1));
+    TestEqual(TEXT("Guardian journal counts unique slots"),Guardians.Count(),1);
+    for(int Slot=0;Slot<6;++Slot){
+        int High=0;
+        for(int Roll=0;Roll<100;++Roll){
+            const auto Item=MoonfallEquipmentLayout::DecodeFullItem(RewardCode(Slot,GuardianRoll(Roll,true)));
+            if(Item.Rarity==(Slot==5?5:Slot>=3?4:3))++High;
+        }
+        TestEqual(TEXT("Guardian adds fifteen percentage points"),High,Slot>=3&&Slot<5?30:35);
+    }
     FSessionGear Gear;
     TestFalse(TEXT("Invalid chest"),Gear.Claim(-1,0));
     TestFalse(TEXT("Invalid roll"),Gear.Claim(0,100));

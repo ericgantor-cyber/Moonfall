@@ -18,6 +18,23 @@ namespace MoonfallAquaticRewards
         return Piece>=0 && Piece<3 && MoonfallEquipmentLayout::ValidFullItem(Code,RewardSlot(Piece))
             && MoonfallEquipmentLayout::DecodeFullItem(Code).Trait==3;
     }
+    // A guardian victory improves the existing one-time chest roll, never
+    // grants an extra chest or allows a consumed claim to be rerolled.
+    constexpr int GuardianRoll(int Roll,bool Defeated) {
+        return Roll<0||Roll>99?-1:Defeated?(Roll<15?0:Roll-15):Roll;
+    }
+    struct FGuardianJournal {
+        unsigned Defeated=0;
+        bool Record(int Slot) {
+            if(Slot<0||Slot>=6||(Defeated&~63u)||(Defeated&(1u<<Slot)))return false;
+            Defeated|=1u<<Slot;
+            return true;
+        }
+        bool Has(int Slot) const {return Slot>=0&&Slot<6&&!(Defeated&~63u)&&(Defeated&(1u<<Slot));}
+        int Count() const {int N=0;for(int I=0;I<6;++I)if(Has(I))++N;return N;}
+    };
+    static_assert(GuardianRoll(34,true)==19&&GuardianRoll(35,true)==20);
+    static_assert(GuardianRoll(99,false)==99&&GuardianRoll(100,true)==-1);
     struct FSessionGear {
         unsigned Claims=0;
         int Codes[3]={};

@@ -28,7 +28,13 @@ public:
  bool IsProfessionSaveEnabled() const { return bProfessionSaveEnabled; }
  bool HasGrottoClaim(int32 Id) const { return Id>=0&&Id<6&&(GrottoGear.Claims&(1u<<Id)); }
  // Rewards and claims are session-only and survive hero respawn.
- bool ClaimGrotto(int32 Index) { const bool OK=GrottoGear.Claim(Index,FMath::RandRange(0,99)); bProfessionDirty|=OK; return OK; }
+ bool ClaimGrotto(int32 Index) {
+  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||Index<0||Index>=6||HasGrottoClaim(Index))return false;
+  const bool OK=GrottoGear.Claim(Index,MoonfallAquaticRewards::GuardianRoll(FMath::RandRange(0,99),Guardians.Has(Index)));
+  bProfessionDirty|=OK; return OK;
+ }
+ bool RecordGrottoGuardian(int32 Slot) {return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Guardians.Record(Slot);}
+ int32 GetGrottoGuardianCount() const {return Guardians.Count();}
  int32 GetGrottoClaimCount() const { return GrottoGear.Count(); }
  int32 GetGrottoSetPieces() const { return GrottoGear.Pieces(); }
  int32 GetGrottoGearRarity(int32 Piece) const { return GrottoGear.Rarity(Piece); }
@@ -166,4 +172,5 @@ private:
  uint8 CaveClaims=0;
  uint8 WreckClaims=0;
  MoonfallAquaticRewards::FSessionGear GrottoGear;
+ MoonfallAquaticRewards::FGuardianJournal Guardians;
 };

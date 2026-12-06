@@ -256,6 +256,7 @@ private:
  float WindupEndsAt = -1.f;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
+ int32 AquaticAuthoredSlot=-1;
  float AquaticFrostUntil=-1.f;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
  float RecentCompanionAttackerAt=-1000.f;

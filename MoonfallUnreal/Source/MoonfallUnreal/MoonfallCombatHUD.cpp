@@ -2827,7 +2827,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Bait %d/20 | used on catches"),Preview->GetFishingBaitCount()),
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
-      TEXT("Rank 7+: match schools to ocean activity."),
+      FString::Printf(TEXT("Grotto guardians %d/6 | Loot bonus"),Preview->GetGrottoGuardianCount()),
       FString::Printf(TEXT("TIDEBOUND LOAN SET %d/3 | Grottos %d/6"),Pieces,Preview->GetGrottoClaimCount()),
       FString::Printf(TEXT("Accessory: %s"),GearLabel(0)),
       FString::Printf(TEXT("Footwear: %s"),GearLabel(1)),
