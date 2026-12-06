@@ -1,6 +1,7 @@
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallAttackOutcome.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -163,10 +164,12 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
- const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);
+ float ActualDamage=0.f;
+ const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint,&ActualDamage);
+ const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()){
   if(bParried)Enemy->NotifyRangedProjectileCountered(false);
-  else Enemy->OnEnemyAttack();
+  else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Enemy->OnEnemyAttack();
  }
  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
   Enemy->OnRangedProjectileResolved(bParried,false);
