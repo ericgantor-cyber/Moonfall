@@ -34,5 +34,18 @@ int main(){
  }
  home.hour=9.f;check(home,Action::Talk);
  home.hour=12.5f;home.prioritizeHomeRoutine=false;check(home,Action::Talk);
+ for(unsigned phase=0;phase<60;++phase)for(unsigned seed=0;seed<24;++seed){
+  for(const char* base:{"Resident.Work","Resident.Trade","Resident.Survey","Resident.Idle","Resident.Attentive","Resident.Socialize","Guard.Watch"}){
+   const std::string_view cue=ActivityVariant(base,phase,seed,true);
+   assert(cue.empty()==((phase%3u+seed%3u)%3u==0u));
+   assert(cue==ActivityVariant(base,phase+3,seed,true));
+   assert(cue!=ActivityVariant(base,phase+1,seed,true));
+   if(!cue.empty())assert(cue.substr(0,8)=="Routine.");
+   ++checks;
+  }
+  assert(std::string_view(ActivityVariant("Guard.Watch",phase,seed,false)).empty());
+  for(const char* base:{"Inn.Cook","Inn.Serve","Inn.Eat","Resident.Rest","Resident.Eat","Guard.ReadReport","Forge.Hammer"})
+   assert(std::string_view(ActivityVariant(base,phase,seed,true)).empty());
+ }
  std::cout<<checks<<" policy cases passed\n";
 }
