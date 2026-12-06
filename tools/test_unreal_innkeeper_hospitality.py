@@ -119,9 +119,30 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("!bInnStockTransactionInProgress&&MoonfallInn::Supplement",npc)
         self.assertIn("PantryPrepOwner.Get()!=InnPantry||PantryPrepCycle!=Cycle",npc)
         self.assertIn("!MoonfallInn::PrepContinuous(Now,PantryPrepStart,PantryPrepLast)",npc)
-        self.assertIn("Now-PantryPrepStart>=MoonfallInn::CookSeconds",npc)
+        self.assertIn("MoonfallInn::BatchReady(Now,PantryPrepStart,PantryPrepLast)",npc)
+        self.assertLess(replenish.index("PantryActiveCook.Get()!=Cook||GetInnCookPrepRemaining(Now)!=0.f"),replenish.index("InnStockCycle=Cycle;"))
         self.assertIn("if(!bPreparingBatch){PantryPrepOwner.Reset();",npc)
         self.assertNotIn("OnInnServiceCompleted",replenish)
+
+    def test_order_wait_is_bounded_and_never_reserves_stock_or_payment(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        wait=npc.split("float AMoonfallWorldNPC::GetInnOrderWait(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        for token in ("Portions<0||Portions>MoonfallInn::Capacity", "Stock>=Portions", "GetInnCookPrepRemaining(Now)", "MoonfallInn::BatchCanSupply", "FMath::Min(Restock,CookRemaining)", "return Restock;"):
+            self.assertIn(token,wait)
+        for forbidden in ("RecordInnService(", "CommitInnService(", "SaveWorldProgress(", "InnPortionsRemaining=", "SetTimer("):
+            self.assertNotIn(forbidden,wait)
+        self.assertIn("Cycle(Start)!=Cycle(Now)||Cycle(Last)!=Cycle(Now)",policy)
+        self.assertIn("BatchReady(12.f,0.f,12.f)",policy)
+        self.assertIn("!BatchReady(11.f,0.f,11.f)",policy)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("Owner->GetInnOrderWait",label)
+        self.assertIn("Sold out ~%ds",label)
+        self.assertIn("Sold out, batch finishing",label)
+        service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant(",1)[0]
+        self.assertLess(service.index("PantryOwner->GetInnOrderWait"),service.index("Candidate.Debit("))
+        self.assertIn("Pantry batch finishing. No coins spent.",service)
 
     def test_staff_respond_to_stock_only_during_safe_work(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
