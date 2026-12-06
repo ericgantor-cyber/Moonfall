@@ -158,6 +158,11 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  FMoonfallRigLookSample GetRigLookSample(const FVector& WorldTarget, float MaxYaw = 65.f, float MaxPitch = 35.f) const;
 
+ // A short-lived cosmetic attention target from an existing social event.
+ void SetSocialAttention(AActor* Target, double DurationSeconds);
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ FMoonfallRigLookSample GetSocialAttentionSample() const;
+
  // Separate explicit allowlist: never resolve cosmetic requests through
  // combat MontageCues. Author only presentation-safe animation assets
  // (including their notifies and referenced animation sequences).
@@ -274,6 +279,8 @@ private:
  double AnimationSampleAt=-1.0;
  double AnimationStateSince=-1.0;
  FName LastAmbientAnimationCue=NAME_None;
+ TWeakObjectPtr<AActor> SocialAttentionTarget;
+ double SocialAttentionUntil=-1.0;
  TWeakObjectPtr<USkeletalMeshComponent> RigMesh;
  TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> PrivateMaterialInstances;
  TMap<int32, TWeakObjectPtr<UMaterialInterface>> OriginalMaterials;
