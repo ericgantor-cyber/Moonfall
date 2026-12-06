@@ -40,6 +40,26 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Exact ingredient consumption"),BatchBag.Counts[int(Rune::Might)],2);
  BatchBag.Counts[int(Rune::Might)]=998;
  TestEqual(TEXT("Storage caps batch"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might),1);
+ // Exact batch quote agrees with the atomic transaction gate.
+ Inventory QuoteBag{};ForgeProgress QuoteProgress{};QuoteProgress.Crafts=45;
+ for(int Count=0;Count<=6;++Count)for(int Salvage=0;Salvage<=150;Salvage+=5)
+  for(int Ingredients=0;Ingredients<=15;++Ingredients)for(int Space=0;Space<=6;++Space){
+   QuoteBag.Counts[int(Rune::Might)]=Ingredients;
+   QuoteBag.Counts[int(Rune::GreaterMight)]=MaxOwned-Space;
+   const auto Q=QuoteForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight,Count);
+   const bool Expected=Count>=1&&Count<=AvailableForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight);
+   if(Q.Ready()!=Expected){AddError(TEXT("Forge quote admission mismatch"));return false;}
+   if(Q.Valid&&(Q.SalvageCost!=30*Count||Q.IngredientCost!=3*Count
+       ||Q.MissingSalvage!=FMath::Max(0,30*Count-Salvage)
+       ||Q.MissingIngredients!=FMath::Max(0,3*Count-Ingredients)
+       ||Q.MissingSpace!=FMath::Max(0,Count-Space))){
+    AddError(TEXT("Forge quote requirement mismatch"));return false;
+   }
+  }
+ QuoteProgress.Crafts=0;
+ TestFalse(TEXT("Rank-locked quote cannot craft"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::GreaterMight,1).Ready());
+ TestFalse(TEXT("Negative funds invalidate quote"),QuoteForgeBatch(QuoteBag,QuoteProgress,-1,Rune::Might,1).Valid);
+ TestFalse(TEXT("Invalid rune cannot be quoted"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::Empty,1).Valid);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
