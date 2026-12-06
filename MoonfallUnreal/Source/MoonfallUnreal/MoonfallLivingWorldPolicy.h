@@ -528,11 +528,42 @@ constexpr const char* CourtshipLabel(int choice){
 constexpr bool RomanticWordsAllowed(int choice,int stage,bool mutual,bool safe){
  return mutual&&safe&&((choice==6&&stage>=1&&stage<=3)||(choice==7&&stage==3));
 }
-constexpr const char* RomanticReply(int choice,unsigned seed){
- if(choice==7)return seed%2u?"I love you too. I am glad we found each other.":"You mean so much to me. I love you.";
- return seed%3u==0u?"You always know how to make me smile.":seed%3u==1u?
-     "Careful, I might start looking forward to your compliments.":"I enjoy the way you make me feel.";
+// Conversation is less intimate than physical touch. Established partners
+// can be verbally affectionate more often without implying consent to touch.
+constexpr unsigned RomanticConversationWillingness(Personality profile,int trust,int stage){
+ if(trust<0||stage<0||stage>3)return 0;
+ const unsigned base=AffectionWillingness(profile,trust,true);
+ const unsigned chance=base+(stage==3?15u:stage==2?10u:5u);
+ return chance>95u?95u:chance;
 }
+constexpr bool ChoosesRomanticConversation(Personality profile,int trust,int stage,unsigned roll){
+ return roll%100u<RomanticConversationWillingness(profile,trust,stage);
+}
+constexpr const char* RomanticReply(int choice,unsigned seed,Temperament kind){
+ const bool alternate=seed%2u!=0u;
+ if(choice==7){
+  switch(kind){
+   case Temperament::Warm:return alternate?"I love you too. Come tell me about your day.":"My favorite part of the day is seeing you.";
+   case Temperament::Reserved:return alternate?"I do not say it often, but I love you.":"With you, even silence feels like home.";
+   case Temperament::Patient:return alternate?"I love you. There is no hurry when we are together.":"Whatever the road brings, I am glad we share it.";
+   case Temperament::Proud:return alternate?"You have my heart, and I am proud to say it.":"I would choose you again.";
+   case Temperament::Dutiful:return alternate?"You are not a duty. You are the person I choose.":"I love you. Let us take care of each other.";
+   default:return alternate?"I love you too. I am glad we found each other.":"You mean so much to me. I love you.";
+  }
+ }
+ switch(kind){
+  case Temperament::Warm:return alternate?"There is that smile I was hoping to see.":"You always know how to brighten my day.";
+  case Temperament::Reserved:return alternate?"You make it surprisingly easy to forget my words.":"I was hoping you would come by.";
+  case Temperament::Patient:return alternate?"I could listen to you for hours.":"Stay a little longer, if you like.";
+  case Temperament::Proud:return alternate?"Flattery? You are getting rather good at that.":"Not everyone can make me blush, you know.";
+  case Temperament::Dutiful:return alternate?"I might make time for another conversation with you.":"You make even a busy day feel lighter.";
+  default:return alternate?"Careful, I might start looking forward to your compliments.":"I enjoy the way you make me feel.";
+ }
+}
+static_assert(!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0));
+static_assert(RomanticConversationWillingness(PersonalityFor(2),80,3)>AffectionWillingness(PersonalityFor(2),80,true));
+static_assert(RomanticConversationWillingness(PersonalityFor(1),100,3)<=95u);
+static_assert(std::string_view(RomanticReply(7,0,Temperament::Reserved))!=RomanticReply(7,0,Temperament::Warm));
 enum class RomanticExchange { None, Flirt, Love };
 constexpr RomanticExchange PartnerWords(bool partners,int mutual,bool safe,bool willing,unsigned roll){
  if(!partners||mutual<0||!safe||!willing)return RomanticExchange::None;
