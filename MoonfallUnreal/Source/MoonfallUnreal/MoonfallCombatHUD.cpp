@@ -1387,10 +1387,18 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%d/%d %s"),Hero->GetMoralityPathQuestProgress(Path),J::PathTarget(Path),UTF8_TO_TCHAR(J::PathObjectives[Path]));
     } else {
      const int Goal=Id-J::ResidentCount,Zone=Goal/2;
-     int Progress=0;
-     for(int D=0;D<5;++D) Progress+=(Goal%2?Hero->HasDefeatedDungeonBoss(Zone,D):Hero->HasDiscoveredDungeon(Zone,D))?1:0;
+     int Seen[W::ZoneCount]{},Defeated[W::ZoneCount]{};
+     for(int D=0;D<5;++D){
+      Seen[Zone]+=Hero->HasDiscoveredDungeon(Zone,D)?1:0;
+      Defeated[Zone]+=Hero->HasDefeatedDungeonBoss(Zone,D)?1:0;
+     }
+     const auto Hint=W::ActionHint(Goal,Seen,Defeated);
      Title=FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(W::RegionNames[Zone]),UTF8_TO_TCHAR(W::GoalTitles[Goal]));
-     Detail=FString::Printf(TEXT("%d/5 %s"),Progress,UTF8_TO_TCHAR(W::Type(Goal)));
+     Detail=!Hint.Valid?FString(TEXT("Progress unavailable")):
+       Hint.Remaining==0?FString(TEXT("5/5 | Complete")):
+       Goal%2==0?FString::Printf(TEXT("%d/5 | Discover %d more entrances"),Hint.Progress,Hint.Remaining):
+       Hint.KnownBosses>0?FString::Printf(TEXT("%d/5 | %d known bosses remaining"),Hint.Progress,Hint.KnownBosses):
+       FString::Printf(TEXT("%d/5 | Discover another dungeon"),Hint.Progress);
     }
     DrawText(FString::Printf(TEXT("%s %s"),bTracked?TEXT("[X]"):TEXT("[ ]"),*Title),Ink,Left+18.f,Y+1.f,nullptr,Scale*0.75f);
     DrawText(Detail,FLinearColor(0.80f,0.84f,0.90f),Left+38.f,Y+15.f,nullptr,Scale*0.66f);
@@ -1985,9 +1993,18 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(GoalText, FLinearColor(0.97f, 0.81f, 0.57f),
        MapLeft, MapTop + MapHeight + 20.f, nullptr, Scale * 0.66f);
   } else {
-   DrawText(TEXT("No discovered, uncleared dungeon in selected region"),
-       FLinearColor(0.70f, 0.70f, 0.66f), MapLeft, MapTop + MapHeight + 20.f,
-       nullptr, Scale * 0.66f);
+   int Seen[MoonfallWorldQuest::ZoneCount]{},Defeated[MoonfallWorldQuest::ZoneCount]{};
+   for(int D=0;D<5;++D){
+    Seen[Selected]+=Hero->HasDiscoveredDungeon(Selected,D)?1:0;
+    Defeated[Selected]+=Hero->HasDefeatedDungeonBoss(Selected,D)?1:0;
+   }
+   const auto Hint=MoonfallWorldQuest::ActionHint(2*Selected,Seen,Defeated);
+   const FString Guidance=!Hint.Valid?FString(TEXT("Regional progress unavailable")):
+     Hint.KnownBosses>0?FString(TEXT("Known boss remaining | distance unavailable")):
+     Hint.Remaining>0?FString::Printf(TEXT("Explore: %d entrances remain undiscovered"),Hint.Remaining):
+     FString(TEXT("Region complete | All 5 bosses defeated"));
+   DrawText(Guidance,FLinearColor(0.70f, 0.70f, 0.66f),
+       MapLeft, MapTop + MapHeight + 20.f,nullptr, Scale * 0.66f);
   }
   DrawLiveMenuHitCue();
   return;
