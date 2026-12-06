@@ -4217,7 +4217,13 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
   return 0.f;
  }
  const bool bWouldKill=After<=0.f;
+ const bool bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone();
+ FMoonfallWorldLootRecord CaravanDrop;
+ bool bCaravanDropSaved=false;
  if(bWouldKill){
+  if(bWorldProgressSaveInProgress||bWorldProgressLoadInProgress||bMerchantSaleInProgress
+     ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return 0.f;
+  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
   // Transient visitors have no stable identity; never persist their deaths.
   FName DeathKey=NAME_None;
   if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
@@ -4232,8 +4238,34 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
   const int32 PreviousAlignment=MoralityAlignment;
   MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
       PreviousAlignment,true,false,false,25);
+  const int64 PreviousWallet=WalletCopper;
+  const int32 PreviousDrops=PendingWorldLoot.Num();
+  if(bCaravanLoot){
+   // A small coin reward and one normal equipment roll, never an enemy XP
+   // or elite/boss reward. Reserve the cargo in the same save as morality.
+   WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper);
+   const FVector DropLocation=Resident->GetActorLocation()+FVector(0,0,45.f);
+   const FName LevelId(*UGameplayStatics::GetCurrentLevelName(this,true));
+   if(PreviousDrops<512&&!LevelId.IsNone()&&!DropLocation.ContainsNaN()&&DropLocation.SizeSquared()<1.0e14f){
+    const int32 OldAffix=LastLootAffix,OldSlot=LastLootSlot,OldRarity=LastLootRarity,
+       OldTier=LastLootTier,OldUpgrade=LastLootUpgrade;
+    const int32 Code=RollEquipmentCode(false,false);
+    // Last-loot presentation is updated only by actual collection.
+    LastLootAffix=OldAffix;LastLootSlot=OldSlot;LastLootRarity=OldRarity;
+    LastLootTier=OldTier;LastLootUpgrade=OldUpgrade;
+    const FGuid DropId=FGuid::NewGuid();
+    if(ValidMoonfallItemCode(Code)&&DropId.IsValid()
+       &&!PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==DropId;})){
+     CaravanDrop.DropId=DropId;CaravanDrop.ItemCode=Code;CaravanDrop.LevelId=LevelId;CaravanDrop.Location=DropLocation;
+     PendingWorldLoot.Add(CaravanDrop);
+     bCaravanDropSaved=true;
+    }
+   }
+  }
   if(!SaveWorldProgress()){
    MoralityAlignment=PreviousAlignment;
+   WalletCopper=PreviousWallet;
+   PendingWorldLoot.SetNum(PreviousDrops);
    if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
    return 0.f;
   }
@@ -4251,6 +4283,25 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
   Resident->SetActorEnableCollision(false);
   Resident->SetActorHiddenInGame(true);
   Resident->Destroy();
+  // The durable record survives failed actor spawning and reloads. Do not
+  // grant a second item directly or use the temporary enemy-drop fallback.
+  if(bCaravanDropSaved&&IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()
+     &&FName(*UGameplayStatics::GetCurrentLevelName(this,true))==CaravanDrop.LevelId
+     &&PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==CaravanDrop.DropId;})){
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   if(auto* Loot=GetWorld()->SpawnActor<AMoonfallGroundLoot>(
+      AMoonfallGroundLoot::StaticClass(),CaravanDrop.Location,FRotator::ZeroRotator,Params)){
+    if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()){
+     Loot->SetPersistentDropId(CaravanDrop.DropId);
+     if(Loot->GetPersistentDropId()!=CaravanDrop.DropId){Loot->Destroy();}
+     else{
+      Loot->InitializeLoot(CaravanDrop.ItemCode);
+      if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()&&Loot->GetItemCode()!=CaravanDrop.ItemCode)Loot->Destroy();
+     }
+    }
+   }
+  }
  }
  return Applied;
 }
