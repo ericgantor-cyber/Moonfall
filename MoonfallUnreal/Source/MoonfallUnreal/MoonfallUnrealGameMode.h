@@ -66,6 +66,7 @@ public:
  bool CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const;
  bool AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  bool IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const;
+ void NotifySupplyCaravanHit(const AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  // Lifecycle registration keeps late-spawned and designer-placed residents
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
