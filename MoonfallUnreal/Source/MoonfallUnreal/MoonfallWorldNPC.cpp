@@ -457,7 +457,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    using namespace MoonfallNpcPolicy;
    const ServiceRole Service=SocialRole==FName(TEXT("Blacksmith"))?ServiceRole::Blacksmith:
       SocialRole==FName(TEXT("Innkeeper"))?ServiceRole::Innkeeper:ServiceRole::Merchant;
-   RoutineCue=FName(UTF8_TO_TCHAR(ServiceCue(Service,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,30.f)),GetTypeHash(ResidentId))));
+   const unsigned ServicePhase=static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,30.f));
+   const unsigned ResidentHash=GetTypeHash(ResidentId);
+   RoutineCue=FName(UTF8_TO_TCHAR(ServiceCue(Service,ServicePhase,ResidentHash)));
+   // New service gestures are optional and never change shop availability.
+   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
+      &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
+    const char* Variant=ServiceVariant(Service,ServicePhase,ResidentHash);
+    if(*Variant){
+     const FName Candidate(UTF8_TO_TCHAR(Variant));
+     if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+    }
+   }
   }
   else if(bGuard){
    // No ordinary idle gesture while reviewing evidence or on elevated watch.
