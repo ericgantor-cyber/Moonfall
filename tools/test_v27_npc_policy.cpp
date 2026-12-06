@@ -28,5 +28,13 @@ int main(){
  assert(ResidentHour(23.75f,8,true)==.25f);
  Input early,late;early.hour=ResidentHour(6.75f,8,true);late.hour=ResidentHour(6.75f,0,true);
  assert(Decide(early)==Action::Eat&&Decide(late)!=Action::Eat);
+ Input home;home.playerNearby=true;home.sociability=1.f;home.trust=1.f;home.prioritizeHomeRoutine=true;
+ for(float hour:{3.f,7.5f,12.5f,18.5f,23.f}){
+  home.hour=hour;check(home,hour<6.f||hour>=22.f?Action::Sleep:Action::Eat);
+  home.storm=true;check(home,Action::Shelter);home.storm=false;
+  home.danger=1.f;home.canDefend=false;check(home,Action::Flee);home.danger=0.f;
+ }
+ home.hour=9.f;check(home,Action::Talk);
+ home.hour=12.5f;home.prioritizeHomeRoutine=false;check(home,Action::Talk);
  std::cout<<checks<<" policy cases passed\n";
 }
