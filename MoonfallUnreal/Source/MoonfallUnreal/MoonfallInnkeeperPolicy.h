@@ -44,7 +44,9 @@ static_assert(StaffWork(StaffRole::Keeper,DutyState::Supper,0,false)==StaffActio
 // Low stock redirects an existing safe shift, never a rest/emergency shift.
 constexpr StaffAction StockAwareWork(StaffRole Role,StaffAction Work,int Stock){
  if(Stock<0||Work==StaffAction::None)return Work;
- if(Role==StaffRole::Cook&&Stock<=2&&(Work==StaffAction::Cook||Work==StaffAction::Prep))return StaffAction::Cook;
+ // During a safe kitchen shift an urgent shortage takes precedence over
+ // routine cleaning; rest, danger and unavailable staff still return None.
+ if(Role==StaffRole::Cook&&Stock<=2&&(Work==StaffAction::Cook||Work==StaffAction::Prep||Work==StaffAction::Clean))return StaffAction::Cook;
  if(Stock==0&&Work==StaffAction::Serve)return Role==StaffRole::Keeper?StaffAction::Inspect:StaffAction::SetTables;
  if(Stock==0&&Role==StaffRole::Keeper&&Work==StaffAction::Welcome)return StaffAction::Inspect;
  return Work;
@@ -52,6 +54,8 @@ constexpr StaffAction StockAwareWork(StaffRole Role,StaffAction Work,int Stock){
 static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect,"Empty pantry cannot serve");
 static_assert(StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables,"Prepare tables while waiting");
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Prep,2)==StaffAction::Cook,"Prepare low-stock pantry");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction::Cook,"Empty pantry outranks routine kitchen cleaning");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean,"Normal kitchen cleaning preserved");
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None,"Never override an unsafe shift");
 static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve,"Normal service");
 enum class PatronActivity { None, Meal, Drink, Socialize };
