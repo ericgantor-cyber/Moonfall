@@ -91,6 +91,7 @@ private:
  FName WeatherAmbienceCue=NAME_None;
  double NextAmbienceRefresh=-1.0;
  void StopAmbience();
+ static void StopManagedLayer(TObjectPtr<UAudioComponent>& Layer,TObjectPtr<UAudioComponent>& Retiring,FName& Current);
  void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,TObjectPtr<UAudioComponent>& Retiring,FName& Current,FName Desired,float Gain,float ChannelVolume);
  UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
  UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
