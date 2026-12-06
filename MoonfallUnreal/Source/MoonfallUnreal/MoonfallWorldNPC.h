@@ -166,6 +166,7 @@ private:
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  int64 LastServedInnVisit=-1;
+ int64 LastDeferredInnVisit=-1; // abandoned visit, never recorded as served
  float LastInnServingAt=-1.f;
  float LastInnRoutineAt=-1.f;
  float NextLocalWelfareRefreshAt=-1.f;
