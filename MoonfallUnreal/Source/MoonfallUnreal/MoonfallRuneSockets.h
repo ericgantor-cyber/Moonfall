@@ -430,6 +430,12 @@ struct ForgeProgress {
  static constexpr int MaxCrafts=10000;
  bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts;}
  int Rank()const{return !Valid()?0:Crafts>=45?10:1+Crafts/5;}
+ int RankProgress()const{return !Valid()?0:Rank()==10?5:Crafts%5;}
+ int CraftsUntilRank(int Required)const{
+  if(!Valid()||Required<1||Required>10)return -1;
+  const int Missing=(Required-1)*5-Crafts;
+  return Missing>0?Missing:0;
+ }
 };
 struct Recipe {
  Rune Output=Rune::Empty,Input=Rune::Empty;
@@ -444,11 +450,47 @@ inline constexpr Recipe ForgeRecipe(Rune Output){
  return {Output,AtQuality(Output,Q-1),3,Q==2?30:90,
          Q==2?(Meta?6:Prismatic?5:3):(Meta?10:Prismatic?8:7)};
 }
-inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+inline int UnlockedForgeRecipes(const ForgeProgress& P){
+ if(!P.Valid())return 0;
+ int Count=0;
+ for(int I=1;I<RuneCount;++I)if(ForgeRecipe(static_cast<Rune>(I)).RequiredRank<=P.Rank())++Count;
+ return Count;
+}
+inline int NextForgeUnlockRank(const ForgeProgress& P){
+ if(!P.Valid())return 0;
+ int Next=0;
+ for(int I=1;I<RuneCount;++I){
+  const int Required=ForgeRecipe(static_cast<Rune>(I)).RequiredRank;
+  if(Required>P.Rank()&&(!Next||Required<Next))Next=Required;
+ }
+ return Next;
+}
+enum class ActionStatus { Ready, Invalid, Rank, Salvage, Ingredients, Full, EmptySocket, AlreadySocketed, NoRune, Incompatible };
+inline ActionStatus ForgeStatus(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
  const Recipe R=ForgeRecipe(Output);
- if(!Bag.Valid()||!P.Valid()||!R.Valid()||P.Rank()<R.RequiredRank||Salvage<R.Salvage
-     ||Bag.Counts[int(Output)]>=MaxOwned)return false;
- return R.Copies==0||(ValidRune(R.Input)&&Bag.Counts[int(R.Input)]>=R.Copies);
+ if(!Bag.Valid()||!P.Valid()||!R.Valid())return ActionStatus::Invalid;
+ if(P.Rank()<R.RequiredRank)return ActionStatus::Rank;
+ if(Salvage<R.Salvage)return ActionStatus::Salvage;
+ if(Bag.Counts[int(Output)]>=MaxOwned)return ActionStatus::Full;
+ if(R.Copies>0&&(!ValidRune(R.Input)||Bag.Counts[int(R.Input)]<R.Copies))return ActionStatus::Ingredients;
+ return ActionStatus::Ready;
+}
+inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ return ForgeStatus(Bag,P,Salvage,Output)==ActionStatus::Ready;
+}
+inline ActionStatus SocketStatus(const Inventory& Bag,const Loadout& Item,int Rarity,Target T,bool Perk,int Index,Rune R){
+ if(!Bag.Valid()||!Item.Valid(Rarity,T,Perk)||Index<0||Index>2)return ActionStatus::Invalid;
+ if(SocketShape(Rarity,Index,T,Perk)==Shape::Locked)return ActionStatus::Incompatible;
+ const Rune Old=Item.Sockets[Index];
+ if(R==Rune::Empty){
+  if(!ValidRune(Old))return ActionStatus::EmptySocket;
+  return Bag.Counts[int(Old)]>=MaxOwned?ActionStatus::Full:ActionStatus::Ready;
+ }
+ if(!Fits(Rarity,Index,T,Perk,R))return ActionStatus::Incompatible;
+ if(Old==R)return ActionStatus::AlreadySocketed;
+ if(Bag.Counts[int(R)]<=0)return ActionStatus::NoRune;
+ if(Old!=Rune::Empty&&Bag.Counts[int(Old)]>=MaxOwned)return ActionStatus::Full;
+ return ActionStatus::Ready;
 }
 inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
  if(!CanForge(Bag,P,Salvage,Output))return false;
@@ -458,6 +500,24 @@ inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
  Salvage-=R.Salvage;
  if(P.Crafts<ForgeProgress::MaxCrafts)++P.Crafts;
  return true;
+}
+
+inline constexpr int MaxForgeBatch=5;
+inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ if(!CanForge(Bag,P,Salvage,Output))return 0;
+ const Recipe R=ForgeRecipe(Output);
+ int Count=MaxForgeBatch;
+ const int Space=MaxOwned-Bag.Counts[int(Output)];
+ if(Count>Space)Count=Space;
+ if(Count>Salvage/R.Salvage)Count=Salvage/R.Salvage;
+ if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
+ return Count;
+}
+inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
+ if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
+ Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;
+ for(int I=0;I<Count;++I)if(!ForgeRune(Candidate,Progress,Funds,Output))return false;
+ Bag=Candidate;P=Progress;Salvage=Funds;return true;
 }
 
 // Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
