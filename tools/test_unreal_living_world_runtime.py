@@ -2868,6 +2868,18 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_melee_and_aquatic_hit_feedback_requires_actual_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        self.assertIn('#include "MoonfallAttackOutcome.h"',enemy)
+        self.assertEqual(hero.count("return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);"),2)
+        self.assertIn("Classify(true,bParried,bPerfectDodge,ActualDamage)",enemy)
+        self.assertIn("Classify(true,bParried,false,ActualDamage)",enemy)
+        self.assertIn("ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, &ActualDamage)",enemy)
+        self.assertIn("ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position, &ActualDamage)",enemy)
+        self.assertIn("else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome))",enemy)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();",enemy)
+
     def test_projectile_hit_feedback_requires_actual_damage(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
