@@ -2073,6 +2073,26 @@ int main() {
     assert(Workshop.RemainingSpecies(1,Supplies)==0);
     assert(Workshop.RemainingSpecies(2,Supplies)==1);
     assert(Workshop.RemainingSpecies(-1,Supplies)==0);
+    // Crafting spends abundant fish first, without altering lifetime catch records.
+    FCollection DiverseStock;
+    assert(DiverseStock.Catch(0,0));
+    for(int I=0;I<4;++I) assert(DiverseStock.Catch(0,80));
+    assert(DiverseStock.Collect(0,0,0));
+    MoonfallOceanCrafting::FWorkshop DiverseWorkshop;
+    MoonfallAquaticRewards::FSessionGear DiverseGear;
+    assert(DiverseWorkshop.FirstAvailableFish(DiverseStock)==2);
+    assert(DiverseWorkshop.CanCraft(4,DiverseStock,DiverseGear));
+    assert(DiverseWorkshop.FishSpent[2]==0);
+    assert(DiverseWorkshop.Craft(4,DiverseStock,DiverseGear));
+    assert(DiverseWorkshop.RemainingSpecies(0,DiverseStock)==1);
+    assert(DiverseWorkshop.RemainingSpecies(2,DiverseStock)==3);
+    assert(DiverseStock.Catches()==5);
+    DiverseWorkshop.FishSpent[0]=-1;
+    assert(DiverseWorkshop.FirstAvailableFish(DiverseStock)==-1);
+    assert(DiverseWorkshop.RemainingSpecies(0,DiverseStock)==0);
+    DiverseWorkshop.Spent[0]=-1;
+    assert(DiverseWorkshop.RemainingMaterial(0,DiverseStock)==0);
+    assert(DiverseWorkshop.AvailableMaterials(DiverseStock)==0);
     MoonfallOceanCrafting::FWorkshop MaxWorkshop;
     Loan.Codes[0]=MoonfallEquipmentLayout::EncodeFullItem(2,3,5,4);
     assert(!MaxWorkshop.Craft(1,Supplies,Loan));
