@@ -1,5 +1,11 @@
 name: Moonfall reviewed integration resolutions
 on:
+  push:
+    branches: [codex/publish-verified-integration-20261205]
+    paths:
+      - 'tools/integration_header_resolutions.json'
+      - 'tools/rehearse_reviewed_header_resolutions.py'
+      - '.github/workflows/unreal-reviewed-integration.yml'
   pull_request:
     paths:
       - 'tools/integration_header_resolutions.json'
@@ -61,10 +67,21 @@ jobs:
           if ($digest -cne $report.verified_patch.sha256 -or (Get-Item -LiteralPath $patch).Length -ne $report.verified_patch.bytes) { throw 'Patch integrity mismatch.' }
           if ($report.audio -cne 'bd9ce3f52adec00c77be5a24a1657f6e74c8114b' -or $report.dragon -cne 'bf928d5625eee42e24024120f15a193a7fac1bd2' -or $report.audio -cne $report.verified_patch.base_commit -or $report.dragon -cne $report.verified_patch.dragon_commit) { throw 'Unexpected candidate parents.' }
           if ($report.combined_tree -cne $report.verified_patch.reconstructed_tree -or $report.combined_tree -notmatch '^[a-f0-9]{40}$') { throw 'Candidate tree provenance mismatch.' }
-          git checkout --detach $report.audio
-          if ($LASTEXITCODE -ne 0) { throw 'Pinned checkout failed.' }
-          git apply --index --binary --whitespace=nowarn -- $patch
-          if ($LASTEXITCODE -ne 0) { throw 'Patch application failed.' }
+          $bundle = Join-Path $env:CANDIDATE_DIR 'moonfall-verified-integration.bundle'
+          $bundleHash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($bundleHash -cne $report.verified_bundle.sha256 -or (Get-Item -LiteralPath $bundle).Length -ne $report.verified_bundle.bytes) { throw 'Bundle integrity mismatch.' }
+          if ($report.verified_bundle.tree -cne $report.combined_tree -or $report.verified_bundle.commit -notmatch '^[a-f0-9]{40}$' -or $report.verified_bundle.ref -notmatch '^refs/heads/moonfall-candidate-[a-zA-Z0-9_-]+$') { throw 'Bundle provenance mismatch.' }
+          git bundle verify $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'Bundle prerequisites unavailable.' }
+          $heads = @(git bundle list-heads $bundle)
+          if ($LASTEXITCODE -ne 0 -or $heads.Count -ne 1 -or $heads[0] -cne "$($report.verified_bundle.commit) $($report.verified_bundle.ref)") { throw 'Unexpected bundle head.' }
+          git fetch --no-tags --no-write-fetch-head $bundle $report.verified_bundle.ref
+          if ($LASTEXITCODE -ne 0) { throw 'Bundle import failed.' }
+          $provenance = (git show -s --format='%T %P' $report.verified_bundle.commit).Trim()
+          if ($LASTEXITCODE -ne 0 -or $provenance -cne "$($report.combined_tree) $($report.audio) $($report.dragon)") { throw 'Imported commit provenance mismatch.' }
+          git checkout --detach $report.verified_bundle.commit
+          if ($LASTEXITCODE -ne 0) { throw 'Verified candidate checkout failed.' }
+          "MOONFALL_COMBINED_COMMIT=$($report.verified_bundle.commit)" >> $env:GITHUB_ENV
           $tree = (git write-tree).Trim()
           if ($LASTEXITCODE -ne 0 -or $tree -cne $report.combined_tree) { throw 'Reconstructed source tree mismatch.' }
           git diff --quiet --
@@ -82,10 +99,13 @@ jobs:
           & ./MoonfallUnreal/Build/Build-Windows.ps1 -UnrealRoot $env:UE54_ROOT -CompileOnly
           $tree = (git write-tree).Trim()
           if ($LASTEXITCODE -ne 0 -or $tree -cne $env:MOONFALL_COMBINED_TREE) { throw 'Index changed during native compilation.' }
-          git diff --quiet --
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:MOONFALL_COMBINED_COMMIT) { throw 'Candidate commit changed during native compilation.' }
+          git diff --quiet HEAD --
           if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during native compilation.' }
           @{
             tree = $tree
+            commit = $head
             run_id = $env:GITHUB_RUN_ID
             run_attempt = $env:GITHUB_RUN_ATTEMPT
             runner = $env:RUNNER_NAME
@@ -100,3 +120,80 @@ jobs:
           path: ${{ runner.temp }}/MoonfallCombined-${{ github.run_id }}-${{ github.run_attempt }}/native-compile-evidence.json
           if-no-files-found: warn
           retention-days: 14
+  publish-verified-candidate:
+    needs: reviewed-resolutions
+    if: ${{ github.event_name == 'push' && github.repository == 'ericgantor-cyber/Moonfall' && github.ref == 'refs/heads/codex/publish-verified-integration-20261205' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: moonfall-verified-candidate-publication-20261205
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: moonfall-reviewed-integration
+          path: ${{ runner.temp }}/moonfall-publish-candidate
+      - name: Validate candidate and publish a new integration branch
+        shell: bash
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/moonfall-publish-candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          root = pathlib.Path(os.environ["CANDIDATE_DIR"])
+          report = json.loads((root / "report.json").read_text())
+          expected_tree = "08452858b444ee09fc3d1bc087da2c281b861ebd"
+          parents = ["bd9ce3f52adec00c77be5a24a1657f6e74c8114b",
+                     "bf928d5625eee42e24024120f15a193a7fac1bd2"]
+          if report["remaining"] or len(report["resolved"]) != 7 or not report["validation_passed"]:
+              raise SystemExit("Combined integration gate failed")
+          expected_suites = {"source-contracts", "audio-bank", "dragon-audio",
+                             "modal-panels", "talent-ui", "live-menu", "living-world",
+                             "combat-integrity", "dragon-rules", "legacy-dragons"}
+          suites = report["validation"]
+          if len(suites) != len(expected_suites) or {v["name"] for v in suites} != expected_suites or not all(v["passed"] and v["exit_code"] == 0 for v in suites):
+              raise SystemExit("Required validation missing or failed")
+          evidence = report["verified_bundle"]
+          bundle = root / "moonfall-verified-integration.bundle"
+          if evidence["tree"] != expected_tree or report["combined_tree"] != expected_tree or [report["audio"], report["dragon"]] != parents or evidence["parents"] != parents:
+              raise SystemExit("Pinned candidate tree or parents changed")
+          if not re.fullmatch(r"[0-9a-f]{40}", evidence["commit"]) or not re.fullmatch(r"refs/heads/moonfall-candidate-[A-Za-z0-9_-]+", evidence["ref"]):
+              raise SystemExit("Invalid candidate ref or commit")
+          if bundle.stat().st_size != evidence["bytes"] or hashlib.sha256(bundle.read_bytes()).hexdigest() != evidence["sha256"]:
+              raise SystemExit("Bundle integrity mismatch")
+          def git(*args):
+              return subprocess.check_output(["git", *map(str,args)], text=True).strip()
+          git("bundle", "verify", bundle)
+          if git("bundle", "list-heads", bundle) != evidence["commit"] + " " + evidence["ref"]:
+              raise SystemExit("Unexpected bundle head")
+          git("fetch", "--no-tags", "--no-write-fetch-head", bundle, evidence["ref"])
+          candidate = evidence["commit"]
+          provenance = " ".join([expected_tree, *parents])
+          if git("show", "-s", "--format=%T %P", candidate) != provenance:
+              raise SystemExit("Candidate commit provenance mismatch")
+          target = "refs/heads/codex/verified-combined-candidate-20261205"
+          remote = git("ls-remote", "--refs", "origin", target)
+          if remote:
+              existing = remote.split()[0]
+              git("fetch", "--no-tags", "--no-write-fetch-head", "origin", target)
+              if git("show", "-s", "--format=%T %P", existing) != provenance:
+                  raise SystemExit("Candidate branch already exists with different content; refusing overwrite")
+              candidate = existing
+          else:
+              # Empty lease requires that the remote ref does not exist.
+              git("push", "--force-with-lease=" + target + ":", "origin", candidate + ":" + target)
+          if git("ls-remote", "--refs", "origin", target).split()[0] != candidate:
+              raise SystemExit("Remote verification failed")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("### Verified integration candidate published\n\n")
+              summary.write(f"Branch: {target}\n\nCommit: {candidate}\n\nTree: {expected_tree}\n\n")
+              summary.write("Ten portable suites passed; native compilation and packaged gameplay remain unverified.\n")
+          print(f"Published verified candidate {candidate} at {target}")
+          PY
