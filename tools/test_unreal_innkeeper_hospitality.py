@@ -94,7 +94,17 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
         self.assertIn("if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry)",npc)
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
-        self.assertIn("GatheringPoint?InnPantries.FindRef(NPC->SettlementId).Get():nullptr",mode)
+        self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
+
+    def test_staff_respond_to_stock_only_during_safe_work(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect", "StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables", "StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None", "StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve"):
+            self.assertIn(token,policy)
+        self.assertIn("StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock)",npc)
+        self.assertIn("InnPantry->SettlementId==SettlementId",npc)
+        self.assertIn("Preparing Pantry Supplies",npc)
+        self.assertIn("Preparing Tables for Restock",npc)
 
     def test_pantry_status_and_purchase_share_bounded_lookup(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
@@ -463,7 +473,7 @@ class InnkeeperIntegration(unittest.TestCase):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         for token in ("CommunityEvent::MusicNight","CommunityEvent::StoryCircle","CommunityEvent::CommunityToast","CommunityEvent::HarvestSupper","EventAttendance","EventFor(22"):
             self.assertIn(token,policy)
-        self.assertIn("if(bAtInn&&!bAmbientVisitor)",npc)
+        self.assertIn("if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry)",npc)
         self.assertIn("EventAttendance(Event,Patron,bAtInn)",npc)
         self.assertIn("CurrentInnCommunityEvent=NAME_None",npc)
         self.assertIn("SpeakerEvent==Other->GetInnCommunityEvent()",mode)
