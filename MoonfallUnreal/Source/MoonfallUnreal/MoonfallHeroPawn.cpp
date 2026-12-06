@@ -451,6 +451,11 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
  RunePanelFeedback=Ok?(bRuneForgeMode?FString::Printf(TEXT("Crafted %d runes; saved"),RuneForgeQuantity):FString(TEXT("Saved successfully"))):FString(TEXT("Action failed; no change saved"));
 }
+MoonfallRuneSockets::ForgeBatchQuote AMoonfallHeroPawn::GetRuneForgeQuote() const{
+ using namespace MoonfallRuneSockets;
+ if(!CanChangeRunes()||!bRuneForgeMode||RunePanelChoice<=0||RunePanelChoice>=RuneCount)return {};
+ return QuoteForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RunePanelChoice),RuneForgeQuantity);
+}
 int32 AMoonfallHeroPawn::GetAvailableRuneForgeQuantity() const{
  if(!CanChangeRunes()||RunePanelChoice<=0||RunePanelChoice>=MoonfallRuneSockets::RuneCount)return 0;
  return MoonfallRuneSockets::AvailableForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<MoonfallRuneSockets::Rune>(RunePanelChoice));
