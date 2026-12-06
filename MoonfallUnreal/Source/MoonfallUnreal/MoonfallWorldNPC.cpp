@@ -844,6 +844,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // Independent personality traits derived from stable authored identity.
   const FTCHARToUTF8 StableId(*ResidentId.ToString());
   const auto Profile=MoonfallWorldPolicy::PersonalityFor(MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
+  Context.prioritizeHomeRoutine=SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone();
+  Context.hour=ResidentHour(Context.hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()),Context.prioritizeHomeRoutine);
   Context.courage=bGuard?.95f:(bScout?.7f:Profile.Courage);
   Context.aggression=bGuard?.7f:.1f;
   Context.sociability=bMerchant?.8f:Profile.Sociability;
