@@ -5399,7 +5399,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
   bAtlasOpen = false;
   bQuestLogOpen = false;
-  QuestLogSelection = 0;
+  QuestLogSelection = 0; QuestLogRememberedId = -1;
   bInventoryScrollbarDragging = false;
   AtlasDiscoveredShrineLocations.Reset();
   AtlasDiscoveredShrineNames.Reset();
@@ -5631,6 +5631,9 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
  } else {
   // Returning to the chart from a regional quest selects its named region,
   // not any hidden dungeon coordinate. Clear stale travel/reader focus.
+  if(bQuestLogOpen){
+   QuestLogRememberedId=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);
+  }
   if(bQuestLogOpen&&!HasWaterProfessionsPage()){
    const int Zone=MoonfallQuestJournal::MapFocusRegion(GetActiveQuestMask(),QuestLogSelection);
    if(Zone>=0){
@@ -5643,7 +5646,8 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   }
   bQuestLogOpen=!bQuestLogOpen;
  }
- QuestLogSelection=0;
+ if(bQuestLogOpen)
+  QuestLogSelection=MoonfallQuestJournal::RestoreSelection(GetActiveQuestMask(),QuestLogRememberedId,QuestLogSelection);
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
  if(!bAtlasOpen||!bQuestLogOpen||(Direction!=1&&Direction!=-1)) return;
@@ -5878,6 +5882,8 @@ void AMoonfallHeroPawn::ToggleAtlas() {
    }
   }
  }
+ if(bAtlasOpen&&bQuestLogOpen)
+  QuestLogRememberedId=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);
  if(!bAtlasOpen)ReleaseBackpackPointer();
  bAtlasOpen = !bAtlasOpen;
  if(bAtlasOpen)NotifyGuardModalEntry(this);
@@ -9677,7 +9683,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (bQuestLogOpen) {
   bAtlasOpen = false;
   bQuestLogOpen = false;
-  QuestLogSelection = 0;
+  QuestLogSelection = 0; QuestLogRememberedId = -1;
   if (APlayerController* PC=Cast<APlayerController>(Controller)) PC->bShowMouseCursor=false;
  }
  // No new run and no loot reset. Prefer a fully restored on-disk checkpoint.
@@ -9723,7 +9729,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  bTalentWebOpen = false;bTalentRespecArmed=false;
  bCharacterStatsOpen=false;bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;
  bCharacterProfessionsPageOpen=false;bSpellBookOpen=false;
- bQuestLogOpen = false;QuestLogSelection = 0;
+ bQuestLogOpen = false;QuestLogSelection = 0; QuestLogRememberedId = -1;
  bCelestialWaitOpen=false;CelestialWaitStatus.Reset();
  bInventoryScrollbarDragging=false;
  ClearRingNavigationFocus();ClearRingPointerDrag();
