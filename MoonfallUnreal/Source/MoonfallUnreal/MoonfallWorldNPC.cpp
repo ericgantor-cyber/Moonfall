@@ -374,8 +374,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  {
   LastEnvironmentPresentationCue=NAME_None;
  }
- const bool bNearHero=FVector::DistSquared2D(HeroLocation,GetActorLocation())
-     < FMath::Square(420.f);
+ const bool bNearHero=MoonfallNpcPolicy::NearbyHero(
+     FVector::DistSquared2D(HeroLocation,GetActorLocation()),
+     HeroLocation.Z-GetActorLocation().Z);
  bool bRoutineHome=false;
  LivingIntent.Reset();
  bReviewingCombatReport=false;
@@ -501,6 +502,15 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(*Variant){
     const FName Candidate(UTF8_TO_TCHAR(Variant));
     if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+   }
+   // Prefer a compatible relationship-aware greeting only for an attentive
+   // nearby resident, leaving ordinary gestures as the fallback.
+   if(Type==Gesture::Attentive&&bNearHero){
+    const char* Greeting=BondGreeting(HeroBond,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId));
+    if(*Greeting){
+     const FName Candidate(UTF8_TO_TCHAR(Greeting));
+     if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+    }
    }
   }
  }
