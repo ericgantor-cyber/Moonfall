@@ -222,11 +222,13 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  if(!bKnown||Delta!=0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
-  // Session-only memory attached to the existing bounded relationship edge.
+  // Durable memory attached to the existing bounded relationship edge.
   if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;
   const FTCHARToUTF8 ContextText(*SharedContext.ToString());
   if(bSharedActivity&&(Outcome==SocialOutcome::Ordinary||Outcome==SocialOutcome::Solidarity)
-     &&IsRememberableSharedContext(ContextText.Get()))R.LastSharedContext=SharedContext;
+     &&IsRememberableSharedContext(ContextText.Get())&&R.LastSharedContext!=SharedContext){
+   R.LastSharedContext=SharedContext;Session->bDirty=true;
+  }
   if(OutOutcome){
    if(Outcome==SocialOutcome::FriendlyConflict)*OutOutcome=FName(TEXT("FriendlyConflict"));
    else if(Outcome==SocialOutcome::Disappointment)*OutOutcome=FName(TEXT("Disappointment"));
