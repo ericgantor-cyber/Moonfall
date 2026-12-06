@@ -1005,6 +1005,10 @@ public:
  // Transient navigation bookmarks; never serialized with hero progression.
  int32 MasterMenuQuestBookmark=INDEX_NONE;
  int32 MasterMenuTalentBookmark=INDEX_NONE,MasterMenuTalentFirstTier=1;
+ int32 MasterMenuCharacterBookmark=0,MasterMenuProfessionScroll=0;
+ int32 MasterMenuChronicleRegion=INDEX_NONE,MasterMenuChronicleChapter=INDEX_NONE;
+ bool bMasterMenuChronicleFocused=false;
+ void RestoreMasterMenuBookmark(int32 Target);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bInventoryOpen = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bCharacterStatsOpen = false;
  // Separate spell book page inside the existing B/Select inventory modal.
