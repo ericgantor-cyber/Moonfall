@@ -1649,6 +1649,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(EveningChoice==MoonfallWorldPolicy::EveningChoice::StayHome)continue;
     if(EveningChoice==MoonfallWorldPolicy::EveningChoice::Socialize)VisitActivity=MoonfallInnkeeper::PatronActivity::Socialize;
    }
+   // A deferred order cannot reserve a station or delay personal nourishment.
+   if((VisitActivity==MoonfallInnkeeper::PatronActivity::Meal||VisitActivity==MoonfallInnkeeper::PatronActivity::Drink)
+       &&Guest->HasDeferredInnVisit(Now,VisitActivity==MoonfallInnkeeper::PatronActivity::Drink))continue;
    uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
    const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
    for(uint32 Attempt=0;Attempt<UE_ARRAY_COUNT(Stations);++Attempt){
