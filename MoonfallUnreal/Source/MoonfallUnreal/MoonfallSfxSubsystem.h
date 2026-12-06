@@ -62,6 +62,9 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> DialogueVoice;
  TWeakObjectPtr<APawn> DialogueListener;
  TWeakObjectPtr<AActor> DialogueSpeaker;
+ double DialogueStartedAt=-1.0;
+ double DialogueDeadline=-1.0;
+ bool IsDialogueExpired(double AudioNow) const;
  void DetachDialogueVoice();
  void ClearDialogue();
  void OnDialogueFinished(UAudioComponent* FinishedVoice);
