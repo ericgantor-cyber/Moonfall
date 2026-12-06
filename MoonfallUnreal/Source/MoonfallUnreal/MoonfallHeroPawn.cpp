@@ -85,6 +85,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallGroundLoot.h"
+#include "MoonfallLootPickupPolicy.h"
 #include "EngineUtils.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -7646,27 +7647,40 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   }
   return;
  }
- if (!bWorldProgressInitialized) return;
+ if (!bWorldProgressInitialized || GetWorld()->IsPaused()) return;
  // No arbitrary six-drop or candidate cap: nearby loot remains collectible.
  // World scans happen at a throttled interval for automatic collection.
  const FVector HeroPosition = GetActorLocation();
  if (HeroPosition.ContainsNaN()) return;
  const float PickupRangeSq = FMath::Square(250.f);
  // Most pickups fit on the stack; larger groups still grow without a hard cap.
- TArray<AMoonfallGroundLoot*, TInlineAllocator<16>> NearbyLoot;
+ struct FPickupCandidate {
+  TWeakObjectPtr<AMoonfallGroundLoot> Loot;
+  MoonfallLootPickup::FOrder Order;
+ };
+ TArray<FPickupCandidate, TInlineAllocator<16>> NearbyLoot;
  for (TActorIterator<AMoonfallGroundLoot> It(GetWorld()); It; ++It) {
   AMoonfallGroundLoot* Candidate = *It;
-  if (!IsValid(Candidate) || Candidate->GetItemCode() <= 0) continue;
+  if (!IsValid(Candidate) || Candidate->IsActorBeingDestroyed() || Candidate->GetItemCode() <= 0) continue;
   const FVector LootPosition = Candidate->GetActorLocation();
   if (LootPosition.ContainsNaN() || FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f) continue;
-  const float DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
+  const double DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
   if (!FMath::IsFinite(DistanceSq) || DistanceSq > PickupRangeSq) continue;
-  NearbyLoot.Add(Candidate);
+  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()}});
  }
- // The loot actor performs the authoritative distance, cover and inventory checks.
- // Rejected or blocked loot stays in the world; auto-equip is never triggered.
- for (AMoonfallGroundLoot* Loot : NearbyLoot) {
-  if (IsValid(Loot)) Loot->TryCollect();
+ // Nearest eligible drop wins when only a few bag slots remain. Snapshot
+ // distances and weak references before sorting; callbacks cannot invalidate
+ // the comparator or make a removed actor eligible for a second pickup.
+ NearbyLoot.Sort([](const FPickupCandidate& A,const FPickupCandidate& B){
+  return MoonfallLootPickup::Before(A.Order,B.Order);
+ });
+ UWorld* PickupWorld=GetWorld();
+ for (const FPickupCandidate& Candidate : NearbyLoot) {
+  if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=PickupWorld
+      ||!GetWorld()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+      ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!HasBagRoom())break;
+  // Rejected or blocked loot stays in the world; auto-equip is never triggered.
+  if (AMoonfallGroundLoot* Loot=Candidate.Loot.Get();IsValid(Loot)) Loot->TryCollect();
  }
 }
 
