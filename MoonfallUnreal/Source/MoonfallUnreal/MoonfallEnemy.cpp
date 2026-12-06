@@ -1333,8 +1333,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   BossWarningEndTime = -1.f;
   // Heavy elite crushes demand recovery, leaving a counterattack window.
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
-  const float RecoveryCooldown = FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f;
-  const float AttackRecoveryAt = Now + RecoveryCooldown + ((bElite || bBoss) && CurrentAttackMultiplier > 2.f ? 1.0f : 0.f);
+  const int32 RegionalRecoveryMove=bBoss&&!DungeonBossFamily.IsNone()
+      &&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))) && DivineBossId.IsNone()
+      &&DivineGod==MoonfallDivineAbilities::God::None && !bDivineSignatureActive
+      &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
+  const float AttackRecoveryAt = Now + MoonfallBossPhase::AttackRecovery(
+      AttackCooldown,CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove);
   NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);
   // Resolve the committed support action instead of firing a projectile.
   if(bSupportCastCommitted){
