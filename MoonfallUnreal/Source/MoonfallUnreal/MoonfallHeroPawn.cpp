@@ -4242,6 +4242,9 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
  bLethal=bWouldKill;
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
+ if(Resident->bAmbientVisitor&&Resident->bSupplyCaravan)
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+   Mode->NotifySupplyCaravanHit(this,Resident);
  if(bWouldKill){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->PublishResidentKillWitnesses(this,Resident);
