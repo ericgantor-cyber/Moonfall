@@ -7,6 +7,24 @@ class EquipmentStatSafety(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+    def test_adult_modular_body_coverage_is_opt_in_and_visual_only(self):
+        header = HEADER.read_text(encoding="utf-8")
+        self.assertIn("bEnableAdultModularWardrobe=false", header)
+        body = self.source.split("bool AMoonfallHeroPawn::SetCustomPlayerBodyCoverage(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        for token in ("!IsLocallyControlled()", "!bEnableAdultModularWardrobe",
+                      "!HasCustomPlayerPhysique()", "!IsValid(Body)||!Body->IsRegistered()",
+                      "Moonfall.ModularAdultBody",
+                      "Moonfall.ModularOuterGarment", "Moonfall.ModularUnderGarment",
+                      "Coverage==EMoonfallBodyCoverage::Unclothed&&!bAllowAdultUnclothed",
+                      "Part==Body", "Asset->GetSkeleton()!=BodyAsset->GetSkeleton()",
+                      "Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision",
+                      "Outer.IsEmpty()||Under.IsEmpty()"):
+            self.assertLess(body.index(token), body.index("Part->SetVisibility("))
+        for forbidden in ("SetSkeletalMesh(", "GetValidatedEquipmentCodes(", "Unequip",
+                          "SaveWorldProgress(", "Body->SetVisibility", "SetCollisionEnabled("):
+            self.assertNotIn(forbidden, body)
+
     def test_set_preview_cache_tracks_selection_and_loadout(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         preview = hud.split("const uint64 SetLoadout", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
