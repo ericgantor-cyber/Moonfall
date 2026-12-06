@@ -83,7 +83,11 @@ bool UMoonfallLivingWorldSubsystem::GetRumor(FName Npc,FName RumorId,FMoonfallWo
 }
 bool UMoonfallLivingWorldSubsystem::StoreRumor(FName Npc,const FMoonfallWorldRumor& Rumor){
  if(Npc.IsNone()||Rumor.ExpiresAt<=Now())return false;
- auto* List=Knowledge.Find(Npc);if(!List){if(Knowledge.Num()>=512)return false;List=&Knowledge.Add(Npc);}
+ auto* List=Knowledge.Find(Npc);if(!List){if(Knowledge.Num()>=512){
+  const double Time=Now();
+  for(auto It=Knowledge.CreateIterator();It;++It){It.Value().RemoveAll([Time](const auto& R){return R.ExpiresAt<=Time;});if(It.Value().IsEmpty())It.RemoveCurrent();}
+  if(Knowledge.Num()>=512)return false;
+ }List=&Knowledge.Add(Npc);}
  const double Time=Now();List->RemoveAll([Time](const auto& R){return R.ExpiresAt<=Time;});
  for(auto& R:*List)if(R.RumorId==Rumor.RumorId){if(R.bDirectWitness||(R.bWitnessReport&&!Rumor.bDirectWitness)||(R.Confidence>=Rumor.Confidence&&!Rumor.bWitnessReport&&!Rumor.bDirectWitness))return false;R=Rumor;return true;}
  // Never evict a direct witness record to make room for gossip.
