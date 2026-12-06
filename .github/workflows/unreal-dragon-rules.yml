@@ -5,6 +5,7 @@ on:
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragons.h'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDungeonLayout.*'
       - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.cpp'
       - 'tools/test_unreal_dragons.cpp'
       - '.github/workflows/unreal-dragon-rules.yml'
   workflow_dispatch:

@@ -114,6 +114,18 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
  return FString();
 }
 
+AMoonfallWorldNPC* AMoonfallUnrealGameMode::FindInnPantry(FName ResidentId,FName SettlementId) const {
+ if(ResidentId.IsNone())return nullptr;
+ AMoonfallWorldNPC* Found=nullptr;
+ for(const auto& Ref:LivingResidents){
+  auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bResidentDefeated||!Inn->IsInnkeeper()
+     ||Inn->GetWorld()!=GetWorld()||Inn->ResidentId!=ResidentId||Inn->SettlementId!=SettlementId)continue;
+  if(Found)return nullptr; // Ambiguous identity must not charge the wrong inn.
+  Found=Inn;
+ }
+ return Found;
+}
 void AMoonfallUnrealGameMode::RegisterLivingResident(AMoonfallWorldNPC* Resident) {
  if (!IsValid(Resident) || Resident->IsActorBeingDestroyed()
      || Resident->bAmbientVisitor) return;
@@ -974,6 +986,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-2;
+ int32 SelectedNewsPriority=0;
  bool bSelectedNews=false,bSelectedRival=false;
  FName SelectedContext=NAME_None;
  const auto IsDining=[](const FString& Intent){
@@ -1069,9 +1082,26 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   BestDistance=Distance;
   Listener=Other;
   bSelectedNews=bNews;bSelectedRival=false;
+  SelectedNewsPriority=bNews?Priority:0;
   SelectedContext=Context;
  }
  if (!Listener) return;
+ const auto SetPeerLine=[&](FName Tone,FName Context){
+  const FTCHARToUTF8 ToneText(*Tone.ToString()),ContextText(*Context.ToString());
+  const unsigned LineVariant=SpeakerSeed+ChoiceWindow;
+  Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::PeerDialogueLine(
+      ToneText.Get(),ContextText.Get(),LineVariant)));
+  const auto Reply=MoonfallWorldPolicy::PeerConversationReply(ToneText.Get(),ContextText.Get(),LineVariant);
+  Speaker->LastPeerReplyLine=*Reply.Listener?FText::FromString(UTF8_TO_TCHAR(Reply.Listener)):FText::GetEmpty();
+  Speaker->LastPeerClosingLine=*Reply.Closing?FText::FromString(UTF8_TO_TCHAR(Reply.Closing)):FText::GetEmpty();
+  // This lambda is invoked only after an existing verified social exchange.
+  // Avoidance is not a mutual conversation; do not acquire a look target.
+  if(Context!=FName(TEXT("Avoidance"))&&IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()
+     &&IsValid(Listener)&&!Listener->IsActorBeingDestroyed()){
+   if(IsValid(Speaker->CharacterRig))Speaker->CharacterRig->SetSocialAttention(Listener,3.0);
+   if(IsValid(Listener->CharacterRig))Listener->CharacterRig->SetSocialAttention(Speaker,3.0);
+  }
+ };
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
  Params.AddIgnoredActor(Speaker);
  Params.AddIgnoredActor(Listener);
@@ -1086,6 +1116,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(Society->TryResidentTruce(Speaker->ResidentId,Listener->ResidentId,TruceRoll)){
    Speaker->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
    Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   SetPeerLine(FName(TEXT("Reserved")),FName(TEXT("Truce")));
    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Reserved")),FName(TEXT("Truce")));
    return;
   }
@@ -1099,6 +1130,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const auto ListenerReaction=RivalEncounterReaction(B,A);
   Speaker->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(SpeakerReaction))),SocialReactionDuration(SpeakerReaction,SpeakerProfile.Kind));
   Listener->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(ListenerReaction))),SocialReactionDuration(ListenerReaction,RivalProfile.Kind));
+  SetPeerLine(Tone,FName(TEXT("Avoidance")));
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("Avoidance")));
   return;
  }
@@ -1109,9 +1141,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const auto ListenerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableListener.Get());
   const unsigned Roll=HashCombine(HashCombine(SpeakerSeed,ListenerSeed),
       GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0)));
-  FName Outcome=NAME_None;
+  FName Outcome=NAME_None,PreviousSharedContext=NAME_None;
+  int32 PreviousSharedCount=0,PreviousSharedMask=0;
   if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
-       SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome))return;
+       SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome,SelectedContext,&PreviousSharedContext,&PreviousSharedCount,&PreviousSharedMask))return;
   int32 Attitude=0,Reverse=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,Attitude);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,Reverse);
@@ -1135,6 +1168,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent),
       Speaker->IsAffectionReady()&&Listener->IsAffectionReady(),ListenerFeeling.Get(),SpeakerFeeling.Get(),SpeakerProfile,Roll)){
    Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   SetPeerLine(Tone,FName(TEXT("FriendlySupport")));
    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("FriendlySupport")));
    return;
   }
@@ -1148,10 +1182,16 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   // Occasionally a nearby friend may feel left out after actually seeing
   // a friendly exchange. Bound the observer search and both witness visibility tests.
   // No relationship penalty, forced interaction or new gameplay target.
+  TWeakObjectPtr<AMoonfallWorldNPC> GroupListener;
   const bool bJealousyWindow=Outcome.IsNone()&&Mutual>=15&&Roll%8u==2u;
   const bool bEmpathyWindow=SocialResult==SocialOutcome::Disagreement||SocialResult==SocialOutcome::FriendlyConflict
       ||SocialResult==SocialOutcome::Rivalry||SocialResult==SocialOutcome::Reconciliation;
-  if((bJealousyWindow||bEmpathyWindow)&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
+  const bool bPublicGroup=Outcome.IsNone()&&!bJealousyWindow&&!bEmpathyWindow&&Roll%4u==0u
+      &&(SelectedContext==FName(TEXT("CommunityGathering"))||SelectedContext==FName(TEXT("InnGathering"))
+         ||SelectedContext==FName(TEXT("SharedInterest")))
+      &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent)
+      &&!IsWorking(SpeakerIntent)&&!IsWorking(Listener->LivingIntent);
+  if((bJealousyWindow||bEmpathyWindow||bPublicGroup)&&Speaker->IsAffectionReady()&&Listener->IsAffectionReady()){
    for(int32 Offset=0;Offset<FMath::Min(8,Candidates.Num());++Offset){
     auto* Observer=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
     if(!IsValid(Observer)||Observer==Speaker||Observer==Listener||Observer->IsActorBeingDestroyed()
@@ -1173,13 +1213,19 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
     const unsigned WitnessRoll=HashCombine(ObserverSeed,Roll);
     const bool bJealous=bJealousyWindow&&MayFeelEitherSocialJealousy(Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,Mutual,ObserverProfile,WitnessRoll);
     const auto Empathy=bEmpathyWindow?ResolveWitnessEmpathy(SocialResult,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll):WitnessEmpathy::None;
-    if(!bJealous&&Empathy==WitnessEmpathy::None)continue;
-    const FName WitnessReaction=bJealous?FName(TEXT("Jealous")):FName(UTF8_TO_TCHAR(WitnessEmpathyName(Empathy)));
+    const bool bGroup=MayJoinPublicConversation(bPublicGroup,Outcome.IsNone(),
+        !Observer->bAmbientVisitor,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll)
+        &&ChoosesSocialContact(SpeakerProfile,ReverseAttachment,true,HashCombine(SpeakerSeed,WitnessRoll))
+        &&ChoosesSocialContact(ListenerProfile,ReverseOtherTrust,true,HashCombine(ListenerSeed,WitnessRoll));
+    if(!bJealous&&Empathy==WitnessEmpathy::None&&!bGroup)continue;
+    const FName WitnessReaction=bGroup?NAME_None:bJealous?FName(TEXT("Jealous")):FName(UTF8_TO_TCHAR(WitnessEmpathyName(Empathy)));
     FCollisionQueryParams WitnessParams(SCENE_QUERY_STAT(MoonfallSocialWitnessLOS),false);
     WitnessParams.AddIgnoredActor(Observer);WitnessParams.AddIgnoredActor(Speaker);WitnessParams.AddIgnoredActor(Listener);
     if(!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,SpeakerLocation+EyeOffset,ECC_Visibility,WitnessParams)
-        &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams))
-     Observer->RecordAmbientSocialReaction(WitnessReaction,ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
+        &&!World->LineTraceTestByChannel(ObserverLocation+EyeOffset,Listener->GetActorLocation()+EyeOffset,ECC_Visibility,WitnessParams)){
+     if(bGroup)GroupListener=Observer;
+     else Observer->RecordAmbientSocialReaction(WitnessReaction,ObserverProfile.Kind==Temperament::Proud?20.0:12.0);
+    }
     break;
    }
   }
@@ -1197,20 +1243,75 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const bool bMutualTouch=bSafeGesture
       &&ChoosesAffection(SpeakerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(SpeakerSeed,ChoiceWindow,11u))
       &&ChoosesAffection(ListenerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(ListenerSeed,ChoiceWindow,11u));
+  // Established partners can exchange romantic words as well as gestures.
+  const bool bMutualWords=bRomantic&&bSafeGesture
+      &&ChoosesRomanticConversation(SpeakerProfile,TouchTrust,3,PersonalChoiceRoll(SpeakerSeed,ChoiceWindow,17u))
+      &&ChoosesRomanticConversation(ListenerProfile,TouchTrust,3,PersonalChoiceRoll(ListenerSeed,ChoiceWindow,17u));
+  const auto Words=PartnerWords(bRomantic,Mutual,
+      bSafeGesture&&!IsWorking(SpeakerIntent)&&!IsWorking(Listener->LivingIntent)
+      &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent),bMutualWords,Roll);
+  if(Words!=RomanticExchange::None){
+   const FName Cue=Words==RomanticExchange::Love?FName(TEXT("Love")):FName(TEXT("Flirt"));
+   Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
+   Speaker->PresentAffection(Listener,Cue);
+   if(IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()&&IsValid(Listener)&&!Listener->IsActorBeingDestroyed()){
+    // The existing mutually willing partner exchange determines eligibility.
+    // Keep the authored Love/Flirt montage and event contract unchanged.
+    const FName HistoryContext=Words==RomanticExchange::Love
+        ?FName(UTF8_TO_TCHAR(PartnerHistoryContext(bRomantic,Mutual,true,PreviousSharedCount,PreviousSharedMask))):Cue;
+    SetPeerLine(FName(TEXT("Romantic")),Cue);
+    if(HistoryContext!=Cue){
+     const FTCHARToUTF8 ContextText(*HistoryContext.ToString());
+     Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(PeerDialogueLine("Romantic",ContextText.Get(),SpeakerSeed+ChoiceWindow)));
+    }
+    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Romantic")),Cue);
+   }
+   return;
+  }
   const auto Gesture=AmbientAffection(TouchTrust,Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bMutualTouch,Roll);
   if(const char* GestureName=AffectionName(Gesture)){
    Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
    Speaker->PresentAffection(Listener,FName(UTF8_TO_TCHAR(GestureName)));
    return;
   }
-  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
-      !Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
+  FName SpeechContext=!Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext;
+  const FTCHARToUTF8 PreviousContextText(*PreviousSharedContext.ToString());
+  const char* Recalled=RecallSharedContext(PreviousContextText.Get(),Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll);
+  if(*Recalled)SpeechContext=FName(UTF8_TO_TCHAR(Recalled));
+  const char* History=RecallSharedHistory(PreviousSharedCount,PreviousSharedMask,Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll);
+  if(*History)SpeechContext=FName(UTF8_TO_TCHAR(History));
+  SetPeerLine(Tone,SpeechContext);
+  // Only the ordinary public-speech path can publish a third participant.
+  // Defer the optional callback until after the original speaker event.
+  const TWeakObjectPtr<AMoonfallWorldNPC> SafeSpeaker(Speaker),SafeListener(Listener);
+  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,SpeechContext);
+  auto* Observer=GroupListener.Get();
+  if(IsValid(Observer)&&!Observer->IsActorBeingDestroyed()&&SafeSpeaker.IsValid()&&SafeListener.IsValid()
+     &&!SafeSpeaker->IsActorBeingDestroyed()&&!SafeListener->IsActorBeingDestroyed()
+     &&Observer->IsAffectionReady()&&SafeSpeaker->IsAffectionReady()&&SafeListener->IsAffectionReady()
+     &&Observer->SettlementId==SafeSpeaker->SettlementId&&Observer->SettlementId==SafeListener->SettlementId
+     &&FVector::DistSquared(Observer->GetActorLocation(),SafeSpeaker->GetActorLocation())<=FMath::Square(220.0)
+     &&FVector::DistSquared(Observer->GetActorLocation(),SafeListener->GetActorLocation())<=FMath::Square(220.0)){
+   const FTCHARToUTF8 ContextText(*SpeechContext.ToString());
+   Observer->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(GroupListenerLine(ContextText.Get(),Roll)));
+   Observer->LastPeerReplyLine=FText::GetEmpty();Observer->LastPeerClosingLine=FText::GetEmpty();
+   Observer->RecordAmbientSocialReaction(FName(TEXT("Comfortable")),8.0);
+   if(IsValid(Observer->CharacterRig))Observer->CharacterRig->SetSocialAttention(SafeSpeaker.Get(),3.0);
+   Observer->OnAmbientGroupListener(SafeSpeaker->ResidentId,SafeListener->ResidentId,SpeechContext);
+  }
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
+ if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+ int32 NewsTrust=0,NewsReverse=0;
+ Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,NewsTrust);
+ Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,NewsReverse);
+ const int32 NewsMutual=FMath::Min(NewsTrust,NewsReverse);
+ const FName NewsTone=NewsMutual>=60?FName(TEXT("Friend")):NewsMutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
+ SetPeerLine(NewsTone,SelectedNewsPriority>=156?FName(TEXT("Warning")):FName(TEXT("News")));
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
@@ -1588,17 +1689,20 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Build one bounded per-settlement inn index from the existing weak registry.
  // Only the first valid authored inn per settlement is used; no world actor scan.
  TMap<FName,FVector> InnHomes;
+ TMap<FName,TWeakObjectPtr<AMoonfallWorldNPC>> InnPantries;
  for(const auto& Ref:LivingResidents){
-  const auto* Inn=Ref.Get();
-  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
+  auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bResidentDefeated||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
      ||Inn->SettlementId.IsNone()||Inn->ResidentId.IsNone()||Inn->SocialRole!=FName(TEXT("Innkeeper"))
      ||Inn->AuthoredHomeLocation.ContainsNaN()||InnHomes.Contains(Inn->SettlementId))continue;
   InnHomes.Add(Inn->SettlementId,Inn->AuthoredHomeLocation);
+  InnPantries.Add(Inn->SettlementId,Inn);
  }
  // Allocate distinct gathering stations in stable registry order, not rotating
  // update order. Excess visitors remain at home rather than crowding a station.
  TMap<FName,uint8> InnOccupiedStations;
  TMap<const AMoonfallWorldNPC*,FVector> InnStations;
+ TMap<const AMoonfallWorldNPC*,MoonfallInnkeeper::PatronActivity> InnPlannedOrders;
  // One lead nomination per settlement, chosen during the existing station
  // allocation, not by a separate actor scan or a new performer spawn.
  TMap<FName,const AMoonfallWorldNPC*> InnEventLeads;
@@ -1612,14 +1716,32 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   for(int32 Pass=0;Pass<2;++Pass){
   for(const auto& Ref:LivingResidents){
    const auto* Guest=Ref.Get();
-   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
+   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bResidentDefeated||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
       ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
    const FName Role=Guest->SocialRole;
    if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;
+   if(Role==FName(TEXT("Guest"))&&!Guest->bGuestRoomAssigned)continue;
    if(Role!=FName(TEXT("Guest"))&&Role!=FName(TEXT("Citizen"))&&Role!=FName(TEXT("Scholar"))
       &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
    const FVector* Inn=InnHomes.Find(Guest->SettlementId);
    if(!Inn||FMath::Abs(Inn->Z-Guest->AuthoredHomeLocation.Z)>50.f)continue;
+    const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+    const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
+    const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
+   // Only active visitors occupy seats; residents at home do not reserve them.
+   if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::None)continue;
+   auto VisitActivity=ScheduledPatron;
+   if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize){
+    const FTCHARToUTF8 StableVisitor(*Guest->ResidentId.ToString());
+    const auto VisitorSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableVisitor.Get());
+    const unsigned VisitDay=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
+    const auto EveningChoice=MoonfallWorldPolicy::DailyEveningChoice(VisitorSeed,VisitDay,ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink);
+    if(EveningChoice==MoonfallWorldPolicy::EveningChoice::StayHome)continue;
+    if(EveningChoice==MoonfallWorldPolicy::EveningChoice::Socialize)VisitActivity=MoonfallInnkeeper::PatronActivity::Socialize;
+   }
+   // A deferred order cannot reserve a station or delay personal nourishment.
+   if((VisitActivity==MoonfallInnkeeper::PatronActivity::Meal||VisitActivity==MoonfallInnkeeper::PatronActivity::Drink)
+       &&Guest->HasDeferredInnVisit(Now,VisitActivity==MoonfallInnkeeper::PatronActivity::Drink))continue;
    uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
    const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
    for(uint32 Attempt=0;Attempt<UE_ARRAY_COUNT(Stations);++Attempt){
@@ -1630,9 +1752,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
-    const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
-    const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
-    const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
+    InnPlannedOrders.Add(Guest,VisitActivity);
     if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink){
      const FTCHARToUTF8 StableSettlement(*Guest->SettlementId.ToString());
      const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
@@ -1686,7 +1806,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
-      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));
+      const auto PlannedOrder=InnPlannedOrders.FindRef(NPC);
+      const auto* OrderPantry=InnPantries.FindRef(NPC->SettlementId).Get();
+      const bool bInnReady=InnStations.Contains(NPC)&&IsValid(OrderPantry)&&!OrderPantry->IsActorBeingDestroyed()
+          &&!OrderPantry->bResidentDefeated&&OrderPantry->GetInnPortions(Now)>0;
+      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC),
+          bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Meal,
+          bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Drink);
       if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
       const int32 Bond=NPC->GetBondWithHero(Hero);
@@ -1721,13 +1847,24 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC);
+          Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC,
+          InnPantries.FindRef(NPC->SettlementId).Get());
+      // Existing focused conversation selection, no new target search or LOS trace.
+      if(IsValid(NPC)&&!NPC->IsActorBeingDestroyed()&&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()
+         &&Hero->bResidentContextOpen&&Hero->FocusedResident.Get()==NPC&&!bCombatNearby
+         &&IsValid(NPC->CharacterRig)&&NPC->CharacterRig->AnimationState==EMoonfallAnimationState::Social)
+       NPC->CharacterRig->SetSocialAttention(Hero,5.0);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
                Now-NPC->LastDangerAt)==MoonfallLivingSimulation::EAlertReaction::Normal
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
           && NPC->LivingIntent!=TEXT("Resting in Lodging")
+          && NPC->LivingIntent!=TEXT("Changing for Bed")
+          && NPC->LivingIntent!=TEXT("Relaxing before Sleep")
+          && NPC->LivingIntent!=TEXT("Checking In at Inn")
+          && NPC->LivingIntent!=TEXT("Walking to Inn Reception")
+          && NPC->LivingIntent!=TEXT("Approaching Inn Entrance")
           && NPC->LivingIntent!=TEXT("Resting at the Inn") && NPC->LivingIntent!=TEXT("Resting after Kitchen Shift")
           && NPC->LivingIntent!=TEXT("Resting after Housekeeping Shift")
           && NPC->LivingIntent!=TEXT("Sheltering Guests") && NPC->LivingIntent!=TEXT("Securing the Kitchen")

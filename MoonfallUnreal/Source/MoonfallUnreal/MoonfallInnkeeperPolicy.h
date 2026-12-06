@@ -41,7 +41,67 @@ static_assert(StaffWork(StaffRole::Keeper,DutyState::Evening,0,true)==StaffActio
 static_assert(StaffWork(StaffRole::Cook,DutyState::Emergency,0,true)==StaffAction::None,"Danger interrupts work cues");
 static_assert(StaffWork(StaffRole::Maid,DutyState::Rest,0,true)==StaffAction::None,"Rest interrupts work cues");
 static_assert(StaffWork(StaffRole::Keeper,DutyState::Supper,0,false)==StaffAction::None,"Conversation interrupts work cues");
+// Low stock redirects an existing safe shift, never a rest/emergency shift.
+constexpr StaffAction StockAwareWork(StaffRole Role,StaffAction Work,int Stock){
+ if(Stock<0||Work==StaffAction::None)return Work;
+ // During a safe kitchen shift an urgent shortage takes precedence over
+ // routine cleaning; rest, danger and unavailable staff still return None.
+ if(Role==StaffRole::Cook&&Stock<=2&&(Work==StaffAction::Cook||Work==StaffAction::Prep||Work==StaffAction::Clean))return StaffAction::Cook;
+ if(Stock==0&&Work==StaffAction::Serve)return Role==StaffRole::Keeper?StaffAction::Inspect:StaffAction::SetTables;
+ if(Stock==0&&Role==StaffRole::Keeper&&Work==StaffAction::Welcome)return StaffAction::Inspect;
+ return Work;
+}
+static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect,"Empty pantry cannot serve");
+static_assert(StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables,"Prepare tables while waiting");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Prep,2)==StaffAction::Cook,"Prepare low-stock pantry");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction::Cook,"Empty pantry outranks routine kitchen cleaning");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean,"Normal kitchen cleaning preserved");
+static_assert(StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None,"Never override an unsafe shift");
+static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve,"Normal service");
+// Check-in is separate from meal stock and player room purchases.
+enum class GuestArrivalStage { Approach, Reception, Assigned };
+constexpr float GuestCheckInSeconds=3.f;
+constexpr GuestArrivalStage GuestArrival(bool assigned,bool atReception,float now,float started){
+ if(assigned)return GuestArrivalStage::Assigned;
+ if(!atReception||!(now>=0.f&&now<100000000.f))return GuestArrivalStage::Approach;
+ return started>=0.f&&started<=now&&now-started>=GuestCheckInSeconds
+     ?GuestArrivalStage::Assigned:GuestArrivalStage::Reception;
+}
+static_assert(GuestArrival(false,false,10.f,0.f)==GuestArrivalStage::Approach);
+static_assert(GuestArrival(false,true,10.f,-1.f)==GuestArrivalStage::Reception);
+static_assert(GuestArrival(false,true,12.f,10.f)==GuestArrivalStage::Reception);
+static_assert(GuestArrival(false,true,13.f,10.f)==GuestArrivalStage::Assigned);
+static_assert(GuestArrival(true,false,0.f,-1.f)==GuestArrivalStage::Assigned);
+// Lodging is a noncombat routine: arrive, change out of travel clothes, rest.
+enum class LodgingStage { Dressed, Changing, Relaxing, Resting };
+constexpr float LodgingChangeSeconds=4.f;
+constexpr float LodgingRelaxSeconds=6.f;
+constexpr LodgingStage LodgingAt(bool safeAtLodging,float now,float started){
+ if(!safeAtLodging||!(now>=0.f&&now<100000000.f))return LodgingStage::Dressed;
+ return !(started>=0.f&&started<=now)||now-started<LodgingChangeSeconds
+     ?LodgingStage::Changing:now-started<LodgingChangeSeconds+LodgingRelaxSeconds
+     ?LodgingStage::Relaxing:LodgingStage::Resting;
+}
+static_assert(LodgingAt(true,10.f,-1.f)==LodgingStage::Changing);
+static_assert(LodgingAt(true,13.f,10.f)==LodgingStage::Changing);
+static_assert(LodgingAt(true,14.f,10.f)==LodgingStage::Relaxing);
+static_assert(LodgingAt(true,19.f,10.f)==LodgingStage::Relaxing);
+static_assert(LodgingAt(true,20.f,10.f)==LodgingStage::Resting);
+static_assert(LodgingAt(false,14.f,10.f)==LodgingStage::Dressed);
+static_assert(LodgingAt(true,9.f,10.f)==LodgingStage::Changing);
 enum class PatronActivity { None, Meal, Drink, Socialize };
+ // Finite presentation for an already accounted serving. It never grants food,
+ // repeats a transaction or extends the patron's scheduled visit.
+ constexpr float ServingPresentationSeconds(PatronActivity Activity){
+  return Activity==PatronActivity::Meal?12.f:Activity==PatronActivity::Drink?8.f:0.f;
+ }
+ constexpr bool ServingPresentationActive(PatronActivity Activity,float Now,float ServedAt){
+  const float Duration=ServingPresentationSeconds(Activity);
+  return Duration>0.f&&ServedAt>=0.f&&Now>=ServedAt&&Now-ServedAt<Duration;
+ }
+ static_assert(ServingPresentationActive(PatronActivity::Meal,21.f,10.f)&&!ServingPresentationActive(PatronActivity::Meal,22.f,10.f),"Meals finish after twelve seconds");
+ static_assert(ServingPresentationActive(PatronActivity::Drink,17.f,10.f)&&!ServingPresentationActive(PatronActivity::Drink,18.f,10.f),"Drinks finish after eight seconds");
+ static_assert(!ServingPresentationActive(PatronActivity::Meal,9.f,10.f)&&!ServingPresentationActive(PatronActivity::Socialize,10.f,10.f),"No invalid serving presentation");
 constexpr PatronActivity PatronFor(float Hour,unsigned Seed,bool Eligible,bool Safe){
  if(!Eligible||!Safe)return PatronActivity::None;
  // Stagger arrival waves so the common room does not fill at once.

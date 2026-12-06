@@ -1209,7 +1209,12 @@ void AMoonfallCombatHUD::DrawHUD()
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
    if(Hero->bResidentTopicsMenu)DisplayContext=TEXT("CONVERSATION | Choose a topic");
-   if(Hero->bInnDrinksMenu)DisplayContext=Hero->GetInnDrinkStatus().IsEmpty()?TEXT("TAVERN | Choose a drink"):Hero->GetInnDrinkStatus();
+   if(!Hero->bResidentTopicsMenu&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu&&!Hero->bResidentCompanionMenu
+      &&(Hero->CanOpenInnServices()||Hero->CanOpenCookServices()))DisplayContext=Hero->GetInnPantryStatus();
+   if(Hero->bInnDrinksMenu){
+    const FString DrinkStatus=Hero->GetInnDrinkStatus();
+    DisplayContext=DrinkStatus.IsEmpty()?Hero->GetInnPantryStatus():DrinkStatus;
+   }
    if(bDragonWarden||bDragonClue) {
     const int State=IslandPreview->GetDragonQuestState(Resident->DragonContractId);
     const TCHAR* Status=State==0?TEXT("Available"):State==1?TEXT("Hunt active"):State==2?TEXT("Report victory"):State==3?TEXT("Complete"):TEXT("Unavailable");

@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "MoonfallAINutrition.h"
 #include "TimerManager.h"
+#include "Templates/Function.h"
 #include "MoonfallWorldNPC.generated.h"
 
 class USoundBase;
@@ -13,6 +14,15 @@ class UMoonfallActorRigComponent;
 
 UENUM(BlueprintType)
 enum class EMoonfallNpcMood : uint8 { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal, Hateful };
+
+// Read-only semantic blend inputs. Authored animation graphs own facial bones/morphs.
+USTRUCT(BlueprintType)
+struct FMoonfallResidentExpressionSample {
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") FName Face=NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") FName Body=NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") float Weight=0.f;
+};
 
 // Lightweight one-world NPC: idle without Tick; usable from player or UI actions.
 UCLASS(Blueprintable)
@@ -64,7 +74,7 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
  void AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr, bool bInnEventLead=false);
+                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr, bool bInnEventLead=false, AMoonfallWorldNPC* InnPantry=nullptr);
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
@@ -84,14 +94,34 @@ public:
  bool bAllowLocalScoutGuidance=true;
  // Refreshed by the existing budgeted world pulse, not per-frame Tick.
  void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
- void AdvanceNutrition(float Now,bool bOccupied);
+ void AdvanceNutrition(float Now,bool bOccupied,bool bPreferInnMeal=false,bool bPreferInnDrink=false);
+ bool HasDeferredInnVisit(float Now,bool bDrink) const;
  bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
  int32 GetInnPortions(float Now) const;
- void RecordInnService(int32 Service,float Now);
+ bool RecordInnService(int32 Service,float Now,bool bNotify=true);
+ bool CommitInnService(int32 Service,float Now,TFunctionRef<bool()> CommitPayment);
+ bool CanPrepareInnBatch(float Now) const;
+ float GetInnCookPrepRemaining(float Now) const;
+ // Read-only ETA for an unfulfilled order; -1 means unavailable.
+ float GetInnOrderWait(float Now,int32 Portions) const;
+ bool ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  int32 InnGuestsServed=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
  void OnInnServiceCompleted(int32 Service);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ bool bWearingLodgingNightwear=false;
+ // Assigned lodging is separate from player purchases and pantry inventory.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ bool bGuestRoomAssigned=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Inn")
+ FVector GuestEntranceOffset=FVector(0.f,220.f,0.f);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Inn")
+ FVector GuestReceptionOffset=FVector(0.f,95.f,0.f);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnGuestRoomAssigned();
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnLodgingNightwearChanged(bool bNightwear);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  bool bEatingMeal=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
@@ -121,6 +151,11 @@ private:
  FName LastEnvironmentPresentationCue = NAME_None;
  MoonfallAINutrition::FState Nutrition,Hydration;
  int32 InnStockCycle=-1,InnPortionsRemaining=12;
+ bool bInnStockTransactionInProgress=false;
+ int32 LastInnCookBatchCycle=-1, PantryPrepCycle=-1;
+ float PantryPrepStart=-1.f, PantryPrepLast=-1.f;
+ TWeakObjectPtr<AMoonfallWorldNPC> PantryPrepOwner;
+ TWeakObjectPtr<AMoonfallWorldNPC> PantryActiveCook;
  TWeakObjectPtr<AActor> FoodPortion;
  bool bFoodGenerated=false;
  FVector NearbyDrinkBank=FVector::ZeroVector;
@@ -153,6 +188,14 @@ private:
  void ClearForgeVisual();
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
+ float LodgingChangeStartedAt=-1.f;
+ bool bGuestReachedEntrance=false;
+ float GuestCheckInStartedAt=-1.f;
+ void SetLodgingNightwear(bool bNightwear);
+ int64 LastServedInnVisit=-1;
+ int64 LastDeferredInnVisit=-1; // abandoned visit, never recorded as served
+ float LastInnServingAt=-1.f;
+ float LastInnRoutineAt=-1.f;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:
@@ -206,6 +249,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC") FString GetSocialDisposition(const AMoonfallHeroPawn* Hero) const;
  // On-demand mood for animation/dialogue presentation, not an attack command.
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") EMoonfallNpcMood GetEmotionalState(const AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Presentation")
+ FMoonfallResidentExpressionSample GetResidentExpressionSample(const AMoonfallHeroPawn* Hero) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  EMoonfallNpcMood LastConversationMood=EMoonfallNpcMood::Calm;
  // Ancestry changes social dialogue but never overwrites earned reputation.
@@ -243,6 +288,18 @@ public:
  // Optional cosmetic conversation/gesture; no authored assets required by AI.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientConversation(FName ListenerId,FText ListenerName,FName RelationshipTone,FName SocialContext);
+ // Read by the existing ambient event; never overwrites player dialogue.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerDialogueLine;
+ // Optional two subsequent lines of the same exchange, read by the original event.
+ // Empty on news, conflict, affection or standalone group acknowledgments.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerReplyLine;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerClosingLine;
+ // Optional third-party acknowledgement of a verified public social exchange.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
+ void OnAmbientGroupListener(FName SpeakerId,FName ListenerId,FName SocialContext);
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();

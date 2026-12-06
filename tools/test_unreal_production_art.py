@@ -2468,12 +2468,40 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token, pose)
         self.assertIn("if(bAtInn){UpdateActivityPose(true,false);return;}", routine)
         self.assertIn('LivingIntent=TEXT("Holding Position");UpdateActivityPose(true,false);return;', routine)
-        self.assertIn("UpdateActivityPose(false,false);", routine)
+        self.assertIn("UpdateActivityPose(!bMoved,false,true);", routine)
+        self.assertIn("bTravelPending?State::Idle", pose)
+        self.assertIn("bMoving||bTravelPending)DesiredCue=NAME_None;", pose)
+        self.assertLess(routine.index("RecordAnimationStep(AnimationBefore,Now,.4)"),routine.index("UpdateActivityPose(!bMoved,false,true);"))
         cleaning = routine.split("if(Mode->BeginInnSpillCleanup", 1)[1].split(
             "bCleanup=true;", 1)[0]
         self.assertLess(cleaning.index("UpdateActivityPose(true,true);"),
                         cleaning.index("Mode->CleanInnSpill(SettlementId,this)"))
         self.assertNotIn("if(IsActorBeingDestroyed()||bAtInn)return;", routine)
+
+    def test_resident_expression_sample_is_cosmetic_and_bounded(self):
+        npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
+        header = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.h").read_text()
+        getter = npc.split("FMoonfallResidentExpressionSample AMoonfallWorldNPC::GetResidentExpressionSample(",1)[1].split("bool AMoonfallWorldNPC::IsAffectionReady()",1)[0]
+        for token in ("bResidentDefeated", "bCompanionDowned", "NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal", "GetRigMotionSample().bMoving", "Hero->FocusedResident.Get()==this", "LastConversationMood", "GetAmbientSocialReaction()", "ExpressionFade(AmbientSocialReactionUntil-Now)"):
+            self.assertIn(token,getter)
+        self.assertIn("struct FMoonfallResidentExpressionSample",header)
+        for forbidden in ("SetRigExpression(", "SetMorphTarget(", "SetActorRotation(", "LineTrace", "SetTimer", "AdjustNpcRelationship(", "GetEmotionalState("):
+            self.assertNotIn(forbidden,getter)
+
+    def test_social_attention_is_bounded_cosmetic_and_event_driven(self):
+        rig = (ROOT / "Source/MoonfallUnreal/MoonfallActorRigComponent.cpp").read_text()
+        header = (ROOT / "Source/MoonfallUnreal/MoonfallActorRigComponent.h").read_text()
+        mode = (ROOT / "Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp").read_text()
+        getter = rig.split("FMoonfallRigLookSample UMoonfallActorRigComponent::GetSocialAttentionSample()",1)[1].split("UMoonfallActorRigComponent::UMoonfallActorRigComponent()",1)[0]
+        for token in ("SocialAttentionTarget.Get()", "Now>=SocialAttentionUntil", "SocialAttentionUntil-Now>5.0", "GetRigMotionSample().bMoving", "FMath::Square(400.0)", "GetRigLookSample(EyeLocation,55.f,25.f)", "Sample.bWithinLimits", "EMoonfallRigVisualTier::Minimal"):
+            self.assertIn(token,getter)
+        self.assertIn("TWeakObjectPtr<AActor> SocialAttentionTarget;",header)
+        self.assertIn("SetSocialAttention(Listener,3.0)",mode)
+        self.assertIn("SetSocialAttention(Speaker,3.0)",mode)
+        self.assertIn("SetSocialAttention(Hero,5.0)",mode)
+        self.assertNotIn("LineTrace",getter)
+        self.assertNotIn("SetActorRotation",getter)
+        self.assertNotIn("SetTimer",getter)
 
     def test_resident_activity_cue_recovery_is_bounded(self):
         npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
@@ -2484,12 +2512,13 @@ class ProductionArtTests(unittest.TestCase):
                       "bActivityCueCompleted", "EMoonfallRigVisualTier::Minimal",
                       "ActivityCueRetryUntil=Now+3.0", "Now>ActivityCueRetryUntil",
                       "Now<NextActivityCueAttempt", "NextActivityCueAttempt=Now+0.5",
-                      "HasPresentationCue(DesiredCue)", "PlayPresentationCue(DesiredCue)"):
+                      "FName PlaybackCue=DesiredCue", "HasPresentationCue(PlaybackCue)", "PlayPresentationCue(PlaybackCue)",
+                      "ActiveActivityPresentationCue=PlaybackCue", "HasPresentationCue(Candidate)"):
             self.assertIn(token, recovery)
         self.assertLess(recovery.index("EMoonfallRigVisualTier::Minimal"),
                         recovery.index("ActivityCueRetryUntil=Now+3.0"))
         self.assertLess(recovery.index("Now<NextActivityCueAttempt"),
-                        recovery.index("PlayPresentationCue(DesiredCue)"))
+                        recovery.index("PlayPresentationCue(PlaybackCue)"))
         self.assertIn("FName DesiredActivityPresentationCue=NAME_None;", header)
         self.assertIn("RefreshActivityPresentation(DesiredCue,Now)", npc)
         self.assertIn("RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0)", npc)
@@ -2507,7 +2536,7 @@ class ProductionArtTests(unittest.TestCase):
         self.assertIn('bAtHome?FName(TEXT("Resident.Eat")):NAME_None', mapping)
         self.assertIn('bAtHome?FName(TEXT("Resident.Rest")):NAME_None', mapping)
         pose = npc.split("const auto UpdateActivityPose=", 1)[1].split("if(bAtInn){UpdateActivityPose", 1)[0]
-        self.assertIn("if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion)DesiredCue=NAME_None;", pose)
+        self.assertIn("if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion||bMoving||bTravelPending)DesiredCue=NAME_None;", pose)
         self.assertIn("DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines", pose)
         self.assertIn("ResidentRoutineCue(SocialRole,LivingIntent,bAtHome)", pose)
         self.assertIn("const bool bOwnActivityCue=!DesiredCue.IsNone();", pose)

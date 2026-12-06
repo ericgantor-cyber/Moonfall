@@ -56,8 +56,15 @@ inline float EscapeSpeed(float Base,float Delta,bool Wounded){
 inline bool EscapeGround(float NormalZ,float HeightDelta,float HomeDistance,float OldPredatorDistance,float NewPredatorDistance){
  return std::isfinite(NormalZ)&&NormalZ>=.7f&&NormalZ<=1.f&&std::isfinite(HeightDelta)&&std::abs(HeightDelta)<=35.f&&std::isfinite(HomeDistance)&&HomeDistance<=800.f&&HomeDistance>=0.f&&std::isfinite(OldPredatorDistance)&&OldPredatorDistance>=0.f&&std::isfinite(NewPredatorDistance)&&NewPredatorDistance>OldPredatorDistance;
 }
-struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
+struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;float LastExternalServing=-1.f;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
+// A planned inn order may briefly defer starting personal food or water.
+// Never interrupt a meal already underway or postpone an overdue need forever.
+inline constexpr float InnServingGrace=24.f;
+inline bool DeferPersonalServing(const FState& S,float Now,bool InnReady){
+ return InnReady&&!S.Eating&&std::isfinite(Now)&&std::isfinite(S.Due)&&Now>=0.f&&S.Due>=0.f
+    &&Now>=S.Due&&Now-S.Due<InnServingGrace;
+}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
  if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||!std::isfinite(P.Duration)||P.Interval<=0.f||P.Duration<=0.f){Interrupt(S);return false;}
  if(S.Last>=0.f&&(Now<S.Last||Now-S.Last>15.f))Interrupt(S);
@@ -68,6 +75,17 @@ inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
  if(!S.Eating){S.Eating=true;S.Ends=Now+P.Duration;return false;}
  if(Now<S.Ends)return false;
  Interrupt(S);S.Due=Now+P.Interval;if(S.Meals<1000000u)++S.Meals;
+ return true;
+}
+// A confirmed external serving satisfies the same nutrition schedule.
+// Never call this for an estimated, failed or duplicate pantry order.
+inline bool RecordExternalServing(FState& S,const FPlan& P,float Now){
+ if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||P.Interval<=0.f
+    ||!std::isfinite(Now+P.Interval)||Now+P.Interval<=Now||S.Eating
+    ||!std::isfinite(S.Last)||!std::isfinite(S.LastExternalServing)
+    ||(S.Last>=0.f&&Now<S.Last)||(S.LastExternalServing>=0.f&&Now<=S.LastExternalServing))return false;
+ Interrupt(S);S.Last=Now;S.LastExternalServing=Now;S.Due=Now+P.Interval;
+ if(S.Meals<1000000u)++S.Meals;
  return true;
 }
 inline float Restore(const FPlan& P,float Health,float Maximum){

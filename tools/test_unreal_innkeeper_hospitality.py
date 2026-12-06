@@ -9,7 +9,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('SocialRole==FName(TEXT("Innkeeper"))', npc)
         self.assertIn("LivingIntent=InnActivity", npc)
         self.assertIn("bRoutineHome=true", npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
         self.assertIn("PrimaryActorTick.bCanEverTick = false", npc)
         self.assertIn("if(IsProtectedResident())return 0.f", npc)
 
@@ -36,7 +36,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("return CookActivity(Now", npc)
         for duty in ("Cooking Breakfast", "Cleaning Kitchen and Preparing Lunch", "Preparing Ingredients and Stock", "Cooking Supper", "Securing the Kitchen"):
             self.assertIn(duty, npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
 
     def test_maid_duties_and_protection(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
@@ -45,7 +45,7 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("return MaidActivity(Now", npc)
         for duty in ("Making Beds", "Cleaning Guest Rooms", "Washing Linens", "Serving Supper", "Serving Drinks", "Helping Guests Find Shelter"):
             self.assertIn(duty, npc)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide", npc)
 
     def test_transaction_order_and_confirmation(self):
         hero = (ROOT / "MoonfallHeroPawn.cpp").read_text()
@@ -61,6 +61,244 @@ class InnkeeperIntegration(unittest.TestCase):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text()
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
+
+    def test_paid_services_share_the_living_world_pantry(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "PantryOwner=ResolveInnPantry()", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
+            self.assertIn(token,service)
+        self.assertLess(service.index("GetInnPortions(DrinkNow)"),service.index("Candidate.Debit(Price(Choice))"))
+        accounting="Owner->CommitInnService(StockService,DrinkNow"
+        self.assertLess(service.index(accounting),service.index("if(!SaveWorldProgress())"))
+        gate=service.index("if(!bPantryRecorded)return Fail(")
+        self.assertLess(service.index("if(!SaveWorldProgress())"),gate)
+        for reward in ("Health=NewHealth;", "UMoonfallSfxSubsystem::Emit(", "OnHealthChanged(Health,MaxHealth)", "Owner->OnInnServiceCompleted(StockService)"):
+            self.assertLess(gate,service.index(reward))
+        self.assertEqual(service.count(accounting),1)
+        transaction=npc.split("bool AMoonfallWorldNPC::CommitInnService(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        self.assertLess(transaction.index("RecordInnService(Service,Now,false)"),transaction.index("if(!CommitPayment())"))
+        self.assertIn("TGuardValue<bool> StockGuard",transaction)
+        self.assertIn("InnStockCycle=PreviousCycle;InnPortionsRemaining=PreviousPortions;InnGuestsServed=PreviousGuests;",transaction)
+        self.assertIn("if(bNotify)OnInnServiceCompleted(Service);",npc)
+        self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
+
+    def test_arrived_patrons_consume_one_shared_serving_per_window(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        block=npc.split("const bool bOrderVisit=",1)[1].split("const FName PreviousEvent=",1)[0]
+        for token in ("bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)", "Day*4+Slot", "LastServedInnVisit!=Visit", "InnPantry->SettlementId==SettlementId", "InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)", "LastServedInnVisit=Visit", "else bWaitingForPantry=true"):
+            self.assertIn(token,block)
+        self.assertLess(block.index("RecordInnService("),block.index("LastServedInnVisit=Visit"))
+        self.assertIn("Waiting for Inn Supplies",npc)
+        self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
+        self.assertIn("if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry)",npc)
+        self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
+        self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
+
+    def test_served_patrons_finish_eating_and_drinking_without_another_order(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertLess(block.index("RecordInnService("),block.index("LastInnServingAt=Now;"))
+        self.assertIn("LastServedInnVisit==Visit&&!bWaitingForPantry",block)
+        self.assertIn("ServingPresentationActive(Patron,Now,LastInnServingAt)",block)
+        self.assertEqual(block.count("RecordInnService("),1)
+        self.assertIn('LivingIntent=TEXT("Relaxing after Inn Meal")',npc)
+        self.assertIn('LivingIntent=TEXT("Socializing after Inn Drink")',npc)
+        self.assertIn('bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat"))',npc)
+        self.assertIn('bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink"))',npc)
+        self.assertIn("Now-ServedAt<Duration",policy)
+        self.assertIn("!ServingPresentationActive(PatronActivity::Meal,22.f,10.f)",policy)
+        self.assertIn("!ServingPresentationActive(PatronActivity::Drink,18.f,10.f)",policy)
+
+    def test_invalid_residents_do_not_advertise_live_pantry_or_routines(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        stock=npc.split("int32 AMoonfallWorldNPC::GetInnPortions(float Now) const",1)[1].split("bool AMoonfallWorldNPC::RecordInnService",1)[0]
+        self.assertIn("!IsActorBeingDestroyed()&&!bResidentDefeated&&IsInnkeeper()",stock)
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("LastInnRoutineAt=Now;",1)[0]
+        self.assertIn("!FMath::IsFinite(Now) || Now<0.f",routine)
+        self.assertIn("LastInnRoutineAt=-1.f;",routine)
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const {",1)[1]
+        self.assertIn('if(bResidentDefeated)return TEXT("Defeated");',activity.splitlines()[1])
+
+    def test_live_inn_activity_labels_follow_validated_recent_routines(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const {",1)[1].split("bool AMoonfallWorldNPC::SharesRaceWith(",1)[0]
+        self.assertIn("LastInnRoutineAt>=0.f&&Now>=LastInnRoutineAt",activity)
+        self.assertIn("Now-LastInnRoutineAt<=MoonfallInn::MaxCookPulseGap",activity)
+        self.assertIn("GetWorld()&&!bResidentDefeated",activity)
+        self.assertIn("Pantry->GetInnCookPrepRemaining(Now)>=0.f",activity)
+        self.assertIn('return TEXT("Coordinating Kitchen Restock")',activity)
+        self.assertIn("bInnVisitIntent&&bFreshInnRoutine",activity)
+        self.assertIn("!bRegionalIntent && !bInnVisitIntent",activity)
+        for label in ("Waiting for Inn Service","Waiting for Batch to Finish","Inn Service Delayed","Relaxing after Inn Meal","Socializing after Inn Drink","Resting in Lodging"):
+            self.assertIn(label,activity)
+        self.assertIn("ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Meal,Now,LastInnServingAt)",activity)
+        self.assertIn("ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Drink,Now,LastInnServingAt)",activity)
+        self.assertIn("LastInnRoutineAt=Now;",npc)
+        self.assertIn("LastInnRoutineAt=-1.f;",npc)
+
+    def test_interrupted_serving_cannot_restart_or_spill_after_expiration(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1]
+        self.assertIn("LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;",routine)
+        self.assertIn("LastDangerAt<LastInnServingAt",routine)
+        self.assertIn("ServingPresentationActive(PreviousServing,Now,LastInnServingAt)",routine)
+        self.assertIn("if(!bServingPresentation)LastInnServingAt=-1.f;",routine)
+        self.assertLess(routine.index("const bool bServingWasLive="),routine.index("if(!bServingPresentation)LastInnServingAt=-1.f;"))
+        self.assertIn("bServingWasLive&&!bServingPresentation&&Alert!=",routine)
+        self.assertEqual(routine.count("LastInnServingAt=Now;"),1)
+        self.assertEqual(routine.count("LastServedInnVisit=Visit;"),1)
+        self.assertNotIn("LastServedInnVisit=-1",routine)
+
+    def test_confirmed_inn_servings_update_nutrition_only_after_stock_commit(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertLess(block.index("auto CandidateNeed=Need"),block.index("RecordExternalServing(CandidateNeed"))
+        self.assertLess(block.index("RecordExternalServing(CandidateNeed"),block.index("RecordInnService("))
+        self.assertIn("if(bStockReady&&bNeedReady&&InnPantry->RecordInnService(",block)
+        self.assertLess(block.index("RecordInnService("),block.index("LastServedInnVisit=Visit"))
+        self.assertLess(block.index("LastServedInnVisit=Visit"),block.index("Need=CandidateNeed;"))
+        self.assertEqual(block.count("RecordExternalServing("),1)
+        self.assertIn("auto& Need=bDrinkOrder?Hydration:Nutrition",block)
+        self.assertIn("if(!bEssence)",block)
+        self.assertIn("DrinksTaken=static_cast<int32>(Hydration.Meals)",block)
+        self.assertIn("MealsEaten=static_cast<int32>(Nutrition.Meals)",block)
+        self.assertLess(block.index("Need=CandidateNeed;"),block.index("}else bWaitingForPantry=true"))
+        helper=nutrition.split("inline bool RecordExternalServing(",1)[1].split("inline float Restore(",1)[0]
+        for token in ("!std::isfinite(Now)", "S.Eating", "Now<S.Last", "Now+P.Interval<=Now", "S.Due=Now+P.Interval", "S.Meals<1000000u"):
+            self.assertIn(token,helper)
+        self.assertLess(helper.index("return false;"),helper.index("S.Due=Now+P.Interval"))
+
+    def test_waiting_patrons_distinguish_supply_estimates_without_granting_food(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertIn("MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining)",block)
+        self.assertIn("Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f",block)
+        self.assertIn("FMath::Clamp((WindowEnd-PatronHour)*30.f,0.f,60.f)",block)
+        self.assertEqual(block.count("RecordInnService("),1)
+        self.assertIn("bValidPantry&&InnPantry->GetInnPortions(Now)>=1",block)
+        self.assertIn("if(bStockReady&&bNeedReady&&InnPantry->RecordInnService(",block)
+        self.assertIn("bWaitingForService=bWaitingForPantry&&bStockReady",block)
+        self.assertIn("if(bWaitingForPantry&&bValidPantry&&!bWaitingForService)",block)
+        self.assertIn('if(bWaitingForService)LivingIntent=TEXT("Waiting for Inn Service");',npc)
+        self.assertIn("Waiting for Batch to Finish",npc)
+        self.assertIn("Waiting for Inn Restock",npc)
+        self.assertIn("Inn Service Delayed",npc)
+        self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
+        self.assertIn("ETA<VisitRemaining?EPatronWait::WithinVisit:EPatronWait::AfterVisit",policy)
+        self.assertIn("PatronWait(20.f,20.f)==EPatronWait::AfterVisit",policy)
+
+    def test_unavailable_visits_are_deferred_without_consuming_food(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        header=(ROOT/"MoonfallWorldNPC.h").read_text()
+        self.assertIn("int64 LastDeferredInnVisit=-1;",header)
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("return LastDeferredInnVisit==Day*4+Slot;",npc)
+        self.assertLess(mode.index("Guest->HasDeferredInnVisit(Now,"),mode.index("uint8& Occupied=InnOccupiedStations"))
+        self.assertLess(mode.index("Guest->HasDeferredInnVisit(Now,"),mode.index("InnPlannedOrders.Add(Guest,VisitActivity)"))
+        self.assertIn("if(bOrderVisit&&HasDeferredInnVisit(Now,Patron==PatronActivity::Drink))Patron=PatronActivity::None;",npc)
+        block=npc.split("if(bWaitingForPantry&&PantryWait==MoonfallInn::EPatronWait::AfterVisit){",1)[1].split("}",1)[0]
+        for token in ("LastDeferredInnVisit=Visit;", "bReturningFromInn=true;", "bVisiting=false;bAtInn=false;", "Patron=PatronActivity::None;"):
+            self.assertIn(token,block)
+        for token in ("LastServedInnVisit", "RecordInnService", "RecordExternalServing", "Need="):
+            self.assertNotIn(token,block)
+        self.assertLess(npc.index("LastDeferredInnVisit=Visit;"),npc.index("const FName PreviousEvent="))
+
+    def test_pantry_preparation_estimate_rejects_stale_or_interrupted_cooks(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        query=npc.split("float AMoonfallWorldNPC::GetInnCookPrepRemaining(",1)[1].split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[0]
+        for token in ("PantryActiveCook.Get()", "CanPrepareInnBatch(Now)", "Cook->PantryPrepOwner.Get()!=this", "Cook->PantryPrepCycle!=MoonfallInn::Cycle(Now)", "MoonfallInn::PrepContinuous", "Cook->LivingIntent!=TEXT", "return -1.f"):
+            self.assertIn(token,query)
+        self.assertIn("InnPantry->PantryActiveCook=this;",npc)
+        self.assertIn("LastInnCookBatchCycle=Cycle;PantryActiveCook.Reset();",npc)
+        self.assertIn("CookRemaining>=0.f&&CookRemaining<Seconds",hero)
+        self.assertIn("Cooking ~%ds",hero)
+        self.assertIn("Batch finishing",hero)
+
+    def test_cooks_replenish_only_one_bounded_batch_after_safe_preparation(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        for token in ("CookBatch=3", "CookSeconds=12.f", "Current!=LastBatch", "StockValue<=2", "Now-Last<=MaxCookPulseGap"):
+            self.assertIn(token,policy)
+        replenish=npc.split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        for token in ("CanPrepareInnBatch(Now)", "Cook->SettlementId!=SettlementId", "Cook->ResidentId!=FName", "LastInnCookBatchCycle=Cycle", "FMath::Min(MoonfallInn::Capacity,Stock+Batch)"):
+            self.assertIn(token,replenish)
+        self.assertIn("!bInnStockTransactionInProgress&&MoonfallInn::Supplement",npc)
+        self.assertIn("PantryPrepOwner.Get()!=InnPantry||PantryPrepCycle!=Cycle",npc)
+        self.assertIn("!MoonfallInn::PrepContinuous(Now,PantryPrepStart,PantryPrepLast)",npc)
+        self.assertIn("MoonfallInn::BatchReady(Now,PantryPrepStart,PantryPrepLast)",npc)
+        self.assertLess(replenish.index("PantryActiveCook.Get()!=Cook||GetInnCookPrepRemaining(Now)!=0.f"),replenish.index("InnStockCycle=Cycle;"))
+        self.assertIn("if(!bPreparingBatch){PantryPrepOwner.Reset();",npc)
+        self.assertNotIn("OnInnServiceCompleted",replenish)
+
+    def test_order_wait_is_bounded_and_never_reserves_stock_or_payment(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        wait=npc.split("float AMoonfallWorldNPC::GetInnOrderWait(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        for token in ("Portions<0||Portions>MoonfallInn::Capacity", "Stock>=Portions", "GetInnCookPrepRemaining(Now)", "MoonfallInn::BatchCanSupply", "FMath::Min(Restock,CookRemaining)", "return Restock;"):
+            self.assertIn(token,wait)
+        for forbidden in ("RecordInnService(", "CommitInnService(", "SaveWorldProgress(", "InnPortionsRemaining=", "SetTimer("):
+            self.assertNotIn(forbidden,wait)
+        self.assertIn("Cycle(Start)!=Cycle(Now)||Cycle(Last)!=Cycle(Now)",policy)
+        self.assertIn("BatchReady(12.f,0.f,12.f)",policy)
+        self.assertIn("!BatchReady(11.f,0.f,11.f)",policy)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("Owner->GetInnOrderWait",label)
+        self.assertIn("Sold out ~%ds",label)
+        self.assertIn("Sold out, batch finishing",label)
+        service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant(",1)[0]
+        self.assertLess(service.index("PantryOwner->GetInnOrderWait"),service.index("Candidate.Debit("))
+        self.assertIn("Pantry batch finishing. No coins spent.",service)
+
+    def test_staff_coordinate_only_with_validated_active_batches(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        query=npc.split("float AMoonfallWorldNPC::GetInnCookPrepRemaining(",1)[1].split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[0]
+        for token in ("Cook->LastDangerAt>=Cook->PantryPrepStart", "Cook->bEatingMeal", "Cook->bDrinking", "Cook->bCompanionDowned", "Cook->AuthoredHomeLocation.ContainsNaN()", "FVector::DistSquared2D(Cook->GetActorLocation(),Cook->AuthoredHomeLocation)", "FMath::Abs(Cook->GetActorLocation().Z-Cook->AuthoredHomeLocation.Z)>50.0"):
+            self.assertIn(token,query)
+        staff=npc.split("bool bPreparingBatch=false;",1)[1].split("switch(Work)",1)[0]
+        self.assertIn("LastDangerAt<Now&&!bEatingMeal&&!bDrinking",staff)
+        self.assertIn("LastDangerAt>=PantryPrepStart",staff)
+        self.assertLess(staff.index("if(bPreparingBatch)"),staff.index('LivingIntent=TEXT("Preparing Pantry Supplies")'))
+        self.assertLess(staff.index("ReplenishInnFromCook(this,Now)"),staff.index('LivingIntent=TEXT("Pantry Batch Ready")'))
+        self.assertIn("Work=StaffWork(Staff,Duty,GetTypeHash(ResidentId),true);",staff)
+        self.assertIn('GetInnCookPrepRemaining(Now)>=0.f?TEXT("Coordinating Kitchen Restock")',staff)
+        self.assertIn('GetInnCookPrepRemaining(Now)>=0.f?TEXT("Setting Tables for Incoming Batch")',staff)
+
+    def test_staff_respond_to_stock_only_during_safe_work(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        for token in ("StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect", "StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables", "StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None", "StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction::Cook", "StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean", "StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve"):
+            self.assertIn(token,policy)
+        self.assertIn("StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock)",npc)
+        self.assertIn("InnPantry->SettlementId==SettlementId",npc)
+        self.assertIn("Preparing Pantry Supplies",npc)
+        self.assertIn("Preparing Tables for Restock",npc)
+
+    def test_pantry_status_and_purchase_share_bounded_lookup(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        resolver=hero.split("AMoonfallWorldNPC* AMoonfallHeroPawn::ResolveInnPantry() const",1)[1].split("FString AMoonfallHeroPawn::GetInnPantryStatus()",1)[0]
+        for token in ("CachedPantryFocus.Get()!=Resident", "NextPantryLookup=Now+0.5", "Cached->ResidentId==ParentInn", "Cached->SettlementId==Resident->SettlementId", "Mode->FindInnPantry(ParentInn,Resident->SettlementId)"):
+            self.assertIn(token,resolver)
+        self.assertNotIn("TActorIterator",resolver)
+        lookup=mode.split("AMoonfallWorldNPC* AMoonfallUnrealGameMode::FindInnPantry(",1)[1].split("void AMoonfallUnrealGameMode::RegisterLivingResident",1)[0]
+        self.assertIn("for(const auto& Ref:LivingResidents)",lookup)
+        self.assertIn("if(Found)return nullptr",lookup)
+        self.assertIn("Inn->ResidentId!=ResidentId||Inn->SettlementId!=SettlementId",lookup)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("ResolveInnPantry()",label)
+        self.assertIn("Sold out",label)
+        self.assertLess(label.index("Sold out"),label.index("Confirm "))
+        self.assertIn("PANTRY %d/%d | Restock %ds",hero)
+        self.assertIn("DisplayContext=Hero->GetInnPantryStatus()",hud)
+        self.assertIn("CachedInnPantry.Reset();CachedPantryFocus.Reset();",hero)
 
     def test_arcane_food_uses_paid_recovery_and_accessible_rows(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
@@ -159,7 +397,9 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertEqual(len({row[0] for row in rows}), 12)
         for column in range(1, 5):
             self.assertEqual(len({row[column] for row in rows}), 12)
-        self.assertIn("InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice)", hero)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("const TCHAR* Name=InnMenuName(FocusedResident->ResidentId,Choice);",label)
+        self.assertIn("Name,MoonfallInnkeeper::Price(Choice)",label)
         self.assertIn("Candidate.Debit(Price(Choice))", hero)
         self.assertIn("InnConfirmResident!=Resident->ResidentId", hero)
 
@@ -371,12 +611,51 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('bAtGuestLodging?FName(TEXT("Inn.Rest"))', npc)
         self.assertIn("else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", npc)
 
+    def test_guest_checks_in_before_room_and_tavern_use(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        header=(ROOT/"MoonfallWorldNPC.h").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("GuestCheckInSeconds=3.f",policy)
+        self.assertIn("GuestArrival(false,true,13.f,10.f)==GuestArrivalStage::Assigned",policy)
+        self.assertIn("bool bGuestRoomAssigned=false;",header)
+        self.assertIn("if(AtPoint(Entrance))bGuestReachedEntrance=true;",npc)
+        self.assertIn("bAtGuestReception=bGuestReachedEntrance&&AtPoint(Reception);",npc)
+        self.assertIn("if(bGuestCheckingIn)Target=GuestArrivalTarget;",npc)
+        self.assertIn("GuestArrival(false,bAtGuestReception,Now,GuestCheckInStartedAt)",npc)
+        self.assertIn("bGuestRoomAssigned=true;",npc)
+        self.assertIn("OnGuestRoomAssigned();",npc)
+        self.assertIn("(!bGuest||bGuestRoomAssigned)",npc)
+        self.assertIn("const bool bAtGuestLodging=bGuest&&bGuestRoomAssigned",npc)
+        self.assertIn('if(Role==FName(TEXT("Guest"))&&!Guest->bGuestRoomAssigned)continue;',mode)
+        self.assertLess(mode.index("!Guest->bGuestRoomAssigned"),mode.index("InnStations.Add(Guest,Target)"))
+
+    def test_guest_changes_clothes_only_at_safe_lodging(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        header=(ROOT/"MoonfallWorldNPC.h").read_text()
+        self.assertIn("LodgingChangeSeconds=4.f",policy)
+        self.assertIn("LodgingAt(false,14.f,10.f)==LodgingStage::Dressed",policy)
+        self.assertIn("LodgingAt(true,14.f,10.f)==LodgingStage::Relaxing",policy)
+        self.assertIn("LodgingAt(true,20.f,10.f)==LodgingStage::Resting",policy)
+        self.assertIn("LodgingAt(bAtGuestLodging,Now,LodgingChangeStartedAt)",npc)
+        self.assertIn("if(!bAtGuestLodging)LodgingChangeStartedAt=-1.f;",npc)
+        self.assertIn("SetLodgingNightwear(LodgingStage==MoonfallInnkeeper::LodgingStage::Resting||LodgingStage==MoonfallInnkeeper::LodgingStage::Relaxing)",npc)
+        self.assertIn('bRelaxingBeforeBed?FName(TEXT("Inn.Relax"))',npc)
+        self.assertIn('bChangingForBed?FName(TEXT("Inn.ChangeForBed"))',npc)
+        self.assertIn("OnLodgingNightwearChanged(bool bNightwear)",header)
+        self.assertLess(npc.index("SetLodgingNightwear(LodgingStage=="),npc.index("const FName PatronCue="))
+
     def test_gathering_station_allocation_is_bounded_and_prioritizes_guests(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         station = mode.split("TMap<FName,uint8> InnOccupiedStations;",1)[1].split("const int32 ResidentCountAtStart",1)[0]
         self.assertIn("for(int32 Pass=0;Pass<2;++Pass)", station)
         self.assertIn('if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;', station)
         self.assertIn("if(Occupied&Bit)continue;", station)
+        self.assertIn("Guest->bResidentDefeated",station)
+        self.assertLess(station.index("if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::None)continue;"),station.index("Occupied|=Bit;"))
+        self.assertLess(station.index("MoonfallWorldPolicy::DailyEveningChoice(VisitorSeed,VisitDay"),station.index("Occupied|=Bit;"))
+        self.assertLess(station.index("MoonfallWorldPolicy::EveningChoice::StayHome)continue;"),station.index("Occupied|=Bit;"))
         self.assertIn("Occupied|=Bit;", station)
         self.assertIn("Attempt<UE_ARRAY_COUNT(Stations)", station)
         self.assertIn("FMath::Square(900.0)", station)
@@ -388,6 +667,23 @@ class InnkeeperIntegration(unittest.TestCase):
         for i, (x,y) in enumerate(slots):
             for ox,oy in slots[:i]:
                 self.assertGreaterEqual((int(x)-int(ox))**2+(int(y)-int(oy))**2, 200**2)
+
+    def test_planned_inn_orders_defer_only_matching_personal_nutrition(self):
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
+        self.assertIn("InnPlannedOrders.Add(Guest,VisitActivity)",mode)
+        self.assertIn("InnStations.Contains(NPC)&&IsValid(OrderPantry)",mode)
+        self.assertIn("OrderPantry->GetInnPortions(Now)>0",mode)
+        self.assertIn("bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Meal",mode)
+        self.assertIn("bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Drink",mode)
+        self.assertIn("EveningChoice==MoonfallWorldPolicy::EveningChoice::Socialize)VisitActivity",mode)
+        self.assertIn("DeferPersonalServing(Nutrition,Now,bOrdinaryDiet&&bPreferInnMeal)",npc)
+        self.assertIn("DeferPersonalServing(Hydration,Now,bOrdinaryDiet&&bPreferInnDrink)",npc)
+        self.assertIn("bSafe&&!bDeferMeal",npc)
+        self.assertIn("bSafe&&!bEatingMeal&&!bFinished&&!bDeferDrink",npc)
+        self.assertIn("InnServingGrace=24.f",nutrition)
+        self.assertIn("InnReady&&!S.Eating",nutrition)
 
     def test_patron_visits_use_existing_budget_and_validated_movement(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
@@ -407,7 +703,7 @@ class InnkeeperIntegration(unittest.TestCase):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         for token in ("CommunityEvent::MusicNight","CommunityEvent::StoryCircle","CommunityEvent::CommunityToast","CommunityEvent::HarvestSupper","EventAttendance","EventFor(22"):
             self.assertIn(token,policy)
-        self.assertIn("if(bAtInn&&!bAmbientVisitor)",npc)
+        self.assertIn("if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry)",npc)
         self.assertIn("EventAttendance(Event,Patron,bAtInn)",npc)
         self.assertIn("CurrentInnCommunityEvent=NAME_None",npc)
         self.assertIn("SpeakerEvent==Other->GetInnCommunityEvent()",mode)

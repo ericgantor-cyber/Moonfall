@@ -2097,6 +2097,9 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  if (Health > 0.f) {
   RevealAtlasAtWorldLocation();
   DefeatElapsedSeconds = 0.f;
+  if(HasAuthority()&&bWorldProgressInitialized&&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress
+     &&!bPersistentSaveWritesBlocked&&GetWorld()&&!GetWorld()->IsPaused())
+   PartnershipAgeSeconds=MoonfallWorldPolicy::AdvancePartnershipAge(CourtshipStage,PartnershipAgeSeconds,SafeTimerDelta);
   if (!FMath::IsFinite(SecondsSinceLastWorldSave)) SecondsSinceLastWorldSave = 0.f;
   SecondsSinceLastWorldSave += SafeTimerDelta;
   SecondsSinceLastWorldSave = FMath::Clamp(SecondsSinceLastWorldSave, 0.f, 2.f);
@@ -9059,7 +9062,11 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
   const FTCHARToUTF8 Id(*CourtshipResident.ToString());
   if(!MoonfallWorldPolicy::CourtshipEligibleId(Id.Get()))return false;
  }
+ if(!MoonfallWorldPolicy::ValidPartnershipAge(CourtshipStage,PartnershipAgeSeconds))return false;
  Save->CourtshipResident=CourtshipResident;Save->CourtshipStage=CourtshipStage;Save->CourtshipDates=CourtshipDates;
+ if(!MoonfallWorldPolicy::ValidCelebratedDay(CourtshipStage,PartnershipAgeSeconds,LastCelebratedPartnershipDay))return false;
+ Save->PartnershipAgeSeconds=PartnershipAgeSeconds;
+ Save->LastCelebratedPartnershipDay=LastCelebratedPartnershipDay;
  if(ResidentGrievances.Num()>MoonfallQuestJournal::ResidentCount+4)return false;
  for(const auto& Entry:ResidentGrievances){
   const FTCHARToUTF8 Id(*Entry.Key.ToString());
@@ -9628,12 +9635,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
       &&MoonfallWorldPolicy::ValidGrievance(Entry.Value))ResidentGrievances.Add(Entry.Key,Entry.Value);
   }
  }
- CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;
+ CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;LastCelebratedPartnershipDay=0;
  LastCourtshipActionAt=-1000.0;bConfirmCourtshipEnd=false;
  if(MoonfallWorldPolicy::ValidCourtship(!Save->CourtshipResident.IsNone(),Save->CourtshipStage,Save->CourtshipDates)&&!Save->CourtshipResident.IsNone()){
   const FTCHARToUTF8 Id(*Save->CourtshipResident.ToString());
   if(MoonfallWorldPolicy::CourtshipEligibleId(Id.Get())){
    CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;CourtshipDates=Save->CourtshipDates;
+   if(MoonfallWorldPolicy::ValidPartnershipAge(CourtshipStage,Save->PartnershipAgeSeconds))PartnershipAgeSeconds=Save->PartnershipAgeSeconds;
+   if(MoonfallWorldPolicy::ValidCelebratedDay(CourtshipStage,PartnershipAgeSeconds,Save->LastCelebratedPartnershipDay))LastCelebratedPartnershipDay=Save->LastCelebratedPartnershipDay;
   }
  }
  if (Save->Version >= 5) {
@@ -10342,6 +10351,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 void AMoonfallHeroPawn::CloseResidentContext() {
  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->StopDialogue(this);
  ClearInnConfirmation();bInnDrinksMenu=false;
+ CachedInnPantry.Reset();CachedPantryFocus.Reset();NextPantryLookup=0.0;
  bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;bConfirmCourtshipEnd=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
@@ -10670,13 +10680,65 @@ FString AMoonfallHeroPawn::GetArcaneMealStatus() const {
  const TCHAR* Effect=Meal==8?TEXT("Mana regen +25%"):Meal==9?TEXT("Spell hits +8%"):Meal==10?TEXT("Stamina regen +20%"):TEXT("Regen +15%");
  return FString::Printf(TEXT("%s | %ds"),Effect,FMath::CeilToInt(GetArcaneMealSecondsRemaining()));
 }
+AMoonfallWorldNPC* AMoonfallHeroPawn::ResolveInnPantry() const {
+ auto* Resident=FocusedResident.Get();
+ if(!GetWorld()||!IsValid(Resident)||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated)return nullptr;
+ if(CanOpenInnServices())return Resident;
+ if(!CanOpenCookServices())return nullptr;
+ FString ParentId=Resident->ResidentId.ToString();
+ if(!ParentId.RemoveFromEnd(TEXT("_cook"),ESearchCase::IgnoreCase))return nullptr;
+ const FName ParentInn(*ParentId);
+ const double Now=FPlatformTime::Seconds();
+ if(CachedPantryFocus.Get()!=Resident){
+  CachedPantryFocus=Resident;CachedInnPantry.Reset();NextPantryLookup=0.0;
+ }
+ auto* Cached=CachedInnPantry.Get();
+ if(IsValid(Cached)&&!Cached->IsActorBeingDestroyed()&&!Cached->bResidentDefeated&&Cached->IsInnkeeper()
+    &&Cached->GetWorld()==GetWorld()&&Cached->ResidentId==ParentInn&&Cached->SettlementId==Resident->SettlementId
+    &&Now<NextPantryLookup)return Cached;
+ if(Now<NextPantryLookup&&!Cached)return nullptr;
+ CachedInnPantry.Reset();NextPantryLookup=Now+0.5;
+ if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+  CachedInnPantry=Mode->FindInnPantry(ParentInn,Resident->SettlementId);
+ return CachedInnPantry.Get();
+}
+FString AMoonfallHeroPawn::GetInnPantryStatus() const {
+ const auto* Owner=ResolveInnPantry();
+ if(!IsValid(Owner)||!GetWorld())return TEXT("PANTRY | Unavailable");
+ const double Now=GetWorld()->GetTimeSeconds();
+ const int32 Cycle=MoonfallInn::Cycle(Now);
+ if(Cycle<0)return TEXT("PANTRY | Unavailable");
+ const int32 Stock=Owner->GetInnPortions(Now);
+ const int32 Seconds=FMath::CeilToInt(FMath::Clamp((Cycle+1)*180.0-Now,0.0,180.0));
+ const float CookRemaining=Owner->GetInnCookPrepRemaining(Now);
+ if(CookRemaining>=0.f&&CookRemaining<Seconds){
+  return CookRemaining>0.f
+    ?FString::Printf(TEXT("PANTRY %d/%d | Cooking ~%ds"),Stock,MoonfallInn::Capacity,FMath::CeilToInt(CookRemaining))
+    :FString::Printf(TEXT("PANTRY %d/%d | Batch finishing"),Stock,MoonfallInn::Capacity);
+ }
+ return FString::Printf(TEXT("PANTRY %d/%d | Restock %ds"),Stock,MoonfallInn::Capacity,Seconds);
+}
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!MoonfallInnkeeper::ValidService(Choice)||(!CanOpenInnServices()&&!(CanOpenCookServices()&&MoonfallInnkeeper::IsArcaneMeal(Choice))))return FString();
+ const auto* Owner=ResolveInnPantry();
+ const int32 StockService=Choice==4?2:MoonfallInnkeeper::IsDrink(Choice)?1:MoonfallInnkeeper::IsArcaneMeal(Choice)?3:0;
+ const TCHAR* Name=InnMenuName(FocusedResident->ResidentId,Choice);
+ if(!IsValid(Owner)||!GetWorld())return FString::Printf(TEXT("%s | Unavailable"),Name);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(MoonfallInn::Cycle(Now)<0)return FString::Printf(TEXT("%s | Unavailable"),Name);
+ if(Owner->GetInnPortions(Now)<MoonfallInn::Service(StockService).Portions){
+  const float Wait=Owner->GetInnOrderWait(Now,MoonfallInn::Service(StockService).Portions);
+  if(Wait>=0.f)return Wait>0.f?FString::Printf(TEXT("%s | Sold out ~%ds"),Name,FMath::CeilToInt(Wait)):
+    FString::Printf(TEXT("%s | Sold out, batch finishing"),Name);
+  return FString::Printf(TEXT("%s | Sold out"),Name);
+ }
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
-   InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice));
+   Name,MoonfallInnkeeper::Price(Choice));
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
+ if(bInnServiceInProgress)return false;
+ TGuardValue<bool> InnServiceGuard(bInnServiceInProgress,true);
  auto* Resident=FocusedResident.Get();
  if(!ValidService(Choice)||IsDrink(Choice)!=bInnDrinksMenu||(!CanOpenInnServices()&&!(CanOpenCookServices()&&IsArcaneMeal(Choice)))||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
  const auto Fail=[this](const TCHAR* Why){
@@ -10697,6 +10759,19 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(IsArcaneMeal(Choice)&&GetActiveArcaneMeal()!=INDEX_NONE)return Fail(TEXT("Your current magical nourishment is still active."));
  const double DrinkNow=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(DrinkNow))return Fail(TEXT("Invalid world time."));
+ // The expanded menu keeps its own prices and effects, but consumes the
+ // shared pantry stock used by the living-world innkeeper.
+ const int32 StockService=Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0;
+ AMoonfallWorldNPC* PantryOwner=ResolveInnPantry();
+ if(!IsValid(PantryOwner)||PantryOwner->IsActorBeingDestroyed()||PantryOwner->bResidentDefeated
+    ||!PantryOwner->IsInnkeeper()||MoonfallInn::Cycle(DrinkNow)<0)return Fail(TEXT("Inn pantry unavailable."));
+ if(PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions){
+  const float Wait=PantryOwner->GetInnOrderWait(DrinkNow,MoonfallInn::Service(StockService).Portions);
+  if(Wait>0.f)return Fail(*FString::Printf(TEXT("Pantry restocking in ~%ds. No coins spent."),FMath::CeilToInt(Wait)));
+  if(Wait==0.f)return Fail(TEXT("Pantry batch finishing. No coins spent."));
+  return Fail(TEXT("The pantry is restocking. Try again later."));
+ }
+ const TWeakObjectPtr<AMoonfallWorldNPC> Pantry(PantryOwner);
  const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
  const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
  const float NewStamina=FMath::Min(MaxStamina,Stamina+MaxStamina*StaminaFraction(Choice));
@@ -10717,8 +10792,16 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(FPlatformTime::Seconds()<InnConfirmAfter)return false;
  ClearInnConfirmation();
  const int64 Before=WalletCopper;
- WalletCopper=Candidate.Copper;
- if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
+ bool bPaymentAttempted=false;
+ auto* Owner=Pantry.Get();
+ if(!IsValid(Owner)||Owner->IsActorBeingDestroyed())return Fail(TEXT("Inn pantry unavailable."));
+ const bool bPantryRecorded=Owner->CommitInnService(StockService,DrinkNow,[&](){
+  bPaymentAttempted=true;
+  WalletCopper=Candidate.Copper;
+  if(!SaveWorldProgress()){WalletCopper=Before;return false;}
+  return true;
+ });
+ if(!bPantryRecorded)return Fail(bPaymentAttempted?TEXT("Payment not saved. No coins spent."):TEXT("The pantry is unavailable. No coins spent."));
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  UMoonfallSfxSubsystem::Emit(this,bDrink?FName(TEXT("PlayerDrink")):IsMeal(Choice)?FName(TEXT("PlayerMeal")):FName(TEXT("PlayerRest")),GetActorLocation(),true);
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
@@ -10735,6 +10818,9 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
  }
  if(IsArcaneMeal(Choice)&&!IsActorBeingDestroyed()&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer)OnArcaneMealServed(Resident,Choice);
+ // Presentation is optional and cannot prevent already committed stock accounting.
+ if(bPantryRecorded&&!IsActorBeingDestroyed())
+  if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())Owner->OnInnServiceCompleted(StockService);
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
@@ -11247,7 +11333,12 @@ FString AMoonfallHeroPawn::GetCourtshipSummary() const{
  const TCHAR* Stage=CourtshipStage==3?TEXT("Partners"):CourtshipStage==2?TEXT("Courting"):TEXT("Mutual interest");
  const auto* Resident=FocusedResident.Get();
  const FString Name=IsValid(Resident)&&Resident->ResidentId==CourtshipResident?Resident->DisplayName.ToString():TEXT("Your current romantic interest");
- return FString::Printf(TEXT("%s: %s. Shared moments %d/3."),*Name,Stage,DateCount(CourtshipDates));
+ FString Summary=FString::Printf(TEXT("%s: %s. Shared moments %d/3."),*Name,Stage,DateCount(CourtshipDates));
+ const int32 Days=PartnershipDays(CourtshipStage,PartnershipAgeSeconds);
+ if(Days>=0)Summary+=FString::Printf(TEXT(" Partners for %d in-game days."),Days);
+ if(Days>0&&Days%30==0&&Days>LastCelebratedPartnershipDay)Summary+=TEXT(" Anniversary today: invite your partner to repeat a shared moment.");
+ else if(Days>0&&Days==LastCelebratedPartnershipDay)Summary+=TEXT(" Anniversary celebrated.");
+ return Summary;
 }
 FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int32 Choice){
  using namespace MoonfallWorldPolicy;
@@ -11256,13 +11347,18 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
      ||bWorldProgressSaveInProgress||bPersistentSaveWritesBlocked||bEquipmentCraftInProgress
      ||bMerchantSaleInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return TEXT("Not available right now.");
  const FName OldId=CourtshipResident;const int32 OldStage=CourtshipStage,OldDates=CourtshipDates;
+ const double OldPartnershipAge=PartnershipAgeSeconds;
+ const int32 OldCelebratedDay=LastCelebratedPartnershipDay;
  const double Now=FPlatformTime::Seconds();
  if(!FMath::IsFinite(Now))return TEXT("Not available right now.");
  FString Reply;
  if(Choice==5){
   if(CourtshipResident.IsNone())return TEXT("You are not in a relationship.");
+  if(!CanEndCourtship(!CourtshipResident.IsNone(),CourtshipResident==Resident->ResidentId)){
+   bConfirmCourtshipEnd=false;return TEXT("Speak with your current romantic partner to end that relationship.");
+  }
   if(!bConfirmCourtshipEnd){bConfirmCourtshipEnd=true;return TEXT("Choose End the relationship again to confirm. You can change your mind.");}
-  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
+  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;LastCelebratedPartnershipDay=0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
  }else{
   bConfirmCourtshipEnd=false;
   const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
@@ -11272,27 +11368,95 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
   if(!Resident->IsAffectionReady()||GetFactionReputation(Resident->FactionId)<0||Resident->GetBondWithHero(this)<0||GetResidentGrievance(Resident->ResidentId)>=25)
    return TEXT("I am not comfortable with that right now.");
   if(Now-LastCourtshipActionAt<20.0)return TEXT("Let us take our time together.");
+  if(Choice>=6){
+   const bool bMutual=CourtshipResident==Resident->ResidentId&&CourtshipStage>=1;
+   if(!RomanticWordsAllowed(Choice,CourtshipStage,bMutual,true))
+    return Choice==7?TEXT("I want us to become closer before saying that."):TEXT("Let us talk about our feelings first.");
+   const auto Mood=Resident->GetEmotionalState(this);
+   if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+    return TEXT("I would prefer a little space right now.");
+   const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+   const unsigned Roll=PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),17u);
+   const auto Profile=PersonalityFor(Seed);
+   if(!ChoosesRomanticConversation(Profile,CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),CourtshipStage,Roll)){
+    LastCourtshipActionAt=Now;
+    return TEXT("I appreciate you, but I am not in the mood for romance right now.");
+   }
+   LastCourtshipActionAt=Now;
+   Resident->RecordAffectionCooldown();
+   Reply=UTF8_TO_TCHAR(RomanticReply(Choice,Roll,Profile.Kind));
+   if(const char* Milestone=PartnerMilestoneReply(CourtshipStage,CourtshipDates,Choice,Roll);*Milestone)Reply=UTF8_TO_TCHAR(Milestone);
+   if(const char* Anniversary=PartnerAnniversaryReply(CourtshipStage,PartnershipAgeSeconds,Choice);*Anniversary)Reply=UTF8_TO_TCHAR(Anniversary);
+   Resident->PresentAffection(this,Choice==7?FName(TEXT("Love")):FName(TEXT("Flirt")));
+   return Reply;
+  }
   if(Choice==0){
    if(CourtshipStage!=0)return TEXT("We have already talked about our feelings.");
+   const auto Mood=Resident->GetEmotionalState(this);
+   if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+    return TEXT("This is not a good time to discuss romance.");
+   const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+   if(!ChoosesRomanticConversation(PersonalityFor(Seed),Resident->GetBondWithHero(this),0,
+       PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),19u))){
+    LastCourtshipActionAt=Now;return TEXT("I am not ready for romance right now.");
+   }
    CourtshipResident=Resident->ResidentId;CourtshipStage=1;Reply=TEXT("I would like to get to know you better, too.");
   }else if(Choice>=1&&Choice<=3){
    if(CourtshipStage==0)return TEXT("Let us talk about our feelings first.");
    const int32 Bit=DateBit(Choice);
-   if(CourtshipDates&Bit)return TEXT("I remember that time we shared. Let us try something different.");
+   const auto Profile=PersonalityFor(ResidentPersonalitySeed(Id.Get()));
+   const bool bRemembered=(CourtshipDates&Bit)!=0;
+   Reply=UTF8_TO_TCHAR(SharedMomentReply(Choice,bRemembered,Profile.Kind));
+   // An anniversary can be celebrated once per milestone day through an
+   // existing shared moment; ordinary repeats never modify saved progress.
+   if(CanCelebratePartnership(CourtshipStage,PartnershipAgeSeconds,LastCelebratedPartnershipDay,CourtshipDates,Choice)){
+    const auto Mood=Resident->GetEmotionalState(this);
+    if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+     return TEXT("I would prefer to celebrate another time.");
+    const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+    const unsigned Roll=PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),23u);
+    if(!ChoosesRomanticConversation(Profile,CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),CourtshipStage,Roll)){
+     LastCourtshipActionAt=Now;return TEXT("I appreciate the invitation. May we celebrate a little later?");
+    }
+    const int32 Day=PartnershipDays(CourtshipStage,PartnershipAgeSeconds);
+    LastCelebratedPartnershipDay=Day;
+    if(!SaveWorldProgress()){
+     LastCelebratedPartnershipDay=OldCelebratedDay;
+     return TEXT("Celebration could not be saved. Nothing changed.");
+    }
+    LastCourtshipActionAt=Now;
+    Reply=UTF8_TO_TCHAR(AnniversaryCelebrationLine(Choice,Day%360==0,Profile.Kind));
+    if(IsValid(Resident)&&!Resident->IsActorBeingDestroyed()){
+     Resident->RecordAffectionCooldown();
+     Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+    }
+    return Reply;
+   }
+   if(CourtshipDates&Bit){
+    // Companionship can be repeated without awarding another milestone.
+    LastCourtshipActionAt=Now;
+    Resident->RecordAffectionCooldown();
+    Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+    return Reply;
+   }
    CourtshipStage=FMath::Max(2,CourtshipStage);CourtshipDates|=Bit;
-   Reply=Choice==1?TEXT("We share stories about our lives and listen to each other."):
-     Choice==2?TEXT("I would enjoy sharing a meal with you. We talk about what makes a good evening."):
-     TEXT("We talk about the constellations and places we hope to see someday.");
   }else{
    if(CourtshipStage!=2||DateCount(CourtshipDates)<2)return TEXT("I would like us to share more time before making that commitment.");
-   CourtshipStage=3;Reply=TEXT("Yes. I would like us to be partners.");
+   CourtshipStage=3;PartnershipAgeSeconds=0.0;LastCelebratedPartnershipDay=0;Reply=TEXT("Yes. I would like us to be partners.");
   }
  }
  if(!SaveWorldProgress()){
-  CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates;
+  CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates;PartnershipAgeSeconds=OldPartnershipAge;LastCelebratedPartnershipDay=OldCelebratedDay;
   return TEXT("Relationship change could not be saved. Nothing changed.");
  }
  LastCourtshipActionAt=Now;bConfirmCourtshipEnd=false;
+ // First shared moments use the same presentation as repeats, but only
+ // after the durable milestone transaction succeeds.
+ if(Choice>=1&&Choice<=3&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()
+    &&CourtshipResident==Resident->ResidentId){
+  Resident->RecordAffectionCooldown();
+  Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+ }
  return Reply;
 }
 FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
