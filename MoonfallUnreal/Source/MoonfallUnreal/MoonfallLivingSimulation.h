@@ -360,11 +360,23 @@ static_assert(MarketSupply(0,1,20,3,0)==ESupply::Connected);
 static_assert(MarketSupply(0,0,0,3,0)==ESupply::Unknown);
 // Supply relief never replaces patrols, rescues or hostile events. Use only
 // existing dispute slots while the road is safe enough for ordinary traders.
+// Existing merchants also carry emergency cargo when shortages justify it.
+// The same gate governs cargo selection and conversion of dispute slots.
+constexpr bool NeedsReliefCargo(EWeather weather,int danger,ESupply supply,int strain){
+ return !Severe(weather)&&danger>=0&&danger<50&&ClampTradeStrain(strain)>=8
+     &&(supply==ESupply::Scarce||supply==ESupply::Critical);
+}
 constexpr EEvent ReliefEncounter(EEvent event,EWeather weather,int danger,ESupply supply,int strain){
- return event==EEvent::Dispute&&!Severe(weather)&&danger>=0&&danger<50
-     &&ClampTradeStrain(strain)>=8&&(supply==ESupply::Scarce||supply==ESupply::Critical)
+ return event==EEvent::Dispute&&NeedsReliefCargo(weather,danger,supply,strain)
      ?EEvent::Merchant:event;
 }
+static_assert(NeedsReliefCargo(EWeather::Clear,49,ESupply::Scarce,8));
+static_assert(NeedsReliefCargo(EWeather::Clear,30,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,50,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,30,ESupply::Scarce,7));
+static_assert(!NeedsReliefCargo(EWeather::Clear,30,ESupply::Connected,40));
+static_assert(!NeedsReliefCargo(EWeather::Snow,30,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,-1,ESupply::Critical,40));
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,40,ESupply::Scarce,20)==EEvent::Merchant);
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,50,ESupply::Critical,20)==EEvent::Dispute);
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Storm,20,ESupply::Scarce,20)==EEvent::Dispute);
