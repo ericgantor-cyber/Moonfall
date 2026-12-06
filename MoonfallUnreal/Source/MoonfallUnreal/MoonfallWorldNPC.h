@@ -87,7 +87,7 @@ public:
  void AdvanceNutrition(float Now,bool bOccupied);
  bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
  int32 GetInnPortions(float Now) const;
- void RecordInnService(int32 Service,float Now);
+ bool RecordInnService(int32 Service,float Now,bool bNotify=true);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  int32 InnGuestsServed=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
