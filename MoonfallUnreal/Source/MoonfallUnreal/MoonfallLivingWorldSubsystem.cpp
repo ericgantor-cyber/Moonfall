@@ -9,6 +9,17 @@
 #include "Misc/DateTime.h"
 #include "MoonfallNpcSocialSessionSubsystem.h"
 
+namespace {
+// Ordinary news can fill a free slot or displace only weaker ordinary gossip.
+constexpr bool CanAdmitNewAmbientNews(int LiveCount,int WeakestGossip,int Confidence){
+ return LiveCount<32||Confidence>WeakestGossip;
+}
+static_assert(CanAdmitNewAmbientNews(31,101,20));
+static_assert(!CanAdmitNewAmbientNews(32,101,75));
+static_assert(!CanAdmitNewAmbientNews(32,56,56));
+static_assert(CanAdmitNewAmbientNews(32,56,75));
+}
+
 bool UMoonfallLivingWorldSubsystem::CanWrite() const {return IsInGameThread()&&GetWorld()&&GetWorld()->IsGameWorld()&&GetWorld()->GetNetMode()!=NM_Client;}
 double UMoonfallLivingWorldSubsystem::Now() const {return GetWorld()?GetWorld()->GetTimeSeconds():0.;}
 UMoonfallNpcSocialSessionSubsystem* UMoonfallLivingWorldSubsystem::GetSocialSession() const {
@@ -187,14 +198,28 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
  // Select at most one useful rumor from the existing 32-entry memory.
  // Do not mutate Knowledge while holding its source pointer.
  FName BestId=NAME_None;int32 BestPriority=0;double BestExpiry=0.0;const double Time=Now();
- if(!FMath::IsFinite(Time))return NAME_None;
+ if(!MoonfallRumorMemory::ValidClock(Time))return NAME_None;
+ // Compute the listener admission budget once, ignoring expired memories as
+ // StoreRumor does. Never evict eyewitness evidence or authenticated reports.
+ int32 LiveCount=0,WeakestGossip=101;
+ if(const auto* ListenerMemory=Knowledge.Find(Listener)){
+  for(const auto& Entry:*ListenerMemory){
+   if(!MoonfallRumorMemory::Live(Time,Entry.ExpiresAt))continue;
+   ++LiveCount;
+   if(!Entry.bDirectWitness&&!Entry.bWitnessReport)WeakestGossip=FMath::Min(WeakestGossip,Entry.Confidence);
+  }
+ }
  for(const auto& R:*Source){
   if(R.Origin==Listener||!MoonfallRumorMemory::Live(Time,R.ExpiresAt)
      ||!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)
      ||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
   const int32 Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);
   FMoonfallWorldRumor Known;
-  if(GetRumor(Listener,R.RumorId,Known)&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
+  const bool bKnown=GetRumor(Listener,R.RumorId,Known);
+  if(bKnown&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
+  // An upgrade to existing gossip needs no additional slot. For new news,
+  // skip rejected candidates so a lower-priority admissible story can win.
+  if(!bKnown&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
   const bool bDanger=!R.bWitnessReport&&!R.Location.ContainsNaN()
       &&R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"));
   const int32 Priority=MoonfallWorldPolicy::NewsPriority(Confidence,bDanger,R.ExpiresAt-Time);
