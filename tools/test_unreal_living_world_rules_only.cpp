@@ -173,6 +173,15 @@ int main() {
                 const auto repeat=MoonfallWorldPolicy::PeerConversationReply(tone,context,variant+2);
                 assert(std::string_view(reply.Listener)==repeat.Listener&&std::string_view(reply.Closing)==repeat.Closing);
             }
+    for(const char* previous:{"","SharedMeal","Workplace","InnGathering","CommunityGathering","SharedInterest","News","Romantic","Disagreement"})
+        for(int mutual=-100;mutual<=100;++mutual)for(unsigned roll=0;roll<8;++roll){
+            using namespace MoonfallWorldPolicy;
+            const std::string_view recalled=RecallSharedContext(previous,mutual,true,true,roll);
+            assert(recalled.empty()==(!IsRememberableSharedContext(previous)||mutual<25||roll%4u!=0u));
+            assert(!*RecallSharedContext(previous,mutual,false,true,roll));
+            assert(!*RecallSharedContext(previous,mutual,true,false,roll));
+            if(!recalled.empty())assert(*PeerConversationReply("Friend",recalled,roll).Listener);
+        }
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
