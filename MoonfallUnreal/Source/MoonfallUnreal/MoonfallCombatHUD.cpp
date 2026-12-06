@@ -4612,18 +4612,15 @@ void AMoonfallCombatHUD::DrawHUD()
   // Progress already lives in two persistent 30-bit masks. Find one
   // discovered, unbeaten dungeon without searching world actors or paths.
   static const TCHAR* RegionNames[6] = {TEXT("Ashen Wilds"), TEXT("Moonveil Forest"), TEXT("Hollow Depths"), TEXT("Iron Foundry"), TEXT("Frostbound Reach"), TEXT("Eclipse Wastes")};
-  int32 NextBossZone = INDEX_NONE;
-  int32 NextBossDungeon = INDEX_NONE;
-  for (int32 Zone = 0; Zone < 6 && NextBossZone == INDEX_NONE; ++Zone) {
-   for (int32 Dungeon = 0; Dungeon < 5; ++Dungeon) {
-    if (Hero->HasDiscoveredDungeon(Zone, Dungeon)
-        && !Hero->HasDefeatedDungeonBoss(Zone, Dungeon)) {
-     NextBossZone = Zone;
-     NextBossDungeon = Dungeon;
-     break;
-    }
-   }
-  }
+  MoonfallWorldQuest::FLedger QuestLedger{};
+  for(int Zone=0;Zone<MoonfallWorldQuest::ZoneCount;++Zone)
+   for(int Dungeon=0;Dungeon<5;++Dungeon)
+    QuestLedger.Record(Zone*5+Dungeon,Hero->HasDiscoveredDungeon(Zone,Dungeon),
+       Hero->HasDefeatedDungeonBoss(Zone,Dungeon));
+  const int QuestRegion=MoonfallLivingSimulation::RegionFromWorldX(Hero->GetActorLocation().X);
+  const auto Focus=MoonfallWorldQuest::Focus(QuestLedger,QuestRegion,Hero->GetActorLocation().X);
+  const int32 NextBossZone=Focus.BossSlot>=0?Focus.BossSlot/5:INDEX_NONE;
+  const int32 NextBossDungeon=Focus.BossSlot>=0?Focus.BossSlot%5:INDEX_NONE;
   FString Objective;
   FString Context;
   if (bSanctuaryObjective) {
@@ -4653,8 +4650,12 @@ void AMoonfallCombatHUD::DrawHUD()
   } else if (Cleared >= 30) {
    Objective = TEXT("All 30 dungeon bosses defeated");
    Context = TEXT("Explore remaining secrets and settlements");
+  } else if (Focus.PrioritizeBoss) {
+   Objective=FString::Printf(TEXT("Defeat boss: %s, Dungeon %d"),
+      RegionNames[NextBossZone],Focus.BossSlot+1);
+   Context=TEXT("J: atlas  |  Return to discovered, unbeaten dungeons");
   } else if (Discovered < 30) {
-   const int32 NextZone = Hero->GetNextUnchartedDungeonZone();
+   const int32 NextZone = Focus.ExploreZone;
    Objective = NextZone >= 0 && NextZone < 6
      ? FString::Printf(TEXT("Explore %s: discover dungeon entrances"), RegionNames[NextZone])
      : TEXT("Discover more dungeon entrances");
@@ -4774,12 +4775,8 @@ void AMoonfallCombatHUD::DrawHUD()
   // Preserve the sanctuary tutorial and primary objective. Additional regional
   // quests are read-only, derived from the same persistent dungeon ledger.
   if (!bSanctuaryObjective) {
-   int Seen[MoonfallWorldQuest::ZoneCount]{}, Defeated[MoonfallWorldQuest::ZoneCount]{};
-   for (int Zone=0; Zone<MoonfallWorldQuest::ZoneCount; ++Zone)
-    for (int Dungeon=0; Dungeon<5; ++Dungeon) {
-     Seen[Zone] += Hero->HasDiscoveredDungeon(Zone,Dungeon) ? 1 : 0;
-     Defeated[Zone] += Hero->HasDefeatedDungeonBoss(Zone,Dungeon) ? 1 : 0;
-    }
+   const auto& Seen=QuestLedger.Seen;
+   const auto& Defeated=QuestLedger.Defeated;
    // Fixed catalog and saved states only; no resident actor lookup or world scan.
    static const auto ResidentKeys=[] {
     TArray<FName> Keys;
