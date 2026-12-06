@@ -11,6 +11,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
+#include "MoonfallProfessionProgress.h"
 #include "MoonfallNorthPreviewGameMode.generated.h"
 
 // Isolated Northern Expanse QA game mode. Never spawns the legacy arena,
@@ -99,11 +100,17 @@ public:
  int32 GetOceanMaterialStock(int32 Id) const { return Workshop.RemainingMaterial(Id,Gathering); }
  int32 GetOceanFishCount(int32 Id) const { return Workshop.RemainingSpecies(Id,Gathering); }
  int32 GetOceanGatheringRank() const { return MoonfallOceanGathering::GatheringRank(Gathering.Materials()); }
+ int32 GetProfessionActions(int32 Id) const {
+  return Id==0?Gathering.Catches():Id==1?Gathering.Material(0):
+   Id==2?Gathering.Material(1)+Gathering.Material(2)+Gathering.Material(3):
+   Id==3?Workshop.CookingCrafts:Id==4?Workshop.AlchemyCrafts:Id==5?Workshop.SmithingCrafts:
+   Id==6?Gathering.Materials():0;
+ }
+ MoonfallProfessionProgress::FProgress GetProfessionProgress(int32 Id) const {
+  return MoonfallProfessionProgress::Progress(Id,GetProfessionActions(Id));
+ }
  int32 GetProfessionRank(int32 Id) const {
-  if(Id==0) return MoonfallFishing::Rank(Gathering.Catches());
-  const int32 Actions=Id==1?Gathering.Material(0):Id==2?Gathering.Material(1)+Gathering.Material(2)+Gathering.Material(3):
-   Id==3?Workshop.CookingCrafts:Id==4?Workshop.AlchemyCrafts:Id==5?Workshop.SmithingCrafts:0;
-  return MoonfallOceanGathering::GatheringRank(Actions);
+  return GetProfessionProgress(Id).Rank;
  }
  int32 GetProvisions() const { return Workshop.Provisions; }
  int32 GetRegionalContractCount() const { return Workshop.ContractCount(); }
