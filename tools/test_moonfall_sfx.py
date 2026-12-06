@@ -35,6 +35,20 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_critical_audio_dedupe_is_actor_local(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("TArray<FRecentCriticalCue> RecentCriticalCues", header)
+        for anchor in ("const bool bCritical=Priority==2",
+                       "Entry.Source.Get()==Source&&Entry.Cue==Cue",
+                       "Now-Entry.StartedAt>=CueInterval",
+                       "Now<Entry.StartedAt", "!Entry.Source.IsValid()",
+                       "RecentCriticalCues.Num()>=2*MaxStartsPerWindow",
+                       "RecentCriticalCues.Reset()", "else LastCueAt.Add(Cue,Now)",
+                       "WindowCount>=MaxStartsPerWindow", "ActiveSfx.Num()>=32"):
+            self.assertIn(anchor, source)
+        self.assertNotIn("ActiveSfx.Add(Voice);LastCueAt.Add(Cue,Now)", source)
+
     def test_budget_and_commit_hooks(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         for anchor in ("MaxStartsPerWindow=16","WindowCount>=MaxStartsPerWindow","CueInterval=.075","NM_DedicatedServer","SfxVolume<=0.f","Position.ContainsNaN()","IsLocallyControlled()"):
