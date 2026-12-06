@@ -210,7 +210,7 @@ class TestNativeModalPanels(unittest.TestCase):
         for token in (
             "DrawMoonfallSigil(L+W-65.f,T+25.f",  # talent / NPC
             "DrawMoonfallSigil(Left+Width-67.f,Top+24.f",  # atlas
-            "DrawMoonfallSigil(MenuLeft+MenuWidth-66.f,MenuTop+25.f",  # options
+            "DrawMoonfallSigil(MenuLeft+MenuWidth*.5f,MenuTop+51.f",  # options
             "BagSigil(Left+PanelWidth-23.f,Top+PanelHeight-23.f",  # bag
             "BookSigil(Book.Left+Book.Width-26.f",  # book
             "TalentSigil(float(Tab.X+Tab.W-13)",  # talents
