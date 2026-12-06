@@ -164,6 +164,16 @@ constexpr int EntryAt(FMask Mask,int Row) {
 }
 // Only active regional objectives can focus their named atlas region.
 // Resident, morality and diplomatic quests retain the existing map position.
+// Restore a quest by stable catalog ID rather than an obsolete row index.
+constexpr int RestoreSelection(FMask Active,int PreferredId,int PreviousRow){
+ int Row=0;
+ for(int Id=0;Id<EntryCount;++Id){
+  if(!Active.Has(Id))continue;
+  if(Id==PreferredId)return Row;
+  ++Row;
+ }
+ return Row<=0||PreviousRow<0?0:PreviousRow>=Row?Row-1:PreviousRow;
+}
 constexpr int MapFocusRegion(FMask Active,int SelectedRow){
  if(SelectedRow<0)return -1;
  const int Id=EntryAt(Active,SelectedRow);
