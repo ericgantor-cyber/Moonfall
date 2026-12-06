@@ -6445,7 +6445,7 @@ void AMoonfallHeroPawn::RefreshGraphicsMemoryAudit() {
  if (Stats.TexturePoolSize>0) AuditTexturePool=Stats.TexturePoolSize;
 }
 void AMoonfallHeroPawn::OptionsUp() {
- if(StepMasterMenuFocus(-1))return;
+ if(StepMasterMenuFocusVertical(-1))return;
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -6497,7 +6497,7 @@ void AMoonfallHeroPawn::OptionsUp() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsDown() {
- if(StepMasterMenuFocus(1))return;
+ if(StepMasterMenuFocusVertical(1))return;
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -10173,7 +10173,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  OnResidentContextClosed();
 }
 void AMoonfallHeroPawn::OpenFocusedResidentContext() {
- if(StepMasterMenuFocus(-1))return;
+ if(StepMasterMenuFocusVertical(-1))return;
  if (bTalentWebOpen) { TalentMove(0,-1); return; }
  // One controller D-pad Up mapping serves modal navigation and the NPC menu.
  // Never acquire an NPC target behind the open Atlas.
@@ -10958,6 +10958,16 @@ bool AMoonfallHeroPawn::StepMasterMenuFocus(int32 Direction){
  const int32 Selected=GetMasterMenuFocusPage();
  if(Selected==INDEX_NONE)return false;
  const int32 Next=MoonfallMasterMenu::Step(Selected,Direction);
+ if(Next!=INDEX_NONE)MasterMenuFocusSelection=Next;
+ return true;
+}
+bool AMoonfallHeroPawn::StepMasterMenuFocusVertical(int32 Direction){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ int32 W=0,H=0;
+ if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+ const auto Layout=MoonfallMasterMenu::FocusLayout(W,H);
+ const int32 Next=MoonfallMasterMenu::VerticalStep(Selected,Direction,Layout.Columns);
  if(Next!=INDEX_NONE)MasterMenuFocusSelection=Next;
  return true;
 }
