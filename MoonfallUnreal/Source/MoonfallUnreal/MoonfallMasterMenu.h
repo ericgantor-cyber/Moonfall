@@ -40,6 +40,13 @@ namespace MoonfallMasterMenu {
   return {true,false,V.Scale,(V.Width-Span)*.5f*V.Scale,
     (V.Height-Row*Rows)*.5f*V.Scale,Span/Cols*V.Scale,Row*V.Scale,Cols};
  }
+ // Detail card occupies only free space above the focus grid; compact
+ // displays retain the full-size navigation buttons and essential hints.
+ inline Rect FocusDetails(const Layout& L){
+  if(!L.Valid||L.Columns<=0||!std::isfinite(L.Scale)||L.Scale<=0.f
+      ||L.Y<124.f*L.Scale)return {};
+  return {L.X,L.Y-102.f*L.Scale,L.W*L.Columns-4.f*L.Scale,84.f*L.Scale};
+ }
  inline Layout Resolve(float Width,float Height,int P){
   if(!ValidPage(P)||!std::isfinite(Width)||!std::isfinite(Height)||Width<=0||Height<=0)return {};
   const auto V=MoonfallMenuScale::Viewport(Width,Height);
