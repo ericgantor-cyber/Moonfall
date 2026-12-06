@@ -513,11 +513,12 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
  if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
  return Count;
 }
-// Read-only exact batch requirements, shared by the forge interface and
-// transaction gate. Invalid input is rejected before catalog indexing.
+// Read-only exact batch requirements and successful-transaction preview.
+// Invalid input is rejected before catalog indexing.
 struct ForgeBatchQuote {
  bool Valid=false;
  int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
+ int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0;
  bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
 };
 inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output,int Count){
@@ -531,6 +532,13 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  const int Space=MaxOwned-Bag.Counts[int(Output)];
  Q.MissingSpace=Count>Space?Count-Space:0;
  Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
+ if(Q.Ready()){
+  ForgeProgress After=P;
+  const int Remaining=ForgeProgress::MaxCrafts-P.Crafts;
+  After.Crafts+=Count<Remaining?Count:Remaining;
+  Q.ResultRank=After.Rank();Q.ResultRankProgress=After.RankProgress();
+  Q.ResultSalvage=Salvage-Q.SalvageCost;Q.ResultOwned=Bag.Counts[int(Output)]+Count;
+ }
  return Q;
 }
 inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
