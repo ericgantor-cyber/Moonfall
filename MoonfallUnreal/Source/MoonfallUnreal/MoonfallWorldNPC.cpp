@@ -670,6 +670,13 @@ float AMoonfallWorldNPC::GetInnOrderWait(float Now,int32 Portions) const{
   return FMath::Min(Restock,CookRemaining);
  return Restock;
 }
+bool AMoonfallWorldNPC::HasDeferredInnVisit(float Now,bool bDrink) const{
+ if(!FMath::IsFinite(Now)||Now<0.f||Now>=100000000.f||LastDeferredInnVisit<0)return false;
+ const float Hour=FMath::Fmod(FMath::Fmod(Now,720.f)/30.f+6.f,24.f);
+ const int64 Day=FMath::FloorToInt64(Now/720.f);
+ const int32 Slot=bDrink?3:Hour<9.f?0:Hour<14.f?1:2;
+ return LastDeferredInnVisit==Day*4+Slot;
+}
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied,bool bPreferInnMeal,bool bPreferInnDrink){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
@@ -1035,7 +1042,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
  const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
  const int64 Visit=Day*4+Slot;
- if(bOrderVisit&&LastDeferredInnVisit==Visit)Patron=PatronActivity::None;
+ if(bOrderVisit&&HasDeferredInnVisit(Now,Patron==PatronActivity::Drink))Patron=PatronActivity::None;
  bool bVisiting=Patron!=PatronActivity::None;
  bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
