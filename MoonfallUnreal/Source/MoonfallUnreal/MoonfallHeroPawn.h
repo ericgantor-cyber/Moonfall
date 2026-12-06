@@ -714,9 +714,9 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void ApplyMoonfallDamage(float Amount);
  // Enemy strikes provide an origin so guard only catches frontal blows.
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr);
- bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
+ bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle, float* OutActualDamage=nullptr);
  // Explicit dodge-only boss hit, preserving the normal attack API.
- bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation);
+ bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void RewardPerfectDodge();
  // Returns true only when this specific attack consumed the perfect-dodge window.
  bool TryRewardPerfectDodge();
