@@ -25,6 +25,18 @@ constexpr const char* PresentationName(EResult Result) {
  default:return "Miss";
  }
 }
+// Existing rig presentation maps may opt in to these cosmetic cues.
+// Names never select gameplay montages or change combat timing.
+constexpr const char* RigCue(EResult Result) {
+ switch(Result){
+ case EResult::Hit:return "Combat.Impact.Hit";
+ case EResult::Parry:return "Combat.Impact.Parry";
+ case EResult::Dodge:return "Combat.Impact.Dodge";
+ case EResult::Guard:return "Combat.Impact.NoDamage";
+ case EResult::Cover:return "Combat.Impact.Cover";
+ default:return "Combat.Impact.Miss";
+ }
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome
