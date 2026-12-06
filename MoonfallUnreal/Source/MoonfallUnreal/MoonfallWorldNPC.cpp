@@ -638,6 +638,10 @@ float AMoonfallWorldNPC::GetInnCookPrepRemaining(float Now) const{
     ||Cook->SocialRole!=FName(TEXT("Cook"))||Cook->ResidentId!=FName(*(ResidentId.ToString()+TEXT("_cook")))
     ||Cook->PantryPrepOwner.Get()!=this||Cook->PantryPrepCycle!=MoonfallInn::Cycle(Now)
     ||!MoonfallInn::PrepContinuous(Now,Cook->PantryPrepStart,Cook->PantryPrepLast)
+    ||Cook->LastDangerAt>=Cook->PantryPrepStart||Cook->bEatingMeal||Cook->bDrinking||Cook->bCompanionDowned
+    ||Cook->AuthoredHomeLocation.ContainsNaN()||Cook->GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared2D(Cook->GetActorLocation(),Cook->AuthoredHomeLocation)>FMath::Square(65.0)
+    ||FMath::Abs(Cook->GetActorLocation().Z-Cook->AuthoredHomeLocation.Z)>50.0
     ||Cook->LivingIntent!=TEXT("Preparing Pantry Supplies"))return -1.f;
  // A completed time estimate does not guarantee a serving until the next pulse.
  return MoonfallInn::PrepRemaining(Now,Cook->PantryPrepStart,Cook->PantryPrepLast);
@@ -909,25 +913,36 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    if(ResidentId.ToString().StartsWith(Parent+(bCook?TEXT("_cook"):TEXT("_maid")),ESearchCase::IgnoreCase))
     PantryStock=InnPantry->GetInnPortions(Now);
   }
-  const auto Work=StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock);
-  if(bInnkeeper&&PantryStock==0&&Work==StaffAction::Inspect)LivingIntent=TEXT("Restocking Pantry");
+  auto Work=StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock);
+  if(bInnkeeper&&PantryStock==0&&Work==StaffAction::Inspect){
+   LivingIntent=GetInnCookPrepRemaining(Now)>=0.f?TEXT("Coordinating Kitchen Restock"):TEXT("Restocking Pantry");
+  }
   if(bCook&&PantryStock>=0&&PantryStock<=2&&Work==StaffAction::Cook){
-   LivingIntent=TEXT("Preparing Pantry Supplies");
    bPreparingBatch=IsValid(InnPantry)&&InnPantry->CanPrepareInnBatch(Now)
+      &&LastDangerAt<Now&&!bEatingMeal&&!bDrinking
+      &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0
       &&ResidentId==FName(*(InnPantry->ResidentId.ToString()+TEXT("_cook")));
    if(bPreparingBatch){
+    LivingIntent=TEXT("Preparing Pantry Supplies");
     const int32 Cycle=MoonfallInn::Cycle(Now);
     if(PantryPrepOwner.Get()!=InnPantry||PantryPrepCycle!=Cycle
+       ||LastDangerAt>=PantryPrepStart
        ||!MoonfallInn::PrepContinuous(Now,PantryPrepStart,PantryPrepLast)){
      PantryPrepOwner=InnPantry;PantryPrepCycle=Cycle;PantryPrepStart=Now;
     }
     PantryPrepLast=Now;
     InnPantry->PantryActiveCook=this;
-    if(MoonfallInn::BatchReady(Now,PantryPrepStart,PantryPrepLast)&&InnPantry->ReplenishInnFromCook(this,Now))
-     bPreparingBatch=false;
+    if(MoonfallInn::BatchReady(Now,PantryPrepStart,PantryPrepLast)&&InnPantry->ReplenishInnFromCook(this,Now)){
+     bPreparingBatch=false;LivingIntent=TEXT("Pantry Batch Ready");
+    }
+   }else{
+    // Return to the authored shift when no emergency batch can be made.
+    Work=StaffWork(Staff,Duty,GetTypeHash(ResidentId),true);
    }
   }
-  if(bMaid&&PantryStock==0&&Work==StaffAction::SetTables)LivingIntent=TEXT("Preparing Tables for Restock");
+  if(bMaid&&PantryStock==0&&Work==StaffAction::SetTables){
+   LivingIntent=IsValid(InnPantry)&&InnPantry->GetInnCookPrepRemaining(Now)>=0.f?TEXT("Setting Tables for Incoming Batch"):TEXT("Preparing Tables for Restock");
+  }
   switch(Work){
    case StaffAction::Welcome:StaffCue=FName(TEXT("Inn.Welcome"));break;
    case StaffAction::Serve:StaffCue=FName(TEXT("Inn.Serve"));break;
