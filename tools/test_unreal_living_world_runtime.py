@@ -3068,7 +3068,7 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;',npc)
         self.assertIn("AmbitionDailyInterest(InterestSeed,Day)",npc)
         self.assertIn("AmbitionLeisure(InterestSeed,Day)",npc)
-        choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bVisiting=",1)[0]
+        choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bOrderVisit=",1)[0]
         self.assertIn("if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize)",choice)
         self.assertIn("DailyEveningChoice(ChoiceSeed,Day,Patron==PatronActivity::Drink)",choice)
         self.assertIn("WantsEveningInn",policy)
