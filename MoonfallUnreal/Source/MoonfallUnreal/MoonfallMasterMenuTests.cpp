@@ -73,6 +73,16 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Chronicle rejects unavailable politics page"),ChronicleBookmark(2,2,7,7),-1);
  TestEqual(TEXT("Chronicle allows unlocked politics page"),ChronicleBookmark(2,2,7,8),7);
  TestEqual(TEXT("Chronicle rejects invalid region"),ChronicleBookmark(-1,-1,0,7),-1);
+ using Space=MoonfallMoney::BagSpace;
+ TestTrue(TEXT("Unspent talent notice"),PageNotice(Skills,2,Space::Normal)==Notice::TalentPoints);
+ TestTrue(TEXT("Zero talent points are quiet"),PageNotice(Skills,0,Space::Normal)==Notice::None);
+ TestTrue(TEXT("Negative points are quiet"),PageNotice(Skills,-1,Space::Normal)==Notice::None);
+ TestTrue(TEXT("Normal bag is quiet"),PageNotice(Inventory,0,Space::Normal)==Notice::None);
+ TestTrue(TEXT("Near-full bag notice"),PageNotice(Inventory,0,Space::NearFull)==Notice::BagNearFull);
+ TestTrue(TEXT("Full bag notice"),PageNotice(Inventory,0,Space::Full)==Notice::BagFull);
+ TestTrue(TEXT("Overfull bag notice"),PageNotice(Inventory,0,Space::OverCapacity)==Notice::BagOverCapacity);
+ TestTrue(TEXT("Invalid bag notice"),PageNotice(Inventory,0,Space::Invalid)==Notice::BagInvalid);
+ TestTrue(TEXT("Other pages do not show unrelated notices"),PageNotice(World,2,Space::Full)==Notice::None);
  TestTrue(TEXT("Wide detail card"),FocusDetails(FocusLayout(1920,1080)).W>0.f);
  TestEqual(TEXT("Minimum viewport prioritizes buttons"),FocusDetails(FocusLayout(300,240)).W,0.f);
  TestEqual(TEXT("Invalid layout has no detail card"),FocusDetails(Layout{}).W,0.f);
