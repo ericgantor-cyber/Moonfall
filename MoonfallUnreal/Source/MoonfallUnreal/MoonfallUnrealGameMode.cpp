@@ -1160,7 +1160,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
   LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
-   if(bRecoverTrade)RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
+   if(bRecoverTrade){
+    // Use the existing recovery pulse and the verified campaign's treaties.
+    // No bonus during storms, local fighting or unsafe regional conditions.
+    if(RecordedGovernment!=0){
+     const int32 TradeDanger=MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Z],RegionalBossVictories[Z]);
+     const auto TradeWeather=MoonfallLivingSimulation::WeatherFor(Z,MoonfallLivingSimulation::Phase(Now,360.f));
+     RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverConnectedTradeStrain(
+        RegionalTradeStrain[Z],RecordedGovernment,Z,Hero->RegionalTreatyMask,
+        TradeDanger,TradeWeather,bCombatNearby&&LocalRegion==Z);
+    }else RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
+   }
    RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
        bCombatNearby&&LocalRegion==Z);
    if(RecordedGovernment!=0){
@@ -1529,7 +1539,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
     Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
  const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
- const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant&&SecurityEvent!=Event;
+ const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
+    &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;

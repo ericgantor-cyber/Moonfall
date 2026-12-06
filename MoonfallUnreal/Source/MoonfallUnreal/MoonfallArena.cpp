@@ -433,20 +433,28 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
   const auto Security=RegionalSecurity(Government,Zone,IsValid(Mode)?Mode->GetRegionalDanger(Zone):-1,Hero->RegionalTreatyMask,Works,Hero->RegionalEscortRewardMask);
   const auto Outpost=OutpostStage(TerritoryControl(Government,Zone,Security,Hero->RegionalTreatyMask,Works,Hero->RegionalEscortRewardMask));
   const int32 OutpostTier=static_cast<int32>(Outpost);
-  if(AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier)continue;
-  bool bUpdated=true;
-  int32 Index=Zone*4;
-  for(int32 Side=-1;Side<=1;Side+=2){
-   for(int32 End=-1;End<=1;End+=2){
-    const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost);
-    const FTransform Pose(FRotator::ZeroRotator,FVector(Center+300.f*Side,-1800.f+290.f*End,Height*50.f),FVector(0.8f,0.8f,Height));
-    bUpdated=RegionalWaystationRuins->UpdateInstanceTransform(Index,Pose,false,Index==Zone*4+3,false)&&bUpdated;
-    ++Index;
+  const auto Supply=MarketSupply(Zone,Government,IsValid(Mode)?Mode->GetRegionalDanger(Zone):-1,
+      Government?Hero->RegionalTreatyMask:0,IsValid(Mode)?Mode->GetRegionalTradeStrain(Zone):0);
+  const int32 SupplyTier=static_cast<int32>(Supply);
+  const bool bGeometryCurrent=AppliedWaystationWelfare[Zone]==Tier&&AppliedWaystationOutpost[Zone]==OutpostTier;
+  if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;
+  if(!bGeometryCurrent){
+   bool bUpdated=true;
+   int32 Index=Zone*4;
+   for(int32 Side=-1;Side<=1;Side+=2){
+    for(int32 End=-1;End<=1;End+=2){
+     const float Height=(2.3f+0.14f*Zone+(End==1?0.35f:0.f))*WelfarePillarScale(Welfare)*OutpostPillarScale(Outpost);
+     const FTransform Pose(FRotator::ZeroRotator,FVector(Center+300.f*Side,-1800.f+290.f*End,Height*50.f),FVector(0.8f,0.8f,Height));
+     bUpdated=RegionalWaystationRuins->UpdateInstanceTransform(Index,Pose,false,Index==Zone*4+3,false)&&bUpdated;
+     ++Index;
+    }
    }
+   if(!bUpdated)continue;
+   AppliedWaystationWelfare[Zone]=Tier;
+   AppliedWaystationOutpost[Zone]=OutpostTier;
+   AppliedWaystationSupply[Zone]=INDEX_NONE;
   }
-  if(!bUpdated)continue;
-  AppliedWaystationWelfare[Zone]=Tier;
-  AppliedWaystationOutpost[Zone]=OutpostTier;
+  // A supply-only change refreshes text, not the four pillar transforms.
   if(WaystationWelfareSigns.IsValidIndex(Zone)&&IsValid(WaystationWelfareSigns[Zone])){
    const TCHAR* Label=TEXT("STABLE");
    FColor Tint(180,225,245);
@@ -457,9 +465,17 @@ void AMoonfallArena::UpdateWaystationWelfare(const AMoonfallHeroPawn* Hero){
     case SettlementWelfare::Thriving:Label=TEXT("THRIVING");Tint=FColor(255,220,130);break;
     default:break;
    }
-   const FString Status=Outpost==EOutpost::Unrecorded?FString(Label):FString::Printf(TEXT("%s | %s"),Label,UTF8_TO_TCHAR(OutpostLabel(Outpost)));
+   FString Status=Outpost==EOutpost::Unrecorded?FString(Label):FString::Printf(TEXT("%s | %s"),Label,UTF8_TO_TCHAR(OutpostLabel(Outpost)));
+   switch(Supply){
+    case ESupply::Scarce:Status+=TEXT(" | SCARCE");break;
+    case ESupply::Critical:Status+=TEXT(" | CRITICAL");break;
+    case ESupply::Connected:Status+=TEXT(" | LINKED");break;
+    case ESupply::Stable:Status+=TEXT(" | STOCK OK");break;
+    default:break;
+   }
    WaystationWelfareSigns[Zone]->SetText(FText::FromString(FString::Printf(TEXT("%s\nSHRINE | RESIDENTS | CONTRACTS\n%s"),Names[Zone],*Status)));
    WaystationWelfareSigns[Zone]->SetTextRenderColor(Tint);
+   AppliedWaystationSupply[Zone]=SupplyTier;
   }
  }
 }
@@ -638,6 +654,8 @@ void AMoonfallArena::BeginPlay() {
   RegionalWaystationRuins->ClearInstances();
   WaystationWelfareSigns.SetNum(6);
   for(int32& Tier:AppliedWaystationWelfare)Tier=INDEX_NONE;
+  for(int32& Tier:AppliedWaystationOutpost)Tier=INDEX_NONE;
+  for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;
   for (int32 Zone = 0; Zone < 6; ++Zone) {
    const FWaystationSite& Site = Sites[Zone];
    // The third of each five-dungeon region is the center of its road segment.

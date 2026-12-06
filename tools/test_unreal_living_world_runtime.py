@@ -2054,8 +2054,24 @@ int main(){
         self.assertIn("WaitForEscort(",mode)
         self.assertIn("TradeStrainAfterFailure(38,true)==40",policy)
         self.assertIn("RecoverTradeStrain(RegionalTradeStrain[Z])",mode)
+        self.assertIn("RecoverConnectedTradeStrain(",mode)
+        self.assertIn("TradeDanger,TradeWeather,bCombatNearby&&LocalRegion==Z",mode)
+        self.assertIn("RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,false)==38",policy)
+        self.assertIn("RecoverConnectedTradeStrain(40,1,1,15,34,EWeather::Clear,false)==37",policy)
+        self.assertIn("RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Storm,false)==39",policy)
+        self.assertIn("RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,true)==39",policy)
+        recovery=mode.split("if(bRecoverTrade){",1)[1].split("RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure",1)[0]
+        self.assertIn("if(RecordedGovernment!=0)",recovery)
+        self.assertIn("Hero->RegionalTreatyMask",recovery)
+        self.assertIn("else RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain",recovery)
         self.assertIn("Phase(Now,20.f)",mode)
         self.assertIn("ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market",mode)
+        self.assertIn("NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region))",mode)
+        self.assertIn("Event==MoonfallLivingSimulation::EEvent::Merchant",mode)
+        self.assertIn("event==EEvent::Dispute&&NeedsReliefCargo(weather,danger,supply,strain)",policy)
+        self.assertIn("NeedsReliefCargo(EWeather::Clear,49,ESupply::Scarce,8)",policy)
+        self.assertIn("!NeedsReliefCargo(EWeather::Clear,50,ESupply::Critical,40)",policy)
+        self.assertIn("!NeedsReliefCargo(EWeather::Snow,30,ESupply::Critical,40)",policy)
         self.assertIn("Relief Caravan Trader",mode)
         self.assertIn("MoonfallReliefCaravan",mode)
         self.assertIn("RELIEF ESCORT",mode)
@@ -2071,6 +2087,48 @@ int main(){
         self.assertIn("TreasuryCredit(PreviousTreasury,Market.Levy)",buy)
         self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
         self.assertIn("SupplyLabel(Supply)",hud)
+
+    def test_atlas_market_status_respects_discovery_and_recorded_government(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        market=hud.split("const int32 MarketGovernment=",1)[1].split("// Preserve the danger and fog line",1)[0]
+        for token in ("MoonfallChronicle::RecordedEnding(", "MarketSupply(Zone,MarketGovernment,Danger",
+                      "MarketGovernment?Hero->RegionalTreatyMask:0",
+                      "(Revealed>0||Discovered>0)&&Supply!=MoonfallLivingSimulation::ESupply::Unknown",
+                      "bKnownMarket&&Surcharge>0&&AtlasSidebarWidth>=205.f",
+                      'TEXT("CRITICAL"):TEXT("SCARCE")',
+                      "bKnownMarket&&Supply==MoonfallLivingSimulation::ESupply::Connected&&AtlasSidebarWidth>=205.f",
+                      "TRADE LINKED","RegionalDangerName(Danger)"):
+            self.assertIn(token,market)
+
+    def test_merchant_shortage_prices_use_authored_road_province(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        price=hero.split("int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantStandingText()",1)[0]
+        for guard in ("!CanOpenCoinMerchant()", "!IsValid(Resident)", "!IsValid(Mode)",
+                      "Resident->SettlementId.IsNone()", 'Resident->SettlementId==FName(TEXT("Firstlight"))',
+                      "Resident->AuthoredHomeLocation.ContainsNaN()", "Resident->AuthoredHomeLocation.Y>-1800.f",
+                      "Zone<0||Zone>=MoonfallLivingSimulation::RegionCount"):
+            self.assertLess(price.index(guard),price.index("MarketSupply("))
+        self.assertIn("Mode->GetRegionalTradeStrain(Zone)",price)
+        self.assertIn("Regime?RegionalTreatyMask:0",price)
+
+    def test_local_market_news_preserves_personal_and_quest_priority(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        market=npc.split("// Market news is a read-only local observation",1)[1].split("// Alignment acknowledgement",1)[0]
+        for guard in ("!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor",
+                      'Disposition!=TEXT("Hostile")', 'SettlementId!=FName(TEXT("Firstlight"))',
+                      '!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))',
+                      "AuthoredHomeLocation.Y<=-1800.f","Danger>=0&&Danger<65",
+                      "Hero->IsCompanionPartyRestoreReady()","Government?Hero->RegionalTreatyMask:0",
+                      "TradeMode->GetRegionalTradeStrain(Region)"):
+            self.assertIn(guard,market)
+        for state in ("ESupply::Critical","ESupply::Scarce","ESupply::Connected&&bService"):
+            self.assertIn(state,market)
+        self.assertIn("Reaction.ToString()+MarketLine",market)
+        self.assertIn("bMemorySpoken=true",market)
+        self.assertLess(npc.index("// Local welfare is independent"),npc.index("// Market news is a read-only local observation"))
+        self.assertLess(npc.index("// Public aftermath is subordinate"),npc.index("// Market news is a read-only local observation"))
+        self.assertNotIn("AdjustNpcRelationship",market)
+        self.assertNotIn("SaveWorldProgress",market)
 
     def test_diplomatic_influence_requires_completed_treaties(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
@@ -2348,6 +2406,24 @@ int main(){
         for forbidden in ("SpawnActor","NewObject","SetTimer","SaveWorldProgress","RegionalWaystationFloors"):
             self.assertNotIn(forbidden,visual)
         self.assertIn("LivingArena->UpdateWaystationWelfare(Hero)",mode)
+
+    def test_waystation_supply_sign_refresh_does_not_rebuild_geometry(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
+        self.assertIn("AppliedWaystationSupply[6]",header)
+        self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;",visual)
+        geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
+        sign=visual.split("// A supply-only change",1)[1]
+        self.assertIn("UpdateInstanceTransform",geometry)
+        self.assertIn("AppliedWaystationSupply[Zone]=INDEX_NONE;",geometry)
+        self.assertNotIn("UpdateInstanceTransform",sign)
+        self.assertIn("MarketSupply(Zone,Government",visual)
+        self.assertIn("Government?Hero->RegionalTreatyMask:0",visual)
+        for state in ("SCARCE","CRITICAL","LINKED","STOCK OK"):
+            self.assertIn(state,sign)
+        self.assertLess(sign.index("SetTextRenderColor"),sign.index("AppliedWaystationSupply[Zone]=SupplyTier"))
 
     def test_local_welfare_presentation_reuses_existing_resident_budget(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
@@ -2928,7 +3004,17 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),8)
+        # Verify each service-role consumer, including the regional market dialogue.
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("FString AMoonfallWorldNPC::GetCurrentActivity()",1)[0]
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity()",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1]
+        self.assertEqual(routine.count("IsMerchantServiceRole(SocialRole)"),2)
+        self.assertEqual(activity.count("IsMerchantServiceRole(SocialRole)"),1)
+        self.assertIn('IsMerchantServiceRole(SocialRole))\n  Reaction = FText::FromString(TEXT("Browse my wares',talk)
+        self.assertIn('IsMerchantServiceRole(SocialRole)\n     && (GetCurrentActivity() == TEXT("Resting")',talk)
+        market=talk.split("// Market news is a read-only local observation",1)[1].split("// Alignment acknowledgement",1)[0]
+        self.assertIn("const bool bService=IsMerchantServiceRole(SocialRole);",market)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),9)
         self.assertIn('Welcome=IsMerchantServiceRole(SocialRole)?TEXT(" Your good name',npc)
         self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)

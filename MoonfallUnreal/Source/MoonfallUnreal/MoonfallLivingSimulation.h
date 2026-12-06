@@ -344,6 +344,25 @@ constexpr int TradeStrainAfterFailure(int value,bool relief){
 static_assert(TradeStrainAfterFailure(38,true)==40&&TradeStrainAfterFailure(0,false)==4);
 static_assert(TradeStrainAfterFailure(-1,true)==8);
 constexpr int RecoverTradeStrain(int value){return ClampTradeStrain(ClampTradeStrain(value)-1);}
+// Completed bilateral routes accelerate peaceful recovery, without adding
+// another clock or reducing the underlying combat danger. A half-signed
+// agreement and a dangerous route cannot grant a logistics bonus.
+constexpr int ConnectedTradeRecoveryBonus(int ending,int zone,int treaties,int danger,EWeather weather,bool combat){
+ if(ending<1||ending>3||zone<0||zone>=RegionCount||!ValidTreatyMask(treaties,ending)
+    ||danger<0||danger>=35||Severe(weather)||combat)return 0;
+ return (TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+}
+constexpr int RecoverConnectedTradeStrain(int value,int ending,int zone,int treaties,int danger,EWeather weather,bool combat){
+ return ClampTradeStrain(RecoverTradeStrain(value)-ConnectedTradeRecoveryBonus(ending,zone,treaties,danger,weather,combat));
+}
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,false)==38);
+static_assert(RecoverConnectedTradeStrain(40,1,1,15,34,EWeather::Clear,false)==37);
+static_assert(RecoverConnectedTradeStrain(40,1,0,1,0,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,35,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Storm,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,true)==39);
+static_assert(RecoverConnectedTradeStrain(40,0,0,3,0,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(1,1,1,15,0,EWeather::Clear,false)==0);
 constexpr ESupply MarketSupply(int zone,int ending,int danger,int treaties,int strain){
  if(zone<0||zone>=RegionCount||danger<0||danger>100||ending<0||ending>3
      ||!ValidTreatyMask(treaties,ending))return ESupply::Unknown;
@@ -360,11 +379,23 @@ static_assert(MarketSupply(0,1,20,3,0)==ESupply::Connected);
 static_assert(MarketSupply(0,0,0,3,0)==ESupply::Unknown);
 // Supply relief never replaces patrols, rescues or hostile events. Use only
 // existing dispute slots while the road is safe enough for ordinary traders.
+// Existing merchants also carry emergency cargo when shortages justify it.
+// The same gate governs cargo selection and conversion of dispute slots.
+constexpr bool NeedsReliefCargo(EWeather weather,int danger,ESupply supply,int strain){
+ return !Severe(weather)&&danger>=0&&danger<50&&ClampTradeStrain(strain)>=8
+     &&(supply==ESupply::Scarce||supply==ESupply::Critical);
+}
 constexpr EEvent ReliefEncounter(EEvent event,EWeather weather,int danger,ESupply supply,int strain){
- return event==EEvent::Dispute&&!Severe(weather)&&danger>=0&&danger<50
-     &&ClampTradeStrain(strain)>=8&&(supply==ESupply::Scarce||supply==ESupply::Critical)
+ return event==EEvent::Dispute&&NeedsReliefCargo(weather,danger,supply,strain)
      ?EEvent::Merchant:event;
 }
+static_assert(NeedsReliefCargo(EWeather::Clear,49,ESupply::Scarce,8));
+static_assert(NeedsReliefCargo(EWeather::Clear,30,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,50,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,30,ESupply::Scarce,7));
+static_assert(!NeedsReliefCargo(EWeather::Clear,30,ESupply::Connected,40));
+static_assert(!NeedsReliefCargo(EWeather::Snow,30,ESupply::Critical,40));
+static_assert(!NeedsReliefCargo(EWeather::Clear,-1,ESupply::Critical,40));
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,40,ESupply::Scarce,20)==EEvent::Merchant);
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,50,ESupply::Critical,20)==EEvent::Dispute);
 static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Storm,20,ESupply::Scarce,20)==EEvent::Dispute);

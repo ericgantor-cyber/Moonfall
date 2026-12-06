@@ -1660,11 +1660,18 @@ void AMoonfallCombatHUD::DrawHUD()
        nullptr, Scale * AtlasSideTextScale * 0.73f);
    if (!bCompactAtlasRows) {
     const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Zone):-1;
-    const auto Supply=MoonfallLivingSimulation::MarketSupply(Zone,Hero->RecordedChronicleEnding,Danger,
-        Hero->RegionalTreatyMask,IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Zone):0);
+    const int32 MarketGovernment=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+        static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
+        ?Hero->RecordedChronicleEnding:0;
+    const auto Supply=MoonfallLivingSimulation::MarketSupply(Zone,MarketGovernment,Danger,
+        MarketGovernment?Hero->RegionalTreatyMask:0,IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Zone):0);
     const int32 Surcharge=MoonfallLivingSimulation::SupplyPricePercent(Supply)-100;
-    const FString ExplorationLabel=(Revealed>0||Discovered>0)&&Surcharge>0&&AtlasSidebarWidth>=205.f
-       ?FString::Printf(TEXT("EXPLORED %d%% | TRADE +%d%%"),FMath::RoundToInt(100.f*Revealed/56.f),Surcharge)
+    const bool bKnownMarket=(Revealed>0||Discovered>0)&&Supply!=MoonfallLivingSimulation::ESupply::Unknown;
+    const FString ExplorationLabel=bKnownMarket&&Surcharge>0&&AtlasSidebarWidth>=205.f
+       ?FString::Printf(TEXT("EXPLORED %d%% | %s +%d%%"),FMath::RoundToInt(100.f*Revealed/56.f),
+          Supply==MoonfallLivingSimulation::ESupply::Critical?TEXT("CRITICAL"):TEXT("SCARCE"),Surcharge)
+       :bKnownMarket&&Supply==MoonfallLivingSimulation::ESupply::Connected&&AtlasSidebarWidth>=205.f
+       ?FString::Printf(TEXT("EXPLORED %d%% | TRADE LINKED"),FMath::RoundToInt(100.f*Revealed/56.f))
        :Danger>=0&&AtlasSidebarWidth>=205.f
        ?FString::Printf(TEXT("EXPLORED %d%% | %s"),FMath::RoundToInt(100.f*Revealed/56.f),
          UTF8_TO_TCHAR(MoonfallLivingSimulation::RegionalDangerName(Danger)))
