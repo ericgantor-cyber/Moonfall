@@ -55,6 +55,20 @@ constexpr const char* GestureVariant(Gesture gesture,unsigned phase,unsigned res
  default:return "";
  }
 }
+// Local awareness must not cross a floor merely because XY coordinates match.
+inline bool NearbyHero(double distanceSquared2D,double heightDelta) {
+ return std::isfinite(distanceSquared2D)&&distanceSquared2D>=0.0
+     &&distanceSquared2D<420.0*420.0&&std::isfinite(heightDelta)
+     &&std::abs(heightDelta)<=120.0;
+}
+// Cosmetic acknowledgement only; never changes bond, dialogue or rewards.
+constexpr const char* BondGreeting(int bond,unsigned phase,unsigned residentHash) {
+ if(bond<25)return "";
+ const bool alternate=(phase%2u+residentHash%2u)%2u!=0u;
+ if(bond>=75)return alternate?"Routine.Attentive.LoyalWave":"Routine.Attentive.WarmGreeting";
+ if(bond>=50)return alternate?"Routine.Attentive.FriendlyWave":"Routine.Attentive.FamiliarNod";
+ return alternate?"Routine.Attentive.FamiliarNod":"";
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
