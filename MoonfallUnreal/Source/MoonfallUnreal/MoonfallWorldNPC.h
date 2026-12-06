@@ -167,6 +167,7 @@ private:
  bool bReturningFromInn=false;
  int64 LastServedInnVisit=-1;
  float LastInnServingAt=-1.f;
+ float LastInnRoutineAt=-1.f;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:
