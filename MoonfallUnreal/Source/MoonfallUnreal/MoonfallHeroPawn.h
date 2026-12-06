@@ -620,6 +620,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") int32 CourtshipStage=0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") int32 CourtshipDates=0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") double PartnershipAgeSeconds=-1.0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Romance") int32 LastCelebratedPartnershipDay=0;
  int32 GetCourtshipStage(FName ResidentId) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Relations") TMap<FName,int32> ResidentGrievances;
  int32 GetResidentGrievance(FName ResidentId) const;
