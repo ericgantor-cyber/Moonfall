@@ -61,6 +61,8 @@ private:
  FName LastEnvironmentPresentationCue = NAME_None;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
+ // Shared live welfare calculation for routine refresh, mood and dialogue.
+ int32 ResolveSettlementWelfare(const AMoonfallHeroPawn* Hero) const;
 public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep=60.f);

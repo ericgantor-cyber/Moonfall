@@ -16,6 +16,7 @@
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallSettlementMoodPolicy.h"
 #include "MoonfallQuestJournal.h"
 #include "MoonfallChronicle.h"
 
@@ -216,6 +217,18 @@ void AMoonfallWorldNPC::WitnessNearbyDanger(float Now) {
     Society->RememberResidentDanger(ResidentId,MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
  }
 }
+int32 AMoonfallWorldNPC::ResolveSettlementWelfare(const AMoonfallHeroPawn* Hero) const {
+ if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||bAmbientVisitor
+    ||!bUsePersonalityRoutines||SettlementId.IsNone()
+    ||ActorHasTag(FName(TEXT("MoonfallIslandPreview"))))return 0;
+ const int32 Local=Hero->GetSettlementWelfareScore(ResidentId);
+ int32 Political=0;
+ if(!AuthoredHomeLocation.ContainsNaN()
+    &&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask)))
+  Political=Hero->GetRegionalPoliticalWelfare(MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
+ return MoonfallSettlementMood::CombinedScore(Local,Political);
+}
 void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now){
  if(bAmbientVisitor||bResidentDefeated||!bUsePersonalityRoutines||!IsValid(Hero)
     ||Hero->GetWorld()!=GetWorld()||!FMath::IsFinite(Now))return;
@@ -226,9 +239,7 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
   CachedChronicleRegime=Hero->RecordedChronicleEnding;
  if(Now<NextLocalWelfareRefreshAt)return;
  NextLocalWelfareRefreshAt=Now+5.f;
- LocalWelfareScore=Hero->GetSettlementWelfareScore(ResidentId);
- if(CachedChronicleRegime!=0&&!AuthoredHomeLocation.ContainsNaN())
-  LocalWelfareScore+=Hero->GetRegionalPoliticalWelfare(MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X));
+ LocalWelfareScore=ResolveSettlementWelfare(Hero);
  if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
     &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
   static const FName WelfareControl(TEXT("Environment.SettlementWelfare"));
@@ -597,6 +608,9 @@ EMoonfallNpcMood AMoonfallWorldNPC::GetEmotionalState(const AMoonfallHeroPawn* H
   else if(Hero->RecordedChronicleEnding==static_cast<int32>(MoonfallChronicle::Ending::Dominion))
    ResolvedMood=bGuard?Mood::Vigilant:Mood::Wary;
  }
+ // Local conditions color otherwise calm reactions only. Personal trust,
+ // witnessed danger and the recorded regime retain their existing priority.
+ ResolvedMood=MoonfallSettlementMood::Apply(ResolvedMood,ResolveSettlementWelfare(Hero),bGuard);
  switch(ResolvedMood){
   case Mood::Uneasy:return EMoonfallNpcMood::Uneasy;
   case Mood::Afraid:return EMoonfallNpcMood::Afraid;
@@ -778,7 +792,7 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
  // Reports and personal history remain the higher-priority conversation.
  if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition!=TEXT("Hostile")){
   using MoonfallWorldPolicy::SettlementWelfare;
-  const auto Welfare=MoonfallWorldPolicy::WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId));
+  const auto Welfare=MoonfallWorldPolicy::WelfareForDeeds(ResolveSettlementWelfare(Hero));
   const TCHAR* WelfareLine=nullptr;
   switch(Welfare){
    case SettlementWelfare::Distressed:WelfareLine=TEXT(" Our community is struggling after recent threats.");break;
