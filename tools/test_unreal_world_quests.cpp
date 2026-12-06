@@ -31,13 +31,34 @@ constexpr bool LocalQuestFocus() {
  R=W::Select(Seen,Dead,1,5);
  if(R.Count!=1||R.Indices[0]!=10)return false;
  R=W::Select(Seen,Dead,3,99);
- if(R.Count!=3||R.Indices[0]!=0||R.Indices[1]!=1||R.Indices[2]!=8)return false;
+ if(R.Count!=3||R.Indices[0]!=8||R.Indices[1]!=9||R.Indices[2]!=0)return false;
  Seen[4]=5;Dead[4]=5;
  R=W::Select(Seen,Dead,7,4);
  for(int I=0;I<R.Count;++I)if(R.Indices[I]==8||R.Indices[I]==9)return false;
  return R.Valid&&R.Completed==2&&R.Count==6;
 }
 static_assert(LocalQuestFocus(),"Local region focus preserves quest availability and completion.");
+
+constexpr bool SmartRegionalFocus() {
+ int Seen[6]{4,3,5,2,1,0}, Dead[6]{4,1,4,1,1,0};
+ // Zone 2 has an actionable final boss; zones 1 and 3 tie and use atlas order.
+ auto R=W::Select(Seen,Dead,7);
+ if(!R.Valid||R.Count!=7||R.Indices[0]!=5||R.Indices[1]!=2||
+    R.Indices[2]!=3||R.Indices[3]!=6||R.Indices[4]!=7||
+    R.Indices[5]!=0||R.Indices[6]!=1)return false;
+ // An explicit current region still wins over remote boss opportunities.
+ R=W::Select(Seen,Dead,2,4);
+ if(R.Count!=2||R.Indices[0]!=8||R.Indices[1]!=9)return false;
+ // Once the final boss is defeated, its completed region cannot take a slot.
+ Dead[2]=5;
+ R=W::Select(Seen,Dead,2,2);
+ if(R.Count!=2||R.Indices[0]!=2||R.Indices[1]!=3)return false;
+ // Visiting a completely new region takes precedence without unlocking its boss.
+ R=W::Select(Seen,Dead,2,5);
+ return R.Count==2&&R.Indices[0]==10&&R.Indices[1]==2;
+}
+static_assert(SmartRegionalFocus(),"Known bosses, progress, stable ties, current region and completion.");
+
 
 constexpr bool ZoneInProgress() {
  int Seen[6]{1, 0, 0, 0, 0, 0}, Dead[6]{};
