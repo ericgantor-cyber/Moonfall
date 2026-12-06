@@ -44,18 +44,35 @@ constexpr FSelection Select(const int* Discovered, const int* Defeated, int Requ
   if (Defeated[Z] == 5) ++Out.Completed;
   else ++Out.Unfinished;
  }
- // Current region takes precedence, followed by started and untouched regions.
- for (int Priority = 0; Priority < 3 && Out.Count < RequestedSlots; ++Priority) {
-  for (int Z = 0; Z < ZoneCount && Out.Count < RequestedSlots; ++Z) {
-   const bool Touched = Discovered[Z] > 0;
-   const int Rank = Z == PreferredZone ? 0 : Touched ? 1 : 2;
-   if (Rank != Priority) continue;
-   for (int Stage = 0; Stage < GoalsPerZone && Out.Count < RequestedSlots; ++Stage) {
-    const int Goal = 2 * Z + Stage;
-    const int Progress = Stage == 0 ? Discovered[Z] : Defeated[Z];
-    if (Progress == 5 || (Stage == 1 && !Touched)) continue;
-    Out.Indices[Out.Count++] = Goal;
-   }
+ // Current region first. Then prioritize regions with a known undefeated
+ // boss, followed by regions where exploration is already underway.
+ // Within each group, favor progress toward the next completion.
+ // A stable six-entry insertion sort keeps equal priorities in atlas order.
+ int Order[ZoneCount]={0,1,2,3,4,5};
+ int Scores[ZoneCount]{};
+ for(int Z=0;Z<ZoneCount;++Z){
+  const int Seen=Discovered[Z], Wins=Defeated[Z];
+  Scores[Z]=Z==PreferredZone?100:
+    Seen>Wins?20+Wins:
+    Seen>0&&Seen<5?10+Seen:0;
+ }
+ for(int I=1;I<ZoneCount;++I){
+  const int Z=Order[I];
+  int J=I;
+  while(J>0&&Scores[Z]>Scores[Order[J-1]]){
+   Order[J]=Order[J-1];
+   --J;
+  }
+  Order[J]=Z;
+ }
+ for(int I=0;I<ZoneCount&&Out.Count<RequestedSlots;++I){
+  const int Z=Order[I];
+  const bool Touched=Discovered[Z]>0;
+  for(int Stage=0;Stage<GoalsPerZone&&Out.Count<RequestedSlots;++Stage){
+   const int Goal=2*Z+Stage;
+   const int Progress=Stage==0?Discovered[Z]:Defeated[Z];
+   if(Progress==5||(Stage==1&&!Touched))continue;
+   Out.Indices[Out.Count++]=Goal;
   }
  }
  return Out;
