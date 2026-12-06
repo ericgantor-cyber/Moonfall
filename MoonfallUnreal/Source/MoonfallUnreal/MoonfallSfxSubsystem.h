@@ -62,6 +62,7 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> DialogueVoice;
  TWeakObjectPtr<APawn> DialogueListener;
  TWeakObjectPtr<AActor> DialogueSpeaker;
+ void DetachDialogueVoice();
  void ClearDialogue();
  void OnDialogueFinished(UAudioComponent* FinishedVoice);
  bool bDialogueMixActive=false;
