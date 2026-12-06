@@ -1,4 +1,6 @@
 #include "MoonfallMasterMenu.h"
+#include "MoonfallQuestJournal.h"
+#include "MoonfallTalentWeb.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallMasterMenuTest,"Moonfall.UI.MasterMenuNavigation",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -39,6 +41,23 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
  }
  TestEqual(TEXT("Invalid page rejected"),VerticalStep(-1,1,3),-1);
  TestEqual(TEXT("Invalid direction rejected"),VerticalStep(0,0,3),-1);
+ {
+  namespace J=MoonfallQuestJournal;
+  J::FMask Mask;Mask.Add(2);Mask.Add(7);Mask.Add(11);
+  TestEqual(TEXT("Bookmark follows stable quest ID"),J::RowForEntry(Mask,7),1);
+  Mask.Remove(2);
+  TestEqual(TEXT("Bookmark survives reordered rows"),J::RowForEntry(Mask,7),0);
+  Mask.Remove(7);
+  TestEqual(TEXT("Completed quest bookmark is invalid"),J::RowForEntry(Mask,7),-1);
+  TestEqual(TEXT("Negative quest bookmark is invalid"),J::RowForEntry(Mask,-1),-1);
+ }
+ for(int Branch=0;Branch<3;++Branch){
+  for(int Node=-1;Node<=MoonfallTalents::NodeCount;++Node){
+   const int Restored=MoonfallTalentWeb::RestoreSelection(Branch,Node);
+   TestEqual(TEXT("Talent bookmark stays in current branch"),MoonfallTalentWeb::BranchOf(Restored),Branch);
+   TestEqual(TEXT("Talent bookmark validation"),Restored,MoonfallTalentWeb::BranchOf(Node)==Branch?Node:MoonfallTalentWeb::Root(Branch));
+  }
+ }
  TestFalse(TEXT("Tiny invalid surface"),FocusLayout(200,200).Valid);
  return true;
 }
