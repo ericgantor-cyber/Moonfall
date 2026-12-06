@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallAttackOutcome.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
@@ -28,6 +29,10 @@
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallRaceCatalog.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
+#include "NiagaraSystem.h"
 #include "Engine/World.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -406,6 +411,38 @@ void AMoonfallEnemy::ShowDivineFootprint()
   }
  }
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
+}
+
+void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,FName AttackKind,float HealthDamage,const FVector* ImpactLocation)
+{
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetNetMode()==NM_DedicatedServer
+    ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Actual=Outcome==MoonfallAttackOutcome::EResult::Hit&&FMath::IsFinite(HealthDamage)
+     ? FMath::Max(0.f,HealthDamage):0.f;
+ // Let existing authored feedback run first. Cosmetic rig cues must yield
+ // to an active gameplay montage and skip missing or distant rigs.
+ const FName OutcomeName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome)));
+ const FVector SoundLocation=ImpactLocation?*ImpactLocation:GetActorLocation();
+ OnAttackImpactResolved(OutcomeName,AttackKind,Actual);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+     ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ const auto* Sound=ImpactSounds.Find(OutcomeName);
+ if(Sound&&IsValid(Sound->Get())&&IsValid(ImpactSoundAttenuation.Get())
+     &&IsValid(ImpactSoundConcurrency.Get())&&!SoundLocation.ContainsNaN()
+     &&MoonfallAttackOutcome::MayPlayImpactSound(Now,LastImpactSoundAt)){
+  LastImpactSoundAt=Now;
+  UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),SoundLocation,1.f,1.f,0.f,
+      ImpactSoundAttenuation.Get(),ImpactSoundConcurrency.Get());
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ if(const auto* Effect=ImpactEffects.Find(OutcomeName);Effect&&IsValid(Effect->Get())){
+  if(auto* Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Viewer))
+   Viewer->TryPlayEnemyImpactFX(Effect->Get(),SoundLocation);
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+ const FName Cue(UTF8_TO_TCHAR(MoonfallAttackOutcome::RigCue(Outcome)));
+ if(CharacterRig->HasPresentationCue(Cue))CharacterRig->PlayPresentationCue(Cue);
 }
 
 void AMoonfallEnemy::CancelDivineSignature() {
@@ -1090,14 +1127,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
      if (MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection)) {
+      float ActualDamage=0.f;
       const bool bParried = Move.bUnblockable
-       ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position)
-       : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position);
+       ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position, &ActualDamage)
+       : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position, &ActualDamage);
+      const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
       if (IsValid(this) && !IsActorBeingDestroyed() && Health > 0.f) {
        if (bParried) ApplyPostureDamage(ParryPostureDamage);
-       else OnEnemyAttack();
+       else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
+       if(IsValid(this)&&!IsActorBeingDestroyed())PublishAttackImpact(Outcome,FName(TEXT("Aquatic")),ActualDamage,&Target);
       }
-     }
+     } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Aquatic")),0.f);
      return;
     }
     return;
@@ -1522,11 +1562,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const bool bDodgeOnlyStrike = bBoss
       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
       && bDungeonBossAttackDodgeOnly;
+    float ActualDamage=0.f;
     const bool bParried = bDodgeOnlyStrike
-      ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())
+      ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
-          ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
-          : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+          ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, &ActualDamage)
+          : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage));
+    const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,bPerfectDodge,ActualDamage);
     if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
         && (bPerfectDodge || bParried))
      LearnedDefense.Observe(bParried?1:2,Now);
@@ -1558,11 +1600,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      BossWarningEndTime = -1.f;
      bHasCachedNavigationWaypoint = false;
      CachedWaypoint = FVector::ZeroVector;
-    } else if (!bPerfectDodge) {
+    } else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {
      OnEnemyAttack();
     }
-   }
-  }
+    if(!IsValid(this)||IsActorBeingDestroyed())return;
+    PublishAttackImpact(Outcome,FName(TEXT("Melee")),ActualDamage,&HeroPosition);
+   } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Melee")),0.f,&SightHit.ImpactPoint);
+  } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Melee")),0.f);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.
    bComboSecondHitPending = false;

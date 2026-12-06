@@ -3353,9 +3353,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("!FMath::IsFinite(IncomingAttackDamage) || IncomingAttackDamage <= 0.f", tick)
         self.assertLess(tick.index("!FMath::IsFinite(IncomingAttackDamage)"),
                         tick.index("const bool bPerfectDodge = Hero->TryRewardPerfectDodge();"))
-        for dispatch in ("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())",
-                         "Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())",
-                         "Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)"):
+        for dispatch in ("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)",
+                         "Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)",
+                         "Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, &ActualDamage)"):
             self.assertIn(dispatch, tick)
             self.assertLess(tick.index("!FMath::IsFinite(EffectiveAttackDamage)"), tick.index(dispatch))
 
@@ -3989,7 +3989,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         strike.index("HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + RecoverySeconds);"))
         self.assertLess(strike.index("HitReactionEndsAt = FMath::Max(HitReactionEndsAt, Now + RecoverySeconds);"),
                         strike.index("OnPerfectDodged(DodgePressure);"))
-        self.assertIn("} else if (!bPerfectDodge) {", self.enemy_cpp)
+        self.assertIn("Classify(true,bParried,bPerfectDodge,ActualDamage)", self.enemy_cpp)
+        self.assertIn("} else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {", self.enemy_cpp)
         self.assertNotIn('TEXT("GUARD BROKEN")', self.hud)
 
     def test_boss_posture_adapts_with_bounded_growth_and_elite_finisher_ignores_brace(self):
@@ -4418,7 +4419,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FColor::Cyan", parry_branch)
 
     def test_perfect_parry_staggers_attacker_and_breaks_combo(self):
-        self.assertIn("bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation)", self.hero_h)
+        self.assertIn("bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr)", self.hero_h)
         self.assertIn("TGuardValue<bool> ParryResultGuard(bLastIncomingHitParried, false);", self.hero_cpp)
         self.assertIn("bLastIncomingHitParried = bHasIncomingDamageSource;", self.hero_cpp)
         self.assertIn("return bLastIncomingHitParried;", self.hero_cpp)
@@ -4429,7 +4430,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("if (bParried)", self.enemy_cpp)
 
     def test_guard_only_catches_front_facing_enemy_strikes(self):
-        self.assertIn("ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation)", self.hero_h)
+        self.assertIn("ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr)", self.hero_h)
         self.assertIn("Hero->ApplyMoonfallDamageFrom(", self.enemy_cpp)
         self.assertIn("GetActorLocation());", self.enemy_cpp)
         self.assertIn("const FVector GuardForward = GetActorForwardVector().GetSafeNormal2D();", self.hero_cpp)
@@ -6839,12 +6840,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         enemy = (ROOT / "MoonfallEnemy.cpp").read_text(encoding="utf-8")
         enemy_h = (ROOT / "MoonfallEnemy.h").read_text(encoding="utf-8")
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation);", hero_h)
+        self.assertIn("bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr);", hero_h)
         self.assertIn("bool bIncomingDamageDodgeOnly = false;", hero_h)
         dodge = hero.split("bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(", 1)[1].split(
             "bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(", 1)[0]
         self.assertLess(dodge.index("TGuardValue<bool> DodgeOnlyGuard(bIncomingDamageDodgeOnly, true);"),
-                        dodge.index("ApplyMoonfallDamageFrom(Amount, SourceLocation)"))
+                        dodge.index("ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage)"))
         damage = hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)", 1)[1].split(
             "void AMoonfallHeroPawn::", 1)[0]
         self.assertIn("!bIncomingDamageDodgeOnly && bGuarding", damage)
@@ -6854,8 +6855,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bDungeonBossAttackDodgeOnly = BossSpecialMove == 2", enemy)
         self.assertIn("BossSpecialMove == 3 || BossSpecialMove == 5;", enemy)
         self.assertIn("bDungeonBossAttackDodgeOnly = false;", enemy)
-        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
-        self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation())", enemy)
+        self.assertIn("Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)", enemy)
+        self.assertIn("Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)", enemy)
         self.assertIn("const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;", hud)
         self.assertIn("const bool bBlueParry =", hud)
         for cue in ("RED - DODGE ONLY", "BLUE - PARRY / DODGE",

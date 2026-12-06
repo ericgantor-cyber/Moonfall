@@ -2868,6 +2868,73 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_enemy_impact_effects_share_player_budget(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        fx=hero.split("bool AMoonfallHeroPawn::TryPlayEnemyImpactFX(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+        self.assertIn("IsLocallyControlled()",fx)
+        self.assertIn("FMath::Square(2200.0)",fx)
+        self.assertIn("return TryPlayBoundedSpellFX(System,Point,1.f);",fx)
+        self.assertIn("Viewer->TryPlayEnemyImpactFX(Effect->Get(),SoundLocation)",enemy)
+        self.assertIn('EResult::Cover,FName(TEXT("Melee")),0.f,&SightHit.ImpactPoint',enemy)
+        self.assertIn('FName(TEXT("Melee")),ActualDamage,&HeroPosition',enemy)
+        self.assertIn('FName(TEXT("Aquatic")),ActualDamage,&Target',enemy)
+
+    def test_miss_and_cover_feedback_is_event_driven(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        for outcome,kind in (("Miss","Aquatic"),("Miss","Melee")):
+            self.assertIn('PublishAttackImpact(MoonfallAttackOutcome::EResult::'+outcome+',FName(TEXT("'+kind+'")),0.f)',enemy)
+        expiry=projectile.split("void AMoonfallEnemyProjectile::LifeSpanExpired()",1)[1]
+        self.assertLess(expiry.index("bResolved=true;"),expiry.index("PublishAttackImpact("))
+        self.assertIn('EResult::Miss,FName(TEXT("Ranged")),0.f',expiry)
+        self.assertIn("Super::LifeSpanExpired();",expiry)
+        self.assertIn('EResult::Cover,FName(TEXT("Ranged")),0.f',projectile)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+
+    def test_melee_and_aquatic_hit_feedback_requires_actual_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        self.assertIn('#include "MoonfallAttackOutcome.h"',enemy)
+        self.assertEqual(hero.count("return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);"),2)
+        self.assertIn("Classify(true,bParried,bPerfectDodge,ActualDamage)",enemy)
+        self.assertIn("Classify(true,bParried,false,ActualDamage)",enemy)
+        self.assertIn("ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, &ActualDamage)",enemy)
+        self.assertIn("ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position, &ActualDamage)",enemy)
+        self.assertIn("else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome))",enemy)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();",enemy)
+
+    def test_projectile_hit_feedback_requires_actual_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        damage=hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)",1)[1]
+        self.assertLess(damage.index("PendingIncomingDamageResult=nullptr;"),
+                        damage.index("OnGuardImpact("))
+        self.assertLess(damage.index("const float DamageTaken = PreviousHealth - Health;"),
+                        damage.index("if(ActualDamageResult)*ActualDamageResult=DamageTaken;"))
+        self.assertIn("DamageResultGuard(PendingIncomingDamageResult,OutActualDamage)",hero)
+        self.assertIn("Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint,&ActualDamage)",projectile)
+        self.assertIn("Classify(true,bParried,false,ActualDamage)",projectile)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Enemy->OnEnemyAttack();",projectile)
+
+    def test_projectile_stop_reuses_single_impact_resolution(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertIn("OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop)",projectile)
+        hit=projectile.split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[1].split(
+            "void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[0]
+        stop=projectile.split("void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[1].split(
+            "void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[0]
+        self.assertLess(hit.index("bResolved=true;"),hit.index("OnProjectileBlocked("))
+        self.assertIn("!Hit.ImpactPoint.ContainsNaN()",hit)
+        self.assertIn("!Hit.ImpactNormal.ContainsNaN()",hit)
+        self.assertIn("OtherActor!=IntendedHero.Get()",hit)
+        self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;",stop)
+        self.assertIn("HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent()",stop)
+        self.assertIn("bResolved=true;",stop)
+        self.assertNotIn("ApplyMoonfallDamageFrom(",stop)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()

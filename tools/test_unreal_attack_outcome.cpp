@@ -1,5 +1,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttackOutcome.h"
 #include <cassert>
+#include <limits>
+#include <string_view>
 #include <iostream>
 using namespace MoonfallAttackOutcome;
 
@@ -17,7 +19,30 @@ static_assert(MayPlayHitSound(EResult::Hit));
 static_assert(MayPlayParrySound(EResult::Parry));
 static_assert(!MayPlayParrySound(EResult::Hit));
 
+static_assert(std::string_view(PresentationName(EResult::Hit))=="Hit");
+static_assert(std::string_view(PresentationName(EResult::Parry))=="Parry");
+static_assert(std::string_view(PresentationName(EResult::Dodge))=="Dodge");
+static_assert(std::string_view(PresentationName(EResult::Guard))=="NoDamage");
+static_assert(std::string_view(PresentationName(EResult::Miss))=="Miss");
+static_assert(std::string_view(PresentationName(EResult::Cover))=="Cover");
+static_assert(!MayPlayHitSound(EResult::Cover));
+static_assert(!MayPlayParrySound(EResult::Cover));
+
+static_assert(std::string_view(RigCue(EResult::Hit))=="Combat.Impact.Hit");
+static_assert(std::string_view(RigCue(EResult::Parry))=="Combat.Impact.Parry");
+static_assert(std::string_view(RigCue(EResult::Dodge))=="Combat.Impact.Dodge");
+static_assert(std::string_view(RigCue(EResult::Guard))=="Combat.Impact.NoDamage");
+static_assert(std::string_view(RigCue(EResult::Miss))=="Combat.Impact.Miss");
+static_assert(std::string_view(RigCue(EResult::Cover))=="Combat.Impact.Cover");
+
 int main(){
+ assert(MayPlayImpactSound(0.f,-100.f));
+ assert(!MayPlayImpactSound(.05f,0.f));
+ assert(MayPlayImpactSound(ImpactSoundGap,0.f));
+ assert(MayPlayImpactSound(.5f,1.f));
+ assert(!MayPlayImpactSound(-1.f,0.f));
+ assert(!MayPlayImpactSound(std::numeric_limits<float>::infinity(),0.f));
+ assert(MayPlayImpactSound(1.f,std::numeric_limits<float>::quiet_NaN()));
  long checked=0;
  for (int mask=0;mask<8;++mask) {
   const bool reached=(mask&1)!=0, parried=(mask&2)!=0, dodged=(mask&4)!=0;

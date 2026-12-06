@@ -1,6 +1,7 @@
 #include "MoonfallEnemyProjectile.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallHeroPawn.h"
+#include "MoonfallAttackOutcome.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -58,6 +59,7 @@ AMoonfallEnemyProjectile::AMoonfallEnemyProjectile()
  ProjectileMovement->bForceSubStepping=true;
  ProjectileMovement->MaxSimulationTimeStep=0.05f;
  ProjectileMovement->MaxSimulationIterations=4;
+ ProjectileMovement->OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop);
 
  PrimaryActorTick.bCanEverTick=false;
  InitialLifeSpan=3.5f;
@@ -114,6 +116,26 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
   if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  }
  bResolved=true;
+ // Retire the shot before publishing cover feedback; hit and stop callbacks
+ // may both fire for the same collision.
+ if(!Hit.ImpactPoint.ContainsNaN()&&!Hit.ImpactNormal.ContainsNaN()
+     &&OtherActor!=IntendedHero.Get()){
+  OnProjectileBlocked(Hit.ImpactPoint,Hit.ImpactNormal);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(auto* Enemy=SourceEnemy.Get();IsValid(Enemy)&&Enemy->HasLiveEncounterParent())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Ranged")),0.f,&Hit.ImpactPoint);
+ }
+ if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::HandleProjectileStop(const FHitResult& Hit)
+{
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;
+ if(Hit.bBlockingHit&&IsValid(Collision)){
+  HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent(),FVector::ZeroVector,Hit);
+  return;
+ }
+ bResolved=true;
  Destroy();
 }
 
@@ -123,7 +145,11 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(Hero!=IntendedHero.Get())return;
  if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
-    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
+  bResolved=true;
+  Destroy();
+  return;
+ }
  bResolved=true;
  AMoonfallEnemy* Enemy=SourceEnemy.Get();
  if(!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
@@ -138,18 +164,37 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
   if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
    Enemy->OnRangedProjectileResolved(false,true);
   if(!IsValid(this)||IsActorBeingDestroyed())return;
+  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Dodge,FName(TEXT("Ranged")),0.f,&ImpactPoint);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
   OnProjectileImpact(ImpactPoint,false,true);
   if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
   return;
  }
- const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);
+ float ActualDamage=0.f;
+ const bool bParried=Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint,&ActualDamage);
+ const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed()){
   if(bParried)Enemy->NotifyRangedProjectileCountered(false);
-  else Enemy->OnEnemyAttack();
+  else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Enemy->OnEnemyAttack();
  }
  if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
   Enemy->OnRangedProjectileResolved(bParried,false);
  if(!IsValid(this)||IsActorBeingDestroyed())return;
+ if(IsValid(Enemy)&&!Enemy->IsActorBeingDestroyed())
+  Enemy->PublishAttackImpact(Outcome,FName(TEXT("Ranged")),ActualDamage,&ImpactPoint);
+ if(!IsValid(this)||IsActorBeingDestroyed())return;
  OnProjectileImpact(ImpactPoint,bParried,false);
  if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::LifeSpanExpired()
+{
+ if(!bResolved&&HasAuthority()&&!IsActorBeingDestroyed()){
+  bResolved=true;
+  const FVector EndPoint=GetActorLocation();
+  if(auto* Enemy=SourceEnemy.Get();IsValid(Enemy)&&Enemy->HasLiveEncounterParent())
+   Enemy->PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Ranged")),0.f,&EndPoint);
+ }
+ if(IsValid(this)&&!IsActorBeingDestroyed())Super::LifeSpanExpired();
 }

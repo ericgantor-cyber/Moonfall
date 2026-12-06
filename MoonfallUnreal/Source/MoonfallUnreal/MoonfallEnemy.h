@@ -2,12 +2,17 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MoonfallEliteTactics.h"
+#include "MoonfallAttackOutcome.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
 #include "MoonfallDivineAbilities.h"
 #include "MoonfallEnemy.generated.h"
 
 class UTexture2D;
+class USoundBase;
+class UNiagaraSystem;
+class USoundAttenuation;
+class USoundConcurrency;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
@@ -147,6 +152,21 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss") float BossWarningEndTime = -1.f;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnHitFeedback(float Damage, float RemainingHealth);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat") void OnEnemyAttack();
+ // Cosmetic event for resolved contact; no additional damage or attack.
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Presentation")
+ void OnAttackImpactResolved(FName Outcome,FName AttackKind,float HealthDamage);
+ void PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,FName AttackKind,float HealthDamage,const FVector* ImpactLocation=nullptr);
+ // Authored sound bank uses the same outcome names as the Blueprint event.
+ // Share attenuation and concurrency assets across enemies to bound voices.
+ UPROPERTY(EditDefaultsOnly, Category="Combat|Audio")
+ TMap<FName,TObjectPtr<USoundBase>> ImpactSounds;
+ UPROPERTY(EditDefaultsOnly, Category="Combat|Audio")
+ TObjectPtr<USoundAttenuation> ImpactSoundAttenuation=nullptr;
+ UPROPERTY(EditDefaultsOnly, Category="Combat|Audio")
+ TObjectPtr<USoundConcurrency> ImpactSoundConcurrency=nullptr;
+ // Authored one-shot effects share the local player's existing VFX budget.
+ UPROPERTY(EditDefaultsOnly, Category="Combat|VFX")
+ TMap<FName,TObjectPtr<UNiagaraSystem>> ImpactEffects;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedAttackTelegraphed(FVector AimPoint,float WarningSeconds,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
@@ -197,6 +217,7 @@ public:
  // Returns only a live, nearby hero-directed elite windup.
  int32 GetDirectionalWindup(float Now, const FVector& HeroPosition) const;
 private:
+ float LastImpactSoundAt=-100.f;
  // Blueprint combat notifications are synchronous; never resolve nested hits or breaks.
  bool bResolvingDamage = false;
  bool bArcaneDispelHit=false;

@@ -3848,6 +3848,14 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
  return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
 }
+bool AMoonfallHeroPawn::TryPlayEnemyImpactFX(UNiagaraSystem* System,const FVector& Point)
+{
+ // Local cosmetics only, using the same quality, reduced-motion and
+ // cleanup budget as player spells. Do not spawn effects outside the view area.
+ if(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||Point.ContainsNaN()
+     ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return false;
+ return TryPlayBoundedSpellFX(System,Point,1.f);
+}
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
@@ -5217,20 +5225,22 @@ bool AMoonfallHeroPawn::TryRewardPerfectDodge() {
  return true;
 }
 
-bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation) {
+bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage) {
  // Invulnerability from timed dodges still wins; only blocking and parrying
  // are bypassed. Restore the scoped state before returning to the caller.
  TGuardValue<bool> DodgeOnlyGuard(bIncomingDamageDodgeOnly, true);
- return ApplyMoonfallDamageFrom(Amount, SourceLocation);
+ return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);
 }
 
-bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle) {
+bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle, float* OutActualDamage) {
  TGuardValue<int32> AngleGuard(IncomingSwordAngle, MoonfallOmniattack::ValidAngle(Angle) ? Angle : -1);
- return ApplyMoonfallDamageFrom(Amount, SourceLocation);
+ return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);
 }
 
-bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation) {
+bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage) {
+ if(OutActualDamage)*OutActualDamage=0.f;
  if (SourceLocation.ContainsNaN()) return false;
+ TGuardValue<float*> DamageResultGuard(PendingIncomingDamageResult,OutActualDamage);
  TGuardValue<bool> ParryResultGuard(bLastIncomingHitParried, false);
  TGuardValue<FVector> SourceGuard(IncomingDamageSource, SourceLocation);
  TGuardValue<bool> HasSourceGuard(bHasIncomingDamageSource, true);
@@ -5251,6 +5261,9 @@ float AMoonfallHeroPawn::GetEquipmentArmorMitigation(bool bIncludeShield) const
 }
  
 void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
+ // Consume the result sink before any Blueprint callback can reenter damage.
+ float* const ActualDamageResult=PendingIncomingDamageResult;
+ PendingIncomingDamageResult=nullptr;
  // Consume per-impact metadata before callbacks can cause another damage event.
  const int32 GuardAngle = bHasIncomingDamageSource && !bIncomingDamageDodgeOnly ? IncomingSwordAngle : -1;
  IncomingSwordAngle = -1;
@@ -5343,6 +5356,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  // Taking actual health damage interrupts the perfect-parry offensive opening.
  // Fully blocked/parried hits leave it intact.
  const float DamageTaken = PreviousHealth - Health;
+ if(ActualDamageResult)*ActualDamageResult=DamageTaken;
  if (DamageTaken > 0.f) {
   LastRealDamageAt = Now; // Real HP damage only; not a parry, miss or blocked blow.
   CombatRecoveryEndsAt = FMath::Max(
