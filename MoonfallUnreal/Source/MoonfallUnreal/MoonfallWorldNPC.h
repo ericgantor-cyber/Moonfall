@@ -90,6 +90,8 @@ public:
  int32 GetInnPortions(float Now) const;
  bool RecordInnService(int32 Service,float Now,bool bNotify=true);
  bool CommitInnService(int32 Service,float Now,TFunctionRef<bool()> CommitPayment);
+ bool CanPrepareInnBatch(float Now) const;
+ bool ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  int32 InnGuestsServed=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
@@ -124,6 +126,9 @@ private:
  MoonfallAINutrition::FState Nutrition,Hydration;
  int32 InnStockCycle=-1,InnPortionsRemaining=12;
  bool bInnStockTransactionInProgress=false;
+ int32 LastInnCookBatchCycle=-1, PantryPrepCycle=-1;
+ float PantryPrepStart=-1.f, PantryPrepLast=-1.f;
+ TWeakObjectPtr<AMoonfallWorldNPC> PantryPrepOwner;
  TWeakObjectPtr<AActor> FoodPortion;
  bool bFoodGenerated=false;
  FVector NearbyDrinkBank=FVector::ZeroVector;
