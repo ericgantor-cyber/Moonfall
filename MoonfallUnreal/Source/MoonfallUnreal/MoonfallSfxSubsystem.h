@@ -63,6 +63,7 @@ private:
  TWeakObjectPtr<APawn> DialogueListener;
  TWeakObjectPtr<AActor> DialogueSpeaker;
  void ClearDialogue();
+ void OnDialogueFinished(UAudioComponent* FinishedVoice);
  bool bDialogueMixActive=false;
  void RefreshDialogueMix();
  float DialogueMusicGain() const { return bDialogueMixActive?.45f:1.f; }
