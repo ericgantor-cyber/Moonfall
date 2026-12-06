@@ -35,6 +35,21 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_dialogue_mix_ducks_background_not_combat(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        for anchor in ("bDialogueMixActive?.45f:1.f", "bDialogueMixActive?.60f:1.f",
+                       "bDialogueMixActive&&Priority==0?.50f:1.f"):
+            self.assertIn(anchor, header)
+        for anchor in ("DialogueVoice->IsPlaying()", "DialogueVolume*MasterVolume>0.f",
+                       "if(bDesired==bDialogueMixActive)return", "bDialogueMixActive=bDesired",
+                       "MasterVolume*SfxVolume*DialogueSfxGain(Entry.Priority)",
+                       "SfxVolume*MasterVolume*DialogueSfxGain(Priority)",
+                       "MusicVolume*MasterVolume*DialogueMusicGain()",
+                       "AmbienceVolume*MasterVolume*DialogueAmbienceGain()",
+                       "DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();\n RefreshDialogueMix();"):
+            self.assertIn(anchor, source)
+
     def test_audio_start_budget_is_rolling(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
