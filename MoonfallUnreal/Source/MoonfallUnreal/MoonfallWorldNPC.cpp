@@ -250,8 +250,26 @@ void AMoonfallWorldNPC::UpdateRoutinePresentation(FName Cue) {
  if(!Cue.IsNone()&&CharacterRig->HasPresentationCue(Cue)&&CharacterRig->PlayPresentationCue(Cue))
   LastRoutinePresentationCue=Cue;
 }
+bool AMoonfallWorldNPC::GetRecentRoutineMotion(FVector& LocalDisplacement,float& SecondsSinceStep) const {
+ LocalDisplacement=FVector::ZeroVector;
+ SecondsSinceStep=0.f;
+ if(!IsInGameThread()||bResidentDefeated||bAmbientVisitor||bCompanionDowned||!bUsePersonalityRoutines
+    ||IsActorBeingDestroyed()||!GetWorld()||LastRoutineMotionAt<0.0)return false;
+ const double Age=GetWorld()->GetTimeSeconds()-LastRoutineMotionAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>0.5||LastRoutineWorldDisplacement.ContainsNaN())return false;
+ const double Yaw=GetActorRotation().Yaw;
+ if(!FMath::IsFinite(Yaw))return false;
+ const FVector Local=FRotator(0.0,Yaw,0.0).UnrotateVector(LastRoutineWorldDisplacement);
+ if(Local.ContainsNaN()||Local.SizeSquared2D()<=1.0)return false;
+ LocalDisplacement=Local;
+ SecondsSinceStep=static_cast<float>(Age);
+ return true;
+}
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
+ // Reset first: paused, obstructed and invalid updates never publish phantom motion.
+ LastRoutineWorldDisplacement=FVector::ZeroVector;
+ LastRoutineMotionAt=-1.0;
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
@@ -511,6 +529,10 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(!IsValid(this)||IsActorBeingDestroyed())return;
   const FVector ActualMove=GetActorLocation()-MoveStart;
   if(bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
+   if(GetNetMode()!=NM_DedicatedServer&&GetWorld()){
+    LastRoutineWorldDisplacement=ActualMove;
+    LastRoutineMotionAt=GetWorld()->GetTimeSeconds();
+   }
    FRotator Facing=GetActorRotation();
    const float CurrentYaw=static_cast<float>(Facing.Yaw);
    const float DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
