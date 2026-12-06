@@ -96,6 +96,21 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
         self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
 
+    def test_waiting_patrons_distinguish_supply_estimates_without_granting_food(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertIn("MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining)",block)
+        self.assertIn("Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f",block)
+        self.assertIn("FMath::Clamp((WindowEnd-PatronHour)*30.f,0.f,60.f)",block)
+        self.assertEqual(block.count("RecordInnService("),1)
+        self.assertIn("Waiting for Batch to Finish",npc)
+        self.assertIn("Waiting for Inn Restock",npc)
+        self.assertIn("Inn Service Delayed",npc)
+        self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
+        self.assertIn("ETA<VisitRemaining?EPatronWait::WithinVisit:EPatronWait::AfterVisit",policy)
+        self.assertIn("PatronWait(20.f,20.f)==EPatronWait::AfterVisit",policy)
+
     def test_pantry_preparation_estimate_rejects_stale_or_interrupted_cooks(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
