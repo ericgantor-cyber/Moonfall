@@ -35,6 +35,19 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_water_transitions_and_local_feedback_filters(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("int32 Priority; bool bLocal2D;", header)
+        for anchor in ("const bool bWaterTransition=bSubmerged!=bListenerSubmerged",
+                       "if(!bWaterTransition&&Now<NextAmbienceRefresh",
+                       "const bool bFiltered=!bLocal2D&&(bListenerSubmerged||bListenerInDungeon)",
+                       "Voice->SetLowPassFilterEnabled(bFiltered)",
+                       "ApplySfxFilter(Voice,bLocal2D)",
+                       "ApplySfxFilter(Entry.Component.Get(),Entry.bLocal2D)"):
+            self.assertIn(anchor, source)
+        self.assertNotIn("SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon)", source)
+
     def test_environmental_audio_crossfades_are_bounded(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
@@ -133,7 +146,7 @@ class SfxTests(unittest.TestCase):
                        "if(LowestPriority==0)break", "if(Victim==INDEX_NONE)return false",
                        "ActiveSfx.RemoveAt(Victim)", "if(auto* Voice=Component.Get())Voice->Stop()",
                        "ActiveSfx.Num()>=32&&(!bCritical||!ReserveCriticalVoice())",
-                       "ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority})",
+                       "ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority,bLocal2D})",
                        "WindowCount>=MaxStartsPerWindow"):
             self.assertIn(anchor, source)
         self.assertNotIn("Entry:ActiveSfx)if(auto* Voice=Entry.Get()", source)
