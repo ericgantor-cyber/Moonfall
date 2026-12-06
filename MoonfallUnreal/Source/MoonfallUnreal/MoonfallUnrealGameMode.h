@@ -201,4 +201,8 @@ private:
  float ActiveSupplyInitialDistance=0.f;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
+ // Transient placement failure memory. No save fields or additional timers.
+ int32 LastFailedRoadRegion=INDEX_NONE;
+ int32 LastFailedRoadPhase=INDEX_NONE;
+ float LastFailedRoadOffset=0.f;
 };

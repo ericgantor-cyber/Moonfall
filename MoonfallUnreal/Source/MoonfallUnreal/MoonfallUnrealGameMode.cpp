@@ -10,6 +10,7 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallRoadEncounterPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallChronicle.h"
@@ -1256,7 +1257,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  if(ResolveGuardConfrontation(Hero,ConfrontedGuard.Get()))return;
  if (bCombatNearby) TryLocalCompanionStrike(Hero,Now);
  if (bPublishedCombat) LastSocialCombatPhase=CombatPhase;
+ if (!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
  if (!bCombatNearby && !Hero->bResidentContextOpen) ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>>(SocialCandidates.GetData(),SocialCandidates.Num()));
+ // Ambient presentation callbacks may replace the hero or end the world.
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!IsValid(this)||IsActorBeingDestroyed()
+    ||GetWorld()!=World||World->IsPaused()||Hero->GetWorld()!=World
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
  // Event cooldowns and region eligibility are deterministic. We spawn at
  // most one short-lived ambient actor, never inside the starting sanctuary.
  if (Now<NextAmbientEncounterAt) return;
@@ -1281,9 +1289,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Prefer the direction the hero is traveling on the east/west road.
  // At region edges, choose the opposite side without crossing regions or
  // paying for multiple ground traces. No per-player saved travel state.
- const float CandidateOffset=MoonfallLivingSimulation::RoadEncounterOffset(
-     HeroLocation.X,Hero->GetVelocity().X);
+ const float CandidateOffset=MoonfallRoadEncounter::ChooseOffset(
+     HeroLocation.X,Hero->GetVelocity().X,
+     LastFailedRoadRegion==Region&&LastFailedRoadPhase==Phase?LastFailedRoadOffset:0.f);
  if (CandidateOffset==0.f) return;
+ const auto DeferFailedPlacement=[&](){
+  LastFailedRoadRegion=Region;
+  LastFailedRoadPhase=Phase;
+  LastFailedRoadOffset=CandidateOffset;
+  NextAmbientEncounterAt=Now+MoonfallRoadEncounter::RetrySeconds;
+ };
  const FVector Candidate(HeroLocation.X+CandidateOffset,-2500.f,HeroLocation.Z+600.f);
  if (MoonfallLivingSimulation::RegionFromWorldX(Candidate.X)!=Region) return;
  FCollisionQueryParams FloorQuery(SCENE_QUERY_STAT(MoonfallAmbientRoadGround),false);
@@ -1293,9 +1308,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        Candidate-FVector(0.f,0.f,1400.f),ECC_Visibility,FloorQuery)
      || !Ground.bBlockingHit || Ground.ImpactNormal.Z<0.7f
      || !LivingArena.IsValid() || !IsValid(LivingArena->DungeonRoad)
-     || Ground.GetComponent()!=LivingArena->DungeonRoad) return;
+     || Ground.GetComponent()!=LivingArena->DungeonRoad
+     || Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()) {
+  DeferFailedPlacement();
+  return;
+ }
  const FVector SpawnPosition=Ground.ImpactPoint+FVector(0.f,0.f,85.f);
- if (SpawnPosition.ContainsNaN()) return;
+ if (SpawnPosition.ContainsNaN()) {DeferFailedPlacement();return;}
  const FTransform SpawnTransform(FRotator::ZeroRotator,SpawnPosition);
  const auto CurrentWeather=MoonfallLivingSimulation::WeatherFor(
      Region,MoonfallLivingSimulation::Phase(Now,360.f));
@@ -1433,8 +1452,22 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     Spawned=Visitor;
   }
  }
- if (!IsValid(Spawned)) return;
- if (Spawned->IsActorBeingDestroyed()) return;
+ if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World)return;
+ if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed()) {
+  DeferFailedPlacement();
+  return;
+ }
+ // Spawn callbacks can change the session. Never leave an unmanaged
+ // roadside actor if the original player is no longer available.
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
+  Spawned->Destroy();
+  return;
+ }
+ LastFailedRoadRegion=INDEX_NONE;
+ LastFailedRoadPhase=INDEX_NONE;
+ LastFailedRoadOffset=0.f;
  // The director owns this one event until its expiry. Waiting on a real
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
