@@ -17,6 +17,7 @@
 #include "MoonfallPhysiqueRules.h"
 #include "MoonfallWaterRules.h"
 #include "MoonfallAquaticProfiles.h"
+#include "MoonfallAquaticAlertPolicy.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallRegionalAtlas.h"
@@ -4304,7 +4305,10 @@ void AMoonfallCombatHUD::DrawHUD()
  MoonfallSpellBook::ReactionId RecentReaction=MoonfallSpellBook::ReactionId::None;
  double ReactionDistanceSq=FMath::Square(1200.f);
  const AMoonfallEnemy* AquaticTarget = nullptr;
- double AquaticDistanceSq = FMath::Square(650.f);
+ MoonfallAquaticAlert::FCandidate AquaticAlert{};
+ const auto* AquaticMovement=Hero->GetCharacterMovement();
+ const bool bAquaticAlerts=Hero->bWaterSwimming && !Hero->bInsideAirPocket
+     && IsValid(AquaticMovement) && AquaticMovement->IsSwimming();
  int32 NearbySwordTell = -1;
  float SwordTellDistanceSq = FMath::Square(650.f);
  float BossDistanceSq = FMath::Square(3000.f);
@@ -4346,10 +4350,16 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto Effects=E->GetElementalStatus(WorldTime);
    if(Effects.Count>0){StatusTarget=E;ActiveStatus=Effects;StatusDistanceSq=DistSq;}
   }
-  if (Hero->bWaterSwimming && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
-      && DistSq < AquaticDistanceSq && E->GetAquaticWarningRemaining(WorldTime)>0.f) {
-   AquaticTarget = E;
-   AquaticDistanceSq = DistSq;
+  if (bAquaticAlerts && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
+   const float Remaining=E->GetAquaticWarningRemaining(WorldTime);
+   if (Remaining>0.f) {
+    const auto Move=MoonfallAquatic::Move(E->AquaticProfileId,E->GetAquaticCommittedMove());
+    const MoonfallAquaticAlert::FCandidate Candidate{Remaining,DistSq,Move.Reach,E->GetUniqueID()};
+    if (MoonfallAquaticAlert::Prefer(Candidate,AquaticAlert)) {
+     AquaticTarget=E;
+     AquaticAlert=Candidate;
+    }
+   }
   }
   if (DistSq < SwordTellDistanceSq) {
    const int32 Tell = E->GetDirectionalWindup(WorldTime, HeroLocation);
@@ -4370,12 +4380,23 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto P = MoonfallAquatic::Profile(AquaticTarget->AquaticProfileId);
   const float W = FMath::Min(300.f, HudViewport.Width-20.f);
   const float X = (HudViewport.Width-W)*0.5f;
-  const float Y = HudViewport.Height*0.25f;
-  HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,64.f);
-  HudText(FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase()),FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
+  // Reserve the maximum breathing-panel height, even before the guide is shown.
+  const float Y=MoonfallAquaticAlert::PanelTop(HudViewport.Height);
+  const float Remaining=AquaticAlert.Remaining;
+  const bool bUrgent=MoonfallAquaticAlert::Urgent(Remaining);
+  const FLinearColor Ink=bUrgent?FLinearColor(1.f,0.40f,0.32f):FLinearColor(1.f,0.72f,0.35f);
+  HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,MoonfallAquaticAlert::PanelHeight);
+  HudRect(Ink,X,Y,3.f,MoonfallAquaticAlert::PanelHeight);
+  const FString Heading=AquaticTarget->AquaticProfileId==5
+      ? FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase())
+      : FString(P.Name);
+  HudText(Heading,FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
   const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
-  HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,AquaticTarget->GetAquaticWarningRemaining(WorldTime)),FLinearColor(1.f,0.72f,0.35f),X+8.f,Y+23.f,nullptr,0.82f);
-  HudText(Move.bUnblockable ? TEXT("SWIM AWAY | UNBLOCKABLE") : TEXT("GUARD / PARRY | MOVE CLEAR"),Move.bUnblockable ? FLinearColor(1.f,0.34f,0.30f) : FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,nullptr,0.82f);
+  const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
+  const TCHAR* Defense=Move.bUnblockable?TEXT("UNBLOCKABLE"):TEXT("BLOCKABLE");
+  HudText(FString::Printf(TEXT("%s | %s"),Geometry,Defense),FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudText(bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
