@@ -1745,6 +1745,24 @@ int main(){
         self.assertLess(move.index("ActualMove.SizeSquared2D()>1.0"),move.index("SetActorRotation(Facing)"))
         self.assertNotIn("SetTimer(",move)
 
+    def test_resident_recent_motion_is_actual_bounded_and_read_only(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        header=(SRC/"MoonfallWorldNPC.h").read_text()
+        getter=npc.split("bool AMoonfallWorldNPC::GetRecentRoutineMotion(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("bool GetRecentRoutineMotion(FVector& LocalDisplacement, float& SecondsSinceStep) const;",header)
+        self.assertIn("LocalDisplacement=FVector::ZeroVector;",getter)
+        self.assertIn("SecondsSinceStep=0.f;",getter)
+        self.assertIn("Age<0.0||Age>0.5",getter)
+        self.assertIn("UnrotateVector(LastRoutineWorldDisplacement)",getter)
+        self.assertIn("Local.SizeSquared2D()<=1.0",getter)
+        self.assertLess(move.index("LastRoutineMotionAt=-1.0;"),move.index("if (bResidentDefeated"))
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("LastRoutineWorldDisplacement=ActualMove;"))
+        self.assertLess(move.index("ActualMove.SizeSquared2D()>1.0"),move.index("LastRoutineWorldDisplacement=ActualMove;"))
+        self.assertIn("GetNetMode()!=NM_DedicatedServer&&GetWorld()",move)
+        self.assertNotIn("SetTimer",getter)
+        self.assertNotIn("SetActor",getter)
+
     def test_morality_visuals_use_existing_throttled_opt_in_rig(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         refresh=hero.split("void AMoonfallHeroPawn::RefreshImmersionVisual(",1)[1].split("bool AMoonfallHeroPawn::IsOwnedEquipmentVisual(",1)[0]
