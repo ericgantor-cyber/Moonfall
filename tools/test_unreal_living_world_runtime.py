@@ -3275,6 +3275,21 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("PartnershipDaySeconds=720.0",policy)
         self.assertIn("day%360==0",policy)
 
+    def test_anniversary_celebration_is_once_per_day_and_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        celebration=hero.split("if(CanCelebratePartnership(",1)[1].split("if(CourtshipDates&Bit){",1)[0]
+        self.assertIn("UPROPERTY() int32 LastCelebratedPartnershipDay=0;",save)
+        self.assertIn("ValidCelebratedDay(CourtshipStage,PartnershipAgeSeconds,Save->LastCelebratedPartnershipDay)",hero)
+        self.assertIn("Save->LastCelebratedPartnershipDay=LastCelebratedPartnershipDay;",hero)
+        self.assertIn("day>celebrated",policy)
+        self.assertIn("ChoosesRomanticConversation(",celebration)
+        self.assertIn("LastCelebratedPartnershipDay=OldCelebratedDay;",celebration)
+        self.assertLess(celebration.index("if(!SaveWorldProgress())"),celebration.index("Resident->PresentAffection("))
+        for forbidden in ("ChangeResidentBond", "CourtshipDates|=", "WalletCopper", "InventoryItemCodes"):
+            self.assertNotIn(forbidden,celebration)
+
     def test_romantic_words_are_mutual_repeatable_and_do_not_award_progress(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
