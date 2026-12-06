@@ -155,10 +155,20 @@ def main():
                 new_guards = '"!Hero->bResidentMerchantMenu", "!Hero->bInnDrinksMenu", "!Hero->bResidentTopicsMenu")'
                 old_reward = 'self.assertIn("else if (bQuestRewardVisible)", hud)'
                 new_reward = 'self.assertIn("else if (bQuestRewardVisible && !Hero->bResidentTopicsMenu)", hud)'
+                start = check_text.index("    def test_resident_quest_reward_preview_respects_contract_state(")
+                end = check_text.find("\n    def ", start + 1)
+                if end == -1:
+                    end = len(check_text)
+                contract = check_text[start:end]
                 for before, after in ((old_guards, new_guards), (old_reward, new_reward)):
-                    if check_text.count(before) != 1:
-                        raise ValueError("unexpected quest reward regression anchor")
-                    check_text = check_text.replace(before, after, 1)
+                    old_count, new_count = contract.count(before), contract.count(after)
+                    if old_count == 1 and new_count == 0:
+                        contract = contract.replace(before, after, 1)
+                    elif old_count != 0 or new_count != 1:
+                        raise ValueError(f"unexpected quest reward regression anchor {before!r}: old={old_count}, new={new_count}")
+                if "bResidentInnMenu" in contract or 'self.assertNotIn("||", reward_gate)' not in contract:
+                    raise ValueError("quest reward regression safety contract changed")
+                check_text = check_text[:start] + contract + check_text[end:]
                 source_check.write_text(check_text, encoding="utf-8")
                 git(worktree, "add", "--", str(source_check.relative_to(worktree)))
                 report["semantic_cleanup"].append(str(source_check.relative_to(worktree)))
