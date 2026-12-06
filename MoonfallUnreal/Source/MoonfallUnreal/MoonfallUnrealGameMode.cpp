@@ -1088,8 +1088,12 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if (!Listener) return;
  const auto SetPeerLine=[&](FName Tone,FName Context){
   const FTCHARToUTF8 ToneText(*Tone.ToString()),ContextText(*Context.ToString());
+  const unsigned LineVariant=SpeakerSeed+ChoiceWindow;
   Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::PeerDialogueLine(
-      ToneText.Get(),ContextText.Get(),SpeakerSeed+ChoiceWindow)));
+      ToneText.Get(),ContextText.Get(),LineVariant)));
+  const auto Reply=MoonfallWorldPolicy::PeerConversationReply(ToneText.Get(),ContextText.Get(),LineVariant);
+  Speaker->LastPeerReplyLine=*Reply.Listener?FText::FromString(UTF8_TO_TCHAR(Reply.Listener)):FText::GetEmpty();
+  Speaker->LastPeerClosingLine=*Reply.Closing?FText::FromString(UTF8_TO_TCHAR(Reply.Closing)):FText::GetEmpty();
   // This lambda is invoked only after an existing verified social exchange.
   // Avoidance is not a mutual conversation; do not acquire a look target.
   if(Context!=FName(TEXT("Avoidance"))&&IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()
@@ -1276,6 +1280,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
      &&FVector::DistSquared(Observer->GetActorLocation(),SafeListener->GetActorLocation())<=FMath::Square(220.0)){
    const FTCHARToUTF8 ContextText(*SpeechContext.ToString());
    Observer->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(GroupListenerLine(ContextText.Get(),Roll)));
+   Observer->LastPeerReplyLine=FText::GetEmpty();Observer->LastPeerClosingLine=FText::GetEmpty();
    Observer->RecordAmbientSocialReaction(FName(TEXT("Comfortable")),8.0);
    if(IsValid(Observer->CharacterRig))Observer->CharacterRig->SetSocialAttention(SafeSpeaker.Get(),3.0);
    Observer->OnAmbientGroupListener(SafeSpeaker->ResidentId,SafeListener->ResidentId,SpeechContext);
