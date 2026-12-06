@@ -234,7 +234,7 @@ void UMoonfallSfxSubsystem::RefreshDialogueMix(){
  SetAmbienceVolume(AmbienceVolume);
  SetMusicVolume(MusicVolume);
 }
-void UMoonfallSfxSubsystem::ClearDialogue(){
+void UMoonfallSfxSubsystem::DetachDialogueVoice(){
  UAudioComponent* Previous=DialogueVoice.Get();
  // Detach before Stop: stopping can dispatch a completion callback.
  DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
@@ -242,6 +242,9 @@ void UMoonfallSfxSubsystem::ClearDialogue(){
   Previous->OnAudioFinishedNative.RemoveAll(this);
   Previous->Stop();
  }
+}
+void UMoonfallSfxSubsystem::ClearDialogue(){
+ DetachDialogueVoice();
  RefreshDialogueMix();
 }
 void UMoonfallSfxSubsystem::OnDialogueFinished(UAudioComponent* FinishedVoice){
@@ -264,10 +267,13 @@ void UMoonfallSfxSubsystem::PlayDialogue(APawn* Listener,AActor* Speaker,USoundB
  if(!IsInGameThread()||!World||World->GetNetMode()==NM_DedicatedServer
     ||!IsValid(Listener)||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
     ||Listener->GetWorld()!=World)return;
- // An unrecorded reply still ends the previous line. Text remains authoritative.
- ClearDialogue();
+ // Replace the voice without briefly restoring the background mix between lines.
+ // Unrecorded or muted replies still end the old line and restore normal gains.
+ DetachDialogueVoice();
  if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||Speaker->GetWorld()!=World
-    ||!IsValid(Recording)||DialogueVolume*MasterVolume<=0.f)return;
+    ||!IsValid(Recording)||DialogueVolume*MasterVolume<=0.f){
+  RefreshDialogueMix();return;
+ }
  DialogueVoice=UGameplayStatics::CreateSound2D(World,Recording,DialogueVolume*MasterVolume,1.f,0.f,nullptr,false,true);
  if(IsValid(DialogueVoice.Get())){
   DialogueListener=Listener;DialogueSpeaker=Speaker;
