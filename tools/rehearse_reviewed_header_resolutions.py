@@ -1,0 +1,78 @@
+"""Stage reviewed header resolutions in a disposable, detached merge worktree."""
+import argparse
+import json
+import pathlib
+import subprocess
+import tempfile
+
+def git(cwd, *args, check=True):
+    return subprocess.run(["git", *args], cwd=cwd, text=True,
+                          capture_output=True, check=check)
+
+def resolve_header(base, audio, dragon, insertions):
+    # Reconstruct the dragon side as well as the combined side; never silently
+    # drop a deletion or overwrite an unrelated audio-side change.
+    def apply(text):
+        lines = text.splitlines(keepends=True)
+        for entry in insertions:
+            anchor = entry["after"]
+            matches = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == anchor]
+            if len(matches) != 1:
+                raise ValueError("missing or ambiguous anchor: " + anchor)
+            lines[matches[0]+1:matches[0]+1] = [line+"\n" for line in entry["lines"]]
+        return "".join(lines)
+    if apply(base) != dragon:
+        raise ValueError("reviewed insertions no longer reconstruct dragon header")
+    return apply(audio)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=pathlib.Path, required=True)
+    parser.add_argument("--output", type=pathlib.Path, required=True)
+    args = parser.parse_args()
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    repo = pathlib.Path(git(None, "rev-parse", "--show-toplevel").stdout.strip())
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    report = {"resolved": [], "remaining": [], "base": manifest["base"],
+              "audio": manifest["audio"], "dragon": manifest["dragon"]}
+    with tempfile.TemporaryDirectory(prefix="moonfall-integration-") as tmp:
+        worktree = pathlib.Path(tmp) / "scratch"
+        git(repo, "worktree", "add", "--detach", str(worktree), manifest["audio"])
+        try:
+            actual_base = git(worktree, "merge-base", manifest["audio"], manifest["dragon"]).stdout.strip()
+            if actual_base != manifest["base"]:
+                raise ValueError("merge base changed")
+            merge = git(worktree, "-c", "user.name=Moonfall Integration Rehearsal",
+                        "-c", "user.email=integration@example.invalid",
+                        "merge", "--no-commit", "--no-ff", manifest["dragon"], check=False)
+            if merge.returncode not in (0, 1):
+                raise RuntimeError(merge.stderr)
+            def conflicts():
+                return git(worktree, "diff", "--name-only", "--diff-filter=U").stdout.splitlines()
+            report["initial_conflicts"] = conflicts()
+            for entry in manifest["files"]:
+                path = entry["path"]
+                if path not in report["initial_conflicts"]:
+                    raise ValueError("expected conflicted path absent: " + path)
+                refs = [f":{stage}:{path}" for stage in (1, 2, 3)]
+                actual = [git(worktree, "rev-parse", ref).stdout.strip() for ref in refs]
+                if actual != entry["blobs"]:
+                    raise ValueError("reviewed blob mismatch: " + path)
+                merged = resolve_header(*(git(worktree, "show", ref).stdout for ref in refs),
+                                        entry["insertions"])
+                (worktree / path).write_text(merged, encoding="utf-8")
+                git(worktree, "add", "--", path)
+                (output / pathlib.Path(path).name).write_text(merged, encoding="utf-8")
+                report["resolved"].append(path)
+            report["remaining"] = conflicts()
+            if set(report["initial_conflicts"]) - set(report["remaining"]) != set(report["resolved"]):
+                raise RuntimeError("unexpected conflict state change")
+        finally:
+            git(repo, "worktree", "remove", "--force", str(worktree))
+    (output / "report.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    return 1 if report["remaining"] else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
