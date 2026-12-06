@@ -42,6 +42,23 @@ inline void CommitBasic(FBasicBag& Bag,int Pattern) {
  if(Pattern>=0&&Pattern<Bag.Count&&Pattern<4)Bag.Remaining&=~(1u<<Pattern);
 }
 inline constexpr float TransitionSeconds=1.5f;
+// Regional specials have distinct recovery openings, independent of damage
+// reductions. Heavy slams retain at least the existing one-second recovery.
+constexpr float SpecialRecovery(int Move) {
+ switch(Move){
+ case 1:return .30f; // moon cleave
+ case 2:return 1.f;  // eclipse slam
+ case 3:return .45f; // dash strike
+ case 4:return .60f; // spinning sweep
+ case 5:return 1.10f;// skyfall slam
+ default:return 0.f;
+ }
+}
+inline float AttackRecovery(float Base,float Multiplier,bool HeavyEligible,int RegionalMove) {
+ const float Cooldown=std::isfinite(Base)?std::fmax(.65f,std::fmin(10.f,Base)):1.f;
+ const float Heavy=HeavyEligible&&std::isfinite(Multiplier)&&Multiplier>2.f?1.f:0.f;
+ return Cooldown+std::fmax(Heavy,SpecialRecovery(RegionalMove));
+}
 inline float RecoveryDeadline(float Now,float Existing,float PostureUntil) {
  if(!std::isfinite(Now)||Now<0.f)return Existing;
  float Result=Now+TransitionSeconds;

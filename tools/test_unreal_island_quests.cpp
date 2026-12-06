@@ -557,6 +557,19 @@ static void TestBossBasicVariety(){
     assert((BasicChoices(Phase,3,1)&2u)==0);
     assert((BasicChoices(Phase,4,1)&2u)==0);
     assert(BasicChoices(Phase,2,1)==0);
+    for(int Move=-1;Move<=6;++Move)
+      for(int Heavy=0;Heavy<=1;++Heavy)
+        for(float Base:{-1.f,.65f,1.f,3.f,10.f,20.f})
+          for(float Multiplier:{.5f,1.f,2.f,2.1f,3.f}){
+            const float Original=std::fmax(.65f,std::fmin(10.f,Base))
+                +(Heavy&&Multiplier>2.f?1.f:0.f);
+            const float Recovery=AttackRecovery(Base,Multiplier,Heavy!=0,Move);
+            assert(Recovery>=Original && Recovery<=11.11f);
+            if(Move<=0||Move>5)assert(Recovery==Original);
+          }
+    assert(AttackRecovery(1.f,.5f,true,2)==2.f);
+    assert(AttackRecovery(1.f,.5f,true,5)>2.f);
+    assert(AttackRecovery(std::numeric_limits<float>::quiet_NaN(),1.f,false,0)==1.f);
     std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Check personality multipliers and resulting swept-step budgets.
