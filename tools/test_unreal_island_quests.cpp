@@ -1987,11 +1987,15 @@ int main() {
     assert(Activity(-1)==0 && Activity(180)==0);
     for(int id=0;id<6;++id) {
         assert(PatrolScale(0,id)==1.f);
-        assert(PatrolScale(1,id)>=1.f && PatrolScale(1,id)<=1.45f);
-        assert(AwarenessRadius(2,id)<=540.f);
+        assert(PatrolScale(1,id)>=1.f && PatrolScale(1,id)<=1.60f);
+        assert(AwarenessRadius(2,id)>=480.f && AwarenessRadius(2,id)<=580.f);
     }
     assert(PatrolScale(1,5)==1.f && PatrolScale(1,1)==1.f);
     assert(AwarenessRadius(2,5)==480.f);
+    assert(AwarenessRadius(2,3)==580.f && AwarenessRadius(2,0)==560.f);
+    assert(PatrolScale(1,2)==1.60f && PatrolScale(1,4)==1.50f);
+    assert(PatrolScale(2,3)>PatrolScale(2,0));
+    assert(AwarenessRadius(2,1)==480.f);
     FSightings Sightings;
     assert(!Sightings.Discover(-1) && !Sightings.Discover(6));
     for(int id=0;id<6;++id) {
