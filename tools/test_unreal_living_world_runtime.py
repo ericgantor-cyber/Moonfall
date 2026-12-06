@@ -520,6 +520,11 @@ int main(){
         self.assertIn('if(!bGuide&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")))',movement)
         self.assertIn('else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))',movement)
         self.assertIn("Regional==RegionRoutine::Normal",movement)
+        self.assertIn("GestureVariant(Type,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId))",movement)
+        self.assertIn("if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;",movement)
+        self.assertIn("Gesture Type=Gesture::None;",movement)
+        self.assertLess(movement.index("if(bRoutinePresentationAllowed)"),movement.index("GestureVariant(Type"))
+        self.assertLess(movement.index("GestureVariant(Type"),movement.index("PauseResidentMotion("))
         self.assertNotIn("SetTimer",movement)
 
     def test_v27_bounded_social_rumors(self):
