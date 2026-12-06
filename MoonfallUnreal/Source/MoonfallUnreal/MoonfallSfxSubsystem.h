@@ -83,5 +83,8 @@ private:
  double WindowStart=-1.0;
  int32 WindowCount=0;
  TMap<FName,double> LastCueAt;
+ // Critical warnings deduplicate per actor, not across unrelated encounters.
+ struct FRecentCriticalCue { TWeakObjectPtr<AActor> Source; FName Cue; double StartedAt; };
+ TArray<FRecentCriticalCue> RecentCriticalCues;
  void Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override,float Pitch=1.f);
 };
