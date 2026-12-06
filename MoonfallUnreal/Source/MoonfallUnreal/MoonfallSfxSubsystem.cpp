@@ -204,7 +204,7 @@ void UMoonfallSfxSubsystem::OnWorldBeginPlay(UWorld& InWorld){
 }
 void UMoonfallSfxSubsystem::Deinitialize(){
  ClearDialogue();StopAmbience();
- for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Component.Get())Voice->Stop();
  ActiveSfx.Reset();AcousticDungeons.Reset();
  Bank.Reset();LastCueAt.Reset();RecentCriticalCues.Reset();BossMusicLeases.Reset();SpatialAttenuation=nullptr;
  DungeonReverb=nullptr;UnderwaterReverb=nullptr;
@@ -217,8 +217,8 @@ void UMoonfallSfxSubsystem::SetSfxVolume(float Volume){
  RefreshSfxGains();
 }
 void UMoonfallSfxSubsystem::RefreshSfxGains(){
- ActiveSfx.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& Entry){return !Entry.IsValid()||!Entry->IsPlaying();});
- for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->SetVolumeMultiplier(MasterVolume*SfxVolume);
+ ActiveSfx.RemoveAll([](const FActiveSfxVoice& Entry){return !Entry.Component.IsValid()||!Entry.Component->IsPlaying();});
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Component.Get())Voice->SetVolumeMultiplier(MasterVolume*SfxVolume);
 }
 void UMoonfallSfxSubsystem::SetMasterVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
@@ -340,6 +340,23 @@ void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& P
   Audio->Play(Source,Cue,Position,bLocal2D,Override);
  }
 }
+bool UMoonfallSfxSubsystem::ReserveCriticalVoice(){
+ // Prefer the oldest lowest-priority voice. Never interrupt another critical warning.
+ int32 Victim=INDEX_NONE;
+ int32 LowestPriority=2;
+ for(int32 Index=0;Index<ActiveSfx.Num();++Index){
+  if(ActiveSfx[Index].Priority<LowestPriority){
+   LowestPriority=ActiveSfx[Index].Priority;
+   Victim=Index;
+   if(LowestPriority==0)break;
+  }
+ }
+ if(Victim==INDEX_NONE)return false;
+ const auto Component=ActiveSfx[Victim].Component;
+ ActiveSfx.RemoveAt(Victim);
+ if(auto* Voice=Component.Get())Voice->Stop();
+ return true;
+}
 void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override,float Pitch){
  UWorld* World=GetWorld();
  if(!World||!World->IsGameWorld()||World->GetNetMode()==NM_DedicatedServer
@@ -376,7 +393,7 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
   if(Now>=*Previous&&Now-*Previous<CueInterval)return;
  }
  RefreshSfxGains();
- if(ActiveSfx.Num()>=32)return;
+ if(ActiveSfx.Num()>=32&&(!bCritical||!ReserveCriticalVoice()))return;
  const int32 VoiceLimit=Priority==2?32:Priority==1?28:20;
  if(ActiveSfx.Num()>=VoiceLimit)return;
  const float Gain=SfxVolume*MasterVolume;
@@ -386,7 +403,7 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(IsValid(Voice)){
   Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
-  ActiveSfx.Add(Voice);
+  ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority});
   if(bCritical){
    if(RecentCriticalCues.Num()>=2*MaxStartsPerWindow)RecentCriticalCues.RemoveAt(0);
    RecentCriticalCues.Add(FRecentCriticalCue{TWeakObjectPtr<AActor>(const_cast<AActor*>(Source)),Cue,Now});
@@ -419,7 +436,7 @@ bool UMoonfallSfxSubsystem::IsDungeonInterior(const FVector& Position) const{
  return false;
 }
 void UMoonfallSfxSubsystem::UpdateSfxFilters(){
- for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get()){
+ for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Component.Get()){
   Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
  }
