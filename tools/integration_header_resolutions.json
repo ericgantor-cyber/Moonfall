@@ -151,6 +151,114 @@
           "new": "          && NPC->LivingIntent!=TEXT(\"Staying Near Home\") && NPC->LivingIntent!=TEXT(\"Meal Break\") && NPC->LivingIntent!=TEXT(\"Drink Break\")"
         }
       ]
+    },
+    {
+      "path": "MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.cpp",
+      "blobs": [
+        "3138f0fa4bf93fb5e9d73b158d020a74361f7c65",
+        "fd63a0e3cccd95f8795350a4a3f0aa5119dc80f8",
+        "83dc3a229c4d06b3802e5774d349920d2a4a298a"
+      ],
+      "replacements": [
+        {
+          "old": "#include \"MoonfallWorldNPC.h\"\n",
+          "new": "#include \"MoonfallWorldNPC.h\"\n#include \"MoonfallInnPolicy.h\"\n#include \"MoonfallAIWaterSource.h\"\n#include \"MoonfallAIFoodSource.h\"\n#include \"MoonfallDragonLairDesign.h\"\n"
+        },
+        {
+          "old": "void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n",
+          "new": "void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);\n"
+        },
+        {
+          "old": "void AMoonfallWorldNPC::AdvanceLivingRoutine(",
+          "new": "int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {\n return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;\n}\nvoid AMoonfallWorldNPC::RecordInnService(int32 Service,float Now){\n if(!HasAuthority()||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return;\n const int32 Cycle=MoonfallInn::Cycle(Now);\n if(Cycle<0)return;\n const int32 Stock=GetInnPortions(Now);\n if(Stock<MoonfallInn::Service(Service).Portions)return;\n InnStockCycle=Cycle;InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions;\n InnGuestsServed=FMath::Min(InnGuestsServed+1,1000000);\n OnInnServiceCompleted(Service);\n}\nvoid AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){\n if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}\n const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);\n const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));\n const auto MealPlan=MoonfallAINutrition::Plan(RaceId,ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,\n  ActorHasTag(FName(TEXT(\"MoonfallUndead\")))||ActorHasTag(FName(TEXT(\"MoonfallConstruct\"))),false,true);\n FoodDiet=static_cast<int32>(MealPlan.Diet);\n const bool bSafe=!bOccupied&&!bCompanionDowned&&Now-LastDangerAt>=20.f&&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65;\n const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,Nutrition,MealPlan,Now,bSafe,true,FoodPortion,bFoodGenerated);\n const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bMealAllowed)&&MoonfallAIFoodSource::Finish(this,Nutrition,Now,FoodPortion,bFoodGenerated);\n bEatingMeal=Nutrition.Eating;bUsingFoodSource=bEatingMeal&&FoodPortion.IsValid();MealsEaten=static_cast<int32>(Nutrition.Meals);\n const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;\n const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);\n DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));\n const bool bCanDrink=bSafe&&!bEatingMeal&&!bFinished;\n bUsingWaterSource=false;\n if(bCanDrink&&!bEssence&&Hydration.Due>=0.f&&Now>=Hydration.Due){\n  if(Now>=NextDrinkSourceScanAt&&!Hydration.Eating){\n   NextDrinkSourceScanAt=Now+20.f;\n   APhysicsVolume* Volume=nullptr;\n   if(MoonfallAIWaterSource::FindBank(this,GetActorLocation(),120.f,70.f,NearbyDrinkBank,Volume))NearbyDrinkVolume=Volume;\n   else NearbyDrinkVolume.Reset();\n  }\n  const FVector Offset=NearbyDrinkBank-GetActorLocation();\n  bUsingWaterSource=MoonfallAIWaterSource::BankStillValid(NearbyDrinkVolume.Get(),NearbyDrinkBank)&&\n    MoonfallAINutrition::DrinkReach(float(Offset.Size2D()),float(Offset.Z),110.f)&&MoonfallAIWaterSource::Visible(this,NearbyDrinkBank);\n }\n const bool bDrank=MoonfallAINutrition::Advance(Hydration,DrinkPlan,Now,bCanDrink);\n bDrinking=Hydration.Eating;DrinksTaken=static_cast<int32>(Hydration.Meals);\n if(bFinished)OnMealFinished();\n else if(bDrank)OnDrinkFinished();\n}\n\nvoid AMoonfallWorldNPC::AdvanceLivingRoutine("
+        },
+        {
+          "old": "  else if (bSheltering) LivingIntent=TEXT(\"Seeking Shelter\");\n",
+          "new": "  else if (bSheltering) LivingIntent=TEXT(\"Seeking Shelter\");\n  else if (bEatingMeal&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT(\"Meal Break\"); bRoutineHome=true; }\n  else if (bDrinking&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT(\"Drink Break\"); bRoutineHome=true; }\n"
+        },
+        {
+          "old": "   case Action::Work: LivingIntent=TEXT(\"Working\"); break;",
+          "new": "   case Action::Work: LivingIntent=IsInnkeeper()?TEXT(\"Preparing meals\"):TEXT(\"Working\"); break;"
+        },
+        {
+          "old": " if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT(\"Seeking Shelter\");\n",
+          "new": " if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT(\"Seeking Shelter\");\n if(bEatingMeal&&!bResidentDefeated&&Nutrition.Last>=0.f&&Now-Nutrition.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT(\"Meal Break\");\n if(bDrinking&&!bResidentDefeated&&Hydration.Last>=0.f&&Now-Hydration.Last<=15.f&&!MoonfallLivingSimulation::Severe(Weather))return TEXT(\"Drink Break\");\n if(IsInnkeeper()&&!MoonfallLivingSimulation::Severe(Weather))return GetInnPortions(Now)>0?TEXT(\"Welcoming Guests\"):TEXT(\"Restocking Pantry\");\n"
+        },
+        {
+          "old": "bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {\n if (!CanHeroInteract(Hero)) return false;\n",
+          "new": "bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {\n if (!CanHeroInteract(Hero)) return false;\n // Reuse the existing accessible Talk interaction for a stationary lore marker.\n if(ActorHasTag(FName(TEXT(\"MoonfallDragonCluePreview\")))) {\n  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();\n  const auto* D=MoonfallDragonLairs::Design(DragonContractId);\n  if(!IsValid(Preview)||!D||!HasAuthority()||Hero->bWaterSwimming)return false;\n  const bool bNew=Preview->InvestigateDragon(DragonContractId);\n  LastSpokenLine=FText::FromString(FString::Printf(TEXT(\"%s: %s%s\"),UTF8_TO_TCHAR(D->Clue),UTF8_TO_TCHAR(D->Lore),\n   bNew?TEXT(\" [Lore recorded]\"):Preview->HasDragonClue(DragonContractId)?TEXT(\" [Already recorded]\"):TEXT(\" [Record unavailable]\")));\n  OnDialogueStarted(Hero,LastSpokenLine);\n  return true;\n }\n if(ActorHasTag(FName(TEXT(\"MoonfallDragonQuestPreview\")))) {\n  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();\n  const auto* P=MoonfallDragons::Profile(DragonContractId);\n  if(!IsValid(Preview)||!P||!HasAuthority()||Hero->bWaterSwimming)return false;\n  const int32 State=Preview->TalkDragonQuest(DragonContractId);\n  LastSpokenLine=FText::FromString(State<0?FString(TEXT(\"The hunt record is unavailable.\")):\n   State==3?FString::Printf(TEXT(\"%s: complete. Your trophy, %s, is recorded.\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Relic)):\n   State==2?FString(TEXT(\"You have slain the dragon. Speak to me again to report your victory.\")):\n   Preview->HasDragonSighting(DragonContractId)?FString::Printf(TEXT(\"%s: defeat %s and return.\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name)):\n   FString::Printf(TEXT(\"%s: seek %s at %s. %s\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair),UTF8_TO_TCHAR(MoonfallDragonLairs::Design(DragonContractId)->Lore)));\n  InteractionCount=FMath::Min(InteractionCount+1,1000000);\n  OnDialogueStarted(Hero,LastSpokenLine);\n  return true;\n }\n"
+        },
+        {
+          "old": "  Reaction = FText::FromString(TEXT(\"Browse my wares when the market opens.\"));",
+          "new": "  Reaction = FText::FromString(IsInnkeeper()?TEXT(\"Come in, traveler. A warm meal, a drink and a place to rest await.\"):TEXT(\"Browse my wares when the market opens.\"));"
+        }
+      ],
+      "audio_replacements": [
+        {
+          "old": "#include \"MoonfallWorldNPC.h\"\n",
+          "new": "#include \"MoonfallWorldNPC.h\"\n#include \"MoonfallInnPolicy.h\"\n#include \"MoonfallAIWaterSource.h\"\n#include \"MoonfallAIFoodSource.h\"\n#include \"MoonfallDragonLairDesign.h\"\n"
+        },
+        {
+          "old": "void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n",
+          "new": "void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);\n"
+        },
+        {
+          "old": "void AMoonfallWorldNPC::AdvanceLivingRoutine(",
+          "new": "int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {\n return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;\n}\nvoid AMoonfallWorldNPC::RecordInnService(int32 Service,float Now){\n if(!HasAuthority()||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return;\n const int32 Cycle=MoonfallInn::Cycle(Now);\n if(Cycle<0)return;\n const int32 Stock=GetInnPortions(Now);\n if(Stock<MoonfallInn::Service(Service).Portions)return;\n InnStockCycle=Cycle;InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions;\n InnGuestsServed=FMath::Min(InnGuestsServed+1,1000000);\n OnInnServiceCompleted(Service);\n}\nvoid AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){\n if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}\n const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);\n const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));\n const auto MealPlan=MoonfallAINutrition::Plan(RaceId,ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,\n  ActorHasTag(FName(TEXT(\"MoonfallUndead\")))||ActorHasTag(FName(TEXT(\"MoonfallConstruct\"))),false,true);\n FoodDiet=static_cast<int32>(MealPlan.Diet);\n const bool bSafe=!bOccupied&&!bCompanionDowned&&Now-LastDangerAt>=20.f&&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65;\n const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,Nutrition,MealPlan,Now,bSafe,true,FoodPortion,bFoodGenerated);\n const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bMealAllowed)&&MoonfallAIFoodSource::Finish(this,Nutrition,Now,FoodPortion,bFoodGenerated);\n bEatingMeal=Nutrition.Eating;bUsingFoodSource=bEatingMeal&&FoodPortion.IsValid();MealsEaten=static_cast<int32>(Nutrition.Meals);\n const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;\n const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);\n DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));\n const bool bCanDrink=bSafe&&!bEatingMeal&&!bFinished;\n bUsingWaterSource=false;\n if(bCanDrink&&!bEssence&&Hydration.Due>=0.f&&Now>=Hydration.Due){\n  if(Now>=NextDrinkSourceScanAt&&!Hydration.Eating){\n   NextDrinkSourceScanAt=Now+20.f;\n   APhysicsVolume* Volume=nullptr;\n   if(MoonfallAIWaterSource::FindBank(this,GetActorLocation(),120.f,70.f,NearbyDrinkBank,Volume))NearbyDrinkVolume=Volume;\n   else NearbyDrinkVolume.Reset();\n  }\n  const FVector Offset=NearbyDrinkBank-GetActorLocation();\n  bUsingWaterSource=MoonfallAIWaterSource::BankStillValid(NearbyDrinkVolume.Get(),NearbyDrinkBank)&&\n    MoonfallAINutrition::DrinkReach(float(Offset.Size2D()),float(Offset.Z),110.f)&&MoonfallAIWaterSource::Visible(this,NearbyDrinkBank);\n }\n const bool bDrank=MoonfallAINutrition::Advance(Hydration,DrinkPlan,Now,bCanDrink);\n bDrinking=Hydration.Eating;DrinksTaken=static_cast<int32>(Hydration.Meals);\n if(bFinished)OnMealFinished();\n else if(bDrank)OnDrinkFinished();\n}\n\nvoid AMoonfallWorldNPC::AdvanceLivingRoutine("
+        },
+        {
+          "old": "  else if (bSheltering) LivingIntent=TEXT(\"Seeking Shelter\");\n",
+          "new": "  else if (bSheltering) LivingIntent=TEXT(\"Seeking Shelter\");\n  else if (bEatingMeal&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT(\"Meal Break\"); bRoutineHome=true; }\n  else if (bDrinking&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport) { LivingIntent=TEXT(\"Drink Break\"); bRoutineHome=true; }\n"
+        },
+        {
+          "old": "   case Action::Work: LivingIntent=TEXT(\"Working\"); break;",
+          "new": "   case Action::Work: LivingIntent=IsInnkeeper()?TEXT(\"Preparing meals\"):TEXT(\"Working\"); break;"
+        },
+        {
+          "old": " const bool bInnkeeper=bUsePersonalityRoutines&&SocialRole==FName(TEXT(\"Innkeeper\"));\n",
+          "new": " const bool bNutritionBreak=(bEatingMeal||bDrinking)&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&!bRegionalWatch&&!bRegimeWatch&&!bReviewingCombatReport;\n const bool bInnkeeper=bUsePersonalityRoutines&&SocialRole==FName(TEXT(\"Innkeeper\"));\n"
+        },
+        {
+          "old": " if(bInnkeeper&&!bInConversation&&!bHoldCompanion){",
+          "new": " if(bInnkeeper&&!bNutritionBreak&&!bInConversation&&!bHoldCompanion){"
+        },
+        {
+          "old": " if(bCook&&!bInConversation&&!bHoldCompanion){",
+          "new": " if(bCook&&!bNutritionBreak&&!bInConversation&&!bHoldCompanion){"
+        },
+        {
+          "old": " if(bMaid&&!bInConversation&&!bHoldCompanion){",
+          "new": " if(bMaid&&!bNutritionBreak&&!bInConversation&&!bHoldCompanion){"
+        },
+        {
+          "old": " if((bInnkeeper||bCook||bMaid)&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned",
+          "new": " if((bInnkeeper||bCook||bMaid)&&!bNutritionBreak&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned"
+        },
+        {
+          "old": " const bool bSafePatron=!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",
+          "new": " const bool bSafePatron=!bNutritionBreak&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost"
+        },
+        {
+          "old": "  LivingIntent=InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,\n      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());",
+          "new": "  LivingIntent=InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,\n      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());\n  if(LivingIntent==TEXT(\"Welcoming Guests\")&&GetInnPortions(Now)<=0)LivingIntent=TEXT(\"Restocking Pantry\");"
+        },
+        {
+          "old": " const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);\n",
+          "new": " const auto Alert=MoonfallLivingSimulation::ReactionFor(Role,Now-LastDangerAt);\n if(bEatingMeal&&!bResidentDefeated&&Nutrition.Last>=0.f&&Now-Nutrition.Last<=15.f&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&!MoonfallLivingSimulation::Severe(Weather))return TEXT(\"Meal Break\");\n if(bDrinking&&!bResidentDefeated&&Hydration.Last>=0.f&&Now-Hydration.Last<=15.f&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&!MoonfallLivingSimulation::Severe(Weather))return TEXT(\"Drink Break\");\n"
+        },
+        {
+          "old": "  return InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,\n      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());",
+          "new": "  {const FString Duty=InnActivity(Now,Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,\n      MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());\n   return Duty==TEXT(\"Welcoming Guests\")&&GetInnPortions(Now)<=0?FString(TEXT(\"Restocking Pantry\")):Duty;}"
+        },
+        {
+          "old": "bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {\n if (!CanHeroInteract(Hero)) return false;\n",
+          "new": "bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {\n if (!CanHeroInteract(Hero)) return false;\n // Reuse the existing accessible Talk interaction for a stationary lore marker.\n if(ActorHasTag(FName(TEXT(\"MoonfallDragonCluePreview\")))) {\n  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();\n  const auto* D=MoonfallDragonLairs::Design(DragonContractId);\n  if(!IsValid(Preview)||!D||!HasAuthority()||Hero->bWaterSwimming)return false;\n  const bool bNew=Preview->InvestigateDragon(DragonContractId);\n  LastSpokenLine=FText::FromString(FString::Printf(TEXT(\"%s: %s%s\"),UTF8_TO_TCHAR(D->Clue),UTF8_TO_TCHAR(D->Lore),\n   bNew?TEXT(\" [Lore recorded]\"):Preview->HasDragonClue(DragonContractId)?TEXT(\" [Already recorded]\"):TEXT(\" [Record unavailable]\")));\n  if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(Hero,this,FindDialogueRecording(LastSpokenLine.ToString()));\n  OnDialogueStarted(Hero,LastSpokenLine);\n  return true;\n }\n if(ActorHasTag(FName(TEXT(\"MoonfallDragonQuestPreview\")))) {\n  auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();\n  const auto* P=MoonfallDragons::Profile(DragonContractId);\n  if(!IsValid(Preview)||!P||!HasAuthority()||Hero->bWaterSwimming)return false;\n  const int32 State=Preview->TalkDragonQuest(DragonContractId);\n  LastSpokenLine=FText::FromString(State<0?FString(TEXT(\"The hunt record is unavailable.\")):\n   State==3?FString::Printf(TEXT(\"%s: complete. Your trophy, %s, is recorded.\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Relic)):\n   State==2?FString(TEXT(\"You have slain the dragon. Speak to me again to report your victory.\")):\n   Preview->HasDragonSighting(DragonContractId)?FString::Printf(TEXT(\"%s: defeat %s and return.\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name)):\n   FString::Printf(TEXT(\"%s: seek %s at %s. %s\"),UTF8_TO_TCHAR(P->Quest),UTF8_TO_TCHAR(P->Name),UTF8_TO_TCHAR(P->Lair),UTF8_TO_TCHAR(MoonfallDragonLairs::Design(DragonContractId)->Lore)));\n  InteractionCount=FMath::Min(InteractionCount+1,1000000);\n  if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->PlayDialogue(Hero,this,FindDialogueRecording(LastSpokenLine.ToString()));\n  OnDialogueStarted(Hero,LastSpokenLine);\n  return true;\n }\n"
+        },
+        {
+          "old": "TEXT(\"Welcome to the hearth. A hot meal and a place to rest await.\")",
+          "new": "TEXT(\"Come in, traveler. A warm meal, a drink and a place to rest await.\")"
+        }
+      ]
     }
   ]
 }
