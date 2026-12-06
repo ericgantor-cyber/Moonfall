@@ -1945,7 +1945,7 @@ int main(){
         self.assertIn("Card.TabWidth*Card.TabCount",ui)
         self.assertIn("if(bPoliticalPage)",hud)
         self.assertIn("REGIONAL GOVERNMENT",hud)
-        self.assertIn("Now-SupplyEscortLastNearbyAt>=20.f",mode)
+        self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
         self.assertIn("SUPPLY ESCORT %d%%",mode)
 
     def test_supply_escort_rewards_are_once_per_region_and_saved(self):
@@ -1979,6 +1979,14 @@ int main(){
         self.assertIn("Distance<=40.0",escort)
         self.assertIn("std::abs(Height)<=150.0",escort)
         self.assertIn("Expiry>Now",escort)
+        self.assertIn("20.0-(Now-LastNearby)",escort)
+        self.assertIn("std::ceil(Remaining)",escort)
+        self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
+        hint=mode.split("FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(",1)[1].split("void AMoonfallUnrealGameMode::RegisterLivingResident",1)[0]
+        for token in ("RETURN %ds","WEATHER HOLD","DANGER HOLD","ROUTE UNAVAILABLE",
+                      "MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)",
+                      "MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)","ActiveSupplyRegion<DungeonZoneCount"):
+            self.assertIn(token,hint)
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
         self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
