@@ -2868,6 +2868,23 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_projectile_stop_reuses_single_impact_resolution(self):
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        self.assertIn("OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop)",projectile)
+        hit=projectile.split("void AMoonfallEnemyProjectile::HandleComponentHit(",1)[1].split(
+            "void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[0]
+        stop=projectile.split("void AMoonfallEnemyProjectile::HandleProjectileStop(",1)[1].split(
+            "void AMoonfallEnemyProjectile::ResolveHeroImpact(",1)[0]
+        self.assertLess(hit.index("bResolved=true;"),hit.index("OnProjectileBlocked("))
+        self.assertIn("!Hit.ImpactPoint.ContainsNaN()",hit)
+        self.assertIn("!Hit.ImpactNormal.ContainsNaN()",hit)
+        self.assertIn("OtherActor!=IntendedHero.Get()",hit)
+        self.assertIn("if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;",stop)
+        self.assertIn("HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent()",stop)
+        self.assertIn("bResolved=true;",stop)
+        self.assertNotIn("ApplyMoonfallDamageFrom(",stop)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+
     def test_boss_minion_pair_is_bounded_and_parent_owned(self):
         dungeon=(SRC/"MoonfallDungeonLayout.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
