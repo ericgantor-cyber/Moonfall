@@ -770,7 +770,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
     // No campaign rewards or finisher movement from preview creatures.
     if (ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
      if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();IsValid(Mode)&&!Mode->IsActorBeingDestroyed())
-      Mode->RecordGrottoGuardian(AquaticAuthoredSlot);
+      Mode->RecordGrottoGuardian(AquaticAuthoredSlot,AquaticProfileId);
      SetLifeSpan(1.25f);
      return;
     }

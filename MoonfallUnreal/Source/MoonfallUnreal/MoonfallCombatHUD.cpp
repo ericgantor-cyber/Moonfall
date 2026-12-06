@@ -2809,6 +2809,10 @@ void AMoonfallCombatHUD::DrawHUD()
      };
      float BreathMultiplier=1.f,SwimMultiplier=1.f;
      Hero->GetWaterTraversalBonuses(BreathMultiplier,SwimMultiplier);
+     const TCHAR* HuntRanks[]={TEXT("Novice"),TEXT("Hunter"),TEXT("Deepwater veteran"),TEXT("Abyssal champion")};
+     const auto HuntStatus=[Preview](int32 Species){
+      return Preview->HasDefeatedAquaticSpecies(Species)?TEXT("DEFEATED"):Preview->HasAquaticSighting(Species)?TEXT("SIGHTED"):TEXT("UNKNOWN");
+     };
      const FString Lines[]={
       RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
       FString::Printf(TEXT("REGIONAL DELIVERIES %d/9"),Preview->GetRegionalContractCount()),
@@ -2827,7 +2831,13 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Bait %d/20 | used on catches"),Preview->GetFishingBaitCount()),
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
-      FString::Printf(TEXT("Grotto guardians %d/6 | Loot bonus"),Preview->GetGrottoGuardianCount()),
+      FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),
+      FString::Printf(TEXT("Saltveil Hunter: %s"),HuntStatus(0)),
+      FString::Printf(TEXT("Pearlback: %s"),HuntStatus(1)),
+      FString::Printf(TEXT("Lantern Eel: %s"),HuntStatus(2)),
+      FString::Printf(TEXT("Kelp Stalker: %s"),HuntStatus(3)),
+      FString::Printf(TEXT("Glassfin Rare: %s"),HuntStatus(4)),
+      FString::Printf(TEXT("Brineheart Leviathan: %s"),HuntStatus(5)),
       FString::Printf(TEXT("TIDEBOUND LOAN SET %d/3 | Grottos %d/6"),Pieces,Preview->GetGrottoClaimCount()),
       FString::Printf(TEXT("Accessory: %s"),GearLabel(0)),
       FString::Printf(TEXT("Footwear: %s"),GearLabel(1)),

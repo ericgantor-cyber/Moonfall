@@ -33,8 +33,15 @@ public:
   const bool OK=GrottoGear.Claim(Index,MoonfallAquaticRewards::GuardianRoll(FMath::RandRange(0,99),Guardians.Has(Index)));
   bProfessionDirty|=OK; return OK;
  }
- bool RecordGrottoGuardian(int32 Slot) {return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&Guardians.Record(Slot);}
+ bool RecordGrottoGuardian(int32 Slot,int32 Species) {
+  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Guardians.Record(Slot,Species))return false;
+  bProfessionDirty|=Sightings.Discover(Species);
+  return true;
+ }
  int32 GetGrottoGuardianCount() const {return Guardians.Count();}
+ int32 GetAquaticHuntRank() const {return Guardians.Rank();}
+ bool HasDefeatedAquaticSpecies(int32 Species) const {return Guardians.HasSpecies(Species);}
+ int32 GetGrottoGuardianSpecies(int32 Slot) const {return Guardians.SlotSpecies(Slot);}
  int32 GetGrottoClaimCount() const { return GrottoGear.Count(); }
  int32 GetGrottoSetPieces() const { return GrottoGear.Pieces(); }
  int32 GetGrottoGearRarity(int32 Piece) const { return GrottoGear.Rarity(Piece); }

@@ -20,11 +20,24 @@ bool FMoonfallAquaticRewardsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Exact higher-rarity chance"),High,Slot==5?20:Slot>=3?15:20);
     }
     FGuardianJournal Guardians;
-    TestFalse(TEXT("Invalid guardian rejected"),Guardians.Record(-1));
-    TestTrue(TEXT("First guardian recorded"),Guardians.Record(0));
-    TestFalse(TEXT("Guardian cannot count twice"),Guardians.Record(0));
+    TestFalse(TEXT("Invalid guardian rejected"),Guardians.Record(-1,0));
+    TestTrue(TEXT("First guardian recorded"),Guardians.Record(0,2));
+    TestFalse(TEXT("Guardian cannot count twice"),Guardians.Record(0,2));
     TestFalse(TEXT("Different grotto remains unboosted"),Guardians.Has(1));
     TestEqual(TEXT("Guardian journal counts unique slots"),Guardians.Count(),1);
+    TestTrue(TEXT("Actual randomized species recorded"),Guardians.HasSpecies(2));
+    TestEqual(TEXT("Slot identifies actual creature"),Guardians.SlotSpecies(0),2);
+    TestFalse(TEXT("Rare cannot be recorded in ordinary grotto"),Guardians.Record(1,4));
+    TestFalse(TEXT("Final guardian must be Leviathan"),Guardians.Record(5,0));
+    TestTrue(TEXT("Repeated species in distinct slots permitted"),Guardians.Record(1,2));
+    TestEqual(TEXT("Species total excludes duplicate species"),Guardians.SpeciesCount(),1);
+    TestTrue(TEXT("Third unique guardian"),Guardians.Record(2,1));
+    TestEqual(TEXT("Veteran milestone"),Guardians.Rank(),2);
+    TestTrue(TEXT("Fourth guardian"),Guardians.Record(3,3));
+    TestTrue(TEXT("Rare guardian"),Guardians.Record(4,4));
+    TestTrue(TEXT("Final guardian"),Guardians.Record(5,5));
+    TestEqual(TEXT("Champion milestone"),Guardians.Rank(),3);
+    TestEqual(TEXT("Six slots need not mean six species"),Guardians.SpeciesCount(),5);
     for(int Slot=0;Slot<6;++Slot){
         int High=0;
         for(int Roll=0;Roll<100;++Roll){

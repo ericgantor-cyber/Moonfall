@@ -24,12 +24,21 @@ namespace MoonfallAquaticRewards
         return Roll<0||Roll>99?-1:Defeated?(Roll<15?0:Roll-15):Roll;
     }
     struct FGuardianJournal {
-        unsigned Defeated=0;
-        bool Record(int Slot) {
-            if(Slot<0||Slot>=6||(Defeated&~63u)||(Defeated&(1u<<Slot)))return false;
+        unsigned Defeated=0,SpeciesDefeated=0;
+        int SpeciesBySlot[6]={-1,-1,-1,-1,-1,-1};
+        bool Record(int Slot,int Species) {
+            if(Slot<0||Slot>=6||Species<0||Species>=6||(Defeated&~63u)||(SpeciesDefeated&~63u)
+                ||(Defeated&(1u<<Slot)))return false;
+            if((Slot==5)!=(Species==5)||(Species==4&&Slot!=4))return false;
             Defeated|=1u<<Slot;
+            SpeciesDefeated|=1u<<Species;
+            SpeciesBySlot[Slot]=Species;
             return true;
         }
+        bool HasSpecies(int Species) const {return Species>=0&&Species<6&&!(SpeciesDefeated&~63u)&&(SpeciesDefeated&(1u<<Species));}
+        int SpeciesCount() const {int N=0;for(int I=0;I<6;++I)if(HasSpecies(I))++N;return N;}
+        int SlotSpecies(int Slot) const {return Has(Slot)&&HasSpecies(SpeciesBySlot[Slot])?SpeciesBySlot[Slot]:-1;}
+        int Rank() const {const int N=Count();return N>=6?3:N>=3?2:N>=1?1:0;}
         bool Has(int Slot) const {return Slot>=0&&Slot<6&&!(Defeated&~63u)&&(Defeated&(1u<<Slot));}
         int Count() const {int N=0;for(int I=0;I<6;++I)if(Has(I))++N;return N;}
     };
