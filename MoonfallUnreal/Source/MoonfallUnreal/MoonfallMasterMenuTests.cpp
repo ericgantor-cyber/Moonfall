@@ -29,6 +29,16 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
    TestEqual(TEXT("Focus hit matches painted target"),L.Hit(B.X+B.W*.5f,B.Y+B.H*.5f),I);
   }
  }
+ for(int P=0;P<Count;++P)for(int D:{-1,1}){
+  const int Target=VerticalStep(P,D,3);
+  TestTrue(TEXT("Compact vertical navigation changes row"),Target/3!=P/3);
+  TestEqual(TEXT("Compact vertical navigation preserves column"),Target%3,P%3);
+  TestEqual(TEXT("Vertical navigation is reversible"),VerticalStep(Target,-D,3),P);
+  TestEqual(TEXT("Single row preserves linear fallback"),VerticalStep(P,D,6),Step(P,D));
+  TestEqual(TEXT("Missing layout preserves linear fallback"),VerticalStep(P,D,0),Step(P,D));
+ }
+ TestEqual(TEXT("Invalid page rejected"),VerticalStep(-1,1,3),-1);
+ TestEqual(TEXT("Invalid direction rejected"),VerticalStep(0,0,3),-1);
  TestFalse(TEXT("Tiny invalid surface"),FocusLayout(200,200).Valid);
  return true;
 }
