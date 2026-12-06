@@ -816,7 +816,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  {
   LastEnvironmentPresentationCue=NAME_None;
  }
- const bool bNearHero=FVector::DistSquared2D(HeroLocation,GetActorLocation())
+ const bool bSameFloorAsHero=FMath::Abs(HeroLocation.Z-GetActorLocation().Z)<=120.0;
+ const bool bNearHero=bSameFloorAsHero&&FVector::DistSquared2D(HeroLocation,GetActorLocation())
      < FMath::Square(420.f);
  bool bRoutineHome=false;
  LivingIntent.Reset();
@@ -1331,7 +1332,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  UpdateActivityPose(false,false);
  if(IsActorBeingDestroyed())return;
  const bool bPauseNearHero=bGuestCheckingIn?false:(bVisiting||bReturningFromInn||bCleanup)?
-    FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
+    (bSameFloorAsHero&&FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0)):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
@@ -1377,7 +1378,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+  const FVector AnimationBefore=GetActorLocation();
+  FVector Move=SafeStep;
+  if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
    // Validate the exact movement step for all regional responses and guidance.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
@@ -1385,13 +1388,28 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
    if(!GetWorld()->LineTraceSingleByChannel(Hit,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
-       ||Hit.ImpactNormal.Z<0.7)return;
+       ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()||Hit.ImpactNormal.Z<0.7)return;
    FHitResult ExistingGround;
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
+       ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
+       ||ExistingGround.ImpactNormal.Z<0.7
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
+   // Maintain authored ground clearance instead of sliding horizontally through slopes.
+   Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;
   }
-  const FVector AnimationBefore=GetActorLocation();
-  AddActorWorldOffset(SafeStep,true);
+  AddActorWorldOffset(Move,true);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  const FVector ActualMove=GetActorLocation()-AnimationBefore;
+  // Turn only after real displacement, preserving stationary staff poses.
+  if(bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
+   FRotator Facing=GetActorRotation();
+   const float CurrentYaw=static_cast<float>(Facing.Yaw),DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
+   if(!Facing.ContainsNaN()&&FMath::IsFinite(CurrentYaw)&&FMath::IsFinite(DesiredYaw)){
+    Facing.Yaw=FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f);
+    SetActorRotation(Facing);
+   }
+  }
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
   if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    CharacterRig->RecordAnimationStep(AnimationBefore,Now,.4);
    if(CharacterRig->GetRigMotionSample().bMoving)CharacterRig->SetAnimationState(EMoonfallAnimationState::Walk,Now);
