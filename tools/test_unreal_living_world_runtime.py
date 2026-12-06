@@ -2022,6 +2022,11 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         self.assertIn("RegionalSupply(0,1,65,3)==ESupply::Critical",policy)
+        self.assertIn("MarketSupply(0,0,25,0,40)==ESupply::Critical",policy)
+        self.assertIn("TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion])",mode)
+        self.assertIn("TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete)",mode)
+        self.assertIn("RecoverTradeStrain(RegionalTradeStrain[Z])",mode)
+        self.assertIn("Mode->GetRegionalTradeStrain(Zone)",hero)
         self.assertIn("SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue",policy)
         self.assertIn("SupplyStockPrice(MaxCoins,110)==0",money)
         quote=hero.split("int64 AMoonfallHeroPawn::GetMerchantTradeQuote() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantTradeItemText",1)[0]

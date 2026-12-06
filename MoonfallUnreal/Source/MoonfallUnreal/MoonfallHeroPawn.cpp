@@ -10577,10 +10577,10 @@ int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const {
  const int32 Regime=GetMerchantChronicleRegime();
  const auto* Resident=FocusedResident.Get();
  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
- if(!Regime||!IsValid(Resident)||!IsValid(Mode))return 100;
+ if(!IsValid(Resident)||!IsValid(Mode))return 100;
  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
- return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::RegionalSupply(
-   Zone,Regime,Mode->GetRegionalDanger(Zone),RegionalTreatyMask));
+ return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::MarketSupply(
+   Zone,Regime,Mode->GetRegionalDanger(Zone),Regime?RegionalTreatyMask:0,Mode->GetRegionalTradeStrain(Zone)));
 }
 FString AMoonfallHeroPawn::GetMerchantStandingText() const {
  const int32 Percent=MoonfallMoney::ReputationPricePercent(MerchantStockStanding);

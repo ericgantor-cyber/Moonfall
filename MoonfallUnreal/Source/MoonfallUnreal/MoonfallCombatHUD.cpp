@@ -2000,7 +2000,8 @@ void AMoonfallCombatHUD::DrawHUD()
     using namespace MoonfallLivingSimulation;
     const auto* Government=MoonfallChronicle::RegionalGovernment(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated);
     const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected):-1;
-    const auto Supply=RegionalSupply(Selected,Hero->RecordedChronicleEnding,Danger,Hero->RegionalTreatyMask);
+    const auto Supply=MarketSupply(Selected,Hero->RecordedChronicleEnding,Danger,Hero->RegionalTreatyMask,
+        IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Selected):0);
     const int Rank=DiplomaticInfluenceRank(Hero->RegionalTreatyMask);
     const int Privilege=RegionalTradePrivilege(Hero->RegionalTreatyMask,Selected);
     FString Lines[5];

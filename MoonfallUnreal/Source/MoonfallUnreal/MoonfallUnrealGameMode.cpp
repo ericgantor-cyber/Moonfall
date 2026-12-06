@@ -73,6 +73,7 @@ void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* He
  Trader->bCaravanRaided=true;
  if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
   RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
+  RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion]);
  }
  ActiveSupplyRegion=INDEX_NONE;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
@@ -1098,6 +1099,10 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
+int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
+ return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
+     ?RegionalTradeStrain[Region]:0;
+}
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World) return;
@@ -1145,6 +1150,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
      ?Hero->RecordedChronicleEnding:0;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
    RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
        bCombatNearby&&LocalRegion==Z);
    if(RecordedGovernment!=0){
@@ -1250,6 +1256,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
          &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
             CurrentHero.Z-AfterMove.Z);
+       RegionalTradeStrain[DeliveredRegion]=MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);

@@ -320,6 +320,28 @@ constexpr ESupply RegionalSupply(int zone,int ending,int danger,int treaties){
  return (TreatyComplete(treaties,zone-1)||TreatyComplete(treaties,zone))
    ?ESupply::Connected:ESupply::Stable;
 }
+// Trade disruptions outlast immediate combat. Six bounded, session-local ledgers
+// recover on the existing world pulse and never modify crime or combat danger.
+constexpr int ClampTradeStrain(int value){return value<0?0:value>40?40:value;}
+constexpr int TradeStrainAfterRaid(int value){return ClampTradeStrain(ClampTradeStrain(value)+20);}
+constexpr int TradeStrainAfterDelivery(int value,bool escorted){
+ return ClampTradeStrain(ClampTradeStrain(value)-(escorted?20:12));
+}
+constexpr int RecoverTradeStrain(int value){return ClampTradeStrain(ClampTradeStrain(value)-1);}
+constexpr ESupply MarketSupply(int zone,int ending,int danger,int treaties,int strain){
+ if(zone<0||zone>=RegionCount||danger<0||danger>100||ending<0||ending>3
+     ||!ValidTreatyMask(treaties,ending))return ESupply::Unknown;
+ const int combined=danger+ClampTradeStrain(strain);
+ const int risk=combined>100?100:combined;
+ if(ending==0)return risk>=65?ESupply::Critical:risk>=35?ESupply::Scarce:ESupply::Stable;
+ return RegionalSupply(zone,ending,risk,treaties);
+}
+static_assert(TradeStrainAfterRaid(30)==40&&TradeStrainAfterDelivery(12,true)==0);
+static_assert(RecoverTradeStrain(1)==0&&RecoverTradeStrain(40)==39);
+static_assert(MarketSupply(0,0,25,0,20)==ESupply::Scarce);
+static_assert(MarketSupply(0,0,25,0,40)==ESupply::Critical);
+static_assert(MarketSupply(0,1,20,3,0)==ESupply::Connected);
+static_assert(MarketSupply(0,0,0,3,0)==ESupply::Unknown);
 constexpr int SupplyPricePercent(ESupply supply){
  return supply==ESupply::Critical?110:supply==ESupply::Scarce?105:100;
 }

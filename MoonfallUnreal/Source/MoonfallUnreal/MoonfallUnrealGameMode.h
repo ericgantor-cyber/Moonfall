@@ -45,6 +45,8 @@ public:
  bool bEnableReactiveRegionalDanger = true;
  UFUNCTION(BlueprintPure, Category="Moonfall|World")
  int32 GetRegionalDanger(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World")
+ int32 GetRegionalTradeStrain(int32 Region) const;
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -132,6 +134,7 @@ private:
  void PulseLivingWorld();
  FTimerHandle LivingWorldPulseTimer;
  int32 RegionalPressure[DungeonZoneCount]{};
+ int32 RegionalTradeStrain[DungeonZoneCount]{};
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
