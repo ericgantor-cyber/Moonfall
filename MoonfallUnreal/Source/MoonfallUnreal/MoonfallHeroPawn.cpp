@@ -286,7 +286,7 @@ int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
  return 0;
 }
 bool AMoonfallHeroPawn::CanChangeRunes() const{
- return HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
+ return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
   &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress&&!bPersistentSaveWritesBlocked
   &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress
   &&FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
@@ -381,11 +381,47 @@ void AMoonfallHeroPawn::ToggleRuneForgeMode(){
  if(!IsRunePanelOpen())return;
  bRuneForgeMode=!bRuneForgeMode;RunePanelChoice=bRuneForgeMode?1:0;RunePanelFeedback.Reset();
 }
+FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
+ using namespace MoonfallRuneSockets;
+ if(!CanChangeRunes())return TEXT("Action unavailable right now");
+ if(RunePanelChoice<0||RunePanelChoice>=RuneCount)return TEXT("Invalid rune");
+ const Rune Choice=static_cast<Rune>(RunePanelChoice);
+ ActionStatus Status=ActionStatus::Invalid;
+ if(bRuneForgeMode)Status=ForgeStatus(RuneLedger.Bag,Jewelcrafting,Salvage,Choice);
+ else{
+  const int32 Index=GetRunePanelBagIndex();
+  int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+  if(!InventoryItemCodes.IsValidIndex(Index)||RunePanelInstance<=0
+     ||!RuneGearMetadata(InventoryItemCodes[Index],Rarity,Gear,Perk))return TEXT("Select socketable equipment");
+  Loadout Item{};Item.Instance=static_cast<uint64_t>(RunePanelInstance);
+  bool Found=false;
+  for(const auto& Record:RuneLedger.Items)if(Record.Item.Instance==Item.Instance){
+   if(Record.Rarity!=Rarity||Record.Gear!=Gear||Record.PerkEligible!=Perk)return TEXT("Item data mismatch");
+   Item=Record.Item;Found=true;break;
+  }
+  if(!Found&&Choice!=Rune::Empty&&RuneLedger.Items.size()>=Ledger::Capacity)return TEXT("Socket ledger full");
+  Status=SocketStatus(RuneLedger.Bag,Item,Rarity,Gear,Perk,RunePanelSocket,Choice);
+ }
+ switch(Status){
+  case ActionStatus::Ready:return FString();
+  case ActionStatus::Rank:return TEXT("Jewelcrafting rank too low");
+  case ActionStatus::Salvage:return TEXT("Not enough salvage");
+  case ActionStatus::Ingredients:return TEXT("Missing lower-quality runes");
+  case ActionStatus::Full:return TEXT("Loose rune storage full");
+  case ActionStatus::EmptySocket:return TEXT("Socket already empty");
+  case ActionStatus::AlreadySocketed:return TEXT("Rune already installed");
+  case ActionStatus::NoRune:return TEXT("No loose rune owned");
+  case ActionStatus::Incompatible:return TEXT("Incompatible or locked socket");
+  default:return TEXT("Invalid rune or item data");
+ }
+}
 void AMoonfallHeroPawn::ConfirmRunePanel(){
  if(!IsRunePanelOpen())return;
+ const FString Blocker=GetRunePanelActionBlocker();
+ if(!Blocker.IsEmpty()){RunePanelFeedback=Blocker;return;}
  const bool Ok=bRuneForgeMode?CraftRune(RunePanelChoice):
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
- RunePanelFeedback=Ok?TEXT("Saved successfully"):TEXT("Unavailable / requirements not met");
+ RunePanelFeedback=Ok?TEXT("Saved successfully"):TEXT("Action failed; no change saved");
 }
 bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  const bool Open=IsRunePanelOpen();

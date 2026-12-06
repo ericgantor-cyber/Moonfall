@@ -922,6 +922,7 @@ public:
  void StepRunePanelChoice(int32 Direction);
  void StepRunePanelSocket(int32 Direction);
  void ToggleRuneForgeMode();
+ FString GetRunePanelActionBlocker() const;
  void ConfirmRunePanel();
  bool HandleRunePanelPointer();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;

@@ -2317,9 +2317,12 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawText(Detail.Left(PW<400.f?40:62),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.8f);
     }
    }else DrawText(TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
-   DrawRect(FLinearColor(0.19f,0.37f,0.30f),L+8.f,T+210.f,PW-16.f,34.f);
-   DrawText(Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
-   const FString Help=Hero->RunePanelFeedback.IsEmpty()?FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")):Hero->RunePanelFeedback;
+   const FString Blocker=Hero->GetRunePanelActionBlocker();
+   const bool bReady=Blocker.IsEmpty();
+   DrawRect(bReady?FLinearColor(0.19f,0.37f,0.30f):FLinearColor(0.25f,0.25f,0.29f),L+8.f,T+210.f,PW-16.f,34.f);
+   const TCHAR* Action=Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE");
+   DrawText(bReady?FString(Action):FString::Printf(TEXT("%s - UNAVAILABLE"),Action),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
+   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode"));
    // Combat integration deliberately suppresses ambiguous duplicate codes.
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;

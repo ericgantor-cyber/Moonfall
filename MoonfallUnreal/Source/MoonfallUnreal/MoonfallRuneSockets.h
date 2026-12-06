@@ -444,11 +444,32 @@ inline constexpr Recipe ForgeRecipe(Rune Output){
  return {Output,AtQuality(Output,Q-1),3,Q==2?30:90,
          Q==2?(Meta?6:Prismatic?5:3):(Meta?10:Prismatic?8:7)};
 }
-inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+enum class ActionStatus { Ready, Invalid, Rank, Salvage, Ingredients, Full, EmptySocket, AlreadySocketed, NoRune, Incompatible };
+inline ActionStatus ForgeStatus(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
  const Recipe R=ForgeRecipe(Output);
- if(!Bag.Valid()||!P.Valid()||!R.Valid()||P.Rank()<R.RequiredRank||Salvage<R.Salvage
-     ||Bag.Counts[int(Output)]>=MaxOwned)return false;
- return R.Copies==0||(ValidRune(R.Input)&&Bag.Counts[int(R.Input)]>=R.Copies);
+ if(!Bag.Valid()||!P.Valid()||!R.Valid())return ActionStatus::Invalid;
+ if(P.Rank()<R.RequiredRank)return ActionStatus::Rank;
+ if(Salvage<R.Salvage)return ActionStatus::Salvage;
+ if(Bag.Counts[int(Output)]>=MaxOwned)return ActionStatus::Full;
+ if(R.Copies>0&&(!ValidRune(R.Input)||Bag.Counts[int(R.Input)]<R.Copies))return ActionStatus::Ingredients;
+ return ActionStatus::Ready;
+}
+inline bool CanForge(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ return ForgeStatus(Bag,P,Salvage,Output)==ActionStatus::Ready;
+}
+inline ActionStatus SocketStatus(const Inventory& Bag,const Loadout& Item,int Rarity,Target T,bool Perk,int Index,Rune R){
+ if(!Bag.Valid()||!Item.Valid(Rarity,T,Perk)||Index<0||Index>2)return ActionStatus::Invalid;
+ if(SocketShape(Rarity,Index,T,Perk)==Shape::Locked)return ActionStatus::Incompatible;
+ const Rune Old=Item.Sockets[Index];
+ if(R==Rune::Empty){
+  if(!ValidRune(Old))return ActionStatus::EmptySocket;
+  return Bag.Counts[int(Old)]>=MaxOwned?ActionStatus::Full:ActionStatus::Ready;
+ }
+ if(!Fits(Rarity,Index,T,Perk,R))return ActionStatus::Incompatible;
+ if(Old==R)return ActionStatus::AlreadySocketed;
+ if(Bag.Counts[int(R)]<=0)return ActionStatus::NoRune;
+ if(Old!=Rune::Empty&&Bag.Counts[int(Old)]>=MaxOwned)return ActionStatus::Full;
+ return ActionStatus::Ready;
 }
 inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
  if(!CanForge(Bag,P,Salvage,Output))return false;
