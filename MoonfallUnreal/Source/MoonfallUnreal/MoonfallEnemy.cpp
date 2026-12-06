@@ -1153,7 +1153,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Destination = DungeonHomePosition + (Destination-DungeonHomePosition).GetClampedToMaxSize(MoonfallAquaticTactics::HomeRadius);
    Destination.Z = FMath::Clamp(Destination.Z, DungeonHomePosition.Z-MoonfallAquaticTactics::HomeHalfDepth,
        DungeonHomePosition.Z+MoonfallAquaticTactics::HomeHalfDepth);
-   if (!bClear || bReposition || DistanceSq > FMath::Square(Profile.Reach-15.f)) {
+   if (!bClear || bReposition || DistanceSq > FMath::Square(MoonfallAquaticTactics::ApproachDistance(NextMove.Reach))) {
     const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale);
     if (!Step.IsNearlyZero()) {
      SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));

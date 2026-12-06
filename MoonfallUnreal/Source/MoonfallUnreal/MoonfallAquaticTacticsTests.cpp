@@ -21,6 +21,9 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Pearlback remains grounded in recovery lane"),RecoveryHeight(1),0.f);
     TestEqual(TEXT("Leviathan rests during recovery"),RecoveryHeight(5),0.f);
     TestTrue(TEXT("Eel is more agile than hunter"),PatrolHeight(2)>PatrolHeight(0));
+    TestEqual(TEXT("Short special approaches within windup range"),ApproachDistance(160.f),135.f);
+    TestEqual(TEXT("Long special retains longer engagement range"),ApproachDistance(295.f),270.f);
+    TestEqual(TEXT("Invalid reach rejected"),ApproachDistance(float(NaN)),0.f);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(1),-1);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(2),1);
     for(int Id=0;Id<6;++Id)

@@ -36,6 +36,18 @@ bool FMoonfallAquaticProfilesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Leviathan phase three"), MoonfallAquatic::Phase(5,0.3f), 3);
     TestTrue(TEXT("Bounded accelerated recovery"), MoonfallAquatic::RecoveryScale(3) >= 0.7f);
     using namespace MoonfallAquatic;
+    for (int32 Id=0;Id<4;++Id) {
+        TestEqual(TEXT("Ordinary creature opens with basic attack"),SelectMove(Id,1,0),0);
+        TestEqual(TEXT("Third attack is species special"),SelectMove(Id,1,2),1);
+        TestEqual(TEXT("Cycle returns to basic"),SelectMove(Id,1,3),0);
+        const auto Special=Move(Id,1);
+        TestTrue(TEXT("Species special has readable windup and bounded reach"),Special.Windup>=1.f&&Special.Reach<=220.f);
+        TestTrue(TEXT("Special has a distinct name"),FString(Special.Name)!=FString(Move(Id,0).Name));
+        TestFalse(TEXT("Special cannot strike beyond reach"),Hits(Special,FVector(Special.Reach+1.f,0,0),FVector::ForwardVector));
+    }
+    TestTrue(TEXT("Shell spin reaches rear"),Hits(Move(1,1),FVector(-100,0,0),FVector::ForwardVector));
+    TestTrue(TEXT("Discharge reaches above"),Hits(Move(2,1),FVector(0,0,100),FVector::ForwardVector));
+    TestFalse(TEXT("Piercer misses lateral swimmer"),Hits(Move(3,1),FVector(0,100,0),FVector::ForwardVector));
     TestEqual(TEXT("Rare alternates sweep"), SelectMove(4,1,1),1);
     TestEqual(TEXT("First boss phase has no specials"), SelectMove(5,1,2),0);
     TestEqual(TEXT("Second boss phase has pulse"), SelectMove(5,2,1),1);

@@ -43,6 +43,11 @@ namespace MoonfallAquaticTactics
         const double Period=Tau/Rate;
         return std::fmod(std::fmod(Now,Period)*Rate+Tau*double(Identity%16u)/16.0+double(Id),Tau);
     }
+    // Approach range must depend on the upcoming move, not baseline reach.
+    // The five-unit margin avoids settling outside a shorter attack's windup gate.
+    inline float ApproachDistance(float Reach) {
+        return std::isfinite(Reach)&&Reach>=50.f&&Reach<=350.f?Reach-25.f:0.f;
+    }
     constexpr int RecoveryDirection(int Sequence) { return Sequence%2==0?1:-1; }
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;

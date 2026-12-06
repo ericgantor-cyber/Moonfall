@@ -43,6 +43,7 @@ namespace MoonfallAquatic
     inline int32 SelectMove(int32 Id, int32 PhaseId, int32 Sequence)
     {
         if (Sequence < 0) return 0;
+        if (Id >= 0 && Id <= 3) return Sequence % 3 == 2 ? 1 : 0;
         if (Id == 4) return Sequence % 2 == 1 ? 1 : 0;
         if (Id == 5 && PhaseId >= 2) {
             const int32 Cycle = Sequence % (PhaseId >= 3 ? 3 : 2);
@@ -53,6 +54,17 @@ namespace MoonfallAquatic
     inline FMove Move(int32 Id, int32 MoveId)
     {
         const auto P = Profile(Id);
+        // Ordinary species mix a distinctive telegraphed attack into each
+        // three-move cycle. Every move retains a finite 3D hit envelope.
+        if (MoveId == 1) {
+            switch (Id) {
+            case 0: return {TEXT("SALT VEIL SNAP"), 205.f, 11.f, 1.05f, 0.75f, false, false};
+            case 1: return {TEXT("SHELL SPIN"), 200.f, 13.f, 1.40f, 0.f, true, false};
+            case 2: return {TEXT("STATIC DISCHARGE"), 220.f, 12.f, 1.25f, 0.f, true, false};
+            case 3: return {TEXT("STALKER PIERCER"), 160.f, 16.f, 1.10f, 0.85f, false, false};
+            default: break;
+            }
+        }
         if (Id == 4 && MoveId == 1)
             return {TEXT("GLASSFIN SWEEP"), 245.f, 17.f, 1.2f, 0.f, true, false};
         if (Id == 5 && MoveId == 1)
