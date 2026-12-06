@@ -103,6 +103,37 @@ def export_verified_patch(worktree, output, manifest, expected_tree):
             "dragon_commit": manifest["dragon"], "reconstructed_tree": restored,
             "native_unreal_compilation_verified": False}
 
+def export_verified_bundle(worktree, output, manifest, expected_tree):
+    # Preserve both parent histories in a portable integration commit, without
+    # updating a development branch or pushing anything from CI.
+    commit = git(worktree, "-c", "user.name=Moonfall Integration CI",
+                 "-c", "user.email=integration@example.invalid", "commit-tree",
+                 expected_tree, "-p", manifest["audio"], "-p", manifest["dragon"],
+                 "-m", "Moonfall combined integration candidate",
+                 "-m", "All ten portable suites passed; native compilation unverified.").stdout.strip()
+    provenance = git(worktree, "show", "-s", "--format=%T %P", commit).stdout.strip().split()
+    if provenance != [expected_tree, manifest["audio"], manifest["dragon"]]:
+        raise ValueError("integration commit provenance mismatch")
+    filename = "moonfall-verified-integration.bundle"
+    bundle = output / filename
+    with tempfile.TemporaryDirectory(prefix="moonfall-bundle-ref-") as tmp:
+        ref = "refs/heads/moonfall-candidate-" + pathlib.Path(tmp).name
+        git(worktree, "update-ref", ref, commit, "")
+        try:
+            git(worktree, "bundle", "create", str(bundle), ref,
+                "^" + manifest["audio"], "^" + manifest["dragon"])
+            git(worktree, "bundle", "verify", str(bundle))
+            heads = git(worktree, "bundle", "list-heads", str(bundle)).stdout.splitlines()
+            if heads != [commit + " " + ref]:
+                raise ValueError("bundle ref provenance mismatch")
+        finally:
+            git(worktree, "update-ref", "-d", ref, commit)
+    payload = bundle.read_bytes()
+    return {"file": filename, "sha256": hashlib.sha256(payload).hexdigest(),
+            "bytes": len(payload), "commit": commit, "ref": ref,
+            "tree": expected_tree, "parents": provenance[1:],
+            "native_unreal_compilation_verified": False}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=pathlib.Path, required=True)
@@ -211,6 +242,7 @@ def main():
                     report["validation_passed"] = all(x["passed"] for x in report["validation"])
                     if report["validation_passed"]:
                         report["verified_patch"] = export_verified_patch(worktree, output, manifest, report["combined_tree"])
+                        report["verified_bundle"] = export_verified_bundle(worktree, output, manifest, report["combined_tree"])
             if set(report["initial_conflicts"]) - set(report["remaining"]) != set(report["resolved"]):
                 raise RuntimeError("unexpected conflict state change")
         finally:
