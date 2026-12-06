@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // A read-only result label for the actual melee resolution, separate from
 // the attack's scheduled impact clock. Engine-free C++17 testable policy.
 // The caller first verifies finite hero-health values, and supplies positive
@@ -36,6 +37,11 @@ constexpr const char* RigCue(EResult Result) {
  case EResult::Cover:return "Combat.Impact.Cover";
  default:return "Combat.Impact.Miss";
  }
+}
+inline constexpr float ImpactSoundGap=.12f;
+inline bool MayPlayImpactSound(float Now,float Last){
+ return std::isfinite(Now)&&Now>=0.f&&
+   (!std::isfinite(Last)||Now<Last||Now-Last>=ImpactSoundGap);
 }
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
