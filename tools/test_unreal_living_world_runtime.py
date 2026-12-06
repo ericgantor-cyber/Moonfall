@@ -2502,6 +2502,24 @@ int main(){
         self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
         self.assertLess(hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
 
+    def test_caravan_raid_rewards_commit_atomically_with_resident_death(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        self.assertIn("bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone()",hit)
+        for token in ("TGuardValue<bool> TransactionGuard","WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper)",
+                      "PreviousDrops<512","RollEquipmentCode(false,false)","ValidMoonfallItemCode(Code)",
+                      "PendingWorldLoot.Add(CaravanDrop)"):
+            self.assertLess(hit.index(token),hit.index("if(!SaveWorldProgress())"))
+        rollback=hit.split("if(!SaveWorldProgress())",1)[1].split("Resident->bResidentDefeated=true",1)[0]
+        for token in ("MoralityAlignment=PreviousAlignment","WalletCopper=PreviousWallet",
+                      "PendingWorldLoot.SetNum(PreviousDrops)","return 0.f;"):
+            self.assertIn(token,rollback)
+        self.assertLess(hit.index("Resident->bResidentDefeated=true"),hit.index("SpawnActor<AMoonfallGroundLoot>"))
+        self.assertLess(hit.index("SetPersistentDropId(CaravanDrop.DropId)"),hit.index("InitializeLoot(CaravanDrop.ItemCode)"))
+        self.assertNotIn("SpawnGroundEquipmentDrop(",hit)
+        self.assertNotIn("AwardEquipmentDrop(",hit)
+        self.assertEqual(hit.count("SaveWorldProgress()"),1)
+
     def test_raided_caravan_retreat_uses_existing_bounded_pulse(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
