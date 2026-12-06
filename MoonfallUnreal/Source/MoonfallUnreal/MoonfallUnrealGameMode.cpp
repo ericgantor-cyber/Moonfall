@@ -1173,11 +1173,19 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
         &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f)){
       Trader->LivingIntent=TEXT("Delivering supplies");
       const FVector BeforeMove=Trader->GetActorLocation();
+      const int32 MovingRegion=ActiveSupplyRegion;
+      const FVector MovingDestination=ActiveSupplyDestination;
+      const float MovingExpiry=ActiveAmbientExpiresAt;
       const bool bArrived=Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f);
       if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World)return;
       if(!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader)return;
       if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
          ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+      // A movement callback may have replaced or ended the delivery.
+      // Never apply progress to a different route or index a stale region.
+      if(ActiveSupplyRegion!=MovingRegion||ActiveSupplyRegion<0||ActiveSupplyRegion>=DungeonZoneCount
+         ||ActiveSupplyDestination!=MovingDestination||ActiveAmbientExpiresAt!=MovingExpiry
+         ||!MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt))return;
       const FVector AfterMove=Trader->GetActorLocation();
       const FVector CurrentHero=Hero->GetActorLocation();
       if(SupplyEscortOwner.Get()==Hero&&!AfterMove.ContainsNaN()&&!CurrentHero.ContainsNaN()
@@ -1197,11 +1205,19 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
          &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
             CurrentHero.Z-AfterMove.Z);
-       SupplyEscortOwner.Reset();
-       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion);
+       SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+       SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
+       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion);
+       // Payment is a persistent transaction; revalidate before writing
+       // presentation or retiring an actor that may have been replaced.
+       if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+          ||!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader
+          ||ActiveSupplyRegion!=INDEX_NONE||ActiveAmbientExpiresAt!=MovingExpiry
+          ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+          ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
-       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your first delivery reward is 5 silver.")
+       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your first delivery reward has been credited.")
          :bEscortComplete?TEXT("Escort complete. Your help has eased regional pressure.")
          :TEXT("The supplies have arrived safely. The province can breathe a little easier."));
       }
