@@ -64,8 +64,22 @@ bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
  return true;
 }
 
+void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
+ // Called only after a confirmed resident hit (and successful lethal save).
+ if(!HasAuthority()||!GetWorld()||!IsValid(Hero)||!IsValid(Trader)
+    ||Hero->GetWorld()!=GetWorld()||Trader->GetWorld()!=GetWorld()
+    ||ActiveAmbientEncounter.Get()!=Trader||!Trader->bAmbientVisitor||!Trader->bSupplyCaravan
+    ||Trader->bCaravanRaided)return;
+ Trader->bCaravanRaided=true;
+ if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
+  RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
+ }
+ ActiveSupplyRegion=INDEX_NONE;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
+ Trader->LivingIntent=TEXT("Caravan attacked");
+}
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&!Trader->bCaravanRaided
    &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
    &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
@@ -98,6 +112,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
+  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return TEXT("CARAVAN ATTACKED | DELIVERY CANCELLED");
   const auto* World=GetWorld();
   const double Now=World?World->GetTimeSeconds():-1.0;
   if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount
@@ -1580,6 +1595,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
   const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
+   if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned))Trader->bSupplyCaravan=true;
    ActiveSupplyRegion=Region;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
