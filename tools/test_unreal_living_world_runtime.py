@@ -1625,6 +1625,20 @@ int main(){
         self.assertNotIn("Spawned->SetLifeSpan(100.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
 
+    def test_full_rumor_ledger_retries_at_earliest_possible_expiry(self):
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        header=(SRC/"MoonfallLivingWorldSubsystem.h").read_text()
+        self.assertIn("double RumorCapacityRetryAt=-1.0;",header)
+        self.assertIn("Time>=RumorCapacityCheckedAt&&Time<RumorCapacityRetryAt",source)
+        store=source.split("bool UMoonfallLivingWorldSubsystem::StoreRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::PublishObservation",1)[0]
+        self.assertLess(store.index("if(IsRumorCapacityBlocked(Time))return false;"),store.index("Knowledge.CreateIterator()"))
+        self.assertIn("if(It.Value().IsEmpty())It.RemoveCurrent();",store)
+        self.assertIn("if(NextExpiry==0.0||R.ExpiresAt<NextExpiry)NextExpiry=R.ExpiresAt;",store)
+        self.assertIn("RumorCapacityRetryAt=NextExpiry;",store)
+        self.assertIn("FMath::Min(RumorCapacityRetryAt,Rumor.ExpiresAt)",store)
+        self.assertIn("if(!Knowledge.Contains(Listener)&&IsRumorCapacityBlocked(Time))return NAME_None;",source)
+        self.assertEqual(source.count("RumorCapacityCheckedAt=RumorCapacityRetryAt=-1.0;"),2)
+
     def test_severe_weather_guard_patrol_stays_within_post_budget(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
