@@ -28,6 +28,17 @@ constexpr const char* ServiceCue(ServiceRole role,unsigned shift,unsigned reside
  default:return "";
  }
 }
+// Service variants retain the original two-cue rotation as fallback.
+constexpr const char* ServiceVariant(ServiceRole role,unsigned phase,unsigned residentHash) {
+ const unsigned slot=(phase%4u+residentHash%4u)%4u;
+ if(slot<2u)return "";
+ switch(role){
+ case ServiceRole::Merchant:return slot==2u?"Routine.Merchant.CountCoins":"Routine.Merchant.ArrangeGoods";
+ case ServiceRole::Blacksmith:return slot==2u?"Routine.Blacksmith.Quench":"Routine.Blacksmith.Sharpen";
+ case ServiceRole::Innkeeper:return slot==2u?"Routine.Innkeeper.Pour":"Routine.Innkeeper.WipeCounter";
+ default:return "";
+ }
+}
 // Optional authored variations. Empty means use the established base cue.
 // Stable across each minute, with two variation slots and one base slot.
 enum class Gesture { None, Work, Socialize, Idle, Attentive, GuardWatch, ScoutSurvey };
