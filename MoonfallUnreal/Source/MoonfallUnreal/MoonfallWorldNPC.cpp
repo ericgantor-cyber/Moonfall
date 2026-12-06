@@ -1525,6 +1525,45 @@ FName AMoonfallWorldNPC::GetAmbientSocialReaction() const {
  const double Now=GetWorld()->GetTimeSeconds();
  return FMath::IsFinite(Now)&&Now<AmbientSocialReactionUntil?AmbientSocialReaction:NAME_None;
 }
+FMoonfallResidentExpressionSample AMoonfallWorldNPC::GetResidentExpressionSample(const AMoonfallHeroPawn* Hero) const {
+ FMoonfallResidentExpressionSample Sample;
+ if(!IsInGameThread()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bCompanionDowned
+    ||GetNetMode()==NM_DedicatedServer||!IsValid(CharacterRig)||!CharacterRig->bRigAvailable
+    ||CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)return Sample;
+ using State=EMoonfallAnimationState;
+ const State Pose=CharacterRig->AnimationState;
+ if(Pose!=State::Idle&&Pose!=State::Social&&Pose!=State::Work&&Pose!=State::Alert)return Sample;
+ if(Pose!=State::Alert&&CharacterRig->GetRigMotionSample().bMoving)return Sample;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return Sample;
+ const bool bFocused=IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&Hero->GetWorld()==GetWorld()
+     &&Hero->bResidentContextOpen&&Hero->FocusedResident.Get()==this&&Pose==State::Social;
+ const char* Mood="Calm";
+ if(bFocused)switch(LastConversationMood){
+  case EMoonfallNpcMood::Uneasy:Mood="Uneasy";break;
+  case EMoonfallNpcMood::Afraid:Mood="Afraid";break;
+  case EMoonfallNpcMood::Vigilant:Mood="Vigilant";break;
+  case EMoonfallNpcMood::Wary:Mood="Wary";break;
+  case EMoonfallNpcMood::Resentful:Mood="Resentful";break;
+  case EMoonfallNpcMood::Warm:Mood="Warm";break;
+  case EMoonfallNpcMood::Loyal:Mood="Loyal";break;
+  case EMoonfallNpcMood::Hateful:Mood="Hateful";break;
+  default:break;
+ }
+ const FName Reaction=GetAmbientSocialReaction();
+ const FTCHARToUTF8 ReactionText(*Reaction.ToString());
+ const bool bAlert=Pose==State::Alert;
+ const auto Signal=MoonfallWorldPolicy::ResidentExpression(ReactionText.Get(),Mood,bAlert);
+ // Transient reactions decay during the last two seconds; explicit focused
+ // dialogue and emergency poses keep their existing mood until they end.
+ const float Fade=bAlert||bFocused?1.f:MoonfallWorldPolicy::ExpressionFade(AmbientSocialReactionUntil-Now);
+ Sample.Weight=Signal.Weight*Fade;
+ if(Sample.Weight>0.f){
+  Sample.Face=FName(UTF8_TO_TCHAR(Signal.Face));
+  Sample.Body=FName(UTF8_TO_TCHAR(Signal.Body));
+ }
+ return Sample;
+}
 bool AMoonfallWorldNPC::IsAffectionReady() const {
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||bAmbientVisitor||ResidentId.IsNone())return false;
  const double Now=GetWorld()->GetTimeSeconds();
