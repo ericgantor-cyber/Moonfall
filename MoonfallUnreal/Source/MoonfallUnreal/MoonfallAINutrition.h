@@ -56,7 +56,7 @@ inline float EscapeSpeed(float Base,float Delta,bool Wounded){
 inline bool EscapeGround(float NormalZ,float HeightDelta,float HomeDistance,float OldPredatorDistance,float NewPredatorDistance){
  return std::isfinite(NormalZ)&&NormalZ>=.7f&&NormalZ<=1.f&&std::isfinite(HeightDelta)&&std::abs(HeightDelta)<=35.f&&std::isfinite(HomeDistance)&&HomeDistance<=800.f&&HomeDistance>=0.f&&std::isfinite(OldPredatorDistance)&&OldPredatorDistance>=0.f&&std::isfinite(NewPredatorDistance)&&NewPredatorDistance>OldPredatorDistance;
 }
-struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;};
+struct FState {float Due=-1.f,Ends=-1.f,Last=-1.f;bool Eating=false;unsigned Meals=0u;float LastExternalServing=-1.f;};
 inline void Interrupt(FState& S){S.Eating=false;S.Ends=-1.f;}
 inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
  if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||!std::isfinite(P.Duration)||P.Interval<=0.f||P.Duration<=0.f){Interrupt(S);return false;}
@@ -75,8 +75,9 @@ inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
 inline bool RecordExternalServing(FState& S,const FPlan& P,float Now){
  if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||P.Interval<=0.f
     ||!std::isfinite(Now+P.Interval)||Now+P.Interval<=Now||S.Eating
-    ||(S.Last>=0.f&&Now<S.Last))return false;
- Interrupt(S);S.Last=Now;S.Due=Now+P.Interval;
+    ||!std::isfinite(S.Last)||!std::isfinite(S.LastExternalServing)
+    ||(S.Last>=0.f&&Now<S.Last)||(S.LastExternalServing>=0.f&&Now<=S.LastExternalServing))return false;
+ Interrupt(S);S.Last=Now;S.LastExternalServing=Now;S.Due=Now+P.Interval;
  if(S.Meals<1000000u)++S.Meals;
  return true;
 }
