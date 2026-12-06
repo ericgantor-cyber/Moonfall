@@ -518,6 +518,7 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
 struct ForgeBatchQuote {
  bool Valid=false;
  int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
+ int IngredientOwned=0,ResultIngredients=0;
  int ResultRank=0,ResultRankProgress=0,ResultSalvage=0,ResultOwned=0;
  bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
 };
@@ -527,8 +528,8 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  if(!Bag.Valid()||!P.Valid()||Salvage<0||!R.Valid()||Count<1||Count>MaxForgeBatch)return Q;
  Q.Valid=true;Q.RequiredRank=R.RequiredRank;Q.SalvageCost=R.Salvage*Count;Q.IngredientCost=R.Copies*Count;
  Q.MissingSalvage=Q.SalvageCost>Salvage?Q.SalvageCost-Salvage:0;
- const int Owned=R.Copies>0?Bag.Counts[int(R.Input)]:0;
- Q.MissingIngredients=Q.IngredientCost>Owned?Q.IngredientCost-Owned:0;
+ Q.IngredientOwned=R.Copies>0?Bag.Counts[int(R.Input)]:0;
+ Q.MissingIngredients=Q.IngredientCost>Q.IngredientOwned?Q.IngredientCost-Q.IngredientOwned:0;
  const int Space=MaxOwned-Bag.Counts[int(Output)];
  Q.MissingSpace=Count>Space?Count-Space:0;
  Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
@@ -538,6 +539,7 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
   After.Crafts+=Count<Remaining?Count:Remaining;
   Q.ResultRank=After.Rank();Q.ResultRankProgress=After.RankProgress();
   Q.ResultSalvage=Salvage-Q.SalvageCost;Q.ResultOwned=Bag.Counts[int(Output)]+Count;
+  Q.ResultIngredients=Q.IngredientOwned-Q.IngredientCost;
  }
  return Q;
 }
