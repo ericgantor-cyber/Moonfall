@@ -10,6 +10,7 @@
 #include "MoonfallRegionalAtlas.h"
 #include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
+#include "MoonfallFishingCastPolicy.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallQuestJournal.h"
@@ -7338,7 +7339,11 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
          B.Min.X,B.Min.Y,B.Max.X,B.Max.Y,B.Max.Z)) return false;
  if (bCheckSight) {
   const FVector Eye=GetPawnViewLocation();
-  if (Eye.ContainsNaN()||!GetWorld()) return false;
+  if (Eye.ContainsNaN()||!GetWorld()
+      ||!MoonfallFishingCastPolicy::BankHeight(Eye.Z,B.Max.Z)) return false;
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  if(!IsValid(Preview)||!MoonfallFishing::InCastRange(
+      FVector::DistSquared2D(Eye,FishingBobber),MoonfallFishing::CastReach(Preview->GetOceanCatchCount()))) return false;
   FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallFishingAnchorSight),false,this);
   FHitResult Hit;
   if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,FishingBobber,ECC_Visibility,Query)) return false;
@@ -7432,18 +7437,24 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
  if(!FMath::IsFinite(Now)||!CanContinueFishing()||Fishing.Stage!=MoonfallFishing::EStage::Idle) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
- if(!IsValid(Preview)) return;
+ if(!IsValid(Preview)||!Preview->CanCatchOceanFish()) return;
  const FVector Start=GetPawnViewLocation();
- if(Start.ContainsNaN()) return;
+ const FVector Forward=GetActorForwardVector().GetSafeNormal2D();
+ if(Start.ContainsNaN()||Forward.ContainsNaN()||Forward.IsNearlyZero()) return;
+ const float Reach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSchoolSight),false,this);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
-  if(!Bounds.IsValid||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+  if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
+  const int32 Province=ResolveFishingProvince(*It);
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
-   if(!Preview->IsFishingSchoolAvailable(Id,ResolveFishingProvince(*It))) continue;
+   if(!Preview->IsFishingSchoolAvailable(Id,Province)) continue;
    FVector Target;
-   if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MoonfallFishing::CastReach(Preview->GetOceanCatchCount()))) continue;
+   if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)
+       ||!MoonfallFishingCastPolicy::SchoolCandidate(FVector::DistSquared2D(Start,Target),Reach,
+           FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D()))) continue;
    FHitResult Hit;
    if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) NearbyFishingSchools.Add(Target);
   }
@@ -7546,6 +7557,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  FVector BestSchool=FVector::ZeroVector;
  const float MaxReach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
  double BestDistance=FMath::Square(MaxReach);
+ unsigned BestVolumeId=0;
  int32 BestSchoolId=-1;
  int32 BestProvince=-1;
  APhysicsVolume* BestVolume=nullptr;
@@ -7553,17 +7565,20 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
-      ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
+  const int32 Province=ResolveFishingProvince(*It);
+  const unsigned VolumeId=It->GetUniqueID();
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
-   if(!Preview->IsFishingSchoolAvailable(Id,ResolveFishingProvince(*It))) continue;
+   if(!Preview->IsFishingSchoolAvailable(Id,Province)) continue;
    FVector Target;
    if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)) continue;
    const double Distance=FVector::DistSquared2D(Start,Target);
-   if(!MoonfallFishing::InCastRange(Distance,MaxReach)) continue;
-   if(Distance>BestDistance||FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D())<0.76) continue;
+   if(!MoonfallFishingCastPolicy::SchoolCandidate(Distance,MaxReach,
+       FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D()))
+       ||!MoonfallFishingCastPolicy::PreferSchool(Distance,VolumeId,Id,BestDistance,BestVolumeId,BestSchoolId)) continue;
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
-   BestDistance=Distance; BestSchool=Target; BestSchoolId=Id; BestProvince=ResolveFishingProvince(*It); BestVolume=*It;
+   BestDistance=Distance; BestVolumeId=VolumeId; BestSchool=Target; BestSchoolId=Id; BestProvince=Province; BestVolume=*It;
   }
  }
  if(BestSchoolId>=0) {
@@ -7577,13 +7592,14 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume) continue;
   const FBox Bounds=Volume->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
-      ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
   for(float Angle : {0.f,-20.f,20.f,-40.f,40.f}) {
   for(float Reach : {250.f,450.f,650.f,850.f,MaxReach}) {
    FVector Target=Start+Forward.RotateAngleAxis(Angle,FVector::UpVector)*Reach;
    Target.Z=Bounds.Max.Z+2.f;
-   if(Target.X<Bounds.Min.X+30.f||Target.X>Bounds.Max.X-30.f
-       ||Target.Y<Bounds.Min.Y+30.f||Target.Y>Bounds.Max.Y-30.f) continue;
+   if(!MoonfallFishing::OnCastSurface(Target.X,Target.Y,Target.Z,Bounds.Min.X,Bounds.Min.Y,
+       Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z)
+       ||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)) continue;
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
    if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetOceanCatchCount()),Preview->GetOceanCatchCount())) return false;
