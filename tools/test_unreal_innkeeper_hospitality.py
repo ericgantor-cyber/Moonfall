@@ -96,6 +96,18 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
         self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
 
+    def test_pantry_preparation_estimate_rejects_stale_or_interrupted_cooks(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        query=npc.split("float AMoonfallWorldNPC::GetInnCookPrepRemaining(",1)[1].split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[0]
+        for token in ("PantryActiveCook.Get()", "CanPrepareInnBatch(Now)", "Cook->PantryPrepOwner.Get()!=this", "Cook->PantryPrepCycle!=MoonfallInn::Cycle(Now)", "MoonfallInn::PrepContinuous", "Cook->LivingIntent!=TEXT", "return -1.f"):
+            self.assertIn(token,query)
+        self.assertIn("InnPantry->PantryActiveCook=this;",npc)
+        self.assertIn("LastInnCookBatchCycle=Cycle;PantryActiveCook.Reset();",npc)
+        self.assertIn("CookRemaining>=0.f&&CookRemaining<Seconds",hero)
+        self.assertIn("Cooking ~%ds",hero)
+        self.assertIn("Batch finishing",hero)
+
     def test_cooks_replenish_only_one_bounded_batch_after_safe_preparation(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnPolicy.h").read_text()
