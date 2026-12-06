@@ -20,6 +20,8 @@ constexpr int32 MaxStartsPerWindow=16;
 constexpr double WindowSeconds=1.0;
 constexpr double CueInterval=.075;
 constexpr double HearRange=3200.0;
+constexpr double BossMusicLeaseSeconds=8.0;
+constexpr int32 MaxBossMusicSources=16;
 const TCHAR* const CueNames[]={
  TEXT("SwordSwing"),TEXT("MeleeHit"),TEXT("SpellHit"),TEXT("EnemyDefeat"),
  TEXT("Dodge"),TEXT("HeroHurt"),TEXT("Guard"),TEXT("Parry"),
@@ -204,7 +206,7 @@ void UMoonfallSfxSubsystem::Deinitialize(){
  ClearDialogue();StopAmbience();
  for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
  ActiveSfx.Reset();AcousticDungeons.Reset();
- Bank.Reset();LastCueAt.Reset();SpatialAttenuation=nullptr;
+ Bank.Reset();LastCueAt.Reset();BossMusicLeases.Reset();SpatialAttenuation=nullptr;
  DungeonReverb=nullptr;UnderwaterReverb=nullptr;
  WindowStart=-1.0;WindowCount=0;
  Super::Deinitialize();
@@ -288,21 +290,48 @@ void UMoonfallSfxSubsystem::EmitDragonVariantEvent(AActor* Dragon,FName Cue,int3
  TrackBossMusic(Dragon,Cue,Dragon->GetActorLocation());
  Play(Dragon,Cue,Dragon->GetActorLocation(),false,Variant,Pitch);
 }
+void UMoonfallSfxSubsystem::PruneBossMusic(double Now){
+ for(auto It=BossMusicLeases.CreateIterator();It;++It){
+  const AActor* Boss=It.Key().Get();
+  if(!FMath::IsFinite(Now)||!IsValid(Boss)||Boss->IsActorBeingDestroyed()
+     ||!FMath::IsFinite(It.Value())||Now>It.Value()||Now<It.Value()-BossMusicLeaseSeconds)
+   It.RemoveCurrent();
+ }
+}
+bool UMoonfallSfxSubsystem::HasActiveBossMusic(double Now,const FVector& ListenerPosition){
+ PruneBossMusic(Now);
+ for(const auto& Lease:BossMusicLeases){
+  const AActor* Boss=Lease.Key.Get();
+  if(IsValid(Boss)&&!Boss->GetActorLocation().ContainsNaN()
+     &&FVector::DistSquared(Boss->GetActorLocation(),ListenerPosition)<=FMath::Square(HearRange))return true;
+ }
+ return false;
+}
 void UMoonfallSfxSubsystem::TrackBossMusic(const AActor* Source,FName Cue,const FVector& Position){
- if(!IsValid(Source)||!GetWorld())return;
- if((Cue==FName(TEXT("EnemyDefeat"))||Cue==FName(TEXT("DragonDefeat")))&&BossMusicSource.Get()==Source){
-  BossMusicSource.Reset();BossMusicUntil=-1.0;return;
+ UWorld* World=GetWorld();
+ if(!IsValid(Source)||!World||World->GetNetMode()==NM_DedicatedServer)return;
+ const TWeakObjectPtr<AActor> Key(const_cast<AActor*>(Source));
+ if(Cue==FName(TEXT("EnemyDefeat"))||Cue==FName(TEXT("DragonDefeat"))){
+  BossMusicLeases.Remove(Key);return;
  }
  if(Cue!=FName(TEXT("BossTell"))&&Cue!=FName(TEXT("BossPhase"))&&Cue!=FName(TEXT("DivineRelease"))
     &&Cue!=FName(TEXT("DragonRoar"))&&Cue!=FName(TEXT("DragonBreath")))return;
- const auto* Listener=UGameplayStatics::GetPlayerPawn(GetWorld(),0);
- const double Now=GetWorld()->GetTimeSeconds();
- if(IsValid(Listener)&&Listener->IsLocallyControlled()&&FMath::IsFinite(Now)
-    &&!Position.ContainsNaN()&&!Listener->GetActorLocation().ContainsNaN()
-    &&FVector::DistSquared(Position,Listener->GetActorLocation())<=FMath::Square(HearRange)){
-  BossMusicUntil=Now+8.0;
-  BossMusicSource=const_cast<AActor*>(Source);
+ const auto* Listener=UGameplayStatics::GetPlayerPawn(World,0);
+ const double Now=World->GetTimeSeconds();
+ if(!IsValid(Listener)||!Listener->IsLocallyControlled()||!FMath::IsFinite(Now)
+    ||Position.ContainsNaN()||Listener->GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Position,Listener->GetActorLocation())>FMath::Square(HearRange))return;
+ PruneBossMusic(Now);
+ if(!BossMusicLeases.Contains(Key)&&BossMusicLeases.Num()>=MaxBossMusicSources){
+  // Evict the oldest lease first; the newest nearby warning remains audible.
+  TWeakObjectPtr<AActor> Oldest;
+  double OldestExpiry=TNumericLimits<double>::Max();
+  for(const auto& Lease:BossMusicLeases)if(Lease.Value<OldestExpiry){
+   Oldest=Lease.Key;OldestExpiry=Lease.Value;
+  }
+  BossMusicLeases.Remove(Oldest);
  }
+ BossMusicLeases.Add(Key,Now+BossMusicLeaseSeconds);
 }
 void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override){
  if(!IsInGameThread()||!IsValid(Source)||Source->IsActorBeingDestroyed()||!Source->GetWorld())return;
@@ -480,9 +509,7 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  UpdateAmbienceLayer(WeatherAmbience,WeatherAmbienceCue,WeatherCue,.16f,AmbienceVolume*MasterVolume);
  static const FName MusicRegions[]={FName(TEXT("MusicAshen")),FName(TEXT("MusicForest")),FName(TEXT("MusicHollow")),
   FName(TEXT("MusicFoundry")),FName(TEXT("MusicFrost")),FName(TEXT("MusicEclipse"))};
- const AActor* Boss=BossMusicSource.Get();
- const bool bBossActive=IsValid(Boss)&&!Boss->IsActorBeingDestroyed()&&Now<=BossMusicUntil&&Now>=BossMusicUntil-8.0
-     &&!Boss->GetActorLocation().ContainsNaN()&&FVector::DistSquared(Boss->GetActorLocation(),Listener->GetActorLocation())<=FMath::Square(HearRange);
+ const bool bBossActive=HasActiveBossMusic(Now,Listener->GetActorLocation());
  const FName DesiredMusic=bBossActive?FName(TEXT("MusicBoss")):bCombat?FName(TEXT("MusicCombat")):
   bDungeon?FName(TEXT("MusicDungeon")):bSanctuary?FName(TEXT("MusicSanctuary")):Region>=0&&Region<UE_ARRAY_COUNT(MusicRegions)?MusicRegions[Region]:NAME_None;
  UpdateMusicLayer(DesiredMusic);
