@@ -199,6 +199,8 @@ private:
  // during an open NPC conversation or an active nearby monster battle.
  float ActiveAmbientExpiresAt = -1.f;
  int32 ActiveSupplyRegion=INDEX_NONE;
+ bool bActiveSupplyRelief=false;
+ void ResolveFailedSupplyRoute();
  FVector ActiveSupplyDestination=FVector::ZeroVector;
  TWeakObjectPtr<AMoonfallHeroPawn> SupplyEscortOwner;
  int32 SupplyEscortNearbySteps=0,SupplyEscortTotalSteps=0;
