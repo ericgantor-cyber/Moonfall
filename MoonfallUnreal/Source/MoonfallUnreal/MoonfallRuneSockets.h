@@ -481,6 +481,24 @@ inline bool ForgeRune(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output){
  return true;
 }
 
+inline constexpr int MaxForgeBatch=5;
+inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){
+ if(!CanForge(Bag,P,Salvage,Output))return 0;
+ const Recipe R=ForgeRecipe(Output);
+ int Count=MaxForgeBatch;
+ const int Space=MaxOwned-Bag.Counts[int(Output)];
+ if(Count>Space)Count=Space;
+ if(Count>Salvage/R.Salvage)Count=Salvage/R.Salvage;
+ if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
+ return Count;
+}
+inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
+ if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
+ Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;
+ for(int I=0;I<Count;++I)if(!ForgeRune(Candidate,Progress,Funds,Output))return false;
+ Bag=Candidate;P=Progress;Salvage=Funds;return true;
+}
+
 // Versioned, portable ledger record. IDs are stored as unsigned 64-bit words;
 // a platform save adapter must preserve their full width. No actor pointers,
 // inventory indices or compiler-dependent struct layouts enter this format.

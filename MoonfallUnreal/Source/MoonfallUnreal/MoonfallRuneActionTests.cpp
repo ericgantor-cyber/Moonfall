@@ -24,6 +24,22 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
      Socket(Copy,Trial,Q,Target::Weapon,true,I,RuneId);
   TestTrue(TEXT("Read-only status matches transaction"),Actual==(SocketStatus(Bag,Item,Q,Target::Weapon,true,I,RuneId)==ActionStatus::Ready));
  }
+ Inventory BatchBag{};ForgeProgress BatchProgress{};
+ int Funds=100;
+ TestEqual(TEXT("Five affordable runes"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might),5);
+ TestTrue(TEXT("Atomic batch succeeds"),ForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might,5));
+ TestEqual(TEXT("Five output"),BatchBag.Counts[int(Rune::Might)],5);
+ TestEqual(TEXT("Exact salvage cost"),Funds,0);
+ TestEqual(TEXT("Five profession actions"),BatchProgress.Crafts,5);
+ Funds=19;
+ TestFalse(TEXT("Insufficient funds rejects entire batch"),ForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might,2));
+ TestEqual(TEXT("Failed batch preserves count"),BatchBag.Counts[int(Rune::Might)],5);
+ BatchProgress.Crafts=45;Funds=300;BatchBag.Counts[int(Rune::Might)]=8;
+ TestEqual(TEXT("Ingredients cap batch"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::GreaterMight),2);
+ TestTrue(TEXT("Higher quality batch"),ForgeBatch(BatchBag,BatchProgress,Funds,Rune::GreaterMight,2));
+ TestEqual(TEXT("Exact ingredient consumption"),BatchBag.Counts[int(Rune::Might)],2);
+ BatchBag.Counts[int(Rune::Might)]=998;
+ TestEqual(TEXT("Storage caps batch"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might),1);
  return true;
 }
 #endif
