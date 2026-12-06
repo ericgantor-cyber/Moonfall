@@ -1600,12 +1600,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Build one bounded per-settlement inn index from the existing weak registry.
  // Only the first valid authored inn per settlement is used; no world actor scan.
  TMap<FName,FVector> InnHomes;
+ TMap<FName,TWeakObjectPtr<AMoonfallWorldNPC>> InnPantries;
  for(const auto& Ref:LivingResidents){
-  const auto* Inn=Ref.Get();
-  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
+  auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bResidentDefeated||Inn->bAmbientVisitor||!Inn->bUsePersonalityRoutines
      ||Inn->SettlementId.IsNone()||Inn->ResidentId.IsNone()||Inn->SocialRole!=FName(TEXT("Innkeeper"))
      ||Inn->AuthoredHomeLocation.ContainsNaN()||InnHomes.Contains(Inn->SettlementId))continue;
   InnHomes.Add(Inn->SettlementId,Inn->AuthoredHomeLocation);
+  InnPantries.Add(Inn->SettlementId,Inn);
  }
  // Allocate distinct gathering stations in stable registry order, not rotating
  // update order. Excess visitors remain at home rather than crowding a station.
@@ -1733,7 +1735,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
-          Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC);
+          Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC,
+          GatheringPoint?InnPantries.FindRef(NPC->SettlementId).Get():nullptr);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
