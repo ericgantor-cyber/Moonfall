@@ -2214,6 +2214,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     else if (DungeonBossFamily == FName(TEXT("Storm"))) BossSpecialMove = 3;
     else if (DungeonBossFamily == FName(TEXT("Eclipse"))) BossSpecialMove = 1;
    }
+   if (bRegionalBoss && DivineBossId.IsNone() && DivineGod==MoonfallDivineAbilities::God::None)
+    BossSpecialMove=MoonfallBossPhase::RegionalSpecial(BossSpecialMove,LastRegionalBossSpecial,BossPhase);
    // Later-phase bosses alternate fast opener and a readable delayed follow-up.
    const bool bComboFollowUp = bBoss && BossPhase >= 2 && Pattern == 1;
    CurrentWindup = Pattern == 0 ? 0.38f : (Pattern == 1 ? 0.85f : (Pattern == 2 ? 0.65f : 1.05f));
@@ -2337,6 +2339,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     LastBossAttackPattern=Pattern;
     if(bBossLearnedPattern)LearnedDefense.Consume(Now);
    }
+   if(bRegionalBoss && !bDivineSignatureActive && ActiveGuardianFootprint<0
+       && DivineBossId.IsNone() && DivineGod==MoonfallDivineAbilities::God::None && BossSpecialMove>0)
+    LastRegionalBossSpecial=BossSpecialMove;
    // Snapshot weakness at commitment; do not change a published attack tell.
    CurrentAttackMultiplier*=MoonfallSpellBook::WeakenScale(ElementDebuffs,Now,bDebuffEligible);
    CommittedSwordAngle = bElite && !bBoss && !bSanctuaryPractice && !bCompanionAttackCommitted
