@@ -162,6 +162,13 @@ constexpr int EntryAt(FMask Mask,int Row) {
   if(Mask.Has(I)&&Row--==0)return I;
  return -1;
 }
+// Restore the same quest after active entries have been added or removed.
+constexpr int RowForEntry(FMask Mask,int Id) {
+ if(!Mask.Has(Id))return -1;
+ int Row=0;
+ for(int I=0;I<Id;++I)if(Mask.Has(I))++Row;
+ return Row;
+}
 constexpr int CountContracts(FMask Mask) {
  int N=0;
  for(int I=0;I<ResidentCount;++I) if(Mask.Has(I))++N;

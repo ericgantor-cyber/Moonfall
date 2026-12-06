@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 namespace MoonfallAquaticTactics
 {
     struct FBehavior {
@@ -14,6 +15,54 @@ namespace MoonfallAquaticTactics
         default:return {80.f,0.55f,35.f,40.f,0.55f};  // Hunter repositions
         }
     }
+    // Keep all authored grotto bounds: varying swim heights are presentation
+    // and positioning within the original home envelope, not new territory.
+    constexpr double HomeRadius=270.0;
+    constexpr double HomeHalfDepth=55.0;
+    constexpr double Tau=6.28318530717958647692;
+    constexpr float PatrolHeight(int Id) {
+        return Id==1?5.f:Id==2?38.f:Id==3?24.f:Id==4?32.f:Id==5?8.f:18.f;
+    }
+    constexpr float RecoveryHeight(int Id) {
+        return Id==2?26.f:Id==3?14.f:Id==4?22.f:Id==0?10.f:0.f;
+    }
+    inline bool WithinTerritory(double DistanceSq,double Radius) {
+        return std::isfinite(DistanceSq)&&DistanceSq>=0.0&&std::isfinite(Radius)
+            &&Radius>=0.0&&Radius<=850.0&&DistanceSq<=Radius*Radius;
+    }
+    inline bool CanEngage(bool NativeSwim,bool CachedSwim,bool InPocket,
+                          double TargetHomeSq,double Awareness,double SelfHomeSq) {
+        // An externally displaced creature must return home before attacking.
+        return NativeSwim&&CachedSwim&&!InPocket
+            &&WithinTerritory(TargetHomeSq,Awareness)&&WithinTerritory(SelfHomeSq,HomeRadius+10.0);
+    }
+    // Wrap angular phase rather than world time, eliminating the old 120s
+    // patrol discontinuity. A stable identity offset separates same species.
+    inline double PatrolAngle(double Now,double Rate,unsigned Identity,int Id) {
+        if(!std::isfinite(Now)||Now<0.0||!std::isfinite(Rate)||Rate<=0.0||Rate>2.0) return 0.0;
+        const double Period=Tau/Rate;
+        return std::fmod(std::fmod(Now,Period)*Rate+Tau*double(Identity%16u)/16.0+double(Id),Tau);
+    }
+    // Approach range must depend on the upcoming move, not baseline reach.
+    // The five-unit margin avoids settling outside a shorter attack's windup gate.
+    inline float ApproachDistance(float Reach) {
+        return std::isfinite(Reach)&&Reach>=50.f&&Reach<=350.f?Reach-25.f:0.f;
+    }
+    // Committed heavy attacks and missed strikes leave a larger punish window.
+    // Phase acceleration still applies, without eliminating the recovery floor.
+    inline float AttackRecovery(float Base,float PhaseScale,bool Special,bool Radial,bool Hit) {
+        if(!std::isfinite(Base)||Base<=0.f||!std::isfinite(PhaseScale)||PhaseScale<=0.f)return 1.f;
+        const float Time=Base*PhaseScale*(Special?1.15f:1.f)*(Radial?1.10f:1.f)+(Hit?0.f:0.45f);
+        return Time<0.8f?0.8f:Time>5.f?5.f:Time;
+    }
+    // Recovery movement respects the next attack's own reach and species style.
+    inline float RecoverySpacing(float NextReach,float Extra) {
+        if(!std::isfinite(NextReach)||NextReach<50.f||NextReach>350.f
+            ||!std::isfinite(Extra)||Extra<0.f)return 0.f;
+        const float Distance=NextReach+Extra;
+        return Distance>350.f?350.f:Distance;
+    }
+    constexpr int RecoveryDirection(int Sequence) { return Sequence%2==0?1:-1; }
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;
     }

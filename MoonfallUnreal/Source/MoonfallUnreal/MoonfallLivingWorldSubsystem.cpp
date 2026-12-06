@@ -1,11 +1,24 @@
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallRumorMemoryPolicy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallGuardReportPolicy.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/DateTime.h"
 #include "MoonfallNpcSocialSessionSubsystem.h"
+
+namespace {
+// Ordinary news can fill a free slot or displace only weaker ordinary gossip.
+constexpr bool CanAdmitNewAmbientNews(int LiveCount,int WeakestGossip,int Confidence){
+ return LiveCount<32||Confidence>WeakestGossip;
+}
+static_assert(CanAdmitNewAmbientNews(31,101,20));
+static_assert(!CanAdmitNewAmbientNews(32,101,75));
+static_assert(!CanAdmitNewAmbientNews(32,56,56));
+static_assert(CanAdmitNewAmbientNews(32,56,75));
+}
 
 bool UMoonfallLivingWorldSubsystem::CanWrite() const {return IsInGameThread()&&GetWorld()&&GetWorld()->IsGameWorld()&&GetWorld()->GetNetMode()!=NM_Client;}
 double UMoonfallLivingWorldSubsystem::Now() const {return GetWorld()?GetWorld()->GetTimeSeconds():0.;}
@@ -79,12 +92,32 @@ bool UMoonfallLivingWorldSubsystem::AdjustNpcRelationship(FName Observer,FName O
  if(List->Num()>=64)return false;List->Add(UMoonfallNpcSocialSessionSubsystem::FRelationship{Other,Delta});Session->bDirty=true;return true;
 }
 bool UMoonfallLivingWorldSubsystem::GetRumor(FName Npc,FName RumorId,FMoonfallWorldRumor& Rumor) const {
- Rumor=FMoonfallWorldRumor{};const double Time=Now();if(const auto* List=Knowledge.Find(Npc))for(const auto& R:*List)if(R.RumorId==RumorId&&R.ExpiresAt>Time){Rumor=R;return true;}return false;
+ Rumor=FMoonfallWorldRumor{};
+ const double Time=Now();
+ if(Npc.IsNone()||RumorId.IsNone()||!MoonfallRumorMemory::ValidClock(Time))return false;
+ if(const auto* List=Knowledge.Find(Npc))
+  for(const auto& R:*List)if(R.RumorId==RumorId&&MoonfallRumorMemory::Live(Time,R.ExpiresAt)){Rumor=R;return true;}
+ return false;
 }
 bool UMoonfallLivingWorldSubsystem::StoreRumor(FName Npc,const FMoonfallWorldRumor& Rumor){
- if(Npc.IsNone()||Rumor.ExpiresAt<=Now())return false;
- auto* List=Knowledge.Find(Npc);if(!List){if(Knowledge.Num()>=512)return false;List=&Knowledge.Add(Npc);}
- const double Time=Now();List->RemoveAll([Time](const auto& R){return R.ExpiresAt<=Time;});
+ const double Time=Now();
+ if(Npc.IsNone()||Rumor.RumorId.IsNone()||Rumor.Origin.IsNone()||Rumor.LastSpeaker.IsNone()
+    ||Rumor.Location.ContainsNaN()||!MoonfallRumorMemory::Live(Time,Rumor.ExpiresAt)
+    ||!MoonfallRumorMemory::ValidRecord(Rumor.Confidence,Rumor.Hops,Rumor.bDirectWitness,Rumor.bWitnessReport,Rumor.bCrime))return false;
+ auto* List=Knowledge.Find(Npc);
+ if(!List){
+  // Reclaim expired resident buckets only under capacity pressure. Never
+  // evict a resident's live evidence or reset another resident's memory.
+  if(Knowledge.Num()>=512){
+   for(auto It=Knowledge.CreateIterator();It;++It){
+    It.Value().RemoveAll([Time](const auto& R){return !MoonfallRumorMemory::Live(Time,R.ExpiresAt);});
+    if(It.Value().IsEmpty())It.RemoveCurrent();
+   }
+   if(Knowledge.Num()>=512)return false;
+  }
+  List=&Knowledge.Add(Npc);
+ }
+ List->RemoveAll([Time](const auto& R){return !MoonfallRumorMemory::Live(Time,R.ExpiresAt);});
  for(auto& R:*List)if(R.RumorId==Rumor.RumorId){if(R.bDirectWitness||(R.bWitnessReport&&!Rumor.bDirectWitness)||(R.Confidence>=Rumor.Confidence&&!Rumor.bWitnessReport&&!Rumor.bDirectWitness))return false;R=Rumor;return true;}
  // Never evict a direct witness record to make room for gossip.
  if(List->Num()>=32){int32 Worst=INDEX_NONE;for(int32 I=0;I<List->Num();++I){const auto& R=(*List)[I];if(!R.bDirectWitness&&!R.bWitnessReport&&(Worst==INDEX_NONE||R.Confidence<(*List)[Worst].Confidence))Worst=I;}if(Worst==INDEX_NONE||(!Rumor.bDirectWitness&&!Rumor.bWitnessReport&&(*List)[Worst].Confidence>=Rumor.Confidence))return false;List->RemoveAtSwap(Worst);}
@@ -92,7 +125,10 @@ bool UMoonfallLivingWorldSubsystem::StoreRumor(FName Npc,const FMoonfallWorldRum
 }
 bool UMoonfallLivingWorldSubsystem::PublishObservation(FName Witness,FName RumorId,FVector Location,bool bCrime,float LifetimeSeconds){
  if(!CanWrite()||Witness.IsNone()||RumorId.IsNone()||Location.ContainsNaN()||!FMath::IsFinite(LifetimeSeconds)||LifetimeSeconds<=0)return false;
- const double Time=Now();for(auto It=Observations.CreateIterator();It;++It)if(It.Value().ExpiresAt<=Time)It.RemoveCurrent();
+ const double Time=Now();
+ if(!MoonfallRumorMemory::ValidClock(Time))return false;
+ for(auto It=Observations.CreateIterator();It;++It)
+  if(!MoonfallRumorMemory::Live(Time,It.Value().ExpiresAt))It.RemoveCurrent();
  auto* Existing=Observations.Find(RumorId);if(Existing&&(Existing->bCrime!=bCrime||!Existing->Location.Equals(Location,1.f)))return false;
  if(!Existing&&Observations.Num()>=1024)return false;
  FMoonfallWorldRumor R;R.RumorId=RumorId;R.Origin=Witness;R.LastSpeaker=Witness;R.Confidence=100;R.bDirectWitness=true;R.bCrime=bCrime;R.Location=Location;R.ExpiresAt=Existing?Existing->ExpiresAt:Time+FMath::Clamp(LifetimeSeconds,1.f,3600.f);
@@ -100,7 +136,12 @@ bool UMoonfallLivingWorldSubsystem::PublishObservation(FName Witness,FName Rumor
 }
 bool UMoonfallLivingWorldSubsystem::RelayRumor(FName Speaker,FName Listener,FName RumorId){
  if(!CanWrite()||Speaker==Listener||Listener.IsNone())return false;FMoonfallWorldRumor R;
- if(!GetRumor(Speaker,RumorId,R)||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))return false;
+ if(!GetRumor(Speaker,RumorId,R)||!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)
+     ||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))return false;
+ int32 Outgoing=0,Incoming=0;
+ GetNpcRelationship(Speaker,Listener,Outgoing);
+ GetNpcRelationship(Listener,Speaker,Incoming);
+ if(Outgoing<=-20||Incoming<=-20||R.Origin==Listener)return false;
  R.LastSpeaker=Speaker;R.bDirectWitness=false;R.bWitnessReport=false;++R.Hops;R.Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);return StoreRumor(Listener,R);
 }
 bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(FName Speaker,FName Listener){
@@ -149,17 +190,36 @@ bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
 FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority) const {
  if(OutPriority)*OutPriority=0;
  if(Speaker.IsNone()||Listener.IsNone()||Speaker==Listener)return NAME_None;
- int32 Attitude=0;GetNpcRelationship(Speaker,Listener,Attitude);if(Attitude<=-20)return NAME_None;
+ int32 Attitude=0,ListenerAttitude=0;
+ GetNpcRelationship(Speaker,Listener,Attitude);
+ GetNpcRelationship(Listener,Speaker,ListenerAttitude);
+ if(Attitude<=-20||ListenerAttitude<=-20)return NAME_None;
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return NAME_None;
  // Select at most one useful rumor from the existing 32-entry memory.
  // Do not mutate Knowledge while holding its source pointer.
  FName BestId=NAME_None;int32 BestPriority=0;double BestExpiry=0.0;const double Time=Now();
- if(!FMath::IsFinite(Time))return NAME_None;
+ if(!MoonfallRumorMemory::ValidClock(Time))return NAME_None;
+ // Compute the listener admission budget once, ignoring expired memories as
+ // StoreRumor does. Never evict eyewitness evidence or authenticated reports.
+ int32 LiveCount=0,WeakestGossip=101;
+ if(const auto* ListenerMemory=Knowledge.Find(Listener)){
+  for(const auto& Entry:*ListenerMemory){
+   if(!MoonfallRumorMemory::Live(Time,Entry.ExpiresAt))continue;
+   ++LiveCount;
+   if(!Entry.bDirectWitness&&!Entry.bWitnessReport)WeakestGossip=FMath::Min(WeakestGossip,Entry.Confidence);
+  }
+ }
  for(const auto& R:*Source){
-  if(R.bCrime||R.ExpiresAt<=Time||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
+  if(R.Origin==Listener||!MoonfallRumorMemory::Live(Time,R.ExpiresAt)
+     ||!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)
+     ||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
   const int32 Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);
   FMoonfallWorldRumor Known;
-  if(GetRumor(Listener,R.RumorId,Known)&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
+  const bool bKnown=GetRumor(Listener,R.RumorId,Known);
+  if(bKnown&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
+  // An upgrade to existing gossip needs no additional slot. For new news,
+  // skip rejected candidates so a lower-priority admissible story can win.
+  if(!bKnown&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
   const bool bDanger=!R.bWitnessReport&&!R.Location.ContainsNaN()
       &&R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"));
   const int32 Priority=MoonfallWorldPolicy::NewsPriority(Confidence,bDanger,R.ExpiresAt-Time);
@@ -190,11 +250,17 @@ bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(FName Npc,const FVecto
  if(Npc.IsNone()||Location.ContainsNaN())return false;
  const auto* List=Knowledge.Find(Npc);if(!List)return false;
  const double Time=Now();
+ if(!FMath::IsFinite(Time)||Time<0.0)return false;
+ MoonfallGuardReports::FCandidate Best;
  for(const auto& R:*List){
-  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops<1||R.Confidence<40||R.ExpiresAt<=Time
-      ||!R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"))||R.Location.ContainsNaN()
-      ||FVector::DistSquared(Location,R.Location)>FMath::Square(1800.0))continue;
-  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops<1||R.Hops>3
+      ||R.Origin.IsNone()||R.LastSpeaker.IsNone()||R.Origin==Npc
+      ||!R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"))||R.Location.ContainsNaN())continue;
+  const MoonfallGuardReports::FCandidate Candidate{R.Confidence,FVector::DistSquared(Location,R.Location),R.ExpiresAt-Time};
+  if(!MoonfallGuardReports::Valid(Candidate,false))continue;
+  if(MoonfallGuardReports::Prefer(Candidate,Best,false)){
+   Best=Candidate;Report=R;
+  }
  }
  return !Report.RumorId.IsNone();
 }
@@ -209,15 +275,20 @@ bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(FName Npc,const FVecto
  if(Npc.IsNone()||Home.ContainsNaN())return false;
  const auto* List=Knowledge.Find(Npc);if(!List)return false;
  const double Time=Now();
- if(!FMath::IsFinite(Time))return false;
+ if(!FMath::IsFinite(Time)||Time<0.0)return false;
+ MoonfallGuardReports::FCandidate Best;
  for(const auto& R:*List){
-  if(!R.bCrime||R.ExpiresAt<=Time||R.Location.ContainsNaN()
-     ||!R.RumorId.ToString().StartsWith(TEXT("ResidentCrime_"))
-     ||FVector::DistSquared(Home,R.Location)>FMath::Square(1800.0))continue;
-  const bool bDirect=R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100;
-  const bool bReported=!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90;
+  if(!R.bCrime||R.Location.ContainsNaN()||R.Origin.IsNone()||R.LastSpeaker.IsNone()
+     ||!R.RumorId.ToString().StartsWith(TEXT("ResidentCrime_")))continue;
+  const bool bDirect=R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100&&R.Origin==Npc;
+  const bool bReported=!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90
+      &&R.Origin==R.LastSpeaker&&R.Origin!=Npc;
   if(!bDirect&&!bReported)continue;
-  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+  const MoonfallGuardReports::FCandidate Candidate{R.Confidence,FVector::DistSquared(Home,R.Location),R.ExpiresAt-Time};
+  if(!MoonfallGuardReports::Valid(Candidate,true))continue;
+  if(MoonfallGuardReports::Prefer(Candidate,Best,true)){
+   Best=Candidate;Report=R;
+  }
  }
  return !Report.RumorId.IsNone();
 }

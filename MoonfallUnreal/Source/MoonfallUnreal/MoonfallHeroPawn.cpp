@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -10,6 +11,7 @@
 #include "MoonfallRegionalAtlas.h"
 #include "MoonfallStrongholdTravel.h"
 #include "MoonfallProfessionUI.h"
+#include "MoonfallFishingCastPolicy.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallQuestXP.h"
 #include "MoonfallQuestJournal.h"
@@ -44,6 +46,7 @@
 #include "GameFramework/PhysicsVolume.h"
 namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallWaterRules.h"
+#include "MoonfallAquaticProfiles.h"
 #include "MoonfallWaterCurrent.h"
 #include "MoonfallAirPocket.h"
 #include "MoonfallGrottoTreasure.h"
@@ -85,6 +88,7 @@ namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallCheckpointShrine.h"
 #include "MoonfallGroundLoot.h"
+#include "MoonfallLootPickupPolicy.h"
 #include "EngineUtils.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -279,6 +283,10 @@ int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
  return RuneId>0&&RuneId<MoonfallRuneSockets::RuneCount?RuneLedger.Bag.Counts[RuneId]:0;
 }
 int32 AMoonfallHeroPawn::GetJewelcraftingRank() const{return Jewelcrafting.Rank();}
+int32 AMoonfallHeroPawn::GetJewelcraftingRankProgress() const{return Jewelcrafting.RankProgress();}
+int32 AMoonfallHeroPawn::GetUnlockedRuneRecipeCount() const{return MoonfallRuneSockets::UnlockedForgeRecipes(Jewelcrafting);}
+int32 AMoonfallHeroPawn::GetNextRuneUnlockRank() const{return MoonfallRuneSockets::NextForgeUnlockRank(Jewelcrafting);}
+int32 AMoonfallHeroPawn::GetCraftsUntilJewelcraftingRank(int32 Rank) const{return Jewelcrafting.CraftsUntilRank(Rank);}
 int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
  if(SocketIndex<0||SocketIndex>2)return 0;
  const int64 Id=GetBagItemInstanceId(Index);
@@ -286,7 +294,7 @@ int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
  return 0;
 }
 bool AMoonfallHeroPawn::CanChangeRunes() const{
- return HasAuthority()&&GetWorld()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
+ return HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()&&!IsActorBeingDestroyed()&&bWorldProgressInitialized
   &&!bWorldProgressLoadInProgress&&!bWorldProgressSaveInProgress&&!bPersistentSaveWritesBlocked
   &&!bEquipmentCraftInProgress&&!bMerchantSaleInProgress&&!bEquipBestInProgress&&!bTalentAllocationInProgress
   &&FMath::IsFinite(Health)&&Health>0.f&&FMath::IsFinite(MaxHealth)&&MaxHealth>=1.f
@@ -295,10 +303,13 @@ bool AMoonfallHeroPawn::CanChangeRunes() const{
   &&HasAlignedInventoryInstances();
 }
 bool AMoonfallHeroPawn::CraftRune(int32 RuneId){
+ return CraftRuneBatch(RuneId,1);
+}
+bool AMoonfallHeroPawn::CraftRuneBatch(int32 RuneId,int32 Count){
  using namespace MoonfallRuneSockets;
- if(!CanChangeRunes()||RuneId<=0||RuneId>=RuneCount)return false;
+ if(!CanChangeRunes()||RuneId<=0||RuneId>=RuneCount||Count<1||Count>MaxForgeBatch)return false;
  Ledger Before=RuneLedger;const auto OldProgress=Jewelcrafting;const int32 OldSalvage=Salvage;
- if(!ForgeRune(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RuneId)))return false;
+ if(!ForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<Rune>(RuneId),Count))return false;
  TGuardValue<bool> Guard(bMerchantSaleInProgress,true);
  if(!SaveWorldProgress()){RuneLedger=std::move(Before);Jewelcrafting=OldProgress;Salvage=OldSalvage;return false;}
  MarkEquipmentInventoryDirty();return true;
@@ -345,11 +356,12 @@ bool AMoonfallHeroPawn::CanOpenRunePanel() const{
  return CanChangeRunes()&&!InventorySearchOverlay.IsValid();
 }
 void AMoonfallHeroPawn::ToggleRunePanel(){
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){bRunePanelOpen=false;RunePanelFeedback.Reset();return;}
  if(!CanOpenRunePanel())return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  RunePanelInstance=IsInventorySelectionVisible()?GetBagItemInstanceId(InventorySelection):0;
- RunePanelSocket=0;RunePanelChoice=0;bRuneForgeMode=GetRunePanelSocketColor(0)==0;
+ RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;
  if(bRuneForgeMode)RunePanelChoice=1;
  RunePanelFeedback.Reset();bRunePanelOpen=true;
 }
@@ -370,7 +382,11 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  RunePanelFeedback.Reset();
 }
 void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
- if(!IsRunePanelOpen()||bRuneForgeMode||(Direction!=1&&Direction!=-1))return;
+ if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
+ if(bRuneForgeMode){
+  RuneForgeQuantity=FMath::Clamp(RuneForgeQuantity+Direction,1,MoonfallRuneSockets::MaxForgeBatch);
+  RunePanelFeedback.Reset();return;
+ }
  for(int I=0;I<3;++I){
   RunePanelSocket=(RunePanelSocket+3+Direction)%3;
   if(GetRunePanelSocketColor(RunePanelSocket)!=0)break;
@@ -379,13 +395,62 @@ void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
 }
 void AMoonfallHeroPawn::ToggleRuneForgeMode(){
  if(!IsRunePanelOpen())return;
- bRuneForgeMode=!bRuneForgeMode;RunePanelChoice=bRuneForgeMode?1:0;RunePanelFeedback.Reset();
+ bRuneForgeMode=!bRuneForgeMode;RunePanelChoice=bRuneForgeMode?1:0;RuneForgeQuantity=1;RunePanelFeedback.Reset();
+}
+FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
+ using namespace MoonfallRuneSockets;
+ if(!CanChangeRunes())return TEXT("Action unavailable right now");
+ if(RunePanelChoice<0||RunePanelChoice>=RuneCount)return TEXT("Invalid rune");
+ const Rune Choice=static_cast<Rune>(RunePanelChoice);
+ ActionStatus Status=ActionStatus::Invalid;
+ if(bRuneForgeMode){
+  Status=ForgeStatus(RuneLedger.Bag,Jewelcrafting,Salvage,Choice);
+  if(RuneForgeQuantity<1||RuneForgeQuantity>MaxForgeBatch)return TEXT("Invalid craft quantity");
+  if(Status==ActionStatus::Ready){
+   const int32 Available=GetAvailableRuneForgeQuantity();
+   if(RuneForgeQuantity>Available)return FString::Printf(TEXT("Reduce quantity: max %d"),Available);
+  }
+ }else{
+  const int32 Index=GetRunePanelBagIndex();
+  int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
+  if(!InventoryItemCodes.IsValidIndex(Index)||RunePanelInstance<=0
+     ||!RuneGearMetadata(InventoryItemCodes[Index],Rarity,Gear,Perk))return TEXT("Select socketable equipment");
+  Loadout Item{};Item.Instance=static_cast<uint64_t>(RunePanelInstance);
+  bool Found=false;
+  for(const auto& Record:RuneLedger.Items)if(Record.Item.Instance==Item.Instance){
+   if(Record.Rarity!=Rarity||Record.Gear!=Gear||Record.PerkEligible!=Perk)return TEXT("Item data mismatch");
+   Item=Record.Item;Found=true;break;
+  }
+  if(!Found&&Choice!=Rune::Empty&&RuneLedger.Items.size()>=Ledger::Capacity)return TEXT("Socket ledger full");
+  Status=SocketStatus(RuneLedger.Bag,Item,Rarity,Gear,Perk,RunePanelSocket,Choice);
+ }
+ switch(Status){
+  case ActionStatus::Ready:return FString();
+  case ActionStatus::Rank:{
+   const int Required=ForgeRecipe(Choice).RequiredRank;
+   return FString::Printf(TEXT("Rank %d: %d more crafts"),Required,Jewelcrafting.CraftsUntilRank(Required));
+  }
+  case ActionStatus::Salvage:return TEXT("Not enough salvage");
+  case ActionStatus::Ingredients:return TEXT("Missing lower-quality runes");
+  case ActionStatus::Full:return TEXT("Loose rune storage full");
+  case ActionStatus::EmptySocket:return TEXT("Socket already empty");
+  case ActionStatus::AlreadySocketed:return TEXT("Rune already installed");
+  case ActionStatus::NoRune:return TEXT("No loose rune owned");
+  case ActionStatus::Incompatible:return TEXT("Incompatible or locked socket");
+  default:return TEXT("Invalid rune or item data");
+ }
 }
 void AMoonfallHeroPawn::ConfirmRunePanel(){
  if(!IsRunePanelOpen())return;
- const bool Ok=bRuneForgeMode?CraftRune(RunePanelChoice):
+ const FString Blocker=GetRunePanelActionBlocker();
+ if(!Blocker.IsEmpty()){RunePanelFeedback=Blocker;return;}
+ const bool Ok=bRuneForgeMode?CraftRuneBatch(RunePanelChoice,RuneForgeQuantity):
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
- RunePanelFeedback=Ok?TEXT("Saved successfully"):TEXT("Unavailable / requirements not met");
+ RunePanelFeedback=Ok?(bRuneForgeMode?FString::Printf(TEXT("Crafted %d runes; saved"),RuneForgeQuantity):FString(TEXT("Saved successfully"))):FString(TEXT("Action failed; no change saved"));
+}
+int32 AMoonfallHeroPawn::GetAvailableRuneForgeQuantity() const{
+ if(!CanChangeRunes()||RunePanelChoice<=0||RunePanelChoice>=MoonfallRuneSockets::RuneCount)return 0;
+ return MoonfallRuneSockets::AvailableForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,static_cast<MoonfallRuneSockets::Rune>(RunePanelChoice));
 }
 bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  const bool Open=IsRunePanelOpen();
@@ -405,6 +470,11 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
  if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
  if(Y>=T+46.f&&Y<T+78.f){if(X<L+PW*0.5f){if(bRuneForgeMode)ToggleRuneForgeMode();}else if(!bRuneForgeMode)ToggleRuneForgeMode();return true;}
+ if(Y>=T+86.f&&Y<T+126.f&&bRuneForgeMode){
+  if(X>=L+PW-100.f&&X<L+PW-50.f)StepRunePanelSocket(-1);
+  else if(X>=L+PW-50.f)StepRunePanelSocket(1);
+  return true;
+ }
  if(Y>=T+86.f&&Y<T+126.f&&!bRuneForgeMode){
   const int32 S=FMath::Clamp(int32((X-L)*3.f/PW),0,2);
   if(GetRunePanelSocketColor(S)!=0){RunePanelSocket=S;RunePanelChoice=0;RunePanelFeedback.Reset();}
@@ -1628,6 +1698,11 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(MasterMenuFocusOwner!=INDEX_NONE){
+  int32 W=0,H=0;
+  if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+  if(GetMasterMenuFocusPage()==INDEX_NONE||!MoonfallMasterMenu::FocusLayout(W,H).Valid)ClearMasterMenuFocus();
+ }
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -1701,30 +1776,6 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  WaterCurrentStrength = 0.f;
  bWaterSwimming = FMath::IsFinite(Health) && Health > 0.f && GetCharacterMovement()
      && GetCharacterMovement()->IsSwimming();
- // Remember the last grounded shoreline; only arm it on a nearby water entry.
- if (bPersistentSaveWritesBlocked && IsLocallyControlled() && GetWorld()) {
-  const double Now=GetWorld()->GetTimeSeconds();
-  const FVector Position=GetActorLocation();
-  const auto* Movement=GetCharacterMovement();
-  if (!bWaterSwimming) {
-   WaterRecoveryVolume.Reset();
-   if (IsValid(Movement) && Movement->IsMovingOnGround()
-       && IsValid(GetPhysicsVolume()) && !GetPhysicsVolume()->bWaterVolume
-       && FMath::IsFinite(Health) && Health>0.f && !Position.ContainsNaN() && FMath::IsFinite(Now)
-       && IsValid(GetMovementBase()) && GetMovementBase()->Mobility==EComponentMobility::Static) {
-    WaterRecoveryShore=Position;
-    WaterRecoveryShoreAt=Now;
-   }
-  } else if (!bWasSwimming) {
-   WaterRecoveryVolume.Reset();
-   APhysicsVolume* Volume=GetPhysicsVolume();
-   if (IsValid(Volume) && Volume->bWaterVolume && WaterRecoveryShoreAt>=0.0
-       && FMath::IsFinite(Now) && Now>=WaterRecoveryShoreAt && Now-WaterRecoveryShoreAt<=3.0
-       && !Position.ContainsNaN() && !WaterRecoveryShore.ContainsNaN()
-       && FVector::DistSquared(Position,WaterRecoveryShore)<=FMath::Square(1200.f))
-    WaterRecoveryVolume=Volume;
-  }
- }
  bWaterSubmerged = false;
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
@@ -1875,6 +1926,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    Movement->MaxSwimSpeed = NormalWalkSpeed * MoonfallWaterRules::SurfaceSpeedScale;
  }
  const float BreathScale = WaterBreathScale;
+ const auto* SwimMovement=GetCharacterMovement();
+ WaterBreathExertion=MoonfallWaterRules::BreathExertion(bNeedsBreath,
+     float(GetVelocity().Size()),IsValid(SwimMovement)?SwimMovement->MaxSwimSpeed:0.f,
+     bNeedsBreath&&IsRecentlyInCombatForAmbientAI());
  const bool bWaterPaused = !GetWorld() || GetWorld()->IsPaused();
  float ProtectedSeconds=0.f;
  if (bPersistentSaveWritesBlocked && FMath::IsFinite(Health) && Health>0.f
@@ -1894,7 +1949,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  }
  const bool bDrowningPulse = MoonfallWaterRules::AdvanceBreathFrame(Oxygen,DrowningExposureSeconds,
-     SafeTimerDelta,bWaterSwimming,bNeedsBreath,bWaterPaused,ProtectedSeconds,BreathScale);
+     SafeTimerDelta,bWaterSwimming,bNeedsBreath,bWaterPaused,ProtectedSeconds,BreathScale,WaterBreathExertion);
  if (bDrowningPulse && FMath::IsFinite(MaxHealth) && MaxHealth > 0.f) {
   TGuardValue<bool> DrowningGuard(bApplyingDrowningDamage, true);
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
@@ -2242,6 +2297,9 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
+ Input->BindAction(TEXT("MasterMenuFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleMasterMenuFocus);
+ Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
+ Input->BindAction(TEXT("MasterMenuNext"), IE_Pressed, this, &AMoonfallHeroPawn::NextMasterMenuPage);
  Input->BindAction(TEXT("Atlas"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlas);
  Input->BindAction(TEXT("ChronicleFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlasChronicleFocus);
  Input->BindAction(TEXT("QuestLog"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleQuestLog);
@@ -2263,7 +2321,6 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("EquipBest"), IE_Pressed, this, &AMoonfallHeroPawn::EquipBestInventoryAction);
  Input->BindAction(TEXT("PickupLoot"), IE_Pressed, this, &AMoonfallHeroPawn::PickupNearestGroundLoot);
  Input->BindAction(TEXT("Fishing"), IE_Pressed, this, &AMoonfallHeroPawn::FishingAction);
- Input->BindAction(TEXT("EmergencySurface"), IE_Pressed, this, &AMoonfallHeroPawn::EmergencySurfaceAction);
  Input->BindAction(TEXT("RacePower"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerRacePower);
  Input->BindAction(TEXT("MoralityAscension"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerMoralityAscension);
  Input->BindAction(TEXT("ControllerMoralityPower"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerMoralityPowerPressed);
@@ -2288,6 +2345,7 @@ void AMoonfallHeroPawn::SetInventorySearchText(const FString& Text) {
  KeepInventorySelectionVisible();
 }
 void AMoonfallHeroPawn::ControllerSprintOrSearch() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  bRuneSearchPress=false;
  if(bInventoryOpen){
   if(HasRingNavigationFocus())return;
@@ -2299,12 +2357,14 @@ void AMoonfallHeroPawn::ControllerSprintOrSearchRelease(){
  EndSprint();
  if(!bRuneSearchPress)return;
  bRuneSearchPress=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(!bInventoryOpen||HasRingNavigationFocus())return;
  if(FPlatformTime::Seconds()-RuneSearchPressedAt>=0.45){ToggleRunePanel();return;}
  TGuardValue<bool> Entry(bInventorySearchControllerEntry,true);
  OpenInventorySearch();
 }
 void AMoonfallHeroPawn::OpenInventorySearch() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(!CanOpenInventorySearch()||InventorySearchOverlay.IsValid()||!GetWorld())return;
  auto* PC=Cast<APlayerController>(Controller);
@@ -2946,6 +3006,7 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
 }
 
 void AMoonfallHeroPawn::ZoomCameraIn() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
@@ -2969,6 +3030,7 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  CameraDistance = FMath::Clamp((FMath::IsFinite(CameraDistance) ? CameraDistance : 450.f) - 65.f, 250.f, 850.f);
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
@@ -2998,6 +3060,7 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
  if(HasRingNavigationFocus())return;
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
@@ -3019,6 +3082,7 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocus(1))return;
  if(IsRunePanelOpen()){ToggleRuneForgeMode();return;}
  if(HasRingNavigationFocus())return;
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
@@ -3040,6 +3104,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // One X press owns one action; keyboard F and Delete remain independent.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
@@ -3055,6 +3120,7 @@ void AMoonfallHeroPawn::ControllerLeftTrigger()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(HasRingNavigationFocus())return;
  // Preserve Equip Best's existing zero-health inventory policy; its own
  // validated transaction remains authoritative. Never cast at zero health.
@@ -3070,6 +3136,7 @@ void AMoonfallHeroPawn::ControllerRightTrigger()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(HasRingNavigationFocus())return;
  // Route physical RT once; mouse combat continues to call RightHandAction.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
@@ -3082,6 +3149,7 @@ void AMoonfallHeroPawn::ControllerBack()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
  if(IsRunePanelOpen()){ToggleRunePanel();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  // Choose one route before a modal transition can expose gameplay input.
@@ -3099,6 +3167,7 @@ void AMoonfallHeroPawn::ControllerConfirm()
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(ConfirmMasterMenuFocus())return;
  if(IsRunePanelOpen()){ConfirmRunePanel();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
  // One A press takes exactly one route, even when a synchronous UI callback
@@ -3128,70 +3197,6 @@ void AMoonfallHeroPawn::StopJumping()
 {
  bControllerJumpStarted=false;
  Super::StopJumping();
-}
-bool AMoonfallHeroPawn::CanRequestEmergencySurface() const {
- const auto* Movement=GetCharacterMovement();
- return bPersistentSaveWritesBlocked && GetWorld() && !GetWorld()->IsPaused()
-     && HasAuthority() && IsLocallyControlled() && !IsActorBeingDestroyed()
-     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
-     && FMath::IsFinite(Health) && Health>0.f && bWaterSwimming && bWaterSubmerged
-     && IsValid(Movement) && Movement->IsSwimming() && WaterRecoveryVolume.IsValid()
-     && WaterRecoveryVolume.Get()==GetPhysicsVolume() && !WaterRecoveryShore.ContainsNaN()
-     && !GetActorLocation().ContainsNaN()
-     && FVector::DistSquared(GetActorLocation(),WaterRecoveryShore)<=FMath::Square(4000.f)
-     && !bWorldProgressLoadInProgress && !bOptionsOpen && !bInventoryOpen
-     && !bAtlasOpen && !bQuestLogOpen && !bTalentWebOpen && !bSpellBookOpen
-     && !bCharacterStatsOpen && !bResidentContextOpen && !FocusedResident.IsValid()
-     && !IsRecentlyInCombatForAmbientAI();
-}
-bool AMoonfallHeroPawn::TryEmergencySurface() {
- if (!CanRequestEmergencySurface() || !IsValid(GetCapsuleComponent())) return false;
- const FVector Origin=GetActorLocation();
- // Only on an explicit request, conservatively reject living enemies near
- // either endpoint. This is not an escape from a combat encounter.
- for (TActorIterator<AMoonfallEnemy> It(GetWorld()); It; ++It) {
-  const AMoonfallEnemy* Enemy=*It;
-  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)
-      || Enemy->Health<=0.f) continue;
-  const FVector P=Enemy->GetActorLocation();
-  if (!P.ContainsNaN() && (FVector::DistSquared(P,Origin)<=FMath::Square(1200.f)
-       || FVector::DistSquared(P,WaterRecoveryShore)<=FMath::Square(1200.f))) return false;
- }
- const auto* Capsule=GetCapsuleComponent();
- const float Half=Capsule->GetScaledCapsuleHalfHeight(), Radius=Capsule->GetScaledCapsuleRadius();
- if (!FMath::IsFinite(Half) || !FMath::IsFinite(Radius) || Radius<=0.f || Half<Radius) return false;
- FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallEmergencySurface),false,this);
- FHitResult Floor;
- const FVector Foot=WaterRecoveryShore-FVector(0,0,Half);
- if (!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,50),Foot-FVector(0,0,100),ECC_Visibility,Query)
-     || !Floor.bBlockingHit || !IsValid(Floor.GetComponent()) || Floor.ImpactPoint.ContainsNaN()
-     || Floor.ImpactNormal.ContainsNaN() || Floor.ImpactNormal.Z<0.7f
-     || Floor.GetComponent()->Mobility!=EComponentMobility::Static
-     || Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
- const FVector Candidate=Floor.ImpactPoint+FVector(0,0,Half+3.f);
- if (Candidate.ContainsNaN() || Candidate.SizeSquared()>=1.0e14f
-     || GetWorld()->OverlapBlockingTestByProfile(Candidate,FQuat::Identity,
-         Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,Half),Query)) return false;
- // A collision-free point can still lie in another water volume. Fail
- // closed if the full capsule bounds overlap any water volume.
- const FVector Extent(Radius,Radius,Half);
- const FBox CandidateBounds(Candidate-Extent,Candidate+Extent);
- for (TActorIterator<APhysicsVolume> It(GetWorld()); It; ++It) {
-  const APhysicsVolume* Volume=*It;
-  if (!IsValid(Volume) || !Volume->bWaterVolume) continue;
-  const FBox Bounds=Volume->GetComponentsBoundingBox(true);
-  if (!Bounds.IsValid || Bounds.Min.ContainsNaN() || Bounds.Max.ContainsNaN()
-      || Bounds.Intersect(CandidateBounds)) return false;
- }
- if (!CanRequestEmergencySurface() || !TeleportTo(Candidate,GetActorRotation(),false,false)) return false;
- if (IsActorBeingDestroyed()) return false;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
- WaterVerticalIntent=0;
- if (auto* Movement=GetCharacterMovement()) Movement->StopMovementImmediately();
- // The normal native water-state update restores air only after leaving water.
- return true;
 }
 void AMoonfallHeroPawn::RefreshAirPocketGuide()
 {
@@ -3533,8 +3538,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const double TargetDistanceCm = FVector::Dist(GetActorLocation(),Enemy->GetActorLocation());
   const float TalentMagicMultiplier = static_cast<float>(
       MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm));
+  const bool bAquaticSpellTarget=Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
   const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
-      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+      &&!bAquaticSpellTarget;
 
   CriticalEffect=MoonfallSpellBook::CriticalSchoolEffect(School,bCriticalSpell,
       int(ValidEquippedTraitRarity(OwnedWeaponCode,0,3)),bReactionEligible);
@@ -3549,7 +3555,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
-     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction;
+     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction
+     * (bAquaticSpellTarget?MoonfallAquatic::SpellAffinity(Enemy->AquaticProfileId,School):1.f);
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3611,6 +3618,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bAquaticSpellTarget&&School==1&&TargetUsable()&&Enemy->Health>0.f)Enemy->ApplyAquaticFrost(Time);
    if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
     if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
@@ -4017,6 +4025,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 // the entire overlay so the user returns to play. No movement key is reused.
 void AMoonfallHeroPawn::ToggleSpellBookShortcut()
 {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Abilities))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  // The Atlas owns map input. A P press must not silently close the map
@@ -4217,10 +4226,17 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
   return 0.f;
  }
  const bool bWouldKill=After<=0.f;
- if(bWouldKill){
+ const bool bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone();
+ const bool bFirstCaravanAttack=bCaravanLoot&&!Resident->bCaravanRaided;
+ FMoonfallWorldLootRecord CaravanDrop;
+ bool bCaravanDropSaved=false;
+ if(bWouldKill||bFirstCaravanAttack){
+  if(bWorldProgressSaveInProgress||bWorldProgressLoadInProgress||bMerchantSaleInProgress
+     ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return 0.f;
+  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
   // Transient visitors have no stable identity; never persist their deaths.
   FName DeathKey=NAME_None;
-  if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
+  if(bWouldKill&&!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
    const FString Id=Resident->ResidentId.ToString();
    if(Id.Len()>82||ResolvedMoralityChoices.Num()>=1024){
     return 0.f;
@@ -4230,24 +4246,79 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
    ResolvedMoralityChoices.Add(DeathKey,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty));
   }
   const int32 PreviousAlignment=MoralityAlignment;
-  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
+  if(bWouldKill)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
       PreviousAlignment,true,false,false,25);
+  // Initiating a raid is evil even if the trader escapes. Charge once per
+  // caravan, and only after a confirmed hit can be committed to the save.
+  if(bFirstCaravanAttack)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(MoralityAlignment,-10,true);
+  const int64 PreviousWallet=WalletCopper;
+  const int32 PreviousDrops=PendingWorldLoot.Num();
+  if(bWouldKill&&bCaravanLoot){
+   // A small coin reward and one normal equipment roll, never an enemy XP
+   // or elite/boss reward. Reserve the cargo in the same save as morality.
+   WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper);
+   const FVector DropLocation=Resident->GetActorLocation()+FVector(0,0,45.f);
+   const FName LevelId(*UGameplayStatics::GetCurrentLevelName(this,true));
+   if(PreviousDrops<512&&!LevelId.IsNone()&&!DropLocation.ContainsNaN()&&DropLocation.SizeSquared()<1.0e14f){
+    const int32 OldAffix=LastLootAffix,OldSlot=LastLootSlot,OldRarity=LastLootRarity,
+       OldTier=LastLootTier,OldUpgrade=LastLootUpgrade;
+    const int32 Code=RollEquipmentCode(false,false);
+    // Last-loot presentation is updated only by actual collection.
+    LastLootAffix=OldAffix;LastLootSlot=OldSlot;LastLootRarity=OldRarity;
+    LastLootTier=OldTier;LastLootUpgrade=OldUpgrade;
+    const FGuid DropId=FGuid::NewGuid();
+    if(ValidMoonfallItemCode(Code)&&DropId.IsValid()
+       &&!PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==DropId;})){
+     CaravanDrop.DropId=DropId;CaravanDrop.ItemCode=Code;CaravanDrop.LevelId=LevelId;CaravanDrop.Location=DropLocation;
+     PendingWorldLoot.Add(CaravanDrop);
+     bCaravanDropSaved=true;
+    }
+   }
+  }
   if(!SaveWorldProgress()){
    MoralityAlignment=PreviousAlignment;
+   WalletCopper=PreviousWallet;
+   PendingWorldLoot.SetNum(PreviousDrops);
    if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
    return 0.f;
   }
-  Resident->bResidentDefeated=true;
+  if(bWouldKill)Resident->bResidentDefeated=true;
  }
  bLethal=bWouldKill;
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
+ if(bFirstCaravanAttack){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+   Mode->NotifySupplyCaravanHit(this,Resident);
+  // A transient trader may already have lost its director slot. Still
+  // remember the committed raid for this actor, avoiding repeat evil credit.
+  Resident->bCaravanRaided=true;
+ }
  if(bWouldKill){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->PublishResidentKillWitnesses(this,Resident);
   Resident->SetActorEnableCollision(false);
   Resident->SetActorHiddenInGame(true);
   Resident->Destroy();
+  // The durable record survives failed actor spawning and reloads. Do not
+  // grant a second item directly or use the temporary enemy-drop fallback.
+  if(bCaravanDropSaved&&IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()
+     &&FName(*UGameplayStatics::GetCurrentLevelName(this,true))==CaravanDrop.LevelId
+     &&PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==CaravanDrop.DropId;})){
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   if(auto* Loot=GetWorld()->SpawnActor<AMoonfallGroundLoot>(
+      AMoonfallGroundLoot::StaticClass(),CaravanDrop.Location,FRotator::ZeroRotator,Params)){
+    if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()){
+     Loot->SetPersistentDropId(CaravanDrop.DropId);
+     if(Loot->GetPersistentDropId()!=CaravanDrop.DropId){Loot->Destroy();}
+     else{
+      Loot->InitializeLoot(CaravanDrop.ItemCode);
+      if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()&&Loot->GetItemCode()!=CaravanDrop.ItemCode)Loot->Destroy();
+     }
+    }
+   }
+  }
  }
  return Applied;
 }
@@ -4648,7 +4719,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
       * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
-      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship));
+      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship))
+      * (Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))?MoonfallAquatic::SwordAffinity(Enemy->AquaticProfileId,CurrentSwordAngle):1.f);
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);
@@ -4797,6 +4869,7 @@ void AMoonfallHeroPawn::BreakGuard()
 
 void AMoonfallHeroPawn::ControllerRightStickPress()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(HasRingNavigationFocus())return; // Do not abandon a focused ring transaction for Atlas.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen) { ExportBugReport(); return; }
@@ -5505,6 +5578,7 @@ void AMoonfallHeroPawn::ToggleCharacterRacePage()
 
 void AMoonfallHeroPawn::ToggleCharacterStats()
 {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Character))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || Health <= 0.f || !FMath::IsFinite(Health)) return;
@@ -5622,6 +5696,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  return Mask;
 }
 void AMoonfallHeroPawn::ToggleQuestLog() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Quests))return;
  if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||bOptionsOpen||bTalentWebOpen) return;
  if(!bAtlasOpen) {
   ToggleAtlas();
@@ -5670,6 +5745,7 @@ void AMoonfallHeroPawn::ResetQuestTracking() {
  ManualQuestMask={};
 }
 void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(bInventoryOpen&&!bCharacterStatsOpen&&!bSpellBookOpen){CycleInventoryRarityFilter();return;}
  // Tab / R3 belongs to the Atlas reader; talent branches use their own controls.
  if (bTalentWebOpen) return;
@@ -5813,6 +5889,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::World))return;
  ResetStrongholdTravelSelection();
  bRunePanelOpen=false;
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
@@ -5870,6 +5947,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Inventory))return;
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
@@ -5912,6 +5990,7 @@ void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
 }
 void AMoonfallHeroPawn::InventorySalvage() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
@@ -6092,6 +6171,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::ReforgeSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ReforgeInventoryItemAffix(InventorySelection);
@@ -6147,6 +6227,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::AscendSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())AscendInventoryItemRarity(InventorySelection);
@@ -6191,6 +6272,7 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
 
 void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ForgeInventoryItemLevels(InventorySelection, 5);
@@ -6198,6 +6280,7 @@ void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 
 void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())UpgradeInventoryItem(InventorySelection);
@@ -6218,6 +6301,7 @@ void AMoonfallHeroPawn::AdjustCelestialWait(int32 Direction){
  CelestialWaitStatus.Reset();
 }
 void AMoonfallHeroPawn::OpenOptions() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
  if(IsRunePanelOpen()){ToggleRunePanel();return;}
  if(bOptionsOpen&&bCelestialWaitOpen){bCelestialWaitOpen=false;CelestialWaitStatus.Reset();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
@@ -6430,10 +6514,11 @@ void AMoonfallHeroPawn::RefreshGraphicsMemoryAudit() {
  if (Stats.TexturePoolSize>0) AuditTexturePool=Stats.TexturePoolSize;
 }
 void AMoonfallHeroPawn::OptionsUp() {
- if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocusVertical(-1))return;
+ if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  if(HasRingNavigationFocus()){ArmOrCancelRingNavigationSwap();return;}
  if (bAtlasOpen&&bQuestLogOpen) { StepQuestLog(-1); return; }
  if (bTalentWebOpen) { TalentMove(0,-1); return; }
@@ -6481,10 +6566,11 @@ void AMoonfallHeroPawn::OptionsUp() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsDown() {
- if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocusVertical(1))return;
+ if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
  if (bAtlasOpen&&bQuestLogOpen) { StepQuestLog(1); return; }
  if (bTalentWebOpen) { TalentMove(0,1); return; }
@@ -6527,10 +6613,11 @@ void AMoonfallHeroPawn::OptionsDown() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
- if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocus(-1))return;
+ if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  if(HasRingNavigationFocus()){RingNavigationIndex=FMath::Max(0,RingNavigationIndex-1);return;}
  if (bAtlasOpen&&bQuestLogOpen) { ResetQuestTracking(); return; }
  if (bTalentWebOpen) { TalentMove(-1,0); return; }
@@ -6552,10 +6639,11 @@ void AMoonfallHeroPawn::OptionsLeft() {
  AdjustOption(-1);
 }
 void AMoonfallHeroPawn::OptionsRight() {
- if(IsRunePanelOpen()){StepRunePanelSocket(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
+ if(StepMasterMenuFocus(1))return;
+ if(IsRunePanelOpen()){StepRunePanelSocket(1);return;}
  if(HasRingNavigationFocus()){
   const int32 Next=RingNavigationIndex+1;
   const int32 Slot=MoonfallEquipmentLayout::RingSlot(Next);
@@ -7185,6 +7273,21 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   LastLootUpgrade = OldLootUpgrade;
   return false;
  }
+ // Publish pickup feedback only after the inventory and claim are durable.
+ LastCollectedEquipmentCode=ItemCode;
+ LastCollectedEquipmentAt=GetWorld()->GetTimeSeconds();
+ LastCollectedEquipmentGain=0;
+ if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
+  TArray<int32> Validated;GetValidatedEquipmentCodes(Validated);
+  MoonfallEquipmentLayout::FFullLoadout Worn{};
+  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)Worn[Slot]=Validated[Slot];
+  const int32 Copies=MoonfallEquipmentLayout::FullOwnedCopies(ItemCode,InventoryItemCodes);
+  LastCollectedEquipmentGain=MoonfallEquipmentLayout::FullCandidateImprovement(ItemCode,Worn,
+      MoonfallEquipmentLayout::ActiveSlotCount,Copies);
+ }else{
+  LastCollectedEquipmentGain=MoonfallEquipmentLayout::CandidateImprovement(ItemCode,
+      ReadOwnedEquipmentLoadout(*this),MoonfallEquipmentLayout::ActiveSlotCount);
+ }
  // This pickup was saved synchronously; avoid a duplicate autosave next Tick.
  SecondsSinceLastWorldSave = 0.f;
  return true;
@@ -7338,7 +7441,11 @@ bool AMoonfallHeroPawn::IsFishingWaterValid(bool bCheckSight) const {
          B.Min.X,B.Min.Y,B.Max.X,B.Max.Y,B.Max.Z)) return false;
  if (bCheckSight) {
   const FVector Eye=GetPawnViewLocation();
-  if (Eye.ContainsNaN()||!GetWorld()) return false;
+  if (Eye.ContainsNaN()||!GetWorld()
+      ||!MoonfallFishingCastPolicy::BankHeight(Eye.Z,B.Max.Z)) return false;
+  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
+  if(!IsValid(Preview)||!MoonfallFishing::InCastRange(
+      FVector::DistSquared2D(Eye,FishingBobber),MoonfallFishing::CastReach(Preview->GetOceanCatchCount()))) return false;
   FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallFishingAnchorSight),false,this);
   FHitResult Hit;
   if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,FishingBobber,ECC_Visibility,Query)) return false;
@@ -7432,20 +7539,26 @@ void AMoonfallHeroPawn::RefreshFishingSchools(float Now) {
  NextFishingSchoolScan=FMath::IsFinite(Now)?Now+1.f:0.f;
  if(!FMath::IsFinite(Now)||!CanContinueFishing()||Fishing.Stage!=MoonfallFishing::EStage::Idle) return;
  const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
- if(!IsValid(Preview)) return;
+ if(!IsValid(Preview)||!Preview->CanCatchOceanFish()) return;
  const FVector Start=GetPawnViewLocation();
- if(Start.ContainsNaN()) return;
+ const FVector Forward=GetActorForwardVector().GetSafeNormal2D();
+ if(Start.ContainsNaN()||Forward.ContainsNaN()||Forward.IsNearlyZero()) return;
+ const float Reach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallSchoolSight),false,this);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It) {
   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
-  if(!Bounds.IsValid||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+  if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
+  const int32 Province=ResolveFishingProvince(*It);
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
-   if(!Preview->IsFishingSchoolAvailable(Id,ResolveFishingProvince(*It))) continue;
+   if(!Preview->IsFishingSchoolAvailable(Id,Province)) continue;
    FVector Target;
-   if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MoonfallFishing::CastReach(Preview->GetOceanCatchCount()))) continue;
+   if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)
+       ||!MoonfallFishingCastPolicy::SchoolCandidate(FVector::DistSquared2D(Start,Target),Reach,
+           FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D()))) continue;
    FHitResult Hit;
-   if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) NearbyFishingSchools.Add(Target);
+   if(!GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) NearbyFishingSchools.Add({Target,MoonfallFishing::SchoolSpecies(Id)});
   }
  }
 }
@@ -7546,6 +7659,7 @@ bool AMoonfallHeroPawn::TryFishingAction() {
  FVector BestSchool=FVector::ZeroVector;
  const float MaxReach=MoonfallFishing::CastReach(Preview->GetOceanCatchCount());
  double BestDistance=FMath::Square(MaxReach);
+ unsigned BestVolumeId=0;
  int32 BestSchoolId=-1;
  int32 BestProvince=-1;
  APhysicsVolume* BestVolume=nullptr;
@@ -7553,17 +7667,20 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   if(!IsValid(*It)||It->IsActorBeingDestroyed()||!It->bWaterVolume) continue;
   const FBox Bounds=It->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
-      ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
+  const int32 Province=ResolveFishingProvince(*It);
+  const unsigned VolumeId=It->GetUniqueID();
   for(int32 Id=0;Id<MoonfallFishing::SchoolCount;++Id) {
-   if(!Preview->IsFishingSchoolAvailable(Id,ResolveFishingProvince(*It))) continue;
+   if(!Preview->IsFishingSchoolAvailable(Id,Province)) continue;
    FVector Target;
    if(!DeepWaterSchoolPoint(Bounds,Id,Now,Target)) continue;
    const double Distance=FVector::DistSquared2D(Start,Target);
-   if(!MoonfallFishing::InCastRange(Distance,MaxReach)) continue;
-   if(Distance>BestDistance||FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D())<0.76) continue;
+   if(!MoonfallFishingCastPolicy::SchoolCandidate(Distance,MaxReach,
+       FVector::DotProduct(Forward,(Target-Start).GetSafeNormal2D()))
+       ||!MoonfallFishingCastPolicy::PreferSchool(Distance,VolumeId,Id,BestDistance,BestVolumeId,BestSchoolId)) continue;
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
-   BestDistance=Distance; BestSchool=Target; BestSchoolId=Id; BestProvince=ResolveFishingProvince(*It); BestVolume=*It;
+   BestDistance=Distance; BestVolumeId=VolumeId; BestSchool=Target; BestSchoolId=Id; BestProvince=Province; BestVolume=*It;
   }
  }
  if(BestSchoolId>=0) {
@@ -7577,13 +7694,14 @@ bool AMoonfallHeroPawn::TryFishingAction() {
   if(!IsValid(Volume)||Volume->IsActorBeingDestroyed()||!Volume->bWaterVolume) continue;
   const FBox Bounds=Volume->GetComponentsBoundingBox(true);
   if(!Bounds.IsValid||Bounds.Min.ContainsNaN()||Bounds.Max.ContainsNaN()
-      ||Start.Z<Bounds.Max.Z||Start.Z-Bounds.Max.Z>300.f) continue;
+      ||!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)) continue;
   for(float Angle : {0.f,-20.f,20.f,-40.f,40.f}) {
   for(float Reach : {250.f,450.f,650.f,850.f,MaxReach}) {
    FVector Target=Start+Forward.RotateAngleAxis(Angle,FVector::UpVector)*Reach;
    Target.Z=Bounds.Max.Z+2.f;
-   if(Target.X<Bounds.Min.X+30.f||Target.X>Bounds.Max.X-30.f
-       ||Target.Y<Bounds.Min.Y+30.f||Target.Y>Bounds.Max.Y-30.f) continue;
+   if(!MoonfallFishing::OnCastSurface(Target.X,Target.Y,Target.Z,Bounds.Min.X,Bounds.Min.Y,
+       Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z)
+       ||!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)) continue;
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start,Target,ECC_Visibility,Params)) continue;
    if(!Fishing.Start(Now,MoonfallFishing::CastWait(FMath::FRand(),Preview->GetOceanCatchCount()),Preview->GetOceanCatchCount())) return false;
@@ -7646,27 +7764,49 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   }
   return;
  }
- if (!bWorldProgressInitialized) return;
+ // A full bag cannot accept ground gear. Avoid a world scan every 350ms
+ // until capacity becomes available; the separate preview path stays above.
+ if (!bWorldProgressInitialized || GetWorld()->IsPaused() || !HasBagRoom()) return;
  // No arbitrary six-drop or candidate cap: nearby loot remains collectible.
  // World scans happen at a throttled interval for automatic collection.
  const FVector HeroPosition = GetActorLocation();
  if (HeroPosition.ContainsNaN()) return;
  const float PickupRangeSq = FMath::Square(250.f);
  // Most pickups fit on the stack; larger groups still grow without a hard cap.
- TArray<AMoonfallGroundLoot*, TInlineAllocator<16>> NearbyLoot;
+ struct FPickupCandidate {
+  TWeakObjectPtr<AMoonfallGroundLoot> Loot;
+  MoonfallLootPickup::FOrder Order;
+  MoonfallLootPickup::FQuality Quality;
+ };
+ TArray<FPickupCandidate, TInlineAllocator<16>> NearbyLoot;
  for (TActorIterator<AMoonfallGroundLoot> It(GetWorld()); It; ++It) {
   AMoonfallGroundLoot* Candidate = *It;
-  if (!IsValid(Candidate) || Candidate->GetItemCode() <= 0) continue;
+  if (!IsValid(Candidate) || Candidate->IsActorBeingDestroyed() || Candidate->GetItemCode() <= 0) continue;
   const FVector LootPosition = Candidate->GetActorLocation();
   if (LootPosition.ContainsNaN() || FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f) continue;
-  const float DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
+  const double DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
   if (!FMath::IsFinite(DistanceSq) || DistanceSq > PickupRangeSq) continue;
-  NearbyLoot.Add(Candidate);
+  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Candidate->GetItemCode());
+  if(!MoonfallEquipmentLayout::CanOperateFull(Candidate->GetItemCode(),MoonfallEquipmentLayout::ActiveSlotCount,
+       MoonfallEquipmentLayout::EInventoryOperation::Equip))continue;
+  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()},{Item.Rarity,Item.Tier}});
  }
- // The loot actor performs the authoritative distance, cover and inventory checks.
- // Rejected or blocked loot stays in the world; auto-equip is never triggered.
- for (AMoonfallGroundLoot* Loot : NearbyLoot) {
-  if (IsValid(Loot)) Loot->TryCollect();
+ // Automatic collection protects higher rarity loot when space is scarce;
+ // manual collection remains nearest first. Snapshot before sorting; callbacks cannot invalidate
+ // the comparator or make a removed actor eligible for a second pickup.
+ const bool bQualityPriority=MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,
+     FMath::Max(0,BagCapacity-InventoryItemCodes.Num()),NearbyLoot.Num());
+ NearbyLoot.Sort([bQualityPriority](const FPickupCandidate& A,const FPickupCandidate& B){
+  if(bQualityPriority)return MoonfallLootPickup::QualityBefore(A.Order,A.Quality,B.Order,B.Quality);
+  return MoonfallLootPickup::Before(A.Order,B.Order);
+ });
+ UWorld* PickupWorld=GetWorld();
+ for (const FPickupCandidate& Candidate : NearbyLoot) {
+  if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=PickupWorld
+      ||!GetWorld()||GetWorld()->IsPaused()||!FMath::IsFinite(Health)||Health<=0.f
+      ||UGameplayStatics::GetPlayerPawn(this,0)!=this||!HasBagRoom())break;
+  // Rejected or blocked loot stays in the world; auto-equip is never triggered.
+  if (AMoonfallGroundLoot* Loot=Candidate.Loot.Get();IsValid(Loot)) Loot->TryCollect();
  }
 }
 
@@ -7681,6 +7821,7 @@ void AMoonfallHeroPawn::SetAutoLootEnabled(bool bEnabled)
 }
 
 void AMoonfallHeroPawn::EquipBestInventoryAction() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return; if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }
 
 int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(int32 InventoryIndex) const
@@ -8422,6 +8563,7 @@ void AMoonfallHeroPawn::RevealAtlasAtWorldLocation()
 }
 
 void AMoonfallHeroPawn::ToggleTalentWeb() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Skills))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) {
   bTalentWebOpen=false;
@@ -8466,6 +8608,7 @@ void AMoonfallHeroPawn::TalentMove(int32 TierDirection,int32 RowDirection) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if (!bTalentWebOpen)return;
  if (Direction!=1 && Direction!=-1)return;
  const int NextBranch=(FMath::Clamp(TalentWebBranch,0,2)+(Direction>0?1:2))%3;
@@ -8483,6 +8626,7 @@ void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentSpendSelected() {
+ if(ConfirmMasterMenuFocus())return;
  if(IsRunePanelOpen()){ConfirmRunePanel();return;}
  if(bOptionsOpen&&!bTalentWebOpen){ConfirmCelestialWait();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
@@ -8499,6 +8643,7 @@ void AMoonfallHeroPawn::TalentSpendSelected() {
  SpendTalentPoint(TalentWebSelected);
 }
 void AMoonfallHeroPawn::TalentConfirmRespec() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if (!bTalentWebOpen || !GetWorld() || Health<=0.f || !FMath::IsFinite(Health)
      || IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked)return;
  // Reset button / LT requests or cancels; only the separate confirm action commits.
@@ -8538,7 +8683,7 @@ void AMoonfallHeroPawn::TalentPointerClick() {
 
 void AMoonfallHeroPawn::TalentNextBranch() { TalentChangeBranch(1); }
 void AMoonfallHeroPawn::TalentPreviousBranch() { TalentChangeBranch(-1); }
-void AMoonfallHeroPawn::TalentCloseWeb() { if (bTalentWebOpen) ToggleTalentWeb(); }
+void AMoonfallHeroPawn::TalentCloseWeb() { if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;} if (bTalentWebOpen) ToggleTalentWeb(); }
 
 int32 AMoonfallHeroPawn::GetAvailableTalentPoints() const {
  MoonfallTalents::Snapshot Snapshot;
@@ -8627,22 +8772,38 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
-bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
+bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region,bool bRelief,bool* OutCommitted){
+ if(OutCommitted)*OutCommitted=false;
  if(Region<0||Region>=MoonfallLivingSimulation::RegionCount||!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
-    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return false;
+ const bool bPoliticalReward=MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask));
+ // Each completed delivery earns ordinary pay and good alignment. The
+ // larger political milestone bonus remains once per region.
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 Bit=1<<Region;
- if(RegionalEscortRewardMask&Bit)return false;
+ const int32 BeforeMask=RegionalEscortRewardMask;
+ const int32 BeforeAlignment=MoralityAlignment;
  const int64 Before=WalletCopper;
  MoonfallMoney::FWallet Wallet{Before};
- const int64 Reward=MoonfallMoney::BoundedRewardCredit(500,Before);
- if(!Wallet.Credit(Reward))return false;
- WalletCopper=Wallet.Copper;
- RegionalEscortRewardMask|=Bit;
- if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}
- return true;
+ const bool bMilestone=bPoliticalReward&&!(BeforeMask&Bit);
+ const bool bPaid=Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone,bRelief),Before));
+ if(bPaid){
+  WalletCopper=Wallet.Copper;
+  if(bMilestone)RegionalEscortRewardMask|=Bit;
+ }
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(
+     BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false);
+ if(!SaveWorldProgress()){
+  WalletCopper=Before;
+  RegionalEscortRewardMask=BeforeMask;
+  MoralityAlignment=BeforeAlignment;
+  return false;
+ }
+ // Distinguish a committed deed at a full wallet from a rejected save.
+ if(OutCommitted)*OutCommitted=true;
+ return bPaid;
 }
 
 double AMoonfallHeroPawn::GetCelestialClockSeconds() const {
@@ -9649,8 +9810,6 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
  ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
@@ -9732,6 +9891,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!bPersistentSaveWritesBlocked) RestorePendingWorldEquipmentDrops();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  Oxygen = MoonfallWaterRules::MaxAir;
+ WaterBreathExertion=1.f;
  WaterVerticalIntent = 0;
  DrowningExposureSeconds = 0.f;
  WaterTonicRemaining = 0.f;
@@ -9899,6 +10059,7 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
 }
 void AMoonfallHeroPawn::ControllerMoralityPowerPressed(){
  ControllerMoralityPressedAt=-1.0;
+ if(MoonfallMasterMenu::ValidPage(GetMasterMenuPage())){ToggleMasterMenuFocus();return;}
  if(IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(bOptionsOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())return;
  if(bInventoryOpen){TriggerRacePower();return;}
@@ -10152,6 +10313,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  OnResidentContextClosed();
 }
 void AMoonfallHeroPawn::OpenFocusedResidentContext() {
+ if(StepMasterMenuFocusVertical(-1))return;
  if (bTalentWebOpen) { TalentMove(0,-1); return; }
  // One controller D-pad Up mapping serves modal navigation and the NPC menu.
  // Never acquire an NPC target behind the open Atlas.
@@ -10171,7 +10333,6 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  // D-pad Up is NPC interaction when no menu is active. It must not
  // unexpectedly open talents during travel or combat with no nearby NPC.
  if (!IsValid(Resident) || !Resident->CanHeroInteract(this)) {
-  if (bWaterSwimming) TryEmergencySurface();
   return;
  }
  // A conversation must cancel any queued swing before taking input.
@@ -10193,6 +10354,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
      GetResidentQuestState(Resident->ResidentId), Resident->GetContractSalvageCost());
 }
 void AMoonfallHeroPawn::CastRightMouse() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(BackpackPointerOwner.IsValid()&&CanUseBackpackPointer())return;
  ClearRingNavigationFocus();
@@ -10451,10 +10613,10 @@ int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const {
  const int32 Regime=GetMerchantChronicleRegime();
  const auto* Resident=FocusedResident.Get();
  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
- if(!Regime||!IsValid(Resident)||!IsValid(Mode))return 100;
+ if(!IsValid(Resident)||!IsValid(Mode))return 100;
  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
- return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::RegionalSupply(
-   Zone,Regime,Mode->GetRegionalDanger(Zone),RegionalTreatyMask));
+ return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::MarketSupply(
+   Zone,Regime,Mode->GetRegionalDanger(Zone),Regime?RegionalTreatyMask:0,Mode->GetRegionalTradeStrain(Zone)));
 }
 FString AMoonfallHeroPawn::GetMerchantStandingText() const {
  const int32 Percent=MoonfallMoney::ReputationPricePercent(MerchantStockStanding);
@@ -10810,7 +10972,9 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
-     && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?4:OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
+     && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?5:
+      MoonfallOceanCrafting::BatchRecipe(OceanRecipePage)?4:
+      OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
  if(IsValid(Resident)&&Resident->bAmbientVisitor){
   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
   if(IsValid(Mode)&&(Mode->CanOfferSupplyEscort(Resident)||Mode->IsSupplyEscortActive(Resident)))return 4;
@@ -10864,7 +11028,193 @@ bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, fl
      && ViewportWidth >= 284.f && ViewportHeight >= 294.f
      && GetResidentContextRowPitch(GetResidentContextPanelHeight(ViewportHeight)) >= 32.f;
 }
+int32 AMoonfallHeroPawn::GetMasterMenuPage() const{
+ if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bOptionsOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||IsRunePanelOpen()||InventorySearchOverlay.IsValid())return INDEX_NONE;
+ return MoonfallMasterMenu::Active(bTalentWebOpen,bAtlasOpen,bQuestLogOpen,
+     bInventoryOpen,bSpellBookOpen,bCharacterStatsOpen);
+}
+bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
+ using namespace MoonfallMasterMenu;
+ const int32 Current=GetMasterMenuPage();
+ if(!ValidPage(Current)||!ValidPage(Target)||!HasAuthority()
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bEquipBestInProgress
+    ||bTalentAllocationInProgress)return false;
+ ClearMasterMenuFocus();
+ if(Current==Target)return true;
+ if(Current==Quests)MasterMenuQuestBookmark=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);
+ if(Current==Skills){
+  MasterMenuTalentBookmark=TalentWebSelected;
+  MasterMenuTalentFirstTier=FMath::Clamp(TalentWebFirstTier,1,MoonfallTalentWeb::MaxTier);
+ }
+ if(Current==Character){
+  MasterMenuCharacterBookmark=bCharacterProfessionsPageOpen?3:bCharacterRepPageOpen?2:bCharacterRacePageOpen?1:0;
+  MasterMenuProfessionScroll=ProfessionScroll;
+ }
+ if(Current==World){
+  MasterMenuChronicleRegion=AtlasSelectedRegion;
+  MasterMenuChronicleChapter=AtlasChronicleChapter;
+  bMasterMenuChronicleFocused=bAtlasChronicleFocus;
+ }
+ ResetStrongholdTravelSelection();
+ ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
+ if((Current==World||Current==Quests)&&(Target==World||Target==Quests)){
+  ToggleQuestLog();
+  if(GetMasterMenuPage()!=Target)return false;
+  RestoreMasterMenuBookmark(Target);
+  return true;
+ }
+ if((Current==Inventory||Current==Character||Current==Abilities)
+    &&(Target==Inventory||Target==Character||Target==Abilities)){
+  // The bag owns both subpages. Return to its root without reopening
+  // inventory, re-notifying guards, or losing the selected item.
+  if(Current==Abilities)ToggleSpellBook();
+  bCharacterStatsOpen=false;
+  bCharacterRacePageOpen=false;
+  bCharacterRepPageOpen=false;
+  bCharacterProfessionsPageOpen=false;
+  if(Target==Character)ToggleCharacterStats();
+  else if(Target==Abilities)ToggleSpellBook();
+  if(GetMasterMenuPage()!=Target)return false;
+  RestoreMasterMenuBookmark(Target);
+  return true;
+ }
+ if(Current==Skills)ToggleTalentWeb();
+ else if(Current==World||Current==Quests)ToggleAtlas();
+ else ToggleInventory();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+    ||bOptionsOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||bTalentWebOpen||bAtlasOpen||bInventoryOpen
+    ||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ switch(Target){
+  case Skills:ToggleTalentWeb();break;
+  case World:ToggleAtlas();break;
+  case Quests:ToggleQuestLog();break;
+  case Inventory:ToggleInventory();break;
+  case Character:ToggleCharacterStats();break;
+  case Abilities:ToggleSpellBookShortcut();break;
+  default:return false;
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetMasterMenuPage()!=Target)return false;
+ RestoreMasterMenuBookmark(Target);
+ return true;
+}
+void AMoonfallHeroPawn::RestoreMasterMenuBookmark(int32 Target){
+ using namespace MoonfallMasterMenu;
+ if(GetMasterMenuPage()!=Target)return;
+ if(Target==Character){
+  const int Page=CharacterBookmark(MasterMenuCharacterBookmark,HasWaterProfessionsPage());
+  SelectCharacterPage(Page);
+  if(Page==3&&bCharacterProfessionsPageOpen){
+   int32 W=0,H=0;
+   if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+   const auto V=MoonfallMenuScale::Viewport(float(W),float(H));
+   const float PanelH=FMath::Min(860.f,FMath::Max(280.f,V.Height-24.f));
+   ProfessionScroll=MoonfallProfessionUI::Start(MasterMenuProfessionScroll,MoonfallProfessionUI::Rows(PanelH));
+  }
+ }else if(Target==World){
+  const bool bPolitics=MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+      static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr;
+  AtlasChronicleChapter=ChronicleBookmark(MasterMenuChronicleRegion,AtlasSelectedRegion,
+      MasterMenuChronicleChapter,MoonfallChronicleUI::Tabs+(bPolitics?1:0));
+  bAtlasChronicleFocus=bMasterMenuChronicleFocused&&AtlasChronicleChapter!=INDEX_NONE;
+ }else if(Target==Quests){
+  const int Row=MoonfallQuestJournal::RowForEntry(GetActiveQuestMask(),MasterMenuQuestBookmark);
+  QuestLogSelection=FMath::Max(0,Row);
+ }else if(Target==Skills&&MasterMenuTalentBookmark!=INDEX_NONE){
+  TalentWebSelected=MoonfallTalentWeb::RestoreSelection(TalentWebBranch,MasterMenuTalentBookmark);
+  int32 W=0,H=0;
+  if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+  const auto Layout=MoonfallTalentWeb::ForViewport(W,H,MasterMenuTalentFirstTier);
+  if(Layout.Valid)TalentWebFirstTier=MoonfallTalentWeb::FirstTierForSelection(
+      TalentWebSelected,Layout.FirstTier,Layout.VisibleTiers);
+ }
+}
+int32 AMoonfallHeroPawn::GetMasterMenuFocusPage() const{
+ const int32 Current=GetMasterMenuPage();
+ return MoonfallMasterMenu::ValidPage(Current)&&Current==MasterMenuFocusOwner&&
+     MoonfallMasterMenu::ValidPage(MasterMenuFocusSelection)?MasterMenuFocusSelection:INDEX_NONE;
+}
+void AMoonfallHeroPawn::ClearMasterMenuFocus(){
+ MasterMenuFocusOwner=INDEX_NONE;MasterMenuFocusSelection=INDEX_NONE;
+}
+void AMoonfallHeroPawn::ToggleMasterMenuFocus(){
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
+ ClearMasterMenuFocus();
+ const int32 Current=GetMasterMenuPage();
+ if(!MoonfallMasterMenu::ValidPage(Current)||!IsLocallyControlled())return;
+ int32 W=0,H=0;
+ if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+ if(!MoonfallMasterMenu::FocusLayout(W,H).Valid)return;
+ ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
+ bTalentRespecArmed=false;
+ ResetStrongholdTravelSelection();
+ // A pending L3 search press belongs to the old page, not the overlay.
+ bRuneSearchPress=false;
+ MasterMenuFocusOwner=Current;MasterMenuFocusSelection=Current;
+}
+bool AMoonfallHeroPawn::StepMasterMenuFocus(int32 Direction){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ const int32 Next=MoonfallMasterMenu::Step(Selected,Direction);
+ if(Next!=INDEX_NONE)MasterMenuFocusSelection=Next;
+ return true;
+}
+bool AMoonfallHeroPawn::StepMasterMenuFocusVertical(int32 Direction){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ int32 W=0,H=0;
+ if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+ const auto Layout=MoonfallMasterMenu::FocusLayout(W,H);
+ const int32 Next=MoonfallMasterMenu::VerticalStep(Selected,Direction,Layout.Columns);
+ if(Next!=INDEX_NONE)MasterMenuFocusSelection=Next;
+ return true;
+}
+bool AMoonfallHeroPawn::ConfirmMasterMenuFocus(){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ // SelectMasterMenuPage clears focus only after its transaction guards pass.
+ SelectMasterMenuPage(Selected);return true;
+}
+bool AMoonfallHeroPawn::HandleMasterMenuShortcut(int32 Target){
+ if(GetMasterMenuFocusPage()==INDEX_NONE||!MoonfallMasterMenu::ValidPage(Target))return false;
+ // A direct page key selects its own target, not the current focus cursor.
+ // SelectMasterMenuPage clears focus before invoking normal modal handlers,
+ // so its internal calls do not re-enter shortcut routing.
+ MasterMenuFocusSelection=Target;
+ SelectMasterMenuPage(Target);
+ return true;
+}
+void AMoonfallHeroPawn::PreviousMasterMenuPage(){
+ if(StepMasterMenuFocus(-1))return;
+ const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),-1);
+ if(Target>=0)SelectMasterMenuPage(Target);
+}
+void AMoonfallHeroPawn::NextMasterMenuPage(){
+ if(StepMasterMenuFocus(1))return;
+ const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),1);
+ if(Target>=0)SelectMasterMenuPage(Target);
+}
+bool AMoonfallHeroPawn::HandleMasterMenuPointer(){
+ const int32 Page=GetMasterMenuPage();
+ if(!MoonfallMasterMenu::ValidPage(Page))return false;
+ const auto* PC=Cast<APlayerController>(Controller);
+ int32 W=0,H=0;float X=0,Y=0;
+ const bool bFocused=GetMasterMenuFocusPage()!=INDEX_NONE;
+ // A focused overlay owns the click even if the pointer is unavailable.
+ if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return bFocused;
+ PC->GetViewportSize(W,H);
+ const auto Layout=bFocused?MoonfallMasterMenu::FocusLayout(W,H):MoonfallMasterMenu::Resolve(W,H,Page);
+ const int32 Target=Layout.Hit(X,Y);
+ if(Target<0)return bFocused;
+ if(bFocused)MasterMenuFocusSelection=Target;
+ SelectMasterMenuPage(Target);
+ return true;
+}
 void AMoonfallHeroPawn::ResidentContextMouseClick() {
+ if(HandleMasterMenuPointer())return;
  if(HandleRunePanelPointer())return;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
@@ -11407,6 +11757,15 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
      OnHealthChanged(Health,MaxHealth);
     }
     return bAte;
+   }
+   if(MoonfallOceanCrafting::BatchRecipe(OceanRecipePage)
+       &&Choice==(OceanRecipePage==4?4:3)) {
+    const int32 Count=Preview->GetOceanRecipeBatchCount(OceanRecipePage);
+    const bool bCrafted=!IsRecentlyInCombatForAmbientAI()&&Preview->CraftOceanRecipeBatch(OceanRecipePage,Count);
+    ResidentFeedbackMessage=bCrafted?FString::Printf(TEXT("Completed %d crafts."),Count):
+      FString(TEXT("Batch needs at least 2 crafts, room and no combat."));
+    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
+    return bCrafted;
    }
    if(Choice!=0||OceanRecipePage>=MoonfallOceanCrafting::RecipeCount)return false;
    const bool bCrafted=!IsRecentlyInCombatForAmbientAI() && Preview->CraftOceanRecipe(OceanRecipePage);

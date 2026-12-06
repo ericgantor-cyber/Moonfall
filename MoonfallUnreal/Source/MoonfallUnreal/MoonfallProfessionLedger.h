@@ -6,13 +6,15 @@
 namespace MoonfallProfessionLedger {
  constexpr int LegacyCount=31;
  constexpr int RegionalCount=34;
- constexpr int Count=39;
+ constexpr int CraftCount=39;
+ constexpr int Count=47;
  struct FSnapshot {
   MoonfallOceanGathering::FCollection Gathering;
   MoonfallOceanCrafting::FWorkshop Workshop;
   MoonfallAquaticRewards::FSessionGear Gear;
   MoonfallIslandQuest::FJournal Journal;
   MoonfallOceanEvents::FSightings Sightings;
+  MoonfallAquaticRewards::FGuardianJournal Guardians;
   unsigned Wrecks=0,Caves=0;
   MoonfallRegionalDiscovery::FProgress Regions;
   void Encode(int (&Out)[Count]) const {
@@ -30,9 +32,11 @@ namespace MoonfallProfessionLedger {
    Out[N++]=int(Regions.Visited); Out[N++]=int(Regions.Caught); Out[N++]=int(Regions.Harvested);
    Out[N++]=Workshop.CookingCrafts; Out[N++]=Workshop.AlchemyCrafts; Out[N++]=Workshop.SmithingCrafts;
    Out[N++]=Workshop.Provisions; Out[N++]=int(Workshop.DeliveredContracts);
+   Out[N++]=int(Guardians.Defeated); Out[N++]=int(Guardians.SpeciesDefeated);
+   for(int Species:Guardians.SpeciesBySlot)Out[N++]=Species;
   }
   bool Decode(const int* In,int Size) {
-   if(!In||(Size!=Count&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
+   if(!In||(Size!=Count&&Size!=CraftCount&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
    FSnapshot S;
    int N=0;
    for(int& I:S.Gathering.Harvested) I=In[N++];
@@ -46,7 +50,12 @@ namespace MoonfallProfessionLedger {
    S.Journal.Accepted=unsigned(In[N++]); S.Journal.Completed=unsigned(In[N++]); S.Journal.Credits=In[N++];
    S.Sightings.Seen=unsigned(In[N++]); S.Wrecks=unsigned(In[N++]); S.Caves=unsigned(In[N++]);
    if(Size>=RegionalCount) { S.Regions.Visited=unsigned(In[N++]); S.Regions.Caught=unsigned(In[N++]); S.Regions.Harvested=unsigned(In[N++]); }
-   if(Size==Count) { S.Workshop.CookingCrafts=In[N++]; S.Workshop.AlchemyCrafts=In[N++]; S.Workshop.SmithingCrafts=In[N++]; S.Workshop.Provisions=In[N++]; S.Workshop.DeliveredContracts=unsigned(In[N++]); }
+   if(Size>=CraftCount) { S.Workshop.CookingCrafts=In[N++]; S.Workshop.AlchemyCrafts=In[N++]; S.Workshop.SmithingCrafts=In[N++]; S.Workshop.Provisions=In[N++]; S.Workshop.DeliveredContracts=unsigned(In[N++]); }
+   if(Size==Count){
+    S.Guardians.Defeated=unsigned(In[N++]); S.Guardians.SpeciesDefeated=unsigned(In[N++]);
+    for(int& Species:S.Guardians.SpeciesBySlot)Species=In[N++];
+   }
+   if(!S.Guardians.Valid()||(S.Guardians.SpeciesDefeated&~S.Sightings.Seen))return false;
    if(!S.Regions.Valid()) return false;
    for(int I=0;I<4;++I) if(S.Gathering.Harvested[I]<0||S.Gathering.Harvested[I]>MoonfallOceanGathering::MaxMaterialPerType||
     S.Workshop.Spent[I]<0||S.Workshop.Spent[I]>S.Gathering.Harvested[I]) return false;

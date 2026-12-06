@@ -1,0 +1,52 @@
+#pragma once
+#include <cmath>
+
+namespace MoonfallSupplyEscort {
+ inline bool Live(double Now,double Expiry) {
+  return std::isfinite(Now)&&std::isfinite(Expiry)&&Now>=0.0&&Expiry>Now;
+ }
+ inline bool Offer(double Now,double Expiry,double Distance) {
+  return Live(Now,Expiry)&&Expiry-Now>20.0&&std::isfinite(Distance)&&Distance>220.0;
+ }
+ inline bool Nearby(double DistanceSq,double Height) {
+  return std::isfinite(DistanceSq)&&DistanceSq>=0.0&&DistanceSq<=350.0*350.0
+      &&std::isfinite(Height)&&std::abs(Height)<=150.0;
+ }
+ inline bool ForwardStep(double Before,double After,double MovedSq) {
+  return std::isfinite(Before)&&std::isfinite(After)&&Before>=0.0&&After>=0.0
+      &&std::isfinite(MovedSq)&&MovedSq>1.0&&Before-After>1.0;
+ }
+ inline bool Arrived(double Distance,double Height) {
+  return std::isfinite(Distance)&&Distance>=0.0&&Distance<=40.0
+      &&std::isfinite(Height)&&std::abs(Height)<=150.0;
+ }
+ // Shared abandonment deadline for the simulation and the tracker.
+ // Retreat is bounded to the existing ambient simulation pulse. Never
+ // pursue a hero, run across different floors or extend the event lifetime.
+ inline bool ShouldRetreat(double DistanceSq,double Height,double Now,double Expiry) {
+  return Live(Now,Expiry)&&std::isfinite(DistanceSq)&&DistanceSq>=0.0
+      &&DistanceSq<1000.0*1000.0&&std::isfinite(Height)&&std::abs(Height)<=150.0;
+ }
+ inline int ReturnSeconds(double Now,double LastNearby) {
+  if(!std::isfinite(Now)||!std::isfinite(LastNearby)||Now<0.0||LastNearby<0.0||Now<LastNearby)return 0;
+  const double Remaining=20.0-(Now-LastNearby);
+  return Remaining>0.0?static_cast<int>(std::ceil(Remaining)):0;
+ }
+ // A trader waits for a temporarily separated escort, but never beyond the
+ // existing abandonment window. Invalid or expired return clocks cannot hold it.
+ inline bool WaitForEscort(bool hasEscort,bool nearby,int returnSeconds){
+  return hasEscort&&!nearby&&returnSeconds>0&&returnSeconds<=20;
+ }
+ // Display the same finite deadline that governs arrival and expiration.
+ inline int DeliverySeconds(double Now,double Expiry){
+  if(!Live(Now,Expiry))return 0;
+  const double Remaining=Expiry-Now;
+  return Remaining>=180.0?180:static_cast<int>(std::ceil(Remaining));
+ }
+ inline int Progress(double Initial,double Remaining) {
+  if(!std::isfinite(Initial)||Initial<=0.0||!std::isfinite(Remaining)||Remaining<0.0)return 0;
+  if(Remaining>=Initial)return 0;
+  const double P=100.0*(1.0-Remaining/Initial);
+  return P>=99.0?99:static_cast<int>(std::floor(P+0.5));
+ }
+}

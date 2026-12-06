@@ -10,8 +10,11 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallRoadEncounterPolicy.h"
+#include "MoonfallSupplyEscortPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallSocialContactPolicy.h"
 #include "MoonfallChronicle.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
@@ -61,22 +64,42 @@ bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
  return true;
 }
 
+void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
+ // Called only after a confirmed resident hit (and successful lethal save).
+ if(!HasAuthority()||!GetWorld()||!IsValid(Hero)||!IsValid(Trader)
+    ||Hero->GetWorld()!=GetWorld()||Trader->GetWorld()!=GetWorld()
+    ||ActiveAmbientEncounter.Get()!=Trader||!Trader->bAmbientVisitor||!Trader->bSupplyCaravan
+    ||Trader->bCaravanRaided)return;
+ Trader->bCaravanRaided=true;
+ if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
+  RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
+  RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion]);
+ }
+ ActiveSupplyRegion=INDEX_NONE;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
+ Trader->LivingIntent=TEXT("Caravan attacked");
+}
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&Trader->bAmbientVisitor&&ActiveAmbientEncounter.Get()==Trader
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&!Trader->bCaravanRaided
+   &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
-   &&GetWorld()->GetTimeSeconds()+20.f<ActiveAmbientExpiresAt&&!SupplyEscortOwner.IsValid()
+   &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
    &&!Trader->GetActorLocation().ContainsNaN()
-   &&FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination)>220.f;
+   &&MoonfallSupplyEscort::Offer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
+      FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&ActiveAmbientEncounter.Get()==Trader&&ActiveSupplyRegion!=INDEX_NONE&&SupplyEscortOwner.IsValid()
-   &&GetWorld()&&GetWorld()->GetTimeSeconds()<ActiveAmbientExpiresAt;
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&ActiveAmbientEncounter.Get()==Trader
+   &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&SupplyEscortOwner.IsValid()
+   &&GetWorld()&&MoonfallSupplyEscort::Live(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt);
 }
 bool AMoonfallUnrealGameMode::AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
     ||Hero!=UGameplayStatics::GetPlayerPawn(this,0)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->IsRecentlyInCombatForAmbientAI()||!CanOfferSupplyEscort(Trader)||!Trader->CanHeroInteract(Hero)
-    ||!Hero->IsCompanionPartyRestoreReady())return false;
+    ||!Hero->IsCompanionPartyRestoreReady()
+    ||!MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(Hero->GetActorLocation(),Trader->GetActorLocation()),
+       Hero->GetActorLocation().Z-Trader->GetActorLocation().Z))return false;
  SupplyEscortOwner=Hero;SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  SupplyEscortLastNearbyAt=GetWorld()->GetTimeSeconds();
  return true;
@@ -90,10 +113,33 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
-  if(ActiveSupplyRegion!=INDEX_NONE){
-   const int32 Progress=ActiveSupplyInitialDistance>0.f?FMath::Clamp(FMath::RoundToInt(100.0*(1.0-FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination)/ActiveSupplyInitialDistance)),0,99):0;
-   return SupplyEscortOwner.IsValid()?FString::Printf(TEXT("SUPPLY ESCORT %d%% | STAY NEAR"),Progress)
-      :FString::Printf(TEXT("SUPPLY DELIVERY %d%% | APPROACH TO TALK"),Progress);
+  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return FString();
+  const auto* World=GetWorld();
+  const double Now=World?World->GetTimeSeconds():-1.0;
+  if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount
+     &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
+   const int32 Progress=MoonfallSupplyEscort::Progress(ActiveSupplyInitialDistance,
+      FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination));
+   const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
+   const int Danger=GetRegionalDanger(ActiveSupplyRegion);
+   const TCHAR* Hold=MoonfallLivingSimulation::Severe(Weather)?TEXT("WEATHER HOLD"):
+      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):
+      Visitor->LivingIntent==TEXT("Sheltering from combat")?TEXT("COMBAT HOLD"):
+      Visitor->LivingIntent==TEXT("Speaking with traveler")?TEXT("CONVERSATION HOLD"):
+      Visitor->LivingIntent==TEXT("Road obstructed")?TEXT("ROAD OBSTRUCTED"):nullptr;
+   const bool bRelief=Visitor->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+   const TCHAR* EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT");
+   const TCHAR* DeliveryLabel=bRelief?TEXT("RELIEF DELIVERY"):TEXT("SUPPLY DELIVERY");
+   if(SupplyEscortOwner.IsValid()){
+    const bool bNear=MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+        HeroLocation.Z-Active->GetActorLocation().Z);
+    if(!bNear)return FString::Printf(TEXT("%s %d%% | RETURN %ds"),EscortLabel,Progress,
+        MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
+    return FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,
+        MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt),Hold?Hold:TEXT("STAY NEAR"));
+   }
+   return FString::Printf(TEXT("%s %d%% | %s"),DeliveryLabel,Progress,
+       Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
   }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
@@ -939,7 +985,15 @@ void AMoonfallUnrealGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates) {
  UWorld* World=GetWorld();
- if (!World || Candidates.Num()<2) return;
+ if (!World || World->IsPaused() || Candidates.Num()<2) return;
+ const double ContactNow=World->GetTimeSeconds();
+ if(!FMath::IsFinite(ContactNow)||ContactNow<0.0)return;
+ const auto Eligible=[](const AMoonfallWorldNPC* Resident){
+  return IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&!Resident->bAmbientVisitor
+      &&!Resident->bCompanionDowned&&Resident->bUsePersonalityRoutines
+      &&FMath::IsFinite(Resident->GetResidentCombatHealth())&&Resident->GetResidentCombatHealth()>0.f
+      &&!Resident->ResidentId.IsNone()&&!Resident->SettlementId.IsNone();
+ };
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
  if (!Society) return;
  // At most one speaker and one line trace per four-second world pulse.
@@ -952,21 +1006,29 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if(bPriorityTurn){
   for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
    auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
-   if(!IsValid(Candidate)||Candidate->IsActorBeingDestroyed()||Candidate->SettlementId.IsNone()
-       ||Candidate->GetActorLocation().ContainsNaN())continue;
+   if(!Eligible(Candidate)||Candidate->GetActorLocation().ContainsNaN())continue;
    if(Society->HasPriorityWarning(Candidate->ResidentId)){Speaker=Candidate;break;}
   }
  }
- if (!IsValid(Speaker) || Speaker->IsActorBeingDestroyed() || Speaker->SettlementId.IsNone()) return;
+ if (!Eligible(Speaker)) return;
  const FVector SpeakerLocation=Speaker->GetActorLocation();
  if (SpeakerLocation.ContainsNaN()) return;
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-1;
+ int32 BestPriority=0, BestSpeakerTrust=0, BestListenerTrust=0;
+ const double SocialNow=World->GetTimeSeconds();
+ const auto BanterElapsed=[&](const AMoonfallWorldNPC* Resident){
+  return Resident->LastAmbientBanterAt<0.0?30.0:SocialNow-Resident->LastAmbientBanterAt;
+ };
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
-  if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
-      || Other->ResidentId==Speaker->ResidentId || Other->SettlementId.IsNone()) continue;
+  if (!Eligible(Other) || Other==Speaker || Other->ResidentId==Speaker->ResidentId) continue;
+  if(MoonfallSocialContact::BlockedRecently(
+      Speaker->LastObstructedSocialListener==Other->ResidentId,
+      ContactNow,Speaker->LastObstructedSocialAt,
+      Speaker->LastObstructedSocialPosition.Equals(SpeakerLocation,50.0),
+      Speaker->LastObstructedListenerPosition.Equals(Other->GetActorLocation(),50.0)))continue;
   const bool bSameSettlement=Other->SettlementId==Speaker->SettlementId;
   const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
   if(!bSameSettlement&&!bSameFaction)continue;
@@ -981,11 +1043,17 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
-  if (Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone()) continue;
-  const int32 Tier=MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")));
+  const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  if(!bHasNews&&(bPriorityTurn||!FMath::IsFinite(SocialNow)||SocialNow<0.0
+      ||!MoonfallWorldPolicy::CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))
+      ||BanterElapsed(Other)<30.0||!FMath::IsFinite(BanterElapsed(Other))))continue;
+  const int32 Tier=bHasNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
   if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
   BestTier=Tier;
   BestDistance=Distance;
+  BestPriority=Priority;
+  BestSpeakerTrust=Attitude;
+  BestListenerTrust=ListenerAttitude;
   Listener=Other;
  }
  if (!Listener) return;
@@ -994,12 +1062,38 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  Params.AddIgnoredActor(Listener);
  FHitResult Hit;
  const FVector EyeOffset(0,0,55);
+ const FVector ListenerLocation=Listener->GetActorLocation();
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
-      Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
+      ListenerLocation+EyeOffset,ECC_Visibility,Params)) {
+  // A blocked nearest neighbor must not starve every other useful exchange.
+  // Retain one transient pair per speaker; moving either resident permits retry.
+  if(Eligible(Speaker)&&Eligible(Listener)){
+   Speaker->LastObstructedSocialListener=Listener->ResidentId;
+   Speaker->LastObstructedSocialAt=ContactNow;
+   Speaker->LastObstructedSocialPosition=SpeakerLocation;
+   Speaker->LastObstructedListenerPosition=ListenerLocation;
+  }
+  return;
+ }
+ if(!Eligible(Speaker)||!Eligible(Listener))return;
+ if(BestTier==0){
+  if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+  const auto Tone=MoonfallWorldPolicy::AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,0);
+  const unsigned Variant=static_cast<unsigned>(MoonfallLivingSimulation::Phase(SocialNow,30.f))%2u;
+  Speaker->LastAmbientBanterAt=SocialNow;
+  Listener->LastAmbientBanterAt=SocialNow;
+  Speaker->LastAmbientBanterLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbientBanterLine(Tone,Variant)));
+  Speaker->OnAmbientBanter(Listener->ResidentId,Listener->DisplayName);
+  return;
+ }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
+ if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+ const auto Tone=MoonfallWorldPolicy::AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,BestPriority);
+ const unsigned Variant=(GetTypeHash(Speaker->ResidentId)%2u+static_cast<unsigned>(SocialSpeakerCursor)%2u)%2u;
+ Speaker->LastAmbientNewsLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbientNewsLine(Tone,Variant)));
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
@@ -1011,6 +1105,10 @@ int32 AMoonfallUnrealGameMode::GetRegionalDanger(int32 Region) const
  return MoonfallLivingSimulation::RegionalDanger(RegionalPressure[Region],RegionalBossVictories[Region]);
 }
 
+int32 AMoonfallUnrealGameMode::GetRegionalTradeStrain(int32 Region) const {
+ return Region>=0&&Region<DungeonZoneCount&&GetRegionalDanger(Region)>=0
+     ?RegionalTradeStrain[Region]:0;
+}
 void AMoonfallUnrealGameMode::PulseLivingWorld() {
  UWorld* World=GetWorld();
  if (!World) return;
@@ -1057,7 +1155,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const int32 RecordedGovernment=bCampaignReady&&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
      ?Hero->RecordedChronicleEnding:0;
+  // Recover at most once per twenty-second phase, not on every world pulse.
+  const int32 TradePhase=MoonfallLivingSimulation::Phase(Now,20.f);
+  const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
+  LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
+   if(bRecoverTrade)RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
    RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
        bCombatNearby&&LocalRegion==Z);
    if(RecordedGovernment!=0){
@@ -1092,41 +1195,117 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        && !Active->GetActorLocation().ContainsNaN()
        && FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())
            < FMath::Square(1200.f);
+   // A surviving raided trader retreats instead of resuming trade.
+   // Reuse the bounded navigation step and existing four-second pulse.
+   if(auto* Trader=Cast<AMoonfallWorldNPC>(Active);IsValid(Trader)&&Trader->bAmbientVisitor
+      &&Trader->bSupplyCaravan&&Trader->bCaravanRaided&&bHeroReady
+      &&FMath::IsFinite(Trader->GetResidentCombatHealth())&&Trader->GetResidentCombatHealth()>0.f){
+    const FVector Position=Trader->GetActorLocation();
+    if(!Position.ContainsNaN()&&!HeroLocation.ContainsNaN()
+       &&MoonfallSupplyEscort::ShouldRetreat(FVector::DistSquared2D(Position,HeroLocation),
+          Position.Z-HeroLocation.Z,Now,ActiveAmbientExpiresAt)){
+     FVector Away=(Position-HeroLocation).GetSafeNormal2D();
+     if(Away.IsNearlyZero())Away=Trader->GetActorForwardVector().GetSafeNormal2D();
+     if(!Away.ContainsNaN()&&!Away.IsNearlyZero()){
+      Trader->LivingIntent=TEXT("Fleeing attackers");
+      Trader->AdvanceFollowerToward(Position+Away*350.f,Now,25.f,100.f);
+      if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+         ||!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader
+         ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+     }
+    }else Trader->LivingIntent=TEXT("Caravan abandoned");
+   }
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
-      &&FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())<=FMath::Square(350.f);
+      &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+          HeroLocation.Z-Active->GetActorLocation().Z);
     if(bNear)SupplyEscortLastNearbyAt=Now;
-    else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||Now-SupplyEscortLastNearbyAt>=20.f){
+    else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0){
      SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
     }
    }
+   const bool bWaitForEscort=MoonfallSupplyEscort::WaitForEscort(
+      SupplyEscortOwner.IsValid(),bHeroReady&&MoonfallSupplyEscort::Nearby(
+         FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+         HeroLocation.Z-Active->GetActorLocation().Z),
+      MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&bHeroReady
-      &&!ActiveSupplyDestination.ContainsNaN()&&Now<ActiveAmbientExpiresAt){
+      &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
     if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
      const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
-     if(Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
-        GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby)
-        &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f)){
+     const int32 RouteDanger=GetRegionalDanger(ActiveSupplyRegion);
+     const bool bInTravelRange=FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f);
+     if(bWaitForEscort)Trader->LivingIntent=TEXT("Waiting for escort");
+     else if(MoonfallLivingSimulation::Severe(Weather))Trader->LivingIntent=TEXT("Sheltering from weather");
+     else if(RouteDanger<0)Trader->LivingIntent=TEXT("Route unavailable");
+     else if(RouteDanger>=65)Trader->LivingIntent=TEXT("Waiting for safer roads");
+     else if(bCombatNearby)Trader->LivingIntent=TEXT("Sheltering from combat");
+     else if(bTalkingToVisitor)Trader->LivingIntent=TEXT("Speaking with traveler");
+     else if(!bInTravelRange)Trader->LivingIntent=TEXT("Waiting on the road");
+     if(!bWaitForEscort&&Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
+        RouteDanger,bTalkingToVisitor,bCombatNearby)&&bInTravelRange){
       Trader->LivingIntent=TEXT("Delivering supplies");
       const FVector BeforeMove=Trader->GetActorLocation();
+      const int32 MovingRegion=ActiveSupplyRegion;
+      const FVector MovingDestination=ActiveSupplyDestination;
+      const float MovingExpiry=ActiveAmbientExpiresAt;
       const bool bArrived=Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f);
-      if(SupplyEscortOwner.Get()==Hero&&FVector::DistSquared2D(BeforeMove,Trader->GetActorLocation())>1.f){
+      if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World)return;
+      if(!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader)return;
+      if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+      // A movement callback may have replaced or ended the delivery.
+      // Never apply progress to a different route or index a stale region.
+      if(ActiveSupplyRegion!=MovingRegion||ActiveSupplyRegion<0||ActiveSupplyRegion>=DungeonZoneCount
+         ||ActiveSupplyDestination!=MovingDestination||ActiveAmbientExpiresAt!=MovingExpiry
+         ||!MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt))return;
+      const FVector AfterMove=Trader->GetActorLocation();
+      const FVector CurrentHero=Hero->GetActorLocation();
+      // Report a physically stalled route rather than claiming travel is active.
+      // Arrival and escort credit continue to use the existing validated movement.
+      if(!bArrived&&!AfterMove.ContainsNaN()&&!BeforeMove.ContainsNaN()
+         &&FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0)
+       Trader->LivingIntent=TEXT("Road obstructed");
+      if(SupplyEscortOwner.Get()==Hero&&!AfterMove.ContainsNaN()&&!CurrentHero.ContainsNaN()
+         &&MoonfallSupplyEscort::ForwardStep(FVector::Dist2D(BeforeMove,ActiveSupplyDestination),
+             FVector::Dist2D(AfterMove,ActiveSupplyDestination),FVector::DistSquared2D(BeforeMove,AfterMove))){
        ++SupplyEscortTotalSteps;
-       if(FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<=FMath::Square(350.f))++SupplyEscortNearbySteps;
+       if(MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
+           CurrentHero.Z-AfterMove.Z))++SupplyEscortNearbySteps;
       }
-      if(bArrived){
+      if(bArrived&&!AfterMove.ContainsNaN()
+         &&MoonfallSupplyEscort::Arrived(FVector::Dist2D(AfterMove,ActiveSupplyDestination),
+             AfterMove.Z-ActiveSupplyDestination.Z)){
        RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion]);
        const int32 DeliveredRegion=ActiveSupplyRegion;
        ActiveSupplyRegion=INDEX_NONE;
        const bool bEscortComplete=SupplyEscortOwner.Get()==Hero
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
-         &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<=FMath::Square(350.f);
-       SupplyEscortOwner.Reset();
-       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion);
+         &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
+            CurrentHero.Z-AfterMove.Z);
+       const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+       RegionalTradeStrain[DeliveredRegion]=bRelief
+         ?MoonfallLivingSimulation::TradeStrainAfterReliefDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete)
+         :MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
+       SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+       SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
+       bool bDeedCommitted=false;
+       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);
+       // Payment is a persistent transaction; revalidate before writing
+       // presentation or retiring an actor that may have been replaced.
+       if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+          ||!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader
+          ||ActiveSupplyRegion!=INDEX_NONE||ActiveAmbientExpiresAt!=MovingExpiry
+          ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+          ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
-       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your first delivery reward is 5 silver.")
-         :bEscortComplete?TEXT("Escort complete. Your help has eased regional pressure.")
+       // Cargo was delivered regardless of whether the personal save committed.
+       Trader->bSupplyCaravan=false;
+       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your delivery payment has been credited.")
+         :bDeedCommitted?TEXT("Escort complete. Your good deed has been recorded.")
+         :bEscortComplete?TEXT("The delivery arrived, but your personal reward could not be saved.")
          :TEXT("The supplies have arrived safely. The province can breathe a little easier."));
       }
      }
@@ -1134,6 +1313,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
+    // A route that never arrived affects supplies once. Raids and completed
+    // deliveries already clear the active region and cannot be counted again.
+    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
+     if(const auto* Trader=Cast<AMoonfallWorldNPC>(Active);IsValid(Trader)&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided){
+      RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(
+         RegionalTradeStrain[ActiveSupplyRegion],Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan"))));
+     }
+     ActiveSupplyRegion=INDEX_NONE;
+    }
     Active->Destroy();
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
@@ -1256,7 +1444,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  if(ResolveGuardConfrontation(Hero,ConfrontedGuard.Get()))return;
  if (bCombatNearby) TryLocalCompanionStrike(Hero,Now);
  if (bPublishedCombat) LastSocialCombatPhase=CombatPhase;
+ if (!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
  if (!bCombatNearby && !Hero->bResidentContextOpen) ShareNearbyResidentRumor(TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>>(SocialCandidates.GetData(),SocialCandidates.Num()));
+ // Ambient presentation callbacks may replace the hero or end the world.
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||!IsValid(this)||IsActorBeingDestroyed()
+    ||GetWorld()!=World||World->IsPaused()||Hero->GetWorld()!=World
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||!Hero->GetActorLocation().Equals(HeroLocation,50.f))return;
  // Event cooldowns and region eligibility are deterministic. We spawn at
  // most one short-lived ambient actor, never inside the starting sanctuary.
  if (Now<NextAmbientEncounterAt) return;
@@ -1281,9 +1476,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // Prefer the direction the hero is traveling on the east/west road.
  // At region edges, choose the opposite side without crossing regions or
  // paying for multiple ground traces. No per-player saved travel state.
- const float CandidateOffset=MoonfallLivingSimulation::RoadEncounterOffset(
-     HeroLocation.X,Hero->GetVelocity().X);
+ const float CandidateOffset=MoonfallRoadEncounter::ChooseOffset(
+     HeroLocation.X,Hero->GetVelocity().X,
+     LastFailedRoadRegion==Region&&LastFailedRoadPhase==Phase?LastFailedRoadOffset:0.f);
  if (CandidateOffset==0.f) return;
+ const auto DeferFailedPlacement=[&](){
+  LastFailedRoadRegion=Region;
+  LastFailedRoadPhase=Phase;
+  LastFailedRoadOffset=CandidateOffset;
+  NextAmbientEncounterAt=Now+MoonfallRoadEncounter::RetrySeconds;
+ };
  const FVector Candidate(HeroLocation.X+CandidateOffset,-2500.f,HeroLocation.Z+600.f);
  if (MoonfallLivingSimulation::RegionFromWorldX(Candidate.X)!=Region) return;
  FCollisionQueryParams FloorQuery(SCENE_QUERY_STAT(MoonfallAmbientRoadGround),false);
@@ -1293,9 +1495,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        Candidate-FVector(0.f,0.f,1400.f),ECC_Visibility,FloorQuery)
      || !Ground.bBlockingHit || Ground.ImpactNormal.Z<0.7f
      || !LivingArena.IsValid() || !IsValid(LivingArena->DungeonRoad)
-     || Ground.GetComponent()!=LivingArena->DungeonRoad) return;
+     || Ground.GetComponent()!=LivingArena->DungeonRoad
+     || Ground.ImpactPoint.ContainsNaN()||Ground.ImpactNormal.ContainsNaN()) {
+  DeferFailedPlacement();
+  return;
+ }
  const FVector SpawnPosition=Ground.ImpactPoint+FVector(0.f,0.f,85.f);
- if (SpawnPosition.ContainsNaN()) return;
+ if (SpawnPosition.ContainsNaN()) {DeferFailedPlacement();return;}
  const FTransform SpawnTransform(FRotator::ZeroRotator,SpawnPosition);
  const auto CurrentWeather=MoonfallLivingSimulation::WeatherFor(
      Region,MoonfallLivingSimulation::Phase(Now,360.f));
@@ -1318,8 +1524,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Region)?Hero->RegionalDevelopmentRanks[Region]:0;
  const auto Security=MoonfallLivingSimulation::RegionalSecurity(Regime,Region,Danger,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
- const auto Event=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
+ const auto SecurityEvent=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
+ const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
+    Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
+ const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant&&SecurityEvent!=Event;
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;
@@ -1371,9 +1581,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     TEXT("Everyone wants the shortest crossing, but nobody wants to give way.")};
    switch (Event) {
     case MoonfallLivingSimulation::EEvent::Merchant:
-     Visitor->DisplayName=FText::FromString(bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
+     Visitor->DisplayName=FText::FromString(bReliefCaravan?TEXT("Relief Caravan Trader"):bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
      Visitor->SocialRole=FName(TEXT("Merchant"));
-     Visitor->Greeting=FText::FromString(MerchantGreetings[DialogueVariant]);
+     Visitor->Greeting=FText::FromString(bReliefCaravan?TEXT("Supplies are running short in this province. Help me get this shipment through safely."):MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)&&!bTradePact?TEXT("I am carrying supplies along this road. Stay close if you would like to help me reach my destination."):MerchantGreetings[DialogueVariant]);
      break;
     case MoonfallLivingSimulation::EEvent::Patrol:
      Visitor->DisplayName=FText::FromString(Territory.Defense>=65?TEXT("Regional Defense Patrol"):TEXT("Passing Patrol"));
@@ -1433,8 +1643,22 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     Spawned=Visitor;
   }
  }
- if (!IsValid(Spawned)) return;
- if (Spawned->IsActorBeingDestroyed()) return;
+ if (!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World)return;
+ if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed()) {
+  DeferFailedPlacement();
+  return;
+ }
+ // Spawn callbacks can change the session. Never leave an unmanaged
+ // roadside actor if the original player is no longer available.
+ if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+    ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
+  Spawned->Destroy();
+  return;
+ }
+ LastFailedRoadRegion=INDEX_NONE;
+ LastFailedRoadPhase=INDEX_NONE;
+ LastFailedRoadOffset=0.f;
  // The director owns this one event until its expiry. Waiting on a real
  // conversation or current monster battle never introduces a second event.
  Spawned->SetLifeSpan(0.f);
@@ -1443,16 +1667,21 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyDestination=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
- if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact&&
-    MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
-  const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
+ if(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)){
+  const int32 RouteLength=MoonfallLivingSimulation::SupplyRouteLength(Region,Phase,bTradePact);
+  const float DestinationX=MoonfallLivingSimulation::SupplyRouteDestination(SpawnPosition.X,Region,CandidateOffset,RouteLength);
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
+   if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned)){
+    Trader->bSupplyCaravan=true;
+    if(bReliefCaravan)Trader->Tags.AddUnique(FName(TEXT("MoonfallReliefCaravan")));
+   }
    ActiveSupplyRegion=Region;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
  }
  ActiveAmbientExpiresAt=Now+100.f;
+ if(ActiveSupplyRegion!=INDEX_NONE)ActiveAmbientExpiresAt=Now+MoonfallLivingSimulation::SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance));
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;
 }

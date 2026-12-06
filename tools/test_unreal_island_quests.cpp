@@ -2357,14 +2357,25 @@ int main() {
     NewSave.Gathering=JobSupplies; NewSave.Workshop=Jobs; NewSave.Gear=JobGear;
     assert(NewSave.Regions.Visit(0) && NewSave.Regions.Fish(0) && NewSave.Regions.Gather(0));
     int NewLedger[MoonfallProfessionLedger::Count]={};
+    assert(NewSave.Guardians.Record(0,2));
+    assert(NewSave.Guardians.Record(0,0));
+    assert(NewSave.Sightings.Discover(2));
+    assert(NewSave.Sightings.Discover(0));
     NewSave.Encode(NewLedger);
     assert(NewRead.Decode(NewLedger,MoonfallProfessionLedger::Count));
     assert(NewRead.Workshop.CookingCrafts==1 && NewRead.Workshop.AlchemyCrafts==1);
     assert(NewRead.Workshop.SmithingCrafts==1 && NewRead.Workshop.HasDelivered(0));
+    assert(NewRead.Guardians.Count()==1&&NewRead.Guardians.SpeciesCount()==2);
+    assert(NewRead.Guardians.SlotSpecies(0)==2);
+    assert(NewRead.Decode(NewLedger,MoonfallProfessionLedger::CraftCount));
+    assert(NewRead.Guardians.Count()==0&&NewRead.Workshop.HasDelivered(0));
     assert(NewRead.Decode(NewLedger,MoonfallProfessionLedger::RegionalCount));
     assert(NewRead.Workshop.CookingCrafts==0 && NewRead.Workshop.ContractCount()==0);
     assert(NewRead.Regions.Complete(0));
-    NewLedger[MoonfallProfessionLedger::Count-1]=2;
+    NewLedger[MoonfallProfessionLedger::CraftCount+1]=0;
+    assert(!NewRead.Decode(NewLedger,MoonfallProfessionLedger::Count));
+    NewLedger[MoonfallProfessionLedger::CraftCount+1]=5;
+    NewLedger[MoonfallProfessionLedger::CraftCount-1]=2;
     assert(!NewRead.Decode(NewLedger,MoonfallProfessionLedger::Count));
     assert(NewRead.Workshop.ContractCount()==0);
     MoonfallProfessionLedger::FSnapshot Snapshot,Restored;
@@ -2461,11 +2472,34 @@ int main() {
     }
     assert(MoonfallRegionalAtlas::Step(-1,0,~0u)==-1);
     assert(MoonfallRegionalAtlas::Step(999,1,1u)==0);
+    {
+     MoonfallOceanGathering::FCollection Minerals;
+     Minerals.Harvested[1]=Minerals.Harvested[2]=Minerals.Harvested[3]=1;
+     MoonfallOceanCrafting::FWorkshop Smith;
+     MoonfallAquaticRewards::FSessionGear Armor;
+     assert(!MoonfallOceanCrafting::HuntUnlocked(5,1)&&MoonfallOceanCrafting::HuntUnlocked(5,2));
+     assert(!Smith.Craft(5,Minerals,Armor)&&Armor.Claim(2,99));
+     assert(Smith.Craft(5,Minerals,Armor)&&Armor.Rarity(2)==3);
+     assert(Smith.Spent[1]==1&&Smith.Spent[2]==1&&Smith.Spent[3]==1&&Smith.SmithingCrafts==1);
+     assert(!Smith.Craft(5,Minerals,Armor)&&!Smith.CraftBatch(5,2,Minerals,Armor));
+    }
     assert(MoonfallProfessionUI::Rows(280)==2);
-    assert(MoonfallProfessionUI::Rows(860)==25);
-    assert(MoonfallProfessionUI::Start(99,2)==23);
-    assert(MoonfallProfessionUI::Step(23,2,1)==23);
-    assert(MoonfallProfessionUI::Step(22,25,-1)==0);
+    assert(MoonfallProfessionUI::Rows(860)==29);
+    assert(MoonfallProfessionUI::Rows(1000)==35);
+    assert(MoonfallProfessionUI::Rows(1100)==40);
+    assert(MoonfallProfessionUI::Start(99,2)==38);
+    assert(MoonfallProfessionUI::Step(38,2,1)==38);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==0);
+    for(int Height=280;Height<=2160;++Height) {
+     const int Rows=MoonfallProfessionUI::Rows(float(Height));
+     int Offset=0;
+     for(int Step=0;Step<MoonfallProfessionUI::LineCount;++Step)
+      Offset=MoonfallProfessionUI::Step(Offset,Rows,1);
+     assert(Offset+Rows==MoonfallProfessionUI::LineCount);
+     for(int Step=0;Step<MoonfallProfessionUI::LineCount;++Step)
+      Offset=MoonfallProfessionUI::Step(Offset,Rows,-1);
+     assert(Offset==0);
+    }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
 }

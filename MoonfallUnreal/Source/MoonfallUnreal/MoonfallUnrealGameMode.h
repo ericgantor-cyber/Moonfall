@@ -45,6 +45,8 @@ public:
  bool bEnableReactiveRegionalDanger = true;
  UFUNCTION(BlueprintPure, Category="Moonfall|World")
  int32 GetRegionalDanger(int32 Region) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|World")
+ int32 GetRegionalTradeStrain(int32 Region) const;
  // Default remains two layouts per timer pulse. Designers may tune startup
  // throughput without removing the elapsed-time or hard slot ceiling.
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|World", meta=(ClampMin="1", ClampMax="8"))
@@ -66,6 +68,7 @@ public:
  bool CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const;
  bool AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  bool IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const;
+ void NotifySupplyCaravanHit(const AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  // Lifecycle registration keeps late-spawned and designer-placed residents
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
@@ -131,6 +134,8 @@ private:
  void PulseLivingWorld();
  FTimerHandle LivingWorldPulseTimer;
  int32 RegionalPressure[DungeonZoneCount]{};
+ int32 RegionalTradeStrain[DungeonZoneCount]{};
+ int32 LastTradeRecoveryPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
@@ -201,4 +206,8 @@ private:
  float ActiveSupplyInitialDistance=0.f;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
+ // Transient placement failure memory. No save fields or additional timers.
+ int32 LastFailedRoadRegion=INDEX_NONE;
+ int32 LastFailedRoadPhase=INDEX_NONE;
+ float LastFailedRoadOffset=0.f;
 };

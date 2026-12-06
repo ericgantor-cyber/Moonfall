@@ -132,7 +132,7 @@ constexpr const char* WeatherName(EWeather w) {
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
  const int shift=phase<0?0:phase%4;
- if(Severe(weather)&&role!=ERole::Guard)return EActivity::Shelter;
+ if(Severe(weather))return role==ERole::Guard?EActivity::Patrol:EActivity::Shelter;
  if(shift==3)return role==ERole::Guard?EActivity::Patrol:EActivity::Rest;
  if(role==ERole::Guard)return shift==1?EActivity::Patrol:EActivity::Work;
  if(role==ERole::Scout)return shift==0?EActivity::Travel:EActivity::Work;
@@ -140,6 +140,10 @@ constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
   return shift==2?EActivity::Travel:EActivity::Work;
  return shift==2?EActivity::Rest:EActivity::Work;
 }
+static_assert(ActivityFor(ERole::Guard,0,EWeather::Storm)==EActivity::Patrol);
+static_assert(ActivityFor(ERole::Guard,2,EWeather::Snow)==EActivity::Patrol);
+static_assert(ActivityFor(ERole::Merchant,1,EWeather::Storm)==EActivity::Shelter);
+static_assert(ActivityFor(ERole::Guard,0,EWeather::Clear)==EActivity::Work);
 constexpr EEvent EncounterFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EEvent::Patrol;
  const int slot=(region*7+(phase%5)*3)%5;
@@ -316,6 +320,56 @@ constexpr ESupply RegionalSupply(int zone,int ending,int danger,int treaties){
  return (TreatyComplete(treaties,zone-1)||TreatyComplete(treaties,zone))
    ?ESupply::Connected:ESupply::Stable;
 }
+// Trade disruptions outlast immediate combat. Six bounded, session-local ledgers
+// recover on the existing world pulse and never modify crime or combat danger.
+constexpr int ClampTradeStrain(int value){return value<0?0:value>40?40:value;}
+constexpr int TradeStrainAfterRaid(int value){return ClampTradeStrain(ClampTradeStrain(value)+20);}
+constexpr int TradeStrainAfterDelivery(int value,bool escorted){
+ return ClampTradeStrain(ClampTradeStrain(value)-(escorted?20:12));
+}
+// Relief shipments carry essential supplies, so successful arrival clears
+// eight additional strain points. Ordinary trade and escort rewards are unchanged.
+constexpr int TradeStrainAfterReliefDelivery(int value,bool escorted){
+ return ClampTradeStrain(TradeStrainAfterDelivery(value,escorted)-8);
+}
+static_assert(TradeStrainAfterReliefDelivery(40,false)==20);
+static_assert(TradeStrainAfterReliefDelivery(40,true)==12);
+static_assert(TradeStrainAfterReliefDelivery(5,false)==0);
+static_assert(TradeStrainAfterReliefDelivery(-1,true)==0);
+static_assert(TradeStrainAfterReliefDelivery(100,true)==12);
+// A missed shipment is less disruptive than a raid; no crime or morality penalty.
+constexpr int TradeStrainAfterFailure(int value,bool relief){
+ return ClampTradeStrain(ClampTradeStrain(value)+(relief?8:4));
+}
+static_assert(TradeStrainAfterFailure(38,true)==40&&TradeStrainAfterFailure(0,false)==4);
+static_assert(TradeStrainAfterFailure(-1,true)==8);
+constexpr int RecoverTradeStrain(int value){return ClampTradeStrain(ClampTradeStrain(value)-1);}
+constexpr ESupply MarketSupply(int zone,int ending,int danger,int treaties,int strain){
+ if(zone<0||zone>=RegionCount||danger<0||danger>100||ending<0||ending>3
+     ||!ValidTreatyMask(treaties,ending))return ESupply::Unknown;
+ const int combined=danger+ClampTradeStrain(strain);
+ const int risk=combined>100?100:combined;
+ if(ending==0)return risk>=65?ESupply::Critical:risk>=35?ESupply::Scarce:ESupply::Stable;
+ return RegionalSupply(zone,ending,risk,treaties);
+}
+static_assert(TradeStrainAfterRaid(30)==40&&TradeStrainAfterDelivery(12,true)==0);
+static_assert(RecoverTradeStrain(1)==0&&RecoverTradeStrain(40)==39);
+static_assert(MarketSupply(0,0,25,0,20)==ESupply::Scarce);
+static_assert(MarketSupply(0,0,25,0,40)==ESupply::Critical);
+static_assert(MarketSupply(0,1,20,3,0)==ESupply::Connected);
+static_assert(MarketSupply(0,0,0,3,0)==ESupply::Unknown);
+// Supply relief never replaces patrols, rescues or hostile events. Use only
+// existing dispute slots while the road is safe enough for ordinary traders.
+constexpr EEvent ReliefEncounter(EEvent event,EWeather weather,int danger,ESupply supply,int strain){
+ return event==EEvent::Dispute&&!Severe(weather)&&danger>=0&&danger<50
+     &&ClampTradeStrain(strain)>=8&&(supply==ESupply::Scarce||supply==ESupply::Critical)
+     ?EEvent::Merchant:event;
+}
+static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,40,ESupply::Scarce,20)==EEvent::Merchant);
+static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,50,ESupply::Critical,20)==EEvent::Dispute);
+static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Storm,20,ESupply::Scarce,20)==EEvent::Dispute);
+static_assert(ReliefEncounter(EEvent::Patrol,EWeather::Clear,20,ESupply::Critical,40)==EEvent::Patrol);
+static_assert(ReliefEncounter(EEvent::Dispute,EWeather::Clear,20,ESupply::Stable,20)==EEvent::Dispute);
 constexpr int SupplyPricePercent(ESupply supply){
  return supply==ESupply::Critical?110:supply==ESupply::Scarce?105:100;
 }
@@ -454,9 +508,43 @@ constexpr float CaravanDestinationX(float start,int zone,float direction){
  return RegionFromWorldX(end)==zone?end:
    RegionFromWorldX(start-(direction<0?-480.f:480.f))==zone?start-(direction<0?-480.f:480.f):start;
 }
-constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
- return !Severe(weather)&&danger>=0&&danger<35&&!conversation&&!combat;
+// Route lengths vary deterministically without additional actors or saved state.
+constexpr int SupplyRouteLength(int zone,int phase,bool treaty){
+ if(zone<0||zone>=RegionCount||phase<0)return 480;
+ return 480+120*((zone+phase%4)%4)+(treaty?120:0);
 }
+constexpr float SupplyRouteDestination(float start,int zone,float direction,int length){
+ if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount||length<480||length>960)return start;
+ const float offset=direction<0?-static_cast<float>(length):static_cast<float>(length);
+ return RegionFromWorldX(start+offset)==zone?start+offset:
+    RegionFromWorldX(start-offset)==zone?start-offset:start;
+}
+constexpr float SupplyRouteLifetime(int length){
+ return length>=480&&length<=960?100.f+static_cast<float>(length-480)/6.f:100.f;
+}
+constexpr int EscortCoinReward(bool politicalMilestone,bool relief=false){
+ return politicalMilestone?500:relief?150:75;
+}
+static_assert(SupplyRouteLength(0,0,false)==480&&SupplyRouteLength(3,0,true)==960);
+static_assert(SupplyRouteDestination(-20000.f,0,-1.f,960)==-19040.f);
+static_assert(SupplyRouteDestination(0.f,3,1.f,720)==720.f);
+static_assert(SupplyRouteLifetime(960)==180.f&&SupplyRouteLifetime(480)==100.f);
+static_assert(EscortCoinReward(true)==500&&EscortCoinReward(false)==75);
+static_assert(EscortCoinReward(false,true)==150&&EscortCoinReward(true,true)==500);
+constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
+ return !Severe(weather)&&danger>=0&&danger<65&&!conversation&&!combat;
+}
+// Ordinary routes exist before diplomacy; treaties still enhance established routes.
+constexpr bool CanStartSupplyCaravan(EEvent event,EWeather weather,int danger,bool treaty){
+ return event==EEvent::Merchant&&CanAdvanceCaravan(weather,danger,false,false)
+     &&(treaty||danger<50);
+}
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,40,false));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,50,false));
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,64,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,65,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Snow,0,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Patrol,EWeather::Clear,0,true));
 constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
 constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps*2>=totalSteps;}
 static_assert(EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)&&!EscortArrivalEligible(3,7));

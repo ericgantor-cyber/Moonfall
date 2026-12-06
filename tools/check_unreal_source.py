@@ -2088,7 +2088,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("TActorIterator<AMoonfallGroundLoot> It(GetWorld()); It; ++It", pickup)
         self.assertIn("FMath::Square(250.f)", pickup)
         self.assertIn("FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f", pickup)
-        self.assertIn("if (IsValid(Loot)) Loot->TryCollect();", pickup)
+        self.assertIn("TWeakObjectPtr<AMoonfallGroundLoot> Loot;", pickup)
+        self.assertIn("NearbyLoot.Sort(", pickup)
+        self.assertIn("MoonfallLootPickup::Before(A.Order,B.Order)", pickup)
+        self.assertIn("if (AMoonfallGroundLoot* Loot=Candidate.Loot.Get();IsValid(Loot)) Loot->TryCollect();", pickup)
+        dispatch = pickup.split("for (const FPickupCandidate& Candidate : NearbyLoot)", 1)[1]
+        for guard in ("IsActorBeingDestroyed()", "GetWorld()!=PickupWorld",
+                      "GetWorld()->IsPaused()", "!FMath::IsFinite(Health)", "Health<=0.f",
+                      "UGameplayStatics::GetPlayerPawn(this,0)!=this", "!HasBagRoom()"):
+            self.assertLess(dispatch.index(guard), dispatch.index("Loot->TryCollect();"))
+        self.assertLess(pickup.index("NearbyLoot.Sort("), pickup.index("Loot->TryCollect();"))
         self.assertNotIn("MaxLootCandidates", pickup)
         self.assertNotIn("MaxLootPerPress", pickup)
         self.assertNotIn("LineTraceSingleByChannel(", pickup)
@@ -2149,7 +2158,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
     def test_ground_loot_actor_enforces_reachability_before_destruction(self):
         actor = (ROOT / "MoonfallGroundLoot.cpp").read_text(encoding="utf-8")
         method = actor.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
-        self.assertIn("if (!IsValid(Hero) || !GetWorld() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f", method)
+        hero_guard = method.split("if (!IsValid(Hero)", 1)[1].split("return false;", 1)[0]
+        for guard in ("!GetWorld()", "Hero->GetWorld()!=GetWorld()", "!Hero->HasAuthority()",
+                      "Hero->IsActorBeingDestroyed()", "!Hero->IsPlayerControlled()",
+                      "!FMath::IsFinite(Hero->Health)", "Hero->Health <= 0.f"):
+            self.assertIn(guard, hero_guard)
+        self.assertIn("bCollectionInProgress || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()", method)
+        self.assertLess(method.index("TGuardValue<bool> CollectionGuard"), method.index("Hero->CollectGroundEquipmentCode(ItemCode)"))
+        self.assertLess(method.index("if (!bSaved) return false;"), method.index("Destroy();"))
         self.assertIn("HeroPosition.ContainsNaN()", method)
         self.assertIn("LootPosition.ContainsNaN()", method)
         self.assertIn("FMath::IsFinite(DistanceSq)", method)
@@ -2985,7 +3001,30 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Slot < MoonfallEquipmentLayout::SlotCount", snapshot)
         self.assertIn("Equipped[Slot] = Hero.GetEquipmentSlotCode(Slot);", snapshot)
         self.assertIn("return Equipped;", snapshot)
-        self.assertEqual(self.hero_cpp.count("ReadOwnedEquipmentLoadout(*this)"), 3)
+        # Pickup feedback is a fourth legitimate consumer of the same validated
+        # owned loadout. Check each caller, not merely the aggregate count.
+        callers = (
+            ("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(",
+             "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops("),
+            ("int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(",
+             "int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex("),
+            ("int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex(",
+             "int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades("),
+            ("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades(",
+             "void AMoonfallHeroPawn::"),
+        )
+        for start, end in callers:
+            with self.subTest(caller=start):
+                section = self.hero_cpp.split(start, 1)[1].split(end, 1)[0]
+                self.assertEqual(section.count("ReadOwnedEquipmentLoadout(*this)"), 1)
+        self.assertEqual(self.hero_cpp.count("ReadOwnedEquipmentLoadout(*this)"), len(callers))
+        pickup = self.hero_cpp.split(callers[0][0], 1)[1].split(callers[0][1], 1)[0]
+        self.assertIn("GetValidatedEquipmentCodes(Validated)", pickup)
+        self.assertIn("FullOwnedCopies(ItemCode,InventoryItemCodes)", pickup)
+        self.assertIn("FullCandidateImprovement(ItemCode,Worn,", pickup)
+        self.assertIn("CandidateImprovement(ItemCode,", pickup)
+        self.assertLess(pickup.index("LastCollectedEquipmentGain=0;"),
+                        pickup.index("ReadOwnedEquipmentLoadout(*this)"))
         getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetItemPower(", 1)[0]
         self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", getter)

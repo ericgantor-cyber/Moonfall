@@ -90,20 +90,28 @@ namespace MoonfallWaterRules
     {
         return FMath::Clamp(Base + (Pieces >= 3 ? 0.10f : 0.f), 1.f, 1.4f);
     }
-    inline float EffectiveDrain(float Multiplier)
+    inline float BreathExertion(bool bNeedsBreath,float Speed,float MaxSpeed,bool bCombat)
     {
-        return DrainPerSecond / (FMath::IsFinite(Multiplier) ? FMath::Clamp(Multiplier, 1.f, 2.86f) : 1.f);
+        if(!bNeedsBreath) return 1.f;
+        const float Ratio=FMath::IsFinite(Speed)&&FMath::IsFinite(MaxSpeed)&&MaxSpeed>0.f
+            ? FMath::Clamp(Speed/MaxSpeed,0.f,1.f):0.f;
+        return 1.f+0.30f*Ratio*Ratio+(bCombat?0.20f:0.f);
+    }
+    inline float EffectiveDrain(float Multiplier,float Exertion=1.f)
+    {
+        const float Effort=FMath::IsFinite(Exertion)?FMath::Clamp(Exertion,1.f,1.5f):1.f;
+        return Effort*DrainPerSecond / (FMath::IsFinite(Multiplier) ? FMath::Clamp(Multiplier, 1.f, 2.86f) : 1.f);
     }
     // Accumulate only the portion of a submerged frame spent without air.
     inline bool AdvanceDrowning(float& Exposure, float PreviousAir, float Seconds,
-                                bool bSubmerged, bool bPaused, float Multiplier = 1.f)
+                                bool bSubmerged, bool bPaused, float Multiplier = 1.f,float Exertion=1.f)
     {
         if (!bSubmerged) { Exposure = 0.f; return false; }
         if (!FMath::IsFinite(Exposure) || Exposure < 0.f || Exposure >= 1.f) Exposure = 0.f;
         if (bPaused || !FMath::IsFinite(Seconds) || Seconds <= 0.f
             || !FMath::IsFinite(PreviousAir)) return false;
         const float EmptySeconds = FMath::Max(0.f, FMath::Min(Seconds, 0.25f)
-            - FMath::Clamp(PreviousAir, 0.f, MaxAir) / EffectiveDrain(Multiplier));
+            - FMath::Clamp(PreviousAir, 0.f, MaxAir) / EffectiveDrain(Multiplier,Exertion));
         Exposure += EmptySeconds;
         if (Exposure < 1.f) return false;
         Exposure -= 1.f;
@@ -112,19 +120,19 @@ namespace MoonfallWaterRules
 
 
     // Transient resource only; callers supply collision-confirmed submersion.
-    inline float AdvanceAir(float Air, float Seconds, bool bInWater, bool bSubmerged, bool bPaused, float Multiplier = 1.f)
+    inline float AdvanceAir(float Air, float Seconds, bool bInWater, bool bSubmerged, bool bPaused, float Multiplier = 1.f,float Exertion=1.f)
     {
         Air = FMath::IsFinite(Air) ? FMath::Clamp(Air, 0.f, MaxAir) : MaxAir;
         if (!bInWater) return MaxAir;
         if (bPaused || !FMath::IsFinite(Seconds) || Seconds <= 0.f) return Air;
-        const float Rate = bSubmerged ? -EffectiveDrain(Multiplier) : RefillPerSecond;
+        const float Rate = bSubmerged ? -EffectiveDrain(Multiplier,Exertion) : RefillPerSecond;
         return FMath::Clamp(Air + Rate * Seconds, 0.f, MaxAir);
     }
     // Split a frame at tonic expiration: protected time refills air, only
     // the remaining unprotected time can drain air or cause drowning.
     inline bool AdvanceBreathFrame(float& Air,float& Exposure,float Seconds,
                                    bool bSwimming,bool bNeedsBreath,bool bPaused,
-                                   float ProtectedSeconds,float Multiplier)
+                                   float ProtectedSeconds,float Multiplier,float Exertion=1.f)
     {
         if (!bSwimming) { Air=MaxAir; Exposure=0.f; return false; }
         if (bPaused || !FMath::IsFinite(Seconds) || Seconds<=0.f) return false;
@@ -137,7 +145,7 @@ namespace MoonfallWaterRules
         }
         if (!bNeedsBreath || Protected>=Seconds) return false;
         const float Remaining=Seconds-Protected, Before=Air;
-        Air=AdvanceAir(Air,Remaining,true,true,false,Multiplier);
-        return AdvanceDrowning(Exposure,Before,Remaining,true,false,Multiplier);
+        Air=AdvanceAir(Air,Remaining,true,true,false,Multiplier,Exertion);
+        return AdvanceDrowning(Exposure,Before,Remaining,true,false,Multiplier,Exertion);
     }
 }

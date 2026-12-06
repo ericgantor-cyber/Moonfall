@@ -48,4 +48,5 @@ private:
  int32 RewardChamber = INDEX_NONE;
  FGuid PersistentDropId;
  bool bCollected = false;
+ bool bCollectionInProgress = false;
 };

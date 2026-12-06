@@ -11,6 +11,7 @@
 #include "MoonfallFishing.h"
 #include "MoonfallRegionalFishing.h"
 #include "MoonfallRegionalDiscovery.h"
+#include "MoonfallProfessionProgress.h"
 #include "MoonfallNorthPreviewGameMode.generated.h"
 
 // Isolated Northern Expanse QA game mode. Never spawns the legacy arena,
@@ -27,7 +28,22 @@ public:
  bool IsProfessionSaveEnabled() const { return bProfessionSaveEnabled; }
  bool HasGrottoClaim(int32 Id) const { return Id>=0&&Id<6&&(GrottoGear.Claims&(1u<<Id)); }
  // Rewards and claims are session-only and survive hero respawn.
- bool ClaimGrotto(int32 Index) { const bool OK=GrottoGear.Claim(Index,FMath::RandRange(0,99)); bProfessionDirty|=OK; return OK; }
+ bool ClaimGrotto(int32 Index) {
+  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||Index<0||Index>=6||HasGrottoClaim(Index))return false;
+  const bool OK=GrottoGear.Claim(Index,MoonfallAquaticRewards::GuardianRoll(FMath::RandRange(0,99),Guardians.Has(Index)));
+  bProfessionDirty|=OK; return OK;
+ }
+ bool RecordGrottoGuardian(int32 Slot,int32 Species) {
+  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Guardians.Record(Slot,Species))return false;
+  Sightings.Discover(Species);
+  bProfessionDirty=true;
+  return true;
+ }
+ int32 GetGrottoGuardianCount() const {return Guardians.Count();}
+ int32 GetAquaticHuntRank() const {return Guardians.Rank();}
+ int32 GetDefeatedAquaticSpeciesCount() const {return Guardians.SpeciesCount();}
+ bool HasDefeatedAquaticSpecies(int32 Species) const {return Guardians.HasSpecies(Species);}
+ int32 GetGrottoGuardianSpecies(int32 Slot) const {return Guardians.SlotSpecies(Slot);}
  int32 GetGrottoClaimCount() const { return GrottoGear.Count(); }
  int32 GetGrottoSetPieces() const { return GrottoGear.Pieces(); }
  int32 GetGrottoGearRarity(int32 Piece) const { return GrottoGear.Rarity(Piece); }
@@ -59,6 +75,20 @@ public:
  int32 GetRegionalGathered() const { return Regions.Count(Regions.Harvested); }
  int32 GetRegionalCompleted() const { return Regions.Completed(); }
  int32 GetRegionalMilestones(int32 Id) const { return Regions.Milestones(Id); }
+ unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
+ bool HasDeliveredRegionalContract(int32 Id) const { return Workshop.HasDelivered(Id); }
+ int32 SuggestedRegionalContract() const {
+  const int32 Ready=NextRegionalContract();
+  return Ready>=0?Ready:MoonfallRegionalDiscovery::NextUnfinished(
+      Regions.Visited,Regions.Caught,Regions.Harvested,Workshop.DeliveredContracts);
+ }
+ unsigned GetRegionalDeliveryMissing(int32 Id) const {
+  if(!MoonfallNorth::ValidZone(Id)||Workshop.HasDelivered(Id)) return 0u;
+  return MoonfallRegionalDiscovery::DeliveryMissing(Regions.MilestoneBits(Id),
+      Workshop.FirstAvailableFish(Gathering)>=0,Workshop.HasMaterial(0,Gathering),
+      Workshop.HasMaterial(MoonfallOceanCrafting::ContractMineral(Id),Gathering),
+      GrottoGear.TonicCharges>=0&&GrottoGear.TonicCharges<3);
+ }
  bool HasVisitedRegionalWater(int32 Id) const { return Regions.HasVisited(Id); }
  bool DiscoverAquaticCreature(int32 Id) { const bool OK=Sightings.Discover(Id); bProfessionDirty|=OK; return OK; }
  int32 GetAquaticSightingCount() const { return Sightings.Count(); }
@@ -99,11 +129,17 @@ public:
  int32 GetOceanMaterialStock(int32 Id) const { return Workshop.RemainingMaterial(Id,Gathering); }
  int32 GetOceanFishCount(int32 Id) const { return Workshop.RemainingSpecies(Id,Gathering); }
  int32 GetOceanGatheringRank() const { return MoonfallOceanGathering::GatheringRank(Gathering.Materials()); }
+ int32 GetProfessionActions(int32 Id) const {
+  return Id==0?Gathering.Catches():Id==1?Gathering.Material(0):
+   Id==2?Gathering.Material(1)+Gathering.Material(2)+Gathering.Material(3):
+   Id==3?Workshop.CookingCrafts:Id==4?Workshop.AlchemyCrafts:Id==5?Workshop.SmithingCrafts:
+   Id==6?Gathering.Materials():0;
+ }
+ MoonfallProfessionProgress::FProgress GetProfessionProgress(int32 Id) const {
+  return MoonfallProfessionProgress::Progress(Id,GetProfessionActions(Id));
+ }
  int32 GetProfessionRank(int32 Id) const {
-  if(Id==0) return MoonfallFishing::Rank(Gathering.Catches());
-  const int32 Actions=Id==1?Gathering.Material(0):Id==2?Gathering.Material(1)+Gathering.Material(2)+Gathering.Material(3):
-   Id==3?Workshop.CookingCrafts:Id==4?Workshop.AlchemyCrafts:Id==5?Workshop.SmithingCrafts:0;
-  return MoonfallOceanGathering::GatheringRank(Actions);
+  return GetProfessionProgress(Id).Rank;
  }
  int32 GetProvisions() const { return Workshop.Provisions; }
  int32 GetRegionalContractCount() const { return Workshop.ContractCount(); }
@@ -117,8 +153,15 @@ public:
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
- bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
- bool CanCraftOceanRecipe(int32 Recipe) const { return Workshop.CanCraft(Recipe,Gathering,GrottoGear); }
+ bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
+      &&MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
+ int32 GetOceanRecipeBatchCount(int32 Recipe) const { return Workshop.BatchCount(Recipe,Gathering,GrottoGear); }
+ bool CraftOceanRecipeBatch(int32 Recipe,int32 Count) {
+  const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
+      &&Workshop.CraftBatch(Recipe,Count,Gathering,GrottoGear);
+  bProfessionDirty|=OK; return OK;
+ }
+ bool CanCraftOceanRecipe(int32 Recipe) const { return MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.CanCraft(Recipe,Gathering,GrottoGear); }
  bool HasOceanCraftMaterial(int32 Id) const { return Workshop.HasMaterial(Id,Gathering); }
  int32 GetAvailableOceanMaterials() const { return Workshop.AvailableMaterials(Gathering); }
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
@@ -139,4 +182,5 @@ private:
  uint8 CaveClaims=0;
  uint8 WreckClaims=0;
  MoonfallAquaticRewards::FSessionGear GrottoGear;
+ MoonfallAquaticRewards::FGuardianJournal Guardians;
 };

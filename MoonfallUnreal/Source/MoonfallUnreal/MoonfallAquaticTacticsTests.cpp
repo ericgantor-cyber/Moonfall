@@ -1,0 +1,55 @@
+#include "MoonfallAquaticTactics.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include <limits>
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallAquaticTacticsTest, "Moonfall.Traversal.AquaticMovementAndLeash", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
+{
+    using namespace MoonfallAquaticTactics;
+    const double NaN=std::numeric_limits<double>::quiet_NaN();
+    TestTrue(TEXT("Native swimming inside territory"),CanEngage(true,true,false,480.0*480.0,480.0,0.0));
+    TestFalse(TEXT("Stale swimming flag cannot attack"),CanEngage(false,true,false,0.0,480.0,0.0));
+    TestFalse(TEXT("Air pocket cancels combat"),CanEngage(true,true,true,0.0,480.0,0.0));
+    TestFalse(TEXT("Target outside awareness"),CanEngage(true,true,false,481.0*481.0,480.0,0.0));
+    TestFalse(TEXT("Displaced enemy returns home"),CanEngage(true,true,false,0.0,480.0,281.0*281.0));
+    TestFalse(TEXT("Invalid target distance"),CanEngage(true,true,false,NaN,480.0,0.0));
+    TestFalse(TEXT("Negative squared distance"),WithinTerritory(-1.0,270.0));
+    TestFalse(TEXT("Invalid radius"),WithinTerritory(0.0,NaN));
+    TestTrue(TEXT("Patrol within authored bounds"),MayPatrol(true,false,false,850.f));
+    TestFalse(TEXT("No patrol when engaged"),MayPatrol(true,false,true,600.f));
+    TestEqual(TEXT("Pearlback remains grounded in recovery lane"),RecoveryHeight(1),0.f);
+    TestEqual(TEXT("Leviathan rests during recovery"),RecoveryHeight(5),0.f);
+    TestTrue(TEXT("Eel is more agile than hunter"),PatrolHeight(2)>PatrolHeight(0));
+    TestEqual(TEXT("Short special approaches within windup range"),ApproachDistance(160.f),135.f);
+    TestEqual(TEXT("Long special retains longer engagement range"),ApproachDistance(295.f),270.f);
+    TestEqual(TEXT("Invalid reach rejected"),ApproachDistance(float(NaN)),0.f);
+    TestTrue(TEXT("Miss leaves a longer recovery"),AttackRecovery(2.f,1.f,false,false,false)>AttackRecovery(2.f,1.f,false,false,true));
+    TestTrue(TEXT("Special has a longer recovery"),AttackRecovery(2.f,1.f,true,false,true)>AttackRecovery(2.f,1.f,false,false,true));
+    TestTrue(TEXT("Radial special leaves additional recovery"),AttackRecovery(2.f,1.f,true,true,true)>AttackRecovery(2.f,1.f,true,false,true));
+    TestTrue(TEXT("Phase acceleration remains"),AttackRecovery(3.f,0.72f,true,true,true)<AttackRecovery(3.f,1.f,true,true,true));
+    TestEqual(TEXT("Recovery lower bound"),AttackRecovery(0.01f,1.f,false,false,true),0.8f);
+    TestEqual(TEXT("Recovery upper bound"),AttackRecovery(100.f,1.f,true,true,false),5.f);
+    TestEqual(TEXT("Invalid recovery is safe"),AttackRecovery(float(NaN),1.f,true,true,false),1.f);
+    TestEqual(TEXT("Short move recovery spacing"),RecoverySpacing(160.f,45.f),205.f);
+    TestEqual(TEXT("Long move spacing remains bounded"),RecoverySpacing(295.f,85.f),350.f);
+    TestEqual(TEXT("Invalid spacing rejected"),RecoverySpacing(160.f,-1.f),0.f);
+    TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(1),-1);
+    TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(2),1);
+    for(int Id=0;Id<6;++Id)
+    {
+        const auto B=Behavior(Id);
+        TestTrue(TEXT("Patrol height remains within authored depth"),PatrolHeight(Id)<=HomeHalfDepth);
+        TestTrue(TEXT("Recovery height remains within authored depth"),RecoveryHeight(Id)<=HomeHalfDepth);
+        const double Before=PatrolAngle(119.999,B.PatrolRate,0u,Id);
+        const double After=PatrolAngle(120.001,B.PatrolRate,0u,Id);
+        TestTrue(TEXT("No old 120-second patrol snap"),std::abs(std::sin(Before)-std::sin(After))<0.003);
+        const double Period=Tau/B.PatrolRate;
+        TestTrue(TEXT("Continuous phase wrap"),std::abs(std::cos(PatrolAngle(Period-0.001,B.PatrolRate,0u,Id))-
+            std::cos(PatrolAngle(Period+0.001,B.PatrolRate,0u,Id)))<0.003);
+        TestTrue(TEXT("Different creatures have different lanes"),PatrolAngle(10.0,B.PatrolRate,0u,Id)!=
+            PatrolAngle(10.0,B.PatrolRate,1u,Id));
+    }
+    return true;
+}
+#endif

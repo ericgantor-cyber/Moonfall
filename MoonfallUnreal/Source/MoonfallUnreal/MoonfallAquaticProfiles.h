@@ -43,6 +43,7 @@ namespace MoonfallAquatic
     inline int32 SelectMove(int32 Id, int32 PhaseId, int32 Sequence)
     {
         if (Sequence < 0) return 0;
+        if (Id >= 0 && Id <= 3) return Sequence % 3 == 2 ? 1 : 0;
         if (Id == 4) return Sequence % 2 == 1 ? 1 : 0;
         if (Id == 5 && PhaseId >= 2) {
             const int32 Cycle = Sequence % (PhaseId >= 3 ? 3 : 2);
@@ -53,6 +54,17 @@ namespace MoonfallAquatic
     inline FMove Move(int32 Id, int32 MoveId)
     {
         const auto P = Profile(Id);
+        // Ordinary species mix a distinctive telegraphed attack into each
+        // three-move cycle. Every move retains a finite 3D hit envelope.
+        if (MoveId == 1) {
+            switch (Id) {
+            case 0: return {TEXT("SALT VEIL SNAP"), 205.f, 11.f, 1.05f, 0.75f, false, false};
+            case 1: return {TEXT("SHELL SPIN"), 200.f, 13.f, 1.40f, 0.f, true, false};
+            case 2: return {TEXT("STATIC DISCHARGE"), 220.f, 12.f, 1.25f, 0.f, true, false};
+            case 3: return {TEXT("STALKER PIERCER"), 160.f, 16.f, 1.10f, 0.85f, false, false};
+            default: break;
+            }
+        }
         if (Id == 4 && MoveId == 1)
             return {TEXT("GLASSFIN SWEEP"), 245.f, 17.f, 1.2f, 0.f, true, false};
         if (Id == 5 && MoveId == 1)
@@ -68,6 +80,22 @@ namespace MoonfallAquatic
         if (M.bRadial || Offset.IsNearlyZero()) return true;
         return !LockedDirection.IsNearlyZero()
             && FVector::DotProduct(Offset.GetSafeNormal(), LockedDirection.GetSafeNormal()) >= M.HalfAngleCos;
+    }
+    // Water dampens flame; frost and arcane are reliable alternatives.
+    // Species affinities are preview-local, not campaign elemental mastery.
+    constexpr float SpellAffinity(int32 Id,int32 School) {
+        if(Id<0||Id>5||School<0||School>5||School==3)return 1.f;
+        if(School==0)return Id==2?0.90f:0.80f;
+        if(School==1)return Id==5?1.05f:Id==2?1.10f:1.20f;
+        if(School==2)return Id==1?1.20f:1.05f;
+        return 1.f;
+    }
+    constexpr float SwordAffinity(int32 Id,int32 Angle) {
+        if(Angle<0||Angle>3)return 1.f;
+        return Id==1?(Angle==0?1.10f:0.85f):Id==3&&Angle==0?0.90f:1.f;
+    }
+    constexpr float FrostSwimScale(int32 Id) {
+        return Id>=0&&Id<5?0.80f:Id==5?0.92f:1.f;
     }
     inline float RecoveryScale(int32 PhaseId) { return PhaseId == 3 ? 0.72f : PhaseId == 2 ? 0.85f : 1.f; }
 }

@@ -2,6 +2,27 @@
 #include "MoonfallRegionalFishing.h"
 namespace MoonfallRegionalDiscovery {
  constexpr unsigned Mask=(1u<<MoonfallNorth::ZoneCount)-1u;
+ enum EMilestone : unsigned { VisitBit=1u, FishBit=2u, GatherBit=4u };
+ constexpr unsigned MilestoneMask(unsigned Visited,unsigned Caught,unsigned Harvested,int Id) {
+  if(!MoonfallNorth::ValidZone(Id)) return 0u;
+  const unsigned Bit=1u<<Id;
+  return ((Visited&Bit)?VisitBit:0u)|((Caught&Bit)?FishBit:0u)|((Harvested&Bit)?GatherBit:0u);
+ }
+ constexpr unsigned DeliveryMissing(unsigned Progress,bool Fish,bool Kelp,bool Mineral,bool TonicSpace) {
+  return ((Progress&7u)==7u?0u:1u)|(!Fish?2u:0u)|(!Kelp?4u:0u)|(!Mineral?8u:0u)|(!TonicSpace?16u:0u);
+ }
+ // Prefer the most advanced unfinished province, retaining catalog order
+ // for ties. This is a display suggestion only, never a delivery authorization.
+ constexpr int NextUnfinished(unsigned Visited,unsigned Caught,unsigned Harvested,unsigned Delivered) {
+  int Best=-1,BestScore=-1;
+  for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
+   if(Delivered&(1u<<I)) continue;
+   const unsigned M=MilestoneMask(Visited,Caught,Harvested,I);
+   const int Score=int(bool(M&VisitBit))+int(bool(M&FishBit))+int(bool(M&GatherBit));
+   if(Score>BestScore) {Best=I;BestScore=Score;}
+  }
+  return Best;
+ }
  struct FProgress {
   unsigned Visited=0,Caught=0,Harvested=0;
   static bool Mark(unsigned& Bits,int Id) {
@@ -18,6 +39,7 @@ namespace MoonfallRegionalDiscovery {
    const unsigned Bit=1u<<Id;
    return int(bool(Visited&Bit))+int(bool(Caught&Bit))+int(bool(Harvested&Bit));
   }
+  unsigned MilestoneBits(int Id) const { return MilestoneMask(Visited,Caught,Harvested,Id); }
   bool HasVisited(int Id) const { return MoonfallNorth::ValidZone(Id)&&(Visited&(1u<<Id)); }
   bool Complete(int Id) const { return MoonfallNorth::ValidZone(Id)&&((Visited&Caught&Harvested)&(1u<<Id)); }
   static int Count(unsigned Bits) {

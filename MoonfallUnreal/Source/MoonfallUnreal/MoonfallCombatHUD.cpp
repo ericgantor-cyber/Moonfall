@@ -1,4 +1,5 @@
 #include "MoonfallCombatHUD.h"
+#include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallCharacterPresentation.h"
 #include "MoonfallTalentWeb.h"
@@ -17,6 +18,8 @@
 #include "MoonfallPhysiqueRules.h"
 #include "MoonfallWaterRules.h"
 #include "MoonfallAquaticProfiles.h"
+#include "MoonfallAquaticAlertPolicy.h"
+#include "MoonfallOceanCycle.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallRegionalAtlas.h"
@@ -214,6 +217,131 @@ void AMoonfallCombatHUD::DrawHUD()
  // Draw AFTER the menu contents. Drawing a tint before a nearly opaque
  // modal lets that panel hide the warning from the player.
  const auto DrawLiveMenuHitCue = [this, Hero]() {
+ const int32 MenuPage=Hero->GetMasterMenuPage();
+ const int32 FocusPage=Hero->GetMasterMenuFocusPage();
+ const bool bTabFocus=MoonfallMasterMenu::ValidPage(FocusPage);
+ const auto Tabs=bTabFocus?MoonfallMasterMenu::FocusLayout(Canvas->SizeX,Canvas->SizeY):MoonfallMasterMenu::Resolve(Canvas->SizeX,Canvas->SizeY,MenuPage);
+ if(Tabs.Valid){
+  static const TCHAR* Names[]={TEXT("ABILITIES"),TEXT("SKILLS"),TEXT("INVENTORY"),TEXT("CHARACTER"),TEXT("WORLD"),TEXT("QUESTS")};
+  static const TCHAR* ShortNames[]={TEXT("SPELLS"),TEXT("SKILLS"),TEXT("BAG"),TEXT("HERO"),TEXT("WORLD"),TEXT("QUESTS")};
+  static const TCHAR* Shortcuts[]={TEXT("P"),TEXT("K"),TEXT("B / I"),TEXT("C"),TEXT("J"),TEXT("L")};
+  static const TCHAR* Descriptions[]={
+   TEXT("Review spells and assign your magical abilities."),
+   TEXT("Explore talent branches and spend earned skill points."),
+   TEXT("Inspect gear, manage items, and improve equipment."),
+   TEXT("Review attributes, ancestry, reputation and professions."),
+   TEXT("Explore the atlas, discovered locations and travel routes."),
+   TEXT("Review active objectives and manage quest tracking.")};
+  // Only the open navigation selector evaluates attention indicators.
+  const int TalentPoints=bTabFocus?FMath::Max(0,Hero->GetAvailableTalentPoints()):0;
+  const auto BagSpace=bTabFocus?MoonfallMoney::BagSpaceStatus(Hero->InventoryItemCodes.Num(),Hero->BagCapacity):MoonfallMoney::BagSpace::Normal;
+  if(bTabFocus){
+   DrawRect(FLinearColor(0.012f,0.022f,0.033f,0.92f),0.f,0.f,Canvas->SizeX,Canvas->SizeY);
+   const float Span=Tabs.W*Tabs.Columns-4.f*Tabs.Scale;
+   const auto FitText=[this,&Tabs](const FString& Label,const FLinearColor& Color,float X,float Y,float Width,float BaseSize){
+    if(Width<=0.f)return;
+    float TW=0,TH=0,Size=BaseSize*Tabs.Scale;
+    GetTextSize(Label,TW,TH,nullptr,Size);
+    if(TW>Width&&TW>0.f)Size*=Width/TW;
+    DrawText(Label,Color,X,Y,nullptr,Size);
+   };
+   const FLinearColor Pale(0.85f,0.89f,0.94f);
+   const FLinearColor Accent(0.94f,0.84f,0.61f);
+   DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
+   // Reuse notice values and read the highlighted page's remaining live state.
+   // No extra actor scans, timers or saved UI counters.
+   FString Summary;
+   switch(FocusPage){
+    case MoonfallMasterMenu::Abilities:{
+     const auto HandLabel=[Hero](bool Left){
+      if(!Left&&!Hero->bRightHandSpellReadied)return FString(TEXT("Not readied"));
+      if(Hero->GetEquippedSageTechnique(Left)>0)return FString(TEXT("Sage technique"));
+      const int School=Left?Hero->LeftSpell:Hero->RightSpell;
+      return MoonfallSpellBook::IsValid(School)
+       ?FString(UTF8_TO_TCHAR(MoonfallSpellBook::Spells[School].Name)):FString(TEXT("Unavailable"));
+     };
+     Summary=FString::Printf(TEXT("Left: %s  |  Right: %s"),*HandLabel(true),*HandLabel(false));break;
+    }
+    case MoonfallMasterMenu::Skills:
+     Summary=FString::Printf(TEXT("Available talent points: %d"),TalentPoints);break;
+    case MoonfallMasterMenu::Inventory:{
+     const int Used=Hero->InventoryItemCodes.Num(),Capacity=Hero->BagCapacity;
+     const auto Space=BagSpace;
+     if(Space==MoonfallMoney::BagSpace::Invalid)Summary=TEXT("Bag unavailable");
+     else if(Space==MoonfallMoney::BagSpace::OverCapacity)Summary=TEXT("Bag over capacity");
+     else Summary=FString::Printf(TEXT("Bag: %d / %d occupied  |  %d free"),Used,Capacity,Capacity-Used);
+     break;
+    }
+    case MoonfallMasterMenu::Character:
+     Summary=FString::Printf(TEXT("Level %d  |  %s"),Hero->Level,*Hero->GetRaceName());break;
+    case MoonfallMasterMenu::World:
+     Summary=FString::Printf(TEXT("Dungeon bosses defeated: %d"),Hero->GetTotalDefeatedDungeonBosses());break;
+    case MoonfallMasterMenu::Quests:{
+     const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
+     Summary=FString::Printf(TEXT("Active: %d  |  Tracked: %d"),MoonfallQuestJournal::Count(Active),MoonfallQuestJournal::Count(Tracked&Active));break;
+    }
+   }
+   const auto Detail=MoonfallMasterMenu::FocusDetails(Tabs);
+   if(Detail.W>0.f){
+    DrawRect(FLinearColor(0.035f,0.075f,0.10f,0.98f),Detail.X,Detail.Y,Detail.W,Detail.H);
+    DrawRect(Accent,Detail.X,Detail.Y,3.f*Tabs.Scale,Detail.H);
+    const float TextX=Detail.X+12.f*Tabs.Scale,TextW=Detail.W-24.f*Tabs.Scale;
+    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent,TextX,Detail.Y+8.f*Tabs.Scale,TextW,1.05f);
+    FitText(Descriptions[FocusPage],Pale,TextX,Detail.Y+28.f*Tabs.Scale,TextW,0.78f);
+    FitText(Summary,Accent,TextX,Detail.Y+46.f*Tabs.Scale,TextW,0.80f);
+    FitText(FString::Printf(TEXT("Current: %s    |    Direct shortcut: %s"),Names[MenuPage],Shortcuts[FocusPage]),
+        Pale,TextX,Detail.Y+64.f*Tabs.Scale,TextW,0.68f);
+   }else{
+    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent, Tabs.X,Tabs.Y-36.f*Tabs.Scale,Span,0.88f);
+    FitText(Summary,Pale,Tabs.X,Tabs.Y-19.f*Tabs.Scale,Span,0.68f);
+   }
+   const float HintY=Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns);
+   FitText(TEXT("D-pad / LB-RB / PgUp-PgDn / Home-End"),Pale,Tabs.X,HintY+10.f*Tabs.Scale,Span,0.70f);
+   FitText(TEXT("A / Enter: open   B / Esc: back"),Pale,Tabs.X,HintY+26.f*Tabs.Scale,Span,0.70f);
+  }
+  const FLinearColor Gold(0.91f,0.77f,0.47f,1.f);
+  const auto* PC=GetOwningPlayerController();
+  float MX=0,MY=0;
+  const int32 Hover=PC&&PC->bShowMouseCursor&&PC->GetMousePosition(MX,MY)?Tabs.Hit(MX,MY):-1;
+  for(int32 I=0;I<MoonfallMasterMenu::Count;++I){
+   const auto B=Tabs.Button(I);
+   const bool Selected=I==MenuPage;
+   const bool Focused=bTabFocus&&I==FocusPage;
+   DrawRect(Focused?FLinearColor(0.20f,0.34f,0.37f,1.f):Selected?FLinearColor(0.10f,0.25f,0.28f,0.99f):FLinearColor(0.025f,0.05f,0.075f,0.97f),B.X,B.Y,B.W,B.H);
+   if(Focused){
+    DrawRect(Gold,B.X,B.Y,3.f*Tabs.Scale,B.H);
+    DrawRect(Gold,B.X+B.W-3.f*Tabs.Scale,B.Y,3.f*Tabs.Scale,B.H);
+   }
+   DrawRect(Selected?Gold:FLinearColor(0.22f,0.32f,0.37f,1.f),B.X,B.Y+B.H-3.f*Tabs.Scale,B.W,3.f*Tabs.Scale);
+   if(Hover==I||Focused)DrawRect(Gold,B.X,B.Y,B.W,2.f*Tabs.Scale);
+   const FString Label=Focused?FString::Printf(TEXT("> %s <"),Names[I]):FString(Tabs.Vertical?ShortNames[I]:Names[I]);
+   using Notice=MoonfallMasterMenu::Notice;
+   const auto Attention=MoonfallMasterMenu::PageNotice(I,TalentPoints,BagSpace);
+   FString NoticeText;
+   switch(Attention){
+    case Notice::TalentPoints:NoticeText=FString::Printf(TEXT("%d POINTS"),TalentPoints);break;
+    case Notice::BagNearFull:NoticeText=TEXT("NEAR FULL");break;
+    case Notice::BagFull:NoticeText=TEXT("FULL");break;
+    case Notice::BagOverCapacity:NoticeText=TEXT("OVER CAP");break;
+    case Notice::BagInvalid:NoticeText=TEXT("UNAVAILABLE");break;
+    default:break;
+   }
+   const bool bNotice=bTabFocus&&!NoticeText.IsEmpty();
+   float TW=0,TH=0;
+   float Size=(Tabs.Vertical?0.63f:0.88f)*Tabs.Scale;
+   GetTextSize(Label,TW,TH,nullptr,Size);
+   if(TW>B.W-8.f*Tabs.Scale&&TW>0){Size*=(B.W-8.f*Tabs.Scale)/TW;GetTextSize(Label,TW,TH,nullptr,Size);}
+   DrawText(Label,Selected||Focused?Gold:FLinearColor(0.81f,0.87f,0.92f,1.f),B.X+(B.W-TW)*0.5f,B.Y+(B.H-TH)*0.5f-(bNotice?8.f*Tabs.Scale:0.f),nullptr,Size);
+   if(bNotice){
+    float NW=0,NH=0,NS=0.65f*Tabs.Scale;
+    GetTextSize(NoticeText,NW,NH,nullptr,NS);
+    if(NW>B.W-10.f*Tabs.Scale&&NW>0.f){NS*=(B.W-10.f*Tabs.Scale)/NW;GetTextSize(NoticeText,NW,NH,nullptr,NS);}
+    const bool bUrgent=Attention==Notice::BagFull||Attention==Notice::BagOverCapacity||Attention==Notice::BagInvalid;
+    DrawText(NoticeText,bUrgent?FLinearColor(1.f,0.48f,0.48f):Gold,
+        B.X+(B.W-NW)*.5f,B.Y+B.H-8.f*Tabs.Scale-NH,nullptr,NS);
+   }
+  }
+ }
  const bool bLiveMenuOpen = Hero->bTalentWebOpen || Hero->bOptionsOpen
      || Hero->bInventoryOpen || Hero->bAtlasOpen || Hero->bResidentContextOpen
      || Hero->bCharacterStatsOpen || Hero->bSpellBookOpen || Hero->bQuestLogOpen;
@@ -239,7 +367,7 @@ void AMoonfallCombatHUD::DrawHUD()
      && Hero->Oxygen <= 20.f && Canvas->SizeX >= 300 && Canvas->SizeY >= 120) {
   const float X = (Canvas->SizeX - 260.f)*0.5f;
   const int32 Seconds = FMath::CeilToInt(FMath::Max(0.f,Hero->Oxygen)
-      / MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+      / MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
   DrawRect(FLinearColor(0.16f,0.025f,0.04f,0.96f),X,8.f,260.f,32.f);
   DrawText(Seconds == 0 ? FString(TEXT("DROWNING | CLOSE MENU"))
       : FString::Printf(TEXT("LOW BREATH %ds | CLOSE MENU"),Seconds),
@@ -1069,12 +1197,21 @@ void AMoonfallCombatHUD::DrawHUD()
    const int32 RecipePage=bIslandTrader?Hero->OceanRecipePage:-1;
    const bool bRecipeDetail=RecipePage>=0&&RecipePage<MoonfallOceanCrafting::RecipeCount;
    const bool bRecipeReady=bRecipeDetail && IslandPreview->CanCraftOceanRecipe(RecipePage);
-   const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions")};
+   const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions"),TEXT("Tidebound leg armor")};
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");
     const int32 Contract=IslandPreview->NextRegionalContract();
-    Names[4]=Contract>=0?FString::Printf(TEXT("Delivery %d: fish, kelp, mineral -> tonic"),Contract+1):
-      FString::Printf(TEXT("Regional deliveries %d/9 | not ready"),IslandPreview->GetRegionalContractCount());
+    const int32 Suggested=IslandPreview->SuggestedRegionalContract();
+    if(Contract>=0) Names[4]=FString::Printf(TEXT("Delivery %d | READY -> tonic"),Contract+1);
+    else if(Suggested<0) Names[4]=TEXT("Regional deliveries 9/9 | complete");
+    else {
+     const unsigned Missing=IslandPreview->GetRegionalDeliveryMissing(Suggested);
+     const TCHAR* Mineral[]={TEXT(""),TEXT("pearls"),TEXT("coral"),TEXT("sea salt")};
+     const TCHAR* Need=(Missing&1u)?TEXT("discovery"):(Missing&2u)?TEXT("fish"):
+       (Missing&4u)?TEXT("moonkelp"):(Missing&8u)?Mineral[MoonfallOceanCrafting::ContractMineral(Suggested)]:
+       (Missing&16u)?TEXT("tonic space"):TEXT("unavailable");
+     Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
+    }
     if(RecipePage==-2){
      for(int32 I=0;I<MoonfallOceanCrafting::RecipeCount;++I) Names[I]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],
         IslandPreview->CanCraftOceanRecipe(I)?TEXT("Ready"):TEXT("Unavailable"));
@@ -1084,6 +1221,12 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
+     if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
+      const int32 Count=IslandPreview->GetOceanRecipeBatchCount(RecipePage);
+      const int32 Row=RecipePage==4?4:3;
+      Names[Row]=Count>=2?FString::Printf(TEXT("Craft x%d%s"),Count,
+          RecipePage==3?TEXT(" (5 bait each)"):TEXT("")):FString(TEXT("Batch unavailable (need 2+)"));
+     }
     }
    }
    FString MoralReview,MoralTransition;
@@ -1197,10 +1340,12 @@ void AMoonfallCombatHUD::DrawHUD()
     FString Reagents;
     if(RecipePage==0||RecipePage==4) Reagents=FString::Printf(TEXT("Kelp %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),IslandPreview->GetAvailableOceanFish());
     else if(RecipePage==1) Reagents=FString::Printf(TEXT("Pearl %d/1 | Coral %d/1"),int32(IslandPreview->HasOceanCraftMaterial(1)),int32(IslandPreview->HasOceanCraftMaterial(2)));
+    else if(RecipePage==5) Reagents=FString::Printf(TEXT("Pearl %d | Coral %d | Salt %d | Hunt 3/6"),int32(IslandPreview->HasOceanCraftMaterial(1)),int32(IslandPreview->HasOceanCraftMaterial(2)),int32(IslandPreview->HasOceanCraftMaterial(3)));
     else if(RecipePage==3) Reagents=FString::Printf(TEXT("Kelp %d/1 | Salt %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),int32(IslandPreview->HasOceanCraftMaterial(3)));
     else Reagents=FString::Printf(TEXT("Salt %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(3)),IslandPreview->GetAvailableOceanFish());
     const TCHAR* Ranks[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
-    const int32 Rank=RecipePage>0&&RecipePage<3?IslandPreview->GetGrottoGearRarity(RecipePage-1):-1;
+    const int32 Piece=MoonfallOceanCrafting::ArmorPiece(RecipePage);
+    const int32 Rank=Piece>=0?IslandPreview->GetGrottoGearRarity(Piece):-1;
     const FString Output=RecipePage==4?FString::Printf(TEXT("Provisions %d/5 | craft +1"),IslandPreview->GetProvisions()):RecipePage==3?FString::Printf(TEXT("Bait %d/20 | craft +5"),IslandPreview->GetFishingBaitCount()):RecipePage==0?FString::Printf(TEXT("Tonics %d/3 -> +1"),IslandPreview->GetBreathingTonicCharges()):
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
@@ -1281,8 +1426,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("NORTHERN WATERS | DISCOVERY ATLAS"),FLinearColor(.95f,.82f,.58f),L+12,T+12,nullptr,W<480?.65f:1.f);
     DrawRect(FLinearColor(.37f,.16f,.22f),L+W-42,T+12,28,28);
     DrawText(TEXT("X"),FLinearColor::White,L+W-33,T+16,nullptr,.9f);
-    DrawText(FString::Printf(TEXT("%d/9 visited | %d/9 mastered"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
-     FLinearColor::White,L+12,T+40,nullptr,.72f);
+    DrawText(FString::Printf(TEXT("%d/9 visited | %d/9 mastered | %d/9 delivered"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted(),Preview->GetRegionalContractCount()),
+     FLinearColor::White,L+12,T+40,nullptr,W<480?.55f:.72f);
     FVector2D Nodes[MoonfallNorth::ZoneCount];
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
      const auto R=MoonfallRegionalAtlas::Node(I,W,H);
@@ -1304,9 +1449,18 @@ void AMoonfallCombatHUD::DrawHUD()
      if(Available) DrawHoverFrame(L+R.X,T+R.Y,R.W,R.H);
      if(Hero->RegionalWaypoint==I) DrawRect(FLinearColor(.95f,.78f,.35f),L+R.X,T+R.Y,3,R.H);
      DrawText(FString::Printf(TEXT("%s %d/3"),Names[I],N),Ink,X-W*.22f+5,Y-8,nullptr,W<480?.55f:.8f);
-     for(int K=0;K<3;++K) DrawRect(K<N?Ink:FLinearColor(.22f,.25f,.30f),X-12+K*9,Y+7,6,4);
+     // Fixed V/F/G positions: a fishing milestone never masquerades as a visit.
+     const unsigned Milestones=Preview->GetRegionalMilestoneBits(I);
+     const TCHAR* Symbols[]={TEXT("V"),TEXT("F"),TEXT("G"),TEXT("D")};
+     for(int K=0;K<4;++K) {
+      const bool Done=K==3?Preview->HasDeliveredRegionalContract(I):(Milestones&(1u<<K))!=0;
+      DrawText(Done?FString::Printf(TEXT("%s+"),Symbols[K]):FString(Symbols[K]),Done?FLinearColor(.48f,.93f,.66f):FLinearColor(.52f,.55f,.61f),
+          X-32.f+K*18.f,Y+3.f,nullptr,.48f);
+     }
     }
-    DrawText(TEXT("Click / up-down: waypoint | links planned | J/Esc"),FLinearColor(.74f,.78f,.86f),L+12,T+H-21,nullptr,W<480?.49f:.68f);
+    DrawText(W<480?TEXT("V Visit  F Fish  G Gather  D Deliver | J/Esc"):
+       TEXT("V Visit | F Fish | G Gather | D Deliver | Click/up-down: waypoint | J/Esc"),
+       FLinearColor(.74f,.78f,.86f),L+12,T+H-21,nullptr,W<480?.49f:.68f);
     DrawLiveMenuHitCue();
     return;
    }
@@ -1506,7 +1660,12 @@ void AMoonfallCombatHUD::DrawHUD()
        nullptr, Scale * AtlasSideTextScale * 0.73f);
    if (!bCompactAtlasRows) {
     const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Zone):-1;
-    const FString ExplorationLabel=Danger>=0&&AtlasSidebarWidth>=205.f
+    const auto Supply=MoonfallLivingSimulation::MarketSupply(Zone,Hero->RecordedChronicleEnding,Danger,
+        Hero->RegionalTreatyMask,IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Zone):0);
+    const int32 Surcharge=MoonfallLivingSimulation::SupplyPricePercent(Supply)-100;
+    const FString ExplorationLabel=(Revealed>0||Discovered>0)&&Surcharge>0&&AtlasSidebarWidth>=205.f
+       ?FString::Printf(TEXT("EXPLORED %d%% | TRADE +%d%%"),FMath::RoundToInt(100.f*Revealed/56.f),Surcharge)
+       :Danger>=0&&AtlasSidebarWidth>=205.f
        ?FString::Printf(TEXT("EXPLORED %d%% | %s"),FMath::RoundToInt(100.f*Revealed/56.f),
          UTF8_TO_TCHAR(MoonfallLivingSimulation::RegionalDangerName(Danger)))
        :FString::Printf(TEXT("EXPLORED %d%%"),FMath::RoundToInt(100.f*Revealed/56.f));
@@ -1848,7 +2007,8 @@ void AMoonfallCombatHUD::DrawHUD()
     using namespace MoonfallLivingSimulation;
     const auto* Government=MoonfallChronicle::RegionalGovernment(Selected,Hero->RecordedChronicleEnding,ChronicleDiscovered,ChronicleDefeated);
     const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Selected):-1;
-    const auto Supply=RegionalSupply(Selected,Hero->RecordedChronicleEnding,Danger,Hero->RegionalTreatyMask);
+    const auto Supply=MarketSupply(Selected,Hero->RecordedChronicleEnding,Danger,Hero->RegionalTreatyMask,
+        IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Selected):0);
     const int Rank=DiplomaticInfluenceRank(Hero->RegionalTreatyMask);
     const int Privilege=RegionalTradePrivilege(Hero->RegionalTreatyMask,Selected);
     FString Lines[5];
@@ -2283,8 +2443,24 @@ void AMoonfallCombatHUD::DrawHUD()
      if(ValidRune(R))DrawText(FString(ANSI_TO_TCHAR(Catalog[int(R)].Name)).Left(PW<400.f?12:22),FLinearColor::White,X+8.f,T+109.f,nullptr,Scale*0.8f);
     }
    }else{
-    DrawText(FString::Printf(TEXT("JEWELCRAFTING RANK %d / 10"),Hero->GetJewelcraftingRank()),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+91.f,nullptr,Scale);
-    DrawText(FString::Printf(TEXT("Salvage: %d"),Hero->Salvage),FLinearColor::White,L+12.f,T+109.f,nullptr,Scale);
+    const int32 Rank=Hero->GetJewelcraftingRank();
+    const int32 Progress=Hero->GetJewelcraftingRankProgress();
+    const FString RankLine=Rank==10?FString(TEXT("JEWELCRAFTING 10 / 10 MAX")):
+        FString::Printf(TEXT("JEWELCRAFTING %d / 10 | %d/5"),Rank,Progress);
+    const float InfoWidth=PW-124.f;
+    DrawText(RankLine.Left(PW<400.f?26:40),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+86.f,nullptr,Scale*0.82f);
+    DrawRect(FLinearColor(0.16f,0.17f,0.23f),L+12.f,T+101.f,InfoWidth,4.f);
+    DrawRect(FLinearColor(0.78f,0.56f,0.94f),L+12.f,T+101.f,InfoWidth*Progress/5.f,4.f);
+    DrawText(FString::Printf(TEXT("Salvage: %d | Qty %d"),Hero->Salvage,Hero->RuneForgeQuantity),FLinearColor::White,L+12.f,T+109.f,nullptr,Scale*0.75f);
+    DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-100.f,T+86.f,48.f,40.f);
+    DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-50.f,T+86.f,48.f,40.f);
+    DrawText(TEXT("-"),FLinearColor::White,L+PW-84.f,T+97.f,nullptr,Scale);
+    DrawText(TEXT("+"),FLinearColor::White,L+PW-34.f,T+97.f,nullptr,Scale);
+    const int32 NextUnlock=Hero->GetNextRuneUnlockRank();
+    const int32 Unlocked=Hero->GetUnlockedRuneRecipeCount();
+    const FString UnlockLine=NextUnlock>0?FString::Printf(TEXT("Recipes %d/%d | Next unlock R%d"),Unlocked,RuneCount-1,NextUnlock):
+        FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
+    DrawText(UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.65f);
    }
    const Rune R=static_cast<Rune>(Hero->RunePanelChoice);
    DrawRect(FLinearColor(0.17f,0.20f,0.30f),L,T+138.f,PW,34.f);
@@ -2294,8 +2470,9 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
    if(Hero->bRuneForgeMode&&ValidRune(R)){
     const auto Recipe=ForgeRecipe(R);
-    DrawText(FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage,Hero->GetLooseRuneCount(int(R))),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
-    if(Recipe.Copies>0)DrawText(FString::Printf(TEXT("Requires %d %s"),Recipe.Copies,ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name)).Left(PW<400.f?36:58),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+    DrawText(FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Hero->GetLooseRuneCount(int(R))),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
+    if(Recipe.Copies>0)DrawText(FString::Printf(TEXT("Requires %d %s"),Recipe.Copies*Hero->RuneForgeQuantity,ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name)).Left(PW<400.f?36:58),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+    else DrawText(FString::Printf(TEXT("Available batch: %d / %d"),Hero->GetAvailableRuneForgeQuantity(),MaxForgeBatch),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
    }else if(ValidRune(R)){
     const auto Socket=static_cast<Color>(Hero->GetRunePanelSocketColor(Hero->RunePanelSocket));
     const bool Match=MatchesColor(Socket,RuneColor(R));
@@ -2317,9 +2494,13 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawText(Detail.Left(PW<400.f?40:62),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.8f);
     }
    }else DrawText(TEXT("Returns the inserted rune to your inventory"),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.82f);
-   DrawRect(FLinearColor(0.19f,0.37f,0.30f),L+8.f,T+210.f,PW-16.f,34.f);
-   DrawText(Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
-   const FString Help=Hero->RunePanelFeedback.IsEmpty()?FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")):Hero->RunePanelFeedback;
+   const FString Blocker=Hero->GetRunePanelActionBlocker();
+   const bool bReady=Blocker.IsEmpty();
+   DrawRect(bReady?FLinearColor(0.19f,0.37f,0.30f):FLinearColor(0.25f,0.25f,0.29f),L+8.f,T+210.f,PW-16.f,34.f);
+   const TCHAR* Action=Hero->bRuneForgeMode?TEXT("CRAFT"):ValidRune(R)?TEXT("SOCKET RUNE"):TEXT("REMOVE RUNE");
+   const FString ActionLabel=Hero->bRuneForgeMode?FString::Printf(TEXT("CRAFT x%d"),Hero->RuneForgeQuantity):FString(Action);
+   DrawText(bReady?ActionLabel:ActionLabel+TEXT(" - UNAVAILABLE"),FLinearColor::White,L+18.f,T+218.f,nullptr,Scale);
+   const FString Help=!Hero->RunePanelFeedback.IsEmpty()?Hero->RunePanelFeedback:!bReady?Blocker:(Hero->bRuneForgeMode?FString(TEXT("Left/Right: qty | Enter/A: craft")):FString(TEXT("Enter/A: confirm | Esc/B: back | LB/RB: mode")));
    // Combat integration deliberately suppresses ambiguous duplicate codes.
    if(!Hero->bRuneForgeMode&&Hero->InventoryItemCodes.IsValidIndex(Index)){
     const int32 Code=Hero->InventoryItemCodes[Index];int Copies=0;
@@ -2610,14 +2791,32 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if(IsValid(Preview)) {
      const int32 Caught=Preview->GetOceanCatchCount(), Harvests=Preview->GetOceanMaterialCount();
+     const TCHAR* ProfessionNames[]={TEXT("FISHING"),TEXT("HERBALISM"),TEXT("MINING"),
+      TEXT("COOKING"),TEXT("ALCHEMY"),TEXT("SMITHING"),TEXT("GATHERING")};
+     static_assert(UE_ARRAY_COUNT(ProfessionNames)==MoonfallProfessionProgress::TrackCount,"Profession tracks agree");
+     MoonfallProfessionProgress::FProgress Progress[MoonfallProfessionProgress::TrackCount];
+     FString RankLines[MoonfallProfessionProgress::TrackCount];
+     for(int32 Id=0;Id<MoonfallProfessionProgress::TrackCount;++Id) {
+      Progress[Id]=Preview->GetProfessionProgress(Id);
+      const auto& P=Progress[Id];
+      RankLines[Id]=P.Maxed()?FString::Printf(TEXT("%s %d/10 | MAX"),ProfessionNames[Id],P.Rank):
+       FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
+      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
+     }
+     const int32 Pieces=Preview->GetGrottoSetPieces();
+     const TCHAR* GearRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
+     const auto GearLabel=[&](int32 Piece) {
+      const int32 Rarity=Preview->GetGrottoGearRarity(Piece);
+      return Rarity>=1&&Rarity<=5?GearRarities[Rarity]:TEXT("Not recovered");
+     };
+     float BreathMultiplier=1.f,SwimMultiplier=1.f;
+     Hero->GetWaterTraversalBonuses(BreathMultiplier,SwimMultiplier);
+     const TCHAR* HuntRanks[]={TEXT("Novice"),TEXT("Hunter"),TEXT("Deepwater veteran"),TEXT("Abyssal champion")};
+     const auto HuntStatus=[Preview](int32 Species){
+      return Preview->HasDefeatedAquaticSpecies(Species)?TEXT("DEFEATED"):Preview->HasAquaticSighting(Species)?TEXT("SIGHTED"):TEXT("UNKNOWN");
+     };
      const FString Lines[]={
-      FString::Printf(TEXT("FISHING RANK %d/10 | %d caught"),MoonfallFishing::Rank(Caught),Caught),
-      FString::Printf(TEXT("HERBALISM RANK %d/10"),Preview->GetProfessionRank(1)),
-      FString::Printf(TEXT("MINING RANK %d/10"),Preview->GetProfessionRank(2)),
-      FString::Printf(TEXT("COOKING RANK %d/10 | meals %d"),Preview->GetProfessionRank(3),Preview->GetProvisions()),
-      FString::Printf(TEXT("ALCHEMY RANK %d/10"),Preview->GetProfessionRank(4)),
-      FString::Printf(TEXT("SMITHING RANK %d/10"),Preview->GetProfessionRank(5)),
-      FString::Printf(TEXT("GATHERING RANK %d/10 | %d harvests"),Preview->GetOceanGatheringRank(),Harvests),
+      RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
       FString::Printf(TEXT("REGIONAL DELIVERIES %d/9"),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("Species %d/3 | Trophies %d"),Preview->GetDiscoveredFishSpecies(),Preview->GetTrophyCatchCount()),
       TEXT("FISH: stock / caught / trophies"),
@@ -2634,7 +2833,22 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Bait %d/20 | used on catches"),Preview->GetFishingBaitCount()),
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
-      TEXT("Rank 7+: match schools to ocean activity."),
+      FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),
+      FString::Printf(TEXT("BESTIARY %d/6 | Defeated %d/6"),Preview->GetAquaticSightingCount(),Preview->GetDefeatedAquaticSpeciesCount()),
+      FString::Printf(TEXT("Saltveil Hunter: %s"),HuntStatus(0)),
+      FString::Printf(TEXT("Pearlback: %s"),HuntStatus(1)),
+      FString::Printf(TEXT("Lantern Eel: %s"),HuntStatus(2)),
+      FString::Printf(TEXT("Kelp Stalker: %s"),HuntStatus(3)),
+      FString::Printf(TEXT("Glassfin Rare: %s"),HuntStatus(4)),
+      FString::Printf(TEXT("Brineheart Leviathan: %s"),HuntStatus(5)),
+      FString::Printf(TEXT("TIDEBOUND LOAN SET %d/3 | Grottos %d/6"),Pieces,Preview->GetGrottoClaimCount()),
+      FString::Printf(TEXT("Accessory: %s"),GearLabel(0)),
+      FString::Printf(TEXT("Footwear: %s"),GearLabel(1)),
+      FString::Printf(TEXT("Leg armor: %s"),GearLabel(2)),
+      FString::Printf(TEXT("2 pieces | +10%% breath | %s"),Pieces>=2?TEXT("ACTIVE"):TEXT("LOCKED")),
+      FString::Printf(TEXT("3 pieces | +10%% base swim speed | %s"),Pieces>=3?TEXT("ACTIVE"):TEXT("LOCKED")),
+      FString::Printf(TEXT("Full breath: %.0fs | %.0f%% of base"),100.0/MoonfallWaterRules::EffectiveDrain(BreathMultiplier),double(BreathMultiplier)*100.0),
+      FString::Printf(TEXT("Swim speed: %.0f%% of base"),double(SwimMultiplier)*100.0),
       !Preview->IsProfessionSaveEnabled()?TEXT("Session only (editor)"):Preview->IsProfessionSaveBlocked()?TEXT("Preview save blocked; progress not saved"):Preview->IsProfessionSaveDirty()?TEXT("Preview progress pending save"):TEXT("Separate preview save; no campaign changes")
      };
      static_assert(UE_ARRAY_COUNT(Lines)==MoonfallProfessionUI::LineCount,"Profession list and scroll bounds must agree");
@@ -2645,8 +2859,14 @@ void AMoonfallCombatHUD::DrawHUD()
       const int32 I=First+Row;
       const float Y=StartY+Row*RowH;
       DrawRect(FLinearColor(0.08f,0.13f,0.17f,0.92f),Left+15.f,Y,PanelWidth-30.f,RowH-1.f);
-      DrawText(Lines[I],I<4?FLinearColor(0.95f,0.81f,0.48f):FLinearColor::White,
+      DrawText(Lines[I],I<MoonfallProfessionProgress::TrackCount?FLinearColor(0.95f,0.81f,0.48f):FLinearColor::White,
        Left+22.f,Y+2.f,nullptr,PanelWidth<420.f?0.63f:0.82f);
+      if(I<MoonfallProfessionProgress::TrackCount) {
+       const float BarW=PanelWidth-44.f;
+       DrawRect(FLinearColor(.18f,.21f,.25f),Left+22.f,Y+18.f,BarW,2.f);
+       DrawRect(FLinearColor(.76f,.62f,.32f),Left+22.f,Y+18.f,
+        BarW*Progress[I].Fraction(),2.f);
+      }
      }
      const float NavY=Top+MoonfallProfessionUI::NavTop(PanelHeight),NavW=(PanelWidth-30.f)*.5f;
      constexpr float NavH=MoonfallProfessionUI::NavHeight;
@@ -4166,12 +4386,16 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (IsValid(Preview) && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
       && !Hero->bWaterSwimming) {
-   const float X=(HudViewport.Width-252.f)*0.5f,Y=HudViewport.Height*0.62f;
+   const float X=(HudViewport.Width-252.f)*0.5f;
+   const float Y=FMath::Clamp(HudViewport.Height*0.62f,8.f,HudViewport.Height-98.f);
+   const auto Cycle=MoonfallOceanCycle::At(GetWorld()->GetTimeSeconds());
+   const TCHAR* ActivityNames[]={TEXT("CALM"),TEXT("MIGRATION"),TEXT("HUNTING")};
+   const TCHAR* SpeciesNames[]={TEXT("Silverfin"),TEXT("Eel"),TEXT("Moonperch")};
    const auto Stage=Hero->Fishing.Stage;
    const bool bBite=Stage==MoonfallFishing::EStage::Bite;
    const bool bActive=Stage!=MoonfallFishing::EStage::Idle;
    const FLinearColor Ink=bBite?FLinearColor(1.f,0.8f,0.25f):FLinearColor(0.44f,0.88f,0.91f);
-   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.92f),X,Y,252.f,58.f);
+   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.92f),X,Y,252.f,78.f);
    HudText(FString::Printf(TEXT("CAUGHT %d | RANK %d/10"),Preview->GetOceanCatchCount(),
      MoonfallFishing::Rank(Preview->GetOceanCatchCount())),FLinearColor::White,X+8.f,Y+5.f,nullptr,0.8f);
    const TCHAR* Prompt=Stage==MoonfallFishing::EStage::Waiting?(Hero->FishingSchoolId>=0?TEXT("School cast: waiting..."):TEXT("Waiting for a bite...")):
@@ -4194,14 +4418,20 @@ void AMoonfallCombatHUD::DrawHUD()
    HudText(FishingPrompt,bCatchNotice&&Preview->WasLastFishTrophy()?FLinearColor(1.f,0.8f,0.25f):Ink,X+8.f,Y+23.f,nullptr,0.82f);
    HudText(FString::Printf(TEXT("Silverfin %d | Eel %d | Moonperch %d"),Preview->GetOceanFishCount(0),
      Preview->GetOceanFishCount(1),Preview->GetOceanFishCount(2)),FLinearColor::White,X+8.f,Y+40.f,nullptr,0.7f);
+   if(Cycle.Valid) {
+    HudText(FString::Printf(TEXT("%s %ds | Bait %d"),ActivityNames[Cycle.Activity],
+        Cycle.SecondsLeft,Preview->GetFishingBaitCount()),FLinearColor(.65f,.85f,.94f),X+8.f,Y+58.f,nullptr,.70f);
+   }
    if(!bActive && Hero->CanContinueFishing() && GetOwningPlayerController()) {
-    for(const FVector& School:Hero->NearbyFishingSchools) {
+    for(const auto& School:Hero->NearbyFishingSchools) {
      FVector2D Screen;
-     if(GetOwningPlayerController()->ProjectWorldLocationToScreen(School,Screen)
+     if(School.Species>=0&&School.Species<3&&GetOwningPlayerController()->ProjectWorldLocationToScreen(School.Position,Screen)
         && FMath::IsFinite(Screen.X)&&FMath::IsFinite(Screen.Y)
-        && Screen.X>=30.f&&Screen.X<=Canvas->SizeX-30.f&&Screen.Y>=12.f&&Screen.Y<=Canvas->SizeY-12.f) {
-      DrawRect(FLinearColor(0.44f,0.88f,0.91f),Screen.X-9.f,Screen.Y-2.f,18.f,4.f);
-      DrawText(TEXT("SCHOOL"),FLinearColor::White,Screen.X-24.f,Screen.Y-16.f,nullptr,0.65f);
+        && Screen.X>=50.f&&Screen.X<=Canvas->SizeX-50.f&&Screen.Y>=22.f&&Screen.Y<=Canvas->SizeY-12.f) {
+      const bool bActiveSpecies=Cycle.Valid&&Cycle.Activity==School.Species;
+      const FLinearColor SchoolInk=bActiveSpecies?FLinearColor(.96f,.79f,.38f):FLinearColor(.44f,.88f,.91f);
+      DrawRect(SchoolInk,Screen.X-9.f,Screen.Y-2.f,18.f,4.f);
+      DrawText(FString(SpeciesNames[School.Species]),SchoolInk,Screen.X-32.f,Screen.Y-18.f,nullptr,0.65f);
      }
     }
    }
@@ -4246,7 +4476,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Y=FMath::Clamp(HudViewport.Height*0.60f,8.f,HudViewport.Height-H-20.f);
   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.96f),X,Y,W,H);
   HudRect(AirColor,X,Y,3.f,H);
-  const int32 BreathSeconds=FMath::CeilToInt(Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+  const int32 BreathSeconds=FMath::CeilToInt(Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
   const int32 RefillSeconds=FMath::CeilToInt((100.f-Air)/MoonfallWaterRules::RefillPerSecond);
   FString Status;
   if (bProtected) Status=FString::Printf(TEXT("TONIC ACTIVE %ds"),FMath::CeilToInt(Tonic));
@@ -4272,8 +4502,10 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* WaterTip=Hero->bInsideAirPocket?TEXT("Air pocket: breathe here"):
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
-  if (!bCritical && !bRefilling && Hero->CanRequestEmergencySurface())
-   WaterTip=TEXT("F1 / D-pad Up: shore rescue if safe");
+  if (!bCritical && !bRefilling && Hero->WaterBreathExertion>1.15f)
+   WaterTip=TEXT("Exertion: faster oxygen consumption");
+  if (!bCritical && !bRefilling && Hero->WaterCurrentStrength > 0.02f)
+   WaterTip=TEXT("Current: steer across the flow or rise");
   HudText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
   if (bGuide) {
    const FRotator Yaw(0.f,Hero->GetControlRotation().Yaw,0.f);
@@ -4287,7 +4519,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* Movement=Hero->GetCharacterMovement();
     const bool bShortBudget=!bProtected && IsValid(Movement)
         && MoonfallWaterRules::GuideBreathWarning(GuideDistance,Movement->MaxSwimSpeed,
-            Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+            Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
     HudText(FString::Printf(TEXT("AIR %s | %.1fm%s"),Direction,GuideDistance,bShortBudget?TEXT(" | LOW AIR"):TEXT("")),
         bShortBudget?FLinearColor(1.f,0.48f,0.25f):FLinearColor(0.45f,0.95f,0.75f),X+9.f,Y+104.f,nullptr,0.75f);
    }
@@ -4304,7 +4536,10 @@ void AMoonfallCombatHUD::DrawHUD()
  MoonfallSpellBook::ReactionId RecentReaction=MoonfallSpellBook::ReactionId::None;
  double ReactionDistanceSq=FMath::Square(1200.f);
  const AMoonfallEnemy* AquaticTarget = nullptr;
- double AquaticDistanceSq = FMath::Square(650.f);
+ MoonfallAquaticAlert::FCandidate AquaticAlert{};
+ const auto* AquaticMovement=Hero->GetCharacterMovement();
+ const bool bAquaticAlerts=Hero->bWaterSwimming && !Hero->bInsideAirPocket
+     && IsValid(AquaticMovement) && AquaticMovement->IsSwimming();
  int32 NearbySwordTell = -1;
  float SwordTellDistanceSq = FMath::Square(650.f);
  float BossDistanceSq = FMath::Square(3000.f);
@@ -4346,10 +4581,17 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto Effects=E->GetElementalStatus(WorldTime);
    if(Effects.Count>0){StatusTarget=E;ActiveStatus=Effects;StatusDistanceSq=DistSq;}
   }
-  if (Hero->bWaterSwimming && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))
-      && DistSq < AquaticDistanceSq && E->GetAquaticWarningRemaining(WorldTime)>0.f) {
-   AquaticTarget = E;
-   AquaticDistanceSq = DistSq;
+  if (bAquaticAlerts && E->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))) {
+   const float Remaining=E->GetAquaticWarningRemaining(WorldTime);
+   if (Remaining>0.f) {
+    const auto Move=MoonfallAquatic::Move(E->AquaticProfileId,E->GetAquaticCommittedMove());
+    const MoonfallAquaticAlert::FCandidate Candidate{Remaining,DistSq,Move.Reach,E->GetUniqueID(),
+        E->IsWithinAquaticWarningEnvelope(WorldTime,HeroLocation)};
+    if (MoonfallAquaticAlert::Prefer(Candidate,AquaticAlert)) {
+     AquaticTarget=E;
+     AquaticAlert=Candidate;
+    }
+   }
   }
   if (DistSq < SwordTellDistanceSq) {
    const int32 Tell = E->GetDirectionalWindup(WorldTime, HeroLocation);
@@ -4370,12 +4612,24 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto P = MoonfallAquatic::Profile(AquaticTarget->AquaticProfileId);
   const float W = FMath::Min(300.f, HudViewport.Width-20.f);
   const float X = (HudViewport.Width-W)*0.5f;
-  const float Y = HudViewport.Height*0.25f;
-  HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,64.f);
-  HudText(FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase()),FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
+  // Reserve the maximum breathing-panel height, even before the guide is shown.
+  const float Y=MoonfallAquaticAlert::PanelTop(HudViewport.Height);
+  const float Remaining=AquaticAlert.Remaining;
+  const bool bUrgent=MoonfallAquaticAlert::Urgent(Remaining);
+  const FLinearColor Ink=bUrgent?FLinearColor(1.f,0.40f,0.32f):FLinearColor(1.f,0.72f,0.35f);
+  HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,MoonfallAquaticAlert::PanelHeight);
+  HudRect(Ink,X,Y,3.f,MoonfallAquaticAlert::PanelHeight);
+  const FString Heading=AquaticTarget->AquaticProfileId==5
+      ? FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase())
+      : FString(P.Name);
+  HudText(Heading,FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
   const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
-  HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,AquaticTarget->GetAquaticWarningRemaining(WorldTime)),FLinearColor(1.f,0.72f,0.35f),X+8.f,Y+23.f,nullptr,0.82f);
-  HudText(Move.bUnblockable ? TEXT("SWIM AWAY | UNBLOCKABLE") : TEXT("GUARD / PARRY | MOVE CLEAR"),Move.bUnblockable ? FLinearColor(1.f,0.34f,0.30f) : FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,nullptr,0.82f);
+  const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
+  const TCHAR* Defense=Move.bUnblockable?TEXT("UNBLOCKABLE"):TEXT("BLOCKABLE");
+  HudText(FString::Printf(TEXT("%s | %s"),Geometry,Defense),FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudText(FString::Printf(TEXT("%s | %s"),bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),
+      AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC")),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
@@ -4989,7 +5243,15 @@ void AMoonfallCombatHUD::DrawHUD()
    Hero->GetValidatedEquippedTier(0), Hero->GetValidatedEquippedTier(1),
     Hero->GetValidatedEquippedTier(2)),
    FLinearColor(0.85f,0.84f,0.95f), 24.f, HudViewport.Height - 75.f, nullptr, 0.8f);
-  if (Hero->InventoryItemCodes.Num() > 0) {
+  const auto Collected=MoonfallEquipmentLayout::DecodeFullItem(Hero->LastCollectedEquipmentCode);
+  const float PickupAge=WorldTime-Hero->LastCollectedEquipmentAt;
+  if(Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
+      &&FMath::IsFinite(PickupAge)&&PickupAge>=0.f&&PickupAge<=6.f){
+   const FString Gain=Hero->LastCollectedEquipmentGain>0?FString::Printf(TEXT(" | Upgrade +%d"),Hero->LastCollectedEquipmentGain):FString();
+   HudText(FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],
+       InventorySlotNames[Collected.Slot],Collected.Tier,*Gain),
+       FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
+  }else if (Hero->InventoryItemCodes.Num() > 0) {
    HudText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
     RarityNames[Rarity], Hero->LastLootTier, Hero->LastLootUpgrade),
     FLinearColor(0.95f,0.84f,0.47f), 24.f, HudViewport.Height - 55.f, nullptr, 0.8f);

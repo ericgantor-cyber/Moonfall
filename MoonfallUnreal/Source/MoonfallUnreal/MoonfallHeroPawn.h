@@ -319,6 +319,7 @@ public:
  float Oxygen = 100.f;
  // Runtime-derived from validated equipment; shared with the HUD.
  float WaterBreathScale = 1.f;
+ float WaterBreathExertion = 1.f;
  float WaterTonicRemaining = 0.f;
  float WaterSwimScale = 1.f;
  MoonfallFishing::FSession Fishing;
@@ -351,7 +352,11 @@ public:
  void StepProfessionScroll(int32 Direction);
  bool HasWaterProfessionsPage() const;
  void StepCharacterPage(int32 Direction);
- TArray<FVector> NearbyFishingSchools;
+ struct FNearbyFishingSchool {
+  FVector Position=FVector::ZeroVector;
+  int32 Species=-1;
+ };
+ TArray<FNearbyFishingSchool> NearbyFishingSchools;
  float NextFishingSchoolScan=0.f;
  void RefreshFishingSchools(float Now);
  bool CanContinueFishing() const;
@@ -402,15 +407,6 @@ public:
  // Tap-to-toggle vertical swimming; no sustained key hold required.
  int32 WaterVerticalIntent = 0;
  bool CanSteerSwimming() const;
- // Preview-only shoreline recovery. The anchor is transient and captured
- // from a recent grounded position, never from a saved checkpoint.
- FVector WaterRecoveryShore=FVector::ZeroVector;
- double WaterRecoveryShoreAt=-1.0;
- TWeakObjectPtr<class APhysicsVolume> WaterRecoveryVolume;
- bool CanRequestEmergencySurface() const;
- UFUNCTION(BlueprintCallable, Category="Moonfall|Water")
- bool TryEmergencySurface();
- void EmergencySurfaceAction() { TryEmergencySurface(); }
  float DrowningExposureSeconds = 0.f;
  bool bApplyingDrowningDamage = false;
  // One-shot, save-safe placement for arenas spawned after hero BeginPlay.
@@ -890,7 +886,7 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 Salvage = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Economy") int64 WalletCopper=0;
  bool AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss);
- bool AwardSupplyEscortCoins(int32 Region);
+ bool AwardSupplyEscortCoins(int32 Region,bool bRelief=false,bool* OutCommitted=nullptr);
  FString GetWalletText() const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootRarity = 0;
  // Trait codes: 0 none, 1 force, 2 ward, 3 focus.
@@ -901,16 +897,27 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootTier = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootSlot = 0;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 LastLootUpgrade = 0;
+ // Confirmed collection feedback is transient and independent of drop rolls.
+ int32 LastCollectedEquipmentCode=0;
+ int32 LastCollectedEquipmentGain=0;
+ float LastCollectedEquipmentAt=-1000.f;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") TArray<int32> InventoryItemCodes;
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetLooseRuneCount(int32 RuneId) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
+ int32 GetJewelcraftingRankProgress() const;
+ int32 GetUnlockedRuneRecipeCount() const;
+ int32 GetNextRuneUnlockRank() const;
+ int32 GetCraftsUntilJewelcraftingRank(int32 Rank) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRuneBatch(int32 RuneId,int32 Count);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool ChangeBagRune(int32 Index,int64 ExpectedInstanceId,int32 SocketIndex,int32 RuneId);
  bool bRunePanelOpen=false,bRuneForgeMode=false;
  int64 RunePanelInstance=0;
  int32 RunePanelSocket=0,RunePanelChoice=0;
+ int32 RuneForgeQuantity=1;
+ int32 GetAvailableRuneForgeQuantity() const;
  FString RunePanelFeedback;
  bool IsRunePanelOpen() const;
  int32 GetRunePanelBagIndex() const;
@@ -922,6 +929,7 @@ public:
  void StepRunePanelChoice(int32 Direction);
  void StepRunePanelSocket(int32 Direction);
  void ToggleRuneForgeMode();
+ FString GetRunePanelActionBlocker() const;
  void ConfirmRunePanel();
  bool HandleRunePanelPointer();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Loot") int32 BagCapacity=MoonfallMoney::BagStart;
@@ -989,6 +997,26 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") TArray<int64> ExploredZoneFogMasks;
  UFUNCTION(BlueprintPure, Category="Moonfall|Atlas") bool HasExploredAtlasCell(int32 Zone, int32 Column, int32 Row) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Atlas") void ToggleAtlas();
+ int32 GetMasterMenuPage() const;
+ bool SelectMasterMenuPage(int32 Target);
+ void PreviousMasterMenuPage();
+ void NextMasterMenuPage();
+ bool HandleMasterMenuPointer();
+ int32 GetMasterMenuFocusPage() const;
+ void ToggleMasterMenuFocus();
+ void ClearMasterMenuFocus();
+ bool StepMasterMenuFocus(int32 Direction);
+ bool StepMasterMenuFocusVertical(int32 Direction);
+ bool ConfirmMasterMenuFocus();
+ bool HandleMasterMenuShortcut(int32 Target);
+ int32 MasterMenuFocusOwner=INDEX_NONE,MasterMenuFocusSelection=INDEX_NONE;
+ // Transient navigation bookmarks; never serialized with hero progression.
+ int32 MasterMenuQuestBookmark=INDEX_NONE;
+ int32 MasterMenuTalentBookmark=INDEX_NONE,MasterMenuTalentFirstTier=1;
+ int32 MasterMenuCharacterBookmark=0,MasterMenuProfessionScroll=0;
+ int32 MasterMenuChronicleRegion=INDEX_NONE,MasterMenuChronicleChapter=INDEX_NONE;
+ bool bMasterMenuChronicleFocused=false;
+ void RestoreMasterMenuBookmark(int32 Target);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bInventoryOpen = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bCharacterStatsOpen = false;
  // Separate spell book page inside the existing B/Select inventory modal.

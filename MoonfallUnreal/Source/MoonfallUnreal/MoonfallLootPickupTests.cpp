@@ -1,0 +1,26 @@
+#include "MoonfallLootPickupPolicy.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include <limits>
+#include <algorithm>
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallLootPickupOrderTest,"Moonfall.Inventory.NearestPickupOrder",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FMoonfallLootPickupOrderTest::RunTest(const FString& Parameters)
+{
+ using namespace MoonfallLootPickup;
+ FOrder Drops[]={{62500,4},{100,9},{100,2},{1,8},{-1,1},{std::numeric_limits<double>::quiet_NaN(),0}};
+ std::sort(Drops,Drops+6,Before);
+ const unsigned Expected[]={8,2,9,4,0,1};
+ for(int I=0;I<6;++I)TestEqual(TEXT("Deterministic pickup order"),Drops[I].Identity,Expected[I]);
+ TestFalse(TEXT("Equal candidate never precedes itself"),Before(Drops[0],Drops[0]));
+ TestFalse(TEXT("Beyond reach"),Valid({62501,3}));
+ TestTrue(TEXT("Automatic scarce bag prioritizes quality"),PrioritizeQuality(true,1,3));
+ TestFalse(TEXT("Manual pickup retains distance"),PrioritizeQuality(false,1,3));
+ TestFalse(TEXT("Enough capacity retains distance"),PrioritizeQuality(true,3,3));
+ TestTrue(TEXT("Legendary before common when scarce"),QualityBefore({500,1},{5,1},{100,2},{0,25}));
+ TestTrue(TEXT("Tier breaks rarity tie"),QualityBefore({500,1},{3,20},{100,2},{3,10}));
+ TestTrue(TEXT("Distance breaks equal quality tie"),QualityBefore({100,2},{3,20},{500,1},{3,20}));
+ TestFalse(TEXT("Out of range never wins on quality"),QualityBefore({62501,1},{5,25},{100,2},{0,1}));
+ return true;
+}
+#endif

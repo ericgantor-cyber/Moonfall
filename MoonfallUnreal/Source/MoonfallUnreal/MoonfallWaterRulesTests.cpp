@@ -75,6 +75,15 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Three pieces increase speed"),FMath::IsNearlyEqual(SetSwimMultiplier(1.30f,3),1.40f));
     TestTrue(TEXT("Set breath remains bounded"),FMath::IsNearlyEqual(SetBreathMultiplier(2.6f,3),2.86f));
     TestTrue(TEXT("Drain reflects set bonus"),FMath::IsNearlyEqual(EffectiveDrain(2.86f),100.f/514.8f));
+    TestEqual(TEXT("Resting oxygen unchanged"),BreathExertion(true,0.f,200.f,false),1.f);
+    TestEqual(TEXT("Air pocket ignores exertion"),BreathExertion(false,200.f,200.f,true),1.f);
+    TestTrue(TEXT("Fast swim uses thirty percent more air"),FMath::IsNearlyEqual(BreathExertion(true,200.f,200.f,false),1.3f));
+    TestTrue(TEXT("Combat and swim exertion capped"),FMath::IsNearlyEqual(BreathExertion(true,400.f,200.f,true),1.5f));
+    TestTrue(TEXT("Gear and exertion compose"),FMath::IsNearlyEqual(EffectiveDrain(2.f,1.5f),DrainPerSecond*0.75f));
+    TestTrue(TEXT("Full effort lasts two minutes"),FMath::IsNearlyZero(AdvanceAir(100.f,120.f,true,true,false,1.f,1.5f),0.001f));
+    float EffortExposure=0.f, EffortAir=EffectiveDrain(1.f,1.5f)*0.125f;
+    TestFalse(TEXT("Only depleted exertion fraction counts"),AdvanceBreathFrame(EffortAir,EffortExposure,0.25f,true,true,false,0.f,1.f,1.5f));
+    TestTrue(TEXT("Drowning matches exertion rate"),FMath::IsNearlyEqual(EffortExposure,0.125f));
     TestTrue(TEXT("Critical air triggers tonic"),ShouldUseTonic(10.f,0.f,true,false));
     TestFalse(TEXT("No early tonic"),ShouldUseTonic(11.f,0.f,true,false));
     TestFalse(TEXT("No tonic stacking"),ShouldUseTonic(0.f,1.f,true,false));
@@ -104,6 +113,21 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("No current in grotto"),Input(FVector(-1400,-850,-200),false,false).IsNearlyZero());
     TestTrue(TEXT("No surface drift"),Input(FVector(-700,0,-20),false,false).IsNearlyZero());
     TestTrue(TEXT("No downward current"),Input(FVector(-700,0,-200),false,false).Z==0.0);
+    TestTrue(TEXT("Shallow boundary is calm"),Input(FVector(-700,0,-60),false,false).IsNearlyZero());
+    TestTrue(TEXT("Deep boundary is calm"),Input(FVector(-700,0,-370),false,false).IsNearlyZero());
+    TestTrue(TEXT("Shallow fade midpoint"),FMath::IsNearlyEqual(Input(FVector(-700,0,-90),false,false).Y,0.09));
+    TestTrue(TEXT("Deep fade midpoint"),FMath::IsNearlyEqual(Input(FVector(-700,0,-340),false,false).Y,0.09));
+    TestTrue(TEXT("Lane edge fades smoothly"),FMath::IsNearlyEqual(Input(FVector(-500,0,-200),false,false).Y,0.09));
+    TestTrue(TEXT("Lateral edge fades smoothly"),FMath::IsNearlyEqual(Input(FVector(-700,170,-200),false,false).Y,0.09));
+    TestTrue(TEXT("Central corridor is calm"),Input(FVector(0,0,-200),false,false).IsNearlyZero());
+    TestTrue(TEXT("Symmetric opposing flow"),FMath::IsNearlyEqual(
+        Input(FVector(-600,100,-100),false,false).Y,-Input(FVector(600,100,-100),false,false).Y));
+    for(int32 Z=-370;Z<=-60;Z+=10)
+      for(int32 X=-1200;X<=1200;X+=100)
+      {
+        const FVector Flow=Input(FVector(X,100,Z),false,false);
+        TestTrue(TEXT("Bounded horizontal flow"),!Flow.ContainsNaN()&&Flow.Size()<=MoonfallWaterCurrent::PeakInput+1.e-9&&Flow.Z==0.0);
+      }
     return true;
 }
 #endif
