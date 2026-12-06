@@ -39,6 +39,15 @@ constexpr const char* BondGreeting(int bond,unsigned phase,unsigned seed){
  if(bond>=50)return alternate?"Routine.Attentive.FriendlyWave":"Routine.Attentive.FamiliarNod";
  return alternate?"Routine.Attentive.FamiliarNod":"";
 }
+// Repeat only sustained ordinary activities, not greetings, meals, staff
+// duties, forge actions or emergency presentations.
+constexpr bool RepeatAmbientActivity(std::string_view base,bool calmGuard){
+ return base=="Resident.Work"||base=="Resident.Trade"||base=="Resident.Survey"
+     ||base=="Resident.Idle"||base=="Resident.Socialize"||(base=="Guard.Watch"&&calmGuard);
+}
+inline bool AmbientRepeatReady(double now,double deadline){
+ return std::isfinite(now)&&std::isfinite(deadline)&&now>=0.0&&deadline>=0.0&&now>=deadline;
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
