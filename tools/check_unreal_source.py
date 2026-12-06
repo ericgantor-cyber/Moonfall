@@ -1107,7 +1107,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             "// Wide illustrated Atlas inspired by ink-wash/hand-drawn cartography.", 1)[1]
         # The Options-only wait dialog has its own keyboard controls.
         wait_start = inventory_hud.index("if(Hero->bCelestialWaitOpen){")
-        wait_end = inventory_hud.index("DrawText(bCompactOptions ? TEXT", wait_start)
+        wait_end = inventory_hud.index("\n  }", wait_start) + len("\n  }")
         wait_hud = inventory_hud[wait_start:wait_end]
         self.assertIn("Home/End", wait_hud)
         self.assertIn("DrawLiveMenuHitCue();", wait_hud)
