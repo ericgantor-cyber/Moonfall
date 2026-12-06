@@ -5628,7 +5628,21 @@ void AMoonfallHeroPawn::ToggleQuestLog() {
   ToggleAtlas();
   if(!bAtlasOpen) return;
   bQuestLogOpen=true;
- } else bQuestLogOpen=!bQuestLogOpen;
+ } else {
+  // Returning to the chart from a regional quest selects its named region,
+  // not any hidden dungeon coordinate. Clear stale travel/reader focus.
+  if(bQuestLogOpen&&!HasWaterProfessionsPage()){
+   const int Zone=MoonfallQuestJournal::MapFocusRegion(GetActiveQuestMask(),QuestLogSelection);
+   if(Zone>=0){
+    ResetStrongholdTravelSelection();
+    AtlasSelectedRegion=Zone;
+    AtlasChronicleChapter=-1;
+    bAtlasChronicleFocus=false;
+    AtlasPanY=-2500.f;
+   }
+  }
+  bQuestLogOpen=!bQuestLogOpen;
+ }
  QuestLogSelection=0;
 }
 void AMoonfallHeroPawn::StepQuestLog(int32 Direction) {
