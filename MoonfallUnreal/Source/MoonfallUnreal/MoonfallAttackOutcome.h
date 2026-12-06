@@ -13,6 +13,17 @@ constexpr EResult Classify(bool ReachedAndUnblocked, bool Parried,
  if (HealthLost > 0.f) return EResult::Hit;
  return EResult::Guard;
 }
+// Stable cosmetic identifiers shared by all attack routes. Zero HP loss
+// does not prove a guard occurred (immunity can also prevent damage).
+constexpr const char* PresentationName(EResult Result) {
+ switch(Result){
+ case EResult::Hit:return "Hit";
+ case EResult::Parry:return "Parry";
+ case EResult::Dodge:return "Dodge";
+ case EResult::Guard:return "NoDamage";
+ default:return "Miss";
+ }
+}
 constexpr bool MayPlayHitSound(EResult Result) { return Result == EResult::Hit; }
 constexpr bool MayPlayParrySound(EResult Result) { return Result == EResult::Parry; }
 } // namespace MoonfallAttackOutcome
