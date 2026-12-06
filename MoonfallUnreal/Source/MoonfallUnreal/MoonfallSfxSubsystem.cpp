@@ -299,9 +299,20 @@ void UMoonfallSfxSubsystem::PlayDialogue(APawn* Listener,AActor* Speaker,USoundB
  }
  RefreshDialogueMix();
 }
+void UMoonfallSfxSubsystem::StopManagedLayer(TObjectPtr<UAudioComponent>& Layer,TObjectPtr<UAudioComponent>& Retiring,FName& Current){
+ if(IsValid(Layer.Get()))Layer->Stop();
+ if(IsValid(Retiring.Get()))Retiring->Stop();
+ Layer=nullptr;Retiring=nullptr;Current=NAME_None;
+}
 void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  AmbienceVolume=FMath::Clamp(Volume,0.f,1.f);
+ if(AmbienceVolume*MasterVolume<=0.f){
+  StopManagedLayer(RegionAmbience,RetiringRegionAmbience,RegionAmbienceCue);
+  StopManagedLayer(WeatherAmbience,RetiringWeatherAmbience,WeatherAmbienceCue);
+  return;
+ }
+ if(RegionAmbienceCue.IsNone())NextAmbienceRefresh=-1.0;
  if(IsValid(RegionAmbience.Get()))RegionAmbience->SetVolumeMultiplier(.20f*AmbienceVolume*MasterVolume*DialogueAmbienceGain());
  if(IsValid(WeatherAmbience.Get()))WeatherAmbience->SetVolumeMultiplier(.16f*AmbienceVolume*MasterVolume*DialogueAmbienceGain());
  if(IsValid(RetiringRegionAmbience.Get()))RetiringRegionAmbience->SetVolumeMultiplier(.20f*AmbienceVolume*MasterVolume*DialogueAmbienceGain());
@@ -310,6 +321,11 @@ void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
 void UMoonfallSfxSubsystem::SetMusicVolume(float Volume){
  if(!IsInGameThread()||!FMath::IsFinite(Volume))return;
  MusicVolume=FMath::Clamp(Volume,0.f,1.f);
+ if(MusicVolume*MasterVolume<=0.f){
+  StopManagedLayer(MusicLayer,RetiringMusic,MusicCue);
+  return;
+ }
+ if(MusicCue.IsNone())NextAmbienceRefresh=-1.0;
  if(IsValid(MusicLayer.Get()))MusicLayer->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume*DialogueMusicGain());
  if(IsValid(RetiringMusic.Get()))RetiringMusic->SetVolumeMultiplier(.30f*MusicVolume*MasterVolume*DialogueMusicGain());
 }
@@ -565,7 +581,10 @@ void UMoonfallSfxSubsystem::UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Lay
 void UMoonfallSfxSubsystem::UpdateMusicLayer(FName Desired){
  constexpr float FadeSeconds=.65f;
  const float Gain=.30f*MusicVolume*MasterVolume*DialogueMusicGain();
- if(Gain<=0.f)Desired=NAME_None;
+ if(Gain<=0.f){
+  StopManagedLayer(MusicLayer,RetiringMusic,MusicCue);
+  return;
+ }
  if(IsValid(RetiringMusic.Get())&&!RetiringMusic->IsPlaying())RetiringMusic=nullptr;
  if(MusicCue!=Desired){
   // Exactly one retiring component; rapid changes cannot pile up voices.
