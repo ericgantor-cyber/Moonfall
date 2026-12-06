@@ -10932,14 +10932,21 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
   MasterMenuTalentBookmark=TalentWebSelected;
   MasterMenuTalentFirstTier=FMath::Clamp(TalentWebFirstTier,1,MoonfallTalentWeb::MaxTier);
  }
+ if(Current==Character){
+  MasterMenuCharacterBookmark=bCharacterProfessionsPageOpen?3:bCharacterRepPageOpen?2:bCharacterRacePageOpen?1:0;
+  MasterMenuProfessionScroll=ProfessionScroll;
+ }
+ if(Current==World){
+  MasterMenuChronicleRegion=AtlasSelectedRegion;
+  MasterMenuChronicleChapter=AtlasChronicleChapter;
+  bMasterMenuChronicleFocused=bAtlasChronicleFocus;
+ }
+ ResetStrongholdTravelSelection();
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  if((Current==World||Current==Quests)&&(Target==World||Target==Quests)){
   ToggleQuestLog();
   if(GetMasterMenuPage()!=Target)return false;
-  if(Target==Quests){
-   const int Row=MoonfallQuestJournal::RowForEntry(GetActiveQuestMask(),MasterMenuQuestBookmark);
-   QuestLogSelection=FMath::Max(0,Row);
-  }
+  RestoreMasterMenuBookmark(Target);
   return true;
  }
  if((Current==Inventory||Current==Character||Current==Abilities)
@@ -10953,7 +10960,9 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
   bCharacterProfessionsPageOpen=false;
   if(Target==Character)ToggleCharacterStats();
   else if(Target==Abilities)ToggleSpellBook();
-  return GetMasterMenuPage()==Target;
+  if(GetMasterMenuPage()!=Target)return false;
+  RestoreMasterMenuBookmark(Target);
+  return true;
  }
  if(Current==Skills)ToggleTalentWeb();
  else if(Current==World||Current==Quests)ToggleAtlas();
@@ -10972,7 +10981,29 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
   default:return false;
  }
  if(!IsValid(this)||IsActorBeingDestroyed()||GetMasterMenuPage()!=Target)return false;
- if(Target==Quests){
+ RestoreMasterMenuBookmark(Target);
+ return true;
+}
+void AMoonfallHeroPawn::RestoreMasterMenuBookmark(int32 Target){
+ using namespace MoonfallMasterMenu;
+ if(GetMasterMenuPage()!=Target)return;
+ if(Target==Character){
+  const int Page=CharacterBookmark(MasterMenuCharacterBookmark,HasWaterProfessionsPage());
+  SelectCharacterPage(Page);
+  if(Page==3&&bCharacterProfessionsPageOpen){
+   int32 W=0,H=0;
+   if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+   const auto V=MoonfallMenuScale::Viewport(float(W),float(H));
+   const float PanelH=FMath::Min(860.f,FMath::Max(280.f,V.Height-24.f));
+   ProfessionScroll=MoonfallProfessionUI::Start(MasterMenuProfessionScroll,MoonfallProfessionUI::Rows(PanelH));
+  }
+ }else if(Target==World){
+  const bool bPolitics=MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,
+      static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask))!=nullptr;
+  AtlasChronicleChapter=ChronicleBookmark(MasterMenuChronicleRegion,AtlasSelectedRegion,
+      MasterMenuChronicleChapter,MoonfallChronicleUI::Tabs+(bPolitics?1:0));
+  bAtlasChronicleFocus=bMasterMenuChronicleFocused&&AtlasChronicleChapter!=INDEX_NONE;
+ }else if(Target==Quests){
   const int Row=MoonfallQuestJournal::RowForEntry(GetActiveQuestMask(),MasterMenuQuestBookmark);
   QuestLogSelection=FMath::Max(0,Row);
  }else if(Target==Skills&&MasterMenuTalentBookmark!=INDEX_NONE){
@@ -10983,7 +11014,6 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
   if(Layout.Valid)TalentWebFirstTier=MoonfallTalentWeb::FirstTierForSelection(
       TalentWebSelected,Layout.FirstTier,Layout.VisibleTiers);
  }
- return true;
 }
 int32 AMoonfallHeroPawn::GetMasterMenuFocusPage() const{
  const int32 Current=GetMasterMenuPage();
@@ -11003,6 +11033,7 @@ void AMoonfallHeroPawn::ToggleMasterMenuFocus(){
  if(!MoonfallMasterMenu::FocusLayout(W,H).Valid)return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  bTalentRespecArmed=false;
+ ResetStrongholdTravelSelection();
  // A pending L3 search press belongs to the old page, not the overlay.
  bRuneSearchPress=false;
  MasterMenuFocusOwner=Current;MasterMenuFocusSelection=Current;
