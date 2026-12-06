@@ -20,6 +20,12 @@ namespace MoonfallSupplyEscort {
   return std::isfinite(Distance)&&Distance>=0.0&&Distance<=40.0
       &&std::isfinite(Height)&&std::abs(Height)<=150.0;
  }
+ // Shared abandonment deadline for the simulation and the tracker.
+ inline int ReturnSeconds(double Now,double LastNearby) {
+  if(!std::isfinite(Now)||!std::isfinite(LastNearby)||Now<0.0||LastNearby<0.0||Now<LastNearby)return 0;
+  const double Remaining=20.0-(Now-LastNearby);
+  return Remaining>0.0?static_cast<int>(std::ceil(Remaining)):0;
+ }
  inline int Progress(double Initial,double Remaining) {
   if(!std::isfinite(Initial)||Initial<=0.0||!std::isfinite(Remaining)||Remaining<0.0)return 0;
   if(Remaining>=Initial)return 0;
