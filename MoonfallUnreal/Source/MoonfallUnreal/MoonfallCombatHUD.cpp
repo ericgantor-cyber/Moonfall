@@ -1676,6 +1676,7 @@ void AMoonfallCombatHUD::DrawHUD()
         && AtlasPointerY >= MapTop && AtlasPointerY <= MapTop + MapHeight;
    }
   }
+  const auto TrackedGoals=Hero->GetTrackedQuestMask();
   int32 HoveredDungeonSlot = INDEX_NONE;
   bool bHoveredShrine = false;
   bool bHoveredActiveRespawn = false;
@@ -1715,8 +1716,23 @@ void AMoonfallCombatHUD::DrawHUD()
    if (bAtlasPointerInsideMap && FMath::Abs(AtlasPointerX - MarkerX) <= 10.f
        && FMath::Abs(AtlasPointerY - MarkerY) <= 10.f)
     HoveredDungeonSlot = Slot;
+   const auto BossMark=MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,
+       TrackedGoals.Has(MoonfallQuestJournal::ResidentCount+2*Zone+1),
+       Slot==NearestKnownDungeonSlot);
+   const bool bAccentFits=MoonfallWorldQuest::MarkerFits(MarkerX,MarkerY,
+       MapLeft,MapTop,MapWidth,MapHeight,9.0);
    if (Slot == NearestKnownDungeonSlot)
-    DrawRect(FLinearColor(0.96f, 0.72f, 0.33f), MarkerX - 7.f, MarkerY - 7.f, 14.f, 14.f);
+    if(MoonfallWorldQuest::MarkerFits(MarkerX,MarkerY,MapLeft,MapTop,MapWidth,MapHeight,7.0))
+     DrawRect(FLinearColor(0.96f, 0.72f, 0.33f), MarkerX - 7.f, MarkerY - 7.f, 14.f, 14.f);
+   // Four white corner ticks distinguish tracked bosses by shape, not color alone.
+   if(bAccentFits&&MoonfallWorldQuest::HasTrackedAccent(BossMark)){
+    const FLinearColor QuestInk(0.96f,0.93f,0.77f);
+    for(int SX=-1;SX<=1;SX+=2)
+     for(int SY=-1;SY<=1;SY+=2){
+      DrawRect(QuestInk,MarkerX+(SX<0?-9.f:6.f),MarkerY+(SY<0?-9.f:7.f),3.f,2.f);
+      DrawRect(QuestInk,MarkerX+(SX<0?-9.f:7.f),MarkerY+(SY<0?-9.f:6.f),2.f,3.f);
+     }
+   }
    DrawRect(bCleared ? FLinearColor(0.24f, 0.65f, 0.46f)
      : FLinearColor(0.33f, 0.58f, 0.86f),
      MarkerX - 4.f, MarkerY - 4.f, 8.f, 8.f);
@@ -1960,7 +1976,6 @@ void AMoonfallCombatHUD::DrawHUD()
     for(int Chamber=1;Chamber<=12;++Chamber)
      TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
     const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
-    const auto TrackedGoals=Hero->GetTrackedQuestMask();
     const bool bTrackedBoss=!bDungeonCleared&&TrackedGoals.Has(
        MoonfallQuestJournal::ResidentCount+2*(HoveredDungeonSlot/5)+1);
     FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
@@ -1980,8 +1995,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.91f, 0.78f, 0.52f),
       MapLeft + MapWidth - 19.f, MapTop + 27.f, 2.f, 12.f);
   // Readable in every region, including ones with no discovered entrances.
-  DrawText(MapWidth >= 430.f ? TEXT("Gold: hero / goal | cyan: shrine | violet: respawn")
-      : TEXT("Gold: hero / goal | cyan: shrine"),
+  DrawText(MapWidth >= 430.f ? TEXT("Gold: hero / goal | corners: tracked | cyan: shrine | violet: respawn")
+      : TEXT("Gold: goal | corners: tracked"),
       FLinearColor(0.82f, 0.77f, 0.67f), MapLeft, MapTop + MapHeight + 5.f,
       nullptr, Scale * 0.68f);
   if (NearestKnownDungeonSlot != INDEX_NONE) {
