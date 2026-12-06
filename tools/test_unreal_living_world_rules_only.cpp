@@ -151,6 +151,17 @@ int main() {
     }
     assert(MoonfallWorldPolicy::ExpressionFade(std::numeric_limits<double>::quiet_NaN())==0.f);
     assert(MoonfallWorldPolicy::ExpressionFade(std::numeric_limits<double>::infinity())==0.f);
+    for(int a=-20;a<=80;a+=10)for(int b=-20;b<=80;b+=10)for(unsigned roll=0;roll<100;++roll){
+        using namespace MoonfallWorldPolicy;
+        const auto profile=PersonalityFor(1);
+        const bool allowed=MayJoinPublicConversation(true,true,true,a,a,b,b,profile,roll);
+        if(a<0||b<0||(a<15&&b<15))assert(!allowed);
+        assert(!MayJoinPublicConversation(false,true,true,a,a,b,b,profile,roll));
+        assert(!MayJoinPublicConversation(true,false,true,a,a,b,b,profile,roll));
+        assert(!MayJoinPublicConversation(true,true,false,a,a,b,b,profile,roll));
+    }
+    assert(MoonfallWorldPolicy::MayJoinPublicConversation(true,true,true,60,60,60,60,MoonfallWorldPolicy::PersonalityFor(1),0));
+    assert(!MoonfallWorldPolicy::MayJoinPublicConversation(true,true,true,60,-1,60,60,MoonfallWorldPolicy::PersonalityFor(1),0));
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
