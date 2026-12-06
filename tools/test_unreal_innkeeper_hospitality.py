@@ -96,6 +96,22 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
         self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
 
+    def test_served_patrons_finish_eating_and_drinking_without_another_order(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertLess(block.index("RecordInnService("),block.index("LastInnServingAt=Now;"))
+        self.assertIn("LastServedInnVisit==Visit&&!bWaitingForPantry",block)
+        self.assertIn("ServingPresentationActive(Patron,Now,LastInnServingAt)",block)
+        self.assertEqual(block.count("RecordInnService("),1)
+        self.assertIn('LivingIntent=TEXT("Relaxing after Inn Meal")',npc)
+        self.assertIn('LivingIntent=TEXT("Socializing after Inn Drink")',npc)
+        self.assertIn('bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat"))',npc)
+        self.assertIn('bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink"))',npc)
+        self.assertIn("Now-ServedAt<Duration",policy)
+        self.assertIn("!ServingPresentationActive(PatronActivity::Meal,22.f,10.f)",policy)
+        self.assertIn("!ServingPresentationActive(PatronActivity::Drink,18.f,10.f)",policy)
+
     def test_confirmed_inn_servings_update_nutrition_only_after_stock_commit(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
