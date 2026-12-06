@@ -42,6 +42,10 @@ public:
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
+ // Actual recent routine displacement in actor-local centimeters, not velocity.
+ // Returns false after the short presentation window; no NPC Tick required.
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Presentation")
+ bool GetRecentRoutineMotion(FVector& LocalDisplacement, float& SecondsSinceStep) const;
  // Indirect reports are not firsthand danger and cannot trigger arrest or combat.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  bool bReviewingCombatReport=false;
@@ -60,6 +64,8 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  FName LastRoutinePresentationCue = NAME_None;
+ FVector LastRoutineWorldDisplacement = FVector::ZeroVector;
+ double LastRoutineMotionAt = -1.0;
  void UpdateRoutinePresentation(FName Cue);
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
