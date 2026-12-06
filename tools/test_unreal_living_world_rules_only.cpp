@@ -219,6 +219,20 @@ int main() {
             assert(std::string_view(PeerDialogueLine("Romantic",context,0))!=PeerDialogueLine("Polite",context,0));
         }
     }
+    for(int stage=0;stage<=3;++stage)for(int day=-1;day<=720;++day)for(int choice=0;choice<8;++choice){
+        using namespace MoonfallWorldPolicy;
+        const double age=day<0?-1.0:day*PartnershipDaySeconds;
+        assert(bool(*PartnerAnniversaryReply(stage,age,choice))==(stage==3&&choice==7&&day>0&&day%30==0));
+    }
+    using namespace MoonfallWorldPolicy;
+    assert(AdvancePartnershipAge(3,-1.0,.25)==-1.0);
+    assert(AdvancePartnershipAge(3,0.0,10.0)==.25);
+    assert(AdvancePartnershipAge(3,PartnershipAgeCap,.25)==PartnershipAgeCap);
+    assert(AdvancePartnershipAge(3,10.0,std::numeric_limits<double>::infinity())==10.0);
+    assert(AdvancePartnershipAge(3,10.0,-1.0)==10.0);
+    assert(!ValidPartnershipAge(3,std::numeric_limits<double>::quiet_NaN()));
+    assert(!ValidPartnershipAge(2,0.0));
+    assert(PartnershipDays(3,-1.0)==-1);
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
