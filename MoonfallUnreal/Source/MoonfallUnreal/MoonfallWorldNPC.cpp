@@ -670,7 +670,7 @@ float AMoonfallWorldNPC::GetInnOrderWait(float Now,int32 Portions) const{
   return FMath::Min(Restock,CookRemaining);
  return Restock;
 }
-void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
+void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied,bool bPreferInnMeal,bool bPreferInnDrink){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
  const auto Weather=MoonfallLivingSimulation::WeatherFor(Region,MoonfallLivingSimulation::Phase(Now,360.f));
@@ -678,13 +678,16 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
   ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct"))),false,true);
  FoodDiet=static_cast<int32>(MealPlan.Diet);
  const bool bSafe=!bOccupied&&!bCompanionDowned&&Now-LastDangerAt>=20.f&&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65;
- const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,Nutrition,MealPlan,Now,bSafe,true,FoodPortion,bFoodGenerated);
+ const bool bOrdinaryDiet=MealPlan.Diet!=MoonfallAINutrition::EDiet::Essence;
+ const bool bDeferMeal=MoonfallAINutrition::DeferPersonalServing(Nutrition,Now,bOrdinaryDiet&&bPreferInnMeal);
+ const bool bMealAllowed=MoonfallAIFoodSource::Prepare(this,Nutrition,MealPlan,Now,bSafe&&!bDeferMeal,true,FoodPortion,bFoodGenerated);
  const bool bFinished=MoonfallAINutrition::Advance(Nutrition,MealPlan,Now,bMealAllowed)&&MoonfallAIFoodSource::Finish(this,Nutrition,Now,FoodPortion,bFoodGenerated);
  bEatingMeal=Nutrition.Eating;bUsingFoodSource=bEatingMeal&&FoodPortion.IsValid();MealsEaten=static_cast<int32>(Nutrition.Meals);
  const bool bEssence=MealPlan.Diet==MoonfallAINutrition::EDiet::Essence;
  const auto DrinkPlan=MoonfallAINutrition::Hydration(ResidentId.IsNone()?GetUniqueID():GetTypeHash(ResidentId),false,bEssence,true,false);
  DrinkKind=static_cast<int32>(MoonfallAINutrition::DrinkKind(false,bEssence));
- const bool bCanDrink=bSafe&&!bEatingMeal&&!bFinished;
+ const bool bDeferDrink=MoonfallAINutrition::DeferPersonalServing(Hydration,Now,bOrdinaryDiet&&bPreferInnDrink);
+ const bool bCanDrink=bSafe&&!bEatingMeal&&!bFinished&&!bDeferDrink;
  bUsingWaterSource=false;
  if(bCanDrink&&!bEssence&&Hydration.Due>=0.f&&Now>=Hydration.Due){
   if(Now>=NextDrinkSourceScanAt&&!Hydration.Eating){
