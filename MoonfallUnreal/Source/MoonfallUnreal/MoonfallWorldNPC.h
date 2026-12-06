@@ -60,6 +60,8 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  float NextLocalWelfareRefreshAt=-1.f;
+ // Transient regional concern, updated only by the existing resident pulse.
+ int32 RegionalConcernBand=0;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:
  // Only the currently recruited or returning follower is advanced by the director.

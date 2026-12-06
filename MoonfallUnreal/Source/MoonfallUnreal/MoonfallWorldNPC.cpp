@@ -13,6 +13,7 @@
 #include "CollisionShape.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallRegionalRecoveryPolicy.h"
 #include "MoonfallNpcDecisionPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
@@ -278,12 +279,15 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  using RegionRole=MoonfallLivingSimulation::ERole;
  const RegionRole Role=bGuard?RegionRole::Guard:IsMerchantServiceRole(SocialRole)?RegionRole::Merchant:
      SocialRole==FName(TEXT("Scout"))?RegionRole::Scout:RegionRole::Citizen;
- const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
+ const int32 RawRegionalDanger=GetLocalRegionalDanger();
+ RegionalConcernBand=MoonfallRegionalRecovery::Band(RawRegionalDanger,RegionalConcernBand);
+ const int32 RoutineDanger=MoonfallRegionalRecovery::EffectiveDanger(RawRegionalDanger,RegionalConcernBand);
+ const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,RoutineDanger,
      !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
  const bool bRegionalHome=Regional==RegionRoutine::ReturnHome;
  const bool bRegionalWatch=Regional==RegionRoutine::GuardWatch;
  const bool bRegimeWatch=bGuard&&bUsePersonalityRoutines
-    &&MoonfallLivingSimulation::RegimeGuardWatch(CachedChronicleRegime,GetLocalRegionalDanger(),
+    &&MoonfallLivingSimulation::RegimeGuardWatch(CachedChronicleRegime,RoutineDanger,
        !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
  // Material state follows the existing routine; this is not a new AI decision.
  if (GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) && CharacterRig->bRigAvailable
@@ -520,9 +524,21 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
  if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
      LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
- const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,GetLocalRegionalDanger(),
-     !MoonfallLivingSimulation::Severe(Weather));
- if(bRegionalIntent&&Regional!=MoonfallLivingSimulation::ERegionalRoutine::Normal)return LivingIntent;
+ const int32 RawDanger=GetLocalRegionalDanger();
+ const int32 Band=MoonfallRegionalRecovery::Band(RawDanger,RegionalConcernBand);
+ const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,
+     MoonfallRegionalRecovery::EffectiveDanger(RawDanger,Band),!MoonfallLivingSimulation::Severe(Weather));
+ // Derive the label from the same recovery policy as movement; do not
+ // report yesterday's high-alert activity after the danger tier changes.
+ if(bRegionalIntent){
+  using R=MoonfallLivingSimulation::ERegionalRoutine;
+  switch(Regional){
+   case R::GuardWatch:return TEXT("Regional Watch");
+   case R::ReturnHome:return TEXT("Staying Near Home");
+   case R::CautiousWork:return TEXT("Cautious Work");
+   default:break;
+  }
+ }
  // Only ordinary residents expose the new activity in the existing HUD.
  // Fresh danger/weather and authored specialist roles take precedence.
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Guard && bReviewingCombatReport) {
