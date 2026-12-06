@@ -2,6 +2,7 @@
 // No Unreal headers, actors, save files, UI, or player state are involved.
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingWorldRules.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAINutrition.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingWorldPolicy.h"
 #include <limits>
 #include <cassert>
 #include <iostream>
@@ -133,6 +134,23 @@ int main() {
     assert(!N::RecordExternalServing(hunger,invalid,due+4.f));
     assert(hunger.LastExternalServing==due+3.f);
 
+    for(const char* reaction:{"","Pleased","Comfortable","Reassured","Hopeful","Concerned","Jealous","Annoyed","Tense","Disappointed"})
+        for(const char* mood:{"Calm","Warm","Loyal","Uneasy","Afraid","Vigilant","Wary","Resentful","Hateful"})
+            for(bool alert:{false,true}){
+                const auto signal=MoonfallWorldPolicy::ResidentExpression(reaction,mood,alert);
+                assert(signal.Weight>=0.f&&signal.Weight<=1.f);
+                if(alert)assert(std::string_view(signal.Body)=="Alert");
+                if(signal.Weight==0.f)assert(!*signal.Face&&!*signal.Body);
+                else assert(*signal.Face&&*signal.Body);
+            }
+    for(int ms=-1000;ms<=4000;ms+=10){
+        const float fade=MoonfallWorldPolicy::ExpressionFade(ms/1000.0);
+        assert(fade>=0.f&&fade<=1.f);
+        if(ms<=0)assert(fade==0.f);
+        if(ms>=2000)assert(fade==1.f);
+    }
+    assert(MoonfallWorldPolicy::ExpressionFade(std::numeric_limits<double>::quiet_NaN())==0.f);
+    assert(MoonfallWorldPolicy::ExpressionFade(std::numeric_limits<double>::infinity())==0.f);
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
