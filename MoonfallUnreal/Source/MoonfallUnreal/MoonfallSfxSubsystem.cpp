@@ -457,9 +457,8 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  UAudioComponent* Voice=bLocal2D?UGameplayStatics::SpawnSound2D(World,Sound,Gain,SafePitch):
   UGameplayStatics::SpawnSoundAtLocation(World,Sound,Position,FRotator::ZeroRotator,Gain,SafePitch,0.f,SpatialAttenuation.Get());
  if(IsValid(Voice)){
-  Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
-  if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
-  ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority});
+  ApplySfxFilter(Voice,bLocal2D);
+  ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority,bLocal2D});
   if(bCritical){
    if(RecentCriticalCues.Num()>=MaxStartsPerWindow)RecentCriticalCues.RemoveAt(0);
    RecentCriticalCues.Add(FRecentCriticalCue{TWeakObjectPtr<AActor>(const_cast<AActor*>(Source)),Cue,Now});
@@ -491,11 +490,15 @@ bool UMoonfallSfxSubsystem::IsDungeonInterior(const FVector& Position) const{
  }
  return false;
 }
+void UMoonfallSfxSubsystem::ApplySfxFilter(UAudioComponent* Voice,bool bLocal2D) const{
+ if(!IsValid(Voice))return;
+ // World acoustics affect spatial sounds, not direct player feedback.
+ const bool bFiltered=!bLocal2D&&(bListenerSubmerged||bListenerInDungeon);
+ Voice->SetLowPassFilterEnabled(bFiltered);
+ if(bFiltered)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
+}
 void UMoonfallSfxSubsystem::UpdateSfxFilters(){
- for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Component.Get()){
-  Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
-  if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
- }
+ for(const auto& Entry:ActiveSfx)ApplySfxFilter(Entry.Component.Get(),Entry.bLocal2D);
 }
 void UMoonfallSfxSubsystem::ClearReverb(){
  if(ActiveReverbMode!=0&&GetWorld())
@@ -596,7 +599,9 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  const double Now=World->GetTimeSeconds();
  if(!FMath::IsFinite(Now)){ClearDialogue();StopAmbience();return;}
  if(IsValid(DialogueVoice.Get())&&IsDialogueExpired(World->GetAudioTimeSeconds()))ClearDialogue();
- if(Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
+ // Water entry/exit is an explicit state transition; do not delay it by the ambient poll interval.
+ const bool bWaterTransition=bSubmerged!=bListenerSubmerged;
+ if(!bWaterTransition&&Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
  NextAmbienceRefresh=Now+.5;
  if(!IsValid(DialogueVoice.Get())||!DialogueVoice->IsPlaying()||DialogueListener.Get()!=Listener||!DialogueSpeaker.IsValid()||!bEnabled)ClearDialogue();
  else RefreshDialogueMix();
