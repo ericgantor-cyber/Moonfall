@@ -220,17 +220,45 @@ void AMoonfallCombatHUD::DrawHUD()
  const bool bTabFocus=MoonfallMasterMenu::ValidPage(FocusPage);
  const auto Tabs=bTabFocus?MoonfallMasterMenu::FocusLayout(Canvas->SizeX,Canvas->SizeY):MoonfallMasterMenu::Resolve(Canvas->SizeX,Canvas->SizeY,MenuPage);
  if(Tabs.Valid){
-  if(bTabFocus){
-   DrawRect(FLinearColor(0.012f,0.022f,0.033f,0.92f),0.f,0.f,Canvas->SizeX,Canvas->SizeY);
-   const float Span=Tabs.W*Tabs.Columns;
-   DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
-   DrawText(TEXT("MOONFALL  /  MENU NAVIGATION"),FLinearColor(0.94f,0.84f,0.61f),Tabs.X,Tabs.Y-32.f*Tabs.Scale,nullptr,0.88f*Tabs.Scale);
-   DrawText(TEXT("D-pad / LB-RB / PgUp-PgDn / Home-End"),
-     FLinearColor(0.85f,0.89f,0.94f),Tabs.X,Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns)+10.f*Tabs.Scale,nullptr,0.70f*Tabs.Scale);
-    DrawText(TEXT("A / Enter: open   B / Esc: back"),FLinearColor(0.85f,0.89f,0.94f),Tabs.X,Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns)+26.f*Tabs.Scale,nullptr,0.70f*Tabs.Scale);
-  }
   static const TCHAR* Names[]={TEXT("ABILITIES"),TEXT("SKILLS"),TEXT("INVENTORY"),TEXT("CHARACTER"),TEXT("WORLD"),TEXT("QUESTS")};
   static const TCHAR* ShortNames[]={TEXT("SPELLS"),TEXT("SKILLS"),TEXT("BAG"),TEXT("HERO"),TEXT("WORLD"),TEXT("QUESTS")};
+  static const TCHAR* Shortcuts[]={TEXT("P"),TEXT("K"),TEXT("B / I"),TEXT("C"),TEXT("J"),TEXT("L")};
+  static const TCHAR* Descriptions[]={
+   TEXT("Review spells and assign your magical abilities."),
+   TEXT("Explore talent branches and spend earned skill points."),
+   TEXT("Inspect gear, manage items, and improve equipment."),
+   TEXT("Review attributes, ancestry, reputation and professions."),
+   TEXT("Explore the atlas, discovered locations and travel routes."),
+   TEXT("Review active objectives and manage quest tracking.")};
+  if(bTabFocus){
+   DrawRect(FLinearColor(0.012f,0.022f,0.033f,0.92f),0.f,0.f,Canvas->SizeX,Canvas->SizeY);
+   const float Span=Tabs.W*Tabs.Columns-4.f*Tabs.Scale;
+   const auto FitText=[this,&Tabs](const FString& Label,const FLinearColor& Color,float X,float Y,float Width,float BaseSize){
+    if(Width<=0.f)return;
+    float TW=0,TH=0,Size=BaseSize*Tabs.Scale;
+    GetTextSize(Label,TW,TH,nullptr,Size);
+    if(TW>Width&&TW>0.f)Size*=Width/TW;
+    DrawText(Label,Color,X,Y,nullptr,Size);
+   };
+   const FLinearColor Pale(0.85f,0.89f,0.94f);
+   const FLinearColor Accent(0.94f,0.84f,0.61f);
+   DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
+   const auto Detail=MoonfallMasterMenu::FocusDetails(Tabs);
+   if(Detail.W>0.f){
+    DrawRect(FLinearColor(0.035f,0.075f,0.10f,0.98f),Detail.X,Detail.Y,Detail.W,Detail.H);
+    DrawRect(Accent,Detail.X,Detail.Y,3.f*Tabs.Scale,Detail.H);
+    const float TextX=Detail.X+12.f*Tabs.Scale,TextW=Detail.W-24.f*Tabs.Scale;
+    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent,TextX,Detail.Y+8.f*Tabs.Scale,TextW,1.05f);
+    FitText(Descriptions[FocusPage],Pale,TextX,Detail.Y+32.f*Tabs.Scale,TextW,0.85f);
+    FitText(FString::Printf(TEXT("Current: %s    |    Direct shortcut: %s"),Names[MenuPage],Shortcuts[FocusPage]),
+        Pale,TextX,Detail.Y+56.f*Tabs.Scale,TextW,0.72f);
+   }else{
+    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent, Tabs.X,Tabs.Y-32.f*Tabs.Scale,Span,0.88f);
+   }
+   const float HintY=Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns);
+   FitText(TEXT("D-pad / LB-RB / PgUp-PgDn / Home-End"),Pale,Tabs.X,HintY+10.f*Tabs.Scale,Span,0.70f);
+   FitText(TEXT("A / Enter: open   B / Esc: back"),Pale,Tabs.X,HintY+26.f*Tabs.Scale,Span,0.70f);
+  }
   const FLinearColor Gold(0.91f,0.77f,0.47f,1.f);
   const auto* PC=GetOwningPlayerController();
   float MX=0,MY=0;
