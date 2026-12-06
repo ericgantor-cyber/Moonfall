@@ -8743,8 +8743,8 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
  if(Region<0||Region>=MoonfallLivingSimulation::RegionCount||!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
-    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
-    ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
+    ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return false;
+ const bool bPoliticalReward=MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask));
  // Each completed delivery is a good deed; the coin bonus remains once
  // per region. A full wallet must not prevent earning good alignment.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
@@ -8753,7 +8753,7 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
  const int32 BeforeAlignment=MoralityAlignment;
  const int64 Before=WalletCopper;
  MoonfallMoney::FWallet Wallet{Before};
- const bool bPaid=!(BeforeMask&Bit)
+ const bool bPaid=bPoliticalReward&&!(BeforeMask&Bit)
      &&Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before));
  if(bPaid){
   WalletCopper=Wallet.Copper;

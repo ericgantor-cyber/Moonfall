@@ -122,7 +122,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
    const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
    const int Danger=GetRegionalDanger(ActiveSupplyRegion);
    const TCHAR* Hold=MoonfallLivingSimulation::Severe(Weather)?TEXT("WEATHER HOLD"):
-      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=35?TEXT("DANGER HOLD"):nullptr;
+      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):nullptr;
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
         HeroLocation.Z-Active->GetActorLocation().Z);
@@ -1528,7 +1528,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     case MoonfallLivingSimulation::EEvent::Merchant:
      Visitor->DisplayName=FText::FromString(bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
      Visitor->SocialRole=FName(TEXT("Merchant"));
-     Visitor->Greeting=FText::FromString(MerchantGreetings[DialogueVariant]);
+     Visitor->Greeting=FText::FromString(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)&&!bTradePact?TEXT("I am carrying supplies along this road. Stay close if you would like to help me reach my destination."):MerchantGreetings[DialogueVariant]);
      break;
     case MoonfallLivingSimulation::EEvent::Patrol:
      Visitor->DisplayName=FText::FromString(Territory.Defense>=65?TEXT("Regional Defense Patrol"):TEXT("Passing Patrol"));
@@ -1612,8 +1612,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyDestination=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
- if(Event==MoonfallLivingSimulation::EEvent::Merchant&&bTradePact&&
-    MoonfallLivingSimulation::CanAdvanceCaravan(CurrentWeather,Danger,false,false)){
+ if(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)){
   const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
    if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned))Trader->bSupplyCaravan=true;

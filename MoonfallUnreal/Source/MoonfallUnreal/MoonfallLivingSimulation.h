@@ -459,8 +459,19 @@ constexpr float CaravanDestinationX(float start,int zone,float direction){
    RegionFromWorldX(start-(direction<0?-480.f:480.f))==zone?start-(direction<0?-480.f:480.f):start;
 }
 constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
- return !Severe(weather)&&danger>=0&&danger<35&&!conversation&&!combat;
+ return !Severe(weather)&&danger>=0&&danger<65&&!conversation&&!combat;
 }
+// Ordinary routes exist before diplomacy; treaties still enhance established routes.
+constexpr bool CanStartSupplyCaravan(EEvent event,EWeather weather,int danger,bool treaty){
+ return event==EEvent::Merchant&&CanAdvanceCaravan(weather,danger,false,false)
+     &&(treaty||danger<50);
+}
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,40,false));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,50,false));
+static_assert(CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,64,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Clear,65,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Merchant,EWeather::Snow,0,true));
+static_assert(!CanStartSupplyCaravan(EEvent::Patrol,EWeather::Clear,0,true));
 constexpr int DeliveredSupplyPressure(int pressure){return ClampPressure(pressure-4);}
 constexpr bool EscortArrivalEligible(int nearbySteps,int totalSteps){return totalSteps>=3&&nearbySteps>=3&&nearbySteps<=totalSteps&&nearbySteps*2>=totalSteps;}
 static_assert(EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)&&!EscortArrivalEligible(3,7));
