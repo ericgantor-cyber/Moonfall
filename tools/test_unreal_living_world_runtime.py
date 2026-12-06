@@ -509,7 +509,7 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
