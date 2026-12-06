@@ -1255,7 +1255,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
    Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
    Speaker->PresentAffection(Listener,Cue);
    if(IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()&&IsValid(Listener)&&!Listener->IsActorBeingDestroyed()){
+    // The existing mutually willing partner exchange determines eligibility.
+    // Keep the authored Love/Flirt montage and event contract unchanged.
+    const FName HistoryContext=Words==RomanticExchange::Love
+        ?FName(UTF8_TO_TCHAR(PartnerHistoryContext(bRomantic,Mutual,true,PreviousSharedCount,PreviousSharedMask))):Cue;
     SetPeerLine(FName(TEXT("Romantic")),Cue);
+    if(HistoryContext!=Cue){
+     const FTCHARToUTF8 ContextText(*HistoryContext.ToString());
+     Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(PeerDialogueLine("Romantic",ContextText.Get(),SpeakerSeed+ChoiceWindow)));
+    }
     Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Romantic")),Cue);
    }
    return;
