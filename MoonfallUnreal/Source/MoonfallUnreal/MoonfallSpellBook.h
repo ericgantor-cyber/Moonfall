@@ -519,7 +519,9 @@ inline constexpr unsigned TechniqueMaskFor(int School,const MoonfallSkillMastery
  unsigned Mask=0u;
  for(int Other=0;Other<SpellCount;++Other){
   const int Pair=static_cast<int>(ReactionPair(School,Other));
-  if(M::TechniqueFor(Pair,M::Rank(Mastery.ElementXP[School]),M::Rank(Mastery.ElementXP[Other]),Bosses,R,Memory.DiscoveredReactions)!=M::ResearchTechnique::None)
+  // The learned variant belongs only to its designated casting school.
+  // Its reaction partner contributes mastery, not a second equip permission.
+  if(TechniqueSchool(Pair)==School&&M::TechniqueFor(Pair,M::Rank(Mastery.ElementXP[School]),M::Rank(Mastery.ElementXP[Other]),Bosses,R,Memory.DiscoveredReactions)!=M::ResearchTechnique::None)
    Mask|=1u<<Pair;
  }
  return Mask;
