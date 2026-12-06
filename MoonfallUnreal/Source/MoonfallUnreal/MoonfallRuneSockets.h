@@ -430,6 +430,12 @@ struct ForgeProgress {
  static constexpr int MaxCrafts=10000;
  bool Valid()const{return Crafts>=0&&Crafts<=MaxCrafts;}
  int Rank()const{return !Valid()?0:Crafts>=45?10:1+Crafts/5;}
+ int RankProgress()const{return !Valid()?0:Rank()==10?5:Crafts%5;}
+ int CraftsUntilRank(int Required)const{
+  if(!Valid()||Required<1||Required>10)return -1;
+  const int Missing=(Required-1)*5-Crafts;
+  return Missing>0?Missing:0;
+ }
 };
 struct Recipe {
  Rune Output=Rune::Empty,Input=Rune::Empty;
@@ -443,6 +449,21 @@ inline constexpr Recipe ForgeRecipe(Rune Output){
  if(Q==1)return {Output,Rune::Empty,0,Meta?60:Prismatic?45:20,Meta?5:Prismatic?4:1};
  return {Output,AtQuality(Output,Q-1),3,Q==2?30:90,
          Q==2?(Meta?6:Prismatic?5:3):(Meta?10:Prismatic?8:7)};
+}
+inline int UnlockedForgeRecipes(const ForgeProgress& P){
+ if(!P.Valid())return 0;
+ int Count=0;
+ for(int I=1;I<RuneCount;++I)if(ForgeRecipe(static_cast<Rune>(I)).RequiredRank<=P.Rank())++Count;
+ return Count;
+}
+inline int NextForgeUnlockRank(const ForgeProgress& P){
+ if(!P.Valid())return 0;
+ int Next=0;
+ for(int I=1;I<RuneCount;++I){
+  const int Required=ForgeRecipe(static_cast<Rune>(I)).RequiredRank;
+  if(Required>P.Rank()&&(!Next||Required<Next))Next=Required;
+ }
+ return Next;
 }
 enum class ActionStatus { Ready, Invalid, Rank, Salvage, Ingredients, Full, EmptySocket, AlreadySocketed, NoRune, Incompatible };
 inline ActionStatus ForgeStatus(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output){

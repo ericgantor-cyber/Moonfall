@@ -905,6 +905,10 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Loot") int64 GetBagItemInstanceId(int32 Index) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetLooseRuneCount(int32 RuneId) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetJewelcraftingRank() const;
+ int32 GetJewelcraftingRankProgress() const;
+ int32 GetUnlockedRuneRecipeCount() const;
+ int32 GetNextRuneUnlockRank() const;
+ int32 GetCraftsUntilJewelcraftingRank(int32 Rank) const;
  UFUNCTION(BlueprintPure, Category="Moonfall|Runes") int32 GetBagSocketRune(int32 Index,int32 SocketIndex) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRune(int32 RuneId);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Runes") bool CraftRuneBatch(int32 RuneId,int32 Count);

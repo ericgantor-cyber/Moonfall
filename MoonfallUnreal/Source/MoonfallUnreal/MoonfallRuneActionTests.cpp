@@ -40,6 +40,23 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Exact ingredient consumption"),BatchBag.Counts[int(Rune::Might)],2);
  BatchBag.Counts[int(Rune::Might)]=998;
  TestEqual(TEXT("Storage caps batch"),AvailableForgeBatch(BatchBag,BatchProgress,Funds,Rune::Might),1);
+ ForgeProgress RankProgress{};
+ int PriorUnlocked=0;
+ for(int Crafts=0;Crafts<=10000;++Crafts){
+  RankProgress.Crafts=Crafts;
+  const int Rank=RankProgress.Rank();
+  const int Unlocked=UnlockedForgeRecipes(RankProgress);
+  if(Unlocked<PriorUnlocked||Unlocked>RuneCount-1){AddError(TEXT("Recipe unlock regression"));break;}
+  PriorUnlocked=Unlocked;
+  if(RankProgress.RankProgress()!=(Rank==10?5:Crafts%5)){AddError(TEXT("Rank progress mismatch"));break;}
+  const int Next=NextForgeUnlockRank(RankProgress);
+  if((Next==0)!=(Unlocked==RuneCount-1)){AddError(TEXT("Next unlock mismatch"));break;}
+  if(Next>0&&(Next<=Rank||RankProgress.CraftsUntilRank(Next)<=0)){AddError(TEXT("Invalid next unlock"));break;}
+ }
+ RankProgress.Crafts=-1;
+ TestEqual(TEXT("Invalid progress"),RankProgress.RankProgress(),0);
+ TestEqual(TEXT("Invalid recipe count"),UnlockedForgeRecipes(RankProgress),0);
+ TestEqual(TEXT("Invalid rank target"),RankProgress.CraftsUntilRank(5),-1);
  return true;
 }
 #endif

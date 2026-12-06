@@ -279,6 +279,10 @@ int32 AMoonfallHeroPawn::GetLooseRuneCount(int32 RuneId) const{
  return RuneId>0&&RuneId<MoonfallRuneSockets::RuneCount?RuneLedger.Bag.Counts[RuneId]:0;
 }
 int32 AMoonfallHeroPawn::GetJewelcraftingRank() const{return Jewelcrafting.Rank();}
+int32 AMoonfallHeroPawn::GetJewelcraftingRankProgress() const{return Jewelcrafting.RankProgress();}
+int32 AMoonfallHeroPawn::GetUnlockedRuneRecipeCount() const{return MoonfallRuneSockets::UnlockedForgeRecipes(Jewelcrafting);}
+int32 AMoonfallHeroPawn::GetNextRuneUnlockRank() const{return MoonfallRuneSockets::NextForgeUnlockRank(Jewelcrafting);}
+int32 AMoonfallHeroPawn::GetCraftsUntilJewelcraftingRank(int32 Rank) const{return Jewelcrafting.CraftsUntilRank(Rank);}
 int32 AMoonfallHeroPawn::GetBagSocketRune(int32 Index,int32 SocketIndex) const{
  if(SocketIndex<0||SocketIndex>2)return 0;
  const int64 Id=GetBagItemInstanceId(Index);
@@ -396,8 +400,11 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  ActionStatus Status=ActionStatus::Invalid;
  if(bRuneForgeMode){
   Status=ForgeStatus(RuneLedger.Bag,Jewelcrafting,Salvage,Choice);
-  if(Status==ActionStatus::Ready&&RuneForgeQuantity>GetAvailableRuneForgeQuantity())
-   return FString::Printf(TEXT("Reduce quantity: max %d"),GetAvailableRuneForgeQuantity());
+  if(RuneForgeQuantity<1||RuneForgeQuantity>MaxForgeBatch)return TEXT("Invalid craft quantity");
+  if(Status==ActionStatus::Ready){
+   const int32 Available=GetAvailableRuneForgeQuantity();
+   if(RuneForgeQuantity>Available)return FString::Printf(TEXT("Reduce quantity: max %d"),Available);
+  }
  }else{
   const int32 Index=GetRunePanelBagIndex();
   int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
@@ -414,7 +421,10 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  }
  switch(Status){
   case ActionStatus::Ready:return FString();
-  case ActionStatus::Rank:return TEXT("Jewelcrafting rank too low");
+  case ActionStatus::Rank:{
+   const int Required=ForgeRecipe(Choice).RequiredRank;
+   return FString::Printf(TEXT("Rank %d: %d more crafts"),Required,Jewelcrafting.CraftsUntilRank(Required));
+  }
   case ActionStatus::Salvage:return TEXT("Not enough salvage");
   case ActionStatus::Ingredients:return TEXT("Missing lower-quality runes");
   case ActionStatus::Full:return TEXT("Loose rune storage full");
