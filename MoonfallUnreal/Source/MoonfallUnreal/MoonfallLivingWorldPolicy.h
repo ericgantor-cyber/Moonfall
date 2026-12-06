@@ -31,6 +31,29 @@ static_assert(ResidentExpression("","Calm",false).Weight==0.f);
 constexpr bool IsRememberableSharedContext(std::string_view context){
  return context=="SharedMeal"||context=="Workplace"||context=="InnGathering"||context=="CommunityGathering"||context=="SharedInterest";
 }
+constexpr int SharedContextBit(std::string_view context){
+ return context=="SharedMeal"?1:context=="Workplace"?2:context=="InnGathering"?4:context=="CommunityGathering"?8:context=="SharedInterest"?16:0;
+}
+constexpr int SharedContextCount(int mask){
+ int count=0;for(int bit=1;bit<=16;bit*=2)if(mask&bit)++count;return count;
+}
+constexpr bool ValidSharedHistory(int count,int mask,int lastBit){
+ if(count<0||count>255||mask<0||mask>31)return false;
+ if(count==0)return mask==0&&lastBit==0;
+ return lastBit>0&&(lastBit&(lastBit-1))==0&&(mask&lastBit)!=0&&SharedContextCount(mask)<=count;
+}
+constexpr int AdvanceSharedHistory(int count){return count<255?count+1:255;}
+constexpr const char* RecallSharedHistory(int count,int mask,int mutual,bool ordinary,bool smallTalk,unsigned roll){
+ if(!ordinary||!smallTalk||mutual<60||roll%8u!=0u||count<5||count>255||mask<=0||mask>31||SharedContextCount(mask)>count)return "";
+ if(count>=8&&SharedContextCount(mask)>=3)return "Memory.LongHistory";
+ if(SharedContextCount(mask)==1){
+  if(mask==1)return "Memory.MealTradition";
+  if(mask==2)return "Memory.WorkTradition";
+  if(mask==4||mask==8)return "Memory.GatheringTradition";
+  if(mask==16)return "Memory.InterestTradition";
+ }
+ return "";
+}
 constexpr const char* RecallSharedContext(std::string_view previous,int mutual,bool ordinary,bool smallTalk,unsigned roll){
  if(!ordinary||!smallTalk||mutual<25||roll%4u!=0u)return "";
  if(previous=="SharedMeal")return "Memory.Meal";
@@ -42,6 +65,11 @@ constexpr const char* RecallSharedContext(std::string_view previous,int mutual,b
 // Presentation only: dialogue follows an already resolved social context.
 constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view context,unsigned variant){
  const bool alt=variant%2u!=0u;
+ if(context=="Memory.LongHistory")return alt?"We've shared quite a few moments, haven't we?":"Funny how many things we've ended up doing together.";
+ if(context=="Memory.MealTradition")return alt?"Another meal together someday?":"We seem to have made a habit of sharing meals.";
+ if(context=="Memory.WorkTradition")return alt?"The work seems to keep bringing us together.":"Back to our old routine, then?";
+ if(context=="Memory.GatheringTradition")return alt?"We keep finding ourselves at the same gatherings.":"Another gathering would suit me.";
+ if(context=="Memory.InterestTradition")return alt?"We never quite run out of things to discuss.":"Our familiar subject again, is it?";
  if(context=="Memory.Meal")return alt?"Remember when we shared a meal?":"We ought to share another meal sometime.";
  if(context=="Memory.Work")return alt?"We've worked together before, haven't we?":"Good to have someone around who knows the work.";
  if(context=="Memory.Gathering")return alt?"I enjoyed our last gathering.":"We should get together again sometime.";
@@ -83,6 +111,11 @@ constexpr PeerReply PeerConversationReply(std::string_view tone,std::string_view
  if(context=="Workplace")return alt?PeerReply{"Then you're overdue for a rest.","Tell that to the work."}:PeerReply{"Only if you leave some room by the fire.","You've got a deal."};
  if(context=="CommunityGathering"||context=="InnGathering")return alt?PeerReply{"One more, but make it a good one.","You haven't heard the half of it."}:PeerReply{"Better than sitting out in the cold.","Stay a little longer, then."};
  if(context=="SharedInterest")return alt?PeerReply{"Of course. We'll find some time.","I'd like that."}:PeerReply{"Even the old hands find something new.","That's what keeps me at it."};
+ if(context=="Memory.LongHistory")return alt?PeerReply{"More than I'd have expected.","Here's to the next one."}:PeerReply{"I'm glad we've had the chance.","So am I."};
+ if(context=="Memory.MealTradition")return alt?PeerReply{"Save me a place.","Of course."}:PeerReply{"A fine habit, if you ask me.","One worth keeping."};
+ if(context=="Memory.WorkTradition")return alt?PeerReply{"At least we know the routine.","That we do."}:PeerReply{"Seems so. We know how this goes.","Together, then."};
+ if(context=="Memory.GatheringTradition")return alt?PeerReply{"Good company tends to find good company.","I'll see you at the next."}:PeerReply{"Me too.","We'll find another occasion."};
+ if(context=="Memory.InterestTradition")return alt?PeerReply{"There's always something else to learn.","That's the spirit."}:PeerReply{"You know me well enough by now.","And I'm still curious."};
  if(context=="Memory.Meal")return alt?PeerReply{"I do. Good to sit down together.","We'll make time again."}:PeerReply{"I'd like that.","Then we'll find a table."};
  if(context=="Memory.Work")return alt?PeerReply{"We have, more than once perhaps.","Good to see you again."}:PeerReply{"It helps to know the company.","Agreed."};
  if(context=="Memory.Gathering")return alt?PeerReply{"So did I.","Here's to another."}:PeerReply{"When we have a quiet evening.","I'll look forward to it."};
