@@ -24,7 +24,7 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
   bAnyExisting=true;
   const auto* Save=Cast<UMoonfallNpcSocialSave>(UGameplayStatics::LoadGameFromSlot(SocialSlots[Slot],0));
   if(!Save)continue;
-  if(Save->Version!=1&&Save->Version!=2&&Save->Version!=3){bWriteBlocked=true;continue;}
+  if(Save->Version!=1&&Save->Version!=2&&Save->Version!=3&&Save->Version!=4){bWriteBlocked=true;continue;}
   if(Save->Generation<=0||Save->Entries.Num()>MaxObservers*MaxPerObserver)continue;
   decltype(Relationships) Candidate;
   bool bValid=true;
@@ -42,7 +42,13 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
     const FTCHARToUTF8 ContextText(*SharedContext.ToString());
     if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get())){bValid=false;break;}
    }
-   List->Add(FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds(),SharedContext});
+   const FTCHARToUTF8 SharedText(*SharedContext.ToString());
+   const int32 LastBit=MoonfallWorldPolicy::SharedContextBit(SharedText.Get());
+   // Version 3 stores one verified memory, not an invented lifetime count.
+   const int32 HistoryCount=Save->Version>=4?Entry.SharedHistoryCount:(LastBit?1:0);
+   const int32 ContextMask=Save->Version>=4?Entry.SharedContextMask:LastBit;
+   if(!MoonfallWorldPolicy::ValidSharedHistory(HistoryCount,ContextMask,LastBit)){bValid=false;break;}
+   List->Add(FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds(),SharedContext,HistoryCount,ContextMask});
   }
   decltype(DangerMemory) CandidateDanger;
   if(Save->Version>=2){
@@ -73,7 +79,7 @@ bool UMoonfallNpcSocialSessionSubsystem::Flush(bool bForce){
  if(Generation>=std::numeric_limits<int64>::max())return false;
  auto* Save=NewObject<UMoonfallNpcSocialSave>();
  Save->Generation=Generation+1;
- Save->Version=3;
+ Save->Version=4;
  for(const auto& Pair:Relationships)for(const auto& R:Pair.Value){
   FMoonfallSavedNpcRelationship Entry;
   Entry.Observer=Pair.Key;Entry.Other=R.Other;Entry.Score=R.Score;
@@ -82,6 +88,9 @@ bool UMoonfallNpcSocialSessionSubsystem::Flush(bool bForce){
    if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get()))return false;
    Entry.LastSharedContext=R.LastSharedContext;
   }
+  const FTCHARToUTF8 SharedText(*R.LastSharedContext.ToString());
+  if(!MoonfallWorldPolicy::ValidSharedHistory(R.SharedHistoryCount,R.SharedContextMask,MoonfallWorldPolicy::SharedContextBit(SharedText.Get())))return false;
+  Entry.SharedHistoryCount=R.SharedHistoryCount;Entry.SharedContextMask=R.SharedContextMask;
   Save->Entries.Add(Entry);
  }
  const int64 NowUtc=FDateTime::UtcNow().ToUnixTimestamp();
