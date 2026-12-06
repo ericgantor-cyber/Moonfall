@@ -87,6 +87,8 @@ constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view co
  if(context=="Reconciliation")return alt?"Perhaps I judged too quickly.":"I'm willing to put that behind us.";
  if(context=="Disappointment")return alt?"I had hoped for more.":"Give me a little time.";
  if(context=="FriendlySupport"||context=="Solidarity")return alt?"You don't have to face it alone.":"I'll be here when you need me.";
+ if(tone=="Romantic"&&context=="Love.SharedHistory")return alt?"All those moments together mean more to me than you know.":"I'm grateful for the life we're sharing.";
+ if(tone=="Romantic"&&context=="Love.Tradition")return alt?"Even our little routines make me happy.":"I love the time we keep finding for each other.";
  if(tone=="Romantic"&&context=="Love")return alt?"Whatever tomorrow brings, I'm glad we're together.":"The best part of my day is finding you.";
  if(tone=="Romantic"&&context=="Flirt")return alt?"Is that smile meant for me?":"You're making it rather hard to concentrate.";
  if(context=="SharedMeal")return alt?"Pass the bread, would you?":"Good food makes the road feel shorter.";
@@ -717,6 +719,22 @@ constexpr const char* SharedMomentReply(int choice,bool remembered,Temperament k
   return "Let us talk about the stars and the places we dream of seeing.";
  }
  return "";
+}
+// Existing unique shared moments are the evidence; never infer a date or anniversary.
+constexpr const char* PartnerMilestoneReply(int stage,int dates,int choice,unsigned roll){
+ if(stage!=3||!ValidCourtship(true,stage,dates)||choice!=7||roll%4u!=0u)return "";
+ const bool alt=(roll/4u)%2u!=0u;
+ if(dates==7)return alt?"Our stories, meals and talks about the stars are precious to me. I love you.":"I love all the little moments we've shared. I hope there are many more.";
+ if(dates==3)return alt?"I treasure the stories and meals we've shared. I love you.":"Getting to know you over a meal has meant so much to me.";
+ if(dates==5)return alt?"Our stories and dreams of the night sky stay with me.":"I love sharing my thoughts and dreams with you.";
+ if(dates==6)return alt?"I cherish our meals and conversations about the stars.":"I love the quiet moments we make time for.";
+ return "";
+}
+constexpr const char* PartnerHistoryContext(bool partners,int mutual,bool love,int count,int mask){
+ if(!partners||!love||mutual<60||count<5||count>255||mask<=0||mask>31||SharedContextCount(mask)>count)return "Love";
+ if(count>=8&&SharedContextCount(mask)>=3)return "Love.SharedHistory";
+ if(SharedContextCount(mask)==1)return "Love.Tradition";
+ return "Love";
 }
 constexpr bool CanEndCourtship(bool hasRelationship,bool withCurrentPartner){
  return hasRelationship&&withCurrentPartner;
