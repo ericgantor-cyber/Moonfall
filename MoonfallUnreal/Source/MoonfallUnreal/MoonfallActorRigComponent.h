@@ -173,6 +173,9 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
  bool HasPresentationCue(FName CueId) const;
 
+ UFUNCTION(BlueprintPure, Category="Moonfall|Rig|Presentation")
+ bool IsPresentationCuePlaying(FName CueId) const;
+
  UFUNCTION(BlueprintCallable, Category="Moonfall|Rig|Presentation")
  bool StopPresentationCue(FName CueId, float BlendOutSeconds = 0.2f);
 
