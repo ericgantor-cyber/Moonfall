@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // Engine-independent policy. Keep enum order aligned with the Blueprint enum.
 namespace MoonfallNpcPolicy {
 enum class Action { Idle, Work, Eat, Socialize, Sleep, Shelter, Investigate, Flee, Defend, SeekHelp, Talk };
@@ -6,8 +7,16 @@ struct Input {
  float hour=12, courage=.5f, sociability=.5f, aggression=.3f, diligence=.5f;
  float danger=0, curiosity=0, trust=0; // trust: -1..1
  bool storm=false, sheltered=false, playerNearby=false, allyNearby=false, canDefend=true;
+ bool prioritizeHomeRoutine=false;
 };
 inline float Clamp(float x,float low=0,float high=1) { return x<low?low:(x>high?high:x); }
+// Ordinary residents stagger their own schedule, not service opening times.
+inline float ResidentHour(float hour,unsigned stableSeed,bool ordinaryCitizen){
+ if(!std::isfinite(hour)||hour<0.f||hour>=24.f)return 12.f;
+ if(!ordinaryCitizen)return hour;
+ const float shifted=hour+(static_cast<int>(stableSeed%9u)-4)*.125f;
+ return shifted<0.f?shifted+24.f:shifted>=24.f?shifted-24.f:shifted;
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
@@ -18,9 +27,13 @@ inline Action Decide(const Input& i) {
  }
  if(i.storm && !i.sheltered) return Action::Shelter;
  if(i.curiosity>=.35f && courage>=.25f) return Action::Investigate;
+ const bool sleeping=i.hour<6||i.hour>=22;
+ const bool eating=(i.hour>=7&&i.hour<8)||(i.hour>=12&&i.hour<13)||(i.hour>=18&&i.hour<19);
+ if(i.prioritizeHomeRoutine&&sleeping)return Action::Sleep;
+ if(i.prioritizeHomeRoutine&&eating)return Action::Eat;
  if(i.playerNearby && i.trust>=0 && Clamp(i.sociability)+Clamp(i.trust,0,1)*.4f>=.65f) return Action::Talk;
- if(i.hour<6 || i.hour>=22) return Action::Sleep;
- if((i.hour>=7 && i.hour<8) || (i.hour>=12 && i.hour<13) || (i.hour>=18 && i.hour<19)) return Action::Eat;
+ if(sleeping)return Action::Sleep;
+ if(eating)return Action::Eat;
  if(i.hour>=8 && i.hour<18 && i.diligence>=.3f) return Action::Work;
  if(i.sociability>=.45f) return Action::Socialize;
  return Action::Idle;
