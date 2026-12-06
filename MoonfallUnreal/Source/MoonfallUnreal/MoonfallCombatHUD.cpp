@@ -2610,14 +2610,20 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if(IsValid(Preview)) {
      const int32 Caught=Preview->GetOceanCatchCount(), Harvests=Preview->GetOceanMaterialCount();
+     const TCHAR* ProfessionNames[]={TEXT("FISHING"),TEXT("HERBALISM"),TEXT("MINING"),
+      TEXT("COOKING"),TEXT("ALCHEMY"),TEXT("SMITHING"),TEXT("GATHERING")};
+     static_assert(UE_ARRAY_COUNT(ProfessionNames)==MoonfallProfessionProgress::TrackCount,"Profession tracks agree");
+     MoonfallProfessionProgress::FProgress Progress[MoonfallProfessionProgress::TrackCount];
+     FString RankLines[MoonfallProfessionProgress::TrackCount];
+     for(int32 Id=0;Id<MoonfallProfessionProgress::TrackCount;++Id) {
+      Progress[Id]=Preview->GetProfessionProgress(Id);
+      const auto& P=Progress[Id];
+      RankLines[Id]=P.Maxed()?FString::Printf(TEXT("%s %d/10 | MAX"),ProfessionNames[Id],P.Rank):
+       FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
+      if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | meals %d"),Preview->GetProvisions());
+     }
      const FString Lines[]={
-      FString::Printf(TEXT("FISHING RANK %d/10 | %d caught"),MoonfallFishing::Rank(Caught),Caught),
-      FString::Printf(TEXT("HERBALISM RANK %d/10"),Preview->GetProfessionRank(1)),
-      FString::Printf(TEXT("MINING RANK %d/10"),Preview->GetProfessionRank(2)),
-      FString::Printf(TEXT("COOKING RANK %d/10 | meals %d"),Preview->GetProfessionRank(3),Preview->GetProvisions()),
-      FString::Printf(TEXT("ALCHEMY RANK %d/10"),Preview->GetProfessionRank(4)),
-      FString::Printf(TEXT("SMITHING RANK %d/10"),Preview->GetProfessionRank(5)),
-      FString::Printf(TEXT("GATHERING RANK %d/10 | %d harvests"),Preview->GetOceanGatheringRank(),Harvests),
+      RankLines[0],RankLines[1],RankLines[2],RankLines[3],RankLines[4],RankLines[5],RankLines[6],
       FString::Printf(TEXT("REGIONAL DELIVERIES %d/9"),Preview->GetRegionalContractCount()),
       FString::Printf(TEXT("Species %d/3 | Trophies %d"),Preview->GetDiscoveredFishSpecies(),Preview->GetTrophyCatchCount()),
       TEXT("FISH: stock / caught / trophies"),
@@ -2645,8 +2651,14 @@ void AMoonfallCombatHUD::DrawHUD()
       const int32 I=First+Row;
       const float Y=StartY+Row*RowH;
       DrawRect(FLinearColor(0.08f,0.13f,0.17f,0.92f),Left+15.f,Y,PanelWidth-30.f,RowH-1.f);
-      DrawText(Lines[I],I<4?FLinearColor(0.95f,0.81f,0.48f):FLinearColor::White,
+      DrawText(Lines[I],I<MoonfallProfessionProgress::TrackCount?FLinearColor(0.95f,0.81f,0.48f):FLinearColor::White,
        Left+22.f,Y+2.f,nullptr,PanelWidth<420.f?0.63f:0.82f);
+      if(I<MoonfallProfessionProgress::TrackCount) {
+       const float BarW=PanelWidth-44.f;
+       DrawRect(FLinearColor(.18f,.21f,.25f),Left+22.f,Y+18.f,BarW,2.f);
+       DrawRect(FLinearColor(.76f,.62f,.32f),Left+22.f,Y+18.f,
+        BarW*Progress[I].Fraction(),2.f);
+      }
      }
      const float NavY=Top+MoonfallProfessionUI::NavTop(PanelHeight),NavW=(PanelWidth-30.f)*.5f;
      constexpr float NavH=MoonfallProfessionUI::NavHeight;
