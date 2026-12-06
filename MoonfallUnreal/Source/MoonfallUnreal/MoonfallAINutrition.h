@@ -70,6 +70,16 @@ inline bool Advance(FState& S,const FPlan& P,float Now,bool Safe){
  Interrupt(S);S.Due=Now+P.Interval;if(S.Meals<1000000u)++S.Meals;
  return true;
 }
+// A confirmed external serving satisfies the same nutrition schedule.
+// Never call this for an estimated, failed or duplicate pantry order.
+inline bool RecordExternalServing(FState& S,const FPlan& P,float Now){
+ if(!std::isfinite(Now)||Now<0.f||!std::isfinite(P.Interval)||P.Interval<=0.f
+    ||!std::isfinite(Now+P.Interval)||Now+P.Interval<=Now||S.Eating
+    ||(S.Last>=0.f&&Now<S.Last))return false;
+ Interrupt(S);S.Last=Now;S.Due=Now+P.Interval;
+ if(S.Meals<1000000u)++S.Meals;
+ return true;
+}
 inline float Restore(const FPlan& P,float Health,float Maximum){
  if(!std::isfinite(Health)||!std::isfinite(Maximum)||Health<=0.f||Maximum<=Health||!std::isfinite(P.Recovery)||P.Recovery<=0.f)return 0.f;
  const float Cap=Maximum*P.Recovery;
