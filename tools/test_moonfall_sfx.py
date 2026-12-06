@@ -35,6 +35,22 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_dialogue_replacement_preserves_mix_until_new_voice_is_known(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("void DetachDialogueVoice();", header)
+        detach = source.split("void UMoonfallSfxSubsystem::DetachDialogueVoice(){", 1)[1].split("void UMoonfallSfxSubsystem::ClearDialogue(){", 1)[0]
+        self.assertNotIn("RefreshDialogueMix()", detach)
+        self.assertIn("Previous->OnAudioFinishedNative.RemoveAll(this)", detach)
+        clear = source.split("void UMoonfallSfxSubsystem::ClearDialogue(){", 1)[1].split("void UMoonfallSfxSubsystem::OnDialogueFinished", 1)[0]
+        self.assertIn("DetachDialogueVoice();", clear)
+        self.assertIn("RefreshDialogueMix();", clear)
+        play = source.split("void UMoonfallSfxSubsystem::PlayDialogue(", 1)[1].split("void UMoonfallSfxSubsystem::SetAmbienceVolume", 1)[0]
+        self.assertNotIn("ClearDialogue();", play)
+        self.assertLess(play.index("DetachDialogueVoice();"), play.index("CreateSound2D(World,Recording"))
+        self.assertIn("RefreshDialogueMix();return;", play)
+        self.assertTrue(play.strip().endswith("RefreshDialogueMix();\n}"))
+
     def test_dialogue_completion_is_component_scoped(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
