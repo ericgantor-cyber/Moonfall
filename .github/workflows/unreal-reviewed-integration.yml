@@ -61,10 +61,21 @@ jobs:
           if ($digest -cne $report.verified_patch.sha256 -or (Get-Item -LiteralPath $patch).Length -ne $report.verified_patch.bytes) { throw 'Patch integrity mismatch.' }
           if ($report.audio -cne 'bd9ce3f52adec00c77be5a24a1657f6e74c8114b' -or $report.dragon -cne 'bf928d5625eee42e24024120f15a193a7fac1bd2' -or $report.audio -cne $report.verified_patch.base_commit -or $report.dragon -cne $report.verified_patch.dragon_commit) { throw 'Unexpected candidate parents.' }
           if ($report.combined_tree -cne $report.verified_patch.reconstructed_tree -or $report.combined_tree -notmatch '^[a-f0-9]{40}$') { throw 'Candidate tree provenance mismatch.' }
-          git checkout --detach $report.audio
-          if ($LASTEXITCODE -ne 0) { throw 'Pinned checkout failed.' }
-          git apply --index --binary --whitespace=nowarn -- $patch
-          if ($LASTEXITCODE -ne 0) { throw 'Patch application failed.' }
+          $bundle = Join-Path $env:CANDIDATE_DIR 'moonfall-verified-integration.bundle'
+          $bundleHash = (Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($bundleHash -cne $report.verified_bundle.sha256 -or (Get-Item -LiteralPath $bundle).Length -ne $report.verified_bundle.bytes) { throw 'Bundle integrity mismatch.' }
+          if ($report.verified_bundle.tree -cne $report.combined_tree -or $report.verified_bundle.commit -notmatch '^[a-f0-9]{40}$' -or $report.verified_bundle.ref -notmatch '^refs/heads/moonfall-candidate-[a-zA-Z0-9_-]+$') { throw 'Bundle provenance mismatch.' }
+          git bundle verify $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'Bundle prerequisites unavailable.' }
+          $heads = @(git bundle list-heads $bundle)
+          if ($LASTEXITCODE -ne 0 -or $heads.Count -ne 1 -or $heads[0] -cne "$($report.verified_bundle.commit) $($report.verified_bundle.ref)") { throw 'Unexpected bundle head.' }
+          git fetch --no-tags --no-write-fetch-head $bundle $report.verified_bundle.ref
+          if ($LASTEXITCODE -ne 0) { throw 'Bundle import failed.' }
+          $provenance = (git show -s --format='%T %P' $report.verified_bundle.commit).Trim()
+          if ($LASTEXITCODE -ne 0 -or $provenance -cne "$($report.combined_tree) $($report.audio) $($report.dragon)") { throw 'Imported commit provenance mismatch.' }
+          git checkout --detach $report.verified_bundle.commit
+          if ($LASTEXITCODE -ne 0) { throw 'Verified candidate checkout failed.' }
+          "MOONFALL_COMBINED_COMMIT=$($report.verified_bundle.commit)" >> $env:GITHUB_ENV
           $tree = (git write-tree).Trim()
           if ($LASTEXITCODE -ne 0 -or $tree -cne $report.combined_tree) { throw 'Reconstructed source tree mismatch.' }
           git diff --quiet --
@@ -82,10 +93,13 @@ jobs:
           & ./MoonfallUnreal/Build/Build-Windows.ps1 -UnrealRoot $env:UE54_ROOT -CompileOnly
           $tree = (git write-tree).Trim()
           if ($LASTEXITCODE -ne 0 -or $tree -cne $env:MOONFALL_COMBINED_TREE) { throw 'Index changed during native compilation.' }
-          git diff --quiet --
+          $head = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:MOONFALL_COMBINED_COMMIT) { throw 'Candidate commit changed during native compilation.' }
+          git diff --quiet HEAD --
           if ($LASTEXITCODE -ne 0) { throw 'Tracked source changed during native compilation.' }
           @{
             tree = $tree
+            commit = $head
             run_id = $env:GITHUB_RUN_ID
             run_attempt = $env:GITHUB_RUN_ATTEMPT
             runner = $env:RUNNER_NAME
