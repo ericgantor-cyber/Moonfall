@@ -2502,6 +2502,21 @@ int main(){
         self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
         self.assertLess(hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
 
+    def test_raided_caravan_retreat_uses_existing_bounded_pulse(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        retreat=mode.split("// A surviving raided trader retreats",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
+        for token in ("Trader->bAmbientVisitor","Trader->bSupplyCaravan","Trader->bCaravanRaided",
+                      "Trader->GetResidentCombatHealth()>0.f","MoonfallSupplyEscort::ShouldRetreat(",
+                      "(Position-HeroLocation).GetSafeNormal2D()","Position+Away*350.f,Now,25.f,100.f",
+                      "ActiveAmbientEncounter.Get()!=Trader"):
+            self.assertIn(token,retreat)
+        for token in ("Live(Now,Expiry)","DistanceSq<1000.0*1000.0","std::abs(Height)<=150.0"):
+            self.assertIn(token,policy)
+        for forbidden in ("SpawnActor","SetTimer","ActiveAmbientExpiresAt=","AwardSupplyEscortCoins("):
+            self.assertNotIn(forbidden,retreat)
+        self.assertIn("CARAVAN ATTACKED | TRADER FLEEING",mode)
+
     def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
