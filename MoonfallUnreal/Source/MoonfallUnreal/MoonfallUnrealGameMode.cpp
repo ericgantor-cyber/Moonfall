@@ -114,6 +114,18 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
  return FString();
 }
 
+AMoonfallWorldNPC* AMoonfallUnrealGameMode::FindInnPantry(FName ResidentId,FName SettlementId) const {
+ if(ResidentId.IsNone())return nullptr;
+ AMoonfallWorldNPC* Found=nullptr;
+ for(const auto& Ref:LivingResidents){
+  auto* Inn=Ref.Get();
+  if(!IsValid(Inn)||Inn->IsActorBeingDestroyed()||Inn->bResidentDefeated||!Inn->IsInnkeeper()
+     ||Inn->GetWorld()!=GetWorld()||Inn->ResidentId!=ResidentId||Inn->SettlementId!=SettlementId)continue;
+  if(Found)return nullptr; // Ambiguous identity must not charge the wrong inn.
+  Found=Inn;
+ }
+ return Found;
+}
 void AMoonfallUnrealGameMode::RegisterLivingResident(AMoonfallWorldNPC* Resident) {
  if (!IsValid(Resident) || Resident->IsActorBeingDestroyed()
      || Resident->bAmbientVisitor) return;
