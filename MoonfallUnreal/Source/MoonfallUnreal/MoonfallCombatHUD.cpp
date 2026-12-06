@@ -1073,8 +1073,17 @@ void AMoonfallCombatHUD::DrawHUD()
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");
     const int32 Contract=IslandPreview->NextRegionalContract();
-    Names[4]=Contract>=0?FString::Printf(TEXT("Delivery %d: fish, kelp, mineral -> tonic"),Contract+1):
-      FString::Printf(TEXT("Regional deliveries %d/9 | not ready"),IslandPreview->GetRegionalContractCount());
+    const int32 Suggested=IslandPreview->SuggestedRegionalContract();
+    if(Contract>=0) Names[4]=FString::Printf(TEXT("Delivery %d | READY -> tonic"),Contract+1);
+    else if(Suggested<0) Names[4]=TEXT("Regional deliveries 9/9 | complete");
+    else {
+     const unsigned Missing=IslandPreview->GetRegionalDeliveryMissing(Suggested);
+     const TCHAR* Mineral[]={TEXT(""),TEXT("pearls"),TEXT("coral"),TEXT("sea salt")};
+     const TCHAR* Need=(Missing&1u)?TEXT("discovery"):(Missing&2u)?TEXT("fish"):
+       (Missing&4u)?TEXT("moonkelp"):(Missing&8u)?Mineral[MoonfallOceanCrafting::ContractMineral(Suggested)]:
+       (Missing&16u)?TEXT("tonic space"):TEXT("unavailable");
+     Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
+    }
     if(RecipePage==-2){
      for(int32 I=0;I<MoonfallOceanCrafting::RecipeCount;++I) Names[I]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],
         IslandPreview->CanCraftOceanRecipe(I)?TEXT("Ready"):TEXT("Unavailable"));
@@ -1281,8 +1290,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("NORTHERN WATERS | DISCOVERY ATLAS"),FLinearColor(.95f,.82f,.58f),L+12,T+12,nullptr,W<480?.65f:1.f);
     DrawRect(FLinearColor(.37f,.16f,.22f),L+W-42,T+12,28,28);
     DrawText(TEXT("X"),FLinearColor::White,L+W-33,T+16,nullptr,.9f);
-    DrawText(FString::Printf(TEXT("%d/9 visited | %d/9 mastered"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
-     FLinearColor::White,L+12,T+40,nullptr,.72f);
+    DrawText(FString::Printf(TEXT("%d/9 visited | %d/9 mastered | %d/9 delivered"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted(),Preview->GetRegionalContractCount()),
+     FLinearColor::White,L+12,T+40,nullptr,W<480?.55f:.72f);
     FVector2D Nodes[MoonfallNorth::ZoneCount];
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
      const auto R=MoonfallRegionalAtlas::Node(I,W,H);
@@ -1304,9 +1313,18 @@ void AMoonfallCombatHUD::DrawHUD()
      if(Available) DrawHoverFrame(L+R.X,T+R.Y,R.W,R.H);
      if(Hero->RegionalWaypoint==I) DrawRect(FLinearColor(.95f,.78f,.35f),L+R.X,T+R.Y,3,R.H);
      DrawText(FString::Printf(TEXT("%s %d/3"),Names[I],N),Ink,X-W*.22f+5,Y-8,nullptr,W<480?.55f:.8f);
-     for(int K=0;K<3;++K) DrawRect(K<N?Ink:FLinearColor(.22f,.25f,.30f),X-12+K*9,Y+7,6,4);
+     // Fixed V/F/G positions: a fishing milestone never masquerades as a visit.
+     const unsigned Milestones=Preview->GetRegionalMilestoneBits(I);
+     const TCHAR* Symbols[]={TEXT("V"),TEXT("F"),TEXT("G"),TEXT("D")};
+     for(int K=0;K<4;++K) {
+      const bool Done=K==3?Preview->HasDeliveredRegionalContract(I):(Milestones&(1u<<K))!=0;
+      DrawText(Symbols[K],Done?FLinearColor(.48f,.93f,.66f):FLinearColor(.52f,.55f,.61f),
+          X-22.f+K*12.f,Y+3.f,nullptr,.48f);
+     }
     }
-    DrawText(TEXT("Click / up-down: waypoint | links planned | J/Esc"),FLinearColor(.74f,.78f,.86f),L+12,T+H-21,nullptr,W<480?.49f:.68f);
+    DrawText(W<480?TEXT("V Visit  F Fish  G Gather  D Deliver | J/Esc"):
+       TEXT("V Visit | F Fish | G Gather | D Deliver | Click/up-down: waypoint | J/Esc"),
+       FLinearColor(.74f,.78f,.86f),L+12,T+H-21,nullptr,W<480?.49f:.68f);
     DrawLiveMenuHitCue();
     return;
    }
