@@ -123,7 +123,10 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
    const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
    const int Danger=GetRegionalDanger(ActiveSupplyRegion);
    const TCHAR* Hold=MoonfallLivingSimulation::Severe(Weather)?TEXT("WEATHER HOLD"):
-      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):nullptr;
+      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):
+      Visitor->LivingIntent==TEXT("Sheltering from combat")?TEXT("COMBAT HOLD"):
+      Visitor->LivingIntent==TEXT("Speaking with traveler")?TEXT("CONVERSATION HOLD"):
+      Visitor->LivingIntent==TEXT("Road obstructed")?TEXT("ROAD OBSTRUCTED"):nullptr;
    const bool bRelief=Visitor->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
    const TCHAR* EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT");
    const TCHAR* DeliveryLabel=bRelief?TEXT("RELIEF DELIVERY"):TEXT("SUPPLY DELIVERY");
@@ -1231,10 +1234,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
     if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
      const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
+     const int32 RouteDanger=GetRegionalDanger(ActiveSupplyRegion);
+     const bool bInTravelRange=FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f);
      if(bWaitForEscort)Trader->LivingIntent=TEXT("Waiting for escort");
+     else if(MoonfallLivingSimulation::Severe(Weather))Trader->LivingIntent=TEXT("Sheltering from weather");
+     else if(RouteDanger<0)Trader->LivingIntent=TEXT("Route unavailable");
+     else if(RouteDanger>=65)Trader->LivingIntent=TEXT("Waiting for safer roads");
+     else if(bCombatNearby)Trader->LivingIntent=TEXT("Sheltering from combat");
+     else if(bTalkingToVisitor)Trader->LivingIntent=TEXT("Speaking with traveler");
+     else if(!bInTravelRange)Trader->LivingIntent=TEXT("Waiting on the road");
      if(!bWaitForEscort&&Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
-        GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby)
-        &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f)){
+        RouteDanger,bTalkingToVisitor,bCombatNearby)&&bInTravelRange){
       Trader->LivingIntent=TEXT("Delivering supplies");
       const FVector BeforeMove=Trader->GetActorLocation();
       const int32 MovingRegion=ActiveSupplyRegion;
@@ -1252,6 +1262,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          ||!MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt))return;
       const FVector AfterMove=Trader->GetActorLocation();
       const FVector CurrentHero=Hero->GetActorLocation();
+      // Report a physically stalled route rather than claiming travel is active.
+      // Arrival and escort credit continue to use the existing validated movement.
+      if(!bArrived&&!AfterMove.ContainsNaN()&&!BeforeMove.ContainsNaN()
+         &&FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0)
+       Trader->LivingIntent=TEXT("Road obstructed");
       if(SupplyEscortOwner.Get()==Hero&&!AfterMove.ContainsNaN()&&!CurrentHero.ContainsNaN()
          &&MoonfallSupplyEscort::ForwardStep(FVector::Dist2D(BeforeMove,ActiveSupplyDestination),
              FVector::Dist2D(AfterMove,ActiveSupplyDestination),FVector::DistSquared2D(BeforeMove,AfterMove))){
