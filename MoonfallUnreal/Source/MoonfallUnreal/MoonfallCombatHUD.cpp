@@ -1084,6 +1084,12 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
+     if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
+      const int32 Count=IslandPreview->GetOceanRecipeBatchCount(RecipePage);
+      const int32 Row=RecipePage==4?4:3;
+      Names[Row]=Count>=2?FString::Printf(TEXT("Craft x%d%s"),Count,
+          RecipePage==3?TEXT(" (5 bait each)"):TEXT("")):FString(TEXT("Batch unavailable (need 2+)"));
+     }
     }
    }
    FString MoralReview,MoralTransition;
