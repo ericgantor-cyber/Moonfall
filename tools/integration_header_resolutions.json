@@ -1,0 +1,120 @@
+{
+  "base": "ada3c1cd6673d286217b0b9e300b8c9210fe69ad",
+  "audio": "bd9ce3f52adec00c77be5a24a1657f6e74c8114b",
+  "dragon": "bf928d5625eee42e24024120f15a193a7fac1bd2",
+  "files": [
+    {
+      "path": "MoonfallUnreal/Source/MoonfallUnreal/MoonfallArena.h",
+      "blobs": [
+        "e617c1464dd9f13b7e4b8b2caa0dc49536045a71",
+        "73263883ff1c3f8957f6f64654e2dc5325782f41",
+        "b2b02b5260c8b17b04a48c0e38c65bb71ffaa0d0"
+      ],
+      "insertions": [
+        {
+          "after": "#include \"GameFramework/Actor.h\"",
+          "lines": [
+            "#include \"MoonfallDragonPopulationSubsystem.h\"",
+            "#include \"TimerManager.h\""
+          ]
+        },
+        {
+          "after": "class AMoonfallHeroPawn;",
+          "lines": [
+            "class AMoonfallEnemy;"
+          ]
+        },
+        {
+          "after": " UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=\"Dungeon|Divine\") FName FeaturedDivineBossId = NAME_None;",
+          "lines": [
+            " // Campaign-only regional dragon roosts; separate from preview hunt saves.",
+            " UPROPERTY(EditAnywhere, Category=\"Moonfall|World|Dragons\")",
+            " bool bEnableCampaignDragonRoosts=true;",
+            " UPROPERTY(VisibleAnywhere, Category=\"Moonfall|World|Dragons\")",
+            " TObjectPtr<UInstancedStaticMeshComponent> CampaignDragonFloors;",
+            " UPROPERTY(Transient) TArray<TObjectPtr<AMoonfallEnemy>> CampaignDragons;",
+            " UPROPERTY(Transient) TArray<TObjectPtr<UTextRenderComponent>> CampaignDragonSigns;",
+            " void RecordCampaignDragonDefeat(AMoonfallEnemy* Enemy);"
+          ]
+        },
+        {
+          "after": "private:",
+          "lines": [
+            " void BuildCampaignDragonRoosts();",
+            " void UpdateCampaignDragonPopulation();",
+            " FTimerHandle CampaignDragonTimer;",
+            " bool bDragonWaitForDeparture[6]={};"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.h",
+      "blobs": [
+        "2ceb0a441886e08ef3b40171f2289d4c9a5231de",
+        "c237c642787c17b4d972d37f1e72a7461465e9cb",
+        "6feba2e5c2ef39ceb5de02f44e20ec772e2ef10f"
+      ],
+      "insertions": [
+        {
+          "after": "#include \"GameFramework/Actor.h\"",
+          "lines": [
+            "#include \"MoonfallAINutrition.h\""
+          ]
+        },
+        {
+          "after": " bool bEssentialQuestGiver=false;",
+          "lines": [
+            " UPROPERTY(EditAnywhere, Category=\"Moonfall|NPC|Quest\", meta=(ClampMin=\"-1\",ClampMax=\"45\"))",
+            " int32 DragonContractId=-1;"
+          ]
+        },
+        {
+          "after": " void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);",
+          "lines": [
+            " void AdvanceNutrition(float Now,bool bOccupied);",
+            " bool IsInnkeeper() const {return SocialRole==FName(TEXT(\"Innkeeper\"))&&!bAmbientVisitor;}",
+            " int32 GetInnPortions(float Now) const;",
+            " void RecordInnService(int32 Service,float Now);",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Inn\")",
+            " int32 InnGuestsServed=0;",
+            " UFUNCTION(BlueprintImplementableEvent, Category=\"Moonfall|NPC|Inn\")",
+            " void OnInnServiceCompleted(int32 Service);",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " bool bEatingMeal=false;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " bool bUsingFoodSource=false;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " int32 FoodDiet=0;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " int32 MealsEaten=0;",
+            " UFUNCTION(BlueprintImplementableEvent, Category=\"Moonfall|NPC|Nutrition\")",
+            " void OnMealFinished();",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " bool bDrinking=false;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " int32 DrinkKind=0;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " int32 DrinksTaken=0;",
+            " UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category=\"Moonfall|NPC|Nutrition\")",
+            " bool bUsingWaterSource=false;",
+            " UFUNCTION(BlueprintImplementableEvent, Category=\"Moonfall|NPC|Nutrition\")",
+            " void OnDrinkFinished();"
+          ]
+        },
+        {
+          "after": " FName LastEnvironmentPresentationCue = NAME_None;",
+          "lines": [
+            " MoonfallAINutrition::FState Nutrition,Hydration;",
+            " int32 InnStockCycle=-1,InnPortionsRemaining=12;",
+            " TWeakObjectPtr<AActor> FoodPortion;",
+            " bool bFoodGenerated=false;",
+            " FVector NearbyDrinkBank=FVector::ZeroVector;",
+            " TWeakObjectPtr<AActor> NearbyDrinkVolume;",
+            " float NextDrinkSourceScanAt=-1.f;"
+          ]
+        }
+      ]
+    }
+  ]
+}
