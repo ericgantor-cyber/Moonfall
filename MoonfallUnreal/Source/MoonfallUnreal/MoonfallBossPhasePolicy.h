@@ -41,6 +41,16 @@ inline int ChooseBasic(unsigned Choices,unsigned Roll,int Preferred=-1) {
 inline void CommitBasic(FBasicBag& Bag,int Pattern) {
  if(Pattern>=0&&Pattern<Bag.Count&&Pattern<4)Bag.Remaining&=~(1u<<Pattern);
 }
+// A follow-up belongs to the resolved opener, never to a new phase or
+// a boss staggered by a synchronous damage / presentation callback.
+inline bool CanContinueCombo(int OpenerPhase,int CurrentPhase,float Now,
+ float HitReactionUntil,float PostureUntil,float WindupUntil) {
+ return OpenerPhase>=2 && OpenerPhase==CurrentPhase
+     && std::isfinite(Now)&&Now>=0.f
+     && std::isfinite(HitReactionUntil)&&Now>=HitReactionUntil
+     && std::isfinite(PostureUntil)&&Now>=PostureUntil
+     && std::isfinite(WindupUntil)&&WindupUntil<0.f;
+}
 inline constexpr float TransitionSeconds=1.5f;
 inline float RecoveryDeadline(float Now,float Existing,float PostureUntil) {
  if(!std::isfinite(Now)||Now<0.f)return Existing;
