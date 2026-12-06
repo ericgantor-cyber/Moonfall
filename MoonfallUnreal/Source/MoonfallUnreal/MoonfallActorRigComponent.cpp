@@ -136,6 +136,44 @@ FMoonfallRigLookSample UMoonfallActorRigComponent::GetRigLookSample(const FVecto
  return FMoonfallRigLookSample::FromDirection(WorldTarget - EyeLocation, Owner->GetActorRotation().Yaw, MaxYaw, MaxPitch);
 }
 
+void UMoonfallActorRigComponent::SetSocialAttention(AActor* Target,double DurationSeconds)
+{
+ if(!IsInGameThread())return;
+ SocialAttentionTarget.Reset();SocialAttentionUntil=-1.0;
+ const AActor* Owner=GetOwner();
+ if(!IsValid(Owner)||Owner->IsActorBeingDestroyed()||Owner->GetNetMode()==NM_DedicatedServer
+    ||!GetCurrentRig()||VisualTier==EMoonfallRigVisualTier::Minimal
+    ||!IsValid(Target)||Target==Owner||Target->IsActorBeingDestroyed()
+    ||!Owner->GetWorld()||Target->GetWorld()!=Owner->GetWorld()
+    ||!FMath::IsFinite(DurationSeconds)||DurationSeconds<=0.0)return;
+ const double Now=Owner->GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return;
+ SocialAttentionTarget=Target;
+ SocialAttentionUntil=Now+FMath::Min(DurationSeconds,5.0);
+}
+
+FMoonfallRigLookSample UMoonfallActorRigComponent::GetSocialAttentionSample() const
+{
+ if(!IsInGameThread()||!GetCurrentRig()||VisualTier==EMoonfallRigVisualTier::Minimal)return {};
+ const AActor* Owner=GetOwner();
+ const AActor* Target=SocialAttentionTarget.Get();
+ if(!IsValid(Owner)||Owner->GetNetMode()==NM_DedicatedServer||!Owner->GetWorld()
+    ||!IsValid(Target)||Target->IsActorBeingDestroyed()||Target->IsHidden()
+    ||Target->GetWorld()!=Owner->GetWorld())return {};
+ if(AnimationState!=EMoonfallAnimationState::Idle&&AnimationState!=EMoonfallAnimationState::Social
+    &&AnimationState!=EMoonfallAnimationState::Work)return {};
+ if(GetRigMotionSample().bMoving)return {};
+ const double Now=Owner->GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0||Now>=SocialAttentionUntil||SocialAttentionUntil-Now>5.0)return {};
+ const FVector From=Owner->GetActorLocation(),To=Target->GetActorLocation();
+ if(From.ContainsNaN()||To.ContainsNaN()||FVector::DistSquared(From,To)>FMath::Square(400.0)
+    ||FMath::Abs(From.Z-To.Z)>120.0)return {};
+ FVector EyeLocation;FRotator EyeRotation;
+ Target->GetActorEyesViewPoint(EyeLocation,EyeRotation);
+ const auto Sample=GetRigLookSample(EyeLocation,55.f,25.f);
+ return Sample.bWithinLimits?Sample:FMoonfallRigLookSample();
+}
+
 UMoonfallActorRigComponent::UMoonfallActorRigComponent()
 {
  PrimaryComponentTick.bCanEverTick = false;
