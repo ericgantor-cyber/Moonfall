@@ -1767,6 +1767,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && NPC->LivingIntent!=TEXT("Seeking Shelter") && NPC->LivingIntent!=TEXT("Resting")
           && NPC->LivingIntent!=TEXT("Resting in Lodging")
           && NPC->LivingIntent!=TEXT("Changing for Bed")
+          && NPC->LivingIntent!=TEXT("Relaxing before Sleep")
           && NPC->LivingIntent!=TEXT("Checking In at Inn")
           && NPC->LivingIntent!=TEXT("Walking to Inn Reception")
           && NPC->LivingIntent!=TEXT("Approaching Inn Entrance")
