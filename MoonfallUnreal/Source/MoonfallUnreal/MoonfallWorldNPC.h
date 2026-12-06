@@ -15,6 +15,15 @@ class UMoonfallActorRigComponent;
 UENUM(BlueprintType)
 enum class EMoonfallNpcMood : uint8 { Calm, Uneasy, Afraid, Vigilant, Wary, Resentful, Warm, Loyal, Hateful };
 
+// Read-only semantic blend inputs. Authored animation graphs own facial bones/morphs.
+USTRUCT(BlueprintType)
+struct FMoonfallResidentExpressionSample {
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") FName Face=NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") FName Body=NAME_None;
+ UPROPERTY(BlueprintReadOnly, Category="Moonfall|NPC|Presentation") float Weight=0.f;
+};
+
 // Lightweight one-world NPC: idle without Tick; usable from player or UI actions.
 UCLASS(Blueprintable)
 class MOONFALLUNREAL_API AMoonfallWorldNPC : public AActor {
@@ -240,6 +249,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC") FString GetSocialDisposition(const AMoonfallHeroPawn* Hero) const;
  // On-demand mood for animation/dialogue presentation, not an attack command.
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Ambient") EMoonfallNpcMood GetEmotionalState(const AMoonfallHeroPawn* Hero) const;
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Presentation")
+ FMoonfallResidentExpressionSample GetResidentExpressionSample(const AMoonfallHeroPawn* Hero) const;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  EMoonfallNpcMood LastConversationMood=EMoonfallNpcMood::Calm;
  // Ancestry changes social dialogue but never overwrites earned reputation.
