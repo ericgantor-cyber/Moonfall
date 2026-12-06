@@ -1,4 +1,5 @@
 #include "MoonfallEnemy.h"
+#include "MoonfallAttackOutcome.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 #include "MoonfallBossPhasePolicy.h"
@@ -1090,12 +1091,14 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
      if (MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection)) {
+      float ActualDamage=0.f;
       const bool bParried = Move.bUnblockable
-       ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position)
-       : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position);
+       ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position, &ActualDamage)
+       : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position, &ActualDamage);
+      const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,false,ActualDamage);
       if (IsValid(this) && !IsActorBeingDestroyed() && Health > 0.f) {
        if (bParried) ApplyPostureDamage(ParryPostureDamage);
-       else OnEnemyAttack();
+       else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
       }
      }
      return;
@@ -1522,11 +1525,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     const bool bDodgeOnlyStrike = bBoss
       && Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
       && bDungeonBossAttackDodgeOnly;
+    float ActualDamage=0.f;
     const bool bParried = bDodgeOnlyStrike
-      ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation())
+      ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage)
       : (bElite && !bBoss && !bSanctuaryPractice && MoonfallOmniattack::ValidAngle(ResolvedSwordAngle)
-          ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle)
-          : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation()));
+          ? Hero->ApplyDirectionalSwordDamageFrom(EffectiveAttackDamage, GetActorLocation(), ResolvedSwordAngle, &ActualDamage)
+          : Hero->ApplyMoonfallDamageFrom(EffectiveAttackDamage, GetActorLocation(), &ActualDamage));
+    const auto Outcome=MoonfallAttackOutcome::Classify(true,bParried,bPerfectDodge,ActualDamage);
     if (!bSanctuaryPractice && (bElite || bBoss) && Health>0.f
         && (bPerfectDodge || bParried))
      LearnedDefense.Observe(bParried?1:2,Now);
@@ -1558,7 +1563,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      BossWarningEndTime = -1.f;
      bHasCachedNavigationWaypoint = false;
      CachedWaypoint = FVector::ZeroVector;
-    } else if (!bPerfectDodge) {
+    } else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {
      OnEnemyAttack();
     }
    }
