@@ -742,7 +742,11 @@ int main(){
         self.assertIn("GetResidentContextRowPitch(PanelHeight)",bounds)
         self.assertIn("Row<2?0:Row>=7?6:Row-1",bounds)
         self.assertIn("PanelWidth-34.f",bounds)
-        self.assertIn("122.f+VisualRow*Pitch",bounds)
+        self.assertIn("122.f+(bResidentTopicsMenu?48.f:0.f)+VisualRow*Pitch",bounds)
+        self.assertIn("345.f+53.f*(GetResidentContextVisualRowCount()-3)+(bResidentTopicsMenu?48.f:0.f)",hero)
+        self.assertIn("(PanelHeight-134.f-(bResidentTopicsMenu?48.f:0.f))/GetResidentContextVisualRowCount()",hero)
+        self.assertIn("337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)+(Hero->bResidentTopicsMenu?48.f:0.f)",panel)
+        self.assertNotIn("122.f+VisualRow*Pitch",bounds)
         self.assertIn("Y+Pitch-10.f",bounds)
         nav=hero.split("bool AMoonfallHeroPawn::NavigateResidentContextHorizontal(",1)[1].split("\n}",1)[0]
         self.assertIn("ResidentContextSelection==1||ResidentContextSelection==8",nav)
