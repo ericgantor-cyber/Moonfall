@@ -634,17 +634,20 @@ bool AMoonfallWorldNPC::CanPrepareInnBatch(float Now) const{
 float AMoonfallWorldNPC::GetInnCookPrepRemaining(float Now) const{
  const auto* Cook=PantryActiveCook.Get();
  if(!CanPrepareInnBatch(Now)||!IsValid(Cook)||Cook->IsActorBeingDestroyed()||Cook->bResidentDefeated
-    ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId
+    ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId||Cook->bAmbientVisitor
+    ||Cook->SocialRole!=FName(TEXT("Cook"))||Cook->ResidentId!=FName(*(ResidentId.ToString()+TEXT("_cook")))
     ||Cook->PantryPrepOwner.Get()!=this||Cook->PantryPrepCycle!=MoonfallInn::Cycle(Now)
     ||!MoonfallInn::PrepContinuous(Now,Cook->PantryPrepStart,Cook->PantryPrepLast)
     ||Cook->LivingIntent!=TEXT("Preparing Pantry Supplies"))return -1.f;
  // A completed time estimate does not guarantee a serving until the next pulse.
- return FMath::Max(0.f,MoonfallInn::CookSeconds-(Now-Cook->PantryPrepStart));
+ return MoonfallInn::PrepRemaining(Now,Cook->PantryPrepStart,Cook->PantryPrepLast);
 }
 bool AMoonfallWorldNPC::ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now){
  if(!CanPrepareInnBatch(Now)||!IsValid(Cook)||Cook->IsActorBeingDestroyed()||Cook->bResidentDefeated
     ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId||Cook->bAmbientVisitor
     ||Cook->SocialRole!=FName(TEXT("Cook"))||Cook->ResidentId!=FName(*(ResidentId.ToString()+TEXT("_cook"))))return false;
+ // A caller cannot bypass preparation merely by passing a valid cook actor.
+ if(PantryActiveCook.Get()!=Cook||GetInnCookPrepRemaining(Now)!=0.f)return false;
  const int32 Cycle=MoonfallInn::Cycle(Now),Stock=GetInnPortions(Now);
  const int32 Batch=MoonfallInn::Supplement(Stock,Cycle,LastInnCookBatchCycle);
  if(Batch<=0)return false;
@@ -909,7 +912,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     }
     PantryPrepLast=Now;
     InnPantry->PantryActiveCook=this;
-    if(Now-PantryPrepStart>=MoonfallInn::CookSeconds&&InnPantry->ReplenishInnFromCook(this,Now))
+    if(MoonfallInn::BatchReady(Now,PantryPrepStart,PantryPrepLast)&&InnPantry->ReplenishInnFromCook(this,Now))
      bPreparingBatch=false;
    }
   }
