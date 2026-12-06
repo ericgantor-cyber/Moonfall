@@ -12,8 +12,10 @@ namespace MoonfallMasterMenu {
  struct Layout{
   bool Valid=false,Vertical=false;
   float Scale=1.f,X=0,Y=0,W=0,H=0;
+  int Columns=0;
   Rect Button(int P)const{
    if(!Valid||!ValidPage(P))return {};
+   if(Columns>0)return {X+(P%Columns)*W,Y+(P/Columns)*H,W-4.f*Scale,H-4.f*Scale};
    return Vertical?Rect{X,Y+P*H,W-2.f*Scale,H-2.f*Scale}:
        Rect{X+P*W,Y,W-2.f*Scale,H};
   }
@@ -24,6 +26,15 @@ namespace MoonfallMasterMenu {
    return -1;
   }
  };
+ inline Layout FocusLayout(float Width,float Height){
+  if(!std::isfinite(Width)||!std::isfinite(Height)||Width<300.f||Height<240.f)return {};
+  const auto V=MoonfallMenuScale::Viewport(Width,Height);
+  const int Cols=V.Width>=780.f?6:3;
+  const float Span=V.Width<1100.f?V.Width-32.f:1080.f;
+  const float Row=60.f,Rows=float(Count/Cols);
+  return {true,false,V.Scale,(V.Width-Span)*.5f*V.Scale,
+    (V.Height-Row*Rows)*.5f*V.Scale,Span/Cols*V.Scale,Row*V.Scale,Cols};
+ }
  inline Layout Resolve(float Width,float Height,int P){
   if(!ValidPage(P)||!std::isfinite(Width)||!std::isfinite(Height)||Width<=0||Height<=0)return {};
   const auto V=MoonfallMenuScale::Viewport(Width,Height);

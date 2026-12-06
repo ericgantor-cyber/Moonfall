@@ -994,6 +994,12 @@ public:
  void PreviousMasterMenuPage();
  void NextMasterMenuPage();
  bool HandleMasterMenuPointer();
+ int32 GetMasterMenuFocusPage() const;
+ void ToggleMasterMenuFocus();
+ void ClearMasterMenuFocus();
+ bool StepMasterMenuFocus(int32 Direction);
+ bool ConfirmMasterMenuFocus();
+ int32 MasterMenuFocusOwner=INDEX_NONE,MasterMenuFocusSelection=INDEX_NONE;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bInventoryOpen = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bCharacterStatsOpen = false;
  // Separate spell book page inside the existing B/Select inventory modal.

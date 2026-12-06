@@ -1629,6 +1629,7 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(MasterMenuFocusOwner!=INDEX_NONE&&GetMasterMenuFocusPage()==INDEX_NONE)ClearMasterMenuFocus();
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -2243,6 +2244,7 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
+ Input->BindAction(TEXT("MasterMenuFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleMasterMenuFocus);
  Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
  Input->BindAction(TEXT("MasterMenuNext"), IE_Pressed, this, &AMoonfallHeroPawn::NextMasterMenuPage);
  Input->BindAction(TEXT("Atlas"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlas);
@@ -2291,6 +2293,7 @@ void AMoonfallHeroPawn::SetInventorySearchText(const FString& Text) {
  KeepInventorySelectionVisible();
 }
 void AMoonfallHeroPawn::ControllerSprintOrSearch() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  bRuneSearchPress=false;
  if(bInventoryOpen){
   if(HasRingNavigationFocus())return;
@@ -2998,6 +3001,7 @@ void AMoonfallHeroPawn::ZoomCameraOut() {
 }
 void AMoonfallHeroPawn::ControllerLeftShoulder()
 {
+ if(StepMasterMenuFocus(-1))return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3019,6 +3023,7 @@ void AMoonfallHeroPawn::ControllerLeftShoulder()
 }
 void AMoonfallHeroPawn::ControllerRightShoulder()
 {
+ if(StepMasterMenuFocus(1))return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3040,6 +3045,7 @@ void AMoonfallHeroPawn::ControllerRightShoulder()
 }
 void AMoonfallHeroPawn::ControllerLootOrSalvage()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3055,6 +3061,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
 }
 void AMoonfallHeroPawn::ControllerLeftTrigger()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3070,6 +3077,7 @@ void AMoonfallHeroPawn::ControllerLeftTrigger()
 }
 void AMoonfallHeroPawn::ControllerRightTrigger()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3082,6 +3090,7 @@ void AMoonfallHeroPawn::ControllerRightTrigger()
 }
 void AMoonfallHeroPawn::ControllerBack()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -3099,6 +3108,7 @@ void AMoonfallHeroPawn::ControllerBack()
 }
 void AMoonfallHeroPawn::ControllerConfirm()
 {
+ if(ConfirmMasterMenuFocus())return;
  // A physical controller action supersedes any held inventory mouse gesture.
  ClearRingPointerDrag();
  bInventoryScrollbarDragging=false;
@@ -4800,6 +4810,7 @@ void AMoonfallHeroPawn::BreakGuard()
 
 void AMoonfallHeroPawn::ControllerRightStickPress()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(HasRingNavigationFocus())return; // Do not abandon a focused ring transaction for Atlas.
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen) { ExportBugReport(); return; }
@@ -6221,6 +6232,7 @@ void AMoonfallHeroPawn::AdjustCelestialWait(int32 Direction){
  CelestialWaitStatus.Reset();
 }
 void AMoonfallHeroPawn::OpenOptions() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
  if(IsRunePanelOpen()){ToggleRunePanel();return;}
  if(bOptionsOpen&&bCelestialWaitOpen){bCelestialWaitOpen=false;CelestialWaitStatus.Reset();return;}
  if(HasRingNavigationFocus()){ClearRingNavigationFocus();return;}
@@ -6433,6 +6445,7 @@ void AMoonfallHeroPawn::RefreshGraphicsMemoryAudit() {
  if (Stats.TexturePoolSize>0) AuditTexturePool=Stats.TexturePoolSize;
 }
 void AMoonfallHeroPawn::OptionsUp() {
+ if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -6484,6 +6497,7 @@ void AMoonfallHeroPawn::OptionsUp() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + MoonfallPerformance::OptionCount-1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsDown() {
+ if(StepMasterMenuFocus(1))return;
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -6530,6 +6544,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  if (bOptionsOpen) OptionsSelection = (OptionsSelection + 1) % MoonfallPerformance::OptionCount;
 }
 void AMoonfallHeroPawn::OptionsLeft() {
+ if(StepMasterMenuFocus(-1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(-1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -6555,6 +6570,7 @@ void AMoonfallHeroPawn::OptionsLeft() {
  AdjustOption(-1);
 }
 void AMoonfallHeroPawn::OptionsRight() {
+ if(StepMasterMenuFocus(1))return;
  if(IsRunePanelOpen()){StepRunePanelSocket(1);return;}
  // Switching to directional navigation cancels a pending mouse gesture.
  ClearRingPointerDrag();
@@ -8486,6 +8502,7 @@ void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentSpendSelected() {
+ if(ConfirmMasterMenuFocus())return;
  if(IsRunePanelOpen()){ConfirmRunePanel();return;}
  if(bOptionsOpen&&!bTalentWebOpen){ConfirmCelestialWait();return;}
  if(HasRingNavigationFocus()){ConfirmRingNavigationAction();return;}
@@ -8541,7 +8558,7 @@ void AMoonfallHeroPawn::TalentPointerClick() {
 
 void AMoonfallHeroPawn::TalentNextBranch() { TalentChangeBranch(1); }
 void AMoonfallHeroPawn::TalentPreviousBranch() { TalentChangeBranch(-1); }
-void AMoonfallHeroPawn::TalentCloseWeb() { if (bTalentWebOpen) ToggleTalentWeb(); }
+void AMoonfallHeroPawn::TalentCloseWeb() { if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;} if (bTalentWebOpen) ToggleTalentWeb(); }
 
 int32 AMoonfallHeroPawn::GetAvailableTalentPoints() const {
  MoonfallTalents::Snapshot Snapshot;
@@ -9902,6 +9919,7 @@ float AMoonfallHeroPawn::GetRacePowerDurationRemaining() const {
 }
 void AMoonfallHeroPawn::ControllerMoralityPowerPressed(){
  ControllerMoralityPressedAt=-1.0;
+ if(MoonfallMasterMenu::ValidPage(GetMasterMenuPage())){ToggleMasterMenuFocus();return;}
  if(IsActorBeingDestroyed()||!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(bOptionsOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen||FocusedResident.IsValid())return;
  if(bInventoryOpen){TriggerRacePower();return;}
@@ -10155,6 +10173,7 @@ void AMoonfallHeroPawn::CloseResidentContext() {
  OnResidentContextClosed();
 }
 void AMoonfallHeroPawn::OpenFocusedResidentContext() {
+ if(StepMasterMenuFocus(-1))return;
  if (bTalentWebOpen) { TalentMove(0,-1); return; }
  // One controller D-pad Up mapping serves modal navigation and the NPC menu.
  // Never acquire an NPC target behind the open Atlas.
@@ -10196,6 +10215,7 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
      GetResidentQuestState(Resident->ResidentId), Resident->GetContractSalvageCost());
 }
 void AMoonfallHeroPawn::CastRightMouse() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(BackpackPointerOwner.IsValid()&&CanUseBackpackPointer())return;
  ClearRingNavigationFocus();
@@ -10881,6 +10901,7 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bEquipBestInProgress
     ||bTalentAllocationInProgress)return false;
+ ClearMasterMenuFocus();
  if(Current==Target)return true;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  if((Current==World||Current==Quests)&&(Target==World||Target==Quests)){
@@ -10888,10 +10909,15 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
  }
  if((Current==Inventory||Current==Character||Current==Abilities)
     &&(Target==Inventory||Target==Character||Target==Abilities)){
-  if(Target==Character){ToggleCharacterStats();return GetMasterMenuPage()==Target;}
-  if(Target==Abilities){ToggleSpellBook();return GetMasterMenuPage()==Target;}
+  // The bag owns both subpages. Return to its root without reopening
+  // inventory, re-notifying guards, or losing the selected item.
   if(Current==Abilities)ToggleSpellBook();
-  else{ToggleInventory();if(IsValid(this)&&!IsActorBeingDestroyed())ToggleInventory();}
+  bCharacterStatsOpen=false;
+  bCharacterRacePageOpen=false;
+  bCharacterRepPageOpen=false;
+  bCharacterProfessionsPageOpen=false;
+  if(Target==Character)ToggleCharacterStats();
+  else if(Target==Abilities)ToggleSpellBook();
   return GetMasterMenuPage()==Target;
  }
  if(Current==Skills)ToggleTalentWeb();
@@ -10912,11 +10938,41 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
  }
  return IsValid(this)&&!IsActorBeingDestroyed()&&GetMasterMenuPage()==Target;
 }
+int32 AMoonfallHeroPawn::GetMasterMenuFocusPage() const{
+ const int32 Current=GetMasterMenuPage();
+ return MoonfallMasterMenu::ValidPage(Current)&&Current==MasterMenuFocusOwner&&
+     MoonfallMasterMenu::ValidPage(MasterMenuFocusSelection)?MasterMenuFocusSelection:INDEX_NONE;
+}
+void AMoonfallHeroPawn::ClearMasterMenuFocus(){
+ MasterMenuFocusOwner=INDEX_NONE;MasterMenuFocusSelection=INDEX_NONE;
+}
+void AMoonfallHeroPawn::ToggleMasterMenuFocus(){
+ if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
+ const int32 Current=GetMasterMenuPage();
+ if(!MoonfallMasterMenu::ValidPage(Current))return;
+ ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
+ bTalentRespecArmed=false;
+ MasterMenuFocusOwner=Current;MasterMenuFocusSelection=Current;
+}
+bool AMoonfallHeroPawn::StepMasterMenuFocus(int32 Direction){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ const int32 Next=MoonfallMasterMenu::Step(Selected,Direction);
+ if(Next!=INDEX_NONE)MasterMenuFocusSelection=Next;
+ return true;
+}
+bool AMoonfallHeroPawn::ConfirmMasterMenuFocus(){
+ const int32 Selected=GetMasterMenuFocusPage();
+ if(Selected==INDEX_NONE)return false;
+ ClearMasterMenuFocus();SelectMasterMenuPage(Selected);return true;
+}
 void AMoonfallHeroPawn::PreviousMasterMenuPage(){
+ if(StepMasterMenuFocus(-1))return;
  const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),-1);
  if(Target>=0)SelectMasterMenuPage(Target);
 }
 void AMoonfallHeroPawn::NextMasterMenuPage(){
+ if(StepMasterMenuFocus(1))return;
  const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),1);
  if(Target>=0)SelectMasterMenuPage(Target);
 }
@@ -10927,10 +10983,11 @@ bool AMoonfallHeroPawn::HandleMasterMenuPointer(){
  int32 W=0,H=0;float X=0,Y=0;
  if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return false;
  PC->GetViewportSize(W,H);
- const auto Layout=MoonfallMasterMenu::Resolve(W,H,Page);
+ const bool bFocused=GetMasterMenuFocusPage()!=INDEX_NONE;
+ const auto Layout=bFocused?MoonfallMasterMenu::FocusLayout(W,H):MoonfallMasterMenu::Resolve(W,H,Page);
  const int32 Target=Layout.Hit(X,Y);
- if(Target<0)return false;
- SelectMasterMenuPage(Target);
+ if(Target<0)return bFocused;
+ ClearMasterMenuFocus();SelectMasterMenuPage(Target);
  return true;
 }
 void AMoonfallHeroPawn::ResidentContextMouseClick() {

@@ -216,8 +216,18 @@ void AMoonfallCombatHUD::DrawHUD()
  // modal lets that panel hide the warning from the player.
  const auto DrawLiveMenuHitCue = [this, Hero]() {
  const int32 MenuPage=Hero->GetMasterMenuPage();
- const auto Tabs=MoonfallMasterMenu::Resolve(Canvas->SizeX,Canvas->SizeY,MenuPage);
+ const int32 FocusPage=Hero->GetMasterMenuFocusPage();
+ const bool bTabFocus=MoonfallMasterMenu::ValidPage(FocusPage);
+ const auto Tabs=bTabFocus?MoonfallMasterMenu::FocusLayout(Canvas->SizeX,Canvas->SizeY):MoonfallMasterMenu::Resolve(Canvas->SizeX,Canvas->SizeY,MenuPage);
  if(Tabs.Valid){
+  if(bTabFocus){
+   DrawRect(FLinearColor(0.012f,0.022f,0.033f,0.92f),0.f,0.f,Canvas->SizeX,Canvas->SizeY);
+   const float Span=Tabs.W*Tabs.Columns;
+   DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
+   DrawText(TEXT("MOONFALL  /  MENU NAVIGATION"),FLinearColor(0.94f,0.84f,0.61f),Tabs.X,Tabs.Y-32.f*Tabs.Scale,nullptr,0.88f*Tabs.Scale);
+   DrawText(TEXT("LB/RB or arrows: select | A/Enter: open | B/Esc: back"),
+     FLinearColor(0.85f,0.89f,0.94f),Tabs.X,Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns)+10.f*Tabs.Scale,nullptr,0.70f*Tabs.Scale);
+  }
   static const TCHAR* Names[]={TEXT("ABILITIES"),TEXT("SKILLS"),TEXT("INVENTORY"),TEXT("CHARACTER"),TEXT("WORLD"),TEXT("QUESTS")};
   static const TCHAR* ShortNames[]={TEXT("SPELLS"),TEXT("SKILLS"),TEXT("BAG"),TEXT("HERO"),TEXT("WORLD"),TEXT("QUESTS")};
   const FLinearColor Gold(0.91f,0.77f,0.47f,1.f);
@@ -227,15 +237,20 @@ void AMoonfallCombatHUD::DrawHUD()
   for(int32 I=0;I<MoonfallMasterMenu::Count;++I){
    const auto B=Tabs.Button(I);
    const bool Selected=I==MenuPage;
-   DrawRect(Selected?FLinearColor(0.10f,0.25f,0.28f,0.99f):FLinearColor(0.025f,0.05f,0.075f,0.97f),B.X,B.Y,B.W,B.H);
+   const bool Focused=bTabFocus&&I==FocusPage;
+   DrawRect(Focused?FLinearColor(0.20f,0.34f,0.37f,1.f):Selected?FLinearColor(0.10f,0.25f,0.28f,0.99f):FLinearColor(0.025f,0.05f,0.075f,0.97f),B.X,B.Y,B.W,B.H);
+   if(Focused){
+    DrawRect(Gold,B.X,B.Y,3.f*Tabs.Scale,B.H);
+    DrawRect(Gold,B.X+B.W-3.f*Tabs.Scale,B.Y,3.f*Tabs.Scale,B.H);
+   }
    DrawRect(Selected?Gold:FLinearColor(0.22f,0.32f,0.37f,1.f),B.X,B.Y+B.H-3.f*Tabs.Scale,B.W,3.f*Tabs.Scale);
-   if(Hover==I)DrawRect(Gold,B.X,B.Y,B.W,2.f*Tabs.Scale);
-   const FString Label=Tabs.Vertical?ShortNames[I]:Names[I];
+   if(Hover==I||Focused)DrawRect(Gold,B.X,B.Y,B.W,2.f*Tabs.Scale);
+   const FString Label=Focused?FString::Printf(TEXT("> %s <"),Names[I]):FString(Tabs.Vertical?ShortNames[I]:Names[I]);
    float TW=0,TH=0;
    float Size=(Tabs.Vertical?0.63f:0.88f)*Tabs.Scale;
    GetTextSize(Label,TW,TH,nullptr,Size);
    if(TW>B.W-8.f*Tabs.Scale&&TW>0){Size*=(B.W-8.f*Tabs.Scale)/TW;GetTextSize(Label,TW,TH,nullptr,Size);}
-   DrawText(Label,Selected?Gold:FLinearColor(0.81f,0.87f,0.92f,1.f),B.X+(B.W-TW)*0.5f,B.Y+(B.H-TH)*0.5f,nullptr,Size);
+   DrawText(Label,Selected||Focused?Gold:FLinearColor(0.81f,0.87f,0.92f,1.f),B.X+(B.W-TW)*0.5f,B.Y+(B.H-TH)*0.5f,nullptr,Size);
   }
  }
  const bool bLiveMenuOpen = Hero->bTalentWebOpen || Hero->bOptionsOpen

@@ -19,6 +19,17 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
    TestEqual(TEXT("Shared pointer geometry"),L.Hit(B.X+B.W*.5f,B.Y+B.H*.5f),I);
   }
  }
+ for(float W:{300.f,640.f,1280.f,1920.f,3840.f})for(float H:{240.f,480.f,720.f,1080.f,2160.f}){
+  const auto L=FocusLayout(W,H);
+  TestTrue(TEXT("Focus overlay fits compact or wide viewport"),L.Valid);
+  TestTrue(TEXT("Two responsive column layouts"),L.Columns==3||L.Columns==6);
+  for(int I=0;I<Count;++I){
+   const auto B=L.Button(I);
+   TestTrue(TEXT("Focus button within screen"),B.X>=0&&B.Y>=0&&B.X+B.W<=W&&B.Y+B.H<=H);
+   TestEqual(TEXT("Focus hit matches painted target"),L.Hit(B.X+B.W*.5f,B.Y+B.H*.5f),I);
+  }
+ }
+ TestFalse(TEXT("Tiny invalid surface"),FocusLayout(200,200).Valid);
  return true;
 }
 #endif
