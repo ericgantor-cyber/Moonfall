@@ -13,6 +13,13 @@ namespace MoonfallMasterMenu {
   if(!ValidPage(P)||(Direction!=1&&Direction!=-1))return -1;
   return Columns==3?(P+3)%Count:Step(P,Direction);
  }
+ // Navigation bookmarks cannot unlock unavailable subpages.
+ constexpr int CharacterBookmark(int Page,bool Professions){
+  return Page>=0&&Page<=(Professions?3:2)?Page:0;
+ }
+ constexpr int ChronicleBookmark(int SavedRegion,int Region,int Chapter,int TabCount){
+  return SavedRegion==Region&&Region>=0&&Region<6&&Chapter>=0&&Chapter<TabCount?Chapter:-1;
+ }
  struct Rect{float X=0,Y=0,W=0,H=0;};
  struct Layout{
   bool Valid=false,Vertical=false;
