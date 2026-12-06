@@ -1305,7 +1305,6 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("ReconcileCraftedInventorySelection();", helper)
         for method, call in (("SellMerchantItem", "ReconcileRemovedInventorySelection(Index);"),
                              ("ChooseVaultAction", "ReconcileRemovedInventorySelection(bVaultWithdraw?INDEX_NONE:Index);"),
-                             ("TradeCompanionGear", "ReconcileRemovedInventorySelection(Index);"),
                              ("BuyMerchantItem", "ReconcileCraftedInventorySelection();")):
             body = hero.split("bool AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             self.assertLess(body.index("SaveWorldProgress()"), body.index(call))
@@ -1339,9 +1338,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for method, mutation in (("ChangeFactionReputation", "FactionReputation.Add("),
                                  ("ChangeResidentBond", "ResidentBonds.Add("),
                                  ("AcceptResidentQuest", "ResidentQuestStates.Add("),
-                                 ("CompleteResidentQuest", "Salvage -= Cost"),
-                                 ("CommitCompanionParty", "CompanionParty=Next"),
-                                 ("CommitCompanionProfile", "CompanionProfiles.Remove(")):
+                                 ("CompleteResidentQuest", "Salvage -= Cost")):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bWorldProgressLoadInProgress",
                           "bMerchantSaleInProgress", "bEquipmentCraftInProgress", "bEquipBestInProgress",
@@ -1557,19 +1554,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("MarkEquipmentInventoryDirty()", rollback)
         self.assertLess(body.index("SaveWorldProgress()"), body.index("ReconcileRemovedInventorySelection"))
 
-    def test_companion_trade_reserves_worn_copies_before_bag_scan(self):
-        trade = self.hero_cpp.split("bool AMoonfallHeroPawn::TradeCompanionGear(", 1)[1].split("\n}", 1)[0]
-        self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)", trade)
-        self.assertIn("CheckedCodes.Contains(Code)", trade)
-        self.assertIn("CanRemoveFullCopy(Code,Worn,", trade)
-        self.assertIn("ProtectedCodes.Contains(Code)", trade)
-        self.assertIn("||bMerchantSaleInProgress)return false;", trade)
-        self.assertLess(trade.index("TransactionGuard(bMerchantSaleInProgress,true)"), trade.index("InventoryItemCodes.RemoveAt"))
-        self.assertLess(trade.index("CanRemoveFullCopy"), trade.index("I<InventoryItemCodes.Num()"))
-        self.assertNotIn("CanRemoveFullCopy", trade.split("I<InventoryItemCodes.Num()", 1)[1])
-        self.assertIn("if(Score>BestScore)", trade)
-        self.assertIn("InventoryItemCodes=PreviousBag", trade)
-        self.assertIn("MarkEquipmentInventoryDirty();", trade)
+    def test_removed_companion_transactions_cannot_mutate_inventory_or_social_state(self):
+        for signature in (
+            "bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn)",
+            "bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next)",
+            "bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile)",
+        ):
+            self.assertIn(signature + "{return false;}", self.hero_cpp)
+            self.assertEqual(self.hero_cpp.count(signature), 1)
 
     def test_crafting_reconciles_filters_without_selecting_unrelated_item(self):
         hero = self.hero_cpp
@@ -2705,8 +2697,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('BindAction(TEXT("ControllerLootOrSalvage"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerLootOrSalvage);', self.hero_cpp)
         route = self.hero_cpp.split("void AMoonfallHeroPawn::ControllerLootOrSalvage()", 1)[1].split("\n}", 1)[0]
         guards = ("if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;",
-                  "if (bTalentWebOpen || bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;",
+                  "if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;",
+                  "if (bAtlasOpen) { ToggleQuestLog(); return; }",
+                  "if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;",
                   "if (bInventoryOpen) { InventorySalvage(); return; }",
+                  "if (!bWaterSwimming && TryFishingAction()) return;",
                   "PickupNearestGroundLoot();")
         indices = [route.index(guard) for guard in guards]
         self.assertEqual(indices, sorted(indices))
@@ -6294,7 +6289,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_resident_quest_reward_preview_respects_contract_state(self):
         hud = (ROOT / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
-        self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu;", hud)
+        self.assertIn("const bool bQuestRewardVisible=!bNoContract && Quest<2 && !Hero->bResidentMoralMenu && !Hero->bResidentMerchantMenu;", hud)
         self.assertIn("MoonfallQuestXP::Preview(ContractCost,Hero->Level", hud)
         self.assertIn("else if (bQuestRewardVisible)", hud)
         self.assertIn("MAX LEVEL", hud)
