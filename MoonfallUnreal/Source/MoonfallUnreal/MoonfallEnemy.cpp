@@ -1094,10 +1094,12 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
      WindupEndsAt = -1.f;
-     NextAttackAt = Now + Profile.Recovery * MoonfallAquatic::RecoveryScale(AquaticPhase);
-     RefreshAttackTellMarker(Now, Hero->bReduceMotion);
      const auto Move = MoonfallAquatic::Move(AquaticProfileId, AquaticCommittedMove);
-     if (MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection)) {
+     const bool bHitEnvelope=MoonfallAquatic::Hits(Move, Target-Position, LockedAttackDirection);
+     NextAttackAt = Now + MoonfallAquaticTactics::AttackRecovery(Profile.Recovery,
+         MoonfallAquatic::RecoveryScale(AquaticPhase),AquaticCommittedMove!=0,Move.bRadial,bHitEnvelope);
+     RefreshAttackTellMarker(Now, Hero->bReduceMotion);
+     if (bHitEnvelope) {
       const bool bParried = Move.bUnblockable
        ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position)
        : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position);
@@ -1146,7 +1148,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     if (Away.IsNearlyZero()) Away=FVector::ForwardVector;
     const FVector Side(-Away.Y,Away.X,0.f);
     const float Direction=float(MoonfallAquaticTactics::RecoveryDirection(AquaticAttackSequence));
-    Destination=Target+Away*(Profile.Reach+Tactics.RecoveryDistance)+Side*(Direction*Tactics.StrafeDistance);
+    Destination=Target+Away*MoonfallAquaticTactics::RecoverySpacing(NextMove.Reach,Tactics.RecoveryDistance)
+        +Side*(Direction*Tactics.StrafeDistance);
     Destination.Z=DungeonHomePosition.Z+Direction*MoonfallAquaticTactics::RecoveryHeight(AquaticProfileId);
     SpeedScale=Tactics.RecoverySpeedScale;
    }

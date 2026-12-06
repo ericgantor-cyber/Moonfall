@@ -24,6 +24,16 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Short special approaches within windup range"),ApproachDistance(160.f),135.f);
     TestEqual(TEXT("Long special retains longer engagement range"),ApproachDistance(295.f),270.f);
     TestEqual(TEXT("Invalid reach rejected"),ApproachDistance(float(NaN)),0.f);
+    TestTrue(TEXT("Miss leaves a longer recovery"),AttackRecovery(2.f,1.f,false,false,false)>AttackRecovery(2.f,1.f,false,false,true));
+    TestTrue(TEXT("Special has a longer recovery"),AttackRecovery(2.f,1.f,true,false,true)>AttackRecovery(2.f,1.f,false,false,true));
+    TestTrue(TEXT("Radial special leaves additional recovery"),AttackRecovery(2.f,1.f,true,true,true)>AttackRecovery(2.f,1.f,true,false,true));
+    TestTrue(TEXT("Phase acceleration remains"),AttackRecovery(3.f,0.72f,true,true,true)<AttackRecovery(3.f,1.f,true,true,true));
+    TestEqual(TEXT("Recovery lower bound"),AttackRecovery(0.01f,1.f,false,false,true),0.8f);
+    TestEqual(TEXT("Recovery upper bound"),AttackRecovery(100.f,1.f,true,true,false),5.f);
+    TestEqual(TEXT("Invalid recovery is safe"),AttackRecovery(float(NaN),1.f,true,true,false),1.f);
+    TestEqual(TEXT("Short move recovery spacing"),RecoverySpacing(160.f,45.f),205.f);
+    TestEqual(TEXT("Long move spacing remains bounded"),RecoverySpacing(295.f,85.f),350.f);
+    TestEqual(TEXT("Invalid spacing rejected"),RecoverySpacing(160.f,-1.f),0.f);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(1),-1);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(2),1);
     for(int Id=0;Id<6;++Id)

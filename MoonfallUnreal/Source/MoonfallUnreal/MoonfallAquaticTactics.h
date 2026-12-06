@@ -48,6 +48,20 @@ namespace MoonfallAquaticTactics
     inline float ApproachDistance(float Reach) {
         return std::isfinite(Reach)&&Reach>=50.f&&Reach<=350.f?Reach-25.f:0.f;
     }
+    // Committed heavy attacks and missed strikes leave a larger punish window.
+    // Phase acceleration still applies, without eliminating the recovery floor.
+    inline float AttackRecovery(float Base,float PhaseScale,bool Special,bool Radial,bool Hit) {
+        if(!std::isfinite(Base)||Base<=0.f||!std::isfinite(PhaseScale)||PhaseScale<=0.f)return 1.f;
+        const float Time=Base*PhaseScale*(Special?1.15f:1.f)*(Radial?1.10f:1.f)+(Hit?0.f:0.45f);
+        return Time<0.8f?0.8f:Time>5.f?5.f:Time;
+    }
+    // Recovery movement respects the next attack's own reach and species style.
+    inline float RecoverySpacing(float NextReach,float Extra) {
+        if(!std::isfinite(NextReach)||NextReach<50.f||NextReach>350.f
+            ||!std::isfinite(Extra)||Extra<0.f)return 0.f;
+        const float Distance=NextReach+Extra;
+        return Distance>350.f?350.f:Distance;
+    }
     constexpr int RecoveryDirection(int Sequence) { return Sequence%2==0?1:-1; }
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;
