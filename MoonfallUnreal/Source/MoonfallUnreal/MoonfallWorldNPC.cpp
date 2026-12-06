@@ -601,7 +601,7 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
  }
 }
 int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {
- return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;
+ return !IsActorBeingDestroyed()&&!bResidentDefeated&&IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;
 }
 bool AMoonfallWorldNPC::RecordInnService(int32 Service,float Now,bool bNotify){
  if(bInnStockTransactionInProgress||!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return false;
@@ -708,7 +708,7 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied,bool bPreferIn
 
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry) {
- if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
+ if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now) || Now<0.f
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN()){
   PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;
@@ -1502,6 +1502,7 @@ FString AMoonfallWorldNPC::GetPersonalAspiration() const {
      +TEXT(" ")+UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbitionFor(Seed).Dialogue);
 }
 FString AMoonfallWorldNPC::GetCurrentActivity() const {
+ if(bResidentDefeated)return TEXT("Defeated");
  if(bAmbientVisitor&&ActorHasTag(FName(TEXT("MoonfallTravelingBard")))&&!LivingIntent.IsEmpty())return LivingIntent;
  // Weather-aware daily shifts: queried on demand, never on an NPC Tick.
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
