@@ -11,7 +11,7 @@ permissions:
 jobs:
   reviewed-resolutions:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,8 +19,8 @@ jobs:
           persist-credentials: false
       - name: Rehearse pinned header resolutions
         run: |
-          python3 tools/rehearse_reviewed_header_resolutions.py --manifest tools/integration_header_resolutions.json --output "$RUNNER_TEMP/moonfall-reviewed-integration"
-      - name: Publish resolved headers and remaining conflicts
+          python3 tools/rehearse_reviewed_header_resolutions.py --manifest tools/integration_header_resolutions.json --output "$RUNNER_TEMP/moonfall-reviewed-integration" --validate
+      - name: Publish resolved source, conflict inventory and test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
