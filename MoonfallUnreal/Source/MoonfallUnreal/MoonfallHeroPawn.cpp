@@ -10677,6 +10677,8 @@ FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
+ if(bInnServiceInProgress)return false;
+ TGuardValue<bool> InnServiceGuard(bInnServiceInProgress,true);
  auto* Resident=FocusedResident.Get();
  if(!ValidService(Choice)||IsDrink(Choice)!=bInnDrinksMenu||(!CanOpenInnServices()&&!(CanOpenCookServices()&&IsArcaneMeal(Choice)))||!IsValid(Resident)||!Resident->CanHeroInteract(this))return false;
  const auto Fail=[this](const TCHAR* Why){
