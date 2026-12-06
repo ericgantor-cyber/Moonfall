@@ -498,6 +498,10 @@ int main(){
         self.assertIn("ActiveActivityPresentationCue=PlaybackCue;",recovery)
         self.assertIn("GetAmbientSocialReaction().IsNone()",movement)
         self.assertIn("if(!CalmCue.IsNone()&&CharacterRig->HasPresentationCue(CalmCue))DesiredCue=CalmCue;",movement)
+        self.assertIn('if(bNearHero&&LivingIntent==TEXT("Ready to Talk")&&HeroBond>=25)',movement)
+        self.assertIn("MoonfallNpcPolicy::BondGreeting(HeroBond,",movement)
+        self.assertLess(movement.index("DesiredCue=CalmCue;"),movement.index("MoonfallNpcPolicy::BondGreeting(HeroBond,"))
+        self.assertLess(movement.index("MoonfallNpcPolicy::BondGreeting(HeroBond,"),movement.index("RefreshActivityPresentation(DesiredCue,Now)"))
         self.assertIn("RefreshActivityPresentation(DesiredCue,Now)",movement)
         self.assertNotIn("SetTimer",recovery)
         for role in ("Inn.Cook","Inn.Prep","Inn.Clean","Inn.Linen","Inn.SetTables","Inn.Serve","Inn.Welcome"):
