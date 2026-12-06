@@ -36,10 +36,45 @@ def resolve_replacements(base, audio, dragon, replacements, audio_replacements=N
         raise ValueError("reviewed replacements no longer reconstruct dragon source")
     return apply(audio, replacements if audio_replacements is None else audio_replacements)
 
+def validate_combined(worktree, output):
+    # Run on the reconciled tree, not the individual source branches.
+    commands = [
+        ("source-contracts", ["python3", "tools/check_unreal_source.py"]),
+        ("audio-bank", ["python3", "tools/test_moonfall_sfx.py"]),
+        ("dragon-audio", ["python3", "tools/test_dragon_audio_bridge.py"]),
+        ("modal-panels", ["python3", "-m", "unittest", "-v", "tools.test_unreal_modal_panels"]),
+        ("talent-ui", ["python3", "tools/test_unreal_talent_ui.py"]),
+        ("live-menu", ["python3", "tools/test_unreal_live_menu_damage.py"]),
+        ("living-world", ["python3", "-m", "unittest", "-v", "tools.test_unreal_living_world_runtime"]),
+        ("combat-integrity", ["python3", "-m", "unittest", "-v", "tools.test_unreal_combat_integrity"]),
+        ("dragon-rules", ["bash", "tools/run_unreal_sanitizer.sh", "tools/test_unreal_dragon_rules.cpp"]),
+        ("legacy-dragons", ["bash", "tools/run_unreal_sanitizer.sh", "tools/test_unreal_dragons.cpp"]),
+    ]
+    results = []
+    for name, command in commands:
+        try:
+            result = subprocess.run(command, cwd=worktree, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    timeout=180, check=False)
+            code, log = result.returncode, result.stdout
+        except subprocess.TimeoutExpired as exc:
+            code = 124
+            log = (exc.stdout or b"").decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            log += "\nValidation timed out.\n"
+        except OSError as exc:
+            code, log = 127, str(exc)
+        (output / (name + ".log")).write_text(log, encoding="utf-8")
+        print(f"Combined validation {name}: exit {code}", flush=True)
+        if code:
+            print(log[-3000:], flush=True)
+        results.append({"name": name, "exit_code": code, "passed": code == 0})
+    return results
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
+    parser.add_argument("--validate", action="store_true", help="Run portable checks on the combined worktree")
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     repo = pathlib.Path(git(None, "rev-parse", "--show-toplevel").stdout.strip())
@@ -112,13 +147,16 @@ def main():
                 (output / hero.name).write_text(text, encoding="utf-8")
                 report["semantic_cleanup"] = [str(hero.relative_to(worktree))]
                 report["combined_tree"] = git(worktree, "write-tree").stdout.strip()
+                if args.validate:
+                    report["validation"] = validate_combined(worktree, output)
+                    report["validation_passed"] = all(x["passed"] for x in report["validation"])
             if set(report["initial_conflicts"]) - set(report["remaining"]) != set(report["resolved"]):
                 raise RuntimeError("unexpected conflict state change")
         finally:
             git(repo, "worktree", "remove", "--force", str(worktree))
     (output / "report.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
-    return 1 if report["remaining"] else 0
+    return 1 if report["remaining"] or (args.validate and not report.get("validation_passed")) else 0
 
 if __name__ == "__main__":
     raise SystemExit(main())
