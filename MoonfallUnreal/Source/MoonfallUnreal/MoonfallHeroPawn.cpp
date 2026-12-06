@@ -10741,12 +10741,16 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(FPlatformTime::Seconds()<InnConfirmAfter)return false;
  ClearInnConfirmation();
  const int64 Before=WalletCopper;
- WalletCopper=Candidate.Copper;
- if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
- // Commit pantry accounting before any cosmetic or Blueprint notifications.
- bool bPantryRecorded=false;
- if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())
-  bPantryRecorded=Owner->RecordInnService(StockService,DrinkNow,false);
+ bool bPaymentAttempted=false;
+ auto* Owner=Pantry.Get();
+ if(!IsValid(Owner)||Owner->IsActorBeingDestroyed())return Fail(TEXT("Inn pantry unavailable."));
+ const bool bPantryRecorded=Owner->CommitInnService(StockService,DrinkNow,[&](){
+  bPaymentAttempted=true;
+  WalletCopper=Candidate.Copper;
+  if(!SaveWorldProgress()){WalletCopper=Before;return false;}
+  return true;
+ });
+ if(!bPantryRecorded)return Fail(bPaymentAttempted?TEXT("Payment not saved. No coins spent."):TEXT("The pantry is unavailable. No coins spent."));
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  UMoonfallSfxSubsystem::Emit(this,bDrink?FName(TEXT("PlayerDrink")):IsMeal(Choice)?FName(TEXT("PlayerMeal")):FName(TEXT("PlayerRest")),GetActorLocation(),true);
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
