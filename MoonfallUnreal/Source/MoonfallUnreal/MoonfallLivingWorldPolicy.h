@@ -57,6 +57,25 @@ constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view co
 static_assert(std::string_view(PeerDialogueLine("Romantic","Flirt",0))!=PeerDialogueLine("Polite","Flirt",0),"Romantic context requires romantic tone");
 static_assert(std::string_view(PeerDialogueLine("Friend","Warning",0))==PeerDialogueLine("Reserved","Warning",0),"Urgency precedes relationship");
 static_assert(std::string_view(PeerDialogueLine("Friend","Workplace",0))!=PeerDialogueLine("Friend","SharedMeal",0),"Context changes dialogue");
+// Paired lines are presentation of the same verified exchange, not new AI turns.
+// Keep the opening's variant aligned with both subsequent lines.
+struct PeerReply { const char* Listener; const char* Closing; };
+constexpr PeerReply PeerConversationReply(std::string_view tone,std::string_view context,unsigned variant){
+ const bool alt=variant%2u!=0u;
+ if(tone=="Romantic"||tone=="Hateful"||tone=="Rival")return {"",""};
+ if(context=="SharedMeal")return alt?PeerReply{"Here you go. Still warm, too.","Much obliged."}:PeerReply{"And a full belly makes the next hill easier.","I'll drink to that."};
+ if(context=="Workplace")return alt?PeerReply{"Then you're overdue for a rest.","Tell that to the work."}:PeerReply{"Only if you leave some room by the fire.","You've got a deal."};
+ if(context=="CommunityGathering"||context=="InnGathering")return alt?PeerReply{"One more, but make it a good one.","You haven't heard the half of it."}:PeerReply{"Better than sitting out in the cold.","Stay a little longer, then."};
+ if(context=="SharedInterest")return alt?PeerReply{"Of course. We'll find some time.","I'd like that."}:PeerReply{"Even the old hands find something new.","That's what keeps me at it."};
+ if(context!="SmallTalk")return {"",""};
+ if(tone=="Friend"||tone=="LoyalFriend")return alt?PeerReply{"Good to see you too, old friend.","Don't be a stranger."}:PeerReply{"I'll bring something to go with it.","Then I'll make enough for two."};
+ if(tone=="Familiar")return alt?PeerReply{"Only the sort worth telling.","I'm listening."}:PeerReply{"A little less than yesterday, thankfully.","That's progress."};
+ if(tone=="Reserved")return alt?PeerReply{"For once, we agree.","Then I'll leave you to it."}:PeerReply{"Fair enough.","Until another day."};
+ return alt?PeerReply{"And never quite enough daylight.","We'll manage somehow."}:PeerReply{"The clouds look kind enough.","Let's hope they stay that way."};
+}
+static_assert(std::string_view(PeerConversationReply("Friend","News",0).Listener).empty());
+static_assert(std::string_view(PeerConversationReply("Romantic","Love",1).Closing).empty());
+static_assert(!std::string_view(PeerConversationReply("Friend","SmallTalk",0).Listener).empty());
 // Ambient news earns modest familiarity, not forgiveness or automatic loyalty.
 inline int AmbientTrustDelta(int score,int confidence,double elapsed){
  if(score<0||score>=30||confidence<56||confidence>100||!std::isfinite(elapsed)||elapsed<60.0)return 0;
