@@ -51,6 +51,9 @@ inline int Root(int branch) {
   if (BranchOf(i)==branch)return i;
  return -1;
 }
+inline int RestoreSelection(int branch,int rememberedNode) {
+ return BranchOf(rememberedNode)==branch&&branch>=0&&branch<=2?rememberedNode:Root(branch);
+}
 inline int Row(int nodeIndex) {
  if (nodeIndex<0 || nodeIndex>=MoonfallTalents::NodeCount)return -1;
  const auto& target=MoonfallTalents::Nodes[nodeIndex];
