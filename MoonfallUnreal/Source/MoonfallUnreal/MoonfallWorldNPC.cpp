@@ -860,7 +860,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0)){
   const auto Duty=ResolveDuty(FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f),
       Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
-  const auto Work=StaffWork(bCook?StaffRole::Cook:bMaid?StaffRole::Maid:StaffRole::Keeper,Duty,GetTypeHash(ResidentId),true);
+  const auto Staff=bCook?StaffRole::Cook:bMaid?StaffRole::Maid:StaffRole::Keeper;
+  int32 PantryStock=bInnkeeper?GetInnPortions(Now):-1;
+  if(!bInnkeeper&&IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()&&!InnPantry->bResidentDefeated
+     &&InnPantry->IsInnkeeper()&&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld()){
+   const FString Parent=InnPantry->ResidentId.ToString();
+   if(ResidentId.ToString().StartsWith(Parent+(bCook?TEXT("_cook"):TEXT("_maid")),ESearchCase::IgnoreCase))
+    PantryStock=InnPantry->GetInnPortions(Now);
+  }
+  const auto Work=StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock);
+  if(bInnkeeper&&PantryStock==0&&Work==StaffAction::Inspect)LivingIntent=TEXT("Restocking Pantry");
+  if(bCook&&PantryStock>=0&&PantryStock<=2&&Work==StaffAction::Cook)LivingIntent=TEXT("Preparing Pantry Supplies");
+  if(bMaid&&PantryStock==0&&Work==StaffAction::SetTables)LivingIntent=TEXT("Preparing Tables for Restock");
   switch(Work){
    case StaffAction::Welcome:StaffCue=FName(TEXT("Inn.Welcome"));break;
    case StaffAction::Serve:StaffCue=FName(TEXT("Inn.Serve"));break;
@@ -1393,6 +1404,9 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
    if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
   }
  }
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
+    &&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65
+    &&(LivingIntent==TEXT("Preparing Pantry Supplies")||LivingIntent==TEXT("Preparing Tables for Restock")||LivingIntent==TEXT("Restocking Pantry")))return LivingIntent;
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid")))
   return MaidActivity(Now,GetTypeHash(ResidentId),Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
       MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
