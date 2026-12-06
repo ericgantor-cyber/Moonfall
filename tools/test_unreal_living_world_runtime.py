@@ -2989,6 +2989,12 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor",helper)
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
         self.assertIn("OnAmbientConversation",helper)
+        self.assertIn("PeerDialogueLine(",helper)
+        self.assertIn("SetPeerLine(Tone,SpeechContext);",helper)
+        self.assertIn('SetPeerLine(FName(TEXT("Romantic")),Cue);',helper)
+        self.assertIn("SelectedNewsPriority>=156",helper)
+        self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("SetPeerLine(NewsTone,"))
+        self.assertNotIn("LastSpokenLine",helper)
         casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
         for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","SocialExchangeDelta(Score,bSharedActivity,Outcome,Profile)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
             self.assertIn(token,casual)
