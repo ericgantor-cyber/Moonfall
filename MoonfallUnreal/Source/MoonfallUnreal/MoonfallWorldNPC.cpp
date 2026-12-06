@@ -1041,20 +1041,23 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&InnPantry->IsInnkeeper()&&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld();
    // Empty shelves only need a read-only estimate, not another failed transaction.
    const bool bStockReady=bValidPantry&&InnPantry->GetInnPortions(Now)>=1;
-   if(bStockReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)){
+   // Preflight a private nutrition snapshot before consuming shared supplies.
+   // Ordinary inn food does not satisfy supernatural essence requirements.
+   const unsigned Seed=GetTypeHash(ResidentId);
+   const bool bEssence=ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct")));
+   const bool bDrinkOrder=Patron==PatronActivity::Drink;
+   auto& Need=bDrinkOrder?Hydration:Nutrition;
+   auto CandidateNeed=Need;
+   const bool bNeedReady=bEssence||(bStockReady&&MoonfallAINutrition::RecordExternalServing(CandidateNeed,
+      bDrinkOrder?MoonfallAINutrition::Hydration(Seed,false,false,true,false):
+      MoonfallAINutrition::Plan(RaceId,Seed,false,false,false,true),Now));
+   if(bStockReady&&bNeedReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)){
     LastServedInnVisit=Visit;
-    // The paid-for serving is the meal itself, not a second personal provision.
-    // Keep the established supernatural diet separate from ordinary inn food.
-    const unsigned Seed=GetTypeHash(ResidentId);
-    const bool bEssence=ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct")));
+    // No callbacks occur between the stock debit and nutrition publication.
     if(!bEssence){
-     if(Patron==PatronActivity::Drink){
-      if(MoonfallAINutrition::RecordExternalServing(Hydration,MoonfallAINutrition::Hydration(Seed,false,false,true,false),Now))
-       DrinksTaken=static_cast<int32>(Hydration.Meals);
-     }else{
-      if(MoonfallAINutrition::RecordExternalServing(Nutrition,MoonfallAINutrition::Plan(RaceId,Seed,false,false,false,true),Now))
-       MealsEaten=static_cast<int32>(Nutrition.Meals);
-     }
+     Need=CandidateNeed;
+     if(bDrinkOrder)DrinksTaken=static_cast<int32>(Hydration.Meals);
+     else MealsEaten=static_cast<int32>(Nutrition.Meals);
     }
    }else bWaitingForPantry=true;
    bWaitingForService=bWaitingForPantry&&bStockReady;
