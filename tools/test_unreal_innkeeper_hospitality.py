@@ -257,7 +257,7 @@ class InnkeeperIntegration(unittest.TestCase):
     def test_staff_respond_to_stock_only_during_safe_work(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
-        for token in ("StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect", "StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables", "StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None", "StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve"):
+        for token in ("StockAwareWork(StaffRole::Keeper,StaffAction::Serve,0)==StaffAction::Inspect", "StockAwareWork(StaffRole::Maid,StaffAction::Serve,0)==StaffAction::SetTables", "StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None", "StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction::Cook", "StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean", "StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve"):
             self.assertIn(token,policy)
         self.assertIn("StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock)",npc)
         self.assertIn("InnPantry->SettlementId==SettlementId",npc)
