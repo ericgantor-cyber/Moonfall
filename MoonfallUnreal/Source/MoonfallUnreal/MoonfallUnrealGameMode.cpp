@@ -10,6 +10,7 @@
 #include "MoonfallActorRigComponent.h"
 #include "MoonfallEnemy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallSupplyEscortPolicy.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallChronicle.h"
@@ -62,21 +63,26 @@ bool AMoonfallUnrealGameMode::GetDungeonEntranceTransform(
 }
 
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&Trader->bAmbientVisitor&&ActiveAmbientEncounter.Get()==Trader
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor
+   &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
-   &&GetWorld()->GetTimeSeconds()+20.f<ActiveAmbientExpiresAt&&!SupplyEscortOwner.IsValid()
+   &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
    &&!Trader->GetActorLocation().ContainsNaN()
-   &&FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination)>220.f;
+   &&MoonfallSupplyEscort::Offer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
+      FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
- return IsValid(Trader)&&ActiveAmbientEncounter.Get()==Trader&&ActiveSupplyRegion!=INDEX_NONE&&SupplyEscortOwner.IsValid()
-   &&GetWorld()&&GetWorld()->GetTimeSeconds()<ActiveAmbientExpiresAt;
+ return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&ActiveAmbientEncounter.Get()==Trader
+   &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&SupplyEscortOwner.IsValid()
+   &&GetWorld()&&MoonfallSupplyEscort::Live(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt);
 }
 bool AMoonfallUnrealGameMode::AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
     ||Hero!=UGameplayStatics::GetPlayerPawn(this,0)||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
     ||Hero->IsRecentlyInCombatForAmbientAI()||!CanOfferSupplyEscort(Trader)||!Trader->CanHeroInteract(Hero)
-    ||!Hero->IsCompanionPartyRestoreReady())return false;
+    ||!Hero->IsCompanionPartyRestoreReady()
+    ||!MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(Hero->GetActorLocation(),Trader->GetActorLocation()),
+       Hero->GetActorLocation().Z-Trader->GetActorLocation().Z))return false;
  SupplyEscortOwner=Hero;SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  SupplyEscortLastNearbyAt=GetWorld()->GetTimeSeconds();
  return true;
@@ -91,9 +97,16 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
   if(ActiveSupplyRegion!=INDEX_NONE){
-   const int32 Progress=ActiveSupplyInitialDistance>0.f?FMath::Clamp(FMath::RoundToInt(100.0*(1.0-FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination)/ActiveSupplyInitialDistance)),0,99):0;
-   return SupplyEscortOwner.IsValid()?FString::Printf(TEXT("SUPPLY ESCORT %d%% | STAY NEAR"),Progress)
-      :FString::Printf(TEXT("SUPPLY DELIVERY %d%% | APPROACH TO TALK"),Progress);
+   const int32 Progress=MoonfallSupplyEscort::Progress(ActiveSupplyInitialDistance,
+      FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination));
+   if(SupplyEscortOwner.IsValid()){
+    const bool bNear=MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+        HeroLocation.Z-Active->GetActorLocation().Z);
+    return FString::Printf(TEXT("SUPPLY ESCORT %d%% | %s"),Progress,
+        bNear?TEXT("STAY NEAR"):TEXT("RETURN TO CARAVAN"));
+   }
+   return FString::Printf(TEXT("SUPPLY DELIVERY %d%% | %s"),Progress,
+       CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
   }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
@@ -1094,14 +1107,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
            < FMath::Square(1200.f);
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
-      &&FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())<=FMath::Square(350.f);
+      &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+          HeroLocation.Z-Active->GetActorLocation().Z);
     if(bNear)SupplyEscortLastNearbyAt=Now;
     else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||Now-SupplyEscortLastNearbyAt>=20.f){
      SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
     }
    }
    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&bHeroReady
-      &&!ActiveSupplyDestination.ContainsNaN()&&Now<ActiveAmbientExpiresAt){
+      &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
     if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
      const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
      if(Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
@@ -1110,17 +1124,29 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       Trader->LivingIntent=TEXT("Delivering supplies");
       const FVector BeforeMove=Trader->GetActorLocation();
       const bool bArrived=Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f);
-      if(SupplyEscortOwner.Get()==Hero&&FVector::DistSquared2D(BeforeMove,Trader->GetActorLocation())>1.f){
+      if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World)return;
+      if(!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader)return;
+      if(!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+      const FVector AfterMove=Trader->GetActorLocation();
+      const FVector CurrentHero=Hero->GetActorLocation();
+      if(SupplyEscortOwner.Get()==Hero&&!AfterMove.ContainsNaN()&&!CurrentHero.ContainsNaN()
+         &&MoonfallSupplyEscort::ForwardStep(FVector::Dist2D(BeforeMove,ActiveSupplyDestination),
+             FVector::Dist2D(AfterMove,ActiveSupplyDestination),FVector::DistSquared2D(BeforeMove,AfterMove))){
        ++SupplyEscortTotalSteps;
-       if(FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<=FMath::Square(350.f))++SupplyEscortNearbySteps;
+       if(MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
+           CurrentHero.Z-AfterMove.Z))++SupplyEscortNearbySteps;
       }
-      if(bArrived){
+      if(bArrived&&!AfterMove.ContainsNaN()
+         &&MoonfallSupplyEscort::Arrived(FVector::Dist2D(AfterMove,ActiveSupplyDestination),
+             AfterMove.Z-ActiveSupplyDestination.Z)){
        RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion]);
        const int32 DeliveredRegion=ActiveSupplyRegion;
        ActiveSupplyRegion=INDEX_NONE;
        const bool bEscortComplete=SupplyEscortOwner.Get()==Hero
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
-         &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<=FMath::Square(350.f);
+         &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
+            CurrentHero.Z-AfterMove.Z);
        SupplyEscortOwner.Reset();
        const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion);
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
