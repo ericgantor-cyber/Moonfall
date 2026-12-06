@@ -35,6 +35,19 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_critical_audio_can_reclaim_lower_priority_voice(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("TArray<FActiveSfxVoice> ActiveSfx", header)
+        for anchor in ("int32 LowestPriority=2", "ActiveSfx[Index].Priority<LowestPriority",
+                       "if(LowestPriority==0)break", "if(Victim==INDEX_NONE)return false",
+                       "ActiveSfx.RemoveAt(Victim)", "if(auto* Voice=Component.Get())Voice->Stop()",
+                       "ActiveSfx.Num()>=32&&(!bCritical||!ReserveCriticalVoice())",
+                       "ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority})",
+                       "WindowCount>=MaxStartsPerWindow"):
+            self.assertIn(anchor, source)
+        self.assertNotIn("Entry:ActiveSfx)if(auto* Voice=Entry.Get()", source)
+
     def test_critical_audio_dedupe_is_actor_local(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
