@@ -415,7 +415,13 @@ void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,
     ||!FMath::IsFinite(Health)||Health<=0.f)return;
  const float Actual=Outcome==MoonfallAttackOutcome::EResult::Hit&&FMath::IsFinite(HealthDamage)
      ? FMath::Max(0.f,HealthDamage):0.f;
+ // Let existing authored feedback run first. Cosmetic rig cues must yield
+ // to an active gameplay montage and skip missing or distant rigs.
  OnAttackImpactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),AttackKind,Actual);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+     ||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(CharacterRig))return;
+ const FName Cue(UTF8_TO_TCHAR(MoonfallAttackOutcome::RigCue(Outcome)));
+ if(CharacterRig->HasPresentationCue(Cue))CharacterRig->PlayPresentationCue(Cue);
 }
 
 void AMoonfallEnemy::CancelDivineSignature() {
