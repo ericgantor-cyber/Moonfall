@@ -212,11 +212,12 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
  // Do not mutate Knowledge while holding its source pointer.
  FName BestId=NAME_None;int32 BestPriority=0;double BestExpiry=0.0;const double Time=Now();
  if(!MoonfallRumorMemory::ValidClock(Time))return NAME_None;
- if(!Knowledge.Contains(Listener)&&IsRumorCapacityBlocked(Time))return NAME_None;
+ const auto* ListenerMemory=Knowledge.Find(Listener);
+ if(!ListenerMemory&&IsRumorCapacityBlocked(Time))return NAME_None;
  // Compute the listener admission budget once, ignoring expired memories as
  // StoreRumor does. Never evict eyewitness evidence or authenticated reports.
  int32 LiveCount=0,WeakestGossip=101;
- if(const auto* ListenerMemory=Knowledge.Find(Listener)){
+ if(ListenerMemory){
   for(const auto& Entry:*ListenerMemory){
    if(!MoonfallRumorMemory::Live(Time,Entry.ExpiresAt))continue;
    ++LiveCount;
@@ -228,18 +229,18 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
      ||!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)
      ||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
   const int32 Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);
-  FMoonfallWorldRumor Known;
-  const bool bKnown=GetRumor(Listener,R.RumorId,Known);
-  if(bKnown&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
-  // An upgrade to existing gossip needs no additional slot. For new news,
-  // skip rejected candidates so a lower-priority admissible story can win.
-  if(!bKnown&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
   const bool bDanger=!R.bWitnessReport&&!R.Location.ContainsNaN()
       &&R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"));
   const int32 Priority=MoonfallWorldPolicy::NewsPriority(Confidence,bDanger,R.ExpiresAt-Time);
-  if(Priority>0&&(Priority>BestPriority||(Priority==BestPriority&&R.ExpiresAt>BestExpiry))){
-   BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
-  }
+  if(!(Priority>0&&(Priority>BestPriority||(Priority==BestPriority&&R.ExpiresAt>BestExpiry))))continue;
+  // Only inspect listener knowledge for a candidate that could win.
+  // Reuse the same memory and clock snapshot without copying a record.
+  const FMoonfallWorldRumor* Known=nullptr;
+  if(ListenerMemory)for(const auto& Entry:*ListenerMemory)
+   if(Entry.RumorId==R.RumorId&&MoonfallRumorMemory::Live(Time,Entry.ExpiresAt)){Known=&Entry;break;}
+  if(Known&&(Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence))continue;
+  if(!Known&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
+  BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
  }
  if(OutPriority)*OutPriority=BestPriority;
  return BestId;
