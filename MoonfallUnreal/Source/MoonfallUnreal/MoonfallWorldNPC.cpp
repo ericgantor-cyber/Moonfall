@@ -1197,17 +1197,19 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const auto LodgingStage=MoonfallInnkeeper::LodgingAt(bAtGuestLodging,Now,LodgingChangeStartedAt);
  if(!bAtGuestLodging)LodgingChangeStartedAt=-1.f;
  else if(!(LodgingChangeStartedAt>=0.f&&LodgingChangeStartedAt<=Now))LodgingChangeStartedAt=Now;
- SetLodgingNightwear(LodgingStage==MoonfallInnkeeper::LodgingStage::Resting);
+ SetLodgingNightwear(LodgingStage==MoonfallInnkeeper::LodgingStage::Resting||LodgingStage==MoonfallInnkeeper::LodgingStage::Relaxing);
  if(IsActorBeingDestroyed())return;
  const bool bChangingForBed=LodgingStage==MoonfallInnkeeper::LodgingStage::Changing;
+ const bool bRelaxingBeforeBed=LodgingStage==MoonfallInnkeeper::LodgingStage::Relaxing;
  if(bChangingForBed)LivingIntent=TEXT("Changing for Bed");
+ else if(bRelaxingBeforeBed)LivingIntent=TEXT("Relaxing before Sleep");
  // A lost station or interrupted serving ends the presentation, not its stock ledger.
  // Only a still-live previous serving can create a startled spill.
  const auto PreviousServing=LastPatronPresentationCue==FName(TEXT("Inn.Eat"))?PatronActivity::Meal:
     LastPatronPresentationCue==FName(TEXT("Inn.Drink"))?PatronActivity::Drink:PatronActivity::None;
  const bool bServingWasLive=MoonfallInnkeeper::ServingPresentationActive(PreviousServing,Now,LastInnServingAt);
  if(!bServingPresentation)LastInnServingAt=-1.f;
- const FName PatronCue=bAtGuestReception?FName(TEXT("Inn.CheckIn")):bChangingForBed?FName(TEXT("Inn.ChangeForBed")):bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
+ const FName PatronCue=bAtGuestReception?FName(TEXT("Inn.CheckIn")):bChangingForBed?FName(TEXT("Inn.ChangeForBed")):bRelaxingBeforeBed?FName(TEXT("Inn.Relax")):bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
     bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
@@ -1673,7 +1675,7 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
        ||LivingIntent==TEXT("Waiting for Batch to Finish")||LivingIntent==TEXT("Waiting for Inn Restock")
        ||LivingIntent==TEXT("Inn Service Delayed")||LivingIntent==TEXT("Relaxing after Inn Meal")
        ||LivingIntent==TEXT("Socializing after Inn Drink")||LivingIntent==TEXT("Resting in Lodging")||LivingIntent==TEXT("Relaxing near the Inn")
-       ||LivingIntent==TEXT("Changing for Bed")||LivingIntent==TEXT("Checking In at Inn")
+       ||LivingIntent==TEXT("Changing for Bed")||LivingIntent==TEXT("Relaxing before Sleep")||LivingIntent==TEXT("Checking In at Inn")
        ||LivingIntent==TEXT("Walking to Inn Reception")||LivingIntent==TEXT("Approaching Inn Entrance");
  if(bInnVisitIntent&&bFreshInnRoutine&&MoonfallLivingSimulation::RegionalAllowsSocial(GetLocalRegionalDanger())){
   if(LivingIntent==TEXT("Eating at Inn")&&!MoonfallInnkeeper::ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Meal,Now,LastInnServingAt))return TEXT("Relaxing after Inn Meal");
