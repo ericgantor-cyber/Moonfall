@@ -1658,7 +1658,12 @@ void AMoonfallCombatHUD::DrawHUD()
        nullptr, Scale * AtlasSideTextScale * 0.73f);
    if (!bCompactAtlasRows) {
     const int32 Danger=IsValid(DangerMode)?DangerMode->GetRegionalDanger(Zone):-1;
-    const FString ExplorationLabel=Danger>=0&&AtlasSidebarWidth>=205.f
+    const auto Supply=MoonfallLivingSimulation::MarketSupply(Zone,Hero->RecordedChronicleEnding,Danger,
+        Hero->RegionalTreatyMask,IsValid(DangerMode)?DangerMode->GetRegionalTradeStrain(Zone):0);
+    const int32 Surcharge=MoonfallLivingSimulation::SupplyPricePercent(Supply)-100;
+    const FString ExplorationLabel=(Revealed>0||Discovered>0)&&Surcharge>0&&AtlasSidebarWidth>=205.f
+       ?FString::Printf(TEXT("EXPLORED %d%% | TRADE +%d%%"),FMath::RoundToInt(100.f*Revealed/56.f),Surcharge)
+       :Danger>=0&&AtlasSidebarWidth>=205.f
        ?FString::Printf(TEXT("EXPLORED %d%% | %s"),FMath::RoundToInt(100.f*Revealed/56.f),
          UTF8_TO_TCHAR(MoonfallLivingSimulation::RegionalDangerName(Danger)))
        :FString::Printf(TEXT("EXPLORED %d%%"),FMath::RoundToInt(100.f*Revealed/56.f));

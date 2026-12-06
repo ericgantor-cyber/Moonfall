@@ -1149,8 +1149,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const int32 RecordedGovernment=bCampaignReady&&MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
      ?Hero->RecordedChronicleEnding:0;
+  // Recover at most once per twenty-second phase, not on every world pulse.
+  const int32 TradePhase=MoonfallLivingSimulation::Phase(Now,20.f);
+  const bool bRecoverTrade=LastTradeRecoveryPhase>=0&&TradePhase>LastTradeRecoveryPhase;
+  LastTradeRecoveryPhase=TradePhase;
   for(int32 Z=0;Z<DungeonZoneCount;++Z){
-   RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
+   if(bRecoverTrade)RegionalTradeStrain[Z]=MoonfallLivingSimulation::RecoverTradeStrain(RegionalTradeStrain[Z]);
    RegionalPressure[Z]=MoonfallLivingSimulation::StepRegionalPressure(RegionalPressure[Z],
        bCombatNearby&&LocalRegion==Z);
    if(RecordedGovernment!=0){
@@ -1480,8 +1484,12 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const int32 Development=Hero->RegionalDevelopmentRanks.IsValidIndex(Region)?Hero->RegionalDevelopmentRanks[Region]:0;
  const auto Security=MoonfallLivingSimulation::RegionalSecurity(Regime,Region,Danger,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
- const auto Event=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
+ const auto SecurityEvent=MoonfallLivingSimulation::SecurityEncounter(SupplyEvent,CurrentWeather,Security,bTradePact,Phase,
     PlannedEvent==MoonfallLivingSimulation::EEvent::Dispute);
+ const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
+    Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
+ const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
+ const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant&&SecurityEvent!=Event;
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;
@@ -1533,9 +1541,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     TEXT("Everyone wants the shortest crossing, but nobody wants to give way.")};
    switch (Event) {
     case MoonfallLivingSimulation::EEvent::Merchant:
-     Visitor->DisplayName=FText::FromString(bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
+     Visitor->DisplayName=FText::FromString(bReliefCaravan?TEXT("Relief Caravan Trader"):bTradePact&&Danger>=0&&Danger<35&&!MoonfallLivingSimulation::Severe(CurrentWeather)?TEXT("Treaty Caravan Trader"):TEXT("Roadside Trader"));
      Visitor->SocialRole=FName(TEXT("Merchant"));
-     Visitor->Greeting=FText::FromString(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)&&!bTradePact?TEXT("I am carrying supplies along this road. Stay close if you would like to help me reach my destination."):MerchantGreetings[DialogueVariant]);
+     Visitor->Greeting=FText::FromString(bReliefCaravan?TEXT("Supplies are running short in this province. Help me get this shipment through safely."):MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)&&!bTradePact?TEXT("I am carrying supplies along this road. Stay close if you would like to help me reach my destination."):MerchantGreetings[DialogueVariant]);
      break;
     case MoonfallLivingSimulation::EEvent::Patrol:
      Visitor->DisplayName=FText::FromString(Territory.Defense>=65?TEXT("Regional Defense Patrol"):TEXT("Passing Patrol"));

@@ -135,6 +135,7 @@ private:
  FTimerHandle LivingWorldPulseTimer;
  int32 RegionalPressure[DungeonZoneCount]{};
  int32 RegionalTradeStrain[DungeonZoneCount]{};
+ int32 LastTradeRecoveryPhase=-1;
  int32 RegionalBossVictories[DungeonZoneCount]{};
  bool bRegionalDangerReady=false;
  FTimerHandle FollowerPulseTimer;
