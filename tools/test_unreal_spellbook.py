@@ -170,6 +170,8 @@ int main() {
         self.assertIn("bSpellBookOpen = !bSpellBookOpen;", toggle)
         self.assertIn("bCharacterStatsOpen = false;", toggle)
         self.assertIn("LeftSpell = School;", equip)
+        self.assertLess(equip.index("RestorableTechnique(Reaction,School,Unlocked)"), equip.index("LeftSpell = School;"))
+        self.assertLess(equip.index("if(!SageTechniques.Equip(0,Reaction,Unlocked))return false;"), equip.index("LeftSpell = School;"))
         self.assertIn("CommitRightHandSpell(School,Reaction,Unlocked)", equip)
         ready = hero.split("bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)", 1)[1].split(
             "bool AMoonfallHeroPawn::CommitRightHandSpell(", 1)[0]
