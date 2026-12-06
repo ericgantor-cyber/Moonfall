@@ -230,6 +230,9 @@ void AMoonfallCombatHUD::DrawHUD()
    TEXT("Review attributes, ancestry, reputation and professions."),
    TEXT("Explore the atlas, discovered locations and travel routes."),
    TEXT("Review active objectives and manage quest tracking.")};
+  // Only the open navigation selector evaluates attention indicators.
+  const int TalentPoints=bTabFocus?FMath::Max(0,Hero->GetAvailableTalentPoints()):0;
+  const auto BagSpace=bTabFocus?MoonfallMoney::BagSpaceStatus(Hero->InventoryItemCodes.Num(),Hero->BagCapacity):MoonfallMoney::BagSpace::Normal;
   if(bTabFocus){
    DrawRect(FLinearColor(0.012f,0.022f,0.033f,0.92f),0.f,0.f,Canvas->SizeX,Canvas->SizeY);
    const float Span=Tabs.W*Tabs.Columns-4.f*Tabs.Scale;
@@ -243,8 +246,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor Pale(0.85f,0.89f,0.94f);
    const FLinearColor Accent(0.94f,0.84f,0.61f);
    DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
-   // Read only the highlighted page's live state. No extra actor scans,
-   // timers, progression calculations or saved UI counters.
+   // Reuse notice values and read the highlighted page's remaining live state.
+   // No extra actor scans, timers or saved UI counters.
    FString Summary;
    switch(FocusPage){
     case MoonfallMasterMenu::Abilities:{
@@ -258,10 +261,10 @@ void AMoonfallCombatHUD::DrawHUD()
      Summary=FString::Printf(TEXT("Left: %s  |  Right: %s"),*HandLabel(true),*HandLabel(false));break;
     }
     case MoonfallMasterMenu::Skills:
-     Summary=FString::Printf(TEXT("Available talent points: %d"),FMath::Max(0,Hero->GetAvailableTalentPoints()));break;
+     Summary=FString::Printf(TEXT("Available talent points: %d"),TalentPoints);break;
     case MoonfallMasterMenu::Inventory:{
      const int Used=Hero->InventoryItemCodes.Num(),Capacity=Hero->BagCapacity;
-     const auto Space=MoonfallMoney::BagSpaceStatus(Used,Capacity);
+     const auto Space=BagSpace;
      if(Space==MoonfallMoney::BagSpace::Invalid)Summary=TEXT("Bag unavailable");
      else if(Space==MoonfallMoney::BagSpace::OverCapacity)Summary=TEXT("Bag over capacity");
      else Summary=FString::Printf(TEXT("Bag: %d / %d occupied  |  %d free"),Used,Capacity,Capacity-Used);
@@ -310,11 +313,31 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawRect(Selected?Gold:FLinearColor(0.22f,0.32f,0.37f,1.f),B.X,B.Y+B.H-3.f*Tabs.Scale,B.W,3.f*Tabs.Scale);
    if(Hover==I||Focused)DrawRect(Gold,B.X,B.Y,B.W,2.f*Tabs.Scale);
    const FString Label=Focused?FString::Printf(TEXT("> %s <"),Names[I]):FString(Tabs.Vertical?ShortNames[I]:Names[I]);
+   using Notice=MoonfallMasterMenu::Notice;
+   const auto Attention=MoonfallMasterMenu::PageNotice(I,TalentPoints,BagSpace);
+   FString NoticeText;
+   switch(Attention){
+    case Notice::TalentPoints:NoticeText=FString::Printf(TEXT("%d POINTS"),TalentPoints);break;
+    case Notice::BagNearFull:NoticeText=TEXT("NEAR FULL");break;
+    case Notice::BagFull:NoticeText=TEXT("FULL");break;
+    case Notice::BagOverCapacity:NoticeText=TEXT("OVER CAP");break;
+    case Notice::BagInvalid:NoticeText=TEXT("UNAVAILABLE");break;
+    default:break;
+   }
+   const bool bNotice=bTabFocus&&!NoticeText.IsEmpty();
    float TW=0,TH=0;
    float Size=(Tabs.Vertical?0.63f:0.88f)*Tabs.Scale;
    GetTextSize(Label,TW,TH,nullptr,Size);
    if(TW>B.W-8.f*Tabs.Scale&&TW>0){Size*=(B.W-8.f*Tabs.Scale)/TW;GetTextSize(Label,TW,TH,nullptr,Size);}
-   DrawText(Label,Selected||Focused?Gold:FLinearColor(0.81f,0.87f,0.92f,1.f),B.X+(B.W-TW)*0.5f,B.Y+(B.H-TH)*0.5f,nullptr,Size);
+   DrawText(Label,Selected||Focused?Gold:FLinearColor(0.81f,0.87f,0.92f,1.f),B.X+(B.W-TW)*0.5f,B.Y+(B.H-TH)*0.5f-(bNotice?8.f*Tabs.Scale:0.f),nullptr,Size);
+   if(bNotice){
+    float NW=0,NH=0,NS=0.65f*Tabs.Scale;
+    GetTextSize(NoticeText,NW,NH,nullptr,NS);
+    if(NW>B.W-10.f*Tabs.Scale&&NW>0.f){NS*=(B.W-10.f*Tabs.Scale)/NW;GetTextSize(NoticeText,NW,NH,nullptr,NS);}
+    const bool bUrgent=Attention==Notice::BagFull||Attention==Notice::BagOverCapacity||Attention==Notice::BagInvalid;
+    DrawText(NoticeText,bUrgent?FLinearColor(1.f,0.48f,0.48f):Gold,
+        B.X+(B.W-NW)*.5f,B.Y+B.H-8.f*Tabs.Scale-NH,nullptr,NS);
+   }
   }
  }
  const bool bLiveMenuOpen = Hero->bTalentWebOpen || Hero->bOptionsOpen
