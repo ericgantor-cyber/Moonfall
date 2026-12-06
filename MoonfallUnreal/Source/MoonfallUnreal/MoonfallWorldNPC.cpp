@@ -543,7 +543,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Regional watch distributes defenders around authored homes. Reports may
  // redirect a sector, but never send a guard to the incident itself.
  if (bGuard && bUsePersonalityRoutines && (bReviewingCombatReport||bRegionalWatch||bRegimeWatch) && !bHoldPost
-     && !bSheltering && !bInConversation && !bHoldCompanion && !bNearHero && !MoonfallLivingSimulation::Severe(Weather)) {
+     && !bSheltering && !bInConversation && !bHoldCompanion && !bNearHero
+     && (!MoonfallLivingSimulation::Severe(Weather)||bWeatherPatrol)) {
   const FVector Direction=GuardReport.Location-AuthoredHomeLocation;
   using MoonfallWorldPolicy::WatchPoint;
   auto Watch=MoonfallWorldPolicy::GuardWatchPoint(Direction.X,Direction.Y,GuardReport.Confidence,bReviewingCombatReport);
@@ -564,9 +565,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
  if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
-     &&!MoonfallLivingSimulation::Severe(Weather)){
+     &&(!MoonfallLivingSimulation::Severe(Weather)||bWeatherPatrol)){
   FVector Direction=CrimeEvidence.Location-AuthoredHomeLocation;Direction.Z=0.f;
-  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f);
+  // Authenticated reports may redirect a storm patrol, but not expand it.
+  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f)
+      *MoonfallLivingSimulation::WeatherGuardOffset(1.f,bWeatherPatrol);
  }
  if(bGuide){
   FVector Direction=HeroLocation-AuthoredHomeLocation;Direction.Z=0.f;
