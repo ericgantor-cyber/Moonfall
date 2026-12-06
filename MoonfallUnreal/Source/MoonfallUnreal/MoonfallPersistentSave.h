@@ -93,6 +93,7 @@ public:
  UPROPERTY() int32 CourtshipDates=0;
  // Additive field; older equipment-version saves have unknown commitment age.
  UPROPERTY() double PartnershipAgeSeconds=-1.0;
+ UPROPERTY() int32 LastCelebratedPartnershipDay=0;
  UPROPERTY() TMap<FName,int32> ResidentGrievances;
  // Additive tagged property: legacy saves default to neutral.
  UPROPERTY() int32 MoralityAlignment=0;
