@@ -52,6 +52,8 @@ private:
  int32 ActiveReverbMode=0;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RegionAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringRegionAmbience;
+ UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringWeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringMusic;
  struct FActiveSfxVoice { TWeakObjectPtr<UAudioComponent> Component; int32 Priority; };
@@ -88,7 +90,7 @@ private:
  FName WeatherAmbienceCue=NAME_None;
  double NextAmbienceRefresh=-1.0;
  void StopAmbience();
- void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,FName& Current,FName Desired,float Gain,float ChannelVolume);
+ void UpdateAmbienceLayer(TObjectPtr<UAudioComponent>& Layer,TObjectPtr<UAudioComponent>& Retiring,FName& Current,FName Desired,float Gain,float ChannelVolume);
  UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
  UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
  float SfxVolume=1.f;
