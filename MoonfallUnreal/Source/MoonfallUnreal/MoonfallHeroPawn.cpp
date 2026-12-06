@@ -3848,6 +3848,14 @@ bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(int32 School, const FVector& 
      || School<0 || School>=6 || School==3 || !SpellImpactSystems.IsValidIndex(School)) return false;
  return TryPlayBoundedSpellFX(SpellImpactSystems[School].Get(),Point,Multiplier);
 }
+bool AMoonfallHeroPawn::TryPlayEnemyImpactFX(UNiagaraSystem* System,const FVector& Point)
+{
+ // Local cosmetics only, using the same quality, reduced-motion and
+ // cleanup budget as player spells. Do not spawn effects outside the view area.
+ if(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f||Point.ContainsNaN()
+     ||FVector::DistSquared(GetActorLocation(),Point)>FMath::Square(2200.0))return false;
+ return TryPlayBoundedSpellFX(System,Point,1.f);
+}
 bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(UNiagaraSystem* System,const FVector& Point,float Multiplier)
 {
  if(!IsValid(System)||!bEnableAuthoredSpellVFX||bReduceMotion||IsActorBeingDestroyed()
