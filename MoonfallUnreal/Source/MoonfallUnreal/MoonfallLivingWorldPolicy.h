@@ -46,6 +46,18 @@ static_assert(AmbientNewsTone(60,59,100)==NewsTone::Familiar,"mutual warmth requ
 static_assert(AmbientNewsTone(60,60,100)==NewsTone::Warm,"trusted peers");
 static_assert(AmbientNewsTone(24,100,100)==NewsTone::Neutral,"mutual familiarity required");
 static_assert(AmbientNewsTone(-1,100,100)==NewsTone::Guarded,"distrust retained");
+// Casual talk cannot displace a real rumor or cross settlement boundaries.
+inline bool CanAmbientBanter(bool sameSettlement,int speakerTrust,int listenerTrust,double elapsed){
+ return sameSettlement&&speakerTrust>-20&&listenerTrust>-20&&std::isfinite(elapsed)&&elapsed>=30.0;
+}
+constexpr const char* AmbientBanterLine(NewsTone tone,unsigned variant){
+ switch(tone){
+ case NewsTone::Guarded:return variant%2u?"We needn't agree on everything.":"A quiet day would suit us both.";
+ case NewsTone::Familiar:return variant%2u?"You call that a long day? Mine started yesterday.":"Save me a seat when the work is done.";
+ case NewsTone::Warm:return variant%2u?"The day's better with you around.":"Come by later. I'll put the kettle on.";
+ default:return variant%2u?"Seems there's always another chore.":"Here's hoping the weather holds.";
+ }
+}
 inline int RelayConfidence(int confidence){return Clamp(confidence,0,100)*3/4;}
 inline bool CanRelay(int confidence,int hops){return hops>=0&&hops<3&&RelayConfidence(confidence)>=20;}
 // Prefer actionable fresh danger news, but never give weak or stale
