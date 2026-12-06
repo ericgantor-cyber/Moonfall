@@ -27,6 +27,13 @@ static_assert(std::string_view(PresentationName(EResult::Cover))=="Cover");
 static_assert(!MayPlayHitSound(EResult::Cover));
 static_assert(!MayPlayParrySound(EResult::Cover));
 
+static_assert(std::string_view(RigCue(EResult::Hit))=="Combat.Impact.Hit");
+static_assert(std::string_view(RigCue(EResult::Parry))=="Combat.Impact.Parry");
+static_assert(std::string_view(RigCue(EResult::Dodge))=="Combat.Impact.Dodge");
+static_assert(std::string_view(RigCue(EResult::Guard))=="Combat.Impact.NoDamage");
+static_assert(std::string_view(RigCue(EResult::Miss))=="Combat.Impact.Miss");
+static_assert(std::string_view(RigCue(EResult::Cover))=="Combat.Impact.Cover");
+
 int main(){
  long checked=0;
  for (int mask=0;mask<8;++mask) {
