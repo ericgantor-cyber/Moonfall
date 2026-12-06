@@ -10917,9 +10917,20 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
     ||bTalentAllocationInProgress)return false;
  ClearMasterMenuFocus();
  if(Current==Target)return true;
+ if(Current==Quests)MasterMenuQuestBookmark=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);
+ if(Current==Skills){
+  MasterMenuTalentBookmark=TalentWebSelected;
+  MasterMenuTalentFirstTier=FMath::Clamp(TalentWebFirstTier,1,MoonfallTalentWeb::MaxTier);
+ }
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  if((Current==World||Current==Quests)&&(Target==World||Target==Quests)){
-  ToggleQuestLog();return GetMasterMenuPage()==Target;
+  ToggleQuestLog();
+  if(GetMasterMenuPage()!=Target)return false;
+  if(Target==Quests){
+   const int Row=MoonfallQuestJournal::RowForEntry(GetActiveQuestMask(),MasterMenuQuestBookmark);
+   QuestLogSelection=FMath::Max(0,Row);
+  }
+  return true;
  }
  if((Current==Inventory||Current==Character||Current==Abilities)
     &&(Target==Inventory||Target==Character||Target==Abilities)){
@@ -10950,7 +10961,19 @@ bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
   case Abilities:ToggleSpellBookShortcut();break;
   default:return false;
  }
- return IsValid(this)&&!IsActorBeingDestroyed()&&GetMasterMenuPage()==Target;
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetMasterMenuPage()!=Target)return false;
+ if(Target==Quests){
+  const int Row=MoonfallQuestJournal::RowForEntry(GetActiveQuestMask(),MasterMenuQuestBookmark);
+  QuestLogSelection=FMath::Max(0,Row);
+ }else if(Target==Skills&&MasterMenuTalentBookmark!=INDEX_NONE){
+  TalentWebSelected=MoonfallTalentWeb::RestoreSelection(TalentWebBranch,MasterMenuTalentBookmark);
+  int32 W=0,H=0;
+  if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+  const auto Layout=MoonfallTalentWeb::ForViewport(W,H,MasterMenuTalentFirstTier);
+  if(Layout.Valid)TalentWebFirstTier=MoonfallTalentWeb::FirstTierForSelection(
+      TalentWebSelected,Layout.FirstTier,Layout.VisibleTiers);
+ }
+ return true;
 }
 int32 AMoonfallHeroPawn::GetMasterMenuFocusPage() const{
  const int32 Current=GetMasterMenuPage();
