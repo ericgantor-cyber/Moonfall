@@ -51,5 +51,21 @@ int main(){
  assert(SV(ServiceCue(ServiceRole::Merchant,0,0))=="Routine.Merchant.Ledger");
  assert(SV(ServiceCue(ServiceRole::Blacksmith,0,0))=="Routine.Blacksmith.Hammer");
  assert(SV(ServiceCue(ServiceRole::Innkeeper,0,0))=="Routine.Innkeeper.Serve");
+ for(unsigned phase=0;phase<60;++phase)for(unsigned hash=0;hash<24;++hash){
+  for(auto g:{Gesture::Work,Gesture::Socialize,Gesture::Idle,Gesture::Attentive,Gesture::GuardWatch,Gesture::ScoutSurvey}){
+   const SV cue=GestureVariant(g,phase,hash);
+   assert(cue==GestureVariant(g,phase+3,hash));
+   assert(cue==GestureVariant(g,phase,hash+3));
+   assert(cue!=GestureVariant(g,phase+1,hash));
+   assert(cue.empty()==((phase%3u+hash%3u)%3u==0u));
+   if(!cue.empty())assert(cue.substr(0,8)=="Routine.");
+   ++checks;
+  }
+  assert(SV(GestureVariant(Gesture::None,phase,hash)).empty());
+ }
+ assert(SV(GestureVariant(Gesture::Work,1,0))=="Routine.Work.Sweep");
+ assert(SV(GestureVariant(Gesture::Socialize,2,0))=="Routine.Socialize.Listen");
+ assert(SV(GestureVariant(Gesture::GuardWatch,1,0))=="Routine.Guard.Scan");
+ assert(SV(GestureVariant(Gesture::ScoutSurvey,2,0))=="Routine.Scout.Scan");
  std::cout<<checks<<" policy cases passed\n";
 }
