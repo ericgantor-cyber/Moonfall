@@ -597,6 +597,20 @@ constexpr ERegionalRoutine RegionalRoutine(ERole Role,int Danger,bool Eligible){
  default:return ERegionalRoutine::ReturnHome;
  }
 }
+// Severe-weather duty remains local to authored guard posts. A conversation,
+ // escort hold, or immediate danger takes precedence over ordinary patrols.
+constexpr bool WeatherGuardPatrol(ERole role,EWeather weather,bool eligible){
+ return eligible&&role==ERole::Guard&&Severe(weather);
+}
+constexpr float WeatherGuardOffset(float offset,bool patrol){return patrol?offset*0.5f:offset;}
+constexpr float WeatherGuardStep(float step,bool patrol){return patrol&&step>16.f?16.f:step;}
+static_assert(WeatherGuardPatrol(ERole::Guard,EWeather::Storm,true));
+static_assert(WeatherGuardPatrol(ERole::Guard,EWeather::Snow,true));
+static_assert(!WeatherGuardPatrol(ERole::Citizen,EWeather::Storm,true));
+static_assert(!WeatherGuardPatrol(ERole::Guard,EWeather::Clear,true));
+static_assert(!WeatherGuardPatrol(ERole::Guard,EWeather::Snow,false));
+static_assert(WeatherGuardOffset(-65.f,true)==-32.5f&&WeatherGuardOffset(45.f,false)==45.f);
+static_assert(WeatherGuardStep(32.f,true)==16.f&&WeatherGuardStep(32.f,false)==32.f);
 constexpr float RegionalRoutineStepLimit(ERegionalRoutine Routine){
  return Routine==ERegionalRoutine::CautiousWork?16.f:32.f;
 }

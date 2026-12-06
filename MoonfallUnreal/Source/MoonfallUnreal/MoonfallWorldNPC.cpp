@@ -344,6 +344,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const int32 RoutineDanger=MoonfallRegionalRecovery::EffectiveDanger(RawRegionalDanger,RegionalConcernBand);
  const auto Regional=MoonfallLivingSimulation::RegionalRoutine(Role,RoutineDanger,
      !bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost&&!MoonfallLivingSimulation::Severe(Weather));
+ const bool bWeatherPatrol=MoonfallLivingSimulation::WeatherGuardPatrol(Role,Weather,
+     bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost);
  const bool bRegionalHome=Regional==RegionRoutine::ReturnHome;
  const bool bRegionalWatch=Regional==RegionRoutine::GuardWatch;
  const bool bRegimeWatch=bGuard&&bUsePersonalityRoutines
@@ -366,7 +368,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bScoutPresentation=Role==RegionRole::Scout;
  const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
-     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
+     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal&&!bWeatherPatrol;
  if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
  // Optional one-shot reactions on changes in danger or regional storm state.
  // Do not repeat a montage every world pulse or interrupt dialogue/companions.
@@ -436,7 +438,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
-  else if (bGuard) LivingIntent=bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
+  else if (bGuard) LivingIntent=bWeatherPatrol?TEXT("Weather Patrol"):bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
   else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
   else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
   else if (!bMerchant&&!bScout&&SocialRole==FName(TEXT("Citizen"))
@@ -541,7 +543,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Regional watch distributes defenders around authored homes. Reports may
  // redirect a sector, but never send a guard to the incident itself.
  if (bGuard && bUsePersonalityRoutines && (bReviewingCombatReport||bRegionalWatch||bRegimeWatch) && !bHoldPost
-     && !bSheltering && !bInConversation && !bHoldCompanion && !bNearHero && !MoonfallLivingSimulation::Severe(Weather)) {
+     && !bSheltering && !bInConversation && !bHoldCompanion && !bNearHero
+     && (!MoonfallLivingSimulation::Severe(Weather)||bWeatherPatrol)) {
   const FVector Direction=GuardReport.Location-AuthoredHomeLocation;
   using MoonfallWorldPolicy::WatchPoint;
   auto Watch=MoonfallWorldPolicy::GuardWatchPoint(Direction.X,Direction.Y,GuardReport.Confidence,bReviewingCombatReport);
@@ -555,13 +558,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    default: break;
   }
  }
+ // Keep storm and snow patrols within half the ordinary post envelope.
+ Side=MoonfallLivingSimulation::WeatherGuardOffset(Side,bWeatherPatrol);
+ Front=MoonfallLivingSimulation::WeatherGuardOffset(Front,bWeatherPatrol);
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
  if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero
-     &&!MoonfallLivingSimulation::Severe(Weather)){
+     &&(!MoonfallLivingSimulation::Severe(Weather)||bWeatherPatrol)){
   FVector Direction=CrimeEvidence.Location-AuthoredHomeLocation;Direction.Z=0.f;
-  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f);
+  // Authenticated reports may redirect a storm patrol, but not expand it.
+  Target=AuthoredHomeLocation+Direction.GetClampedToMaxSize2D(65.f)
+      *MoonfallLivingSimulation::WeatherGuardOffset(1.f,bWeatherPatrol);
  }
  if(bGuide){
   FVector Direction=HeroLocation-AuthoredHomeLocation;Direction.Z=0.f;
@@ -573,7 +581,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
   UpdateRoutinePresentation(NAME_None);
-  const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
+  const float RoutineStep=MoonfallLivingSimulation::WeatherGuardStep(MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional),bWeatherPatrol);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
   const FVector MoveStart=GetActorLocation();
   FVector Move=SafeStep;

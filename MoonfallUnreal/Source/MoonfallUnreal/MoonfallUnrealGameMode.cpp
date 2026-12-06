@@ -1015,11 +1015,17 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  AMoonfallWorldNPC* Speaker=Candidates[SpeakerIndex].Get();
  // Reserve three of four pulses for ordinary rotation. On a priority
  // pulse inspect at most four residents, not every possible speaker pair.
+ int32 BestWarningPriority=0;
  if(bPriorityTurn){
   for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
    auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
    if(!Eligible(Candidate)||Candidate->GetActorLocation().ContainsNaN())continue;
-   if(Society->HasPriorityWarning(Candidate->ResidentId)){Speaker=Candidate;break;}
+   if(MoonfallSocialContact::DeferPriorityWarning(ContactNow,Candidate->LastUnroutableWarningAt))continue;
+   int32 WarningPriority=0;
+   if(Society->HasPriorityWarning(Candidate->ResidentId,&WarningPriority)
+      &&WarningPriority>BestWarningPriority){
+    Speaker=Candidate;BestWarningPriority=WarningPriority;
+   }
   }
  }
  if (!Eligible(Speaker)) return;
@@ -1056,11 +1062,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
   const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
-  if(!bHasNews&&(bPriorityTurn||!FMath::IsFinite(SocialNow)||SocialNow<0.0
+  if(!bHasNews&&(bPriorityTurn||Speaker->LivingIntent==TEXT("Weather Patrol")
+      ||Other->LivingIntent==TEXT("Weather Patrol")||!FMath::IsFinite(SocialNow)||SocialNow<0.0
       ||!MoonfallWorldPolicy::CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))
       ||BanterElapsed(Other)<30.0||!FMath::IsFinite(BanterElapsed(Other))))continue;
   const int32 Tier=bHasNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
-  if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
+  // Guard warning tiers still take precedence. Within a tier, prefer
+  // the more useful story before proximity; ordinary banter has priority zero.
+  if(Tier<BestTier||(Tier==BestTier&&(Priority<BestPriority
+      ||(Priority==BestPriority&&Distance>=BestDistance))))continue;
   BestTier=Tier;
   BestDistance=Distance;
   BestPriority=Priority;
@@ -1068,6 +1078,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   BestListenerTrust=ListenerAttitude;
   Listener=Other;
  }
+ // A warning with no eligible new recipient should not monopolize the
+ // next priority turn. Normal rotation can still share it immediately.
+ if(BestWarningPriority>100&&BestPriority<=100)Speaker->LastUnroutableWarningAt=ContactNow;
  if (!Listener) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
  Params.AddIgnoredActor(Speaker);
@@ -1099,6 +1112,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
+ if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
@@ -1340,11 +1354,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     // A route that never arrived affects supplies once. Raids and completed
     // deliveries already clear the active region and cannot be counted again.
     ResolveFailedSupplyRoute();
-    Active->Destroy();
+    // Detach the retired slot before Destroy dispatches actor callbacks.
+    // A replacement encounter must not be cleared by this old retirement.
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
-    ActiveSupplyRegion=INDEX_NONE;
-   SupplyEscortOwner.Reset();
+    Active->Destroy();
+    if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+       ||ActiveAmbientEncounter.IsValid())return;
+    if(bHeroReady&&(!IsValid(Hero)||Hero->IsActorBeingDestroyed()
+       ||Hero->GetWorld()!=World||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+       ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f))return;
    }
   }
  } else {

@@ -77,7 +77,7 @@ int32 UMoonfallLivingWorldSubsystem::GetSharedDanger(FName Resident,const FVecto
 bool UMoonfallLivingWorldSubsystem::ResetNpcSocialSession(){
  auto* Session=GetSocialSession();if(!Session)return false;
  if(!Session->ResetLedger())return false;
- Knowledge.Reset();Observations.Reset();Encounters.Reset();return true;
+ Knowledge.Reset();Observations.Reset();Encounters.Reset();RumorCapacityCheckedAt=RumorCapacityRetryAt=-1.0;return true;
 }
 bool UMoonfallLivingWorldSubsystem::GetNpcRelationship(FName Observer,FName Other,int32& Score) const {
  Score=0;const auto* Session=GetSocialSession();if(!Session)return false;
@@ -99,6 +99,10 @@ bool UMoonfallLivingWorldSubsystem::GetRumor(FName Npc,FName RumorId,FMoonfallWo
   for(const auto& R:*List)if(R.RumorId==RumorId&&MoonfallRumorMemory::Live(Time,R.ExpiresAt)){Rumor=R;return true;}
  return false;
 }
+bool UMoonfallLivingWorldSubsystem::IsRumorCapacityBlocked(double Time) const {
+ return Knowledge.Num()>=512&&MoonfallRumorMemory::ValidClock(Time)
+    &&Time>=RumorCapacityCheckedAt&&Time<RumorCapacityRetryAt;
+}
 bool UMoonfallLivingWorldSubsystem::StoreRumor(FName Npc,const FMoonfallWorldRumor& Rumor){
  const double Time=Now();
  if(Npc.IsNone()||Rumor.RumorId.IsNone()||Rumor.Origin.IsNone()||Rumor.LastSpeaker.IsNone()
@@ -109,14 +113,23 @@ bool UMoonfallLivingWorldSubsystem::StoreRumor(FName Npc,const FMoonfallWorldRum
   // Reclaim expired resident buckets only under capacity pressure. Never
   // evict a resident's live evidence or reset another resident's memory.
   if(Knowledge.Num()>=512){
+   if(IsRumorCapacityBlocked(Time))return false;
+   double NextExpiry=0.0;
    for(auto It=Knowledge.CreateIterator();It;++It){
     It.Value().RemoveAll([Time](const auto& R){return !MoonfallRumorMemory::Live(Time,R.ExpiresAt);});
     if(It.Value().IsEmpty())It.RemoveCurrent();
+    else for(const auto& R:It.Value())
+     if(NextExpiry==0.0||R.ExpiresAt<NextExpiry)NextExpiry=R.ExpiresAt;
    }
+   RumorCapacityCheckedAt=Time;
+   RumorCapacityRetryAt=NextExpiry;
    if(Knowledge.Num()>=512)return false;
   }
   List=&Knowledge.Add(Npc);
  }
+ // A newly inserted or upgraded record may expire earlier than the last
+ // sweep predicted. Shorten, never extend, the cached retry deadline.
+ if(RumorCapacityRetryAt>Time)RumorCapacityRetryAt=FMath::Min(RumorCapacityRetryAt,Rumor.ExpiresAt);
  List->RemoveAll([Time](const auto& R){return !MoonfallRumorMemory::Live(Time,R.ExpiresAt);});
  for(auto& R:*List)if(R.RumorId==Rumor.RumorId){if(R.bDirectWitness||(R.bWitnessReport&&!Rumor.bDirectWitness)||(R.Confidence>=Rumor.Confidence&&!Rumor.bWitnessReport&&!Rumor.bDirectWitness))return false;R=Rumor;return true;}
  // Never evict a direct witness record to make room for gossip.
@@ -176,16 +189,23 @@ void UMoonfallLivingWorldSubsystem::CreditUsefulNews(FName Listener,FName Speake
  if(Delta<=0||!AdjustNpcRelationship(Listener,Speaker,Delta))return;
  if(auto* List=Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){R.LastAmbientTrustAt=Time;break;}
 }
-bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
+bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker,int32* OutPriority) const {
+ if(OutPriority)*OutPriority=0;
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return false;
- const double Time=Now();if(!FMath::IsFinite(Time))return false;
+ const double Time=Now();if(!MoonfallRumorMemory::ValidClock(Time))return false;
+ int32 Best=0;
  for(const auto& R:*Source){
   if(R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()||
+      !MoonfallRumorMemory::Live(Time,R.ExpiresAt)||
       !MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops)||
       !R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_")))continue;
-  if(MoonfallWorldPolicy::NewsPriority(MoonfallWorldPolicy::RelayConfidence(R.Confidence),true,R.ExpiresAt-Time)>100)return true;
+  const int32 Priority=MoonfallWorldPolicy::NewsPriority(MoonfallWorldPolicy::RelayConfidence(R.Confidence),true,R.ExpiresAt-Time);
+  if(Priority<=100)continue;
+  if(!OutPriority)return true;
+  Best=FMath::Max(Best,Priority);
  }
- return false;
+ if(OutPriority)*OutPriority=Best;
+ return Best>100;
 }
 FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority) const {
  if(OutPriority)*OutPriority=0;
@@ -199,10 +219,12 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
  // Do not mutate Knowledge while holding its source pointer.
  FName BestId=NAME_None;int32 BestPriority=0;double BestExpiry=0.0;const double Time=Now();
  if(!MoonfallRumorMemory::ValidClock(Time))return NAME_None;
+ const auto* ListenerMemory=Knowledge.Find(Listener);
+ if(!ListenerMemory&&IsRumorCapacityBlocked(Time))return NAME_None;
  // Compute the listener admission budget once, ignoring expired memories as
  // StoreRumor does. Never evict eyewitness evidence or authenticated reports.
  int32 LiveCount=0,WeakestGossip=101;
- if(const auto* ListenerMemory=Knowledge.Find(Listener)){
+ if(ListenerMemory){
   for(const auto& Entry:*ListenerMemory){
    if(!MoonfallRumorMemory::Live(Time,Entry.ExpiresAt))continue;
    ++LiveCount;
@@ -214,18 +236,18 @@ FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listene
      ||!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)
      ||!MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops))continue;
   const int32 Confidence=MoonfallWorldPolicy::RelayConfidence(R.Confidence);
-  FMoonfallWorldRumor Known;
-  const bool bKnown=GetRumor(Listener,R.RumorId,Known);
-  if(bKnown&&(Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence))continue;
-  // An upgrade to existing gossip needs no additional slot. For new news,
-  // skip rejected candidates so a lower-priority admissible story can win.
-  if(!bKnown&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
   const bool bDanger=!R.bWitnessReport&&!R.Location.ContainsNaN()
       &&R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"));
   const int32 Priority=MoonfallWorldPolicy::NewsPriority(Confidence,bDanger,R.ExpiresAt-Time);
-  if(Priority>0&&(Priority>BestPriority||(Priority==BestPriority&&R.ExpiresAt>BestExpiry))){
-   BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
-  }
+  if(!(Priority>0&&(Priority>BestPriority||(Priority==BestPriority&&R.ExpiresAt>BestExpiry))))continue;
+  // Only inspect listener knowledge for a candidate that could win.
+  // Reuse the same memory and clock snapshot without copying a record.
+  const FMoonfallWorldRumor* Known=nullptr;
+  if(ListenerMemory)for(const auto& Entry:*ListenerMemory)
+   if(Entry.RumorId==R.RumorId&&MoonfallRumorMemory::Live(Time,Entry.ExpiresAt)){Known=&Entry;break;}
+  if(Known&&(Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence))continue;
+  if(!Known&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence))continue;
+  BestPriority=Priority;BestExpiry=R.ExpiresAt;BestId=R.RumorId;
  }
  if(OutPriority)*OutPriority=BestPriority;
  return BestId;
@@ -301,4 +323,4 @@ bool UMoonfallLivingWorldSubsystem::AdvanceEncounter(FName Encounter,EMoonfallEn
  if(!CanWrite())return false;auto* E=Encounters.Find(Encounter);if(!E||!MoonfallWorldPolicy::CanTransition(int(E->State),int(Next),E->bRepeatable,Now()-E->CompletedAt>=E->Cooldown))return false;
  E->State=Next;if(Next==EMoonfallEncounterState::Completed)E->CompletedAt=Now();return true;
 }
-void UMoonfallLivingWorldSubsystem::Deinitialize(){Knowledge.Reset();Observations.Reset();Encounters.Reset();Super::Deinitialize();}
+void UMoonfallLivingWorldSubsystem::Deinitialize(){Knowledge.Reset();Observations.Reset();Encounters.Reset();RumorCapacityCheckedAt=RumorCapacityRetryAt=-1.0;Super::Deinitialize();}

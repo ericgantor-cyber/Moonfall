@@ -588,14 +588,14 @@ int main(){
             "bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[0]
         self.assertNotIn("StoreRumor(",selector)
         self.assertNotIn("RelayRumor(",selector)
-        self.assertIn("Known.Confidence>=Confidence",selector)
+        self.assertIn("Known->Confidence>=Confidence",selector)
         self.assertIn("return BestId;",selector)
         share=subsystem.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
         self.assertIn("Attitude<=-20||ListenerAttitude<=-20",selector)
         self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",selector)
         self.assertIn("!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)",selector)
-        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",selector)
+        self.assertIn("Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence",selector)
         rumor_policy=(SRC/"MoonfallRumorMemoryPolicy.h").read_text()
         self.assertIn("Expiry>Now",rumor_policy)
         self.assertIn("!Crime&&!Report",rumor_policy)
@@ -1607,14 +1607,68 @@ int main(){
             self.assertIn(name,pulse)
         self.assertLess(pulse.index("ShouldRetireAmbient("),pulse.index("if (Now<NextAmbientEncounterAt) return;"))
         retire_branch=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split(
-            "ActiveAmbientExpiresAt=-1.f;",1)[0]
-        self.assertLess(retire_branch.index("Active->Destroy();"),
+            "if(!LocalCompanion.IsValid()",1)[0]
+        self.assertLess(retire_branch.index("ResolveFailedSupplyRoute();"),
                         retire_branch.index("ActiveAmbientEncounter.Reset();"))
+        self.assertLess(retire_branch.index("ActiveAmbientEncounter.Reset();"),
+                        retire_branch.index("Active->Destroy();"))
+        self.assertLess(retire_branch.index("ActiveAmbientExpiresAt=-1.f;"),
+                        retire_branch.index("Active->Destroy();"))
+        after_destroy=retire_branch.split("Active->Destroy();",1)[1]
+        self.assertIn("||ActiveAmbientEncounter.IsValid())return;",after_destroy)
+        self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World",after_destroy)
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",after_destroy)
+        self.assertNotIn("ActiveAmbientEncounter.Reset();",after_destroy)
         self.assertIn("float ActiveAmbientExpiresAt = -1.f;",header)
         self.assertIn("!conversationActive&&!monsterBattleActive",policy)
         self.assertIn("Spawned->SetLifeSpan(0.f);",pulse)
         self.assertNotIn("Spawned->SetLifeSpan(100.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
+
+    def test_rumor_selection_reuses_live_listener_snapshot(self):
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetRelayedMoralNews(",1)[0]
+        self.assertEqual(selector.count("Knowledge.Find(Listener)"),1)
+        self.assertEqual(selector.count("Now()"),1)
+        self.assertNotIn("GetRumor(Listener,",selector)
+        self.assertLess(selector.index("Priority==BestPriority&&R.ExpiresAt>BestExpiry"),selector.index("const FMoonfallWorldRumor* Known=nullptr"))
+        self.assertIn("Entry.RumorId==R.RumorId&&MoonfallRumorMemory::Live(Time,Entry.ExpiresAt)",selector)
+        self.assertIn("Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence",selector)
+        self.assertIn("!Known&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence)",selector)
+
+    def test_full_rumor_ledger_retries_at_earliest_possible_expiry(self):
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        header=(SRC/"MoonfallLivingWorldSubsystem.h").read_text()
+        self.assertIn("double RumorCapacityRetryAt=-1.0;",header)
+        self.assertIn("Time>=RumorCapacityCheckedAt&&Time<RumorCapacityRetryAt",source)
+        store=source.split("bool UMoonfallLivingWorldSubsystem::StoreRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::PublishObservation",1)[0]
+        self.assertLess(store.index("if(IsRumorCapacityBlocked(Time))return false;"),store.index("Knowledge.CreateIterator()"))
+        self.assertIn("if(It.Value().IsEmpty())It.RemoveCurrent();",store)
+        self.assertIn("if(NextExpiry==0.0||R.ExpiresAt<NextExpiry)NextExpiry=R.ExpiresAt;",store)
+        self.assertIn("RumorCapacityRetryAt=NextExpiry;",store)
+        self.assertIn("FMath::Min(RumorCapacityRetryAt,Rumor.ExpiresAt)",store)
+        self.assertIn("if(!ListenerMemory&&IsRumorCapacityBlocked(Time))return NAME_None;",source)
+        self.assertEqual(source.count("RumorCapacityCheckedAt=RumorCapacityRetryAt=-1.0;"),2)
+
+    def test_severe_weather_guard_patrol_stays_within_post_budget(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("eligible&&role==ERole::Guard&&Severe(weather)",policy)
+        self.assertIn("patrol?offset*0.5f:offset",policy)
+        self.assertIn("patrol&&step>16.f?16.f:step",policy)
+        self.assertIn("bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",movement)
+        self.assertIn("WeatherGuardPatrol(Role,Weather,",movement)
+        self.assertIn("WeatherGuardOffset(Side,bWeatherPatrol)",movement)
+        self.assertIn("WeatherGuardOffset(Front,bWeatherPatrol)",movement)
+        self.assertEqual(movement.count("(!MoonfallLivingSimulation::Severe(Weather)||bWeatherPatrol)"),2)
+        self.assertIn("Direction.GetClampedToMaxSize2D(65.f)\n      *MoonfallLivingSimulation::WeatherGuardOffset(1.f,bWeatherPatrol)",movement)
+        self.assertLess(movement.index("GuardReport.Confidence,bReviewingCombatReport)"),movement.index("WeatherGuardOffset(Side,bWeatherPatrol)"))
+        self.assertLess(movement.index("if(bInvestigatingCrime&&!bHoldPost&&!bSheltering&&!bNearHero"),movement.index("WeatherGuardOffset(1.f,bWeatherPatrol)"))
+        self.assertIn("WeatherGuardStep(MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional),bWeatherPatrol)",movement)
+        self.assertIn("Regional==RegionRoutine::Normal&&!bWeatherPatrol",movement)
+        self.assertIn('bWeatherPatrol?TEXT("Weather Patrol")',movement)
+        self.assertEqual(movement.count("LineTraceSingleByChannel("),3)
 
     def test_waystation_contract_catalog_matches_spawned_residents(self):
         import re
@@ -1965,7 +2019,9 @@ int main(){
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
         self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),3)
         self.assertIn("if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {\n   ResolveFailedSupplyRoute();",pulse)
-        self.assertIn("ResolveFailedSupplyRoute();\n    Active->Destroy();",pulse)
+        retire=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split("Active->Destroy();",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",retire)
+        self.assertIn("ActiveAmbientEncounter.Reset();",retire)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;",mode)
         self.assertNotIn('TEXT("TOO LATE TO ESCORT")',mode)
 
@@ -3063,7 +3119,10 @@ int main(){
         self.assertIn("Distance>=FMath::Square(300.0)",helper)
         self.assertIn("FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority)",helper)
         self.assertIn('WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")))',helper)
-        self.assertIn("Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance)",helper)
+        self.assertIn("Tier<BestTier||(Tier==BestTier&&(Priority<BestPriority",helper)
+        self.assertIn("Priority==BestPriority&&Distance>=BestDistance",helper)
+        self.assertIn('Speaker->LivingIntent==TEXT("Weather Patrol")',helper)
+        self.assertIn('Other->LivingIntent==TEXT("Weather Patrol")',helper)
         self.assertIn("if(OutPriority)*OutPriority=0;",source)
         self.assertIn("if(OutPriority)*OutPriority=BestPriority;",source)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
@@ -3076,17 +3135,44 @@ int main(){
         warning=source.split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(",1)[1].split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor",1)[0]
         self.assertIn("SocialSpeakerCursor%4==0",helper)
         self.assertIn("Offset<FMath::Min(4,Candidates.Num())",helper)
-        self.assertIn("HasPriorityWarning(Candidate->ResidentId)",helper)
+        self.assertIn("HasPriorityWarning(Candidate->ResidentId,&WarningPriority)",helper)
+        self.assertIn("WarningPriority>BestWarningPriority",helper)
+        self.assertIn("Speaker=Candidate;BestWarningPriority=WarningPriority;",helper)
+        self.assertNotIn("Speaker=Candidate;break;",helper)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertEqual(helper.count("ShareUsefulRumor("),1)
         self.assertIn("R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()",warning)
-        self.assertIn("R.ExpiresAt-Time)>100",warning)
+        self.assertIn("R.ExpiresAt-Time);",warning)
+        self.assertIn("if(Priority<=100)continue;",warning)
+        self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",warning)
+        self.assertIn("Best=FMath::Max(Best,Priority);",warning)
+        self.assertIn("if(OutPriority)*OutPriority=Best;",warning)
+        self.assertIn("return Best>100;",warning)
+
+    def test_unroutable_warning_defers_only_priority_selection(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.h").read_text()
+        policy=(SRC/"MoonfallSocialContactPolicy.h").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("LastUnroutableWarningAt=-1.0;",npc)
+        self.assertIn("UnroutableWarningRetrySeconds=20.0",policy)
+        self.assertIn("Now>=FailedAt&&Now-FailedAt<UnroutableWarningRetrySeconds",policy)
+        self.assertLess(helper.index("if(bPriorityTurn)"),helper.index("DeferPriorityWarning("))
+        self.assertLess(helper.index("DeferPriorityWarning("),helper.index("HasPriorityWarning("))
+        self.assertIn("if(BestWarningPriority>100&&BestPriority<=100)Speaker->LastUnroutableWarningAt=ContactNow;",helper)
+        self.assertIn("if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
 
     def test_warning_priority_preserves_relay_and_evidence_gates(self):
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport",1)[0]
         self.assertLess(selector.index("R.bCrime"),selector.index("NewsPriority("))
-        self.assertLess(selector.index("Known.bDirectWitness"),selector.index("NewsPriority("))
+        # Ranking may happen before lookup, but protected evidence must be
+        # rejected before a candidate is accepted as the winning rumor.
+        self.assertLess(selector.index("NewsPriority("),selector.index("Known->bDirectWitness"))
+        self.assertLess(selector.index("Known->bDirectWitness"),selector.index("BestId=R.RumorId;"))
+        self.assertLess(selector.index("!Known&&!CanAdmitNewAmbientNews("),selector.index("BestId=R.RumorId;"))
         self.assertIn("!R.bWitnessReport&&!R.Location.ContainsNaN()",selector)
         self.assertIn("Priority==BestPriority&&R.ExpiresAt>BestExpiry",selector)
         self.assertIn("NewsPriority(Confidence,bDanger,R.ExpiresAt-Time)",selector)
