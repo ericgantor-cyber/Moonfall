@@ -64,6 +64,15 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
    TestEqual(TEXT("Talent bookmark validation"),Restored,MoonfallTalentWeb::BranchOf(Node)==Branch?Node:MoonfallTalentWeb::Root(Branch));
   }
  }
+ for(int Page=-2;Page<=5;++Page){
+  TestEqual(TEXT("Standard character bookmark"),CharacterBookmark(Page,false),Page>=0&&Page<=2?Page:0);
+  TestEqual(TEXT("Preview character bookmark"),CharacterBookmark(Page,true),Page>=0&&Page<=3?Page:0);
+ }
+ TestEqual(TEXT("Chronicle restores same region"),ChronicleBookmark(2,2,6,7),6);
+ TestEqual(TEXT("Chronicle rejects changed region"),ChronicleBookmark(2,3,6,7),-1);
+ TestEqual(TEXT("Chronicle rejects unavailable politics page"),ChronicleBookmark(2,2,7,7),-1);
+ TestEqual(TEXT("Chronicle allows unlocked politics page"),ChronicleBookmark(2,2,7,8),7);
+ TestEqual(TEXT("Chronicle rejects invalid region"),ChronicleBookmark(-1,-1,0,7),-1);
  TestTrue(TEXT("Wide detail card"),FocusDetails(FocusLayout(1920,1080)).W>0.f);
  TestEqual(TEXT("Minimum viewport prioritizes buttons"),FocusDetails(FocusLayout(300,240)).W,0.f);
  TestEqual(TEXT("Invalid layout has no detail card"),FocusDetails(Layout{}).W,0.f);
