@@ -21,6 +21,31 @@ static_assert(CanExchangeSettlementNews(false,true,0,0),"faction contact");
 static_assert(!CanExchangeSettlementNews(false,false,100,100),"no unrelated remote exchange");
 static_assert(!CanExchangeSettlementNews(false,true,-1,0),"cross-settlement distrust");
 static_assert(!CanExchangeSettlementNews(true,true,0,-20),"mutual hostility veto");
+// Existing verified news transfers may carry a social tone; no reward or
+// relationship mutation is implied by a line of ambient dialogue.
+enum class NewsTone { Urgent, Guarded, Familiar, Warm, Neutral };
+constexpr NewsTone AmbientNewsTone(int speakerTrust,int listenerTrust,int priority){
+ if(priority>=156)return NewsTone::Urgent;
+ if(speakerTrust<0||listenerTrust<0)return NewsTone::Guarded;
+ if(speakerTrust>=60&&listenerTrust>=60)return NewsTone::Warm;
+ if(speakerTrust>=25&&listenerTrust>=25)return NewsTone::Familiar;
+ return NewsTone::Neutral;
+}
+constexpr const char* AmbientNewsLine(NewsTone tone,unsigned variant){
+ const bool alternate=variant%2u!=0u;
+ switch(tone){
+ case NewsTone::Urgent:return alternate?"Keep your eyes open. This is no idle rumor.":"Listen closely. This could matter.";
+ case NewsTone::Guarded:return alternate?"Make of it what you will.":"I thought you ought to know. Nothing more.";
+ case NewsTone::Familiar:return alternate?"Well, there's something for your next tale.":"You always did have an ear for news.";
+ case NewsTone::Warm:return alternate?"Between friends, I wanted you to hear this first.":"I'd rather you heard it from me.";
+ default:return alternate?"Have a moment? There's news.":"Word has been going around.";
+ }
+}
+static_assert(AmbientNewsTone(100,100,156)==NewsTone::Urgent,"warnings precede warmth");
+static_assert(AmbientNewsTone(60,59,100)==NewsTone::Familiar,"mutual warmth required");
+static_assert(AmbientNewsTone(60,60,100)==NewsTone::Warm,"trusted peers");
+static_assert(AmbientNewsTone(24,100,100)==NewsTone::Neutral,"mutual familiarity required");
+static_assert(AmbientNewsTone(-1,100,100)==NewsTone::Guarded,"distrust retained");
 inline int RelayConfidence(int confidence){return Clamp(confidence,0,100)*3/4;}
 inline bool CanRelay(int confidence,int hops){return hops>=0&&hops<3&&RelayConfidence(confidence)>=20;}
 // Prefer actionable fresh danger news, but never give weak or stale
