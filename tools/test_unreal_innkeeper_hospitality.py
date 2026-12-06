@@ -124,7 +124,12 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("SetRelativeLocationAndRotation",helper)
         self.assertIn("Part->DestroyComponent()",npc)
         self.assertIn("RefreshKitchenFamiliar(bCook&&StaffCue",npc)
-        self.assertIn("void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {\n ClearKitchenFamiliar();",npc)
+        end_play=npc.split("void AMoonfallWorldNPC::EndPlay(const EEndPlayReason::Type EndPlayReason) {",1)[1].split("\n}",1)[0]
+        self.assertEqual(end_play.count("ClearKitchenFamiliar();"),1)
+        self.assertLess(end_play.index("ClearKitchenFamiliar();"),end_play.index("Super::EndPlay(EndPlayReason);"))
+        self.assertIn("ClearForgeVisual();",end_play)
+        self.assertIn("if(HasAuthority()&&EndPlayReason==EEndPlayReason::Destroyed)MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);",end_play)
+        self.assertLess(end_play.index("MoonfallAIFoodSource::Release("),end_play.index("Super::EndPlay(EndPlayReason);"))
 
     def test_existing_cooks_offer_arcane_food_only(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
