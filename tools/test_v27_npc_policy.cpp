@@ -1,5 +1,6 @@
 #include "MoonfallNpcDecisionPolicy.h"
 #include <cassert>
+#include <string_view>
 #include <iostream>
 using namespace MoonfallNpcPolicy;
 int main(){
@@ -36,5 +37,19 @@ int main(){
  }
  home.hour=9.f;check(home,Action::Talk);
  home.hour=12.5f;home.prioritizeHomeRoutine=false;check(home,Action::Talk);
+ using SV=std::string_view;
+ assert(SV(ServiceCue(ServiceRole::None,0,0)).empty());
+ for(unsigned shift=0;shift<24;++shift)for(unsigned hash=0;hash<16;++hash){
+  for(auto role:{ServiceRole::Merchant,ServiceRole::Blacksmith,ServiceRole::Innkeeper}){
+   const SV cue=ServiceCue(role,shift,hash);
+   assert(!cue.empty());
+   assert(cue!=ServiceCue(role,shift+1,hash));
+   assert(cue==ServiceCue(role,shift+2,hash));
+   assert(cue==ServiceCue(role,shift,hash+2));++checks;
+  }
+ }
+ assert(SV(ServiceCue(ServiceRole::Merchant,0,0))=="Routine.Merchant.Ledger");
+ assert(SV(ServiceCue(ServiceRole::Blacksmith,0,0))=="Routine.Blacksmith.Hammer");
+ assert(SV(ServiceCue(ServiceRole::Innkeeper,0,0))=="Routine.Innkeeper.Serve");
  std::cout<<checks<<" policy cases passed\n";
 }
