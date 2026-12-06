@@ -2,6 +2,7 @@
 #include "MoonfallSfxSubsystem.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallInnPolicy.h"
+#include "Misc/GuardValue.h"
 #include "MoonfallAIWaterSource.h"
 #include "MoonfallAIFoodSource.h"
 #include "MoonfallDragonLairDesign.h"
@@ -603,7 +604,7 @@ int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {
  return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;
 }
 bool AMoonfallWorldNPC::RecordInnService(int32 Service,float Now,bool bNotify){
- if(!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return false;
+ if(bInnStockTransactionInProgress||!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return false;
  const int32 Cycle=MoonfallInn::Cycle(Now);
  if(Cycle<0)return false;
  const int32 Stock=GetInnPortions(Now);
@@ -611,6 +612,19 @@ bool AMoonfallWorldNPC::RecordInnService(int32 Service,float Now,bool bNotify){
  InnStockCycle=Cycle;InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions;
  InnGuestsServed=FMath::Min(InnGuestsServed+1,1000000);
  if(bNotify)OnInnServiceCompleted(Service);
+ return true;
+}
+bool AMoonfallWorldNPC::CommitInnService(int32 Service,float Now,TFunctionRef<bool()> CommitPayment){
+ if(bInnStockTransactionInProgress)return false;
+ const int32 PreviousCycle=InnStockCycle,PreviousPortions=InnPortionsRemaining,PreviousGuests=InnGuestsServed;
+ if(!RecordInnService(Service,Now,false))return false;
+ TGuardValue<bool> StockGuard(bInnStockTransactionInProgress,true);
+ // The synchronous payment operation emits no presentation callbacks.
+ // Restore the exact original state, including a pending restock, on failure.
+ if(!CommitPayment()){
+  InnStockCycle=PreviousCycle;InnPortionsRemaining=PreviousPortions;InnGuestsServed=PreviousGuests;
+  return false;
+ }
  return true;
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
