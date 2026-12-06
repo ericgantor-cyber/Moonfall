@@ -236,8 +236,56 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
    CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
  }
 }
+void AMoonfallWorldNPC::UpdateRoutinePresentation(FName Cue) {
+ if(GetNetMode()==NM_DedicatedServer||!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||!GetWorld()){
+  LastRoutinePresentationCue=NAME_None;
+  RequestedRoutinePresentationCue=NAME_None;
+  NextRoutineCueAttemptAt=-1.0;
+  return;
+ }
+ if(CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)Cue=NAME_None;
+ // Stop only our previous cosmetic cue when the desired activity changes.
+ if(Cue!=RequestedRoutinePresentationCue){
+  RequestedRoutinePresentationCue=Cue;
+  NextRoutineCueAttemptAt=-1.0;
+  const FName Previous=LastRoutinePresentationCue;
+  LastRoutinePresentationCue=NAME_None;
+  if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+ }
+ if(Cue.IsNone()||!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig)||!GetWorld())return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return;
+ // Existing world pulses only: throttle completed gestures, missing bindings
+ // and busy-animation retries. Clock rollback permits a fresh attempt.
+ if(Now<NextRoutineCueAttemptAt&&NextRoutineCueAttemptAt-Now<=12.0)return;
+ NextRoutineCueAttemptAt=Now+4.0;
+ // PlayPresentationCue returns true without restarting an active montage,
+ // and refuses to interrupt gameplay or unrelated cosmetic montages.
+ if(CharacterRig->HasPresentationCue(Cue)&&CharacterRig->PlayPresentationCue(Cue)){
+  LastRoutinePresentationCue=Cue;
+  NextRoutineCueAttemptAt=Now+12.0;
+ }
+}
+bool AMoonfallWorldNPC::GetRecentRoutineMotion(FVector& LocalDisplacement,float& SecondsSinceStep) const {
+ LocalDisplacement=FVector::ZeroVector;
+ SecondsSinceStep=0.f;
+ if(!IsInGameThread()||bResidentDefeated||bAmbientVisitor||bCompanionDowned||!bUsePersonalityRoutines
+    ||IsActorBeingDestroyed()||!GetWorld()||LastRoutineMotionAt<0.0)return false;
+ const double Age=GetWorld()->GetTimeSeconds()-LastRoutineMotionAt;
+ if(!FMath::IsFinite(Age)||Age<0.0||Age>0.5||LastRoutineWorldDisplacement.ContainsNaN())return false;
+ const double Yaw=GetActorRotation().Yaw;
+ if(!FMath::IsFinite(Yaw))return false;
+ const FVector Local=FRotator(0.0,Yaw,0.0).UnrotateVector(LastRoutineWorldDisplacement);
+ if(Local.ContainsNaN()||Local.SizeSquared2D()<=1.0)return false;
+ LocalDisplacement=Local;
+ SecondsSinceStep=static_cast<float>(Age);
+ return true;
+}
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
+ // Reset first: paused, obstructed and invalid updates never publish phantom motion.
+ LastRoutineWorldDisplacement=FVector::ZeroVector;
+ LastRoutineMotionAt=-1.0;
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN())
@@ -296,6 +344,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if (CharacterRig->MaterialScalars.Contains(ShelterControl))
    CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
  }
+ // Clear routine gestures before any urgent or conversational presentation.
+ const bool bServicePresentation=Role==RegionRole::Merchant;
+ const bool bCitizenPresentation=SocialRole==FName(TEXT("Citizen"));
+ const bool bScoutPresentation=Role==RegionRole::Scout;
+ const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation)
+     &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
+ if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
  // Optional one-shot reactions on changes in danger or regional storm state.
  // Do not repeat a montage every world pulse or interrupt dialogue/companions.
  if (!bInConversation && !bCompanionDowned && !bHoldCompanion
@@ -318,8 +374,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  {
   LastEnvironmentPresentationCue=NAME_None;
  }
- const bool bNearHero=FVector::DistSquared2D(HeroLocation,GetActorLocation())
-     < FMath::Square(420.f);
+ const bool bNearHero=MoonfallNpcPolicy::NearbyHero(
+     FVector::DistSquared2D(HeroLocation,GetActorLocation()),
+     HeroLocation.Z-GetActorLocation().Z);
  bool bRoutineHome=false;
  LivingIntent.Reset();
  bReviewingCombatReport=false;
@@ -342,6 +399,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   Context.hour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
   const bool bMerchant=IsMerchantServiceRole(SocialRole);
   const bool bScout=SocialRole==FName(TEXT("Scout"));
+  Context.prioritizeHomeRoutine=!bMerchant&&!bScout&&!bGuard&&SocialRole==FName(TEXT("Citizen"));
+  Context.hour=ResidentHour(Context.hour,GetTypeHash(ResidentId),Context.prioritizeHomeRoutine);
   // Stable per-resident variation, independent of tick/frame or spawn order.
   const float Temperament=static_cast<float>(GetTypeHash(ResidentId)%101u)/100.f;
   Context.courage=bGuard?.95f:(bScout?.7f:.2f+Temperament*.4f);
@@ -393,8 +452,73 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ FName RoutineCue=NAME_None;
+ if(bRoutinePresentationAllowed){
+  if(bServicePresentation){
+   using namespace MoonfallNpcPolicy;
+   const ServiceRole Service=SocialRole==FName(TEXT("Blacksmith"))?ServiceRole::Blacksmith:
+      SocialRole==FName(TEXT("Innkeeper"))?ServiceRole::Innkeeper:ServiceRole::Merchant;
+   const unsigned ServicePhase=static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,30.f));
+   const unsigned ResidentHash=GetTypeHash(ResidentId);
+   RoutineCue=FName(UTF8_TO_TCHAR(ServiceCue(Service,ServicePhase,ResidentHash)));
+   // New service gestures are optional and never change shop availability.
+   if(GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)&&CharacterRig->bRigAvailable
+      &&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
+    const char* Variant=ServiceVariant(Service,ServicePhase,ResidentHash);
+    if(*Variant){
+     const FName Candidate(UTF8_TO_TCHAR(Variant));
+     if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+    }
+   }
+  }
+  else if(bGuard){
+   // No ordinary idle gesture while reviewing evidence or on elevated watch.
+   if(LivingIntent==TEXT("On Duty"))RoutineCue=FName(TEXT("Routine.Guard.Watch"));
+  }
+  else if(bScoutPresentation){
+   if(!bGuide&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")))
+    RoutineCue=FName(TEXT("Routine.Scout.Survey"));
+   else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
+  }
+  else if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
+  else if(LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
+  else if(LivingIntent==TEXT("Working"))RoutineCue=FName(TEXT("Routine.Work"));
+  else if(LivingIntent==TEXT("Socializing"))RoutineCue=FName(TEXT("Routine.Socialize"));
+  else if(LivingIntent==TEXT("Idle"))RoutineCue=FName(TEXT("Routine.Idle"));
+  else if(LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
+  // Missing variants retain the original authored cue. Never alter the
+  // movement decision, service role, meal/rest or emergency animation.
+  if(!RoutineCue.IsNone()&&GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)
+     &&CharacterRig->bRigAvailable&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
+   using namespace MoonfallNpcPolicy;
+   Gesture Type=Gesture::None;
+   if(RoutineCue==FName(TEXT("Routine.Work")))Type=Gesture::Work;
+   else if(RoutineCue==FName(TEXT("Routine.Socialize")))Type=Gesture::Socialize;
+   else if(RoutineCue==FName(TEXT("Routine.Idle")))Type=Gesture::Idle;
+   else if(RoutineCue==FName(TEXT("Routine.Attentive")))Type=Gesture::Attentive;
+   else if(RoutineCue==FName(TEXT("Routine.Guard.Watch")))Type=Gesture::GuardWatch;
+   else if(RoutineCue==FName(TEXT("Routine.Scout.Survey")))Type=Gesture::ScoutSurvey;
+   const char* Variant=GestureVariant(Type,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId));
+   if(*Variant){
+    const FName Candidate(UTF8_TO_TCHAR(Variant));
+    if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+   }
+   // Prefer a compatible relationship-aware greeting only for an attentive
+   // nearby resident, leaving ordinary gestures as the fallback.
+   if(Type==Gesture::Attentive&&bNearHero){
+    const char* Greeting=BondGreeting(HeroBond,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId));
+    if(*Greeting){
+     const FName Candidate(UTF8_TO_TCHAR(Greeting));
+     if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+    }
+   }
+  }
+ }
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
+      bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide){
+  UpdateRoutinePresentation(bRoutineHome?NAME_None:RoutineCue);
+  return;
+ }
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
@@ -432,22 +556,51 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Step=Target-GetActorLocation();
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
+  UpdateRoutinePresentation(NAME_None);
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
-   // Validate the exact movement step for all regional responses and guidance.
+  const FVector MoveStart=GetActorLocation();
+  FVector Move=SafeStep;
+  if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+   // Validate ordinary personality routines and shelter/watch movement too.
+   // Reuse the existing pulse and three-trace budget per moving resident.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
    if(!GetWorld()->LineTraceSingleByChannel(Hit,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
+       ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()
        ||Hit.ImpactNormal.Z<0.7)return;
    FHitResult ExistingGround;
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
+       ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
+       ||ExistingGround.ImpactNormal.Z<0.7
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
+   // Preserve authored ground clearance as residents cross gentle grades.
+   Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;
   }
-  AddActorWorldOffset(SafeStep,true);
+  AddActorWorldOffset(Move,true);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
+  const FVector ActualMove=GetActorLocation()-MoveStart;
+  if(bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0){
+   if(GetNetMode()!=NM_DedicatedServer&&GetWorld()){
+    LastRoutineWorldDisplacement=ActualMove;
+    LastRoutineMotionAt=GetWorld()->GetTimeSeconds();
+   }
+   FRotator Facing=GetActorRotation();
+   const float CurrentYaw=static_cast<float>(Facing.Yaw);
+   const float DesiredYaw=static_cast<float>(ActualMove.Rotation().Yaw);
+   if(!Facing.ContainsNaN()&&FMath::IsFinite(DesiredYaw)){
+    Facing.Yaw=FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f);
+    SetActorRotation(Facing);
+   }
+  }
+ } else {
+  // Home-only gestures start after arrival, not during travel.
+  const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(1.0)
+      && FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=10.0;
+  UpdateRoutinePresentation(bRoutineHome&&!bAtHome?NAME_None:RoutineCue);
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
