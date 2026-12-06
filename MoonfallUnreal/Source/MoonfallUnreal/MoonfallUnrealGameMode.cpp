@@ -1529,7 +1529,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Regime,Danger,
     Regime?Hero->RegionalTreatyMask:0,GetRegionalTradeStrain(Region));
  const auto Event=MoonfallLivingSimulation::ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
- const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant&&SecurityEvent!=Event;
+ const bool bReliefCaravan=Event==MoonfallLivingSimulation::EEvent::Merchant
+    &&MoonfallLivingSimulation::NeedsReliefCargo(CurrentWeather,Danger,Market,GetRegionalTradeStrain(Region));
  const auto Territory=MoonfallLivingSimulation::TerritoryControl(Regime,Region,Security,Hero->RegionalTreatyMask,
     MoonfallMoney::DevelopmentWelfare(Development,Regime),Hero->RegionalEscortRewardMask);
  AActor* Spawned=nullptr;
