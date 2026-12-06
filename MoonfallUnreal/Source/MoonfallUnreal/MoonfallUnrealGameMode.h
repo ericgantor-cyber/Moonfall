@@ -70,6 +70,7 @@ public:
  bool IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const;
  // Lifecycle registration keeps late-spawned and designer-placed residents
  // participating in the living world without rescanning the entire map.
+ AMoonfallWorldNPC* FindInnPantry(FName ResidentId,FName SettlementId) const;
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
  void UnregisterLivingResident(AMoonfallWorldNPC* Resident);
  // Transient spill incidents: at most one per settlement, bounded globally.
