@@ -65,8 +65,10 @@ private:
  void UpdateMusicLayer(FName Desired);
  void TrackBossMusic(const AActor* Source,FName Cue,const FVector& Position);
  FName MusicCue=NAME_None;
- double BossMusicUntil=-1.0;
- TWeakObjectPtr<AActor> BossMusicSource;
+ // Bounded per-encounter leases; defeating one boss cannot silence another.
+ TMap<TWeakObjectPtr<AActor>,double> BossMusicLeases;
+ void PruneBossMusic(double Now);
+ bool HasActiveBossMusic(double Now,const FVector& ListenerPosition);
  float AmbienceVolume=1.f;
  float MusicVolume=1.f;
  TWeakObjectPtr<APawn> AmbienceListener;
