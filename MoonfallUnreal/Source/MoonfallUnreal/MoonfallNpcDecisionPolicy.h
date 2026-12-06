@@ -7,6 +7,7 @@ struct Input {
  float hour=12, courage=.5f, sociability=.5f, aggression=.3f, diligence=.5f;
  float danger=0, curiosity=0, trust=0; // trust: -1..1
  bool storm=false, sheltered=false, playerNearby=false, allyNearby=false, canDefend=true;
+ bool prioritizeHomeRoutine=false;
 };
 inline float Clamp(float x,float low=0,float high=1) { return x<low?low:(x>high?high:x); }
 // Stable half-hour variation in either direction, with day wrap.
@@ -26,9 +27,14 @@ inline Action Decide(const Input& i) {
  }
  if(i.storm && !i.sheltered) return Action::Shelter;
  if(i.curiosity>=.35f && courage>=.25f) return Action::Investigate;
+ // A nearby observer does not indefinitely postpone a citizen's basic routine.
+ const bool sleeping=i.hour<6 || i.hour>=22;
+ const bool eating=(i.hour>=7 && i.hour<8) || (i.hour>=12 && i.hour<13) || (i.hour>=18 && i.hour<19);
+ if(i.prioritizeHomeRoutine && sleeping)return Action::Sleep;
+ if(i.prioritizeHomeRoutine && eating)return Action::Eat;
  if(i.playerNearby && i.trust>=0 && Clamp(i.sociability)+Clamp(i.trust,0,1)*.4f>=.65f) return Action::Talk;
- if(i.hour<6 || i.hour>=22) return Action::Sleep;
- if((i.hour>=7 && i.hour<8) || (i.hour>=12 && i.hour<13) || (i.hour>=18 && i.hour<19)) return Action::Eat;
+ if(sleeping) return Action::Sleep;
+ if(eating) return Action::Eat;
  if(i.hour>=8 && i.hour<18 && i.diligence>=.3f) return Action::Work;
  if(i.sociability>=.45f) return Action::Socialize;
  return Action::Idle;
