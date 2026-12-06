@@ -602,15 +602,16 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
 int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {
  return IsInnkeeper()&&FMath::IsFinite(Now)?MoonfallInn::Stock(InnStockCycle,InnPortionsRemaining,MoonfallInn::Cycle(Now)):0;
 }
-void AMoonfallWorldNPC::RecordInnService(int32 Service,float Now){
- if(!HasAuthority()||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return;
+bool AMoonfallWorldNPC::RecordInnService(int32 Service,float Now,bool bNotify){
+ if(!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated||!IsInnkeeper()||!FMath::IsFinite(Now)||MoonfallInn::Service(Service).Price<=0)return false;
  const int32 Cycle=MoonfallInn::Cycle(Now);
- if(Cycle<0)return;
+ if(Cycle<0)return false;
  const int32 Stock=GetInnPortions(Now);
- if(Stock<MoonfallInn::Service(Service).Portions)return;
+ if(Stock<MoonfallInn::Service(Service).Portions)return false;
  InnStockCycle=Cycle;InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions;
  InnGuestsServed=FMath::Min(InnGuestsServed+1,1000000);
- OnInnServiceCompleted(Service);
+ if(bNotify)OnInnServiceCompleted(Service);
+ return true;
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
