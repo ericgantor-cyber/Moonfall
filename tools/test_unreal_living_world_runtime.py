@@ -2495,7 +2495,8 @@ int main(){
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",raid)
         self.assertIn("SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;",raid)
         self.assertNotIn("AwardSupplyEscortCoins(",raid)
-        self.assertIn("CARAVAN ATTACKED | DELIVERY CANCELLED",mode)
+        self.assertIn("if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return FString();",mode)
+        self.assertNotIn("CARAVAN ATTACKED | DELIVERY CANCELLED",mode)
         self.assertLess(mode.index("Trader->bSupplyCaravan=true;"),mode.index("ActiveSupplyRegion=Region;"))
         hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit",1)[0]
         self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
@@ -2519,6 +2520,12 @@ int main(){
         self.assertNotIn("SpawnGroundEquipmentDrop(",hit)
         self.assertNotIn("AwardEquipmentDrop(",hit)
         self.assertEqual(hit.count("SaveWorldProgress()"),1)
+        self.assertIn("bFirstCaravanAttack=bCaravanLoot&&!Resident->bCaravanRaided",hit)
+        self.assertIn("if(bWouldKill||bFirstCaravanAttack)",hit)
+        self.assertLess(hit.index("if(bFirstCaravanAttack)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(MoralityAlignment,-10,true)"),hit.index("if(!SaveWorldProgress())"))
+        self.assertIn("if(bWouldKill&&bCaravanLoot)",hit)
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Resident->bCaravanRaided=true;"))
+        self.assertIn("if(bWouldKill)Resident->bResidentDefeated=true;",hit)
 
     def test_raided_caravan_retreat_uses_existing_bounded_pulse(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -2533,7 +2540,7 @@ int main(){
             self.assertIn(token,policy)
         for forbidden in ("SpawnActor","SetTimer","ActiveAmbientExpiresAt=","AwardSupplyEscortCoins("):
             self.assertNotIn(forbidden,retreat)
-        self.assertIn("CARAVAN ATTACKED | TRADER FLEEING",mode)
+        self.assertNotIn("CARAVAN ATTACKED | TRADER FLEEING",mode)
 
     def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
