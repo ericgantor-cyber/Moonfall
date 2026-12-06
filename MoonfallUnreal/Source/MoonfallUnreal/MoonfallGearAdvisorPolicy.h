@@ -10,6 +10,14 @@ namespace MoonfallEquipmentScoring {
 constexpr int SetMarginalScore(int Matching) {
  return 10+(Matching<0?0:Matching<3?80*Matching:Matching==3?320:0);
 }
+// Exact marginal change in whole-loadout set incentives. The removed
+// piece contributes the last marginal of its trait; the added piece
+// contributes the next marginal. Same-trait replacements cancel.
+constexpr int ReplacementSetDelta(int OldTrait,int NewTrait,const int (&Counts)[4]) {
+ if(OldTrait==NewTrait)return 0;
+ return (NewTrait>0?SetMarginalScore(Counts[NewTrait]):0)
+       -(OldTrait>0?SetMarginalScore(Counts[OldTrait]-1):0);
+}
 // Both legacy and expanded comparisons use identical rank and set weights.
 // Callers supply only validated owned equipped codes (or zero).
 template<class Loadout,class Validator>
@@ -240,12 +248,16 @@ constexpr int CandidateImprovement(int Candidate,const FLoadout& Worn,int Active
  if(!CanOperate(Candidate,ActiveSlots,EInventoryOperation::Equip))return 0;
  const int Slot=(Candidate/10000)%10;
  // Match the planner's normalization even for stale or inactive slot data.
- FLoadout Baseline{};
- for(int Index=0;Index<ActiveSlots;++Index)
-  if(Valid(Worn[Index],Index))Baseline[Index]=Worn[Index];
- if(Candidate==Baseline[Slot]||MoonfallGearAdvisor::Rank(Candidate)<MoonfallGearAdvisor::Rank(Baseline[Slot]))return 0;
- auto Next=Baseline;Next[Slot]=Candidate;
- return TotalScore(Next)-TotalScore(Baseline);
+ int Counts[4]{};
+ int Old=0;
+ for(int Index=0;Index<ActiveSlots;++Index){
+  if(!Valid(Worn[Index],Index))continue;
+  ++Counts[Worn[Index]/100000];
+  if(Index==Slot)Old=Worn[Index];
+ }
+ const int RankDelta=MoonfallGearAdvisor::Rank(Candidate)-MoonfallGearAdvisor::Rank(Old);
+ if(Candidate==Old||RankDelta<0)return 0;
+ return RankDelta*100+MoonfallEquipmentScoring::ReplacementSetDelta(Old/100000,Candidate/100000,Counts);
 }
 class FPlanner {
  using FChoice=MoonfallGearAdvisor::FChoice;
@@ -624,24 +636,29 @@ constexpr int FullCandidateImprovement(int Candidate,const FFullLoadout& Worn,
  // Keep the raw worn-copy requirement above, so malformed references cannot
  // manufacture a spare physical item.
  FFullLoadout ValidWorn{};
+ int Counts[4]{};
  for(int Slot=0;Slot<ActiveSlots;++Slot)
-  if(CanWearFullItem(Worn[Slot],Slot,ActiveSlots))ValidWorn[Slot]=Worn[Slot];
- const int Baseline=FullTotalScore(ValidWorn,ActiveSlots);
+  if(CanWearFullItem(Worn[Slot],Slot,ActiveSlots)){
+   ValidWorn[Slot]=Worn[Slot];
+   ++Counts[DecodeFullItem(Worn[Slot]).Trait];
+  }
+ const int CandidateRank=FullRank(Candidate);
+ const auto Delta=[&](int Target){
+  const int Old=ValidWorn[Target];
+  const int RankDelta=CandidateRank-FullRank(Old);
+  if(Old==Candidate||RankDelta<0)return 0;
+  const int OldTrait=Old?DecodeFullItem(Old).Trait:0;
+  return RankDelta*100+MoonfallEquipmentScoring::ReplacementSetDelta(OldTrait,D.Trait,Counts);
+ };
  if(IsRingSlot(D.Slot)){
   int Best=0;
   for(int Target:RingSlots){
    if(Target>=ActiveSlots)break;
-   if(ValidWorn[Target]==Candidate||FullRank(Candidate)<FullRank(ValidWorn[Target]))continue;
-   auto Next=ValidWorn;Next[Target]=Candidate;
-   Best=std::max(Best,FullTotalScore(Next,ActiveSlots)-Baseline);
+   Best=std::max(Best,Delta(Target));
   }
   return Best;
  }
- const int Target=D.Slot;
- if(Target<0||Target>=ActiveSlots||ValidWorn[Target]==Candidate
-     ||FullRank(Candidate)<FullRank(ValidWorn[Target]))return 0;
- auto Next=ValidWorn;Next[Target]=Candidate;
- return FullTotalScore(Next,ActiveSlots)-Baseline;
+ return D.Slot>=0&&D.Slot<ActiveSlots?Delta(D.Slot):0;
 }
 // Tier-only loot preview (not a set score or an equip recommendation).
 // The caller supplies validated worn codes; empty fingers count as tier zero.
