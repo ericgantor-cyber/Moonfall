@@ -29,6 +29,9 @@
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallRaceCatalog.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
 #include "Engine/World.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -409,7 +412,7 @@ void AMoonfallEnemy::ShowDivineFootprint()
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
 }
 
-void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,FName AttackKind,float HealthDamage)
+void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,FName AttackKind,float HealthDamage,const FVector* ImpactLocation)
 {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetNetMode()==NM_DedicatedServer
     ||!FMath::IsFinite(Health)||Health<=0.f)return;
@@ -417,9 +420,21 @@ void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,
      ? FMath::Max(0.f,HealthDamage):0.f;
  // Let existing authored feedback run first. Cosmetic rig cues must yield
  // to an active gameplay montage and skip missing or distant rigs.
- OnAttackImpactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),AttackKind,Actual);
+ const FName OutcomeName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome)));
+ const FVector SoundLocation=ImpactLocation?*ImpactLocation:GetActorLocation();
+ OnAttackImpactResolved(OutcomeName,AttackKind,Actual);
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
-     ||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(CharacterRig))return;
+     ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Now=GetWorld()->GetTimeSeconds();
+ const auto* Sound=ImpactSounds.Find(OutcomeName);
+ if(Sound&&IsValid(Sound->Get())&&IsValid(ImpactSoundAttenuation.Get())
+     &&IsValid(ImpactSoundConcurrency.Get())&&!SoundLocation.ContainsNaN()
+     &&MoonfallAttackOutcome::MayPlayImpactSound(Now,LastImpactSoundAt)){
+  LastImpactSoundAt=Now;
+  UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),SoundLocation,1.f,1.f,0.f,
+      ImpactSoundAttenuation.Get(),ImpactSoundConcurrency.Get());
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
  const FName Cue(UTF8_TO_TCHAR(MoonfallAttackOutcome::RigCue(Outcome)));
  if(CharacterRig->HasPresentationCue(Cue))CharacterRig->PlayPresentationCue(Cue);
 }
