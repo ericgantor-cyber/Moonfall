@@ -31,13 +31,99 @@ constexpr bool LocalQuestFocus() {
  R=W::Select(Seen,Dead,1,5);
  if(R.Count!=1||R.Indices[0]!=10)return false;
  R=W::Select(Seen,Dead,3,99);
- if(R.Count!=3||R.Indices[0]!=0||R.Indices[1]!=1||R.Indices[2]!=8)return false;
+ if(R.Count!=3||R.Indices[0]!=8||R.Indices[1]!=9||R.Indices[2]!=0)return false;
  Seen[4]=5;Dead[4]=5;
  R=W::Select(Seen,Dead,7,4);
  for(int I=0;I<R.Count;++I)if(R.Indices[I]==8||R.Indices[I]==9)return false;
  return R.Valid&&R.Completed==2&&R.Count==6;
 }
 static_assert(LocalQuestFocus(),"Local region focus preserves quest availability and completion.");
+
+constexpr bool SmartRegionalFocus() {
+ int Seen[6]{4,3,5,2,1,0}, Dead[6]{4,1,4,1,1,0};
+ // Zone 2 has an actionable final boss; zones 1 and 3 tie and use atlas order.
+ auto R=W::Select(Seen,Dead,7);
+ if(!R.Valid||R.Count!=7||R.Indices[0]!=5||R.Indices[1]!=2||
+    R.Indices[2]!=3||R.Indices[3]!=6||R.Indices[4]!=7||
+    R.Indices[5]!=0||R.Indices[6]!=1)return false;
+ // An explicit current region still wins over remote boss opportunities.
+ R=W::Select(Seen,Dead,2,4);
+ if(R.Count!=2||R.Indices[0]!=8||R.Indices[1]!=9)return false;
+ // Once the final boss is defeated, its completed region cannot take a slot.
+ Dead[2]=5;
+ R=W::Select(Seen,Dead,2,2);
+ if(R.Count!=2||R.Indices[0]!=2||R.Indices[1]!=3)return false;
+ // Visiting a completely new region takes precedence without unlocking its boss.
+ R=W::Select(Seen,Dead,2,5);
+ return R.Count==2&&R.Indices[0]==10&&R.Indices[1]==2;
+}
+static_assert(SmartRegionalFocus(),"Known bosses, progress, stable ties, current region and completion.");
+
+constexpr bool QuestActionHints() {
+ int Seen[6]{}, Dead[6]{};
+ auto H=W::ActionHint(0,Seen,Dead);
+ if(!H.Valid||H.Progress!=0||H.Remaining!=5||H.KnownBosses!=0)return false;
+ if(W::ActionHint(1,Seen,Dead).Valid)return false;
+ for(int S=1;S<=5;++S)for(int D=0;D<=S;++D){
+  Seen[0]=S;Dead[0]=D;
+  const auto E=W::ActionHint(0,Seen,Dead);
+  const auto B=W::ActionHint(1,Seen,Dead);
+  if(!E.Valid||!B.Valid||E.Progress!=S||E.Remaining!=5-S||
+     B.Progress!=D||B.Remaining!=5-D||B.KnownBosses!=S-D)return false;
+ }
+ Seen[0]=1;Dead[0]=2;
+ return !W::ActionHint(0,Seen,Dead).Valid&&!W::ActionHint(-1,Seen,Dead).Valid
+   &&!W::ActionHint(12,Seen,Dead).Valid&&!W::ActionHint(0,nullptr,Dead).Valid;
+}
+static_assert(QuestActionHints(),"Next action uses only valid recorded progress and discovered undefeated bosses.");
+
+constexpr bool UnifiedQuestFocus(){
+ W::FLedger L{};
+ for(int Slot=0;Slot<30;++Slot){
+  const bool Found=Slot==0||Slot==1||(Slot>=10&&Slot<=14)||Slot==20||Slot==21;
+  const bool Won=Slot==10||Slot==11||Slot==12||Slot==13;
+  L.Record(Slot,Found,Won);
+ }
+ auto F=W::Focus(L,4,(21.0-14.5)*1350.0);
+ if(F.BossSlot!=21||F.ExploreZone!=4||!F.PrioritizeBoss)return false;
+ F=W::Focus(L,3,0.0);
+ if(F.BossSlot!=14||F.ExploreZone!=3||F.PrioritizeBoss)return false;
+ F=W::Focus(L,-1,0.0);
+ if(F.BossSlot!=14||F.ExploreZone!=0||!F.PrioritizeBoss)return false;
+ const auto R=W::Select(L.Seen,L.Defeated,7,4);
+ if(!R.Valid||R.Indices[0]!=8||R.Indices[1]!=9)return false;
+ W::FLedger Complete{};
+ for(int Slot=0;Slot<30;++Slot)Complete.Record(Slot,true,true);
+ F=W::Focus(Complete,0,0.0);
+ if(F.BossSlot!=-1||F.ExploreZone!=-1||F.PrioritizeBoss)return false;
+ W::FLedger Invalid{};
+ Invalid.Record(0,false,true);
+ F=W::Focus(Invalid,0,0.0);
+ return F.BossSlot==-1&&F.ExploreZone==-1&&!F.PrioritizeBoss;
+}
+static_assert(UnifiedQuestFocus(),"Local boss focus, remote fallback, exploration, shared ledger and invalid states.");
+
+constexpr bool AtlasTrackedMarkerPolicy(){
+ using M=W::EAtlasBossMark;
+ for(int Tracked=0;Tracked<2;++Tracked)for(int Nearest=0;Nearest<2;++Nearest){
+  if(W::AtlasBossMark(false,false,Tracked,Nearest)!=M::Hidden)return false;
+  if(W::AtlasBossMark(true,true,Tracked,Nearest)!=M::Completed)return false;
+  const auto Mark=W::AtlasBossMark(true,false,Tracked,Nearest);
+  if(W::HasTrackedAccent(Mark)!=bool(Tracked))return false;
+  if(Mark!=(Nearest?(Tracked?M::NearestTracked:M::Nearest):
+                   (Tracked?M::Tracked:M::Known)))return false;
+ }
+ return W::MarkerFits(9,9,0,0,100,100,9)
+   &&W::MarkerFits(91,91,0,0,100,100,9)
+   &&!W::MarkerFits(8,9,0,0,100,100,9)
+   &&!W::MarkerFits(91,92,0,0,100,100,9)
+   &&!W::MarkerFits(9,9,0,0,17,100,9);
+}
+static_assert(AtlasTrackedMarkerPolicy(),"Tracked markers respect discovery, completion, and atlas boundaries.");
+
+
+
+
 
 constexpr bool ZoneInProgress() {
  int Seen[6]{1, 0, 0, 0, 0, 0}, Dead[6]{};
@@ -107,6 +193,39 @@ constexpr bool ManualTracking() {
    &&J::Count(J::Toggle(M,Active,-1))==6;
 }
 static_assert(ManualTracking(), "100 accepted quests support seven independent tracking slots.");
+
+constexpr bool RegionalQuestMapFocus(){
+ J::FMask Active{};
+ Active.Add(0);
+ for(int Goal=0;Goal<W::GoalCount;++Goal)Active.Add(J::ResidentCount+Goal);
+ Active.Add(J::PathStart);
+ Active.Add(J::DiplomacyStart);
+ if(J::MapFocusRegion(Active,0)!=-1)return false;
+ for(int Goal=0;Goal<W::GoalCount;++Goal)
+  if(J::MapFocusRegion(Active,Goal+1)!=Goal/2)return false;
+ if(J::MapFocusRegion(Active,13)!=-1||J::MapFocusRegion(Active,14)!=-1||
+    J::MapFocusRegion(Active,15)!=-1||J::MapFocusRegion(Active,-1)!=-1)return false;
+ J::FMask Single{};
+ Single.Add(J::ResidentCount+11);
+ return J::MapFocusRegion(Single,0)==5&&J::MapFocusRegion(Single,1)==-1&&
+    J::MapFocusRegion(J::FMask{},0)==-1;
+}
+static_assert(RegionalQuestMapFocus(),"Only active regional quests select map regions.");
+
+constexpr bool RetainQuestSelection(){
+ J::FMask Active{};
+ Active.Add(0);Active.Add(3);Active.Add(J::ResidentCount+7);Active.Add(J::PathStart);
+ if(J::RestoreSelection(Active,J::ResidentCount+7,2)!=2)return false;
+ Active.Remove(0);
+ if(J::RestoreSelection(Active,J::ResidentCount+7,2)!=1)return false;
+ Active.Remove(J::ResidentCount+7);
+ return J::RestoreSelection(Active,J::ResidentCount+7,2)==1
+   &&J::RestoreSelection(Active,-1,-3)==0
+   &&J::RestoreSelection(J::FMask{},J::PathStart,8)==0;
+}
+static_assert(RetainQuestSelection(),"Journal selection survives row shifts and completed quest removal.");
+
+
 static_assert(J::CanAccept(99)&&!J::CanAccept(100)&&!J::CanAccept(-1));
 constexpr bool HeaderButtonGeometry() {
  for(int Width=276;Width<=900;++Width) {

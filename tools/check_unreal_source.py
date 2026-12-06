@@ -135,6 +135,36 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bManualQuestTracking=false;",reset)
         self.assertIn("ManualQuestMask={};",reset)
 
+    def test_regional_quest_map_focus_is_navigation_only(self):
+        focus=self.hero_cpp.split("void AMoonfallHeroPawn::ToggleQuestLog()",1)[1].split("void AMoonfallHeroPawn::StepQuestLog(",1)[0]
+        self.assertIn("if(bQuestLogOpen&&!HasWaterProfessionsPage())",focus)
+        self.assertIn("MapFocusRegion(GetActiveQuestMask(),QuestLogSelection)",focus)
+        self.assertIn("ResetStrongholdTravelSelection();",focus)
+        self.assertIn("AtlasSelectedRegion=Zone;",focus)
+        self.assertIn("bAtlasChronicleFocus=false;",focus)
+        self.assertIn("AtlasPanY=-2500.f;",focus)
+        self.assertLess(focus.index("MapFocusRegion("),focus.index("QuestLogSelection=MoonfallQuestJournal::RestoreSelection("))
+        self.assertIn("QuestLogRememberedId=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);",focus)
+        self.assertIn("RestoreSelection(GetActiveQuestMask(),QuestLogRememberedId,QuestLogSelection)",focus)
+        self.assertNotIn("QuestLogSelection=0;",focus)
+        atlas_toggle=self.hero_cpp.split("void AMoonfallHeroPawn::ToggleAtlas()",1)[1].split("void AMoonfallHeroPawn::ToggleInventory()",1)[0]
+        self.assertIn("if(bAtlasOpen&&bQuestLogOpen)",atlas_toggle)
+        self.assertIn("QuestLogRememberedId=MoonfallQuestJournal::EntryAt(GetActiveQuestMask(),QuestLogSelection);",atlas_toggle)
+        self.assertNotIn("SetActorLocation",focus)
+        self.assertNotIn("SaveWorldProgress",focus)
+        self.assertNotIn("ManualQuestMask",focus)
+        self.assertIn("J::MapFocusRegion(Active,Selected)>=0",self.hud)
+        self.assertIn('bMapFocus?TEXT("FOCUS"):TEXT("MAP")',self.hud)
+
+    def test_automatic_quest_hud_and_journal_use_same_region_and_slot_budget(self):
+        hero=self.hero_cpp.split("AMoonfallHeroPawn::GetTrackedQuestMask() const",1)[1].split("void AMoonfallHeroPawn::ToggleQuestLog()",1)[0]
+        tracker=self.hud.split("// World-wide quest tracker,",1)[1].split("// Compact circular resource HUD",1)[0]
+        self.assertIn("RegionFromWorldX(GetActorLocation().X)",hero)
+        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),QuestRegion",hero)
+        self.assertIn("MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),ClimateRegion",tracker)
+        self.assertIn("if(Hero->bManualQuestTracking) {",tracker)
+        self.assertNotIn("if(Hero->bManualQuestTracking||Diplomatic>=0)",tracker)
+
     def test_combined_quest_journal_matches_resident_save_contract(self):
         import re
         journal = (ROOT / "MoonfallQuestJournal.h").read_text(encoding="utf-8")
@@ -7669,20 +7699,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         tracker = hud.split("// World-wide quest tracker,", 1)[1].split(
             "// Compact circular resource HUD", 1
         )[0]
-        self.assertIn("int32 NextBossZone = INDEX_NONE;", tracker)
-        self.assertIn("int32 NextBossDungeon = INDEX_NONE;", tracker)
-        self.assertIn("Zone < 6 && NextBossZone == INDEX_NONE", tracker)
-        self.assertIn("Dungeon < 5", tracker)
-        self.assertIn("Hero->HasDiscoveredDungeon(Zone, Dungeon)", tracker)
-        self.assertIn("!Hero->HasDefeatedDungeonBoss(Zone, Dungeon)", tracker)
-        self.assertIn("NextBossZone = Zone;", tracker)
-        self.assertIn("NextBossDungeon = Dungeon;", tracker)
+        self.assertIn("MoonfallWorldQuest::FLedger QuestLedger{}", tracker)
+        self.assertIn("Dungeon<5", tracker)
+        self.assertIn("QuestLedger.Record(Zone*5+Dungeon,Hero->HasDiscoveredDungeon(Zone,Dungeon)", tracker)
+        self.assertIn("Hero->HasDefeatedDungeonBoss(Zone,Dungeon)", tracker)
+        self.assertIn("MoonfallWorldQuest::Focus(QuestLedger,QuestRegion", tracker)
+        self.assertIn("NextBossZone=Focus.BossSlot>=0?Focus.BossSlot/5:INDEX_NONE", tracker)
+        self.assertIn("NextBossDungeon=Focus.BossSlot>=0?Focus.BossSlot%5:INDEX_NONE", tracker)
+        self.assertIn("const auto& Seen=QuestLedger.Seen;", tracker)
+        self.assertIn("const auto& Defeated=QuestLedger.Defeated;", tracker)
+        self.assertIn("Focus.PrioritizeBoss", tracker)
         self.assertIn("Next boss: %s, Dungeon %d", tracker)
         self.assertIn("Defeat boss: %s, Dungeon %d", tracker)
         self.assertIn("NextBossZone * 5 + NextBossDungeon + 1", tracker)
         self.assertIn("RegionNames[NextBossZone]", tracker)
         self.assertIn("NextBossZone != INDEX_NONE", tracker)
-        self.assertIn("Hero->GetNextUnchartedDungeonZone()", tracker)
+        self.assertIn("const int32 NextZone = Focus.ExploreZone;", tracker)
         self.assertNotIn("TActorIterator", tracker)
         self.assertNotIn("GetAllActorsOfClass", tracker)
 
@@ -7694,7 +7726,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Hero->GetTotalDiscoveredDungeons()", tracker)
         self.assertIn("Hero->GetTotalDefeatedDungeonBosses()", tracker)
         self.assertIn("Hero->GetClearedDungeonZoneCount()", tracker)
-        self.assertIn("Hero->GetNextUnchartedDungeonZone()", tracker)
+        self.assertIn("const int32 NextZone = Focus.ExploreZone;", tracker)
         self.assertIn("bSanctuaryObjective", tracker)
         self.assertIn("bCanShowQuestTracker", tracker)
         self.assertIn("HudViewport.Height >= 520.f", tracker)
@@ -8654,7 +8686,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("for (int32 Row = 0; Row < 7; ++Row)", atlas)
         self.assertIn("for (int32 Zone = 0; Zone < 6; ++Zone)", atlas)
         self.assertNotIn("TActorIterator", atlas)
-        self.assertIn("Gold: hero / goal | cyan: shrine | violet: respawn", atlas)
+        self.assertIn("Gold: hero / goal | corners: tracked | cyan: shrine | violet: respawn", atlas)
 
 
     def test_atlas_known_dungeon_wayfinding_only_uses_discovered_objectives(self):
@@ -8674,12 +8706,22 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("HeroPosition.Y + 2500.f", target)
         self.assertNotIn("GetAllActorsOfClass", target)
         self.assertIn("if (Slot == NearestKnownDungeonSlot)", atlas)
+        self.assertIn("MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,", atlas)
+        self.assertIn("MoonfallWorldQuest::HasTrackedAccent(BossMark)", atlas)
+        self.assertIn("MapLeft,MapTop,MapWidth,MapHeight,9.0", atlas)
+        self.assertEqual(atlas.count("const auto TrackedGoals=Hero->GetTrackedQuestMask();"),1)
+        self.assertLess(atlas.index("if (!bFound && !bCleared) continue;"),
+                        atlas.index("MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,"))
         self.assertIn("if (!bFound && !bCleared) continue;", atlas)
         self.assertLess(atlas.index("if (!bFound && !bCleared) continue;"),
                         atlas.index("if (Slot == NearestKnownDungeonSlot)"))
         self.assertIn("FMath::Sqrt(NearestKnownDungeonDistanceSq) * 0.01f", atlas)
         self.assertIn("m straight line", atlas)
-        self.assertIn("No discovered, uncleared dungeon in selected region", atlas)
+        self.assertIn("MoonfallWorldQuest::ActionHint(2*Selected,Seen,Defeated)", atlas)
+        self.assertIn("Hint.KnownBosses>0", atlas)
+        self.assertIn("Known boss remaining | distance unavailable", atlas)
+        self.assertIn("Explore: %d entrances remain undiscovered", atlas)
+        self.assertIn("Region complete | All 5 bosses defeated", atlas)
         self.assertIn('DrawText(TEXT("N")', atlas)
         self.assertNotIn('DrawText(TEXT("ME")', atlas)
 
@@ -8716,6 +8758,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("Permanent discovery")', atlas)
         self.assertIn('TEXT("Boss defeated")', atlas)
         self.assertIn('TEXT("Boss pending")', atlas)
+        self.assertIn("const bool bTrackedBoss=!bDungeonCleared&&TrackedGoals.Has(", atlas)
+        self.assertIn("MoonfallQuestJournal::ResidentCount+2*(HoveredDungeonSlot/5)+1", atlas)
+        self.assertIn('if(bTrackedBoss)DungeonStatus+=TEXT(" | Tracked")', atlas)
         self.assertIn("Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber)", atlas)
         self.assertIn("MoonfallWorldQuest::KnownTreasure(TreasureStates,12)", atlas)
         self.assertIn('TEXT(" | Loot left: %d")', atlas)

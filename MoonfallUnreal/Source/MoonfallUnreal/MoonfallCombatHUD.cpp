@@ -1344,7 +1344,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(Width>=480.f?TEXT("AUTO TRACK"):TEXT("AUTO"),FLinearColor::White,Left+Buttons.AutoX+7.f,Top+48.f,nullptr,0.65f);
     DrawRect(FLinearColor(0.20f,0.24f,0.30f),Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
     DrawHoverFrame(Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
-    DrawText(TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
+    const bool bMapFocus=J::MapFocusRegion(Active,Selected)>=0&&!Hero->HasWaterProfessionsPage();
+    DrawText(bMapFocus?TEXT("FOCUS"):TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
    }
    const bool bSlotsFull=J::Count(Tracked)>=J::MaxTracked;
    const bool bSelectedTracked=Tracked.Has(J::EntryAt(Active,Selected));
@@ -1387,10 +1388,18 @@ void AMoonfallCombatHUD::DrawHUD()
      Detail=FString::Printf(TEXT("%d/%d %s"),Hero->GetMoralityPathQuestProgress(Path),J::PathTarget(Path),UTF8_TO_TCHAR(J::PathObjectives[Path]));
     } else {
      const int Goal=Id-J::ResidentCount,Zone=Goal/2;
-     int Progress=0;
-     for(int D=0;D<5;++D) Progress+=(Goal%2?Hero->HasDefeatedDungeonBoss(Zone,D):Hero->HasDiscoveredDungeon(Zone,D))?1:0;
+     int Seen[W::ZoneCount]{},Defeated[W::ZoneCount]{};
+     for(int D=0;D<5;++D){
+      Seen[Zone]+=Hero->HasDiscoveredDungeon(Zone,D)?1:0;
+      Defeated[Zone]+=Hero->HasDefeatedDungeonBoss(Zone,D)?1:0;
+     }
+     const auto Hint=W::ActionHint(Goal,Seen,Defeated);
      Title=FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(W::RegionNames[Zone]),UTF8_TO_TCHAR(W::GoalTitles[Goal]));
-     Detail=FString::Printf(TEXT("%d/5 %s"),Progress,UTF8_TO_TCHAR(W::Type(Goal)));
+     Detail=!Hint.Valid?FString(TEXT("Progress unavailable")):
+       Hint.Remaining==0?FString(TEXT("5/5 | Complete")):
+       Goal%2==0?FString::Printf(TEXT("%d/5 | Discover %d more entrances"),Hint.Progress,Hint.Remaining):
+       Hint.KnownBosses>0?FString::Printf(TEXT("%d/5 | %d known bosses remaining"),Hint.Progress,Hint.KnownBosses):
+       FString::Printf(TEXT("%d/5 | Discover another dungeon"),Hint.Progress);
     }
     DrawText(FString::Printf(TEXT("%s %s"),bTracked?TEXT("[X]"):TEXT("[ ]"),*Title),Ink,Left+18.f,Y+1.f,nullptr,Scale*0.75f);
     DrawText(Detail,FLinearColor(0.80f,0.84f,0.90f),Left+38.f,Y+15.f,nullptr,Scale*0.66f);
@@ -1668,6 +1677,7 @@ void AMoonfallCombatHUD::DrawHUD()
         && AtlasPointerY >= MapTop && AtlasPointerY <= MapTop + MapHeight;
    }
   }
+  const auto TrackedGoals=Hero->GetTrackedQuestMask();
   int32 HoveredDungeonSlot = INDEX_NONE;
   bool bHoveredShrine = false;
   bool bHoveredActiveRespawn = false;
@@ -1707,8 +1717,23 @@ void AMoonfallCombatHUD::DrawHUD()
    if (bAtlasPointerInsideMap && FMath::Abs(AtlasPointerX - MarkerX) <= 10.f
        && FMath::Abs(AtlasPointerY - MarkerY) <= 10.f)
     HoveredDungeonSlot = Slot;
+   const auto BossMark=MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,
+       TrackedGoals.Has(MoonfallQuestJournal::ResidentCount+2*Zone+1),
+       Slot==NearestKnownDungeonSlot);
+   const bool bAccentFits=MoonfallWorldQuest::MarkerFits(MarkerX,MarkerY,
+       MapLeft,MapTop,MapWidth,MapHeight,9.0);
    if (Slot == NearestKnownDungeonSlot)
-    DrawRect(FLinearColor(0.96f, 0.72f, 0.33f), MarkerX - 7.f, MarkerY - 7.f, 14.f, 14.f);
+    if(MoonfallWorldQuest::MarkerFits(MarkerX,MarkerY,MapLeft,MapTop,MapWidth,MapHeight,7.0))
+     DrawRect(FLinearColor(0.96f, 0.72f, 0.33f), MarkerX - 7.f, MarkerY - 7.f, 14.f, 14.f);
+   // Four white corner ticks distinguish tracked bosses by shape, not color alone.
+   if(bAccentFits&&MoonfallWorldQuest::HasTrackedAccent(BossMark)){
+    const FLinearColor QuestInk(0.96f,0.93f,0.77f);
+    for(int SX=-1;SX<=1;SX+=2)
+     for(int SY=-1;SY<=1;SY+=2){
+      DrawRect(QuestInk,MarkerX+(SX<0?-9.f:6.f),MarkerY+(SY<0?-9.f:7.f),3.f,2.f);
+      DrawRect(QuestInk,MarkerX+(SX<0?-9.f:7.f),MarkerY+(SY<0?-9.f:6.f),2.f,3.f);
+     }
+   }
    DrawRect(bCleared ? FLinearColor(0.24f, 0.65f, 0.46f)
      : FLinearColor(0.33f, 0.58f, 0.86f),
      MarkerX - 4.f, MarkerY - 4.f, 8.f, 8.f);
@@ -1952,7 +1977,10 @@ void AMoonfallCombatHUD::DrawHUD()
     for(int Chamber=1;Chamber<=12;++Chamber)
      TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
     const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
+    const bool bTrackedBoss=!bDungeonCleared&&TrackedGoals.Has(
+       MoonfallQuestJournal::ResidentCount+2*(HoveredDungeonSlot/5)+1);
     FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
+    if(bTrackedBoss)DungeonStatus+=TEXT(" | Tracked");
     if(Treasure.Unclaimed>0)
      DungeonStatus+=FString::Printf(TEXT(" | Loot left: %d"),Treasure.Unclaimed);
     else if(Treasure.Claimed>0)
@@ -1968,8 +1996,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawRect(FLinearColor(0.91f, 0.78f, 0.52f),
       MapLeft + MapWidth - 19.f, MapTop + 27.f, 2.f, 12.f);
   // Readable in every region, including ones with no discovered entrances.
-  DrawText(MapWidth >= 430.f ? TEXT("Gold: hero / goal | cyan: shrine | violet: respawn")
-      : TEXT("Gold: hero / goal | cyan: shrine"),
+  DrawText(MapWidth >= 430.f ? TEXT("Gold: hero / goal | corners: tracked | cyan: shrine | violet: respawn")
+      : TEXT("Gold: goal | corners: tracked"),
       FLinearColor(0.82f, 0.77f, 0.67f), MapLeft, MapTop + MapHeight + 5.f,
       nullptr, Scale * 0.68f);
   if (NearestKnownDungeonSlot != INDEX_NONE) {
@@ -1985,9 +2013,18 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(GoalText, FLinearColor(0.97f, 0.81f, 0.57f),
        MapLeft, MapTop + MapHeight + 20.f, nullptr, Scale * 0.66f);
   } else {
-   DrawText(TEXT("No discovered, uncleared dungeon in selected region"),
-       FLinearColor(0.70f, 0.70f, 0.66f), MapLeft, MapTop + MapHeight + 20.f,
-       nullptr, Scale * 0.66f);
+   int Seen[MoonfallWorldQuest::ZoneCount]{},Defeated[MoonfallWorldQuest::ZoneCount]{};
+   for(int D=0;D<5;++D){
+    Seen[Selected]+=Hero->HasDiscoveredDungeon(Selected,D)?1:0;
+    Defeated[Selected]+=Hero->HasDefeatedDungeonBoss(Selected,D)?1:0;
+   }
+   const auto Hint=MoonfallWorldQuest::ActionHint(2*Selected,Seen,Defeated);
+   const FString Guidance=!Hint.Valid?FString(TEXT("Regional progress unavailable")):
+     Hint.KnownBosses>0?FString(TEXT("Known boss remaining | distance unavailable")):
+     Hint.Remaining>0?FString::Printf(TEXT("Explore: %d entrances remain undiscovered"),Hint.Remaining):
+     FString(TEXT("Region complete | All 5 bosses defeated"));
+   DrawText(Guidance,FLinearColor(0.70f, 0.70f, 0.66f),
+       MapLeft, MapTop + MapHeight + 20.f,nullptr, Scale * 0.66f);
   }
   DrawLiveMenuHitCue();
   return;
@@ -4595,18 +4632,15 @@ void AMoonfallCombatHUD::DrawHUD()
   // Progress already lives in two persistent 30-bit masks. Find one
   // discovered, unbeaten dungeon without searching world actors or paths.
   static const TCHAR* RegionNames[6] = {TEXT("Ashen Wilds"), TEXT("Moonveil Forest"), TEXT("Hollow Depths"), TEXT("Iron Foundry"), TEXT("Frostbound Reach"), TEXT("Eclipse Wastes")};
-  int32 NextBossZone = INDEX_NONE;
-  int32 NextBossDungeon = INDEX_NONE;
-  for (int32 Zone = 0; Zone < 6 && NextBossZone == INDEX_NONE; ++Zone) {
-   for (int32 Dungeon = 0; Dungeon < 5; ++Dungeon) {
-    if (Hero->HasDiscoveredDungeon(Zone, Dungeon)
-        && !Hero->HasDefeatedDungeonBoss(Zone, Dungeon)) {
-     NextBossZone = Zone;
-     NextBossDungeon = Dungeon;
-     break;
-    }
-   }
-  }
+  MoonfallWorldQuest::FLedger QuestLedger{};
+  for(int Zone=0;Zone<MoonfallWorldQuest::ZoneCount;++Zone)
+   for(int Dungeon=0;Dungeon<5;++Dungeon)
+    QuestLedger.Record(Zone*5+Dungeon,Hero->HasDiscoveredDungeon(Zone,Dungeon),
+       Hero->HasDefeatedDungeonBoss(Zone,Dungeon));
+  const int QuestRegion=MoonfallLivingSimulation::RegionFromWorldX(Hero->GetActorLocation().X);
+  const auto Focus=MoonfallWorldQuest::Focus(QuestLedger,QuestRegion,Hero->GetActorLocation().X);
+  const int32 NextBossZone=Focus.BossSlot>=0?Focus.BossSlot/5:INDEX_NONE;
+  const int32 NextBossDungeon=Focus.BossSlot>=0?Focus.BossSlot%5:INDEX_NONE;
   FString Objective;
   FString Context;
   if (bSanctuaryObjective) {
@@ -4636,8 +4670,12 @@ void AMoonfallCombatHUD::DrawHUD()
   } else if (Cleared >= 30) {
    Objective = TEXT("All 30 dungeon bosses defeated");
    Context = TEXT("Explore remaining secrets and settlements");
+  } else if (Focus.PrioritizeBoss) {
+   Objective=FString::Printf(TEXT("Defeat boss: %s, Dungeon %d"),
+      RegionNames[NextBossZone],Focus.BossSlot+1);
+   Context=TEXT("J: atlas  |  Return to discovered, unbeaten dungeons");
   } else if (Discovered < 30) {
-   const int32 NextZone = Hero->GetNextUnchartedDungeonZone();
+   const int32 NextZone = Focus.ExploreZone;
    Objective = NextZone >= 0 && NextZone < 6
      ? FString::Printf(TEXT("Explore %s: discover dungeon entrances"), RegionNames[NextZone])
      : TEXT("Discover more dungeon entrances");
@@ -4757,12 +4795,8 @@ void AMoonfallCombatHUD::DrawHUD()
   // Preserve the sanctuary tutorial and primary objective. Additional regional
   // quests are read-only, derived from the same persistent dungeon ledger.
   if (!bSanctuaryObjective) {
-   int Seen[MoonfallWorldQuest::ZoneCount]{}, Defeated[MoonfallWorldQuest::ZoneCount]{};
-   for (int Zone=0; Zone<MoonfallWorldQuest::ZoneCount; ++Zone)
-    for (int Dungeon=0; Dungeon<5; ++Dungeon) {
-     Seen[Zone] += Hero->HasDiscoveredDungeon(Zone,Dungeon) ? 1 : 0;
-     Defeated[Zone] += Hero->HasDefeatedDungeonBoss(Zone,Dungeon) ? 1 : 0;
-    }
+   const auto& Seen=QuestLedger.Seen;
+   const auto& Defeated=QuestLedger.Defeated;
    // Fixed catalog and saved states only; no resident actor lookup or world scan.
    static const auto ResidentKeys=[] {
     TArray<FName> Keys;
@@ -4781,11 +4815,11 @@ void AMoonfallCombatHUD::DrawHUD()
    const int PathProgress=Hero->GetMoralityPathQuestProgress(Path);
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
-   auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
-   bool bTrackDiplomatic=false;
-   if(Hero->bManualQuestTracking||Diplomatic>=0) {
+   bool bTrackDiplomatic=Diplomatic>=0&&Contracts.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
+   auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),ClimateRegion);
+   if(Hero->bManualQuestTracking) {
     const auto Mask=Hero->GetTrackedQuestMask();
     bTrackDiplomatic=Diplomatic>=0&&Mask.Has(J::DiplomacyStart+Diplomatic);
     Contracts.TrackedCount=0; Goals.Count=0;
@@ -4846,12 +4880,19 @@ void AMoonfallCombatHUD::DrawHUD()
       continue;
      }
      const int Goal=Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)];
-     const int Progress=MoonfallWorldQuest::Progress(Goal,Seen,Defeated);
-     HudText(FString::Printf(TEXT("%s  |  %d/5 %s"),UTF8_TO_TCHAR(MoonfallWorldQuest::GoalTitles[Goal]),
-        Progress,UTF8_TO_TCHAR(MoonfallWorldQuest::Type(Goal))),
-        FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+2.f,nullptr,0.70f);
-     HudRect(FLinearColor(0.13f,0.18f,0.26f),Left+14.f,Y+20.f,TrackWidth,3.f);
-     HudRect(FLinearColor(0.32f,0.74f,0.91f),Left+14.f,Y+20.f,TrackWidth*(Progress/5.f),3.f);
+     const auto Hint=MoonfallWorldQuest::ActionHint(Goal,Seen,Defeated);
+     if(!Hint.Valid)continue;
+     HudText(FString::Printf(TEXT("%s | %d/5"),UTF8_TO_TCHAR(MoonfallWorldQuest::GoalTitles[Goal]),Hint.Progress),
+        FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+1.f,nullptr,0.68f);
+     const bool bKnownBoss=Goal%2!=0&&Hint.KnownBosses>0;
+     const FString NextAction=Hint.Remaining==0?FString(TEXT("COMPLETE")):
+       Goal%2==0?FString::Printf(TEXT("Discover %d more entrances"),Hint.Remaining):
+       bKnownBoss?FString::Printf(TEXT("%d discovered bosses remaining"),Hint.KnownBosses):
+       FString(TEXT("Discover another dungeon"));
+     HudText(NextAction,bKnownBoss?FLinearColor(0.95f,0.78f,0.45f):
+        FLinearColor(0.72f,0.86f,0.96f),Left+14.f,Y+12.f,nullptr,0.60f);
+     HudRect(FLinearColor(0.13f,0.18f,0.26f),Left+14.f,Y+22.f,TrackWidth,2.f);
+     HudRect(FLinearColor(0.32f,0.74f,0.91f),Left+14.f,Y+22.f,TrackWidth*(Hint.Progress/5.f),2.f);
     }
    }
   }
