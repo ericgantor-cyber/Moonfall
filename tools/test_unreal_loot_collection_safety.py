@@ -104,5 +104,11 @@ class GroundLootCollectionSafety(unittest.TestCase):
                       "!HasBagRoom()", "Candidate.Loot.Get()"):
             self.assertIn(token, pickup)
         self.assertLess(pickup.index("NearbyLoot.Sort"), pickup.index("Candidate.Loot.Get()"))
+        guard = "if (!bWorldProgressInitialized || GetWorld()->IsPaused() || !HasBagRoom()) return;"
+        self.assertIn(guard, pickup)
+        self.assertLess(pickup.index("Chest->TryClaim"), pickup.index(guard))
+        self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
+        self.assertIn("MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,", pickup)
+        self.assertIn("MoonfallLootPickup::QualityBefore", pickup)
 if __name__ == "__main__":
     unittest.main()

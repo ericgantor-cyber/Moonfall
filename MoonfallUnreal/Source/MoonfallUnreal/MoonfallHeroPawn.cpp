@@ -7749,7 +7749,9 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   }
   return;
  }
- if (!bWorldProgressInitialized || GetWorld()->IsPaused()) return;
+ // A full bag cannot accept ground gear. Avoid a world scan every 350ms
+ // until capacity becomes available; the separate preview path stays above.
+ if (!bWorldProgressInitialized || GetWorld()->IsPaused() || !HasBagRoom()) return;
  // No arbitrary six-drop or candidate cap: nearby loot remains collectible.
  // World scans happen at a throttled interval for automatic collection.
  const FVector HeroPosition = GetActorLocation();
@@ -7774,8 +7776,8 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
        MoonfallEquipmentLayout::EInventoryOperation::Equip))continue;
   NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()},{Item.Rarity,Item.Tier}});
  }
- // Nearest eligible drop wins when only a few bag slots remain. Snapshot
- // distances and weak references before sorting; callbacks cannot invalidate
+ // Automatic collection protects higher rarity loot when space is scarce;
+ // manual collection remains nearest first. Snapshot before sorting; callbacks cannot invalidate
  // the comparator or make a removed actor eligible for a second pickup.
  const bool bQualityPriority=MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,
      FMath::Max(0,BagCapacity-InventoryItemCodes.Num()),NearbyLoot.Num());
