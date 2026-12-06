@@ -8739,7 +8739,7 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
-bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
+bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region,bool bRelief){
  if(Region<0||Region>=MoonfallLivingSimulation::RegionCount||!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
@@ -8754,7 +8754,7 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
  const int64 Before=WalletCopper;
  MoonfallMoney::FWallet Wallet{Before};
  const bool bMilestone=bPoliticalReward&&!(BeforeMask&Bit);
- const bool bPaid=Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone),Before));
+ const bool bPaid=Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone,bRelief),Before));
  if(bPaid){
   WalletCopper=Wallet.Copper;
   if(bMilestone)RegionalEscortRewardMask|=Bit;

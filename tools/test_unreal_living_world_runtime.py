@@ -1959,7 +1959,7 @@ int main(){
         self.assertIn("RegionalEscortRewardMask=Save->RegionalEscortRewardMask",hero)
         reward=hero.split("bool AMoonfallHeroPawn::AwardSupplyEscortCoins(",1)[1].split("double AMoonfallHeroPawn::GetCelestialClockSeconds",1)[0]
         self.assertIn("const bool bMilestone=bPoliticalReward&&!(BeforeMask&Bit)",reward)
-        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone),Before))",reward)
+        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone,bRelief),Before))",reward)
         self.assertIn("if(bMilestone)RegionalEscortRewardMask|=Bit",reward)
         self.assertIn("SupplyRouteLength(Region,Phase,bTradePact)",mode)
         self.assertIn("SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance))",mode)
@@ -1973,7 +1973,7 @@ int main(){
         self.assertEqual(reward.count("SaveWorldProgress()"),1)
         self.assertIn("SupplyEscortOwner.Get()==Hero",mode)
         self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",mode)
-        self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion)",mode)
+        self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief)",mode)
         self.assertIn("Escort supply trader",hud)
 
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
@@ -2010,7 +2010,7 @@ int main(){
             self.assertLess(movement.index(guard),movement.index("++SupplyEscortTotalSteps"))
         self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("AwardSupplyEscortCoins("))
         self.assertLess(arrival.index("SupplyEscortTotalSteps=0"),arrival.index("AwardSupplyEscortCoins("))
-        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion);",1)[1]
+        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief);",1)[1]
         for guard in ("IsActorBeingDestroyed()","GetWorld()!=World","ActiveAmbientEncounter.Get()!=Trader",
                       "ActiveSupplyRegion!=INDEX_NONE","UGameplayStatics::GetPlayerPawn(this,0)!=Hero"):
             self.assertLess(post.index(guard),post.index('Trader->LivingIntent=TEXT("Delivery complete")'))
@@ -2029,6 +2029,9 @@ int main(){
         self.assertIn("Phase(Now,20.f)",mode)
         self.assertIn("ReliefEncounter(SecurityEvent,CurrentWeather,Danger,Market",mode)
         self.assertIn("Relief Caravan Trader",mode)
+        self.assertIn("MoonfallReliefCaravan",mode)
+        self.assertIn("RELIEF ESCORT",mode)
+        self.assertIn("EscortCoinReward(false,true)==150",policy)
         self.assertIn("Mode->GetRegionalTradeStrain(Zone)",hero)
         self.assertIn("SupplyEncounter(EEvent::Rescue,EWeather::Clear,0,EDiplomacy::Accord,true)==EEvent::Rescue",policy)
         self.assertIn("SupplyStockPrice(MaxCoins,110)==0",money)

@@ -124,15 +124,18 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
    const int Danger=GetRegionalDanger(ActiveSupplyRegion);
    const TCHAR* Hold=MoonfallLivingSimulation::Severe(Weather)?TEXT("WEATHER HOLD"):
       Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=65?TEXT("DANGER HOLD"):nullptr;
+   const bool bRelief=Visitor->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+   const TCHAR* EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT");
+   const TCHAR* DeliveryLabel=bRelief?TEXT("RELIEF DELIVERY"):TEXT("SUPPLY DELIVERY");
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
         HeroLocation.Z-Active->GetActorLocation().Z);
-    if(!bNear)return FString::Printf(TEXT("SUPPLY ESCORT %d%% | RETURN %ds"),Progress,
+    if(!bNear)return FString::Printf(TEXT("%s %d%% | RETURN %ds"),EscortLabel,Progress,
         MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
-    return FString::Printf(TEXT("SUPPLY ESCORT %d%% | %s"),Progress,
+    return FString::Printf(TEXT("%s %d%% | %s"),EscortLabel,Progress,
         Hold?Hold:TEXT("STAY NEAR"));
    }
-   return FString::Printf(TEXT("SUPPLY DELIVERY %d%% | %s"),Progress,
+   return FString::Printf(TEXT("%s %d%% | %s"),DeliveryLabel,Progress,
        Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
   }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
@@ -1264,7 +1267,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
-       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion);
+       const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief);
        // Payment is a persistent transaction; revalidate before writing
        // presentation or retiring an actor that may have been replaced.
        if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
@@ -1631,7 +1635,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   const int32 RouteLength=MoonfallLivingSimulation::SupplyRouteLength(Region,Phase,bTradePact);
   const float DestinationX=MoonfallLivingSimulation::SupplyRouteDestination(SpawnPosition.X,Region,CandidateOffset,RouteLength);
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
-   if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned))Trader->bSupplyCaravan=true;
+   if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned)){
+    Trader->bSupplyCaravan=true;
+    if(bReliefCaravan)Trader->Tags.AddUnique(FName(TEXT("MoonfallReliefCaravan")));
+   }
    ActiveSupplyRegion=Region;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);

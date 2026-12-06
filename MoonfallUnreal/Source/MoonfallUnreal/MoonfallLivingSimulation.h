@@ -506,14 +506,15 @@ constexpr float SupplyRouteDestination(float start,int zone,float direction,int 
 constexpr float SupplyRouteLifetime(int length){
  return length>=480&&length<=960?100.f+static_cast<float>(length-480)/6.f:100.f;
 }
-constexpr int EscortCoinReward(bool politicalMilestone){
- return politicalMilestone?500:75;
+constexpr int EscortCoinReward(bool politicalMilestone,bool relief=false){
+ return politicalMilestone?500:relief?150:75;
 }
 static_assert(SupplyRouteLength(0,0,false)==480&&SupplyRouteLength(3,0,true)==960);
 static_assert(SupplyRouteDestination(-20000.f,0,-1.f,960)==-19040.f);
 static_assert(SupplyRouteDestination(0.f,3,1.f,720)==720.f);
 static_assert(SupplyRouteLifetime(960)==180.f&&SupplyRouteLifetime(480)==100.f);
 static_assert(EscortCoinReward(true)==500&&EscortCoinReward(false)==75);
+static_assert(EscortCoinReward(false,true)==150&&EscortCoinReward(true,true)==500);
 constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
  return !Severe(weather)&&danger>=0&&danger<65&&!conversation&&!combat;
 }
