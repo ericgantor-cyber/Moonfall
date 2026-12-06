@@ -1950,6 +1950,20 @@ int main(){
         self.assertIn('FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,',mode)
         self.assertIn("MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt)",mode)
 
+    def test_supply_escort_offer_requires_remaining_travel_budget(self):
+        policy=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        offer=mode.split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(",1)[1].split("bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
+        self.assertIn("FeasibleOffer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,",offer)
+        self.assertIn("std::ceil(Travel/75.0)+1.0",policy)
+        self.assertIn("Expiry-Now>Minimum",policy)
+        self.assertIn("if(!Offer(Now,Expiry,Distance))return false;",policy)
+        self.assertIn("!MoonfallSupplyEscort::FeasibleOffer(Now,ActiveAmbientExpiresAt,RemainingDistance)",mode)
+        self.assertIn('TEXT("TOO LATE TO ESCORT")',mode)
+        self.assertIn("!CanOfferSupplyEscort(Trader)",mode)
+        self.assertIn("AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
+        self.assertIn("&AMoonfallUnrealGameMode::PulseLivingWorld, 4.f, true, 4.f",mode)
+
     def test_supply_escort_rewards_are_once_per_region_and_saved(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
