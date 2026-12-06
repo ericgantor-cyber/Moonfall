@@ -73,7 +73,13 @@ public:
  bool IsFishingSchoolAvailable(int32 Id,int32 Province=-1) const { return GetWorld() && Schools[SchoolBank(Province)].Available(Id,GetWorld()->GetTimeSeconds()); }
  bool CatchOceanFish(int32 SchoolId=-1,int32 Province=-1) {
   if(!HasAuthority()||!GetWorld()||!Gathering.CanCatch()||SchoolId<-1||SchoolId>=MoonfallFishing::SchoolCount) return false;
-  const bool bSchool=SchoolId>=0 && Schools[SchoolBank(Province)].Take(SchoolId,GetWorld()->GetTimeSeconds());
+  if(Province!=-1&&!MoonfallRegionalFishing::Valid(Province)) return false;
+  const bool bSchool=SchoolId>=0;
+  const int32 Bank=SchoolBank(Province);
+  auto PendingStock=Schools[Bank];
+  // A depleted targeted school cannot silently become an ordinary-water catch.
+  // Commit the stock change only after the catch itself succeeds.
+  if(bSchool&&!PendingStock.Take(SchoolId,GetWorld()->GetTimeSeconds())) return false;
   const int32 Event=GetOceanActivity();
   const bool bBait=Workshop.Bait>0 && Workshop.Bait<=MoonfallOceanCrafting::BaitCapacity;
   const int32 Rank=MoonfallFishing::Rank(Gathering.Catches());
@@ -81,6 +87,7 @@ public:
   const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(Gathering.Catches(),bSchool,Event,bBait)+Bonus;
   const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(Gathering.Catches(),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
   const bool bCaught=Gathering.Catch(Event,FMath::RandRange(0,99),bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),bTrophy,Legendary);
+  if(bCaught&&bSchool) Schools[Bank]=PendingStock;
   if(bCaught&&bBait) Workshop.UseBait();
   if(bCaught) Regions.Fish(Province);
   bProfessionDirty|=bCaught;
