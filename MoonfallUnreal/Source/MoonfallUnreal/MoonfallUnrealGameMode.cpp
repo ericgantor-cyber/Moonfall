@@ -1313,6 +1313,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
+       // Close the attackable cargo state before the persistent reward callback.
+       // A delivered merchant has no cargo left to raid even if saving fails.
+       Trader->bSupplyCaravan=false;
        bool bDeedCommitted=false;
        const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);
        // Payment is a persistent transaction; revalidate before writing
@@ -1324,7 +1327,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
        // Cargo was delivered regardless of whether the personal save committed.
-       Trader->bSupplyCaravan=false;
        Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your delivery payment has been credited.")
          :bDeedCommitted?TEXT("Escort complete. Your good deed has been recorded.")
          :bEscortComplete?TEXT("The delivery arrived, but your personal reward could not be saved.")
