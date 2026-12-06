@@ -1960,7 +1960,11 @@ void AMoonfallCombatHUD::DrawHUD()
     for(int Chamber=1;Chamber<=12;++Chamber)
      TreasureStates[Chamber-1]=Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber);
     const auto Treasure=MoonfallWorldQuest::KnownTreasure(TreasureStates,12);
+    const auto TrackedGoals=Hero->GetTrackedQuestMask();
+    const bool bTrackedBoss=!bDungeonCleared&&TrackedGoals.Has(
+       MoonfallQuestJournal::ResidentCount+2*(HoveredDungeonSlot/5)+1);
     FString DungeonStatus=bDungeonCleared?TEXT("Boss defeated"):TEXT("Boss pending");
+    if(bTrackedBoss)DungeonStatus+=TEXT(" | Tracked");
     if(Treasure.Unclaimed>0)
      DungeonStatus+=FString::Printf(TEXT(" | Loot left: %d"),Treasure.Unclaimed);
     else if(Treasure.Claimed>0)
@@ -4795,11 +4799,11 @@ void AMoonfallCombatHUD::DrawHUD()
    const int PathProgress=Hero->GetMoralityPathQuestProgress(Path);
    const bool bPathActive=J::PathActive(Path,Hero->GetMoralityAlignment(),PathProgress);
    bool bTrackPath=bPathActive&&Contracts.TrackedCount<J::MaxTracked;
-   auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
-      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0),ClimateRegion);
    const int Diplomatic=Hero->GetActiveDiplomaticQuest();
-   bool bTrackDiplomatic=false;
-   if(Hero->bManualQuestTracking||Diplomatic>=0) {
+   bool bTrackDiplomatic=Diplomatic>=0&&Contracts.TrackedCount+(bTrackPath?1:0)<J::MaxTracked;
+   auto Goals=MoonfallWorldQuest::Select(Seen,Defeated,
+      MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),ClimateRegion);
+   if(Hero->bManualQuestTracking) {
     const auto Mask=Hero->GetTrackedQuestMask();
     bTrackDiplomatic=Diplomatic>=0&&Mask.Has(J::DiplomacyStart+Diplomatic);
     Contracts.TrackedCount=0; Goals.Count=0;
