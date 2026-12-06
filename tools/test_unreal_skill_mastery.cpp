@@ -225,13 +225,17 @@ int main(){
   B::FDebuffs Chill{};
   Chill.ChillUntil=5.f;Chill.ChillSlow=B::CombinedFrostSlow(Rank,Echo,Evolution);
   assert(Chill.ChillSlow>=0.20f&&Chill.ChillSlow<=B::MaxEarnedChill);
-  assert(std::fabs(B::ChillScale(Chill,1.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
-  assert(B::ChillScale(Chill,5.f,true)==1.f&&B::ChillScale(Chill,1.f,false)==1.f);
+  assert(std::fabs(B::ChillScale(Chill,2.f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  assert(std::fabs(B::ChillScale(Chill,4.99f,true)-(1.f-Chill.ChillSlow))<0.00001f);
+  // Reject impossible future deadlines, expired effects and ineligible targets.
+  assert(B::ChillScale(Chill,1.f,true)==1.f&&B::ChillScale(Chill,5.f,true)==1.f);
+  assert(B::ChillScale(Chill,2.f,false)==1.f);
  }
  assert(std::fabs(B::CombinedFrostSlow(10,.05f,.05f)-.40f)<.00001f);
  assert(B::CombinedFrostSlow(10,100.f,-100.f)==B::FrostMasterySlow(10));
  B::FDebuffs CorruptChill{};CorruptChill.ChillUntil=5.f;CorruptChill.ChillSlow=100.f;
- assert(std::fabs(B::ChillScale(CorruptChill,1.f,true)-.80f)<.00001f);
+ assert(std::fabs(B::ChillScale(CorruptChill,2.f,true)-.80f)<.00001f);
+ assert(B::ChillScale(CorruptChill,1.f,true)==1.f);
  B::FDebuffs D{};
  assert(!B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,false));
  assert(B::ApplyResearchTechnique(Technique::GlacialRupture,D,0.f,true));
