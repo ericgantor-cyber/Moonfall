@@ -7,6 +7,9 @@ namespace MoonfallOceanCrafting
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
     constexpr int RecipeCount=5;
+    constexpr int MaxBatchCrafts=5;
+    // Gear upgrades remain explicit single-rarity decisions.
+    constexpr bool BatchRecipe(int Recipe) { return Recipe==0||Recipe==3||Recipe==4; }
     constexpr int ProvisionCapacity=5;
     constexpr int MaxCraftCount=1000000;
     constexpr int ContractRegionCount=9;
@@ -75,6 +78,27 @@ namespace MoonfallOceanCrafting
         }
         bool HasMaterial(int Id,const MoonfallOceanGathering::FCollection& C) const {
             return Id>=0&&Id<4&&Spent[Id]>=0&&Spent[Id]<C.Material(Id);
+        }
+        int BatchCount(int Recipe,const MoonfallOceanGathering::FCollection& C,
+                       const MoonfallAquaticRewards::FSessionGear& Gear) const {
+            if(!BatchRecipe(Recipe)) return 0;
+            auto Copy=*this;
+            auto Preview=Gear;
+            int N=0;
+            while(N<MaxBatchCrafts && Copy.Craft(Recipe,C,Preview)) ++N;
+            return N;
+        }
+        // Commit all requested crafts or none; use the ordinary recipe path
+        // for every reagent, output capacity and profession action.
+        bool CraftBatch(int Recipe,int Count,const MoonfallOceanGathering::FCollection& C,
+                        MoonfallAquaticRewards::FSessionGear& Gear) {
+            if(!BatchRecipe(Recipe)||Count<2||Count>MaxBatchCrafts) return false;
+            auto Copy=*this;
+            auto Preview=Gear;
+            for(int I=0;I<Count;++I) if(!Copy.Craft(Recipe,C,Preview)) return false;
+            *this=Copy;
+            Gear=Preview;
+            return true;
         }
         bool CanCraft(int Recipe,const MoonfallOceanGathering::FCollection& C,
                       const MoonfallAquaticRewards::FSessionGear& Gear) const {

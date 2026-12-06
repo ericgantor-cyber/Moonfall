@@ -10810,7 +10810,9 @@ int32 AMoonfallHeroPawn::GetResidentContextRowCount() const {
  if (IsValid(Resident) && bPersistentSaveWritesBlocked && GetWorld()
      && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
      && Resident->ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
-     && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?4:OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
+     && Resident->ResidentId==FName(TEXT("MoonwatchTrader"))) return OceanRecipePage==4?5:
+      MoonfallOceanCrafting::BatchRecipe(OceanRecipePage)?4:
+      OceanRecipePage>=0?3:OceanRecipePage==-2?MoonfallOceanCrafting::RecipeCount+1:5;
  if(IsValid(Resident)&&Resident->bAmbientVisitor){
   const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
   if(IsValid(Mode)&&(Mode->CanOfferSupplyEscort(Resident)||Mode->IsSupplyEscortActive(Resident)))return 4;
@@ -11407,6 +11409,15 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
      OnHealthChanged(Health,MaxHealth);
     }
     return bAte;
+   }
+   if(MoonfallOceanCrafting::BatchRecipe(OceanRecipePage)
+       &&Choice==(OceanRecipePage==4?4:3)) {
+    const int32 Count=Preview->GetOceanRecipeBatchCount(OceanRecipePage);
+    const bool bCrafted=!IsRecentlyInCombatForAmbientAI()&&Preview->CraftOceanRecipeBatch(OceanRecipePage,Count);
+    ResidentFeedbackMessage=bCrafted?FString::Printf(TEXT("Completed %d crafts."),Count):
+      FString(TEXT("Batch needs at least 2 crafts, room and no combat."));
+    ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;
+    return bCrafted;
    }
    if(Choice!=0||OceanRecipePage>=MoonfallOceanCrafting::RecipeCount)return false;
    const bool bCrafted=!IsRecentlyInCombatForAmbientAI() && Preview->CraftOceanRecipe(OceanRecipePage);
