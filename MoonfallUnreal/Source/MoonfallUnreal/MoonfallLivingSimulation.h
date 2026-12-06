@@ -344,6 +344,25 @@ constexpr int TradeStrainAfterFailure(int value,bool relief){
 static_assert(TradeStrainAfterFailure(38,true)==40&&TradeStrainAfterFailure(0,false)==4);
 static_assert(TradeStrainAfterFailure(-1,true)==8);
 constexpr int RecoverTradeStrain(int value){return ClampTradeStrain(ClampTradeStrain(value)-1);}
+// Completed bilateral routes accelerate peaceful recovery, without adding
+// another clock or reducing the underlying combat danger. A half-signed
+// agreement and a dangerous route cannot grant a logistics bonus.
+constexpr int ConnectedTradeRecoveryBonus(int ending,int zone,int treaties,int danger,EWeather weather,bool combat){
+ if(ending<1||ending>3||zone<0||zone>=RegionCount||!ValidTreatyMask(treaties,ending)
+    ||danger<0||danger>=35||Severe(weather)||combat)return 0;
+ return (TreatyComplete(treaties,zone-1)?1:0)+(TreatyComplete(treaties,zone)?1:0);
+}
+constexpr int RecoverConnectedTradeStrain(int value,int ending,int zone,int treaties,int danger,EWeather weather,bool combat){
+ return ClampTradeStrain(RecoverTradeStrain(value)-ConnectedTradeRecoveryBonus(ending,zone,treaties,danger,weather,combat));
+}
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,false)==38);
+static_assert(RecoverConnectedTradeStrain(40,1,1,15,34,EWeather::Clear,false)==37);
+static_assert(RecoverConnectedTradeStrain(40,1,0,1,0,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,35,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Storm,false)==39);
+static_assert(RecoverConnectedTradeStrain(40,1,0,3,0,EWeather::Clear,true)==39);
+static_assert(RecoverConnectedTradeStrain(40,0,0,3,0,EWeather::Clear,false)==39);
+static_assert(RecoverConnectedTradeStrain(1,1,1,15,0,EWeather::Clear,false)==0);
 constexpr ESupply MarketSupply(int zone,int ending,int danger,int treaties,int strain){
  if(zone<0||zone>=RegionCount||danger<0||danger>100||ending<0||ending>3
      ||!ValidTreatyMask(treaties,ending))return ESupply::Unknown;
