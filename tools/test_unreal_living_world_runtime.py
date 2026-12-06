@@ -588,14 +588,14 @@ int main(){
             "bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[0]
         self.assertNotIn("StoreRumor(",selector)
         self.assertNotIn("RelayRumor(",selector)
-        self.assertIn("Known.Confidence>=Confidence",selector)
+        self.assertIn("Known->Confidence>=Confidence",selector)
         self.assertIn("return BestId;",selector)
         share=subsystem.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
         self.assertIn("Attitude<=-20||ListenerAttitude<=-20",selector)
         self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",selector)
         self.assertIn("!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)",selector)
-        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",selector)
+        self.assertIn("Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence",selector)
         rumor_policy=(SRC/"MoonfallRumorMemoryPolicy.h").read_text()
         self.assertIn("Expiry>Now",rumor_policy)
         self.assertIn("!Crime&&!Report",rumor_policy)
@@ -3141,7 +3141,11 @@ int main(){
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport",1)[0]
         self.assertLess(selector.index("R.bCrime"),selector.index("NewsPriority("))
-        self.assertLess(selector.index("Known.bDirectWitness"),selector.index("NewsPriority("))
+        # Ranking may happen before lookup, but protected evidence must be
+        # rejected before a candidate is accepted as the winning rumor.
+        self.assertLess(selector.index("NewsPriority("),selector.index("Known->bDirectWitness"))
+        self.assertLess(selector.index("Known->bDirectWitness"),selector.index("BestId=R.RumorId;"))
+        self.assertLess(selector.index("!Known&&!CanAdmitNewAmbientNews("),selector.index("BestId=R.RumorId;"))
         self.assertIn("!R.bWitnessReport&&!R.Location.ContainsNaN()",selector)
         self.assertIn("Priority==BestPriority&&R.ExpiresAt>BestExpiry",selector)
         self.assertIn("NewsPriority(Confidence,bDanger,R.ExpiresAt-Time)",selector)
