@@ -2407,6 +2407,24 @@ int main(){
             self.assertNotIn(forbidden,visual)
         self.assertIn("LivingArena->UpdateWaystationWelfare(Hero)",mode)
 
+    def test_waystation_supply_sign_refresh_does_not_rebuild_geometry(self):
+        arena=(SRC/"MoonfallArena.cpp").read_text()
+        header=(SRC/"MoonfallArena.h").read_text()
+        visual=arena.split("void AMoonfallArena::UpdateWaystationWelfare(",1)[1].split("void AMoonfallArena::UpdateRegionWeather(",1)[0]
+        self.assertIn("AppliedWaystationSupply[6]",header)
+        self.assertIn("for(int32& Tier:AppliedWaystationSupply)Tier=INDEX_NONE;",arena)
+        self.assertIn("if(bGeometryCurrent&&AppliedWaystationSupply[Zone]==SupplyTier)continue;",visual)
+        geometry=visual.split("if(!bGeometryCurrent){",1)[1].split("// A supply-only change",1)[0]
+        sign=visual.split("// A supply-only change",1)[1]
+        self.assertIn("UpdateInstanceTransform",geometry)
+        self.assertIn("AppliedWaystationSupply[Zone]=INDEX_NONE;",geometry)
+        self.assertNotIn("UpdateInstanceTransform",sign)
+        self.assertIn("MarketSupply(Zone,Government",visual)
+        self.assertIn("Government?Hero->RegionalTreatyMask:0",visual)
+        for state in ("SCARCE","CRITICAL","LINKED","STOCK OK"):
+            self.assertIn(state,sign)
+        self.assertLess(sign.index("SetTextRenderColor"),sign.index("AppliedWaystationSupply[Zone]=SupplyTier"))
+
     def test_local_welfare_presentation_reuses_existing_resident_budget(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
