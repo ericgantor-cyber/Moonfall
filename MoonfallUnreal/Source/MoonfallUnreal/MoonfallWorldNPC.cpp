@@ -1285,6 +1285,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
         LivingIntent==TEXT("Ready to Talk")?FName(TEXT("Resident.Attentive")):
         LivingIntent==TEXT("Socializing")?FName(TEXT("Resident.Socialize")):NAME_None;
     if(!CalmCue.IsNone()&&CharacterRig->HasPresentationCue(CalmCue))DesiredCue=CalmCue;
+    // A greeting never implies a romance or modifies the existing bond.
+    // Prefer an authored personal greeting only when the player is nearby.
+    if(bNearHero&&LivingIntent==TEXT("Ready to Talk")&&HeroBond>=25){
+     const FTCHARToUTF8 StableId(*ResidentId.ToString());
+     const char* Greeting=MoonfallNpcPolicy::BondGreeting(HeroBond,
+         static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),
+         MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()));
+     if(*Greeting){
+      const FName Candidate(UTF8_TO_TCHAR(Greeting));
+      if(CharacterRig->HasPresentationCue(Candidate))DesiredCue=Candidate;
+     }
+    }
    }
   }
   RefreshActivityPresentation(DesiredCue,Now);
