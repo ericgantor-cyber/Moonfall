@@ -1625,6 +1625,17 @@ int main(){
         self.assertNotIn("Spawned->SetLifeSpan(100.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
 
+    def test_rumor_selection_reuses_live_listener_snapshot(self):
+        source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetRelayedMoralNews(",1)[0]
+        self.assertEqual(selector.count("Knowledge.Find(Listener)"),1)
+        self.assertEqual(selector.count("Now()"),1)
+        self.assertNotIn("GetRumor(Listener,",selector)
+        self.assertLess(selector.index("Priority==BestPriority&&R.ExpiresAt>BestExpiry"),selector.index("const FMoonfallWorldRumor* Known=nullptr"))
+        self.assertIn("Entry.RumorId==R.RumorId&&MoonfallRumorMemory::Live(Time,Entry.ExpiresAt)",selector)
+        self.assertIn("Known->bDirectWitness||Known->bWitnessReport||Known->Confidence>=Confidence",selector)
+        self.assertIn("!Known&&!CanAdmitNewAmbientNews(LiveCount,WeakestGossip,Confidence)",selector)
+
     def test_full_rumor_ledger_retries_at_earliest_possible_expiry(self):
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         header=(SRC/"MoonfallLivingWorldSubsystem.h").read_text()
@@ -1636,7 +1647,7 @@ int main(){
         self.assertIn("if(NextExpiry==0.0||R.ExpiresAt<NextExpiry)NextExpiry=R.ExpiresAt;",store)
         self.assertIn("RumorCapacityRetryAt=NextExpiry;",store)
         self.assertIn("FMath::Min(RumorCapacityRetryAt,Rumor.ExpiresAt)",store)
-        self.assertIn("if(!Knowledge.Contains(Listener)&&IsRumorCapacityBlocked(Time))return NAME_None;",source)
+        self.assertIn("if(!ListenerMemory&&IsRumorCapacityBlocked(Time))return NAME_None;",source)
         self.assertEqual(source.count("RumorCapacityCheckedAt=RumorCapacityRetryAt=-1.0;"),2)
 
     def test_severe_weather_guard_patrol_stays_within_post_budget(self):
@@ -3104,7 +3115,10 @@ int main(){
         self.assertIn("Distance>=FMath::Square(300.0)",helper)
         self.assertIn("FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority)",helper)
         self.assertIn('WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")))',helper)
-        self.assertIn("Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance)",helper)
+        self.assertIn("Tier<BestTier||(Tier==BestTier&&(Priority<BestPriority",helper)
+        self.assertIn("Priority==BestPriority&&Distance>=BestDistance",helper)
+        self.assertIn('Speaker->LivingIntent==TEXT("Weather Patrol")',helper)
+        self.assertIn('Other->LivingIntent==TEXT("Weather Patrol")',helper)
         self.assertIn("if(OutPriority)*OutPriority=0;",source)
         self.assertIn("if(OutPriority)*OutPriority=BestPriority;",source)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
