@@ -96,6 +96,21 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
         self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
 
+    def test_cooks_replenish_only_one_bounded_batch_after_safe_preparation(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnPolicy.h").read_text()
+        for token in ("CookBatch=3", "CookSeconds=12.f", "Current!=LastBatch", "StockValue<=2", "Now-Last<=MaxCookPulseGap"):
+            self.assertIn(token,policy)
+        replenish=npc.split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        for token in ("CanPrepareInnBatch(Now)", "Cook->SettlementId!=SettlementId", "Cook->ResidentId!=FName", "LastInnCookBatchCycle=Cycle", "FMath::Min(MoonfallInn::Capacity,Stock+Batch)"):
+            self.assertIn(token,replenish)
+        self.assertIn("!bInnStockTransactionInProgress&&MoonfallInn::Supplement",npc)
+        self.assertIn("PantryPrepOwner.Get()!=InnPantry||PantryPrepCycle!=Cycle",npc)
+        self.assertIn("!MoonfallInn::PrepContinuous(Now,PantryPrepStart,PantryPrepLast)",npc)
+        self.assertIn("Now-PantryPrepStart>=MoonfallInn::CookSeconds",npc)
+        self.assertIn("if(!bPreparingBatch){PantryPrepOwner.Reset();",npc)
+        self.assertNotIn("OnInnServiceCompleted",replenish)
+
     def test_staff_respond_to_stock_only_during_safe_work(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
