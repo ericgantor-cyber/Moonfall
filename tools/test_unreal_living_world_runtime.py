@@ -592,10 +592,14 @@ int main(){
         self.assertIn("return BestId;",selector)
         share=subsystem.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
-        self.assertIn("Attitude<=-20",share)
-        self.assertIn("R.bCrime||R.ExpiresAt<=Time",share)
-        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",share)
-        self.assertIn("RelayRumor(Speaker,Listener,BestId)",share)
+        self.assertIn("Attitude<=-20||ListenerAttitude<=-20",selector)
+        self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",selector)
+        self.assertIn("!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)",selector)
+        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",selector)
+        rumor_policy=(SRC/"MoonfallRumorMemoryPolicy.h").read_text()
+        self.assertIn("Expiry>Now",rumor_policy)
+        self.assertIn("!Crime&&!Report",rumor_policy)
+        self.assertLess(share.index("FindUsefulRumor(Speaker,Listener)"),share.index("RelayRumor(Speaker,Listener,BestId)"))
 
     def test_v27_news_trust_requires_new_successful_transfer(self):
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
@@ -1260,11 +1264,14 @@ int main(){
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         report=subsystem.split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
-        for condition in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1",
-                          "R.Confidence<40","R.ExpiresAt<=Time","NearbyCombat_",
-                          "FMath::Square(1800.0)"):
+        for condition in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1","R.Hops>3",
+                          "R.ExpiresAt-Time","NearbyCombat_","FVector::DistSquared(Location,R.Location)",
+                          "MoonfallGuardReports::Valid(Candidate,false)","MoonfallGuardReports::Prefer(Candidate,Best,false)"):
             self.assertIn(condition,report)
-        self.assertIn("R.Confidence>Report.Confidence",report)
+        policy=(SRC/"MoonfallGuardReportPolicy.h").read_text()
+        for condition in ("C.Confidence>=40&&C.Confidence<=75","C.Remaining>0.0","WatchRadius=1800.0",
+                          "C.DistanceSq<=WatchRadius*WatchRadius","A.Confidence>B.Confidence"):
+            self.assertIn(condition,policy)
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bReviewingCombatReport=false;",movement)
@@ -1466,7 +1473,8 @@ int main(){
         self.assertIn("Visitor->FinishSpawning(SpawnTransform);",pulse)
         self.assertLess(pulse.index("Visitor->bAmbientVisitor=true;"),
                         pulse.index("Visitor->FinishSpawning(SpawnTransform);"))
-        self.assertIn("if (!IsValid(Spawned)) return;",pulse)
+        self.assertIn("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())",pulse)
+        self.assertLess(pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())"),pulse.index("ActiveAmbientEncounter=Spawned;"))
         self.assertIn("if (!bAmbientVisitor)",npc)
         self.assertIn("if (!IsValid(Resident) || Resident->IsActorBeingDestroyed()",mode)
         self.assertNotIn("GetAllActorsOfClass(",mode)
@@ -1740,7 +1748,10 @@ int main(){
         self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
         self.assertIn("FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f",enemy)
         self.assertIn("else Enemy->Destroy();",enemy)
-        self.assertLess(pulse.index("if (Spawned->IsActorBeingDestroyed()) return;"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+        self.assertLess(pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+        rejection=pulse.split("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())",1)[1].split("}",1)[0]
+        self.assertIn("DeferFailedPlacement();",rejection)
+        self.assertIn("return;",rejection)
 
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1961,10 +1972,16 @@ int main(){
         self.assertIn("!CanAdvanceCaravan(EWeather::Clear,0,true,false)",policy)
         self.assertIn("DeliveredSupplyPressure(2)==0",policy)
         self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
-        arrival=mode.split("if(bArrived){",1)[1].split("Trader->Greeting",1)[0]
+        arrival=mode.split("if(bArrived&&!AfterMove.ContainsNaN()",1)[1].split("Trader->Greeting",1)[0]
+        self.assertIn("MoonfallSupplyEscort::Arrived(",arrival)
+        self.assertIn("AfterMove.Z-ActiveSupplyDestination.Z",arrival)
+        escort=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        self.assertIn("Distance<=40.0",escort)
+        self.assertIn("std::abs(Height)<=150.0",escort)
+        self.assertIn("Expiry>Now",escort)
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
-        self.assertIn("Now<ActiveAmbientExpiresAt",mode)
+        self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
         self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
 
     def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
@@ -2267,7 +2284,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         refresh=npc.split("void AMoonfallWorldNPC::RefreshLocalWelfare(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
-        for token in ("NextLocalWelfareRefreshAt=Now+5.f","GetSettlementWelfareScore(ResidentId)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
+        for token in ("NextLocalWelfareRefreshAt=Now+5.f","LocalWelfareScore=ResolveSettlementWelfare(Hero)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
             self.assertIn(token,refresh)
         for forbidden in ("SetTimer","SpawnActor","SaveWorldProgress","TActorIterator"):
             self.assertNotIn(forbidden,refresh)
@@ -2285,7 +2302,12 @@ int main(){
             self.assertIn(token,welfare)
         for forbidden in ("SaveWorldProgress","MoralityAlignment","FactionReputation","ResolvedMoralityChoices.Add","TActorIterator"):
             self.assertNotIn(forbidden,welfare)
-        self.assertIn("WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId))",npc)
+        resolver=npc.split("int32 AMoonfallWorldNPC::ResolveSettlementWelfare(",1)[1].split("void AMoonfallWorldNPC::RefreshLocalWelfare",1)[0]
+        self.assertIn("Hero->GetSettlementWelfareScore(ResidentId)",resolver)
+        self.assertIn("MoonfallChronicle::RecordedEnding(",resolver)
+        self.assertLess(resolver.index("MoonfallChronicle::RecordedEnding("),resolver.index("Hero->GetRegionalPoliticalWelfare("))
+        self.assertIn("MoonfallSettlementMood::CombinedScore(Local,Political)",resolver)
+        self.assertIn("WelfareForDeeds(ResolveSettlementWelfare(Hero))",npc)
         for tier in ("Distressed","Strained","Recovering","Thriving"):
             self.assertIn("SettlementWelfare::"+tier,npc)
 
@@ -2711,11 +2733,16 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         evidence=world.split("bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RegisterEncounter(",1)[0]
-        for token in ("!R.bCrime","R.ExpiresAt<=Time","ResidentCrime_",
+        for token in ("!R.bCrime","R.ExpiresAt-Time","ResidentCrime_",
                       "R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100",
                       "!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90",
-                      "if(!bDirect&&!bReported)continue;", "FMath::Square(1800.0)"):
+                      "if(!bDirect&&!bReported)continue;", "FVector::DistSquared(Home,R.Location)",
+                      "MoonfallGuardReports::Valid(Candidate,true)"):
             self.assertIn(token,evidence)
+        guard_policy=(SRC/"MoonfallGuardReportPolicy.h").read_text()
+        for token in ("WatchRadius=1800.0","C.DistanceSq<=WatchRadius*WatchRadius","C.Remaining>0.0",
+                      "std::isfinite(C.Remaining)","C.Confidence==90||C.Confidence==100"):
+            self.assertIn(token,guard_policy)
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion",move)
         self.assertIn('LivingIntent=TEXT("Investigating Crime")',move)
@@ -2872,7 +2899,10 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        self.assertIn("Speaker->SettlementId.IsNone()",helper)
+        eligible=helper.split("const auto Eligible=",1)[1].split("};",1)[0]
+        self.assertIn("!Resident->SettlementId.IsNone()",eligible)
+        self.assertIn("if (!Eligible(Speaker)) return;",helper)
+        self.assertIn("if (!Eligible(Other)",helper)
         self.assertIn("!Speaker->FactionId.IsNone()",helper)
         self.assertIn("GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude)",helper)
         self.assertIn("FMath::Square(300.0)",helper)
