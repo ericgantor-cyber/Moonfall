@@ -235,7 +235,18 @@ void UMoonfallSfxSubsystem::RefreshDialogueMix(){
  SetMusicVolume(MusicVolume);
 }
 void UMoonfallSfxSubsystem::ClearDialogue(){
- if(IsValid(DialogueVoice.Get()))DialogueVoice->Stop();
+ UAudioComponent* Previous=DialogueVoice.Get();
+ // Detach before Stop: stopping can dispatch a completion callback.
+ DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
+ if(IsValid(Previous)){
+  Previous->OnAudioFinishedNative.RemoveAll(this);
+  Previous->Stop();
+ }
+ RefreshDialogueMix();
+}
+void UMoonfallSfxSubsystem::OnDialogueFinished(UAudioComponent* FinishedVoice){
+ // A late completion must never clear a newer line. Auto-destroy owns the finished component.
+ if(!IsInGameThread()||!FinishedVoice||FinishedVoice!=DialogueVoice.Get())return;
  DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
  RefreshDialogueMix();
 }
@@ -257,8 +268,12 @@ void UMoonfallSfxSubsystem::PlayDialogue(APawn* Listener,AActor* Speaker,USoundB
  ClearDialogue();
  if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||Speaker->GetWorld()!=World
     ||!IsValid(Recording)||DialogueVolume*MasterVolume<=0.f)return;
- DialogueVoice=UGameplayStatics::SpawnSound2D(World,Recording,DialogueVolume*MasterVolume);
- if(IsValid(DialogueVoice.Get())){DialogueListener=Listener;DialogueSpeaker=Speaker;}
+ DialogueVoice=UGameplayStatics::CreateSound2D(World,Recording,DialogueVolume*MasterVolume,1.f,0.f,nullptr,false,true);
+ if(IsValid(DialogueVoice.Get())){
+  DialogueListener=Listener;DialogueSpeaker=Speaker;
+  DialogueVoice->OnAudioFinishedNative.AddUObject(this,&UMoonfallSfxSubsystem::OnDialogueFinished);
+  DialogueVoice->Play();
+ }
  RefreshDialogueMix();
 }
 void UMoonfallSfxSubsystem::SetAmbienceVolume(float Volume){
@@ -527,7 +542,9 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
     ||!Listener->IsLocallyControlled()||Listener!=UGameplayStatics::GetPlayerPawn(World,0)
     ||Listener->GetActorLocation().ContainsNaN()){
   if(IsValid(RegionAmbience.Get())||IsValid(WeatherAmbience.Get())||!RegionAmbienceCue.IsNone()||!WeatherAmbienceCue.IsNone()||!MusicCue.IsNone()||ActiveReverbMode!=0||IsValid(RetiringMusic.Get())||bListenerInDungeon||bListenerSubmerged)StopAmbience();
-  if(!IsValid(DialogueVoice.Get())||!bEnabled||!IsValid(Listener)||DialogueListener.Get()!=Listener||!DialogueSpeaker.IsValid())ClearDialogue();
+  if(!IsValid(DialogueVoice.Get())||!bEnabled||!IsValid(Listener)||!Listener->IsLocallyControlled()
+     ||Listener!=UGameplayStatics::GetPlayerPawn(World,0)||DialogueListener.Get()!=Listener
+     ||!DialogueSpeaker.IsValid())ClearDialogue();
   return;
  }
  if(AmbienceListener.Get()!=Listener){StopAmbience();AmbienceListener=Listener;}
