@@ -1141,9 +1141,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const auto ListenerSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableListener.Get());
   const unsigned Roll=HashCombine(HashCombine(SpeakerSeed,ListenerSeed),
       GetTypeHash(FMath::FloorToInt64(World->GetTimeSeconds()/60.0)));
-  FName Outcome=NAME_None;
+  FName Outcome=NAME_None,PreviousSharedContext=NAME_None;
   if(!Society->ShareCasualConversation(Speaker->ResidentId,Listener->ResidentId,!SelectedContext.IsNone(),
-       SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome))return;
+       SelectedContext==FName(TEXT("Workplace")),Roll,&Outcome,SelectedContext,&PreviousSharedContext))return;
   int32 Attitude=0,Reverse=0;
   Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,Attitude);
   Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,Reverse);
@@ -1265,7 +1265,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
    Speaker->PresentAffection(Listener,FName(UTF8_TO_TCHAR(GestureName)));
    return;
   }
-  const FName SpeechContext=!Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext;
+  FName SpeechContext=!Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext;
+  const FTCHARToUTF8 PreviousContextText(*PreviousSharedContext.ToString());
+  const char* Recalled=RecallSharedContext(PreviousContextText.Get(),Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll);
+  if(*Recalled)SpeechContext=FName(UTF8_TO_TCHAR(Recalled));
   SetPeerLine(Tone,SpeechContext);
   // Only the ordinary public-speech path can publish a third participant.
   // Defer the optional callback until after the original speaker event.
