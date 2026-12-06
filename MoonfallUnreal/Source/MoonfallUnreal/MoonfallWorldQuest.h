@@ -110,6 +110,50 @@ constexpr FActionHint ActionHint(int Goal,const int* Discovered,const int* Defea
  const int Done=BossGoal?Wins:Seen;
  return {true,Done,5-Done,Seen-Wins};
 }
+// One bounded dungeon ledger supplies the primary objective and regional list.
+// Invalid victory-without-discovery data never creates a target.
+struct FLedger {
+ int Seen[ZoneCount]{}, Defeated[ZoneCount]{};
+ bool KnownBoss[ZoneCount*5]{};
+ bool Valid=true;
+ constexpr void Record(int Slot,bool Found,bool Won){
+  if(Slot<0||Slot>=ZoneCount*5||(!Found&&Won)){Valid=false;return;}
+  Seen[Slot/5]+=Found?1:0;
+  Defeated[Slot/5]+=Won?1:0;
+  KnownBoss[Slot]=Found&&!Won;
+ }
+};
+struct FFocus {int BossSlot=-1; int ExploreZone=-1; bool PrioritizeBoss=false;};
+constexpr FFocus Focus(const FLedger& Ledger,int PreferredZone,double HeroX){
+ FFocus Out{};
+ if(!Ledger.Valid)return Out;
+ for(int Z=0;Z<ZoneCount;++Z)
+  if(Ledger.Seen[Z]<0||Ledger.Seen[Z]>5||Ledger.Defeated[Z]<0||
+     Ledger.Defeated[Z]>Ledger.Seen[Z])return Out;
+ int BossRank=-1, ExploreRank=-1;
+ double BestDistance=1.0e30;
+ const bool PositionValid=HeroX>=-1.0e20&&HeroX<=1.0e20;
+ for(int Z=0;Z<ZoneCount;++Z){
+  const int Rank=Z==PreferredZone?100:Ledger.Defeated[Z];
+  const int SurveyRank=Z==PreferredZone?100:Ledger.Seen[Z];
+  if(Ledger.Seen[Z]<5&&SurveyRank>ExploreRank){
+   Out.ExploreZone=Z;ExploreRank=SurveyRank;
+  }
+  for(int D=0;D<5;++D){
+   const int Slot=Z*5+D;
+   if(!Ledger.KnownBoss[Slot])continue;
+   const double X=(static_cast<double>(Slot)-14.5)*1350.0;
+   const double Difference=PositionValid?HeroX-X:0.0;
+   const double Distance=Difference<0.0?-Difference:Difference;
+   if(Rank>BossRank||(Rank==BossRank&&Distance<BestDistance)){
+    Out.BossSlot=Slot;BossRank=Rank;BestDistance=Distance;
+   }
+  }
+ }
+ Out.PrioritizeBoss=Out.BossSlot>=0&&
+  (Out.BossSlot/5==PreferredZone||Out.ExploreZone<0||Out.ExploreZone!=PreferredZone);
+ return Out;
+}
 // Only previously revealed treasure records count; zero means unknown,
 // not a prediction about an undiscovered room. No reward generation here.
 struct FTreasureSummary { int Unclaimed=0; int Claimed=0; };
