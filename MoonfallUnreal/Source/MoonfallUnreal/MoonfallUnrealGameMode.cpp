@@ -1056,11 +1056,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
   const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
-  if(!bHasNews&&(bPriorityTurn||!FMath::IsFinite(SocialNow)||SocialNow<0.0
+  if(!bHasNews&&(bPriorityTurn||Speaker->LivingIntent==TEXT("Weather Patrol")
+      ||Other->LivingIntent==TEXT("Weather Patrol")||!FMath::IsFinite(SocialNow)||SocialNow<0.0
       ||!MoonfallWorldPolicy::CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))
       ||BanterElapsed(Other)<30.0||!FMath::IsFinite(BanterElapsed(Other))))continue;
   const int32 Tier=bHasNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
-  if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
+  // Guard warning tiers still take precedence. Within a tier, prefer
+  // the more useful story before proximity; ordinary banter has priority zero.
+  if(Tier<BestTier||(Tier==BestTier&&(Priority<BestPriority
+      ||(Priority==BestPriority&&Distance>=BestDistance))))continue;
   BestTier=Tier;
   BestDistance=Distance;
   BestPriority=Priority;
