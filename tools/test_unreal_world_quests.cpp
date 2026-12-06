@@ -77,6 +77,33 @@ constexpr bool QuestActionHints() {
 }
 static_assert(QuestActionHints(),"Next action uses only valid recorded progress and discovered undefeated bosses.");
 
+constexpr bool UnifiedQuestFocus(){
+ W::FLedger L{};
+ for(int Slot=0;Slot<30;++Slot){
+  const bool Found=Slot==0||Slot==1||(Slot>=10&&Slot<=14)||Slot==20||Slot==21;
+  const bool Won=Slot==10||Slot==11||Slot==12||Slot==13;
+  L.Record(Slot,Found,Won);
+ }
+ auto F=W::Focus(L,4,(21.0-14.5)*1350.0);
+ if(F.BossSlot!=21||F.ExploreZone!=4||!F.PrioritizeBoss)return false;
+ F=W::Focus(L,3,0.0);
+ if(F.BossSlot!=14||F.ExploreZone!=3||F.PrioritizeBoss)return false;
+ F=W::Focus(L,-1,0.0);
+ if(F.BossSlot!=14||F.ExploreZone!=0||!F.PrioritizeBoss)return false;
+ const auto R=W::Select(L.Seen,L.Defeated,7,4);
+ if(!R.Valid||R.Indices[0]!=8||R.Indices[1]!=9)return false;
+ W::FLedger Complete{};
+ for(int Slot=0;Slot<30;++Slot)Complete.Record(Slot,true,true);
+ F=W::Focus(Complete,0,0.0);
+ if(F.BossSlot!=-1||F.ExploreZone!=-1||F.PrioritizeBoss)return false;
+ W::FLedger Invalid{};
+ Invalid.Record(0,false,true);
+ F=W::Focus(Invalid,0,0.0);
+ return F.BossSlot==-1&&F.ExploreZone==-1&&!F.PrioritizeBoss;
+}
+static_assert(UnifiedQuestFocus(),"Local boss focus, remote fallback, exploration, shared ledger and invalid states.");
+
+
 
 
 constexpr bool ZoneInProgress() {
