@@ -1,6 +1,8 @@
 // Portable C++17 tests for pure living-world RPG policy.
 // No Unreal headers, actors, save files, UI, or player state are involved.
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallLivingWorldRules.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAINutrition.h"
+#include <limits>
 #include <cassert>
 #include <iostream>
 
@@ -84,6 +86,39 @@ int main() {
     assert(W::Decide(Decision::FortifyBorders).threatDelta == -4);
     assert(W::ApplyCouncilDelta(99,10) == 100);
     assert(W::ApplyCouncilDelta(-99,-10) == -100);
+
+    // Inn service satisfies the same schedule as personal food or water.
+    namespace N = MoonfallAINutrition;
+    const auto meal=N::Plan(0,7,false,false,false,true);
+    const auto drink=N::Hydration(7,false,false,true,false);
+    N::FState hunger{},thirst{};
+    assert(N::RecordExternalServing(hunger,meal,100.f));
+    assert(hunger.Meals==1u&&hunger.Due==100.f+meal.Interval);
+    assert(thirst.Meals==0u&&thirst.Due<0.f);
+    assert(N::RecordExternalServing(thirst,drink,100.f));
+    assert(thirst.Meals==1u&&thirst.Due==100.f+drink.Interval);
+    const float due=hunger.Due;
+    assert(!N::RecordExternalServing(hunger,meal,100.f));
+    assert(!N::RecordExternalServing(hunger,meal,99.f));
+    assert(!N::RecordExternalServing(hunger,meal,std::numeric_limits<float>::quiet_NaN()));
+    assert(!N::RecordExternalServing(hunger,meal,std::numeric_limits<float>::infinity()));
+    assert(hunger.Meals==1u&&hunger.Due==due);
+    for(float now=104.f;now<due;now+=4.f){
+        assert(!N::Advance(hunger,meal,now,true));
+        assert(!hunger.Eating&&hunger.Meals==1u);
+    }
+    assert(!N::Advance(hunger,meal,due,true)&&hunger.Eating);
+    assert(!N::RecordExternalServing(hunger,meal,due+1.f));
+    assert(hunger.Meals==1u&&hunger.Eating);
+    assert(!N::Advance(hunger,meal,due+1.f,false)&&!hunger.Eating);
+    assert(N::RecordExternalServing(hunger,meal,due+2.f));
+    assert(hunger.Meals==2u&&hunger.Due==due+2.f+meal.Interval);
+    hunger.Meals=1000000u;
+    assert(N::RecordExternalServing(hunger,meal,due+3.f));
+    assert(hunger.Meals==1000000u);
+    N::FPlan invalid=meal;invalid.Interval=0.f;
+    assert(!N::RecordExternalServing(hunger,invalid,due+4.f));
+    assert(hunger.LastExternalServing==due+3.f);
 
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
