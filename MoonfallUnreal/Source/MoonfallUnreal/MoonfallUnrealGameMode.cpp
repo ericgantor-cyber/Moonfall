@@ -138,12 +138,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
     return FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,
         MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt),Hold?Hold:TEXT("STAY NEAR"));
    }
-   const double RemainingDistance=FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination);
-   const bool bLateOffer=MoonfallSupplyEscort::Offer(Now,ActiveAmbientExpiresAt,RemainingDistance)
-       &&!MoonfallSupplyEscort::FeasibleOffer(Now,ActiveAmbientExpiresAt,RemainingDistance);
    return FString::Printf(TEXT("%s %d%% | %s"),DeliveryLabel,Progress,
-       Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):
-       bLateOffer?TEXT("TOO LATE TO ESCORT"):TEXT("IN TRANSIT"));
+       Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
   }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
