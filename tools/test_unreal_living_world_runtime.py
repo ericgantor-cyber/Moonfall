@@ -1950,6 +1950,25 @@ int main(){
         self.assertIn('FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,',mode)
         self.assertIn("MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt)",mode)
 
+    def test_interrupted_supply_route_consumes_pending_token_once(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        header=(SRC/"MoonfallUnrealGameMode.h").read_text()
+        failure=mode.split("void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute()",1)[1].split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(",1)[0]
+        self.assertIn("bool bActiveSupplyRelief=false;",header)
+        self.assertIn("const int32 FailedRegion=ActiveSupplyRegion;",failure)
+        self.assertIn("const bool bRelief=bActiveSupplyRelief;",failure)
+        self.assertLess(failure.index("ActiveSupplyRegion=INDEX_NONE;"),failure.index("TradeStrainAfterFailure("))
+        self.assertIn("FailedRegion>=0&&FailedRegion<DungeonZoneCount",failure)
+        self.assertIn("RegionalTradeStrain[FailedRegion],bRelief",failure)
+        self.assertIn("SupplyEscortLastNearbyAt=-1.f",failure)
+        self.assertIn("bActiveSupplyRelief=bReliefCaravan;",mode)
+        pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
+        self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),3)
+        self.assertIn("if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {\n   ResolveFailedSupplyRoute();",pulse)
+        self.assertIn("ResolveFailedSupplyRoute();\n    Active->Destroy();",pulse)
+        self.assertIn("ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;",mode)
+        self.assertNotIn('TEXT("TOO LATE TO ESCORT")',mode)
+
     def test_supply_escort_offer_requires_remaining_travel_budget(self):
         policy=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
