@@ -1063,7 +1063,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   int32 Priority=0;
   const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
   if(!bHasNews&&(bPriorityTurn||Speaker->LivingIntent==TEXT("Weather Patrol")
-      ||Other->LivingIntent==TEXT("Weather Patrol")||!FMath::IsFinite(SocialNow)||SocialNow<0.0
+      ||Other->LivingIntent==TEXT("Weather Patrol")||Speaker->LivingIntent==TEXT("Investigating Crime")
+      ||Other->LivingIntent==TEXT("Investigating Crime")||Speaker->LivingIntent==TEXT("Reviewing Reports")
+      ||Other->LivingIntent==TEXT("Reviewing Reports")||Speaker->LivingIntent==TEXT("Regional Watch")
+      ||Other->LivingIntent==TEXT("Regional Watch")||Speaker->LivingIntent==TEXT("Overseer Watch")
+      ||Other->LivingIntent==TEXT("Overseer Watch")||!FMath::IsFinite(SocialNow)||SocialNow<0.0
       ||!MoonfallWorldPolicy::CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))
       ||BanterElapsed(Other)<30.0||!FMath::IsFinite(BanterElapsed(Other))))continue;
   const int32 Tier=bHasNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
