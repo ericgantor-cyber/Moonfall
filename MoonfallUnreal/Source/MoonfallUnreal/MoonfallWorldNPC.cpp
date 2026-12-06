@@ -237,18 +237,34 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
  }
 }
 void AMoonfallWorldNPC::UpdateRoutinePresentation(FName Cue) {
- if(GetNetMode()==NM_DedicatedServer||!IsValid(CharacterRig)||!CharacterRig->bRigAvailable){
-  LastRoutinePresentationCue=NAME_None;return;
+ if(GetNetMode()==NM_DedicatedServer||!IsValid(CharacterRig)||!CharacterRig->bRigAvailable||!GetWorld()){
+  LastRoutinePresentationCue=NAME_None;
+  RequestedRoutinePresentationCue=NAME_None;
+  NextRoutineCueAttemptAt=-1.0;
+  return;
  }
  if(CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)Cue=NAME_None;
- if(Cue==LastRoutinePresentationCue)return;
- const FName Previous=LastRoutinePresentationCue;
- LastRoutinePresentationCue=NAME_None;
- if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
- if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
- // A rejected cue never interrupts an active gameplay montage.
- if(!Cue.IsNone()&&CharacterRig->HasPresentationCue(Cue)&&CharacterRig->PlayPresentationCue(Cue))
+ // Stop only our previous cosmetic cue when the desired activity changes.
+ if(Cue!=RequestedRoutinePresentationCue){
+  RequestedRoutinePresentationCue=Cue;
+  NextRoutineCueAttemptAt=-1.0;
+  const FName Previous=LastRoutinePresentationCue;
+  LastRoutinePresentationCue=NAME_None;
+  if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+ }
+ if(Cue.IsNone()||!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig)||!GetWorld())return;
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now)||Now<0.0)return;
+ // Existing world pulses only: throttle completed gestures, missing bindings
+ // and busy-animation retries. Clock rollback permits a fresh attempt.
+ if(Now<NextRoutineCueAttemptAt&&NextRoutineCueAttemptAt-Now<=12.0)return;
+ NextRoutineCueAttemptAt=Now+4.0;
+ // PlayPresentationCue returns true without restarting an active montage,
+ // and refuses to interrupt gameplay or unrelated cosmetic montages.
+ if(CharacterRig->HasPresentationCue(Cue)&&CharacterRig->PlayPresentationCue(Cue)){
   LastRoutinePresentationCue=Cue;
+  NextRoutineCueAttemptAt=Now+12.0;
+ }
 }
 bool AMoonfallWorldNPC::GetRecentRoutineMotion(FVector& LocalDisplacement,float& SecondsSinceStep) const {
  LocalDisplacement=FVector::ZeroVector;
