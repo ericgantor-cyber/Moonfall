@@ -33,10 +33,13 @@ namespace MoonfallOceanCrafting
             --Provisions; return true;
         }
         int FirstAvailableFish(const MoonfallOceanGathering::FCollection& C) const {
-            int FishId=-1;
+            int FishId=-1, LargestStock=0;
+            // Spend abundant fish first, preserving scarce species where possible.
+            // Ties retain the established species order.
             for(int I=0;I<3;++I) {
                 if(FishSpent[I]<0||FishSpent[I]>C.Species(I)) return -1;
-                if(FishId<0&&FishSpent[I]<C.Species(I)) FishId=I;
+                const int Stock=C.Species(I)-FishSpent[I];
+                if(Stock>LargestStock) { FishId=I; LargestStock=Stock; }
             }
             return FishId;
         }
@@ -58,7 +61,7 @@ namespace MoonfallOceanCrafting
         }
         bool UseBait() { if(Bait<=0||Bait>BaitCapacity) return false; --Bait; return true; }
         int RemainingSpecies(int Id,const MoonfallOceanGathering::FCollection& C) const {
-            return Id>=0&&Id<3?C.Species(Id)-FishSpent[Id]:0;
+            return Id>=0&&Id<3&&FishSpent[Id]>=0&&FishSpent[Id]<=C.Species(Id)?C.Species(Id)-FishSpent[Id]:0;
         }
         int RemainingFish(const MoonfallOceanGathering::FCollection& C) const {
             int N=0;
@@ -67,11 +70,11 @@ namespace MoonfallOceanCrafting
         }
         int AvailableMaterials(const MoonfallOceanGathering::FCollection& C) const {
             int N=0;
-            for(int I=0;I<4;++I) N+=C.Material(I)-Spent[I];
+            for(int I=0;I<4;++I) N+=RemainingMaterial(I,C);
             return N;
         }
         int RemainingMaterial(int Id,const MoonfallOceanGathering::FCollection& C) const {
-            return Id>=0&&Id<4?C.Material(Id)-Spent[Id]:0;
+            return Id>=0&&Id<4&&Spent[Id]>=0&&Spent[Id]<=C.Material(Id)?C.Material(Id)-Spent[Id]:0;
         }
         bool HasMaterial(int Id,const MoonfallOceanGathering::FCollection& C) const {
             return Id>=0&&Id<4&&Spent[Id]>=0&&Spent[Id]<C.Material(Id);
