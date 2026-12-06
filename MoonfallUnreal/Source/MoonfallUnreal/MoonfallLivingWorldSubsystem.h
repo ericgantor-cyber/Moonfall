@@ -59,6 +59,10 @@ private:
  struct FEncounter { EMoonfallEncounterState State=EMoonfallEncounterState::Available; bool bRepeatable=false; double Cooldown=300; double CompletedAt=0; };
  struct FObservation { FVector Location=FVector::ZeroVector; bool bCrime=false; double ExpiresAt=0; };
  TMap<FName,TArray<FMoonfallWorldRumor>> Knowledge;
+ // Conservative retry deadline for a full, entirely live rumor ledger.
+ double RumorCapacityCheckedAt=-1.0;
+ double RumorCapacityRetryAt=-1.0;
+ bool IsRumorCapacityBlocked(double Time) const;
  TMap<FName,FObservation> Observations;
  TMap<FName,FEncounter> Encounters;
  bool CanWrite() const;
