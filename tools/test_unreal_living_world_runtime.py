@@ -2088,6 +2088,18 @@ int main(){
         self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
         self.assertIn("SupplyLabel(Supply)",hud)
 
+    def test_atlas_market_status_respects_discovery_and_recorded_government(self):
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        market=hud.split("const int32 MarketGovernment=",1)[1].split("// Preserve the danger and fog line",1)[0]
+        for token in ("MoonfallChronicle::RecordedEnding(", "MarketSupply(Zone,MarketGovernment,Danger",
+                      "MarketGovernment?Hero->RegionalTreatyMask:0",
+                      "(Revealed>0||Discovered>0)&&Supply!=MoonfallLivingSimulation::ESupply::Unknown",
+                      "bKnownMarket&&Surcharge>0&&AtlasSidebarWidth>=205.f",
+                      'TEXT("CRITICAL"):TEXT("SCARCE")',
+                      "bKnownMarket&&Supply==MoonfallLivingSimulation::ESupply::Connected&&AtlasSidebarWidth>=205.f",
+                      "TRADE LINKED","RegionalDangerName(Danger)"):
+            self.assertIn(token,market)
+
     def test_merchant_shortage_prices_use_authored_road_province(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         price=hero.split("int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantStandingText()",1)[0]
