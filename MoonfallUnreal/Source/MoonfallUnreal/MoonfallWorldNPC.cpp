@@ -713,11 +713,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || GetActorLocation().ContainsNaN()){
   PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;
   LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;
+  LastInnRoutineAt=-1.f;
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   if(ForgeVisualParts.Num())ClearForgeVisual();
   RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0);
   return;
  }
+ LastInnRoutineAt=Now;
  // Reuse the existing world pulse for authored rig budgets. Static-mesh
  // placeholder residents have no rig and require no presentation work.
  if (IsValid(CharacterRig) && CharacterRig->bRigAvailable){
@@ -1528,9 +1530,22 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
    if(Mode->HasInnSpillClaim(SettlementId,this)&&Mode->GetInnSpill(SettlementId,SpillPosition,bDrinkSpill))return LivingIntent;
   }
  }
- if(!bAmbientVisitor&&bUsePersonalityRoutines&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal
-    &&!MoonfallLivingSimulation::Severe(Weather)&&GetLocalRegionalDanger()<65
-    &&(LivingIntent==TEXT("Preparing Pantry Supplies")||LivingIntent==TEXT("Preparing Tables for Restock")||LivingIntent==TEXT("Restocking Pantry")))return LivingIntent;
+ const bool bFreshInnRoutine=GetWorld()&&!bResidentDefeated&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&LastInnRoutineAt>=0.f&&Now>=LastInnRoutineAt&&Now-LastInnRoutineAt<=MoonfallInn::MaxCookPulseGap
+    &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&!MoonfallLivingSimulation::Severe(Weather)
+    &&GetLocalRegionalDanger()<65;
+ if(bFreshInnRoutine){
+  if(SocialRole==FName(TEXT("Cook"))){
+   const auto* Pantry=PantryPrepOwner.Get();
+   if(LivingIntent==TEXT("Preparing Pantry Supplies")&&IsValid(Pantry)&&Pantry->GetInnCookPrepRemaining(Now)>=0.f)return LivingIntent;
+   if(LivingIntent==TEXT("Pantry Batch Ready"))return LivingIntent;
+  }
+  if(SocialRole==FName(TEXT("Maid"))&&(LivingIntent==TEXT("Preparing Tables for Restock")||LivingIntent==TEXT("Setting Tables for Incoming Batch")))return LivingIntent;
+  if(IsInnkeeper()&&GetInnPortions(Now)==0){
+   if(GetInnCookPrepRemaining(Now)>=0.f)return TEXT("Coordinating Kitchen Restock");
+   if(LivingIntent==TEXT("Restocking Pantry")||LivingIntent==TEXT("Coordinating Kitchen Restock"))return TEXT("Restocking Pantry");
+  }
+ }
  if(!bAmbientVisitor&&bUsePersonalityRoutines&&SocialRole==FName(TEXT("Maid")))
   return MaidActivity(Now,GetTypeHash(ResidentId),Alert!=MoonfallLivingSimulation::EAlertReaction::Normal,
       MoonfallLivingSimulation::Severe(Weather),GetLocalRegionalDanger());
@@ -1573,12 +1588,19 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
        !MoonfallLivingSimulation::Severe(Weather)))return LivingIntent;
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Scout
      && !MoonfallLivingSimulation::Severe(Weather) && (LivingIntent==TEXT("Guiding Nearby")||LivingIntent==TEXT("Holding Position"))) return LivingIntent;
- if(!bAmbientVisitor&&bUsePersonalityRoutines&&!MoonfallLivingSimulation::Severe(Weather)
-    &&(LivingIntent==TEXT("Visiting Inn")||LivingIntent==TEXT("Eating at Inn")||LivingIntent==TEXT("Drinking at Inn")
-       ||LivingIntent==TEXT("Socializing at Inn")||LivingIntent==TEXT("Returning from Inn"))
-    &&MoonfallLivingSimulation::RegionalAllowsSocial(GetLocalRegionalDanger()))return LivingIntent;
+ const bool bInnVisitIntent=LivingIntent==TEXT("Visiting Inn")||LivingIntent==TEXT("Eating at Inn")||LivingIntent==TEXT("Drinking at Inn")
+       ||LivingIntent==TEXT("Socializing at Inn")||LivingIntent==TEXT("Returning from Inn")
+       ||LivingIntent==TEXT("Waiting for Inn Supplies")||LivingIntent==TEXT("Waiting for Inn Service")
+       ||LivingIntent==TEXT("Waiting for Batch to Finish")||LivingIntent==TEXT("Waiting for Inn Restock")
+       ||LivingIntent==TEXT("Inn Service Delayed")||LivingIntent==TEXT("Relaxing after Inn Meal")
+       ||LivingIntent==TEXT("Socializing after Inn Drink")||LivingIntent==TEXT("Resting in Lodging")||LivingIntent==TEXT("Relaxing near the Inn");
+ if(bInnVisitIntent&&bFreshInnRoutine&&MoonfallLivingSimulation::RegionalAllowsSocial(GetLocalRegionalDanger())){
+  if(LivingIntent==TEXT("Eating at Inn")&&!MoonfallInnkeeper::ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Meal,Now,LastInnServingAt))return TEXT("Relaxing after Inn Meal");
+  if(LivingIntent==TEXT("Drinking at Inn")&&!MoonfallInnkeeper::ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Drink,Now,LastInnServingAt))return TEXT("Socializing after Inn Drink");
+  return LivingIntent;
+ }
  if (!bAmbientVisitor && bUsePersonalityRoutines && Role==ERole::Citizen
-     && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent)
+     && !MoonfallLivingSimulation::Severe(Weather) && !LivingIntent.IsEmpty() && !bRegionalIntent && !bInnVisitIntent)
   return LivingIntent;
  switch(MoonfallLivingSimulation::ActivityFor(Role,Shift,Weather)) {
  case MoonfallLivingSimulation::EActivity::Patrol:return TEXT("Patrolling");
