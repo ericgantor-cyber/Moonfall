@@ -336,6 +336,19 @@ static_assert(SocialWillingness(PersonalityFor(1),0,false)>SocialWillingness(Per
 static_assert(SocialWillingness(PersonalityFor(2),60,true)>SocialWillingness(PersonalityFor(2),0,false),"Friends and shared interests encourage contact");
 static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends sometimes decline");
 static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
+// A third resident may listen to a public group conversation, never private
+// romance, warnings or disputes. All four directed relationships must permit it.
+constexpr bool MayJoinPublicConversation(bool publicContext,bool ordinary,bool safe,int a,int reverseA,int b,int reverseB,Personality profile,unsigned roll){
+ if(!publicContext||!ordinary||!safe||a<0||reverseA<0||b<0||reverseB<0)return false;
+ if(a<15&&b<15&&reverseA<15&&reverseB<15)return false;
+ const int weakest=a<b?a:b;
+ return ChoosesSocialContact(profile,weakest,true,roll);
+}
+constexpr const char* GroupListenerLine(std::string_view context,unsigned roll){
+ if(context=="SharedInterest")return roll%2u?"I'd like to hear how that turned out.":"Tell us a little more.";
+ if(context=="CommunityGathering")return roll%2u?"There is always room for another story.":"I'll stay for the next tale.";
+ return roll%2u?"Mind if I listen a while?":"Sounds like good company.";
+}
 enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense, Disappointed };
 // Hostility is directed: resentment belongs to the resident who holds it.
  // A neutral recipient is wary, not automatically angry at the other resident.
