@@ -234,9 +234,14 @@ void UMoonfallSfxSubsystem::RefreshDialogueMix(){
  SetAmbienceVolume(AmbienceVolume);
  SetMusicVolume(MusicVolume);
 }
+bool UMoonfallSfxSubsystem::IsDialogueExpired(double AudioNow) const{
+ return !FMath::IsFinite(AudioNow)||DialogueStartedAt<0.0
+    ||AudioNow<DialogueStartedAt||AudioNow>=DialogueDeadline;
+}
 void UMoonfallSfxSubsystem::DetachDialogueVoice(){
  UAudioComponent* Previous=DialogueVoice.Get();
  // Detach before Stop: stopping can dispatch a completion callback.
+ DialogueStartedAt=-1.0;DialogueDeadline=-1.0;
  DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
  if(IsValid(Previous)){
   Previous->OnAudioFinishedNative.RemoveAll(this);
@@ -250,6 +255,7 @@ void UMoonfallSfxSubsystem::ClearDialogue(){
 void UMoonfallSfxSubsystem::OnDialogueFinished(UAudioComponent* FinishedVoice){
  // A late completion must never clear a newer line. Auto-destroy owns the finished component.
  if(!IsInGameThread()||!FinishedVoice||FinishedVoice!=DialogueVoice.Get())return;
+ DialogueStartedAt=-1.0;DialogueDeadline=-1.0;
  DialogueVoice=nullptr;DialogueListener.Reset();DialogueSpeaker.Reset();
  RefreshDialogueMix();
 }
@@ -271,12 +277,23 @@ void UMoonfallSfxSubsystem::PlayDialogue(APawn* Listener,AActor* Speaker,USoundB
  // Unrecorded or muted replies still end the old line and restore normal gains.
  DetachDialogueVoice();
  if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||Speaker->GetWorld()!=World
-    ||!IsValid(Recording)||DialogueVolume*MasterVolume<=0.f){
+    ||!IsValid(Recording)||Recording->IsLooping()||DialogueVolume*MasterVolume<=0.f){
   RefreshDialogueMix();return;
  }
+ // Use the undilated audio clock, which stops while the world is paused.
+ constexpr double MaxDialogueSeconds=300.0;
+ constexpr double CompletionGraceSeconds=5.0;
+ const double AudioNow=World->GetAudioTimeSeconds();
+ const double Duration=Recording->GetDuration();
+ if(!FMath::IsFinite(AudioNow)||AudioNow<0.0){
+  RefreshDialogueMix();return;
+ }
+ const double WatchdogSeconds=FMath::IsFinite(Duration)&&Duration>0.0
+    ?FMath::Min(Duration+CompletionGraceSeconds,MaxDialogueSeconds):MaxDialogueSeconds;
  DialogueVoice=UGameplayStatics::CreateSound2D(World,Recording,DialogueVolume*MasterVolume,1.f,0.f,nullptr,false,true);
  if(IsValid(DialogueVoice.Get())){
   DialogueListener=Listener;DialogueSpeaker=Speaker;
+  DialogueStartedAt=AudioNow;DialogueDeadline=AudioNow+WatchdogSeconds;
   DialogueVoice->OnAudioFinishedNative.AddUObject(this,&UMoonfallSfxSubsystem::OnDialogueFinished);
   DialogueVoice->Play();
  }
@@ -555,7 +572,8 @@ void UMoonfallSfxSubsystem::RefreshAmbience(APawn* Listener,bool bSubmerged,bool
  }
  if(AmbienceListener.Get()!=Listener){StopAmbience();AmbienceListener=Listener;}
  const double Now=World->GetTimeSeconds();
- if(!FMath::IsFinite(Now)){StopAmbience();return;}
+ if(!FMath::IsFinite(Now)){ClearDialogue();StopAmbience();return;}
+ if(IsValid(DialogueVoice.Get())&&IsDialogueExpired(World->GetAudioTimeSeconds()))ClearDialogue();
  if(Now<NextAmbienceRefresh&&NextAmbienceRefresh-Now<=.5)return;
  NextAmbienceRefresh=Now+.5;
  if(!IsValid(DialogueVoice.Get())||!DialogueVoice->IsPlaying()||DialogueListener.Get()!=Listener||!DialogueSpeaker.IsValid()||!bEnabled)ClearDialogue();
