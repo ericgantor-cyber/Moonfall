@@ -58,6 +58,19 @@ static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction:
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean,"Normal kitchen cleaning preserved");
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None,"Never override an unsafe shift");
 static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve,"Normal service");
+// Lodging is a noncombat routine: arrive, change out of travel clothes, rest.
+enum class LodgingStage { Dressed, Changing, Resting };
+constexpr float LodgingChangeSeconds=4.f;
+constexpr LodgingStage LodgingAt(bool safeAtLodging,float now,float started){
+ if(!safeAtLodging||!(now>=0.f&&now<100000000.f))return LodgingStage::Dressed;
+ return !(started>=0.f&&started<=now)||now-started<LodgingChangeSeconds
+     ?LodgingStage::Changing:LodgingStage::Resting;
+}
+static_assert(LodgingAt(true,10.f,-1.f)==LodgingStage::Changing);
+static_assert(LodgingAt(true,13.f,10.f)==LodgingStage::Changing);
+static_assert(LodgingAt(true,14.f,10.f)==LodgingStage::Resting);
+static_assert(LodgingAt(false,14.f,10.f)==LodgingStage::Dressed);
+static_assert(LodgingAt(true,9.f,10.f)==LodgingStage::Changing);
 enum class PatronActivity { None, Meal, Drink, Socialize };
  // Finite presentation for an already accounted serving. It never grants food,
  // repeats a transaction or extends the patron's scheduled visit.
