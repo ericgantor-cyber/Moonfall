@@ -135,6 +135,12 @@ public:
  // Separate from player conversation and quest greetings; no gameplay state.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FText LastAmbientNewsLine;
+ // Separate casual speech, never interpreted as a rumor transfer.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastAmbientBanterLine;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
+ void OnAmbientBanter(FName ListenerId,FText ListenerName);
+ double LastAmbientBanterAt=-1.0;
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
