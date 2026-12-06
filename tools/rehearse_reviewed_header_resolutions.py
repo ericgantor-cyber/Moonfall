@@ -25,6 +25,17 @@ def resolve_header(base, audio, dragon, insertions):
         raise ValueError("reviewed insertions no longer reconstruct dragon header")
     return apply(audio)
 
+def resolve_replacements(base, audio, dragon, replacements, audio_replacements=None):
+    def apply(text, edits):
+        for edit in edits:
+            if text.count(edit["old"]) != 1:
+                raise ValueError("missing or ambiguous replacement anchor")
+            text = text.replace(edit["old"], edit["new"], 1)
+        return text
+    if apply(base, replacements) != dragon:
+        raise ValueError("reviewed replacements no longer reconstruct dragon source")
+    return apply(audio, replacements if audio_replacements is None else audio_replacements)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=pathlib.Path, required=True)
@@ -59,8 +70,12 @@ def main():
                 actual = [git(worktree, "rev-parse", ref).stdout.strip() for ref in refs]
                 if actual != entry["blobs"]:
                     raise ValueError("reviewed blob mismatch: " + path)
-                merged = resolve_header(*(git(worktree, "show", ref).stdout for ref in refs),
-                                        entry["insertions"])
+                sources = [git(worktree, "show", ref).stdout for ref in refs]
+                if "replacements" in entry:
+                    merged = resolve_replacements(*sources, entry["replacements"],
+                                                  entry.get("audio_replacements"))
+                else:
+                    merged = resolve_header(*sources, entry["insertions"])
                 (worktree / path).write_text(merged, encoding="utf-8")
                 git(worktree, "add", "--", path)
                 (output / pathlib.Path(path).name).write_text(merged, encoding="utf-8")
