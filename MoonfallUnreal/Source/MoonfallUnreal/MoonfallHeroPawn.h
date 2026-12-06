@@ -847,6 +847,8 @@ public:
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Combat|Hands") void OnRightHandLoadoutChanged(bool bUsingSpell, int32 SpellSchool);
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void MeleeAttack();
 private:
+ // Commit the complete right-hand loadout before notifying Blueprint listeners.
+ bool CommitRightHandSpell(int32 School,int32 Reaction,unsigned Unlocked);
  void ResolveResidentMeleeHit(AMoonfallWorldNPC* Resident,float DamageScale,const FVector& ImpactPoint);
  float CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,float Damage,bool& bLethal);
 public:
