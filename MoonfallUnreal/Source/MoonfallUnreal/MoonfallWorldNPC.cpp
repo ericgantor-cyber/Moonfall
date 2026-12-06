@@ -474,6 +474,24 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   else if(LivingIntent==TEXT("Socializing"))RoutineCue=FName(TEXT("Routine.Socialize"));
   else if(LivingIntent==TEXT("Idle"))RoutineCue=FName(TEXT("Routine.Idle"));
   else if(LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
+  // Missing variants retain the original authored cue. Never alter the
+  // movement decision, service role, meal/rest or emergency animation.
+  if(!RoutineCue.IsNone()&&GetNetMode()!=NM_DedicatedServer&&IsValid(CharacterRig)
+     &&CharacterRig->bRigAvailable&&CharacterRig->VisualTier!=EMoonfallRigVisualTier::Minimal){
+   using namespace MoonfallNpcPolicy;
+   Gesture Type=Gesture::None;
+   if(RoutineCue==FName(TEXT("Routine.Work")))Type=Gesture::Work;
+   else if(RoutineCue==FName(TEXT("Routine.Socialize")))Type=Gesture::Socialize;
+   else if(RoutineCue==FName(TEXT("Routine.Idle")))Type=Gesture::Idle;
+   else if(RoutineCue==FName(TEXT("Routine.Attentive")))Type=Gesture::Attentive;
+   else if(RoutineCue==FName(TEXT("Routine.Guard.Watch")))Type=Gesture::GuardWatch;
+   else if(RoutineCue==FName(TEXT("Routine.Scout.Survey")))Type=Gesture::ScoutSurvey;
+   const char* Variant=GestureVariant(Type,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId));
+   if(*Variant){
+    const FName Candidate(UTF8_TO_TCHAR(Variant));
+    if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;
+   }
+  }
  }
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide){
