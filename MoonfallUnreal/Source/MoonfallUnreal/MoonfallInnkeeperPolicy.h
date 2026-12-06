@@ -58,6 +58,20 @@ static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,0)==StaffAction:
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Clean,3)==StaffAction::Clean,"Normal kitchen cleaning preserved");
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None,"Never override an unsafe shift");
 static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve,"Normal service");
+// Check-in is separate from meal stock and player room purchases.
+enum class GuestArrivalStage { Approach, Reception, Assigned };
+constexpr float GuestCheckInSeconds=3.f;
+constexpr GuestArrivalStage GuestArrival(bool assigned,bool atReception,float now,float started){
+ if(assigned)return GuestArrivalStage::Assigned;
+ if(!atReception||!(now>=0.f&&now<100000000.f))return GuestArrivalStage::Approach;
+ return started>=0.f&&started<=now&&now-started>=GuestCheckInSeconds
+     ?GuestArrivalStage::Assigned:GuestArrivalStage::Reception;
+}
+static_assert(GuestArrival(false,false,10.f,0.f)==GuestArrivalStage::Approach);
+static_assert(GuestArrival(false,true,10.f,-1.f)==GuestArrivalStage::Reception);
+static_assert(GuestArrival(false,true,12.f,10.f)==GuestArrivalStage::Reception);
+static_assert(GuestArrival(false,true,13.f,10.f)==GuestArrivalStage::Assigned);
+static_assert(GuestArrival(true,false,0.f,-1.f)==GuestArrivalStage::Assigned);
 // Lodging is a noncombat routine: arrive, change out of travel clothes, rest.
 enum class LodgingStage { Dressed, Changing, Resting };
 constexpr float LodgingChangeSeconds=4.f;
