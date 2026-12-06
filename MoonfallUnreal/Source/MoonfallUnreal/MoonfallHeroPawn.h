@@ -712,6 +712,8 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") bool LoadWorldProgress();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void ApplyMoonfallDamage(float Amount);
+ // Enemy impacts share the existing local-player VFX budget and cleanup.
+ bool TryPlayEnemyImpactFX(UNiagaraSystem* System,const FVector& Point);
  // Enemy strikes provide an origin so guard only catches frontal blows.
  bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle, float* OutActualDamage=nullptr);
