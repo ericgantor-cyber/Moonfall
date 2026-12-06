@@ -20,6 +20,8 @@ public:
                  float Speed,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
  void OnProjectileImpact(FVector ImpactPoint,bool bParried,bool bPerfectDodge);
+ UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
+ void OnProjectileBlocked(FVector ImpactPoint,FVector ImpactNormal);
 private:
  UPROPERTY(VisibleAnywhere,Category="Combat|Ranged")
  USphereComponent* Collision = nullptr;
@@ -40,5 +42,7 @@ private:
  UFUNCTION()
  void HandleComponentHit(UPrimitiveComponent* HitComponent,AActor* OtherActor,
    UPrimitiveComponent* OtherComponent,FVector NormalImpulse,const FHitResult& Hit);
+ UFUNCTION()
+ void HandleProjectileStop(const FHitResult& Hit);
  void ResolveHeroImpact(AActor* OtherActor);
 };
