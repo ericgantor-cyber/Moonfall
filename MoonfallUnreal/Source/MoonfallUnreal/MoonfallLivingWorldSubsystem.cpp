@@ -189,16 +189,23 @@ void UMoonfallLivingWorldSubsystem::CreditUsefulNews(FName Listener,FName Speake
  if(Delta<=0||!AdjustNpcRelationship(Listener,Speaker,Delta))return;
  if(auto* List=Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){R.LastAmbientTrustAt=Time;break;}
 }
-bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker) const {
+bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(FName Speaker,int32* OutPriority) const {
+ if(OutPriority)*OutPriority=0;
  const auto* Source=Knowledge.Find(Speaker);if(!Source)return false;
- const double Time=Now();if(!FMath::IsFinite(Time))return false;
+ const double Time=Now();if(!MoonfallRumorMemory::ValidClock(Time))return false;
+ int32 Best=0;
  for(const auto& R:*Source){
   if(R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()||
+      !MoonfallRumorMemory::Live(Time,R.ExpiresAt)||
       !MoonfallWorldPolicy::CanRelay(R.Confidence,R.Hops)||
       !R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_")))continue;
-  if(MoonfallWorldPolicy::NewsPriority(MoonfallWorldPolicy::RelayConfidence(R.Confidence),true,R.ExpiresAt-Time)>100)return true;
+  const int32 Priority=MoonfallWorldPolicy::NewsPriority(MoonfallWorldPolicy::RelayConfidence(R.Confidence),true,R.ExpiresAt-Time);
+  if(Priority<=100)continue;
+  if(!OutPriority)return true;
+  Best=FMath::Max(Best,Priority);
  }
- return false;
+ if(OutPriority)*OutPriority=Best;
+ return Best>100;
 }
 FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority) const {
  if(OutPriority)*OutPriority=0;
