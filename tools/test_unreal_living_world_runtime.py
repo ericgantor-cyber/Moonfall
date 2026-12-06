@@ -1946,7 +1946,9 @@ int main(){
         self.assertIn("if(bPoliticalPage)",hud)
         self.assertIn("REGIONAL GOVERNMENT",hud)
         self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
-        self.assertIn("SUPPLY ESCORT %d%%",mode)
+        self.assertIn('EscortLabel=bRelief?TEXT("RELIEF ESCORT"):TEXT("SUPPLY ESCORT")',mode)
+        self.assertIn('FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,',mode)
+        self.assertIn("MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt)",mode)
 
     def test_supply_escort_rewards_are_once_per_region_and_saved(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
@@ -3133,7 +3135,12 @@ int main(){
         for name in ("MerchantGreetings","PatrolGreetings","WayfarerGreetings","DisputeGreetings"):
             greetings=pulse.split(name+"[3]={",1)[1].split("};",1)[0]
             self.assertEqual(greetings.count('TEXT("'),3)
-            self.assertIn("FText::FromString("+name+"[DialogueVariant])",pulse)
+            if name=="MerchantGreetings":
+                merchant=pulse.split("Visitor->SocialRole=FName(TEXT(\"Merchant\"));",1)[1].split("break;",1)[0]
+                self.assertIn("Visitor->Greeting=FText::FromString(bReliefCaravan?",merchant)
+                self.assertIn(":MerchantGreetings[DialogueVariant]);",merchant)
+            else:
+                self.assertIn("FText::FromString("+name+"[DialogueVariant])",pulse)
         self.assertIn("RegionRumors[Region]",pulse)
         self.assertNotIn("SetTimer(",pulse)
 
