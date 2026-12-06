@@ -35,6 +35,22 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_environmental_audio_crossfades_are_bounded(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        for name in ("RetiringRegionAmbience", "RetiringWeatherAmbience"):
+            self.assertIn("TObjectPtr<UAudioComponent> " + name, header)
+            self.assertIn(name + "->Stop()", source)
+            self.assertIn(name + "->SetVolumeMultiplier", source)
+        layer = source.split("void UMoonfallSfxSubsystem::UpdateAmbienceLayer(", 1)[1].split("void UMoonfallSfxSubsystem::UpdateMusicLayer(", 1)[0]
+        for anchor in ("AmbienceFadeSeconds=.8f", "Retiring->Stop()", "Retiring=Layer",
+                       "Retiring->FadeOut(AmbienceFadeSeconds,0.f)", "Layer->FadeIn(AmbienceFadeSeconds,1.f)",
+                       "Layer=nullptr;Retiring=nullptr;Current=NAME_None;return;",
+                       "if(bChanged)", "else Layer->Play()"):
+            self.assertIn(anchor, layer)
+        self.assertIn("UpdateAmbienceLayer(RegionAmbience,RetiringRegionAmbience", source)
+        self.assertIn("UpdateAmbienceLayer(WeatherAmbience,RetiringWeatherAmbience", source)
+
     def test_dialogue_recording_watchdog(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
