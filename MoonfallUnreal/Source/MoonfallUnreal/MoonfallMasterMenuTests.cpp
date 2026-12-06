@@ -68,6 +68,10 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
  TestEqual(TEXT("Minimum viewport prioritizes buttons"),FocusDetails(FocusLayout(300,240)).W,0.f);
  TestEqual(TEXT("Invalid layout has no detail card"),FocusDetails(Layout{}).W,0.f);
  TestFalse(TEXT("Tiny invalid surface"),FocusLayout(200,200).Valid);
+ TestFalse(TEXT("Width below focus threshold"),FocusLayout(299,1080).Valid);
+ TestFalse(TEXT("Height below focus threshold"),FocusLayout(1920,239).Valid);
+ TestFalse(TEXT("No viewport yet"),FocusLayout(0,0).Valid);
+ TestTrue(TEXT("Minimum focus surface"),FocusLayout(300,240).Valid);
  return true;
 }
 #endif
