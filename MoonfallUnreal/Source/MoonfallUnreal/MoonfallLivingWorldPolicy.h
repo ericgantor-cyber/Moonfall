@@ -27,9 +27,25 @@ inline float ExpressionFade(double remaining){
 static_assert(std::string_view(ResidentExpression("Pleased","Loyal",true).Body)=="Alert");
 static_assert(std::string_view(ResidentExpression("Pleased","Hateful",false).Face)=="Frown");
 static_assert(ResidentExpression("","Calm",false).Weight==0.f);
+// Remember only a successfully shared, allowlisted activity; never infer events from trust.
+constexpr bool IsRememberableSharedContext(std::string_view context){
+ return context=="SharedMeal"||context=="Workplace"||context=="InnGathering"||context=="CommunityGathering"||context=="SharedInterest";
+}
+constexpr const char* RecallSharedContext(std::string_view previous,int mutual,bool ordinary,bool smallTalk,unsigned roll){
+ if(!ordinary||!smallTalk||mutual<25||roll%4u!=0u)return "";
+ if(previous=="SharedMeal")return "Memory.Meal";
+ if(previous=="Workplace")return "Memory.Work";
+ if(previous=="InnGathering"||previous=="CommunityGathering")return "Memory.Gathering";
+ if(previous=="SharedInterest")return "Memory.Interest";
+ return "";
+}
 // Presentation only: dialogue follows an already resolved social context.
 constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view context,unsigned variant){
  const bool alt=variant%2u!=0u;
+ if(context=="Memory.Meal")return alt?"Remember when we shared a meal?":"We ought to share another meal sometime.";
+ if(context=="Memory.Work")return alt?"We've worked together before, haven't we?":"Good to have someone around who knows the work.";
+ if(context=="Memory.Gathering")return alt?"I enjoyed our last gathering.":"We should get together again sometime.";
+ if(context=="Memory.Interest")return alt?"I remember talking about that interest of ours.":"We should pick up where we left off sometime.";
  if(context=="Warning")return alt?"Keep your eyes open. This is no idle rumor.":"Listen closely. This could matter.";
  if(context=="News"){
   if(tone=="Friend"||tone=="LoyalFriend")return alt?"Between friends, I wanted you to hear this first.":"I'd rather you heard it from me.";
@@ -67,6 +83,10 @@ constexpr PeerReply PeerConversationReply(std::string_view tone,std::string_view
  if(context=="Workplace")return alt?PeerReply{"Then you're overdue for a rest.","Tell that to the work."}:PeerReply{"Only if you leave some room by the fire.","You've got a deal."};
  if(context=="CommunityGathering"||context=="InnGathering")return alt?PeerReply{"One more, but make it a good one.","You haven't heard the half of it."}:PeerReply{"Better than sitting out in the cold.","Stay a little longer, then."};
  if(context=="SharedInterest")return alt?PeerReply{"Of course. We'll find some time.","I'd like that."}:PeerReply{"Even the old hands find something new.","That's what keeps me at it."};
+ if(context=="Memory.Meal")return alt?PeerReply{"I do. Good to sit down together.","We'll make time again."}:PeerReply{"I'd like that.","Then we'll find a table."};
+ if(context=="Memory.Work")return alt?PeerReply{"We have, more than once perhaps.","Good to see you again."}:PeerReply{"It helps to know the company.","Agreed."};
+ if(context=="Memory.Gathering")return alt?PeerReply{"So did I.","Here's to another."}:PeerReply{"When we have a quiet evening.","I'll look forward to it."};
+ if(context=="Memory.Interest")return alt?PeerReply{"Yes, it was worth talking about.","Let's do it again."}:PeerReply{"I'd be glad to.","Another day, then."};
  if(context!="SmallTalk")return {"",""};
  if(tone=="Friend"||tone=="LoyalFriend")return alt?PeerReply{"Good to see you too, old friend.","Don't be a stranger."}:PeerReply{"I'll bring something to go with it.","Then I'll make enough for two."};
  if(tone=="Familiar")return alt?PeerReply{"Only the sort worth telling.","I'm listening."}:PeerReply{"A little less than yesterday, thankfully.","That's progress."};
