@@ -287,21 +287,14 @@ class EquipmentStatSafety(unittest.TestCase):
                           "bool AMoonfallHeroPawn::AscendInventoryItemRarity(",
                           "void AMoonfallHeroPawn::AwardEquipmentDrop(",
                           "bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(",
-                          "bool AMoonfallHeroPawn::LoadWorldProgress(",
-                          "bool AMoonfallHeroPawn::TradeCompanionGear("):
+                          "bool AMoonfallHeroPawn::LoadWorldProgress("):
             body = self.source.split(signature, 1)[1].split("\n}\n", 1)[0]
             self.assertIn("MarkEquipmentInventoryDirty()", body, signature)
 
-    def test_companion_trade_preflights_transaction_state_and_old_gear(self):
-        body = self.source.split("bool AMoonfallHeroPawn::TradeCompanionGear(", 1)[1].split(
-            "bool AMoonfallHeroPawn::CommitCompanionParty(", 1)[0]
-        for guard in ("!GetWorld()", "IsActorBeingDestroyed()", "!FMath::IsFinite(Health)",
-                      "Health<=0.f", "!bWorldProgressInitialized", "bWorldProgressLoadInProgress",
-                      "bPersistentSaveWritesBlocked", "bEquipmentCraftInProgress",
-                      "bEquipBestInProgress", "bTalentAllocationInProgress",
-                      "Old!=0&&!MoonfallGearAdvisor::Valid(Old,Slot)"):
-            self.assertLess(body.index(guard), body.index("const TArray<int32> PreviousBag"))
-        self.assertIn("InventoryItemCodes=PreviousBag;", body)
+    def test_removed_companion_trade_cannot_modify_equipment(self):
+        signature = "bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn)"
+        self.assertIn(signature + "{return false;}", self.source)
+        self.assertEqual(self.source.count(signature), 1)
 
     def test_ring_strip_hit_testing_matches_hud_and_consumes_clicks(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
