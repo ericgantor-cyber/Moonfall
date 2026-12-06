@@ -994,17 +994,17 @@ int main() {
  // Compare optimized marginal scoring with independent complete-loadout
  // recomputation, including sparse loadouts and every active schema.
  namespace A=MoonfallEquipmentLayout;
- unsigned Seed=9371;
- auto NextRandom=[&](){Seed=Seed*1664525u+1013904223u;return Seed>>8;};
+ unsigned MarginalSeed=9371;
+ auto NextMarginalRandom=[&](){MarginalSeed=MarginalSeed*1664525u+1013904223u;return MarginalSeed>>8;};
  int Parity=0;
  for(int Active:{3,9,16,24})for(int Trial=0;Trial<256;++Trial){
   A::FFullLoadout Worn{};
   for(int Slot=0;Slot<Active;++Slot){
-   const int Trait=NextRandom()%4,Rarity=1+NextRandom()%5,Tier=1+NextRandom()%25;
-   if(NextRandom()%4)Worn[Slot]=A::EncodeFullItem(Slot,Trait,Rarity,Tier);
+   const int Trait=NextMarginalRandom()%4,Rarity=1+NextMarginalRandom()%5,Tier=1+NextMarginalRandom()%25;
+   if(NextMarginalRandom()%4)Worn[Slot]=A::EncodeFullItem(Slot,Trait,Rarity,Tier);
   }
   for(int Slot=0;Slot<Active;++Slot)for(int Trait=0;Trait<4;++Trait){
-   const int Candidate=A::EncodeFullItem(Slot,Trait,1+NextRandom()%5,1+NextRandom()%25);
+   const int Candidate=A::EncodeFullItem(Slot,Trait,1+NextMarginalRandom()%5,1+NextMarginalRandom()%25);
    const int Copies=A::FullWornCopies(Candidate,Worn,Active)+1;
    int Reference=0;
    const int Base=A::FullTotalScore(Worn,Active);
