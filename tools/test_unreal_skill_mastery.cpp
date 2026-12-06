@@ -170,7 +170,15 @@ int main(){
   assert(B::TechniqueMaskFor(School,M::State{},30,RestoredMemory)==0u);
   assert(B::TechniqueMaskFor(School,RestoredMastery,0,RestoredMemory)==0u);
  }
- assert(B::TechniqueMaskFor(3,RestoredMastery,30,RestoredMemory)==0u);
+ // A fully researched reaction is listed only under its designated casting school.
+ for(int School=-1;School<=6;++School){
+  unsigned Expected=0u;
+  for(int Id=1;Id<=6;++Id)if(B::TechniqueSchool(Id)==School)Expected|=1u<<Id;
+  const unsigned Mask=B::TechniqueMaskFor(School,RestoredMastery,30,RestoredMemory);
+  assert(Mask==Expected);
+  for(int Id=1;Id<=6;++Id)
+   assert(B::RestorableTechnique(Id,School,Mask)==(B::TechniqueSchool(Id)==School?Id:0));
+ }
  RestoredMastery.ElementXP[0]=-1;
  assert(B::TechniqueMaskFor(1,RestoredMastery,30,RestoredMemory)==0u);
  for(int R=0;R<=7;++R)for(int A=0;A<=11;++A)for(int D=0;D<=11;++D)for(int Bosses=0;Bosses<=31;++Bosses){
