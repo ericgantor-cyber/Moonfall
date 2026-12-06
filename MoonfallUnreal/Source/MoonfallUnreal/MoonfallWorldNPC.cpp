@@ -1031,8 +1031,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(Choice==MoonfallWorldPolicy::EveningChoice::StayHome)Patron=PatronActivity::None;
   else if(Choice==MoonfallWorldPolicy::EveningChoice::Socialize)Patron=PatronActivity::Socialize;
  }
- const bool bVisiting=Patron!=PatronActivity::None;
- const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
+ const bool bOrderVisit=Patron==PatronActivity::Meal||Patron==PatronActivity::Drink;
+ const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
+ const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
+ const int64 Visit=Day*4+Slot;
+ if(bOrderVisit&&LastDeferredInnVisit==Visit)Patron=PatronActivity::None;
+ bool bVisiting=Patron!=PatronActivity::None;
+ bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
  // Reserve exactly one portion per resident per scheduled meal/drink window.
  // Temporary interruptions and repeated simulation pulses do not consume again.
@@ -1040,9 +1045,6 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  bool bServingPresentation=false;
  auto PantryWait=MoonfallInn::EPatronWait::Unavailable;
  if(bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)){
-  const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
-  const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
-  const int64 Visit=Day*4+Slot;
   if(LastServedInnVisit!=Visit){
    const bool bValidPantry=IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()&&!InnPantry->bResidentDefeated
       &&InnPantry->IsInnkeeper()&&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld();
@@ -1078,6 +1080,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   bServingPresentation=LastServedInnVisit==Visit&&!bWaitingForPantry
       &&LastDangerAt<LastInnServingAt
       &&MoonfallInnkeeper::ServingPresentationActive(Patron,Now,LastInnServingAt);
+ }
+ // Do not occupy a gathering station when the next supply cannot arrive
+ // within this visit. The deferred ledger is separate from completed meals.
+ if(bWaitingForPantry&&PantryWait==MoonfallInn::EPatronWait::AfterVisit){
+  LastDeferredInnVisit=Visit;
+  bReturningFromInn=true;
+  bVisiting=false;bAtInn=false;
+  Patron=PatronActivity::None;
  }
  // Event attendance is derived only from an actually reached gathering station.
  const FName PreviousEvent=CurrentInnCommunityEvent;
