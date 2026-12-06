@@ -205,8 +205,11 @@ bool UMoonfallLivingWorldSubsystem::TryResidentTruce(FName Speaker,FName Listene
  if(bChanged)Session->bDirty=true;
  return bChanged;
 }
-bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome){
+bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome,FName SharedContext,FName* OutPreviousContext,int32* OutPreviousCount,int32* OutPreviousMask){
  if(OutOutcome)*OutOutcome=NAME_None;
+ if(OutPreviousContext)*OutPreviousContext=NAME_None;
+ if(OutPreviousCount)*OutPreviousCount=0;
+ if(OutPreviousMask)*OutPreviousMask=0;
  if(!CanShareCasualConversation(Speaker,Listener))return false;
  auto* Session=GetSocialSession();if(!Session)return false;
  int32 Score=0;const bool bKnown=GetNpcRelationship(Listener,Speaker,Score);
@@ -221,6 +224,20 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  if(!bKnown||Delta!=0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
+  // Durable memory attached to the existing bounded relationship edge.
+  if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;
+  if(OutPreviousCount)*OutPreviousCount=R.SharedHistoryCount;
+  if(OutPreviousMask)*OutPreviousMask=R.SharedContextMask;
+  const FTCHARToUTF8 ContextText(*SharedContext.ToString());
+  if(bSharedActivity&&(Outcome==SocialOutcome::Ordinary||Outcome==SocialOutcome::Solidarity)
+     &&IsRememberableSharedContext(ContextText.Get())){
+   const int32 Count=AdvanceSharedHistory(R.SharedHistoryCount);
+   const int32 Mask=R.SharedContextMask|SharedContextBit(ContextText.Get());
+   if(R.LastSharedContext!=SharedContext||R.SharedHistoryCount!=Count||R.SharedContextMask!=Mask){
+    R.LastSharedContext=SharedContext;Session->bDirty=true;
+    R.SharedHistoryCount=Count;R.SharedContextMask=Mask;
+   }
+  }
   if(OutOutcome){
    if(Outcome==SocialOutcome::FriendlyConflict)*OutOutcome=FName(TEXT("FriendlyConflict"));
    else if(Outcome==SocialOutcome::Disappointment)*OutOutcome=FName(TEXT("Disappointment"));

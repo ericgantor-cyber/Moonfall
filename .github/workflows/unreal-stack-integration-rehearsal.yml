@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'tools/audit_development_stack_integration.py'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallWorldNPC.cpp'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.cpp'
       - '.github/workflows/unreal-stack-integration-rehearsal.yml'
   workflow_dispatch:
 permissions:

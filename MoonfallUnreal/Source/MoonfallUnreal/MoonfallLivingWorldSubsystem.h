@@ -37,7 +37,7 @@ public:
  bool CanShowRivalEncounter(FName Speaker,FName Listener) const;
  bool RecordRivalEncounter(FName Speaker,FName Listener);
  bool TryResidentTruce(FName Speaker,FName Listener,unsigned Roll);
- bool ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity=false,bool bWorkplace=false,unsigned Roll=1u,FName* OutOutcome=nullptr);
+ bool ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity=false,bool bWorkplace=false,unsigned Roll=1u,FName* OutOutcome=nullptr,FName SharedContext=NAME_None,FName* OutPreviousContext=nullptr,int32* OutPreviousCount=nullptr,int32* OutPreviousMask=nullptr);
  // Read-only selection lets the director skip neighbors who already know the news.
  FName FindUsefulRumor(FName Speaker,FName Listener,int32* OutPriority=nullptr) const;
  bool HasPriorityWarning(FName Speaker) const;

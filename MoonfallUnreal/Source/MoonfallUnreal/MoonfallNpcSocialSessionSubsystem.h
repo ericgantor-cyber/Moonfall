@@ -13,7 +13,7 @@ public:
  virtual void Deinitialize() override;
 private:
  friend class UMoonfallLivingWorldSubsystem;
- struct FRelationship { FName Other; int32 Score=0; double LastAmbientTrustAt=-1.0; };
+ struct FRelationship { FName Other; int32 Score=0; double LastAmbientTrustAt=-1.0; FName LastSharedContext=NAME_None; int32 SharedHistoryCount=0; int32 SharedContextMask=0; };
  TMap<FName,TArray<FRelationship>> Relationships;
  struct FDanger { int32 Region=-1; int64 ExpiresUtc=0; };
  TMap<FName,FDanger> DangerMemory;

@@ -5,6 +5,130 @@
 namespace MoonfallWorldPolicy {
 inline int Clamp(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
 inline int Relationship(int current,int delta){return Clamp(Clamp(current,-100,100)+Clamp(delta,-100,100),-100,100);}
+// Semantic facial/posture inputs only; never modify relationships or assets.
+struct ExpressionSignal { const char* Face; const char* Body; float Weight; };
+constexpr ExpressionSignal ResidentExpression(std::string_view reaction,std::string_view mood,bool alert){
+ if(alert||mood=="Afraid"||mood=="Vigilant")return {"Concern","Alert",.85f};
+ if(mood=="Hateful"||mood=="Resentful")return {"Frown","Guarded",.8f};
+ if(reaction=="Jealous")return {"Frown","Withdrawn",.65f};
+ if(reaction=="Annoyed")return {"Frown","Guarded",.7f};
+ if(reaction=="Tense"||mood=="Uneasy"||mood=="Wary")return {"Tension","Guarded",.6f};
+ if(reaction=="Concerned")return {"Concern","Attentive",.7f};
+ if(reaction=="Disappointed")return {"Sadness","Withdrawn",.65f};
+ if(reaction=="Reassured"||reaction=="Hopeful")return {"SoftSmile","Relaxed",.55f};
+ if(reaction=="Pleased"||mood=="Loyal")return {"Smile","Open",.7f};
+ if(reaction=="Comfortable"||mood=="Warm")return {"SoftSmile","Open",.45f};
+ return {"","",0.f};
+}
+inline float ExpressionFade(double remaining){
+ if(!std::isfinite(remaining)||remaining<=0.0)return 0.f;
+ return static_cast<float>(remaining>=2.0?1.0:remaining/2.0);
+}
+static_assert(std::string_view(ResidentExpression("Pleased","Loyal",true).Body)=="Alert");
+static_assert(std::string_view(ResidentExpression("Pleased","Hateful",false).Face)=="Frown");
+static_assert(ResidentExpression("","Calm",false).Weight==0.f);
+// Remember only a successfully shared, allowlisted activity; never infer events from trust.
+constexpr bool IsRememberableSharedContext(std::string_view context){
+ return context=="SharedMeal"||context=="Workplace"||context=="InnGathering"||context=="CommunityGathering"||context=="SharedInterest";
+}
+constexpr int SharedContextBit(std::string_view context){
+ return context=="SharedMeal"?1:context=="Workplace"?2:context=="InnGathering"?4:context=="CommunityGathering"?8:context=="SharedInterest"?16:0;
+}
+constexpr int SharedContextCount(int mask){
+ int count=0;for(int bit=1;bit<=16;bit*=2)if(mask&bit)++count;return count;
+}
+constexpr bool ValidSharedHistory(int count,int mask,int lastBit){
+ if(count<0||count>255||mask<0||mask>31)return false;
+ if(count==0)return mask==0&&lastBit==0;
+ return lastBit>0&&(lastBit&(lastBit-1))==0&&(mask&lastBit)!=0&&SharedContextCount(mask)<=count;
+}
+constexpr int AdvanceSharedHistory(int count){return count<255?count+1:255;}
+constexpr const char* RecallSharedHistory(int count,int mask,int mutual,bool ordinary,bool smallTalk,unsigned roll){
+ if(!ordinary||!smallTalk||mutual<60||roll%8u!=0u||count<5||count>255||mask<=0||mask>31||SharedContextCount(mask)>count)return "";
+ if(count>=8&&SharedContextCount(mask)>=3)return "Memory.LongHistory";
+ if(SharedContextCount(mask)==1){
+  if(mask==1)return "Memory.MealTradition";
+  if(mask==2)return "Memory.WorkTradition";
+  if(mask==4||mask==8)return "Memory.GatheringTradition";
+  if(mask==16)return "Memory.InterestTradition";
+ }
+ return "";
+}
+constexpr const char* RecallSharedContext(std::string_view previous,int mutual,bool ordinary,bool smallTalk,unsigned roll){
+ if(!ordinary||!smallTalk||mutual<25||roll%4u!=0u)return "";
+ if(previous=="SharedMeal")return "Memory.Meal";
+ if(previous=="Workplace")return "Memory.Work";
+ if(previous=="InnGathering"||previous=="CommunityGathering")return "Memory.Gathering";
+ if(previous=="SharedInterest")return "Memory.Interest";
+ return "";
+}
+// Presentation only: dialogue follows an already resolved social context.
+constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view context,unsigned variant){
+ const bool alt=variant%2u!=0u;
+ if(context=="Memory.LongHistory")return alt?"We've shared quite a few moments, haven't we?":"Funny how many things we've ended up doing together.";
+ if(context=="Memory.MealTradition")return alt?"Another meal together someday?":"We seem to have made a habit of sharing meals.";
+ if(context=="Memory.WorkTradition")return alt?"The work seems to keep bringing us together.":"Back to our old routine, then?";
+ if(context=="Memory.GatheringTradition")return alt?"We keep finding ourselves at the same gatherings.":"Another gathering would suit me.";
+ if(context=="Memory.InterestTradition")return alt?"We never quite run out of things to discuss.":"Our familiar subject again, is it?";
+ if(context=="Memory.Meal")return alt?"Remember when we shared a meal?":"We ought to share another meal sometime.";
+ if(context=="Memory.Work")return alt?"We've worked together before, haven't we?":"Good to have someone around who knows the work.";
+ if(context=="Memory.Gathering")return alt?"I enjoyed our last gathering.":"We should get together again sometime.";
+ if(context=="Memory.Interest")return alt?"I remember talking about that interest of ours.":"We should pick up where we left off sometime.";
+ if(context=="Warning")return alt?"Keep your eyes open. This is no idle rumor.":"Listen closely. This could matter.";
+ if(context=="News"){
+  if(tone=="Friend"||tone=="LoyalFriend")return alt?"Between friends, I wanted you to hear this first.":"I'd rather you heard it from me.";
+  if(tone=="Reserved")return alt?"Make of it what you will.":"I thought you ought to know. Nothing more.";
+  return alt?"Have a moment? There's news.":"Word has been going around.";
+ }
+ if(context=="Truce")return alt?"We could start again, slowly.":"Let's leave yesterday where it belongs.";
+ if(context=="Avoidance")return alt?"I'll keep to my side of the road.":"Best we leave each other be.";
+ if(context=="Disagreement"||context=="Rivalry")return alt?"That is not how I see it.":"We needn't agree on everything.";
+ if(context=="FriendlyConflict")return alt?"You're a stubborn one, even for a friend.":"Fine, we'll argue over supper.";
+ if(context=="Reconciliation")return alt?"Perhaps I judged too quickly.":"I'm willing to put that behind us.";
+ if(context=="Disappointment")return alt?"I had hoped for more.":"Give me a little time.";
+ if(context=="FriendlySupport"||context=="Solidarity")return alt?"You don't have to face it alone.":"I'll be here when you need me.";
+ if(tone=="Romantic"&&context=="Love")return alt?"Whatever tomorrow brings, I'm glad we're together.":"The best part of my day is finding you.";
+ if(tone=="Romantic"&&context=="Flirt")return alt?"Is that smile meant for me?":"You're making it rather hard to concentrate.";
+ if(context=="SharedMeal")return alt?"Pass the bread, would you?":"Good food makes the road feel shorter.";
+ if(context=="Workplace")return alt?"You call that a long day? Mine started yesterday.":"Save me a seat when the work is done.";
+ if(context=="CommunityGathering"||context=="InnGathering")return alt?"One more story before we turn in?":"The hearth's better with good company.";
+ if(context=="SharedInterest")return alt?"Show me that again sometime.":"There's always more to learn.";
+ if(tone=="Friend"||tone=="LoyalFriend")return alt?"The day's better with you around.":"Come by later. I'll put the kettle on.";
+ if(tone=="Familiar")return alt?"You always did have a good tale.":"What trouble have you found today?";
+ if(tone=="Reserved")return alt?"A quiet day would suit us both.":"I won't keep you long.";
+ return alt?"Seems there's always another chore.":"Here's hoping the weather holds.";
+}
+static_assert(std::string_view(PeerDialogueLine("Romantic","Flirt",0))!=PeerDialogueLine("Polite","Flirt",0),"Romantic context requires romantic tone");
+static_assert(std::string_view(PeerDialogueLine("Friend","Warning",0))==PeerDialogueLine("Reserved","Warning",0),"Urgency precedes relationship");
+static_assert(std::string_view(PeerDialogueLine("Friend","Workplace",0))!=PeerDialogueLine("Friend","SharedMeal",0),"Context changes dialogue");
+// Paired lines are presentation of the same verified exchange, not new AI turns.
+// Keep the opening's variant aligned with both subsequent lines.
+struct PeerReply { const char* Listener; const char* Closing; };
+constexpr PeerReply PeerConversationReply(std::string_view tone,std::string_view context,unsigned variant){
+ const bool alt=variant%2u!=0u;
+ if(tone=="Romantic"||tone=="Hateful"||tone=="Rival")return {"",""};
+ if(context=="SharedMeal")return alt?PeerReply{"Here you go. Still warm, too.","Much obliged."}:PeerReply{"And a full belly makes the next hill easier.","I'll drink to that."};
+ if(context=="Workplace")return alt?PeerReply{"Then you're overdue for a rest.","Tell that to the work."}:PeerReply{"Only if you leave some room by the fire.","You've got a deal."};
+ if(context=="CommunityGathering"||context=="InnGathering")return alt?PeerReply{"One more, but make it a good one.","You haven't heard the half of it."}:PeerReply{"Better than sitting out in the cold.","Stay a little longer, then."};
+ if(context=="SharedInterest")return alt?PeerReply{"Of course. We'll find some time.","I'd like that."}:PeerReply{"Even the old hands find something new.","That's what keeps me at it."};
+ if(context=="Memory.LongHistory")return alt?PeerReply{"More than I'd have expected.","Here's to the next one."}:PeerReply{"I'm glad we've had the chance.","So am I."};
+ if(context=="Memory.MealTradition")return alt?PeerReply{"Save me a place.","Of course."}:PeerReply{"A fine habit, if you ask me.","One worth keeping."};
+ if(context=="Memory.WorkTradition")return alt?PeerReply{"At least we know the routine.","That we do."}:PeerReply{"Seems so. We know how this goes.","Together, then."};
+ if(context=="Memory.GatheringTradition")return alt?PeerReply{"Good company tends to find good company.","I'll see you at the next."}:PeerReply{"Me too.","We'll find another occasion."};
+ if(context=="Memory.InterestTradition")return alt?PeerReply{"There's always something else to learn.","That's the spirit."}:PeerReply{"You know me well enough by now.","And I'm still curious."};
+ if(context=="Memory.Meal")return alt?PeerReply{"I do. Good to sit down together.","We'll make time again."}:PeerReply{"I'd like that.","Then we'll find a table."};
+ if(context=="Memory.Work")return alt?PeerReply{"We have, more than once perhaps.","Good to see you again."}:PeerReply{"It helps to know the company.","Agreed."};
+ if(context=="Memory.Gathering")return alt?PeerReply{"So did I.","Here's to another."}:PeerReply{"When we have a quiet evening.","I'll look forward to it."};
+ if(context=="Memory.Interest")return alt?PeerReply{"Yes, it was worth talking about.","Let's do it again."}:PeerReply{"I'd be glad to.","Another day, then."};
+ if(context!="SmallTalk")return {"",""};
+ if(tone=="Friend"||tone=="LoyalFriend")return alt?PeerReply{"Good to see you too, old friend.","Don't be a stranger."}:PeerReply{"I'll bring something to go with it.","Then I'll make enough for two."};
+ if(tone=="Familiar")return alt?PeerReply{"Only the sort worth telling.","I'm listening."}:PeerReply{"A little less than yesterday, thankfully.","That's progress."};
+ if(tone=="Reserved")return alt?PeerReply{"For once, we agree.","Then I'll leave you to it."}:PeerReply{"Fair enough.","Until another day."};
+ return alt?PeerReply{"And never quite enough daylight.","We'll manage somehow."}:PeerReply{"The clouds look kind enough.","Let's hope they stay that way."};
+}
+static_assert(std::string_view(PeerConversationReply("Friend","News",0).Listener).empty());
+static_assert(std::string_view(PeerConversationReply("Romantic","Love",1).Closing).empty());
+static_assert(!std::string_view(PeerConversationReply("Friend","SmallTalk",0).Listener).empty());
 // Ambient news earns modest familiarity, not forgiveness or automatic loyalty.
 inline int AmbientTrustDelta(int score,int confidence,double elapsed){
  if(score<0||score>=30||confidence<56||confidence>100||!std::isfinite(elapsed)||elapsed<60.0)return 0;
@@ -284,6 +408,19 @@ static_assert(SocialWillingness(PersonalityFor(1),0,false)>SocialWillingness(Per
 static_assert(SocialWillingness(PersonalityFor(2),60,true)>SocialWillingness(PersonalityFor(2),0,false),"Friends and shared interests encourage contact");
 static_assert(!ChoosesSocialContact(PersonalityFor(1),100,true,99),"Even friends sometimes decline");
 static_assert(ChoosesSocialContact(PersonalityFor(2),0,false,0)&&!ChoosesSocialContact(PersonalityFor(2),0,false,99),"Reserved residents have independent choices");
+// A third resident may listen to a public group conversation, never private
+// romance, warnings or disputes. All four directed relationships must permit it.
+constexpr bool MayJoinPublicConversation(bool publicContext,bool ordinary,bool safe,int a,int reverseA,int b,int reverseB,Personality profile,unsigned roll){
+ if(!publicContext||!ordinary||!safe||a<0||reverseA<0||b<0||reverseB<0)return false;
+ if(a<15&&b<15&&reverseA<15&&reverseB<15)return false;
+ const int weakest=a<b?a:b;
+ return ChoosesSocialContact(profile,weakest,true,roll);
+}
+constexpr const char* GroupListenerLine(std::string_view context,unsigned roll){
+ if(context=="SharedInterest")return roll%2u?"I'd like to hear how that turned out.":"Tell us a little more.";
+ if(context=="CommunityGathering")return roll%2u?"There is always room for another story.":"I'll stay for the next tale.";
+ return roll%2u?"Mind if I listen a while?":"Sounds like good company.";
+}
 enum class SocialReaction { Neutral, Pleased, Reassured, Annoyed, Comfortable, Tense, Disappointed };
 // Hostility is directed: resentment belongs to the resident who holds it.
  // A neutral recipient is wary, not automatically angry at the other resident.
@@ -498,8 +635,8 @@ static_assert(AffectionForChoice(8)==AffectionGesture::None&&AffectionChoiceLabe
 static_assert(AffectionForChoice(6)==AffectionGesture::Wave,"All seven choices");
 // Separate romance record: no quest, currency, or friendship XP rewards.
 enum class CourtshipStage { None, Interested, Courting, Partners };
-enum class CourtshipAction { Flirt, ShareStory, ShareMeal, WatchStars, Commit, End };
-constexpr int CourtshipActionCount=6;
+enum class CourtshipAction { Flirt, ShareStory, ShareMeal, WatchStars, Commit, End, PlayfulFlirt, ExpressLove };
+constexpr int CourtshipActionCount=8;
 constexpr bool ValidCourtship(bool hasPartner,int stage,int dates){
  return stage>=0&&stage<=3&&dates>=0&&dates<=7&&
      (hasPartner==(stage!=0))&&(stage>=2||dates==0)&&(stage!=3||dates==3||dates==5||dates==6||dates==7);
@@ -519,9 +656,84 @@ constexpr const char* CourtshipLabel(int choice){
  case 3:return "Talk about the night sky";
  case 4:return "Ask to become partners";
  case 5:return "End the relationship";
+ case 6:return "Flirt and compliment them";
+ case 7:return "Tell them you love them";
  default:return nullptr;
  }
 }
+// Repeatable romantic conversation never grants quest, bond or date credit.
+constexpr bool RomanticWordsAllowed(int choice,int stage,bool mutual,bool safe){
+ return mutual&&safe&&((choice==6&&stage>=1&&stage<=3)||(choice==7&&stage==3));
+}
+// Conversation is less intimate than physical touch. Established partners
+// can be verbally affectionate more often without implying consent to touch.
+constexpr unsigned RomanticConversationWillingness(Personality profile,int trust,int stage){
+ if(trust<0||stage<0||stage>3)return 0;
+ const unsigned base=AffectionWillingness(profile,trust,true);
+ const unsigned chance=base+(stage==3?15u:stage==2?10u:5u);
+ return chance>95u?95u:chance;
+}
+constexpr bool ChoosesRomanticConversation(Personality profile,int trust,int stage,unsigned roll){
+ return roll%100u<RomanticConversationWillingness(profile,trust,stage);
+}
+constexpr const char* RomanticReply(int choice,unsigned seed,Temperament kind){
+ const bool alternate=seed%2u!=0u;
+ if(choice==7){
+  switch(kind){
+   case Temperament::Warm:return alternate?"I love you too. Come tell me about your day.":"My favorite part of the day is seeing you.";
+   case Temperament::Reserved:return alternate?"I do not say it often, but I love you.":"With you, even silence feels like home.";
+   case Temperament::Patient:return alternate?"I love you. There is no hurry when we are together.":"Whatever the road brings, I am glad we share it.";
+   case Temperament::Proud:return alternate?"You have my heart, and I am proud to say it.":"I would choose you again.";
+   case Temperament::Dutiful:return alternate?"You are not a duty. You are the person I choose.":"I love you. Let us take care of each other.";
+   default:return alternate?"I love you too. I am glad we found each other.":"You mean so much to me. I love you.";
+  }
+ }
+ switch(kind){
+  case Temperament::Warm:return alternate?"There is that smile I was hoping to see.":"You always know how to brighten my day.";
+  case Temperament::Reserved:return alternate?"You make it surprisingly easy to forget my words.":"I was hoping you would come by.";
+  case Temperament::Patient:return alternate?"I could listen to you for hours.":"Stay a little longer, if you like.";
+  case Temperament::Proud:return alternate?"Flattery? You are getting rather good at that.":"Not everyone can make me blush, you know.";
+  case Temperament::Dutiful:return alternate?"I might make time for another conversation with you.":"You make even a busy day feel lighter.";
+  default:return alternate?"Careful, I might start looking forward to your compliments.":"I enjoy the way you make me feel.";
+ }
+}
+static_assert(!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0));
+static_assert(RomanticConversationWillingness(PersonalityFor(2),80,3)>AffectionWillingness(PersonalityFor(2),80,true));
+static_assert(RomanticConversationWillingness(PersonalityFor(1),100,3)<=95u);
+static_assert(std::string_view(RomanticReply(7,0,Temperament::Reserved))!=RomanticReply(7,0,Temperament::Warm));
+// Dates may be repeated for companionship, but only first experiences
+// contribute to the existing saved milestone mask.
+constexpr const char* SharedMomentReply(int choice,bool remembered,Temperament kind){
+ if(choice==1){
+  if(remembered)return kind==Temperament::Reserved?"I feel safe telling you things I rarely share.":"I love hearing more about your life. Tell me another story.";
+  return kind==Temperament::Proud?"There is more to me than my reputation. Let me tell you a story.":"Let us share a story from before we met.";
+ }
+ if(choice==2){
+  if(remembered)return kind==Temperament::Dutiful?"A quiet meal together makes the day's work worthwhile.":"Another evening together? I would love that.";
+  return "A meal and good conversation sound wonderful.";
+ }
+ if(choice==3){
+  if(remembered)return kind==Temperament::Patient?"We have all the time in the world to count the stars.":"The stars look beautiful tonight. I am glad you are here.";
+  return "Let us talk about the stars and the places we dream of seeing.";
+ }
+ return "";
+}
+constexpr bool CanEndCourtship(bool hasRelationship,bool withCurrentPartner){
+ return hasRelationship&&withCurrentPartner;
+}
+static_assert(!CanEndCourtship(true,false)&&CanEndCourtship(true,true));
+static_assert(std::string_view(SharedMomentReply(1,true,Temperament::Reserved))!=SharedMomentReply(1,false,Temperament::Reserved));
+enum class RomanticExchange { None, Flirt, Love };
+constexpr RomanticExchange PartnerWords(bool partners,int mutual,bool safe,bool willing,unsigned roll){
+ if(!partners||mutual<0||!safe||!willing)return RomanticExchange::None;
+ return roll%7u==0u?RomanticExchange::Love:roll%3u==0u?RomanticExchange::Flirt:RomanticExchange::None;
+}
+static_assert(RomanticWordsAllowed(6,1,true,true)&&!RomanticWordsAllowed(7,2,true,true));
+static_assert(RomanticWordsAllowed(7,3,true,true)&&!RomanticWordsAllowed(7,3,false,true));
+static_assert(PartnerWords(true,0,true,true,7)==RomanticExchange::Love);
+static_assert(PartnerWords(true,0,true,true,3)==RomanticExchange::Flirt);
+static_assert(PartnerWords(false,100,true,true,0)==RomanticExchange::None);
+static_assert(PartnerWords(true,-1,true,true,0)==RomanticExchange::None);
 constexpr bool CourtshipEligibleId(std::string_view id){
  return id=="inn_ashen_ember_guest_1"||id=="inn_ashen_ember_guest_2"||
         id=="inn_moonveil_leaf_guest_2"||id=="inn_moonveil_leaf_guest_3";

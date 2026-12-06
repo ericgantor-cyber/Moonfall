@@ -490,9 +490,24 @@ int main(){
         for guard in ("!bInConversation", "!bHoldCompanion", "!bCompanionDowned", "!bSheltering", "Regional==RegionRoutine::Normal", "StaffCue!=LastStaffPresentationCue"):
             self.assertIn(guard,cue)
         recovery=npc.split("void AMoonfallWorldNPC::RefreshActivityPresentation(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
-        for guard in ("NM_DedicatedServer","EMoonfallRigVisualTier::Minimal","HasPresentationCue(DesiredCue)","bActivityCueCompleted","ActivityCueRetryUntil"):
+        for guard in ("NM_DedicatedServer","EMoonfallRigVisualTier::Minimal","HasPresentationCue(PlaybackCue)","bActivityCueCompleted","ActivityCueRetryUntil"):
             self.assertIn(guard,recovery)
-        self.assertLess(recovery.index("StopPresentationCue(Previous)"),recovery.index("PlayPresentationCue(DesiredCue)"))
+        self.assertLess(recovery.index("StopPresentationCue(Previous)"),recovery.index("PlayPresentationCue(PlaybackCue)"))
+        self.assertIn("FName PlaybackCue=DesiredCue;",recovery)
+        self.assertIn("if(CharacterRig->HasPresentationCue(Candidate))PlaybackCue=Candidate;",recovery)
+        self.assertIn("ActiveActivityPresentationCue=PlaybackCue;",recovery)
+        self.assertIn("RepeatAmbientActivity(BaseCue.Get()",recovery)
+        self.assertIn("AmbientRepeatReady(Now,NextActivityCueAttempt)",recovery)
+        self.assertIn("IsPresentationCuePlaying(ActiveActivityPresentationCue)",recovery)
+        self.assertIn("NextActivityCueAttempt=Now+12.0;",recovery)
+        self.assertLess(recovery.index("UMoonfallSfxSubsystem::Emit("),recovery.index("if(bActivityCueCompleted)"))
+        self.assertLess(recovery.index("IsPresentationCuePlaying(ActiveActivityPresentationCue)"),recovery.index("PlayPresentationCue(PlaybackCue)"))
+        self.assertIn("GetAmbientSocialReaction().IsNone()",movement)
+        self.assertIn("if(!CalmCue.IsNone()&&CharacterRig->HasPresentationCue(CalmCue))DesiredCue=CalmCue;",movement)
+        self.assertIn('if(bNearHero&&LivingIntent==TEXT("Ready to Talk")&&HeroBond>=25)',movement)
+        self.assertIn("MoonfallNpcPolicy::BondGreeting(HeroBond,",movement)
+        self.assertLess(movement.index("DesiredCue=CalmCue;"),movement.index("MoonfallNpcPolicy::BondGreeting(HeroBond,"))
+        self.assertLess(movement.index("MoonfallNpcPolicy::BondGreeting(HeroBond,"),movement.index("RefreshActivityPresentation(DesiredCue,Now)"))
         self.assertIn("RefreshActivityPresentation(DesiredCue,Now)",movement)
         self.assertNotIn("SetTimer",recovery)
         for role in ("Inn.Cook","Inn.Prep","Inn.Clean","Inn.Linen","Inn.SetTables","Inn.Serve","Inn.Welcome"):
@@ -509,11 +524,11 @@ int main(){
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bool bInConversation=false",npc_h)
-        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead)",movement)
+        self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry)",movement)
         self.assertIn("PauseResidentMotion(",movement)
         self.assertIn("bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
-        self.assertIn("const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?",movement)
-        self.assertIn("FMath::Square(180.0):bNearHero",movement)
+        self.assertIn("const bool bPauseNearHero=bGuestCheckingIn?false:(bVisiting||bReturningFromInn||bCleanup)?",movement)
+        self.assertIn("FMath::Square(180.0)):bNearHero",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
@@ -549,7 +564,8 @@ int main(){
         self.assertNotIn("SocialCandidates.Reserve(",pulse)
         self.assertIn("!bCombatNearby && !Hero->bResidentContextOpen && !bTalking",pulse)
         self.assertIn("TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates",helper)
-        self.assertEqual(helper.count("Speaker->GetActorLocation()"),1)
+        self.assertEqual(helper.count("const FVector SpeakerLocation=Speaker->GetActorLocation();"),1)
+        self.assertIn("SafeSpeaker->GetActorLocation()",helper)
         self.assertIn("if (SpeakerLocation.ContainsNaN()) return;",helper)
         self.assertIn("!bCombatNearby && !Hero->bResidentContextOpen",pulse)
         self.assertIn("HeroLocation,false,180.f",pulse)
@@ -660,6 +676,29 @@ int main(){
         self.assertNotIn("MoonfallWorldSlot",session)
         self.assertNotIn("SetTimer",session)
 
+    def test_shared_context_save_migrates_without_inventing_history(self):
+        schema=(SRC/"MoonfallNpcSocialSave.h").read_text()
+        session=(SRC/"MoonfallNpcSocialSessionSubsystem.cpp").read_text()
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        load=session.split("void UMoonfallNpcSocialSessionSubsystem::InitializePersistence",1)[1].split("bool UMoonfallNpcSocialSessionSubsystem::Flush",1)[0]
+        flush=session.split("bool UMoonfallNpcSocialSessionSubsystem::Flush",1)[1].split("bool UMoonfallNpcSocialSessionSubsystem::ResetLedger",1)[0]
+        self.assertIn("UPROPERTY(SaveGame) FName LastSharedContext=NAME_None;",schema)
+        self.assertIn("Save->Version!=1&&Save->Version!=2&&Save->Version!=3&&Save->Version!=4",load)
+        self.assertIn("Save->Version>=3?Entry.LastSharedContext:NAME_None",load)
+        self.assertIn("if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get())){bValid=false;break;}",load)
+        self.assertIn("FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds(),SharedContext,HistoryCount,ContextMask}",load)
+        self.assertIn("if(Save->Version>=2)",load)
+        self.assertIn("Save->Version=4;",flush)
+        self.assertIn("Entry.LastSharedContext=R.LastSharedContext;",flush)
+        self.assertIn("Save->Version>=4?Entry.SharedHistoryCount:(LastBit?1:0)",load)
+        self.assertIn("ValidSharedHistory(HistoryCount,ContextMask,LastBit)",load)
+        self.assertIn("Entry.SharedHistoryCount=R.SharedHistoryCount;Entry.SharedContextMask=R.SharedContextMask;",flush)
+        self.assertIn("R.SharedHistoryCount=Count;R.SharedContextMask=Mask;",world)
+        self.assertLess(flush.index("IsRememberableSharedContext("),flush.index("SaveGameToSlot("))
+        self.assertIn("R.LastSharedContext!=SharedContext",world)
+        self.assertIn("R.LastSharedContext=SharedContext;Session->bDirty=true;",world)
+        self.assertNotIn("SetTimer",session)
+
     def test_v27_emotional_state_preserves_quest_and_dialogue_authority(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         header=(SRC/"MoonfallWorldNPC.h").read_text()
@@ -748,6 +787,10 @@ int main(){
         self.assertIn("Row<2?0:Row>=7?6:Row-1",bounds)
         self.assertIn("PanelWidth-34.f",bounds)
         self.assertIn("122.f+(bResidentTopicsMenu?48.f:0.f)+VisualRow*Pitch",bounds)
+        self.assertIn("345.f+53.f*(GetResidentContextVisualRowCount()-3)+(bResidentTopicsMenu?48.f:0.f)",hero)
+        self.assertIn("(PanelHeight-134.f-(bResidentTopicsMenu?48.f:0.f))/GetResidentContextVisualRowCount()",hero)
+        self.assertIn("337.f+53.f*(Hero->GetResidentContextVisualRowCount()-3)+(Hero->bResidentTopicsMenu?48.f:0.f)",panel)
+        self.assertNotIn("122.f+VisualRow*Pitch",bounds)
         self.assertIn("Y+Pitch-10.f",bounds)
         nav=hero.split("bool AMoonfallHeroPawn::NavigateResidentContextHorizontal(",1)[1].split("\n}",1)[0]
         self.assertIn("ResidentContextSelection==1||ResidentContextSelection==8",nav)
@@ -1750,10 +1793,24 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("bSameFloorAsHero=FMath::Abs(HeroLocation.Z-GetActorLocation().Z)<=120.0",move)
+        self.assertIn("bSameFloorAsHero&&FVector::DistSquared2D",move)
+        self.assertIn("ExistingGround.ImpactNormal.Z<0.7",move)
+        self.assertIn("Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z",move)
+        self.assertIn("ActualMove.SizeSquared2D()>1.0",move)
+        self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("RecordAnimationStep(AnimationBefore,Now,.4)"))
+        self.assertIn("bMoving||bTravelPending)DesiredCue=NAME_None;",move)
+        self.assertIn("bTravelPending?State::Idle",move)
+        self.assertEqual(move.count("UpdateActivityPose(true,false,true);return;"),3)
+        self.assertLess(move.index("RefreshActivityPresentation(NAME_None,Now)"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("RecordAnimationStep(AnimationBefore,Now,.4)"),move.index("UpdateActivityPose(!bMoved,false,true)"))
+        self.assertNotIn("SetAnimationState(EMoonfallAnimationState::Walk,Now)",move)
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
-        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
-        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
+        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(Move,true)"))
         self.assertNotIn("SetTimer(",move)
 
     def test_morality_visuals_use_existing_throttled_opt_in_rig(self):
@@ -2796,8 +2853,9 @@ int main(){
         session=(SRC/"MoonfallNpcSocialSessionSubsystem.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        self.assertIn("Save->Version!=1&&Save->Version!=2",session)
-        self.assertIn("Save->Version=2;",session)
+        self.assertIn("Save->Version!=1&&Save->Version!=2&&Save->Version!=3&&Save->Version!=4",session)
+        self.assertIn("Save->Version=4;",session)
+        self.assertIn("if(Save->Version>=2)",session)
         self.assertIn("TArray<FMoonfallSavedNpcDanger> DangerEntries",schema)
         self.assertIn("Save->DangerEntries.Num()>MaxObservers",session)
         self.assertIn("CandidateDanger.Contains(Entry.Resident)",session)
@@ -2840,7 +2898,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bRoutineHome||bMaid||bCook||bInnkeeper||bVisiting||bReturningFromInn||bGuest||bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
@@ -2985,6 +3043,24 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("!bSameSettlement||Speaker->bAmbientVisitor||Other->bAmbientVisitor",helper)
         self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("Society->ShareCasualConversation("))
         self.assertIn("OnAmbientConversation",helper)
+        self.assertIn("PeerDialogueLine(",helper)
+        self.assertIn("SetPeerLine(Tone,SpeechContext);",helper)
+        self.assertIn("Roll,&Outcome,SelectedContext,&PreviousSharedContext",helper)
+        self.assertIn("RecallSharedContext(PreviousContextText.Get(),Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll)",helper)
+        self.assertIn("RecallSharedHistory(PreviousSharedCount,PreviousSharedMask,Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll)",helper)
+        self.assertIn("if(*History)SpeechContext=FName(UTF8_TO_TCHAR(History));",helper)
+        self.assertLess(helper.index("Society->ShareCasualConversation("),helper.index("RecallSharedContext("))
+        self.assertIn("if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;",source)
+        self.assertIn("const unsigned LineVariant=SpeakerSeed+ChoiceWindow;",helper)
+        self.assertIn("PeerConversationReply(ToneText.Get(),ContextText.Get(),LineVariant)",helper)
+        self.assertIn("Speaker->LastPeerReplyLine=*Reply.Listener?",helper)
+        self.assertIn("Speaker->LastPeerClosingLine=*Reply.Closing?",helper)
+        self.assertIn("Observer->LastPeerReplyLine=FText::GetEmpty();Observer->LastPeerClosingLine=FText::GetEmpty();",helper)
+        self.assertLess(helper.index("Speaker->LastPeerClosingLine="),helper.index("Speaker->OnAmbientConversation("))
+        self.assertIn('SetPeerLine(FName(TEXT("Romantic")),Cue);',helper)
+        self.assertIn("SelectedNewsPriority>=156",helper)
+        self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("SetPeerLine(NewsTone,"))
+        self.assertNotIn("LastSpokenLine",helper)
         casual = source.split("bool UMoonfallLivingWorldSubsystem::CanShareCasualConversation(",1)[1].split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning",1)[0]
         for token in ("Attitude<=-20","R.Score>-20","Time-R.LastAmbientTrustAt>=60.0","Relationships.Num()<512","List->Num()<64","SocialExchangeDelta(Score,bSharedActivity,Outcome,Profile)","AdjustNpcRelationship(Listener,Speaker,Delta)"):
             self.assertIn(token,casual)
@@ -3026,6 +3102,9 @@ class ResidentResolutionContract(unittest.TestCase):
         for token in ("Profile.Courage","Profile.Sociability","Profile.Diligence","GetSocialTemperament() const"):
             self.assertIn(token,npc)
         self.assertIn("ResidentPersonalitySeed(StableId.Get())",npc)
+        self.assertIn('Context.prioritizeHomeRoutine=SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone();',npc)
+        self.assertIn("Context.hour=ResidentHour(Context.hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()),Context.prioritizeHomeRoutine);",npc)
+        self.assertLess(npc.index("Context.hour=ResidentHour("),npc.index("const Action Intent=Decide(Context);"))
         self.assertIn("ResidentPersonalitySeed(StableId.Get())",society)
         self.assertIn("ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll,Profile)",society)
         self.assertIn("Context.canDefend=bGuard",npc)
@@ -3064,7 +3143,7 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('LivingIntent=TEXT("Taking a Quiet Break");bRoutineHome=true;',npc)
         self.assertIn("AmbitionDailyInterest(InterestSeed,Day)",npc)
         self.assertIn("AmbitionLeisure(InterestSeed,Day)",npc)
-        choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bVisiting=",1)[0]
+        choice=npc.split("// Only optional evening outings are discretionary.",1)[1].split("const bool bOrderVisit=",1)[0]
         self.assertIn("if(Patron==PatronActivity::Drink||Patron==PatronActivity::Socialize)",choice)
         self.assertIn("DailyEveningChoice(ChoiceSeed,Day,Patron==PatronActivity::Drink)",choice)
         self.assertIn("WantsEveningInn",policy)
@@ -3163,6 +3242,47 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("CourtshipActionCount+2",hero)
         self.assertIn("CourtshipLabel(I)",hud)
         self.assertIn("ValidCourtship",policy)
+
+    def test_shared_romantic_moments_repeat_without_milestones(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        self.assertIn("!CanEndCourtship(true,false)",policy)
+        self.assertLess(action.index("CanEndCourtship("),action.index("if(!bConfirmCourtshipEnd)"))
+        first=action.split("if(Choice==0){",1)[1].split("}else if(Choice>=1",1)[0]
+        self.assertLess(first.index("ChoosesRomanticConversation"),first.index("CourtshipResident=Resident->ResidentId"))
+        self.assertIn("SharedMomentReply(Choice,bRemembered,Profile.Kind)",action)
+        repeat=action.split("if(CourtshipDates&Bit){",1)[1].split("CourtshipStage=FMath::Max",1)[0]
+        for token in ("LastCourtshipActionAt=Now", "PresentAffection", "return Reply"):
+            self.assertIn(token,repeat)
+        for token in ("CourtshipDates|=", "ChangeResidentBond", "SaveWorldProgress"):
+            self.assertNotIn(token,repeat)
+
+    def test_romantic_words_are_mutual_repeatable_and_do_not_award_progress(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
+        self.assertIn("CourtshipActionCount=8;",policy)
+        self.assertIn("RomanticWordsAllowed(7,3,true,true)",policy)
+        self.assertIn("!RomanticWordsAllowed(7,2,true,true)",policy)
+        self.assertIn("PartnerWords(false,100,true,true,0)==RomanticExchange::None",policy)
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        words=action.split("if(Choice>=6){",1)[1].split("if(Choice==0){",1)[0]
+        for token in ("RomanticWordsAllowed", "GetEmotionalState", "ChoosesRomanticConversation", "LastCourtshipActionAt=Now", "RecordAffectionCooldown", "RomanticReply", "PresentAffection"):
+            self.assertIn(token,words)
+        for token in ("SaveWorldProgress", "CourtshipStage=", "CourtshipDates|=", "ChangeResidentBond"):
+            self.assertNotIn(token,words)
+        self.assertIn("RomanticReply(Choice,Roll,Profile.Kind)",words)
+        self.assertIn("RomanticConversationWillingness",policy)
+        self.assertIn("!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0)",policy)
+        self.assertIn("const bool bMutualWords=bRomantic&&bSafeGesture",mode)
+        self.assertIn("ChoosesRomanticConversation(SpeakerProfile,TouchTrust,3",mode)
+        self.assertIn("ChoosesRomanticConversation(ListenerProfile,TouchTrust,3",mode)
+        self.assertIn("PartnerWords(bRomantic,Mutual,",mode)
+        self.assertIn("Words==RomanticExchange::Love",mode)
+        self.assertIn("FString Names[10]",hud)
+        self.assertIn("CourtshipActionCount+1",hud)
 
     def test_personal_hatred_and_reconciliation_are_saved_and_gate_affection(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
@@ -3422,7 +3542,14 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn('TEXT("Jealous")',witness)
         self.assertIn("bEmpathyWindow",witness)
         self.assertIn("ResolveWitnessEmpathy(SocialResult,Attachment,ReverseAttachment,OtherTrust,ReverseOtherTrust,ObserverProfile,WitnessRoll)",witness)
-        self.assertIn("if(!bJealous&&Empathy==WitnessEmpathy::None)continue;",witness)
+        self.assertIn("if(!bJealous&&Empathy==WitnessEmpathy::None&&!bGroup)continue;",witness)
+        self.assertIn("MayJoinPublicConversation(bPublicGroup",witness)
+        self.assertIn("if(bGroup)GroupListener=Observer;",witness)
+        self.assertIn("!bJealousyWindow&&!bEmpathyWindow",witness)
+        self.assertIn("ChoosesSocialContact(SpeakerProfile,ReverseAttachment",witness)
+        self.assertIn("ChoosesSocialContact(ListenerProfile,ReverseOtherTrust",witness)
+        self.assertIn("Observer->OnAmbientGroupListener",mode)
+        self.assertNotIn("ShareCasualConversation(",witness)
         self.assertIn("WitnessEmpathy::Concerned",policy)
         self.assertIn("WitnessEmpathy::Hopeful",policy)
         self.assertIn("a<0||reverseA<0||b<0||reverseB<0",policy)

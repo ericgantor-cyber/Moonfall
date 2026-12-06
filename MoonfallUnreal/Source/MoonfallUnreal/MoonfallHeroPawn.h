@@ -516,6 +516,11 @@ public:
  float GetInnDrinkSecondsRemaining() const;
  FString GetInnDrinkStatus() const;
  FString GetInnServiceLabel(int32 Choice) const;
+ FString GetInnPantryStatus() const;
+ AMoonfallWorldNPC* ResolveInnPantry() const;
+ mutable TWeakObjectPtr<AMoonfallWorldNPC> CachedInnPantry;
+ mutable TWeakObjectPtr<AMoonfallWorldNPC> CachedPantryFocus;
+ mutable double NextPantryLookup=0.0;
  bool ChooseInnService(int32 Choice);
  // Optional authored splash, dropped-food and cleanup presentation.
  // This event never changes currency, inventory, recovery or collision.
@@ -524,6 +529,7 @@ public:
  // Optional summoned hearth-chef, floating utensils and meal VFX; never grants resources.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnArcaneMealServed(AMoonfallWorldNPC* FoodProvider,int32 MealChoice);
+ bool bInnServiceInProgress=false;
  int32 PendingInnService=INDEX_NONE;
  double InnConfirmAfter=0.0;
  int64 InnConfirmWallet=-1;
