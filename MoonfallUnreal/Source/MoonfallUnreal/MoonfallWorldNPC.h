@@ -131,6 +131,10 @@ public:
  // Optional presentation hook for successful NPC-to-NPC exchanges.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientNewsShared(FName ListenerId,FText ListenerName);
+ // Last verified peer-news utterance for ambient subtitles/audio bindings.
+ // Separate from player conversation and quest greetings; no gameplay state.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastAmbientNewsLine;
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
