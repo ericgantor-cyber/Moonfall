@@ -32,6 +32,7 @@
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundConcurrency.h"
+#include "NiagaraSystem.h"
 #include "Engine/World.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -433,6 +434,11 @@ void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,
   LastImpactSoundAt=Now;
   UGameplayStatics::PlaySoundAtLocation(this,Sound->Get(),SoundLocation,1.f,1.f,0.f,
       ImpactSoundAttenuation.Get(),ImpactSoundConcurrency.Get());
+ }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+ if(const auto* Effect=ImpactEffects.Find(OutcomeName);Effect&&IsValid(Effect->Get())){
+  if(auto* Viewer=Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this,0));IsValid(Viewer))
+   Viewer->TryPlayEnemyImpactFX(Effect->Get(),SoundLocation);
  }
  if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
  const FName Cue(UTF8_TO_TCHAR(MoonfallAttackOutcome::RigCue(Outcome)));
@@ -1129,7 +1135,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       if (IsValid(this) && !IsActorBeingDestroyed() && Health > 0.f) {
        if (bParried) ApplyPostureDamage(ParryPostureDamage);
        else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
-       if(IsValid(this)&&!IsActorBeingDestroyed())PublishAttackImpact(Outcome,FName(TEXT("Aquatic")),ActualDamage);
+       if(IsValid(this)&&!IsActorBeingDestroyed())PublishAttackImpact(Outcome,FName(TEXT("Aquatic")),ActualDamage,&Target);
       }
      } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Aquatic")),0.f);
      return;
@@ -1598,8 +1604,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      OnEnemyAttack();
     }
     if(!IsValid(this)||IsActorBeingDestroyed())return;
-    PublishAttackImpact(Outcome,FName(TEXT("Melee")),ActualDamage);
-   } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Melee")),0.f);
+    PublishAttackImpact(Outcome,FName(TEXT("Melee")),ActualDamage,&HeroPosition);
+   } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Melee")),0.f,&SightHit.ImpactPoint);
   } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Melee")),0.f);
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
   if (bComboSecondHitPending) {
