@@ -1,5 +1,6 @@
 #include "MoonfallNpcSocialSessionSubsystem.h"
 #include "MoonfallNpcSocialSave.h"
+#include "MoonfallLivingWorldPolicy.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/DateTime.h"
@@ -23,7 +24,7 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
   bAnyExisting=true;
   const auto* Save=Cast<UMoonfallNpcSocialSave>(UGameplayStatics::LoadGameFromSlot(SocialSlots[Slot],0));
   if(!Save)continue;
-  if(Save->Version!=1&&Save->Version!=2){bWriteBlocked=true;continue;}
+  if(Save->Version!=1&&Save->Version!=2&&Save->Version!=3){bWriteBlocked=true;continue;}
   if(Save->Generation<=0||Save->Entries.Num()>MaxObservers*MaxPerObserver)continue;
   decltype(Relationships) Candidate;
   bool bValid=true;
@@ -36,10 +37,15 @@ void UMoonfallNpcSocialSessionSubsystem::InitializePersistence(bool bAllowDisk){
     bValid=false;break;
    }
    // Use a new monotonic timestamp on load; restarting cannot bypass the cooldown.
-   List->Add(FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds()});
+   const FName SharedContext=Save->Version>=3?Entry.LastSharedContext:NAME_None;
+   if(!SharedContext.IsNone()){
+    const FTCHARToUTF8 ContextText(*SharedContext.ToString());
+    if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get())){bValid=false;break;}
+   }
+   List->Add(FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds(),SharedContext});
   }
   decltype(DangerMemory) CandidateDanger;
-  if(Save->Version==2){
+  if(Save->Version>=2){
    const int64 NowUtc=FDateTime::UtcNow().ToUnixTimestamp();
    if(Save->DangerEntries.Num()>MaxObservers)bValid=false;
    if(bValid)for(const auto& Entry:Save->DangerEntries){
@@ -67,10 +73,16 @@ bool UMoonfallNpcSocialSessionSubsystem::Flush(bool bForce){
  if(Generation>=std::numeric_limits<int64>::max())return false;
  auto* Save=NewObject<UMoonfallNpcSocialSave>();
  Save->Generation=Generation+1;
- Save->Version=2;
+ Save->Version=3;
  for(const auto& Pair:Relationships)for(const auto& R:Pair.Value){
   FMoonfallSavedNpcRelationship Entry;
-  Entry.Observer=Pair.Key;Entry.Other=R.Other;Entry.Score=R.Score;Save->Entries.Add(Entry);
+  Entry.Observer=Pair.Key;Entry.Other=R.Other;Entry.Score=R.Score;
+  if(!R.LastSharedContext.IsNone()){
+   const FTCHARToUTF8 ContextText(*R.LastSharedContext.ToString());
+   if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get()))return false;
+   Entry.LastSharedContext=R.LastSharedContext;
+  }
+  Save->Entries.Add(Entry);
  }
  const int64 NowUtc=FDateTime::UtcNow().ToUnixTimestamp();
  for(auto It=DangerMemory.CreateIterator();It;++It){
