@@ -11338,6 +11338,9 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
  FString Reply;
  if(Choice==5){
   if(CourtshipResident.IsNone())return TEXT("You are not in a relationship.");
+  if(!CanEndCourtship(!CourtshipResident.IsNone(),CourtshipResident==Resident->ResidentId)){
+   bConfirmCourtshipEnd=false;return TEXT("Speak with your current romantic partner to end that relationship.");
+  }
   if(!bConfirmCourtshipEnd){bConfirmCourtshipEnd=true;return TEXT("Choose End the relationship again to confirm. You can change your mind.");}
   CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
  }else{
@@ -11371,15 +11374,29 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
   }
   if(Choice==0){
    if(CourtshipStage!=0)return TEXT("We have already talked about our feelings.");
+   const auto Mood=Resident->GetEmotionalState(this);
+   if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+    return TEXT("This is not a good time to discuss romance.");
+   const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+   if(!ChoosesRomanticConversation(PersonalityFor(Seed),Resident->GetBondWithHero(this),0,
+       PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),19u))){
+    LastCourtshipActionAt=Now;return TEXT("I am not ready for romance right now.");
+   }
    CourtshipResident=Resident->ResidentId;CourtshipStage=1;Reply=TEXT("I would like to get to know you better, too.");
   }else if(Choice>=1&&Choice<=3){
    if(CourtshipStage==0)return TEXT("Let us talk about our feelings first.");
    const int32 Bit=DateBit(Choice);
-   if(CourtshipDates&Bit)return TEXT("I remember that time we shared. Let us try something different.");
+   const auto Profile=PersonalityFor(ResidentPersonalitySeed(Id.Get()));
+   const bool bRemembered=(CourtshipDates&Bit)!=0;
+   Reply=UTF8_TO_TCHAR(SharedMomentReply(Choice,bRemembered,Profile.Kind));
+   if(CourtshipDates&Bit){
+    // Companionship can be repeated without awarding another milestone.
+    LastCourtshipActionAt=Now;
+    Resident->RecordAffectionCooldown();
+    Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+    return Reply;
+   }
    CourtshipStage=FMath::Max(2,CourtshipStage);CourtshipDates|=Bit;
-   Reply=Choice==1?TEXT("We share stories about our lives and listen to each other."):
-     Choice==2?TEXT("I would enjoy sharing a meal with you. We talk about what makes a good evening."):
-     TEXT("We talk about the constellations and places we hope to see someday.");
   }else{
    if(CourtshipStage!=2||DateCount(CourtshipDates)<2)return TEXT("I would like us to share more time before making that commitment.");
    CourtshipStage=3;Reply=TEXT("Yes. I would like us to be partners.");
