@@ -3343,9 +3343,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_boss_batch_recovery_preserves_staggers_and_bounds_cooldowns(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        self.assertIn("FMath::IsFinite(AttackCooldown) ? FMath::Clamp(AttackCooldown, 0.65f, 10.f) : 1.f", tick)
+        policy = (ROOT / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallBossPhasePolicy.h").read_text()
+        self.assertIn("std::isfinite(Base)?std::fmax(.65f,std::fmin(10.f,Base)):1.f", policy)
+        self.assertIn("MoonfallBossPhase::AttackRecovery(", tick)
+        self.assertIn("!bDivineSignatureActive && !bComboSecondHitActive", tick)
         self.assertIn("NextAttackAt = FMath::Max(FMath::IsFinite(NextAttackAt) ? NextAttackAt : Now, AttackRecoveryAt);", tick)
-        self.assertLess(tick.index("const float RecoveryCooldown"), tick.index("const FVector ImpactDirection"))
+        self.assertLess(tick.index("const float AttackRecoveryAt"), tick.index("const FVector ImpactDirection"))
 
     def test_boss_batch_validates_attack_damage_before_dodge_or_parry(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
