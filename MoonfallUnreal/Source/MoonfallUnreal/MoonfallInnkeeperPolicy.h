@@ -73,16 +73,20 @@ static_assert(GuestArrival(false,true,12.f,10.f)==GuestArrivalStage::Reception);
 static_assert(GuestArrival(false,true,13.f,10.f)==GuestArrivalStage::Assigned);
 static_assert(GuestArrival(true,false,0.f,-1.f)==GuestArrivalStage::Assigned);
 // Lodging is a noncombat routine: arrive, change out of travel clothes, rest.
-enum class LodgingStage { Dressed, Changing, Resting };
+enum class LodgingStage { Dressed, Changing, Relaxing, Resting };
 constexpr float LodgingChangeSeconds=4.f;
+constexpr float LodgingRelaxSeconds=6.f;
 constexpr LodgingStage LodgingAt(bool safeAtLodging,float now,float started){
  if(!safeAtLodging||!(now>=0.f&&now<100000000.f))return LodgingStage::Dressed;
  return !(started>=0.f&&started<=now)||now-started<LodgingChangeSeconds
-     ?LodgingStage::Changing:LodgingStage::Resting;
+     ?LodgingStage::Changing:now-started<LodgingChangeSeconds+LodgingRelaxSeconds
+     ?LodgingStage::Relaxing:LodgingStage::Resting;
 }
 static_assert(LodgingAt(true,10.f,-1.f)==LodgingStage::Changing);
 static_assert(LodgingAt(true,13.f,10.f)==LodgingStage::Changing);
-static_assert(LodgingAt(true,14.f,10.f)==LodgingStage::Resting);
+static_assert(LodgingAt(true,14.f,10.f)==LodgingStage::Relaxing);
+static_assert(LodgingAt(true,19.f,10.f)==LodgingStage::Relaxing);
+static_assert(LodgingAt(true,20.f,10.f)==LodgingStage::Resting);
 static_assert(LodgingAt(false,14.f,10.f)==LodgingStage::Dressed);
 static_assert(LodgingAt(true,9.f,10.f)==LodgingStage::Changing);
 enum class PatronActivity { None, Meal, Drink, Socialize };
