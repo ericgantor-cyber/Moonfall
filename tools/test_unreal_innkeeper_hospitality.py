@@ -69,12 +69,17 @@ class InnkeeperIntegration(unittest.TestCase):
         for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "Inn->ResidentId==ParentInn", "Inn->SettlementId==Resident->SettlementId", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
             self.assertIn(token,service)
         self.assertLess(service.index("GetInnPortions(DrinkNow)"),service.index("Candidate.Debit(Price(Choice))"))
-        accounting="Owner->RecordInnService(StockService,DrinkNow,false)"
-        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index(accounting))
-        self.assertLess(service.index(accounting),service.index("UMoonfallSfxSubsystem::Emit("))
-        self.assertLess(service.index(accounting),service.index("OnHealthChanged(Health,MaxHealth)"))
-        self.assertLess(service.index(accounting),service.index("Owner->OnInnServiceCompleted(StockService)"))
-        self.assertEqual(service.count("Owner->RecordInnService("),1)
+        accounting="Owner->CommitInnService(StockService,DrinkNow"
+        self.assertLess(service.index(accounting),service.index("if(!SaveWorldProgress())"))
+        gate=service.index("if(!bPantryRecorded)return Fail(")
+        self.assertLess(service.index("if(!SaveWorldProgress())"),gate)
+        for reward in ("Health=NewHealth;", "UMoonfallSfxSubsystem::Emit(", "OnHealthChanged(Health,MaxHealth)", "Owner->OnInnServiceCompleted(StockService)"):
+            self.assertLess(gate,service.index(reward))
+        self.assertEqual(service.count(accounting),1)
+        transaction=npc.split("bool AMoonfallWorldNPC::CommitInnService(",1)[1].split("void AMoonfallWorldNPC::AdvanceNutrition(",1)[0]
+        self.assertLess(transaction.index("RecordInnService(Service,Now,false)"),transaction.index("if(!CommitPayment())"))
+        self.assertIn("TGuardValue<bool> StockGuard",transaction)
+        self.assertIn("InnStockCycle=PreviousCycle;InnPortionsRemaining=PreviousPortions;InnGuestsServed=PreviousGuests;",transaction)
         self.assertIn("if(bNotify)OnInnServiceCompleted(Service);",npc)
         self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
 
