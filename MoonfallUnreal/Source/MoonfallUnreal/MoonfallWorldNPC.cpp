@@ -1016,6 +1016,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Reserve exactly one portion per resident per scheduled meal/drink window.
  // Temporary interruptions and repeated simulation pulses do not consume again.
  bool bWaitingForPantry=false;
+ auto PantryWait=MoonfallInn::EPatronWait::Unavailable;
  if(bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)){
   const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
   const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
@@ -1025,6 +1026,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&InnPantry->GetWorld()==GetWorld()&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false))
     LastServedInnVisit=Visit;
    else bWaitingForPantry=true;
+   if(bWaitingForPantry&&IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()
+      &&InnPantry->GetWorld()==GetWorld()&&InnPantry->SettlementId==SettlementId){
+    const float WindowEnd=Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f;
+    const float VisitRemaining=FMath::Clamp((WindowEnd-PatronHour)*30.f,0.f,60.f);
+    PantryWait=MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining);
+   }
   }
  }
  // Event attendance is derived only from an actually reached gathering station.
@@ -1048,6 +1055,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   bReturningFromInn=true;
   LivingIntent=!bAtInn?TEXT("Visiting Inn"):bWaitingForPantry?TEXT("Waiting for Inn Supplies"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
       Patron==PatronActivity::Drink?TEXT("Drinking at Inn"):TEXT("Socializing at Inn");
+  if(bWaitingForPantry){
+   switch(PantryWait){
+    case MoonfallInn::EPatronWait::Finishing:LivingIntent=TEXT("Waiting for Batch to Finish");break;
+    case MoonfallInn::EPatronWait::WithinVisit:LivingIntent=TEXT("Waiting for Inn Restock");break;
+    case MoonfallInn::EPatronWait::AfterVisit:LivingIntent=TEXT("Inn Service Delayed");break;
+    default:break;
+   }
+  }
  }else if(bReturningFromInn&&!bInConversation&&!bHoldCompanion){
   if(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0))bReturningFromInn=false;
   else if(bSafePatron)LivingIntent=TEXT("Returning from Inn");
