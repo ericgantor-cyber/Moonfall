@@ -409,6 +409,15 @@ void AMoonfallEnemy::ShowDivineFootprint()
  DivineFootprintMesh->SetVisibility(DivineFootprintMesh->GetInstanceCount()>0);
 }
 
+void AMoonfallEnemy::PublishAttackImpact(MoonfallAttackOutcome::EResult Outcome,FName AttackKind,float HealthDamage)
+{
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetNetMode()==NM_DedicatedServer
+    ||!FMath::IsFinite(Health)||Health<=0.f)return;
+ const float Actual=Outcome==MoonfallAttackOutcome::EResult::Hit&&FMath::IsFinite(HealthDamage)
+     ? FMath::Max(0.f,HealthDamage):0.f;
+ OnAttackImpactResolved(FName(UTF8_TO_TCHAR(MoonfallAttackOutcome::PresentationName(Outcome))),AttackKind,Actual);
+}
+
 void AMoonfallEnemy::CancelDivineSignature() {
  ClearDivineFootprint();
  if (!bDivineSignatureActive) return;
@@ -1099,6 +1108,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       if (IsValid(this) && !IsActorBeingDestroyed() && Health > 0.f) {
        if (bParried) ApplyPostureDamage(ParryPostureDamage);
        else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
+       if(IsValid(this)&&!IsActorBeingDestroyed())PublishAttackImpact(Outcome,FName(TEXT("Aquatic")),ActualDamage);
       }
      }
      return;
@@ -1566,6 +1576,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     } else if (MoonfallAttackOutcome::MayPlayHitSound(Outcome)) {
      OnEnemyAttack();
     }
+    if(!IsValid(this)||IsActorBeingDestroyed())return;
+    PublishAttackImpact(Outcome,FName(TEXT("Melee")),ActualDamage);
+    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
    }
   }
   if (bComboSecondHitPending) {
