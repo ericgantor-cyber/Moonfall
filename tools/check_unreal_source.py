@@ -8679,7 +8679,11 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         atlas.index("if (Slot == NearestKnownDungeonSlot)"))
         self.assertIn("FMath::Sqrt(NearestKnownDungeonDistanceSq) * 0.01f", atlas)
         self.assertIn("m straight line", atlas)
-        self.assertIn("No discovered, uncleared dungeon in selected region", atlas)
+        self.assertIn("MoonfallWorldQuest::ActionHint(2*Selected,Seen,Defeated)", atlas)
+        self.assertIn("Hint.KnownBosses>0", atlas)
+        self.assertIn("Known boss remaining | distance unavailable", atlas)
+        self.assertIn("Explore: %d entrances remain undiscovered", atlas)
+        self.assertIn("Region complete | All 5 bosses defeated", atlas)
         self.assertIn('DrawText(TEXT("N")', atlas)
         self.assertNotIn('DrawText(TEXT("ME")', atlas)
 
