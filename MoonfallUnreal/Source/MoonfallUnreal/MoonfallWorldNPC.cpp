@@ -631,6 +631,16 @@ bool AMoonfallWorldNPC::CanPrepareInnBatch(float Now) const{
  return HasAuthority()&&!IsActorBeingDestroyed()&&!bResidentDefeated&&IsInnkeeper()
     &&!bInnStockTransactionInProgress&&MoonfallInn::Supplement(GetInnPortions(Now),MoonfallInn::Cycle(Now),LastInnCookBatchCycle)>0;
 }
+float AMoonfallWorldNPC::GetInnCookPrepRemaining(float Now) const{
+ const auto* Cook=PantryActiveCook.Get();
+ if(!CanPrepareInnBatch(Now)||!IsValid(Cook)||Cook->IsActorBeingDestroyed()||Cook->bResidentDefeated
+    ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId
+    ||Cook->PantryPrepOwner.Get()!=this||Cook->PantryPrepCycle!=MoonfallInn::Cycle(Now)
+    ||!MoonfallInn::PrepContinuous(Now,Cook->PantryPrepStart,Cook->PantryPrepLast)
+    ||Cook->LivingIntent!=TEXT("Preparing Pantry Supplies"))return -1.f;
+ // A completed time estimate does not guarantee a serving until the next pulse.
+ return FMath::Max(0.f,MoonfallInn::CookSeconds-(Now-Cook->PantryPrepStart));
+}
 bool AMoonfallWorldNPC::ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now){
  if(!CanPrepareInnBatch(Now)||!IsValid(Cook)||Cook->IsActorBeingDestroyed()||Cook->bResidentDefeated
     ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId||Cook->bAmbientVisitor
@@ -639,7 +649,7 @@ bool AMoonfallWorldNPC::ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float
  const int32 Batch=MoonfallInn::Supplement(Stock,Cycle,LastInnCookBatchCycle);
  if(Batch<=0)return false;
  InnStockCycle=Cycle;InnPortionsRemaining=FMath::Min(MoonfallInn::Capacity,Stock+Batch);
- LastInnCookBatchCycle=Cycle;
+ LastInnCookBatchCycle=Cycle;PantryActiveCook.Reset();
  return true;
 }
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
@@ -898,6 +908,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      PantryPrepOwner=InnPantry;PantryPrepCycle=Cycle;PantryPrepStart=Now;
     }
     PantryPrepLast=Now;
+    InnPantry->PantryActiveCook=this;
     if(Now-PantryPrepStart>=MoonfallInn::CookSeconds&&InnPantry->ReplenishInnFromCook(this,Now))
      bPreparingBatch=false;
    }
