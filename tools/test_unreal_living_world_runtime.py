@@ -467,7 +467,7 @@ int main(){
         self.assertIn("bool bInConversation=false",npc_h)
         self.assertIn("bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion)",movement)
         self.assertIn("PauseResidentMotion(",movement)
-        self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch",movement)
+        self.assertIn("bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch",movement)
         self.assertIn("if (MoonfallLivingSimulation::PauseResidentMotion(",movement)
         self.assertIn("inConversation || (nearHero && !sheltering && !holdingPost)",policy)
         self.assertIn("NPC->AdvanceLivingRoutine(Now,HeroLocation,",mode)
@@ -490,6 +490,52 @@ int main(){
         self.assertIn("bSheltering || bHoldPost || bRoutineHome",movement)
         self.assertLess(movement.index("PauseResidentMotion("),movement.index("AddActorWorldOffset("))
         self.assertNotIn("TActorIterator",movement)
+        self.assertNotIn("SetTimer",movement)
+
+    def test_citizen_routine_animation_preserves_movement_and_urgent_cues(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        helper=npc.split("void AMoonfallWorldNPC::UpdateRoutinePresentation(",1)[1].split(
+            "void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
+            "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("NM_DedicatedServer",helper)
+        self.assertIn("EMoonfallRigVisualTier::Minimal",helper)
+        self.assertIn("if(Cue!=RequestedRoutinePresentationCue)",helper)
+        self.assertIn("Now<NextRoutineCueAttemptAt&&NextRoutineCueAttemptAt-Now<=12.0",helper)
+        self.assertIn("NextRoutineCueAttemptAt=Now+4.0;",helper)
+        self.assertIn("NextRoutineCueAttemptAt=Now+12.0;",helper)
+        self.assertLess(helper.index("if(Cue.IsNone()"),helper.index("PlayPresentationCue(Cue)"))
+        self.assertLess(helper.index("NextRoutineCueAttemptAt=Now+4.0;"),helper.index("PlayPresentationCue(Cue)"))
+        self.assertNotIn("SetTimer",helper)
+        self.assertLess(helper.index("StopPresentationCue(Previous)"),helper.index("PlayPresentationCue(Cue)"))
+        for cue in ("Sleep","Eat","Work","Socialize","Idle","Attentive","Guard.Watch","Scout.Survey"):
+            self.assertIn('TEXT("Routine.'+cue+'")',movement)
+        self.assertIn("!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",movement)
+        self.assertLess(movement.index("if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None)"),
+                        movement.index("CharacterRig->PlayPresentationCue(Cue)"))
+        self.assertIn("bRoutineHome&&!bAtHome?NAME_None:RoutineCue",movement)
+        self.assertLess(movement.index("if (Step.SizeSquared2D()"),movement.index("UpdateRoutinePresentation(NAME_None);",movement.index("if (Step.SizeSquared2D()")))
+        self.assertIn("bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation",movement)
+        self.assertIn('if(LivingIntent==TEXT("On Duty"))RoutineCue=FName(TEXT("Routine.Guard.Watch"))',movement)
+        self.assertIn('if(!bGuide&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")))',movement)
+        self.assertIn('else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))',movement)
+        self.assertIn("Regional==RegionRoutine::Normal",movement)
+        self.assertIn("GestureVariant(Type,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId))",movement)
+        self.assertIn("if(CharacterRig->HasPresentationCue(Candidate))RoutineCue=Candidate;",movement)
+        self.assertIn("Gesture Type=Gesture::None;",movement)
+        self.assertIn("MoonfallNpcPolicy::NearbyHero(",movement)
+        self.assertIn("HeroLocation.Z-GetActorLocation().Z",movement)
+        self.assertIn("Context.playerNearby=bNearHero;",movement)
+        self.assertIn("if(Type==Gesture::Attentive&&bNearHero)",movement)
+        self.assertIn("BondGreeting(HeroBond,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),GetTypeHash(ResidentId))",movement)
+        self.assertLess(movement.index("GestureVariant(Type"),movement.index("BondGreeting(HeroBond"))
+        self.assertLess(movement.index("BondGreeting(HeroBond"),movement.index("PauseResidentMotion("))
+        self.assertIn("ServiceCue(Service,ServicePhase,ResidentHash)",movement)
+        self.assertIn("ServiceVariant(Service,ServicePhase,ResidentHash)",movement)
+        self.assertLess(movement.index("ServiceCue(Service,ServicePhase,ResidentHash)"),movement.index("ServiceVariant(Service,ServicePhase,ResidentHash)"))
+        self.assertLess(movement.index("if(bRoutinePresentationAllowed)"),movement.index("ServiceVariant(Service,ServicePhase,ResidentHash)"))
+        self.assertLess(movement.index("if(bRoutinePresentationAllowed)"),movement.index("GestureVariant(Type"))
+        self.assertLess(movement.index("GestureVariant(Type"),movement.index("PauseResidentMotion("))
         self.assertNotIn("SetTimer",movement)
 
     def test_v27_bounded_social_rumors(self):
@@ -525,6 +571,19 @@ int main(){
         self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("OnAmbientNewsShared("))
         self.assertNotIn("OnDialogueStarted(",helper)
         self.assertNotIn("LastSpokenLine",helper)
+        self.assertIn("BestSpeakerTrust=Attitude;",helper)
+        self.assertIn("BestListenerTrust=ListenerAttitude;",helper)
+        self.assertIn("AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,BestPriority)",helper)
+        self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("Speaker->LastAmbientNewsLine="))
+        self.assertLess(helper.index("Speaker->LastAmbientNewsLine="),helper.index("OnAmbientNewsShared("))
+        self.assertNotIn("AdjustNpcRelationship(",helper)
+        self.assertIn("if(!bHasNews&&(bPriorityTurn",helper)
+        self.assertIn("CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))",helper)
+        self.assertIn("BanterElapsed(Other)<30.0",helper)
+        self.assertIn("if(BestTier==0)",helper)
+        self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("OnAmbientBanter("))
+        self.assertLess(helper.index("Listener->LastAmbientBanterAt=SocialNow;"),helper.index("OnAmbientBanter("))
+        self.assertLess(helper.index("OnAmbientBanter("),helper.index("Society->ShareUsefulRumor"))
         selector=subsystem.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[0]
         self.assertNotIn("StoreRumor(",selector)
@@ -533,10 +592,14 @@ int main(){
         self.assertIn("return BestId;",selector)
         share=subsystem.split("bool UMoonfallLivingWorldSubsystem::ShareUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
-        self.assertIn("Attitude<=-20",share)
-        self.assertIn("R.bCrime||R.ExpiresAt<=Time",share)
-        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",share)
-        self.assertIn("RelayRumor(Speaker,Listener,BestId)",share)
+        self.assertIn("Attitude<=-20||ListenerAttitude<=-20",selector)
+        self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",selector)
+        self.assertIn("!MoonfallRumorMemory::OrdinaryRelay(R.bCrime,R.bWitnessReport,R.Confidence,R.Hops)",selector)
+        self.assertIn("Known.bDirectWitness||Known.bWitnessReport||Known.Confidence>=Confidence",selector)
+        rumor_policy=(SRC/"MoonfallRumorMemoryPolicy.h").read_text()
+        self.assertIn("Expiry>Now",rumor_policy)
+        self.assertIn("!Crime&&!Report",rumor_policy)
+        self.assertLess(share.index("FindUsefulRumor(Speaker,Listener)"),share.index("RelayRumor(Speaker,Listener,BestId)"))
 
     def test_v27_news_trust_requires_new_successful_transfer(self):
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
@@ -1201,11 +1264,14 @@ int main(){
         subsystem=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         report=subsystem.split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::ReportWitnessToGuard(",1)[0]
-        for condition in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1",
-                          "R.Confidence<40","R.ExpiresAt<=Time","NearbyCombat_",
-                          "FMath::Square(1800.0)"):
+        for condition in ("R.bCrime","R.bDirectWitness","R.bWitnessReport","R.Hops<1","R.Hops>3",
+                          "R.ExpiresAt-Time","NearbyCombat_","FVector::DistSquared(Location,R.Location)",
+                          "MoonfallGuardReports::Valid(Candidate,false)","MoonfallGuardReports::Prefer(Candidate,Best,false)"):
             self.assertIn(condition,report)
-        self.assertIn("R.Confidence>Report.Confidence",report)
+        policy=(SRC/"MoonfallGuardReportPolicy.h").read_text()
+        for condition in ("C.Confidence>=40&&C.Confidence<=75","C.Remaining>0.0","WatchRadius=1800.0",
+                          "C.DistanceSq<=WatchRadius*WatchRadius","A.Confidence>B.Confidence"):
+            self.assertIn(condition,policy)
         movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split(
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bReviewingCombatReport=false;",movement)
@@ -1407,7 +1473,8 @@ int main(){
         self.assertIn("Visitor->FinishSpawning(SpawnTransform);",pulse)
         self.assertLess(pulse.index("Visitor->bAmbientVisitor=true;"),
                         pulse.index("Visitor->FinishSpawning(SpawnTransform);"))
-        self.assertIn("if (!IsValid(Spawned)) return;",pulse)
+        self.assertIn("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())",pulse)
+        self.assertLess(pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())"),pulse.index("ActiveAmbientEncounter=Spawned;"))
         self.assertIn("if (!bAmbientVisitor)",npc)
         self.assertIn("if (!IsValid(Resident) || Resident->IsActorBeingDestroyed()",mode)
         self.assertNotIn("GetAllActorsOfClass(",mode)
@@ -1681,7 +1748,10 @@ int main(){
         self.assertIn("!Enemy->IsActorBeingDestroyed()",enemy)
         self.assertIn("FMath::IsFinite(Enemy->Health) && Enemy->Health>0.f",enemy)
         self.assertIn("else Enemy->Destroy();",enemy)
-        self.assertLess(pulse.index("if (Spawned->IsActorBeingDestroyed()) return;"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+        self.assertLess(pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())"),pulse.index("ActiveAmbientEncounter=Spawned;"))
+        rejection=pulse.split("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())",1)[1].split("}",1)[0]
+        self.assertIn("DeferFailedPlacement();",rejection)
+        self.assertIn("return;",rejection)
 
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1704,11 +1774,40 @@ int main(){
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}",move)
         self.assertIn("const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);",move)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",move)
         self.assertIn("const FVector End=Start+SafeStep;",move)
-        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
-        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
+        self.assertIn("Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()",move)
+        self.assertIn("ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()",move)
+        self.assertIn("ExistingGround.ImpactNormal.Z<0.7",move)
+        self.assertEqual(move.count("LineTraceSingleByChannel("),3)
+        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertIn("FVector Move=SafeStep;",move)
+        self.assertIn("Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;",move)
+        self.assertLess(move.index("Move.Z=Hit.ImpactPoint.Z"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("const FVector ActualMove=GetActorLocation()-MoveStart;"))
+        self.assertIn("bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0",move)
+        self.assertIn("Facing.Yaw=FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
+        self.assertLess(move.index("ActualMove.SizeSquared2D()>1.0"),move.index("SetActorRotation(Facing)"))
         self.assertNotIn("SetTimer(",move)
+
+    def test_resident_recent_motion_is_actual_bounded_and_read_only(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        header=(SRC/"MoonfallWorldNPC.h").read_text()
+        getter=npc.split("bool AMoonfallWorldNPC::GetRecentRoutineMotion(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
+        move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("bool GetRecentRoutineMotion(FVector& LocalDisplacement, float& SecondsSinceStep) const;",header)
+        self.assertIn("LocalDisplacement=FVector::ZeroVector;",getter)
+        self.assertIn("SecondsSinceStep=0.f;",getter)
+        self.assertIn("Age<0.0||Age>0.5",getter)
+        self.assertIn("UnrotateVector(LastRoutineWorldDisplacement)",getter)
+        self.assertIn("Local.SizeSquared2D()<=1.0",getter)
+        self.assertLess(move.index("LastRoutineMotionAt=-1.0;"),move.index("if (bResidentDefeated"))
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("LastRoutineWorldDisplacement=ActualMove;"))
+        self.assertLess(move.index("ActualMove.SizeSquared2D()>1.0"),move.index("LastRoutineWorldDisplacement=ActualMove;"))
+        self.assertIn("GetNetMode()!=NM_DedicatedServer&&GetWorld()",move)
+        self.assertNotIn("SetTimer",getter)
+        self.assertNotIn("SetActor",getter)
 
     def test_morality_visuals_use_existing_throttled_opt_in_rig(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -1846,7 +1945,7 @@ int main(){
         self.assertIn("Card.TabWidth*Card.TabCount",ui)
         self.assertIn("if(bPoliticalPage)",hud)
         self.assertIn("REGIONAL GOVERNMENT",hud)
-        self.assertIn("Now-SupplyEscortLastNearbyAt>=20.f",mode)
+        self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
         self.assertIn("SUPPLY ESCORT %d%%",mode)
 
     def test_supply_escort_rewards_are_once_per_region_and_saved(self):
@@ -1858,8 +1957,17 @@ int main(){
         self.assertIn("EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)",policy)
         self.assertIn("RegionalEscortRewardMask=0",save)
         self.assertIn("RegionalEscortRewardMask=Save->RegionalEscortRewardMask",hero)
-        self.assertIn("if(RegionalEscortRewardMask&Bit)return false",hero)
-        self.assertIn("if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}",hero)
+        reward=hero.split("bool AMoonfallHeroPawn::AwardSupplyEscortCoins(",1)[1].split("double AMoonfallHeroPawn::GetCelestialClockSeconds",1)[0]
+        self.assertIn("const bool bPaid=!(BeforeMask&Bit)",reward)
+        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before))",reward)
+        self.assertIn("RegionalEscortRewardMask|=Bit",reward)
+        self.assertIn("BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false",reward)
+        self.assertLess(reward.index("MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice"),reward.index("if(!SaveWorldProgress())"))
+        rollback=reward.split("if(!SaveWorldProgress())",1)[1].split("return bPaid;",1)[0]
+        for token in ("WalletCopper=Before","RegionalEscortRewardMask=BeforeMask","MoralityAlignment=BeforeAlignment","return false;"):
+            self.assertIn(token,rollback)
+        self.assertNotIn("if(!Wallet.Credit",reward)
+        self.assertEqual(reward.count("SaveWorldProgress()"),1)
         self.assertIn("SupplyEscortOwner.Get()==Hero",mode)
         self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",mode)
         self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion)",mode)
@@ -1873,11 +1981,36 @@ int main(){
         self.assertIn("!CanAdvanceCaravan(EWeather::Clear,0,true,false)",policy)
         self.assertIn("DeliveredSupplyPressure(2)==0",policy)
         self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
-        arrival=mode.split("if(bArrived){",1)[1].split("Trader->Greeting",1)[0]
+        arrival=mode.split("if(bArrived&&!AfterMove.ContainsNaN()",1)[1].split("Trader->Greeting",1)[0]
+        self.assertIn("MoonfallSupplyEscort::Arrived(",arrival)
+        self.assertIn("AfterMove.Z-ActiveSupplyDestination.Z",arrival)
+        escort=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        self.assertIn("Distance<=40.0",escort)
+        self.assertIn("std::abs(Height)<=150.0",escort)
+        self.assertIn("Expiry>Now",escort)
+        self.assertIn("20.0-(Now-LastNearby)",escort)
+        self.assertIn("std::ceil(Remaining)",escort)
+        self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
+        hint=mode.split("FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(",1)[1].split("void AMoonfallUnrealGameMode::RegisterLivingResident",1)[0]
+        for token in ("RETURN %ds","WEATHER HOLD","DANGER HOLD","ROUTE UNAVAILABLE",
+                      "MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)",
+                      "MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)","ActiveSupplyRegion<DungeonZoneCount"):
+            self.assertIn(token,hint)
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
-        self.assertIn("Now<ActiveAmbientExpiresAt",mode)
+        self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
         self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
+        movement=mode.split("const int32 MovingRegion=ActiveSupplyRegion;",1)[1].split("if(bArrived&&!AfterMove.ContainsNaN()",1)[0]
+        for guard in ("ActiveSupplyRegion!=MovingRegion","ActiveSupplyRegion>=DungeonZoneCount",
+                      "ActiveSupplyDestination!=MovingDestination","ActiveAmbientExpiresAt!=MovingExpiry",
+                      "MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt)"):
+            self.assertLess(movement.index(guard),movement.index("++SupplyEscortTotalSteps"))
+        self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("AwardSupplyEscortCoins("))
+        self.assertLess(arrival.index("SupplyEscortTotalSteps=0"),arrival.index("AwardSupplyEscortCoins("))
+        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion);",1)[1]
+        for guard in ("IsActorBeingDestroyed()","GetWorld()!=World","ActiveAmbientEncounter.Get()!=Trader",
+                      "ActiveSupplyRegion!=INDEX_NONE","UGameplayStatics::GetPlayerPawn(this,0)!=Hero"):
+            self.assertLess(post.index(guard),post.index('Trader->LivingIntent=TEXT("Delivery complete")'))
 
     def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
@@ -2179,7 +2312,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         refresh=npc.split("void AMoonfallWorldNPC::RefreshLocalWelfare(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
-        for token in ("NextLocalWelfareRefreshAt=Now+5.f","GetSettlementWelfareScore(ResidentId)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
+        for token in ("NextLocalWelfareRefreshAt=Now+5.f","LocalWelfareScore=ResolveSettlementWelfare(Hero)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
             self.assertIn(token,refresh)
         for forbidden in ("SetTimer","SpawnActor","SaveWorldProgress","TActorIterator"):
             self.assertNotIn(forbidden,refresh)
@@ -2197,7 +2330,12 @@ int main(){
             self.assertIn(token,welfare)
         for forbidden in ("SaveWorldProgress","MoralityAlignment","FactionReputation","ResolvedMoralityChoices.Add","TActorIterator"):
             self.assertNotIn(forbidden,welfare)
-        self.assertIn("WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId))",npc)
+        resolver=npc.split("int32 AMoonfallWorldNPC::ResolveSettlementWelfare(",1)[1].split("void AMoonfallWorldNPC::RefreshLocalWelfare",1)[0]
+        self.assertIn("Hero->GetSettlementWelfareScore(ResidentId)",resolver)
+        self.assertIn("MoonfallChronicle::RecordedEnding(",resolver)
+        self.assertLess(resolver.index("MoonfallChronicle::RecordedEnding("),resolver.index("Hero->GetRegionalPoliticalWelfare("))
+        self.assertIn("MoonfallSettlementMood::CombinedScore(Local,Political)",resolver)
+        self.assertIn("WelfareForDeeds(ResolveSettlementWelfare(Hero))",npc)
         for tier in ("Distressed","Strained","Recovering","Thriving"):
             self.assertIn("SettlementWelfare::"+tier,npc)
 
@@ -2347,6 +2485,71 @@ int main(){
         self.assertIn("bool bEssentialQuestGiver=false;",header)
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
+
+    def test_attackable_supply_caravans_do_not_remove_essential_protection(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        protection=npc.split("bool AMoonfallWorldNPC::IsProtectedResident() const",1)[1].split("float AMoonfallWorldNPC::TakeDamage",1)[0]
+        self.assertIn("bAmbientVisitor&&bSupplyCaravan&&ResidentId.IsNone()",protection)
+        self.assertIn('SocialRole==FName(TEXT("Merchant"))&&!bAttackableCaravan',protection)
+        for guard in ("bQuestContract","bEssentialQuestGiver",'TEXT("QuestGiver")','TEXT("Blacksmith")','TEXT("Innkeeper")'):
+            self.assertIn(guard,protection)
+        self.assertIn("if(bAmbientVisitor&&bSupplyCaravan&&bCaravanRaided)return false;",npc)
+        raid=mode.split("void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(",1)[1].split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort",1)[0]
+        for guard in ("ActiveAmbientEncounter.Get()!=Trader","!Trader->bAmbientVisitor","!Trader->bSupplyCaravan","Trader->bCaravanRaided)return;"):
+            self.assertLess(raid.index(guard),raid.index("Trader->bCaravanRaided=true;"))
+        self.assertLess(raid.index("Trader->bCaravanRaided=true;"),raid.index("ClampPressure("))
+        self.assertIn("ActiveSupplyRegion<DungeonZoneCount",raid)
+        self.assertIn("ActiveSupplyRegion=INDEX_NONE",raid)
+        self.assertIn("SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;",raid)
+        self.assertNotIn("AwardSupplyEscortCoins(",raid)
+        self.assertIn("if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return FString();",mode)
+        self.assertNotIn("CARAVAN ATTACKED | DELIVERY CANCELLED",mode)
+        self.assertLess(mode.index("Trader->bSupplyCaravan=true;"),mode.index("ActiveSupplyRegion=Region;"))
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit",1)[0]
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
+        self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
+        self.assertLess(hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+
+    def test_caravan_raid_rewards_commit_atomically_with_resident_death(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit(",1)[0]
+        self.assertIn("bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone()",hit)
+        for token in ("TGuardValue<bool> TransactionGuard","WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper)",
+                      "PreviousDrops<512","RollEquipmentCode(false,false)","ValidMoonfallItemCode(Code)",
+                      "PendingWorldLoot.Add(CaravanDrop)"):
+            self.assertLess(hit.index(token),hit.index("if(!SaveWorldProgress())"))
+        rollback=hit.split("if(!SaveWorldProgress())",1)[1].split("Resident->bResidentDefeated=true",1)[0]
+        for token in ("MoralityAlignment=PreviousAlignment","WalletCopper=PreviousWallet",
+                      "PendingWorldLoot.SetNum(PreviousDrops)","return 0.f;"):
+            self.assertIn(token,rollback)
+        self.assertLess(hit.index("Resident->bResidentDefeated=true"),hit.index("SpawnActor<AMoonfallGroundLoot>"))
+        self.assertLess(hit.index("SetPersistentDropId(CaravanDrop.DropId)"),hit.index("InitializeLoot(CaravanDrop.ItemCode)"))
+        self.assertNotIn("SpawnGroundEquipmentDrop(",hit)
+        self.assertNotIn("AwardEquipmentDrop(",hit)
+        self.assertEqual(hit.count("SaveWorldProgress()"),1)
+        self.assertIn("bFirstCaravanAttack=bCaravanLoot&&!Resident->bCaravanRaided",hit)
+        self.assertIn("if(bWouldKill||bFirstCaravanAttack)",hit)
+        self.assertLess(hit.index("if(bFirstCaravanAttack)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(MoralityAlignment,-10,true)"),hit.index("if(!SaveWorldProgress())"))
+        self.assertIn("if(bWouldKill&&bCaravanLoot)",hit)
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Resident->bCaravanRaided=true;"))
+        self.assertIn("if(bWouldKill)Resident->bResidentDefeated=true;",hit)
+
+    def test_raided_caravan_retreat_uses_existing_bounded_pulse(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        policy=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
+        retreat=mode.split("// A surviving raided trader retreats",1)[1].split("if(SupplyEscortOwner.IsValid())",1)[0]
+        for token in ("Trader->bAmbientVisitor","Trader->bSupplyCaravan","Trader->bCaravanRaided",
+                      "Trader->GetResidentCombatHealth()>0.f","MoonfallSupplyEscort::ShouldRetreat(",
+                      "(Position-HeroLocation).GetSafeNormal2D()","Position+Away*350.f,Now,25.f,100.f",
+                      "ActiveAmbientEncounter.Get()!=Trader"):
+            self.assertIn(token,retreat)
+        for token in ("Live(Now,Expiry)","DistanceSq<1000.0*1000.0","std::abs(Height)<=150.0"):
+            self.assertIn(token,policy)
+        for forbidden in ("SpawnActor","SetTimer","ActiveAmbientExpiresAt=","AwardSupplyEscortCoins("):
+            self.assertNotIn(forbidden,retreat)
+        self.assertNotIn("CARAVAN ATTACKED | TRADER FLEEING",mode)
 
     def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2623,11 +2826,16 @@ int main(){
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         evidence=world.split("bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(",1)[1].split("bool UMoonfallLivingWorldSubsystem::RegisterEncounter(",1)[0]
-        for token in ("!R.bCrime","R.ExpiresAt<=Time","ResidentCrime_",
+        for token in ("!R.bCrime","R.ExpiresAt-Time","ResidentCrime_",
                       "R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100",
                       "!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90",
-                      "if(!bDirect&&!bReported)continue;", "FMath::Square(1800.0)"):
+                      "if(!bDirect&&!bReported)continue;", "FVector::DistSquared(Home,R.Location)",
+                      "MoonfallGuardReports::Valid(Candidate,true)"):
             self.assertIn(token,evidence)
+        guard_policy=(SRC/"MoonfallGuardReportPolicy.h").read_text()
+        for token in ("WatchRadius=1800.0","C.DistanceSq<=WatchRadius*WatchRadius","C.Remaining>0.0",
+                      "std::isfinite(C.Remaining)","C.Confidence==90||C.Confidence==100"):
+            self.assertIn(token,guard_policy)
         move=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("bGuard&&bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion",move)
         self.assertIn('LivingIntent=TEXT("Investigating Crime")',move)
@@ -2784,7 +2992,10 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
-        self.assertIn("Speaker->SettlementId.IsNone()",helper)
+        eligible=helper.split("const auto Eligible=",1)[1].split("};",1)[0]
+        self.assertIn("!Resident->SettlementId.IsNone()",eligible)
+        self.assertIn("if (!Eligible(Speaker)) return;",helper)
+        self.assertIn("if (!Eligible(Other)",helper)
         self.assertIn("!Speaker->FactionId.IsNone()",helper)
         self.assertIn("GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude)",helper)
         self.assertIn("FMath::Square(300.0)",helper)
@@ -2801,7 +3012,7 @@ int main(){
             self.assertIn(guard,lookup)
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bSheltering&&!bHoldPost",routine)
-        self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
+        self.assertIn("if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
         self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))

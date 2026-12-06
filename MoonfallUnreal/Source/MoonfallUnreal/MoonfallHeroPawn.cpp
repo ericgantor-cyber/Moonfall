@@ -4306,10 +4306,17 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
   return 0.f;
  }
  const bool bWouldKill=After<=0.f;
- if(bWouldKill){
+ const bool bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone();
+ const bool bFirstCaravanAttack=bCaravanLoot&&!Resident->bCaravanRaided;
+ FMoonfallWorldLootRecord CaravanDrop;
+ bool bCaravanDropSaved=false;
+ if(bWouldKill||bFirstCaravanAttack){
+  if(bWorldProgressSaveInProgress||bWorldProgressLoadInProgress||bMerchantSaleInProgress
+     ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return 0.f;
+  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
   // Transient visitors have no stable identity; never persist their deaths.
   FName DeathKey=NAME_None;
-  if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
+  if(bWouldKill&&!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
    const FString Id=Resident->ResidentId.ToString();
    if(Id.Len()>82||ResolvedMoralityChoices.Num()>=1024){
     return 0.f;
@@ -4319,24 +4326,79 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
    ResolvedMoralityChoices.Add(DeathKey,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty));
   }
   const int32 PreviousAlignment=MoralityAlignment;
-  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
+  if(bWouldKill)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
       PreviousAlignment,true,false,false,25);
+  // Initiating a raid is evil even if the trader escapes. Charge once per
+  // caravan, and only after a confirmed hit can be committed to the save.
+  if(bFirstCaravanAttack)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(MoralityAlignment,-10,true);
+  const int64 PreviousWallet=WalletCopper;
+  const int32 PreviousDrops=PendingWorldLoot.Num();
+  if(bWouldKill&&bCaravanLoot){
+   // A small coin reward and one normal equipment roll, never an enemy XP
+   // or elite/boss reward. Reserve the cargo in the same save as morality.
+   WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper);
+   const FVector DropLocation=Resident->GetActorLocation()+FVector(0,0,45.f);
+   const FName LevelId(*UGameplayStatics::GetCurrentLevelName(this,true));
+   if(PreviousDrops<512&&!LevelId.IsNone()&&!DropLocation.ContainsNaN()&&DropLocation.SizeSquared()<1.0e14f){
+    const int32 OldAffix=LastLootAffix,OldSlot=LastLootSlot,OldRarity=LastLootRarity,
+       OldTier=LastLootTier,OldUpgrade=LastLootUpgrade;
+    const int32 Code=RollEquipmentCode(false,false);
+    // Last-loot presentation is updated only by actual collection.
+    LastLootAffix=OldAffix;LastLootSlot=OldSlot;LastLootRarity=OldRarity;
+    LastLootTier=OldTier;LastLootUpgrade=OldUpgrade;
+    const FGuid DropId=FGuid::NewGuid();
+    if(ValidMoonfallItemCode(Code)&&DropId.IsValid()
+       &&!PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==DropId;})){
+     CaravanDrop.DropId=DropId;CaravanDrop.ItemCode=Code;CaravanDrop.LevelId=LevelId;CaravanDrop.Location=DropLocation;
+     PendingWorldLoot.Add(CaravanDrop);
+     bCaravanDropSaved=true;
+    }
+   }
+  }
   if(!SaveWorldProgress()){
    MoralityAlignment=PreviousAlignment;
+   WalletCopper=PreviousWallet;
+   PendingWorldLoot.SetNum(PreviousDrops);
    if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
    return 0.f;
   }
-  Resident->bResidentDefeated=true;
+  if(bWouldKill)Resident->bResidentDefeated=true;
  }
  bLethal=bWouldKill;
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
+ if(bFirstCaravanAttack){
+  if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+   Mode->NotifySupplyCaravanHit(this,Resident);
+  // A transient trader may already have lost its director slot. Still
+  // remember the committed raid for this actor, avoiding repeat evil credit.
+  Resident->bCaravanRaided=true;
+ }
  if(bWouldKill){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->PublishResidentKillWitnesses(this,Resident);
   Resident->SetActorEnableCollision(false);
   Resident->SetActorHiddenInGame(true);
   Resident->Destroy();
+  // The durable record survives failed actor spawning and reloads. Do not
+  // grant a second item directly or use the temporary enemy-drop fallback.
+  if(bCaravanDropSaved&&IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()
+     &&FName(*UGameplayStatics::GetCurrentLevelName(this,true))==CaravanDrop.LevelId
+     &&PendingWorldLoot.ContainsByPredicate([&](const FMoonfallWorldLootRecord& R){return R.DropId==CaravanDrop.DropId;})){
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   if(auto* Loot=GetWorld()->SpawnActor<AMoonfallGroundLoot>(
+      AMoonfallGroundLoot::StaticClass(),CaravanDrop.Location,FRotator::ZeroRotator,Params)){
+    if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()){
+     Loot->SetPersistentDropId(CaravanDrop.DropId);
+     if(Loot->GetPersistentDropId()!=CaravanDrop.DropId){Loot->Destroy();}
+     else{
+      Loot->InitializeLoot(CaravanDrop.ItemCode);
+      if(IsValid(Loot)&&!Loot->IsActorBeingDestroyed()&&Loot->GetItemCode()!=CaravanDrop.ItemCode)Loot->Destroy();
+     }
+    }
+   }
+  }
  }
  return Applied;
 }
@@ -8756,16 +8818,30 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress
     ||!MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask)))return false;
+ // Each completed delivery is a good deed; the coin bonus remains once
+ // per region. A full wallet must not prevent earning good alignment.
+ TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 Bit=1<<Region;
- if(RegionalEscortRewardMask&Bit)return false;
+ const int32 BeforeMask=RegionalEscortRewardMask;
+ const int32 BeforeAlignment=MoralityAlignment;
  const int64 Before=WalletCopper;
  MoonfallMoney::FWallet Wallet{Before};
- const int64 Reward=MoonfallMoney::BoundedRewardCredit(500,Before);
- if(!Wallet.Credit(Reward))return false;
- WalletCopper=Wallet.Copper;
- RegionalEscortRewardMask|=Bit;
- if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}
- return true;
+ const bool bPaid=!(BeforeMask&Bit)
+     &&Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before));
+ if(bPaid){
+  WalletCopper=Wallet.Copper;
+  RegionalEscortRewardMask|=Bit;
+ }
+ MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(
+     BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false);
+ if(!SaveWorldProgress()){
+  WalletCopper=Before;
+  RegionalEscortRewardMask=BeforeMask;
+  MoralityAlignment=BeforeAlignment;
+  return false;
+ }
+ // Existing caller uses this result to distinguish coin reward dialogue.
+ return bPaid;
 }
 
 double AMoonfallHeroPawn::GetCelestialClockSeconds() const {

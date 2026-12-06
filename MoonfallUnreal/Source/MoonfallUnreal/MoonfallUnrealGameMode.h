@@ -66,6 +66,7 @@ public:
  bool CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const;
  bool AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  bool IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const;
+ void NotifySupplyCaravanHit(const AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader);
  // Lifecycle registration keeps late-spawned and designer-placed residents
  // participating in the living world without rescanning the entire map.
  void RegisterLivingResident(AMoonfallWorldNPC* Resident);
@@ -201,4 +202,8 @@ private:
  float ActiveSupplyInitialDistance=0.f;
  float NextAmbientEncounterAt = 120.f;
  int32 LastAmbientEventPhase = -1;
+ // Transient placement failure memory. No save fields or additional timers.
+ int32 LastFailedRoadRegion=INDEX_NONE;
+ int32 LastFailedRoadPhase=INDEX_NONE;
+ float LastFailedRoadOffset=0.f;
 };
