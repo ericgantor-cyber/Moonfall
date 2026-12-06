@@ -2131,6 +2131,8 @@ void AMoonfallCombatHUD::DrawHUD()
   DrawHoverFrame(PageX,MenuTop+12.f,72.f,28.f);
   DrawText(FString::Printf(TEXT("%d/%d >"),PageStart/MoonfallPerformance::OptionsPerPage+1,MoonfallPerformance::OptionsPageCount),
       FLinearColor::White,PageX+10.f,MenuTop+18.f,nullptr,.78f);
+  // Keep the original options sigil clear of the page and close controls.
+  if(MenuWidth>=480.f) DrawMoonfallSigil(MenuLeft+MenuWidth*.5f,MenuTop+51.f,7.f,FLinearColor(.55f,.72f,.90f),2);
   const float ReportX=MenuLeft+MenuWidth-150.f;
   DrawRect(FLinearColor(0.18f,0.29f,0.37f,0.98f),ReportX,MenuTop+42.f,140.f,18.f);
   DrawHoverFrame(ReportX,MenuTop+42.f,140.f,18.f);
