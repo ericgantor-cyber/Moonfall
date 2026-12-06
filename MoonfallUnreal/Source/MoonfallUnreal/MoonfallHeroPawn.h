@@ -998,6 +998,7 @@ public:
  void ToggleMasterMenuFocus();
  void ClearMasterMenuFocus();
  bool StepMasterMenuFocus(int32 Direction);
+ bool StepMasterMenuFocusVertical(int32 Direction);
  bool ConfirmMasterMenuFocus();
  int32 MasterMenuFocusOwner=INDEX_NONE,MasterMenuFocusSelection=INDEX_NONE;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bInventoryOpen = false;
