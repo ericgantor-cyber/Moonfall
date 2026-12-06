@@ -59,6 +59,25 @@ constexpr bool SmartRegionalFocus() {
 }
 static_assert(SmartRegionalFocus(),"Known bosses, progress, stable ties, current region and completion.");
 
+constexpr bool QuestActionHints() {
+ int Seen[6]{}, Dead[6]{};
+ auto H=W::ActionHint(0,Seen,Dead);
+ if(!H.Valid||H.Progress!=0||H.Remaining!=5||H.KnownBosses!=0)return false;
+ if(W::ActionHint(1,Seen,Dead).Valid)return false;
+ for(int S=1;S<=5;++S)for(int D=0;D<=S;++D){
+  Seen[0]=S;Dead[0]=D;
+  const auto E=W::ActionHint(0,Seen,Dead);
+  const auto B=W::ActionHint(1,Seen,Dead);
+  if(!E.Valid||!B.Valid||E.Progress!=S||E.Remaining!=5-S||
+     B.Progress!=D||B.Remaining!=5-D||B.KnownBosses!=S-D)return false;
+ }
+ Seen[0]=1;Dead[0]=2;
+ return !W::ActionHint(0,Seen,Dead).Valid&&!W::ActionHint(-1,Seen,Dead).Valid
+   &&!W::ActionHint(12,Seen,Dead).Valid&&!W::ActionHint(0,nullptr,Dead).Valid;
+}
+static_assert(QuestActionHints(),"Next action uses only valid recorded progress and discovered undefeated bosses.");
+
+
 
 constexpr bool ZoneInProgress() {
  int Seen[6]{1, 0, 0, 0, 0, 0}, Dead[6]{};
