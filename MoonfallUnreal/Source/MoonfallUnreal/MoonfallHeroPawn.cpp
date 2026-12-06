@@ -11369,6 +11369,7 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
    LastCourtshipActionAt=Now;
    Resident->RecordAffectionCooldown();
    Reply=UTF8_TO_TCHAR(RomanticReply(Choice,Roll,Profile.Kind));
+   if(const char* Milestone=PartnerMilestoneReply(CourtshipStage,CourtshipDates,Choice,Roll);*Milestone)Reply=UTF8_TO_TCHAR(Milestone);
    Resident->PresentAffection(this,Choice==7?FName(TEXT("Love")):FName(TEXT("Flirt")));
    return Reply;
   }
@@ -11407,6 +11408,13 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
   return TEXT("Relationship change could not be saved. Nothing changed.");
  }
  LastCourtshipActionAt=Now;bConfirmCourtshipEnd=false;
+ // First shared moments use the same presentation as repeats, but only
+ // after the durable milestone transaction succeeds.
+ if(Choice>=1&&Choice<=3&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()
+    &&CourtshipResident==Resident->ResidentId){
+  Resident->RecordAffectionCooldown();
+  Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+ }
  return Reply;
 }
 FString AMoonfallHeroPawn::GetResidentTopicReply(int32 Topic) const{
