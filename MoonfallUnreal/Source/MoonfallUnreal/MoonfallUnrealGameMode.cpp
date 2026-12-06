@@ -1613,6 +1613,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // update order. Excess visitors remain at home rather than crowding a station.
  TMap<FName,uint8> InnOccupiedStations;
  TMap<const AMoonfallWorldNPC*,FVector> InnStations;
+ TMap<const AMoonfallWorldNPC*,MoonfallInnkeeper::PatronActivity> InnPlannedOrders;
  // One lead nomination per settlement, chosen during the existing station
  // allocation, not by a separate actor scan or a new performer spawn.
  TMap<FName,const AMoonfallWorldNPC*> InnEventLeads;
@@ -1639,11 +1640,14 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
    // Only active visitors occupy seats; residents at home do not reserve them.
    if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::None)continue;
+   auto VisitActivity=ScheduledPatron;
    if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize){
     const FTCHARToUTF8 StableVisitor(*Guest->ResidentId.ToString());
     const auto VisitorSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableVisitor.Get());
     const unsigned VisitDay=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
-    if(MoonfallWorldPolicy::DailyEveningChoice(VisitorSeed,VisitDay,ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink)==MoonfallWorldPolicy::EveningChoice::StayHome)continue;
+    const auto EveningChoice=MoonfallWorldPolicy::DailyEveningChoice(VisitorSeed,VisitDay,ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink);
+    if(EveningChoice==MoonfallWorldPolicy::EveningChoice::StayHome)continue;
+    if(EveningChoice==MoonfallWorldPolicy::EveningChoice::Socialize)VisitActivity=MoonfallInnkeeper::PatronActivity::Socialize;
    }
    uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
    const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
@@ -1655,6 +1659,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
+    InnPlannedOrders.Add(Guest,VisitActivity);
     if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink){
      const FTCHARToUTF8 StableSettlement(*Guest->SettlementId.ToString());
      const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
@@ -1708,7 +1713,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
-      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));
+      const auto PlannedOrder=InnPlannedOrders.FindRef(NPC);
+      const auto* OrderPantry=InnPantries.FindRef(NPC->SettlementId).Get();
+      const bool bInnReady=InnStations.Contains(NPC)&&IsValid(OrderPantry)&&!OrderPantry->IsActorBeingDestroyed()
+          &&!OrderPantry->bResidentDefeated&&OrderPantry->GetInnPortions(Now)>0;
+      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC),
+          bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Meal,
+          bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Drink);
       if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
       const int32 Bond=NPC->GetBondWithHero(Hero);
