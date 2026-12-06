@@ -327,6 +327,16 @@ constexpr int TradeStrainAfterRaid(int value){return ClampTradeStrain(ClampTrade
 constexpr int TradeStrainAfterDelivery(int value,bool escorted){
  return ClampTradeStrain(ClampTradeStrain(value)-(escorted?20:12));
 }
+// Relief shipments carry essential supplies, so successful arrival clears
+// eight additional strain points. Ordinary trade and escort rewards are unchanged.
+constexpr int TradeStrainAfterReliefDelivery(int value,bool escorted){
+ return ClampTradeStrain(TradeStrainAfterDelivery(value,escorted)-8);
+}
+static_assert(TradeStrainAfterReliefDelivery(40,false)==20);
+static_assert(TradeStrainAfterReliefDelivery(40,true)==12);
+static_assert(TradeStrainAfterReliefDelivery(5,false)==0);
+static_assert(TradeStrainAfterReliefDelivery(-1,true)==0);
+static_assert(TradeStrainAfterReliefDelivery(100,true)==12);
 // A missed shipment is less disruptive than a raid; no crime or morality penalty.
 constexpr int TradeStrainAfterFailure(int value,bool relief){
  return ClampTradeStrain(ClampTradeStrain(value)+(relief?8:4));
