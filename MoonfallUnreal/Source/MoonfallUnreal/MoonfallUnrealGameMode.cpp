@@ -112,9 +112,7 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
-  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)
-   return Visitor->LivingIntent==TEXT("Fleeing attackers")
-      ?TEXT("CARAVAN ATTACKED | TRADER FLEEING"):TEXT("CARAVAN ATTACKED | DELIVERY CANCELLED");
+  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return FString();
   const auto* World=GetWorld();
   const double Now=World?World->GetTimeSeconds():-1.0;
   if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount
