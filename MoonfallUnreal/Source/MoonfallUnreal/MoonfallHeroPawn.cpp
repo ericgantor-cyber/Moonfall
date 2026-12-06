@@ -5217,16 +5217,16 @@ bool AMoonfallHeroPawn::TryRewardPerfectDodge() {
  return true;
 }
 
-bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation) {
+bool AMoonfallHeroPawn::ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage) {
  // Invulnerability from timed dodges still wins; only blocking and parrying
  // are bypassed. Restore the scoped state before returning to the caller.
  TGuardValue<bool> DodgeOnlyGuard(bIncomingDamageDodgeOnly, true);
- return ApplyMoonfallDamageFrom(Amount, SourceLocation);
+ return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);
 }
 
-bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle) {
+bool AMoonfallHeroPawn::ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle, float* OutActualDamage) {
  TGuardValue<int32> AngleGuard(IncomingSwordAngle, MoonfallOmniattack::ValidAngle(Angle) ? Angle : -1);
- return ApplyMoonfallDamageFrom(Amount, SourceLocation);
+ return ApplyMoonfallDamageFrom(Amount, SourceLocation, OutActualDamage);
 }
 
 bool AMoonfallHeroPawn::ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage) {
