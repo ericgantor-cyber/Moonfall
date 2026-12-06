@@ -564,6 +564,28 @@ static_assert(!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0));
 static_assert(RomanticConversationWillingness(PersonalityFor(2),80,3)>AffectionWillingness(PersonalityFor(2),80,true));
 static_assert(RomanticConversationWillingness(PersonalityFor(1),100,3)<=95u);
 static_assert(std::string_view(RomanticReply(7,0,Temperament::Reserved))!=RomanticReply(7,0,Temperament::Warm));
+// Dates may be repeated for companionship, but only first experiences
+// contribute to the existing saved milestone mask.
+constexpr const char* SharedMomentReply(int choice,bool remembered,Temperament kind){
+ if(choice==1){
+  if(remembered)return kind==Temperament::Reserved?"I feel safe telling you things I rarely share.":"I love hearing more about your life. Tell me another story.";
+  return kind==Temperament::Proud?"There is more to me than my reputation. Let me tell you a story.":"Let us share a story from before we met.";
+ }
+ if(choice==2){
+  if(remembered)return kind==Temperament::Dutiful?"A quiet meal together makes the day's work worthwhile.":"Another evening together? I would love that.";
+  return "A meal and good conversation sound wonderful.";
+ }
+ if(choice==3){
+  if(remembered)return kind==Temperament::Patient?"We have all the time in the world to count the stars.":"The stars look beautiful tonight. I am glad you are here.";
+  return "Let us talk about the stars and the places we dream of seeing.";
+ }
+ return "";
+}
+constexpr bool CanEndCourtship(bool hasRelationship,bool withCurrentPartner){
+ return hasRelationship&&withCurrentPartner;
+}
+static_assert(!CanEndCourtship(true,false)&&CanEndCourtship(true,true));
+static_assert(std::string_view(SharedMomentReply(1,true,Temperament::Reserved))!=SharedMomentReply(1,false,Temperament::Reserved));
 enum class RomanticExchange { None, Flirt, Love };
 constexpr RomanticExchange PartnerWords(bool partners,int mutual,bool safe,bool willing,unsigned roll){
  if(!partners||mutual<0||!safe||!willing)return RomanticExchange::None;
