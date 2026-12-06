@@ -42,6 +42,16 @@ namespace MoonfallInn {
  static_assert(Supplement(0,2,1)==3&&Supplement(2,2,1)==3,"Low stock batch");
  static_assert(Supplement(3,2,1)==0&&Supplement(0,2,2)==0&&Supplement(0,-1,1)==0,"Bounded per cycle");
  static_assert(PrepContinuous(12.f,0.f,8.f)&&!PrepContinuous(30.f,0.f,8.f)&&!PrepContinuous(7.f,0.f,8.f),"Interrupted preparation");
+ // Waiting patrons never extend their scheduled dining window or claim stock.
+ enum class EPatronWait {Unavailable,Finishing,WithinVisit,AfterVisit};
+ constexpr EPatronWait PatronWait(float ETA,float VisitRemaining){
+  if(!(ETA>=0.f&&ETA<=180.f&&VisitRemaining>0.f&&VisitRemaining<=60.f))return EPatronWait::Unavailable;
+  if(ETA==0.f)return EPatronWait::Finishing;
+  return ETA<VisitRemaining?EPatronWait::WithinVisit:EPatronWait::AfterVisit;
+ }
+ static_assert(PatronWait(0.f,20.f)==EPatronWait::Finishing&&PatronWait(12.f,20.f)==EPatronWait::WithinVisit,"Current meal can be served");
+ static_assert(PatronWait(20.f,20.f)==EPatronWait::AfterVisit&&PatronWait(180.f,60.f)==EPatronWait::AfterVisit,"Do not promise food outside the visit");
+ static_assert(PatronWait(-1.f,20.f)==EPatronWait::Unavailable&&PatronWait(0.f,0.f)==EPatronWait::Unavailable,"Invalid or expired visit");
  constexpr MoonfallMoney::Coins Quote(int Id,int Standing,int Welfare,int Danger){
   const auto S=Service(Id);if(S.Price<=0)return 0;
   const int Supply=Danger>=65?125:Welfare<=-30?115:Welfare>=30?90:100;
