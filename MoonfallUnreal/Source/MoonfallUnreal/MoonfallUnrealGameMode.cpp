@@ -986,6 +986,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-2;
+ int32 SelectedNewsPriority=0;
  bool bSelectedNews=false,bSelectedRival=false;
  FName SelectedContext=NAME_None;
  const auto IsDining=[](const FString& Intent){
@@ -1081,9 +1082,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   BestDistance=Distance;
   Listener=Other;
   bSelectedNews=bNews;bSelectedRival=false;
+  SelectedNewsPriority=bNews?Priority:0;
   SelectedContext=Context;
  }
  if (!Listener) return;
+ const auto SetPeerLine=[&](FName Tone,FName Context){
+  const FTCHARToUTF8 ToneText(*Tone.ToString()),ContextText(*Context.ToString());
+  Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::PeerDialogueLine(
+      ToneText.Get(),ContextText.Get(),SpeakerSeed+ChoiceWindow)));
+ };
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
  Params.AddIgnoredActor(Speaker);
  Params.AddIgnoredActor(Listener);
@@ -1098,6 +1105,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(Society->TryResidentTruce(Speaker->ResidentId,Listener->ResidentId,TruceRoll)){
    Speaker->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
    Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   SetPeerLine(FName(TEXT("Reserved")),FName(TEXT("Truce")));
    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Reserved")),FName(TEXT("Truce")));
    return;
   }
@@ -1111,6 +1119,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const auto ListenerReaction=RivalEncounterReaction(B,A);
   Speaker->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(SpeakerReaction))),SocialReactionDuration(SpeakerReaction,SpeakerProfile.Kind));
   Listener->RecordAmbientSocialReaction(FName(UTF8_TO_TCHAR(SocialReactionName(ListenerReaction))),SocialReactionDuration(ListenerReaction,RivalProfile.Kind));
+  SetPeerLine(Tone,FName(TEXT("Avoidance")));
   Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("Avoidance")));
   return;
  }
@@ -1147,6 +1156,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
       &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent),
       Speaker->IsAffectionReady()&&Listener->IsAffectionReady(),ListenerFeeling.Get(),SpeakerFeeling.Get(),SpeakerProfile,Roll)){
    Listener->RecordAmbientSocialReaction(FName(TEXT("Reassured")),12.0);
+   SetPeerLine(Tone,FName(TEXT("FriendlySupport")));
    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,FName(TEXT("FriendlySupport")));
    return;
   }
@@ -1220,8 +1230,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
    const FName Cue=Words==RomanticExchange::Love?FName(TEXT("Love")):FName(TEXT("Flirt"));
    Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
    Speaker->PresentAffection(Listener,Cue);
-   if(IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()&&IsValid(Listener)&&!Listener->IsActorBeingDestroyed())
+   if(IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()&&IsValid(Listener)&&!Listener->IsActorBeingDestroyed()){
+    SetPeerLine(FName(TEXT("Romantic")),Cue);
     Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Romantic")),Cue);
+   }
    return;
   }
   const auto Gesture=AmbientAffection(TouchTrust,Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bMutualTouch,Roll);
@@ -1230,14 +1242,22 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
    Speaker->PresentAffection(Listener,FName(UTF8_TO_TCHAR(GestureName)));
    return;
   }
-  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,
-      !Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext);
+  const FName SpeechContext=!Outcome.IsNone()?Outcome:SelectedContext.IsNone()?FName(TEXT("SmallTalk")):SelectedContext;
+  SetPeerLine(Tone,SpeechContext);
+  Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,Tone,SpeechContext);
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
+ if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+ int32 NewsTrust=0,NewsReverse=0;
+ Society->GetNpcRelationship(Speaker->ResidentId,Listener->ResidentId,NewsTrust);
+ Society->GetNpcRelationship(Listener->ResidentId,Speaker->ResidentId,NewsReverse);
+ const int32 NewsMutual=FMath::Min(NewsTrust,NewsReverse);
+ const FName NewsTone=NewsMutual>=60?FName(TEXT("Friend")):NewsMutual<0?FName(TEXT("Reserved")):FName(TEXT("Polite"));
+ SetPeerLine(NewsTone,SelectedNewsPriority>=156?FName(TEXT("Warning")):FName(TEXT("News")));
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
