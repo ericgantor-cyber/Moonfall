@@ -1,0 +1,37 @@
+#include "MoonfallProfessionSavePolicy.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallProfessionSaveTest,"Moonfall.Traversal.ProfessionSaveVerification",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
+{
+ using namespace MoonfallProfessionSavePolicy;
+ using namespace MoonfallProfessionLedger;
+ TestTrue(TEXT("Legacy slot accepted"),ValidEnvelope(1,1,1,LegacyCount));
+ TestTrue(TEXT("Regional slot accepted"),ValidEnvelope(2,2,0,RegionalCount));
+ TestTrue(TEXT("Current slot accepted"),ValidEnvelope(3,3,1,Count));
+ TestFalse(TEXT("Wrong slot parity"),ValidEnvelope(3,3,0,Count));
+ TestFalse(TEXT("Wrong ledger size"),ValidEnvelope(3,3,1,Count-1));
+ TestFalse(TEXT("Zero sequence"),ValidEnvelope(3,0,0,Count));
+ TestFalse(TEXT("Negative sequence"),ValidEnvelope(3,-1,1,Count));
+ TestFalse(TEXT("Unknown old version"),ValidEnvelope(0,1,1,0));
+ TestFalse(TEXT("Future version never decoded"),ValidEnvelope(4,1,1,Count));
+ TestTrue(TEXT("Future version blocks writes"),FutureVersion(4));
+ TestTrue(TEXT("First write sequence"),CanAdvance(0));
+ TestFalse(TEXT("Sequence exhaustion"),CanAdvance(std::numeric_limits<std::int64_t>::max()));
+ TestFalse(TEXT("Invalid negative sequence"),CanAdvance(-1));
+ FSnapshot S,Decoded;
+ int Expected[Count]={},Actual[Count]={};
+ S.Encode(Expected);S.Encode(Actual);
+ TestTrue(TEXT("Identical ledger"),SameLedger(Expected,Count,Actual,Count));
+ TestTrue(TEXT("Valid readback decodes"),Decoded.Decode(Actual,Count));
+ for(int I=0;I<Count;++I) {
+  ++Actual[I];
+  TestFalse(TEXT("Every altered word rejects verification"),SameLedger(Expected,Count,Actual,Count));
+  --Actual[I];
+ }
+ TestFalse(TEXT("Short readback rejected"),SameLedger(Expected,Count,Actual,Count-1));
+ TestFalse(TEXT("Missing readback rejected"),SameLedger(Expected,Count,nullptr,Count));
+ return true;
+}
+#endif

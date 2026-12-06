@@ -1,0 +1,27 @@
+#pragma once
+#include "MoonfallFishing.h"
+#include <cmath>
+
+namespace MoonfallFishingCastPolicy
+{
+ constexpr double SchoolConeCos=0.76;
+ inline bool BankHeight(double EyeZ,double SurfaceZ) {
+  if(!std::isfinite(EyeZ)||!std::isfinite(SurfaceZ)) return false;
+  const double Difference=EyeZ-SurfaceZ;
+  return std::isfinite(Difference)&&Difference>=0.0&&Difference<=300.0;
+ }
+ inline bool SchoolCandidate(double DistanceSq,float Reach,double FacingDot) {
+  return MoonfallFishing::InCastRange(DistanceSq,Reach)&&std::isfinite(FacingDot)
+      &&FacingDot>=SchoolConeCos&&FacingDot<=1.000001;
+ }
+ // Stable tie-breaking avoids choosing a different school solely because
+ // the world volume iterator returned a different order.
+ inline bool PreferSchool(double DistanceSq,unsigned VolumeId,int School,
+                          double BestDistance,unsigned BestVolumeId,int BestSchool) {
+  if(!std::isfinite(DistanceSq)||DistanceSq<0.0||MoonfallFishing::SchoolSpecies(School)<0) return false;
+  if(BestSchool<0) return true;
+  if(DistanceSq!=BestDistance) return DistanceSq<BestDistance;
+  if(VolumeId!=BestVolumeId) return VolumeId<BestVolumeId;
+  return School<BestSchool;
+ }
+}

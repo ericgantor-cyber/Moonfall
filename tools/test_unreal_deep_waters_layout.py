@@ -7,38 +7,22 @@ from deep_waters_layout import grotto_layout, grotto_geometry, MIN_HALF_WIDTH, M
 
 
 class DeepWatersLayoutTests(unittest.TestCase):
-    def test_emergency_surface_contract(self):
+    def test_manual_diving_without_shore_rescue(self):
         root = Path(__file__).resolve().parents[1]
-        source = (root / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
-        hud = (root / "MoonfallUnreal/Source/MoonfallUnreal/MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        module = root / "MoonfallUnreal/Source/MoonfallUnreal"
+        source = (module / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        header = (module / "MoonfallHeroPawn.h").read_text(encoding="utf-8")
+        hud = (module / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         bindings = (root / "MoonfallUnreal/Config/DefaultInput.ini").read_text(encoding="utf-8")
-        capture = source.split("// Remember the last grounded shoreline;", 1)[1].split("float WaterEyeDepth", 1)[0]
-        for token in ("IsMovingOnGround()", "!GetPhysicsVolume()->bWaterVolume",
-                      "EComponentMobility::Static", "Now-WaterRecoveryShoreAt<=3.0",
-                      "FMath::Square(1200.f)", "WaterRecoveryVolume=Volume"):
-            self.assertIn(token, capture)
-        gate = source.split("bool AMoonfallHeroPawn::CanRequestEmergencySurface() const", 1)[1].split(
-            "bool AMoonfallHeroPawn::TryEmergencySurface()", 1)[0]
-        for token in ("bPersistentSaveWritesBlocked", "HasAuthority()", "IsLocallyControlled()",
-                      "DeepWatersPreview", "Health>0.f", "bWaterSubmerged",
-                      "WaterRecoveryVolume.Get()==GetPhysicsVolume()",
-                      "!bWorldProgressLoadInProgress", "!bTalentWebOpen", "!bSpellBookOpen",
-                      "!bQuestLogOpen", "!IsRecentlyInCombatForAmbientAI()"):
-            self.assertIn(token, gate)
-        rescue = source.split("bool AMoonfallHeroPawn::TryEmergencySurface()", 1)[1].split(
-            "void AMoonfallHeroPawn::TryJump()", 1)[0]
-        teleport = rescue.index("TeleportTo(Candidate,GetActorRotation(),false,false)")
-        for token in ("TActorIterator<AMoonfallEnemy>", "FVector::DistSquared(P,Origin)",
-                      "FVector::DistSquared(P,WaterRecoveryShore)", "LineTraceSingleByChannel",
-                      "Floor.ImpactNormal.Z<0.7f", "ECR_Block", "OverlapBlockingTestByProfile",
-                      "TActorIterator<APhysicsVolume>", "Bounds.Intersect(CandidateBounds)"):
-            self.assertLess(rescue.index(token), teleport)
-        self.assertGreater(rescue.index("WaterRecoveryVolume.Reset()"), teleport)
-        self.assertNotIn("Oxygen =", rescue)
-        self.assertIn('ActionName="EmergencySurface",Key=F1', bindings)
-        self.assertIn('if (bWaterSwimming) TryEmergencySurface();', source)
-        self.assertIn("shore rescue if safe", hud)
+        for content in (source, header, hud, bindings):
+            for token in ("EmergencySurface", "WaterRecoveryShore", "WaterRecoveryVolume", "shore rescue"):
+                self.assertNotIn(token, content)
+        self.assertIn("AddMovementInput(FVector::UpVector, float(WaterVerticalIntent))", source)
+        self.assertIn("MoonfallWaterCurrent::Input(WaterRelativePosition,WaterVerticalIntent>0,bInsideAirPocket)", source)
+        self.assertIn("AdvanceBreathFrame", source)
         self.assertIn("LOW AIR: rise or find an air pocket", hud)
+        self.assertIn("Current: steer across the flow or rise", hud)
+        self.assertIn("Space / A: rise | Q / B: dive", hud)
 
     def test_fishing_session_rejects_invalid_clock_and_tearing_down_water(self):
         root = Path(__file__).resolve().parents[1]
@@ -72,10 +56,21 @@ class DeepWatersLayoutTests(unittest.TestCase):
         self.assertNotIn("RequestedWater", cast)
         self.assertIn("FishingWaterVolume=Volume;", cast)
         self.assertIn("FishingWaterVolume=BestVolume;", cast)
-        self.assertIn("Target.X<Bounds.Min.X+30.f", cast)
-        self.assertIn("Target.Y<Bounds.Min.Y+30.f", cast)
-        self.assertIn("!MoonfallFishing::InCastRange(Distance,MaxReach)", cast)
+        # Both cast routes share the validated geometry/range policies.
+        self.assertIn("!MoonfallFishing::OnCastSurface(Target.X,Target.Y,Target.Z,Bounds.Min.X,Bounds.Min.Y,", cast)
+        self.assertIn("Bounds.Max.X,Bounds.Max.Y,Bounds.Max.Z)", cast)
+        self.assertIn("!MoonfallFishing::InCastRange(FVector::DistSquared2D(Start,Target),MaxReach)", cast)
+        self.assertIn("!MoonfallFishingCastPolicy::SchoolCandidate(Distance,MaxReach,", cast)
+        self.assertIn("!MoonfallFishingCastPolicy::BankHeight(Start.Z,Bounds.Max.Z)", cast)
         rules = (module / "MoonfallFishing.h").read_text(encoding="utf-8")
+        policy = (module / "MoonfallFishingCastPolicy.h").read_text(encoding="utf-8")
+        for bound in ("X>=MinX+30.0", "X<=MaxX-30.0", "Y>=MinY+30.0", "Y<=MaxY-30.0",
+                      "std::abs(Z-(SurfaceZ+2.0))<=1.0"):
+            self.assertIn(bound, rules)
+        self.assertIn("MoonfallFishing::InCastRange(DistanceSq,Reach)", policy)
+        self.assertIn("FacingDot>=SchoolConeCos", policy)
+        self.assertLess(cast.index("!MoonfallFishingCastPolicy::SchoolCandidate"), cast.index("Fishing.Start("))
+        self.assertLess(cast.index("!MoonfallFishing::OnCastSurface"), cast.rindex("Fishing.Start("))
         self.assertIn("DistanceSquared>=100.0*100.0", rules)
         self.assertIn("DistanceSquared<=double(Reach)*Reach", rules)
         self.assertIn("FVector::DotProduct(Forward", cast)
