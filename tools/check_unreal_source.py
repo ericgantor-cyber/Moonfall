@@ -3001,7 +3001,30 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Slot < MoonfallEquipmentLayout::SlotCount", snapshot)
         self.assertIn("Equipped[Slot] = Hero.GetEquipmentSlotCode(Slot);", snapshot)
         self.assertIn("return Equipped;", snapshot)
-        self.assertEqual(self.hero_cpp.count("ReadOwnedEquipmentLoadout(*this)"), 3)
+        # Pickup feedback is a fourth legitimate consumer of the same validated
+        # owned loadout. Check each caller, not merely the aggregate count.
+        callers = (
+            ("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(",
+             "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops("),
+            ("int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(",
+             "int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex("),
+            ("int32 AMoonfallHeroPawn::GetRecommendedEquipmentIndex(",
+             "int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades("),
+            ("int32 AMoonfallHeroPawn::EquipBestInventoryUpgrades(",
+             "void AMoonfallHeroPawn::"),
+        )
+        for start, end in callers:
+            with self.subTest(caller=start):
+                section = self.hero_cpp.split(start, 1)[1].split(end, 1)[0]
+                self.assertEqual(section.count("ReadOwnedEquipmentLoadout(*this)"), 1)
+        self.assertEqual(self.hero_cpp.count("ReadOwnedEquipmentLoadout(*this)"), len(callers))
+        pickup = self.hero_cpp.split(callers[0][0], 1)[1].split(callers[0][1], 1)[0]
+        self.assertIn("GetValidatedEquipmentCodes(Validated)", pickup)
+        self.assertIn("FullOwnedCopies(ItemCode,InventoryItemCodes)", pickup)
+        self.assertIn("FullCandidateImprovement(ItemCode,Worn,", pickup)
+        self.assertIn("CandidateImprovement(ItemCode,", pickup)
+        self.assertLess(pickup.index("LastCollectedEquipmentGain=0;"),
+                        pickup.index("ReadOwnedEquipmentLoadout(*this)"))
         getter = self.hero_cpp.split("int32 AMoonfallHeroPawn::GetEquipmentSlotCode(", 1)[1].split(
             "int32 AMoonfallHeroPawn::GetItemPower(", 1)[0]
         self.assertIn("GetValidatedEquippedTier(Slot) > 0 ? Code : 0", getter)
