@@ -627,6 +627,21 @@ bool AMoonfallWorldNPC::CommitInnService(int32 Service,float Now,TFunctionRef<bo
  }
  return true;
 }
+bool AMoonfallWorldNPC::CanPrepareInnBatch(float Now) const{
+ return HasAuthority()&&!IsActorBeingDestroyed()&&!bResidentDefeated&&IsInnkeeper()
+    &&!bInnStockTransactionInProgress&&MoonfallInn::Supplement(GetInnPortions(Now),MoonfallInn::Cycle(Now),LastInnCookBatchCycle)>0;
+}
+bool AMoonfallWorldNPC::ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now){
+ if(!CanPrepareInnBatch(Now)||!IsValid(Cook)||Cook->IsActorBeingDestroyed()||Cook->bResidentDefeated
+    ||Cook->GetWorld()!=GetWorld()||Cook->SettlementId!=SettlementId||Cook->bAmbientVisitor
+    ||Cook->SocialRole!=FName(TEXT("Cook"))||Cook->ResidentId!=FName(*(ResidentId.ToString()+TEXT("_cook"))))return false;
+ const int32 Cycle=MoonfallInn::Cycle(Now),Stock=GetInnPortions(Now);
+ const int32 Batch=MoonfallInn::Supplement(Stock,Cycle,LastInnCookBatchCycle);
+ if(Batch<=0)return false;
+ InnStockCycle=Cycle;InnPortionsRemaining=FMath::Min(MoonfallInn::Capacity,Stock+Batch);
+ LastInnCookBatchCycle=Cycle;
+ return true;
+}
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
@@ -665,6 +680,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN()){
+  PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   if(ForgeVisualParts.Num())ClearForgeVisual();
   RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0);
@@ -855,6 +871,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Staff work uses existing cosmetic cue slots and only fires on transitions.
  using namespace MoonfallInnkeeper;
  FName StaffCue=NAME_None;
+ bool bPreparingBatch=false;
  if((bInnkeeper||bCook||bMaid)&&!bNutritionBreak&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned
       &&!bSheltering&&!bHoldPost&&Regional==RegionRoutine::Normal
       &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(65.0)){
@@ -870,7 +887,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
   const auto Work=StockAwareWork(Staff,StaffWork(Staff,Duty,GetTypeHash(ResidentId),true),PantryStock);
   if(bInnkeeper&&PantryStock==0&&Work==StaffAction::Inspect)LivingIntent=TEXT("Restocking Pantry");
-  if(bCook&&PantryStock>=0&&PantryStock<=2&&Work==StaffAction::Cook)LivingIntent=TEXT("Preparing Pantry Supplies");
+  if(bCook&&PantryStock>=0&&PantryStock<=2&&Work==StaffAction::Cook){
+   LivingIntent=TEXT("Preparing Pantry Supplies");
+   bPreparingBatch=IsValid(InnPantry)&&InnPantry->CanPrepareInnBatch(Now)
+      &&ResidentId==FName(*(InnPantry->ResidentId.ToString()+TEXT("_cook")));
+   if(bPreparingBatch){
+    const int32 Cycle=MoonfallInn::Cycle(Now);
+    if(PantryPrepOwner.Get()!=InnPantry||PantryPrepCycle!=Cycle
+       ||!MoonfallInn::PrepContinuous(Now,PantryPrepStart,PantryPrepLast)){
+     PantryPrepOwner=InnPantry;PantryPrepCycle=Cycle;PantryPrepStart=Now;
+    }
+    PantryPrepLast=Now;
+    if(Now-PantryPrepStart>=MoonfallInn::CookSeconds&&InnPantry->ReplenishInnFromCook(this,Now))
+     bPreparingBatch=false;
+   }
+  }
   if(bMaid&&PantryStock==0&&Work==StaffAction::SetTables)LivingIntent=TEXT("Preparing Tables for Restock");
   switch(Work){
    case StaffAction::Welcome:StaffCue=FName(TEXT("Inn.Welcome"));break;
@@ -885,6 +916,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   }
   // Logical work is independent of optional rig assets.
  }
+ if(!bPreparingBatch){PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;}
  // Keep an active cleaning montage during the normal staff-duty evaluation.
  // Cleanup is revalidated below, and the cue is released if the task ends.
  if(bMaid&&LastStaffPresentationCue==FName(TEXT("Inn.CleanSpill"))
