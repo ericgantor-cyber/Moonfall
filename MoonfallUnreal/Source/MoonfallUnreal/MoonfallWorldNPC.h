@@ -100,6 +100,10 @@ public:
  int32 InnGuestsServed=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
  void OnInnServiceCompleted(int32 Service);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ bool bWearingLodgingNightwear=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnLodgingNightwearChanged(bool bNightwear);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
  bool bEatingMeal=false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
@@ -166,6 +170,8 @@ private:
  void ClearForgeVisual();
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
+ float LodgingChangeStartedAt=-1.f;
+ void SetLodgingNightwear(bool bNightwear);
  int64 LastServedInnVisit=-1;
  int64 LastDeferredInnVisit=-1; // abandoned visit, never recorded as served
  float LastInnServingAt=-1.f;
