@@ -1607,9 +1607,18 @@ int main(){
             self.assertIn(name,pulse)
         self.assertLess(pulse.index("ShouldRetireAmbient("),pulse.index("if (Now<NextAmbientEncounterAt) return;"))
         retire_branch=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split(
-            "ActiveAmbientExpiresAt=-1.f;",1)[0]
-        self.assertLess(retire_branch.index("Active->Destroy();"),
+            "if(!LocalCompanion.IsValid()",1)[0]
+        self.assertLess(retire_branch.index("ResolveFailedSupplyRoute();"),
                         retire_branch.index("ActiveAmbientEncounter.Reset();"))
+        self.assertLess(retire_branch.index("ActiveAmbientEncounter.Reset();"),
+                        retire_branch.index("Active->Destroy();"))
+        self.assertLess(retire_branch.index("ActiveAmbientExpiresAt=-1.f;"),
+                        retire_branch.index("Active->Destroy();"))
+        after_destroy=retire_branch.split("Active->Destroy();",1)[1]
+        self.assertIn("||ActiveAmbientEncounter.IsValid())return;",after_destroy)
+        self.assertIn("!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World",after_destroy)
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",after_destroy)
+        self.assertNotIn("ActiveAmbientEncounter.Reset();",after_destroy)
         self.assertIn("float ActiveAmbientExpiresAt = -1.f;",header)
         self.assertIn("!conversationActive&&!monsterBattleActive",policy)
         self.assertIn("Spawned->SetLifeSpan(0.f);",pulse)
@@ -1965,7 +1974,9 @@ int main(){
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1].split("void AMoonfallUnrealGameMode::SetDungeonSlotReady(",1)[0]
         self.assertEqual(pulse.count("ResolveFailedSupplyRoute();"),3)
         self.assertIn("if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {\n   ResolveFailedSupplyRoute();",pulse)
-        self.assertIn("ResolveFailedSupplyRoute();\n    Active->Destroy();",pulse)
+        retire=pulse.split("if (MoonfallLivingSimulation::ShouldRetireAmbient(",1)[1].split("Active->Destroy();",1)[0]
+        self.assertIn("ResolveFailedSupplyRoute();",retire)
+        self.assertIn("ActiveAmbientEncounter.Reset();",retire)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;",mode)
         self.assertNotIn('TEXT("TOO LATE TO ESCORT")',mode)
 
