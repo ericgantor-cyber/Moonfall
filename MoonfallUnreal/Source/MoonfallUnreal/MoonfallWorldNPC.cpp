@@ -312,7 +312,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  // Clear routine gestures before any urgent or conversational presentation.
  const bool bServicePresentation=Role==RegionRole::Merchant;
- const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(SocialRole==FName(TEXT("Citizen"))||bServicePresentation)
+ const bool bCitizenPresentation=SocialRole==FName(TEXT("Citizen"));
+ const bool bScoutPresentation=Role==RegionRole::Scout;
+ const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
  if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
@@ -423,10 +425,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       SocialRole==FName(TEXT("Innkeeper"))?ServiceRole::Innkeeper:ServiceRole::Merchant;
    RoutineCue=FName(UTF8_TO_TCHAR(ServiceCue(Service,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,30.f)),GetTypeHash(ResidentId))));
   }
+  else if(bGuard){
+   // No ordinary idle gesture while reviewing evidence or on elevated watch.
+   if(LivingIntent==TEXT("On Duty"))RoutineCue=FName(TEXT("Routine.Guard.Watch"));
+  }
+  else if(bScoutPresentation){
+   if(!bGuide&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")))
+    RoutineCue=FName(TEXT("Routine.Scout.Survey"));
+   else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
+  }
   else if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
   else if(LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
   else if(LivingIntent==TEXT("Working"))RoutineCue=FName(TEXT("Routine.Work"));
   else if(LivingIntent==TEXT("Socializing"))RoutineCue=FName(TEXT("Routine.Socialize"));
+  else if(LivingIntent==TEXT("Idle"))RoutineCue=FName(TEXT("Routine.Idle"));
+  else if(LivingIntent==TEXT("Ready to Talk"))RoutineCue=FName(TEXT("Routine.Attentive"));
  }
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide){
