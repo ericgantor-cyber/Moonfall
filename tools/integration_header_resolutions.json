@@ -115,6 +115,42 @@
           ]
         }
       ]
+    },
+    {
+      "path": "MoonfallUnreal/Source/MoonfallUnreal/MoonfallUnrealGameMode.cpp",
+      "blobs": [
+        "92d00b141b45977a1d3f8148263d8b9e3dc1b428",
+        "09f76bbc361ad834bcaa3b3eeec1cca68a5938d1",
+        "32b97c8e9c17148682dbe90003887f13228f5ee7"
+      ],
+      "replacements": [
+        {
+          "old": "   if (MoonfallLivingSimulation::ShouldRetireAmbient(\n",
+          "new": "   if(auto* Visitor=Cast<AMoonfallWorldNPC>(Active)){\n    Visitor->AdvanceNutrition(Now,bTalkingToVisitor||bCombatNearby||ActiveSupplyRegion>=0);\n    if(!IsValid(Active)||Active->IsActorBeingDestroyed())return;\n   }\n   if (MoonfallLivingSimulation::ShouldRetireAmbient(\n"
+        },
+        {
+          "old": "      if(bRecruited||ReturningCompanion.Get()==NPC)return;",
+          "new": "      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));\n      if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;\n      if(bRecruited||ReturningCompanion.Get()==NPC)return;"
+        },
+        {
+          "old": "          && NPC->LivingIntent!=TEXT(\"Staying Near Home\") && NPC->LivingIntent!=TEXT(\"Meal Break\")",
+          "new": "          && NPC->LivingIntent!=TEXT(\"Staying Near Home\") && NPC->LivingIntent!=TEXT(\"Meal Break\") && NPC->LivingIntent!=TEXT(\"Drink Break\")"
+        }
+      ],
+      "audio_replacements": [
+        {
+          "old": "   if (MoonfallLivingSimulation::ShouldRetireAmbient(\n",
+          "new": "   if(auto* Visitor=Cast<AMoonfallWorldNPC>(Active)){\n    Visitor->AdvanceNutrition(Now,bTalkingToVisitor||bCombatNearby||ActiveSupplyRegion>=0||Active->ActorHasTag(FName(TEXT(\"MoonfallBardTravel\")))||!ActiveBardInn.IsNone());\n    if(!IsValid(Active)||Active->IsActorBeingDestroyed())return;\n   }\n   if (MoonfallLivingSimulation::ShouldRetireAmbient(\n"
+        },
+        {
+          "old": "      if(bRecruited||ReturningCompanion.Get()==NPC)return;",
+          "new": "      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));\n      if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;\n      if(bRecruited||ReturningCompanion.Get()==NPC)return;"
+        },
+        {
+          "old": "          && NPC->LivingIntent!=TEXT(\"Staying Near Home\") && NPC->LivingIntent!=TEXT(\"Meal Break\")",
+          "new": "          && NPC->LivingIntent!=TEXT(\"Staying Near Home\") && NPC->LivingIntent!=TEXT(\"Meal Break\") && NPC->LivingIntent!=TEXT(\"Drink Break\")"
+        }
+      ]
     }
   ]
 }
