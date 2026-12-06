@@ -5,6 +5,28 @@
 namespace MoonfallWorldPolicy {
 inline int Clamp(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
 inline int Relationship(int current,int delta){return Clamp(Clamp(current,-100,100)+Clamp(delta,-100,100),-100,100);}
+// Semantic facial/posture inputs only; never modify relationships or assets.
+struct ExpressionSignal { const char* Face; const char* Body; float Weight; };
+constexpr ExpressionSignal ResidentExpression(std::string_view reaction,std::string_view mood,bool alert){
+ if(alert||mood=="Afraid"||mood=="Vigilant")return {"Concern","Alert",.85f};
+ if(mood=="Hateful"||mood=="Resentful")return {"Frown","Guarded",.8f};
+ if(reaction=="Jealous")return {"Frown","Withdrawn",.65f};
+ if(reaction=="Annoyed")return {"Frown","Guarded",.7f};
+ if(reaction=="Tense"||mood=="Uneasy"||mood=="Wary")return {"Tension","Guarded",.6f};
+ if(reaction=="Concerned")return {"Concern","Attentive",.7f};
+ if(reaction=="Disappointed")return {"Sadness","Withdrawn",.65f};
+ if(reaction=="Reassured"||reaction=="Hopeful")return {"SoftSmile","Relaxed",.55f};
+ if(reaction=="Pleased"||mood=="Loyal")return {"Smile","Open",.7f};
+ if(reaction=="Comfortable"||mood=="Warm")return {"SoftSmile","Open",.45f};
+ return {"","",0.f};
+}
+inline float ExpressionFade(double remaining){
+ if(!std::isfinite(remaining)||remaining<=0.0)return 0.f;
+ return static_cast<float>(remaining>=2.0?1.0:remaining/2.0);
+}
+static_assert(std::string_view(ResidentExpression("Pleased","Loyal",true).Body)=="Alert");
+static_assert(std::string_view(ResidentExpression("Pleased","Hateful",false).Face)=="Frown");
+static_assert(ResidentExpression("","Calm",false).Weight==0.f);
 // Presentation only: dialogue follows an already resolved social context.
 constexpr const char* PeerDialogueLine(std::string_view tone,std::string_view context,unsigned variant){
  const bool alt=variant%2u!=0u;
