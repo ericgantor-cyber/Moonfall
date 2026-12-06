@@ -498,8 +498,8 @@ static_assert(AffectionForChoice(8)==AffectionGesture::None&&AffectionChoiceLabe
 static_assert(AffectionForChoice(6)==AffectionGesture::Wave,"All seven choices");
 // Separate romance record: no quest, currency, or friendship XP rewards.
 enum class CourtshipStage { None, Interested, Courting, Partners };
-enum class CourtshipAction { Flirt, ShareStory, ShareMeal, WatchStars, Commit, End };
-constexpr int CourtshipActionCount=6;
+enum class CourtshipAction { Flirt, ShareStory, ShareMeal, WatchStars, Commit, End, PlayfulFlirt, ExpressLove };
+constexpr int CourtshipActionCount=8;
 constexpr bool ValidCourtship(bool hasPartner,int stage,int dates){
  return stage>=0&&stage<=3&&dates>=0&&dates<=7&&
      (hasPartner==(stage!=0))&&(stage>=2||dates==0)&&(stage!=3||dates==3||dates==5||dates==6||dates==7);
@@ -519,9 +519,31 @@ constexpr const char* CourtshipLabel(int choice){
  case 3:return "Talk about the night sky";
  case 4:return "Ask to become partners";
  case 5:return "End the relationship";
+ case 6:return "Flirt and compliment them";
+ case 7:return "Tell them you love them";
  default:return nullptr;
  }
 }
+// Repeatable romantic conversation never grants quest, bond or date credit.
+constexpr bool RomanticWordsAllowed(int choice,int stage,bool mutual,bool safe){
+ return mutual&&safe&&((choice==6&&stage>=1&&stage<=3)||(choice==7&&stage==3));
+}
+constexpr const char* RomanticReply(int choice,unsigned seed){
+ if(choice==7)return seed%2u?"I love you too. I am glad we found each other.":"You mean so much to me. I love you.";
+ return seed%3u==0u?"You always know how to make me smile.":seed%3u==1u?
+     "Careful, I might start looking forward to your compliments.":"I enjoy the way you make me feel.";
+}
+enum class RomanticExchange { None, Flirt, Love };
+constexpr RomanticExchange PartnerWords(bool partners,int mutual,bool safe,bool willing,unsigned roll){
+ if(!partners||mutual<0||!safe||!willing)return RomanticExchange::None;
+ return roll%7u==0u?RomanticExchange::Love:roll%3u==0u?RomanticExchange::Flirt:RomanticExchange::None;
+}
+static_assert(RomanticWordsAllowed(6,1,true,true)&&!RomanticWordsAllowed(7,2,true,true));
+static_assert(RomanticWordsAllowed(7,3,true,true)&&!RomanticWordsAllowed(7,3,false,true));
+static_assert(PartnerWords(true,0,true,true,7)==RomanticExchange::Love);
+static_assert(PartnerWords(true,0,true,true,3)==RomanticExchange::Flirt);
+static_assert(PartnerWords(false,100,true,true,0)==RomanticExchange::None);
+static_assert(PartnerWords(true,-1,true,true,0)==RomanticExchange::None);
 constexpr bool CourtshipEligibleId(std::string_view id){
  return id=="inn_ashen_ember_guest_1"||id=="inn_ashen_ember_guest_2"||
         id=="inn_moonveil_leaf_guest_2"||id=="inn_moonveil_leaf_guest_3";
