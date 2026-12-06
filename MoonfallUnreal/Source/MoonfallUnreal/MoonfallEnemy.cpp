@@ -118,6 +118,11 @@ bool AMoonfallEnemy::IsWithinAquaticWarningEnvelope(float Now,const FVector& Tar
  return MoonfallAquatic::Hits(MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove),
      Target-GetActorLocation(),LockedAttackDirection);
 }
+void AMoonfallEnemy::ApplyAquaticFrost(float Now) {
+ if(!HasAuthority()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+     ||!FMath::IsFinite(Now)||Now<0.f||!ActorHasTag(FName(TEXT("MoonfallAquaticPreview"))))return;
+ AquaticFrostUntil=Now+2.f;
+}
 int32 AMoonfallEnemy::GetAquaticPhase() const {
  return MoonfallAquatic::Phase(AquaticProfileId, MaxHealthAtSpawn > 0.f ? Health / MaxHealthAtSpawn : 1.f);
 }
@@ -1162,7 +1167,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Destination.Z = FMath::Clamp(Destination.Z, DungeonHomePosition.Z-MoonfallAquaticTactics::HomeHalfDepth,
        DungeonHomePosition.Z+MoonfallAquaticTactics::HomeHalfDepth);
    if (!bClear || bReposition || DistanceSq > FMath::Square(MoonfallAquaticTactics::ApproachDistance(NextMove.Reach))) {
-    const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale);
+    const float FrostScale=Now<AquaticFrostUntil?MoonfallAquatic::FrostSwimScale(AquaticProfileId):1.f;
+    const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale*FrostScale);
     if (!Step.IsNearlyZero()) {
      SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
      FHitResult MoveHit;

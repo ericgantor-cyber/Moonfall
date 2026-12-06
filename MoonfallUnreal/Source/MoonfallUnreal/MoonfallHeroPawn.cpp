@@ -46,6 +46,7 @@
 #include "GameFramework/PhysicsVolume.h"
 namespace { int32 ResolveFishingProvince(const APhysicsVolume* Volume); }
 #include "MoonfallWaterRules.h"
+#include "MoonfallAquaticProfiles.h"
 #include "MoonfallWaterCurrent.h"
 #include "MoonfallAirPocket.h"
 #include "MoonfallGrottoTreasure.h"
@@ -3537,8 +3538,9 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const double TargetDistanceCm = FVector::Dist(GetActorLocation(),Enemy->GetActorLocation());
   const float TalentMagicMultiplier = static_cast<float>(
       MoonfallTalents::HostileSpellDamageMultiplier(Level,TalentRanks,TargetDistanceCm));
+  const bool bAquaticSpellTarget=Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
   const bool bReactionEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
-      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+      &&!bAquaticSpellTarget;
 
   CriticalEffect=MoonfallSpellBook::CriticalSchoolEffect(School,bCriticalSpell,
       int(ValidEquippedTraitRarity(OwnedWeaponCode,0,3)),bReactionEligible);
@@ -3553,7 +3555,8 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
      * (1.f + MoonfallAttributes::SpellBonusBps(GetPrimaryAttributes().Intellect)*0.0001f)
      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Arcane))
      * (1.f+ElementMasteryBonus(School)) * Attunement.Primary * MagicMoveset.Primary
-     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction;
+     * MoonfallSpellBook::ResistanceMultiplier(School,MoonfallSkillMastery::TotalEchoPenetration(MoonfallSpellBook::ArcaneMasteryResistance(School,Enemy->ElementalResistanceBps(School),SchoolMasteryRank),EchoSignature.PenetrationBps,EvolutionEffects.Penetration)) * Reaction
+     * (bAquaticSpellTarget?MoonfallAquatic::SpellAffinity(Enemy->AquaticProfileId,School):1.f);
   // Reject invalid damage before spending mana or consuming a hard-earned counter.
   if (!FMath::IsFinite(SpellDamage) || SpellDamage <= 0.f) return false;
   if(SplashPolicy.Cap>0&&!CastPosition.ContainsNaN()
@@ -3615,6 +3618,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
   const float ActualSpellDamage = TargetUsable()
       ? FMath::Clamp(HealthBeforeSpell - Enemy->Health, 0.f, HealthBeforeSpell) : 0.f;
   if (ActualSpellDamage > 0.f) {
+   if(bAquaticSpellTarget&&School==1&&TargetUsable()&&Enemy->Health>0.f)Enemy->ApplyAquaticFrost(Time);
    if(bReactionEligible&&TargetUsable()){
     RecordSageDiscovery(School,Reaction>1.f?static_cast<int32>(ReactionKind):0,ActualSpellDamage);
     if(CanUseCampaignElementMastery()&&FMath::IsFinite(Health)&&Health>0.f)
@@ -4715,7 +4719,8 @@ void AMoonfallHeroPawn::MeleeAttack()
      * (1.f + GetVersatilityBonus()) * TalentMeleeMultiplier * CriticalScale
       * (1.f + MoonfallAttributes::MeleeBonusBps(Primary)*0.0001f)
       * (1.f + MoonfallAttributes::MeleeLevelBonusBps(Level)*0.0001f)
-      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship));
+      * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Swordsmanship))
+      * (Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")))?MoonfallAquatic::SwordAffinity(Enemy->AquaticProfileId,CurrentSwordAngle):1.f);
  if (!FMath::IsFinite(Damage) || Damage <= 0.f) {
   ResetMeleeHitCombo();
   OnMeleeSwing(CurrentSwordAngle, false);

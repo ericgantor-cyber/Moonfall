@@ -81,5 +81,21 @@ namespace MoonfallAquatic
         return !LockedDirection.IsNearlyZero()
             && FVector::DotProduct(Offset.GetSafeNormal(), LockedDirection.GetSafeNormal()) >= M.HalfAngleCos;
     }
+    // Water dampens flame; frost and arcane are reliable alternatives.
+    // Species affinities are preview-local, not campaign elemental mastery.
+    constexpr float SpellAffinity(int32 Id,int32 School) {
+        if(Id<0||Id>5||School<0||School>5||School==3)return 1.f;
+        if(School==0)return Id==2?0.90f:0.80f;
+        if(School==1)return Id==5?1.05f:Id==2?1.10f:1.20f;
+        if(School==2)return Id==1?1.20f:1.05f;
+        return 1.f;
+    }
+    constexpr float SwordAffinity(int32 Id,int32 Angle) {
+        if(Angle<0||Angle>3)return 1.f;
+        return Id==1?(Angle==0?1.10f:0.85f):Id==3&&Angle==0?0.90f:1.f;
+    }
+    constexpr float FrostSwimScale(int32 Id) {
+        return Id>=0&&Id<5?0.80f:Id==5?0.92f:1.f;
+    }
     inline float RecoveryScale(int32 PhaseId) { return PhaseId == 3 ? 0.72f : PhaseId == 2 ? 0.85f : 1.f; }
 }

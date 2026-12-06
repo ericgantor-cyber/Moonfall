@@ -34,6 +34,7 @@ public:
  bool IsWithinAquaticWarningEnvelope(float Now,const FVector& Target) const;
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
+ void ApplyAquaticFrost(float Now);
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }
  MoonfallSpellBook::FStatusSnapshot GetElementalStatus(float Now) const;
  UPROPERTY(EditAnywhere, Category="Combat") float ChaseSpeed = 180.f;
@@ -255,6 +256,7 @@ private:
  float WindupEndsAt = -1.f;
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
+ float AquaticFrostUntil=-1.f;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
  float RecentCompanionAttackerAt=-1000.f;
  TWeakObjectPtr<AMoonfallWorldNPC> LockedCompanionTarget;

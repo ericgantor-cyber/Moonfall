@@ -52,6 +52,15 @@ bool FMoonfallAquaticProfilesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("First boss phase has no specials"), SelectMove(5,1,2),0);
     TestEqual(TEXT("Second boss phase has pulse"), SelectMove(5,2,1),1);
     TestEqual(TEXT("Third boss phase has lunge"), SelectMove(5,3,2),2);
+    TestEqual(TEXT("Water dampens flame"),SpellAffinity(0,0),0.80f);
+    TestEqual(TEXT("Frost exploits ordinary creatures"),SpellAffinity(0,1),1.20f);
+    TestEqual(TEXT("Arcane counters Pearlback armor"),SpellAffinity(1,2),1.20f);
+    TestEqual(TEXT("Healing unaffected"),SpellAffinity(1,3),1.f);
+    TestEqual(TEXT("Invalid species neutral"),SpellAffinity(-1,1),1.f);
+    TestEqual(TEXT("Heavy angle cracks shell"),SwordAffinity(1,0),1.10f);
+    TestEqual(TEXT("Light angle resisted by shell"),SwordAffinity(1,2),0.85f);
+    TestEqual(TEXT("Ordinary frost slows movement"),FrostSwimScale(2),0.80f);
+    TestEqual(TEXT("Leviathan resists stronger slow"),FrostSwimScale(5),0.92f);
     const auto Pulse = Move(5,1);
     TestTrue(TEXT("Pulse is radial and unblockable"),Pulse.bRadial && Pulse.bUnblockable);
     TestTrue(TEXT("Pulse reaches rear"),Hits(Pulse,FVector(-250,0,0),FVector::ForwardVector));
