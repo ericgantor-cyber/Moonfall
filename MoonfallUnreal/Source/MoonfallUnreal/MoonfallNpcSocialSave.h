@@ -9,6 +9,7 @@ struct FMoonfallSavedNpcRelationship {
  UPROPERTY(SaveGame) FName Observer;
  UPROPERTY(SaveGame) FName Other;
  UPROPERTY(SaveGame) int32 Score=0;
+ UPROPERTY(SaveGame) FName LastSharedContext=NAME_None;
 };
 
 // One expiring personal danger record per resident, not a permanent accusation.
