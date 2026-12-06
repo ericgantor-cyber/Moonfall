@@ -2868,6 +2868,18 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_miss_and_cover_feedback_is_event_driven(self):
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        for outcome,kind in (("Miss","Aquatic"),("Miss","Melee"),("Cover","Melee")):
+            self.assertIn('PublishAttackImpact(MoonfallAttackOutcome::EResult::'+outcome+',FName(TEXT("'+kind+'")),0.f)',enemy)
+        expiry=projectile.split("void AMoonfallEnemyProjectile::LifeSpanExpired()",1)[1]
+        self.assertLess(expiry.index("bResolved=true;"),expiry.index("PublishAttackImpact("))
+        self.assertIn('EResult::Miss,FName(TEXT("Ranged")),0.f',expiry)
+        self.assertIn("Super::LifeSpanExpired();",expiry)
+        self.assertIn('EResult::Cover,FName(TEXT("Ranged")),0.f',projectile)
+        self.assertIn("PrimaryActorTick.bCanEverTick=false;",projectile)
+
     def test_melee_and_aquatic_hit_feedback_requires_actual_damage(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
