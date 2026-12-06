@@ -98,6 +98,18 @@ constexpr const char* Type(int Goal) {
  return Goal < 0 || Goal >= GoalCount ? "INVALID"
   : Goal % 2 == 0 ? "ENTRANCES" : "BOSSES";
 }
+// Read-only next action for the existing tracked objective. A known boss
+// means a discovered dungeon without a recorded boss victory, not a live spawn.
+struct FActionHint { bool Valid=false; int Progress=0; int Remaining=0; int KnownBosses=0; };
+constexpr FActionHint ActionHint(int Goal,const int* Discovered,const int* Defeated){
+ if(!Discovered||!Defeated||Goal<0||Goal>=GoalCount)return {};
+ const int Zone=Goal/2, Seen=Discovered[Zone], Wins=Defeated[Zone];
+ if(Seen<0||Seen>5||Wins<0||Wins>Seen)return {};
+ const bool BossGoal=Goal%2!=0;
+ if(BossGoal&&Seen==0)return {};
+ const int Done=BossGoal?Wins:Seen;
+ return {true,Done,5-Done,Seen-Wins};
+}
 // Only previously revealed treasure records count; zero means unknown,
 // not a prediction about an undiscovered room. No reward generation here.
 struct FTreasureSummary { int Unclaimed=0; int Claimed=0; };
