@@ -35,6 +35,21 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_audio_start_budget_is_rolling(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("TArray<double> RecentStarts", header)
+        self.assertNotIn("WindowStart", header)
+        for anchor in ("Now<LastBudgetTime", "RecentStarts.Reset()",
+                       "Now-StartedAt>=WindowSeconds",
+                       "const int32 WindowCount=RecentStarts.Num()",
+                       "WindowCount>=MaxStartsPerWindow", "WindowCount>=StartLimit",
+                       "RecentStarts.Add(Now)"):
+            self.assertIn(anchor, source)
+        self.assertEqual(source.count("RecentStarts.Add(Now)"), 1)
+        self.assertLess(source.index("if(IsValid(Voice)){", source.index("void UMoonfallSfxSubsystem::Play(")),
+                        source.index("RecentStarts.Add(Now)"))
+
     def test_critical_audio_can_reclaim_lower_priority_voice(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
@@ -56,7 +71,7 @@ class SfxTests(unittest.TestCase):
                        "Entry.Source.Get()==Source&&Entry.Cue==Cue",
                        "Now-Entry.StartedAt>=CueInterval",
                        "Now<Entry.StartedAt", "!Entry.Source.IsValid()",
-                       "RecentCriticalCues.Num()>=2*MaxStartsPerWindow",
+                       "RecentCriticalCues.Num()>=MaxStartsPerWindow",
                        "RecentCriticalCues.Reset()", "else LastCueAt.Add(Cue,Now)",
                        "WindowCount>=MaxStartsPerWindow", "ActiveSfx.Num()>=32"):
             self.assertIn(anchor, source)
