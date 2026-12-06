@@ -206,7 +206,7 @@ void UMoonfallSfxSubsystem::Deinitialize(){
  ClearDialogue();StopAmbience();
  for(const auto& Entry:ActiveSfx)if(auto* Voice=Entry.Get())Voice->Stop();
  ActiveSfx.Reset();AcousticDungeons.Reset();
- Bank.Reset();LastCueAt.Reset();BossMusicLeases.Reset();SpatialAttenuation=nullptr;
+ Bank.Reset();LastCueAt.Reset();RecentCriticalCues.Reset();BossMusicLeases.Reset();SpatialAttenuation=nullptr;
  DungeonReverb=nullptr;UnderwaterReverb=nullptr;
  WindowStart=-1.0;WindowCount=0;
  Super::Deinitialize();
@@ -343,6 +343,7 @@ void UMoonfallSfxSubsystem::Emit(const AActor* Source,FName Cue,const FVector& P
 void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& Position,bool bLocal2D,USoundBase* Override,float Pitch){
  UWorld* World=GetWorld();
  if(!World||!World->IsGameWorld()||World->GetNetMode()==NM_DedicatedServer
+    ||!IsValid(Source)||Source->IsActorBeingDestroyed()||Source->GetWorld()!=World
     ||!KnownCue(Cue)||Position.ContainsNaN()||SfxVolume<=0.f||MasterVolume<=0.f)return;
  const APawn* Listener=UGameplayStatics::GetPlayerPawn(World,0);
  if(!IsValid(Listener)||!Listener->IsLocallyControlled()||Listener->GetActorLocation().ContainsNaN())return;
@@ -356,14 +357,24 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(!IsValid(Sound))return;
  const double Now=World->GetTimeSeconds();
  if(!FMath::IsFinite(Now))return;
- if(WindowStart<0.0||Now<WindowStart){WindowStart=Now;WindowCount=0;LastCueAt.Reset();}
+ if(WindowStart<0.0||Now<WindowStart){WindowStart=Now;WindowCount=0;LastCueAt.Reset();RecentCriticalCues.Reset();}
  else if(Now-WindowStart>=WindowSeconds){WindowStart=Now;WindowCount=0;}
  if(WindowCount>=MaxStartsPerWindow)return;
  const int32 Priority=CuePriority(Cue);
  const int32 StartLimit=Priority==2?MaxStartsPerWindow:Priority==1?12:8;
  if(WindowCount>=StartLimit)return;
- if(const double* Previous=LastCueAt.Find(Cue))
+ const bool bCritical=Priority==2;
+ if(bCritical){
+  // Keep only the short dedupe horizon, even across budget window boundaries.
+  // At most two windows of successful starts can coexist in this horizon.
+  RecentCriticalCues.RemoveAll([Now](const FRecentCriticalCue& Entry){
+   return !Entry.Source.IsValid()||Now<Entry.StartedAt||Now-Entry.StartedAt>=CueInterval;
+  });
+  for(const auto& Entry:RecentCriticalCues)
+   if(Entry.Source.Get()==Source&&Entry.Cue==Cue)return;
+ }else if(const double* Previous=LastCueAt.Find(Cue)){
   if(Now>=*Previous&&Now-*Previous<CueInterval)return;
+ }
  RefreshSfxGains();
  if(ActiveSfx.Num()>=32)return;
  const int32 VoiceLimit=Priority==2?32:Priority==1?28:20;
@@ -375,7 +386,12 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(IsValid(Voice)){
   Voice->SetLowPassFilterEnabled(bListenerSubmerged||bListenerInDungeon);
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
-  ActiveSfx.Add(Voice);LastCueAt.Add(Cue,Now);++WindowCount;
+  ActiveSfx.Add(Voice);
+  if(bCritical){
+   if(RecentCriticalCues.Num()>=2*MaxStartsPerWindow)RecentCriticalCues.RemoveAt(0);
+   RecentCriticalCues.Add(FRecentCriticalCue{TWeakObjectPtr<AActor>(const_cast<AActor*>(Source)),Cue,Now});
+  }else LastCueAt.Add(Cue,Now);
+  ++WindowCount;
  }
 }
 
