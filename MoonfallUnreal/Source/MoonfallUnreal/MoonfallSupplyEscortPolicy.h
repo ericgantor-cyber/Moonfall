@@ -21,6 +21,12 @@ namespace MoonfallSupplyEscort {
       &&std::isfinite(Height)&&std::abs(Height)<=150.0;
  }
  // Shared abandonment deadline for the simulation and the tracker.
+ // Retreat is bounded to the existing ambient simulation pulse. Never
+ // pursue a hero, run across different floors or extend the event lifetime.
+ inline bool ShouldRetreat(double DistanceSq,double Height,double Now,double Expiry) {
+  return Live(Now,Expiry)&&std::isfinite(DistanceSq)&&DistanceSq>=0.0
+      &&DistanceSq<1000.0*1000.0&&std::isfinite(Height)&&std::abs(Height)<=150.0;
+ }
  inline int ReturnSeconds(double Now,double LastNearby) {
   if(!std::isfinite(Now)||!std::isfinite(LastNearby)||Now<0.0||LastNearby<0.0||Now<LastNearby)return 0;
   const double Remaining=20.0-(Now-LastNearby);
