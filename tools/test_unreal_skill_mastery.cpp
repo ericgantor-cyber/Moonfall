@@ -561,15 +561,15 @@ int main(){
        Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Reverse));
  assert(Reverse.XP==Explorer.XP&&Reverse.Collected==Explorer.Collected);
  // Restore midway through a province and finish in a different order.
- M::State Partial{};
+ M::State PartialProvince{};
  for(int Index=0;Index<8;++Index)
-  assert(M::TryCollectWithTrailReward(Partial,2,Index,
-      Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Partial));
+  assert(M::TryCollectWithTrailReward(PartialProvince,2,Index,
+      Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,PartialProvince));
  M::State Resumed{};
- assert(M::TryRestoreRecord(M::RecordVersion,Partial.XP,Partial.Collected,Resumed));
+ assert(M::TryRestoreRecord(M::RecordVersion,PartialProvince.XP,PartialProvince.Collected,Resumed));
  assert(M::CompletedTrails(Resumed,2)==2&&!M::ProvinceCompleted(Resumed,2));
  assert(!M::TryCollectWithTrailReward(Resumed,2,3,M::Orb::Hidden,true,Resumed));
- assert(Resumed.XP==Partial.XP&&Resumed.Collected==Partial.Collected);
+ assert(Resumed.XP==PartialProvince.XP&&Resumed.Collected==PartialProvince.Collected);
  for(int Index=11;Index>=8;--Index)
   assert(M::TryCollectWithTrailReward(Resumed,2,Index,
       Index%M::OrbsPerTrail==3?M::Orb::Hidden:M::Orb::Agility,true,Resumed));
