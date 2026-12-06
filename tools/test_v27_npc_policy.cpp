@@ -16,5 +16,17 @@ int main(){
  i.danger=.9f;check(i,Action::Flee);i.courage=1;i.aggression=1;check(i,Action::Defend);i.canDefend=false;check(i,Action::Flee);
  i.danger=.34f;check(i,Action::Shelter);i.danger=.35f;check(i,Action::Flee);
  for(int d=35;d<=100;++d)for(int c=0;c<=10;++c)for(int a=0;a<=10;++a)for(int flags=0;flags<4;++flags){Input v;v.danger=d/100.f;v.courage=c/10.f;v.aggression=a/10.f;v.allyNearby=flags&1;v.canDefend=flags&2;auto x=Decide(v);assert(x==Action::Flee||x==Action::Defend||x==Action::SeekHelp);if(!v.canDefend)assert(x!=Action::Defend);++checks;}
+ for(int minute=0;minute<1440;++minute)for(unsigned hash=0;hash<9;++hash){
+  const float hour=minute/60.f;
+  const float shifted=ResidentHour(hour,hash,true);
+  assert(shifted>=0.f&&shifted<24.f);
+  assert(ResidentHour(hour,hash,false)==hour);
+  Input v;v.hour=shifted;v.danger=.9f;v.canDefend=false;
+  assert(Decide(v)==Action::Flee);++checks;
+ }
+ assert(ResidentHour(0.f,0,true)==23.5f);
+ assert(ResidentHour(23.75f,8,true)==.25f);
+ Input early,late;early.hour=ResidentHour(6.75f,8,true);late.hour=ResidentHour(6.75f,0,true);
+ assert(Decide(early)==Action::Eat&&Decide(late)!=Action::Eat);
  std::cout<<checks<<" policy cases passed\n";
 }
