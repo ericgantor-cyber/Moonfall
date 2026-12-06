@@ -65,7 +65,7 @@ public:
  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // One world-level timer (not per-NPC Tick) drives small local routines.
  void AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr, bool bInnEventLead=false);
+                          bool bInConversation=false, int32 HeroBond=0, bool bAllowLocalGuide=false, bool bHoldCompanion=false, const FVector* InnGatheringPoint=nullptr, bool bInnEventLead=false, AMoonfallWorldNPC* InnPantry=nullptr);
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
@@ -156,6 +156,7 @@ private:
  void ClearForgeVisual();
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
+ int64 LastServedInnVisit=-1;
  float NextLocalWelfareRefreshAt=-1.f;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
 public:
