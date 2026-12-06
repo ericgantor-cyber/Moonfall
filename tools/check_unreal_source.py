@@ -135,6 +135,15 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bManualQuestTracking=false;",reset)
         self.assertIn("ManualQuestMask={};",reset)
 
+    def test_automatic_quest_hud_and_journal_use_same_region_and_slot_budget(self):
+        hero=self.hero_cpp.split("AMoonfallHeroPawn::GetTrackedQuestMask() const",1)[1].split("void AMoonfallHeroPawn::ToggleQuestLog()",1)[0]
+        tracker=self.hud.split("// World-wide quest tracker,",1)[1].split("// Compact circular resource HUD",1)[0]
+        self.assertIn("RegionFromWorldX(GetActorLocation().X)",hero)
+        self.assertIn("W::MaxVisible-C.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),QuestRegion",hero)
+        self.assertIn("MoonfallWorldQuest::MaxVisible-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0),ClimateRegion",tracker)
+        self.assertIn("if(Hero->bManualQuestTracking) {",tracker)
+        self.assertNotIn("if(Hero->bManualQuestTracking||Diplomatic>=0)",tracker)
+
     def test_combined_quest_journal_matches_resident_save_contract(self):
         import re
         journal = (ROOT / "MoonfallQuestJournal.h").read_text(encoding="utf-8")
@@ -8722,6 +8731,9 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("Permanent discovery")', atlas)
         self.assertIn('TEXT("Boss defeated")', atlas)
         self.assertIn('TEXT("Boss pending")', atlas)
+        self.assertIn("const bool bTrackedBoss=!bDungeonCleared&&TrackedGoals.Has(", atlas)
+        self.assertIn("MoonfallQuestJournal::ResidentCount+2*(HoveredDungeonSlot/5)+1", atlas)
+        self.assertIn('if(bTrackedBoss)DungeonStatus+=TEXT(" | Tracked")', atlas)
         self.assertIn("Hero->GetDungeonTreasureState(HoveredDungeonSlot/5,HoveredDungeonSlot%5,Chamber)", atlas)
         self.assertIn("MoonfallWorldQuest::KnownTreasure(TreasureStates,12)", atlas)
         self.assertIn('TEXT(" | Loot left: %d")', atlas)
