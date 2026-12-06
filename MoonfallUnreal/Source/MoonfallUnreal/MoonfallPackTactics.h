@@ -15,10 +15,22 @@ constexpr float RangedProjectileWindup(bool bCaster){return bCaster?1.2f:0.95f;}
 constexpr float RangedProjectileDamageScale(bool bCaster){return bCaster?0.95f:1.f;}
 constexpr double RangedPreferredRange=390.0;
 constexpr float RangedAttackRange=520.f;
-inline int RangedRepositionMode(double Distance){
- if(!std::isfinite(Distance)||Distance<0.0)return 0;
- return Distance<280.0?-1:Distance>520.0?1:0;
+struct FRangedFormation {float Retreat,Preferred,Attack,Side;};
+constexpr FRangedFormation RangedFormation(bool Caster){
+ // Casters keep a wider lane and longer engagement distance; archers retain
+ // their existing range and can be pressured without unavoidable attacks.
+ return Caster?FRangedFormation{340.f,460.f,600.f,80.f}:
+               FRangedFormation{280.f,390.f,520.f,55.f};
 }
+inline int RangedRepositionMode(double Distance,bool Caster=false){
+ if(!std::isfinite(Distance)||Distance<0.0)return 0;
+ const auto F=RangedFormation(Caster);
+ return Distance<F.Retreat?-1:Distance>F.Attack?1:0;
+}
+static_assert(RangedFormation(false).Preferred==RangedPreferredRange);
+static_assert(RangedFormation(false).Attack==RangedAttackRange);
+static_assert(RangedFormation(true).Retreat<RangedFormation(true).Preferred
+ &&RangedFormation(true).Preferred<RangedFormation(true).Attack);
 // Authored ordinary melee personalities. Zero preserves existing behavior.
 struct FPersonality {float Chase,Flank,Strafe;};
 constexpr FPersonality Personality(int Kind,bool Eligible){
