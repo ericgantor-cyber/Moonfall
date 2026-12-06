@@ -895,35 +895,16 @@ int main(){
         self.assertEqual(mode.count("float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(AMoonfallHeroPawn* Hero,float Damage,const FVector& Source){ return 0.f; }"),1)
         self.assertEqual(mode.count("void AMoonfallUnrealGameMode::SyncCompanionVitals(AMoonfallHeroPawn* Hero){ }"),1)
 
-    def test_v27_companion_counterattack_is_committed_and_has_no_hero_fallback(self):
+    def test_retired_companion_counterattack_cannot_fall_back_to_hero_damage(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
-        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
-        self.assertIn("LockedCompanionTarget=Target;bCompanionAttackCommitted=true",enemy)
-        self.assertIn("RecentCompanionAttacker.Get()==Scout",enemy)
-        self.assertIn("Now-RecentCompanionAttackerAt<=8.f",enemy)
-        commit=enemy.split("if(bCompanionAttackCommitted){",1)[1].split("if (bBoss)",1)[0]
+        self.assertIn("void AMoonfallUnrealGameMode::ResolveCompanionCounterAttack(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,\n    AMoonfallWorldNPC* Target,const FVector& Direction,float Damage,float Range){ }",mode)
+        self.assertIn("AMoonfallWorldNPC* AMoonfallUnrealGameMode::SelectCompanionCounterTarget(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now,float Range) const{ return nullptr; }",mode)
+        commit=enemy.split("if(bCompanionAttackCommitted){",1)[1].split("if(bRangedCombatRole)",1)[0]
         self.assertIn("LockedCompanionTarget.Get();LockedCompanionTarget.Reset()",commit)
         self.assertIn("Mode->ResolveCompanionCounterAttack",commit)
         self.assertIn("return;",commit)
         self.assertNotIn("Hero->ApplyMoonfallDamage",commit)
-        receive=mode.split("void AMoonfallUnrealGameMode::ResolveCompanionCounterAttack(",1)[1].split(
-            "float AMoonfallUnrealGameMode::GetCompanionAbilityRemaining(",1)[0]
-        for guard in ("CanReceiveCompanionAttack(Hero,Target)","Enemy->bBoss||Enemy->bElite",
-                      "CanCompanionCounter","LineTraceSingleByChannel","FollowerIncomingDamage",
-                      "Target->CompanionHealth-Actual","Target->bCompanionDowned=true"):
-            self.assertIn(guard,receive)
-        for guard in ("!HasAuthority()", "!GetWorld()", "!FMath::IsFinite(Hero->Health)",
-                      "Enemy->IsActorBeingDestroyed()", "!Enemy->HasLiveEncounterParent()",
-                      "!FMath::IsFinite(Enemy->Health)", "Direction.IsNearlyZero()"):
-            self.assertLess(receive.index(guard), receive.index("LineTraceSingleByChannel"))
-        self.assertIn("Enemy->RememberCompanionAttacker(Scout,Now)",mode)
-        self.assertIn("CanCompanionCounter",policy)
-        eligibility=mode.split("bool AMoonfallUnrealGameMode::CanReceiveCompanionAttack(",1)[1].split("\n}",1)[0]
-        for modal in ("bInventoryOpen","bOptionsOpen","bAtlasOpen","bTalentWebOpen","bCharacterStatsOpen","bSpellBookOpen","bResidentContextOpen"):
-            self.assertNotIn(modal,eligibility)
-        for guard in ("IsLocalCompanionOwner(Hero)","!Scout->bCompanionDowned","FMath::IsFinite(Scout->CompanionHealth)","Hero->Health>0.f"):
-            self.assertIn(guard,eligibility)
 
     def test_removed_companion_stance_and_move_cannot_commit(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
