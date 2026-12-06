@@ -2477,6 +2477,31 @@ int main(){
         self.assertNotIn("GetResidentQuestState",protection)
         self.assertIn("static_assert(AlignmentAfterResidentKill(-990,true,false,false,25)==-1000",policy)
 
+    def test_attackable_supply_caravans_do_not_remove_essential_protection(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        protection=npc.split("bool AMoonfallWorldNPC::IsProtectedResident() const",1)[1].split("float AMoonfallWorldNPC::TakeDamage",1)[0]
+        self.assertIn("bAmbientVisitor&&bSupplyCaravan&&ResidentId.IsNone()",protection)
+        self.assertIn('SocialRole==FName(TEXT("Merchant"))&&!bAttackableCaravan',protection)
+        for guard in ("bQuestContract","bEssentialQuestGiver",'TEXT("QuestGiver")','TEXT("Blacksmith")','TEXT("Innkeeper")'):
+            self.assertIn(guard,protection)
+        self.assertIn("if(bAmbientVisitor&&bSupplyCaravan&&bCaravanRaided)return false;",npc)
+        raid=mode.split("void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(",1)[1].split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort",1)[0]
+        for guard in ("ActiveAmbientEncounter.Get()!=Trader","!Trader->bAmbientVisitor","!Trader->bSupplyCaravan","Trader->bCaravanRaided)return;"):
+            self.assertLess(raid.index(guard),raid.index("Trader->bCaravanRaided=true;"))
+        self.assertLess(raid.index("Trader->bCaravanRaided=true;"),raid.index("ClampPressure("))
+        self.assertIn("ActiveSupplyRegion<DungeonZoneCount",raid)
+        self.assertIn("ActiveSupplyRegion=INDEX_NONE",raid)
+        self.assertIn("SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;",raid)
+        self.assertNotIn("AwardSupplyEscortCoins(",raid)
+        self.assertIn("CARAVAN ATTACKED | DELIVERY CANCELLED",mode)
+        self.assertLess(mode.index("Trader->bSupplyCaravan=true;"),mode.index("ActiveSupplyRegion=Region;"))
+        hit=hero.split("float AMoonfallHeroPawn::CommitResidentCombatDamage(",1)[1].split("void AMoonfallHeroPawn::ResolveResidentMeleeHit",1)[0]
+        self.assertLess(hit.index("if(!SaveWorldProgress())"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
+        self.assertLess(hit.index("Resident->ResidentCombatHealth=After;"),hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"))
+        self.assertLess(hit.index("Mode->NotifySupplyCaravanHit(this,Resident)"),hit.index("Mode->PublishResidentKillWitnesses(this,Resident)"))
+
     def test_resident_offensive_spells_share_atomic_damage_and_preserve_cast_cost(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         cast=hero.split("bool AMoonfallHeroPawn::TryCast(",1)[1].split("bool AMoonfallHeroPawn::TryPlayAuthoredSpellImpact(",1)[0]
