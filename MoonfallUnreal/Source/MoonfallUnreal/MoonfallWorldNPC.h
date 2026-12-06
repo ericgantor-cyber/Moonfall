@@ -291,6 +291,9 @@ public:
  // Read by the existing ambient event; never overwrites player dialogue.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FText LastPeerDialogueLine;
+ // Optional third-party acknowledgement of a verified public social exchange.
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
+ void OnAmbientGroupListener(FName SpeakerId,FName ListenerId,FName SocialContext);
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
