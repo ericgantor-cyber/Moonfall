@@ -86,7 +86,7 @@ class InnkeeperIntegration(unittest.TestCase):
     def test_arrived_patrons_consume_one_shared_serving_per_window(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
-        block=npc.split("const bool bAtInn=bVisiting",1)[1].split("const FName PreviousEvent=",1)[0]
+        block=npc.split("const bool bOrderVisit=",1)[1].split("const FName PreviousEvent=",1)[0]
         for token in ("bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)", "Day*4+Slot", "LastServedInnVisit!=Visit", "InnPantry->SettlementId==SettlementId", "InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)", "LastServedInnVisit=Visit", "else bWaitingForPantry=true"):
             self.assertIn(token,block)
         self.assertLess(block.index("RecordInnService("),block.index("LastServedInnVisit=Visit"))
@@ -191,6 +191,18 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("(!bAtInn||bWaitingForPantry)?NAME_None",npc)
         self.assertIn("ETA<VisitRemaining?EPatronWait::WithinVisit:EPatronWait::AfterVisit",policy)
         self.assertIn("PatronWait(20.f,20.f)==EPatronWait::AfterVisit",policy)
+
+    def test_unavailable_visits_are_deferred_without_consuming_food(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        header=(ROOT/"MoonfallWorldNPC.h").read_text()
+        self.assertIn("int64 LastDeferredInnVisit=-1;",header)
+        self.assertIn("if(bOrderVisit&&LastDeferredInnVisit==Visit)Patron=PatronActivity::None;",npc)
+        block=npc.split("if(bWaitingForPantry&&PantryWait==MoonfallInn::EPatronWait::AfterVisit){",1)[1].split("}",1)[0]
+        for token in ("LastDeferredInnVisit=Visit;", "bReturningFromInn=true;", "bVisiting=false;bAtInn=false;", "Patron=PatronActivity::None;"):
+            self.assertIn(token,block)
+        for token in ("LastServedInnVisit", "RecordInnService", "RecordExternalServing", "Need="):
+            self.assertNotIn(token,block)
+        self.assertLess(npc.index("LastDeferredInnVisit=Visit;"),npc.index("const FName PreviousEvent="))
 
     def test_pantry_preparation_estimate_rejects_stale_or_interrupted_cooks(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
