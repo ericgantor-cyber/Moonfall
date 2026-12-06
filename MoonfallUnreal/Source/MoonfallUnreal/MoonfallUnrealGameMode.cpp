@@ -1090,6 +1090,13 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const FTCHARToUTF8 ToneText(*Tone.ToString()),ContextText(*Context.ToString());
   Speaker->LastPeerDialogueLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::PeerDialogueLine(
       ToneText.Get(),ContextText.Get(),SpeakerSeed+ChoiceWindow)));
+  // This lambda is invoked only after an existing verified social exchange.
+  // Avoidance is not a mutual conversation; do not acquire a look target.
+  if(Context!=FName(TEXT("Avoidance"))&&IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()
+     &&IsValid(Listener)&&!Listener->IsActorBeingDestroyed()){
+   if(IsValid(Speaker->CharacterRig))Speaker->CharacterRig->SetSocialAttention(Listener,3.0);
+   if(IsValid(Listener->CharacterRig))Listener->CharacterRig->SetSocialAttention(Speaker,3.0);
+  }
  };
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
  Params.AddIgnoredActor(Speaker);
@@ -1795,6 +1802,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
           Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC,
           InnPantries.FindRef(NPC->SettlementId).Get());
+      // Existing focused conversation selection, no new target search or LOS trace.
+      if(IsValid(NPC)&&!NPC->IsActorBeingDestroyed()&&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()
+         &&Hero->bResidentContextOpen&&Hero->FocusedResident.Get()==NPC&&!bCombatNearby
+         &&IsValid(NPC->CharacterRig)&&NPC->CharacterRig->AnimationState==EMoonfallAnimationState::Social)
+       NPC->CharacterRig->SetSocialAttention(Hero,5.0);
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
