@@ -611,6 +611,20 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn('bAtGuestLodging?FName(TEXT("Inn.Rest"))', npc)
         self.assertIn("else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation", npc)
 
+    def test_guest_changes_clothes_only_at_safe_lodging(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
+        header=(ROOT/"MoonfallWorldNPC.h").read_text()
+        self.assertIn("LodgingChangeSeconds=4.f",policy)
+        self.assertIn("LodgingAt(false,14.f,10.f)==LodgingStage::Dressed",policy)
+        self.assertIn("LodgingAt(true,14.f,10.f)==LodgingStage::Resting",policy)
+        self.assertIn("LodgingAt(bAtGuestLodging,Now,LodgingChangeStartedAt)",npc)
+        self.assertIn("if(!bAtGuestLodging)LodgingChangeStartedAt=-1.f;",npc)
+        self.assertIn("SetLodgingNightwear(LodgingStage==MoonfallInnkeeper::LodgingStage::Resting)",npc)
+        self.assertIn('bChangingForBed?FName(TEXT("Inn.ChangeForBed"))',npc)
+        self.assertIn("OnLodgingNightwearChanged(bool bNightwear)",header)
+        self.assertLess(npc.index("SetLodgingNightwear(LodgingStage=="),npc.index("const FName PatronCue="))
+
     def test_gathering_station_allocation_is_bounded_and_prioritizes_guests(self):
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
         station = mode.split("TMap<FName,uint8> InnOccupiedStations;",1)[1].split("const int32 ResidentCountAtStart",1)[0]
