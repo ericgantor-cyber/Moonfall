@@ -2610,6 +2610,14 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
     if(IsValid(Preview)) {
      const int32 Caught=Preview->GetOceanCatchCount(), Harvests=Preview->GetOceanMaterialCount();
+     const int32 Pieces=Preview->GetGrottoSetPieces();
+     const TCHAR* GearRarities[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
+     const auto GearLabel=[&](int32 Piece) {
+      const int32 Rarity=Preview->GetGrottoGearRarity(Piece);
+      return Rarity>=1&&Rarity<=5?GearRarities[Rarity]:TEXT("Not recovered");
+     };
+     float BreathMultiplier=1.f,SwimMultiplier=1.f;
+     Hero->GetWaterTraversalBonuses(BreathMultiplier,SwimMultiplier);
      const FString Lines[]={
       FString::Printf(TEXT("FISHING RANK %d/10 | %d caught"),MoonfallFishing::Rank(Caught),Caught),
       FString::Printf(TEXT("HERBALISM RANK %d/10"),Preview->GetProfessionRank(1)),
@@ -2635,6 +2643,14 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
       TEXT("Rank 7+: match schools to ocean activity."),
+      FString::Printf(TEXT("TIDEBOUND LOAN SET %d/3 | Grottos %d/6"),Pieces,Preview->GetGrottoClaimCount()),
+      FString::Printf(TEXT("Accessory: %s"),GearLabel(0)),
+      FString::Printf(TEXT("Footwear: %s"),GearLabel(1)),
+      FString::Printf(TEXT("Leg armor: %s"),GearLabel(2)),
+      FString::Printf(TEXT("2 pieces | +10%% breath | %s"),Pieces>=2?TEXT("ACTIVE"):TEXT("LOCKED")),
+      FString::Printf(TEXT("3 pieces | +10%% base swim speed | %s"),Pieces>=3?TEXT("ACTIVE"):TEXT("LOCKED")),
+      FString::Printf(TEXT("Full breath: %.0fs | %.0f%% of base"),100.0/MoonfallWaterRules::EffectiveDrain(BreathMultiplier),double(BreathMultiplier)*100.0),
+      FString::Printf(TEXT("Swim speed: %.0f%% of base"),double(SwimMultiplier)*100.0),
       !Preview->IsProfessionSaveEnabled()?TEXT("Session only (editor)"):Preview->IsProfessionSaveBlocked()?TEXT("Preview save blocked; progress not saved"):Preview->IsProfessionSaveDirty()?TEXT("Preview progress pending save"):TEXT("Separate preview save; no campaign changes")
      };
      static_assert(UE_ARRAY_COUNT(Lines)==MoonfallProfessionUI::LineCount,"Profession list and scroll bounds must agree");
