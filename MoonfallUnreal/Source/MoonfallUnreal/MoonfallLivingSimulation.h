@@ -327,6 +327,12 @@ constexpr int TradeStrainAfterRaid(int value){return ClampTradeStrain(ClampTrade
 constexpr int TradeStrainAfterDelivery(int value,bool escorted){
  return ClampTradeStrain(ClampTradeStrain(value)-(escorted?20:12));
 }
+// A missed shipment is less disruptive than a raid; no crime or morality penalty.
+constexpr int TradeStrainAfterFailure(int value,bool relief){
+ return ClampTradeStrain(ClampTradeStrain(value)+(relief?8:4));
+}
+static_assert(TradeStrainAfterFailure(38,true)==40&&TradeStrainAfterFailure(0,false)==4);
+static_assert(TradeStrainAfterFailure(-1,true)==8);
 constexpr int RecoverTradeStrain(int value){return ClampTradeStrain(ClampTradeStrain(value)-1);}
 constexpr ESupply MarketSupply(int zone,int ending,int danger,int treaties,int strain){
  if(zone<0||zone>=RegionCount||danger<0||danger>100||ending<0||ending>3

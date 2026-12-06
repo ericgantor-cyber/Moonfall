@@ -32,6 +32,11 @@ namespace MoonfallSupplyEscort {
   const double Remaining=20.0-(Now-LastNearby);
   return Remaining>0.0?static_cast<int>(std::ceil(Remaining)):0;
  }
+ // A trader waits for a temporarily separated escort, but never beyond the
+ // existing abandonment window. Invalid or expired return clocks cannot hold it.
+ inline bool WaitForEscort(bool hasEscort,bool nearby,int returnSeconds){
+  return hasEscort&&!nearby&&returnSeconds>0&&returnSeconds<=20;
+ }
  inline int Progress(double Initial,double Remaining) {
   if(!std::isfinite(Initial)||Initial<=0.0||!std::isfinite(Remaining)||Remaining<0.0)return 0;
   if(Remaining>=Initial)return 0;

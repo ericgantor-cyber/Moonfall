@@ -1222,11 +1222,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
     }
    }
+   const bool bWaitForEscort=MoonfallSupplyEscort::WaitForEscort(
+      SupplyEscortOwner.IsValid(),bHeroReady&&MoonfallSupplyEscort::Nearby(
+         FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
+         HeroLocation.Z-Active->GetActorLocation().Z),
+      MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&bHeroReady
       &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
     if(auto* Trader=Cast<AMoonfallWorldNPC>(Active)){
      const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
-     if(Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
+     if(bWaitForEscort)Trader->LivingIntent=TEXT("Waiting for escort");
+     if(!bWaitForEscort&&Trader->bAmbientVisitor&&MoonfallLivingSimulation::CanAdvanceCaravan(Weather,
         GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby)
         &&FVector::DistSquared2D(HeroLocation,Trader->GetActorLocation())<FMath::Square(1500.f)){
       Trader->LivingIntent=TEXT("Delivering supplies");
@@ -1286,6 +1292,15 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
+    // A route that never arrived affects supplies once. Raids and completed
+    // deliveries already clear the active region and cannot be counted again.
+    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
+     if(const auto* Trader=Cast<AMoonfallWorldNPC>(Active);IsValid(Trader)&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided){
+      RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(
+         RegionalTradeStrain[ActiveSupplyRegion],Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan"))));
+     }
+     ActiveSupplyRegion=INDEX_NONE;
+    }
     Active->Destroy();
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
