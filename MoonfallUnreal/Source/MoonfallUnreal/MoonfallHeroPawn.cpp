@@ -11349,6 +11349,25 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
   if(!Resident->IsAffectionReady()||GetFactionReputation(Resident->FactionId)<0||Resident->GetBondWithHero(this)<0||GetResidentGrievance(Resident->ResidentId)>=25)
    return TEXT("I am not comfortable with that right now.");
   if(Now-LastCourtshipActionAt<20.0)return TEXT("Let us take our time together.");
+  if(Choice>=6){
+   const bool bMutual=CourtshipResident==Resident->ResidentId&&CourtshipStage>=1;
+   if(!RomanticWordsAllowed(Choice,CourtshipStage,bMutual,true))
+    return Choice==7?TEXT("I want us to become closer before saying that."):TEXT("Let us talk about our feelings first.");
+   const auto Mood=Resident->GetEmotionalState(this);
+   if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+    return TEXT("I would prefer a little space right now.");
+   const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+   const unsigned Roll=PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),17u);
+   if(!ChoosesAffection(PersonalityFor(Seed),CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),true,Roll)){
+    LastCourtshipActionAt=Now;
+    return TEXT("I appreciate you, but I am not in the mood for romance right now.");
+   }
+   LastCourtshipActionAt=Now;
+   Resident->RecordAffectionCooldown();
+   Reply=UTF8_TO_TCHAR(RomanticReply(Choice,Roll));
+   Resident->PresentAffection(this,Choice==7?FName(TEXT("Love")):FName(TEXT("Flirt")));
+   return Reply;
+  }
   if(Choice==0){
    if(CourtshipStage!=0)return TEXT("We have already talked about our feelings.");
    CourtshipResident=Resident->ResidentId;CourtshipStage=1;Reply=TEXT("I would like to get to know you better, too.");
