@@ -92,6 +92,8 @@ public:
  bool CommitInnService(int32 Service,float Now,TFunctionRef<bool()> CommitPayment);
  bool CanPrepareInnBatch(float Now) const;
  float GetInnCookPrepRemaining(float Now) const;
+ // Read-only ETA for an unfulfilled order; -1 means unavailable.
+ float GetInnOrderWait(float Now,int32 Portions) const;
  bool ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float Now);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  int32 InnGuestsServed=0;
