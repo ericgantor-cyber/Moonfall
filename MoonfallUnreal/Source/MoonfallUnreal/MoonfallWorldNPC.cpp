@@ -47,7 +47,8 @@ bool AMoonfallWorldNPC::IsProtectedResident() const {
    if(ResidentId==FName(UTF8_TO_TCHAR(Entry.Id))){bQuestContract=true;break;}
   }
  }
- return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant")),
+ const bool bAttackableCaravan=bAmbientVisitor&&bSupplyCaravan&&ResidentId.IsNone();
+ return MoonfallWorldPolicy::ProtectedResident(SocialRole==FName(TEXT("Merchant"))&&!bAttackableCaravan,
      bQuestContract,bEssentialQuestGiver||SocialRole==FName(TEXT("QuestGiver")),
      SocialRole==FName(TEXT("Blacksmith")),SocialRole==FName(TEXT("Innkeeper")));
 }
@@ -635,6 +636,7 @@ int32 AMoonfallWorldNPC::GetContractSalvageCost() const {
    : 10 + (MoonfallRaces::Validated(RaceId) % 4) * 5;
 }
 bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
+ if(bAmbientVisitor&&bSupplyCaravan&&bCaravanRaided)return false;
  // Match the HUD and dialogue Tick: invalid range/health must not open a
  // hidden conversation, and only actors in the same live world may interact.
  if (bResidentDefeated || !IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
