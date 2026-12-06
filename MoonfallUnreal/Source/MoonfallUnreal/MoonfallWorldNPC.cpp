@@ -713,6 +713,12 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied,bool bPreferIn
  else if(bDrank)OnDrinkFinished();
 }
 
+void AMoonfallWorldNPC::SetLodgingNightwear(bool bNightwear){
+ if(bWearingLodgingNightwear==bNightwear)return;
+ bWearingLodgingNightwear=bNightwear;
+ if(GetNetMode()!=NM_DedicatedServer)OnLodgingNightwearChanged(bNightwear);
+}
+
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now) || Now<0.f
@@ -721,6 +727,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;
   LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;
   LastInnRoutineAt=-1.f;
+  LodgingChangeStartedAt=-1.f;
+  SetLodgingNightwear(false);
+  if(IsActorBeingDestroyed())return;
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   if(ForgeVisualParts.Num())ClearForgeVisual();
   RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0);
@@ -1142,13 +1151,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&LivingIntent==TEXT("Resting in Lodging")
     &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
+ // Change clothing only after a safe arrival at the assigned lodging.
+ const auto LodgingStage=MoonfallInnkeeper::LodgingAt(bAtGuestLodging,Now,LodgingChangeStartedAt);
+ if(!bAtGuestLodging)LodgingChangeStartedAt=-1.f;
+ else if(!(LodgingChangeStartedAt>=0.f&&LodgingChangeStartedAt<=Now))LodgingChangeStartedAt=Now;
+ SetLodgingNightwear(LodgingStage==MoonfallInnkeeper::LodgingStage::Resting);
+ if(IsActorBeingDestroyed())return;
+ const bool bChangingForBed=LodgingStage==MoonfallInnkeeper::LodgingStage::Changing;
+ if(bChangingForBed)LivingIntent=TEXT("Changing for Bed");
  // A lost station or interrupted serving ends the presentation, not its stock ledger.
  // Only a still-live previous serving can create a startled spill.
  const auto PreviousServing=LastPatronPresentationCue==FName(TEXT("Inn.Eat"))?PatronActivity::Meal:
     LastPatronPresentationCue==FName(TEXT("Inn.Drink"))?PatronActivity::Drink:PatronActivity::None;
  const bool bServingWasLive=MoonfallInnkeeper::ServingPresentationActive(PreviousServing,Now,LastInnServingAt);
  if(!bServingPresentation)LastInnServingAt=-1.f;
- const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
+ const FName PatronCue=bChangingForBed?FName(TEXT("Inn.ChangeForBed")):bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
     bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
