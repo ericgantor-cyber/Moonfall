@@ -3937,6 +3937,11 @@ void AMoonfallHeroPawn::RightHandAction()
 
 bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
 {
+ return CommitRightHandSpell(School,0,0u);
+}
+
+bool AMoonfallHeroPawn::CommitRightHandSpell(int32 School,int32 Reaction,unsigned Unlocked)
+{
  if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
      || bTalentAllocationInProgress || bEquipmentCraftInProgress || bTalentWebOpen
      || bWorldProgressSaveInProgress || FocusedResident.IsValid()) return false;
@@ -3944,8 +3949,12 @@ bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)
  // inventory UI is open; casting never leaks through the open menu.
  if (School < 0 || School >= 6 || Health <= 0.f || !FMath::IsFinite(Health)
      || bOptionsOpen || bAtlasOpen || bResidentContextOpen) return false;
+ if(Reaction!=0&&(!HasAuthority()||MoonfallSpellBook::RestorableTechnique(Reaction,School,Unlocked)!=Reaction))return false;
+ // Validate on a copy so a rejected technique leaves the previous loadout intact.
+ auto NextTechniques=SageTechniques;
+ if(!NextTechniques.Equip(1,Reaction,Unlocked))return false;
  RightSpell = School;
- SageTechniques.Equip(1,0,0u);
+ SageTechniques=NextTechniques;
  SwordBuffer.Clear();
  bRightHandSpellReadied = true;
  if (GConfig) {
@@ -4031,8 +4040,7 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
   LeftSpell = School;
   return SageTechniques.Equip(0,Reaction,Unlocked);
  }
- if(!ReadyRightHandSpell(School))return false;
- return SageTechniques.Equip(1,Reaction,Unlocked);
+ return CommitRightHandSpell(School,Reaction,Unlocked);
 }
 
 MoonfallSpellBook::FCastState AMoonfallHeroPawn::GetSpellBookCastState(
