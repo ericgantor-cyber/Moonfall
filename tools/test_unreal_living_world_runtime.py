@@ -1983,6 +1983,17 @@ int main(){
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
         self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
         self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
+        movement=mode.split("const int32 MovingRegion=ActiveSupplyRegion;",1)[1].split("if(bArrived&&!AfterMove.ContainsNaN()",1)[0]
+        for guard in ("ActiveSupplyRegion!=MovingRegion","ActiveSupplyRegion>=DungeonZoneCount",
+                      "ActiveSupplyDestination!=MovingDestination","ActiveAmbientExpiresAt!=MovingExpiry",
+                      "MoonfallSupplyEscort::Live(World->GetTimeSeconds(),ActiveAmbientExpiresAt)"):
+            self.assertLess(movement.index(guard),movement.index("++SupplyEscortTotalSteps"))
+        self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("AwardSupplyEscortCoins("))
+        self.assertLess(arrival.index("SupplyEscortTotalSteps=0"),arrival.index("AwardSupplyEscortCoins("))
+        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion);",1)[1]
+        for guard in ("IsActorBeingDestroyed()","GetWorld()!=World","ActiveAmbientEncounter.Get()!=Trader",
+                      "ActiveSupplyRegion!=INDEX_NONE","UGameplayStatics::GetPlayerPawn(this,0)!=Hero"):
+            self.assertLess(post.index(guard),post.index('Trader->LivingIntent=TEXT("Delivery complete")'))
 
     def test_regional_supply_reuses_danger_and_exact_levy_quote(self):
         policy=(SRC/"MoonfallLivingSimulation.h").read_text()
