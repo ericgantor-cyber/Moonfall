@@ -153,14 +153,15 @@ public:
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
- bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
+ bool CraftOceanRecipe(int32 Recipe) { const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
+      &&MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.Craft(Recipe,Gathering,GrottoGear); bProfessionDirty|=OK; return OK; }
  int32 GetOceanRecipeBatchCount(int32 Recipe) const { return Workshop.BatchCount(Recipe,Gathering,GrottoGear); }
  bool CraftOceanRecipeBatch(int32 Recipe,int32 Count) {
   const bool OK=HasAuthority()&&GetWorld()&&!GetWorld()->IsPaused()
       &&Workshop.CraftBatch(Recipe,Count,Gathering,GrottoGear);
   bProfessionDirty|=OK; return OK;
  }
- bool CanCraftOceanRecipe(int32 Recipe) const { return Workshop.CanCraft(Recipe,Gathering,GrottoGear); }
+ bool CanCraftOceanRecipe(int32 Recipe) const { return MoonfallOceanCrafting::HuntUnlocked(Recipe,Guardians.Rank())&&Workshop.CanCraft(Recipe,Gathering,GrottoGear); }
  bool HasOceanCraftMaterial(int32 Id) const { return Workshop.HasMaterial(Id,Gathering); }
  int32 GetAvailableOceanMaterials() const { return Workshop.AvailableMaterials(Gathering); }
  int32 GetAvailableOceanFish() const { return Workshop.RemainingFish(Gathering); }
