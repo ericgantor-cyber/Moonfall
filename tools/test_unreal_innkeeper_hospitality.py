@@ -561,6 +561,23 @@ class InnkeeperIntegration(unittest.TestCase):
             for ox,oy in slots[:i]:
                 self.assertGreaterEqual((int(x)-int(ox))**2+(int(y)-int(oy))**2, 200**2)
 
+    def test_planned_inn_orders_defer_only_matching_personal_nutrition(self):
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
+        self.assertIn("InnPlannedOrders.Add(Guest,VisitActivity)",mode)
+        self.assertIn("InnStations.Contains(NPC)&&IsValid(OrderPantry)",mode)
+        self.assertIn("OrderPantry->GetInnPortions(Now)>0",mode)
+        self.assertIn("bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Meal",mode)
+        self.assertIn("bInnReady&&PlannedOrder==MoonfallInnkeeper::PatronActivity::Drink",mode)
+        self.assertIn("EveningChoice==MoonfallWorldPolicy::EveningChoice::Socialize)VisitActivity",mode)
+        self.assertIn("DeferPersonalServing(Nutrition,Now,bOrdinaryDiet&&bPreferInnMeal)",npc)
+        self.assertIn("DeferPersonalServing(Hydration,Now,bOrdinaryDiet&&bPreferInnDrink)",npc)
+        self.assertIn("bSafe&&!bDeferMeal",npc)
+        self.assertIn("bSafe&&!bEatingMeal&&!bFinished&&!bDeferDrink",npc)
+        self.assertIn("InnServingGrace=24.f",nutrition)
+        self.assertIn("InnReady&&!S.Eating",nutrition)
+
     def test_patron_visits_use_existing_budget_and_validated_movement(self):
         npc = (ROOT / "MoonfallWorldNPC.cpp").read_text()
         mode = (ROOT / "MoonfallUnrealGameMode.cpp").read_text()
