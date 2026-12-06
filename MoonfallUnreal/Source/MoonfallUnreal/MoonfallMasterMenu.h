@@ -8,6 +8,11 @@ namespace MoonfallMasterMenu {
   return Talent?Skills:Atlas?(Quest?Quests:World):Bag?(Spell?Abilities:Stats?Character:Inventory):-1;
  }
  constexpr int Step(int P,int Direction){return ValidPage(P)&&(Direction==1||Direction==-1)?(P+Count+Direction)%Count:-1;}
+ // Compact vertical movement preserves the visible column.
+ constexpr int VerticalStep(int P,int Direction,int Columns){
+  if(!ValidPage(P)||(Direction!=1&&Direction!=-1))return -1;
+  return Columns==3?(P+3)%Count:Step(P,Direction);
+ }
  struct Rect{float X=0,Y=0,W=0,H=0;};
  struct Layout{
   bool Valid=false,Vertical=false;
