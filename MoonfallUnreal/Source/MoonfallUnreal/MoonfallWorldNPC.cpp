@@ -728,6 +728,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;
   LastInnRoutineAt=-1.f;
   LodgingChangeStartedAt=-1.f;
+  GuestCheckInStartedAt=-1.f;
+  bGuestReachedEntrance=false;
   SetLodgingNightwear(false);
   if(IsActorBeingDestroyed())return;
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
@@ -1028,12 +1030,49 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bSafePatron=!bNutritionBreak&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal
     &&!MoonfallLivingSimulation::Severe(Weather);
+ // A lodging guest checks in at the assigned inn before using its services.
+ bool bGuestCheckingIn=false,bAtGuestReception=false;
+ FVector GuestArrivalTarget=AuthoredHomeLocation;
+ if(bGuest&&!bGuestRoomAssigned){
+  const bool bValidReception=IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()
+      &&!InnPantry->bResidentDefeated&&InnPantry->IsInnkeeper()
+      &&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld()
+      &&!GuestEntranceOffset.ContainsNaN()&&!GuestReceptionOffset.ContainsNaN()
+      &&GuestEntranceOffset.SizeSquared()<=FMath::Square(400.0)
+      &&GuestReceptionOffset.SizeSquared()<=FMath::Square(400.0);
+  if(bSafePatron&&bUsePersonalityRoutines&&bValidReception){
+   const FVector Reception=InnPantry->AuthoredHomeLocation+InnPantry->GetActorRotation().RotateVector(GuestReceptionOffset);
+   const FVector Entrance=InnPantry->AuthoredHomeLocation+InnPantry->GetActorRotation().RotateVector(GuestEntranceOffset);
+   const auto AtPoint=[&](const FVector& Point){
+    return !Point.ContainsNaN()&&FVector::DistSquared2D(GetActorLocation(),Point)<=FMath::Square(38.0)
+        &&FMath::Abs(GetActorLocation().Z-Point.Z)<=50.0;
+   };
+   if(AtPoint(Entrance))bGuestReachedEntrance=true;
+   if(!Entrance.ContainsNaN()&&!Reception.ContainsNaN()
+       &&FVector::DistSquared2D(Entrance,AuthoredHomeLocation)<=FMath::Square(1400.0)
+       &&FVector::DistSquared2D(Reception,AuthoredHomeLocation)<=FMath::Square(1400.0)
+       &&FMath::Abs(Entrance.Z-AuthoredHomeLocation.Z)<=50.0
+       &&FMath::Abs(Reception.Z-AuthoredHomeLocation.Z)<=50.0){
+    bGuestCheckingIn=true;
+    GuestArrivalTarget=bGuestReachedEntrance?Reception:Entrance;
+    bAtGuestReception=bGuestReachedEntrance&&AtPoint(Reception);
+    if(!bAtGuestReception)GuestCheckInStartedAt=-1.f;
+    else if(!(GuestCheckInStartedAt>=0.f&&GuestCheckInStartedAt<=Now))GuestCheckInStartedAt=Now;
+    if(MoonfallInnkeeper::GuestArrival(false,bAtGuestReception,Now,GuestCheckInStartedAt)==MoonfallInnkeeper::GuestArrivalStage::Assigned){
+     bGuestRoomAssigned=true;bGuestCheckingIn=false;bAtGuestReception=false;
+     GuestCheckInStartedAt=-1.f;
+     if(GetNetMode()!=NM_DedicatedServer)OnGuestRoomAssigned();
+     if(IsActorBeingDestroyed())return;
+    }
+   }
+  }else GuestCheckInStartedAt=-1.f;
+ }
  const float PatronHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
  // Named lodging guests use the same budgeted visit and return behavior.
  // Sequential guest IDs distribute the meal waves across the three slots.
  const unsigned PatronSeed=bGuest?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*ResidentId.ToString().Right(1))-1)):GetTypeHash(ResidentId);
  auto Patron=MoonfallInnkeeper::PatronFor(PatronHour,PatronSeed,
-    bUsePersonalityRoutines&&bPatronRole&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
+    bUsePersonalityRoutines&&bPatronRole&&(!bGuest||bGuestRoomAssigned)&&!ResidentId.IsNone()&&!SettlementId.IsNone(),
     bSafePatron&&InnGatheringPoint&&!InnGatheringPoint->ContainsNaN()
     &&FVector::DistSquared2D(*InnGatheringPoint,AuthoredHomeLocation)<=FMath::Square(900.0)
     &&FMath::Abs(InnGatheringPoint->Z-AuthoredHomeLocation.Z)<=50.0);
@@ -1141,13 +1180,16 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0))bReturningFromInn=false;
   else if(bSafePatron)LivingIntent=TEXT("Returning from Inn");
  }
- if(bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron){
+ if(bGuest&&bGuestRoomAssigned&&!bVisiting&&!bReturningFromInn&&bSafePatron){
   LivingIntent=PatronHour<6.f||PatronHour>=22.f?TEXT("Resting in Lodging"):TEXT("Relaxing near the Inn");
   bRoutineHome=true;
  }
+ if(bGuestCheckingIn){
+  LivingIntent=bAtGuestReception?TEXT("Checking In at Inn"):bGuestReachedEntrance?TEXT("Walking to Inn Reception"):TEXT("Approaching Inn Entrance");
+ }
  // Play optional one-shot authored presentation only on arrival/activity change.
  // No montage is created by the policy, and missing rigs remain functional.
- const bool bAtGuestLodging=bGuest&&!bVisiting&&!bReturningFromInn&&bSafePatron
+ const bool bAtGuestLodging=bGuest&&bGuestRoomAssigned&&!bVisiting&&!bReturningFromInn&&bSafePatron
     &&LivingIntent==TEXT("Resting in Lodging")
     &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
@@ -1165,7 +1207,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     LastPatronPresentationCue==FName(TEXT("Inn.Drink"))?PatronActivity::Drink:PatronActivity::None;
  const bool bServingWasLive=MoonfallInnkeeper::ServingPresentationActive(PreviousServing,Now,LastInnServingAt);
  if(!bServingPresentation)LastInnServingAt=-1.f;
- const FName PatronCue=bChangingForBed?FName(TEXT("Inn.ChangeForBed")):bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
+ const FName PatronCue=bAtGuestReception?FName(TEXT("Inn.CheckIn")):bChangingForBed?FName(TEXT("Inn.ChangeForBed")):bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
     bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
@@ -1242,6 +1284,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  };
  if(IsActorBeingDestroyed())return;
  if(bAtInn){UpdateActivityPose(true,false);return;}
+ if(bGuestCheckingIn&&bAtGuestReception){UpdateActivityPose(true,false);return;}
  if(bHoldCompanion&&!bInConversation&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal){
   LivingIntent=TEXT("Holding Position");UpdateActivityPose(true,false);return;
@@ -1285,7 +1328,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  UpdateActivityPose(false,false);
  if(IsActorBeingDestroyed())return;
- const bool bPauseNearHero=(bVisiting||bReturningFromInn||bCleanup)?
+ const bool bPauseNearHero=bGuestCheckingIn?false:(bVisiting||bReturningFromInn||bCleanup)?
     FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
       bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
@@ -1312,6 +1355,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Target=AuthoredHomeLocation+FVector(Side,Front,0.f);
  if(bVisiting)Target=*InnGatheringPoint;
  else if(bReturningFromInn||bGuest)Target=AuthoredHomeLocation;
+ if(bGuestCheckingIn)Target=GuestArrivalTarget;
  if(bCleanup)Target=CleanupTarget;
  // A verified incident can redirect a guard within the established home
  // patrol envelope, never toward the player's live position.
@@ -1628,7 +1672,9 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
        ||LivingIntent==TEXT("Waiting for Inn Supplies")||LivingIntent==TEXT("Waiting for Inn Service")
        ||LivingIntent==TEXT("Waiting for Batch to Finish")||LivingIntent==TEXT("Waiting for Inn Restock")
        ||LivingIntent==TEXT("Inn Service Delayed")||LivingIntent==TEXT("Relaxing after Inn Meal")
-       ||LivingIntent==TEXT("Socializing after Inn Drink")||LivingIntent==TEXT("Resting in Lodging")||LivingIntent==TEXT("Relaxing near the Inn");
+       ||LivingIntent==TEXT("Socializing after Inn Drink")||LivingIntent==TEXT("Resting in Lodging")||LivingIntent==TEXT("Relaxing near the Inn")
+       ||LivingIntent==TEXT("Changing for Bed")||LivingIntent==TEXT("Checking In at Inn")
+       ||LivingIntent==TEXT("Walking to Inn Reception")||LivingIntent==TEXT("Approaching Inn Entrance");
  if(bInnVisitIntent&&bFreshInnRoutine&&MoonfallLivingSimulation::RegionalAllowsSocial(GetLocalRegionalDanger())){
   if(LivingIntent==TEXT("Eating at Inn")&&!MoonfallInnkeeper::ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Meal,Now,LastInnServingAt))return TEXT("Relaxing after Inn Meal");
   if(LivingIntent==TEXT("Drinking at Inn")&&!MoonfallInnkeeper::ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Drink,Now,LastInnServingAt))return TEXT("Socializing after Inn Drink");
