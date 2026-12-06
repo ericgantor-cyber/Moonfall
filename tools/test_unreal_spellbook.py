@@ -170,7 +170,16 @@ int main() {
         self.assertIn("bSpellBookOpen = !bSpellBookOpen;", toggle)
         self.assertIn("bCharacterStatsOpen = false;", toggle)
         self.assertIn("LeftSpell = School;", equip)
-        self.assertIn("ReadyRightHandSpell(School)", equip)
+        self.assertIn("CommitRightHandSpell(School,Reaction,Unlocked)", equip)
+        ready = hero.split("bool AMoonfallHeroPawn::ReadyRightHandSpell(int32 School)", 1)[1].split(
+            "bool AMoonfallHeroPawn::CommitRightHandSpell(", 1)[0]
+        self.assertIn("return CommitRightHandSpell(School,0,0u);", ready)
+        commit = hero.split("bool AMoonfallHeroPawn::CommitRightHandSpell(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(commit.index("RestorableTechnique(Reaction,School,Unlocked)"), commit.index("RightSpell = School;"))
+        self.assertLess(commit.index("if(!NextTechniques.Equip(1,Reaction,Unlocked))return false;"), commit.index("RightSpell = School;"))
+        self.assertLess(commit.index("SageTechniques=NextTechniques;"), commit.index("OnRightHandLoadoutChanged(true, RightSpell);"))
+        self.assertLess(commit.index("bRightHandSpellReadied = true;"), commit.index("OnRightHandLoadoutChanged(true, RightSpell);"))
+        self.assertNotIn("SageTechniques.Equip(1,Reaction,Unlocked)", equip)
         self.assertIn("MoonfallSpellBook::IsBookEntry(SpellBookSelection)", equip)
         self.assertIn("SageTechniques.Equip", equip)
         self.assertIn("bool bSpellBookOpen = false;", header)
