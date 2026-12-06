@@ -1034,6 +1034,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  // Reserve exactly one portion per resident per scheduled meal/drink window.
  // Temporary interruptions and repeated simulation pulses do not consume again.
  bool bWaitingForPantry=false,bWaitingForService=false;
+ bool bServingPresentation=false;
  auto PantryWait=MoonfallInn::EPatronWait::Unavailable;
  if(bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)){
   const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
@@ -1056,6 +1057,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       MoonfallAINutrition::Plan(RaceId,Seed,false,false,false,true),Now));
    if(bStockReady&&bNeedReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)){
     LastServedInnVisit=Visit;
+    LastInnServingAt=Now;
     // No callbacks occur between the stock debit and nutrition publication.
     if(!bEssence){
      Need=CandidateNeed;
@@ -1070,6 +1072,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     PantryWait=MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining);
    }
   }
+  bServingPresentation=LastServedInnVisit==Visit&&!bWaitingForPantry
+      &&MoonfallInnkeeper::ServingPresentationActive(Patron,Now,LastInnServingAt);
  }
  // Event attendance is derived only from an actually reached gathering station.
  const FName PreviousEvent=CurrentInnCommunityEvent;
@@ -1092,6 +1096,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   bReturningFromInn=true;
   LivingIntent=!bAtInn?TEXT("Visiting Inn"):bWaitingForPantry?TEXT("Waiting for Inn Supplies"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
       Patron==PatronActivity::Drink?TEXT("Drinking at Inn"):TEXT("Socializing at Inn");
+  if(bAtInn&&!bWaitingForPantry&&!bServingPresentation&&Patron==PatronActivity::Meal)LivingIntent=TEXT("Relaxing after Inn Meal");
+  if(bAtInn&&!bWaitingForPantry&&!bServingPresentation&&Patron==PatronActivity::Drink)LivingIntent=TEXT("Socializing after Inn Drink");
   if(bWaitingForService)LivingIntent=TEXT("Waiting for Inn Service");
   else if(bWaitingForPantry){
    switch(PantryWait){
@@ -1116,8 +1122,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
  const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
-    Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
-    Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
+    bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
+    bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
   const FName Previous=LastPatronPresentationCue;LastPatronPresentationCue=PatronCue;
   const auto CarryingPatron=[](FName Cue){
