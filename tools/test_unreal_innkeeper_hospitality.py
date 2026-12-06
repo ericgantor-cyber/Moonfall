@@ -96,6 +96,22 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnPantries.Add(Inn->SettlementId,Inn)",mode)
         self.assertIn("InnPantries.FindRef(NPC->SettlementId).Get()",mode)
 
+    def test_confirmed_inn_servings_update_nutrition_only_after_stock_commit(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        nutrition=(ROOT/"MoonfallAINutrition.h").read_text()
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        self.assertLess(block.index("RecordInnService("),block.index("LastServedInnVisit=Visit"))
+        self.assertLess(block.index("LastServedInnVisit=Visit"),block.index("RecordExternalServing("))
+        self.assertEqual(block.count("RecordExternalServing("),2)
+        self.assertIn("if(!bEssence)",block)
+        self.assertIn("DrinksTaken=static_cast<int32>(Hydration.Meals)",block)
+        self.assertIn("MealsEaten=static_cast<int32>(Nutrition.Meals)",block)
+        self.assertLess(block.index("RecordExternalServing(Nutrition"),block.index("}else bWaitingForPantry=true"))
+        helper=nutrition.split("inline bool RecordExternalServing(",1)[1].split("inline float Restore(",1)[0]
+        for token in ("!std::isfinite(Now)", "S.Eating", "Now<S.Last", "Now+P.Interval<=Now", "S.Due=Now+P.Interval", "S.Meals<1000000u"):
+            self.assertIn(token,helper)
+        self.assertLess(helper.index("return false;"),helper.index("S.Due=Now+P.Interval"))
+
     def test_waiting_patrons_distinguish_supply_estimates_without_granting_food(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnPolicy.h").read_text()
