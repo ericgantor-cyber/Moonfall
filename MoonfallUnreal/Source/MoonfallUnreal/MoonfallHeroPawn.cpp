@@ -1630,7 +1630,11 @@ void AMoonfallHeroPawn::RefreshSwimPose()
 void AMoonfallHeroPawn::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
- if(MasterMenuFocusOwner!=INDEX_NONE&&GetMasterMenuFocusPage()==INDEX_NONE)ClearMasterMenuFocus();
+ if(MasterMenuFocusOwner!=INDEX_NONE){
+  int32 W=0,H=0;
+  if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+  if(GetMasterMenuFocusPage()==INDEX_NONE||!MoonfallMasterMenu::FocusLayout(W,H).Valid)ClearMasterMenuFocus();
+ }
  if(ControllerMoralityPressedAt>=0.0&&(!IsLocallyControlled()||!FMath::IsFinite(Health)||Health<=0.f
     ||bOptionsOpen||bInventoryOpen||bAtlasOpen||bTalentWebOpen||bResidentContextOpen
     ||FocusedResident.IsValid()||bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
@@ -10985,8 +10989,12 @@ void AMoonfallHeroPawn::ClearMasterMenuFocus(){
 }
 void AMoonfallHeroPawn::ToggleMasterMenuFocus(){
  if(GetMasterMenuFocusPage()!=INDEX_NONE){ClearMasterMenuFocus();return;}
+ ClearMasterMenuFocus();
  const int32 Current=GetMasterMenuPage();
- if(!MoonfallMasterMenu::ValidPage(Current))return;
+ if(!MoonfallMasterMenu::ValidPage(Current)||!IsLocallyControlled())return;
+ int32 W=0,H=0;
+ if(const auto* PC=Cast<APlayerController>(Controller))PC->GetViewportSize(W,H);
+ if(!MoonfallMasterMenu::FocusLayout(W,H).Valid)return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  bTalentRespecArmed=false;
  // A pending L3 search press belongs to the old page, not the overlay.
@@ -11013,7 +11021,8 @@ bool AMoonfallHeroPawn::StepMasterMenuFocusVertical(int32 Direction){
 bool AMoonfallHeroPawn::ConfirmMasterMenuFocus(){
  const int32 Selected=GetMasterMenuFocusPage();
  if(Selected==INDEX_NONE)return false;
- ClearMasterMenuFocus();SelectMasterMenuPage(Selected);return true;
+ // SelectMasterMenuPage clears focus only after its transaction guards pass.
+ SelectMasterMenuPage(Selected);return true;
 }
 void AMoonfallHeroPawn::PreviousMasterMenuPage(){
  if(StepMasterMenuFocus(-1))return;
@@ -11037,7 +11046,8 @@ bool AMoonfallHeroPawn::HandleMasterMenuPointer(){
  const auto Layout=bFocused?MoonfallMasterMenu::FocusLayout(W,H):MoonfallMasterMenu::Resolve(W,H,Page);
  const int32 Target=Layout.Hit(X,Y);
  if(Target<0)return bFocused;
- ClearMasterMenuFocus();SelectMasterMenuPage(Target);
+ if(bFocused)MasterMenuFocusSelection=Target;
+ SelectMasterMenuPage(Target);
  return true;
 }
 void AMoonfallHeroPawn::ResidentContextMouseClick() {
