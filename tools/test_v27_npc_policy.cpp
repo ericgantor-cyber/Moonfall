@@ -2,6 +2,7 @@
 #include <cassert>
 #include <string_view>
 #include <iostream>
+#include <limits>
 using namespace MoonfallNpcPolicy;
 int main(){
  int checks=0;
@@ -86,5 +87,25 @@ int main(){
  assert(SV(GestureVariant(Gesture::Socialize,2,0))=="Routine.Socialize.Listen");
  assert(SV(GestureVariant(Gesture::GuardWatch,1,0))=="Routine.Guard.Scan");
  assert(SV(GestureVariant(Gesture::ScoutSurvey,2,0))=="Routine.Scout.Scan");
+ for(int d=0;d<=500;d+=5)for(int z=-200;z<=200;z+=5){
+  assert(NearbyHero(double(d)*d,z)==(d<420&&z>=-120&&z<=120));++checks;
+ }
+ assert(!NearbyHero(-1.0,0.0));
+ assert(!NearbyHero(std::numeric_limits<double>::quiet_NaN(),0.0));
+ assert(!NearbyHero(0.0,std::numeric_limits<double>::infinity()));
+ assert(NearbyHero(419.0*419.0,-120.0));
+ assert(!NearbyHero(420.0*420.0,0.0));
+ for(int bond=-100;bond<=100;++bond)for(unsigned phase=0;phase<12;++phase)for(unsigned hash=0;hash<8;++hash){
+  const SV cue=BondGreeting(bond,phase,hash);
+  assert(cue==BondGreeting(bond,phase+2,hash));
+  assert(cue==BondGreeting(bond,phase,hash+2));
+  assert(cue.empty()==(bond<25||(bond<50&&(phase%2u+hash%2u)%2u==0u)));
+  if(!cue.empty())assert(cue.substr(0,18)=="Routine.Attentive.");
+  ++checks;
+ }
+ assert(SV(BondGreeting(24,1,0)).empty());
+ assert(SV(BondGreeting(25,1,0))=="Routine.Attentive.FamiliarNod");
+ assert(SV(BondGreeting(50,1,0))=="Routine.Attentive.FriendlyWave");
+ assert(SV(BondGreeting(75,0,0))=="Routine.Attentive.WarmGreeting");
  std::cout<<checks<<" policy cases passed\n";
 }
