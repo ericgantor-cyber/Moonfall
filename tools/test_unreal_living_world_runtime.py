@@ -2059,6 +2059,10 @@ int main(){
             self.assertLess(movement.index(guard),movement.index("++SupplyEscortTotalSteps"))
         self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("AwardSupplyEscortCoins("))
         self.assertLess(arrival.index("SupplyEscortTotalSteps=0"),arrival.index("AwardSupplyEscortCoins("))
+        self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("Trader->bSupplyCaravan=false;"))
+        self.assertLess(arrival.index("TradeStrainAfterDelivery("),arrival.index("Trader->bSupplyCaravan=false;"))
+        self.assertLess(arrival.index("Trader->bSupplyCaravan=false;"),arrival.index("AwardSupplyEscortCoins("))
+        self.assertEqual(arrival.count("Trader->bSupplyCaravan=false;"),1)
         post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);",1)[1]
         for guard in ("IsActorBeingDestroyed()","GetWorld()!=World","ActiveAmbientEncounter.Get()!=Trader",
                       "ActiveSupplyRegion!=INDEX_NONE","UGameplayStatics::GetPlayerPawn(this,0)!=Hero"):
