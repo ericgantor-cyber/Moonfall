@@ -66,7 +66,7 @@ class InnkeeperIntegration(unittest.TestCase):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
-        for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "Inn->ResidentId==ParentInn", "Inn->SettlementId==Resident->SettlementId", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
+        for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "PantryOwner=ResolveInnPantry()", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
             self.assertIn(token,service)
         self.assertLess(service.index("GetInnPortions(DrinkNow)"),service.index("Candidate.Debit(Price(Choice))"))
         accounting="Owner->CommitInnService(StockService,DrinkNow"
@@ -82,6 +82,26 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("InnStockCycle=PreviousCycle;InnPortionsRemaining=PreviousPortions;InnGuestsServed=PreviousGuests;",transaction)
         self.assertIn("if(bNotify)OnInnServiceCompleted(Service);",npc)
         self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
+
+    def test_pantry_status_and_purchase_share_bounded_lookup(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        hud=(ROOT/"MoonfallCombatHUD.cpp").read_text()
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        resolver=hero.split("AMoonfallWorldNPC* AMoonfallHeroPawn::ResolveInnPantry() const",1)[1].split("FString AMoonfallHeroPawn::GetInnPantryStatus()",1)[0]
+        for token in ("CachedPantryFocus.Get()!=Resident", "NextPantryLookup=Now+0.5", "Cached->ResidentId==ParentInn", "Cached->SettlementId==Resident->SettlementId", "Mode->FindInnPantry(ParentInn,Resident->SettlementId)"):
+            self.assertIn(token,resolver)
+        self.assertNotIn("TActorIterator",resolver)
+        lookup=mode.split("AMoonfallWorldNPC* AMoonfallUnrealGameMode::FindInnPantry(",1)[1].split("void AMoonfallUnrealGameMode::RegisterLivingResident",1)[0]
+        self.assertIn("for(const auto& Ref:LivingResidents)",lookup)
+        self.assertIn("if(Found)return nullptr",lookup)
+        self.assertIn("Inn->ResidentId!=ResidentId||Inn->SettlementId!=SettlementId",lookup)
+        label=hero.split("FString AMoonfallHeroPawn::GetInnServiceLabel(",1)[1].split("bool AMoonfallHeroPawn::ChooseInnService(",1)[0]
+        self.assertIn("ResolveInnPantry()",label)
+        self.assertIn("Sold out",label)
+        self.assertLess(label.index("Sold out"),label.index("Confirm "))
+        self.assertIn("PANTRY %d/%d | Restock %ds",hero)
+        self.assertIn("DisplayContext=Hero->GetInnPantryStatus()",hud)
+        self.assertIn("CachedInnPantry.Reset();CachedPantryFocus.Reset();",hero)
 
     def test_arcane_food_uses_paid_recovery_and_accessible_rows(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
