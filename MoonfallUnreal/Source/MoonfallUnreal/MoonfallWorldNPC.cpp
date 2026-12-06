@@ -311,7 +311,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
  }
  // Clear routine gestures before any urgent or conversational presentation.
- const bool bServicePresentation=IsMerchantServiceRole(SocialRole);
+ const bool bServicePresentation=Role==RegionRole::Merchant;
  const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(SocialRole==FName(TEXT("Citizen"))||bServicePresentation)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
