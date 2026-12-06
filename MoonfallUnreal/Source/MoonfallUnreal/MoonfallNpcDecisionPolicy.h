@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <string_view>
 // Engine-independent policy. Keep enum order aligned with the Blueprint enum.
 namespace MoonfallNpcPolicy {
 enum class Action { Idle, Work, Eat, Socialize, Sleep, Shelter, Investigate, Flee, Defend, SeekHelp, Talk };
@@ -16,6 +17,19 @@ inline float ResidentHour(float hour,unsigned stableSeed,bool ordinaryCitizen){
  if(!ordinaryCitizen)return hour;
  const float shifted=hour+(static_cast<int>(stableSeed%9u)-4)*.125f;
  return shifted<0.f?shifted+24.f:shifted>=24.f?shifted-24.f:shifted;
+}
+// Choose optional cosmetics without changing the base activity or its sound.
+constexpr const char* ActivityVariant(std::string_view base,unsigned phase,unsigned seed,bool calmGuard){
+ const unsigned slot=(phase%3u+seed%3u)%3u;
+ if(slot==0u)return "";
+ if(base=="Resident.Work")return slot==1u?"Routine.Work.Sweep":"Routine.Work.Inspect";
+ if(base=="Resident.Trade")return slot==1u?"Routine.Merchant.CountCoins":"Routine.Merchant.ArrangeGoods";
+ if(base=="Resident.Survey")return slot==1u?"Routine.Scout.CheckMap":"Routine.Scout.Scan";
+ if(base=="Resident.Idle")return slot==1u?"Routine.Idle.Stretch":"Routine.Idle.LookAround";
+ if(base=="Resident.Attentive")return slot==1u?"Routine.Attentive.Nod":"Routine.Attentive.Wave";
+ if(base=="Resident.Socialize")return slot==1u?"Routine.Socialize.Laugh":"Routine.Socialize.Listen";
+ if(base=="Guard.Watch"&&calmGuard)return slot==1u?"Routine.Guard.Scan":"Routine.Guard.CheckGear";
+ return "";
 }
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
