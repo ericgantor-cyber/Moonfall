@@ -98,17 +98,26 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
-  if(ActiveSupplyRegion!=INDEX_NONE){
+  const auto* World=GetWorld();
+  const double Now=World?World->GetTimeSeconds():-1.0;
+  if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount
+     &&!ActiveSupplyDestination.ContainsNaN()&&MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)){
    const int32 Progress=MoonfallSupplyEscort::Progress(ActiveSupplyInitialDistance,
       FVector::Dist2D(Active->GetActorLocation(),ActiveSupplyDestination));
+   const auto Weather=MoonfallLivingSimulation::WeatherFor(ActiveSupplyRegion,MoonfallLivingSimulation::Phase(Now,360.f));
+   const int Danger=GetRegionalDanger(ActiveSupplyRegion);
+   const TCHAR* Hold=MoonfallLivingSimulation::Severe(Weather)?TEXT("WEATHER HOLD"):
+      Danger<0?TEXT("ROUTE UNAVAILABLE"):Danger>=35?TEXT("DANGER HOLD"):nullptr;
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
         HeroLocation.Z-Active->GetActorLocation().Z);
+    if(!bNear)return FString::Printf(TEXT("SUPPLY ESCORT %d%% | RETURN %ds"),Progress,
+        MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
     return FString::Printf(TEXT("SUPPLY ESCORT %d%% | %s"),Progress,
-        bNear?TEXT("STAY NEAR"):TEXT("RETURN TO CARAVAN"));
+        Hold?Hold:TEXT("STAY NEAR"));
    }
    return FString::Printf(TEXT("SUPPLY DELIVERY %d%% | %s"),Progress,
-       CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
+       Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
   }
   return FString::Printf(TEXT("ROAD EVENT: %s | APPROACH TO TALK"),
       *Visitor->DisplayName.ToString());
@@ -1160,7 +1169,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
           HeroLocation.Z-Active->GetActorLocation().Z);
     if(bNear)SupplyEscortLastNearbyAt=Now;
-    else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||Now-SupplyEscortLastNearbyAt>=20.f){
+    else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0){
      SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
     }
    }
