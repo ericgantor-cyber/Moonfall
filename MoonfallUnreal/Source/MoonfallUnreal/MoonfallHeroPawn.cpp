@@ -4218,15 +4218,16 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
  }
  const bool bWouldKill=After<=0.f;
  const bool bCaravanLoot=Resident->bAmbientVisitor&&Resident->bSupplyCaravan&&Resident->ResidentId.IsNone();
+ const bool bFirstCaravanAttack=bCaravanLoot&&!Resident->bCaravanRaided;
  FMoonfallWorldLootRecord CaravanDrop;
  bool bCaravanDropSaved=false;
- if(bWouldKill){
+ if(bWouldKill||bFirstCaravanAttack){
   if(bWorldProgressSaveInProgress||bWorldProgressLoadInProgress||bMerchantSaleInProgress
      ||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return 0.f;
   TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
   // Transient visitors have no stable identity; never persist their deaths.
   FName DeathKey=NAME_None;
-  if(!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
+  if(bWouldKill&&!Resident->bAmbientVisitor&&!Resident->ResidentId.IsNone()){
    const FString Id=Resident->ResidentId.ToString();
    if(Id.Len()>82||ResolvedMoralityChoices.Num()>=1024){
     return 0.f;
@@ -4236,11 +4237,14 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
    ResolvedMoralityChoices.Add(DeathKey,static_cast<int32>(MoonfallWorldPolicy::MoralityChoice::Cruelty));
   }
   const int32 PreviousAlignment=MoralityAlignment;
-  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
+  if(bWouldKill)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterResidentKill(
       PreviousAlignment,true,false,false,25);
+  // Initiating a raid is evil even if the trader escapes. Charge once per
+  // caravan, and only after a confirmed hit can be committed to the save.
+  if(bFirstCaravanAttack)MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterDeed(MoralityAlignment,-10,true);
   const int64 PreviousWallet=WalletCopper;
   const int32 PreviousDrops=PendingWorldLoot.Num();
-  if(bCaravanLoot){
+  if(bWouldKill&&bCaravanLoot){
    // A small coin reward and one normal equipment roll, never an enemy XP
    // or elite/boss reward. Reserve the cargo in the same save as morality.
    WalletCopper+=MoonfallMoney::BoundedRewardCredit(200,WalletCopper);
@@ -4269,14 +4273,18 @@ float AMoonfallHeroPawn::CommitResidentCombatDamage(AMoonfallWorldNPC* Resident,
    if(!DeathKey.IsNone())ResolvedMoralityChoices.Remove(DeathKey);
    return 0.f;
   }
-  Resident->bResidentDefeated=true;
+  if(bWouldKill)Resident->bResidentDefeated=true;
  }
  bLethal=bWouldKill;
  Resident->ResidentCombatHealth=After;
  const float Applied=Before-After;
- if(Resident->bAmbientVisitor&&Resident->bSupplyCaravan)
+ if(bFirstCaravanAttack){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->NotifySupplyCaravanHit(this,Resident);
+  // A transient trader may already have lost its director slot. Still
+  // remember the committed raid for this actor, avoiding repeat evil credit.
+  Resident->bCaravanRaided=true;
+ }
  if(bWouldKill){
   if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
    Mode->PublishResidentKillWitnesses(this,Resident);
