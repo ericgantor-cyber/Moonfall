@@ -82,8 +82,9 @@ private:
  UPROPERTY(Transient) TMap<FName,TObjectPtr<USoundBase>> Bank;
  UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
  float SfxVolume=1.f;
- double WindowStart=-1.0;
- int32 WindowCount=0;
+ // Sliding start budget prevents double bursts at fixed-window boundaries.
+ double LastBudgetTime=-1.0;
+ TArray<double> RecentStarts;
  TMap<FName,double> LastCueAt;
  // Critical warnings deduplicate per actor, not across unrelated encounters.
  struct FRecentCriticalCue { TWeakObjectPtr<AActor> Source; FName Cue; double StartedAt; };
