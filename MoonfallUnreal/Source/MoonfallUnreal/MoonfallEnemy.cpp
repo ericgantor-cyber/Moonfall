@@ -1327,6 +1327,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (WindupEndsAt > 0.f && Now >= WindupEndsAt) {
+  const int32 ResolvedOpenerPhase = BossPhase;
   const int32 ResolvedSwordAngle = CommittedSwordAngle;
   CommittedSwordAngle = -1;
   WindupEndsAt = -1.f;
@@ -1562,6 +1563,17 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      OnEnemyAttack();
     }
    }
+  }
+  // Hit callbacks may defeat or stagger the boss, change phase, or remove
+  // the player. Revalidate before publishing a second attack warning.
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+      ||!FMath::IsFinite(Health)||Health<=0.f)return;
+  if(bComboSecondHitPending && (!IsValid(Hero)||Hero->IsActorBeingDestroyed()
+      ||Hero->GetWorld()!=GetWorld()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+      ||!bBoss||!MoonfallBossPhase::CanContinueCombo(ResolvedOpenerPhase,BossPhase,
+          Now,HitReactionEndsAt,PostureBrokenUntil,WindupEndsAt))){
+   bComboSecondHitPending=false;
+   return;
   }
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.
