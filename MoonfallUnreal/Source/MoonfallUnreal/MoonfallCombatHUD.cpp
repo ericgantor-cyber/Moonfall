@@ -2832,6 +2832,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("Regions: visited %d/9 | mastered %d/9"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted()),
       FString::Printf(TEXT("Regional fish %d/9 | gather %d/9"),Preview->GetRegionalFished(),Preview->GetRegionalGathered()),
       FString::Printf(TEXT("HUNT: %s | %d/6"),HuntRanks[FMath::Clamp(Preview->GetAquaticHuntRank(),0,3)],Preview->GetGrottoGuardianCount()),
+      FString::Printf(TEXT("BESTIARY %d/6 | Defeated %d/6"),Preview->GetAquaticSightingCount(),Preview->GetDefeatedAquaticSpeciesCount()),
       FString::Printf(TEXT("Saltveil Hunter: %s"),HuntStatus(0)),
       FString::Printf(TEXT("Pearlback: %s"),HuntStatus(1)),
       FString::Printf(TEXT("Lantern Eel: %s"),HuntStatus(2)),

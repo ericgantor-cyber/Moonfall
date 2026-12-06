@@ -38,6 +38,15 @@ bool FMoonfallAquaticRewardsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Final guardian"),Guardians.Record(5,5));
     TestEqual(TEXT("Champion milestone"),Guardians.Rank(),3);
     TestEqual(TEXT("Six slots need not mean six species"),Guardians.SpeciesCount(),5);
+    TestTrue(TEXT("Returning guardian can add missing species"),Guardians.Record(0,0));
+    TestEqual(TEXT("First-clear species unchanged"),Guardians.SlotSpecies(0),2);
+    TestEqual(TEXT("No extra guardian completion"),Guardians.Count(),6);
+    TestEqual(TEXT("All six species attainable"),Guardians.SpeciesCount(),6);
+    TestTrue(TEXT("Revisit journal remains valid"),Guardians.Valid());
+    TestFalse(TEXT("Known repeat is not progress"),Guardians.Record(0,0));
+    FGuardianJournal Corrupt;
+    Corrupt.SpeciesDefeated=16u;
+    TestFalse(TEXT("Rare cannot exist without its grotto clear"),Corrupt.Valid());
     for(int Slot=0;Slot<6;++Slot){
         int High=0;
         for(int Roll=0;Roll<100;++Roll){

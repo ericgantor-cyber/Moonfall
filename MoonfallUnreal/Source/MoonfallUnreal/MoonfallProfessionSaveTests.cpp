@@ -24,11 +24,15 @@ bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
  FSnapshot S,Decoded;
  TestTrue(TEXT("Record guardian for save"),S.Guardians.Record(0,2));
  S.Sightings.Discover(2);
+ TestTrue(TEXT("Record revisited species"),S.Guardians.Record(0,0));
+ S.Sightings.Discover(0);
  int Expected[Count]={},Actual[Count]={};
  S.Encode(Expected);S.Encode(Actual);
  TestTrue(TEXT("Identical ledger"),SameLedger(Expected,Count,Actual,Count));
  TestTrue(TEXT("Valid readback decodes"),Decoded.Decode(Actual,Count));
  TestEqual(TEXT("Guardian survives round trip"),Decoded.Guardians.SlotSpecies(0),2);
+ TestEqual(TEXT("Revisit species survive save"),Decoded.Guardians.SpeciesCount(),2);
+ TestEqual(TEXT("Revisit does not add a clear"),Decoded.Guardians.Count(),1);
  TestTrue(TEXT("Legacy craft ledger migrates"),Decoded.Decode(Actual,CraftCount));
  TestEqual(TEXT("Legacy starts without invented victories"),Decoded.Guardians.Count(),0);
  Actual[CraftCount+1]=0;

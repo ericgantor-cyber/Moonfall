@@ -41,6 +41,7 @@ public:
  }
  int32 GetGrottoGuardianCount() const {return Guardians.Count();}
  int32 GetAquaticHuntRank() const {return Guardians.Rank();}
+ int32 GetDefeatedAquaticSpeciesCount() const {return Guardians.SpeciesCount();}
  bool HasDefeatedAquaticSpecies(int32 Species) const {return Guardians.HasSpecies(Species);}
  int32 GetGrottoGuardianSpecies(int32 Slot) const {return Guardians.SlotSpecies(Slot);}
  int32 GetGrottoClaimCount() const { return GrottoGear.Count(); }

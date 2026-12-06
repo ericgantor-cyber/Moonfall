@@ -27,12 +27,16 @@ namespace MoonfallAquaticRewards
         unsigned Defeated=0,SpeciesDefeated=0;
         int SpeciesBySlot[6]={-1,-1,-1,-1,-1,-1};
         bool Record(int Slot,int Species) {
-            if(Slot<0||Slot>=6||Species<0||Species>=6||(Defeated&~63u)||(SpeciesDefeated&~63u)
-                ||(Defeated&(1u<<Slot)))return false;
+            if(Slot<0||Slot>=6||Species<0||Species>=6||!Valid())return false;
             if((Slot==5)!=(Species==5)||(Species==4&&Slot!=4))return false;
-            Defeated|=1u<<Slot;
+            const bool FirstSlot=!(Defeated&(1u<<Slot));
+            const bool FirstSpecies=!(SpeciesDefeated&(1u<<Species));
+            if(!FirstSlot&&!FirstSpecies)return false;
+            if(FirstSlot){
+                Defeated|=1u<<Slot;
+                SpeciesBySlot[Slot]=Species;
+            }
             SpeciesDefeated|=1u<<Species;
-            SpeciesBySlot[Slot]=Species;
             return true;
         }
         bool HasSpecies(int Species) const {return Species>=0&&Species<6&&!(SpeciesDefeated&~63u)&&(SpeciesDefeated&(1u<<Species));}
@@ -48,7 +52,13 @@ namespace MoonfallAquaticRewards
                 if(Species<0||Species>=6||(Slot==5)!=(Species==5)||(Species==4&&Slot!=4))return false;
                 Derived|=1u<<Species;
             }
-            return Derived==SpeciesDefeated;
+            // First clears remain immutable, while later encounters may add
+            // species. Rare and boss entries require their authored grotto.
+            if((Derived&~SpeciesDefeated)||(!Defeated&&SpeciesDefeated))return false;
+            if((SpeciesDefeated&(1u<<4))&&!(Defeated&(1u<<4)))return false;
+            if((SpeciesDefeated&(1u<<5))&&!(Defeated&(1u<<5)))return false;
+            if((SpeciesDefeated&15u)&&!(Defeated&31u))return false;
+            return true;
         }
         bool Has(int Slot) const {return Slot>=0&&Slot<6&&!(Defeated&~63u)&&(Defeated&(1u<<Slot));}
         int Count() const {int N=0;for(int I=0;I<6;++I)if(Has(I))++N;return N;}
