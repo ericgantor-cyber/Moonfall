@@ -1,4 +1,5 @@
 #include "MoonfallGroundLoot.h"
+#include "Misc/GuardValue.h"
 #include "MoonfallGearAdvisorPolicy.h"
 #include "MoonfallHeroPawn.h"
 #include "Components/StaticMeshComponent.h"
@@ -239,12 +240,18 @@ void AMoonfallGroundLoot::InitializeDungeonReward(int32 Zone, int32 Dungeon, int
 bool AMoonfallGroundLoot::TryCollect()
 {
  if (bCollected || ItemCode <= 0 || IsActorBeingDestroyed()) return false;
+ if (bCollectionInProgress || !HasAuthority() || !GetWorld() || GetWorld()->IsPaused()) return false;
+ TGuardValue<bool> CollectionGuard(bCollectionInProgress,true);
  AMoonfallHeroPawn* Hero = Cast<AMoonfallHeroPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
  // Direct Blueprint/actor calls must respect the same modal and defeat
  // restrictions as the manual/automatic pickup search.
- if (!IsValid(Hero) || !GetWorld() || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
+ if (!IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
+     || !Hero->HasAuthority() || Hero->IsActorBeingDestroyed() || !Hero->IsPlayerControlled()
+     || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bOptionsOpen || Hero->bInventoryOpen || Hero->bAtlasOpen
-     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen) return false;
+     || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
+     || Hero->bCharacterRacePageOpen || Hero->bCharacterRepPageOpen
+     || Hero->bCharacterProfessionsPageOpen || Hero->bQuestLogOpen || Hero->bSpellBookOpen) return false;
  // Enforce pickup reachability at the item boundary as well as in the hero's
  // candidate search. Blueprint or future callers must not collect distant loot.
  const FVector HeroPosition = Hero->GetActorLocation();
@@ -252,7 +259,7 @@ bool AMoonfallGroundLoot::TryCollect()
  // Extreme finite positions can still overflow the squared-distance result.
  // Never allow a nonfinite distance to bypass the pickup boundary.
  if (HeroPosition.ContainsNaN() || LootPosition.ContainsNaN()) return false;
- const float DistanceSq = FVector::DistSquared2D(HeroPosition, LootPosition);
+ const double DistanceSq = FVector::DistSquared2D(HeroPosition, LootPosition);
  if (!FMath::IsFinite(DistanceSq) ||
      FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f ||
      DistanceSq > FMath::Square(250.f))
