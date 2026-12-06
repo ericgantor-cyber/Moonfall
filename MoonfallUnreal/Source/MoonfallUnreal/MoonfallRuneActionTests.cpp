@@ -49,6 +49,14 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
    const auto Q=QuoteForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight,Count);
    const bool Expected=Count>=1&&Count<=AvailableForgeBatch(QuoteBag,QuoteProgress,Salvage,Rune::GreaterMight);
    if(Q.Ready()!=Expected){AddError(TEXT("Forge quote admission mismatch"));return false;}
+   if(Q.Valid&&Q.IngredientOwned!=Ingredients){AddError(TEXT("Forge ingredient balance mismatch"));return false;}
+   if(Q.Ready()){
+    auto ActualBag=QuoteBag;auto ActualProgress=QuoteProgress;int ActualFunds=Salvage;
+    if(!ForgeBatch(ActualBag,ActualProgress,ActualFunds,Rune::GreaterMight,Count)
+       ||Q.ResultIngredients!=ActualBag.Counts[int(Rune::Might)]){
+     AddError(TEXT("Projected ingredient balance mismatch"));return false;
+    }
+   }
    if(Q.Valid&&(Q.SalvageCost!=30*Count||Q.IngredientCost!=3*Count
        ||Q.MissingSalvage!=FMath::Max(0,30*Count-Salvage)
        ||Q.MissingIngredients!=FMath::Max(0,3*Count-Ingredients)
