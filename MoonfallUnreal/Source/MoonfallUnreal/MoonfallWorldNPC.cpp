@@ -1030,19 +1030,22 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
  // Reserve exactly one portion per resident per scheduled meal/drink window.
  // Temporary interruptions and repeated simulation pulses do not consume again.
- bool bWaitingForPantry=false;
+ bool bWaitingForPantry=false,bWaitingForService=false;
  auto PantryWait=MoonfallInn::EPatronWait::Unavailable;
  if(bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)){
   const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
   const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
   const int64 Visit=Day*4+Slot;
   if(LastServedInnVisit!=Visit){
-   if(IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()&&InnPantry->SettlementId==SettlementId
-      &&InnPantry->GetWorld()==GetWorld()&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false))
+   const bool bValidPantry=IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()&&!InnPantry->bResidentDefeated
+      &&InnPantry->IsInnkeeper()&&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld();
+   // Empty shelves only need a read-only estimate, not another failed transaction.
+   const bool bStockReady=bValidPantry&&InnPantry->GetInnPortions(Now)>=1;
+   if(bStockReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false))
     LastServedInnVisit=Visit;
    else bWaitingForPantry=true;
-   if(bWaitingForPantry&&IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()
-      &&InnPantry->GetWorld()==GetWorld()&&InnPantry->SettlementId==SettlementId){
+   bWaitingForService=bWaitingForPantry&&bStockReady;
+   if(bWaitingForPantry&&bValidPantry&&!bWaitingForService){
     const float WindowEnd=Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f;
     const float VisitRemaining=FMath::Clamp((WindowEnd-PatronHour)*30.f,0.f,60.f);
     PantryWait=MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining);
@@ -1070,7 +1073,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   bReturningFromInn=true;
   LivingIntent=!bAtInn?TEXT("Visiting Inn"):bWaitingForPantry?TEXT("Waiting for Inn Supplies"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
       Patron==PatronActivity::Drink?TEXT("Drinking at Inn"):TEXT("Socializing at Inn");
-  if(bWaitingForPantry){
+  if(bWaitingForService)LivingIntent=TEXT("Waiting for Inn Service");
+  else if(bWaitingForPantry){
    switch(PantryWait){
     case MoonfallInn::EPatronWait::Finishing:LivingIntent=TEXT("Waiting for Batch to Finish");break;
     case MoonfallInn::EPatronWait::WithinVisit:LivingIntent=TEXT("Waiting for Inn Restock");break;
