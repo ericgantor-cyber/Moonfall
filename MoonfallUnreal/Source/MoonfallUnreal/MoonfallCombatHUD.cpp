@@ -4846,12 +4846,19 @@ void AMoonfallCombatHUD::DrawHUD()
       continue;
      }
      const int Goal=Goals.Indices[Row-Contracts.TrackedCount-(bTrackPath?1:0)-(bTrackDiplomatic?1:0)];
-     const int Progress=MoonfallWorldQuest::Progress(Goal,Seen,Defeated);
-     HudText(FString::Printf(TEXT("%s  |  %d/5 %s"),UTF8_TO_TCHAR(MoonfallWorldQuest::GoalTitles[Goal]),
-        Progress,UTF8_TO_TCHAR(MoonfallWorldQuest::Type(Goal))),
-        FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+2.f,nullptr,0.70f);
-     HudRect(FLinearColor(0.13f,0.18f,0.26f),Left+14.f,Y+20.f,TrackWidth,3.f);
-     HudRect(FLinearColor(0.32f,0.74f,0.91f),Left+14.f,Y+20.f,TrackWidth*(Progress/5.f),3.f);
+     const auto Hint=MoonfallWorldQuest::ActionHint(Goal,Seen,Defeated);
+     if(!Hint.Valid)continue;
+     HudText(FString::Printf(TEXT("%s | %d/5"),UTF8_TO_TCHAR(MoonfallWorldQuest::GoalTitles[Goal]),Hint.Progress),
+        FLinearColor(0.85f,0.92f,0.98f),Left+14.f,Y+1.f,nullptr,0.68f);
+     const bool bKnownBoss=Goal%2!=0&&Hint.KnownBosses>0;
+     const FString NextAction=Hint.Remaining==0?FString(TEXT("COMPLETE")):
+       Goal%2==0?FString::Printf(TEXT("Discover %d more entrances"),Hint.Remaining):
+       bKnownBoss?FString::Printf(TEXT("%d discovered bosses remaining"),Hint.KnownBosses):
+       FString(TEXT("Discover another dungeon"));
+     HudText(NextAction,bKnownBoss?FLinearColor(0.95f,0.78f,0.45f):
+        FLinearColor(0.72f,0.86f,0.96f),Left+14.f,Y+12.f,nullptr,0.60f);
+     HudRect(FLinearColor(0.13f,0.18f,0.26f),Left+14.f,Y+22.f,TrackWidth,2.f);
+     HudRect(FLinearColor(0.32f,0.74f,0.91f),Left+14.f,Y+22.f,TrackWidth*(Hint.Progress/5.f),2.f);
     }
    }
   }
