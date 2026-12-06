@@ -60,6 +60,21 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  TestFalse(TEXT("Rank-locked quote cannot craft"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::GreaterMight,1).Ready());
  TestFalse(TEXT("Negative funds invalidate quote"),QuoteForgeBatch(QuoteBag,QuoteProgress,-1,Rune::Might,1).Valid);
  TestFalse(TEXT("Invalid rune cannot be quoted"),QuoteForgeBatch(QuoteBag,QuoteProgress,999,Rune::Empty,1).Valid);
+ // Projected results must match actual atomic crafting, including the
+ // maximum profession counter and final rank.
+ for(int Crafts=0;Crafts<=ForgeProgress::MaxCrafts;++Crafts)for(int Count=1;Count<=MaxForgeBatch;++Count){
+  Inventory PreviewBag{};ForgeProgress PreviewProgress{};PreviewProgress.Crafts=Crafts;int PreviewFunds=100;
+  const auto Q=QuoteForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count);
+  if(!Q.Ready()||!ForgeBatch(PreviewBag,PreviewProgress,PreviewFunds,Rune::Might,Count)
+     ||Q.ResultRank!=PreviewProgress.Rank()||Q.ResultRankProgress!=PreviewProgress.RankProgress()
+     ||Q.ResultSalvage!=PreviewFunds||Q.ResultOwned!=PreviewBag.Counts[int(Rune::Might)]){
+   AddError(TEXT("Successful forge preview mismatch"));return false;
+  }
+ }
+ Inventory BlockedPreview{};ForgeProgress BlockedProgress{};
+ const auto BlockedQuote=QuoteForgeBatch(BlockedPreview,BlockedProgress,0,Rune::Might,1);
+ TestFalse(TEXT("Blocked batch has no successful preview"),BlockedQuote.Ready());
+ TestEqual(TEXT("Blocked preview rank"),BlockedQuote.ResultRank,0);
  ForgeProgress RankProgress{};
  int PriorUnlocked=0;
  for(int Crafts=0;Crafts<=10000;++Crafts){
