@@ -112,6 +112,23 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("!ServingPresentationActive(PatronActivity::Meal,22.f,10.f)",policy)
         self.assertIn("!ServingPresentationActive(PatronActivity::Drink,18.f,10.f)",policy)
 
+    def test_live_inn_activity_labels_follow_validated_recent_routines(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const {",1)[1].split("bool AMoonfallWorldNPC::SharesRaceWith(",1)[0]
+        self.assertIn("LastInnRoutineAt>=0.f&&Now>=LastInnRoutineAt",activity)
+        self.assertIn("Now-LastInnRoutineAt<=MoonfallInn::MaxCookPulseGap",activity)
+        self.assertIn("GetWorld()&&!bResidentDefeated",activity)
+        self.assertIn("Pantry->GetInnCookPrepRemaining(Now)>=0.f",activity)
+        self.assertIn('return TEXT("Coordinating Kitchen Restock")',activity)
+        self.assertIn("bInnVisitIntent&&bFreshInnRoutine",activity)
+        self.assertIn("!bRegionalIntent && !bInnVisitIntent",activity)
+        for label in ("Waiting for Inn Service","Waiting for Batch to Finish","Inn Service Delayed","Relaxing after Inn Meal","Socializing after Inn Drink","Resting in Lodging"):
+            self.assertIn(label,activity)
+        self.assertIn("ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Meal,Now,LastInnServingAt)",activity)
+        self.assertIn("ServingPresentationActive(MoonfallInnkeeper::PatronActivity::Drink,Now,LastInnServingAt)",activity)
+        self.assertIn("LastInnRoutineAt=Now;",npc)
+        self.assertIn("LastInnRoutineAt=-1.f;",npc)
+
     def test_interrupted_serving_cannot_restart_or_spill_after_expiration(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1]
