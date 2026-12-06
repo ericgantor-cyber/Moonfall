@@ -132,7 +132,7 @@ constexpr const char* WeatherName(EWeather w) {
 constexpr bool Severe(EWeather w){return w==EWeather::Storm||w==EWeather::Snow;}
 constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
  const int shift=phase<0?0:phase%4;
- if(Severe(weather)&&role!=ERole::Guard)return EActivity::Shelter;
+ if(Severe(weather))return role==ERole::Guard?EActivity::Patrol:EActivity::Shelter;
  if(shift==3)return role==ERole::Guard?EActivity::Patrol:EActivity::Rest;
  if(role==ERole::Guard)return shift==1?EActivity::Patrol:EActivity::Work;
  if(role==ERole::Scout)return shift==0?EActivity::Travel:EActivity::Work;
@@ -140,6 +140,10 @@ constexpr EActivity ActivityFor(ERole role,int phase,EWeather weather) {
   return shift==2?EActivity::Travel:EActivity::Work;
  return shift==2?EActivity::Rest:EActivity::Work;
 }
+static_assert(ActivityFor(ERole::Guard,0,EWeather::Storm)==EActivity::Patrol);
+static_assert(ActivityFor(ERole::Guard,2,EWeather::Snow)==EActivity::Patrol);
+static_assert(ActivityFor(ERole::Merchant,1,EWeather::Storm)==EActivity::Shelter);
+static_assert(ActivityFor(ERole::Guard,0,EWeather::Clear)==EActivity::Work);
 constexpr EEvent EncounterFor(int region,int phase) {
  if(region<0||region>=6||phase<0)return EEvent::Patrol;
  const int slot=(region*7+(phase%5)*3)%5;
