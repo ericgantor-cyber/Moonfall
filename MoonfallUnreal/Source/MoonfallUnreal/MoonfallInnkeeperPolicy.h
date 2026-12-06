@@ -55,6 +55,18 @@ static_assert(StockAwareWork(StaffRole::Cook,StaffAction::Prep,2)==StaffAction::
 static_assert(StockAwareWork(StaffRole::Cook,StaffAction::None,0)==StaffAction::None,"Never override an unsafe shift");
 static_assert(StockAwareWork(StaffRole::Keeper,StaffAction::Serve,3)==StaffAction::Serve,"Normal service");
 enum class PatronActivity { None, Meal, Drink, Socialize };
+ // Finite presentation for an already accounted serving. It never grants food,
+ // repeats a transaction or extends the patron's scheduled visit.
+ constexpr float ServingPresentationSeconds(PatronActivity Activity){
+  return Activity==PatronActivity::Meal?12.f:Activity==PatronActivity::Drink?8.f:0.f;
+ }
+ constexpr bool ServingPresentationActive(PatronActivity Activity,float Now,float ServedAt){
+  const float Duration=ServingPresentationSeconds(Activity);
+  return Duration>0.f&&ServedAt>=0.f&&Now>=ServedAt&&Now-ServedAt<Duration;
+ }
+ static_assert(ServingPresentationActive(PatronActivity::Meal,21.f,10.f)&&!ServingPresentationActive(PatronActivity::Meal,22.f,10.f),"Meals finish after twelve seconds");
+ static_assert(ServingPresentationActive(PatronActivity::Drink,17.f,10.f)&&!ServingPresentationActive(PatronActivity::Drink,18.f,10.f),"Drinks finish after eight seconds");
+ static_assert(!ServingPresentationActive(PatronActivity::Meal,9.f,10.f)&&!ServingPresentationActive(PatronActivity::Socialize,10.f,10.f),"No invalid serving presentation");
 constexpr PatronActivity PatronFor(float Hour,unsigned Seed,bool Eligible,bool Safe){
  if(!Eligible||!Safe)return PatronActivity::None;
  // Stagger arrival waves so the common room does not fill at once.
