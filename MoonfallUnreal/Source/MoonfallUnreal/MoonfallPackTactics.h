@@ -60,6 +60,16 @@ constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
 }
 // A support cast replaces a normal attack. Limited attempts and a single
 // successful reception per ally prevent mutual healing loops.
+// Stable triage: lowest health fraction first; equal urgency prefers the
+// closer ally, then a deterministic actor identifier. No extra world queries.
+inline bool PreferSupportTarget(float Ratio,double DistanceSquared,unsigned Id,
+ float BestRatio,double BestDistanceSquared,unsigned BestId){
+ if(!std::isfinite(Ratio)||Ratio<=0.f||Ratio>1.f
+     ||!std::isfinite(DistanceSquared)||DistanceSquared<0.0)return false;
+ return Ratio<BestRatio || (Ratio==BestRatio &&
+   (DistanceSquared<BestDistanceSquared ||
+    (DistanceSquared==BestDistanceSquared && Id<BestId)));
+}
 inline constexpr int SupportAttempts=2;
 inline constexpr float SupportWindup=1.4f,SupportRecovery=3.f;
 inline float SupportHeal(float Health,float MaxHealth,int Received){

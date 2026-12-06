@@ -2045,8 +2045,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    LockedSupportTarget.Reset();
    AMoonfallEnemy* SupportCandidate=nullptr;
    float LowestSupportRatio=1.f;
+   double BestSupportDistance=0.0;
    AMoonfallEnemy* WardCandidate=nullptr;
    float LowestWardRatio=1.f;
+   double BestWardDistance=0.0;
    const bool bSupportReady=HasAuthority()&&bDungeonRole&&!bBoss&&!bElite
       &&bCasterCombatRole&&SupportAttemptsUsed<MoonfallPackTactics::SupportAttempts
       &&ActorHasTag(FName(TEXT("MoonfallEnemyRole_Support")));
@@ -2099,8 +2101,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      if(bSupportEligible
          &&MoonfallPackTactics::SupportHeal(Other->Health,Other->MaxHealthAtSpawn,Other->SupportHealsReceived)>0.f){
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
-      if(Ratio<LowestSupportRatio){
-       LowestSupportRatio=Ratio;
+      if(MoonfallPackTactics::PreferSupportTarget(Ratio,AllyDistanceSquared,Other->GetUniqueID(),
+          LowestSupportRatio,BestSupportDistance,SupportCandidate?SupportCandidate->GetUniqueID():0u)){
+       LowestSupportRatio=Ratio; BestSupportDistance=AllyDistanceSquared;
        SupportCandidate=*It;
       }
      }
@@ -2108,7 +2111,10 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
          &&MoonfallPackTactics::CanSupportWard(Other->Health,Other->MaxHealthAtSpawn,
              Other->SupportWardsReceived,Now,Other->PostureBrokenUntil)){
       const float Ratio=Other->Health/Other->MaxHealthAtSpawn;
-      if(Ratio<LowestWardRatio){LowestWardRatio=Ratio;WardCandidate=*It;}
+      if(MoonfallPackTactics::PreferSupportTarget(Ratio,AllyDistanceSquared,Other->GetUniqueID(),
+          LowestWardRatio,BestWardDistance,WardCandidate?WardCandidate->GetUniqueID():0u)){
+       LowestWardRatio=Ratio;BestWardDistance=AllyDistanceSquared;WardCandidate=*It;
+      }
      }
      // A corrupt infinite windup must not reserve an attack slot forever.
      // Failed/NaN timers also cannot represent a real active warning.
@@ -2138,16 +2144,18 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
      return;
     }
    }
-   // Prefer healing critical allies; otherwise ward one moderately wounded ally.
-   const bool bChooseWard=!IsValid(SupportCandidate)&&IsValid(WardCandidate);
-   if(bChooseWard)SupportCandidate=WardCandidate;
-   if(bSupportReady&&IsValid(SupportCandidate)&&!SupportCandidate->IsActorBeingDestroyed()){
-    const FVector Aim=SupportCandidate->GetActorLocation();
+   // Prefer healing critical allies. If the heal target is obstructed,
+   // try the best ward target before abandoning support. At most two traces.
+   if(bSupportReady) for(int32 Choice=0;Choice<2;++Choice){
+    const bool bChooseWard=Choice==1;
+    AMoonfallEnemy* Candidate=bChooseWard?WardCandidate:SupportCandidate;
+    if(!IsValid(Candidate)||Candidate->IsActorBeingDestroyed())continue;
+    const FVector Aim=Candidate->GetActorLocation();
     FCollisionQueryParams SupportSight(SCENE_QUERY_STAT(MoonfallSupportSight),false,this);
     FHitResult SupportBlock;
     if(!Aim.ContainsNaN()&&(!GetWorld()->LineTraceSingleByChannel(SupportBlock,GetActorLocation(),Aim,ECC_Visibility,SupportSight)
-        ||SupportBlock.GetActor()==SupportCandidate)){
-     LockedSupportTarget=SupportCandidate;
+        ||SupportBlock.GetActor()==Candidate)){
+     LockedSupportTarget=Candidate;
      bSupportCastCommitted=true;
      ++SupportAttemptsUsed; // interruptions spend an attempt, preventing retry loops.
      bSupportWardCommitted=bChooseWard;

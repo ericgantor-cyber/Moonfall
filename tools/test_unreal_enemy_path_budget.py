@@ -19,6 +19,19 @@ class EnemyPathBudgetTests(unittest.TestCase):
         self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::SupportHeal", scan)
         self.assertIn("if(bSupportEligible\n         &&MoonfallPackTactics::CanSupportWard", scan)
 
+    def test_support_falls_back_to_ward_without_unbounded_traces(self):
+        block = self.source.split("// Prefer healing critical allies.", 1)[1].split(
+            "// Alternate quick strikes", 1)[0]
+        self.assertIn("Choice<2", block)
+        self.assertIn("bChooseWard=Choice==1", block)
+        self.assertIn("Candidate=bChooseWard?WardCandidate:SupportCandidate", block)
+        self.assertEqual(block.count("LineTraceSingleByChannel("), 1)
+        self.assertLess(block.index("LineTraceSingleByChannel("),
+                        block.index("++SupportAttemptsUsed"))
+        self.assertIn("LockedSupportTarget=Candidate", block)
+        self.assertIn("BestWardDistance=AllyDistanceSquared", self.source)
+        self.assertIn("BestSupportDistance=AllyDistanceSquared", self.source)
+
     def test_only_one_synchronous_path_query_still_cached(self):
         self.assertEqual(self.source.count("Nav->FindPathToLocationSynchronously("), 1)
         self.assertLess(
