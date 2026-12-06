@@ -59,6 +59,20 @@ public:
  int32 GetRegionalGathered() const { return Regions.Count(Regions.Harvested); }
  int32 GetRegionalCompleted() const { return Regions.Completed(); }
  int32 GetRegionalMilestones(int32 Id) const { return Regions.Milestones(Id); }
+ unsigned GetRegionalMilestoneBits(int32 Id) const { return Regions.MilestoneBits(Id); }
+ bool HasDeliveredRegionalContract(int32 Id) const { return Workshop.HasDelivered(Id); }
+ int32 SuggestedRegionalContract() const {
+  const int32 Ready=NextRegionalContract();
+  return Ready>=0?Ready:MoonfallRegionalDiscovery::NextUnfinished(
+      Regions.Visited,Regions.Caught,Regions.Harvested,Workshop.DeliveredContracts);
+ }
+ unsigned GetRegionalDeliveryMissing(int32 Id) const {
+  if(!MoonfallNorth::ValidZone(Id)||Workshop.HasDelivered(Id)) return 0u;
+  return MoonfallRegionalDiscovery::DeliveryMissing(Regions.MilestoneBits(Id),
+      Workshop.FirstAvailableFish(Gathering)>=0,Workshop.HasMaterial(0,Gathering),
+      Workshop.HasMaterial(MoonfallOceanCrafting::ContractMineral(Id),Gathering),
+      GrottoGear.TonicCharges>=0&&GrottoGear.TonicCharges<3);
+ }
  bool HasVisitedRegionalWater(int32 Id) const { return Regions.HasVisited(Id); }
  bool DiscoverAquaticCreature(int32 Id) { const bool OK=Sightings.Discover(Id); bProfessionDirty|=OK; return OK; }
  int32 GetAquaticSightingCount() const { return Sightings.Count(); }
