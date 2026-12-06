@@ -2484,12 +2484,13 @@ class ProductionArtTests(unittest.TestCase):
                       "bActivityCueCompleted", "EMoonfallRigVisualTier::Minimal",
                       "ActivityCueRetryUntil=Now+3.0", "Now>ActivityCueRetryUntil",
                       "Now<NextActivityCueAttempt", "NextActivityCueAttempt=Now+0.5",
-                      "HasPresentationCue(DesiredCue)", "PlayPresentationCue(DesiredCue)"):
+                      "FName PlaybackCue=DesiredCue", "HasPresentationCue(PlaybackCue)", "PlayPresentationCue(PlaybackCue)",
+                      "ActiveActivityPresentationCue=PlaybackCue", "HasPresentationCue(Candidate)"):
             self.assertIn(token, recovery)
         self.assertLess(recovery.index("EMoonfallRigVisualTier::Minimal"),
                         recovery.index("ActivityCueRetryUntil=Now+3.0"))
         self.assertLess(recovery.index("Now<NextActivityCueAttempt"),
-                        recovery.index("PlayPresentationCue(DesiredCue)"))
+                        recovery.index("PlayPresentationCue(PlaybackCue)"))
         self.assertIn("FName DesiredActivityPresentationCue=NAME_None;", header)
         self.assertIn("RefreshActivityPresentation(DesiredCue,Now)", npc)
         self.assertIn("RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0)", npc)
