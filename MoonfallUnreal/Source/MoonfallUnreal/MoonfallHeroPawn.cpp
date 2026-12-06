@@ -10743,6 +10743,10 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  const int64 Before=WalletCopper;
  WalletCopper=Candidate.Copper;
  if(!SaveWorldProgress()){WalletCopper=Before;return Fail(TEXT("Payment not saved. No coins spent."));}
+ // Commit pantry accounting before any cosmetic or Blueprint notifications.
+ bool bPantryRecorded=false;
+ if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())
+  bPantryRecorded=Owner->RecordInnService(StockService,DrinkNow,false);
  Health=NewHealth;Mana=NewMana;Stamina=NewStamina;
  UMoonfallSfxSubsystem::Emit(this,bDrink?FName(TEXT("PlayerDrink")):IsMeal(Choice)?FName(TEXT("PlayerMeal")):FName(TEXT("PlayerRest")),GetActorLocation(),true);
  if(bDrink){ActiveInnDrink=Choice;InnDrinkUntil=DrinkNow+DrinkDuration(Choice);}
@@ -10759,8 +10763,9 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
  }
  if(IsArcaneMeal(Choice)&&!IsActorBeingDestroyed()&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer)OnArcaneMealServed(Resident,Choice);
- // Record only a successfully paid service, after existing feedback callbacks.
- if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())Owner->RecordInnService(StockService,DrinkNow);
+ // Presentation is optional and cannot prevent already committed stock accounting.
+ if(bPantryRecorded&&!IsActorBeingDestroyed())
+  if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())Owner->OnInnServiceCompleted(StockService);
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
