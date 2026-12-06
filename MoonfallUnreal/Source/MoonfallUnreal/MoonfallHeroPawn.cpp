@@ -10697,6 +10697,28 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  if(IsArcaneMeal(Choice)&&GetActiveArcaneMeal()!=INDEX_NONE)return Fail(TEXT("Your current magical nourishment is still active."));
  const double DrinkNow=GetWorld()->GetTimeSeconds();
  if(!FMath::IsFinite(DrinkNow))return Fail(TEXT("Invalid world time."));
+ // The expanded menu keeps its own prices and effects, but consumes the
+ // shared pantry stock used by the living-world innkeeper.
+ const int32 StockService=Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0;
+ AMoonfallWorldNPC* PantryOwner=Resident;
+ if(CanOpenCookServices()){
+  FString ParentId=Resident->ResidentId.ToString();
+  if(!ParentId.RemoveFromEnd(TEXT("_cook"),ESearchCase::IgnoreCase))return Fail(TEXT("Kitchen pantry unavailable."));
+  const FName ParentInn(*ParentId);
+  PantryOwner=nullptr;
+  for(TActorIterator<AMoonfallWorldNPC> It(GetWorld());It;++It){
+   auto* Inn=*It;
+   if(IsValid(Inn)&&!Inn->IsActorBeingDestroyed()&&!Inn->bResidentDefeated&&Inn->IsInnkeeper()
+      &&Inn->ResidentId==ParentInn&&Inn->SettlementId==Resident->SettlementId){
+    PantryOwner=Inn;break;
+   }
+  }
+ }
+ if(!IsValid(PantryOwner)||PantryOwner->IsActorBeingDestroyed()||PantryOwner->bResidentDefeated
+    ||!PantryOwner->IsInnkeeper()||MoonfallInn::Cycle(DrinkNow)<0)return Fail(TEXT("Inn pantry unavailable."));
+ if(PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions)
+  return Fail(TEXT("The pantry is restocking. Try again later."));
+ const TWeakObjectPtr<AMoonfallWorldNPC> Pantry(PantryOwner);
  const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
  const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
  const float NewStamina=FMath::Min(MaxStamina,Stamina+MaxStamina*StaminaFraction(Choice));
@@ -10735,6 +10757,8 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
   if(GetNetMode()!=NM_DedicatedServer)OnInnSpill(bDrink);
  }
  if(IsArcaneMeal(Choice)&&!IsActorBeingDestroyed()&&IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer)OnArcaneMealServed(Resident,Choice);
+ // Record only a successfully paid service, after existing feedback callbacks.
+ if(auto* Owner=Pantry.Get();IsValid(Owner)&&!Owner->IsActorBeingDestroyed())Owner->RecordInnService(StockService,DrinkNow);
  return true;
 }
 bool AMoonfallHeroPawn::CanOpenCoinMerchant() const {
