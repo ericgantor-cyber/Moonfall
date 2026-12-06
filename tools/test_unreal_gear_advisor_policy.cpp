@@ -991,5 +991,39 @@ int main() {
    assert(G::Improvement(Code,Empty)==(Valid?Tier*1000+Rarity*100+(Affix>0?10:0):0));
    ++Cases;
   }
+ // Compare optimized marginal scoring with independent complete-loadout
+ // recomputation, including sparse loadouts and every active schema.
+ namespace A=MoonfallEquipmentLayout;
+ unsigned MarginalSeed=9371;
+ auto NextMarginalRandom=[&](){MarginalSeed=MarginalSeed*1664525u+1013904223u;return MarginalSeed>>8;};
+ int Parity=0;
+ for(int Active:{3,9,16,24})for(int Trial=0;Trial<256;++Trial){
+  A::FFullLoadout Worn{};
+  for(int Slot=0;Slot<Active;++Slot){
+   const int Trait=NextMarginalRandom()%4,Rarity=1+NextMarginalRandom()%5,Tier=1+NextMarginalRandom()%25;
+   if(NextMarginalRandom()%4)Worn[Slot]=A::EncodeFullItem(Slot,Trait,Rarity,Tier);
+  }
+  for(int Slot=0;Slot<Active;++Slot)for(int Trait=0;Trait<4;++Trait){
+   const int Candidate=A::EncodeFullItem(Slot,Trait,1+NextMarginalRandom()%5,1+NextMarginalRandom()%25);
+   const int Copies=A::FullWornCopies(Candidate,Worn,Active)+1;
+   int Reference=0;
+   const int Base=A::FullTotalScore(Worn,Active);
+   if(A::IsRingSlot(Slot)){
+    for(int Target:A::RingSlots){
+     if(Target>=Active)break;
+     if(Worn[Target]==Candidate||A::FullRank(Candidate)<A::FullRank(Worn[Target]))continue;
+     auto Changed=Worn;Changed[Target]=Candidate;
+     Reference=std::max(Reference,A::FullTotalScore(Changed,Active)-Base);
+    }
+   }else if(Worn[Slot]!=Candidate&&A::FullRank(Candidate)>=A::FullRank(Worn[Slot])){
+    auto Changed=Worn;Changed[Slot]=Candidate;
+    Reference=A::FullTotalScore(Changed,Active)-Base;
+   }
+   assert(A::FullCandidateImprovement(Candidate,Worn,Active,Copies)==Reference);
+   assert(A::FullCandidateImprovement(Candidate,Worn,Active,Copies-1)==0);
+   ++Parity;
+  }
+ }
+ std::cout << "Marginal score parity: " << Parity << " full-loadout comparisons passed\n";
  std::cout << "Gear advisor: " << Cases << " combinations plus boundary and synergy tests passed\n";
 }
