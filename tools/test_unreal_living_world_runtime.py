@@ -3044,6 +3044,9 @@ class ResidentResolutionContract(unittest.TestCase):
         for token in ("Profile.Courage","Profile.Sociability","Profile.Diligence","GetSocialTemperament() const"):
             self.assertIn(token,npc)
         self.assertIn("ResidentPersonalitySeed(StableId.Get())",npc)
+        self.assertIn('Context.prioritizeHomeRoutine=SocialRole==FName(TEXT("Citizen"))&&!ResidentId.IsNone();',npc)
+        self.assertIn("Context.hour=ResidentHour(Context.hour,MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()),Context.prioritizeHomeRoutine);",npc)
+        self.assertLess(npc.index("Context.hour=ResidentHour("),npc.index("const Action Intent=Decide(Context);"))
         self.assertIn("ResidentPersonalitySeed(StableId.Get())",society)
         self.assertIn("ResolveSocialOutcome(SpeakerTrust,Score,bSharedActivity,bWorkplace,Roll,Profile)",society)
         self.assertIn("Context.canDefend=bGuard",npc)
