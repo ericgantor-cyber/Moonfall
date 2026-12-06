@@ -1626,7 +1626,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   for(int32 Pass=0;Pass<2;++Pass){
   for(const auto& Ref:LivingResidents){
    const auto* Guest=Ref.Get();
-   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
+   if(!IsValid(Guest)||Guest->IsActorBeingDestroyed()||Guest->bResidentDefeated||Guest->bAmbientVisitor||!Guest->bUsePersonalityRoutines
       ||Guest->ResidentId.IsNone()||Guest->AuthoredHomeLocation.ContainsNaN())continue;
    const FName Role=Guest->SocialRole;
    if((Role==FName(TEXT("Guest")))!=(Pass==0))continue;
@@ -1634,6 +1634,17 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       &&Role!=FName(TEXT("Tinker"))&&Role!=FName(TEXT("Elder")))continue;
    const FVector* Inn=InnHomes.Find(Guest->SettlementId);
    if(!Inn||FMath::Abs(Inn->Z-Guest->AuthoredHomeLocation.Z)>50.f)continue;
+    const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
+    const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
+    const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
+   // Only active visitors occupy seats; residents at home do not reserve them.
+   if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::None)continue;
+   if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize){
+    const FTCHARToUTF8 StableVisitor(*Guest->ResidentId.ToString());
+    const auto VisitorSeed=MoonfallWorldPolicy::ResidentPersonalitySeed(StableVisitor.Get());
+    const unsigned VisitDay=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
+    if(MoonfallWorldPolicy::DailyEveningChoice(VisitorSeed,VisitDay,ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink)==MoonfallWorldPolicy::EveningChoice::StayHome)continue;
+   }
    uint8& Occupied=InnOccupiedStations.FindOrAdd(Guest->SettlementId);
    const uint32 Start=GetTypeHash(Guest->ResidentId)%UE_ARRAY_COUNT(Stations);
    for(uint32 Attempt=0;Attempt<UE_ARRAY_COUNT(Stations);++Attempt){
@@ -1644,9 +1655,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(FVector::DistSquared2D(Target,Guest->AuthoredHomeLocation)>FMath::Square(900.0))continue;
     Occupied|=Bit;
     InnStations.Add(Guest,Target);
-    const float EventHour=FMath::Fmod(FMath::Fmod(FMath::Max(Now,0.f),720.f)/30.f+6.f,24.f);
-    const unsigned EventPatronSeed=Role==FName(TEXT("Guest"))?static_cast<unsigned>(FMath::Max(0,FCString::Atoi(*Guest->ResidentId.ToString().Right(1))-1)):GetTypeHash(Guest->ResidentId);
-    const auto ScheduledPatron=MoonfallInnkeeper::PatronFor(EventHour,EventPatronSeed,true,true);
     if(ScheduledPatron==MoonfallInnkeeper::PatronActivity::Socialize||ScheduledPatron==MoonfallInnkeeper::PatronActivity::Drink){
      const FTCHARToUTF8 StableSettlement(*Guest->SettlementId.ToString());
      const unsigned Day=static_cast<unsigned>(FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f));
