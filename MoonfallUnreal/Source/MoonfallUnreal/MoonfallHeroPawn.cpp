@@ -404,12 +404,15 @@ FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  const Rune Choice=static_cast<Rune>(RunePanelChoice);
  ActionStatus Status=ActionStatus::Invalid;
  if(bRuneForgeMode){
-  Status=ForgeStatus(RuneLedger.Bag,Jewelcrafting,Salvage,Choice);
   if(RuneForgeQuantity<1||RuneForgeQuantity>MaxForgeBatch)return TEXT("Invalid craft quantity");
-  if(Status==ActionStatus::Ready){
-   const int32 Available=GetAvailableRuneForgeQuantity();
-   if(RuneForgeQuantity>Available)return FString::Printf(TEXT("Reduce quantity: max %d"),Available);
-  }
+  const auto Quote=QuoteForgeBatch(RuneLedger.Bag,Jewelcrafting,Salvage,Choice,RuneForgeQuantity);
+  if(!Quote.Valid)return TEXT("Invalid rune or craft data");
+  if(Jewelcrafting.Rank()<Quote.RequiredRank)
+   return FString::Printf(TEXT("Rank %d: %d more crafts"),Quote.RequiredRank,Jewelcrafting.CraftsUntilRank(Quote.RequiredRank));
+  if(Quote.MissingSalvage>0)return FString::Printf(TEXT("Need %d more salvage | Max %d"),Quote.MissingSalvage,Quote.Available);
+  if(Quote.MissingSpace>0)return FString::Printf(TEXT("Need %d free rune slots | Max %d"),Quote.MissingSpace,Quote.Available);
+  if(Quote.MissingIngredients>0)return FString::Printf(TEXT("Need %d more runes | Max %d"),Quote.MissingIngredients,Quote.Available);
+  return Quote.Ready()?FString():FString(TEXT("Craft unavailable"));
  }else{
   const int32 Index=GetRunePanelBagIndex();
   int Rarity=0;Target Gear=Target::Invalid;bool Perk=false;
