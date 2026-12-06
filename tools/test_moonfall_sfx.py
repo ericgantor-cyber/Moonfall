@@ -103,7 +103,7 @@ class SfxTests(unittest.TestCase):
         clear = source.split("void UMoonfallSfxSubsystem::ClearDialogue(){", 1)[1].split("void UMoonfallSfxSubsystem::OnDialogueFinished", 1)[0]
         self.assertIn("DetachDialogueVoice();", clear)
         self.assertIn("RefreshDialogueMix();", clear)
-        play = source.split("void UMoonfallSfxSubsystem::PlayDialogue(", 1)[1].split("void UMoonfallSfxSubsystem::SetAmbienceVolume", 1)[0]
+        play = source.split("void UMoonfallSfxSubsystem::PlayDialogue(", 1)[1].split("\n}", 1)[0] + "\n}"
         self.assertNotIn("ClearDialogue();", play)
         self.assertLess(play.index("DetachDialogueVoice();"), play.index("CreateSound2D(World,Recording"))
         self.assertIn("RefreshDialogueMix();return;", play)
