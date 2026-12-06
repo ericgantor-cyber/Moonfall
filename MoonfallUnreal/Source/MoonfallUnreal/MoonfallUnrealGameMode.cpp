@@ -1209,6 +1209,18 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   const bool bMutualTouch=bSafeGesture
       &&ChoosesAffection(SpeakerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(SpeakerSeed,ChoiceWindow,11u))
       &&ChoosesAffection(ListenerProfile,TouchTrust,bRomantic,PersonalChoiceRoll(ListenerSeed,ChoiceWindow,11u));
+  // Established partners can exchange romantic words as well as gestures.
+  const auto Words=PartnerWords(bRomantic,Mutual,
+      bSafeGesture&&!IsWorking(SpeakerIntent)&&!IsWorking(Listener->LivingIntent)
+      &&!IsDining(SpeakerIntent)&&!IsDining(Listener->LivingIntent),bMutualTouch,Roll);
+  if(Words!=RomanticExchange::None){
+   const FName Cue=Words==RomanticExchange::Love?FName(TEXT("Love")):FName(TEXT("Flirt"));
+   Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
+   Speaker->PresentAffection(Listener,Cue);
+   if(IsValid(Speaker)&&!Speaker->IsActorBeingDestroyed()&&IsValid(Listener)&&!Listener->IsActorBeingDestroyed())
+    Speaker->OnAmbientConversation(Listener->ResidentId,Listener->DisplayName,FName(TEXT("Romantic")),Cue);
+   return;
+  }
   const auto Gesture=AmbientAffection(TouchTrust,Speaker->bAcceptFriendlyAffection&&Listener->bAcceptFriendlyAffection,bRomantic,bMutualTouch,Roll);
   if(const char* GestureName=AffectionName(Gesture)){
    Speaker->RecordAffectionCooldown();Listener->RecordAffectionCooldown();
