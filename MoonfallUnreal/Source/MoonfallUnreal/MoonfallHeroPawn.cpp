@@ -8739,7 +8739,8 @@ bool AMoonfallHeroPawn::AwardEnemyCoins(int32 EnemyLevel,bool bElite,bool bBoss)
  return true;
 }
 
-bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region,bool bRelief){
+bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region,bool bRelief,bool* OutCommitted){
+ if(OutCommitted)*OutCommitted=false;
  if(Region<0||Region>=MoonfallLivingSimulation::RegionCount||!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!bWorldProgressInitialized
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
@@ -8767,7 +8768,8 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region,bool bRelief){
   MoralityAlignment=BeforeAlignment;
   return false;
  }
- // Existing caller uses this result to distinguish coin reward dialogue.
+ // Distinguish a committed deed at a full wallet from a rejected save.
+ if(OutCommitted)*OutCommitted=true;
  return bPaid;
 }
 

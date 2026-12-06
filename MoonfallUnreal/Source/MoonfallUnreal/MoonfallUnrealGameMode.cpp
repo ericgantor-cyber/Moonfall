@@ -132,8 +132,8 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
         HeroLocation.Z-Active->GetActorLocation().Z);
     if(!bNear)return FString::Printf(TEXT("%s %d%% | RETURN %ds"),EscortLabel,Progress,
         MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt));
-    return FString::Printf(TEXT("%s %d%% | %s"),EscortLabel,Progress,
-        Hold?Hold:TEXT("STAY NEAR"));
+    return FString::Printf(TEXT("%s %d%% | %ds | %s"),EscortLabel,Progress,
+        MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt),Hold?Hold:TEXT("STAY NEAR"));
    }
    return FString::Printf(TEXT("%s %d%% | %s"),DeliveryLabel,Progress,
        Hold?Hold:CanOfferSupplyEscort(Visitor)?TEXT("APPROACH TO TALK"):TEXT("IN TRANSIT"));
@@ -1274,7 +1274,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
        const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
-       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief);
+       bool bDeedCommitted=false;
+       const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);
        // Payment is a persistent transaction; revalidate before writing
        // presentation or retiring an actor that may have been replaced.
        if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
@@ -1283,8 +1284,11 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
           ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
+       // Cargo was delivered regardless of whether the personal save committed.
+       Trader->bSupplyCaravan=false;
        Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your delivery payment has been credited.")
-         :bEscortComplete?TEXT("Escort complete. Your help has eased regional pressure.")
+         :bDeedCommitted?TEXT("Escort complete. Your good deed has been recorded.")
+         :bEscortComplete?TEXT("The delivery arrived, but your personal reward could not be saved.")
          :TEXT("The supplies have arrived safely. The province can breathe a little easier."));
       }
      }

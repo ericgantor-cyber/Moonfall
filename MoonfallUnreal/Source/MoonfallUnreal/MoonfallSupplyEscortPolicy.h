@@ -37,6 +37,12 @@ namespace MoonfallSupplyEscort {
  inline bool WaitForEscort(bool hasEscort,bool nearby,int returnSeconds){
   return hasEscort&&!nearby&&returnSeconds>0&&returnSeconds<=20;
  }
+ // Display the same finite deadline that governs arrival and expiration.
+ inline int DeliverySeconds(double Now,double Expiry){
+  if(!Live(Now,Expiry))return 0;
+  const double Remaining=Expiry-Now;
+  return Remaining>=180.0?180:static_cast<int>(std::ceil(Remaining));
+ }
  inline int Progress(double Initial,double Remaining) {
   if(!std::isfinite(Initial)||Initial<=0.0||!std::isfinite(Remaining)||Remaining<0.0)return 0;
   if(Remaining>=Initial)return 0;

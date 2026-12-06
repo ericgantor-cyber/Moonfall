@@ -1971,9 +1971,14 @@ int main(){
             self.assertIn(token,rollback)
         self.assertNotIn("if(!Wallet.Credit",reward)
         self.assertEqual(reward.count("SaveWorldProgress()"),1)
+        self.assertLess(reward.index("if(!SaveWorldProgress())"),reward.index("if(OutCommitted)*OutCommitted=true"))
+        self.assertIn("if(OutCommitted)*OutCommitted=false",reward)
+        self.assertIn("MoonfallSupplyEscort::DeliverySeconds(Now,ActiveAmbientExpiresAt)",mode)
+        self.assertIn("Trader->bSupplyCaravan=false",mode)
+        self.assertIn("personal reward could not be saved",mode)
         self.assertIn("SupplyEscortOwner.Get()==Hero",mode)
         self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",mode)
-        self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief)",mode)
+        self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted)",mode)
         self.assertIn("Escort supply trader",hud)
 
     def test_moving_supply_delivery_uses_existing_ambient_slot(self):
@@ -2010,7 +2015,7 @@ int main(){
             self.assertLess(movement.index(guard),movement.index("++SupplyEscortTotalSteps"))
         self.assertLess(arrival.index("ActiveSupplyRegion=INDEX_NONE"),arrival.index("AwardSupplyEscortCoins("))
         self.assertLess(arrival.index("SupplyEscortTotalSteps=0"),arrival.index("AwardSupplyEscortCoins("))
-        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief);",1)[1]
+        post=arrival.split("Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);",1)[1]
         for guard in ("IsActorBeingDestroyed()","GetWorld()!=World","ActiveAmbientEncounter.Get()!=Trader",
                       "ActiveSupplyRegion!=INDEX_NONE","UGameplayStatics::GetPlayerPawn(this,0)!=Hero"):
             self.assertLess(post.index(guard),post.index('Trader->LivingIntent=TEXT("Delivery complete")'))
