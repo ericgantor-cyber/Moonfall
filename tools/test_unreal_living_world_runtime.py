@@ -2963,7 +2963,17 @@ int main(){
         self.assertIn("IsMerchantServiceRole(SocialRole)?RegionRole::Merchant",npc)
         self.assertIn("const bool bMerchant=IsMerchantServiceRole(SocialRole);",npc)
         self.assertIn("else if (IsMerchantServiceRole(SocialRole)) Role=ERole::Merchant;",npc)
-        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),8)
+        # Verify each service-role consumer, including the regional market dialogue.
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("FString AMoonfallWorldNPC::GetCurrentActivity()",1)[0]
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity()",1)[1].split("bool AMoonfallWorldNPC::TryTalk(",1)[0]
+        talk=npc.split("bool AMoonfallWorldNPC::TryTalk(",1)[1]
+        self.assertEqual(routine.count("IsMerchantServiceRole(SocialRole)"),2)
+        self.assertEqual(activity.count("IsMerchantServiceRole(SocialRole)"),1)
+        self.assertIn('IsMerchantServiceRole(SocialRole))\n  Reaction = FText::FromString(TEXT("Browse my wares',talk)
+        self.assertIn('IsMerchantServiceRole(SocialRole)\n     && (GetCurrentActivity() == TEXT("Resting")',talk)
+        market=talk.split("// Market news is a read-only local observation",1)[1].split("// Alignment acknowledgement",1)[0]
+        self.assertIn("const bool bService=IsMerchantServiceRole(SocialRole);",market)
+        self.assertEqual(npc.count("IsMerchantServiceRole(SocialRole)"),9)
         self.assertIn('Welcome=IsMerchantServiceRole(SocialRole)?TEXT(" Your good name',npc)
         self.assertIn('IsMerchantServiceRole(SocialRole)?TEXT(" Trade continues',npc)
         self.assertIn("IsMerchantServiceRole(SocialRole)?ResidentAftermathRole::Service",npc)
