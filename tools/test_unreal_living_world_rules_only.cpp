@@ -182,6 +182,27 @@ int main() {
             assert(!*RecallSharedContext(previous,mutual,true,false,roll));
             if(!recalled.empty())assert(*PeerConversationReply("Friend",recalled,roll).Listener);
         }
+    for(int count=-1;count<=256;++count)for(int mask=-1;mask<=32;++mask)for(int last:{0,1,2,4,8,16}){
+        using namespace MoonfallWorldPolicy;
+        const bool valid=ValidSharedHistory(count,mask,last);
+        if(count<0||count>255||mask<0||mask>31)assert(!valid);
+        if(valid&&count>0)assert(last>0&&(mask&last)&&SharedContextCount(mask)<=count);
+        if(valid&&count==0)assert(mask==0&&last==0);
+    }
+    for(int count=0;count<=255;++count)for(int mask=0;mask<=31;++mask){
+        using namespace MoonfallWorldPolicy;
+        assert(AdvanceSharedHistory(count)==(count==255?255:count+1));
+        assert(!*RecallSharedHistory(count,mask,59,true,true,0));
+        assert(!*RecallSharedHistory(count,mask,100,false,true,0));
+        assert(!*RecallSharedHistory(count,mask,100,true,false,0));
+        const std::string_view line=RecallSharedHistory(count,mask,100,true,true,0);
+        if(!line.empty()){
+            assert(count>=5&&mask>0&&SharedContextCount(mask)<=count);
+            assert(*PeerConversationReply("Friend",line,0).Listener);
+        }
+    }
+    assert(std::string_view(MoonfallWorldPolicy::RecallSharedHistory(8,7,60,true,true,0))=="Memory.LongHistory");
+    assert(std::string_view(MoonfallWorldPolicy::RecallSharedHistory(5,1,60,true,true,0))=="Memory.MealTradition");
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
