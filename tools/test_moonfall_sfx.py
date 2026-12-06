@@ -21,6 +21,20 @@ class SfxTests(unittest.TestCase):
             self.assertEqual(len(data),2*int(RATE*profile[0]))
             self.assertEqual(data,render(name,profile))
             self.assertTrue(any(data))
+    def test_boss_music_tracks_independent_bounded_leases(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("TMap<TWeakObjectPtr<AActor>,double> BossMusicLeases", header)
+        self.assertNotIn("BossMusicSource;", header)
+        for anchor in ("MaxBossMusicSources=16", "BossMusicLeaseSeconds=8.0",
+                       "BossMusicLeases.Remove(Key);return;",
+                       "BossMusicLeases.Remove(Oldest)", "BossMusicLeases.Reset()",
+                       "Now>It.Value()", "Now<It.Value()-BossMusicLeaseSeconds",
+                       "BossMusicLeases.Add(Key,Now+BossMusicLeaseSeconds)",
+                       "HasActiveBossMusic(Now,Listener->GetActorLocation())"):
+            self.assertIn(anchor, source)
+        self.assertNotIn("BossMusicSource.Get()", source)
+
     def test_budget_and_commit_hooks(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         for anchor in ("MaxStartsPerWindow=16","WindowCount>=MaxStartsPerWindow","CueInterval=.075","NM_DedicatedServer","SfxVolume<=0.f","Position.ContainsNaN()","IsLocallyControlled()"):
@@ -82,7 +96,7 @@ class SfxTests(unittest.TestCase):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         hero = (SRC / "MoonfallHeroPawn.cpp").read_text()
         hud = (SRC / "MoonfallCombatHUD.cpp").read_text()
-        for anchor in ("BossMusicUntil=Now+8.0", "bBossActive?", "bCombat?", "MusicSanctuary",
+        for anchor in ("BossMusicLeases.Add(Key,Now+BossMusicLeaseSeconds)", "bBossActive?", "bCombat?", "MusicSanctuary",
                        "UpdateMusicLayer(DesiredMusic)", "Gain*ChannelVolume",
                        "SetMusicVolume", "SetAmbienceVolume"):
             self.assertIn(anchor,source)
