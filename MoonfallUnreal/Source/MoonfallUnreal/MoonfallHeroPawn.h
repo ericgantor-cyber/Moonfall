@@ -713,7 +713,7 @@ public:
  UFUNCTION(BlueprintCallable, Category="Moonfall|Persistence") void RespawnAtCheckpoint();
  UFUNCTION(BlueprintCallable, Category="Moonfall|Combat") void ApplyMoonfallDamage(float Amount);
  // Enemy strikes provide an origin so guard only catches frontal blows.
- bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation);
+ bool ApplyMoonfallDamageFrom(float Amount, const FVector& SourceLocation, float* OutActualDamage=nullptr);
  bool ApplyDirectionalSwordDamageFrom(float Amount, const FVector& SourceLocation, int32 Angle);
  // Explicit dodge-only boss hit, preserving the normal attack API.
  bool ApplyMoonfallDodgeOnlyDamageFrom(float Amount, const FVector& SourceLocation);
@@ -1312,6 +1312,7 @@ private:
  bool bIncomingDamageDodgeOnly = false;
  int32 IncomingSwordAngle = -1;
  bool bLastIncomingHitParried = false;
+ float* PendingIncomingDamageResult = nullptr; // synchronous, consumed at damage entry
  float ParryWindowEndsAt = -1.f;
  float NextParryAt = 0.f;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|Combat", meta=(ClampMin="0.05", ClampMax="0.3")) float ParryWindowSeconds = 0.18f;
