@@ -145,7 +145,9 @@ class TestNativeModalPanels(unittest.TestCase):
         self.assertIn("Width*Percent,16.f", HUD)
         self.assertIn("Width*WarningProgress,4.f", HUD)
         self.assertIn("const float Top = bQuestOverlapsBoss ? 232.f : 78.f;", HUD)
-        self.assertIn("TrackWidth*(Progress/5.f)", HUD)
+        self.assertIn("const auto Hint=MoonfallWorldQuest::ActionHint(Goal,Seen,Defeated);", HUD)
+        self.assertIn("if(!Hint.Valid)continue;", HUD)
+        self.assertIn("TrackWidth*(Hint.Progress/5.f)", HUD)
 
     def test_expanded_engraved_art_is_bounded_and_display_only(self):
         for token in (
