@@ -2009,7 +2009,16 @@ int main(){
         self.assertIn("DeliveredSupplyPressure(RegionalPressure[ActiveSupplyRegion])",arrival)
         self.assertIn("ActiveSupplyRegion=INDEX_NONE",arrival)
         self.assertIn("MoonfallSupplyEscort::Live(Now,ActiveAmbientExpiresAt)",mode)
-        self.assertIn("GetRegionalDanger(ActiveSupplyRegion),bTalkingToVisitor,bCombatNearby",mode)
+        self.assertIn("const int32 RouteDanger=GetRegionalDanger(ActiveSupplyRegion);",mode)
+        self.assertIn("RouteDanger,bTalkingToVisitor,bCombatNearby)&&bInTravelRange",mode)
+        for intent, label in (("Sheltering from combat","COMBAT HOLD"),
+                              ("Speaking with traveler","CONVERSATION HOLD"),
+                              ("Road obstructed","ROAD OBSTRUCTED")):
+            self.assertIn('Trader->LivingIntent=TEXT("'+intent+'")',mode)
+            self.assertIn('Visitor->LivingIntent==TEXT("'+intent+'")?TEXT("'+label+'")',hint)
+        self.assertIn("else if(RouteDanger>=65)",mode)
+        self.assertIn("else if(MoonfallLivingSimulation::Severe(Weather))",mode)
+        self.assertIn("FVector::DistSquared2D(BeforeMove,AfterMove)<=1.0",mode)
         movement=mode.split("const int32 MovingRegion=ActiveSupplyRegion;",1)[1].split("if(bArrived&&!AfterMove.ContainsNaN()",1)[0]
         for guard in ("ActiveSupplyRegion!=MovingRegion","ActiveSupplyRegion>=DungeonZoneCount",
                       "ActiveSupplyDestination!=MovingDestination","ActiveAmbientExpiresAt!=MovingExpiry",
