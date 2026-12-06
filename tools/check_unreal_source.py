@@ -2761,7 +2761,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for method, mutation in (
             ("EquipSpellBookSelection", "LeftSpell = School"),
             ("EquipRightHandFavorite", "ReadyRightHandWeapon()"),
-            ("ReadyRightHandSpell", "RightSpell = School"),
+            ("CommitRightHandSpell", "RightSpell = School"),
             ("ReadyRightHandWeapon", "SwordBuffer.Clear()"),
         ):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
@@ -8200,7 +8200,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("FMath::Max(EquipmentTier, GetValidatedEquippedTier(Slot))", refresh)
 
     def test_hand_loadout_rejects_unsafe_world_and_menu_transitions(self):
-        for name in ("ReadyRightHandSpell", "ReadyRightHandWeapon",
+        for name in ("CommitRightHandSpell", "ReadyRightHandWeapon",
                      "EquipRightHandFavorite", "EquipSpellBookSelection"):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
             entry = body.split("{", 1)[1].split(";", 1)[0]
