@@ -58,5 +58,18 @@ int main(){
  assert(std::string_view(BondGreeting(25,1,0))=="Routine.Attentive.FamiliarNod");
  assert(std::string_view(BondGreeting(50,1,0))=="Routine.Attentive.FriendlyWave");
  assert(std::string_view(BondGreeting(75,0,0))=="Routine.Attentive.WarmGreeting");
+ for(const char* base:{"Resident.Work","Resident.Trade","Resident.Survey","Resident.Idle","Resident.Socialize"}){
+  assert(RepeatAmbientActivity(base,false));++checks;
+ }
+ assert(RepeatAmbientActivity("Guard.Watch",true));
+ assert(!RepeatAmbientActivity("Guard.Watch",false));
+ for(const char* base:{"Inn.Cook","Inn.Serve","Inn.Eat","Resident.Rest","Resident.Eat","Resident.Attentive","Routine.Attentive.WarmGreeting","Guard.ReadReport","Forge.Hammer",""}){
+  assert(!RepeatAmbientActivity(base,true));++checks;
+ }
+ for(int elapsed=-20;elapsed<=40;++elapsed){
+  assert(AmbientRepeatReady(100.0+elapsed,112.0)==(elapsed>=12));++checks;
+ }
+ assert(!AmbientRepeatReady(100.0,-1.0));
+ assert(!AmbientRepeatReady(-1.0,0.0));
  std::cout<<checks<<" policy cases passed\n";
 }
