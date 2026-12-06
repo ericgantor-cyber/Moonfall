@@ -1284,11 +1284,13 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          &&MoonfallLivingSimulation::EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)
          &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
             CurrentHero.Z-AfterMove.Z);
-       RegionalTradeStrain[DeliveredRegion]=MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
+       const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+       RegionalTradeStrain[DeliveredRegion]=bRelief
+         ?MoonfallLivingSimulation::TradeStrainAfterReliefDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete)
+         :MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
-       const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
        bool bDeedCommitted=false;
        const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);
        // Payment is a persistent transaction; revalidate before writing
