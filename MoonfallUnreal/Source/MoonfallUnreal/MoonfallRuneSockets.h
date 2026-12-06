@@ -513,6 +513,26 @@ inline int AvailableForgeBatch(const Inventory& Bag,const ForgeProgress& P,int S
  if(R.Copies>0&&Count>Bag.Counts[int(R.Input)]/R.Copies)Count=Bag.Counts[int(R.Input)]/R.Copies;
  return Count;
 }
+// Read-only exact batch requirements, shared by the forge interface and
+// transaction gate. Invalid input is rejected before catalog indexing.
+struct ForgeBatchQuote {
+ bool Valid=false;
+ int RequiredRank=0,SalvageCost=0,IngredientCost=0,MissingSalvage=0,MissingIngredients=0,MissingSpace=0,Available=0;
+ bool Ready()const{return Valid&&MissingSalvage==0&&MissingIngredients==0&&MissingSpace==0&&Available>0;}
+};
+inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress& P,int Salvage,Rune Output,int Count){
+ ForgeBatchQuote Q{};
+ const Recipe R=ForgeRecipe(Output);
+ if(!Bag.Valid()||!P.Valid()||Salvage<0||!R.Valid()||Count<1||Count>MaxForgeBatch)return Q;
+ Q.Valid=true;Q.RequiredRank=R.RequiredRank;Q.SalvageCost=R.Salvage*Count;Q.IngredientCost=R.Copies*Count;
+ Q.MissingSalvage=Q.SalvageCost>Salvage?Q.SalvageCost-Salvage:0;
+ const int Owned=R.Copies>0?Bag.Counts[int(R.Input)]:0;
+ Q.MissingIngredients=Q.IngredientCost>Owned?Q.IngredientCost-Owned:0;
+ const int Space=MaxOwned-Bag.Counts[int(Output)];
+ Q.MissingSpace=Count>Space?Count-Space:0;
+ Q.Available=AvailableForgeBatch(Bag,P,Salvage,Output);
+ return Q;
+}
 inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
  if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
  Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;
