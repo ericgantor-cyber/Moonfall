@@ -12,6 +12,7 @@
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
+#include "MoonfallSocialContactPolicy.h"
 #include "MoonfallChronicle.h"
 #include "Kismet/GameplayStatics.h"
 #include "CollisionQueryParams.h"
@@ -939,7 +940,15 @@ void AMoonfallUnrealGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  TArrayView<const TWeakObjectPtr<AMoonfallWorldNPC>> Candidates) {
  UWorld* World=GetWorld();
- if (!World || Candidates.Num()<2) return;
+ if (!World || World->IsPaused() || Candidates.Num()<2) return;
+ const double ContactNow=World->GetTimeSeconds();
+ if(!FMath::IsFinite(ContactNow)||ContactNow<0.0)return;
+ const auto Eligible=[](const AMoonfallWorldNPC* Resident){
+  return IsValid(Resident)&&!Resident->IsActorBeingDestroyed()&&!Resident->bAmbientVisitor
+      &&!Resident->bCompanionDowned&&Resident->bUsePersonalityRoutines
+      &&FMath::IsFinite(Resident->GetResidentCombatHealth())&&Resident->GetResidentCombatHealth()>0.f
+      &&!Resident->ResidentId.IsNone()&&!Resident->SettlementId.IsNone();
+ };
  auto* Society=World->GetSubsystem<UMoonfallLivingWorldSubsystem>();
  if (!Society) return;
  // At most one speaker and one line trace per four-second world pulse.
@@ -952,12 +961,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  if(bPriorityTurn){
   for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
    auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
-   if(!IsValid(Candidate)||Candidate->IsActorBeingDestroyed()||Candidate->SettlementId.IsNone()
-       ||Candidate->GetActorLocation().ContainsNaN())continue;
+   if(!Eligible(Candidate)||Candidate->GetActorLocation().ContainsNaN())continue;
    if(Society->HasPriorityWarning(Candidate->ResidentId)){Speaker=Candidate;break;}
   }
  }
- if (!IsValid(Speaker) || Speaker->IsActorBeingDestroyed() || Speaker->SettlementId.IsNone()) return;
+ if (!Eligible(Speaker)) return;
  const FVector SpeakerLocation=Speaker->GetActorLocation();
  if (SpeakerLocation.ContainsNaN()) return;
  AMoonfallWorldNPC* Listener=nullptr;
@@ -965,8 +973,12 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  int32 BestTier=-1;
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
-  if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
-      || Other->ResidentId==Speaker->ResidentId || Other->SettlementId.IsNone()) continue;
+  if (!Eligible(Other) || Other==Speaker || Other->ResidentId==Speaker->ResidentId) continue;
+  if(MoonfallSocialContact::BlockedRecently(
+      Speaker->LastObstructedSocialListener==Other->ResidentId,
+      ContactNow,Speaker->LastObstructedSocialAt,
+      Speaker->LastObstructedSocialPosition.Equals(SpeakerLocation,50.0),
+      Speaker->LastObstructedListenerPosition.Equals(Other->GetActorLocation(),50.0)))continue;
   const bool bSameSettlement=Other->SettlementId==Speaker->SettlementId;
   const bool bSameFaction=!Speaker->FactionId.IsNone()&&Other->FactionId==Speaker->FactionId;
   if(!bSameSettlement&&!bSameFaction)continue;
@@ -994,8 +1006,20 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  Params.AddIgnoredActor(Listener);
  FHitResult Hit;
  const FVector EyeOffset(0,0,55);
+ const FVector ListenerLocation=Listener->GetActorLocation();
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
-      Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
+      ListenerLocation+EyeOffset,ECC_Visibility,Params)) {
+  // A blocked nearest neighbor must not starve every other useful exchange.
+  // Retain one transient pair per speaker; moving either resident permits retry.
+  if(Eligible(Speaker)&&Eligible(Listener)){
+   Speaker->LastObstructedSocialListener=Listener->ResidentId;
+   Speaker->LastObstructedSocialAt=ContactNow;
+   Speaker->LastObstructedSocialPosition=SpeakerLocation;
+   Speaker->LastObstructedListenerPosition=ListenerLocation;
+  }
+  return;
+ }
+ if(!Eligible(Speaker)||!Eligible(Listener))return;
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
