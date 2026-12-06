@@ -104,6 +104,8 @@ public:
  // One transient obstructed contact per resident. Never serialized.
  FName LastObstructedSocialListener=NAME_None;
  double LastObstructedSocialAt=-1.0;
+ // Transient retry fairness for urgent news with no useful recipient.
+ double LastUnroutableWarningAt=-1.0;
  FVector LastObstructedSocialPosition=FVector::ZeroVector;
  FVector LastObstructedListenerPosition=FVector::ZeroVector;
  FVector AuthoredHomeLocation = FVector::ZeroVector;
