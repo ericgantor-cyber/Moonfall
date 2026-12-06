@@ -500,7 +500,13 @@ int main(){
             "int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
         self.assertIn("NM_DedicatedServer",helper)
         self.assertIn("EMoonfallRigVisualTier::Minimal",helper)
-        self.assertIn("if(Cue==LastRoutinePresentationCue)return;",helper)
+        self.assertIn("if(Cue!=RequestedRoutinePresentationCue)",helper)
+        self.assertIn("Now<NextRoutineCueAttemptAt&&NextRoutineCueAttemptAt-Now<=12.0",helper)
+        self.assertIn("NextRoutineCueAttemptAt=Now+4.0;",helper)
+        self.assertIn("NextRoutineCueAttemptAt=Now+12.0;",helper)
+        self.assertLess(helper.index("if(Cue.IsNone()"),helper.index("PlayPresentationCue(Cue)"))
+        self.assertLess(helper.index("NextRoutineCueAttemptAt=Now+4.0;"),helper.index("PlayPresentationCue(Cue)"))
+        self.assertNotIn("SetTimer",helper)
         self.assertLess(helper.index("StopPresentationCue(Previous)"),helper.index("PlayPresentationCue(Cue)"))
         for cue in ("Sleep","Eat","Work","Socialize","Idle","Attentive","Guard.Watch","Scout.Survey"):
             self.assertIn('TEXT("Routine.'+cue+'")',movement)
