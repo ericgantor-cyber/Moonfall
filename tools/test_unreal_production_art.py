@@ -2468,7 +2468,10 @@ class ProductionArtTests(unittest.TestCase):
             self.assertIn(token, pose)
         self.assertIn("if(bAtInn){UpdateActivityPose(true,false);return;}", routine)
         self.assertIn('LivingIntent=TEXT("Holding Position");UpdateActivityPose(true,false);return;', routine)
-        self.assertIn("UpdateActivityPose(false,false);", routine)
+        self.assertIn("UpdateActivityPose(!bMoved,false,true);", routine)
+        self.assertIn("bTravelPending?State::Idle", pose)
+        self.assertIn("bMoving||bTravelPending)DesiredCue=NAME_None;", pose)
+        self.assertLess(routine.index("RecordAnimationStep(AnimationBefore,Now,.4)"),routine.index("UpdateActivityPose(!bMoved,false,true);"))
         cleaning = routine.split("if(Mode->BeginInnSpillCleanup", 1)[1].split(
             "bCleanup=true;", 1)[0]
         self.assertLess(cleaning.index("UpdateActivityPose(true,true);"),
