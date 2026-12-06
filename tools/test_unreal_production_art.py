@@ -2478,6 +2478,16 @@ class ProductionArtTests(unittest.TestCase):
                         cleaning.index("Mode->CleanInnSpill(SettlementId,this)"))
         self.assertNotIn("if(IsActorBeingDestroyed()||bAtInn)return;", routine)
 
+    def test_resident_expression_sample_is_cosmetic_and_bounded(self):
+        npc = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.cpp").read_text()
+        header = (ROOT / "Source/MoonfallUnreal/MoonfallWorldNPC.h").read_text()
+        getter = npc.split("FMoonfallResidentExpressionSample AMoonfallWorldNPC::GetResidentExpressionSample(",1)[1].split("bool AMoonfallWorldNPC::IsAffectionReady()",1)[0]
+        for token in ("bResidentDefeated", "bCompanionDowned", "NM_DedicatedServer", "EMoonfallRigVisualTier::Minimal", "GetRigMotionSample().bMoving", "Hero->FocusedResident.Get()==this", "LastConversationMood", "GetAmbientSocialReaction()", "ExpressionFade(AmbientSocialReactionUntil-Now)"):
+            self.assertIn(token,getter)
+        self.assertIn("struct FMoonfallResidentExpressionSample",header)
+        for forbidden in ("SetRigExpression(", "SetMorphTarget(", "SetActorRotation(", "LineTrace", "SetTimer", "AdjustNpcRelationship(", "GetEmotionalState("):
+            self.assertNotIn(forbidden,getter)
+
     def test_social_attention_is_bounded_cosmetic_and_event_driven(self):
         rig = (ROOT / "Source/MoonfallUnreal/MoonfallActorRigComponent.cpp").read_text()
         header = (ROOT / "Source/MoonfallUnreal/MoonfallActorRigComponent.h").read_text()
