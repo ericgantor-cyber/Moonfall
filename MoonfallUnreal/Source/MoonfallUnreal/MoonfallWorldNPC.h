@@ -291,6 +291,12 @@ public:
  // Read by the existing ambient event; never overwrites player dialogue.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FText LastPeerDialogueLine;
+ // Optional two subsequent lines of the same exchange, read by the original event.
+ // Empty on news, conflict, affection or standalone group acknowledgments.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerReplyLine;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerClosingLine;
  // Optional third-party acknowledgement of a verified public social exchange.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientGroupListener(FName SpeakerId,FName ListenerId,FName SocialContext);
