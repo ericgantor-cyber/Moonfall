@@ -102,6 +102,15 @@ public:
  void OnInnServiceCompleted(int32 Service);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  bool bWearingLodgingNightwear=false;
+ // Assigned lodging is separate from player purchases and pantry inventory.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ bool bGuestRoomAssigned=false;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Inn")
+ FVector GuestEntranceOffset=FVector(0.f,220.f,0.f);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Inn")
+ FVector GuestReceptionOffset=FVector(0.f,95.f,0.f);
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnGuestRoomAssigned();
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
  void OnLodgingNightwearChanged(bool bNightwear);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
@@ -171,6 +180,8 @@ private:
  bool bNoticedNearbyInnSpill=false;
  bool bReturningFromInn=false;
  float LodgingChangeStartedAt=-1.f;
+ bool bGuestReachedEntrance=false;
+ float GuestCheckInStartedAt=-1.f;
  void SetLodgingNightwear(bool bNightwear);
  int64 LastServedInnVisit=-1;
  int64 LastDeferredInnVisit=-1; // abandoned visit, never recorded as served
