@@ -2868,6 +2868,19 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_projectile_hit_feedback_requires_actual_damage(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
+        damage=hero.split("void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount)",1)[1]
+        self.assertLess(damage.index("PendingIncomingDamageResult=nullptr;"),
+                        damage.index("OnGuardImpact("))
+        self.assertLess(damage.index("const float DamageTaken = PreviousHealth - Health;"),
+                        damage.index("if(ActualDamageResult)*ActualDamageResult=DamageTaken;"))
+        self.assertIn("DamageResultGuard(PendingIncomingDamageResult,OutActualDamage)",hero)
+        self.assertIn("Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint,&ActualDamage)",projectile)
+        self.assertIn("Classify(true,bParried,false,ActualDamage)",projectile)
+        self.assertIn("else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))Enemy->OnEnemyAttack();",projectile)
+
     def test_projectile_stop_reuses_single_impact_resolution(self):
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
         self.assertIn("OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop)",projectile)
