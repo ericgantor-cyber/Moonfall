@@ -236,6 +236,20 @@ void AMoonfallWorldNPC::RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float 
    CharacterRig->SetRigMaterialScalar(WelfareControl,FMath::Clamp((LocalWelfareScore+5.f)/10.f,0.f,1.f));
  }
 }
+void AMoonfallWorldNPC::UpdateRoutinePresentation(FName Cue) {
+ if(GetNetMode()==NM_DedicatedServer||!IsValid(CharacterRig)||!CharacterRig->bRigAvailable){
+  LastRoutinePresentationCue=NAME_None;return;
+ }
+ if(CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)Cue=NAME_None;
+ if(Cue==LastRoutinePresentationCue)return;
+ const FName Previous=LastRoutinePresentationCue;
+ LastRoutinePresentationCue=NAME_None;
+ if(!Previous.IsNone())CharacterRig->StopPresentationCue(Previous);
+ if(!IsValid(this)||IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
+ // A rejected cue never interrupts an active gameplay montage.
+ if(!Cue.IsNone()&&CharacterRig->HasPresentationCue(Cue)&&CharacterRig->PlayPresentationCue(Cue))
+  LastRoutinePresentationCue=Cue;
+}
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
                                                bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
@@ -296,6 +310,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if (CharacterRig->MaterialScalars.Contains(ShelterControl))
    CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
  }
+ // Clear routine gestures before any urgent or conversational presentation.
+ const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Citizen"))
+     &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
+     &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
+ if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
  // Optional one-shot reactions on changes in danger or regional storm state.
  // Do not repeat a montage every world pulse or interrupt dialogue/companions.
  if (!bInConversation && !bCompanionDowned && !bHoldCompanion
@@ -395,8 +414,18 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      FVector::DistSquared(HeroLocation,GetActorLocation()),
      !bInConversation&&!bSheltering&&!bHoldPost&&Alert==MoonfallLivingSimulation::EAlertReaction::Normal,
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
+ FName RoutineCue=NAME_None;
+ if(bRoutinePresentationAllowed){
+  if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
+  else if(LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
+  else if(LivingIntent==TEXT("Working"))RoutineCue=FName(TEXT("Routine.Work"));
+  else if(LivingIntent==TEXT("Socializing"))RoutineCue=FName(TEXT("Routine.Socialize"));
+ }
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide) return;
+      bInConversation,bNearHero,bSheltering||bRegionalHome||bRoutineHome,bHoldPost||bRegionalWatch) && !bGuide){
+  UpdateRoutinePresentation(bRoutineHome?NAME_None:RoutineCue);
+  return;
+ }
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
@@ -434,6 +463,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  FVector Step=Target-GetActorLocation();
  Step.Z=0.f;
  if (Step.SizeSquared2D() > FMath::Square(1.f)){
+  UpdateRoutinePresentation(NAME_None);
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
   if(bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
@@ -450,6 +480,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
   }
   AddActorWorldOffset(SafeStep,true);
+ } else {
+  // Home-only gestures start after arrival, not during travel.
+  const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(1.0)
+      && FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=10.0;
+  UpdateRoutinePresentation(bRoutineHome&&!bAtHome?NAME_None:RoutineCue);
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
