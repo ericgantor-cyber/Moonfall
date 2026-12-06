@@ -10,6 +10,7 @@
 
 class UTexture2D;
 class USoundBase;
+class UNiagaraSystem;
 class USoundAttenuation;
 class USoundConcurrency;
 class UStaticMeshComponent;
@@ -163,6 +164,9 @@ public:
  TObjectPtr<USoundAttenuation> ImpactSoundAttenuation=nullptr;
  UPROPERTY(EditDefaultsOnly, Category="Combat|Audio")
  TObjectPtr<USoundConcurrency> ImpactSoundConcurrency=nullptr;
+ // Authored one-shot effects share the local player's existing VFX budget.
+ UPROPERTY(EditDefaultsOnly, Category="Combat|VFX")
+ TMap<FName,TObjectPtr<UNiagaraSystem>> ImpactEffects;
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
  void OnRangedAttackTelegraphed(FVector AimPoint,float WarningSeconds,bool bSpellcaster);
  UFUNCTION(BlueprintImplementableEvent, Category="Combat|Ranged")
