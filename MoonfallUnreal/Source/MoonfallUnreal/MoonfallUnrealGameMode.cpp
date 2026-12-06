@@ -1340,11 +1340,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     // A route that never arrived affects supplies once. Raids and completed
     // deliveries already clear the active region and cannot be counted again.
     ResolveFailedSupplyRoute();
-    Active->Destroy();
+    // Detach the retired slot before Destroy dispatches actor callbacks.
+    // A replacement encounter must not be cleared by this old retirement.
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
-    ActiveSupplyRegion=INDEX_NONE;
-   SupplyEscortOwner.Reset();
+    Active->Destroy();
+    if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+       ||ActiveAmbientEncounter.IsValid())return;
+    if(bHeroReady&&(!IsValid(Hero)||Hero->IsActorBeingDestroyed()
+       ||Hero->GetWorld()!=World||UGameplayStatics::GetPlayerPawn(this,0)!=Hero
+       ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f))return;
    }
   }
  } else {
