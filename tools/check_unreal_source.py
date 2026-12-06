@@ -8665,7 +8665,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("for (int32 Row = 0; Row < 7; ++Row)", atlas)
         self.assertIn("for (int32 Zone = 0; Zone < 6; ++Zone)", atlas)
         self.assertNotIn("TActorIterator", atlas)
-        self.assertIn("Gold: hero / goal | cyan: shrine | violet: respawn", atlas)
+        self.assertIn("Gold: hero / goal | corners: tracked | cyan: shrine | violet: respawn", atlas)
 
 
     def test_atlas_known_dungeon_wayfinding_only_uses_discovered_objectives(self):
@@ -8685,6 +8685,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("HeroPosition.Y + 2500.f", target)
         self.assertNotIn("GetAllActorsOfClass", target)
         self.assertIn("if (Slot == NearestKnownDungeonSlot)", atlas)
+        self.assertIn("MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,", atlas)
+        self.assertIn("MoonfallWorldQuest::HasTrackedAccent(BossMark)", atlas)
+        self.assertIn("MapLeft,MapTop,MapWidth,MapHeight,9.0", atlas)
+        self.assertEqual(atlas.count("const auto TrackedGoals=Hero->GetTrackedQuestMask();"),1)
+        self.assertLess(atlas.index("if (!bFound && !bCleared) continue;"),
+                        atlas.index("MoonfallWorldQuest::AtlasBossMark(bFound,bCleared,"))
         self.assertIn("if (!bFound && !bCleared) continue;", atlas)
         self.assertLess(atlas.index("if (!bFound && !bCleared) continue;"),
                         atlas.index("if (Slot == NearestKnownDungeonSlot)"))
