@@ -45,6 +45,7 @@ private:
  bool bListenerSubmerged=false;
  bool IsDungeonInterior(const FVector& Position) const;
  void UpdateSfxFilters();
+ void ApplySfxFilter(UAudioComponent* Voice,bool bLocal2D) const;
  void RefreshReverb();
  void ClearReverb();
  UPROPERTY(Transient) TObjectPtr<UReverbEffect> DungeonReverb;
@@ -56,7 +57,7 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringWeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringMusic;
- struct FActiveSfxVoice { TWeakObjectPtr<UAudioComponent> Component; int32 Priority; };
+ struct FActiveSfxVoice { TWeakObjectPtr<UAudioComponent> Component; int32 Priority; bool bLocal2D; };
  TArray<FActiveSfxVoice> ActiveSfx;
  bool ReserveCriticalVoice();
  float MasterVolume=1.f;
