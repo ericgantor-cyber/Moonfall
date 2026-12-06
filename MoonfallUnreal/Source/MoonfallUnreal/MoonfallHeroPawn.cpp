@@ -11358,13 +11358,14 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
     return TEXT("I would prefer a little space right now.");
    const unsigned Seed=ResidentPersonalitySeed(Id.Get());
    const unsigned Roll=PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),17u);
-   if(!ChoosesAffection(PersonalityFor(Seed),CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),true,Roll)){
+   const auto Profile=PersonalityFor(Seed);
+   if(!ChoosesRomanticConversation(Profile,CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),CourtshipStage,Roll)){
     LastCourtshipActionAt=Now;
     return TEXT("I appreciate you, but I am not in the mood for romance right now.");
    }
    LastCourtshipActionAt=Now;
    Resident->RecordAffectionCooldown();
-   Reply=UTF8_TO_TCHAR(RomanticReply(Choice,Roll));
+   Reply=UTF8_TO_TCHAR(RomanticReply(Choice,Roll,Profile.Kind));
    Resident->PresentAffection(this,Choice==7?FName(TEXT("Love")):FName(TEXT("Flirt")));
    return Reply;
   }
