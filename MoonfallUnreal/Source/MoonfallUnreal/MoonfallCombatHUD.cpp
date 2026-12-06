@@ -225,8 +225,9 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Span=Tabs.W*Tabs.Columns;
    DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
    DrawText(TEXT("MOONFALL  /  MENU NAVIGATION"),FLinearColor(0.94f,0.84f,0.61f),Tabs.X,Tabs.Y-32.f*Tabs.Scale,nullptr,0.88f*Tabs.Scale);
-   DrawText(TEXT("LB/RB or arrows: select | A/Enter: open | B/Esc: back"),
+   DrawText(TEXT("D-pad / LB-RB / PgUp-PgDn / Home-End"),
      FLinearColor(0.85f,0.89f,0.94f),Tabs.X,Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns)+10.f*Tabs.Scale,nullptr,0.70f*Tabs.Scale);
+    DrawText(TEXT("A / Enter: open   B / Esc: back"),FLinearColor(0.85f,0.89f,0.94f),Tabs.X,Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns)+26.f*Tabs.Scale,nullptr,0.70f*Tabs.Scale);
   }
   static const TCHAR* Names[]={TEXT("ABILITIES"),TEXT("SKILLS"),TEXT("INVENTORY"),TEXT("CHARACTER"),TEXT("WORLD"),TEXT("QUESTS")};
   static const TCHAR* ShortNames[]={TEXT("SPELLS"),TEXT("SKILLS"),TEXT("BAG"),TEXT("HERO"),TEXT("WORLD"),TEXT("QUESTS")};
