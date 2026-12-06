@@ -1003,6 +1003,37 @@ bool AMoonfallWorldNPC::TryTalk(AMoonfallHeroPawn* Hero) {
    bMemorySpoken=true;
   }
  }
+ // Market news is a read-only local observation, not a personal deed or
+ // rumor. It never displaces danger warnings, remembered deeds, welfare
+ // dialogue or a delegate's address, and never changes quest access.
+ if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines
+    &&Disposition!=TEXT("Hostile")&&!SettlementId.IsNone()
+    &&SettlementId!=FName(TEXT("Firstlight"))
+    &&!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))
+    &&!AuthoredHomeLocation.ContainsNaN()&&AuthoredHomeLocation.Y<=-1800.f){
+  const auto* TradeMode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
+  const int32 Region=MoonfallLivingSimulation::RegionFromWorldX(AuthoredHomeLocation.X);
+  const int32 Danger=IsValid(TradeMode)?TradeMode->GetRegionalDanger(Region):-1;
+  if(Danger>=0&&Danger<65&&Hero->IsCompanionPartyRestoreReady()){
+   const int32 Government=MoonfallChronicle::RecordedEnding(Hero->RecordedChronicleEnding,
+      static_cast<uint32>(Hero->DiscoveredDungeonMask),static_cast<uint32>(Hero->DefeatedDungeonBossMask))
+      ?Hero->RecordedChronicleEnding:0;
+   const auto Market=MoonfallLivingSimulation::MarketSupply(Region,Government,Danger,
+       Government?Hero->RegionalTreatyMask:0,TradeMode->GetRegionalTradeStrain(Region));
+   using MoonfallLivingSimulation::ESupply;
+   const bool bService=IsMerchantServiceRole(SocialRole);
+   const TCHAR* MarketLine=nullptr;
+   if(Market==ESupply::Critical)
+    MarketLine=bService?TEXT(" Essential stock is nearly gone. We need a relief shipment."):
+        TEXT(" Supplies are running dangerously low. We are hoping a shipment reaches us.");
+   else if(Market==ESupply::Scarce)
+    MarketLine=bService?TEXT(" Stock is running short. The next shipment matters."):
+        TEXT(" Supplies are scarce lately. We are making do.");
+   else if(Market==ESupply::Connected&&bService)
+    MarketLine=TEXT(" Our trade agreements keep supplies moving.");
+   if(MarketLine){Reaction=FText::FromString(Reaction.ToString()+MarketLine);bMemorySpoken=true;}
+  }
+ }
  // Alignment acknowledgement supplements quest instructions; it never changes
  // their availability, witness records or the resident's actual allegiance.
  if(!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor&&bUsePersonalityRoutines&&Disposition==TEXT("Neutral")
