@@ -3131,11 +3131,19 @@ int main(){
         warning=source.split("bool UMoonfallLivingWorldSubsystem::HasPriorityWarning(",1)[1].split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor",1)[0]
         self.assertIn("SocialSpeakerCursor%4==0",helper)
         self.assertIn("Offset<FMath::Min(4,Candidates.Num())",helper)
-        self.assertIn("HasPriorityWarning(Candidate->ResidentId)",helper)
+        self.assertIn("HasPriorityWarning(Candidate->ResidentId,&WarningPriority)",helper)
+        self.assertIn("WarningPriority>BestWarningPriority",helper)
+        self.assertIn("Speaker=Candidate;BestWarningPriority=WarningPriority;",helper)
+        self.assertNotIn("Speaker=Candidate;break;",helper)
         self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
         self.assertEqual(helper.count("ShareUsefulRumor("),1)
         self.assertIn("R.bCrime||R.bWitnessReport||R.Location.ContainsNaN()",warning)
-        self.assertIn("R.ExpiresAt-Time)>100",warning)
+        self.assertIn("R.ExpiresAt-Time);",warning)
+        self.assertIn("if(Priority<=100)continue;",warning)
+        self.assertIn("!MoonfallRumorMemory::Live(Time,R.ExpiresAt)",warning)
+        self.assertIn("Best=FMath::Max(Best,Priority);",warning)
+        self.assertIn("if(OutPriority)*OutPriority=Best;",warning)
+        self.assertIn("return Best>100;",warning)
 
     def test_warning_priority_preserves_relay_and_evidence_gates(self):
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
