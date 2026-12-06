@@ -41,6 +41,16 @@ inline int ChooseBasic(unsigned Choices,unsigned Roll,int Preferred=-1) {
 inline void CommitBasic(FBasicBag& Bag,int Pattern) {
  if(Pattern>=0&&Pattern<Bag.Count&&Pattern<4)Bag.Remaining&=~(1u<<Pattern);
 }
+// Keep authored regional signatures, but do not repeat the last committed
+// special. A fallback is an existing, fully telegraphed move, not a bonus hit.
+constexpr int RegionalSpecial(int Proposed,int Last,int Phase) {
+ if(Proposed<1||Proposed>5||Phase<2||Phase>3)return Proposed;
+ if(Proposed!=Last)return Proposed;
+ if(Phase==2)return Proposed==1?2:Proposed==2?3:1;
+ return Proposed==5?1:Proposed+1;
+}
+static_assert(RegionalSpecial(2,2,2)==3);
+static_assert(RegionalSpecial(5,5,3)==1);
 inline constexpr float TransitionSeconds=1.5f;
 inline float RecoveryDeadline(float Now,float Existing,float PostureUntil) {
  if(!std::isfinite(Now)||Now<0.f)return Existing;

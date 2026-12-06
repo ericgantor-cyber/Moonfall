@@ -557,6 +557,18 @@ static void TestBossBasicVariety(){
     assert((BasicChoices(Phase,3,1)&2u)==0);
     assert((BasicChoices(Phase,4,1)&2u)==0);
     assert(BasicChoices(Phase,2,1)==0);
+    for(int P=1;P<=3;++P)
+      for(int Proposed=0;Proposed<=5;++Proposed)
+        for(int Last=0;Last<=5;++Last){
+          const int Move=RegionalSpecial(Proposed,Last,P);
+          if(P==1||Proposed==0||Proposed!=Last) assert(Move==Proposed);
+          else {
+            assert(Move>=1 && Move<=(P==2?3:5));
+            assert(Move!=Last);
+          }
+        }
+    assert(RegionalSpecial(5,5,0)==5);
+    assert(RegionalSpecial(6,6,3)==6);
     std::printf("Boss basic attack variety: %u scenario checks passed (not native gameplay).\n",Cases);
 }
 // Check personality multipliers and resulting swept-step budgets.
