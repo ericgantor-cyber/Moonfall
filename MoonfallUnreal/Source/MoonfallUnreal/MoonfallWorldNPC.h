@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "MoonfallAINutrition.h"
 #include "TimerManager.h"
+#include "Templates/Function.h"
 #include "MoonfallWorldNPC.generated.h"
 
 class USoundBase;
@@ -88,6 +89,7 @@ public:
  bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
  int32 GetInnPortions(float Now) const;
  bool RecordInnService(int32 Service,float Now,bool bNotify=true);
+ bool CommitInnService(int32 Service,float Now,TFunctionRef<bool()> CommitPayment);
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
  int32 InnGuestsServed=0;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
@@ -121,6 +123,7 @@ private:
  FName LastEnvironmentPresentationCue = NAME_None;
  MoonfallAINutrition::FState Nutrition,Hydration;
  int32 InnStockCycle=-1,InnPortionsRemaining=12;
+ bool bInnStockTransactionInProgress=false;
  TWeakObjectPtr<AActor> FoodPortion;
  bool bFoodGenerated=false;
  FVector NearbyDrinkBank=FVector::ZeroVector;
