@@ -12,6 +12,12 @@ namespace MoonfallAquaticRewards
         const int Rarity=Index==5 ? (Roll<20?5:4) : Index>=3 ? (Roll<15?4:3) : (Roll<20?3:2);
         return MoonfallEquipmentLayout::EncodeFullItem(Slot,3,Rarity,Index+1);
     }
+    // Each piece has a fixed Focus slot. Invalid or foreign equipment never
+    // counts toward a set or suppresses the next legitimate reward.
+    constexpr bool ValidPiece(int Piece,int Code) {
+        return Piece>=0 && Piece<3 && MoonfallEquipmentLayout::ValidFullItem(Code,RewardSlot(Piece))
+            && MoonfallEquipmentLayout::DecodeFullItem(Code).Trait==3;
+    }
     struct FSessionGear {
         unsigned Claims=0;
         int Codes[3]={};
@@ -20,11 +26,11 @@ namespace MoonfallAquaticRewards
         bool Claim(int Index,int Roll)
         {
             const int Code=RewardCode(Index,Roll);
-            if (!Code || (Claims&(1u<<Index))) return false;
+            if (!Code || (Claims&~63u) || TonicCharges<0 || TonicCharges>3 || (Claims&(1u<<Index))) return false;
             const int SlotIndex=Index%3;
             const auto Old=MoonfallEquipmentLayout::DecodeFullItem(Codes[SlotIndex]);
             const auto New=MoonfallEquipmentLayout::DecodeFullItem(Code);
-            if (!Codes[SlotIndex] || New.Rarity>Old.Rarity || (New.Rarity==Old.Rarity && New.Tier>Old.Tier))
+            if (!ValidPiece(SlotIndex,Codes[SlotIndex]) || New.Rarity>Old.Rarity || (New.Rarity==Old.Rarity && New.Tier>Old.Tier))
                 Codes[SlotIndex]=Code;
             LastCode=Code;
             Claims|=1u<<Index;
@@ -40,10 +46,10 @@ namespace MoonfallAquaticRewards
             int N=0; for (int I=0;I<6;++I) if (Claims&(1u<<I)) ++N; return N;
         }
         int Pieces() const {
-            int N=0; for (int Code:Codes) if (Code>0) ++N; return N;
+            int N=0; for (int I=0;I<3;++I) if (ValidPiece(I,Codes[I]) && (Claims&((1u<<I)|(1u<<(I+3))))) ++N; return N;
         }
         int Rarity(int Piece) const {
-            return Piece>=0 && Piece<3 && Codes[Piece]>0 ? MoonfallEquipmentLayout::DecodeFullItem(Codes[Piece]).Rarity : -1;
+            return Piece>=0 && Piece<3 && ValidPiece(Piece,Codes[Piece]) && (Claims&((1u<<Piece)|(1u<<(Piece+3)))) ? MoonfallEquipmentLayout::DecodeFullItem(Codes[Piece]).Rarity : -1;
         }
     };
 }
