@@ -154,6 +154,22 @@ constexpr FFocus Focus(const FLedger& Ledger,int PreferredZone,double HeroX){
   (Out.BossSlot/5==PreferredZone||Out.ExploreZone<0||Out.ExploreZone!=PreferredZone);
  return Out;
 }
+// Atlas markers are presentation only. Tracked objectives never reveal a
+// hidden dungeon or change a cleared dungeon's completed appearance.
+enum class EAtlasBossMark { Hidden, Completed, Known, Tracked, Nearest, NearestTracked };
+constexpr EAtlasBossMark AtlasBossMark(bool Found,bool Won,bool Tracked,bool Nearest){
+ if(Won)return EAtlasBossMark::Completed;
+ if(!Found)return EAtlasBossMark::Hidden;
+ if(Nearest)return Tracked?EAtlasBossMark::NearestTracked:EAtlasBossMark::Nearest;
+ return Tracked?EAtlasBossMark::Tracked:EAtlasBossMark::Known;
+}
+constexpr bool HasTrackedAccent(EAtlasBossMark Mark){
+ return Mark==EAtlasBossMark::Tracked||Mark==EAtlasBossMark::NearestTracked;
+}
+constexpr bool MarkerFits(double X,double Y,double Left,double Top,double Width,double Height,double Radius){
+ return Radius>=0.0&&Width>=2.0*Radius&&Height>=2.0*Radius&&
+    X>=Left+Radius&&X<=Left+Width-Radius&&Y>=Top+Radius&&Y<=Top+Height-Radius;
+}
 // Only previously revealed treasure records count; zero means unknown,
 // not a prediction about an undiscovered room. No reward generation here.
 struct FTreasureSummary { int Unclaimed=0; int Claimed=0; };
