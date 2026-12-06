@@ -1,5 +1,6 @@
 #pragma once
 #include "MoonfallMenuScale.h"
+#include "MoonfallMoney.h"
 #include <cmath>
 namespace MoonfallMasterMenu {
  enum Page { Abilities,Skills,Inventory,Character,World,Quests,Count };
@@ -19,6 +20,18 @@ namespace MoonfallMasterMenu {
  }
  constexpr int ChronicleBookmark(int SavedRegion,int Region,int Chapter,int TabCount){
   return SavedRegion==Region&&Region>=0&&Region<6&&Chapter>=0&&Chapter<TabCount?Chapter:-1;
+ }
+ enum class Notice { None, TalentPoints, BagNearFull, BagFull, BagOverCapacity, BagInvalid };
+ constexpr Notice PageNotice(int P,int Points,MoonfallMoney::BagSpace Space){
+  if(P==Skills&&Points>0)return Notice::TalentPoints;
+  if(P!=Inventory)return Notice::None;
+  switch(Space){
+   case MoonfallMoney::BagSpace::NearFull:return Notice::BagNearFull;
+   case MoonfallMoney::BagSpace::Full:return Notice::BagFull;
+   case MoonfallMoney::BagSpace::OverCapacity:return Notice::BagOverCapacity;
+   case MoonfallMoney::BagSpace::Invalid:return Notice::BagInvalid;
+   default:return Notice::None;
+  }
  }
  struct Rect{float X=0,Y=0,W=0,H=0;};
  struct Layout{
