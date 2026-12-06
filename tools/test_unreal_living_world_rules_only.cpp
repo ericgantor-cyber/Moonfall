@@ -162,6 +162,17 @@ int main() {
     }
     assert(MoonfallWorldPolicy::MayJoinPublicConversation(true,true,true,60,60,60,60,MoonfallWorldPolicy::PersonalityFor(1),0));
     assert(!MoonfallWorldPolicy::MayJoinPublicConversation(true,true,true,60,-1,60,60,MoonfallWorldPolicy::PersonalityFor(1),0));
+    for(const char* tone:{"Friend","LoyalFriend","Familiar","Reserved","Polite","Romantic","Hateful","Rival"})
+        for(const char* context:{"SmallTalk","SharedMeal","Workplace","CommunityGathering","InnGathering","SharedInterest","News","Warning","Love","Flirt","Truce","Avoidance","Disagreement","Rivalry","FriendlyConflict","FriendlySupport"})
+            for(unsigned variant=0;variant<8;++variant){
+                const auto reply=MoonfallWorldPolicy::PeerConversationReply(tone,context,variant);
+                const std::string_view ctx(context),kind(tone);
+                const bool eligible=(ctx=="SmallTalk"||ctx=="SharedMeal"||ctx=="Workplace"||ctx=="CommunityGathering"||ctx=="InnGathering"||ctx=="SharedInterest")
+                    &&kind!="Romantic"&&kind!="Hateful"&&kind!="Rival";
+                assert(bool(*reply.Listener)==eligible&&bool(*reply.Closing)==eligible);
+                const auto repeat=MoonfallWorldPolicy::PeerConversationReply(tone,context,variant+2);
+                assert(std::string_view(reply.Listener)==repeat.Listener&&std::string_view(reply.Closing)==repeat.Closing);
+            }
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
