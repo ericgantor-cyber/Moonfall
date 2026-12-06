@@ -22,6 +22,8 @@ public:
  void OnProjectileImpact(FVector ImpactPoint,bool bParried,bool bPerfectDodge);
  UFUNCTION(BlueprintImplementableEvent,Category="Combat|Ranged")
  void OnProjectileBlocked(FVector ImpactPoint,FVector ImpactNormal);
+protected:
+ virtual void LifeSpanExpired() override;
 private:
  UPROPERTY(VisibleAnywhere,Category="Combat|Ranged")
  USphereComponent* Collision = nullptr;
