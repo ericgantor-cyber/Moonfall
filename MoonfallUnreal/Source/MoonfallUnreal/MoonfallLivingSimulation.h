@@ -458,6 +458,28 @@ constexpr float CaravanDestinationX(float start,int zone,float direction){
  return RegionFromWorldX(end)==zone?end:
    RegionFromWorldX(start-(direction<0?-480.f:480.f))==zone?start-(direction<0?-480.f:480.f):start;
 }
+// Route lengths vary deterministically without additional actors or saved state.
+constexpr int SupplyRouteLength(int zone,int phase,bool treaty){
+ if(zone<0||zone>=RegionCount||phase<0)return 480;
+ return 480+120*((zone+phase%4)%4)+(treaty?120:0);
+}
+constexpr float SupplyRouteDestination(float start,int zone,float direction,int length){
+ if(RegionFromWorldX(start)!=zone||zone<0||zone>=RegionCount||length<480||length>960)return start;
+ const float offset=direction<0?-static_cast<float>(length):static_cast<float>(length);
+ return RegionFromWorldX(start+offset)==zone?start+offset:
+    RegionFromWorldX(start-offset)==zone?start-offset:start;
+}
+constexpr float SupplyRouteLifetime(int length){
+ return length>=480&&length<=960?100.f+static_cast<float>(length-480)/6.f:100.f;
+}
+constexpr int EscortCoinReward(bool politicalMilestone){
+ return politicalMilestone?500:75;
+}
+static_assert(SupplyRouteLength(0,0,false)==480&&SupplyRouteLength(3,0,true)==960);
+static_assert(SupplyRouteDestination(-20000.f,0,-1.f,960)==-19040.f);
+static_assert(SupplyRouteDestination(0.f,3,1.f,720)==720.f);
+static_assert(SupplyRouteLifetime(960)==180.f&&SupplyRouteLifetime(480)==100.f);
+static_assert(EscortCoinReward(true)==500&&EscortCoinReward(false)==75);
 constexpr bool CanAdvanceCaravan(EWeather weather,int danger,bool conversation,bool combat){
  return !Severe(weather)&&danger>=0&&danger<65&&!conversation&&!combat;
 }

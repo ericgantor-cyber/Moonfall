@@ -1958,8 +1958,11 @@ int main(){
         self.assertIn("RegionalEscortRewardMask=0",save)
         self.assertIn("RegionalEscortRewardMask=Save->RegionalEscortRewardMask",hero)
         reward=hero.split("bool AMoonfallHeroPawn::AwardSupplyEscortCoins(",1)[1].split("double AMoonfallHeroPawn::GetCelestialClockSeconds",1)[0]
-        self.assertIn("const bool bPaid=!(BeforeMask&Bit)",reward)
-        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before))",reward)
+        self.assertIn("const bool bMilestone=bPoliticalReward&&!(BeforeMask&Bit)",reward)
+        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone),Before))",reward)
+        self.assertIn("if(bMilestone)RegionalEscortRewardMask|=Bit",reward)
+        self.assertIn("SupplyRouteLength(Region,Phase,bTradePact)",mode)
+        self.assertIn("SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance))",mode)
         self.assertIn("RegionalEscortRewardMask|=Bit",reward)
         self.assertIn("BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false",reward)
         self.assertLess(reward.index("MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice"),reward.index("if(!SaveWorldProgress())"))

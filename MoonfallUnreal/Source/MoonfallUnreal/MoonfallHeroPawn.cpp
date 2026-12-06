@@ -8745,19 +8745,19 @@ bool AMoonfallHeroPawn::AwardSupplyEscortCoins(int32 Region){
     ||bPersistentSaveWritesBlocked||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
     ||bMerchantSaleInProgress||bEquipmentCraftInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return false;
  const bool bPoliticalReward=MoonfallChronicle::RecordedEnding(RecordedChronicleEnding,static_cast<uint32>(DiscoveredDungeonMask),static_cast<uint32>(DefeatedDungeonBossMask));
- // Each completed delivery is a good deed; the coin bonus remains once
- // per region. A full wallet must not prevent earning good alignment.
+ // Each completed delivery earns ordinary pay and good alignment. The
+ // larger political milestone bonus remains once per region.
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
  const int32 Bit=1<<Region;
  const int32 BeforeMask=RegionalEscortRewardMask;
  const int32 BeforeAlignment=MoralityAlignment;
  const int64 Before=WalletCopper;
  MoonfallMoney::FWallet Wallet{Before};
- const bool bPaid=bPoliticalReward&&!(BeforeMask&Bit)
-     &&Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before));
+ const bool bMilestone=bPoliticalReward&&!(BeforeMask&Bit);
+ const bool bPaid=Wallet.Credit(MoonfallMoney::BoundedRewardCredit(MoonfallLivingSimulation::EscortCoinReward(bMilestone),Before));
  if(bPaid){
   WalletCopper=Wallet.Copper;
-  RegionalEscortRewardMask|=Bit;
+  if(bMilestone)RegionalEscortRewardMask|=Bit;
  }
  MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice(
      BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false);

@@ -1262,7 +1262,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
           ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
-       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your first delivery reward has been credited.")
+       Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your delivery payment has been credited.")
          :bEscortComplete?TEXT("Escort complete. Your help has eased regional pressure.")
          :TEXT("The supplies have arrived safely. The province can breathe a little easier."));
       }
@@ -1613,7 +1613,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
  if(MoonfallLivingSimulation::CanStartSupplyCaravan(Event,CurrentWeather,Danger,bTradePact)){
-  const float DestinationX=MoonfallLivingSimulation::CaravanDestinationX(SpawnPosition.X,Region,CandidateOffset);
+  const int32 RouteLength=MoonfallLivingSimulation::SupplyRouteLength(Region,Phase,bTradePact);
+  const float DestinationX=MoonfallLivingSimulation::SupplyRouteDestination(SpawnPosition.X,Region,CandidateOffset,RouteLength);
   if(FMath::Abs(DestinationX-SpawnPosition.X)>40.f){
    if(auto* Trader=Cast<AMoonfallWorldNPC>(Spawned))Trader->bSupplyCaravan=true;
    ActiveSupplyRegion=Region;
@@ -1622,6 +1623,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
   }
  }
  ActiveAmbientExpiresAt=Now+100.f;
+ if(ActiveSupplyRegion!=INDEX_NONE)ActiveAmbientExpiresAt=Now+MoonfallLivingSimulation::SupplyRouteLifetime(static_cast<int32>(ActiveSupplyInitialDistance));
  LastAmbientEventPhase=Phase;
  NextAmbientEncounterAt=Now+150.f;
 }
