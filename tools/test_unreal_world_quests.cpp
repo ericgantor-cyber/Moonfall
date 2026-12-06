@@ -103,6 +103,25 @@ constexpr bool UnifiedQuestFocus(){
 }
 static_assert(UnifiedQuestFocus(),"Local boss focus, remote fallback, exploration, shared ledger and invalid states.");
 
+constexpr bool AtlasTrackedMarkerPolicy(){
+ using M=W::EAtlasBossMark;
+ for(int Tracked=0;Tracked<2;++Tracked)for(int Nearest=0;Nearest<2;++Nearest){
+  if(W::AtlasBossMark(false,false,Tracked,Nearest)!=M::Hidden)return false;
+  if(W::AtlasBossMark(true,true,Tracked,Nearest)!=M::Completed)return false;
+  const auto Mark=W::AtlasBossMark(true,false,Tracked,Nearest);
+  if(W::HasTrackedAccent(Mark)!=bool(Tracked))return false;
+  if(Mark!=(Nearest?(Tracked?M::NearestTracked:M::Nearest):
+                   (Tracked?M::Tracked:M::Known)))return false;
+ }
+ return W::MarkerFits(9,9,0,0,100,100,9)
+   &&W::MarkerFits(91,91,0,0,100,100,9)
+   &&!W::MarkerFits(8,9,0,0,100,100,9)
+   &&!W::MarkerFits(91,92,0,0,100,100,9)
+   &&!W::MarkerFits(9,9,0,0,17,100,9);
+}
+static_assert(AtlasTrackedMarkerPolicy(),"Tracked markers respect discovery, completion, and atlas boundaries.");
+
+
 
 
 
