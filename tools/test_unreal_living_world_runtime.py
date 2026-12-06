@@ -2868,10 +2868,23 @@ int main(){
         self.assertLess(hit.index("ResolveHeroImpact(OtherActor)"),hit.index("bResolved=true;"))
         self.assertLess(hit.index("bResolved=true;"),hit.index("Destroy();"))
 
+    def test_enemy_impact_effects_share_player_budget(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        enemy=(SRC/"MoonfallEnemy.cpp").read_text()
+        fx=hero.split("bool AMoonfallHeroPawn::TryPlayEnemyImpactFX(",1)[1].split(
+            "bool AMoonfallHeroPawn::TryPlayBoundedSpellFX(",1)[0]
+        self.assertIn("IsLocallyControlled()",fx)
+        self.assertIn("FMath::Square(2200.0)",fx)
+        self.assertIn("return TryPlayBoundedSpellFX(System,Point,1.f);",fx)
+        self.assertIn("Viewer->TryPlayEnemyImpactFX(Effect->Get(),SoundLocation)",enemy)
+        self.assertIn('EResult::Cover,FName(TEXT("Melee")),0.f,&SightHit.ImpactPoint',enemy)
+        self.assertIn('FName(TEXT("Melee")),ActualDamage,&HeroPosition',enemy)
+        self.assertIn('FName(TEXT("Aquatic")),ActualDamage,&Target',enemy)
+
     def test_miss_and_cover_feedback_is_event_driven(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
         projectile=(SRC/"MoonfallEnemyProjectile.cpp").read_text()
-        for outcome,kind in (("Miss","Aquatic"),("Miss","Melee"),("Cover","Melee")):
+        for outcome,kind in (("Miss","Aquatic"),("Miss","Melee")):
             self.assertIn('PublishAttackImpact(MoonfallAttackOutcome::EResult::'+outcome+',FName(TEXT("'+kind+'")),0.f)',enemy)
         expiry=projectile.split("void AMoonfallEnemyProjectile::LifeSpanExpired()",1)[1]
         self.assertLess(expiry.index("bResolved=true;"),expiry.index("PublishAttackImpact("))
