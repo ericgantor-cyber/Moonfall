@@ -99,11 +99,16 @@ class InnkeeperIntegration(unittest.TestCase):
     def test_waiting_patrons_distinguish_supply_estimates_without_granting_food(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnPolicy.h").read_text()
-        block=npc.split("bool bWaitingForPantry=false;",1)[1].split("const FName PreviousEvent=",1)[0]
+        block=npc.split("bool bWaitingForPantry=false,bWaitingForService=false;",1)[1].split("const FName PreviousEvent=",1)[0]
         self.assertIn("MoonfallInn::PatronWait(InnPantry->GetInnOrderWait(Now,1),VisitRemaining)",block)
         self.assertIn("Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f",block)
         self.assertIn("FMath::Clamp((WindowEnd-PatronHour)*30.f,0.f,60.f)",block)
         self.assertEqual(block.count("RecordInnService("),1)
+        self.assertIn("bValidPantry&&InnPantry->GetInnPortions(Now)>=1",block)
+        self.assertIn("if(bStockReady&&InnPantry->RecordInnService(",block)
+        self.assertIn("bWaitingForService=bWaitingForPantry&&bStockReady",block)
+        self.assertIn("if(bWaitingForPantry&&bValidPantry&&!bWaitingForService)",block)
+        self.assertIn('if(bWaitingForService)LivingIntent=TEXT("Waiting for Inn Service");',npc)
         self.assertIn("Waiting for Batch to Finish",npc)
         self.assertIn("Waiting for Inn Restock",npc)
         self.assertIn("Inn Service Delayed",npc)
