@@ -3168,6 +3168,21 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("CourtshipLabel(I)",hud)
         self.assertIn("ValidCourtship",policy)
 
+    def test_shared_romantic_moments_repeat_without_milestones(self):
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        self.assertIn("!CanEndCourtship(true,false)",policy)
+        self.assertLess(action.index("CanEndCourtship("),action.index("if(!bConfirmCourtshipEnd)"))
+        first=action.split("if(Choice==0){",1)[1].split("}else if(Choice>=1",1)[0]
+        self.assertLess(first.index("ChoosesRomanticConversation"),first.index("CourtshipResident=Resident->ResidentId"))
+        self.assertIn("SharedMomentReply(Choice,bRemembered,Profile.Kind)",action)
+        repeat=action.split("if(CourtshipDates&Bit){",1)[1].split("CourtshipStage=FMath::Max",1)[0]
+        for token in ("LastCourtshipActionAt=Now", "PresentAffection", "return Reply"):
+            self.assertIn(token,repeat)
+        for token in ("CourtshipDates|=", "ChangeResidentBond", "SaveWorldProgress"):
+            self.assertNotIn(token,repeat)
+
     def test_romantic_words_are_mutual_repeatable_and_do_not_award_progress(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
