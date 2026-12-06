@@ -757,6 +757,24 @@ inline const char* PartnerAnniversaryReply(int stage,double age,int choice){
  if(day%360==0)return "Another year of our life together. I love you, and I'm glad we chose each other.";
  return "Another thirty days together. I'm grateful for the time we share. I love you.";
 }
+// A celebration is a voluntary shared moment, not a source of bond or loot.
+inline bool ValidCelebratedDay(int stage,double age,int celebrated){
+ if(celebrated==0)return true;
+ const int day=PartnershipDays(stage,age);
+ return celebrated>0&&celebrated%30==0&&celebrated<=day;
+}
+inline bool CanCelebratePartnership(int stage,double age,int celebrated,int dates,int choice){
+ const int day=PartnershipDays(stage,age);
+ const int bit=DateBit(choice);
+ return ValidCelebratedDay(stage,age,celebrated)&&day>0&&day%30==0&&day>celebrated
+     &&ValidCourtship(true,stage,dates)&&bit!=0&&(dates&bit)!=0;
+}
+constexpr const char* AnniversaryCelebrationLine(int choice,bool annual,Temperament kind){
+ if(choice==1)return annual?"A year of stories together. Let us make another memory.":kind==Temperament::Reserved?"A quiet story together would mean a great deal.":"Let's celebrate by sharing another story.";
+ if(choice==2)return annual?"A year together deserves a meal and a little time for us.":kind==Temperament::Dutiful?"Let us put the work aside and share a meal.":"I'd love to celebrate over a meal together.";
+ if(choice==3)return annual?"Another year beneath the same stars. I'm glad you're here.":kind==Temperament::Patient?"Let's take our time and look at the stars together.":"A little time under the stars sounds lovely.";
+ return "";
+}
 constexpr bool CanEndCourtship(bool hasRelationship,bool withCurrentPartner){
  return hasRelationship&&withCurrentPartner;
 }
