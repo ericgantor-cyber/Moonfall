@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "TimerManager.h"
 #include "MoonfallGrottoTreasure.generated.h"
 
 class USphereComponent;
@@ -24,7 +25,12 @@ public:
     UPROPERTY(VisibleAnywhere, Category="Moonfall|Water")
     UStaticMeshComponent* ChestMesh;
     bool TryClaim(AMoonfallHeroPawn* Hero, bool bManual = true);
+protected:
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 private:
     void RestoreResource();
+    void ScheduleResourceRestore(float Remaining);
+    FTimerHandle ResourceRestoreTimer;
+    int32 DepletedResourceIndex=INDEX_NONE;
     bool bResourceDepleted=false;
 };

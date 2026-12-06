@@ -2462,10 +2462,21 @@ int main() {
     assert(MoonfallRegionalAtlas::Step(-1,0,~0u)==-1);
     assert(MoonfallRegionalAtlas::Step(999,1,1u)==0);
     assert(MoonfallProfessionUI::Rows(280)==2);
-    assert(MoonfallProfessionUI::Rows(860)==25);
-    assert(MoonfallProfessionUI::Start(99,2)==23);
-    assert(MoonfallProfessionUI::Step(23,2,1)==23);
-    assert(MoonfallProfessionUI::Step(22,25,-1)==0);
+    assert(MoonfallProfessionUI::Rows(860)==29);
+    assert(MoonfallProfessionUI::Rows(1000)==33);
+    assert(MoonfallProfessionUI::Start(99,2)==31);
+    assert(MoonfallProfessionUI::Step(31,2,1)==31);
+    assert(MoonfallProfessionUI::Step(22,33,-1)==0);
+    for(int Height=280;Height<=2160;++Height) {
+     const int Rows=MoonfallProfessionUI::Rows(float(Height));
+     int Offset=0;
+     for(int Step=0;Step<MoonfallProfessionUI::LineCount;++Step)
+      Offset=MoonfallProfessionUI::Step(Offset,Rows,1);
+     assert(Offset+Rows==MoonfallProfessionUI::LineCount);
+     for(int Step=0;Step<MoonfallProfessionUI::LineCount;++Step)
+      Offset=MoonfallProfessionUI::Step(Offset,Rows,-1);
+     assert(Offset==0);
+    }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
 }

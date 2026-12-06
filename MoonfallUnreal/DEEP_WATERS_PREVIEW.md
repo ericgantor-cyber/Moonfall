@@ -58,3 +58,9 @@ The isolated pool now has two open-roof wrecks: Blackwake Wreck and Moonspine Wr
 The existing Northern Expanse ferry cancels its voyage when a living passenger enters native swimming mode. Cancellation restores the voyage camera and resets the vessel without relocating that swimmer or recording a successful landing. Dry-land abort recovery remains unchanged. This does not yet create an ocean corridor or connect the two preview maps; ferry water volumes and actual shoreline approaches must be authored and tested in the editor.
 
 Native acceptance: enter each wreck from its open end, ascend freely, confirm each discovery counts once, and leave a ferry into an authored water volume. Confirm the passenger is not teleported, no arrival reward is recorded, and normal dry-harbor abort recovery still works.
+
+## Manual diving and current channels
+
+There is no emergency shoreline teleport or rescue input. Ascend manually with Space/A, dive with Q/B, or use a real air pocket. Oxygen, drowning and normal checkpoint respawn remain unchanged. D-pad Up remains NPC/menu navigation. The preview's opposing current channels retain their 0.18 peak input but fade smoothly at their depth and lateral boundaries; no current pulls the hero vertically or acts during ascent or inside an air pocket. The contextual HUD explains how to steer across active flow.
+
+Native acceptance: cross both current lanes at several depths, ascend through each boundary, confirm F1 and D-pad Up do not move the swimmer, verify air-pocket refills and normal drowning/respawn, and confirm keyboard/controller NPC and menu controls still work. No production map or original character art changes.

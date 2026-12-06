@@ -42,6 +42,19 @@ bool FMoonfallAquaticRewardsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Consume second tonic"),Gear.ConsumeTonic());
     TestTrue(TEXT("Consume third tonic"),Gear.ConsumeTonic());
     TestFalse(TEXT("Empty stock cannot consume"),Gear.ConsumeTonic());
+    FSessionGear Invalid;
+    Invalid.Codes[0]=RewardCode(5,0);
+    Invalid.Codes[1]=RewardCode(1,0);
+    TestEqual(TEXT("Foreign and unclaimed gear cannot grant set bonuses"),Invalid.Pieces(),0);
+    TestEqual(TEXT("Foreign slot cannot grant breath rarity"),Invalid.Rarity(0),-1);
+    TestTrue(TEXT("Legitimate claim replaces foreign slot"),Invalid.Claim(0,99));
+    TestEqual(TEXT("One validated claimed piece"),Invalid.Pieces(),1);
+    TestEqual(TEXT("Correct replacement rarity"),Invalid.Rarity(0),2);
+    Invalid.TonicCharges=-1;
+    TestFalse(TEXT("Corrupt tonic stock rejects claim"),Invalid.Claim(1,0));
+    TestEqual(TEXT("Rejected claim cannot consume chest"),Invalid.Count(),1);
+    Invalid.TonicCharges=0; Invalid.Claims|=64u;
+    TestFalse(TEXT("Unknown claim bits reject further mutations"),Invalid.Claim(1,0));
     return true;
 }
 #endif

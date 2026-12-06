@@ -351,7 +351,11 @@ public:
  void StepProfessionScroll(int32 Direction);
  bool HasWaterProfessionsPage() const;
  void StepCharacterPage(int32 Direction);
- TArray<FVector> NearbyFishingSchools;
+ struct FNearbyFishingSchool {
+  FVector Position=FVector::ZeroVector;
+  int32 Species=-1;
+ };
+ TArray<FNearbyFishingSchool> NearbyFishingSchools;
  float NextFishingSchoolScan=0.f;
  void RefreshFishingSchools(float Now);
  bool CanContinueFishing() const;
@@ -402,15 +406,6 @@ public:
  // Tap-to-toggle vertical swimming; no sustained key hold required.
  int32 WaterVerticalIntent = 0;
  bool CanSteerSwimming() const;
- // Preview-only shoreline recovery. The anchor is transient and captured
- // from a recent grounded position, never from a saved checkpoint.
- FVector WaterRecoveryShore=FVector::ZeroVector;
- double WaterRecoveryShoreAt=-1.0;
- TWeakObjectPtr<class APhysicsVolume> WaterRecoveryVolume;
- bool CanRequestEmergencySurface() const;
- UFUNCTION(BlueprintCallable, Category="Moonfall|Water")
- bool TryEmergencySurface();
- void EmergencySurfaceAction() { TryEmergencySurface(); }
  float DrowningExposureSeconds = 0.f;
  bool bApplyingDrowningDamage = false;
  // One-shot, save-safe placement for arenas spawned after hero BeginPlay.

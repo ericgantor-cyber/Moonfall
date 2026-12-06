@@ -104,6 +104,21 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("No current in grotto"),Input(FVector(-1400,-850,-200),false,false).IsNearlyZero());
     TestTrue(TEXT("No surface drift"),Input(FVector(-700,0,-20),false,false).IsNearlyZero());
     TestTrue(TEXT("No downward current"),Input(FVector(-700,0,-200),false,false).Z==0.0);
+    TestTrue(TEXT("Shallow boundary is calm"),Input(FVector(-700,0,-60),false,false).IsNearlyZero());
+    TestTrue(TEXT("Deep boundary is calm"),Input(FVector(-700,0,-370),false,false).IsNearlyZero());
+    TestTrue(TEXT("Shallow fade midpoint"),FMath::IsNearlyEqual(Input(FVector(-700,0,-90),false,false).Y,0.09));
+    TestTrue(TEXT("Deep fade midpoint"),FMath::IsNearlyEqual(Input(FVector(-700,0,-340),false,false).Y,0.09));
+    TestTrue(TEXT("Lane edge fades smoothly"),FMath::IsNearlyEqual(Input(FVector(-500,0,-200),false,false).Y,0.09));
+    TestTrue(TEXT("Lateral edge fades smoothly"),FMath::IsNearlyEqual(Input(FVector(-700,170,-200),false,false).Y,0.09));
+    TestTrue(TEXT("Central corridor is calm"),Input(FVector(0,0,-200),false,false).IsNearlyZero());
+    TestTrue(TEXT("Symmetric opposing flow"),FMath::IsNearlyEqual(
+        Input(FVector(-600,100,-100),false,false).Y,-Input(FVector(600,100,-100),false,false).Y));
+    for(int32 Z=-370;Z<=-60;Z+=10)
+      for(int32 X=-1200;X<=1200;X+=100)
+      {
+        const FVector Flow=Input(FVector(X,100,Z),false,false);
+        TestTrue(TEXT("Bounded horizontal flow"),!Flow.ContainsNaN()&&Flow.Size()<=MoonfallWaterCurrent::PeakInput+1.e-9&&Flow.Z==0.0);
+      }
     return true;
 }
 #endif

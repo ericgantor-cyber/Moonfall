@@ -25,6 +25,7 @@
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MoonfallHeroPawn.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "MoonfallDungeonLayout.h"
 #include "MoonfallRaceCatalog.h"
 #include "Kismet/GameplayStatics.h"
@@ -1063,17 +1064,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const FVector Target = Hero->GetActorLocation();
    auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
    const int32 OceanActivity=IsValid(Preview)?Preview->GetOceanActivity():0;
-   const bool bValid = IsValid(Preview)
-       && !Position.ContainsNaN() && !Target.ContainsNaN() && !DungeonHomePosition.ContainsNaN();
-   const bool bEngaged = bValid && Hero->bWaterSwimming && !Hero->bInsideAirPocket
-       && FVector::DistSquared(Target, DungeonHomePosition) <= FMath::Square(MoonfallOceanEvents::AwarenessRadius(OceanActivity,AquaticProfileId));
+   const double SelfHomeSq=FVector::DistSquared(Position,DungeonHomePosition);
+   const double TargetHomeSq=FVector::DistSquared(Target,DungeonHomePosition);
+   const auto* HeroMovement=Hero->GetCharacterMovement();
+   const bool bNativeSwim=IsValid(HeroMovement)&&HeroMovement->IsSwimming();
+   const bool bValid = IsValid(Preview) && !Preview->IsActorBeingDestroyed()
+       && !Position.ContainsNaN() && !Target.ContainsNaN() && !DungeonHomePosition.ContainsNaN()
+       && FMath::IsFinite(SelfHomeSq) && FMath::IsFinite(TargetHomeSq);
+   const bool bEngaged = bValid && MoonfallAquaticTactics::CanEngage(
+       bNativeSwim,Hero->bWaterSwimming,Hero->bInsideAirPocket,TargetHomeSq,
+       MoonfallOceanEvents::AwarenessRadius(OceanActivity,AquaticProfileId),SelfHomeSq);
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallAquaticSight), false);
    Params.AddIgnoredActor(this);
    Params.AddIgnoredActor(Hero);
    FHitResult Sight;
-   const bool bClear = bEngaged && !GetWorld()->LineTraceSingleByChannel(
-       Sight, Position, Target, ECC_Visibility, Params);
    const double DistanceSq = FVector::DistSquared(Position, Target);
+   const bool bClear = bEngaged && FMath::IsFinite(DistanceSq) && !GetWorld()->LineTraceSingleByChannel(
+       Sight, Position, Target, ECC_Visibility, Params);
    // Sightings require genuine proximity and clear visibility, not a spawn roll.
    if (bClear && DistanceSq<=FMath::Square(420.f) && !Preview->HasAquaticSighting(AquaticProfileId))
     Preview->DiscoverAquaticCreature(AquaticProfileId);
@@ -1082,6 +1089,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    const auto NextMove=MoonfallAquatic::Move(AquaticProfileId,NextMoveId);
    if (!bClear) {
     WindupEndsAt = -1.f;
+    LockedAttackDirection=FVector::ZeroVector;
     NextAttackAt = FMath::Max(NextAttackAt, Now + 0.35f);
    } else if (WindupEndsAt >= 0.f) {
     if (Now >= WindupEndsAt) {
@@ -1093,7 +1101,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       const bool bParried = Move.bUnblockable
        ? Hero->ApplyMoonfallDodgeOnlyDamageFrom(Move.Damage, Position)
        : Hero->ApplyMoonfallDamageFrom(Move.Damage, Position);
-      if (IsValid(this) && !IsActorBeingDestroyed() && Health > 0.f) {
+      if (IsValid(this) && !IsActorBeingDestroyed() && GetWorld()
+          && FMath::IsFinite(Health) && Health > 0.f) {
        if (bParried) ApplyPostureDamage(ParryPostureDamage);
        else OnEnemyAttack();
       }
@@ -1121,24 +1130,29 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    float SpeedScale=1.f;
    const bool bRecovering=Now<NextAttackAt;
    const bool bReposition=MoonfallAquaticTactics::MayReposition(bClear,bRecovering,false);
-   const bool bPatrol=MoonfallAquaticTactics::MayPatrol(Hero->bWaterSwimming,
-       Hero->bInsideAirPocket,bEngaged,float(FVector::Dist(Target,DungeonHomePosition)));
+   const bool bPatrol=MoonfallAquaticTactics::MayPatrol(bNativeSwim&&Hero->bWaterSwimming,
+       Hero->bInsideAirPocket,bEngaged,float(FMath::Sqrt(TargetHomeSq)))
+       && MoonfallAquaticTactics::WithinTerritory(SelfHomeSq,MoonfallAquaticTactics::HomeRadius);
    if (bPatrol) {
-    const float Angle=FMath::Fmod(Now,120.f)*Tactics.PatrolRate+float(AquaticProfileId);
+    const double Angle=MoonfallAquaticTactics::PatrolAngle(Now,Tactics.PatrolRate,GetUniqueID(),AquaticProfileId);
     const float Radius=Tactics.PatrolRadius*MoonfallOceanEvents::PatrolScale(OceanActivity,AquaticProfileId);
-    Destination+=FVector(FMath::Cos(Angle)*Radius,
-        FMath::Sin(Angle)*Radius,0.f);
+    Destination+=FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,
+        FMath::Sin(Angle*2.0)*MoonfallAquaticTactics::PatrolHeight(AquaticProfileId));
     SpeedScale=0.35f;
    } else if (bReposition) {
-    const FVector Away=(Position-Target).GetSafeNormal2D();
+    FVector Away=(Position-Target).GetSafeNormal2D();
+    // Directly above/below a swimmer still has a predictable lateral escape.
+    if (Away.IsNearlyZero()) Away=-GetActorForwardVector().GetSafeNormal2D();
+    if (Away.IsNearlyZero()) Away=FVector::ForwardVector;
     const FVector Side(-Away.Y,Away.X,0.f);
-    const float Direction=AquaticAttackSequence%2==0?1.f:-1.f;
+    const float Direction=float(MoonfallAquaticTactics::RecoveryDirection(AquaticAttackSequence));
     Destination=Target+Away*(Profile.Reach+Tactics.RecoveryDistance)+Side*(Direction*Tactics.StrafeDistance);
-    Destination.Z=Position.Z;
+    Destination.Z=DungeonHomePosition.Z+Direction*MoonfallAquaticTactics::RecoveryHeight(AquaticProfileId);
     SpeedScale=Tactics.RecoverySpeedScale;
    }
-   Destination = DungeonHomePosition + (Destination-DungeonHomePosition).GetClampedToMaxSize(270.f);
-   Destination.Z = FMath::Clamp(Destination.Z, DungeonHomePosition.Z-55.0, DungeonHomePosition.Z+55.0);
+   Destination = DungeonHomePosition + (Destination-DungeonHomePosition).GetClampedToMaxSize(MoonfallAquaticTactics::HomeRadius);
+   Destination.Z = FMath::Clamp(Destination.Z, DungeonHomePosition.Z-MoonfallAquaticTactics::HomeHalfDepth,
+       DungeonHomePosition.Z+MoonfallAquaticTactics::HomeHalfDepth);
    if (!bClear || bReposition || DistanceSq > FMath::Square(Profile.Reach-15.f)) {
     const FVector Step = (Destination-Position).GetClampedToMaxSize(Profile.Speed*SafeAIDelta*SpeedScale);
     if (!Step.IsNearlyZero()) {
