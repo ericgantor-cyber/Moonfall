@@ -2025,6 +2025,14 @@ int main() {
         assert(Limit.Catch(event,0));
         assert(Limit.Catches()==MaxSessionCatches && !Limit.Catch(event,0));
     }
+    FCollection Ecology;
+    assert(Ecology.Collect(0,1,0) && Ecology.RemainingCooldown(0,0)==75);
+    assert(Ecology.Collect(3,2,0) && Ecology.RemainingCooldown(3,0)==80);
+    assert(Ecology.Collect(1,1,0) && Ecology.RemainingCooldown(1,0)==90);
+    assert(!Ecology.Collect(0,0,74.99) && Ecology.Collect(0,0,75));
+    assert(EventRecoverySeconds(36,0,1)==45);
+    assert(EventRecoverySeconds(36,3,2)==50);
+    assert(EventRecoverySeconds(36,2,2)==60);
     FCollection Invalid;
     assert(!Invalid.Collect(4,3,0) && Invalid.Catches()==0);
     assert(!CanCollect(4,false,false,true));
@@ -2299,6 +2307,16 @@ int main() {
     assert(SchoolStock.Take(0,100) && SchoolStock.Used[0]==1);
     assert(!SchoolStock.Take(-1,100) && !SchoolStock.Take(8,100));
     assert(!SchoolStock.Take(1,std::numeric_limits<double>::quiet_NaN()));
+    FSchoolStock RestingSchool;
+    assert(RestingSchool.Take(0,10) && RestingSchool.Take(0,20));
+    assert(RestingSchool.Remaining(0,109.99)==2);
+    assert(RestingSchool.Remaining(0,110)==SchoolCapacity);
+    assert(RestingSchool.Used[0]==2); // read-only query
+    assert(RestingSchool.Take(0,110) && RestingSchool.Used[0]==1);
+    assert(RestingSchool.Remaining(1,110)==SchoolCapacity);
+    assert(RestingSchool.Remaining(-1,110)==0);
+    assert(RestingSchool.Remaining(0,std::numeric_limits<double>::quiet_NaN())==0);
+    assert(!RestingSchool.Take(0,std::numeric_limits<double>::max()));
     assert(TrophyChance(0,false,0)==2 && TrophyChance(27,true,1)==13);
     MoonfallOceanGathering::FCollection Trophy;
     assert(Trophy.Catch(0,0,1,true) && Trophy.LastSpecies==1 && Trophy.LastTrophy && Trophy.TrophyCatches==1);

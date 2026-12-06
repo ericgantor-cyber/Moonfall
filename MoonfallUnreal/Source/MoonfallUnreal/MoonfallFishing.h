@@ -29,14 +29,24 @@ namespace MoonfallFishing
     struct FSchoolStock {
         int Used[SchoolCount]={};
         double RecoverAt[SchoolCount]={};
+        // All schools recover after a quiet interval, even when only partly fished.
+        // Queries never mutate stock; only a successful catch starts a new interval.
+        int Remaining(int Id,double Now) const {
+            if(SchoolSpecies(Id)<0 || !std::isfinite(Now) || Now<0 ||
+                Used[Id]<0 || Used[Id]>SchoolCapacity ||
+                !std::isfinite(RecoverAt[Id]) || RecoverAt[Id]<0) return 0;
+            if(Now>=RecoverAt[Id]) return SchoolCapacity;
+            return SchoolCapacity-Used[Id];
+        }
         bool Available(int Id,double Now) const {
-            return SchoolSpecies(Id)>=0 && std::isfinite(Now) && Now>=0 &&
-                (Used[Id]<SchoolCapacity || Now>=RecoverAt[Id]);
+            return Remaining(Id,Now)>0;
         }
         bool Take(int Id,double Now) {
-            if(!Available(Id,Now)||!std::isfinite(Now+SchoolRecovery)||Now+SchoolRecovery<=Now) return false;
-            if(Used[Id]>=SchoolCapacity) Used[Id]=0;
-            if(++Used[Id]==SchoolCapacity) RecoverAt[Id]=Now+SchoolRecovery;
+            const int Stock=Remaining(Id,Now);
+            if(Stock<=0 || !std::isfinite(Now+SchoolRecovery) ||
+                Now+SchoolRecovery<=Now) return false;
+            Used[Id]=SchoolCapacity-Stock+1;
+            RecoverAt[Id]=Now+SchoolRecovery;
             return true;
         }
     };
