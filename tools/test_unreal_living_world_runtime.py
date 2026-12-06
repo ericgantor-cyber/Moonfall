@@ -1625,6 +1625,22 @@ int main(){
         self.assertNotIn("Spawned->SetLifeSpan(100.f);",pulse)
         self.assertIn("ActiveAmbientExpiresAt=Now+100.f;",pulse)
 
+    def test_severe_weather_guard_patrol_stays_within_post_budget(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        policy=(SRC/"MoonfallLivingSimulation.h").read_text()
+        movement=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("int32 AMoonfallWorldNPC::GetBondWithHero",1)[0]
+        self.assertIn("eligible&&role==ERole::Guard&&Severe(weather)",policy)
+        self.assertIn("patrol?offset*0.5f:offset",policy)
+        self.assertIn("patrol&&step>16.f?16.f:step",policy)
+        self.assertIn("bUsePersonalityRoutines&&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",movement)
+        self.assertIn("WeatherGuardPatrol(Role,Weather,",movement)
+        self.assertIn("WeatherGuardOffset(Side,bWeatherPatrol)",movement)
+        self.assertIn("WeatherGuardOffset(Front,bWeatherPatrol)",movement)
+        self.assertIn("WeatherGuardStep(MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional),bWeatherPatrol)",movement)
+        self.assertIn("Regional==RegionRoutine::Normal&&!bWeatherPatrol",movement)
+        self.assertIn('bWeatherPatrol?TEXT("Weather Patrol")',movement)
+        self.assertEqual(movement.count("LineTraceSingleByChannel("),3)
+
     def test_waystation_contract_catalog_matches_spawned_residents(self):
         import re
         arena=(SRC/"MoonfallArena.cpp").read_text()
