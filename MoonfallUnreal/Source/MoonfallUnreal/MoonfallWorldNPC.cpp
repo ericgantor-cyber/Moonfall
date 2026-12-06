@@ -311,7 +311,8 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    CharacterRig->SetRigMaterialScalar(ShelterControl,bSheltering?1.f:0.f);
  }
  // Clear routine gestures before any urgent or conversational presentation.
- const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&SocialRole==FName(TEXT("Citizen"))
+ const bool bServicePresentation=IsMerchantServiceRole(SocialRole);
+ const bool bRoutinePresentationAllowed=bUsePersonalityRoutines&&(SocialRole==FName(TEXT("Citizen"))||bServicePresentation)
      &&!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost
      &&Alert==MoonfallLivingSimulation::EAlertReaction::Normal&&Regional==RegionRoutine::Normal;
  if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None);
@@ -416,7 +417,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      bAllowLocalGuide&&Regional==RegionRoutine::Normal&&bUsePersonalityRoutines&&bAllowLocalScoutGuidance&&SocialRole==FName(TEXT("Scout")));
  FName RoutineCue=NAME_None;
  if(bRoutinePresentationAllowed){
-  if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
+  if(bServicePresentation){
+   using namespace MoonfallNpcPolicy;
+   const ServiceRole Service=SocialRole==FName(TEXT("Blacksmith"))?ServiceRole::Blacksmith:
+      SocialRole==FName(TEXT("Innkeeper"))?ServiceRole::Innkeeper:ServiceRole::Merchant;
+   RoutineCue=FName(UTF8_TO_TCHAR(ServiceCue(Service,static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,30.f)),GetTypeHash(ResidentId))));
+  }
+  else if(LivingIntent==TEXT("Resting"))RoutineCue=FName(TEXT("Routine.Sleep"));
   else if(LivingIntent==TEXT("Meal Break"))RoutineCue=FName(TEXT("Routine.Eat"));
   else if(LivingIntent==TEXT("Working"))RoutineCue=FName(TEXT("Routine.Work"));
   else if(LivingIntent==TEXT("Socializing"))RoutineCue=FName(TEXT("Routine.Socialize"));
