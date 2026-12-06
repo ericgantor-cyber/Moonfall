@@ -1701,30 +1701,6 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  WaterCurrentStrength = 0.f;
  bWaterSwimming = FMath::IsFinite(Health) && Health > 0.f && GetCharacterMovement()
      && GetCharacterMovement()->IsSwimming();
- // Remember the last grounded shoreline; only arm it on a nearby water entry.
- if (bPersistentSaveWritesBlocked && IsLocallyControlled() && GetWorld()) {
-  const double Now=GetWorld()->GetTimeSeconds();
-  const FVector Position=GetActorLocation();
-  const auto* Movement=GetCharacterMovement();
-  if (!bWaterSwimming) {
-   WaterRecoveryVolume.Reset();
-   if (IsValid(Movement) && Movement->IsMovingOnGround()
-       && IsValid(GetPhysicsVolume()) && !GetPhysicsVolume()->bWaterVolume
-       && FMath::IsFinite(Health) && Health>0.f && !Position.ContainsNaN() && FMath::IsFinite(Now)
-       && IsValid(GetMovementBase()) && GetMovementBase()->Mobility==EComponentMobility::Static) {
-    WaterRecoveryShore=Position;
-    WaterRecoveryShoreAt=Now;
-   }
-  } else if (!bWasSwimming) {
-   WaterRecoveryVolume.Reset();
-   APhysicsVolume* Volume=GetPhysicsVolume();
-   if (IsValid(Volume) && Volume->bWaterVolume && WaterRecoveryShoreAt>=0.0
-       && FMath::IsFinite(Now) && Now>=WaterRecoveryShoreAt && Now-WaterRecoveryShoreAt<=3.0
-       && !Position.ContainsNaN() && !WaterRecoveryShore.ContainsNaN()
-       && FVector::DistSquared(Position,WaterRecoveryShore)<=FMath::Square(1200.f))
-    WaterRecoveryVolume=Volume;
-  }
- }
  bWaterSubmerged = false;
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
@@ -2263,7 +2239,6 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("EquipBest"), IE_Pressed, this, &AMoonfallHeroPawn::EquipBestInventoryAction);
  Input->BindAction(TEXT("PickupLoot"), IE_Pressed, this, &AMoonfallHeroPawn::PickupNearestGroundLoot);
  Input->BindAction(TEXT("Fishing"), IE_Pressed, this, &AMoonfallHeroPawn::FishingAction);
- Input->BindAction(TEXT("EmergencySurface"), IE_Pressed, this, &AMoonfallHeroPawn::EmergencySurfaceAction);
  Input->BindAction(TEXT("RacePower"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerRacePower);
  Input->BindAction(TEXT("MoralityAscension"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerMoralityAscension);
  Input->BindAction(TEXT("ControllerMoralityPower"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerMoralityPowerPressed);
@@ -3128,70 +3103,6 @@ void AMoonfallHeroPawn::StopJumping()
 {
  bControllerJumpStarted=false;
  Super::StopJumping();
-}
-bool AMoonfallHeroPawn::CanRequestEmergencySurface() const {
- const auto* Movement=GetCharacterMovement();
- return bPersistentSaveWritesBlocked && GetWorld() && !GetWorld()->IsPaused()
-     && HasAuthority() && IsLocallyControlled() && !IsActorBeingDestroyed()
-     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
-     && FMath::IsFinite(Health) && Health>0.f && bWaterSwimming && bWaterSubmerged
-     && IsValid(Movement) && Movement->IsSwimming() && WaterRecoveryVolume.IsValid()
-     && WaterRecoveryVolume.Get()==GetPhysicsVolume() && !WaterRecoveryShore.ContainsNaN()
-     && !GetActorLocation().ContainsNaN()
-     && FVector::DistSquared(GetActorLocation(),WaterRecoveryShore)<=FMath::Square(4000.f)
-     && !bWorldProgressLoadInProgress && !bOptionsOpen && !bInventoryOpen
-     && !bAtlasOpen && !bQuestLogOpen && !bTalentWebOpen && !bSpellBookOpen
-     && !bCharacterStatsOpen && !bResidentContextOpen && !FocusedResident.IsValid()
-     && !IsRecentlyInCombatForAmbientAI();
-}
-bool AMoonfallHeroPawn::TryEmergencySurface() {
- if (!CanRequestEmergencySurface() || !IsValid(GetCapsuleComponent())) return false;
- const FVector Origin=GetActorLocation();
- // Only on an explicit request, conservatively reject living enemies near
- // either endpoint. This is not an escape from a combat encounter.
- for (TActorIterator<AMoonfallEnemy> It(GetWorld()); It; ++It) {
-  const AMoonfallEnemy* Enemy=*It;
-  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)
-      || Enemy->Health<=0.f) continue;
-  const FVector P=Enemy->GetActorLocation();
-  if (!P.ContainsNaN() && (FVector::DistSquared(P,Origin)<=FMath::Square(1200.f)
-       || FVector::DistSquared(P,WaterRecoveryShore)<=FMath::Square(1200.f))) return false;
- }
- const auto* Capsule=GetCapsuleComponent();
- const float Half=Capsule->GetScaledCapsuleHalfHeight(), Radius=Capsule->GetScaledCapsuleRadius();
- if (!FMath::IsFinite(Half) || !FMath::IsFinite(Radius) || Radius<=0.f || Half<Radius) return false;
- FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallEmergencySurface),false,this);
- FHitResult Floor;
- const FVector Foot=WaterRecoveryShore-FVector(0,0,Half);
- if (!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,50),Foot-FVector(0,0,100),ECC_Visibility,Query)
-     || !Floor.bBlockingHit || !IsValid(Floor.GetComponent()) || Floor.ImpactPoint.ContainsNaN()
-     || Floor.ImpactNormal.ContainsNaN() || Floor.ImpactNormal.Z<0.7f
-     || Floor.GetComponent()->Mobility!=EComponentMobility::Static
-     || Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
- const FVector Candidate=Floor.ImpactPoint+FVector(0,0,Half+3.f);
- if (Candidate.ContainsNaN() || Candidate.SizeSquared()>=1.0e14f
-     || GetWorld()->OverlapBlockingTestByProfile(Candidate,FQuat::Identity,
-         Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,Half),Query)) return false;
- // A collision-free point can still lie in another water volume. Fail
- // closed if the full capsule bounds overlap any water volume.
- const FVector Extent(Radius,Radius,Half);
- const FBox CandidateBounds(Candidate-Extent,Candidate+Extent);
- for (TActorIterator<APhysicsVolume> It(GetWorld()); It; ++It) {
-  const APhysicsVolume* Volume=*It;
-  if (!IsValid(Volume) || !Volume->bWaterVolume) continue;
-  const FBox Bounds=Volume->GetComponentsBoundingBox(true);
-  if (!Bounds.IsValid || Bounds.Min.ContainsNaN() || Bounds.Max.ContainsNaN()
-      || Bounds.Intersect(CandidateBounds)) return false;
- }
- if (!CanRequestEmergencySurface() || !TeleportTo(Candidate,GetActorRotation(),false,false)) return false;
- if (IsActorBeingDestroyed()) return false;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
- WaterVerticalIntent=0;
- if (auto* Movement=GetCharacterMovement()) Movement->StopMovementImmediately();
- // The normal native water-state update restores air only after leaving water.
- return true;
 }
 void AMoonfallHeroPawn::RefreshAirPocketGuide()
 {
@@ -9649,8 +9560,6 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
  ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
@@ -10171,7 +10080,6 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  // D-pad Up is NPC interaction when no menu is active. It must not
  // unexpectedly open talents during travel or combat with no nearby NPC.
  if (!IsValid(Resident) || !Resident->CanHeroInteract(this)) {
-  if (bWaterSwimming) TryEmergencySurface();
   return;
  }
  // A conversation must cancel any queued swing before taking input.
