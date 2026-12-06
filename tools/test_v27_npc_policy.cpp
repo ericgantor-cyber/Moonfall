@@ -16,5 +16,23 @@ int main(){
  i.danger=.9f;check(i,Action::Flee);i.courage=1;i.aggression=1;check(i,Action::Defend);i.canDefend=false;check(i,Action::Flee);
  i.danger=.34f;check(i,Action::Shelter);i.danger=.35f;check(i,Action::Flee);
  for(int d=35;d<=100;++d)for(int c=0;c<=10;++c)for(int a=0;a<=10;++a)for(int flags=0;flags<4;++flags){Input v;v.danger=d/100.f;v.courage=c/10.f;v.aggression=a/10.f;v.allyNearby=flags&1;v.canDefend=flags&2;auto x=Decide(v);assert(x==Action::Flee||x==Action::Defend||x==Action::SeekHelp);if(!v.canDefend)assert(x!=Action::Defend);++checks;}
+ for(int minute=0;minute<1440;++minute)for(unsigned seed=0;seed<9;++seed){
+  const float hour=minute/60.f;
+  const float shifted=ResidentHour(hour,seed,true);
+  assert(shifted>=0.f&&shifted<24.f);
+  assert(ResidentHour(hour,seed,false)==hour);
+  Input v;v.hour=shifted;v.danger=.9f;v.canDefend=false;v.prioritizeHomeRoutine=true;
+  assert(Decide(v)==Action::Flee);++checks;
+ }
+ assert(ResidentHour(0.f,0,true)==23.5f);
+ assert(ResidentHour(23.75f,8,true)==.25f);
+ Input home;home.playerNearby=true;home.sociability=1.f;home.trust=1.f;home.prioritizeHomeRoutine=true;
+ for(float hour:{3.f,7.5f,12.5f,18.5f,23.f}){
+  home.hour=hour;check(home,hour<6.f||hour>=22.f?Action::Sleep:Action::Eat);
+  home.storm=true;check(home,Action::Shelter);home.storm=false;
+  home.danger=1.f;home.canDefend=false;check(home,Action::Flee);home.danger=0.f;
+ }
+ home.hour=9.f;check(home,Action::Talk);
+ home.hour=12.5f;home.prioritizeHomeRoutine=false;check(home,Action::Talk);
  std::cout<<checks<<" policy cases passed\n";
 }
