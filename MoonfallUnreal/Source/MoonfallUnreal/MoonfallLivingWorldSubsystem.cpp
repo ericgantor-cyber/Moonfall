@@ -1,6 +1,7 @@
 #include "MoonfallLivingWorldSubsystem.h"
 #include "MoonfallLivingWorldPolicy.h"
 #include "MoonfallLivingSimulation.h"
+#include "MoonfallGuardReportPolicy.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
@@ -190,11 +191,17 @@ bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(FName Npc,const FVecto
  if(Npc.IsNone()||Location.ContainsNaN())return false;
  const auto* List=Knowledge.Find(Npc);if(!List)return false;
  const double Time=Now();
+ if(!FMath::IsFinite(Time)||Time<0.0)return false;
+ MoonfallGuardReports::FCandidate Best;
  for(const auto& R:*List){
-  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops<1||R.Confidence<40||R.ExpiresAt<=Time
-      ||!R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"))||R.Location.ContainsNaN()
-      ||FVector::DistSquared(Location,R.Location)>FMath::Square(1800.0))continue;
-  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+  if(R.bCrime||R.bDirectWitness||R.bWitnessReport||R.Hops<1||R.Hops>3
+      ||R.Origin.IsNone()||R.LastSpeaker.IsNone()||R.Origin==Npc
+      ||!R.RumorId.ToString().StartsWith(TEXT("NearbyCombat_"))||R.Location.ContainsNaN())continue;
+  const MoonfallGuardReports::FCandidate Candidate{R.Confidence,FVector::DistSquared(Location,R.Location),R.ExpiresAt-Time};
+  if(!MoonfallGuardReports::Valid(Candidate,false))continue;
+  if(MoonfallGuardReports::Prefer(Candidate,Best,false)){
+   Best=Candidate;Report=R;
+  }
  }
  return !Report.RumorId.IsNone();
 }
@@ -209,15 +216,20 @@ bool UMoonfallLivingWorldSubsystem::GetGuardCrimeEvidence(FName Npc,const FVecto
  if(Npc.IsNone()||Home.ContainsNaN())return false;
  const auto* List=Knowledge.Find(Npc);if(!List)return false;
  const double Time=Now();
- if(!FMath::IsFinite(Time))return false;
+ if(!FMath::IsFinite(Time)||Time<0.0)return false;
+ MoonfallGuardReports::FCandidate Best;
  for(const auto& R:*List){
-  if(!R.bCrime||R.ExpiresAt<=Time||R.Location.ContainsNaN()
-     ||!R.RumorId.ToString().StartsWith(TEXT("ResidentCrime_"))
-     ||FVector::DistSquared(Home,R.Location)>FMath::Square(1800.0))continue;
-  const bool bDirect=R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100;
-  const bool bReported=!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90;
+  if(!R.bCrime||R.Location.ContainsNaN()||R.Origin.IsNone()||R.LastSpeaker.IsNone()
+     ||!R.RumorId.ToString().StartsWith(TEXT("ResidentCrime_")))continue;
+  const bool bDirect=R.bDirectWitness&&!R.bWitnessReport&&R.Hops==0&&R.Confidence==100&&R.Origin==Npc;
+  const bool bReported=!R.bDirectWitness&&R.bWitnessReport&&R.Hops==1&&R.Confidence==90
+      &&R.Origin==R.LastSpeaker&&R.Origin!=Npc;
   if(!bDirect&&!bReported)continue;
-  if(R.Confidence>Report.Confidence||(R.Confidence==Report.Confidence&&R.ExpiresAt>Report.ExpiresAt))Report=R;
+  const MoonfallGuardReports::FCandidate Candidate{R.Confidence,FVector::DistSquared(Home,R.Location),R.ExpiresAt-Time};
+  if(!MoonfallGuardReports::Valid(Candidate,true))continue;
+  if(MoonfallGuardReports::Prefer(Candidate,Best,true)){
+   Best=Candidate;Report=R;
+  }
  }
  return !Report.RumorId.IsNone();
 }
