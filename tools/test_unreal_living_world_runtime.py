@@ -1957,8 +1957,17 @@ int main(){
         self.assertIn("EscortArrivalEligible(3,5)&&!EscortArrivalEligible(2,3)",policy)
         self.assertIn("RegionalEscortRewardMask=0",save)
         self.assertIn("RegionalEscortRewardMask=Save->RegionalEscortRewardMask",hero)
-        self.assertIn("if(RegionalEscortRewardMask&Bit)return false",hero)
-        self.assertIn("if(!SaveWorldProgress()){WalletCopper=Before;RegionalEscortRewardMask&=~Bit;return false;}",hero)
+        reward=hero.split("bool AMoonfallHeroPawn::AwardSupplyEscortCoins(",1)[1].split("double AMoonfallHeroPawn::GetCelestialClockSeconds",1)[0]
+        self.assertIn("const bool bPaid=!(BeforeMask&Bit)",reward)
+        self.assertIn("Wallet.Credit(MoonfallMoney::BoundedRewardCredit(500,Before))",reward)
+        self.assertIn("RegionalEscortRewardMask|=Bit",reward)
+        self.assertIn("BeforeAlignment,MoonfallWorldPolicy::MoralityChoice::KeepPromise,true,false",reward)
+        self.assertLess(reward.index("MoralityAlignment=MoonfallWorldPolicy::AlignmentAfterChoice"),reward.index("if(!SaveWorldProgress())"))
+        rollback=reward.split("if(!SaveWorldProgress())",1)[1].split("return bPaid;",1)[0]
+        for token in ("WalletCopper=Before","RegionalEscortRewardMask=BeforeMask","MoralityAlignment=BeforeAlignment","return false;"):
+            self.assertIn(token,rollback)
+        self.assertNotIn("if(!Wallet.Credit",reward)
+        self.assertEqual(reward.count("SaveWorldProgress()"),1)
         self.assertIn("SupplyEscortOwner.Get()==Hero",mode)
         self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",mode)
         self.assertIn("bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion)",mode)
