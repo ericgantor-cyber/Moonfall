@@ -24,6 +24,21 @@ namespace MoonfallInn {
  constexpr bool PrepContinuous(float Now,float Start,float Last){
   return Start>=0.f&&Last>=Start&&Now>=Last&&Now-Last<=MaxCookPulseGap;
  }
+ // The same validated clock drives the cook, pantry commit and menu estimate.
+ // Invalid or interrupted preparation never creates a serving.
+ constexpr float PrepRemaining(float Now,float Start,float Last){
+  if(Cycle(Now)<0||Cycle(Start)!=Cycle(Now)||Cycle(Last)!=Cycle(Now)||!PrepContinuous(Now,Start,Last))return -1.f;
+  const float Remaining=CookSeconds-(Now-Start);
+  return Remaining>0.f?Remaining:0.f;
+ }
+ constexpr bool BatchReady(float Now,float Start,float Last){return PrepRemaining(Now,Start,Last)==0.f;}
+ // Estimate whether the upcoming batch can actually satisfy this order.
+ constexpr bool BatchCanSupply(int StockValue,int Portions,int Current,int LastBatch){
+  return Portions>0&&StockValue>=0&&StockValue<Portions&&StockValue+Supplement(StockValue,Current,LastBatch)>=Portions;
+ }
+ static_assert(PrepRemaining(10.f,0.f,8.f)==2.f&&BatchReady(12.f,0.f,12.f),"Validated cooking duration");
+ static_assert(!BatchReady(11.f,0.f,11.f)&&PrepRemaining(180.f,170.f,179.f)<0.f&&PrepRemaining(40.f,0.f,8.f)<0.f,"No early, interrupted or cross-cycle batch");
+ static_assert(BatchCanSupply(0,2,2,1)&&!BatchCanSupply(0,2,2,2)&&!BatchCanSupply(2,2,2,1),"Only supply outstanding portions");
  static_assert(Supplement(0,2,1)==3&&Supplement(2,2,1)==3,"Low stock batch");
  static_assert(Supplement(3,2,1)==0&&Supplement(0,2,2)==0&&Supplement(0,-1,1)==0,"Bounded per cycle");
  static_assert(PrepContinuous(12.f,0.f,8.f)&&!PrepContinuous(30.f,0.f,8.f)&&!PrepContinuous(7.f,0.f,8.f),"Interrupted preparation");
