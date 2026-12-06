@@ -5243,7 +5243,15 @@ void AMoonfallCombatHUD::DrawHUD()
    Hero->GetValidatedEquippedTier(0), Hero->GetValidatedEquippedTier(1),
     Hero->GetValidatedEquippedTier(2)),
    FLinearColor(0.85f,0.84f,0.95f), 24.f, HudViewport.Height - 75.f, nullptr, 0.8f);
-  if (Hero->InventoryItemCodes.Num() > 0) {
+  const auto Collected=MoonfallEquipmentLayout::DecodeFullItem(Hero->LastCollectedEquipmentCode);
+  const float PickupAge=WorldTime-Hero->LastCollectedEquipmentAt;
+  if(Collected.IsValid()&&Collected.Slot<MoonfallEquipmentLayout::ActiveSlotCount
+      &&FMath::IsFinite(PickupAge)&&PickupAge>=0.f&&PickupAge<=6.f){
+   const FString Gain=Hero->LastCollectedEquipmentGain>0?FString::Printf(TEXT(" | Upgrade +%d"),Hero->LastCollectedEquipmentGain):FString();
+   HudText(FString::Printf(TEXT("Collected: %s %s T%d%s"),RarityNames[Collected.Rarity],
+       InventorySlotNames[Collected.Slot],Collected.Tier,*Gain),
+       FLinearColor(0.95f,0.84f,0.47f),24.f,HudViewport.Height-55.f,nullptr,0.8f);
+  }else if (Hero->InventoryItemCodes.Num() > 0) {
    HudText(FString::Printf(TEXT("Last drop: %s Tier %d (%+d vs equipped)"),
     RarityNames[Rarity], Hero->LastLootTier, Hero->LastLootUpgrade),
     FLinearColor(0.95f,0.84f,0.47f), 24.f, HudViewport.Height - 55.f, nullptr, 0.8f);

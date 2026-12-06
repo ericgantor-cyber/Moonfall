@@ -110,5 +110,16 @@ class GroundLootCollectionSafety(unittest.TestCase):
         self.assertLess(pickup.index(guard), pickup.index("TActorIterator<AMoonfallGroundLoot>"))
         self.assertIn("MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,", pickup)
         self.assertIn("MoonfallLootPickup::QualityBefore", pickup)
+    def test_confirmed_pickup_feedback_follows_save(self):
+        hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        body = hero.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(", 1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(", 1)[0]
+        self.assertLess(body.index("if (!SaveWorldProgress())"), body.index("LastCollectedEquipmentCode=ItemCode"))
+        self.assertIn("return false;", body.split("if (!SaveWorldProgress())",1)[1].split("LastCollectedEquipmentCode",1)[0])
+        self.assertIn("FullCandidateImprovement(ItemCode,Worn,",body)
+        self.assertIn("CandidateImprovement(ItemCode,",body)
+        hud = (SOURCE.parent / "MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("PickupAge<=6.f",hud)
+        self.assertIn("Collected: %s %s T%d%s",hud)
 if __name__ == "__main__":
     unittest.main()

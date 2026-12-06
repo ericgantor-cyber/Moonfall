@@ -7273,6 +7273,21 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   LastLootUpgrade = OldLootUpgrade;
   return false;
  }
+ // Publish pickup feedback only after the inventory and claim are durable.
+ LastCollectedEquipmentCode=ItemCode;
+ LastCollectedEquipmentAt=GetWorld()->GetTimeSeconds();
+ LastCollectedEquipmentGain=0;
+ if(MoonfallEquipmentLayout::ActiveSlotCount>MoonfallEquipmentLayout::SlotCount){
+  TArray<int32> Validated;GetValidatedEquipmentCodes(Validated);
+  MoonfallEquipmentLayout::FFullLoadout Worn{};
+  for(int32 Slot=0;Slot<MoonfallEquipmentLayout::ActiveSlotCount;++Slot)Worn[Slot]=Validated[Slot];
+  const int32 Copies=MoonfallEquipmentLayout::FullOwnedCopies(ItemCode,InventoryItemCodes);
+  LastCollectedEquipmentGain=MoonfallEquipmentLayout::FullCandidateImprovement(ItemCode,Worn,
+      MoonfallEquipmentLayout::ActiveSlotCount,Copies);
+ }else{
+  LastCollectedEquipmentGain=MoonfallEquipmentLayout::CandidateImprovement(ItemCode,
+      ReadOwnedEquipmentLoadout(*this),MoonfallEquipmentLayout::ActiveSlotCount);
+ }
  // This pickup was saved synchronously; avoid a duplicate autosave next Tick.
  SecondsSinceLastWorldSave = 0.f;
  return true;
