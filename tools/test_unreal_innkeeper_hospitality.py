@@ -196,7 +196,11 @@ class InnkeeperIntegration(unittest.TestCase):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         header=(ROOT/"MoonfallWorldNPC.h").read_text()
         self.assertIn("int64 LastDeferredInnVisit=-1;",header)
-        self.assertIn("if(bOrderVisit&&LastDeferredInnVisit==Visit)Patron=PatronActivity::None;",npc)
+        mode=(ROOT/"MoonfallUnrealGameMode.cpp").read_text()
+        self.assertIn("return LastDeferredInnVisit==Day*4+Slot;",npc)
+        self.assertLess(mode.index("Guest->HasDeferredInnVisit(Now,"),mode.index("uint8& Occupied=InnOccupiedStations"))
+        self.assertLess(mode.index("Guest->HasDeferredInnVisit(Now,"),mode.index("InnPlannedOrders.Add(Guest,VisitActivity)"))
+        self.assertIn("if(bOrderVisit&&HasDeferredInnVisit(Now,Patron==PatronActivity::Drink))Patron=PatronActivity::None;",npc)
         block=npc.split("if(bWaitingForPantry&&PantryWait==MoonfallInn::EPatronWait::AfterVisit){",1)[1].split("}",1)[0]
         for token in ("LastDeferredInnVisit=Visit;", "bReturningFromInn=true;", "bVisiting=false;bAtInn=false;", "Patron=PatronActivity::None;"):
             self.assertIn(token,block)
