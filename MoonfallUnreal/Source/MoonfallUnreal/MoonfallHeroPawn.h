@@ -89,6 +89,15 @@ enum class EMoonfallEquipmentAppearanceState : uint8
  Mixed
 };
 
+// Independent clothing coverage for an explicitly authored adult modular custom player.
+UENUM(BlueprintType)
+enum class EMoonfallBodyCoverage : uint8
+{
+ Clothed,
+ Underwear,
+ Unclothed
+};
+
 // Optional explicit item-code binding; these are not rarity or stat tiers.
 UENUM(BlueprintType)
 enum class EMoonfallWeaponMoveset : uint8
@@ -257,6 +266,15 @@ public:
 
  UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
  bool SetEquipmentSlotAppearanceEnabled(int32 Slot, bool bEnabled);
+
+ // Opt-in local presentation only. Original hero meshes and equipped items
+ // are never modified. An unclothed body requires explicitly authored assets
+ // and a separate affirmative mature-content choice from the player.
+ UPROPERTY(EditDefaultsOnly, Category="Moonfall|Equipment|Appearance")
+ bool bEnableAdultModularWardrobe=false;
+
+ UFUNCTION(BlueprintCallable, Category="Moonfall|Equipment|Appearance")
+ bool SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage Coverage, bool bAllowAdultUnclothed=false);
 
  // Shared character header button geometry. Compact layout keeps title and close clear.
  static bool GetAppearanceHeaderButton(float PanelLeft, float PanelTop, float PanelWidth,
