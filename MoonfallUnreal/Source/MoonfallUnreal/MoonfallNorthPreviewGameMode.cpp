@@ -4,6 +4,7 @@
 #include "MoonfallCombatHUD.h"
 #include "MoonfallProfessionSave.h"
 #include "MoonfallProfessionLedger.h"
+#include "MoonfallOceanCycle.h"
 #include "MoonfallGrottoTreasure.h"
 #include "Kismet/GameplayStatics.h"
 #include "EngineUtils.h"
@@ -16,9 +17,7 @@ AMoonfallNorthPreviewGameMode::AMoonfallNorthPreviewGameMode() {
 }
 
 int32 AMoonfallNorthPreviewGameMode::GetOceanActivity() const {
- const float Now=GetWorld()?GetWorld()->GetTimeSeconds():0.f;
- if (!FMath::IsFinite(Now) || Now<0.f) return 0;
- return MoonfallOceanEvents::Activity(FMath::FloorToInt(FMath::Fmod(Now,180.f)));
+ return MoonfallOceanCycle::At(GetWorld()?GetWorld()->GetTimeSeconds():0.f).Activity;
 }
 
 namespace {

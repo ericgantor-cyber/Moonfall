@@ -17,6 +17,7 @@
 #include "MoonfallPhysiqueRules.h"
 #include "MoonfallWaterRules.h"
 #include "MoonfallAquaticProfiles.h"
+#include "MoonfallOceanCycle.h"
 #include "MoonfallNorthPreviewGameMode.h"
 #include "MoonfallNorthContinentLayout.h"
 #include "MoonfallRegionalAtlas.h"
@@ -4166,12 +4167,16 @@ void AMoonfallCombatHUD::DrawHUD()
   const auto* Preview=GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (IsValid(Preview) && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
       && !Hero->bWaterSwimming) {
-   const float X=(HudViewport.Width-252.f)*0.5f,Y=HudViewport.Height*0.62f;
+   const float X=(HudViewport.Width-252.f)*0.5f;
+   const float Y=FMath::Clamp(HudViewport.Height*0.62f,8.f,HudViewport.Height-98.f);
+   const auto Cycle=MoonfallOceanCycle::At(GetWorld()->GetTimeSeconds());
+   const TCHAR* ActivityNames[]={TEXT("CALM"),TEXT("MIGRATION"),TEXT("HUNTING")};
+   const TCHAR* SpeciesNames[]={TEXT("Silverfin"),TEXT("Eel"),TEXT("Moonperch")};
    const auto Stage=Hero->Fishing.Stage;
    const bool bBite=Stage==MoonfallFishing::EStage::Bite;
    const bool bActive=Stage!=MoonfallFishing::EStage::Idle;
    const FLinearColor Ink=bBite?FLinearColor(1.f,0.8f,0.25f):FLinearColor(0.44f,0.88f,0.91f);
-   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.92f),X,Y,252.f,58.f);
+   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.92f),X,Y,252.f,78.f);
    HudText(FString::Printf(TEXT("CAUGHT %d | RANK %d/10"),Preview->GetOceanCatchCount(),
      MoonfallFishing::Rank(Preview->GetOceanCatchCount())),FLinearColor::White,X+8.f,Y+5.f,nullptr,0.8f);
    const TCHAR* Prompt=Stage==MoonfallFishing::EStage::Waiting?(Hero->FishingSchoolId>=0?TEXT("School cast: waiting..."):TEXT("Waiting for a bite...")):
@@ -4194,14 +4199,20 @@ void AMoonfallCombatHUD::DrawHUD()
    HudText(FishingPrompt,bCatchNotice&&Preview->WasLastFishTrophy()?FLinearColor(1.f,0.8f,0.25f):Ink,X+8.f,Y+23.f,nullptr,0.82f);
    HudText(FString::Printf(TEXT("Silverfin %d | Eel %d | Moonperch %d"),Preview->GetOceanFishCount(0),
      Preview->GetOceanFishCount(1),Preview->GetOceanFishCount(2)),FLinearColor::White,X+8.f,Y+40.f,nullptr,0.7f);
+   if(Cycle.Valid) {
+    HudText(FString::Printf(TEXT("%s %ds | Bait %d"),ActivityNames[Cycle.Activity],
+        Cycle.SecondsLeft,Preview->GetFishingBaitCount()),FLinearColor(.65f,.85f,.94f),X+8.f,Y+58.f,nullptr,.70f);
+   }
    if(!bActive && Hero->CanContinueFishing() && GetOwningPlayerController()) {
-    for(const FVector& School:Hero->NearbyFishingSchools) {
+    for(const auto& School:Hero->NearbyFishingSchools) {
      FVector2D Screen;
-     if(GetOwningPlayerController()->ProjectWorldLocationToScreen(School,Screen)
+     if(School.Species>=0&&School.Species<3&&GetOwningPlayerController()->ProjectWorldLocationToScreen(School.Position,Screen)
         && FMath::IsFinite(Screen.X)&&FMath::IsFinite(Screen.Y)
-        && Screen.X>=30.f&&Screen.X<=Canvas->SizeX-30.f&&Screen.Y>=12.f&&Screen.Y<=Canvas->SizeY-12.f) {
-      DrawRect(FLinearColor(0.44f,0.88f,0.91f),Screen.X-9.f,Screen.Y-2.f,18.f,4.f);
-      DrawText(TEXT("SCHOOL"),FLinearColor::White,Screen.X-24.f,Screen.Y-16.f,nullptr,0.65f);
+        && Screen.X>=50.f&&Screen.X<=Canvas->SizeX-50.f&&Screen.Y>=22.f&&Screen.Y<=Canvas->SizeY-12.f) {
+      const bool bActiveSpecies=Cycle.Valid&&Cycle.Activity==School.Species;
+      const FLinearColor SchoolInk=bActiveSpecies?FLinearColor(.96f,.79f,.38f):FLinearColor(.44f,.88f,.91f);
+      DrawRect(SchoolInk,Screen.X-9.f,Screen.Y-2.f,18.f,4.f);
+      DrawText(FString(SpeciesNames[School.Species]),SchoolInk,Screen.X-32.f,Screen.Y-18.f,nullptr,0.65f);
      }
     }
    }

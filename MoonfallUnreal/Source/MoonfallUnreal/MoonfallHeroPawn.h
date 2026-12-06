@@ -351,7 +351,11 @@ public:
  void StepProfessionScroll(int32 Direction);
  bool HasWaterProfessionsPage() const;
  void StepCharacterPage(int32 Direction);
- TArray<FVector> NearbyFishingSchools;
+ struct FNearbyFishingSchool {
+  FVector Position=FVector::ZeroVector;
+  int32 Species=-1;
+ };
+ TArray<FNearbyFishingSchool> NearbyFishingSchools;
  float NextFishingSchoolScan=0.f;
  void RefreshFishingSchools(float Now);
  bool CanContinueFishing() const;
