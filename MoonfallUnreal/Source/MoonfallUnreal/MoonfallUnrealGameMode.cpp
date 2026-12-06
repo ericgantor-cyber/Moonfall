@@ -1015,11 +1015,12 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  AMoonfallWorldNPC* Speaker=Candidates[SpeakerIndex].Get();
  // Reserve three of four pulses for ordinary rotation. On a priority
  // pulse inspect at most four residents, not every possible speaker pair.
+ int32 BestWarningPriority=0;
  if(bPriorityTurn){
-  int32 BestWarningPriority=0;
   for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
    auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
    if(!Eligible(Candidate)||Candidate->GetActorLocation().ContainsNaN())continue;
+   if(MoonfallSocialContact::DeferPriorityWarning(ContactNow,Candidate->LastUnroutableWarningAt))continue;
    int32 WarningPriority=0;
    if(Society->HasPriorityWarning(Candidate->ResidentId,&WarningPriority)
       &&WarningPriority>BestWarningPriority){
@@ -1077,6 +1078,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   BestListenerTrust=ListenerAttitude;
   Listener=Other;
  }
+ // A warning with no eligible new recipient should not monopolize the
+ // next priority turn. Normal rotation can still share it immediately.
+ if(BestWarningPriority>100&&BestPriority<=100)Speaker->LastUnroutableWarningAt=ContactNow;
  if (!Listener) return;
  FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallResidentSocialLOS),false);
  Params.AddIgnoredActor(Speaker);
@@ -1108,6 +1112,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   return;
  }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
+ if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
