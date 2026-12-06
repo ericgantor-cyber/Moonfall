@@ -91,5 +91,18 @@ class GroundLootCollectionSafety(unittest.TestCase):
             self.assertIn(token, body)
         self.assertLess(body.index("LineTraceSingleByChannel"), body.index("if (!bSaved)"))
         self.assertLess(body.index("if (!bSaved)"), body.index("bCollected = true"))
+    def test_pickup_authority_and_modal_guards(self):
+        body = self.source.split("bool AMoonfallGroundLoot::TryCollect()", 1)[1]
+        for token in ("bCollectionInProgress", "!HasAuthority()", "GetWorld()->IsPaused()",
+                      "!Hero->HasAuthority()", "Hero->bQuestLogOpen", "Hero->bSpellBookOpen",
+                      "Hero->bCharacterProfessionsPageOpen"):
+            self.assertIn(token, body)
+        hero = (SOURCE.parent / "MoonfallHeroPawn.cpp").read_text(encoding="utf-8")
+        pickup = hero.split("void AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split(
+            "void AMoonfallHeroPawn::SetAutoLootEnabled", 1)[0]
+        for token in ("TWeakObjectPtr<AMoonfallGroundLoot>", "NearbyLoot.Sort", "MoonfallLootPickup::Before",
+                      "!HasBagRoom()", "Candidate.Loot.Get()"):
+            self.assertIn(token, pickup)
+        self.assertLess(pickup.index("NearbyLoot.Sort"), pickup.index("Candidate.Loot.Get()"))
 if __name__ == "__main__":
     unittest.main()
