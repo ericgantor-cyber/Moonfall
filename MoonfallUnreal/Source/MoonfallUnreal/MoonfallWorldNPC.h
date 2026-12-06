@@ -277,6 +277,9 @@ public:
  // Optional cosmetic conversation/gesture; no authored assets required by AI.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientConversation(FName ListenerId,FText ListenerName,FName RelationshipTone,FName SocialContext);
+ // Read by the existing ambient event; never overwrites player dialogue.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastPeerDialogueLine;
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
