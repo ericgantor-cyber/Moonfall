@@ -3258,6 +3258,23 @@ class ResidentResolutionContract(unittest.TestCase):
         for token in ("CourtshipDates|=", "ChangeResidentBond", "SaveWorldProgress"):
             self.assertNotIn(token,repeat)
 
+    def test_partnership_calendar_is_active_time_and_transactional(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        save=(SRC/"MoonfallPersistentSave.h").read_text()
+        policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
+        action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
+        self.assertIn("UPROPERTY() double PartnershipAgeSeconds=-1.0;",save)
+        self.assertIn("AdvancePartnershipAge(CourtshipStage,PartnershipAgeSeconds,SafeTimerDelta)",hero)
+        self.assertIn("!GetWorld()->IsPaused()",hero)
+        self.assertIn("Save->PartnershipAgeSeconds=PartnershipAgeSeconds;",hero)
+        self.assertIn("ValidPartnershipAge(CourtshipStage,Save->PartnershipAgeSeconds)",hero)
+        self.assertIn("CourtshipStage=3;PartnershipAgeSeconds=0.0;",action)
+        self.assertIn("CourtshipDates=0;PartnershipAgeSeconds=-1.0;",action)
+        self.assertIn("PartnershipAgeSeconds=OldPartnershipAge;",action)
+        self.assertIn("PartnerAnniversaryReply(CourtshipStage,PartnershipAgeSeconds,Choice)",action)
+        self.assertIn("PartnershipDaySeconds=720.0",policy)
+        self.assertIn("day%360==0",policy)
+
     def test_romantic_words_are_mutual_repeatable_and_do_not_award_progress(self):
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
