@@ -398,6 +398,18 @@ bool UMoonfallActorRigComponent::HasPresentationCue(FName CueId) const
  return FindCompatiblePresentationCue(CueId, GetCurrentRig()) != nullptr;
 }
 
+bool UMoonfallActorRigComponent::IsPresentationCuePlaying(FName CueId) const
+{
+ if(!IsInGameThread()||CueId.IsNone())return false;
+ const AActor* Owner=GetOwner();
+ if(!IsValid(Owner)||Owner->IsActorBeingDestroyed()||Owner->GetNetMode()==NM_DedicatedServer)return false;
+ USkeletalMeshComponent* Mesh=GetCurrentRig();
+ UAnimMontage* Montage=FindCompatiblePresentationCue(CueId,Mesh);
+ if(!Montage)return false;
+ const UAnimInstance* Anim=Mesh->GetAnimInstance();
+ return IsValid(Anim)&&Anim->Montage_IsPlaying(Montage);
+}
+
 bool UMoonfallActorRigComponent::StopPresentationCue(FName CueId, float BlendOutSeconds)
 {
  if (!IsInGameThread() || !FMath::IsFinite(BlendOutSeconds) || BlendOutSeconds < 0.f)
