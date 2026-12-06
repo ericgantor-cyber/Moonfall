@@ -7759,6 +7759,7 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
  struct FPickupCandidate {
   TWeakObjectPtr<AMoonfallGroundLoot> Loot;
   MoonfallLootPickup::FOrder Order;
+  MoonfallLootPickup::FQuality Quality;
  };
  TArray<FPickupCandidate, TInlineAllocator<16>> NearbyLoot;
  for (TActorIterator<AMoonfallGroundLoot> It(GetWorld()); It; ++It) {
@@ -7768,12 +7769,18 @@ void AMoonfallHeroPawn::PickupNearestGroundLoot()
   if (LootPosition.ContainsNaN() || FMath::Abs(LootPosition.Z - HeroPosition.Z) > 150.f) continue;
   const double DistanceSq = FVector::DistSquared2D(LootPosition, HeroPosition);
   if (!FMath::IsFinite(DistanceSq) || DistanceSq > PickupRangeSq) continue;
-  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()}});
+  const auto Item=MoonfallEquipmentLayout::DecodeFullItem(Candidate->GetItemCode());
+  if(!MoonfallEquipmentLayout::CanOperateFull(Candidate->GetItemCode(),MoonfallEquipmentLayout::ActiveSlotCount,
+       MoonfallEquipmentLayout::EInventoryOperation::Equip))continue;
+  NearbyLoot.Add(FPickupCandidate{Candidate,{DistanceSq,Candidate->GetUniqueID()},{Item.Rarity,Item.Tier}});
  }
  // Nearest eligible drop wins when only a few bag slots remain. Snapshot
  // distances and weak references before sorting; callbacks cannot invalidate
  // the comparator or make a removed actor eligible for a second pickup.
- NearbyLoot.Sort([](const FPickupCandidate& A,const FPickupCandidate& B){
+ const bool bQualityPriority=MoonfallLootPickup::PrioritizeQuality(bAutoLootDispatch,
+     FMath::Max(0,BagCapacity-InventoryItemCodes.Num()),NearbyLoot.Num());
+ NearbyLoot.Sort([bQualityPriority](const FPickupCandidate& A,const FPickupCandidate& B){
+  if(bQualityPriority)return MoonfallLootPickup::QualityBefore(A.Order,A.Quality,B.Order,B.Quality);
   return MoonfallLootPickup::Before(A.Order,B.Order);
  });
  UWorld* PickupWorld=GetWorld();
