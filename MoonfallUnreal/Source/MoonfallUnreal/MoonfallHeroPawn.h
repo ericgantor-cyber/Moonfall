@@ -1000,6 +1000,7 @@ public:
  bool StepMasterMenuFocus(int32 Direction);
  bool StepMasterMenuFocusVertical(int32 Direction);
  bool ConfirmMasterMenuFocus();
+ bool HandleMasterMenuShortcut(int32 Target);
  int32 MasterMenuFocusOwner=INDEX_NONE,MasterMenuFocusSelection=INDEX_NONE;
  // Transient navigation bookmarks; never serialized with hero progression.
  int32 MasterMenuQuestBookmark=INDEX_NONE;
