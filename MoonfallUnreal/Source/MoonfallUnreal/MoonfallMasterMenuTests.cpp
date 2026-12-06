@@ -25,6 +25,12 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
   const auto L=FocusLayout(W,H);
   TestTrue(TEXT("Focus overlay fits compact or wide viewport"),L.Valid);
   TestTrue(TEXT("Two responsive column layouts"),L.Columns==3||L.Columns==6);
+  const auto Detail=FocusDetails(L);
+  if(Detail.W>0){
+   TestTrue(TEXT("Detail card lies above navigation"),Detail.Y>=0&&Detail.Y+Detail.H<L.Y);
+   TestTrue(TEXT("Detail card fits viewport"),Detail.X>=0&&Detail.X+Detail.W<=W);
+   TestEqual(TEXT("Detail card is not a navigation button"),L.Hit(Detail.X+Detail.W*.5f,Detail.Y+Detail.H*.5f),-1);
+  }else TestTrue(TEXT("Compact menu reserves no unnecessary card"),L.Y<124.f*L.Scale);
   for(int I=0;I<Count;++I){
    const auto B=L.Button(I);
    TestTrue(TEXT("Focus button within screen"),B.X>=0&&B.Y>=0&&B.X+B.W<=W&&B.Y+B.H<=H);
@@ -58,6 +64,9 @@ bool FMoonfallMasterMenuTest::RunTest(const FString& Parameters){
    TestEqual(TEXT("Talent bookmark validation"),Restored,MoonfallTalentWeb::BranchOf(Node)==Branch?Node:MoonfallTalentWeb::Root(Branch));
   }
  }
+ TestTrue(TEXT("Wide detail card"),FocusDetails(FocusLayout(1920,1080)).W>0.f);
+ TestEqual(TEXT("Minimum viewport prioritizes buttons"),FocusDetails(FocusLayout(300,240)).W,0.f);
+ TestEqual(TEXT("Invalid layout has no detail card"),FocusDetails(Layout{}).W,0.f);
  TestFalse(TEXT("Tiny invalid surface"),FocusLayout(200,200).Valid);
  return true;
 }
