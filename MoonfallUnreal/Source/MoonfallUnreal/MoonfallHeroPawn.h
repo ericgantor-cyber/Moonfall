@@ -918,6 +918,7 @@ public:
  int32 RunePanelSocket=0,RunePanelChoice=0;
  int32 RuneForgeQuantity=1;
  int32 GetAvailableRuneForgeQuantity() const;
+ MoonfallRuneSockets::ForgeBatchQuote GetRuneForgeQuote() const;
  FString RunePanelFeedback;
  bool IsRunePanelOpen() const;
  int32 GetRunePanelBagIndex() const;
