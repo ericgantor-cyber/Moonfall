@@ -31,6 +31,14 @@ constexpr const char* ActivityVariant(std::string_view base,unsigned phase,unsig
  if(base=="Guard.Watch"&&calmGuard)return slot==1u?"Routine.Guard.Scan":"Routine.Guard.CheckGear";
  return "";
 }
+// Familiarity is cosmetic, never an automatic romance or relationship award.
+constexpr const char* BondGreeting(int bond,unsigned phase,unsigned seed){
+ if(bond<25)return "";
+ const bool alternate=(phase%2u+seed%2u)%2u!=0u;
+ if(bond>=75)return alternate?"Routine.Attentive.LoyalWave":"Routine.Attentive.WarmGreeting";
+ if(bond>=50)return alternate?"Routine.Attentive.FriendlyWave":"Routine.Attentive.FamiliarNod";
+ return alternate?"Routine.Attentive.FamiliarNod":"";
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
