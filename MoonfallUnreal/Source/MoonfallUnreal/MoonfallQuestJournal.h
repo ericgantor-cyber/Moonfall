@@ -162,6 +162,13 @@ constexpr int EntryAt(FMask Mask,int Row) {
   if(Mask.Has(I)&&Row--==0)return I;
  return -1;
 }
+// Only active regional objectives can focus their named atlas region.
+// Resident, morality and diplomatic quests retain the existing map position.
+constexpr int MapFocusRegion(FMask Active,int SelectedRow){
+ if(SelectedRow<0)return -1;
+ const int Id=EntryAt(Active,SelectedRow);
+ return Id>=ResidentCount&&Id<PathStart?(Id-ResidentCount)/2:-1;
+}
 constexpr int CountContracts(FMask Mask) {
  int N=0;
  for(int I=0;I<ResidentCount;++I) if(Mask.Has(I))++N;
