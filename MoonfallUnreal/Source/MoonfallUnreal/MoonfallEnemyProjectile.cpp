@@ -58,6 +58,7 @@ AMoonfallEnemyProjectile::AMoonfallEnemyProjectile()
  ProjectileMovement->bForceSubStepping=true;
  ProjectileMovement->MaxSimulationTimeStep=0.05f;
  ProjectileMovement->MaxSimulationIterations=4;
+ ProjectileMovement->OnProjectileStop.AddDynamic(this,&AMoonfallEnemyProjectile::HandleProjectileStop);
 
  PrimaryActorTick.bCanEverTick=false;
  InitialLifeSpan=3.5f;
@@ -114,6 +115,22 @@ void AMoonfallEnemyProjectile::HandleComponentHit(UPrimitiveComponent* HitCompon
   if(!IsValid(this)||IsActorBeingDestroyed()||bResolved)return;
  }
  bResolved=true;
+ // Retire the shot before publishing cover feedback; hit and stop callbacks
+ // may both fire for the same collision.
+ if(!Hit.ImpactPoint.ContainsNaN()&&!Hit.ImpactNormal.ContainsNaN()
+     &&OtherActor!=IntendedHero.Get())
+  OnProjectileBlocked(Hit.ImpactPoint,Hit.ImpactNormal);
+ if(IsValid(this)&&!IsActorBeingDestroyed())Destroy();
+}
+
+void AMoonfallEnemyProjectile::HandleProjectileStop(const FHitResult& Hit)
+{
+ if(bResolved||!HasAuthority()||IsActorBeingDestroyed())return;
+ if(Hit.bBlockingHit&&IsValid(Collision)){
+  HandleComponentHit(Collision,Hit.GetActor(),Hit.GetComponent(),FVector::ZeroVector,Hit);
+  return;
+ }
+ bResolved=true;
  Destroy();
 }
 
@@ -123,7 +140,11 @@ void AMoonfallEnemyProjectile::ResolveHeroImpact(AActor* OtherActor)
  AMoonfallHeroPawn* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
  if(Hero!=IntendedHero.Get())return;
  if(!IsValid(Hero)||Hero->GetWorld()!=GetWorld()||!Hero->IsPlayerControlled()||Hero->IsActorBeingDestroyed()
-    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f){
+  bResolved=true;
+  Destroy();
+  return;
+ }
  bResolved=true;
  AMoonfallEnemy* Enemy=SourceEnemy.Get();
  if(!IsValid(Enemy)||Enemy->GetWorld()!=GetWorld()||Enemy->IsActorBeingDestroyed()
