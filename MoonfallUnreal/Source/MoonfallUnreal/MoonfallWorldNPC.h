@@ -64,6 +64,8 @@ private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
  FName LastRoutinePresentationCue = NAME_None;
+ FName RequestedRoutinePresentationCue = NAME_None;
+ double NextRoutineCueAttemptAt = -1.0;
  FVector LastRoutineWorldDisplacement = FVector::ZeroVector;
  double LastRoutineMotionAt = -1.0;
  void UpdateRoutinePresentation(FName Cue);
