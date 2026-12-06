@@ -54,7 +54,9 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> WeatherAmbience;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> MusicLayer;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> RetiringMusic;
- TArray<TWeakObjectPtr<UAudioComponent>> ActiveSfx;
+ struct FActiveSfxVoice { TWeakObjectPtr<UAudioComponent> Component; int32 Priority; };
+ TArray<FActiveSfxVoice> ActiveSfx;
+ bool ReserveCriticalVoice();
  float MasterVolume=1.f;
  float DialogueVolume=1.f;
  UPROPERTY(Transient) TObjectPtr<UAudioComponent> DialogueVoice;
