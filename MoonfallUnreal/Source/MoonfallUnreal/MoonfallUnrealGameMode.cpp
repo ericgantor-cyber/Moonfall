@@ -964,6 +964,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-1;
  int32 BestPriority=0, BestSpeakerTrust=0, BestListenerTrust=0;
+ const double SocialNow=World->GetTimeSeconds();
+ const auto BanterElapsed=[&](const AMoonfallWorldNPC* Resident){
+  return Resident->LastAmbientBanterAt<0.0?30.0:SocialNow-Resident->LastAmbientBanterAt;
+ };
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -982,8 +986,11 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   Society->GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude);
   if(!MoonfallWorldPolicy::CanExchangeSettlementNews(bSameSettlement,bSameFaction,Attitude,ListenerAttitude))continue;
   int32 Priority=0;
-  if (Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone()) continue;
-  const int32 Tier=MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard")));
+  const bool bHasNews=!Society->FindUsefulRumor(Speaker->ResidentId,Other->ResidentId,&Priority).IsNone();
+  if(!bHasNews&&(bPriorityTurn||!FMath::IsFinite(SocialNow)||SocialNow<0.0
+      ||!MoonfallWorldPolicy::CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))
+      ||BanterElapsed(Other)<30.0||!FMath::IsFinite(BanterElapsed(Other))))continue;
+  const int32 Tier=bHasNews?1+MoonfallWorldPolicy::WarningRecipientTier(Priority,Other->SocialRole==FName(TEXT("Guard"))):0;
   if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
   BestTier=Tier;
   BestDistance=Distance;
@@ -1000,6 +1007,16 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  const FVector EyeOffset(0,0,55);
  if (World->LineTraceSingleByChannel(Hit,SpeakerLocation+EyeOffset,
       Listener->GetActorLocation()+EyeOffset,ECC_Visibility,Params)) return;
+ if(BestTier==0){
+  if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+  const auto Tone=MoonfallWorldPolicy::AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,0);
+  const unsigned Variant=static_cast<unsigned>(MoonfallLivingSimulation::Phase(SocialNow,30.f))%2u;
+  Speaker->LastAmbientBanterAt=SocialNow;
+  Listener->LastAmbientBanterAt=SocialNow;
+  Speaker->LastAmbientBanterLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbientBanterLine(Tone,Variant)));
+  Speaker->OnAmbientBanter(Listener->ResidentId,Listener->DisplayName);
+  return;
+ }
  if (!Society->ShareUsefulRumor(Speaker->ResidentId,Listener->ResidentId)) return;
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
