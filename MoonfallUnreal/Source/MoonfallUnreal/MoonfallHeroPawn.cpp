@@ -4037,8 +4037,10 @@ bool AMoonfallHeroPawn::EquipSpellBookSelection(bool bLeftHand)
  const unsigned Unlocked=Reaction>0?GetSageTechniqueMask(School):0u;
  if(!MoonfallSpellBook::CanEquipEntry(SpellBookSelection,Unlocked)||(Reaction>0&&!HasAuthority()))return false;
  if (bLeftHand) {
+  if(Reaction!=0&&MoonfallSpellBook::RestorableTechnique(Reaction,School,Unlocked)!=Reaction)return false;
+  if(!SageTechniques.Equip(0,Reaction,Unlocked))return false;
   LeftSpell = School;
-  return SageTechniques.Equip(0,Reaction,Unlocked);
+  return true;
  }
  return CommitRightHandSpell(School,Reaction,Unlocked);
 }
