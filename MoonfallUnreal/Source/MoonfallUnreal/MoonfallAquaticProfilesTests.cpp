@@ -1,5 +1,6 @@
 #include "MoonfallAquaticProfiles.h"
 #include "MoonfallAquaticArt.h"
+#include "MoonfallOceanEvents.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -36,6 +37,25 @@ bool FMoonfallAquaticProfilesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Leviathan phase three"), MoonfallAquatic::Phase(5,0.3f), 3);
     TestTrue(TEXT("Bounded accelerated recovery"), MoonfallAquatic::RecoveryScale(3) >= 0.7f);
     using namespace MoonfallAquatic;
+    for (int32 Id=0; Id<4; ++Id) {
+        TestEqual(TEXT("Common first move"),SelectMove(Id,1,0),0);
+        TestEqual(TEXT("Common second move"),SelectMove(Id,1,1),0);
+        TestEqual(TEXT("Common third move is special"),SelectMove(Id,1,2),1);
+        TestEqual(TEXT("Common cycle repeats"),SelectMove(Id,1,3),0);
+        const auto Basic=Move(Id,0);
+        const auto Special=Move(Id,1);
+        TestTrue(TEXT("Special gives warning"),Special.Windup>Basic.Windup);
+        TestTrue(TEXT("Special has distinct name"),FString(Special.Name)!=FString(Basic.Name));
+        TestFalse(TEXT("Special can be escaped by range"),Hits(Special,FVector(300,0,0),FVector::ForwardVector));
+    }
+    TestTrue(TEXT("Shell shockwave hits rear"),Hits(Move(1,1),FVector(-200,0,0),FVector::ForwardVector));
+    TestTrue(TEXT("Eel burst hits rear"),Hits(Move(2,1),FVector(-200,0,0),FVector::ForwardVector));
+    TestFalse(TEXT("Stalker ambush can be sidestepped"),Hits(Move(3,1),FVector(0,200,0),FVector::ForwardVector));
+    TestTrue(TEXT("Eels migrate farther than stalkers"),MoonfallOceanEvents::PatrolScale(1,2)>MoonfallOceanEvents::PatrolScale(1,3));
+    TestTrue(TEXT("Stalkers hunt farther than eels"),MoonfallOceanEvents::AwarenessRadius(2,3)>MoonfallOceanEvents::AwarenessRadius(2,2));
+    TestEqual(TEXT("Leviathan unchanged"),MoonfallOceanEvents::AwarenessRadius(2,5),480.f);
+    TestEqual(TEXT("Pearlback remains stationary in migration"),MoonfallOceanEvents::PatrolScale(1,1),1.f);
+    TestEqual(TEXT("Invalid species falls back"),MoonfallOceanEvents::PatrolScale(1,-1),1.f);
     TestEqual(TEXT("Rare alternates sweep"), SelectMove(4,1,1),1);
     TestEqual(TEXT("First boss phase has no specials"), SelectMove(5,1,2),0);
     TestEqual(TEXT("Second boss phase has pulse"), SelectMove(5,2,1),1);

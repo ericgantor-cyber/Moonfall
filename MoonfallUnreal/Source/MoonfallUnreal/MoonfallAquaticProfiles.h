@@ -43,7 +43,10 @@ namespace MoonfallAquatic
     inline int32 SelectMove(int32 Id, int32 PhaseId, int32 Sequence)
     {
         if (Sequence < 0) return 0;
+        // Common wildlife also has distinct readable follow-up attacks.
+        // The boss and rare retain their established move cycles.
         if (Id == 4) return Sequence % 2 == 1 ? 1 : 0;
+        if (Id >= 0 && Id <= 3) return Sequence % 3 == 2 ? 1 : 0;
         if (Id == 5 && PhaseId >= 2) {
             const int32 Cycle = Sequence % (PhaseId >= 3 ? 3 : 2);
             return Cycle;
@@ -53,6 +56,15 @@ namespace MoonfallAquatic
     inline FMove Move(int32 Id, int32 MoveId)
     {
         const auto P = Profile(Id);
+        if (MoveId == 1) {
+            switch (Id) {
+            case 0: return {TEXT("HUNTER SNAP"), 205.f, 11.f, 1.05f, 0.75f, false, false};
+            case 1: return {TEXT("SHELL SHOCKWAVE"), 215.f, 13.f, 1.45f, 0.f, true, false};
+            case 2: return {TEXT("ELECTRIC BURST"), 205.f, 12.f, 1.2f, 0.f, true, false};
+            case 3: return {TEXT("KELP AMBUSH"), 260.f, 15.f, 1.25f, 0.85f, false, false};
+            default: break;
+            }
+        }
         if (Id == 4 && MoveId == 1)
             return {TEXT("GLASSFIN SWEEP"), 245.f, 17.f, 1.2f, 0.f, true, false};
         if (Id == 5 && MoveId == 1)
