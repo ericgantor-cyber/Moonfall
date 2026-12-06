@@ -712,7 +712,7 @@ int main(){
             self.assertIn(guard,lookup)
         self.assertNotIn("TActorIterator",lookup)
 
-    def test_v27_companion_menu_uses_shared_geometry_and_dispatch(self):
+    def test_resident_menu_uses_shared_geometry_and_dispatch(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         mouse=hero.split("void AMoonfallHeroPawn::ResidentContextMouseClick()",1)[1].split(
@@ -746,17 +746,12 @@ int main(){
         self.assertIn("(ResidentContextSelection + GetResidentContextRowCount() - 1) % GetResidentContextRowCount()",hero)
         choose=hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split(
             "// Bounded, persistent faction relationship API.",1)[0]
-        self.assertLess(choose.index("CanHeroInteract(this)"),choose.index("if(bResidentCompanionMenu)"))
-        self.assertIn("if(Choice==2){bResidentCompanionMenu=false",choose)
-        self.assertIn("if(Choice==3&&GetResidentContextRowCount()==4)",choose)
-        self.assertIn("bResidentTurnInPending=false;bResidentCompanionMenu=true",choose)
-        for command in ("RecruitLocalCompanion","SetLocalCompanionStance","DismissLocalCompanion"):
-            self.assertIn(command,choose)
-        self.assertLess(choose.index("if(bResidentCompanionMenu)"),choose.index("OfferResidentQuest(this)"))
-        self.assertIn('TEXT("Companion")',panel)
+        self.assertLess(choose.index("CanHeroInteract(this)"),choose.index("OfferResidentQuest(this)"))
+        for command in ("RecruitLocalCompanion","SetLocalCompanionStance","DismissLocalCompanion","bResidentCompanionMenu=true"):
+            self.assertNotIn(command,choose)
+        self.assertNotIn('TEXT("Recruit (60 trust)")',panel)
         self.assertIn('TEXT("Back")',panel)
         self.assertIn('TEXT("Close")',panel)
-        self.assertIn('TEXT("Recruit (60 trust)")',panel)
 
     def test_v27_companion_cover_preserves_defensive_authority(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -931,13 +926,12 @@ int main(){
              "ResidentBonds.Add(ResidentId, Next)", "if (!bHadBond) ResidentBonds.Remove(ResidentId);"),
             ("ChangeFactionReputation", "if(OldValue<-100||OldValue>100)return false;",
              "FactionReputation.Add(Faction, NewValue)", "if (!bHadReputation) FactionReputation.Remove(Faction);"),
-            ("CommitCompanionProfile", "if(StoredProfile&&(*StoredProfile<=0||!MoonfallWorldPolicy::ValidCompanionProfile",
-             "CompanionProfiles.Remove(ResidentId)", "CompanionProfiles.Add(ResidentId,static_cast<int32>(Previous))"),
         ):
             with self.subTest(method=method):
                 body=hero.split("bool AMoonfallHeroPawn::"+method+"(",1)[1].split("\n}",1)[0]
                 self.assertLess(body.index(guard),body.index(mutation))
                 self.assertIn(rollback,body.split("SaveWorldProgress()",1)[1])
+        self.assertIn("bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){return false;}",hero)
 
     def test_v27_scout_deeds_are_earned_once_and_mood_compiles(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2246,7 +2240,8 @@ int main(){
         self.assertIn("WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Distressed",npc)
         self.assertIn("WelfareForDeeds(LocalWelfareScore)==MoonfallWorldPolicy::SettlementWelfare::Thriving",npc)
         self.assertIn("WelfareForDeeds(Resident->LocalWelfareScore)",hud)
-        self.assertIn("!Hero->bResidentCompanionMenu&&DisplayContext==ContextStatus",hud)
+        self.assertIn("&&Resident->bUsePersonalityRoutines&&!Hero->bResidentMoralMenu&&!Hero->bResidentMerchantMenu",hud)
+        self.assertIn("&&DisplayContext==ContextStatus;",hud)
 
     def test_local_settlement_welfare_uses_saved_deeds_only(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2468,7 +2463,7 @@ int main(){
         self.assertLess(restore.index("Hero->IsResidentDeathRecorded(this)"),restore.index("Destroy();"))
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertLess(pulse.index("Retired.Add(Ref)"),pulse.index("RestoreRecordedResidentDeath(Hero)"))
-        self.assertLess(pulse.index("RestoreRecordedResidentDeath(Hero)"),pulse.index("TryRestoreCompanionParty(Hero)"))
+        self.assertLess(pulse.index("RestoreRecordedResidentDeath(Hero)"),pulse.index("ProcessResidentCrimeReport(Hero);"))
 
     def test_confirmed_resident_crime_uses_bounded_direct_witness_evidence(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -2721,7 +2716,7 @@ int main(){
         self.assertLess(publish.index("Society->PublishObservation("),publish.index("PendingCrimeReports.Add("))
         pulse=mode.split("void AMoonfallUnrealGameMode::PulseLivingWorld()",1)[1]
         self.assertEqual(pulse.count("ProcessResidentCrimeReport(Hero);"),1)
-        self.assertLess(pulse.index("ProcessResidentCrimeReport(Hero);"),pulse.index("TryRestoreCompanionParty(Hero)"))
+        self.assertLess(pulse.index("ProcessResidentCrimeReport(Hero);"),pulse.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
 
     def test_crossroads_service_roles_preserve_merchant_routines(self):
         arena=(SRC/"MoonfallArena.cpp").read_text()
@@ -2863,7 +2858,9 @@ int main(){
         self.assertIn("if(bGuide||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0)))",routine)
         self.assertIn("RegionalRoutineStepLimit(Regional)",routine)
         self.assertIn("RegionalAllowsSocial(NPC->GetLocalRegionalDanger())",mode)
-        self.assertLess(mode.index("if(bRecruited||ReturningCompanion.Get()==NPC)return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
+        self.assertLess(mode.index("if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;"),mode.index("NPC->AdvanceLivingRoutine(Now,HeroLocation,"))
+        self.assertIn("Bond,false,false);",mode)
+        self.assertNotIn("if(bRecruited||ReturningCompanion.Get()==NPC)return;",mode)
  
     def test_companion_reconciliation_uses_bounded_navigation_and_valid_threats(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
