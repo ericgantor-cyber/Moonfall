@@ -35,6 +35,21 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_dialogue_completion_is_component_scoped(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("void OnDialogueFinished(UAudioComponent* FinishedVoice);", header)
+        for anchor in ("FinishedVoice!=DialogueVoice.Get()", "Previous->OnAudioFinishedNative.RemoveAll(this)",
+                       "Previous->Stop()", "DialogueVoice->OnAudioFinishedNative.AddUObject",
+                       "DialogueVoice->Play()", "CreateSound2D(World,Recording",
+                       "DialogueListener.Reset();DialogueSpeaker.Reset();"):
+            self.assertIn(anchor, source)
+        self.assertLess(source.index("Previous->OnAudioFinishedNative.RemoveAll(this)"),
+                        source.index("Previous->Stop()"))
+        self.assertLess(source.index("DialogueVoice->OnAudioFinishedNative.AddUObject"),
+                        source.index("DialogueVoice->Play()"))
+        self.assertNotIn("SpawnSound2D(World,Recording", source)
+
     def test_dialogue_mix_ducks_background_not_combat(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
