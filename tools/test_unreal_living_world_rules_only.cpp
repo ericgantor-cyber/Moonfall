@@ -233,6 +233,19 @@ int main() {
     assert(!ValidPartnershipAge(3,std::numeric_limits<double>::quiet_NaN()));
     assert(!ValidPartnershipAge(2,0.0));
     assert(PartnershipDays(3,-1.0)==-1);
+    for(int stage=0;stage<=3;++stage)for(int day=-1;day<=360;++day)for(int dates=0;dates<8;++dates)for(int choice=0;choice<8;++choice){
+        using namespace MoonfallWorldPolicy;
+        const double age=day<0?-1.0:day*PartnershipDaySeconds;
+        const bool expected=stage==3&&day>0&&day%30==0&&ValidCourtship(true,stage,dates)&&DateBit(choice)!=0&&(dates&DateBit(choice))!=0;
+        assert(CanCelebratePartnership(stage,age,0,dates,choice)==expected);
+        if(expected){
+            assert(!CanCelebratePartnership(stage,age,day,dates,choice));
+            assert(*AnniversaryCelebrationLine(choice,day%360==0,Temperament::Warm));
+        }
+    }
+    assert(!MoonfallWorldPolicy::ValidCelebratedDay(3,0.0,30));
+    assert(!MoonfallWorldPolicy::ValidCelebratedDay(3,-1.0,30));
+    assert(!MoonfallWorldPolicy::ValidCelebratedDay(3,30*MoonfallWorldPolicy::PartnershipDaySeconds,29));
     std::cout << "MOONFALL PORTABLE LIVING WORLD RULES PASS" << std::endl;
     return 0;
 }
