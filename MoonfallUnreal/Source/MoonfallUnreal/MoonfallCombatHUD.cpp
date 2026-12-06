@@ -243,17 +243,52 @@ void AMoonfallCombatHUD::DrawHUD()
    const FLinearColor Pale(0.85f,0.89f,0.94f);
    const FLinearColor Accent(0.94f,0.84f,0.61f);
    DrawRect(FLinearColor(0.38f,0.50f,0.52f,0.98f),Tabs.X,Tabs.Y-4.f*Tabs.Scale,Span,1.f*Tabs.Scale);
+   // Read only the highlighted page's live state. No extra actor scans,
+   // timers, progression calculations or saved UI counters.
+   FString Summary;
+   switch(FocusPage){
+    case MoonfallMasterMenu::Abilities:{
+     const auto HandLabel=[Hero](bool Left){
+      if(!Left&&!Hero->bRightHandSpellReadied)return FString(TEXT("Not readied"));
+      if(Hero->GetEquippedSageTechnique(Left)>0)return FString(TEXT("Sage technique"));
+      const int School=Left?Hero->LeftSpell:Hero->RightSpell;
+      return MoonfallSpellBook::IsValid(School)
+       ?FString(UTF8_TO_TCHAR(MoonfallSpellBook::Spells[School].Name)):FString(TEXT("Unavailable"));
+     };
+     Summary=FString::Printf(TEXT("Left: %s  |  Right: %s"),*HandLabel(true),*HandLabel(false));break;
+    }
+    case MoonfallMasterMenu::Skills:
+     Summary=FString::Printf(TEXT("Available talent points: %d"),FMath::Max(0,Hero->GetAvailableTalentPoints()));break;
+    case MoonfallMasterMenu::Inventory:{
+     const int Used=Hero->InventoryItemCodes.Num(),Capacity=Hero->BagCapacity;
+     const auto Space=MoonfallMoney::BagSpaceStatus(Used,Capacity);
+     if(Space==MoonfallMoney::BagSpace::Invalid)Summary=TEXT("Bag unavailable");
+     else if(Space==MoonfallMoney::BagSpace::OverCapacity)Summary=TEXT("Bag over capacity");
+     else Summary=FString::Printf(TEXT("Bag: %d / %d occupied  |  %d free"),Used,Capacity,Capacity-Used);
+     break;
+    }
+    case MoonfallMasterMenu::Character:
+     Summary=FString::Printf(TEXT("Level %d  |  %s"),Hero->Level,*Hero->GetRaceName());break;
+    case MoonfallMasterMenu::World:
+     Summary=FString::Printf(TEXT("Dungeon bosses defeated: %d"),Hero->GetTotalDefeatedDungeonBosses());break;
+    case MoonfallMasterMenu::Quests:{
+     const auto Active=Hero->GetActiveQuestMask(),Tracked=Hero->GetTrackedQuestMask();
+     Summary=FString::Printf(TEXT("Active: %d  |  Tracked: %d"),MoonfallQuestJournal::Count(Active),MoonfallQuestJournal::Count(Tracked&Active));break;
+    }
+   }
    const auto Detail=MoonfallMasterMenu::FocusDetails(Tabs);
    if(Detail.W>0.f){
     DrawRect(FLinearColor(0.035f,0.075f,0.10f,0.98f),Detail.X,Detail.Y,Detail.W,Detail.H);
     DrawRect(Accent,Detail.X,Detail.Y,3.f*Tabs.Scale,Detail.H);
     const float TextX=Detail.X+12.f*Tabs.Scale,TextW=Detail.W-24.f*Tabs.Scale;
     FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent,TextX,Detail.Y+8.f*Tabs.Scale,TextW,1.05f);
-    FitText(Descriptions[FocusPage],Pale,TextX,Detail.Y+32.f*Tabs.Scale,TextW,0.85f);
+    FitText(Descriptions[FocusPage],Pale,TextX,Detail.Y+28.f*Tabs.Scale,TextW,0.78f);
+    FitText(Summary,Accent,TextX,Detail.Y+46.f*Tabs.Scale,TextW,0.80f);
     FitText(FString::Printf(TEXT("Current: %s    |    Direct shortcut: %s"),Names[MenuPage],Shortcuts[FocusPage]),
-        Pale,TextX,Detail.Y+56.f*Tabs.Scale,TextW,0.72f);
+        Pale,TextX,Detail.Y+64.f*Tabs.Scale,TextW,0.68f);
    }else{
-    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent, Tabs.X,Tabs.Y-32.f*Tabs.Scale,Span,0.88f);
+    FitText(FString::Printf(TEXT("MOONFALL  /  %s"),Names[FocusPage]),Accent, Tabs.X,Tabs.Y-36.f*Tabs.Scale,Span,0.88f);
+    FitText(Summary,Pale,Tabs.X,Tabs.Y-19.f*Tabs.Scale,Span,0.68f);
    }
    const float HintY=Tabs.Y+Tabs.H*(MoonfallMasterMenu::Count/Tabs.Columns);
    FitText(TEXT("D-pad / LB-RB / PgUp-PgDn / Home-End"),Pale,Tabs.X,HintY+10.f*Tabs.Scale,Span,0.70f);
