@@ -3940,6 +3940,11 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     if(bValidSelection&&!bFlexibleRingCandidate&&!bAlreadyEquipped){
      auto Delta=MoonfallAttributes::GearDelta(SelectedSlot,EquippedTier,SelectedTier);
+     const int32 LegendaryDelta=MoonfallAttributes::LegendaryArmorPrimaryPoints(SelectedSlot,SelectedTier,SelectedRarity)
+       -MoonfallAttributes::LegendaryArmorPrimaryPoints(SelectedSlot,EquippedTier,EquippedRarity);
+     if(SelectedSlot==3)Delta.Intellect+=LegendaryDelta;
+     else if(SelectedSlot==4)Delta.Strength+=LegendaryDelta;
+     else if(SelectedSlot==6)Delta.Agility+=LegendaryDelta;
      if(SelectedSlot==7)Delta.SpeedBps=MoonfallAttributes::GearSpeedBps(SelectedTier,SelectedRarity)
         -MoonfallAttributes::GearSpeedBps(EquippedTier,EquippedRarity);
      if(SelectedSlot==5||SelectedSlot==11){
@@ -4239,8 +4244,6 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* WaterTip=Hero->bInsideAirPocket?TEXT("Air pocket: breathe here"):
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
-  if (!bCritical && !bRefilling && Hero->CanRequestEmergencySurface())
-   WaterTip=TEXT("F1 / D-pad Up: shore rescue if safe");
   HudText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
   if (bGuide) {
    const FRotator Yaw(0.f,Hero->GetControlRotation().Yaw,0.f);
@@ -4583,6 +4586,14 @@ void AMoonfallCombatHUD::DrawHUD()
     const FString EventHint=Mode->GetNearbyAmbientEventHint(Hero->GetActorLocation());
     if (!EventHint.IsEmpty()) Context=EventHint;
    }
+  }
+  if(!bSanctuaryObjective&&GetWorld()&&!Hero->DungeonPuzzleHint.IsEmpty()){
+   const double Now=GetWorld()->GetTimeSeconds();
+   const double Remaining=Hero->DungeonPuzzleHintUntil-Now;
+   if(FMath::IsFinite(Now)&&Now>=0.0&&FMath::IsFinite(Remaining)&&Remaining>0.0&&Remaining<=5.0
+      &&!Hero->DungeonPuzzleHintOrigin.ContainsNaN()
+      &&FVector::DistSquared(Hero->GetActorLocation(),Hero->DungeonPuzzleHintOrigin)<=FMath::Square(1000.f))
+    Context=Hero->DungeonPuzzleHint;
   }
   if (bFirstlightLessons) {
    // Optional five-step learning, earned by real player actions in any order.

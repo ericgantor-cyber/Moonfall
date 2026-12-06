@@ -1308,7 +1308,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for method, mutation in (("DiscoverShrine", "DiscoveredShrineIds.Add("),
                                  ("MarkDungeonBossDefeated", "DefeatedDungeonBossMask |="),
                                  ("DiscoverDungeonEntrance", "DiscoveredDungeonMask |="),
-                                 ("GetOrCreateDungeonTreasureCode", "DungeonTreasureStates.SetNumZeroed(")):
+                                 ("GetOrCreateDungeonTreasureCodeInternal", "DungeonTreasureStates.SetNumZeroed(")):
             body = self.hero_cpp.split("AMoonfallHeroPawn::" + method + "(", 1)[1].split("\n}", 1)[0]
             for guard in ("!HasAuthority()", "bWorldProgressSaveInProgress", "bMerchantSaleInProgress",
                           "bEquipmentCraftInProgress", "bEquipBestInProgress", "bTalentAllocationInProgress"):
@@ -3126,7 +3126,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("R<3+Bias/3?3", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("R<18+Bias?2", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
         self.assertIn("R<53+Bias?1:0", (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8"))
-        self.assertIn("MoonfallAttributes::LootTier(Level,bEliteEnemy,bBossEnemy)", loot)
+        self.assertIn("MoonfallAttributes::EncounterLootTier(Level,bEliteEnemy,bBossEnemy,LastLootRarity)", loot)
+        self.assertLess(loot.index("LastLootRarity = MoonfallAttributes::LootRarityPrecise("),
+                        loot.index("MoonfallAttributes::EncounterLootTier("))
+        self.assertLess(loot.index("if(bRareCaptainReward&&bEliteEnemy&&!bBossEnemy)"),
+                        loot.index("MoonfallAttributes::EncounterLootTier("))
+        tier_policy = (ROOT / "MoonfallAttributes.h").read_text(encoding="utf-8").split(
+            "constexpr int EncounterLootTier(", 1)[1].split("\n }", 1)[0]
+        self.assertIn("const int Base=LootTier(Level,Elite,Boss);", tier_policy)
+        self.assertIn("if(!Boss||Rarity!=5||Level<90||Level>100)return Base;", tier_policy)
+        self.assertIn("return Clamp(Base,Level>=95?25:24,25);", tier_policy)
         self.assertIn("InventoryItemCodes.Add(ItemCode);", self.hero_cpp)
         self.assertIn("MoonfallEquipmentLayout::EncodeFullItem(LastLootSlot,LastLootAffix,LastLootRarity,NewTier)", loot)
         self.assertNotIn("FinisherShockwave", self.hero_cpp)
@@ -5275,7 +5284,7 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             ("Enemy->TakeMeleeDamage(MoonfallAttributes::MeleeHitDamage(Damage));", "const float Dealt"),
             ("Enemy->ApplyPostureDamage(FMath::Clamp(ParryCounterPostureDamage, 0.f, 100.f));", "Enemy->SwordGuardAngle ="),
             ("Enemy->ApplyPostureDamage(Dealt * Attack.PostureScale * (1.f+SkillMasteryBonus(MoonfallSkillMastery::Skill::Strength)));", "const float Window"),
-            ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));", "Enemy->RegisterComboMilestone("),
+            ("Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f)+LegendaryPressure);", "Enemy->RegisterComboMilestone("),
         ):
             section = melee.split(callback, 1)[1].split(next_operation, 1)[0]
             self.assertIn(caster, section)
@@ -8256,14 +8265,26 @@ class MoonfallIntegrationChecks(unittest.TestCase):
                         award.index("if (Level != PreviousLevel) OnHealthChanged(Health, MaxHealth);"))
 
     def test_loot_initialization_checks_spawn_liveness_and_pickup_state(self):
-        for name in ("RegisterPersistentEquipmentDrops", "RestorePendingWorldEquipmentDrops", "SpawnGroundEquipmentDrop"):
+        wrapper = self.hero_cpp.split("AMoonfallHeroPawn::SpawnGroundEquipmentDrop(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("SpawnGroundEquipmentDropInternal(bEliteEnemy,bBossEnemy,DefeatedLocation,false);", wrapper)
+        self.assertNotIn("SpawnActor<AMoonfallGroundLoot>", wrapper)
+        for name in ("RegisterPersistentEquipmentDrops", "RestorePendingWorldEquipmentDrops", "SpawnGroundEquipmentDropInternal"):
             method = self.hero_cpp.split("AMoonfallHeroPawn::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("SpawnActor<AMoonfallGroundLoot>", method, name)
             spawned = method.split("SpawnActor<AMoonfallGroundLoot>", 1)[1]
-            self.assertLess(spawned.index("if (!IsValid(Loot) || Loot->IsActorBeingDestroyed()) continue;"),
-                            spawned.index("Loot->InitializeLoot("))
-            if name != "SpawnGroundEquipmentDrop":
-                self.assertLess(spawned.index("if (!IsValid(Loot) || Loot->IsActorBeingDestroyed()) continue;"),
-                                spawned.index("Loot->SetPersistentDropId("))
+            live = spawned.index("if (!IsValid(Loot) || Loot->IsActorBeingDestroyed()) continue;")
+            self.assertLess(live, spawned.index("Loot->InitializeLoot("))
+            if name != "SpawnGroundEquipmentDropInternal":
+                self.assertLess(live, spawned.index("Loot->SetPersistentDropId("))
+                self.assertLess(spawned.index("Loot->SetPersistentDropId("),
+                                spawned.index("Loot->GetPersistentDropId() != Record.DropId"))
+                self.assertLess(spawned.index("Loot->GetPersistentDropId() != Record.DropId"),
+                                spawned.index("Loot->InitializeLoot("))
+                self.assertLess(spawned.index("Loot->InitializeLoot("),
+                                spawned.index("Loot->GetItemCode() != Record.ItemCode"))
+            else:
+                self.assertLess(method.index("RegisterPersistentEquipmentDrops(Drops,static_cast<int32>(Reward))"),
+                                method.index("SpawnActor<AMoonfallGroundLoot>"))
         register = self.hero_cpp.split("AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(", 1)[1].split("\n}", 1)[0]
         self.assertLess(register.index("bWorldProgressLoadInProgress"), register.index("PendingWorldLoot.Append("))
         pickup = self.hero_cpp.split("AMoonfallHeroPawn::PickupNearestGroundLoot()", 1)[1].split("\n}", 1)[0]

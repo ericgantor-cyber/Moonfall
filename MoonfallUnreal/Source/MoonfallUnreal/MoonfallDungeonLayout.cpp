@@ -8,12 +8,31 @@
 #include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Misc/PackageName.h"
 #include "MoonfallOptionalArt.h"
+
+namespace {
+// Stable side selection independent of the chamber and loot RNG streams.
+constexpr float CacheSide(int Zone,int Dungeon){return (Zone+Dungeon)%2==0?1.f:-1.f;}
+constexpr float CacheDepth(bool Alcove){return Alcove?530.f:300.f;}
+// Maximum wall extent is 650, leaving 50 units between adjacent expanded lanes.
+static_assert(2*650.f<1350.f);
+static_assert(CacheSide(0,0)==1.f&&CacheSide(0,1)==-1.f);
+ // One rare captain at most, replacing the last existing elite in group 2.
+ constexpr bool RareCaptainEligible(int Zone,int Group,int Member,int Size,int Roll){
+  return Zone>=2&&Zone<6&&Group==2&&Size>=5&&Size<=11&&Member==Size-1&&Roll>=0&&Roll<20;
+ }
+ static_assert(RareCaptainEligible(2,2,4,5,19)&&!RareCaptainEligible(2,2,4,5,20)
+    &&!RareCaptainEligible(1,2,4,5,0)&&!RareCaptainEligible(2,1,4,5,0)
+    &&!RareCaptainEligible(5,2,3,5,0)&&!RareCaptainEligible(5,2,11,12,0));
+}
 
 AMoonfallDungeonLayout::AMoonfallDungeonLayout()
 {
@@ -78,12 +97,38 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
  Floors->SetCullDistances(24000, 34000);
  Walls->SetCullDistances(18000, 28000);
  HazardPlates->SetCullDistances(12000, 22000);
+ CachePlateVisual=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CachePlateVisual"));
+ CachePlateVisual->SetupAttachment(Root);
+ CachePlateVisual->SetMobility(EComponentMobility::Movable);
+ CachePlateVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CachePlateVisual->SetGenerateOverlapEvents(false);
+ CachePlateVisual->SetCanEverAffectNavigation(false);
+ CachePlateVisual->SetHiddenInGame(true);
+ ReturnShortcutMarker=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReturnShortcutMarker"));
+ ReturnShortcutMarker->SetupAttachment(Root);
+ ReturnShortcutMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ ReturnShortcutMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
+ ReturnShortcutMarker->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+ ReturnShortcutMarker->SetGenerateOverlapEvents(false);
+ ReturnShortcutMarker->SetCanEverAffectNavigation(false);
+ ReturnShortcutMarker->SetHiddenInGame(true);
+ CacheStoneDoor=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CacheStoneDoor"));
+ CacheStoneDoor->SetupAttachment(Root);
+ CacheStoneDoor->SetMobility(EComponentMobility::Movable);
+ CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheStoneDoor->SetCollisionResponseToAllChannels(ECR_Block);
+ CacheStoneDoor->SetGenerateOverlapEvents(false);
+ CacheStoneDoor->SetCanEverAffectNavigation(false);
+ CacheStoneDoor->SetHiddenInGame(true);
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
  if (Cube.Succeeded()) {
   Floors->SetStaticMesh(Cube.Object);
   Walls->SetStaticMesh(Cube.Object);
   HazardPlates->SetStaticMesh(Cube.Object);
   WallCrownArt->SetStaticMesh(Cube.Object);
+  CacheStoneDoor->SetStaticMesh(Cube.Object);
+  ReturnShortcutMarker->SetStaticMesh(Cube.Object);
+  CachePlateVisual->SetStaticMesh(Cube.Object);
  }
  // Instanced geometry supports physical collision without one actor per tile.
  Floors->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -104,6 +149,55 @@ AMoonfallDungeonLayout::AMoonfallDungeonLayout()
   Trigger->SetGenerateOverlapEvents(true);
   Trigger->SetCanEverAffectNavigation(false);
  }
+
+ HiddenCacheTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("HiddenCacheTrigger"));
+ HiddenCacheTrigger->SetupAttachment(Root);
+ HiddenCacheTrigger->InitBoxExtent(FVector(65.f,45.f,110.f));
+ HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ HiddenCacheTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ HiddenCacheTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ HiddenCacheTrigger->SetGenerateOverlapEvents(false);
+ HiddenCacheTrigger->SetCanEverAffectNavigation(false);
+ CacheSealTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheSealTrigger"));
+ CacheSealTrigger->SetupAttachment(Root);
+ CacheSealTrigger->InitBoxExtent(FVector(65.f,55.f,110.f));
+ CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheSealTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheSealTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheSealTrigger->SetGenerateOverlapEvents(false);
+ CacheSealTrigger->SetCanEverAffectNavigation(false);
+ CacheRuneTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheRuneTrigger"));
+ CacheRuneTrigger->SetupAttachment(Root);
+ CacheRuneTrigger->InitBoxExtent(FVector(65.f,55.f,110.f));
+ CacheRuneTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheRuneTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheRuneTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheRuneTrigger->SetGenerateOverlapEvents(false);
+ CacheRuneTrigger->SetCanEverAffectNavigation(false);
+ CacheEchoRuneTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheEchoRuneTrigger"));
+ CacheEchoRuneTrigger->SetupAttachment(Root);
+ CacheEchoRuneTrigger->InitBoxExtent(FVector(50.f,45.f,110.f));
+ CacheEchoRuneTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheEchoRuneTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheEchoRuneTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheEchoRuneTrigger->SetGenerateOverlapEvents(false);
+ CacheEchoRuneTrigger->SetCanEverAffectNavigation(false);
+ CachePlateTrigger=CreateDefaultSubobject<UBoxComponent>(TEXT("CachePlateTrigger"));
+ CachePlateTrigger->SetupAttachment(Root);
+ CachePlateTrigger->InitBoxExtent(FVector(60.f,55.f,12.f));
+ CachePlateTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CachePlateTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CachePlateTrigger->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CachePlateTrigger->SetGenerateOverlapEvents(false);
+ CachePlateTrigger->SetCanEverAffectNavigation(false);
+ CacheDoorApproach=CreateDefaultSubobject<UBoxComponent>(TEXT("CacheDoorApproach"));
+ CacheDoorApproach->SetupAttachment(Root);
+ CacheDoorApproach->InitBoxExtent(FVector(100.f,45.f,110.f));
+ CacheDoorApproach->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ CacheDoorApproach->SetCollisionResponseToAllChannels(ECR_Ignore);
+ CacheDoorApproach->SetCollisionResponseToChannel(ECC_Pawn,ECR_Overlap);
+ CacheDoorApproach->SetGenerateOverlapEvents(false);
+ CacheDoorApproach->SetCanEverAffectNavigation(false);
 
  EntranceTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("EntranceTrigger"));
  EntranceTrigger->SetupAttachment(Root);
@@ -189,6 +283,14 @@ int32 AMoonfallDungeonLayout::GetRandomizedHazardChamber(int32 HazardIndex) cons
  return Chambers[HazardIndex];
 }
 
+int32 AMoonfallDungeonLayout::FindHiddenCacheChamber() const
+{
+ if(ZoneIndex<0||ZoneIndex>=6||DungeonIndex<0||DungeonIndex>=5)return INDEX_NONE;
+ for(int32 Chamber=1;Chamber<ChamberCount-1;++Chamber)
+  if(GetChamberType(Chamber)==4)return Chamber;
+ return INDEX_NONE;
+}
+
 void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
 {
  Super::OnConstruction(Transform);
@@ -203,7 +305,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  ShrineFocusArt->ClearInstances();
  // A bounded overhead ornament fits entirely within the 40 cm side-wall
  // footprint. It cannot intrude into a hazard plate or chamber center.
- const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X){
+ const auto AddWallOrnaments=[&](UInstancedStaticMeshComponent* Art,float X,float OnlySide=0.f){
   if(!IsValid(Art)||!IsValid(Art->GetStaticMesh())||ZoneIndex<0||ZoneIndex>=6)return;
   const FBox Bounds=Art->GetStaticMesh()->GetBoundingBox();
   const FVector Size=Bounds.GetSize();
@@ -213,6 +315,7 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   const FVector Scale(60.f/Size.X,32.f/Size.Y,65.f/Size.Z);
   const FVector Center=Bounds.GetCenter();
   for(float Side:{-1.f,1.f}){
+   if(OnlySide!=0.f&&OnlySide!=Side)continue;
    const FVector Location(X+160.f-Center.X*Scale.X,Side*ChamberWidth*0.5f-Center.Y*Scale.Y,
        300.f-Bounds.Min.Z*Scale.Z);
    Art->AddInstance(FTransform(FRotator::ZeroRotator,Location,Scale));
@@ -225,11 +328,12 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
  // Collect the original transforms in bounded arrays, then submit one
  // instance batch per component rather than per-piece render/nav updates.
  TArray<FTransform> FloorBatch,WallBatch,HazardBatch,CrownBatch;
- FloorBatch.Reserve(ChamberCount);
- WallBatch.Reserve(6 * ChamberCount + 2 * (ChamberCount - 1) + 1);
+ FloorBatch.Reserve(ChamberCount+1);
+ WallBatch.Reserve(6 * ChamberCount + 2 * (ChamberCount - 1) + 7);
  HazardBatch.Reserve(3);
  if (bEnableWallCrownArt && WallCrownArt->GetStaticMesh() && ZoneIndex>=0 && ZoneIndex<6)
   CrownBatch.Reserve(2 * ChamberCount);
+ const int32 CacheChamber=FindHiddenCacheChamber();
  int32 HazardChambers[3];
  BuildHazardChambers(HazardChambers);
  FRandomStream LayoutRandom(GetEffectiveLayoutSeed() ^ 0x5A17);
@@ -252,6 +356,14 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
   // Use the existing independent room-type calculation; no additional
   // draws from LayoutRandom and no changes to actual reward or shrine logic.
   const int32 RoomType=GetChamberType(Chamber);
+  // A subtle wall-side urn clue; the central passage remains unchanged.
+  if(Chamber==CacheChamber)AddWallOrnaments(TreasureUrnArt,X+(bEnableCacheAlcove?-120.f:80.f),CacheSide(ZoneIndex,DungeonIndex));
+  // A contrasting ritual focus marks the seal on the opposite side.
+  if(bEnableCacheAlcove&&Chamber==CacheChamber){
+   AddWallOrnaments(ShrineFocusArt,X-160.f,-CacheSide(ZoneIndex,DungeonIndex));
+   AddWallOrnaments(ChamberCrystalArt,X-400.f,CacheSide(ZoneIndex,DungeonIndex));
+   if(ZoneIndex>=4)AddWallOrnaments(ChamberCrystalArt,X-400.f,-CacheSide(ZoneIndex,DungeonIndex));
+  }
   if(RoomType==2)AddWallOrnaments(TreasureUrnArt,X-320.f);
   else if(RoomType==3)AddWallOrnaments(ShrineFocusArt,X-320.f);
   FloorBatch.Add(FTransform(FRotator::ZeroRotator,
@@ -268,9 +380,21 @@ void AMoonfallDungeonLayout::OnConstruction(const FTransform& Transform)
       FVector(X,Side*ChamberWidth*0.5f,300.f+Art.CrownHeight*50.f),
       FVector(CrownScale,CrownScale,Art.CrownHeight)));
    }
-   WallBatch.Add(FTransform(FRotator::ZeroRotator,
+   if(bEnableCacheAlcove&&Chamber==CacheChamber&&Side==CacheSide(ZoneIndex,DungeonIndex)){
+    // The original wall is split around a 320-wide entrance. Add a
+    // continuous floor and three enclosing walls; no main-route changes.
+    FloorBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*530.f,-20.f),FVector(4.f,2.f,0.4f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X-260.f,Side*450.f,150.f),FVector(6.8f,0.4f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+500.f,Side*450.f,150.f),FVector(2.f,0.4f,3.f)));
+    for(const float Edge:{60.f,420.f})
+     WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+Edge,Side*540.f,150.f),FVector(0.4f,1.8f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*630.f,150.f),FVector(4.f,0.4f,3.f)));
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,FVector(X+240.f,Side*450.f,270.f),FVector(3.2f,0.4f,0.6f)));
+   }else{
+    WallBatch.Add(FTransform(FRotator::ZeroRotator,
      FVector(X, Side * ChamberWidth * 0.5f, 150.f),
      FVector(ChamberLength / 100.f, 0.4f, 3.f)));
+   }
    // Seeded variation affects only wall-side pillars, never the center route.
    const float OffsetJitter = bRandomizeChambers ? LayoutRandom.FRandRange(-55.f, 55.f) : 0.f;
    for (const float Offset : {-420.f, 420.f})
@@ -307,6 +431,64 @@ void AMoonfallDungeonLayout::BeginPlay()
   for (UBoxComponent* Trigger : ChamberTriggers)
    if (IsValid(Trigger)) Trigger->SetGenerateOverlapEvents(false);
   return;
+ }
+ if(bEnableCacheAlcove&&IsValid(ReturnShortcutMarker)&&IsValid(ReturnShortcutMarker->GetStaticMesh())){
+  ReturnShortcutMarker->SetRelativeLocation(FVector((ChamberCount-1)*ChamberLength+240.f,0.f,90.f));
+  ReturnShortcutMarker->SetRelativeScale3D(FVector(0.55f,0.55f,1.8f));
+  ReturnShortcutMarker->SetHiddenInGame(false);
+  ReturnShortcutMarker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+ }
+ HiddenCacheChamber=FindHiddenCacheChamber();
+ if(IsValid(HiddenCacheTrigger)&&HiddenCacheChamber!=INDEX_NONE){
+  HiddenCacheTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength+240.f,CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove),110.f));
+  HiddenCacheTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+  HiddenCacheTrigger->SetGenerateOverlapEvents(true);
+  HiddenCacheTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  if(bEnableCacheAlcove&&IsValid(CacheSealTrigger)){
+   CacheSealTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength,-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+   CacheSealTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+   CacheSealTrigger->SetGenerateOverlapEvents(true);
+   CacheSealTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   if(IsValid(CacheRuneTrigger)){
+    CacheRuneTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength-240.f,CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+    CacheRuneTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    CacheRuneTrigger->SetGenerateOverlapEvents(true);
+    CacheRuneTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
+   if(ZoneIndex>=4&&IsValid(CacheEchoRuneTrigger)){
+    CacheEchoRuneTrigger->SetRelativeLocation(FVector(HiddenCacheChamber*ChamberLength-240.f,-CacheSide(ZoneIndex,DungeonIndex)*300.f,110.f));
+    CacheEchoRuneTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    bCacheEchoRuneRequired=true;
+    CacheEchoRuneTrigger->SetGenerateOverlapEvents(true);
+    CacheEchoRuneTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
+   // Later provinces add a grounded pressure-plate step; missing optional
+   // components must not make a puzzle impossible to complete.
+   if(ZoneIndex>=3&&IsValid(CachePlateTrigger)&&IsValid(CachePlateVisual)&&IsValid(CachePlateVisual->GetStaticMesh())){
+    const float X=HiddenCacheChamber*ChamberLength+240.f;
+    const float Y=-CacheSide(ZoneIndex,DungeonIndex)*300.f;
+    CachePlateVisual->SetRelativeLocation(FVector(X,Y,8.f));
+    CachePlateVisual->SetRelativeScale3D(FVector(1.2f,1.1f,0.12f));
+    CachePlateVisual->SetHiddenInGame(false);
+    CachePlateTrigger->SetRelativeLocation(FVector(X,Y,12.f));
+    CachePlateTrigger->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    bCachePlateRequired=true;
+    CachePlateTrigger->SetGenerateOverlapEvents(true);
+    CachePlateTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
+   if(IsValid(CacheStoneDoor)&&IsValid(CacheDoorApproach)&&IsValid(CacheStoneDoor->GetStaticMesh())){
+    const float X=HiddenCacheChamber*ChamberLength+240.f;
+    const float Side=CacheSide(ZoneIndex,DungeonIndex);
+    CacheStoneDoor->SetRelativeLocation(FVector(X,Side*450.f,120.f));
+    CacheStoneDoor->SetRelativeScale3D(FVector(3.2f,0.36f,2.4f));
+    CacheStoneDoor->SetHiddenInGame(false);
+    CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    CacheDoorApproach->SetRelativeLocation(FVector(X,Side*350.f,110.f));
+    CacheDoorApproach->OnComponentBeginOverlap.AddDynamic(this,&AMoonfallDungeonLayout::HandleHiddenCacheOverlap);
+    CacheDoorApproach->SetGenerateOverlapEvents(true);
+    CacheDoorApproach->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+   }
+  }
  }
  EntranceTrigger->OnComponentBeginOverlap.AddDynamic(
    this, &AMoonfallDungeonLayout::HandleEntrance);
@@ -446,6 +628,14 @@ bool AMoonfallDungeonLayout::TrySpawnBonusGroup(
    Enemy->DungeonChamberIndex = ChamberIndex;
    Enemy->Health = Enemy->bElite ? 145.f : 75.f;
    Enemy->AttackDamage = Enemy->bElite ? 11.f : 7.f;
+   // Independent seeded roll: retries do not reroll captains or disturb loot,
+   // chamber plans, the existing pack size or global spawn budget.
+   FRandomStream CaptainRandom(GetEffectiveLayoutSeed() ^ 0x4C17B3);
+   if(Enemy->bElite&&RareCaptainEligible(ZoneIndex,Group,Member,GroupSize,CaptainRandom.RandRange(0,99))){
+    Enemy->Health=175.f;
+    Enemy->AttackDamage=13.f;
+    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonRareCaptain")));
+   }
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));
    Enemy->Tags.AddUnique(FName(TEXT("MoonfallDungeonBonus")));
    const auto CombatRole=MoonfallPackTactics::RoleForEncounterSlot(Member,Enemy->bElite);
@@ -759,8 +949,197 @@ bool AMoonfallDungeonLayout::StartCombatChamber(AMoonfallHeroPawn* Hero, int32 C
  return true;
 }
 
+bool AMoonfallDungeonLayout::IsReturnShortcutTarget(const UPrimitiveComponent* Component) const
+{
+ return bEnableCacheAlcove&&IsValid(ReturnShortcutMarker)&&Component==ReturnShortcutMarker;
+}
+
+bool AMoonfallDungeonLayout::TryReturnShortcut(AMoonfallHeroPawn* Hero)
+{
+ if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||IsActorBeingDestroyed()
+    ||!bEnableCacheAlcove||!IsValid(ReturnShortcutMarker)||!IsValid(ReturnShortcutMarker->GetStaticMesh())
+    ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=GetWorld()
+    ||!Hero->IsLocallyControlled()||GetNetMode()!=NM_Standalone
+    ||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bTalentWebOpen
+    ||Hero->bCharacterStatsOpen||Hero->bResidentContextOpen||Hero->bQuestLogOpen||Hero->bSpellBookOpen
+    ||Hero->bWaterSwimming||Hero->FocusedResident.IsValid()||Hero->bPersistentSaveWritesBlocked
+    ||Hero->bWorldProgressLoadInProgress||Hero->bWorldProgressSaveInProgress
+    ||Hero->bMerchantSaleInProgress||Hero->bEquipmentCraftInProgress||Hero->bEquipBestInProgress
+    ||Hero->bTalentAllocationInProgress||Hero->IsRecentlyInCombatForAmbientAI()
+    ||!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex)
+    ||!Hero->HasDefeatedDungeonBoss(ZoneIndex,DungeonIndex))return false;
+ const FVector Origin=Hero->GetActorLocation(),Marker=ReturnShortcutMarker->GetComponentLocation();
+ if(Origin.ContainsNaN()||Marker.ContainsNaN()||FVector::DistSquared(Origin,Marker)>FMath::Square(220.f))return false;
+ auto* Movement=Hero->GetCharacterMovement();
+ const auto* Capsule=Hero->GetCapsuleComponent();
+ if(!IsValid(Movement)||!Movement->IsMovingOnGround()||!IsValid(Capsule)||Hero->GetActorQuat().ContainsNaN())return false;
+ float Radius=0.f,HalfHeight=0.f;
+ Capsule->GetScaledCapsuleSize(Radius,HalfHeight);
+ if(!FMath::IsFinite(Radius)||!FMath::IsFinite(HalfHeight)||Radius<=0.f||HalfHeight<Radius)return false;
+ const FVector Entrance=GetActorTransform().TransformPosition(FVector(0.f,0.f,0.f));
+ if(Entrance.ContainsNaN())return false;
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallDungeonReturn),false,Hero);
+ FHitResult Floor;
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Entrance+FVector(0,0,100),Entrance-FVector(0,0,100),ECC_Visibility,Params)
+    ||Floor.GetComponent()!=Floors||!Floor.bBlockingHit||Floor.ImpactPoint.ContainsNaN()
+    ||Floor.ImpactNormal.ContainsNaN()||Floor.ImpactNormal.Z<0.7f)return false;
+ const FVector Target=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
+ if(Target.ContainsNaN()||GetWorld()->OverlapBlockingTestByProfile(Target,Hero->GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return false;
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  const FVector Position=Enemy->GetActorLocation();
+  if(!FMath::IsFinite(Enemy->Health)||Position.ContainsNaN()
+     ||FVector::DistSquared(Position,Origin)<=FMath::Square(1200.f)
+     ||FVector::DistSquared(Position,Target)<=FMath::Square(1200.f))return false;
+ }
+ if(!Hero->TeleportTo(Target,Hero->GetActorRotation(),false,false))return false;
+ Movement->StopMovementImmediately();
+ return true;
+}
+
+void AMoonfallDungeonLayout::OpenCacheStoneDoor()
+{
+ if(!IsValid(CacheStoneDoor)||bCacheDoorReleased)return;
+ // One-way release for this actor lifetime: never close on a player.
+ bCacheDoorReleased=true;
+ CacheStoneDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ if(!bEnableCacheAlcove||!GetWorld()||CacheStoneDoor->bHiddenInGame){
+  CacheStoneDoor->SetHiddenInGame(true);
+  return;
+ }
+ CacheDoorClosedLocation=CacheStoneDoor->GetRelativeLocation();
+ if(CacheDoorClosedLocation.ContainsNaN()){
+  CacheStoneDoor->SetHiddenInGame(true);
+  return;
+ }
+ CacheDoorOpeningStep=0;
+ GetWorldTimerManager().SetTimer(CacheDoorOpeningTimer,this,&AMoonfallDungeonLayout::AdvanceCacheDoorOpening,0.05f,true);
+}
+
+void AMoonfallDungeonLayout::AdvanceCacheDoorOpening()
+{
+ if(!GetWorld())return;
+ if(!IsValid(CacheStoneDoor)||IsActorBeingDestroyed()){
+  GetWorldTimerManager().ClearTimer(CacheDoorOpeningTimer);
+  return;
+ }
+ // Twelve bounded visual steps; collision was released before animation.
+ constexpr int32 Steps=12;
+ const float T=static_cast<float>(++CacheDoorOpeningStep)/Steps;
+ const float Alpha=FMath::Clamp(T,0.f,1.f);
+ const float Smooth=Alpha*Alpha*(3.f-2.f*Alpha);
+ CacheStoneDoor->SetRelativeLocation(CacheDoorClosedLocation+FVector(0.f,0.f,300.f*Smooth));
+ if(CacheDoorOpeningStep>=Steps){
+  CacheStoneDoor->SetHiddenInGame(true);
+  GetWorldTimerManager().ClearTimer(CacheDoorOpeningTimer);
+ }
+}
+
+void AMoonfallDungeonLayout::HandleHiddenCacheOverlap(
+ UPrimitiveComponent* Overlapped,AActor* OtherActor,UPrimitiveComponent* OtherComp,
+ int32 OtherBodyIndex,bool bFromSweep,const FHitResult& SweepResult)
+{
+ if(!HasAuthority()||IsActorBeingDestroyed()||!GetWorld()||(Overlapped!=HiddenCacheTrigger&&Overlapped!=CacheSealTrigger&&Overlapped!=CacheDoorApproach&&Overlapped!=CacheRuneTrigger&&Overlapped!=CachePlateTrigger&&Overlapped!=CacheEchoRuneTrigger)||HiddenCacheChamber==INDEX_NONE)return;
+ auto* Hero=Cast<AMoonfallHeroPawn>(OtherActor);
+ if(!IsValid(Hero)||!Hero->IsPlayerControlled()||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f
+    ||Hero->bOptionsOpen||Hero->bInventoryOpen||Hero->bAtlasOpen||Hero->bCharacterStatsOpen
+    ||Hero->bResidentContextOpen||Hero->bTalentWebOpen||Hero->bQuestLogOpen)return;
+ if(OtherComp!=Hero->GetCapsuleComponent()||Hero->GetWorld()!=GetWorld()||Hero->IsActorBeingDestroyed())return;
+ if(!Hero->HasDiscoveredDungeon(ZoneIndex,DungeonIndex))return;
+ // Previously revealed rewards are recoverable after reload without solving
+ // the seal again. New rewards require the opposite-side ritual focus.
+ const auto ShowPuzzleHint=[Hero,this](const TCHAR* Message){
+  const double Now=GetWorld()->GetTimeSeconds();
+  const FVector Origin=Hero->GetActorLocation();
+  if(!FMath::IsFinite(Now)||Now<0.0||Origin.ContainsNaN())return;
+  Hero->DungeonPuzzleHint=Message;
+  Hero->DungeonPuzzleHintUntil=Now+5.0;
+  Hero->DungeonPuzzleHintOrigin=Origin;
+ };
+ if(Overlapped==CacheRuneTrigger){
+  if(bEnableCacheAlcove&&!bCacheSealActivated){
+   bCacheRuneAwakened=true;
+   ShowPuzzleHint(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened?TEXT("Rune awakened | Find its echo"):
+    bCachePlateRequired&&!bCachePlatePressed?TEXT("Rune awakened | Find the pressure plate"):TEXT("Rune awakened | Seek the ritual focus"));
+  }
+  return;
+ }
+ if(Overlapped==CacheEchoRuneTrigger){
+  if(!bCacheEchoRuneRequired||bCacheSealActivated)return;
+  if(!bCacheRuneAwakened){
+   ShowPuzzleHint(TEXT("Dormant echo | Awaken the first rune"));
+   return;
+  }
+  bCacheEchoRuneAwakened=true;
+  ShowPuzzleHint(bCachePlateRequired&&!bCachePlatePressed?TEXT("Echo awakened | Find the pressure plate"):TEXT("Echo awakened | Seek the ritual focus"));
+  return;
+ }
+ if(Overlapped==CachePlateTrigger){
+  if(!bCachePlateRequired||bCacheSealActivated)return;
+  if(!bCacheRuneAwakened){
+   ShowPuzzleHint(TEXT("Dormant plate | Awaken the ancient rune"));
+   return;
+  }
+  if(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened){
+   ShowPuzzleHint(TEXT("Dormant plate | Awaken the echo rune"));
+   return;
+  }
+  const auto* Movement=Hero->GetCharacterMovement();
+  if(!IsValid(Movement)||!Movement->IsMovingOnGround())return;
+  bCachePlatePressed=true;
+  if(IsValid(CachePlateVisual)){
+   FVector Position=CachePlateVisual->GetRelativeLocation();
+   Position.Z=3.f;
+   CachePlateVisual->SetRelativeLocation(Position);
+  }
+  ShowPuzzleHint(TEXT("Plate engaged | Seek the ritual focus"));
+  return;
+ }
+ if(Overlapped==CacheSealTrigger){
+  if(bEnableCacheAlcove){
+   if(!bCacheRuneAwakened&&!bCacheSealActivated
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+    ShowPuzzleHint(TEXT("Dormant seal | Awaken the ancient rune"));
+    return;
+   }
+   if(bCacheEchoRuneRequired&&!bCacheEchoRuneAwakened&&!bCacheSealActivated
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+    ShowPuzzleHint(TEXT("Dormant seal | Awaken the echo rune"));
+    return;
+   }
+   if(bCachePlateRequired&&!bCachePlatePressed&&!bCacheSealActivated
+      &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+    ShowPuzzleHint(TEXT("Dormant seal | Engage the pressure plate"));
+    return;
+   }
+   bCacheSealActivated=true;
+   OpenCacheStoneDoor();
+   ShowPuzzleHint(TEXT("Ritual seal awakened | Explore the alcove"));
+  }
+  return;
+ }
+ if(Overlapped==CacheDoorApproach){
+  if(bCacheSealActivated||Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)!=0)OpenCacheStoneDoor();
+  else ShowPuzzleHint(TEXT("Sealed doorway | Seek ancient runes"));
+  return;
+ }
+ // A restored hero inside the optional chamber can always exit.
+ OpenCacheStoneDoor();
+ if(bEnableCacheAlcove&&!bCacheSealActivated
+    &&Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber)==0){
+  ShowPuzzleHint(TEXT("Sealed cache | Seek the ritual focus"));
+  return;
+ }
+ const int32 Previous=Hero->GetDungeonTreasureState(ZoneIndex,DungeonIndex,HiddenCacheChamber);
+ if(Previous==-1){ShowPuzzleHint(TEXT("Ancient cache already claimed"));return;}
+ if(SpawnTreasureChamber(Hero,HiddenCacheChamber,true)&&IsValid(Hero)&&!Hero->IsActorBeingDestroyed()&&IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())
+  ShowPuzzleHint(TEXT("Ancient cache discovered"));
+}
+
 bool AMoonfallDungeonLayout::SpawnTreasureChamber(
- AMoonfallHeroPawn* Hero, int32 ChamberIndex)
+ AMoonfallHeroPawn* Hero, int32 ChamberIndex, bool bHiddenCache)
 {
  if (!GetWorld() || !IsValid(Hero) || !Hero->IsPlayerControlled()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
@@ -768,17 +1147,20 @@ bool AMoonfallDungeonLayout::SpawnTreasureChamber(
      || Hero->bCharacterStatsOpen || Hero->bResidentContextOpen || Hero->bTalentWebOpen
      || ZoneIndex < 0 || ZoneIndex >= 6 || DungeonIndex < 0 || DungeonIndex >= 5
      || ChamberIndex <= 0 || ChamberIndex >= ChamberCount - 1
-     || GetChamberType(ChamberIndex) != 2) return false;
+     || (bHiddenCache ? (ChamberIndex!=HiddenCacheChamber||GetChamberType(ChamberIndex)!=4)
+                      : GetChamberType(ChamberIndex)!=2)) return false;
  // Only the saved reward record decides whether an item can be produced.
- const int32 Code = Hero->GetOrCreateDungeonTreasureCode(
-   ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
+ const int32 Code = bHiddenCache
+   ? Hero->GetOrCreateDungeonTreasureCodeInternal(ZoneIndex,DungeonIndex,ChamberIndex,GetEffectiveLayoutSeed(),true)
+   : Hero->GetOrCreateDungeonTreasureCode(ZoneIndex, DungeonIndex, ChamberIndex, GetEffectiveLayoutSeed());
  if (Code <= 0) {
   // Claimed treasure is a successful, empty room; do not duplicate a pickup.
   return Hero->GetDungeonTreasureState(ZoneIndex, DungeonIndex, ChamberIndex) == -1;
  }
  if (SpawnedTreasure[ChamberIndex].IsValid()) return true;
  const FVector Position = GetActorTransform().TransformPosition(
-   FVector(ChamberIndex * ChamberLength, 185.f, 55.f));
+   FVector(ChamberIndex * ChamberLength+(bHiddenCache?240.f:0.f), bHiddenCache?CacheSide(ZoneIndex,DungeonIndex)*CacheDepth(bEnableCacheAlcove):185.f, 55.f));
+ if(Position.ContainsNaN()||!FMath::IsFinite(Position.SizeSquared()))return false;
  FActorSpawnParameters Params;
  Params.Owner = this;
  Params.SpawnCollisionHandlingOverride =

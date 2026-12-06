@@ -10,8 +10,8 @@ class DungeonSpawnLiveness(unittest.TestCase):
         code = SOURCE.split("void AMoonfallDungeonLayout::OnConstruction(", 1)[1].split(
             "void AMoonfallDungeonLayout::BeginPlay()", 1)[0]
         for component, batch, count, nav in (
-                ("Floors", "FloorBatch", "ChamberCount", "true"),
-                ("Walls", "WallBatch", "6 * ChamberCount + 2 * (ChamberCount - 1) + 1", "true"),
+                ("Floors", "FloorBatch", "ChamberCount+1", "true"),
+                ("Walls", "WallBatch", "6 * ChamberCount + 2 * (ChamberCount - 1) + 7", "true"),
                 ("HazardPlates", "HazardBatch", "3", "false"),
                 ("WallCrownArt", "CrownBatch", "2 * ChamberCount", "false")):
             reserve = batch + ".Reserve(" + count + ")"

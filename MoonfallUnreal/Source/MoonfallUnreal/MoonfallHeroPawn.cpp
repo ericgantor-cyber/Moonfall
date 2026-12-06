@@ -755,6 +755,8 @@ MoonfallAttributes::FPrimary AMoonfallHeroPawn::GetPrimaryAttributes() const
  const auto Tier=[this,&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?ValidEquippedTier(Codes[Slot],Slot):0;};
  auto Primary=MoonfallAttributes::BuildArmorPrimary(MoonfallAttributes::BuildPrimary(Level,Tier(0),Tier(1),Tier(2)),
    Tier(3),Tier(4),Tier(6));
+ const auto Rarity=[&Codes](int32 Slot){return Codes.IsValidIndex(Slot)?MoonfallEquipmentLayout::DecodeFullItem(Codes[Slot]).Rarity:0;};
+ Primary=MoonfallAttributes::ApplyLegendaryArmorPrimary(Primary,Tier(3),Rarity(3),Tier(4),Rarity(4),Tier(6),Rarity(6));
  const auto Runes=GetEquippedRuneBonuses();
  Primary.Strength+=Runes.Strength;Primary.Intellect+=Runes.Intellect;
  Primary.Stamina+=Runes.Stamina;
@@ -861,7 +863,8 @@ float AMoonfallHeroPawn::GetExtraAffixBonus(int32 Trait) const
    if(Item.Rarity==5)++LegendaryPieces;
   }
  }
- return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces))*0.0001f;
+ return (MoonfallAttributes::ExtraAffixBps(RaritySum)+MoonfallAttributes::LegendaryAffixBps(LegendaryPieces)
+    +MoonfallAttributes::LegendarySetSynergyBps(Trait,LegendaryPieces))*0.0001f;
 }
 
 float AMoonfallHeroPawn::GetCriticalChance() const
@@ -1701,30 +1704,6 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  WaterCurrentStrength = 0.f;
  bWaterSwimming = FMath::IsFinite(Health) && Health > 0.f && GetCharacterMovement()
      && GetCharacterMovement()->IsSwimming();
- // Remember the last grounded shoreline; only arm it on a nearby water entry.
- if (bPersistentSaveWritesBlocked && IsLocallyControlled() && GetWorld()) {
-  const double Now=GetWorld()->GetTimeSeconds();
-  const FVector Position=GetActorLocation();
-  const auto* Movement=GetCharacterMovement();
-  if (!bWaterSwimming) {
-   WaterRecoveryVolume.Reset();
-   if (IsValid(Movement) && Movement->IsMovingOnGround()
-       && IsValid(GetPhysicsVolume()) && !GetPhysicsVolume()->bWaterVolume
-       && FMath::IsFinite(Health) && Health>0.f && !Position.ContainsNaN() && FMath::IsFinite(Now)
-       && IsValid(GetMovementBase()) && GetMovementBase()->Mobility==EComponentMobility::Static) {
-    WaterRecoveryShore=Position;
-    WaterRecoveryShoreAt=Now;
-   }
-  } else if (!bWasSwimming) {
-   WaterRecoveryVolume.Reset();
-   APhysicsVolume* Volume=GetPhysicsVolume();
-   if (IsValid(Volume) && Volume->bWaterVolume && WaterRecoveryShoreAt>=0.0
-       && FMath::IsFinite(Now) && Now>=WaterRecoveryShoreAt && Now-WaterRecoveryShoreAt<=3.0
-       && !Position.ContainsNaN() && !WaterRecoveryShore.ContainsNaN()
-       && FVector::DistSquared(Position,WaterRecoveryShore)<=FMath::Square(1200.f))
-    WaterRecoveryVolume=Volume;
-  }
- }
  bWaterSubmerged = false;
  float WaterEyeDepth = 0.f;
  bool bValidWaterSurface = false;
@@ -2263,7 +2242,6 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("EquipBest"), IE_Pressed, this, &AMoonfallHeroPawn::EquipBestInventoryAction);
  Input->BindAction(TEXT("PickupLoot"), IE_Pressed, this, &AMoonfallHeroPawn::PickupNearestGroundLoot);
  Input->BindAction(TEXT("Fishing"), IE_Pressed, this, &AMoonfallHeroPawn::FishingAction);
- Input->BindAction(TEXT("EmergencySurface"), IE_Pressed, this, &AMoonfallHeroPawn::EmergencySurfaceAction);
  Input->BindAction(TEXT("RacePower"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerRacePower);
  Input->BindAction(TEXT("MoralityAscension"), IE_Pressed, this, &AMoonfallHeroPawn::TriggerMoralityAscension);
  Input->BindAction(TEXT("ControllerMoralityPower"), IE_Pressed, this, &AMoonfallHeroPawn::ControllerMoralityPowerPressed);
@@ -3129,70 +3107,6 @@ void AMoonfallHeroPawn::StopJumping()
  bControllerJumpStarted=false;
  Super::StopJumping();
 }
-bool AMoonfallHeroPawn::CanRequestEmergencySurface() const {
- const auto* Movement=GetCharacterMovement();
- return bPersistentSaveWritesBlocked && GetWorld() && !GetWorld()->IsPaused()
-     && HasAuthority() && IsLocallyControlled() && !IsActorBeingDestroyed()
-     && GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>()
-     && UGameplayStatics::GetCurrentLevelName(this,true)==TEXT("DeepWatersPreview")
-     && FMath::IsFinite(Health) && Health>0.f && bWaterSwimming && bWaterSubmerged
-     && IsValid(Movement) && Movement->IsSwimming() && WaterRecoveryVolume.IsValid()
-     && WaterRecoveryVolume.Get()==GetPhysicsVolume() && !WaterRecoveryShore.ContainsNaN()
-     && !GetActorLocation().ContainsNaN()
-     && FVector::DistSquared(GetActorLocation(),WaterRecoveryShore)<=FMath::Square(4000.f)
-     && !bWorldProgressLoadInProgress && !bOptionsOpen && !bInventoryOpen
-     && !bAtlasOpen && !bQuestLogOpen && !bTalentWebOpen && !bSpellBookOpen
-     && !bCharacterStatsOpen && !bResidentContextOpen && !FocusedResident.IsValid()
-     && !IsRecentlyInCombatForAmbientAI();
-}
-bool AMoonfallHeroPawn::TryEmergencySurface() {
- if (!CanRequestEmergencySurface() || !IsValid(GetCapsuleComponent())) return false;
- const FVector Origin=GetActorLocation();
- // Only on an explicit request, conservatively reject living enemies near
- // either endpoint. This is not an escape from a combat encounter.
- for (TActorIterator<AMoonfallEnemy> It(GetWorld()); It; ++It) {
-  const AMoonfallEnemy* Enemy=*It;
-  if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)
-      || Enemy->Health<=0.f) continue;
-  const FVector P=Enemy->GetActorLocation();
-  if (!P.ContainsNaN() && (FVector::DistSquared(P,Origin)<=FMath::Square(1200.f)
-       || FVector::DistSquared(P,WaterRecoveryShore)<=FMath::Square(1200.f))) return false;
- }
- const auto* Capsule=GetCapsuleComponent();
- const float Half=Capsule->GetScaledCapsuleHalfHeight(), Radius=Capsule->GetScaledCapsuleRadius();
- if (!FMath::IsFinite(Half) || !FMath::IsFinite(Radius) || Radius<=0.f || Half<Radius) return false;
- FCollisionQueryParams Query(SCENE_QUERY_STAT(MoonfallEmergencySurface),false,this);
- FHitResult Floor;
- const FVector Foot=WaterRecoveryShore-FVector(0,0,Half);
- if (!GetWorld()->LineTraceSingleByChannel(Floor,Foot+FVector(0,0,50),Foot-FVector(0,0,100),ECC_Visibility,Query)
-     || !Floor.bBlockingHit || !IsValid(Floor.GetComponent()) || Floor.ImpactPoint.ContainsNaN()
-     || Floor.ImpactNormal.ContainsNaN() || Floor.ImpactNormal.Z<0.7f
-     || Floor.GetComponent()->Mobility!=EComponentMobility::Static
-     || Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
- const FVector Candidate=Floor.ImpactPoint+FVector(0,0,Half+3.f);
- if (Candidate.ContainsNaN() || Candidate.SizeSquared()>=1.0e14f
-     || GetWorld()->OverlapBlockingTestByProfile(Candidate,FQuat::Identity,
-         Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,Half),Query)) return false;
- // A collision-free point can still lie in another water volume. Fail
- // closed if the full capsule bounds overlap any water volume.
- const FVector Extent(Radius,Radius,Half);
- const FBox CandidateBounds(Candidate-Extent,Candidate+Extent);
- for (TActorIterator<APhysicsVolume> It(GetWorld()); It; ++It) {
-  const APhysicsVolume* Volume=*It;
-  if (!IsValid(Volume) || !Volume->bWaterVolume) continue;
-  const FBox Bounds=Volume->GetComponentsBoundingBox(true);
-  if (!Bounds.IsValid || Bounds.Min.ContainsNaN() || Bounds.Max.ContainsNaN()
-      || Bounds.Intersect(CandidateBounds)) return false;
- }
- if (!CanRequestEmergencySurface() || !TeleportTo(Candidate,GetActorRotation(),false,false)) return false;
- if (IsActorBeingDestroyed()) return false;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
- WaterVerticalIntent=0;
- if (auto* Movement=GetCharacterMovement()) Movement->StopMovementImmediately();
- // The normal native water-state update restores air only after leaving water.
- return true;
-}
 void AMoonfallHeroPawn::RefreshAirPocketGuide()
 {
  if (!bWaterSubmerged || bInsideAirPocket || !CanSteerSwimming()) {
@@ -3406,6 +3320,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
  FVector ResolvedImpactOrigin = FVector::ZeroVector;
  float ResolvedImpactDamage = 0.f;
  float ConfirmedLeechDamage = 0.f;
+ bool bLegendaryElementReaction=false;
  int32 ResolvedComboStage = 0;
  bool bResolvedCritical = false;
  bool bResolvedKill = false;
@@ -3659,6 +3574,7 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
     AwardElementVictory(School,Challenge);
    }
    ConfirmedLeechDamage = ActualSpellDamage;
+   bLegendaryElementReaction=bReactionEligible&&Reaction>1.f&&ReactionKind!=MoonfallSpellBook::ReactionId::None;
    if (FMath::IsFinite(ActualSpellDamage) && !Hit.ImpactPoint.ContainsNaN()) {
     ResolvedImpactPoint = Hit.ImpactPoint;
     ResolvedImpactOrigin = Origin;
@@ -3721,6 +3637,15 @@ bool AMoonfallHeroPawn::TryCast(int32 School, int32 Hand, float Multiplier)
 
  }
  Mana -= Costs[School] * Multiplier;
+ if(HasAuthority()&&FMath::IsFinite(Health)&&Health>0.f&&School!=3){
+  const float Refund=MoonfallAttributes::LegendaryElementMana(Time,LastLegendaryElementManaAt,
+      ConfirmedLeechDamage,Costs[School]*Multiplier,Mana,MaxMana,
+      HasLegendaryPerk(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Head)),bLegendaryElementReaction);
+  if(Refund>0.f){
+   LastLegendaryElementManaAt=Time;
+   Mana=FMath::Min(MaxMana,Mana+Refund);
+  }
+ }
  LastCastTime[Hand] = Time;
  if (bDualCast) LastCastTime[1] = Time;
  // Secondary damage is resolved only after a paid, confirmed primary hit.
@@ -4668,6 +4593,16 @@ void AMoonfallHeroPawn::MeleeAttack()
  }
  const float Dealt = FMath::Clamp(HealthBefore - Enemy->Health, 0.f, HealthBefore);
  const bool bConnected = Dealt > 0.f;
+ if(bConnected&&bCriticalMelee&&HasAuthority()&&FMath::IsFinite(Health)&&Health>0.f){
+  const bool bEligible=!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+      &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+  const float Restored=MoonfallAttributes::LegendaryCriticalStamina(Now,LastLegendaryCriticalStaminaAt,
+      Dealt,Stamina,MaxStamina,HasLegendaryPerk(static_cast<int32>(MoonfallEquipmentLayout::EFullSlot::Hands)),bCriticalMelee,bEligible);
+  if(Restored>0.f){
+   LastLegendaryCriticalStaminaAt=Now;
+   Stamina=FMath::Min(MaxStamina,Stamina+Restored);
+  }
+ }
  if (bConnected) RecordPlayerPhysiqueHit(Now,Tier>=15.f);
  const bool bResolvedSwordKill = bConnected && Enemy->Health <= 0.f;
  if(bResolvedSwordKill&&HealthBefore>0.f
@@ -4712,7 +4647,12 @@ void AMoonfallHeroPawn::MeleeAttack()
   ApplyConfirmedHitFeedback(Now, Dealt, Enemy->bBoss, Enemy->Health <= 0.f);
   if (Enemy->Health > 0.f && (HitComboStage == 4 || HitComboStage == 8
       || HitComboStage == 12)) {
-   Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f));
+   const bool bLegendaryEligible=HasAuthority()&&!Enemy->ActorHasTag(FName(TEXT("MoonfallSanctuaryPractice")))
+       &&!Enemy->ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+   const float LegendaryPressure=MoonfallAttributes::LegendaryComboPosture(Now,LastLegendaryComboPostureAt,
+       HitComboStage,HasLegendaryPerk(0),bLegendaryEligible,Enemy->bBoss);
+   if(LegendaryPressure>0.f)LastLegendaryComboPostureAt=Now;
+   Enemy->ApplyPostureDamage(FMath::Clamp(HitComboFourthHitPosture, 0.f, 30.f)+LegendaryPressure);
    if (!IsValid(this) || IsActorBeingDestroyed() || !GetWorld()) return;
    if (!IsValid(Enemy) || Enemy->IsActorBeingDestroyed() || !FMath::IsFinite(Enemy->Health)) { ResetMeleeHitCombo(); return; }
    Enemy->RegisterComboMilestone(HitComboStage);
@@ -6998,17 +6938,18 @@ void AMoonfallHeroPawn::AwardExperience(int32 Amount)
  if (Level != PreviousLevel) OnHealthChanged(Health, MaxHealth);
 }
 
-int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy)
+int32 AMoonfallHeroPawn::RollEquipmentCode(bool bEliteEnemy, bool bBossEnemy, bool bRareCaptainReward)
 {
  if (!FMath::IsFinite(Health) || Health <= 0.f || Level < 1 || Level > 100) return 0;
  // Roll randomized item stats once at death; pickup is handled separately.
  // Keep boss/elite rewards meaningful: guaranteed epic for bosses, at least rare
  // for elites. Regular enemies use weighted chances with a modest level bias.
- const int32 NewTier = MoonfallAttributes::LootTier(Level,bEliteEnemy,bBossEnemy);
  const int32 LootRoll = FMath::RandRange(0, 9999);
  // Rarity uses the same owned-ring Luck budget across encounter ranks.
  LastLootRarity = MoonfallAttributes::LootRarityPrecise(Level,bEliteEnemy,bBossEnemy,LootRoll,
      GetNativeRingBonuses().LuckBps);
+ if(bRareCaptainReward&&bEliteEnemy&&!bBossEnemy)LastLootRarity=FMath::Max(3,LastLootRarity);
+ const int32 NewTier = MoonfallAttributes::EncounterLootTier(Level,bEliteEnemy,bBossEnemy,LastLootRarity);
  LastLootTier = NewTier;
  // Enemy rank influences quality, not gear slot: any enemy can drop
  // equipment for any of the nine player slots.
@@ -7284,7 +7225,12 @@ void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
 
 void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEnemy, FVector DefeatedLocation)
 {
- if (!GetWorld() || Health <= 0.f) return;
+ SpawnGroundEquipmentDropInternal(bEliteEnemy,bBossEnemy,DefeatedLocation,false);
+}
+
+void AMoonfallHeroPawn::SpawnGroundEquipmentDropInternal(bool bEliteEnemy,bool bBossEnemy,FVector DefeatedLocation,bool bRareCaptainReward)
+{
+ if (!HasAuthority() || !GetWorld() || Health <= 0.f) return;
  if (!FMath::IsFinite(Health) || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
  const int32 DropCount = bBossEnemy ? 3 : (bEliteEnemy ? 2 : 1);
  const FVector Origin = DefeatedLocation.ContainsNaN() ? GetActorLocation() : DefeatedLocation;
@@ -7293,7 +7239,7 @@ void AMoonfallHeroPawn::SpawnGroundEquipmentDrop(bool bEliteEnemy, bool bBossEne
  if (LevelId.IsNone()) return;
  TArray<FMoonfallWorldLootRecord> Drops;
  for (int32 Drop = 0; Drop < DropCount; ++Drop) {
-  const int32 ItemCode = RollEquipmentCode(bEliteEnemy, bBossEnemy);
+  const int32 ItemCode = bRareCaptainReward&&Drop==0?RollEquipmentCode(bEliteEnemy,bBossEnemy,true):RollEquipmentCode(bEliteEnemy, bBossEnemy);
   if (ItemCode <= 0) continue;
   const float Angle = 2.f * PI * static_cast<float>(Drop) / static_cast<float>(DropCount);
   const float Spread = DropCount == 1 ? 0.f : 105.f;
@@ -8183,6 +8129,12 @@ int32 AMoonfallHeroPawn::GetDungeonTreasureState(int32 Zone, int32 Dungeon, int3
 int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
  int32 Zone, int32 Dungeon, int32 Chamber, int32 LayoutSeed)
 {
+ return GetOrCreateDungeonTreasureCodeInternal(Zone,Dungeon,Chamber,LayoutSeed,false);
+}
+
+int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCodeInternal(
+ int32 Zone,int32 Dungeon,int32 Chamber,int32 LayoutSeed,bool bHiddenCache)
+{
  if (!GetWorld() || IsActorBeingDestroyed() || Level < 1 || Level > 100) return 0;
  if (Zone < 0 || Zone >= 6 || Dungeon < 0 || Dungeon >= 5
      || Chamber <= 0 || Chamber >= 13 || Health <= 0.f
@@ -8203,9 +8155,12 @@ int32 AMoonfallHeroPawn::GetOrCreateDungeonTreasureCode(
      Stream.RandRange(0, MoonfallEquipmentLayout::FullLootCategoryCount(MoonfallEquipmentLayout::ActiveSlotCount)-1),
      MoonfallEquipmentLayout::ActiveSlotCount);
  const int32 Rarity = Stream.RandRange(2, 5);
+ // Preserve the original roll and affix stream. Advanced caches improve
+ // the existing rarity distribution without changing existing saved codes.
+ const int32 RewardRarity=bHiddenCache?FMath::Min(5,FMath::Max(3,Rarity)+(Zone>=4?1:0)):Rarity;
  const int32 Affix = Stream.RandRange(0, 3);
  const int32 Tier = FMath::Clamp(Level, 1, 25);
- const int32 Code = MoonfallEquipmentLayout::EncodeFullItem(Slot,Affix,Rarity,Tier);
+ const int32 Code = MoonfallEquipmentLayout::EncodeFullItem(Slot,Affix,RewardRarity,Tier);
  const TArray<int32> Previous = DungeonTreasureStates;
  DungeonTreasureStates.SetNumZeroed(420);
  DungeonTreasureStates[Key] = Code;
@@ -9645,8 +9600,6 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
- WaterRecoveryVolume.Reset();
- WaterRecoveryShoreAt=-1.0;
  // Presentation state is transient, including forced or failed respawns.
  ClearActiveSpellFX();
  ImpactCameraOffset = 0.f;
@@ -10167,7 +10120,11 @@ void AMoonfallHeroPawn::OpenFocusedResidentContext() {
  // D-pad Up is NPC interaction when no menu is active. It must not
  // unexpectedly open talents during travel or combat with no nearby NPC.
  if (!IsValid(Resident) || !Resident->CanHeroInteract(this)) {
-  if (bWaterSwimming) TryEmergencySurface();
+  if (!bWaterSwimming) {
+   // Explicit controller interaction only; no per-frame dungeon scan.
+   for(TActorIterator<AMoonfallDungeonLayout> It(GetWorld());It;++It)
+    if(IsValid(*It)&&It->TryReturnShortcut(this))return;
+  }
   return;
  }
  // A conversation must cancel any queued swing before taking input.
@@ -10231,6 +10188,10 @@ void AMoonfallHeroPawn::CastRightMouse() {
   }
  }
  if (bHit) {
+  if(auto* Dungeon=Cast<AMoonfallDungeonLayout>(Hit.GetActor());IsValid(Dungeon)&&Dungeon->IsReturnShortcutTarget(Hit.GetComponent())){
+   Dungeon->TryReturnShortcut(this);
+   return;
+  }
   if (AMoonfallWorldNPC* Resident = Cast<AMoonfallWorldNPC>(Hit.GetActor())) {
    // A click on a civilian is never converted to a spell, even when too far.
    if (Resident->CanHeroInteract(this)) {
