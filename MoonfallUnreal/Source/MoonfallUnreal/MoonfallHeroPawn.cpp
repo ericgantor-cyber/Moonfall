@@ -5713,8 +5713,11 @@ bool AMoonfallHeroPawn::IsStrongholdTravelUnlocked(int32 Zone) const {
    &&HasDiscoveredShrine(FName(StrongholdShrineIds[Zone]));
 }
 bool AMoonfallHeroPawn::IsStrongholdTravelArmed() const {
+ const double Now=FPlatformTime::Seconds();
  return bAtlasOpen&&!bAtlasChronicleFocus&&!bQuestLogOpen&&PendingStrongholdTravelZone==AtlasSelectedRegion&&IsStrongholdTravelUnlocked(AtlasSelectedRegion)
-   &&FPlatformTime::Seconds()<StrongholdTravelConfirmAt+12.0;
+   &&FMath::IsFinite(Now)&&FMath::IsFinite(StrongholdTravelConfirmAt)&&Now>=0.0
+   &&StrongholdTravelConfirmAt>0.0&&StrongholdTravelConfirmAt-Now<=0.351
+   &&Now<StrongholdTravelConfirmAt+12.0;
 }
 void AMoonfallHeroPawn::ResetStrongholdTravelSelection(){
  PendingStrongholdTravelZone=INDEX_NONE;StrongholdTravelConfirmAt=0.0;
@@ -5752,6 +5755,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
     ||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||!IsValid(Movement)||!Movement->IsMovingOnGround()
     ||IsRecentlyInCombatForAmbientAI()||!IsStrongholdTravelUnlocked(Zone))return Reject(TEXT("TRAVEL UNAVAILABLE"));
  const double Now=FPlatformTime::Seconds();
+ if(!FMath::IsFinite(Now)||Now<0.0||!FMath::IsFinite(Now+12.35)||Now+0.35<=Now)return Reject(TEXT("INVALID TRAVEL CLOCK"));
  if(!IsStrongholdTravelArmed()){
   PendingStrongholdTravelZone=Zone;StrongholdTravelConfirmAt=Now+0.35;return true;
  }
@@ -5769,13 +5773,6 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  const FVector Origin=GetActorLocation();
  if(Target.ContainsNaN()||Origin.ContainsNaN()||Target.SizeSquared()>=1.0e14
     ||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return Reject(TEXT("INVALID DESTINATION"));
- for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
-  const auto* Enemy=*It;
-  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
-  if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
-    ||FVector::DistSquared(Enemy->GetActorLocation(),Origin)<=FMath::Square(1200.f)
-    ||FVector::DistSquared(Enemy->GetActorLocation(),Target)<=FMath::Square(1200.f))return Reject(TEXT("ENEMIES NEARBY"));
- }
  const auto* Capsule=GetCapsuleComponent();
  if(!IsValid(Capsule)||GetActorQuat().ContainsNaN())return false;
  float Radius=0.f,HalfHeight=0.f;
@@ -5792,6 +5789,13 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
     ||Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return Reject(TEXT("UNSAFE GROUND"));
  Target=Floor.ImpactPoint+FVector(0,0,HalfHeight+3.f);
  if(Target.ContainsNaN()||Target.SizeSquared()>=1.0e14||MoonfallLivingSimulation::RegionFromWorldX(Target.X)!=Zone)return Reject(TEXT("INVALID DESTINATION"));
+ for(TActorIterator<AMoonfallEnemy> It(GetWorld());It;++It){
+  const auto* Enemy=*It;
+  if(!IsValid(Enemy)||Enemy->IsActorBeingDestroyed()||Enemy->Health<=0.f)continue;
+  if(!FMath::IsFinite(Enemy->Health)||Enemy->GetActorLocation().ContainsNaN()
+    ||FVector::DistSquared(Enemy->GetActorLocation(),Origin)<=FMath::Square(1200.f)
+    ||FVector::DistSquared(Enemy->GetActorLocation(),Target)<=FMath::Square(1200.f))return Reject(TEXT("ENEMIES NEARBY"));
+ }
  const FVector Extent(Radius,Radius,HalfHeight);
  const FBox LandingBounds(Target-Extent,Target+Extent);
  for(TActorIterator<APhysicsVolume> It(GetWorld());It;++It){

@@ -42,9 +42,15 @@ constexpr int SpawnPersonality(int Requested,bool Eligible,bool Scout,unsigned A
 // Specialized strikes reuse the existing single committed attack and tell.
 // No added hit, cooldown timer, projectile or damage callback.
 struct FSpecializedStrike {int Kind;float Windup,Damage,Range;};
+// Distinct rhythms without more attacks, timers or damage callbacks.
+constexpr int StrikeCadence(int PersonalityKind,bool Ranged,bool Caster){
+ if(Ranged)return Caster?5:4;
+ return PersonalityKind==1?3:PersonalityKind==2?4:PersonalityKind==3?5:0;
+}
 constexpr FSpecializedStrike SpecializedStrike(int PersonalityKind,int Sequence,
  bool Eligible,bool Ranged,bool Caster){
- if(!Eligible||Sequence<=0||Sequence%4!=0)return {0,0.f,0.f,0.f};
+ const int Cadence=StrikeCadence(PersonalityKind,Ranged,Caster);
+ if(!Eligible||Sequence<=0||Cadence<=0||Sequence%Cadence!=0)return {0,0.f,0.f,0.f};
  if(Ranged)return Caster?FSpecializedStrike{5,1.45f,1.f,1.f}
                          :FSpecializedStrike{4,1.15f,1.1f,1.f};
  return PersonalityKind==1?FSpecializedStrike{1,1.05f,1.8f,1.f}

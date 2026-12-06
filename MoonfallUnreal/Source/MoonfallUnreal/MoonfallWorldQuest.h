@@ -29,7 +29,7 @@ struct FSelection {
 // A touched zone's incomplete quests appear before an unvisited zone's.
 // Explore/defeat stages are independent, so defeating an early boss doesn't
 // erase discovery progress. Completed quests never take visible slots.
-constexpr FSelection Select(const int* Discovered, const int* Defeated, int RequestedSlots) {
+constexpr FSelection Select(const int* Discovered, const int* Defeated, int RequestedSlots, int PreferredZone = -1) {
  FSelection Out{};
  if (!Discovered || !Defeated || RequestedSlots < 0 || RequestedSlots > MaxVisible)
   return Out;
@@ -44,10 +44,12 @@ constexpr FSelection Select(const int* Discovered, const int* Defeated, int Requ
   if (Defeated[Z] == 5) ++Out.Completed;
   else ++Out.Unfinished;
  }
- for (int Priority = 0; Priority < 2 && Out.Count < RequestedSlots; ++Priority) {
+ // Current region takes precedence, followed by started and untouched regions.
+ for (int Priority = 0; Priority < 3 && Out.Count < RequestedSlots; ++Priority) {
   for (int Z = 0; Z < ZoneCount && Out.Count < RequestedSlots; ++Z) {
    const bool Touched = Discovered[Z] > 0;
-   if (Touched != (Priority == 0)) continue;
+   const int Rank = Z == PreferredZone ? 0 : Touched ? 1 : 2;
+   if (Rank != Priority) continue;
    for (int Stage = 0; Stage < GoalsPerZone && Out.Count < RequestedSlots; ++Stage) {
     const int Goal = 2 * Z + Stage;
     const int Progress = Stage == 0 ? Discovered[Z] : Defeated[Z];
@@ -79,6 +81,23 @@ constexpr const char* Type(int Goal) {
  return Goal < 0 || Goal >= GoalCount ? "INVALID"
   : Goal % 2 == 0 ? "ENTRANCES" : "BOSSES";
 }
+// Only previously revealed treasure records count; zero means unknown,
+// not a prediction about an undiscovered room. No reward generation here.
+struct FTreasureSummary { int Unclaimed=0; int Claimed=0; };
+constexpr FTreasureSummary KnownTreasure(const int* states,int count){
+ FTreasureSummary result{};
+ if(!states||count!=12)return result;
+ for(int i=0;i<count;++i){
+  if(states[i]>0)++result.Unclaimed;
+  else if(states[i]==-1)++result.Claimed;
+ }
+ return result;
+}
+constexpr int ExampleTreasure[12]={0,-1,123,0,456,-1,0,0,0,0,0,0};
+static_assert(KnownTreasure(ExampleTreasure,12).Unclaimed==2);
+static_assert(KnownTreasure(ExampleTreasure,12).Claimed==2);
+static_assert(KnownTreasure(ExampleTreasure,11).Unclaimed==0);
+static_assert(KnownTreasure(nullptr,12).Claimed==0);
 inline constexpr int RowHeight = 25;
 inline constexpr int HeaderHeight = 23;
 constexpr int VisibleRows(float AvailableHeight, int Tracked) {

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'MoonfallUnreal/Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf'
+      - 'MoonfallUnreal/Art/Production/Rigs/SK_MF_FantasyBody_*.gltf'
       - 'MoonfallUnreal/Tools/*custom_player_physique.py'
       - 'MoonfallUnreal/Content/Python/import_custom_player_physique.py'
       - 'MoonfallUnreal/Content/Python/import_custom_player_locomotion.py'
@@ -13,7 +14,13 @@ permissions:
 jobs:
   convert-and-verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        body: [SK_MF_CustomPlayerPhysiquePilot, SK_MF_FantasyBody_Slender, SK_MF_FantasyBody_Broad, SK_MF_FantasyBody_Sturdy]
+    env:
+      MOONFALL_CUSTOM_BODY: ${{ matrix.body }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender from Ubuntu packages
@@ -36,13 +43,12 @@ jobs:
       - name: Publish verified conversion and report
         uses: actions/upload-artifact@v4
         with:
-          name: custom-player-fbx-${{ github.sha }}
+          name: custom-player-fbx-${{ matrix.body }}-${{ github.sha }}
           path: |
-            MoonfallUnreal/Saved/CustomPlayerArt/SK_MF_CustomPlayerPhysiquePilot.fbx
-            MoonfallUnreal/Saved/CustomPlayerArt/roundtrip-report.json
-            MoonfallUnreal/Saved/CustomPlayerArt/physique-comparison.svg
+            MoonfallUnreal/Saved/CustomPlayerArt/${{ matrix.body }}.fbx
+            MoonfallUnreal/Saved/CustomPlayerArt/*roundtrip-report.json
+            MoonfallUnreal/Saved/CustomPlayerArt/*physique-comparison.svg
             MoonfallUnreal/Saved/CustomPlayerArt/AN_MF_CustomPlayer_*.fbx
-            MoonfallUnreal/Saved/CustomPlayerArt/locomotion-report.json
-            MoonfallUnreal/Saved/CustomPlayerArt/animated-physique-comparison.svg
+            MoonfallUnreal/Saved/CustomPlayerArt/*locomotion-report.json
           if-no-files-found: error
           retention-days: 14

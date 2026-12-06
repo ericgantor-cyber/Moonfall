@@ -135,7 +135,11 @@ class TestNativeModalPanels(unittest.TestCase):
 
     def test_boss_and_quest_engravings_preserve_existing_progress(self):
         self.assertIn("const FLinearColor BossFoil", HUD)
-        self.assertIn("Phase<=3;++Phase", HUD)
+        self.assertIn("const int32 PhaseCount=MoonfallDivineAbilities::FormCount(TransformationGod);", HUD)
+        self.assertIn("Phase<=PhaseCount;++Phase", HUD)
+        self.assertIn("float(PhaseCount-Phase)*15.f", HUD)
+        self.assertIn("*BossTitle,Boss->BossPhase,PhaseCount", HUD)
+        self.assertNotIn("Phase<=3;++Phase", HUD)
         self.assertIn("Phase<=Boss->BossPhase", HUD)
         self.assertIn("const FLinearColor QuestFoil", HUD)
         self.assertIn("Width*Percent,16.f", HUD)

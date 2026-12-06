@@ -8,12 +8,17 @@ import math
 from itertools import product
 from pathlib import Path
 import bpy
+import os
 from mathutils import Matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "Art/Production/Rigs/SK_MF_CustomPlayerPhysiquePilot.gltf"
-FBX = ROOT / "Saved/CustomPlayerArt/SK_MF_CustomPlayerPhysiquePilot.fbx"
-REPORT = FBX.with_name("roundtrip-report.json")
+ALLOWED_BODIES = ("SK_MF_CustomPlayerPhysiquePilot", "SK_MF_FantasyBody_Slender", "SK_MF_FantasyBody_Broad", "SK_MF_FantasyBody_Sturdy")
+NAME = os.environ.get("MOONFALL_CUSTOM_BODY", ALLOWED_BODIES[0])
+if NAME not in ALLOWED_BODIES:
+    raise RuntimeError("Unknown custom body name: " + NAME)
+SOURCE = ROOT / "Art/Production/Rigs" / (NAME + ".gltf")
+FBX = ROOT / "Saved/CustomPlayerArt" / (NAME + ".fbx")
+REPORT = FBX.with_name("roundtrip-report.json" if NAME == ALLOWED_BODIES[0] else NAME + "-roundtrip-report.json")
 NAMES = ("MF_PlayerUpperBody", "MF_PlayerCore", "MF_PlayerLegs", "MF_PlayerConditioning")
 
 def inspect_pose_deformation(mesh, rig, keys, faces):

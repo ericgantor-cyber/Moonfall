@@ -4,6 +4,10 @@
 using namespace MoonfallPerformance;
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallBugBreadcrumbs.h"
 int main() {
+ assert(FreshSample(0) && FreshSample(30));
+ assert(!FreshSample(30.001) && !FreshSample(-1));
+ assert(!FreshSample(std::numeric_limits<double>::infinity()));
+ assert(!FreshSample(std::numeric_limits<double>::quiet_NaN()));
  assert(StepFrameLimit(0,1)==30 && StepFrameLimit(30,1)==60);
  assert(StepFrameLimit(60,-1)==30 && StepFrameLimit(30,-1)==0);
  assert(StepFrameLimit(75,1)==90 && StepFrameLimit(75,-1)==60);

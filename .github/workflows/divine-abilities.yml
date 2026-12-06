@@ -1,0 +1,15 @@
+name: Divine ability profile tests
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDivineAbilities.h'
+      - 'tests/cpp/test_divine_abilities.cpp'
+      - '.github/workflows/divine-abilities.yml'
+permissions:
+  contents: read
+jobs:
+  native-free:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tests/cpp/test_divine_abilities.cpp -o /tmp/divine-abilities && /tmp/divine-abilities

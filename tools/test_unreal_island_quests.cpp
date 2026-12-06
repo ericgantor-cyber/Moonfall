@@ -657,8 +657,11 @@ static void TestEnemySpecializedStrikes(){
           for(int Ranged=0;Ranged<2;++Ranged)
             for(int Caster=0;Caster<2;++Caster){
                 const auto P=SpecializedStrike(PersonalityKind,Sequence,Eligible!=0,Ranged!=0,Caster!=0);
-                const bool Active=Eligible&&Sequence>0&&Sequence%4==0
-                    &&(Ranged||(PersonalityKind>=1&&PersonalityKind<=3));
+                const int ExpectedCadence=Ranged?(Caster?5:4):
+                    PersonalityKind==1?3:PersonalityKind==2?4:PersonalityKind==3?5:0;
+                assert(StrikeCadence(PersonalityKind,Ranged!=0,Caster!=0)==ExpectedCadence);
+                const bool Active=Eligible&&Sequence>0&&ExpectedCadence>0
+                    &&Sequence%ExpectedCadence==0;
                 assert((P.Kind>0)==Active);
                 if(Active){
                     assert(P.Windup>=0.8f&&P.Windup<=1.45f);
