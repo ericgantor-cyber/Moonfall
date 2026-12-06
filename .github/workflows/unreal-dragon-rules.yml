@@ -1,0 +1,16 @@
+name: UE5 dragon rules
+on:
+  pull_request:
+    paths:
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDragons.h'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallDungeonLayout.*'
+      - 'MoonfallUnreal/Source/MoonfallUnreal/MoonfallEnemy.*'
+      - 'tools/test_unreal_dragons.cpp'
+      - '.github/workflows/unreal-dragon-rules.yml'
+  workflow_dispatch:
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tools/test_unreal_dragons.cpp -o /tmp/dragon-test && /tmp/dragon-test

@@ -4,9 +4,11 @@
 #include "MoonfallEliteTactics.h"
 #include "MoonfallSpellBook.h"
 #include "MoonfallBossPhasePolicy.h"
+#include "MoonfallAINutrition.h"
 #include "MoonfallEnemy.generated.h"
 class UStaticMeshComponent;
 class UMoonfallActorRigComponent;
+class UInstancedStaticMeshComponent;
 class AMoonfallHeroPawn;
 class AMoonfallWorldNPC;
 UCLASS()
@@ -20,12 +22,55 @@ public:
  TObjectPtr<UMoonfallActorRigComponent> CharacterRig;
  virtual void Tick(float DeltaSeconds) override;
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  // Dungeon encounter level captured on first entry. Zero preserves ordinary world scaling.
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat|Encounter")
  int32 EncounterLevelOverride = 0;
  // Only used by explicitly tagged aquatic preview encounters.
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
+ // Opt-in placed dragon boss. -1 leaves all existing enemy behavior unchanged.
+ UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Dragon", meta=(ClampMin="-1",ClampMax="45"))
+ int32 DragonProfileId = -1;
+ // Stable individual population identity; independent of species and preview contracts.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ int32 DragonPopulationId=-1;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ FText DragonTitle;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ FText DragonBehavior;
+ // Native HUD reads the committed attack rather than relying on debug drawing.
+ bool GetDragonTelegraph(float Now,FVector& Origin,FVector& Direction,float& Reach,int32& Shape,float& HalfAngle,float& HalfWidth,bool& bActive) const;
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonBehaviorChanged(FText Behavior);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Dragon")
+ bool bDragonFeeding=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bDragonHunting=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bFleeingPredator=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
+ void OnDragonHuntBite();
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonFed(float HealthRestored);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIFeeding=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIUsingFoodSource=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ int32 AIFoodDiet=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
+ void OnAIFed(float HealthRestored);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIDrinking=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ int32 AIDrinkKind=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|AI|Nutrition")
+ bool bAIUsingWaterSource=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|AI|Nutrition")
+ void OnAIDrank();
+ UFUNCTION(BlueprintImplementableEvent, Category="Combat|Dragon")
+ void OnDragonAttackTelegraphed(FName MoveId, FVector Origin, FVector Direction, float Reach, float WarningSeconds);
  float GetAquaticWarningRemaining(float Now) const;
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
@@ -59,6 +104,7 @@ public:
  FText DungeonBossTitle;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss")
  int32 DungeonBossRank = 0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss") int32 DragonProfileIndex=-1;
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Dungeon|Boss")
  void OnDungeonBossIdentityReady(FName FamilyId, FText Title, int32 Rank);
  // Fires once when a regional special warning actually begins. A Blueprint
@@ -248,6 +294,65 @@ private:
  int32 SupportWardsReceived=0;
  float SupportWardUntil=-1.f;
  float WindupEndsAt = -1.f;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DragonLeftWing;
+ UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> DragonRightWing;
+ void BuildDragonPreviewArt();
+ void UpdateDragonPreviewArt(float Now,bool bReduceMotion);
+ int32 DragonFlightMode = 0;
+ float DragonModeUntil = -1.f;
+ FVector DragonLastSeenPosition=FVector::ZeroVector;
+ float DragonLastSeenAt=-1.f;
+ float DragonDamageAlertUntil=-1.f;
+ float DragonSearchArrivedAt=-1.f;
+ FVector DragonMotionSamplePosition=FVector::ZeroVector;
+ FVector DragonObservedVelocity=FVector::ZeroVector;
+ float DragonMotionSampleAt=-1.f;
+ FVector DragonLandingGoal=FVector::ZeroVector;
+ int32 DragonLandingCandidate=0;
+ float DragonLandingRetryAt=-1.f;
+ void CancelDragonAttack();
+ void FinishDragonAbility(unsigned Family,float Now);
+
+ bool bDragonGroundedPermanently = false;
+ bool bDragonForcedLanding=false;
+ float DragonGroundHoldUntil=-1.f;
+ float DragonGroundBlockedSince=-1.f;
+ float DragonFlightBlockedSince=-1.f;
+ MoonfallAINutrition::FState AINutrition,AIHydration;
+ TWeakObjectPtr<AActor> AIFoodPortion;
+ bool bAIFoodGenerated=false;
+ FVector AIWaterBank=FVector::ZeroVector;
+ TWeakObjectPtr<AActor> AIWaterVolume;
+ float AIWaterScanAt=-1.f,AIWaterGiveUpAt=-1.f;
+ bool bAIWaterRoute=false;
+ float DragonMealDueAt=-1.f,DragonFoodScanAt=-1.f,DragonFoodGiveUpAt=-1.f,DragonMealEndsAt=-1.f;
+ TWeakObjectPtr<AActor> DragonFoodTarget;
+ TWeakObjectPtr<AActor> DragonGeneratedFood;
+ unsigned DragonPatrolIndex=4u;
+ float DragonPatrolWaitUntil=-1.f,DragonPatrolRetryAt=-1.f;
+ float DragonPatrolBestDistance=-1.f,DragonPatrolHardDeadline=-1.f;
+ bool bDragonPatrolWaiting=false;
+ bool bDragonIdleFlight=false;
+ float DragonIdleFlightReadyAt=-1.f,DragonIdleFlightUntil=-1.f;
+ int32 DragonCommittedMode = 1;
+ unsigned DragonAttackSequence = 0;
+ unsigned DragonCommittedSequence = 0;
+ int32 DragonPreviousMove = -1;
+ unsigned DragonRecentMoves=0u;
+ unsigned DragonAttackOutcomes=0u;
+ bool bDragonBreathContact=false;
+ float DragonFamilyReadyAt[3]{-1.f,-1.f,-1.f};
+ FVector DragonDiveEnd=FVector::ZeroVector;
+ float DragonDiveDeadline=-1.f;
+ bool bDragonDiveActive=false;
+ bool bDragonDiveHit=false;
+ bool bDragonExtraAirPassUsed=false;
+ int32 DragonBreathPulses=0;
+ float DragonBreathNextAt=-1.f;
+ float DragonBreathEndsAt=-1.f;
+ FVector DragonBreathOrigin=FVector::ZeroVector;
+ FVector DragonBreathDirection=FVector::ZeroVector;
+
  int32 AquaticCommittedMove = 0;
  int32 AquaticAttackSequence = 0;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
@@ -268,6 +373,18 @@ private:
  int32 DefeatAnimationStyle = 1;
  bool bDefeatAnimationShatter = false;
  void TickDefeatAnimation(float DeltaSeconds);
+ void ReleaseDragonFood();
+ bool bCarrionCreated=false;
+ bool bPredationDamage=false;
+ float LastNonPredationHitAt=-1000.f;
+ TWeakObjectPtr<AMoonfallEnemy> DragonPrey;
+ TWeakObjectPtr<AMoonfallEnemy> PerceivedPredator;
+ float PredatorFleeUntil=-1.f;
+ bool AdvancePredatorEscape(float Now,float Delta,const FVector& HeroLocation,bool Staggered);
+ void NoticePredator(AMoonfallEnemy* Predator,float Now);
+ float DragonHuntScanAt=-1.f,DragonHuntEndsAt=-1.f,DragonHuntBiteAt=-1.f;
+ bool IsEdibleWildlife() const;
+ void ReleaseDragonPrey();
  // One bounded counter-sweep opportunity after a successful elite parry.
  MoonfallEliteTactics::DefenseMemory LearnedDefense;
  float AdaptiveSweepReadyUntil = -1.f;

@@ -1533,6 +1533,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
      }
     }
    }
+   if(auto* Visitor=Cast<AMoonfallWorldNPC>(Active)){
+    Visitor->AdvanceNutrition(Now,bTalkingToVisitor||bCombatNearby||ActiveSupplyRegion>=0||Active->ActorHasTag(FName(TEXT("MoonfallBardTravel")))||!ActiveBardInn.IsNone());
+    if(!IsValid(Active)||Active->IsActorBeingDestroyed())return;
+   }
    if (MoonfallLivingSimulation::ShouldRetireAmbient(
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
     Active->Destroy();
@@ -1682,6 +1686,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       }
       const bool bTalking=Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC;
       const bool bRecruited=LocalCompanion.Get()==NPC&&IsLocalCompanionOwner(Hero);
+      NPC->AdvanceNutrition(Now,bTalking||bCombatNearby||bRecruited||ReturningCompanion.Get()==NPC||HasGuardPursuitEvidence(NPC));
+      if(!IsValid(NPC)||NPC->IsActorBeingDestroyed())return;
       if(bRecruited||ReturningCompanion.Get()==NPC)return;
       const int32 Bond=NPC->GetBondWithHero(Hero);
       if(!bPursuitBudgetUsed&&!bTalking&&HasGuardPursuitEvidence(NPC)){
@@ -1726,7 +1732,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           && NPC->LivingIntent!=TEXT("Resting after Housekeeping Shift")
           && NPC->LivingIntent!=TEXT("Sheltering Guests") && NPC->LivingIntent!=TEXT("Securing the Kitchen")
           && NPC->LivingIntent!=TEXT("Helping Guests Find Shelter")
-          && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break")
+          && NPC->LivingIntent!=TEXT("Staying Near Home") && NPC->LivingIntent!=TEXT("Meal Break") && NPC->LivingIntent!=TEXT("Drink Break")
           // Diners can exchange local small talk and urgent danger warnings.
           && NPC->LivingIntent!=TEXT("Visiting Inn") && NPC->LivingIntent!=TEXT("Returning from Inn")
           && MoonfallLivingSimulation::RegionalAllowsSocial(NPC->GetLocalRegionalDanger()))

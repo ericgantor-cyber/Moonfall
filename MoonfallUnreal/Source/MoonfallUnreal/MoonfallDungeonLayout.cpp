@@ -1,5 +1,6 @@
 #include "MoonfallSfxSubsystem.h"
 #include "MoonfallDungeonLayout.h"
+#include "MoonfallDragons.h"
 #include "MoonfallRoadLandmarks.h"
 #include "MoonfallHeroPawn.h"
 #include "MoonfallEnemy.h"
@@ -953,6 +954,14 @@ bool AMoonfallDungeonLayout::StartFinalBossChamber(AMoonfallHeroPawn* Hero)
  Boss->AttackRange = Style.AttackRange;
  Boss->AttackCooldown = Style.AttackCooldown;
  Boss->MaxPosture = Style.Posture * RankScale;
+ if(MoonfallLegacyDragons::Valid(DragonProfileIndex)){
+  const auto& Dragon=MoonfallLegacyDragons::Profiles[DragonProfileIndex];
+  Boss->DragonProfileIndex=DragonProfileIndex;
+  Boss->DungeonBossFamily=FName(UTF8_TO_TCHAR(Dragon.Id));
+  Boss->DungeonBossTitle=FText::FromString(FString::Printf(TEXT("%s | %s"),UTF8_TO_TCHAR(Dragon.Name),UTF8_TO_TCHAR(Dragon.Element)));
+  Boss->Health*=Dragon.Health;
+  Boss->AttackDamage*=Dragon.Damage;
+ }
  Boss->DungeonChamberIndex = ChamberCount-1;
  Boss->Tags.AddUnique(FName(TEXT("MoonfallDungeonBoss")));
  Boss->Tags.AddUnique(FName(TEXT("MoonfallDungeonEncounter")));

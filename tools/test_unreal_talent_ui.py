@@ -149,8 +149,13 @@ atlas_focus = pawn.split("void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {"
 assert "if (bTalentWebOpen) return;" in atlas_focus
 assert "TalentChangeBranch(" not in atlas_focus
 assert "if (!bAtlasOpen || Health <= 0.f || bOptionsOpen) return;" in atlas_focus
-assert "if (bQuestLogOpen) return;" in atlas_focus
-assert atlas_focus.index("if (bQuestLogOpen) return;") < atlas_focus.index("bAtlasChronicleFocus = !bAtlasChronicleFocus;")
+# Quest log owns Tab/R3 while open: bestiary only, never chronicle focus.
+quest_route = "if (bQuestLogOpen) {ToggleDragonBestiary();return;}"
+assert quest_route in atlas_focus
+assert atlas_focus.index(quest_route) < atlas_focus.index("bAtlasChronicleFocus = !bAtlasChronicleFocus;")
+bestiary = pawn.split("void AMoonfallHeroPawn::ToggleDragonBestiary()", 1)[1].split("\n}", 1)[0]
+assert "if(!bAtlasOpen||!bQuestLogOpen||bOptionsOpen||!FMath::IsFinite(Health)||Health<=0.f)return;" in bestiary
+assert bestiary.index("Health<=0.f)return;") < bestiary.index("bDragonBestiaryOpen=!bDragonBestiaryOpen;")
 assert 'ActionName="ChronicleFocus",Key=Tab' in inputs
 r3_mappings = [line for line in inputs.splitlines()
                if line.startswith("+ActionMappings=") and "Key=Gamepad_RightThumbstick" in line]

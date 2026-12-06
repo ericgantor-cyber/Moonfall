@@ -31,6 +31,9 @@ public:
  int32 ZoneIndex = 0;
  UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Moonfall|Dungeon")
  int32 DungeonIndex = 0;
+ // Optional original dragon encounter; -1 preserves the authored regional boss.
+ UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|Boss", meta=(ClampMin="-1",ClampMax="4"))
+ int32 DragonProfileIndex=-1;
  // Per-dungeon difficulty bounds; defaults keep the current level scaling.
  UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Moonfall|Dungeon|Difficulty",
    meta=(ClampMin="1", ClampMax="100"))

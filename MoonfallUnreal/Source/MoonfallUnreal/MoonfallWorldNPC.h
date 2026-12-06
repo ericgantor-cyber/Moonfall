@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MoonfallAINutrition.h"
 #include "TimerManager.h"
 #include "MoonfallWorldNPC.generated.h"
 
@@ -35,6 +36,8 @@ public:
  // Authored quest roles outside the native contract catalog must opt in.
  UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Combat")
  bool bEssentialQuestGiver=false;
+ UPROPERTY(EditAnywhere, Category="Moonfall|NPC|Quest", meta=(ClampMin="-1",ClampMax="45"))
+ int32 DragonContractId=-1;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
  bool IsProtectedResident() const;
  UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Combat")
@@ -81,6 +84,34 @@ public:
  bool bAllowLocalScoutGuidance=true;
  // Refreshed by the existing budgeted world pulse, not per-frame Tick.
  void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
+ void AdvanceNutrition(float Now,bool bOccupied);
+ bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
+ int32 GetInnPortions(float Now) const;
+ void RecordInnService(int32 Service,float Now);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Inn")
+ int32 InnGuestsServed=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Inn")
+ void OnInnServiceCompleted(int32 Service);
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bEatingMeal=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bUsingFoodSource=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 FoodDiet=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 MealsEaten=0;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Nutrition")
+ void OnMealFinished();
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bDrinking=false;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 DrinkKind=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ int32 DrinksTaken=0;
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Nutrition")
+ bool bUsingWaterSource=false;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Nutrition")
+ void OnDrinkFinished();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  int32 LocalWelfareScore=0;
  int32 GetLocalRegionalDanger() const;
@@ -88,6 +119,13 @@ public:
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ MoonfallAINutrition::FState Nutrition,Hydration;
+ int32 InnStockCycle=-1,InnPortionsRemaining=12;
+ TWeakObjectPtr<AActor> FoodPortion;
+ bool bFoodGenerated=false;
+ FVector NearbyDrinkBank=FVector::ZeroVector;
+ TWeakObjectPtr<AActor> NearbyDrinkVolume;
+ float NextDrinkSourceScanAt=-1.f;
  FName AmbientSocialReaction=NAME_None;
  double AmbientSocialReactionUntil=0.0;
  FName LastPatronPresentationCue=NAME_None;

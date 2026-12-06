@@ -1,0 +1,31 @@
+#pragma once
+#include <cmath>
+#include "MoonfallMoney.h"
+namespace MoonfallInn {
+ enum class EService {Meal,Drink,Rest,Feast};
+ struct FService {int Price;float Health,Mana,Stamina;int Portions;};
+ constexpr FService Service(int Id){
+  return Id==0?FService{35,.25f,0.f,.35f,1}:Id==1?FService{20,0.f,.35f,.20f,1}:
+         Id==2?FService{120,.70f,.70f,.70f,0}:Id==3?FService{85,.45f,.35f,.50f,2}:FService{};
+ }
+ constexpr int Count=4;
+ constexpr int Capacity=12;
+ constexpr int Cycle(float Now){return Now>=0.f&&Now<100000000.f?int(Now/180.f):-1;}
+ constexpr int Stock(int StoredCycle,int Remaining,int Current){
+  return Current<0?0:StoredCycle!=Current?Capacity:Remaining<0?0:Remaining>Capacity?Capacity:Remaining;
+ }
+ constexpr MoonfallMoney::Coins Quote(int Id,int Standing,int Welfare,int Danger){
+  const auto S=Service(Id);if(S.Price<=0)return 0;
+  const int Supply=Danger>=65?125:Welfare<=-30?115:Welfare>=30?90:100;
+  return (MoonfallMoney::Coins(S.Price)*MoonfallMoney::ReputationPricePercent(Standing)*Supply+9999)/10000;
+ }
+ inline float Gain(float Current,float Maximum,float Fraction){
+  if(!std::isfinite(Current)||!std::isfinite(Maximum)||!std::isfinite(Fraction)||Current<0.f||Maximum<=0.f||Current>Maximum||Fraction<=0.f)return 0.f;
+  const float Amount=Maximum*Fraction;
+  return Maximum-Current<Amount?Maximum-Current:Amount;
+ }
+ inline bool ValidResource(float Current,float Maximum){return std::isfinite(Current)&&std::isfinite(Maximum)&&Current>=0.f&&Maximum>0.f&&Current<=Maximum;}
+ constexpr bool Available(int Id,int Remaining,int Standing,int Danger){
+  const auto S=Service(Id);return S.Price>0&&Standing>-50&&Danger<85&&Remaining>=S.Portions;
+ }
+}
