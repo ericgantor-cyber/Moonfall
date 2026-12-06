@@ -582,21 +582,32 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
   if(!Previous.IsNone()&&IsValid(CharacterRig))CharacterRig->StopPresentationCue(Previous);
   if(IsActorBeingDestroyed())return;
  }
- if(DesiredCue.IsNone()||bActivityCueCompleted||!IsValid(CharacterRig)
+ if(DesiredCue.IsNone()||!IsValid(CharacterRig)
     ||!CharacterRig->bRigAvailable||CharacterRig->VisualTier==EMoonfallRigVisualTier::Minimal)return;
- // The retry window begins only when the resident becomes visible enough
- // to play. Never restart a successful one-shot on subsequent pulses.
+ const FTCHARToUTF8 BaseCue(*DesiredCue.ToString());
+ const bool bRepeat=MoonfallNpcPolicy::RepeatAmbientActivity(BaseCue.Get(),LivingIntent==TEXT("On Duty"));
+ if(bActivityCueCompleted){
+  if(!bRepeat||!MoonfallNpcPolicy::AmbientRepeatReady(Now,NextActivityCueAttempt))return;
+  // Never interrupt an active gesture even when the repeat interval expires.
+  if(!ActiveActivityPresentationCue.IsNone()&&CharacterRig->IsPresentationCuePlaying(ActiveActivityPresentationCue))return;
+  ActiveActivityPresentationCue=NAME_None;
+  bActivityCueCompleted=false;
+  ActivityCueRetryUntil=-1.0;
+  NextActivityCueAttempt=-1.0;
+ }
+ // Existing retry window starts only for visible rigs; repeatable gestures
+ // reopen it after cooldown without emitting the base activity sound again.
  if(ActivityCueRetryUntil<0.0){
   ActivityCueRetryUntil=Now+3.0;
   NextActivityCueAttempt=Now;
  }
- if(Now>ActivityCueRetryUntil){bActivityCueCompleted=true;return;}
+ if(Now>ActivityCueRetryUntil){bActivityCueCompleted=true;NextActivityCueAttempt=Now+12.0;return;}
  if(Now<NextActivityCueAttempt)return;
  NextActivityCueAttempt=Now+0.5;
  // Select an optional authored montage only at the existing activity attempt.
  // Keep the original desired cue for sound, transition and retry bookkeeping.
  FName PlaybackCue=DesiredCue;
- const FTCHARToUTF8 BaseCue(*DesiredCue.ToString()),StableId(*ResidentId.ToString());
+ const FTCHARToUTF8 StableId(*ResidentId.ToString());
  const char* Variant=MoonfallNpcPolicy::ActivityVariant(BaseCue.Get(),
      static_cast<unsigned>(MoonfallLivingSimulation::Phase(Now,60.f)),
      MoonfallWorldPolicy::ResidentPersonalitySeed(StableId.Get()),LivingIntent==TEXT("On Duty"));
@@ -604,11 +615,12 @@ void AMoonfallWorldNPC::RefreshActivityPresentation(FName DesiredCue,double Now)
   const FName Candidate(UTF8_TO_TCHAR(Variant));
   if(CharacterRig->HasPresentationCue(Candidate))PlaybackCue=Candidate;
  }
- if(!CharacterRig->HasPresentationCue(PlaybackCue)){bActivityCueCompleted=true;return;}
+ if(!CharacterRig->HasPresentationCue(PlaybackCue)){bActivityCueCompleted=true;NextActivityCueAttempt=Now+12.0;return;}
  // PlayPresentationCue refuses to interrupt any existing montage.
  if(CharacterRig->PlayPresentationCue(PlaybackCue)&&!IsActorBeingDestroyed()){
   ActiveActivityPresentationCue=PlaybackCue;
   bActivityCueCompleted=true;
+  NextActivityCueAttempt=Now+12.0;
  }
 }
 int32 AMoonfallWorldNPC::GetInnPortions(float Now) const {
