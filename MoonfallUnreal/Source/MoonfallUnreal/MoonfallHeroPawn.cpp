@@ -346,6 +346,7 @@ bool AMoonfallHeroPawn::CanOpenRunePanel() const{
  return CanChangeRunes()&&!InventorySearchOverlay.IsValid();
 }
 void AMoonfallHeroPawn::ToggleRunePanel(){
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){bRunePanelOpen=false;RunePanelFeedback.Reset();return;}
  if(!CanOpenRunePanel())return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
@@ -2305,12 +2306,14 @@ void AMoonfallHeroPawn::ControllerSprintOrSearchRelease(){
  EndSprint();
  if(!bRuneSearchPress)return;
  bRuneSearchPress=false;
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(!bInventoryOpen||HasRingNavigationFocus())return;
  if(FPlatformTime::Seconds()-RuneSearchPressedAt>=0.45){ToggleRunePanel();return;}
  TGuardValue<bool> Entry(bInventorySearchControllerEntry,true);
  OpenInventorySearch();
 }
 void AMoonfallHeroPawn::OpenInventorySearch() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(!CanOpenInventorySearch()||InventorySearchOverlay.IsValid()||!GetWorld())return;
  auto* PC=Cast<APlayerController>(Controller);
@@ -2952,6 +2955,7 @@ bool AMoonfallHeroPawn::HitTestInventoryBagDropSurface() const
 }
 
 void AMoonfallHeroPawn::ZoomCameraIn() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){StepRunePanelChoice(-1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
@@ -2975,6 +2979,7 @@ void AMoonfallHeroPawn::ZoomCameraIn() {
  CameraDistance = FMath::Clamp((FMath::IsFinite(CameraDistance) ? CameraDistance : 450.f) - 65.f, 250.f, 850.f);
 }
 void AMoonfallHeroPawn::ZoomCameraOut() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen()){StepRunePanelChoice(1);return;}
  if (bTalentWebOpen) {
   bTalentRespecArmed=false;
@@ -5684,6 +5689,7 @@ void AMoonfallHeroPawn::ResetQuestTracking() {
  ManualQuestMask={};
 }
 void AMoonfallHeroPawn::ToggleAtlasChronicleFocus() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(bInventoryOpen&&!bCharacterStatsOpen&&!bSpellBookOpen){CycleInventoryRarityFilter();return;}
  // Tab / R3 belongs to the Atlas reader; talent branches use their own controls.
  if (bTalentWebOpen) return;
@@ -5926,6 +5932,7 @@ void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
  if (bInventoryOpen && !bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())SalvageInventoryItem(InventorySelection);
 }
 void AMoonfallHeroPawn::InventorySalvage() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
@@ -6106,6 +6113,7 @@ bool AMoonfallHeroPawn::ReforgeInventoryItemAffix(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::ReforgeSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ReforgeInventoryItemAffix(InventorySelection);
@@ -6161,6 +6169,7 @@ bool AMoonfallHeroPawn::AscendInventoryItemRarity(int32 InventoryIndex)
 
 void AMoonfallHeroPawn::AscendSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())AscendInventoryItemRarity(InventorySelection);
@@ -6205,6 +6214,7 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
 
 void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ForgeInventoryItemLevels(InventorySelection, 5);
@@ -6212,6 +6222,7 @@ void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 
 void AMoonfallHeroPawn::UpgradeSelectedInventoryItem()
 {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return;
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())UpgradeInventoryItem(InventorySelection);
@@ -7700,6 +7711,7 @@ void AMoonfallHeroPawn::SetAutoLootEnabled(bool bEnabled)
 }
 
 void AMoonfallHeroPawn::EquipBestInventoryAction() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if(IsRunePanelOpen())return; if (!bCharacterStatsOpen && !bSpellBookOpen) EquipBestInventoryUpgrades(); }
 
 int32 AMoonfallHeroPawn::GetEquipmentUpgradeScore(int32 InventoryIndex) const
@@ -8485,6 +8497,7 @@ void AMoonfallHeroPawn::TalentMove(int32 TierDirection,int32 RowDirection) {
  bTalentRespecArmed=false;
 }
 void AMoonfallHeroPawn::TalentChangeBranch(int32 Direction) {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if (!bTalentWebOpen)return;
  if (Direction!=1 && Direction!=-1)return;
  const int NextBranch=(FMath::Clamp(TalentWebBranch,0,2)+(Direction>0?1:2))%3;
@@ -8519,6 +8532,7 @@ void AMoonfallHeroPawn::TalentSpendSelected() {
  SpendTalentPoint(TalentWebSelected);
 }
 void AMoonfallHeroPawn::TalentConfirmRespec() {
+ if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
  if (!bTalentWebOpen || !GetWorld() || Health<=0.f || !FMath::IsFinite(Health)
      || IsActorBeingDestroyed() || bWorldProgressLoadInProgress || bPersistentSaveWritesBlocked)return;
  // Reset button / LT requests or cancels; only the separate confirm action commits.
@@ -10952,6 +10966,8 @@ void AMoonfallHeroPawn::ToggleMasterMenuFocus(){
  if(!MoonfallMasterMenu::ValidPage(Current))return;
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  bTalentRespecArmed=false;
+ // A pending L3 search press belongs to the old page, not the overlay.
+ bRuneSearchPress=false;
  MasterMenuFocusOwner=Current;MasterMenuFocusSelection=Current;
 }
 bool AMoonfallHeroPawn::StepMasterMenuFocus(int32 Direction){
@@ -10991,9 +11007,10 @@ bool AMoonfallHeroPawn::HandleMasterMenuPointer(){
  if(!MoonfallMasterMenu::ValidPage(Page))return false;
  const auto* PC=Cast<APlayerController>(Controller);
  int32 W=0,H=0;float X=0,Y=0;
- if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return false;
- PC->GetViewportSize(W,H);
  const bool bFocused=GetMasterMenuFocusPage()!=INDEX_NONE;
+ // A focused overlay owns the click even if the pointer is unavailable.
+ if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return bFocused;
+ PC->GetViewportSize(W,H);
  const auto Layout=bFocused?MoonfallMasterMenu::FocusLayout(W,H):MoonfallMasterMenu::Resolve(W,H,Page);
  const int32 Target=Layout.Hit(X,Y);
  if(Target<0)return bFocused;
