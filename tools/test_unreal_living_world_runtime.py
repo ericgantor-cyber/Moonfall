@@ -743,31 +743,22 @@ int main(){
                           "bBoss||bElite","TakeMeleeDamage(Amount)"):
             self.assertIn(condition,native)
 
-    def test_v27_companion_rank_uses_earned_bond_without_new_save_state(self):
+    def test_removed_companion_rank_has_no_live_rewards(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
-        self.assertIn("CompanionRank(Scout->GetBondWithHero(Hero))",mode)
-        self.assertIn("CompanionStrikeDamage(Rank,Role)",mode)
-        self.assertIn("TryCompanionSupportStrike(StrikeDamage)",mode)
-        self.assertIn("CompanionRank(Resident->GetBondWithHero(Hero))",hud)
-        self.assertIn("Bond rank %d / 3",hud)
-        self.assertIn("EndGuard();\n  RecentCompanionAssistTarget.Reset()",hero)
+        self.assertIn("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now){ }",mode)
+        self.assertNotIn("CompanionRank(Scout->GetBondWithHero(Hero))",mode)
+        self.assertNotIn("Bond rank %d / 3",hud)
 
-    def test_v27_companion_specialization_is_explicit_and_trust_gated(self):
+    def test_removed_companion_specialization_cannot_be_selected(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        role=mode.split("bool AMoonfallUnrealGameMode::SetLocalCompanionRole(",1)[1].split(
-            "bool AMoonfallUnrealGameMode::DismissLocalCompanion(",1)[0]
-        for guard in ("IsLocalCompanionOwner(Hero)","IsRecentlyInCombatForAmbientAI()",
-                      "CanHeroInteract(Hero)","Rank<2","GetFactionReputation"):
-            self.assertIn(guard,role)
-        self.assertIn("LocalCompanionRole=Role",role)
-        self.assertIn("Mode->SetLocalCompanionRole(this,Next)",hero)
-        self.assertIn('TEXT("Balanced | Switch to Protector")',hud)
-        self.assertIn('TEXT("Protector | Switch to Striker")',hud)
-        self.assertIn('TEXT("Striker | Switch to Balanced")',hud)
+        self.assertIn("bool AMoonfallUnrealGameMode::SetLocalCompanionRole(AMoonfallHeroPawn* Hero,EMoonfallCompanionRole Role){ return false; }",mode)
+        self.assertNotIn("Mode->SetLocalCompanionRole(this,Next)",hero)
+        self.assertNotIn("Balanced | Switch to Protector",hud)
+        self.assertNotIn("Protector | Switch to Striker",hud)
+        self.assertNotIn("Striker | Switch to Balanced",hud)
 
     def test_v27_veteran_perks_are_earned_and_preserve_posture_authority(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -783,81 +774,44 @@ int main(){
         self.assertIn("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now){ }",mode)
         self.assertNotIn("CompanionRank==3",hud)
 
-    def test_v27_companion_talent_page_has_direct_selection_and_safe_back(self):
+    def test_removed_companion_talent_page_cannot_open(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
-        header=(SRC/"MoonfallHeroPawn.h").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        choose=hero.split("bool AMoonfallHeroPawn::ChooseResidentContextAction(",1)[1].split(
-            "// Bounded, persistent faction relationship API.",1)[0]
-        self.assertIn("bool bResidentCompanionTalents=false",header)
-        self.assertIn("if(bResidentCompanionTalents)return 5;",hero)
-        self.assertIn("Mode->GetLocalCompanion()==Resident?9:3;",hero)
         self.assertIn("345.f+53.f*(GetResidentContextVisualRowCount()-3)",hero)
-        self.assertIn("if(Choice==4){bResidentCompanionTalents=true;ResidentContextSelection=0;return true;}",choose)
-        self.assertIn("if(Choice==3){bResidentCompanionTalents=false;bResidentCompanionTraining=false;ResidentContextSelection=0;return true;}",choose)
-        self.assertIn("if(Choice<0||Choice>2)return false;",choose)
-        self.assertIn("TalentMode->GetLocalCompanion()==Resident",choose)
-        self.assertIn("TalentMode->SetLocalCompanionRole(this,static_cast<EMoonfallCompanionRole>(Choice))",choose)
         self.assertIn("bResidentCompanionMenu=false;bResidentCompanionTalents=false;bResidentCompanionTraining=false;",hero)
-        self.assertLess(choose.index("if(bResidentCompanionTalents)"),choose.index("OfferResidentQuest(this)"))
-        self.assertIn("FString Names[9]",hud)
-        self.assertIn('TEXT("COMPANION TALENTS | Select a path")',hud)
-        self.assertIn("Rank>=(Path==0?1:2)",hud)
-        self.assertIn('TEXT("Perk at 100 trust")',hud)
-        self.assertIn("EffectiveCompanionRole(Rank",hud)
+        self.assertNotIn("bResidentCompanionTalents=true;ResidentContextSelection=0",hero)
+        self.assertNotIn("COMPANION TALENTS | Select a path",hud)
 
-    def test_v27_companion_training_budget_prerequisites_and_ui(self):
+    def test_legacy_training_policy_is_bounded_but_runtime_disabled(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
-        train=mode.split("bool AMoonfallUnrealGameMode::TrainLocalCompanionTalent(",1)[1].split(
-            "bool AMoonfallUnrealGameMode::ResetLocalCompanionTalents(",1)[0]
-        for guard in ("IsLocalCompanionOwner(Hero)","IsRecentlyInCombatForAmbientAI()",
-                      "CanHeroInteract(Hero)","GetFactionReputation","TrainCompanion(LocalCompanionTraining"):
-            self.assertIn(guard,train)
-        self.assertIn("if(Next==LocalCompanionTraining)return false;",train)
-        self.assertIn("LocalCompanionTraining=Next",train)
+        self.assertIn("bool AMoonfallUnrealGameMode::TrainLocalCompanionTalent(AMoonfallHeroPawn* Hero,int32 Node){ return false; }",mode)
+        self.assertIn("bool AMoonfallUnrealGameMode::ResetLocalCompanionTalents(AMoonfallHeroPawn* Hero){ return false; }",mode)
+        self.assertNotIn("TrainingMode->TrainLocalCompanionTalent(this",hero)
+        self.assertNotIn("TrainingMode->ResetLocalCompanionTalents(this)",hero)
+        self.assertNotIn("Train active path",hud)
+        self.assertNotIn("Refund all training",hud)
         self.assertIn("CompanionNodeCount=9",policy)
         self.assertIn("CompanionPointsSpent(mask)>=CompanionPointBudget(rank)",policy)
         self.assertIn("CompanionNodeRank(mask,node-1)>0",policy)
         self.assertIn("CompanionPointsSpent(mask)>CompanionPointBudget(rank)",policy)
-        self.assertIn("TrainingMode->TrainLocalCompanionTalent(this",hero)
-        self.assertIn("TrainingMode->ResetLocalCompanionTalents(this)",hero)
-        self.assertIn('TEXT("Train active path")',hud)
-        self.assertIn('TEXT("Refund all training")',hud)
-        self.assertIn("TRAINING | %d / %d points spent",hud)
-        self.assertIn("ActiveCompanionTraining(LocalCompanionTraining,Rank,Role,7)",mode)
 
-    def test_v27_companion_profiles_are_saved_validated_and_transactional(self):
+    def test_legacy_companion_profiles_are_validated_and_retired(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         save=(SRC/"MoonfallPersistentSave.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         self.assertIn("Version = 17",save)
         self.assertIn("TMap<FName,int32> CompanionProfiles",save)
-        self.assertIn("Save->CompanionProfiles = CompanionProfiles;",hero)
+        self.assertIn("Save->CompanionProfiles.Reset();",hero)
         self.assertIn("CompanionProfiles.Reset();",hero)
-        self.assertIn("if(Save->Version>=14)CompanionProfiles=Save->CompanionProfiles;",hero)
         self.assertIn("Save->CompanionProfiles.Num()>MoonfallQuestJournal::ResidentCount",hero)
         self.assertIn("CompanionProfiles.Num()>MoonfallQuestJournal::ResidentCount",hero)
-        transaction=hero.split("bool AMoonfallHeroPawn::CommitCompanionProfile(",1)[1].split(
-            "bool AMoonfallHeroPawn::ChangeResidentBond(",1)[0]
-        self.assertIn("HasAuthority()",transaction)
-        self.assertIn("IsNamedMoonfallResident(ResidentId)",transaction)
-        self.assertIn("ValidCompanionProfile(Profile)",transaction)
-        self.assertIn("if(!SaveWorldProgress())",transaction)
-        self.assertIn("CompanionProfiles.Add(ResidentId,static_cast<int32>(Previous))",transaction)
-        recruit=mode.split("bool AMoonfallUnrealGameMode::RecruitLocalCompanion(",1)[1].split(
-            "float AMoonfallUnrealGameMode::ConsumeLocalCompanionCover(",1)[0]
-        self.assertIn("Hero->GetCompanionProfile(Resident->ResidentId)",recruit)
-        self.assertIn("Profile&MoonfallWorldPolicy::CompanionTrainingMask",recruit)
-        for method,next_method,mutation in (
-            ("SetLocalCompanionRole","TrainLocalCompanionTalent","LocalCompanionRole=Role"),
-            ("TrainLocalCompanionTalent","ResetLocalCompanionTalents","LocalCompanionTraining=Next"),
-            ("ResetLocalCompanionTalents","DismissLocalCompanion","LocalCompanionTraining=0")):
-            section=mode.split("bool AMoonfallUnrealGameMode::"+method+"(",1)[1].split(
-                "bool AMoonfallUnrealGameMode::"+next_method+"(",1)[0]
-            self.assertLess(section.index("CommitCompanionProfile"),section.index(mutation))
+        self.assertIn("bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){return false;}",hero)
+        self.assertIn("bool AMoonfallUnrealGameMode::SetLocalCompanionRole(AMoonfallHeroPawn* Hero,EMoonfallCompanionRole Role){ return false; }",mode)
+        self.assertIn("bool AMoonfallUnrealGameMode::TrainLocalCompanionTalent(AMoonfallHeroPawn* Hero,int32 Node){ return false; }",mode)
+        self.assertIn("bool AMoonfallUnrealGameMode::ResetLocalCompanionTalents(AMoonfallHeroPawn* Hero){ return false; }",mode)
 
     def test_relationship_writes_validate_raw_records_and_preserve_zero_entries(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
@@ -895,76 +849,41 @@ int main(){
         self.assertNotIn("const auto Mood=MoonfallWorldPolicy::ResolveMood",npc)
         self.assertIn("Bond,false,false);",mode)
 
-    def test_v27_follower_navigation_commands_and_recovery(self):
+    def test_follower_navigation_helpers_remain_bounded_but_unused(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        self.assertIn("PulseFollower,0.2f,true",mode)
+        self.assertIn("void AMoonfallUnrealGameMode::PulseFollower(){ }",mode)
         self.assertIn("ClearTimer(FollowerPulseTimer)",mode)
-        self.assertIn("if(bRecruited||ReturningCompanion.Get()==NPC)return;",mode)
-        self.assertIn("AdvanceFollowerToward(Hero->GetActorLocation(),Now,180.f)",mode)
-        self.assertIn("AdvanceFollowerToward(Returning->AuthoredHomeLocation,Now,40.f)",mode)
-        self.assertIn("AdvanceFollowerToward(OrderedFollowerDestination,Now,45.f)",mode)
+        self.assertNotIn("PulseFollower,0.2f,true",mode)
+        self.assertNotIn("Mode->OrderCompanionMove(this",hero)
+        self.assertNotIn("Mode->ReviveLocalCompanion(this)",hero)
+        self.assertNotIn("Revive companion",hud)
+        self.assertNotIn("Move ahead",hud)
         self.assertIn("NextFollowerPathAt=Now+1.f",npc)
         self.assertIn("FindPathToLocationSynchronously",npc)
         self.assertIn("Ground.ImpactNormal.Z<0.65",npc)
         self.assertIn("AddActorWorldOffset(Move,true)",npc)
-        self.assertIn("Scout->CompanionHealth-Cover",mode)
-        self.assertIn("Scout->bCompanionDowned=true",mode)
-        self.assertIn("Scout->CompanionHealth=50.f",mode)
-        self.assertIn("Mode->OrderCompanionMove(this",hero)
-        self.assertIn("Mode->ReviveLocalCompanion(this)",hero)
-        self.assertIn('TEXT("Move ahead")',hud)
-        self.assertIn('TEXT("Revive companion")',hud)
 
-    def test_v27_companion_equipment_transfer_is_owned_and_transactional(self):
+    def test_legacy_companion_equipment_is_preserved_without_trade(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         save=(SRC/"MoonfallPersistentSave.h").read_text()
-        hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
-        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         self.assertIn("Version = 17",save)
         self.assertIn("TMap<FName,FMoonfallCompanionGearRecord> CompanionGear",save)
         self.assertIn("Save->CompanionGear = CompanionGear;",hero)
         self.assertIn("Save->CompanionGear.Num()>MoonfallQuestJournal::ResidentCount",hero)
         self.assertIn("if(Save->Version>=15)CompanionGear=Save->CompanionGear;",hero)
-        trade=hero.split("bool AMoonfallHeroPawn::TradeCompanionGear(",1)[1].split(
-            "uint32 AMoonfallHeroPawn::GetCompanionProfile(",1)[0]
-        for guard in ("HasAuthority()","CanHeroInteract(this)","IsRecentlyInCombatForAmbientAI()",
-                      "Mode->GetLocalCompanion()!=Resident","CanRemoveFullCopy(Code,Worn,","ProtectedCodes.Contains(Code)","!HasBagRoom()"):
-            self.assertIn(guard,trade)
-        self.assertIn("InventoryItemCodes.RemoveAt(Index)",trade)
-        self.assertIn("InventoryItemCodes.Add(Old)",trade)
-        self.assertIn("if(!SaveWorldProgress())",trade)
-        self.assertIn("InventoryItemCodes=PreviousBag",trade)
-        self.assertIn("CompanionGear.Add(Id,Previous)",trade)
-        self.assertIn("TradeCompanionGear(Resident,Choice%3,Choice>=3)",hero)
-        self.assertIn('TEXT("Trade equipment")',hud)
-        self.assertIn("GetCompanionGearTier(Scout->ResidentId,0)",mode)
-        self.assertIn("GetCompanionGearTier(Scout->ResidentId,1)",mode)
+        self.assertIn("bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn){return false;}",hero)
+        self.assertNotIn("TradeCompanionGear(Resident,Choice%3,Choice>=3)",hero)
 
-    def test_v27_companion_threat_is_event_driven_and_bounded(self):
+    def test_legacy_threat_events_have_no_companion_effect(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
-        header=(SRC/"MoonfallUnrealGameMode.h").read_text()
-        self.assertIn("TWeakObjectPtr<AMoonfallEnemy> CompanionThreat",header)
-        self.assertIn("!bBoss&&!bElite&&!bSanctuaryPractice&&bCanSeeHero",enemy)
         self.assertIn("Mode->ReportCompanionThreat(Hero,this,Now)",enemy)
-        report=mode.split("void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[1].split(
-            "void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[0]
-        for guard in ("IsLocalCompanionOwner(Hero)","Enemy->bBoss||Enemy->bElite",
-                      "LocalCompanion->bCompanionDowned","CanReportCompanionThreat",
-                      "Now-CompanionThreatAt<=2.f","CompanionThreat=Enemy;CompanionThreatAt=Now"):
-            self.assertIn(guard,report)
-        self.assertNotIn("TActorIterator",report)
-        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split(
-            "bool AMoonfallUnrealGameMode::SetLocalCompanionStance(",1)[0]
-        self.assertLess(strike.index("GetRecentCompanionAssistTarget(Age)"),strike.index("Enemy=CompanionThreat.Get()"))
-        self.assertIn("Age<0.f||Age>2.f",strike)
-        self.assertIn("Enemy->TryCompanionSupportStrike(StrikeDamage)",strike)
-        self.assertIn("LocalCompanionStance==EMoonfallCompanionStance::Follow&&bFreshThreat)TryLocalCompanionStrike(Hero,Now)",mode)
-        self.assertIn("FreshCompanionThreat(Now,CompanionThreatAt,Threat->Health",mode)
-        self.assertIn("CompanionThreat.Reset();CompanionThreatAt=-1000.f",mode)
+        self.assertIn("void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now){ }",mode)
+        self.assertIn("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now){ }",mode)
+        self.assertNotIn("CompanionThreat=Enemy;CompanionThreatAt=Now",mode)
 
     def test_removed_companion_recovery_cannot_restore_vitals(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -1031,74 +950,37 @@ int main(){
         self.assertEqual(mode.count("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* Hero){ return false; }"),1)
         self.assertEqual(mode.count("float AMoonfallUnrealGameMode::GetCompanionAbilityRemaining() const{ return 0.f; }"),1)
 
-    def test_v27_companion_tactics_and_active_abilities(self):
+    def test_removed_companion_tactics_have_no_runtime_activation(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
-        ability=mode.split("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(",1)[1].split(
-            "void AMoonfallUnrealGameMode::ReportCompanionThreat(",1)[0]
-        for guard in ("IsLocalCompanionOwner(Hero)","Scout->bCompanionDowned","Scout->CanHeroInteract(Hero)",
-                      "CanActivateCompanionAbility","CompanionAbilityCooldown","GetCompanionGearTier(Scout->ResidentId,2)"):
-            self.assertIn(guard,ability)
-        self.assertIn("Scout->CompanionHealth+25.f",ability)
-        self.assertIn("Now+(Role==1?6.f:8.f)",ability)
-        self.assertIn("bPrecisionBurst?8.f:0.f",mode)
-        self.assertIn("if(bPrecisionBurst&&CompanionAbilityRole==LocalCompanionRole&&LocalCompanionRole==EMoonfallCompanionRole::Striker)\n  CompanionAbilityEndsAt=-1000.f",mode)
-        self.assertIn("SelectCompanionTactic",mode)
-        for label in ("Intercepting","Flanking","Withdrawing"):
-            self.assertIn('TEXT("'+label+'")',mode)
-        for label in ("Second Wind","Brace","Precision Burst"):
-            self.assertIn('TEXT("'+label+'")',hud)
-        self.assertIn("Mode->ActivateLocalCompanionAbility(this)",hero)
-        self.assertIn("GetCompanionAbilityRemaining()",hud)
+        self.assertIn("bool AMoonfallUnrealGameMode::ActivateLocalCompanionAbility(AMoonfallHeroPawn* Hero){ return false; }",mode)
+        self.assertIn("float AMoonfallUnrealGameMode::GetCompanionAbilityRemaining() const{ return 0.f; }",mode)
+        self.assertNotIn("Mode->ActivateLocalCompanionAbility(this)",hero)
+        self.assertNotIn("Second Wind",hud)
+        self.assertNotIn("Precision Burst",hud)
         self.assertIn("CompanionAbilityCooldown",policy)
 
-    def test_companion_commands_reject_invalid_hero_before_save(self):
+    def test_removed_companion_commands_reject_all_heroes(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
-        for method in ("CommitCompanionParty", "CommitCompanionProfile"):
-            body=hero.split("bool AMoonfallHeroPawn::"+method+"(",1)[1].split("\n}",1)[0]
-            before_save=body.split("SaveWorldProgress()",1)[0]
-            for guard in ("HasAuthority()", "IsActorBeingDestroyed()", "!FMath::IsFinite(Health)", "Health<=0.f"):
-                self.assertIn(guard,before_save)
-        owner=mode.split("bool AMoonfallUnrealGameMode::IsLocalCompanionOwner(",1)[1].split("\n}",1)[0]
-        self.assertIn("!Hero->IsActorBeingDestroyed()",owner)
-        self.assertIn("FMath::IsFinite(Hero->Health)",owner)
-        dismiss=mode.split("bool AMoonfallUnrealGameMode::DismissLocalCompanion(",1)[1].split("\n}",1)[0]
-        self.assertLess(dismiss.index("Hero->CommitCompanionParty(Next)"),dismiss.index("LocalCompanion.Reset()"))
+        self.assertIn("bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next){return false;}",hero)
+        self.assertIn("bool AMoonfallHeroPawn::CommitCompanionProfile(FName ResidentId,uint32 Profile){return false;}",hero)
+        self.assertIn("bool AMoonfallUnrealGameMode::IsLocalCompanionOwner(const AMoonfallHeroPawn* Hero) const { return false; }",mode)
+        self.assertIn("bool AMoonfallUnrealGameMode::DismissLocalCompanion(AMoonfallHeroPawn* Hero){ return false; }",mode)
 
-    def test_v27_companion_party_persistence_and_restoration(self):
+    def test_legacy_party_schema_is_retained_without_restoring_companions(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         save=(SRC/"MoonfallPersistentSave.h").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         self.assertIn("Version = 17",save)
         self.assertIn("FMoonfallCompanionPartyRecord CompanionParty",save)
-        self.assertIn("Save->CompanionParty = CompanionParty;",hero)
-        self.assertIn("CompanionParty=Save->Version>=16?Save->CompanionParty:FMoonfallCompanionPartyRecord{}",hero)
-        commit=hero.split("bool AMoonfallHeroPawn::CommitCompanionParty(",1)[1].split("void AMoonfallHeroPawn::UpdateCompanionVitals(",1)[0]
-        self.assertIn("ValidCompanionParty",commit)
-        self.assertIn("if(!SaveWorldProgress()){CompanionParty=Previous;return false;}",commit)
-        restore=mode.split("void AMoonfallUnrealGameMode::TryRestoreCompanionParty(",1)[1].split("void AMoonfallUnrealGameMode::SyncCompanionVitals(",1)[0]
-        for guard in ("IsCompanionPartyRestoreReady()","LocalCompanion.IsValid()","LivingResidents",
-                      "if(Match)return","Match->GetBondWithHero(Hero)<60",
-                      "AttachCompanionParty(Hero,Match,Saved.Stance,Saved.Health)"):
-            self.assertIn(guard,restore)
-        self.assertNotIn("SpawnActor",restore)
-        recruit=mode.split("bool AMoonfallUnrealGameMode::RecruitLocalCompanion(",1)[1].split("void AMoonfallUnrealGameMode::AttachCompanionParty(",1)[0]
-        duplicate_guard="IsValid(Other)&&Other!=Resident&&!Other->IsActorBeingDestroyed()&&Other->ResidentId==Resident->ResidentId"
-        self.assertIn(duplicate_guard,recruit)
-        self.assertLess(recruit.index(duplicate_guard),recruit.index("Hero->CommitCompanionParty(Next)"))
-        saved_slot_guard="!Hero->IsCompanionPartyRestoreReady()||(!Next.ResidentId.IsNone()&&Next.ResidentId!=Resident->ResidentId)"
-        self.assertIn(saved_slot_guard,recruit)
-        self.assertLess(recruit.index(saved_slot_guard),recruit.index("Next.Health="))
-        self.assertLess(recruit.index(saved_slot_guard),recruit.index("Hero->CommitCompanionParty(Next)"))
-        self.assertIn("TryRestoreCompanionParty(Hero);",mode)
-        self.assertIn("Resident->bCompanionDowned=Health<=0.f",mode)
-        self.assertIn("CompanionAbilityReadyUtc-FDateTime::UtcNow().ToUnixTimestamp()",mode)
-        self.assertIn("Next.AbilityReadyUtc=CompanionAbilityReadyUtc",mode)
-        self.assertIn("SyncCompanionVitals(Hero);",mode)
-        self.assertIn("if(!Hero->CommitCompanionParty(Next))return false;",mode)
+        self.assertIn("Save->CompanionParty = FMoonfallCompanionPartyRecord{};",hero)
+        self.assertIn("CompanionParty=FMoonfallCompanionPartyRecord{};",hero)
+        self.assertIn("bool AMoonfallHeroPawn::CommitCompanionParty(const FMoonfallCompanionPartyRecord& Next){return false;}",hero)
+        self.assertIn("void AMoonfallUnrealGameMode::TryRestoreCompanionParty(AMoonfallHeroPawn* Hero){ }",mode)
+        self.assertNotIn("TryRestoreCompanionParty(Hero);",mode)
 
     def test_v27_follower_catchup_requires_safe_ground_and_sustained_separation(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
@@ -1114,31 +996,18 @@ int main(){
                       "bFollowerWaypointValid=false"):
             self.assertIn(guard,recovery)
         self.assertLess(recovery.index("OverlapAnyTestByObjectType"),recovery.index("TeleportTo(Destination"))
-        self.assertIn("LocalCompanionStance==EMoonfallCompanionStance::Follow&&!bFollowerMoveOrdered",mode)
-        self.assertIn("if(!bRecoverySafe)FollowerSeparatedAt=-1.f",mode)
-        self.assertIn("CanRecoverFollower(Separation,Now-FollowerSeparatedAt,true)",mode)
-        self.assertIn("NextFollowerCatchupAt=Now+5.f",mode)
+        self.assertIn("void AMoonfallUnrealGameMode::PulseFollower(){ }",mode)
+        self.assertNotIn("NextFollowerCatchupAt=Now+5.f",mode)
         self.assertIn("distanceSquared>=1800.0*1800.0",policy)
         self.assertIn("separatedSeconds>=8.0",policy)
         self.assertIn("std::numeric_limits<int64>::max()",social)
 
-    def test_v27_companion_gear_and_recovery_regressions(self):
+    def test_legacy_follower_movement_bounds_and_disabled_trade(self):
         hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        trade=hero.split("bool AMoonfallHeroPawn::TradeCompanionGear(",1)[1].split(
-            "bool AMoonfallHeroPawn::CommitCompanionParty(",1)[0]
-        self.assertIn("BestScore=GetItemPower(Old)",trade)
-        self.assertIn("Score=GetItemPower(Code)",trade)
-        self.assertIn("if(Score>BestScore)",trade)
-        self.assertIn("Worn[I]=GetRawEquipmentSlotCode(I)",trade)
-        self.assertIn("CanRemoveFullCopy(Code,Worn,",trade)
-        self.assertIn("ProtectedCodes.Contains(Code)",trade)
-        self.assertLess(trade.index("CanRemoveFullCopy"),trade.index("InventoryItemCodes.RemoveAt(Index)"))
-        self.assertIn("if(!bFreshThreat&&!Hero->IsRecentlyInCombatForAmbientAI())",mode)
-        self.assertIn("||Hero->bResidentContextOpen){FollowerSeparatedAt=-1.f;return;}",mode)
-        self.assertIn("!FMath::IsFinite(Scout->CompanionHealth)",mode)
-        self.assertIn("&& !bFreshThreat".replace(" ",""),mode.replace(" ",""))
+        self.assertIn("bool AMoonfallHeroPawn::TradeCompanionGear(AMoonfallWorldNPC* Resident,int32 Slot,bool bReturn){return false;}",hero)
+        self.assertIn("void AMoonfallUnrealGameMode::PulseFollower(){ }",mode)
         self.assertIn("Distance<=StopDistance&&bSameFloor",npc)
         self.assertIn("FMath::Abs(GetActorLocation().Z-Goal.Z)<=150.0",npc)
         self.assertIn("FMath::Max(0.0,Distance-StopDistance)",npc)
@@ -2682,13 +2551,12 @@ int main(){
         self.assertIn("NextResponseAt=Now+12.f",policy)
 
 
-    def test_companion_learns_bounded_defensive_priority(self):
+    def test_legacy_defensive_learning_policy_is_not_dispatched(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         policy=(SRC/"MoonfallLivingWorldPolicy.h").read_text()
-        self.assertIn("Memory.Observe(Now);",mode)
-        self.assertIn("Memory.PreferDefense(Now,Role)",mode)
-        self.assertIn("ThreatAge>=0.f&&ThreatAge<=2.f&&CanAssist(LearnedThreat,ThreatAge)",mode)
-        self.assertIn("CompanionLearnedThreatAt=-1.0;CompanionLearnedThreatCount=0;",mode)
+        self.assertIn("void AMoonfallUnrealGameMode::ReportCompanionThreat(AMoonfallHeroPawn* Hero,AMoonfallEnemy* Enemy,float Now){ }",mode)
+        self.assertNotIn("Memory.Observe(Now);",mode)
+        self.assertNotIn("Memory.PreferDefense(Now,Role)",mode)
         self.assertIn("(role==0||role==1)&&Count>=2",policy)
         self.assertIn("now-LastAt<1.0",policy)
         self.assertIn("now-LastAt<=8.0",policy)
@@ -2749,20 +2617,16 @@ int main(){
         self.assertIn("Bond,false,false);",mode)
         self.assertNotIn("if(bRecruited||ReturningCompanion.Get()==NPC)return;",mode)
  
-    def test_companion_reconciliation_uses_bounded_navigation_and_valid_threats(self):
+    def test_legacy_navigation_helpers_are_bounded_and_strike_is_inert(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        strike=mode.split("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(",1)[1].split("\n}",1)[0]
-        self.assertIn("CanCompanionSupportOffensively(Scout->CompanionHealth)",strike)
-        self.assertIn("!CanAssist(Enemy,Age)",strike)
-        self.assertEqual(strike.count("LineTraceSingleByChannel("),1)
+        self.assertIn("void AMoonfallUnrealGameMode::TryLocalCompanionStrike(AMoonfallHeroPawn* Hero,float Now){ }",mode)
         move=npc.split("bool AMoonfallWorldNPC::AdvanceFollowerToward(",1)[1].split("bool AMoonfallWorldNPC::TrySafeFollowerCatchup(",1)[0]
         self.assertEqual(move.count("LineTraceSingleByChannel("),3)
         self.assertEqual(move.count("FindPathToLocationSynchronously("),1)
         self.assertIn("FollowerStepBudget(Remaining,FollowerLastStep",move)
         self.assertIn("FollowerBlockedSteps>=7?2:FollowerBlockedSteps+1",move)
         self.assertIn("FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
-        self.assertIn("CompanionTravelFormation(Velocity.SizeSquared2D()",mode)
 
     def test_pack_coordination_isolates_floors_and_practice_actors(self):
         enemy=(SRC/"MoonfallEnemy.cpp").read_text()
