@@ -10342,6 +10342,7 @@ AMoonfallWorldNPC* AMoonfallHeroPawn::GetNearestResidentNPC() const {
 void AMoonfallHeroPawn::CloseResidentContext() {
  if(GetWorld())if(auto* Audio=GetWorld()->GetSubsystem<UMoonfallSfxSubsystem>())Audio->StopDialogue(this);
  ClearInnConfirmation();bInnDrinksMenu=false;
+ CachedInnPantry.Reset();CachedPantryFocus.Reset();NextPantryLookup=0.0;
  bResidentTopicsMenu=false;ResidentActiveTopic=INDEX_NONE;bConfirmCourtshipEnd=false;
  // Never depend on actor lifetime for menu cleanup: streaming or destruction
  // can invalidate the NPC pointer without closing the active input modal.
@@ -10670,10 +10671,50 @@ FString AMoonfallHeroPawn::GetArcaneMealStatus() const {
  const TCHAR* Effect=Meal==8?TEXT("Mana regen +25%"):Meal==9?TEXT("Spell hits +8%"):Meal==10?TEXT("Stamina regen +20%"):TEXT("Regen +15%");
  return FString::Printf(TEXT("%s | %ds"),Effect,FMath::CeilToInt(GetArcaneMealSecondsRemaining()));
 }
+AMoonfallWorldNPC* AMoonfallHeroPawn::ResolveInnPantry() const {
+ auto* Resident=FocusedResident.Get();
+ if(!GetWorld()||!IsValid(Resident)||Resident->IsActorBeingDestroyed()||Resident->bResidentDefeated)return nullptr;
+ if(CanOpenInnServices())return Resident;
+ if(!CanOpenCookServices())return nullptr;
+ FString ParentId=Resident->ResidentId.ToString();
+ if(!ParentId.RemoveFromEnd(TEXT("_cook"),ESearchCase::IgnoreCase))return nullptr;
+ const FName ParentInn(*ParentId);
+ const double Now=FPlatformTime::Seconds();
+ if(CachedPantryFocus.Get()!=Resident){
+  CachedPantryFocus=Resident;CachedInnPantry.Reset();NextPantryLookup=0.0;
+ }
+ auto* Cached=CachedInnPantry.Get();
+ if(IsValid(Cached)&&!Cached->IsActorBeingDestroyed()&&!Cached->bResidentDefeated&&Cached->IsInnkeeper()
+    &&Cached->GetWorld()==GetWorld()&&Cached->ResidentId==ParentInn&&Cached->SettlementId==Resident->SettlementId
+    &&Now<NextPantryLookup)return Cached;
+ if(Now<NextPantryLookup&&!Cached)return nullptr;
+ CachedInnPantry.Reset();NextPantryLookup=Now+0.5;
+ if(auto* Mode=GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>())
+  CachedInnPantry=Mode->FindInnPantry(ParentInn,Resident->SettlementId);
+ return CachedInnPantry.Get();
+}
+FString AMoonfallHeroPawn::GetInnPantryStatus() const {
+ const auto* Owner=ResolveInnPantry();
+ if(!IsValid(Owner)||!GetWorld())return TEXT("PANTRY | Unavailable");
+ const double Now=GetWorld()->GetTimeSeconds();
+ const int32 Cycle=MoonfallInn::Cycle(Now);
+ if(Cycle<0)return TEXT("PANTRY | Unavailable");
+ const int32 Stock=Owner->GetInnPortions(Now);
+ const int32 Seconds=FMath::CeilToInt(FMath::Clamp((Cycle+1)*180.0-Now,0.0,180.0));
+ return FString::Printf(TEXT("PANTRY %d/%d | Restock %ds"),Stock,MoonfallInn::Capacity,Seconds);
+}
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!MoonfallInnkeeper::ValidService(Choice)||(!CanOpenInnServices()&&!(CanOpenCookServices()&&MoonfallInnkeeper::IsArcaneMeal(Choice))))return FString();
+ const auto* Owner=ResolveInnPantry();
+ const int32 StockService=Choice==4?2:MoonfallInnkeeper::IsDrink(Choice)?1:MoonfallInnkeeper::IsArcaneMeal(Choice)?3:0;
+ const TCHAR* Name=InnMenuName(FocusedResident->ResidentId,Choice);
+ if(!IsValid(Owner)||!GetWorld())return FString::Printf(TEXT("%s | Unavailable"),Name);
+ const double Now=GetWorld()->GetTimeSeconds();
+ if(MoonfallInn::Cycle(Now)<0)return FString::Printf(TEXT("%s | Unavailable"),Name);
+ if(Owner->GetInnPortions(Now)<MoonfallInn::Service(StockService).Portions)
+  return FString::Printf(TEXT("%s | Sold out"),Name);
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
-   InnMenuName(FocusedResident->ResidentId,Choice),MoonfallInnkeeper::Price(Choice));
+   Name,MoonfallInnkeeper::Price(Choice));
 }
 bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  using namespace MoonfallInnkeeper;
@@ -10702,20 +10743,7 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  // The expanded menu keeps its own prices and effects, but consumes the
  // shared pantry stock used by the living-world innkeeper.
  const int32 StockService=Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0;
- AMoonfallWorldNPC* PantryOwner=Resident;
- if(CanOpenCookServices()){
-  FString ParentId=Resident->ResidentId.ToString();
-  if(!ParentId.RemoveFromEnd(TEXT("_cook"),ESearchCase::IgnoreCase))return Fail(TEXT("Kitchen pantry unavailable."));
-  const FName ParentInn(*ParentId);
-  PantryOwner=nullptr;
-  for(TActorIterator<AMoonfallWorldNPC> It(GetWorld());It;++It){
-   auto* Inn=*It;
-   if(IsValid(Inn)&&!Inn->IsActorBeingDestroyed()&&!Inn->bResidentDefeated&&Inn->IsInnkeeper()
-      &&Inn->ResidentId==ParentInn&&Inn->SettlementId==Resident->SettlementId){
-    PantryOwner=Inn;break;
-   }
-  }
- }
+ AMoonfallWorldNPC* PantryOwner=ResolveInnPantry();
  if(!IsValid(PantryOwner)||PantryOwner->IsActorBeingDestroyed()||PantryOwner->bResidentDefeated
     ||!PantryOwner->IsInnkeeper()||MoonfallInn::Cycle(DrinkNow)<0)return Fail(TEXT("Inn pantry unavailable."));
  if(PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions)
