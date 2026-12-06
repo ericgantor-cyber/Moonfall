@@ -1736,7 +1736,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
       NPC->AdvanceLivingRoutine(Now,HeroLocation,
           Hero->bResidentContextOpen && Hero->FocusedResident.Get()==NPC,
           Bond,bGuide,bHold,GatheringPoint,InnEventLeads.FindRef(NPC->SettlementId)==NPC,
-          GatheringPoint?InnPantries.FindRef(NPC->SettlementId).Get():nullptr);
+          InnPantries.FindRef(NPC->SettlementId).Get());
       if (!bCombatNearby && !Hero->bResidentContextOpen && !bTalking && NPC->bUsePersonalityRoutines && !NPC->ResidentId.IsNone()
           && !NPC->SettlementId.IsNone()
           && MoonfallLivingSimulation::ReactionFor(MoonfallLivingSimulation::ERole::Citizen,
