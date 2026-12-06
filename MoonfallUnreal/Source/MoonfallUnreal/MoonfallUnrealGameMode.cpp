@@ -75,9 +75,21 @@ void AMoonfallUnrealGameMode::NotifySupplyCaravanHit(const AMoonfallHeroPawn* He
   RegionalPressure[ActiveSupplyRegion]=MoonfallLivingSimulation::ClampPressure(RegionalPressure[ActiveSupplyRegion]+4);
   RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterRaid(RegionalTradeStrain[ActiveSupplyRegion]);
  }
- ActiveSupplyRegion=INDEX_NONE;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ ActiveSupplyRegion=INDEX_NONE;bActiveSupplyRelief=false;ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
  Trader->LivingIntent=TEXT("Caravan attacked");
+}
+void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute(){
+ // The region is the pending-delivery token. Consume it first so an
+ // expired or externally removed actor cannot charge the market twice.
+ const int32 FailedRegion=ActiveSupplyRegion;
+ const bool bRelief=bActiveSupplyRelief;
+ ActiveSupplyRegion=INDEX_NONE;
+ bActiveSupplyRelief=false;
+ if(FailedRegion>=0&&FailedRegion<DungeonZoneCount)
+  RegionalTradeStrain[FailedRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(RegionalTradeStrain[FailedRegion],bRelief);
+ ActiveSupplyDestination=FVector::ZeroVector;ActiveSupplyInitialDistance=0.f;
+ SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
 }
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
  return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&!Trader->bCaravanRaided
@@ -85,7 +97,7 @@ bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trad
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
    &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
    &&!Trader->GetActorLocation().ContainsNaN()
-   &&MoonfallSupplyEscort::Offer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
+   &&MoonfallSupplyEscort::FeasibleOffer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
       FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
@@ -1191,10 +1203,9 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  // a fixed SetLifeSpan that could destroy a conversation or active fight.
  if (AActor* Active=ActiveAmbientEncounter.Get()) {
   if (!IsValid(Active) || Active->IsActorBeingDestroyed()) {
+   ResolveFailedSupplyRoute();
    ActiveAmbientEncounter.Reset();
    ActiveAmbientExpiresAt=-1.f;
-   ActiveSupplyRegion=INDEX_NONE;
-   SupplyEscortOwner.Reset();
   } else {
    // Conversations and active nearby battles hold their event open.
    // A missing/dead hero cannot hold an expired event indefinitely.
@@ -1295,12 +1306,16 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
          &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(CurrentHero,AfterMove),
             CurrentHero.Z-AfterMove.Z);
        const bool bRelief=Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan")));
+       bActiveSupplyRelief=false;
        RegionalTradeStrain[DeliveredRegion]=bRelief
          ?MoonfallLivingSimulation::TradeStrainAfterReliefDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete)
          :MoonfallLivingSimulation::TradeStrainAfterDelivery(RegionalTradeStrain[DeliveredRegion],bEscortComplete);
        SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
        SupplyEscortLastNearbyAt=-1.f;
        if(bEscortComplete)RegionalPressure[DeliveredRegion]=MoonfallLivingSimulation::DeliveredSupplyPressure(RegionalPressure[DeliveredRegion]);
+       // Close the attackable cargo state before the persistent reward callback.
+       // A delivered merchant has no cargo left to raid even if saving fails.
+       Trader->bSupplyCaravan=false;
        bool bDeedCommitted=false;
        const bool bPaid=bEscortComplete&&Hero->AwardSupplyEscortCoins(DeliveredRegion,bRelief,&bDeedCommitted);
        // Payment is a persistent transaction; revalidate before writing
@@ -1312,7 +1327,6 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
           ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero||!FMath::IsFinite(Hero->Health)||Hero->Health<=0.f)return;
        Trader->LivingIntent=TEXT("Delivery complete");
        // Cargo was delivered regardless of whether the personal save committed.
-       Trader->bSupplyCaravan=false;
        Trader->Greeting=FText::FromString(bPaid?TEXT("Escort complete. Your delivery payment has been credited.")
          :bDeedCommitted?TEXT("Escort complete. Your good deed has been recorded.")
          :bEscortComplete?TEXT("The delivery arrived, but your personal reward could not be saved.")
@@ -1325,13 +1339,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
            Now,ActiveAmbientExpiresAt,bTalkingToVisitor,bNearbyMonsterBattle)) {
     // A route that never arrived affects supplies once. Raids and completed
     // deliveries already clear the active region and cannot be counted again.
-    if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount){
-     if(const auto* Trader=Cast<AMoonfallWorldNPC>(Active);IsValid(Trader)&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided){
-      RegionalTradeStrain[ActiveSupplyRegion]=MoonfallLivingSimulation::TradeStrainAfterFailure(
-         RegionalTradeStrain[ActiveSupplyRegion],Trader->ActorHasTag(FName(TEXT("MoonfallReliefCaravan"))));
-     }
-     ActiveSupplyRegion=INDEX_NONE;
-    }
+    ResolveFailedSupplyRoute();
     Active->Destroy();
     ActiveAmbientEncounter.Reset();
     ActiveAmbientExpiresAt=-1.f;
@@ -1340,9 +1348,8 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
    }
   }
  } else {
+  ResolveFailedSupplyRoute();
   ActiveAmbientExpiresAt=-1.f;
-  ActiveSupplyRegion=INDEX_NONE;
-   SupplyEscortOwner.Reset();
  }
  if(!LocalCompanion.IsValid()||!CompanionOwner.IsValid()
      ||(bHeroReady&&CompanionOwner.Get()!=Hero)){
@@ -1675,6 +1682,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
  Spawned->SetLifeSpan(0.f);
  ActiveAmbientEncounter=Spawned;
  ActiveSupplyRegion=INDEX_NONE;
+ bActiveSupplyRelief=false;
  ActiveSupplyDestination=FVector::ZeroVector;
  ActiveSupplyInitialDistance=0.f;SupplyEscortLastNearbyAt=-1.f;
  SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
@@ -1687,6 +1695,7 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(bReliefCaravan)Trader->Tags.AddUnique(FName(TEXT("MoonfallReliefCaravan")));
    }
    ActiveSupplyRegion=Region;
+   bActiveSupplyRelief=bReliefCaravan;
    ActiveSupplyDestination=FVector(DestinationX,SpawnPosition.Y,SpawnPosition.Z);
    ActiveSupplyInitialDistance=FMath::Abs(DestinationX-SpawnPosition.X);
   }
