@@ -28,6 +28,22 @@ constexpr const char* ServiceCue(ServiceRole role,unsigned shift,unsigned reside
  default:return "";
  }
 }
+// Optional authored variations. Empty means use the established base cue.
+// Stable across each minute, with two variation slots and one base slot.
+enum class Gesture { None, Work, Socialize, Idle, Attentive, GuardWatch, ScoutSurvey };
+constexpr const char* GestureVariant(Gesture gesture,unsigned phase,unsigned residentHash) {
+ const unsigned slot=(phase%3u+residentHash%3u)%3u;
+ if(slot==0u)return "";
+ switch(gesture){
+ case Gesture::Work:return slot==1u?"Routine.Work.Sweep":"Routine.Work.Inspect";
+ case Gesture::Socialize:return slot==1u?"Routine.Socialize.Laugh":"Routine.Socialize.Listen";
+ case Gesture::Idle:return slot==1u?"Routine.Idle.Stretch":"Routine.Idle.LookAround";
+ case Gesture::Attentive:return slot==1u?"Routine.Attentive.Nod":"Routine.Attentive.Wave";
+ case Gesture::GuardWatch:return slot==1u?"Routine.Guard.Scan":"Routine.Guard.CheckGear";
+ case Gesture::ScoutSurvey:return slot==1u?"Routine.Scout.CheckMap":"Routine.Scout.Scan";
+ default:return "";
+ }
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
