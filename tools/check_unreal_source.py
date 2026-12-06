@@ -135,6 +135,21 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("bManualQuestTracking=false;",reset)
         self.assertIn("ManualQuestMask={};",reset)
 
+    def test_regional_quest_map_focus_is_navigation_only(self):
+        focus=self.hero_cpp.split("void AMoonfallHeroPawn::ToggleQuestLog()",1)[1].split("void AMoonfallHeroPawn::StepQuestLog(",1)[0]
+        self.assertIn("if(bQuestLogOpen&&!HasWaterProfessionsPage())",focus)
+        self.assertIn("MapFocusRegion(GetActiveQuestMask(),QuestLogSelection)",focus)
+        self.assertIn("ResetStrongholdTravelSelection();",focus)
+        self.assertIn("AtlasSelectedRegion=Zone;",focus)
+        self.assertIn("bAtlasChronicleFocus=false;",focus)
+        self.assertIn("AtlasPanY=-2500.f;",focus)
+        self.assertLess(focus.index("MapFocusRegion("),focus.index("QuestLogSelection=0;"))
+        self.assertNotIn("SetActorLocation",focus)
+        self.assertNotIn("SaveWorldProgress",focus)
+        self.assertNotIn("ManualQuestMask",focus)
+        self.assertIn("J::MapFocusRegion(Active,Selected)>=0",self.hud)
+        self.assertIn('bMapFocus?TEXT("FOCUS"):TEXT("MAP")',self.hud)
+
     def test_automatic_quest_hud_and_journal_use_same_region_and_slot_budget(self):
         hero=self.hero_cpp.split("AMoonfallHeroPawn::GetTrackedQuestMask() const",1)[1].split("void AMoonfallHeroPawn::ToggleQuestLog()",1)[0]
         tracker=self.hud.split("// World-wide quest tracker,",1)[1].split("// Compact circular resource HUD",1)[0]
