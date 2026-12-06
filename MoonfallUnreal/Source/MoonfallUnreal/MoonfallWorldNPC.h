@@ -86,6 +86,7 @@ public:
  // Refreshed by the existing budgeted world pulse, not per-frame Tick.
  void RefreshLocalWelfare(const AMoonfallHeroPawn* Hero,float Now);
  void AdvanceNutrition(float Now,bool bOccupied,bool bPreferInnMeal=false,bool bPreferInnDrink=false);
+ bool HasDeferredInnVisit(float Now,bool bDrink) const;
  bool IsInnkeeper() const {return SocialRole==FName(TEXT("Innkeeper"))&&!bAmbientVisitor;}
  int32 GetInnPortions(float Now) const;
  bool RecordInnService(int32 Service,float Now,bool bNotify=true);
