@@ -47,5 +47,16 @@ int main(){
   for(const char* base:{"Inn.Cook","Inn.Serve","Inn.Eat","Resident.Rest","Resident.Eat","Guard.ReadReport","Forge.Hammer"})
    assert(std::string_view(ActivityVariant(base,phase,seed,true)).empty());
  }
+ for(int bond=-100;bond<=100;++bond)for(unsigned phase=0;phase<12;++phase)for(unsigned seed=0;seed<8;++seed){
+  const std::string_view cue=BondGreeting(bond,phase,seed);
+  assert(cue==BondGreeting(bond,phase+2,seed));
+  assert(cue==BondGreeting(bond,phase,seed+2));
+  assert(cue.empty()==(bond<25||(bond<50&&(phase%2u+seed%2u)%2u==0u)));
+  if(!cue.empty())assert(cue.substr(0,18)=="Routine.Attentive.");
+  ++checks;
+ }
+ assert(std::string_view(BondGreeting(25,1,0))=="Routine.Attentive.FamiliarNod");
+ assert(std::string_view(BondGreeting(50,1,0))=="Routine.Attentive.FriendlyWave");
+ assert(std::string_view(BondGreeting(75,0,0))=="Routine.Attentive.WarmGreeting");
  std::cout<<checks<<" policy cases passed\n";
 }
