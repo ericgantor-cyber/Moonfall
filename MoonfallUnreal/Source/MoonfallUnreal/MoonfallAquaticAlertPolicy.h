@@ -12,6 +12,7 @@ namespace MoonfallAquaticAlert
         double DistanceSq=0.0;
         float Reach=0.f;
         unsigned Identity=0;
+        bool InEnvelope=false;
     };
     inline bool Valid(const FCandidate& C)
     {
@@ -31,6 +32,7 @@ namespace MoonfallAquaticAlert
     {
         if(!Valid(A)) return false;
         if(!Valid(B)) return true;
+        if(A.InEnvelope!=B.InEnvelope) return A.InEnvelope;
         if(Near(A)!=Near(B)) return Near(A);
         if(A.Remaining!=B.Remaining) return A.Remaining<B.Remaining;
         if(A.DistanceSq!=B.DistanceSq) return A.DistanceSq<B.DistanceSq;

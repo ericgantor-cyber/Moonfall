@@ -31,6 +31,7 @@ public:
  UPROPERTY(EditInstanceOnly, Category="Combat|Aquatic", meta=(ClampMin="0",ClampMax="5"))
  int32 AquaticProfileId = 0;
  float GetAquaticWarningRemaining(float Now) const;
+ bool IsWithinAquaticWarningEnvelope(float Now,const FVector& Target) const;
  int32 GetAquaticPhase() const;
  int32 GetAquaticCommittedMove() const { return AquaticCommittedMove; }
  float GetMaxHealthAtSpawn() const { return MaxHealthAtSpawn; }

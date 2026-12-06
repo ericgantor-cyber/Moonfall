@@ -113,6 +113,11 @@ float AMoonfallEnemy::GetAquaticWarningRemaining(float Now) const {
      || !FMath::IsFinite(Health) || !FMath::IsFinite(Now) || !FMath::IsFinite(WindupEndsAt)) return 0.f;
  return FMath::Max(0.f, WindupEndsAt - Now);
 }
+bool AMoonfallEnemy::IsWithinAquaticWarningEnvelope(float Now,const FVector& Target) const {
+ if(GetAquaticWarningRemaining(Now)<=0.f||Target.ContainsNaN()||GetActorLocation().ContainsNaN())return false;
+ return MoonfallAquatic::Hits(MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove),
+     Target-GetActorLocation(),LockedAttackDirection);
+}
 int32 AMoonfallEnemy::GetAquaticPhase() const {
  return MoonfallAquatic::Phase(AquaticProfileId, MaxHealthAtSpawn > 0.f ? Health / MaxHealthAtSpawn : 1.f);
 }

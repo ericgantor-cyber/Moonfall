@@ -10,6 +10,12 @@ bool FMoonfallAquaticAlertTest::RunTest(const FString& Parameters)
     const FCandidate CloseSlow{1.f,10000.0,180.f,1u};
     const FCandidate CloseFast{0.2f,20000.0,180.f,2u};
     const FCandidate FarFast{0.1f,250000.0,180.f,3u};
+    const FCandidate InsideSlow{1.2f,30000.0,180.f,4u,true};
+    const FCandidate OutsideFast{0.1f,10000.0,180.f,5u,false};
+    TestTrue(TEXT("Current attack envelope takes priority"),Prefer(InsideSlow,OutsideFast));
+    TestFalse(TEXT("Outside arc cannot replace active envelope"),Prefer(OutsideFast,InsideSlow));
+    TestTrue(TEXT("Earlier impact wins within envelope"),Prefer({0.2f,30000.0,180.f,6u,true},InsideSlow));
+    TestFalse(TEXT("Expired envelope ignored"),Prefer({0.f,0.0,180.f,0u,true},InsideSlow));
     TestTrue(TEXT("Near threat before distant threat"),Prefer(CloseSlow,FarFast));
     TestTrue(TEXT("Earlier impact before nearer slow threat"),Prefer(CloseFast,CloseSlow));
     TestFalse(TEXT("Distant warning cannot replace near threat"),Prefer(FarFast,CloseFast));

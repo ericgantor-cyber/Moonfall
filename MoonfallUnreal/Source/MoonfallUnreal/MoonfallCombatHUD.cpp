@@ -4572,7 +4572,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const float Remaining=E->GetAquaticWarningRemaining(WorldTime);
    if (Remaining>0.f) {
     const auto Move=MoonfallAquatic::Move(E->AquaticProfileId,E->GetAquaticCommittedMove());
-    const MoonfallAquaticAlert::FCandidate Candidate{Remaining,DistSq,Move.Reach,E->GetUniqueID()};
+    const MoonfallAquaticAlert::FCandidate Candidate{Remaining,DistSq,Move.Reach,E->GetUniqueID(),
+        E->IsWithinAquaticWarningEnvelope(WorldTime,HeroLocation)};
     if (MoonfallAquaticAlert::Prefer(Candidate,AquaticAlert)) {
      AquaticTarget=E;
      AquaticAlert=Candidate;
@@ -4614,7 +4615,8 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
   const TCHAR* Defense=Move.bUnblockable?TEXT("UNBLOCKABLE"):TEXT("BLOCKABLE");
   HudText(FString::Printf(TEXT("%s | %s"),Geometry,Defense),FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
-  HudText(bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),Ink,X+8.f,Y+58.f,nullptr,0.70f);
+  HudText(FString::Printf(TEXT("%s | %s"),bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),
+      AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC")),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
  // Fixed high-contrast text, no flashing or extra world scan. Boss alerts take priority.
  if (MoonfallOmniattack::ValidAngle(NearbySwordTell)
