@@ -3179,10 +3179,16 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("PartnerWords(false,100,true,true,0)==RomanticExchange::None",policy)
         action=hero.split("FString AMoonfallHeroPawn::ChooseCourtshipAction(",1)[1].split("FString AMoonfallHeroPawn::GetResidentTopicReply(",1)[0]
         words=action.split("if(Choice>=6){",1)[1].split("if(Choice==0){",1)[0]
-        for token in ("RomanticWordsAllowed", "GetEmotionalState", "ChoosesAffection", "LastCourtshipActionAt=Now", "RecordAffectionCooldown", "RomanticReply", "PresentAffection"):
+        for token in ("RomanticWordsAllowed", "GetEmotionalState", "ChoosesRomanticConversation", "LastCourtshipActionAt=Now", "RecordAffectionCooldown", "RomanticReply", "PresentAffection"):
             self.assertIn(token,words)
         for token in ("SaveWorldProgress", "CourtshipStage=", "CourtshipDates|=", "ChangeResidentBond"):
             self.assertNotIn(token,words)
+        self.assertIn("RomanticReply(Choice,Roll,Profile.Kind)",words)
+        self.assertIn("RomanticConversationWillingness",policy)
+        self.assertIn("!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0)",policy)
+        self.assertIn("const bool bMutualWords=bRomantic&&bSafeGesture",mode)
+        self.assertIn("ChoosesRomanticConversation(SpeakerProfile,TouchTrust,3",mode)
+        self.assertIn("ChoosesRomanticConversation(ListenerProfile,TouchTrust,3",mode)
         self.assertIn("PartnerWords(bRomantic,Mutual,",mode)
         self.assertIn("Words==RomanticExchange::Love",mode)
         self.assertIn("FString Names[10]",hud)
