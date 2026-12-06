@@ -1335,7 +1335,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   // Preserve longer stagger recovery and cap invalid cooldown tuning.
   const int32 RegionalRecoveryMove=bBoss&&!DungeonBossFamily.IsNone()
       &&Tags.Contains(FName(TEXT("MoonfallDungeonBoss"))) && DivineBossId.IsNone()
-      &&DivineGod==MoonfallDivineAbilities::God::None && !bDivineSignatureActive
+      &&!bDivineSignatureActive && !bComboSecondHitActive
       &&ActiveGuardianFootprint<0 ? BossSpecialMove : 0;
   const float AttackRecoveryAt = Now + MoonfallBossPhase::AttackRecovery(
       AttackCooldown,CurrentAttackMultiplier,bElite||bBoss,RegionalRecoveryMove);
