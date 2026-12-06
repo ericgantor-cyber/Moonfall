@@ -2088,6 +2088,17 @@ int main(){
         self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
         self.assertIn("SupplyLabel(Supply)",hud)
 
+    def test_merchant_shortage_prices_use_authored_road_province(self):
+        hero=(SRC/"MoonfallHeroPawn.cpp").read_text()
+        price=hero.split("int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const",1)[1].split("FString AMoonfallHeroPawn::GetMerchantStandingText()",1)[0]
+        for guard in ("!CanOpenCoinMerchant()", "!IsValid(Resident)", "!IsValid(Mode)",
+                      "Resident->SettlementId.IsNone()", 'Resident->SettlementId==FName(TEXT("Firstlight"))',
+                      "Resident->AuthoredHomeLocation.ContainsNaN()", "Resident->AuthoredHomeLocation.Y>-1800.f",
+                      "Zone<0||Zone>=MoonfallLivingSimulation::RegionCount"):
+            self.assertLess(price.index(guard),price.index("MarketSupply("))
+        self.assertIn("Mode->GetRegionalTradeStrain(Zone)",price)
+        self.assertIn("Regime?RegionalTreatyMask:0",price)
+
     def test_local_market_news_preserves_personal_and_quest_priority(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         market=npc.split("// Market news is a read-only local observation",1)[1].split("// Alignment acknowledgement",1)[0]
