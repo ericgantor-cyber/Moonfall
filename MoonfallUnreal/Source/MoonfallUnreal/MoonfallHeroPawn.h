@@ -524,6 +524,7 @@ public:
  // Optional summoned hearth-chef, floating utensils and meal VFX; never grants resources.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|Inn|Presentation")
  void OnArcaneMealServed(AMoonfallWorldNPC* FoodProvider,int32 MealChoice);
+ bool bInnServiceInProgress=false;
  int32 PendingInnService=INDEX_NONE;
  double InnConfirmAfter=0.0;
  int64 InnConfirmWallet=-1;
