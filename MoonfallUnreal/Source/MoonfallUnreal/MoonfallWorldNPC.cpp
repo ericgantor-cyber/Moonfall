@@ -1041,9 +1041,22 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
       &&InnPantry->IsInnkeeper()&&InnPantry->SettlementId==SettlementId&&InnPantry->GetWorld()==GetWorld();
    // Empty shelves only need a read-only estimate, not another failed transaction.
    const bool bStockReady=bValidPantry&&InnPantry->GetInnPortions(Now)>=1;
-   if(bStockReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false))
+   if(bStockReady&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false)){
     LastServedInnVisit=Visit;
-   else bWaitingForPantry=true;
+    // The paid-for serving is the meal itself, not a second personal provision.
+    // Keep the established supernatural diet separate from ordinary inn food.
+    const unsigned Seed=GetTypeHash(ResidentId);
+    const bool bEssence=ActorHasTag(FName(TEXT("MoonfallUndead")))||ActorHasTag(FName(TEXT("MoonfallConstruct")));
+    if(!bEssence){
+     if(Patron==PatronActivity::Drink){
+      if(MoonfallAINutrition::RecordExternalServing(Hydration,MoonfallAINutrition::Hydration(Seed,false,false,true,false),Now))
+       DrinksTaken=static_cast<int32>(Hydration.Meals);
+     }else{
+      if(MoonfallAINutrition::RecordExternalServing(Nutrition,MoonfallAINutrition::Plan(RaceId,Seed,false,false,false,true),Now))
+       MealsEaten=static_cast<int32>(Nutrition.Meals);
+     }
+    }
+   }else bWaitingForPantry=true;
    bWaitingForService=bWaitingForPantry&&bStockReady;
    if(bWaitingForPantry&&bValidPantry&&!bWaitingForService){
     const float WindowEnd=Slot==0?9.f:Slot==1?14.f:Slot==2?20.f:22.f;
