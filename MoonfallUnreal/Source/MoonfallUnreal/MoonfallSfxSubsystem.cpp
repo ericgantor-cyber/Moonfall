@@ -208,7 +208,7 @@ void UMoonfallSfxSubsystem::Deinitialize(){
  ActiveSfx.Reset();AcousticDungeons.Reset();
  Bank.Reset();LastCueAt.Reset();RecentCriticalCues.Reset();BossMusicLeases.Reset();SpatialAttenuation=nullptr;
  DungeonReverb=nullptr;UnderwaterReverb=nullptr;
- WindowStart=-1.0;WindowCount=0;
+ LastBudgetTime=-1.0;RecentStarts.Reset();
  Super::Deinitialize();
 }
 void UMoonfallSfxSubsystem::SetSfxVolume(float Volume){
@@ -374,16 +374,20 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
  if(!IsValid(Sound))return;
  const double Now=World->GetTimeSeconds();
  if(!FMath::IsFinite(Now))return;
- if(WindowStart<0.0||Now<WindowStart){WindowStart=Now;WindowCount=0;LastCueAt.Reset();RecentCriticalCues.Reset();}
- else if(Now-WindowStart>=WindowSeconds){WindowStart=Now;WindowCount=0;}
+ if(LastBudgetTime<0.0||Now<LastBudgetTime){
+  RecentStarts.Reset();LastCueAt.Reset();RecentCriticalCues.Reset();
+ }
+ LastBudgetTime=Now;
+ // At most 16 successful starts are retained. Rejected requests do not consume budget.
+ RecentStarts.RemoveAll([Now](double StartedAt){return Now-StartedAt>=WindowSeconds;});
+ const int32 WindowCount=RecentStarts.Num();
  if(WindowCount>=MaxStartsPerWindow)return;
  const int32 Priority=CuePriority(Cue);
  const int32 StartLimit=Priority==2?MaxStartsPerWindow:Priority==1?12:8;
  if(WindowCount>=StartLimit)return;
  const bool bCritical=Priority==2;
  if(bCritical){
-  // Keep only the short dedupe horizon, even across budget window boundaries.
-  // At most two windows of successful starts can coexist in this horizon.
+  // Keep only the short dedupe horizon within the rolling start budget.
   RecentCriticalCues.RemoveAll([Now](const FRecentCriticalCue& Entry){
    return !Entry.Source.IsValid()||Now<Entry.StartedAt||Now-Entry.StartedAt>=CueInterval;
   });
@@ -405,10 +409,10 @@ void UMoonfallSfxSubsystem::Play(const AActor* Source,FName Cue,const FVector& P
   if(bListenerSubmerged||bListenerInDungeon)Voice->SetLowPassFilterFrequency(bListenerSubmerged?950.f:7800.f);
   ActiveSfx.Add(FActiveSfxVoice{TWeakObjectPtr<UAudioComponent>(Voice),Priority});
   if(bCritical){
-   if(RecentCriticalCues.Num()>=2*MaxStartsPerWindow)RecentCriticalCues.RemoveAt(0);
+   if(RecentCriticalCues.Num()>=MaxStartsPerWindow)RecentCriticalCues.RemoveAt(0);
    RecentCriticalCues.Add(FRecentCriticalCue{TWeakObjectPtr<AActor>(const_cast<AActor*>(Source)),Cue,Now});
   }else LastCueAt.Add(Cue,Now);
-  ++WindowCount;
+  RecentStarts.Add(Now);
  }
 }
 
