@@ -59,7 +59,7 @@ void AMoonfallNorthPreviewGameMode::LoadProfessions() {
  }
  if(!bValid) { bProfessionSaveBlocked=bAny; return; }
  Gathering=Best.Gathering; Workshop=Best.Workshop; GrottoGear=Best.Gear; IslandJournal=Best.Journal;
- Regions=Best.Regions; Sightings=Best.Sightings; WreckClaims=uint8(Best.Wrecks); CaveClaims=uint8(Best.Caves);
+ Regions=Best.Regions; Sightings=Best.Sightings; Guardians=Best.Guardians; WreckClaims=uint8(Best.Wrecks); CaveClaims=uint8(Best.Caves);
  bProfessionDirty=false;
 }
 void AMoonfallNorthPreviewGameMode::FlushProfessions() {
@@ -71,7 +71,7 @@ void AMoonfallNorthPreviewGameMode::FlushProfessions() {
  }
  FSnapshot State;
  State.Gathering=Gathering; State.Workshop=Workshop; State.Gear=GrottoGear; State.Journal=IslandJournal;
- State.Regions=Regions; State.Sightings=Sightings; State.Wrecks=WreckClaims; State.Caves=CaveClaims;
+ State.Regions=Regions; State.Sightings=Sightings; State.Guardians=Guardians; State.Wrecks=WreckClaims; State.Caves=CaveClaims;
  int Values[Count]={}; State.Encode(Values);
  FSnapshot Validation;
  if(!Validation.Decode(Values,Count)) { bProfessionSaveBlocked=true; return; }

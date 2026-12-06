@@ -35,7 +35,8 @@ public:
  }
  bool RecordGrottoGuardian(int32 Slot,int32 Species) {
   if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!Guardians.Record(Slot,Species))return false;
-  bProfessionDirty|=Sightings.Discover(Species);
+  Sightings.Discover(Species);
+  bProfessionDirty=true;
   return true;
  }
  int32 GetGrottoGuardianCount() const {return Guardians.Count();}

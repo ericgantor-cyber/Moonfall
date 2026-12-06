@@ -5,11 +5,12 @@
 
 namespace MoonfallProfessionSavePolicy
 {
- constexpr int CurrentVersion=3;
+ constexpr int CurrentVersion=4;
  constexpr bool FutureVersion(int Version) { return Version>CurrentVersion; }
  constexpr int WordCount(int Version) {
   return Version==1?MoonfallProfessionLedger::LegacyCount:
     Version==2?MoonfallProfessionLedger::RegionalCount:
+    Version==3?MoonfallProfessionLedger::CraftCount:
     Version==CurrentVersion?MoonfallProfessionLedger::Count:0;
  }
  constexpr bool CanAdvance(std::int64_t Sequence) {

@@ -39,6 +39,17 @@ namespace MoonfallAquaticRewards
         int SpeciesCount() const {int N=0;for(int I=0;I<6;++I)if(HasSpecies(I))++N;return N;}
         int SlotSpecies(int Slot) const {return Has(Slot)&&HasSpecies(SpeciesBySlot[Slot])?SpeciesBySlot[Slot]:-1;}
         int Rank() const {const int N=Count();return N>=6?3:N>=3?2:N>=1?1:0;}
+        bool Valid() const {
+            if((Defeated&~63u)||(SpeciesDefeated&~63u))return false;
+            unsigned Derived=0;
+            for(int Slot=0;Slot<6;++Slot){
+                const int Species=SpeciesBySlot[Slot];
+                if(!(Defeated&(1u<<Slot))){if(Species!=-1)return false;continue;}
+                if(Species<0||Species>=6||(Slot==5)!=(Species==5)||(Species==4&&Slot!=4))return false;
+                Derived|=1u<<Species;
+            }
+            return Derived==SpeciesDefeated;
+        }
         bool Has(int Slot) const {return Slot>=0&&Slot<6&&!(Defeated&~63u)&&(Defeated&(1u<<Slot));}
         int Count() const {int N=0;for(int I=0;I<6;++I)if(Has(I))++N;return N;}
     };
