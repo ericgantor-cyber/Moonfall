@@ -17,6 +17,17 @@ inline float ResidentHour(float hour,unsigned residentHash,bool ordinaryCitizen)
  const float shifted=hour+(static_cast<int>(residentHash%9u)-4)*.125f;
  return shifted<0.f?shifted+24.f:shifted>=24.f?shifted-24.f:shifted;
 }
+// Presentation only: never close a shop or modify a service transaction.
+enum class ServiceRole { None, Merchant, Blacksmith, Innkeeper };
+constexpr const char* ServiceCue(ServiceRole role,unsigned shift,unsigned residentHash) {
+ const bool alternate=((shift%2u)+(residentHash%2u))%2u!=0u;
+ switch(role){
+ case ServiceRole::Merchant:return alternate?"Routine.Merchant.Stock":"Routine.Merchant.Ledger";
+ case ServiceRole::Blacksmith:return alternate?"Routine.Blacksmith.Inspect":"Routine.Blacksmith.Hammer";
+ case ServiceRole::Innkeeper:return alternate?"Routine.Innkeeper.Polish":"Routine.Innkeeper.Serve";
+ default:return "";
+ }
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
