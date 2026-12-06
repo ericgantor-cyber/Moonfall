@@ -661,7 +661,7 @@ void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
 }
 
 void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocation,
-                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead) {
+                                               bool bInConversation, int32 HeroBond, bool bAllowLocalGuide, bool bHoldCompanion, const FVector* InnGatheringPoint, bool bInnEventLead, AMoonfallWorldNPC* InnPantry) {
  if (bResidentDefeated || bAmbientVisitor || !GetWorld() || !FMath::IsFinite(Now)
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN()){
@@ -945,12 +945,26 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  const bool bVisiting=Patron!=PatronActivity::None;
  const bool bAtInn=bVisiting&&FVector::DistSquared2D(GetActorLocation(),*InnGatheringPoint)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-InnGatheringPoint->Z)<=50.0;
+ // Reserve exactly one portion per resident per scheduled meal/drink window.
+ // Temporary interruptions and repeated simulation pulses do not consume again.
+ bool bWaitingForPantry=false;
+ if(bAtInn&&(Patron==PatronActivity::Meal||Patron==PatronActivity::Drink)){
+  const int64 Day=FMath::FloorToInt64(FMath::Max(Now,0.f)/720.f);
+  const int32 Slot=Patron==PatronActivity::Drink?3:PatronHour<9.f?0:PatronHour<14.f?1:2;
+  const int64 Visit=Day*4+Slot;
+  if(LastServedInnVisit!=Visit){
+   if(IsValid(InnPantry)&&!InnPantry->IsActorBeingDestroyed()&&InnPantry->SettlementId==SettlementId
+      &&InnPantry->GetWorld()==GetWorld()&&InnPantry->RecordInnService(Patron==PatronActivity::Drink?1:0,Now,false))
+    LastServedInnVisit=Visit;
+   else bWaitingForPantry=true;
+  }
+ }
  // Event attendance is derived only from an actually reached gathering station.
  const FName PreviousEvent=CurrentInnCommunityEvent;
  const FName PreviousEntertainment=CurrentInnEntertainmentRole;
  CurrentInnCommunityEvent=NAME_None;
  CurrentInnEntertainmentRole=NAME_None;
- if(bAtInn&&!bAmbientVisitor){
+ if(bAtInn&&!bAmbientVisitor&&!bWaitingForPantry){
   const FTCHARToUTF8 StableSettlement(*SettlementId.ToString());
   const auto Event=MoonfallInnkeeper::EventFor(PatronHour,
       MoonfallWorldPolicy::ResidentPersonalitySeed(StableSettlement.Get()),
@@ -964,7 +978,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  if(bVisiting){
   bReturningFromInn=true;
-  LivingIntent=!bAtInn?TEXT("Visiting Inn"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
+  LivingIntent=!bAtInn?TEXT("Visiting Inn"):bWaitingForPantry?TEXT("Waiting for Inn Supplies"):Patron==PatronActivity::Meal?TEXT("Eating at Inn"):
       Patron==PatronActivity::Drink?TEXT("Drinking at Inn"):TEXT("Socializing at Inn");
  }else if(bReturningFromInn&&!bInConversation&&!bHoldCompanion){
   if(FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0))bReturningFromInn=false;
@@ -980,7 +994,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&LivingIntent==TEXT("Resting in Lodging")
     &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
- const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):!bAtInn?NAME_None:
+ const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
     Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
  if(PatronCue!=LastPatronPresentationCue){
