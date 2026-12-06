@@ -10701,6 +10701,12 @@ FString AMoonfallHeroPawn::GetInnPantryStatus() const {
  if(Cycle<0)return TEXT("PANTRY | Unavailable");
  const int32 Stock=Owner->GetInnPortions(Now);
  const int32 Seconds=FMath::CeilToInt(FMath::Clamp((Cycle+1)*180.0-Now,0.0,180.0));
+ const float CookRemaining=Owner->GetInnCookPrepRemaining(Now);
+ if(CookRemaining>=0.f&&CookRemaining<Seconds){
+  return CookRemaining>0.f
+    ?FString::Printf(TEXT("PANTRY %d/%d | Cooking ~%ds"),Stock,MoonfallInn::Capacity,FMath::CeilToInt(CookRemaining))
+    :FString::Printf(TEXT("PANTRY %d/%d | Batch finishing"),Stock,MoonfallInn::Capacity);
+ }
  return FString::Printf(TEXT("PANTRY %d/%d | Restock %ds"),Stock,MoonfallInn::Capacity,Seconds);
 }
 FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
