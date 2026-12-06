@@ -4,7 +4,7 @@
 // The caller first verifies finite hero-health values, and supplies positive
 // measured HP loss after applying the original damage/guard/parry pipeline.
 namespace MoonfallAttackOutcome {
-enum class EResult : unsigned char { Miss, Parry, Dodge, Hit, Guard };
+enum class EResult : unsigned char { Miss, Parry, Dodge, Hit, Guard, Cover };
 constexpr EResult Classify(bool ReachedAndUnblocked, bool Parried,
                            bool PerfectDodged, float HealthLost) {
  if (!ReachedAndUnblocked) return EResult::Miss;
@@ -21,6 +21,7 @@ constexpr const char* PresentationName(EResult Result) {
  case EResult::Parry:return "Parry";
  case EResult::Dodge:return "Dodge";
  case EResult::Guard:return "NoDamage";
+ case EResult::Cover:return "Cover";
  default:return "Miss";
  }
 }
