@@ -63,6 +63,11 @@ private:
  TWeakObjectPtr<APawn> DialogueListener;
  TWeakObjectPtr<AActor> DialogueSpeaker;
  void ClearDialogue();
+ bool bDialogueMixActive=false;
+ void RefreshDialogueMix();
+ float DialogueMusicGain() const { return bDialogueMixActive?.45f:1.f; }
+ float DialogueAmbienceGain() const { return bDialogueMixActive?.60f:1.f; }
+ float DialogueSfxGain(int32 Priority) const { return bDialogueMixActive&&Priority==0?.50f:1.f; }
  void RefreshSfxGains();
  void UpdateMusicLayer(FName Desired);
  void TrackBossMusic(const AActor* Source,FName Cue,const FVector& Position);
