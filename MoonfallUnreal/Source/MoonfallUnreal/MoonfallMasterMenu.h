@@ -1,0 +1,41 @@
+#pragma once
+#include "MoonfallMenuScale.h"
+#include <cmath>
+namespace MoonfallMasterMenu {
+ enum Page { Abilities,Skills,Inventory,Character,World,Quests,Count };
+ constexpr bool ValidPage(int P){return P>=0&&P<Count;}
+ constexpr int Active(bool Talent,bool Atlas,bool Quest,bool Bag,bool Spell,bool Stats){
+  return Talent?Skills:Atlas?(Quest?Quests:World):Bag?(Spell?Abilities:Stats?Character:Inventory):-1;
+ }
+ constexpr int Step(int P,int Direction){return ValidPage(P)&&(Direction==1||Direction==-1)?(P+Count+Direction)%Count:-1;}
+ struct Rect{float X=0,Y=0,W=0,H=0;};
+ struct Layout{
+  bool Valid=false,Vertical=false;
+  float Scale=1.f,X=0,Y=0,W=0,H=0;
+  Rect Button(int P)const{
+   if(!Valid||!ValidPage(P))return {};
+   return Vertical?Rect{X,Y+P*H,W-2.f*Scale,H-2.f*Scale}:
+       Rect{X+P*W,Y,W-2.f*Scale,H};
+  }
+  int Hit(float PX,float PY)const{
+   if(!Valid||!std::isfinite(PX)||!std::isfinite(PY))return -1;
+   for(int I=0;I<Count;++I){const auto B=Button(I);
+    if(PX>=B.X&&PX<B.X+B.W&&PY>=B.Y&&PY<B.Y+B.H)return I;}
+   return -1;
+  }
+ };
+ inline Layout Resolve(float Width,float Height,int P){
+  if(!ValidPage(P)||!std::isfinite(Width)||!std::isfinite(Height)||Width<=0||Height<=0)return {};
+  const auto V=MoonfallMenuScale::Viewport(Width,Height);
+  const float MaxHeight=P==Skills?690.f:(P==World||P==Quests)?650.f:860.f;
+  if(V.Width>=660.f&&V.Height>=MaxHeight+100.f){
+   const float Bar=V.Width<1100.f?V.Width-24.f:1080.f;
+   return {true,false,V.Scale,(V.Width-Bar)*.5f*V.Scale,8.f*V.Scale,Bar/Count*V.Scale,36.f*V.Scale};
+  }
+  const float MaxWidth=P==Skills?1020.f:(P==World||P==Quests)?900.f:P==Abilities?1080.f:720.f;
+  const float FreeLeft=P==Inventory?V.Width-MaxWidth-12.f:(V.Width-MaxWidth)*.5f;
+  if(P!=Character&&FreeLeft>=100.f&&V.Height>=300.f)
+   return {true,true,V.Scale,8.f*V.Scale,(V.Height-240.f)*.5f*V.Scale,84.f*V.Scale,40.f*V.Scale};
+  return {};
+ }
+}

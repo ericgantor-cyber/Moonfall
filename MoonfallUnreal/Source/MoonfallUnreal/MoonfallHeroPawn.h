@@ -989,6 +989,11 @@ public:
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Atlas") TArray<int64> ExploredZoneFogMasks;
  UFUNCTION(BlueprintPure, Category="Moonfall|Atlas") bool HasExploredAtlasCell(int32 Zone, int32 Column, int32 Row) const;
  UFUNCTION(BlueprintCallable, Category="Moonfall|Atlas") void ToggleAtlas();
+ int32 GetMasterMenuPage() const;
+ bool SelectMasterMenuPage(int32 Target);
+ void PreviousMasterMenuPage();
+ void NextMasterMenuPage();
+ bool HandleMasterMenuPointer();
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bInventoryOpen = false;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|Inventory") bool bCharacterStatsOpen = false;
  // Separate spell book page inside the existing B/Select inventory modal.

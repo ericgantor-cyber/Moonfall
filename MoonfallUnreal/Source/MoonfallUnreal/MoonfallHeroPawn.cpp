@@ -1,4 +1,5 @@
 #include "MoonfallHeroPawn.h"
+#include "MoonfallMasterMenu.h"
 #include "MoonfallCurrencyLayout.h"
 #include "MoonfallLivingSimulation.h"
 #include "MoonfallCombatHUD.h"
@@ -2242,6 +2243,8 @@ void AMoonfallHeroPawn::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction(TEXT("DisplayMode"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleDisplayMode);
  Input->BindAction(TEXT("BugReport"), IE_Pressed, this, &AMoonfallHeroPawn::ExportBugReport);
  Input->BindAction(TEXT("Options"), IE_Pressed, this, &AMoonfallHeroPawn::OpenOptions);
+ Input->BindAction(TEXT("MasterMenuPrevious"), IE_Pressed, this, &AMoonfallHeroPawn::PreviousMasterMenuPage);
+ Input->BindAction(TEXT("MasterMenuNext"), IE_Pressed, this, &AMoonfallHeroPawn::NextMasterMenuPage);
  Input->BindAction(TEXT("Atlas"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlas);
  Input->BindAction(TEXT("ChronicleFocus"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleAtlasChronicleFocus);
  Input->BindAction(TEXT("QuestLog"), IE_Pressed, this, &AMoonfallHeroPawn::ToggleQuestLog);
@@ -10864,7 +10867,74 @@ bool AMoonfallHeroPawn::HasResidentContextPointerSurface(float ViewportWidth, fl
      && ViewportWidth >= 284.f && ViewportHeight >= 294.f
      && GetResidentContextRowPitch(GetResidentContextPanelHeight(ViewportHeight)) >= 32.f;
 }
+int32 AMoonfallHeroPawn::GetMasterMenuPage() const{
+ if(!GetWorld()||IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+    ||bOptionsOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||IsRunePanelOpen()||InventorySearchOverlay.IsValid())return INDEX_NONE;
+ return MoonfallMasterMenu::Active(bTalentWebOpen,bAtlasOpen,bQuestLogOpen,
+     bInventoryOpen,bSpellBookOpen,bCharacterStatsOpen);
+}
+bool AMoonfallHeroPawn::SelectMasterMenuPage(int32 Target){
+ using namespace MoonfallMasterMenu;
+ const int32 Current=GetMasterMenuPage();
+ if(!ValidPage(Current)||!ValidPage(Target)||!HasAuthority()
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress
+    ||bEquipmentCraftInProgress||bMerchantSaleInProgress||bEquipBestInProgress
+    ||bTalentAllocationInProgress)return false;
+ if(Current==Target)return true;
+ ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
+ if((Current==World||Current==Quests)&&(Target==World||Target==Quests)){
+  ToggleQuestLog();return GetMasterMenuPage()==Target;
+ }
+ if((Current==Inventory||Current==Character||Current==Abilities)
+    &&(Target==Inventory||Target==Character||Target==Abilities)){
+  if(Target==Character){ToggleCharacterStats();return GetMasterMenuPage()==Target;}
+  if(Target==Abilities){ToggleSpellBook();return GetMasterMenuPage()==Target;}
+  if(Current==Abilities)ToggleSpellBook();
+  else{ToggleInventory();if(IsValid(this)&&!IsActorBeingDestroyed())ToggleInventory();}
+  return GetMasterMenuPage()==Target;
+ }
+ if(Current==Skills)ToggleTalentWeb();
+ else if(Current==World||Current==Quests)ToggleAtlas();
+ else ToggleInventory();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()
+    ||bOptionsOpen||bResidentContextOpen||FocusedResident.IsValid()
+    ||bTalentWebOpen||bAtlasOpen||bInventoryOpen
+    ||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ switch(Target){
+  case Skills:ToggleTalentWeb();break;
+  case World:ToggleAtlas();break;
+  case Quests:ToggleQuestLog();break;
+  case Inventory:ToggleInventory();break;
+  case Character:ToggleCharacterStats();break;
+  case Abilities:ToggleSpellBookShortcut();break;
+  default:return false;
+ }
+ return IsValid(this)&&!IsActorBeingDestroyed()&&GetMasterMenuPage()==Target;
+}
+void AMoonfallHeroPawn::PreviousMasterMenuPage(){
+ const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),-1);
+ if(Target>=0)SelectMasterMenuPage(Target);
+}
+void AMoonfallHeroPawn::NextMasterMenuPage(){
+ const int32 Target=MoonfallMasterMenu::Step(GetMasterMenuPage(),1);
+ if(Target>=0)SelectMasterMenuPage(Target);
+}
+bool AMoonfallHeroPawn::HandleMasterMenuPointer(){
+ const int32 Page=GetMasterMenuPage();
+ if(!MoonfallMasterMenu::ValidPage(Page))return false;
+ const auto* PC=Cast<APlayerController>(Controller);
+ int32 W=0,H=0;float X=0,Y=0;
+ if(!PC||!PC->bShowMouseCursor||!PC->GetMousePosition(X,Y))return false;
+ PC->GetViewportSize(W,H);
+ const auto Layout=MoonfallMasterMenu::Resolve(W,H,Page);
+ const int32 Target=Layout.Hit(X,Y);
+ if(Target<0)return false;
+ SelectMasterMenuPage(Target);
+ return true;
+}
 void AMoonfallHeroPawn::ResidentContextMouseClick() {
+ if(HandleMasterMenuPointer())return;
  if(HandleRunePanelPointer())return;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
