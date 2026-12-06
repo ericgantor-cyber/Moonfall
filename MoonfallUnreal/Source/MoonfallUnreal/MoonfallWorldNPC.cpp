@@ -435,9 +435,9 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   // Keep the existing quest roles and guard shift rotation intact. Intent
   // names report decisions, not unimplemented activities or combat.
   if (bInConversation) LivingIntent=TEXT("Conversing");
-  else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
   else if (bHoldPost) LivingIntent=TEXT("On Alert");
   else if (bSheltering) LivingIntent=TEXT("Seeking Shelter");
+  else if (bInvestigatingCrime) LivingIntent=TEXT("Investigating Crime");
   else if (bGuard) LivingIntent=bWeatherPatrol?TEXT("Weather Patrol"):bRegionalWatch?TEXT("Regional Watch"):bReviewingCombatReport?TEXT("Reviewing Reports"):bRegimeWatch?TEXT("Overseer Watch"):TEXT("On Duty");
   else if (bRegionalHome) { LivingIntent=TEXT("Staying Near Home"); bRoutineHome=true; }
   else if (Regional==RegionRoutine::CautiousWork) LivingIntent=TEXT("Cautious Work");
@@ -689,13 +689,15 @@ FString AMoonfallWorldNPC::GetCurrentActivity() const {
    const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
    if(Mode&&Mode->HasGuardPursuitEvidence(this))return LivingIntent;
   }
+ }
+ if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
+ if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
+ if(!bAmbientVisitor&&bUsePersonalityRoutines&&Role==ERole::Guard){
   if(const auto* Society=GetWorld()?GetWorld()->GetSubsystem<UMoonfallLivingWorldSubsystem>():nullptr){
    FMoonfallWorldRumor Evidence;
    if(Society->GetGuardCrimeEvidence(ResidentId,AuthoredHomeLocation,Evidence))return TEXT("Investigating Crime");
   }
  }
- if(Alert==MoonfallLivingSimulation::EAlertReaction::HoldPost) return TEXT("On Alert");
- if(Alert==MoonfallLivingSimulation::EAlertReaction::SeekShelter) return TEXT("Seeking Shelter");
  const bool bRegionalIntent=LivingIntent==TEXT("Regional Watch")||
      LivingIntent==TEXT("Staying Near Home")||LivingIntent==TEXT("Cautious Work");
  const int32 RawDanger=GetLocalRegionalDanger();
