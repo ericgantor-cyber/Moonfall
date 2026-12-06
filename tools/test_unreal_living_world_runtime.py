@@ -490,9 +490,14 @@ int main(){
         for guard in ("!bInConversation", "!bHoldCompanion", "!bCompanionDowned", "!bSheltering", "Regional==RegionRoutine::Normal", "StaffCue!=LastStaffPresentationCue"):
             self.assertIn(guard,cue)
         recovery=npc.split("void AMoonfallWorldNPC::RefreshActivityPresentation(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
-        for guard in ("NM_DedicatedServer","EMoonfallRigVisualTier::Minimal","HasPresentationCue(DesiredCue)","bActivityCueCompleted","ActivityCueRetryUntil"):
+        for guard in ("NM_DedicatedServer","EMoonfallRigVisualTier::Minimal","HasPresentationCue(PlaybackCue)","bActivityCueCompleted","ActivityCueRetryUntil"):
             self.assertIn(guard,recovery)
-        self.assertLess(recovery.index("StopPresentationCue(Previous)"),recovery.index("PlayPresentationCue(DesiredCue)"))
+        self.assertLess(recovery.index("StopPresentationCue(Previous)"),recovery.index("PlayPresentationCue(PlaybackCue)"))
+        self.assertIn("FName PlaybackCue=DesiredCue;",recovery)
+        self.assertIn("if(CharacterRig->HasPresentationCue(Candidate))PlaybackCue=Candidate;",recovery)
+        self.assertIn("ActiveActivityPresentationCue=PlaybackCue;",recovery)
+        self.assertIn("GetAmbientSocialReaction().IsNone()",movement)
+        self.assertIn("if(!CalmCue.IsNone()&&CharacterRig->HasPresentationCue(CalmCue))DesiredCue=CalmCue;",movement)
         self.assertIn("RefreshActivityPresentation(DesiredCue,Now)",movement)
         self.assertNotIn("SetTimer",recovery)
         for role in ("Inn.Cook","Inn.Prep","Inn.Clean","Inn.Linen","Inn.SetTables","Inn.Serve","Inn.Welcome"):
