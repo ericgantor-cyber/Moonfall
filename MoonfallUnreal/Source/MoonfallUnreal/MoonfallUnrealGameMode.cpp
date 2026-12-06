@@ -1016,10 +1016,15 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  // Reserve three of four pulses for ordinary rotation. On a priority
  // pulse inspect at most four residents, not every possible speaker pair.
  if(bPriorityTurn){
+  int32 BestWarningPriority=0;
   for(int32 Offset=0;Offset<FMath::Min(4,Candidates.Num());++Offset){
    auto* Candidate=Candidates[(SpeakerIndex+Offset)%Candidates.Num()].Get();
    if(!Eligible(Candidate)||Candidate->GetActorLocation().ContainsNaN())continue;
-   if(Society->HasPriorityWarning(Candidate->ResidentId)){Speaker=Candidate;break;}
+   int32 WarningPriority=0;
+   if(Society->HasPriorityWarning(Candidate->ResidentId,&WarningPriority)
+      &&WarningPriority>BestWarningPriority){
+    Speaker=Candidate;BestWarningPriority=WarningPriority;
+   }
   }
  }
  if (!Eligible(Speaker)) return;
