@@ -319,6 +319,7 @@ public:
  float Oxygen = 100.f;
  // Runtime-derived from validated equipment; shared with the HUD.
  float WaterBreathScale = 1.f;
+ float WaterBreathExertion = 1.f;
  float WaterTonicRemaining = 0.f;
  float WaterSwimScale = 1.f;
  MoonfallFishing::FSession Fishing;

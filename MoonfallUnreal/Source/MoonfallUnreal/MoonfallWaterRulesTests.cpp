@@ -75,6 +75,15 @@ bool FMoonfallWaterRulesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Three pieces increase speed"),FMath::IsNearlyEqual(SetSwimMultiplier(1.30f,3),1.40f));
     TestTrue(TEXT("Set breath remains bounded"),FMath::IsNearlyEqual(SetBreathMultiplier(2.6f,3),2.86f));
     TestTrue(TEXT("Drain reflects set bonus"),FMath::IsNearlyEqual(EffectiveDrain(2.86f),100.f/514.8f));
+    TestEqual(TEXT("Resting oxygen unchanged"),BreathExertion(true,0.f,200.f,false),1.f);
+    TestEqual(TEXT("Air pocket ignores exertion"),BreathExertion(false,200.f,200.f,true),1.f);
+    TestTrue(TEXT("Fast swim uses thirty percent more air"),FMath::IsNearlyEqual(BreathExertion(true,200.f,200.f,false),1.3f));
+    TestTrue(TEXT("Combat and swim exertion capped"),FMath::IsNearlyEqual(BreathExertion(true,400.f,200.f,true),1.5f));
+    TestTrue(TEXT("Gear and exertion compose"),FMath::IsNearlyEqual(EffectiveDrain(2.f,1.5f),DrainPerSecond*0.75f));
+    TestTrue(TEXT("Full effort lasts two minutes"),FMath::IsNearlyZero(AdvanceAir(100.f,120.f,true,true,false,1.f,1.5f),0.001f));
+    float EffortExposure=0.f, EffortAir=EffectiveDrain(1.f,1.5f)*0.125f;
+    TestFalse(TEXT("Only depleted exertion fraction counts"),AdvanceBreathFrame(EffortAir,EffortExposure,0.25f,true,true,false,0.f,1.f,1.5f));
+    TestTrue(TEXT("Drowning matches exertion rate"),FMath::IsNearlyEqual(EffortExposure,0.125f));
     TestTrue(TEXT("Critical air triggers tonic"),ShouldUseTonic(10.f,0.f,true,false));
     TestFalse(TEXT("No early tonic"),ShouldUseTonic(11.f,0.f,true,false));
     TestFalse(TEXT("No tonic stacking"),ShouldUseTonic(0.f,1.f,true,false));

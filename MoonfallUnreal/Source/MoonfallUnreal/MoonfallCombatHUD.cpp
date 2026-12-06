@@ -367,7 +367,7 @@ void AMoonfallCombatHUD::DrawHUD()
      && Hero->Oxygen <= 20.f && Canvas->SizeX >= 300 && Canvas->SizeY >= 120) {
   const float X = (Canvas->SizeX - 260.f)*0.5f;
   const int32 Seconds = FMath::CeilToInt(FMath::Max(0.f,Hero->Oxygen)
-      / MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+      / MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
   DrawRect(FLinearColor(0.16f,0.025f,0.04f,0.96f),X,8.f,260.f,32.f);
   DrawText(Seconds == 0 ? FString(TEXT("DROWNING | CLOSE MENU"))
       : FString::Printf(TEXT("LOW BREATH %ds | CLOSE MENU"),Seconds),
@@ -4463,7 +4463,7 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Y=FMath::Clamp(HudViewport.Height*0.60f,8.f,HudViewport.Height-H-20.f);
   HudRect(FLinearColor(0.025f,0.045f,0.07f,0.96f),X,Y,W,H);
   HudRect(AirColor,X,Y,3.f,H);
-  const int32 BreathSeconds=FMath::CeilToInt(Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+  const int32 BreathSeconds=FMath::CeilToInt(Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
   const int32 RefillSeconds=FMath::CeilToInt((100.f-Air)/MoonfallWaterRules::RefillPerSecond);
   FString Status;
   if (bProtected) Status=FString::Printf(TEXT("TONIC ACTIVE %ds"),FMath::CeilToInt(Tonic));
@@ -4489,6 +4489,8 @@ void AMoonfallCombatHUD::DrawHUD()
   const TCHAR* WaterTip=Hero->bInsideAirPocket?TEXT("Air pocket: breathe here"):
       bProtected?TEXT("Breathing protection active"):
       bCritical?TEXT("LOW AIR: rise or find an air pocket"):TEXT("Follow open passages; avoid cave walls");
+  if (!bCritical && !bRefilling && Hero->WaterBreathExertion>1.15f)
+   WaterTip=TEXT("Exertion: faster oxygen consumption");
   if (!bCritical && !bRefilling && Hero->WaterCurrentStrength > 0.02f)
    WaterTip=TEXT("Current: steer across the flow or rise");
   HudText(WaterTip,bCritical?AirColor:FLinearColor(0.65f,0.85f,0.9f),X+9.f,Y+88.f,nullptr,0.73f);
@@ -4504,7 +4506,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto* Movement=Hero->GetCharacterMovement();
     const bool bShortBudget=!bProtected && IsValid(Movement)
         && MoonfallWaterRules::GuideBreathWarning(GuideDistance,Movement->MaxSwimSpeed,
-            Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale));
+            Air/MoonfallWaterRules::EffectiveDrain(Hero->WaterBreathScale,Hero->WaterBreathExertion));
     HudText(FString::Printf(TEXT("AIR %s | %.1fm%s"),Direction,GuideDistance,bShortBudget?TEXT(" | LOW AIR"):TEXT("")),
         bShortBudget?FLinearColor(1.f,0.48f,0.25f):FLinearColor(0.45f,0.95f,0.75f),X+9.f,Y+104.f,nullptr,0.75f);
    }

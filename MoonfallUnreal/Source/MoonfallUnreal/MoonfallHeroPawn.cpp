@@ -1925,6 +1925,10 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    Movement->MaxSwimSpeed = NormalWalkSpeed * MoonfallWaterRules::SurfaceSpeedScale;
  }
  const float BreathScale = WaterBreathScale;
+ const auto* SwimMovement=GetCharacterMovement();
+ WaterBreathExertion=MoonfallWaterRules::BreathExertion(bNeedsBreath,
+     float(GetVelocity().Size()),IsValid(SwimMovement)?SwimMovement->MaxSwimSpeed:0.f,
+     bNeedsBreath&&IsRecentlyInCombatForAmbientAI());
  const bool bWaterPaused = !GetWorld() || GetWorld()->IsPaused();
  float ProtectedSeconds=0.f;
  if (bPersistentSaveWritesBlocked && FMath::IsFinite(Health) && Health>0.f
@@ -1944,7 +1948,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   }
  }
  const bool bDrowningPulse = MoonfallWaterRules::AdvanceBreathFrame(Oxygen,DrowningExposureSeconds,
-     SafeTimerDelta,bWaterSwimming,bNeedsBreath,bWaterPaused,ProtectedSeconds,BreathScale);
+     SafeTimerDelta,bWaterSwimming,bNeedsBreath,bWaterPaused,ProtectedSeconds,BreathScale,WaterBreathExertion);
  if (bDrowningPulse && FMath::IsFinite(MaxHealth) && MaxHealth > 0.f) {
   TGuardValue<bool> DrowningGuard(bApplyingDrowningDamage, true);
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
@@ -9858,6 +9862,7 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if (!bPersistentSaveWritesBlocked) RestorePendingWorldEquipmentDrops();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  Oxygen = MoonfallWaterRules::MaxAir;
+ WaterBreathExertion=1.f;
  WaterVerticalIntent = 0;
  DrowningExposureSeconds = 0.f;
  WaterTonicRemaining = 0.f;
