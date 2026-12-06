@@ -51,6 +51,25 @@ int main(){
  assert(SV(ServiceCue(ServiceRole::Merchant,0,0))=="Routine.Merchant.Ledger");
  assert(SV(ServiceCue(ServiceRole::Blacksmith,0,0))=="Routine.Blacksmith.Hammer");
  assert(SV(ServiceCue(ServiceRole::Innkeeper,0,0))=="Routine.Innkeeper.Serve");
+ for(unsigned phase=0;phase<96;++phase)for(unsigned hash=0;hash<32;++hash){
+  for(auto role:{ServiceRole::Merchant,ServiceRole::Blacksmith,ServiceRole::Innkeeper}){
+   const SV variant=ServiceVariant(role,phase,hash);
+   const unsigned slot=(phase%4u+hash%4u)%4u;
+   assert(variant.empty()==(slot<2u));
+   assert(variant==ServiceVariant(role,phase+4,hash));
+   assert(variant==ServiceVariant(role,phase,hash+4));
+   assert(!SV(ServiceCue(role,phase,hash)).empty());
+   if(!variant.empty()){
+    assert(variant.substr(0,8)=="Routine.");
+    assert(variant!=ServiceCue(role,phase,hash));
+   }
+   ++checks;
+  }
+  assert(SV(ServiceVariant(ServiceRole::None,phase,hash)).empty());
+ }
+ assert(SV(ServiceVariant(ServiceRole::Merchant,2,0))=="Routine.Merchant.CountCoins");
+ assert(SV(ServiceVariant(ServiceRole::Blacksmith,3,0))=="Routine.Blacksmith.Sharpen");
+ assert(SV(ServiceVariant(ServiceRole::Innkeeper,2,0))=="Routine.Innkeeper.Pour");
  for(unsigned phase=0;phase<60;++phase)for(unsigned hash=0;hash<24;++hash){
   for(auto g:{Gesture::Work,Gesture::Socialize,Gesture::Idle,Gesture::Attentive,Gesture::GuardWatch,Gesture::ScoutSurvey}){
    const SV cue=GestureVariant(g,phase,hash);
