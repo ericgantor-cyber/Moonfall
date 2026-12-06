@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 // Engine-independent policy. Keep enum order aligned with the Blueprint enum.
 namespace MoonfallNpcPolicy {
 enum class Action { Idle, Work, Eat, Socialize, Sleep, Shelter, Investigate, Flee, Defend, SeekHelp, Talk };
@@ -8,6 +9,13 @@ struct Input {
  bool storm=false, sheltered=false, playerNearby=false, allyNearby=false, canDefend=true;
 };
 inline float Clamp(float x,float low=0,float high=1) { return x<low?low:(x>high?high:x); }
+// Stable half-hour variation in either direction, with day wrap.
+inline float ResidentHour(float hour,unsigned residentHash,bool ordinaryCitizen) {
+ if(!std::isfinite(hour)||hour<0.f||hour>=24.f)return 12.f;
+ if(!ordinaryCitizen)return hour;
+ const float shifted=hour+(static_cast<int>(residentHash%9u)-4)*.125f;
+ return shifted<0.f?shifted+24.f:shifted>=24.f?shifted-24.f:shifted;
+}
 inline Action Decide(const Input& i) {
  const float danger=Clamp(i.danger), courage=Clamp(i.courage), aggression=Clamp(i.aggression);
  // Threats always outrank ordinary routines; assistance is preferred by timid NPCs near allies.
