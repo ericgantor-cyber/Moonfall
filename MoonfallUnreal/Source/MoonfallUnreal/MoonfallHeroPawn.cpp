@@ -1587,6 +1587,112 @@ bool AMoonfallHeroPawn::SetEquipmentAppearanceEnabled(UStaticMeshComponent* Visu
  return true;
 }
 
+bool AMoonfallHeroPawn::CollectCustomPlayerGarments(FGarmentParts& Outer,FGarmentParts& Under) const
+{
+ // Do not infer age or eligibility from appearance. Only reviewed adult
+ // custom-player rigs explicitly enabled by their author are eligible.
+ if(!IsInGameThread()||IsTemplate()||IsActorBeingDestroyed()||!IsLocallyControlled()
+    ||GetNetMode()==NM_DedicatedServer||!bEnableAdultModularWardrobe
+    ||!HasCustomPlayerPhysique()||!bWorldProgressInitialized
+    ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress)return false;
+ const FName BodyTag(TEXT("Moonfall.ModularAdultBody"));
+ const FName OuterTag(TEXT("Moonfall.ModularOuterGarment"));
+ const FName UnderTag(TEXT("Moonfall.ModularUnderGarment"));
+ USkeletalMeshComponent* Body=GetMesh();
+ if(!IsValid(Body)||!Body->IsRegistered())return false;
+ const USkeletalMesh* BodyAsset=Body->GetSkeletalMeshAsset();
+ if(!Body->ComponentHasTag(BodyTag)||!IsValid(BodyAsset)||!IsValid(BodyAsset->GetSkeleton()))return false;
+ TInlineComponentArray<USkeletalMeshComponent*> Components;
+ GetComponents(Components);
+ // Preflight the entire authored wardrobe before changing any visibility.
+ // Unrelated skeletal attachments and the original body are never touched.
+ for(auto* Part:Components){
+  if(!IsValid(Part)||Part==Body)continue;
+  const bool bOuter=Part->ComponentHasTag(OuterTag),bUnder=Part->ComponentHasTag(UnderTag);
+  if(!bOuter&&!bUnder)continue;
+  const USkeletalMesh* Asset=Part->GetSkeletalMeshAsset();
+  if(bOuter==bUnder||Part->GetOwner()!=this||!Part->IsRegistered()
+     ||Part->GetAttachParent()!=Body||!Part->GetAttachChildren().IsEmpty()
+     ||!IsValid(Asset)||Asset->GetSkeleton()!=BodyAsset->GetSkeleton()
+     ||Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision
+     ||Part->GetGenerateOverlapEvents()||Part->IsSimulatingPhysics()
+     ||Outer.Num()+Under.Num()>=32)return false;
+  (bOuter?Outer:Under).Add(Part);
+ }
+ return !Outer.IsEmpty()&&!Under.IsEmpty();
+}
+
+bool AMoonfallHeroPawn::SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage Coverage,bool bAllowAdultUnclothed)
+{
+ if(Coverage!=EMoonfallBodyCoverage::Clothed&&Coverage!=EMoonfallBodyCoverage::Underwear
+    &&Coverage!=EMoonfallBodyCoverage::Unclothed)return false;
+ if(Coverage==EMoonfallBodyCoverage::Unclothed&&!bAllowAdultUnclothed)return false;
+ FGarmentParts Outer,Under;
+ if(!CollectCustomPlayerGarments(Outer,Under))return false;
+ // Restore coverage before revealing or hiding outer garments.
+ const bool bShowUnder=Coverage!=EMoonfallBodyCoverage::Unclothed;
+ const bool bShowOuter=Coverage==EMoonfallBodyCoverage::Clothed;
+ for(auto* Part:Under)Part->SetVisibility(bShowUnder,false);
+ for(auto* Part:Outer)Part->SetVisibility(bShowOuter,false);
+ return true;
+}
+
+bool AMoonfallHeroPawn::GetCustomPlayerBodyCoverage(EMoonfallBodyCoverage& OutCoverage) const
+{
+ FGarmentParts Outer,Under;
+ if(!CollectCustomPlayerGarments(Outer,Under))return false;
+ bool bAnyOuter=false,bAnyUnder=false,bAllUnder=true;
+ for(const auto* Part:Outer)bAnyOuter|=Part->IsVisible();
+ for(const auto* Part:Under){bAnyUnder|=Part->IsVisible();bAllUnder&=Part->IsVisible();}
+ OutCoverage=bAnyOuter?EMoonfallBodyCoverage::Clothed:bAnyUnder?EMoonfallBodyCoverage::Underwear:EMoonfallBodyCoverage::Unclothed;
+ // Mixed underwear visibility is repaired to clothed by the next action.
+ if(bAnyUnder&&!bAllUnder)OutCoverage=EMoonfallBodyCoverage::Unclothed;
+ return true;
+}
+
+bool AMoonfallHeroPawn::CanUseWardrobeFooter() const
+{
+ if(!bInventoryOpen||!bCharacterStatsOpen||bCharacterRacePageOpen||bCharacterRepPageOpen
+    ||bCharacterProfessionsPageOpen||bOptionsOpen||bTalentWebOpen||bSpellBookOpen
+    ||bAtlasOpen||bResidentContextOpen||FocusedResident.IsValid()||!FMath::IsFinite(Health)||Health<=0.f)return false;
+ const auto* PC=Cast<APlayerController>(Controller);
+ if(!PC)return false;
+ int32 W=0,H=0;PC->GetViewportSize(W,H);
+ const auto V=MoonfallMenuScale::Viewport(float(W),float(H));
+ const float PW=FMath::Min(720.f,FMath::Max(280.f,FMath::Min(V.Width-24.f,V.Width*0.48f)));
+ const float PH=FMath::Min(860.f,FMath::Max(280.f,V.Height-24.f));
+ FBox2D Bounds(ForceInit);
+ return GetWardrobeFooterButton(0,0,PW,PH,Bounds);
+}
+
+bool AMoonfallHeroPawn::IsWardrobeRevealArmed() const
+{
+ const double Now=FPlatformTime::Seconds();
+ return CanUseWardrobeFooter()&&FMath::IsFinite(Now)&&WardrobeRevealUntil>=Now&&WardrobeRevealUntil-Now<=5.0;
+}
+
+bool AMoonfallHeroPawn::StepCustomPlayerCoverage()
+{
+ if(!CanUseWardrobeFooter())return false;
+ EMoonfallBodyCoverage Coverage;
+ if(!GetCustomPlayerBodyCoverage(Coverage))return false;
+ if(Coverage==EMoonfallBodyCoverage::Underwear){
+  const double Now=FPlatformTime::Seconds();
+  if(!FMath::IsFinite(Now)){WardrobeRevealUntil=-1.0;return false;}
+  if(!IsWardrobeRevealArmed()){
+   WardrobeRevealUntil=Now+5.0;
+   return true;
+  }
+  // Ignore rapid duplicate activation across input devices.
+  if(WardrobeRevealUntil-Now>4.5)return true;
+  WardrobeRevealUntil=-1.0;
+  return SetCustomPlayerBodyCoverage(EMoonfallBodyCoverage::Unclothed,true);
+ }
+ WardrobeRevealUntil=-1.0;
+ return SetCustomPlayerBodyCoverage(Coverage==EMoonfallBodyCoverage::Clothed?
+    EMoonfallBodyCoverage::Underwear:EMoonfallBodyCoverage::Clothed);
+}
+
 void AMoonfallHeroPawn::RefreshEquipmentVisuals()
 {
  if (!bWorldProgressInitialized || bWorldProgressLoadInProgress || bWorldProgressSaveInProgress
@@ -1657,6 +1763,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    RefreshEquipmentVisuals();
   }
  }
+ if(WardrobeRevealUntil>=0.0&&!CanUseWardrobeFooter())WardrobeRevealUntil=-1.0;
  if(InventorySearchOverlay.IsValid()&&(!CanOpenInventorySearch()||InventorySearchController.Get()!=Controller))CloseInventorySearch();
  // Wall-clock interval, independent of simulation dilation and clamped timers.
  // Menus and defeat never pollute the last gameplay sample.
@@ -3044,6 +3151,7 @@ void AMoonfallHeroPawn::ControllerLootOrSalvage()
  if (IsActorBeingDestroyed() || !FMath::IsFinite(Health) || Health <= 0.f) return;
  if (bOptionsOpen || bTalentWebOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bAtlasOpen) { ToggleQuestLog(); return; }
+ if (bCharacterStatsOpen && StepCustomPlayerCoverage()) return;
  if (bCharacterStatsOpen || bCharacterRacePageOpen || bCharacterRepPageOpen || bCharacterProfessionsPageOpen || bSpellBookOpen || bQuestLogOpen) return;
  if (bTalentWebOpen || bOptionsOpen || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid()) return;
  if (bInventoryOpen) { InventorySalvage(); return; }
@@ -5491,6 +5599,7 @@ void AMoonfallHeroPawn::SelectCharacterPage(int32 Page)
  // Read-only navigation. Reject invalid pages and hidden/defeated modals.
  if (Page < 0 || Page > (HasWaterProfessionsPage()?3:2) || !bCharacterStatsOpen || !bInventoryOpen
      || bOptionsOpen || Health <= 0.f || !FMath::IsFinite(Health)) return;
+ WardrobeRevealUntil=-1.0;
  bCharacterRacePageOpen = Page == 1;
  bCharacterRepPageOpen = Page == 2;
  if(Page==3&&!bCharacterProfessionsPageOpen) ProfessionScroll=0;
@@ -5913,6 +6022,7 @@ void AMoonfallHeroPawn::SalvageSelectedInventoryItem() {
 }
 void AMoonfallHeroPawn::InventorySalvage() {
  if(IsRunePanelOpen())return;
+ if(bCharacterStatsOpen){StepCustomPlayerCoverage();return;}
  if(HasRingNavigationFocus()){if(RingNavigationSwapSource==INDEX_NONE)UnequipRing(RingNavigationIndex);return;}
  SalvageSelectedInventoryItem();
 }
@@ -11075,6 +11185,9 @@ void AMoonfallHeroPawn::ResidentContextMouseClick() {
      const float PanelH=FMath::Min(860.f,FMath::Max(280.f,CharacterViewport.Height-24.f));
      const float PanelL=CharacterViewport.Width-PanelW-12.f;
      const float PanelT=(CharacterViewport.Height-PanelH)*0.5f;
+     FBox2D WardrobeBounds(ForceInit);
+     if(CanUseWardrobeFooter()&&GetWardrobeFooterButton(PanelL,PanelT,PanelW,PanelH,WardrobeBounds)
+        &&WardrobeBounds.IsInside(FVector2D(MouseX,MouseY))&&StepCustomPlayerCoverage())return;
      // Only the visible Stats & Gear header may toggle authored appearance.
      if (!bCharacterRacePageOpen && !bCharacterRepPageOpen && !bCharacterProfessionsPageOpen) {
       for (const int32 Slot : {3, 10}) {

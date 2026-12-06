@@ -7,6 +7,45 @@ class EquipmentStatSafety(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE.read_text(encoding="utf-8")
+    def test_adult_modular_body_coverage_is_opt_in_and_visual_only(self):
+        header = HEADER.read_text(encoding="utf-8")
+        self.assertIn("bEnableAdultModularWardrobe=false", header)
+        body = self.source.split("bool AMoonfallHeroPawn::CollectCustomPlayerGarments(", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        for token in ("!IsLocallyControlled()", "!bEnableAdultModularWardrobe",
+                      "!HasCustomPlayerPhysique()", "!IsValid(Body)||!Body->IsRegistered()",
+                      "Moonfall.ModularAdultBody",
+                      "Moonfall.ModularOuterGarment", "Moonfall.ModularUnderGarment",
+                      "Part==Body", "Asset->GetSkeleton()!=BodyAsset->GetSkeleton()",
+                      "Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision",
+                      "!Outer.IsEmpty()&&!Under.IsEmpty()"):
+            self.assertLess(body.index(token), body.index("Part->SetVisibility("))
+        for forbidden in ("SetSkeletalMesh(", "GetValidatedEquipmentCodes(", "Unequip",
+                          "SaveWorldProgress(", "Body->SetVisibility", "SetCollisionEnabled("):
+            self.assertNotIn(forbidden, body)
+
+    def test_wardrobe_footer_shares_geometry_and_requires_confirmation(self):
+        hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
+        self.assertIn("GetWardrobeFooterButton(Left,Top,PanelWidth,PanelHeight,WardrobeBounds)", hud)
+        self.assertIn("GetWardrobeFooterButton(PanelL,PanelT,PanelW,PanelH,WardrobeBounds)", self.source)
+        self.assertIn("Click / X / DEL", hud)
+        collect = self.source.split("bool AMoonfallHeroPawn::CollectCustomPlayerGarments(", 1)[1].split(
+            "bool AMoonfallHeroPawn::SetCustomPlayerBodyCoverage(", 1)[0]
+        self.assertIn("!IsLocallyControlled()", collect)
+        self.assertIn("GetNetMode()==NM_DedicatedServer", collect)
+        state = self.source.split("bool AMoonfallHeroPawn::GetCustomPlayerBodyCoverage(", 1)[1].split(
+            "bool AMoonfallHeroPawn::CanUseWardrobeFooter()", 1)[0]
+        self.assertIn("bAnyOuter?EMoonfallBodyCoverage::Clothed", state)
+        self.assertIn("if(bAnyUnder&&!bAllUnder)OutCoverage=EMoonfallBodyCoverage::Unclothed", state)
+        step = self.source.split("bool AMoonfallHeroPawn::StepCustomPlayerCoverage()", 1)[1].split(
+            "void AMoonfallHeroPawn::RefreshEquipmentVisuals()", 1)[0]
+        self.assertLess(step.index("if(!IsWardrobeRevealArmed())"), step.index("EMoonfallBodyCoverage::Unclothed,true"))
+        self.assertIn("WardrobeRevealUntil=Now+5.0", step)
+        self.assertIn("if(WardrobeRevealUntil-Now>4.5)return true;", step)
+        self.assertNotIn("SaveWorldProgress(", step)
+        self.assertIn("if(WardrobeRevealUntil>=0.0&&!CanUseWardrobeFooter())", self.source)
+        self.assertIn("if (bCharacterStatsOpen && StepCustomPlayerCoverage()) return;", self.source)
+
     def test_set_preview_cache_tracks_selection_and_loadout(self):
         hud = SOURCE.with_name("MoonfallCombatHUD.cpp").read_text(encoding="utf-8")
         preview = hud.split("const uint64 SetLoadout", 1)[1].split("DrawText(CachedSetPreviewLine,", 1)[0]
