@@ -14,6 +14,19 @@ namespace MoonfallInn {
  constexpr int Stock(int StoredCycle,int Remaining,int Current){
   return Current<0?0:StoredCycle!=Current?Capacity:Remaining<0?0:Remaining>Capacity?Capacity:Remaining;
  }
+ // One bounded emergency batch per pantry cycle, independent of visual assets.
+ constexpr int CookBatch=3;
+ constexpr float CookSeconds=12.f;
+ constexpr float MaxCookPulseGap=16.f;
+ constexpr int Supplement(int StockValue,int Current,int LastBatch){
+  return Current>=0&&Current!=LastBatch&&StockValue>=0&&StockValue<=2?CookBatch:0;
+ }
+ constexpr bool PrepContinuous(float Now,float Start,float Last){
+  return Start>=0.f&&Last>=Start&&Now>=Last&&Now-Last<=MaxCookPulseGap;
+ }
+ static_assert(Supplement(0,2,1)==3&&Supplement(2,2,1)==3,"Low stock batch");
+ static_assert(Supplement(3,2,1)==0&&Supplement(0,2,2)==0&&Supplement(0,-1,1)==0,"Bounded per cycle");
+ static_assert(PrepContinuous(12.f,0.f,8.f)&&!PrepContinuous(30.f,0.f,8.f)&&!PrepContinuous(7.f,0.f,8.f),"Interrupted preparation");
  constexpr MoonfallMoney::Coins Quote(int Id,int Standing,int Welfare,int Danger){
   const auto S=Service(Id);if(S.Price<=0)return 0;
   const int Supply=Danger>=65?125:Welfare<=-30?115:Welfare>=30?90:100;
