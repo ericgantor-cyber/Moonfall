@@ -502,13 +502,18 @@ int main(){
         self.assertIn("EMoonfallRigVisualTier::Minimal",helper)
         self.assertIn("if(Cue==LastRoutinePresentationCue)return;",helper)
         self.assertLess(helper.index("StopPresentationCue(Previous)"),helper.index("PlayPresentationCue(Cue)"))
-        for cue in ("Sleep","Eat","Work","Socialize"):
+        for cue in ("Sleep","Eat","Work","Socialize","Idle","Attentive","Guard.Watch","Scout.Survey"):
             self.assertIn('TEXT("Routine.'+cue+'")',movement)
         self.assertIn("!bInConversation&&!bHoldCompanion&&!bCompanionDowned&&!bSheltering&&!bHoldPost",movement)
         self.assertLess(movement.index("if(!bRoutinePresentationAllowed)UpdateRoutinePresentation(NAME_None)"),
                         movement.index("CharacterRig->PlayPresentationCue(Cue)"))
         self.assertIn("bRoutineHome&&!bAtHome?NAME_None:RoutineCue",movement)
         self.assertLess(movement.index("if (Step.SizeSquared2D()"),movement.index("UpdateRoutinePresentation(NAME_None);",movement.index("if (Step.SizeSquared2D()")))
+        self.assertIn("bCitizenPresentation||bServicePresentation||bGuard||bScoutPresentation",movement)
+        self.assertIn('if(LivingIntent==TEXT("On Duty"))RoutineCue=FName(TEXT("Routine.Guard.Watch"))',movement)
+        self.assertIn('if(!bGuide&&(LivingIntent==TEXT("Working")||LivingIntent==TEXT("Idle")||LivingIntent==TEXT("Socializing")))',movement)
+        self.assertIn('else if(!bGuide&&LivingIntent==TEXT("Ready to Talk"))',movement)
+        self.assertIn("Regional==RegionRoutine::Normal",movement)
         self.assertNotIn("SetTimer",movement)
 
     def test_v27_bounded_social_rumors(self):
