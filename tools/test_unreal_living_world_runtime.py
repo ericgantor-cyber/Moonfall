@@ -2088,6 +2088,25 @@ int main(){
         self.assertIn("SupplyEncounter(DiplomaticEvent,CurrentWeather,Danger,Relation,bTradePact)",mode)
         self.assertIn("SupplyLabel(Supply)",hud)
 
+    def test_local_market_news_preserves_personal_and_quest_priority(self):
+        npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
+        market=npc.split("// Market news is a read-only local observation",1)[1].split("// Alignment acknowledgement",1)[0]
+        for guard in ("!bMemorySpoken&&!bWarningSpoken&&!bAmbientVisitor",
+                      'Disposition!=TEXT("Hostile")', 'SettlementId!=FName(TEXT("Firstlight"))',
+                      '!ActorHasTag(FName(TEXT("MoonfallIslandPreview")))',
+                      "AuthoredHomeLocation.Y<=-1800.f","Danger>=0&&Danger<65",
+                      "Hero->IsCompanionPartyRestoreReady()","Government?Hero->RegionalTreatyMask:0",
+                      "TradeMode->GetRegionalTradeStrain(Region)"):
+            self.assertIn(guard,market)
+        for state in ("ESupply::Critical","ESupply::Scarce","ESupply::Connected&&bService"):
+            self.assertIn(state,market)
+        self.assertIn("Reaction.ToString()+MarketLine",market)
+        self.assertIn("bMemorySpoken=true",market)
+        self.assertLess(npc.index("// Local welfare is independent"),npc.index("// Market news is a read-only local observation"))
+        self.assertLess(npc.index("// Public aftermath is subordinate"),npc.index("// Market news is a read-only local observation"))
+        self.assertNotIn("AdjustNpcRelationship",market)
+        self.assertNotIn("SaveWorldProgress",market)
+
     def test_diplomatic_influence_requires_completed_treaties(self):
         simulation=(SRC/"MoonfallLivingSimulation.h").read_text()
         money=(SRC/"MoonfallMoney.h").read_text()
