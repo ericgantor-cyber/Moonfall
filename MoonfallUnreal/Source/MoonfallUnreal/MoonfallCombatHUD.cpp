@@ -2452,20 +2452,24 @@ void AMoonfallCombatHUD::DrawHUD()
    }else{
     const int32 Rank=Hero->GetJewelcraftingRank();
     const int32 Progress=Hero->GetJewelcraftingRankProgress();
+    const auto Quote=Hero->GetRuneForgeQuote();
     const FString RankLine=Rank==10?FString(TEXT("JEWELCRAFTING 10 / 10 MAX")):
+        Quote.Ready()&&Quote.ResultRank>Rank?FString::Printf(TEXT("Rank %d -> %d | %d/5"),Rank,Quote.ResultRank,Quote.ResultRankProgress):
         FString::Printf(TEXT("JEWELCRAFTING %d / 10 | %d/5"),Rank,Progress);
     const float InfoWidth=PW-124.f;
     DrawText(RankLine.Left(PW<400.f?26:40),FLinearColor(0.85f,0.75f,0.97f),L+12.f,T+86.f,nullptr,Scale*0.82f);
     DrawRect(FLinearColor(0.16f,0.17f,0.23f),L+12.f,T+101.f,InfoWidth,4.f);
     DrawRect(FLinearColor(0.78f,0.56f,0.94f),L+12.f,T+101.f,InfoWidth*Progress/5.f,4.f);
-    DrawText(FString::Printf(TEXT("Salvage: %d | Qty %d"),Hero->Salvage,Hero->RuneForgeQuantity),FLinearColor::White,L+12.f,T+109.f,nullptr,Scale*0.75f);
+    const FString FundsLine=Quote.Ready()?FString::Printf(TEXT("Salvage %d -> %d"),Hero->Salvage,Quote.ResultSalvage):
+        FString::Printf(TEXT("Salvage: %d | Qty %d"),Hero->Salvage,Hero->RuneForgeQuantity);
+    DrawText(FundsLine,FLinearColor::White,L+12.f,T+109.f,nullptr,Scale*0.75f);
     DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-100.f,T+86.f,48.f,40.f);
     DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-50.f,T+86.f,48.f,40.f);
     DrawText(TEXT("-"),FLinearColor::White,L+PW-84.f,T+97.f,nullptr,Scale);
     DrawText(TEXT("+"),FLinearColor::White,L+PW-34.f,T+97.f,nullptr,Scale);
     const int32 NextUnlock=Hero->GetNextRuneUnlockRank();
     const int32 Unlocked=Hero->GetUnlockedRuneRecipeCount();
-    const FString UnlockLine=NextUnlock>0?FString::Printf(TEXT("Recipes %d/%d | Next unlock R%d"),Unlocked,RuneCount-1,NextUnlock):
+    const FString UnlockLine=NextUnlock>0?FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock)):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
     DrawText(UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.65f);
    }
@@ -2477,7 +2481,11 @@ void AMoonfallCombatHUD::DrawHUD()
    DrawText(Name.Left(PW<400.f?24:44),ValidRune(R)?Ink(RuneColor(R)):FLinearColor::White,L+48.f,T+146.f,nullptr,Scale);
    if(Hero->bRuneForgeMode&&ValidRune(R)){
     const auto Recipe=ForgeRecipe(R);
-    DrawText(FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Hero->GetLooseRuneCount(int(R))),FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
+    const auto Quote=Hero->GetRuneForgeQuote();
+    const int32 Owned=Hero->GetLooseRuneCount(int(R));
+    const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
+        FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Owned);
+    DrawText(CostLine,FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
     if(Recipe.Copies>0)DrawText(FString::Printf(TEXT("Requires %d %s"),Recipe.Copies*Hero->RuneForgeQuantity,ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name)).Left(PW<400.f?36:58),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
     else DrawText(FString::Printf(TEXT("Available batch: %d / %d"),Hero->GetAvailableRuneForgeQuantity(),MaxForgeBatch),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
    }else if(ValidRune(R)){
