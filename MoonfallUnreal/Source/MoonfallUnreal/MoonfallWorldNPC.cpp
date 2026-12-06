@@ -655,6 +655,17 @@ bool AMoonfallWorldNPC::ReplenishInnFromCook(const AMoonfallWorldNPC* Cook,float
  LastInnCookBatchCycle=Cycle;PantryActiveCook.Reset();
  return true;
 }
+float AMoonfallWorldNPC::GetInnOrderWait(float Now,int32 Portions) const{
+ const int32 Cycle=MoonfallInn::Cycle(Now);
+ if(Cycle<0||Portions<0||Portions>MoonfallInn::Capacity||!HasAuthority()||IsActorBeingDestroyed()||bResidentDefeated||!IsInnkeeper())return -1.f;
+ const int32 Stock=GetInnPortions(Now);
+ if(Stock>=Portions)return 0.f;
+ const float Restock=FMath::Clamp(float((Cycle+1)*180.0-Now),0.f,180.f);
+ const float CookRemaining=GetInnCookPrepRemaining(Now);
+ if(CookRemaining>=0.f&&MoonfallInn::BatchCanSupply(Stock,Portions,Cycle,LastInnCookBatchCycle))
+  return FMath::Min(Restock,CookRemaining);
+ return Restock;
+}
 void AMoonfallWorldNPC::AdvanceNutrition(float Now,bool bOccupied){
  if(!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bResidentDefeated||!FMath::IsFinite(Now)||Now<0.f){MoonfallAINutrition::Interrupt(Nutrition);MoonfallAINutrition::Interrupt(Hydration);bEatingMeal=false;bDrinking=false;bUsingWaterSource=false;NearbyDrinkVolume.Reset();bUsingFoodSource=false;if(HasAuthority())MoonfallAIFoodSource::Release(this,FoodPortion,bFoodGenerated);return;}
  const int Region=MoonfallLivingSimulation::RegionFromWorldX(GetActorLocation().X);
