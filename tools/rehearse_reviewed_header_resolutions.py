@@ -1,6 +1,8 @@
 """Stage reviewed header resolutions in a disposable, detached merge worktree."""
 import argparse
+import hashlib
 import json
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -69,6 +71,37 @@ def validate_combined(worktree, output):
             print(log[-3000:], flush=True)
         results.append({"name": name, "exit_code": code, "passed": code == 0})
     return results
+
+def export_verified_patch(worktree, output, manifest, expected_tree):
+    # The candidate is portable without any write access to the source branches.
+    if git(worktree, "write-tree").stdout.strip() != expected_tree:
+        raise ValueError("staged tree changed during validation")
+    if git(worktree, "diff", "--quiet", "--", check=False).returncode != 0:
+        raise ValueError("validation modified tracked files")
+    patch = subprocess.check_output(
+        ["git", "diff", "--cached", "--binary", "--full-index",
+         "--no-ext-diff", "--no-textconv", "--no-renames", manifest["audio"], "--"],
+        cwd=worktree)
+    if not patch:
+        raise ValueError("empty integration patch")
+    # Verify application against the exact audio parent using a separate index.
+    # No checkout, branch update, commit, or push is needed.
+    with tempfile.TemporaryDirectory(prefix="moonfall-patch-index-") as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(pathlib.Path(tmp) / "index"))
+        subprocess.run(["git", "read-tree", manifest["audio"]],
+                       cwd=worktree, env=env, check=True)
+        subprocess.run(["git", "apply", "--cached", "--binary", "--whitespace=nowarn", "-"],
+                       input=patch, cwd=worktree, env=env, check=True)
+        restored = subprocess.check_output(["git", "write-tree"], cwd=worktree,
+                                           env=env, text=True).strip()
+        if restored != expected_tree:
+            raise ValueError("integration patch reconstruction mismatch")
+    filename = "moonfall-verified-integration.patch"
+    (output / filename).write_bytes(patch)
+    return {"file": filename, "sha256": hashlib.sha256(patch).hexdigest(),
+            "bytes": len(patch), "base_commit": manifest["audio"],
+            "dragon_commit": manifest["dragon"], "reconstructed_tree": restored,
+            "native_unreal_compilation_verified": False}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -176,6 +209,8 @@ def main():
                 if args.validate:
                     report["validation"] = validate_combined(worktree, output)
                     report["validation_passed"] = all(x["passed"] for x in report["validation"])
+                    if report["validation_passed"]:
+                        report["verified_patch"] = export_verified_patch(worktree, output, manifest, report["combined_tree"])
             if set(report["initial_conflicts"]) - set(report["remaining"]) != set(report["resolved"]):
                 raise RuntimeError("unexpected conflict state change")
         finally:
