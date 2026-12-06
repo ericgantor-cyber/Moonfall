@@ -9064,7 +9064,9 @@ bool AMoonfallHeroPawn::SaveWorldProgress() {
  }
  if(!MoonfallWorldPolicy::ValidPartnershipAge(CourtshipStage,PartnershipAgeSeconds))return false;
  Save->CourtshipResident=CourtshipResident;Save->CourtshipStage=CourtshipStage;Save->CourtshipDates=CourtshipDates;
+ if(!MoonfallWorldPolicy::ValidCelebratedDay(CourtshipStage,PartnershipAgeSeconds,LastCelebratedPartnershipDay))return false;
  Save->PartnershipAgeSeconds=PartnershipAgeSeconds;
+ Save->LastCelebratedPartnershipDay=LastCelebratedPartnershipDay;
  if(ResidentGrievances.Num()>MoonfallQuestJournal::ResidentCount+4)return false;
  for(const auto& Entry:ResidentGrievances){
   const FTCHARToUTF8 Id(*Entry.Key.ToString());
@@ -9633,13 +9635,14 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
       &&MoonfallWorldPolicy::ValidGrievance(Entry.Value))ResidentGrievances.Add(Entry.Key,Entry.Value);
   }
  }
- CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;
+ CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;LastCelebratedPartnershipDay=0;
  LastCourtshipActionAt=-1000.0;bConfirmCourtshipEnd=false;
  if(MoonfallWorldPolicy::ValidCourtship(!Save->CourtshipResident.IsNone(),Save->CourtshipStage,Save->CourtshipDates)&&!Save->CourtshipResident.IsNone()){
   const FTCHARToUTF8 Id(*Save->CourtshipResident.ToString());
   if(MoonfallWorldPolicy::CourtshipEligibleId(Id.Get())){
    CourtshipResident=Save->CourtshipResident;CourtshipStage=Save->CourtshipStage;CourtshipDates=Save->CourtshipDates;
    if(MoonfallWorldPolicy::ValidPartnershipAge(CourtshipStage,Save->PartnershipAgeSeconds))PartnershipAgeSeconds=Save->PartnershipAgeSeconds;
+   if(MoonfallWorldPolicy::ValidCelebratedDay(CourtshipStage,PartnershipAgeSeconds,Save->LastCelebratedPartnershipDay))LastCelebratedPartnershipDay=Save->LastCelebratedPartnershipDay;
   }
  }
  if (Save->Version >= 5) {
@@ -11333,6 +11336,8 @@ FString AMoonfallHeroPawn::GetCourtshipSummary() const{
  FString Summary=FString::Printf(TEXT("%s: %s. Shared moments %d/3."),*Name,Stage,DateCount(CourtshipDates));
  const int32 Days=PartnershipDays(CourtshipStage,PartnershipAgeSeconds);
  if(Days>=0)Summary+=FString::Printf(TEXT(" Partners for %d in-game days."),Days);
+ if(Days>0&&Days%30==0&&Days>LastCelebratedPartnershipDay)Summary+=TEXT(" Anniversary today: invite your partner to repeat a shared moment.");
+ else if(Days>0&&Days==LastCelebratedPartnershipDay)Summary+=TEXT(" Anniversary celebrated.");
  return Summary;
 }
 FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int32 Choice){
@@ -11343,6 +11348,7 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
      ||bMerchantSaleInProgress||bEquipBestInProgress||bTalentAllocationInProgress)return TEXT("Not available right now.");
  const FName OldId=CourtshipResident;const int32 OldStage=CourtshipStage,OldDates=CourtshipDates;
  const double OldPartnershipAge=PartnershipAgeSeconds;
+ const int32 OldCelebratedDay=LastCelebratedPartnershipDay;
  const double Now=FPlatformTime::Seconds();
  if(!FMath::IsFinite(Now))return TEXT("Not available right now.");
  FString Reply;
@@ -11352,7 +11358,7 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
    bConfirmCourtshipEnd=false;return TEXT("Speak with your current romantic partner to end that relationship.");
   }
   if(!bConfirmCourtshipEnd){bConfirmCourtshipEnd=true;return TEXT("Choose End the relationship again to confirm. You can change your mind.");}
-  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
+  CourtshipResident=NAME_None;CourtshipStage=0;CourtshipDates=0;PartnershipAgeSeconds=-1.0;LastCelebratedPartnershipDay=0;Reply=TEXT("Relationship ended. No friendship or quest progress was removed.");
  }else{
   bConfirmCourtshipEnd=false;
   const FTCHARToUTF8 Id(*Resident->ResidentId.ToString());
@@ -11401,6 +11407,31 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
    const auto Profile=PersonalityFor(ResidentPersonalitySeed(Id.Get()));
    const bool bRemembered=(CourtshipDates&Bit)!=0;
    Reply=UTF8_TO_TCHAR(SharedMomentReply(Choice,bRemembered,Profile.Kind));
+   // An anniversary can be celebrated once per milestone day through an
+   // existing shared moment; ordinary repeats never modify saved progress.
+   if(CanCelebratePartnership(CourtshipStage,PartnershipAgeSeconds,LastCelebratedPartnershipDay,CourtshipDates,Choice)){
+    const auto Mood=Resident->GetEmotionalState(this);
+    if(Mood!=EMoonfallNpcMood::Calm&&Mood!=EMoonfallNpcMood::Warm&&Mood!=EMoonfallNpcMood::Loyal)
+     return TEXT("I would prefer to celebrate another time.");
+    const unsigned Seed=ResidentPersonalitySeed(Id.Get());
+    const unsigned Roll=PersonalChoiceRoll(Seed,static_cast<unsigned>(FMath::FloorToInt64(Now/20.0)),23u);
+    if(!ChoosesRomanticConversation(Profile,CourtshipTrust(CourtshipStage,Resident->GetBondWithHero(this)),CourtshipStage,Roll)){
+     LastCourtshipActionAt=Now;return TEXT("I appreciate the invitation. May we celebrate a little later?");
+    }
+    const int32 Day=PartnershipDays(CourtshipStage,PartnershipAgeSeconds);
+    LastCelebratedPartnershipDay=Day;
+    if(!SaveWorldProgress()){
+     LastCelebratedPartnershipDay=OldCelebratedDay;
+     return TEXT("Celebration could not be saved. Nothing changed.");
+    }
+    LastCourtshipActionAt=Now;
+    Reply=UTF8_TO_TCHAR(AnniversaryCelebrationLine(Choice,Day%360==0,Profile.Kind));
+    if(IsValid(Resident)&&!Resident->IsActorBeingDestroyed()){
+     Resident->RecordAffectionCooldown();
+     Resident->PresentAffection(this,Choice==1?FName(TEXT("ShareStory")):Choice==2?FName(TEXT("ShareMeal")):FName(TEXT("WatchStars")));
+    }
+    return Reply;
+   }
    if(CourtshipDates&Bit){
     // Companionship can be repeated without awarding another milestone.
     LastCourtshipActionAt=Now;
@@ -11411,11 +11442,11 @@ FString AMoonfallHeroPawn::ChooseCourtshipAction(AMoonfallWorldNPC* Resident,int
    CourtshipStage=FMath::Max(2,CourtshipStage);CourtshipDates|=Bit;
   }else{
    if(CourtshipStage!=2||DateCount(CourtshipDates)<2)return TEXT("I would like us to share more time before making that commitment.");
-   CourtshipStage=3;PartnershipAgeSeconds=0.0;Reply=TEXT("Yes. I would like us to be partners.");
+   CourtshipStage=3;PartnershipAgeSeconds=0.0;LastCelebratedPartnershipDay=0;Reply=TEXT("Yes. I would like us to be partners.");
   }
  }
  if(!SaveWorldProgress()){
-  CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates;PartnershipAgeSeconds=OldPartnershipAge;
+  CourtshipResident=OldId;CourtshipStage=OldStage;CourtshipDates=OldDates;PartnershipAgeSeconds=OldPartnershipAge;LastCelebratedPartnershipDay=OldCelebratedDay;
   return TEXT("Relationship change could not be saved. Nothing changed.");
  }
  LastCourtshipActionAt=Now;bConfirmCourtshipEnd=false;
