@@ -35,6 +35,19 @@ class SfxTests(unittest.TestCase):
             self.assertIn(anchor, source)
         self.assertNotIn("BossMusicSource.Get()", source)
 
+    def test_dialogue_recording_watchdog(self):
+        source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
+        header = (SRC / "MoonfallSfxSubsystem.h").read_text()
+        self.assertIn("bool IsDialogueExpired(double AudioNow) const;", header)
+        for anchor in ("Recording->IsLooping()", "Recording->GetDuration()",
+                       "World->GetAudioTimeSeconds()", "MaxDialogueSeconds=300.0",
+                       "CompletionGraceSeconds=5.0", "AudioNow<DialogueStartedAt",
+                       "AudioNow>=DialogueDeadline", "DialogueDeadline=AudioNow+WatchdogSeconds",
+                       "IsDialogueExpired(World->GetAudioTimeSeconds()))ClearDialogue()"):
+            self.assertIn(anchor, source)
+        self.assertEqual(source.count("DialogueStartedAt=-1.0;DialogueDeadline=-1.0;"), 2)
+        self.assertLess(source.index("Recording->IsLooping()"), source.index("CreateSound2D(World,Recording"))
+
     def test_dialogue_replacement_preserves_mix_until_new_voice_is_known(self):
         source = (SRC / "MoonfallSfxSubsystem.cpp").read_text()
         header = (SRC / "MoonfallSfxSubsystem.h").read_text()
