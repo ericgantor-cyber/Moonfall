@@ -1729,8 +1729,15 @@ int main(){
         self.assertIn("ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()",move)
         self.assertIn("ExistingGround.ImpactNormal.Z<0.7",move)
         self.assertEqual(move.count("LineTraceSingleByChannel("),3)
-        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(SafeStep,true)"))
-        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(SafeStep,true)"))
+        self.assertLess(move.index("Hit.ImpactNormal.Z<0.7"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("ExistingGround.ImpactPoint.Z"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertIn("FVector Move=SafeStep;",move)
+        self.assertIn("Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;",move)
+        self.assertLess(move.index("Move.Z=Hit.ImpactPoint.Z"),move.index("AddActorWorldOffset(Move,true)"))
+        self.assertLess(move.index("AddActorWorldOffset(Move,true)"),move.index("const FVector ActualMove=GetActorLocation()-MoveStart;"))
+        self.assertIn("bUsePersonalityRoutines&&!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0",move)
+        self.assertIn("Facing.Yaw=FMath::FixedTurn(CurrentYaw,DesiredYaw,45.f)",move)
+        self.assertLess(move.index("ActualMove.SizeSquared2D()>1.0"),move.index("SetActorRotation(Facing)"))
         self.assertNotIn("SetTimer(",move)
 
     def test_morality_visuals_use_existing_throttled_opt_in_rig(self):
