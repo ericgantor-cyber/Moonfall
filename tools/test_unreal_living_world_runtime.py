@@ -3274,6 +3274,11 @@ class ResidentResolutionContract(unittest.TestCase):
         for token in ("SaveWorldProgress", "CourtshipStage=", "CourtshipDates|=", "ChangeResidentBond"):
             self.assertNotIn(token,words)
         self.assertIn("RomanticReply(Choice,Roll,Profile.Kind)",words)
+        self.assertIn("PartnerMilestoneReply(CourtshipStage,CourtshipDates,Choice,Roll)",words)
+        self.assertIn("PartnerHistoryContext(bRomantic,Mutual,true,PreviousSharedCount,PreviousSharedMask)",mode)
+        first=action.split("// First shared moments use the same presentation as repeats",1)[1]
+        self.assertIn("Resident->PresentAffection(this,",first)
+        self.assertLess(action.index("if(!SaveWorldProgress())"),action.index("// First shared moments use the same presentation as repeats"))
         self.assertIn("RomanticConversationWillingness",policy)
         self.assertIn("!ChoosesRomanticConversation(PersonalityFor(1),-1,3,0)",policy)
         self.assertIn("const bool bMutualWords=bRomantic&&bSafeGesture",mode)
