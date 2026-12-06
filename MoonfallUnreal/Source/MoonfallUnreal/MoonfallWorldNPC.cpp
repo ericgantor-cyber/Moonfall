@@ -473,17 +473,21 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   UpdateRoutinePresentation(NAME_None);
   const float RoutineStep=MoonfallLivingSimulation::RegionalRoutineStepLimit(Regional);
   const FVector SafeStep=Step.GetClampedToMaxSize2D(RoutineStep);
-  if(bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
-   // Validate the exact movement step for all regional responses and guidance.
+  if(bUsePersonalityRoutines||bSheltering||bHoldPost||bGuide||bRoutineHome||bRegionalHome||bRegionalWatch||bRegimeWatch||Regional==RegionRoutine::CautiousWork||bReviewingCombatReport||bInvestigatingCrime||(bGuard&&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)>FMath::Square(65.0))){
+   // Validate ordinary personality routines and shelter/watch movement too.
+   // Reuse the existing pulse and three-trace budget per moving resident.
    const FVector Start=GetActorLocation();
    const FVector End=Start+SafeStep;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
    FHitResult Hit;
    if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
    if(!GetWorld()->LineTraceSingleByChannel(Hit,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
+       ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()
        ||Hit.ImpactNormal.Z<0.7)return;
    FHitResult ExistingGround;
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
+       ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
+       ||ExistingGround.ImpactNormal.Z<0.7
        ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
   }
   AddActorWorldOffset(SafeStep,true);
