@@ -62,6 +62,17 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("Names[3]=Hero->GetInnServiceLabel(3)", hud)
         self.assertIn("Names[4]=Hero->GetInnServiceLabel(4)", hud)
 
+    def test_paid_services_share_the_living_world_pantry(self):
+        hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        service=hero.split("bool AMoonfallHeroPawn::ChooseInnService(int32 Choice)",1)[1].split("bool AMoonfallHeroPawn::CanOpenCoinMerchant()",1)[0]
+        for token in ("if(bInnServiceInProgress)return false;", "TGuardValue<bool> InnServiceGuard", "Choice==4?2:bDrink?1:IsArcaneMeal(Choice)?3:0", "Inn->ResidentId==ParentInn", "Inn->SettlementId==Resident->SettlementId", "PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions", "TWeakObjectPtr<AMoonfallWorldNPC> Pantry"):
+            self.assertIn(token,service)
+        self.assertLess(service.index("GetInnPortions(DrinkNow)"),service.index("Candidate.Debit(Price(Choice))"))
+        self.assertLess(service.index("if(!SaveWorldProgress())"),service.index("Owner->RecordInnService(StockService,DrinkNow)"))
+        self.assertEqual(service.count("Owner->RecordInnService("),1)
+        self.assertIn("InnPortionsRemaining=Stock-MoonfallInn::Service(Service).Portions",npc)
+
     def test_arcane_food_uses_paid_recovery_and_accessible_rows(self):
         hero=(ROOT/"MoonfallHeroPawn.cpp").read_text()
         policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
