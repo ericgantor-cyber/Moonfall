@@ -1344,7 +1344,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(Width>=480.f?TEXT("AUTO TRACK"):TEXT("AUTO"),FLinearColor::White,Left+Buttons.AutoX+7.f,Top+48.f,nullptr,0.65f);
     DrawRect(FLinearColor(0.20f,0.24f,0.30f),Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
     DrawHoverFrame(Left+Buttons.MapX,Top+46.f,Buttons.Width,20.f);
-    DrawText(TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
+    const bool bMapFocus=J::MapFocusRegion(Active,Selected)>=0&&!Hero->HasWaterProfessionsPage();
+    DrawText(bMapFocus?TEXT("FOCUS"):TEXT("MAP"),FLinearColor::White,Left+Buttons.MapX+9.f,Top+48.f,nullptr,0.72f);
    }
    const bool bSlotsFull=J::Count(Tracked)>=J::MaxTracked;
    const bool bSelectedTracked=Tracked.Has(J::EntryAt(Active,Selected));
