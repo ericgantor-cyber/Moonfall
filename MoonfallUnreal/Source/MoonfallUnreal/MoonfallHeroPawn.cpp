@@ -10613,8 +10613,13 @@ int32 AMoonfallHeroPawn::GetMerchantSupplyPercent() const {
  const int32 Regime=GetMerchantChronicleRegime();
  const auto* Resident=FocusedResident.Get();
  const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<AMoonfallUnrealGameMode>():nullptr;
- if(!IsValid(Resident)||!IsValid(Mode))return 100;
+ // Regional shortage prices use the same authored-home scope as local
+ // market dialogue; sanctuary and Crossroads shops are not road provinces.
+ if(!CanOpenCoinMerchant()||!IsValid(Resident)||!IsValid(Mode)
+    ||Resident->SettlementId.IsNone()||Resident->SettlementId==FName(TEXT("Firstlight"))
+    ||Resident->AuthoredHomeLocation.ContainsNaN()||Resident->AuthoredHomeLocation.Y>-1800.f)return 100;
  const int32 Zone=MoonfallLivingSimulation::RegionFromWorldX(Resident->AuthoredHomeLocation.X);
+ if(Zone<0||Zone>=MoonfallLivingSimulation::RegionCount)return 100;
  return MoonfallLivingSimulation::SupplyPricePercent(MoonfallLivingSimulation::MarketSupply(
    Zone,Regime,Mode->GetRegionalDanger(Zone),Regime?RegionalTreatyMask:0,Mode->GetRegionalTradeStrain(Zone)));
 }
