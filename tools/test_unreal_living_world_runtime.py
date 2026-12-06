@@ -3145,6 +3145,21 @@ int main(){
         self.assertIn("if(OutPriority)*OutPriority=Best;",warning)
         self.assertIn("return Best>100;",warning)
 
+    def test_unroutable_warning_defers_only_priority_selection(self):
+        mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
+        npc=(SRC/"MoonfallWorldNPC.h").read_text()
+        policy=(SRC/"MoonfallSocialContactPolicy.h").read_text()
+        helper=mode.split("void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(",1)[1].split("int32 AMoonfallUnrealGameMode::GetRegionalDanger",1)[0]
+        self.assertIn("LastUnroutableWarningAt=-1.0;",npc)
+        self.assertIn("UnroutableWarningRetrySeconds=20.0",policy)
+        self.assertIn("Now>=FailedAt&&Now-FailedAt<UnroutableWarningRetrySeconds",policy)
+        self.assertLess(helper.index("if(bPriorityTurn)"),helper.index("DeferPriorityWarning("))
+        self.assertLess(helper.index("DeferPriorityWarning("),helper.index("HasPriorityWarning("))
+        self.assertIn("if(BestWarningPriority>100&&BestPriority<=100)Speaker->LastUnroutableWarningAt=ContactNow;",helper)
+        self.assertIn("if(BestPriority>100&&Eligible(Speaker))Speaker->LastUnroutableWarningAt=-1.0;",helper)
+        self.assertEqual(helper.count("LineTraceSingleByChannel("),1)
+        self.assertEqual(helper.count("ShareUsefulRumor("),1)
+
     def test_warning_priority_preserves_relay_and_evidence_gates(self):
         source=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         selector=source.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split("bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport",1)[0]
