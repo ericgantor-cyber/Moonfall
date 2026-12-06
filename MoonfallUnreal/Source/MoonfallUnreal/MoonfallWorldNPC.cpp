@@ -1279,14 +1279,14 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
  }
  // Update authored graph state even on stationary activity paths that return
  // before movement. Staff and patron montages retain ownership of their cues.
- const auto UpdateActivityPose=[&](bool bStationary,bool bTaskWork){
+ const auto UpdateActivityPose=[&](bool bStationary,bool bTaskWork,bool bTravelPending=false){
   const bool bAlert=bSheltering||bHoldPost||Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
   const bool bHasRig=IsValid(CharacterRig)&&CharacterRig->bRigAvailable;
   const bool bMoving=bHasRig&&CharacterRig->GetRigMotionSample().bMoving&&!bStationary;
   const bool bAtHome=FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
       &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
   FName DesiredCue=!LastStaffPresentationCue.IsNone()?LastStaffPresentationCue:LastPatronPresentationCue;
-  if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion)DesiredCue=NAME_None;
+  if(bAlert||bCompanionDowned||bInConversation||bHoldCompanion||bMoving||bTravelPending)DesiredCue=NAME_None;
   else if(DesiredCue.IsNone()&&!bMoving&&bUsePersonalityRoutines){
    DesiredCue=ResidentRoutineCue(SocialRole,LivingIntent,bAtHome);
    // Optional calm gestures must not displace staff, patron or emotional poses.
@@ -1322,7 +1322,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   const bool bSocialIntent=LivingIntent==TEXT("Socializing")||LivingIntent==TEXT("Ready to Talk")||LivingIntent==TEXT("Sharing Stories")||LivingIntent==TEXT("Practicing Music");
   const FName Reaction=GetAmbientSocialReaction();
   const State Pose=bCompanionDowned?State::Defeated:bAlert?State::Alert:bInConversation?State::Social:
-      !bStationary&&Motion.bMoving?State::Walk:bWorking?State::Work:bAtInn?State::Social:
+      !bStationary&&Motion.bMoving?State::Walk:bTravelPending?State::Idle:bWorking?State::Work:bAtInn?State::Social:
       bAtGuestLodging?State::Idle:bSocialIntent||!Reaction.IsNone()?State::Social:State::Idle;
   CharacterRig->SetAnimationState(Pose,Now);
   if(IsActorBeingDestroyed()||!IsValid(CharacterRig))return;
@@ -1376,12 +1376,11 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    }
   }
  }
- UpdateActivityPose(false,false);
  if(IsActorBeingDestroyed())return;
  const bool bPauseNearHero=bGuestCheckingIn?false:(bVisiting||bReturningFromInn||bCleanup)?
     (bSameFloorAsHero&&FVector::DistSquared2D(HeroLocation,GetActorLocation())<FMath::Square(180.0)):bNearHero;
  if (MoonfallLivingSimulation::PauseResidentMotion(
-      bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide) return;
+      bInConversation,bPauseNearHero,bSheltering||bRegionalHome,bHoldPost||bRegionalWatch) && !bGuide){UpdateActivityPose(true,false);return;}
  float Side=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==0?-65.f:(Shift==1?65.f:0.f));
  float Front=(bSheltering || bHoldPost || bRoutineHome)?0.f:(Shift==2?45.f:(Shift==3?-45.f:0.f));
  if(bRegionalHome||bRegionalWatch){Side=0.f;Front=0.f;}
@@ -1433,17 +1432,20 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    const FVector End=Start+SafeStep;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(MoonfallLocalGuide),false,this);
    FHitResult Hit;
-   if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params))return;
+   if(GetWorld()->LineTraceSingleByChannel(Hit,Start+FVector(0,0,55),End+FVector(0,0,55),ECC_Visibility,Params)){UpdateActivityPose(true,false,true);return;}
    if(!GetWorld()->LineTraceSingleByChannel(Hit,End+FVector(0,0,120),End-FVector(0,0,120),ECC_Visibility,Params)
-       ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()||Hit.ImpactNormal.Z<0.7)return;
+       ||Hit.ImpactPoint.ContainsNaN()||Hit.ImpactNormal.ContainsNaN()||Hit.ImpactNormal.Z<0.7){UpdateActivityPose(true,false,true);return;}
    FHitResult ExistingGround;
    if(!GetWorld()->LineTraceSingleByChannel(ExistingGround,Start+FVector(0,0,120),Start-FVector(0,0,120),ECC_Visibility,Params)
        ||ExistingGround.ImpactPoint.ContainsNaN()||ExistingGround.ImpactNormal.ContainsNaN()
        ||ExistingGround.ImpactNormal.Z<0.7
-       ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0)return;
+       ||FMath::Abs(Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z)>10.0){UpdateActivityPose(true,false,true);return;}
    // Maintain authored ground clearance instead of sliding horizontally through slopes.
    Move.Z=Hit.ImpactPoint.Z-ExistingGround.ImpactPoint.Z;
   }
+  // Release only the activity-owned montage before a validated travel step.
+  RefreshActivityPresentation(NAME_None,Now);
+  if(!IsValid(this)||IsActorBeingDestroyed())return;
   AddActorWorldOffset(Move,true);
   if(!IsValid(this)||IsActorBeingDestroyed())return;
   const FVector ActualMove=GetActorLocation()-AnimationBefore;
@@ -1459,8 +1461,13 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   if(!IsValid(this)||IsActorBeingDestroyed())return;
   if(IsValid(CharacterRig)&&CharacterRig->bRigAvailable){
    CharacterRig->RecordAnimationStep(AnimationBefore,Now,.4);
-   if(CharacterRig->GetRigMotionSample().bMoving)CharacterRig->SetAnimationState(EMoonfallAnimationState::Walk,Now);
   }
+  // Resolve the pose from actual swept movement; alert and dialogue still win.
+  const bool bMoved=!ActualMove.ContainsNaN()&&ActualMove.SizeSquared2D()>1.0;
+  UpdateActivityPose(!bMoved,false,true);
+ }else{
+  // Arrived: only now start stationary work, rest or social presentation.
+  UpdateActivityPose(true,false);
  }
 }
 int32 AMoonfallWorldNPC::GetBondWithHero(const AMoonfallHeroPawn* Hero) const {
