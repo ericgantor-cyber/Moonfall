@@ -577,6 +577,13 @@ int main(){
         self.assertLess(helper.index("Society->ShareUsefulRumor"),helper.index("Speaker->LastAmbientNewsLine="))
         self.assertLess(helper.index("Speaker->LastAmbientNewsLine="),helper.index("OnAmbientNewsShared("))
         self.assertNotIn("AdjustNpcRelationship(",helper)
+        self.assertIn("if(!bHasNews&&(bPriorityTurn",helper)
+        self.assertIn("CanAmbientBanter(bSameSettlement,Attitude,ListenerAttitude,BanterElapsed(Speaker))",helper)
+        self.assertIn("BanterElapsed(Other)<30.0",helper)
+        self.assertIn("if(BestTier==0)",helper)
+        self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("OnAmbientBanter("))
+        self.assertLess(helper.index("Listener->LastAmbientBanterAt=SocialNow;"),helper.index("OnAmbientBanter("))
+        self.assertLess(helper.index("OnAmbientBanter("),helper.index("Society->ShareUsefulRumor"))
         selector=subsystem.split("FName UMoonfallLivingWorldSubsystem::FindUsefulRumor(",1)[1].split(
             "bool UMoonfallLivingWorldSubsystem::GetNearbyCombatReport(",1)[0]
         self.assertNotIn("StoreRumor(",selector)
