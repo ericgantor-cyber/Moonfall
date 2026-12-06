@@ -712,6 +712,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
      || AuthoredHomeLocation.ContainsNaN() || HeroLocation.ContainsNaN()
      || GetActorLocation().ContainsNaN()){
   PantryPrepOwner.Reset();PantryPrepCycle=-1;PantryPrepStart=PantryPrepLast=-1.f;
+  LastInnServingAt=-1.f;LastPatronPresentationCue=NAME_None;
   if(KitchenFamiliarParts.Num())ClearKitchenFamiliar();
   if(ForgeVisualParts.Num())ClearForgeVisual();
   RefreshActivityPresentation(NAME_None,FMath::IsFinite(Now)?Now:0.0);
@@ -1073,6 +1074,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
    }
   }
   bServingPresentation=LastServedInnVisit==Visit&&!bWaitingForPantry
+      &&LastDangerAt<LastInnServingAt
       &&MoonfallInnkeeper::ServingPresentationActive(Patron,Now,LastInnServingAt);
  }
  // Event attendance is derived only from an actually reached gathering station.
@@ -1121,6 +1123,12 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
     &&LivingIntent==TEXT("Resting in Lodging")
     &&FVector::DistSquared2D(GetActorLocation(),AuthoredHomeLocation)<=FMath::Square(38.0)
     &&FMath::Abs(GetActorLocation().Z-AuthoredHomeLocation.Z)<=50.0;
+ // A lost station or interrupted serving ends the presentation, not its stock ledger.
+ // Only a still-live previous serving can create a startled spill.
+ const auto PreviousServing=LastPatronPresentationCue==FName(TEXT("Inn.Eat"))?PatronActivity::Meal:
+    LastPatronPresentationCue==FName(TEXT("Inn.Drink"))?PatronActivity::Drink:PatronActivity::None;
+ const bool bServingWasLive=MoonfallInnkeeper::ServingPresentationActive(PreviousServing,Now,LastInnServingAt);
+ if(!bServingPresentation)LastInnServingAt=-1.f;
  const FName PatronCue=bAtGuestLodging?FName(TEXT("Inn.Rest")):(!bAtInn||bWaitingForPantry)?NAME_None:
     bServingPresentation&&Patron==PatronActivity::Meal?FName(TEXT("Inn.Eat")):
     bServingPresentation&&Patron==PatronActivity::Drink?FName(TEXT("Inn.Drink")):FName(TEXT("Inn.Socialize"));
@@ -1129,7 +1137,7 @@ void AMoonfallWorldNPC::AdvanceLivingRoutine(float Now, const FVector& HeroLocat
   const auto CarryingPatron=[](FName Cue){
    return Cue==FName(TEXT("Inn.Eat"))||Cue==FName(TEXT("Inn.Drink"));
   };
-  const bool bInterrupted=Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
+  const bool bInterrupted=bServingWasLive&&!bServingPresentation&&Alert!=MoonfallLivingSimulation::EAlertReaction::Normal;
   if(CanSpill(CarryingPatron(PatronCue)||(bInterrupted&&CarryingPatron(Previous)),
        CarryingPatron(PatronCue),bInterrupted&&CarryingPatron(Previous),GetTypeHash(ResidentId)^GetTypeHash(Now))){
    const bool bDrinkSpill=(bInterrupted?Previous:PatronCue)==FName(TEXT("Inn.Drink"));
