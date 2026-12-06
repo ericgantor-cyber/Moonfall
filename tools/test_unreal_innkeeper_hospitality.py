@@ -159,6 +159,20 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertLess(service.index("PantryOwner->GetInnOrderWait"),service.index("Candidate.Debit("))
         self.assertIn("Pantry batch finishing. No coins spent.",service)
 
+    def test_staff_coordinate_only_with_validated_active_batches(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        query=npc.split("float AMoonfallWorldNPC::GetInnCookPrepRemaining(",1)[1].split("bool AMoonfallWorldNPC::ReplenishInnFromCook(",1)[0]
+        for token in ("Cook->LastDangerAt>=Cook->PantryPrepStart", "Cook->bEatingMeal", "Cook->bDrinking", "Cook->bCompanionDowned", "Cook->AuthoredHomeLocation.ContainsNaN()", "FVector::DistSquared2D(Cook->GetActorLocation(),Cook->AuthoredHomeLocation)", "FMath::Abs(Cook->GetActorLocation().Z-Cook->AuthoredHomeLocation.Z)>50.0"):
+            self.assertIn(token,query)
+        staff=npc.split("bool bPreparingBatch=false;",1)[1].split("switch(Work)",1)[0]
+        self.assertIn("LastDangerAt<Now&&!bEatingMeal&&!bDrinking",staff)
+        self.assertIn("LastDangerAt>=PantryPrepStart",staff)
+        self.assertLess(staff.index("if(bPreparingBatch)"),staff.index('LivingIntent=TEXT("Preparing Pantry Supplies")'))
+        self.assertLess(staff.index("ReplenishInnFromCook(this,Now)"),staff.index('LivingIntent=TEXT("Pantry Batch Ready")'))
+        self.assertIn("Work=StaffWork(Staff,Duty,GetTypeHash(ResidentId),true);",staff)
+        self.assertIn('GetInnCookPrepRemaining(Now)>=0.f?TEXT("Coordinating Kitchen Restock")',staff)
+        self.assertIn('GetInnCookPrepRemaining(Now)>=0.f?TEXT("Setting Tables for Incoming Batch")',staff)
+
     def test_staff_respond_to_stock_only_during_safe_work(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         policy=(ROOT/"MoonfallInnkeeperPolicy.h").read_text()
