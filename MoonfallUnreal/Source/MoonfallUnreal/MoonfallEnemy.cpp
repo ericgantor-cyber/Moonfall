@@ -1110,7 +1110,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
        else if(MoonfallAttackOutcome::MayPlayHitSound(Outcome))OnEnemyAttack();
        if(IsValid(this)&&!IsActorBeingDestroyed())PublishAttackImpact(Outcome,FName(TEXT("Aquatic")),ActualDamage);
       }
-     }
+     } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Aquatic")),0.f);
      return;
     }
     return;
@@ -1578,9 +1578,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     }
     if(!IsValid(this)||IsActorBeingDestroyed())return;
     PublishAttackImpact(Outcome,FName(TEXT("Melee")),ActualDamage);
-    if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
-   }
-  }
+   } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Cover,FName(TEXT("Melee")),0.f);
+  } else PublishAttackImpact(MoonfallAttackOutcome::EResult::Miss,FName(TEXT("Melee")),0.f);
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
   if (bComboSecondHitPending) {
    // The follow-up has its own tell and can be dodged or interrupted.
    bComboSecondHitPending = false;
