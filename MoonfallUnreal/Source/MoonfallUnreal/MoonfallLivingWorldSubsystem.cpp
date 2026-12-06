@@ -205,8 +205,9 @@ bool UMoonfallLivingWorldSubsystem::TryResidentTruce(FName Speaker,FName Listene
  if(bChanged)Session->bDirty=true;
  return bChanged;
 }
-bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome){
+bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName Listener,bool bSharedActivity,bool bWorkplace,unsigned Roll,FName* OutOutcome,FName SharedContext,FName* OutPreviousContext){
  if(OutOutcome)*OutOutcome=NAME_None;
+ if(OutPreviousContext)*OutPreviousContext=NAME_None;
  if(!CanShareCasualConversation(Speaker,Listener))return false;
  auto* Session=GetSocialSession();if(!Session)return false;
  int32 Score=0;const bool bKnown=GetNpcRelationship(Listener,Speaker,Score);
@@ -221,6 +222,11 @@ bool UMoonfallLivingWorldSubsystem::ShareCasualConversation(FName Speaker,FName 
  if(!bKnown||Delta!=0)if(!AdjustNpcRelationship(Listener,Speaker,Delta))return false;
  if(auto* List=Session->Relationships.Find(Listener))for(auto& R:*List)if(R.Other==Speaker){
   R.LastAmbientTrustAt=FPlatformTime::Seconds();
+  // Session-only memory attached to the existing bounded relationship edge.
+  if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;
+  const FTCHARToUTF8 ContextText(*SharedContext.ToString());
+  if(bSharedActivity&&(Outcome==SocialOutcome::Ordinary||Outcome==SocialOutcome::Solidarity)
+     &&IsRememberableSharedContext(ContextText.Get()))R.LastSharedContext=SharedContext;
   if(OutOutcome){
    if(Outcome==SocialOutcome::FriendlyConflict)*OutOutcome=FName(TEXT("FriendlyConflict"));
    else if(Outcome==SocialOutcome::Disappointment)*OutOutcome=FName(TEXT("Disappointment"));
