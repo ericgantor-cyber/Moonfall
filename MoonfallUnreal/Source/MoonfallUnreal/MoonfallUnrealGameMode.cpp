@@ -963,6 +963,7 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  AMoonfallWorldNPC* Listener=nullptr;
  double BestDistance=FMath::Square(300.0);
  int32 BestTier=-1;
+ int32 BestPriority=0, BestSpeakerTrust=0, BestListenerTrust=0;
  for (int32 I=0; I<Candidates.Num(); ++I) {
   auto* Other=Candidates[I].Get();
   if (!IsValid(Other) || Other->IsActorBeingDestroyed() || Other==Speaker
@@ -986,6 +987,9 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
   if(Tier<BestTier||(Tier==BestTier&&Distance>=BestDistance))continue;
   BestTier=Tier;
   BestDistance=Distance;
+  BestPriority=Priority;
+  BestSpeakerTrust=Attitude;
+  BestListenerTrust=ListenerAttitude;
   Listener=Other;
  }
  if (!Listener) return;
@@ -1000,6 +1004,10 @@ void AMoonfallUnrealGameMode::ShareNearbyResidentRumor(
  // A dedicated ambient event never opens player dialogue, overwrites a
  // quest greeting or changes player reputation. Audio/animation can bind
  // to this event later; only one event is emitted after a real transfer.
+ if(!IsValid(Speaker)||Speaker->IsActorBeingDestroyed()||!IsValid(Listener)||Listener->IsActorBeingDestroyed())return;
+ const auto Tone=MoonfallWorldPolicy::AmbientNewsTone(BestSpeakerTrust,BestListenerTrust,BestPriority);
+ const unsigned Variant=(GetTypeHash(Speaker->ResidentId)%2u+static_cast<unsigned>(SocialSpeakerCursor)%2u)%2u;
+ Speaker->LastAmbientNewsLine=FText::FromString(UTF8_TO_TCHAR(MoonfallWorldPolicy::AmbientNewsLine(Tone,Variant)));
  Speaker->OnAmbientNewsShared(Listener->ResidentId,Listener->DisplayName);
 }
 
