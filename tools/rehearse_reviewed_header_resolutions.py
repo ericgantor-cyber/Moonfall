@@ -146,6 +146,22 @@ def main():
                 git(worktree, "add", "--", str(hero.relative_to(worktree)))
                 (output / hero.name).write_text(text, encoding="utf-8")
                 report["semantic_cleanup"] = [str(hero.relative_to(worktree))]
+                # The dragon-side source check was auto-merged with a now
+                # superseded inn submenu. Keep every original quest guard and
+                # verify the actual drinks and conversation modal guards.
+                source_check = worktree / "tools/check_unreal_source.py"
+                check_text = source_check.read_text(encoding="utf-8")
+                old_guards = '"!Hero->bResidentMerchantMenu", "!Hero->bResidentInnMenu")'
+                new_guards = '"!Hero->bResidentMerchantMenu", "!Hero->bInnDrinksMenu", "!Hero->bResidentTopicsMenu")'
+                old_reward = 'self.assertIn("else if (bQuestRewardVisible)", hud)'
+                new_reward = 'self.assertIn("else if (bQuestRewardVisible && !Hero->bResidentTopicsMenu)", hud)'
+                for before, after in ((old_guards, new_guards), (old_reward, new_reward)):
+                    if check_text.count(before) != 1:
+                        raise ValueError("unexpected quest reward regression anchor")
+                    check_text = check_text.replace(before, after, 1)
+                source_check.write_text(check_text, encoding="utf-8")
+                git(worktree, "add", "--", str(source_check.relative_to(worktree)))
+                report["semantic_cleanup"].append(str(source_check.relative_to(worktree)))
                 report["combined_tree"] = git(worktree, "write-tree").stdout.strip()
                 if args.validate:
                     report["validation"] = validate_combined(worktree, output)
