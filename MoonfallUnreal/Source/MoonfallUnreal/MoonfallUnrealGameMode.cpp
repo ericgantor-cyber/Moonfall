@@ -112,7 +112,9 @@ FString AMoonfallUnrealGameMode::GetNearbyAmbientEventHint(
          > FMath::Square(1250.f)) return FString();
  if (const AMoonfallWorldNPC* Visitor = Cast<AMoonfallWorldNPC>(Active)) {
   if (!Visitor->bAmbientVisitor) return FString();
-  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)return TEXT("CARAVAN ATTACKED | DELIVERY CANCELLED");
+  if(Visitor->bSupplyCaravan&&Visitor->bCaravanRaided)
+   return Visitor->LivingIntent==TEXT("Fleeing attackers")
+      ?TEXT("CARAVAN ATTACKED | TRADER FLEEING"):TEXT("CARAVAN ATTACKED | DELIVERY CANCELLED");
   const auto* World=GetWorld();
   const double Now=World?World->GetTimeSeconds():-1.0;
   if(ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount
@@ -1179,6 +1181,27 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
        && !Active->GetActorLocation().ContainsNaN()
        && FVector::DistSquared2D(HeroLocation,Active->GetActorLocation())
            < FMath::Square(1200.f);
+   // A surviving raided trader retreats instead of resuming trade.
+   // Reuse the bounded navigation step and existing four-second pulse.
+   if(auto* Trader=Cast<AMoonfallWorldNPC>(Active);IsValid(Trader)&&Trader->bAmbientVisitor
+      &&Trader->bSupplyCaravan&&Trader->bCaravanRaided&&bHeroReady
+      &&FMath::IsFinite(Trader->GetResidentCombatHealth())&&Trader->GetResidentCombatHealth()>0.f){
+    const FVector Position=Trader->GetActorLocation();
+    if(!Position.ContainsNaN()&&!HeroLocation.ContainsNaN()
+       &&MoonfallSupplyEscort::ShouldRetreat(FVector::DistSquared2D(Position,HeroLocation),
+          Position.Z-HeroLocation.Z,Now,ActiveAmbientExpiresAt)){
+     FVector Away=(Position-HeroLocation).GetSafeNormal2D();
+     if(Away.IsNearlyZero())Away=Trader->GetActorForwardVector().GetSafeNormal2D();
+     if(!Away.ContainsNaN()&&!Away.IsNearlyZero()){
+      Trader->LivingIntent=TEXT("Fleeing attackers");
+      Trader->AdvanceFollowerToward(Position+Away*350.f,Now,25.f,100.f);
+      if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=World
+         ||!IsValid(Trader)||Trader->IsActorBeingDestroyed()||ActiveAmbientEncounter.Get()!=Trader
+         ||!IsValid(Hero)||Hero->IsActorBeingDestroyed()||Hero->GetWorld()!=World
+         ||UGameplayStatics::GetPlayerPawn(this,0)!=Hero)return;
+     }
+    }else Trader->LivingIntent=TEXT("Caravan abandoned");
+   }
    if(SupplyEscortOwner.IsValid()){
     const bool bNear=bHeroReady&&SupplyEscortOwner.Get()==Hero&&!Active->GetActorLocation().ContainsNaN()
       &&MoonfallSupplyEscort::Nearby(FVector::DistSquared2D(HeroLocation,Active->GetActorLocation()),
