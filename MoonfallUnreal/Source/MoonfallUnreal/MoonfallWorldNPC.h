@@ -42,6 +42,10 @@ public:
  // Updated only by the bounded world pulse; an intent is not an animation or combat command.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  FString LivingIntent;
+ // Actual recent routine displacement in actor-local centimeters, not velocity.
+ // Returns false after the short presentation window; no NPC Tick required.
+ UFUNCTION(BlueprintPure, Category="Moonfall|NPC|Presentation")
+ bool GetRecentRoutineMotion(FVector& LocalDisplacement, float& SecondsSinceStep) const;
  // Indirect reports are not firsthand danger and cannot trigger arrest or combat.
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
  bool bReviewingCombatReport=false;
@@ -59,8 +63,18 @@ public:
 private:
  // Edge-triggered authored reaction; not saved and never drives gameplay.
  FName LastEnvironmentPresentationCue = NAME_None;
+ FName LastRoutinePresentationCue = NAME_None;
+ FName RequestedRoutinePresentationCue = NAME_None;
+ double NextRoutineCueAttemptAt = -1.0;
+ FVector LastRoutineWorldDisplacement = FVector::ZeroVector;
+ double LastRoutineMotionAt = -1.0;
+ void UpdateRoutinePresentation(FName Cue);
  float NextLocalWelfareRefreshAt=-1.f;
+ // Transient regional concern, updated only by the existing resident pulse.
+ int32 RegionalConcernBand=0;
  int32 CachedChronicleRegime=0; // runtime only, refreshed by the existing pulse
+ // Shared live welfare calculation for routine refresh, mood and dialogue.
+ int32 ResolveSettlementWelfare(const AMoonfallHeroPawn* Hero) const;
 public:
  // Only the currently recruited or returning follower is advanced by the director.
  bool AdvanceFollowerToward(const FVector& Goal,float Now,float StopDistance,float MaxStep=60.f);
@@ -84,6 +98,11 @@ public:
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC|Ambient")
  bool bAmbientVisitor = false;
  float LastDangerAt = -1000.f;
+ // One transient obstructed contact per resident. Never serialized.
+ FName LastObstructedSocialListener=NAME_None;
+ double LastObstructedSocialAt=-1.0;
+ FVector LastObstructedSocialPosition=FVector::ZeroVector;
+ FVector LastObstructedListenerPosition=FVector::ZeroVector;
  FVector AuthoredHomeLocation = FVector::ZeroVector;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC") UStaticMeshComponent* Body;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Moonfall|NPC") FText DisplayName;
@@ -121,6 +140,16 @@ public:
  // Optional presentation hook for successful NPC-to-NPC exchanges.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnAmbientNewsShared(FName ListenerId,FText ListenerName);
+ // Last verified peer-news utterance for ambient subtitles/audio bindings.
+ // Separate from player conversation and quest greetings; no gameplay state.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastAmbientNewsLine;
+ // Separate casual speech, never interpreted as a rumor transfer.
+ UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Moonfall|NPC|Ambient")
+ FText LastAmbientBanterLine;
+ UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
+ void OnAmbientBanter(FName ListenerId,FText ListenerName);
+ double LastAmbientBanterAt=-1.0;
  // Optional presentation event after a successful nonlethal assist.
  UFUNCTION(BlueprintImplementableEvent, Category="Moonfall|NPC|Ambient")
  void OnCompanionSupportStrike();
