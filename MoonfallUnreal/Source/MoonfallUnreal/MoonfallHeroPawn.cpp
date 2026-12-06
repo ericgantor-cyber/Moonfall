@@ -10717,8 +10717,12 @@ FString AMoonfallHeroPawn::GetInnServiceLabel(int32 Choice) const {
  if(!IsValid(Owner)||!GetWorld())return FString::Printf(TEXT("%s | Unavailable"),Name);
  const double Now=GetWorld()->GetTimeSeconds();
  if(MoonfallInn::Cycle(Now)<0)return FString::Printf(TEXT("%s | Unavailable"),Name);
- if(Owner->GetInnPortions(Now)<MoonfallInn::Service(StockService).Portions)
+ if(Owner->GetInnPortions(Now)<MoonfallInn::Service(StockService).Portions){
+  const float Wait=Owner->GetInnOrderWait(Now,MoonfallInn::Service(StockService).Portions);
+  if(Wait>=0.f)return Wait>0.f?FString::Printf(TEXT("%s | Sold out ~%ds"),Name,FMath::CeilToInt(Wait)):
+    FString::Printf(TEXT("%s | Sold out, batch finishing"),Name);
   return FString::Printf(TEXT("%s | Sold out"),Name);
+ }
  return FString::Printf(TEXT("%s%s | %d copper"),PendingInnService==Choice?TEXT("Confirm "):TEXT(""),
    Name,MoonfallInnkeeper::Price(Choice));
 }
@@ -10752,8 +10756,12 @@ bool AMoonfallHeroPawn::ChooseInnService(int32 Choice){
  AMoonfallWorldNPC* PantryOwner=ResolveInnPantry();
  if(!IsValid(PantryOwner)||PantryOwner->IsActorBeingDestroyed()||PantryOwner->bResidentDefeated
     ||!PantryOwner->IsInnkeeper()||MoonfallInn::Cycle(DrinkNow)<0)return Fail(TEXT("Inn pantry unavailable."));
- if(PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions)
+ if(PantryOwner->GetInnPortions(DrinkNow)<MoonfallInn::Service(StockService).Portions){
+  const float Wait=PantryOwner->GetInnOrderWait(DrinkNow,MoonfallInn::Service(StockService).Portions);
+  if(Wait>0.f)return Fail(*FString::Printf(TEXT("Pantry restocking in ~%ds. No coins spent."),FMath::CeilToInt(Wait)));
+  if(Wait==0.f)return Fail(TEXT("Pantry batch finishing. No coins spent."));
   return Fail(TEXT("The pantry is restocking. Try again later."));
+ }
  const TWeakObjectPtr<AMoonfallWorldNPC> Pantry(PantryOwner);
  const float NewHealth=FMath::Min(MaxHealth,Health+MaxHealth*HealthFraction(Choice));
  const float NewMana=FMath::Min(MaxMana,Mana+MaxMana*ManaFraction(Choice));
