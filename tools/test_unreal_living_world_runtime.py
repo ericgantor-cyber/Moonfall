@@ -676,6 +676,25 @@ int main(){
         self.assertNotIn("MoonfallWorldSlot",session)
         self.assertNotIn("SetTimer",session)
 
+    def test_shared_context_save_migrates_without_inventing_history(self):
+        schema=(SRC/"MoonfallNpcSocialSave.h").read_text()
+        session=(SRC/"MoonfallNpcSocialSessionSubsystem.cpp").read_text()
+        world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
+        load=session.split("void UMoonfallNpcSocialSessionSubsystem::InitializePersistence",1)[1].split("bool UMoonfallNpcSocialSessionSubsystem::Flush",1)[0]
+        flush=session.split("bool UMoonfallNpcSocialSessionSubsystem::Flush",1)[1].split("bool UMoonfallNpcSocialSessionSubsystem::ResetLedger",1)[0]
+        self.assertIn("UPROPERTY(SaveGame) FName LastSharedContext=NAME_None;",schema)
+        self.assertIn("Save->Version!=1&&Save->Version!=2&&Save->Version!=3",load)
+        self.assertIn("Save->Version>=3?Entry.LastSharedContext:NAME_None",load)
+        self.assertIn("if(!MoonfallWorldPolicy::IsRememberableSharedContext(ContextText.Get())){bValid=false;break;}",load)
+        self.assertIn("FRelationship{Entry.Other,Entry.Score,FPlatformTime::Seconds(),SharedContext}",load)
+        self.assertIn("if(Save->Version>=2)",load)
+        self.assertIn("Save->Version=3;",flush)
+        self.assertIn("Entry.LastSharedContext=R.LastSharedContext;",flush)
+        self.assertLess(flush.index("IsRememberableSharedContext("),flush.index("SaveGameToSlot("))
+        self.assertIn("R.LastSharedContext!=SharedContext",world)
+        self.assertIn("R.LastSharedContext=SharedContext;Session->bDirty=true;",world)
+        self.assertNotIn("SetTimer",session)
+
     def test_v27_emotional_state_preserves_quest_and_dialogue_authority(self):
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
         header=(SRC/"MoonfallWorldNPC.h").read_text()
@@ -2830,8 +2849,9 @@ int main(){
         session=(SRC/"MoonfallNpcSocialSessionSubsystem.cpp").read_text()
         world=(SRC/"MoonfallLivingWorldSubsystem.cpp").read_text()
         npc=(SRC/"MoonfallWorldNPC.cpp").read_text()
-        self.assertIn("Save->Version!=1&&Save->Version!=2",session)
-        self.assertIn("Save->Version=2;",session)
+        self.assertIn("Save->Version!=1&&Save->Version!=2&&Save->Version!=3",session)
+        self.assertIn("Save->Version=3;",session)
+        self.assertIn("if(Save->Version>=2)",session)
         self.assertIn("TArray<FMoonfallSavedNpcDanger> DangerEntries",schema)
         self.assertIn("Save->DangerEntries.Num()>MaxObservers",session)
         self.assertIn("CandidateDanger.Contains(Entry.Resident)",session)
@@ -3024,7 +3044,7 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("Roll,&Outcome,SelectedContext,&PreviousSharedContext",helper)
         self.assertIn("RecallSharedContext(PreviousContextText.Get(),Mutual,Outcome.IsNone(),SelectedContext.IsNone(),Roll)",helper)
         self.assertLess(helper.index("Society->ShareCasualConversation("),helper.index("RecallSharedContext("))
-        self.assertIn("if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;",subsystem if 'subsystem' in locals() else (SRC/"MoonfallLivingWorldSubsystem.cpp").read_text())
+        self.assertIn("if(OutPreviousContext)*OutPreviousContext=R.LastSharedContext;",source)
         self.assertIn("const unsigned LineVariant=SpeakerSeed+ChoiceWindow;",helper)
         self.assertIn("PeerConversationReply(ToneText.Get(),ContextText.Get(),LineVariant)",helper)
         self.assertIn("Speaker->LastPeerReplyLine=*Reply.Listener?",helper)
