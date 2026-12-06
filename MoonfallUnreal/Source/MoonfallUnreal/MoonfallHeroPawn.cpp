@@ -4039,6 +4039,7 @@ void AMoonfallHeroPawn::ReadyRightHandWeapon()
 // the entire overlay so the user returns to play. No movement key is reused.
 void AMoonfallHeroPawn::ToggleSpellBookShortcut()
 {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Abilities))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  // The Atlas owns map input. A P press must not silently close the map
@@ -5528,6 +5529,7 @@ void AMoonfallHeroPawn::ToggleCharacterRacePage()
 
 void AMoonfallHeroPawn::ToggleCharacterStats()
 {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Character))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) return;
  if (bOptionsOpen || Health <= 0.f || !FMath::IsFinite(Health)) return;
@@ -5645,6 +5647,7 @@ MoonfallQuestJournal::FMask AMoonfallHeroPawn::GetTrackedQuestMask() const {
  return Mask;
 }
 void AMoonfallHeroPawn::ToggleQuestLog() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Quests))return;
  if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f||bOptionsOpen||bTalentWebOpen) return;
  if(!bAtlasOpen) {
   ToggleAtlas();
@@ -5837,6 +5840,7 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::World))return;
  ResetStrongholdTravelSelection();
  bRunePanelOpen=false;
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
@@ -5894,6 +5898,7 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Inventory))return;
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
@@ -8457,6 +8462,7 @@ void AMoonfallHeroPawn::RevealAtlasAtWorldLocation()
 }
 
 void AMoonfallHeroPawn::ToggleTalentWeb() {
+ if(HandleMasterMenuShortcut(MoonfallMasterMenu::Skills))return;
  bRunePanelOpen=false;
  if (bTalentWebOpen) {
   bTalentWebOpen=false;
@@ -11023,6 +11029,15 @@ bool AMoonfallHeroPawn::ConfirmMasterMenuFocus(){
  if(Selected==INDEX_NONE)return false;
  // SelectMasterMenuPage clears focus only after its transaction guards pass.
  SelectMasterMenuPage(Selected);return true;
+}
+bool AMoonfallHeroPawn::HandleMasterMenuShortcut(int32 Target){
+ if(GetMasterMenuFocusPage()==INDEX_NONE||!MoonfallMasterMenu::ValidPage(Target))return false;
+ // A direct page key selects its own target, not the current focus cursor.
+ // SelectMasterMenuPage clears focus before invoking normal modal handlers,
+ // so its internal calls do not re-enter shortcut routing.
+ MasterMenuFocusSelection=Target;
+ SelectMasterMenuPage(Target);
+ return true;
 }
 void AMoonfallHeroPawn::PreviousMasterMenuPage(){
  if(StepMasterMenuFocus(-1))return;
