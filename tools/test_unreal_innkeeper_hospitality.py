@@ -112,6 +112,16 @@ class InnkeeperIntegration(unittest.TestCase):
         self.assertIn("!ServingPresentationActive(PatronActivity::Meal,22.f,10.f)",policy)
         self.assertIn("!ServingPresentationActive(PatronActivity::Drink,18.f,10.f)",policy)
 
+    def test_invalid_residents_do_not_advertise_live_pantry_or_routines(self):
+        npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
+        stock=npc.split("int32 AMoonfallWorldNPC::GetInnPortions(float Now) const",1)[1].split("bool AMoonfallWorldNPC::RecordInnService",1)[0]
+        self.assertIn("!IsActorBeingDestroyed()&&!bResidentDefeated&&IsInnkeeper()",stock)
+        routine=npc.split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[1].split("LastInnRoutineAt=Now;",1)[0]
+        self.assertIn("!FMath::IsFinite(Now) || Now<0.f",routine)
+        self.assertIn("LastInnRoutineAt=-1.f;",routine)
+        activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const {",1)[1]
+        self.assertIn('if(bResidentDefeated)return TEXT("Defeated");',activity.splitlines()[1])
+
     def test_live_inn_activity_labels_follow_validated_recent_routines(self):
         npc=(ROOT/"MoonfallWorldNPC.cpp").read_text()
         activity=npc.split("FString AMoonfallWorldNPC::GetCurrentActivity() const {",1)[1].split("bool AMoonfallWorldNPC::SharesRaceWith(",1)[0]
