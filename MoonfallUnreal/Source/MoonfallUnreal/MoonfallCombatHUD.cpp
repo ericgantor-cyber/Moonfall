@@ -1522,6 +1522,9 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("X"),FLinearColor::White,L+W-33,T+16,nullptr,.9f);
     DrawText(FString::Printf(TEXT("%d/9 visited | %d/9 mastered | %d/9 delivered"),Preview->GetRegionalVisited(),Preview->GetRegionalCompleted(),Preview->GetRegionalContractCount()),
      FLinearColor::White,L+12,T+40,nullptr,W<480?.55f:.72f);
+    const int32 Origin=Hero->GetCurrentRegionalWaterProvince();
+    const int32 Goal=Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-1;
+    const auto Route=MoonfallRegionalAtlas::KnownRoute(Origin,Goal,Hero->RegionalWaypointAvailable);
     FVector2D Nodes[MoonfallNorth::ZoneCount];
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
      const auto R=MoonfallRegionalAtlas::Node(I,W,H);
@@ -1530,7 +1533,11 @@ void AMoonfallCombatHUD::DrawHUD()
     for(int I=0;I<MoonfallNorth::ZoneCount;++I)
      for(int J=I+1;J<MoonfallNorth::ZoneCount;++J)
       if(MoonfallNorth::Linked(I,J)&&Preview->HasVisitedRegionalWater(I)&&Preview->HasVisitedRegionalWater(J))
-       Canvas->K2_DrawLine(Nodes[I]*AtlasScale,Nodes[J]*AtlasScale,AtlasScale,FLinearColor(.40f,.45f,.52f,.7f));
+       {
+        const bool OnRoute=MoonfallRegionalAtlas::RouteEdge(Route,I,J);
+        Canvas->K2_DrawLine(Nodes[I]*AtlasScale,Nodes[J]*AtlasScale,(OnRoute?3.f:1.f)*AtlasScale,
+         OnRoute?FLinearColor(.95f,.78f,.35f):FLinearColor(.40f,.45f,.52f,.7f));
+       }
     const TCHAR* Names[]={TEXT("Shiverwake"),TEXT("Wolfsong"),TEXT("Palehorn"),TEXT("Gravewind"),TEXT("Verdant Rift"),TEXT("Skyshard"),TEXT("Sunken Crown"),TEXT("Starveil"),TEXT("Nightspire")};
     for(int I=0;I<MoonfallNorth::ZoneCount;++I) {
      const int N=Preview->GetRegionalMilestones(I);
@@ -1542,7 +1549,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawRect(Hero->RegionalWaypoint==I?FLinearColor(.19f,.32f,.44f):FLinearColor(.08f,.12f,.18f,.99f),L+R.X,T+R.Y,R.W,R.H);
      if(Available) DrawHoverFrame(L+R.X,T+R.Y,R.W,R.H);
      if(Hero->RegionalWaypoint==I) DrawRect(FLinearColor(.95f,.78f,.35f),L+R.X,T+R.Y,3,R.H);
-     DrawText(FString::Printf(TEXT("%s %d/3"),Names[I],N),Ink,X-W*.22f+5,Y-8,nullptr,W<480?.55f:.8f);
+     DrawText(FString::Printf(TEXT("%s %d/3%s"),Names[I],N,I==Origin?TEXT(" *"):TEXT("")),Ink,X-W*.22f+5,Y-8,nullptr,W<480?.55f:.8f);
      // Fixed V/F/G positions: a fishing milestone never masquerades as a visit.
      const unsigned Milestones=Preview->GetRegionalMilestoneBits(I);
      const TCHAR* Symbols[]={TEXT("V"),TEXT("F"),TEXT("G"),TEXT("D")};
@@ -1551,6 +1558,17 @@ void AMoonfallCombatHUD::DrawHUD()
       DrawText(Done?FString::Printf(TEXT("%s+"),Symbols[K]):FString(Symbols[K]),Done?FLinearColor(.48f,.93f,.66f):FLinearColor(.52f,.55f,.61f),
           X-32.f+K*18.f,Y+3.f,nullptr,.48f);
      }
+    }
+    if(Goal>=0&&H>=320.f){
+     const unsigned M=Preview->GetRegionalMilestoneBits(Goal);
+     FString Detail=FString::Printf(TEXT("%s | "),Names[Goal]);
+     if(Route.Length>1)Detail+=FString::Printf(TEXT("%d links | "),Route.Length-1);
+     else if(Route.Length==1)Detail+=TEXT("Here | ");
+     else Detail+=TEXT("Waypoint | ");
+     if(Preview->HasDeliveredRegionalContract(Goal))Detail+=TEXT("Delivered");
+     else if((M&7u)==7u)Detail+=TEXT("Delivery supplies");
+     else {if(!(M&1u))Detail+=TEXT("Visit ");if(!(M&2u))Detail+=TEXT("Fish ");if(!(M&4u))Detail+=TEXT("Gather");}
+     DrawText(Detail,FLinearColor(.95f,.78f,.35f),L+12,T+H-40,nullptr,W<480?.55f:.72f);
     }
     DrawText(W<480?TEXT("V Visit  F Fish  G Gather  D Deliver | J/Esc"):
        TEXT("V Visit | F Fish | G Gather | D Deliver | Click/up-down: waypoint | J/Esc"),
