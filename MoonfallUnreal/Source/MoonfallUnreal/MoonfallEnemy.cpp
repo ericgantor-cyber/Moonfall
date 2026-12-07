@@ -13,6 +13,7 @@
 #include "MoonfallAquaticTactics.h"
 #include "MoonfallAquaticArt.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "MoonfallWorldNPC.h"
 #include "MoonfallAttackTellVisual.h"
 #include "MoonfallEliteTactics.h"
@@ -50,6 +51,11 @@ AMoonfallEnemy::AMoonfallEnemy() {
   AttackTellMarker->SetupAttachment(Body);
   static ConstructorHelpers::FObjectFinder<UStaticMesh> TellCube(TEXT("/Engine/BasicShapes/Cube.Cube"));
   if (TellCube.Succeeded()) AttackTellMarker->SetStaticMesh(TellCube.Object);
+  // Explicitly select a tintable engine material for the independent cue mesh.
+  // Keep the mesh default as a fallback when this asset is unavailable.
+  static ConstructorHelpers::FObjectFinder<UMaterialInterface> TellMaterial(
+      TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+  if (TellMaterial.Succeeded()) AttackTellMarker->SetMaterial(0,TellMaterial.Object);
   AttackTellMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   AttackTellMarker->SetCollisionResponseToAllChannels(ECR_Ignore);
   AttackTellMarker->SetGenerateOverlapEvents(false);
