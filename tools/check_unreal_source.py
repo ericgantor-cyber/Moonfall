@@ -9069,7 +9069,8 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn('TEXT("MoonfallDivineWingPreview")', wing)
         self.assertIn('TEXT("MoonfallDivineCombatPosePreview")', wing)
         self.assertIn("bCombatChoreography&&!bTransition", wing)
-        self.assertIn("GetDivinePoseSnapshot(bReduceMotion)", wing)
+        self.assertIn("*RenderSnapshot:FMoonfallDivinePoseSnapshot{}", wing)
+        self.assertNotIn("GetDivinePoseSnapshot(", wing)
         self.assertIn("bTransition?Choreography.Span:", wing)
         self.assertIn("bTransition?Choreography.Fold:", wing)
         self.assertIn("bCombatChoreography?CombatWings.Energy:", wing)
@@ -9080,11 +9081,13 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
 
     def test_divine_crown_combat_choreography_is_private_and_accessible(self):
-        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament()", 1)[1].split("\n}", 1)[0]
+        crown = self.enemy_cpp.split("void AMoonfallEnemy::RefreshDivineOrnament(", 1)[1].split("\n}", 1)[0]
         for guard in ("PoseViewer->IsPlayerControlled()", "PoseViewer->IsActorBeingDestroyed()",
                       "PoseViewer->bReduceMotion", "bCombatChoreography&&!bTransition"):
             self.assertIn(guard, crown)
-        self.assertIn("GetDivinePoseSnapshot(bStaticPose)", crown)
+        self.assertIn("*RenderSnapshot:FMoonfallDivinePoseSnapshot{}", crown)
+        self.assertIn("bStaticPose=!RenderSnapshot", crown)
+        self.assertNotIn("GetDivinePoseSnapshot(", crown)
         self.assertIn("bTransition?CrownPose.CrownScale:CombatCrown.Scale", crown)
         self.assertIn("bFlameEnabled&&!bStaticPose?1.f:0.f", crown)
         self.assertIn("DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())ApplyCrownSignals", crown)
@@ -9095,10 +9098,14 @@ class MoonfallIntegrationChecks(unittest.TestCase):
 
     def test_divine_particle_choreography_shares_one_sample_and_preserves_budget(self):
         tick = self.enemy_cpp.split("void AMoonfallEnemy::Tick(float DeltaSeconds)", 1)[1]
-        sample = tick.split("MoonfallDivineCombatVisual::ParticlePose ParticleMotion;", 1)[1].split(
+        sample = tick.split("FMoonfallDivinePoseSnapshot RenderSnapshot;", 1)[1].split(
             "// Periodic effects", 1)[0]
         self.assertEqual(sample.count("GetDivinePoseSnapshot(false)"), 1)
-        self.assertIn("bTransition?FMoonfallDivinePoseSnapshot{}", sample)
+        self.assertIn("bTransition?FMoonfallDivinePoseSnapshot{}:RenderSnapshot", sample)
+        self.assertIn("RefreshDivineOrnament(&RenderSnapshot)", sample)
+        self.assertIn("RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion,&RenderSnapshot)", sample)
+        self.assertLess(tick.index("const bool bTargetChanged"), tick.index("RenderSnapshot=GetDivinePoseSnapshot(false)"))
+        self.assertIn("RefreshDivineOrnament(); // Null snapshot forces static presentation.", tick)
         self.assertIn("!Hero->bReduceMotion", sample)
         self.assertIn("RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion)", sample)
         self.assertIn("RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion)", sample)
