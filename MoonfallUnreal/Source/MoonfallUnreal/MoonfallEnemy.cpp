@@ -404,6 +404,84 @@ void AMoonfallEnemy::InitializeDivineWings()
  DivineWings=Attach(LoadWing(Name),TEXT("DivineWingPreview"));
 }
 
+void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds)
+{
+ const bool bShow=bActive&&IsValid(DivineWings)&&IsValid(DivineRightWing)&&
+    DivineWings->IsVisible()&&DivineRightWing->IsVisible()&&
+    ActorHasTag(FName(TEXT("MoonfallDivineFeatherPreview")));
+ if(!bShow)
+ {
+  if(IsValid(DivineFeatherL))DivineFeatherL->SetVisibility(false);
+  if(IsValid(DivineFeatherR))DivineFeatherR->SetVisibility(false);
+  DivineFeatherAngle=0.f;DivineFeatherVelocity=0.f;
+  return;
+ }
+ if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
+ {
+  if(bDivineFeatherLoadAttempted)return;
+  bDivineFeatherLoadAttempted=true;
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  static const TCHAR* const Names[]={TEXT("SM_MF_Z_Wings"),TEXT("SM_MF_Nyra_Wings"),
+   TEXT("SM_MF_Morvella_Wings"),TEXT("SM_MF_Dom_Wings")};
+  const int32 Index=static_cast<int32>(God)-1;
+  if(Index<0||Index>=4)return;
+  UStaticMesh* Meshes[2]={nullptr,nullptr};
+  for(int32 Side=0;Side<2;++Side)
+  {
+   const FString Name=FString(Names[Index])+(Side==0?TEXT("_FeatherL"):TEXT("_FeatherR"));
+   const FString Package=FString(TEXT("/Game/MoonfallProduction/DivineBosses/Ornaments/"))+Name;
+   if(!FPackageName::DoesPackageExist(Package))return;
+   Meshes[Side]=LoadObject<UStaticMesh>(nullptr,*(Package+TEXT(".")+Name));
+   if(!IsValid(Meshes[Side]))return;
+  }
+  for(int32 Side=0;Side<2;++Side)
+  {
+   UStaticMeshComponent* Feather=NewObject<UStaticMeshComponent>(this,Side==0?FName(TEXT("DivineFeatherLeft")):FName(TEXT("DivineFeatherRight")));
+   if(!IsValid(Feather))break;
+   Feather->SetupAttachment(Side==0?DivineWings.Get():DivineRightWing.Get());
+   Feather->SetRelativeLocation(FVector(0.f,Side==0?-8.f:8.f,28.f));
+   Feather->SetStaticMesh(Meshes[Side]);
+   Feather->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Feather->SetGenerateOverlapEvents(false);
+   Feather->SetCanEverAffectNavigation(false);
+   Feather->SetCastShadow(false);
+   Feather->SetVisibility(false);
+   AddInstanceComponent(Feather);
+   Feather->RegisterComponent();
+   if(Side==0)DivineFeatherL=Feather;else DivineFeatherR=Feather;
+  }
+  if(!IsValid(DivineFeatherL)||!IsValid(DivineFeatherR))
+  {
+   if(IsValid(DivineFeatherL))DivineFeatherL->DestroyComponent();
+   if(IsValid(DivineFeatherR))DivineFeatherR->DestroyComponent();
+   DivineFeatherL=nullptr;DivineFeatherR=nullptr;return;
+  }
+ }
+ const FVector Velocity=GetVelocity();
+ const float Target=bReduceMotion||Velocity.ContainsNaN()?0.f:
+   FMath::Clamp(float(GetActorQuat().UnrotateVector(Velocity).X)/60.f,-10.f,10.f);
+ // Fixed small substeps keep this cosmetic damped spring stable at low FPS.
+ float Remaining=FMath::IsFinite(DeltaSeconds)?FMath::Clamp(DeltaSeconds,0.f,0.1f):0.f;
+ if(bReduceMotion||!FMath::IsFinite(DivineFeatherAngle)||!FMath::IsFinite(DivineFeatherVelocity))
+ {DivineFeatherAngle=0.f;DivineFeatherVelocity=0.f;Remaining=0.f;}
+ for(int32 I=0;I<6&&Remaining>0.f;++I)
+ {
+  const float Dt=FMath::Min(Remaining,1.f/60.f);
+  DivineFeatherVelocity=FMath::Clamp(DivineFeatherVelocity+(100.f*(Target-DivineFeatherAngle)-16.f*DivineFeatherVelocity)*Dt,-90.f,90.f);
+  DivineFeatherAngle=FMath::Clamp(DivineFeatherAngle+DivineFeatherVelocity*Dt,-12.f,12.f);
+  Remaining-=Dt;
+ }
+ for(int32 Side=0;Side<2;++Side)
+ {
+  UStaticMeshComponent* Feather=Side==0?DivineFeatherL.Get():DivineFeatherR.Get();
+  Feather->SetRelativeRotation(FRotator(0.f,0.f,(Side==0?-1.f:1.f)*DivineFeatherAngle));
+  if(IsValid(DivineWingGlow)&&Feather->GetNumMaterials()==1)Feather->SetMaterial(0,DivineWingGlow);
+  else if(Feather->GetNumMaterials()==1)Feather->SetMaterial(0,nullptr);
+  // Overlay only; keep it hidden at rest to avoid coincident surfaces.
+  Feather->SetVisibility(!bReduceMotion&&FMath::Abs(DivineFeatherAngle)>0.8f);
+ }
+}
+
 void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds,bool bReduceMotion)
 {
  if(!IsValid(DivineWings))return;
@@ -411,7 +489,7 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
     !IsActorBeingDestroyed()&&ActorHasTag(FName(TEXT("MoonfallDivineWingPreview")));
  if(DivineWings->IsVisible()!=bVisible)DivineWings->SetVisibility(bVisible);
  if(IsValid(DivineRightWing)&&DivineRightWing->IsVisible()!=bVisible)DivineRightWing->SetVisibility(bVisible);
- if(!bVisible){DisplayedDivineWingPhase=0;return;}
+ if(!bVisible){DisplayedDivineWingPhase=0;RefreshDivineFeathers(false,true,0.f);return;}
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  const float Size=1.f+0.12f*float(Phase-1);
  const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
@@ -518,6 +596,7 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
   }
  }
  DisplayedDivineWingPhase=Phase;
+ RefreshDivineFeathers(true,bReduceMotion,Step);
 }
 
 void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
