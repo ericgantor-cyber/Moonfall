@@ -21,14 +21,35 @@ inline RecoveryPose SampleRecovery(Outcome O,float Elapsed,bool ReduceMotion){
  const float T=Elapsed/0.45f;
  return {1.f-Smooth(T/0.35f),Smooth(T/0.35f)*(1.f-Smooth((T-0.35f)/0.65f)),0.f};
 }
-inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion) {
+// Only catalog-owned moves can drive a divine pose. Canonical geometry and
+// centering remain authoritative even if a caller supplies a modified move.
+inline const Move* OwnedMove(God G,Move M){
  const auto* Pool=Moves(G);
- if(ReduceMotion||!Pool||!M.Id||!std::isfinite(Remaining)||!std::isfinite(Duration)
-     ||Duration<=0.f||Remaining<=0.f||Remaining>Duration)return {};
- bool Owned=false;
+ if(!Pool||!M.Id)return nullptr;
  for(int I=0;I<(G==God::Dom?12:8);++I)
-  if(std::string_view(M.Id)==Pool[I].Id&&M.Geometry==Pool[I].Geometry)Owned=true;
- if(!Owned)return {};
+  if(std::string_view(M.Id)==Pool[I].Id&&M.Geometry==Pool[I].Geometry)return &Pool[I];
+ return nullptr;
+}
+inline RecoveryPose SampleRecovery(God G,Move M,Outcome O,float Elapsed,bool ReduceMotion){
+ const auto* Canonical=OwnedMove(G,M);
+ if(!Canonical)return {};
+ auto P=SampleRecovery(O,Elapsed,ReduceMotion);
+ const int Index=static_cast<int>(G)-1;
+ // Distinct follow-through silhouettes; all weights stay normalized.
+ // "Outside" means outside the footprint, not a confirmed hit or miss.
+ constexpr float Release[]={0.95f,0.80f,1.f,0.90f};
+ constexpr float Settle[]={0.75f,1.f,0.85f,0.95f};
+ constexpr float Recoil[]={0.80f,0.65f,0.95f,1.f};
+ P.Release*=Release[Index]*(Canonical->CasterCentered?1.f:0.85f);
+ P.Settle*=Settle[Index]*(O==Outcome::ResolvedOutside?0.85f:1.f);
+ P.Recoil*=Recoil[Index];
+ return P;
+}
+inline Pose Sample(God G,Move M,float Remaining,float Duration,bool ReduceMotion) {
+ const auto* Canonical=OwnedMove(G,M);
+ if(ReduceMotion||!Canonical||!std::isfinite(Remaining)||!std::isfinite(Duration)
+     ||Duration<=0.f||Remaining<=0.f||Remaining>Duration)return {};
+ M=*Canonical;
  const float T=1.f-Remaining/Duration;
  // Anticipation only. Impact and recovery remain owned by combat animation.
  const float Envelope=Smooth(T/0.30f)*(1.f-Smooth((T-0.85f)/0.15f));
