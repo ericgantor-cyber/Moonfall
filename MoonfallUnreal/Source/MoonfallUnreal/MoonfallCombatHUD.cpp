@@ -1242,13 +1242,13 @@ void AMoonfallCombatHUD::DrawHUD()
       const int32 I=IslandPreview->LearnedOceanRecipeAt(Hero->OceanRecipeListPage*RecipesPerPage+Row);
       if(I<0){Names[Row]=TEXT("--");continue;}
       const auto RowQuote=IslandPreview->GetOceanRecipeQuote(I);
-      Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],bWorkshopCombatLocked?TEXT("Combat"):RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote));
+      Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],bWorkshopCombatLocked?TEXT("Combat"):RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2));
      }
      Names[RecipesPerPage]=Hero->OceanRecipeListPage>0?TEXT("Previous recipes"):TEXT("Previous | unavailable");
      Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<IslandPreview->LearnedOceanPageCount()?TEXT("Next recipes"):TEXT("Next | unavailable");
      Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
-     Names[0]=bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):bRecipeReady?FString(TEXT("Craft / Upgrade")):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
+     Names[0]=bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):bRecipeReady?FString(TEXT("Craft / Upgrade")):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2);
      if(DetailSuggestedQuantity==1)Names[0]+=TEXT(" | suggested");
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
@@ -1432,7 +1432,7 @@ void AMoonfallCombatHUD::DrawHUD()
     }
     DrawText(Reagents,(!bWorkshopCombatLocked&&(SelectedBatch>0?Batch.Ready:bRecipeReady))?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&PreviewCount>0&&MoonfallOceanCrafting::BatchRecipe(RecipePage)?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions))+IslandPreview->GetOceanBatchMasteryPreview(RecipePage,Batch.ProfessionActions)+NextBatchNote:SelectedBatch>0?IslandPreview->GetOceanBatchBlocker(RecipePage,SelectedBatch,CraftQuote):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):Batch.Ready&&PreviewCount>0&&MoonfallOceanCrafting::BatchRecipe(RecipePage)?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions))+IslandPreview->GetOceanBatchMasteryPreview(RecipePage,Batch.ProfessionActions)+NextBatchNote:SelectedBatch>0?IslandPreview->GetOceanBatchBlocker(RecipePage,SelectedBatch,CraftQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
@@ -1450,7 +1450,7 @@ void AMoonfallCombatHUD::DrawHUD()
     FString Summary;
     if(Hero->ResidentContextSelection==6)Summary=IslandPreview->GetOceanMasterySummary(Hero->OceanGeneratedRecipe);
     else if(bWorkshopCombatLocked)Summary=TEXT("Cannot craft in combat");
-    else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote);
+    else if(!FormulaQuote.Ready())Summary=IslandPreview->GetOceanRecipeBlocker(Hero->OceanGeneratedRecipe,FormulaQuote,Hero->HasRegionalWaypoint()?Hero->RegionalWaypoint:-2);
     else{
      const auto Need=IslandPreview->GetOceanBatchRequirements(Hero->OceanGeneratedRecipe,SuggestedQuantity);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
