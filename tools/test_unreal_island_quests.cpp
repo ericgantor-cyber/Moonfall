@@ -12,6 +12,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionLedger.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalFishing.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalAtlas.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalResourceForecast.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionUI.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallAttributes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
@@ -2805,6 +2806,44 @@ int main() {
      assert(A::KnownRoute(0,9,511).Length==0);
      for(int H=320;H<=650;++H)for(int I=0;I<N::ZoneCount;++I){
       const auto R=A::Node(I,300,float(H));assert(R.Y+R.H<float(H)-40.f);
+     }
+    }
+    {
+     namespace G=MoonfallOceanGathering;
+     namespace F=MoonfallFishing;
+     namespace R=MoonfallRegionalResourceForecast;
+     G::FCollection Collection{};
+     F::FSchoolStock Banks[10]{};
+     for(int Province=0;Province<9;++Province)for(unsigned Ready=0;Ready<16;++Ready){
+      for(int Type=0;Type<4;++Type)
+       Collection.ReadyAt[G::RegionalNode(Province,Type)]=(Ready&(1u<<Type))?100.0:110.0+Type;
+      for(int School=0;School<F::SchoolCount;++School){
+       Banks[Province+1].Used[School]=F::SchoolCapacity;
+       Banks[Province+1].RecoverAt[School]=120.0+School;
+      }
+      Banks[Province+1].Used[2]=1;
+      const auto P=R::Read(Collection,Banks,Province,1u<<Province,100.0);
+      assert(P.Valid&&P.ReadyMaterials==Ready&&P.SchoolStock==3&&P.NextSchoolSeconds==20.0);
+      double Next=-1;
+      for(int Type=0;Type<4;++Type)if(!(Ready&(1u<<Type))){Next=10.0+Type;break;}
+      assert(P.NextMaterialSeconds==Next);
+      assert(!R::Read(Collection,Banks,Province,0,100.0).Valid);
+      const auto Renewed=R::Read(Collection,Banks,Province,1u<<Province,130.0);
+      assert(Renewed.Valid&&Renewed.ReadyMaterials==15&&Renewed.SchoolStock==31);
+     }
+     Collection.Harvested[0]=G::MaxMaterialPerType;
+     Collection.Fish[0]=G::MaxSessionCatches-1;
+     auto P=R::Read(Collection,Banks,0,1u,130);
+     assert(P.Valid&&P.ReadyMaterials==14&&P.SchoolStock==1&&P.NextSchoolSeconds<0);
+     Collection.Fish[0]=G::MaxSessionCatches;
+     assert(R::Read(Collection,Banks,0,1u,130).SchoolStock==0);
+     Collection.ReadyAt[G::RegionalNode(0,1)]=std::numeric_limits<double>::quiet_NaN();
+     assert(R::Read(Collection,Banks,0,1u,130).ReadyMaterials==12);
+     assert(!R::Read(Collection,Banks,9,511,130).Valid);
+     assert(!R::Read(Collection,Banks,0,1,std::numeric_limits<double>::infinity()).Valid);
+     for(int H=360;H<=650;++H)for(int I=0;I<9;++I){
+      const auto Box=MoonfallRegionalAtlas::Node(I,300,float(H));
+      assert(Box.Y+Box.H<float(H)-58.f);
      }
     }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
