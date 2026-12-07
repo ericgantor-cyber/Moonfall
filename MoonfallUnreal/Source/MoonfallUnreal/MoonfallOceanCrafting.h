@@ -43,6 +43,14 @@ namespace MoonfallOceanCrafting
         const int Rows=(Size-1-Local)/Stride+1;
         return RecipeCount+(FieldFormula(R)?WorkshopGeneratedCount:0)+Local+Stride*((FormulaVariant(R)+Rows+Delta)%Rows);
     }
+    constexpr int BrowseProfession(int R){
+        if(!Generated(R))return RecipeCount;
+        const int Next=(FormulaFamily(R)+1)%7;
+        const int Stride=Next<4?4:3,Local=Next<4?Next:Next-4;
+        const int Size=Next<4?WorkshopGeneratedCount:FieldGeneratedCount;
+        const int Rows=(Size-1-Local)/Stride+1;
+        return RecipeCount+(Next<4?0:WorkshopGeneratedCount)+Local+Stride*(FormulaVariant(R)%Rows);
+    }
     static_assert((WorkshopGeneratedCount+3)/4<=21*21*21*21);
     static_assert((FieldGeneratedCount+2)/3<=22*22*22*22);
     constexpr int FieldYield(int R){return FieldFormula(R)?1+(FormulaRank(R)-1)/3:0;}
