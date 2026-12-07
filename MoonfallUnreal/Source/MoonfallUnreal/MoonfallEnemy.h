@@ -56,6 +56,23 @@ struct MOONFALLUNREAL_API FMoonfallDivineRecoveryPose
  UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") float Recoil = 0.f;
 };
 
+// One mutually exclusive animation layer for game-thread graph snapshots.
+UENUM(BlueprintType)
+enum class EMoonfallDivinePoseStage : uint8
+{
+ Neutral, Transformation, Anticipation, Recovery
+};
+
+USTRUCT(BlueprintType)
+struct MOONFALLUNREAL_API FMoonfallDivinePoseSnapshot
+{
+ GENERATED_BODY()
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") EMoonfallDivinePoseStage Stage = EMoonfallDivinePoseStage::Neutral;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose Body;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineCombatPose Combat;
+ UPROPERTY(BlueprintReadOnly, Category="Boss|Divine|Presentation") FMoonfallDivineRecoveryPose Recovery;
+};
+
 UCLASS()
 class MOONFALLUNREAL_API AMoonfallEnemy : public AActor
 {
@@ -189,6 +206,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineBodyPose GetDivineBodyPose(bool bReduceMotion) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineCombatPose GetDivineCombatPose(bool bReduceMotion) const;
  UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivineRecoveryPose GetDivineRecoveryPose(bool bReduceMotion) const;
+ // Preferred single game-thread query; copy to the animation instance before worker-thread evaluation.
+ UFUNCTION(BlueprintPure, Category="Boss|Divine|Presentation") FMoonfallDivinePoseSnapshot GetDivinePoseSnapshot(bool bReduceMotion) const;
  // Optional Blueprint animation/VFX callbacks. No artwork or animation asset generated.
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackTelegraphed(FName MoveId, FVector TargetCenter, float Radius, float WarningSeconds);
  UFUNCTION(BlueprintImplementableEvent, Category="Boss|Divine") void OnDivineAttackResolved(FName MoveId, FVector TargetCenter, bool bHeroInsideMarker);
