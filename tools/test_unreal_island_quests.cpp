@@ -2054,6 +2054,19 @@ int main() {
                     const bool Expected=(AR==0&&AZ==0)||(AR<=BR&&AZ<=BZ&&(AR<BR||AZ<BZ));
                     assert(MaySlideWithinHome(BeforeR*BeforeR,BeforeZ,AfterR*AfterR,AfterZ)==Expected);
                 }
+    {
+        const double NaN=std::numeric_limits<double>::quiet_NaN();
+        const double Inf=std::numeric_limits<double>::infinity();
+        for(double Bad:{NaN,Inf,-Inf,-1.0}){
+            assert(!MaySlideWithinHome(Bad,0.0,0.0,0.0));
+            assert(!MaySlideWithinHome(0.0,0.0,Bad,0.0));
+        }
+        for(double Bad:{NaN,Inf,-Inf}){
+            assert(!MaySlideWithinHome(0.0,Bad,0.0,0.0));
+            assert(!MaySlideWithinHome(0.0,0.0,0.0,Bad));
+        }
+        assert(MaySlideWithinHome(300.0*300.0,70.0,0.0,0.0));
+    }
     assert(MayReposition(true,true,false));
     assert(!MayReposition(false,true,false));
     assert(!MayReposition(true,false,false));
