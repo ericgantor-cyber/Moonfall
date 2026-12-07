@@ -257,6 +257,21 @@ int main(){
      assert(Report.DiscoveryRequired==Progress(Track,Before+Gain,Found).RecipeRequired);
     }
  assert(!MoonfallProfessionProgress::TrainingGain(3,4,3,1).Valid);
+ for(int Id=0;Id<MoonfallFishing::SchoolCount;++Id)
+  for(int Rank:{1,4,7,10}){
+   MoonfallFishing::FSchoolStock School{};
+   const double Recovery=MoonfallProfessionProgress::FishingSchoolRecovery(Rank);
+   for(int Count=0;Count<MoonfallFishing::SchoolCapacity;++Count){
+    assert(School.Remaining(Id,10.0)==MoonfallFishing::SchoolCapacity-Count);
+    assert(School.Take(Id,10.0,Recovery));
+   }
+   assert(School.Remaining(Id,10.0)==0);
+   assert(School.Remaining(Id,10.0+Recovery-0.01)==0);
+   assert(School.Remaining(Id,10.0+Recovery)==MoonfallFishing::SchoolCapacity);
+   assert(School.Take(Id,10.0+Recovery,Recovery));
+   assert(School.Remaining(Id,10.0+Recovery)==MoonfallFishing::SchoolCapacity-1);
+   assert(School.Remaining(-1,10.0)==0);
+  }
  for(int Track:{0,1,2,6})
   for(int Found=0;Found<=10;++Found)
    for(int Before=0;Before<=40;++Before){
