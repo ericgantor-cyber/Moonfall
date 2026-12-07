@@ -36,6 +36,11 @@ bool FMoonfallAquaticTacticsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Invalid spacing rejected"),RecoverySpacing(160.f,-1.f),0.f);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(1),-1);
     TestEqual(TEXT("Alternating recovery side"),RecoveryDirection(2),1);
+    TestTrue(TEXT("Completed attack allows retreat"),ResolvedRecovery(10.0,12.0,12.0));
+    TestFalse(TEXT("Initial delay cannot force retreat"),ResolvedRecovery(10.0,12.0,-1.0));
+    TestFalse(TEXT("Other delay cannot prolong retreat"),ResolvedRecovery(10.0,13.0,12.0));
+    TestFalse(TEXT("Exact expiry resumes pursuit"),ResolvedRecovery(12.0,12.0,12.0));
+    TestFalse(TEXT("Invalid clock cannot recover"),ResolvedRecovery(NaN,12.0,12.0));
     for(int Id=0;Id<6;++Id)
     {
         const auto B=Behavior(Id);
