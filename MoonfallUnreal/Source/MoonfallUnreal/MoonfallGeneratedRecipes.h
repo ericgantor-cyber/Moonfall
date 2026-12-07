@@ -1,0 +1,86 @@
+#pragma once
+#include "MoonfallRuneSockets.h"
+
+// Version-one deterministic formula IDs. Do not reorder this mapping:
+// future catalog versions must preserve existing formula IDs.
+namespace MoonfallGeneratedRecipes {
+ using namespace MoonfallRuneSockets;
+ constexpr int Count=666666;
+ constexpr int OutputCount=RuneCount-1;
+ constexpr int TripleCount=680; // choose(17,3), excluding output family
+ constexpr int Variants=TripleCount*27;
+ static_assert(OutputCount==54&&RuneFamilies==18);
+ static_assert((Count+OutputCount-1)/OutputCount<=Variants);
+ struct Formula {
+  int Id=-1;
+  Rune Output=Rune::Empty;
+  Rune Catalyst[3]{};
+  int Copies[3]{};
+  int Salvage=0,RequiredRank=0;
+  constexpr bool Valid()const{return Id>=0&&Id<Count&&ValidRune(Output);}
+ };
+ constexpr int Choose2(int N){return N*(N-1)/2;}
+ inline constexpr Formula Decode(int Id){
+  if(Id<0||Id>=Count)return {};
+  Formula F{};F.Id=Id;F.Output=static_cast<Rune>(1+Id%OutputCount);
+  // A coprime permutation spreads the quantity patterns across the catalog.
+  const int V=((Id/OutputCount)*19)%Variants;
+  int Triple=V%TripleCount,Pattern=V/TripleCount;
+  int A=0,B=0,C=0;
+  for(;A<15;++A){const int N=Choose2(16-A);if(Triple<N)break;Triple-=N;}
+  for(B=A+1;B<16;++B){const int N=16-B;if(Triple<N)break;Triple-=N;}
+  C=B+1+Triple;
+  const int Excluded=int(BaseRune(F.Output))-1;
+  const int Indices[3]={A,B,C};
+  int Total=0;
+  for(int I=0;I<3;++I){
+   F.Catalyst[I]=static_cast<Rune>(1+Indices[I]+int(Indices[I]>=Excluded));
+   F.Copies[I]=1+Pattern%3;Pattern/=3;Total+=F.Copies[I];
+  }
+  const auto Base=ForgeRecipe(F.Output);
+  const int Discount=20+5*(Total-3);
+  F.Salvage=(Base.Salvage*(100-Discount)+99)/100;
+  const int Rank=Total-2;
+  F.RequiredRank=Base.RequiredRank>Rank?Base.RequiredRank:Rank;
+  return F;
+ }
+ // A bounded quote; no preallocated recipe table or save data.
+ struct Quote {
+  Formula Recipe{};
+  int Available=0,SalvageCost=0,MissingRankRecipes=0;
+  int MissingCatalysts[3]{};
+  bool Ready()const{return Recipe.Valid()&&Available>0;}
+ };
+ inline Quote Inspect(int Id,int Quantity,const Inventory& Bag,const ForgeProgress& P,int Salvage){
+  Quote Q{};const auto F=Decode(Id);
+  if(!F.Valid()||!Bag.Valid()||!P.Valid()||Salvage<0||Quantity<1||Quantity>MaxForgeBatch)return Q;
+  Q.Recipe=F;Q.SalvageCost=F.Salvage*Quantity;
+  Q.MissingRankRecipes=F.RequiredRank>P.RecipeRankLimit?F.RequiredRank-P.RecipeRankLimit:0;
+  const auto Base=ForgeRecipe(F.Output);
+  int N=MaxForgeBatch;
+  const int Space=MaxOwned-Bag.Counts[int(F.Output)];
+  if(Space<N)N=Space;
+  if(Salvage/F.Salvage<N)N=Salvage/F.Salvage;
+  if(Base.Copies>0&&Bag.Counts[int(Base.Input)]/Base.Copies<N)N=Bag.Counts[int(Base.Input)]/Base.Copies;
+  for(int I=0;I<3;++I){
+   const int Have=Bag.Counts[int(F.Catalyst[I])],Need=F.Copies[I]*Quantity;
+   Q.MissingCatalysts[I]=Need>Have?Need-Have:0;
+   if(Have/F.Copies[I]<N)N=Have/F.Copies[I];
+  }
+  Q.Available=P.Rank()<F.RequiredRank?0:N;
+  return Q;
+ }
+ inline bool Craft(int Id,int Quantity,Inventory& Bag,ForgeProgress& P,int& Salvage){
+  const auto Q=Inspect(Id,Quantity,Bag,P,Salvage);
+  if(!Q.Ready()||Quantity>Q.Available)return false;
+  auto Candidate=Bag;auto Progress=P;
+  const auto& F=Q.Recipe;
+  for(int I=0;I<3;++I)Candidate.Counts[int(F.Catalyst[I])]-=F.Copies[I]*Quantity;
+  // Reuse the normal forge path for output limits, prerequisites and XP.
+  int StandardBudget=ForgeRecipe(F.Output).Salvage*Quantity;
+  if(!ForgeBatch(Candidate,Progress,StandardBudget,F.Output,Quantity))return false;
+  Bag=Candidate;P=Progress;Salvage-=Q.SalvageCost;return true;
+ }
+ static_assert(Decode(0).Valid()&&Decode(Count-1).Valid());
+ static_assert(!Decode(-1).Valid()&&!Decode(Count).Valid());
+}
