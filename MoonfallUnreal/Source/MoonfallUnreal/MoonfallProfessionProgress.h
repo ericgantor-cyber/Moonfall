@@ -53,6 +53,21 @@ namespace MoonfallProfessionProgress
   const bool Locked=Rank==RecipeRankLimit(Found)&&Actions>=Rank*Step;
   return {Rank,Locked?Step:Within,Step,Locked?0:Step-Within,Locked};
  }
+ // A transaction report uses the actual before/after lifetime counters.
+ // Processing supplies does not grant fishing or harvesting experience.
+ struct FTrainingGain {
+  bool Valid=false;
+  int Actions=0,RankBefore=1,RankAfter=1;
+  bool DiscoveryRequired=false;
+ };
+ constexpr FTrainingGain TrainingGain(int Id,int Before,int After,int Found){
+  if(Id<0||Id>=TrackCount||Before<0||After<Before||Found<0)return {};
+  const auto Old=Progress(Id,Before,Found),New=Progress(Id,After,Found);
+  return {true,After-Before,Old.Rank,New.Rank,New.RecipeRequired};
+ }
+ static_assert(TrainingGain(3,3,4,1).RankAfter==2);
+ static_assert(TrainingGain(3,3,4,0).DiscoveryRequired);
+ static_assert(TrainingGain(3,4,4,1).Actions==0);
  // Read-only requirements for any target rank. Banked training is preserved,
  // including when discoveries prevent the current rank from advancing.
  struct FRankPlan {
