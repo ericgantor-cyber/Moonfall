@@ -150,6 +150,18 @@ namespace MoonfallProfessionProgress
  static_assert(PlanNextMastery(3,12,3).TargetRank==7);
  static_assert(PlanNextMastery(3,24,6).TargetRank==10);
  static_assert(!PlanNextMastery(3,36,9).Valid);
+ // Plan toward the next mastery when its folios are already recovered.
+ // Otherwise stop at the next bankable rank; do not encourage excess spending.
+ constexpr int MasteryTrainingTarget(int Id,int Actions,int Found){
+  const auto Plan=PlanNextMastery(Id,Actions,Found);
+  if(!Plan.Valid)return 0;
+  return Plan.MissingFolios==0?Plan.MissingActions:NextTrainingTarget(Id,Actions,Found);
+ }
+ static_assert(MasteryTrainingTarget(3,0,3)==12);
+ static_assert(MasteryTrainingTarget(3,10,3)==2);
+ static_assert(MasteryTrainingTarget(3,0,0)==4);
+ static_assert(MasteryTrainingTarget(3,4,0)==0);
+ static_assert(MasteryTrainingTarget(3,36,9)==0);
  static_assert(Progress(0,2).Remaining==1);
  static_assert(Progress(0,3).Rank==2);
  static_assert(Progress(6,35).Remaining==1);
