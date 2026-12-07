@@ -1806,6 +1806,10 @@ int main(){
         rejection=pulse.split("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())",1)[1].split("}",1)[0]
         self.assertIn("DeferFailedPlacement();",rejection)
         self.assertIn("return;",rejection)
+        guard=pulse.index("if (!IsValid(Spawned)||Spawned->IsActorBeingDestroyed())")
+        ownership=pulse.index("ActiveAmbientEncounter=Spawned;")
+        self.assertIn("UGameplayStatics::GetPlayerPawn(this,0)!=Hero",pulse[guard:ownership])
+        self.assertIn("Spawned->Destroy();",pulse[guard:ownership])
 
     def test_reactive_regional_danger_reuses_existing_scheduler(self):
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
@@ -2081,12 +2085,16 @@ int main(){
         self.assertIn("DeliveredSupplyPressure(2)==0",policy)
         self.assertIn("Trader->AdvanceFollowerToward(ActiveSupplyDestination,Now,40.f,75.f)",mode)
         arrival=mode.split("if(bArrived&&!AfterMove.ContainsNaN()",1)[1].split("Trader->Greeting",1)[0]
-        self.assertIn("MoonfallSupplyEscort::Arrived(",arrival)
+        self.assertIn("MoonfallSupplyEscort::Arrived(FVector::Dist2D(AfterMove,ActiveSupplyDestination)", "if(bArrived&&!AfterMove.ContainsNaN()"+arrival)
+        self.assertIn("SupplyEscortOwner.Get()==Hero",arrival)
+        self.assertIn("EscortArrivalEligible(SupplyEscortNearbySteps,SupplyEscortTotalSteps)",arrival)
+        self.assertLess(arrival.index("SupplyEscortOwner.Reset();"),arrival.index("Hero->AwardSupplyEscortCoins("))
         self.assertIn("AfterMove.Z-ActiveSupplyDestination.Z",arrival)
         escort=(SRC/"MoonfallSupplyEscortPolicy.h").read_text()
         self.assertIn("Distance<=40.0",escort)
         self.assertIn("std::abs(Height)<=150.0",escort)
         self.assertIn("Expiry>Now",escort)
+        self.assertIn("std::isfinite(Now)&&std::isfinite(Expiry)&&Now>=0.0",escort)
         self.assertIn("20.0-(Now-LastNearby)",escort)
         self.assertIn("std::ceil(Remaining)",escort)
         self.assertIn("MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0",mode)
@@ -2546,6 +2554,8 @@ int main(){
         self.assertIn("MoonfallChronicle::RecordedEnding(",resolver)
         self.assertLess(resolver.index("MoonfallChronicle::RecordedEnding("),resolver.index("Hero->GetRegionalPoliticalWelfare("))
         self.assertIn("MoonfallSettlementMood::CombinedScore(Local,Political)",resolver)
+        for forbidden in ("SaveWorldProgress","TActorIterator","MoralityAlignment","FactionReputation"):
+            self.assertNotIn(forbidden,resolver)
         self.assertIn("WelfareForDeeds(ResolveSettlementWelfare(Hero))",npc)
         for tier in ("Distressed","Strained","Recovering","Thriving"):
             self.assertIn("SettlementWelfare::"+tier,npc)
@@ -3264,6 +3274,8 @@ int main(){
         self.assertIn("!Resident->SettlementId.IsNone()",eligible)
         self.assertIn("if (!Eligible(Speaker)) return;",helper)
         self.assertIn("if (!Eligible(Other)",helper)
+        self.assertLess(helper.index("LineTraceSingleByChannel("),helper.index("if(!Eligible(Speaker)||!Eligible(Listener))return;"))
+        self.assertLess(helper.index("if(!Eligible(Speaker)||!Eligible(Listener))return;"),helper.index("Society->ShareUsefulRumor("))
         self.assertIn("!Speaker->FactionId.IsNone()",helper)
         self.assertIn("GetNpcRelationship(Other->ResidentId,Speaker->ResidentId,ListenerAttitude)",helper)
         self.assertIn("FMath::Square(300.0)",helper)
