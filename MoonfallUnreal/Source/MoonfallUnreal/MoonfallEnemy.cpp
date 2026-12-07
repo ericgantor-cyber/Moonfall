@@ -81,6 +81,23 @@ MoonfallSpellBook::FStatusSnapshot AMoonfallEnemy::GetElementalStatus(float Now)
     MoonfallPackTactics::WardActive(Now,SupportWardUntil),SupportWardUntil);
 }
 
+int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const {
+ if(IsActorBeingDestroyed()||!FMath::IsFinite(Health)||Health<=0.f
+     ||!FMath::IsFinite(Now)||!FMath::IsFinite(WindupEndsAt)||WindupEndsAt<=Now)
+  return 0;
+ const bool bRegionalCue=bBoss&&Tags.Contains(FName(TEXT("MoonfallDungeonBoss")))
+     && !bDivineSignatureActive && ActiveGuardianFootprint<0;
+ // Classify only actual committed damage rules, not heavy-attack animation size.
+ const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
+ const auto Defense=MoonfallAttackTellVisual::DefenseCue(
+     (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
+         ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
+     bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
+         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)),
+     bSupportCastCommitted||bCompanionAttackCommitted);
+ return static_cast<int32>(Defense);
+}
+
 void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  if (!IsValid(AttackTellMarker)) return;
  // Regional melee bosses share the visual cue; divine and guardian
@@ -102,14 +119,7 @@ void AMoonfallEnemy::RefreshAttackTellMarker(float Now, bool bReduceMotion) {
  const float Progress = MoonfallAttackTellVisual::Progress(
   WindupEndsAt - Now, CurrentWindup, bReduceMotion);
  const float Growth = MoonfallAttackTellVisual::Growth(Progress);
- // Classify only actual committed damage rules, not heavy-attack animation size.
- const bool bAquatic=ActorHasTag(FName(TEXT("MoonfallAquaticPreview")));
- const auto Defense=MoonfallAttackTellVisual::DefenseCue(
-     (bAquatic&&MoonfallAquatic::Move(AquaticProfileId,AquaticCommittedMove).bUnblockable)
-         ||(bRegionalCue&&bDungeonBossAttackDodgeOnly),
-     bAquatic||(!bBoss&&bElite&&MoonfallOmniattack::ValidAngle(CommittedSwordAngle))
-         ||(bRegionalCue&&(BossSpecialMove==1||BossSpecialMove==4)),
-     bSupportCastCommitted||bCompanionAttackCommitted);
+ const auto Defense=static_cast<MoonfallAttackTellVisual::EDefenseCue>(GetActiveDefenseCue(Now));
  const bool bRedDodge=Defense==MoonfallAttackTellVisual::EDefenseCue::Red;
  const bool bBlueParry=Defense==MoonfallAttackTellVisual::EDefenseCue::Blue;
  // Special defense cues are core combat feedback, independent of the
