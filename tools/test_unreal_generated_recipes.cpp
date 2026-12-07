@@ -257,6 +257,18 @@ int main(){
      assert(Report.DiscoveryRequired==Progress(Track,Before+Gain,Found).RecipeRequired);
     }
  assert(!MoonfallProfessionProgress::TrainingGain(3,4,3,1).Valid);
+ for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
+  for(int Found=0;Found<=10;++Found)
+   for(int Actions=0;Actions<=40;++Actions){
+    using namespace MoonfallProfessionProgress;
+    const auto P=Progress(Track,Actions,Found);
+    const auto Need=NextRequirement(Track,Actions,Found);
+    if(P.Maxed()){assert(Need==NextRankNeed::Mastered);continue;}
+    const auto Plan=PlanRank(Track,Actions,Found,P.Rank+1);
+    assert(Plan.Valid);
+    assert(Need==(Plan.MissingFolios>0?(Plan.MissingActions>0?NextRankNeed::Both:NextRankNeed::Folio):NextRankNeed::Training));
+   }
+ assert(MoonfallProfessionProgress::NextRequirement(-1,0,0)==MoonfallProfessionProgress::NextRankNeed::Invalid);
  assert(!MoonfallProfessionProgress::PlanRank(-1,0,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,-1,0,1).Valid);
  assert(!MoonfallProfessionProgress::PlanRank(0,0,-1,1).Valid);
