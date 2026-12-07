@@ -8,6 +8,7 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanGathering.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallFishing.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallLegendaryFishingGuide.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallMoney.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionLedger.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallRegionalFishing.h"
@@ -2762,11 +2763,11 @@ int main() {
       assert(SpecialistNode.Collect(0,0,0,General,true,Specialty,Mastered,true));
       assert(SpecialistNode.RemainingCooldown(0,0)==Dedicated);
      }
-    assert(MoonfallProfessionUI::Start(99,2)==40);
-    assert(MoonfallProfessionUI::Step(40,2,1)==40);
-    assert(MoonfallProfessionUI::Step(22,40,-1)==1);
+    assert(MoonfallProfessionUI::Start(99,2)==41);
+    assert(MoonfallProfessionUI::Step(41,2,1)==41);
+    assert(MoonfallProfessionUI::Step(22,40,-1)==2);
     assert(MoonfallProfessionUI::Step(1,40,-1)==0);
-    assert(MoonfallProfessionUI::Step(22,42,-1)==0);
+    assert(MoonfallProfessionUI::Step(22,43,-1)==0);
     for(int Height=280;Height<=2160;++Height) {
      const int Rows=MoonfallProfessionUI::Rows(float(Height));
      int Offset=0;
@@ -2776,6 +2777,31 @@ int main() {
      for(int Step=0;Step<MoonfallProfessionUI::LineCount;++Step)
       Offset=MoonfallProfessionUI::Step(Offset,Rows,-1);
      assert(Offset==0);
+    }
+    {
+     namespace Guide=MoonfallLegendaryFishingGuide;
+     MoonfallFishing::FSchoolStock Banks[10]{};
+     for(int T=0;T<540;++T)for(int Species=0;Species<3;++Species){
+      int Expected=T;
+      while((Expected%180)/60!=Species)++Expected;
+      assert(Guide::NextPhaseTime(double(T),Species)==Expected);
+      const auto P=Guide::Find(Banks,double(T),0,18,Species);
+      assert(P.Province==-1&&P.WaitSeconds==Expected-T);
+      assert(MoonfallFishing::SchoolSpecies(P.School)==Species&&P.MatchingStock>0);
+     }
+     assert(Guide::Find(Banks,0,511u,17,0).Province==-2);
+     assert(Guide::Find(Banks,0,1u,18,0,0).Province==0);
+     assert(Guide::Find(Banks,0,0u,18,0,0).Province==-1);
+     for(int I=0;I<MoonfallFishing::SchoolCount;++I){
+      Banks[0].Used[I]=MoonfallFishing::SchoolCapacity;
+      Banks[0].RecoverAt[I]=75;
+     }
+     assert(Guide::Find(Banks,0,0,18,0).WaitSeconds==180);
+     assert(Guide::Find(Banks,0,0,18,1).WaitSeconds==75);
+     assert(Guide::Find(Banks,0,1,18,0).Province==0);
+     for(int I=0;I<MoonfallFishing::SchoolCount;++I)Banks[0].RecoverAt[I]=-1;
+     assert(Guide::Find(Banks,0,0,18,0).Province==-2);
+     assert(Guide::NextPhaseTime(std::numeric_limits<double>::infinity(),0)<0);
     }
     assert(MoonfallRegionalAtlas::Node(0,std::numeric_limits<float>::quiet_NaN(),600).W==0);
     return 0;
