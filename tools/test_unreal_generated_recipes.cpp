@@ -367,8 +367,8 @@ int main(){
   using namespace MoonfallProfessionProgress;
   const int R=Progress(3,Actions,Found).Rank;
   const int Expected=R>=10?3:R>=7?2:R>=4?1:0;
-  assert(ProvisionHealPercent(R)==30+3*Expected);
-  assert(TonicDurationSeconds(Progress(4,Actions,Found).Rank)==120+10*Expected);
+  assert(ProvisionHealPercent(R)==30+5*Expected);
+  assert(TonicDurationSeconds(Progress(4,Actions,Found).Rank)==120+15*Expected);
  }
  assert(MoonfallProfessionProgress::ProvisionHealPercent(-1)==30&&MoonfallProfessionProgress::TonicDurationSeconds(11)==120);
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
@@ -383,7 +383,9 @@ int main(){
   assert(!Stock.Take(1,100.0,74.0)&&Stock.Used[1]==0);
   int Count=0;
   for(int Roll=0;Roll<100;++Roll)Count+=int(PreserveBait(SmithRank,Roll));
-  assert(Count==10*((SmithRank-1)/3));
+  const int Tier=(SmithRank-1)/3;
+  assert(Count==(Tier==3?40:Tier==2?25:Tier==1?15:0));
+  assert(TrophyMasteryBonus(FishRank)==(FishRank-1)/3);
  }
  for(int Rank=1;Rank<=10;++Rank)for(int BaseCost=1;BaseCost<=100;++BaseCost){
   const int Cost=G::MasteryCost(BaseCost,Rank);
@@ -411,7 +413,7 @@ int main(){
   for(int Mastered=0;Mastered<2;++Mastered)for(int Kit=0;Kit<2;++Kit){
    using namespace MoonfallOceanGathering;
    const float Expected=90.f-10.f*(ToolTier(General)-1)-5.f*(ToolTier(Specialty)-1)
-     -(Mastered?5.f*(ToolTier(General)-1):0.f)-(Kit?15.f:0.f);
+     -(Mastered?(ToolTier(General)==4?20.f:ToolTier(General)==3?12.f:ToolTier(General)==2?5.f:0.f):0.f)-(Kit?15.f:0.f);
    const float Recovery=SpecializedRecovery(General,Specialty,Kit!=0,Mastered!=0);
    assert(Recovery==(Expected<30.f?30.f:Expected));
    FCollection Stock{};
