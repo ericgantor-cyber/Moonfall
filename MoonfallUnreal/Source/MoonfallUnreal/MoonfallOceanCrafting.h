@@ -563,7 +563,7 @@ namespace MoonfallOceanCrafting
         constexpr bool Complete()const{return MissingUnits>0&&ReadyUnits==MissingUnits;}
     };
     inline FRegionalSupplyPlan PlanRegionalSupplies(const FBatchRequirements& Need,
-        const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2){
+        const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2,bool IncludeIsland=true){
         FRegionalSupplyPlan Best{};
         if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Best;
         int Total=0;
@@ -574,6 +574,7 @@ namespace MoonfallOceanCrafting
         if(Total==0)return Best;
         for(int Province=-1;Province<9;++Province){
             if(Province>=0&&!(Visited&(1u<<Province)))continue;
+            if(Province==-1&&!IncludeIsland)continue;
             FRegionalSupplyPlan Candidate{};
             Candidate.Province=Province;Candidate.MissingUnits=Total;
             for(int I=0;I<4;++I){
@@ -590,6 +591,40 @@ namespace MoonfallOceanCrafting
             if(Better)Best=Candidate;
         }
         return Best;
+    }
+    // A bounded supply itinerary, not a travel-time or pathfinding estimate.
+    // Each region contributes its currently ready stock at most once.
+    struct FSupplyItinerary {
+        FRegionalSupplyPlan Stops[10]{};
+        int Count=0,ReadyUnits=0,MissingUnits=0;
+        int Remaining[4]{};
+        constexpr bool Complete()const{return MissingUnits>0&&ReadyUnits==MissingUnits;}
+    };
+    inline FSupplyItinerary PlanSupplyItinerary(const FBatchRequirements& Need,
+        const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2){
+        FSupplyItinerary Route{};
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Route;
+        for(int I=0;I<4;++I)
+            if(Need.Missing[I]<0||Need.Missing[I]>MaxBatchCrafts*ExpandedRadix)return Route;
+        auto Outstanding=Need;
+        bool IncludeIsland=true;
+        for(int I=0;I<4;++I){
+            Route.Remaining[I]=Need.Missing[I];
+            Route.MissingUnits+=Need.Missing[I];
+        }
+        while(Route.Count<10&&Route.ReadyUnits<Route.MissingUnits){
+            const auto Stop=PlanRegionalSupplies(Outstanding,C,Now,Visited,Preferred,IncludeIsland);
+            if(Stop.ReadyUnits<=0)break;
+            Route.Stops[Route.Count++]=Stop;
+            Route.ReadyUnits+=Stop.ReadyUnits;
+            for(int I=0;I<4;++I){
+                Outstanding.Missing[I]-=Stop.Ready[I];
+                Route.Remaining[I]=Outstanding.Missing[I];
+            }
+            if(Stop.Province<0)IncludeIsland=false;
+            else Visited&=~(1u<<Stop.Province);
+        }
+        return Route;
     }
     constexpr int BatchOutputYield(int Recipe){
         return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
