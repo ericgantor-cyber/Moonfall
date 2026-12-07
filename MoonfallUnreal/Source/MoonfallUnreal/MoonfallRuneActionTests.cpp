@@ -1,10 +1,43 @@
 #include "MoonfallRuneSockets.h"
+#include "MoonfallGeneratedRecipes.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMoonfallRuneActionTest,"Moonfall.Inventory.RuneActionFeedback",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
  using namespace MoonfallRuneSockets;
+ namespace Generated=MoonfallGeneratedRecipes;
+ for(int Output=1;Output<RuneCount;++Output){
+  bool Seen[Generated::Variants]{};
+  for(int Id=Output-1;Id<Generated::Count;Id+=Generated::OutputCount){
+   const auto F=Generated::Decode(Id);const auto Base=ForgeRecipe(F.Output);
+   int Indices[3]{};const int Excluded=int(BaseRune(F.Output));
+   for(int I=0;I<3;++I){
+    const int Catalyst=int(F.Catalyst[I]);
+    if(Catalyst<1||Catalyst>RuneFamilies||Catalyst==Excluded||F.Copies[I]<1||F.Copies[I]>3){AddError(TEXT("Invalid formula catalyst"));return false;}
+    Indices[I]=Catalyst-1-int(Catalyst>Excluded);
+   }
+   int Triple=0;
+   for(int A=0;A<Indices[0];++A)Triple+=Generated::Choose2(16-A);
+   for(int B=Indices[0]+1;B<Indices[1];++B)Triple+=16-B;
+   Triple+=Indices[2]-Indices[1]-1;
+   const int Pattern=F.Copies[0]-1+3*(F.Copies[1]-1)+9*(F.Copies[2]-1);
+   const int Key=Triple+Generated::TripleCount*Pattern;
+   if(!F.Valid()||int(F.Output)!=Output||Indices[0]>=Indices[1]||Indices[1]>=Indices[2]||Key<0||Key>=Generated::Variants||Seen[Key]||F.Salvage<=0||F.Salvage>=Base.Salvage||F.RequiredRank<Base.RequiredRank||F.RequiredRank>10){AddError(TEXT("Generated formula collision or invalid cost"));return false;}
+   Seen[Key]=true;
+  }
+ }
+ for(int Id:{0,53,54,12345,Generated::Count-1}){
+  const auto F=Generated::Decode(Id);Inventory Stock{};
+  for(int I=1;I<RuneCount;++I)Stock.Counts[I]=15;
+  ForgeProgress Progress{};Progress.Crafts=45;int Funds=9999;
+  const auto Q=Generated::Inspect(Id,1,Stock,Progress,Funds);
+  if(!Q.Ready()||!Generated::Craft(Id,1,Stock,Progress,Funds)||Stock.Counts[int(F.Output)]!=16||Funds!=9999-F.Salvage||Progress.Crafts!=46){AddError(TEXT("Generated formula transaction mismatch"));return false;}
+  for(int I=0;I<3;++I)if(Stock.Counts[int(F.Catalyst[I])]!=15-F.Copies[I]){AddError(TEXT("Generated formula catalyst mismatch"));return false;}
+  Progress.RecipeRankLimit=1;const auto Before=Stock;const int OldFunds=Funds;
+  if(F.RequiredRank>1&&(Generated::Craft(Id,1,Stock,Progress,Funds)||Funds!=OldFunds)){AddError(TEXT("Generated recipe rank bypass"));return false;}
+  for(int I=0;I<RuneCount;++I)if(F.RequiredRank>1&&Stock.Counts[I]!=Before.Counts[I]){AddError(TEXT("Rejected formula mutated inventory"));return false;}
+ }
  Inventory Bag{};ForgeProgress P{};
  TestTrue(TEXT("Rank locked"),ForgeStatus(Bag,P,999,Rune::FlamePerk)==ActionStatus::Rank);
  TestTrue(TEXT("Insufficient salvage"),ForgeStatus(Bag,P,0,Rune::Might)==ActionStatus::Salvage);
