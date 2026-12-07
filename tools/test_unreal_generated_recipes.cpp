@@ -231,9 +231,20 @@ int main(){
     }
     assert(Selected==Expected);
     if(Selected>=0)assert(O::FormulaFamily(Selected)==F&&O::FormulaKnown(Selected,Mask));
+    const int Missing=O::BrowseUnrecoveredTreasure(Id,Mask,Direction);
+    assert(Missing==O::BrowseRecoveredTreasure(Id,(~Mask)&1023u,Direction));
+    if(Missing>=0)assert(O::FormulaFamily(Missing)==F&&!O::FormulaKnown(Missing,Mask));
    }
   assert(!O::FormulaKnown(-1,1023u)&&!O::FormulaKnown(O::TotalRecipeCount,1023u));
   assert(O::BrowseRecoveredTreasure(-1,1023u)==-1);
  }
+ for(int Key=0;Key<G::TreasureSlots;++Key){
+  const int Only=G::TreasureFormula(Key);
+  if(Only<0)continue;
+  const auto Known=[Only](int Id){return Id!=Only;};
+  assert(G::BrowseUnrecovered(-1,1,Known)==Only);
+  assert(G::BrowseUnrecovered(Only,-1,Known)==Only);
+ }
+ assert(G::BrowseUnrecovered(-1,1,[](int){return true;})==-1);
  return 0;
 }

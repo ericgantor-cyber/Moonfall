@@ -422,7 +422,9 @@ void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
    if(Recovered<0){RunePanelFeedback=TEXT("No recovered treasure formulas");return;}
    RuneFormulaId=Recovered;RunePanelFeedback.Reset();
   }else if(RuneFormulaStep==StepCount+1){
-   RuneFormulaId=BrowseTreasure(RuneFormulaId,Direction);RunePanelFeedback.Reset();
+   const int32 Missing=BrowseUnrecovered(RuneFormulaId,Direction,[this](int Id){return IsRuneFormulaKnown(Id);});
+   if(Missing<0){RunePanelFeedback=TEXT("All treasure formulas recovered");return;}
+   RuneFormulaId=Missing;RunePanelFeedback.Reset();
   }else if(RuneFormulaStep==StepCount){
    const int32 OutputIndex=(RuneFormulaId%OutputCount+OutputCount+Direction)%OutputCount;
    const int32 Suggested=RecommendKnown(static_cast<Rune>(OutputIndex+1),RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
@@ -500,9 +502,16 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
    const auto F=Decode(RuneFormulaId);
    const int32 Suggested=RecommendKnown(F.Output,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage,[this](int Id){return IsRuneFormulaKnown(Id);});
    if(Suggested>=0)RuneFormulaId=Suggested;
+   RunePanelChoice=int32(Decode(RuneFormulaId).Output);
    RunePanelFeedback=Suggested>=0?TEXT("Craftable formula selected"):TEXT("No craftable formula for this rune");
   }else if(RuneFormulaStep==StepCount+1){
-   RuneFormulaId=BrowseTreasure(RuneFormulaId,1);
+   const int32 Missing=BrowseUnrecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
+   if(Missing<0){
+    RuneFormulaStep=StepCount+2;
+    const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
+    if(Recovered>=0)RuneFormulaId=Recovered;
+    RunePanelFeedback=TEXT("All treasure formulas recovered");
+   }else RuneFormulaId=Missing;
    RunePanelChoice=int32(Decode(RuneFormulaId).Output);
   }else if(RuneFormulaStep==StepCount+2){
    const int32 Recovered=BrowseRecovered(-1,1,[this](int Id){return IsRuneFormulaKnown(Id);});
@@ -11906,7 +11915,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
   if(OceanRecipePage==-3){
    using namespace MoonfallOceanCrafting;
    if(Choice==0)OceanRecipePage=OceanGeneratedRecipe;
-   else if(Choice==1)OceanGeneratedRecipe=BrowseTreasure(OceanGeneratedRecipe);
+   else if(Choice==1){
+    const int32 Missing=BrowseUnrecoveredTreasure(OceanGeneratedRecipe,Preview->GetFormulaDiscoveryMask());
+    if(Missing<0){
+     ResidentFeedbackMessage=TEXT("All treasure formulas recovered for this profession.");
+     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+    }
+    OceanGeneratedRecipe=Missing;
+   }
    else if(Choice==2){
     const int32 Recovered=BrowseRecoveredTreasure(OceanGeneratedRecipe,Preview->GetFormulaDiscoveryMask());
     if(Recovered<0){

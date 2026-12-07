@@ -1222,7 +1222,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Treasure formulas %d/70 | Next"),IslandPreview->GetRecoveredWorkshopFormulaCount());Names[2]=FString::Printf(TEXT("Recovered %d/10 | Next"),IslandPreview->GetDiscoveredProfessionRecipes());
+     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Missing %d/10 | Next"),10-IslandPreview->GetDiscoveredProfessionRecipes());Names[2]=FString::Printf(TEXT("Recovered %d/10 | Next"),IslandPreview->GetDiscoveredProfessionRecipes());
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
@@ -2520,7 +2520,7 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(Hero->bRuneFormulaMode?(Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+2?
       FString::Printf(TEXT("Recovered %d/360 | %s"),Hero->GetRecoveredRuneFormulaCount(),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):
       Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount+1?
-      Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
+      FString::Printf(TEXT("Missing %d/360 | %s"),360-Hero->GetRecoveredRuneFormulaCount(),*Hero->GetRuneFormulaDiscoveryLabel(Hero->RuneFormulaId)):Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount?
       FString::Printf(TEXT("%d/%d | SMART: choose rune"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count):
       FString::Printf(TEXT("%d/%d | %s"),Hero->RuneFormulaId+1,MoonfallGeneratedRecipes::Count,
         Hero->RuneFormulaStep==MoonfallGeneratedRecipes::StepCount-1?TEXT("H: find craftable"):*FString::Printf(TEXT("Jump %d"),MoonfallGeneratedRecipes::StepSize(Hero->RuneFormulaStep)))):UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.72f);

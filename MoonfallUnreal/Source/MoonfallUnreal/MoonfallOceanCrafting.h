@@ -76,6 +76,11 @@ namespace MoonfallOceanCrafting
         }
         return -1;
     }
+    constexpr int BrowseUnrecoveredTreasure(int R,unsigned Mask,int Direction=1){
+        return BrowseRecoveredTreasure(R,(~Mask)&1023u,Direction);
+    }
+    static_assert(BrowseUnrecoveredTreasure(FormulaId(0,0),1023u)==-1);
+    static_assert(BrowseUnrecoveredTreasure(FormulaId(0,0),1022u)==TreasureFormula(0,0));
     static_assert(BrowseRecoveredTreasure(FormulaId(0,0),0u)==-1);
     static_assert(BrowseRecoveredTreasure(FormulaId(0,0),4u)==TreasureFormula(0,2));
     constexpr int FieldType(int R){return FieldFormula(R)?FormulaFamily(R)-4:-1;}
