@@ -415,6 +415,17 @@ void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
   RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,Jewelcrafting,Salvage,0,1));
  RunePanelFeedback.Reset();
 }
+void AMoonfallHeroPawn::OpenRunePrerequisite(){
+ if(!IsRunePanelOpen()||!bRuneForgeMode)return;
+ using namespace MoonfallRuneSockets;
+ const auto Plan=GetRuneForgeQuote().MaterialPlan;
+ if(!Plan.Valid||!ValidRune(Plan.NextPrerequisite)||Plan.NextPrerequisiteCount<1)return;
+ // Explicit navigation only. Keep crafting a separate confirmation.
+ bRuneCraftableOnly=false;
+ RunePanelChoice=int32(Plan.NextPrerequisite);
+ RuneForgeQuantity=FMath::Clamp(Plan.NextPrerequisiteCount,1,MaxForgeBatch);
+ RunePanelFeedback.Reset();
+}
 FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes())return TEXT("Action unavailable right now");
@@ -519,6 +530,7 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
   return true;
  }
  if(Y>=T+138.f&&Y<T+172.f){if(X<L+45.f)StepRunePanelChoice(-1);else if(X>L+PW-45.f)StepRunePanelChoice(1);return true;}
+ if(bRuneForgeMode&&Y>=T+190.f&&Y<T+209.f){OpenRunePrerequisite();return true;}
  if(Y>=T+210.f&&Y<T+244.f){ConfirmRunePanel();return true;}
  return true;
 }
@@ -6311,7 +6323,7 @@ int32 AMoonfallHeroPawn::ForgeInventoryItemLevels(int32 InventoryIndex, int32 Ma
 void AMoonfallHeroPawn::ForgeFiveSelectedInventoryItem()
 {
  if(GetMasterMenuFocusPage()!=INDEX_NONE)return;
- if(IsRunePanelOpen())return;
+ if(IsRunePanelOpen()){OpenRunePrerequisite();return;}
  if (bTalentWebOpen) return;
  if (!bCharacterStatsOpen && !bSpellBookOpen) if(IsInventorySelectionVisible())ForgeInventoryItemLevels(InventorySelection, 5);
 }
