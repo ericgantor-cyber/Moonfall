@@ -1,4 +1,5 @@
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeneratedRecipes.h"
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
 #include <cassert>
 int main(){
  namespace G=MoonfallGeneratedRecipes;
@@ -27,6 +28,32 @@ int main(){
   assert(!G::Craft(Id,6,Stock,P,Funds));
   assert(Funds==OldFunds&&P.Crafts==46);
   for(int I=0;I<RuneCount;++I)assert(Stock.Counts[I]==Before.Counts[I]);
+ }
+ {
+  namespace O=MoonfallOceanCrafting;
+  MoonfallOceanGathering::FCollection C{};
+  MoonfallAquaticRewards::FSessionGear Gear{};
+  O::FWorkshop W{};
+  for(int I=0;I<4;++I)C.Harvested[I]=100;
+  C.Fish[0]=10;
+  for(int Family=0;Family<7;++Family){
+   for(int Rank=1;Rank<=10;++Rank){
+    const int R=O::RecommendFormula(Family,Rank,10,W,C,Gear);
+    assert(O::Generated(R)&&O::FormulaFamily(R)==Family&&O::FormulaRank(R)<=Rank);
+    assert(O::Quote(W,R,Rank,10,C,Gear).Ready());
+    int Cost=0;for(int I=0;I<4;++I)Cost+=O::MaterialCost(R,I);
+    assert(Cost==(O::FormulaRank(R)==1?1:8*(O::FormulaRank(R)-1)));
+   }
+  }
+  W.Bait=O::BaitCapacity;
+  assert(O::RecommendFormula(2,10,10,W,C,Gear)==-1);
+  assert(O::RecommendFormula(3,10,10,W,C,Gear)==-1);
+  W.Bait=0; C.Harvested[0]=0;
+  assert(O::RecommendFormula(0,10,10,W,C,Gear)==-1);
+  C.Harvested[0]=1;C.Harvested[1]=C.Harvested[2]=C.Harvested[3]=0;
+  const int Low=O::RecommendFormula(0,10,10,W,C,Gear);
+  assert(O::FormulaRank(Low)==1&&O::Quote(W,Low,10,10,C,Gear).Ready());
+  assert(W.CookingCrafts==0&&W.Spent[0]==0&&C.Harvested[0]==1);
  }
  return 0;
 }

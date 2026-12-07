@@ -26,6 +26,25 @@ namespace MoonfallOceanCrafting
         const int F=FormulaFamily(R);
         return V%Radix+int(I==(F==2||F==5?3:F==6?2:0));
     }
+    // Minimum-cost representable formula at a rank, respecting owned stock.
+    constexpr int AffordableRankFormula(int Family,int Rank,const int (&Stock)[4]){
+        if(Family<0||Family>=7||Rank<1||Rank>10)return -1;
+        const bool Field=Family>=4;
+        const int Mandatory=Family==2||Family==5?3:Family==6?2:0;
+        const int Radix=Field?22:21,Stride=Field?3:4,Local=Field?Family-4:Family;
+        int Left=Rank==1?0:8*(Rank-1)-1,Variant=0,Place=1;
+        // Lower digits first minimize the variant ID for this material cost.
+        for(int I=0;I<4;++I){
+            const int Base=int(I==Mandatory);
+            if(Stock[I]<Base)return -1;
+            const int Cap=Stock[I]-Base<Radix-1?Stock[I]-Base:Radix-1;
+            const int Digit=Left<Cap?Left:Cap;
+            Variant+=Digit*Place;Place*=Radix;Left-=Digit;
+        }
+        const int Index=Local+Stride*Variant;
+        if(Left||Index>=(Field?FieldGeneratedCount:WorkshopGeneratedCount))return -1;
+        return RecipeCount+(Field?WorkshopGeneratedCount:0)+Index;
+    }
     constexpr int FormulaRank(int R){
         int Cost=0;for(int I=0;I<4;++I)Cost+=FormulaMaterial(R,I);
         return Cost>=72?10:1+Cost/8;
@@ -271,5 +290,20 @@ namespace MoonfallOceanCrafting
             TonicYield(Recipe)>0?Gear.TonicCharges<0||Gear.TonicCharges>3-TonicYield(Recipe):MealYield(Recipe)>0?W.Provisions<0||W.Provisions>ProvisionCapacity-MealYield(Recipe):false;
         if(!Q.RankLocked&&!Q.HuntLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
         return Q;
+    }
+    // At most ten quotes on explicit user input; never scan the catalog.
+    // Prefer the largest ready output, breaking ties by minimum material cost.
+    inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear){
+        if(Family<0||Family>=7||Rank<1||Rank>10)return -1;
+        int Stock[4]{};for(int I=0;I<4;++I)Stock[I]=W.RemainingMaterial(I,C);
+        int Best=-1,Yield=0;
+        for(int Tier=1;Tier<=Rank;++Tier){
+            const int R=AffordableRankFormula(Family,Tier,Stock);
+            if(R<0)continue;
+            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear);
+            if(Q.Ready()&&Q.OutputPerCraft>Yield){Best=R;Yield=Q.OutputPerCraft;}
+        }
+        return Best;
     }
 }

@@ -173,6 +173,11 @@ public:
   bProfessionDirty|=OK; return OK;
  }
  bool ConsumeProvision() { const bool OK=HasAuthority()&&Workshop.ConsumeProvision(); bProfessionDirty|=OK; return OK; }
+ int32 RecommendOceanFormula(int32 Recipe) const {
+  using namespace MoonfallOceanCrafting;
+  if(!Generated(Recipe))return -1;
+  return RecommendFormula(FormulaFamily(Recipe),GetProfessionRank(ProfessionTrack(Recipe)),Guardians.Rank(),Workshop,Gathering,GrottoGear);
+ }
  MoonfallOceanCrafting::FQuote GetOceanRecipeQuote(int32 Recipe) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0)return {};

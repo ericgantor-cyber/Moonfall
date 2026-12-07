@@ -11854,7 +11854,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    else if(Choice==2)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,1);
    else if(Choice==3)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,-1);
    else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);
-   else if(Choice==5)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,-4000);
+   else if(Choice==5){
+    const int32 Suggested=Preview->RecommendOceanFormula(OceanGeneratedRecipe);
+    if(Suggested<0){
+     ResidentFeedbackMessage=TEXT("No craftable formula for this profession.");
+     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+    }
+    OceanGeneratedRecipe=Suggested;
+   }
    else if(Choice==6)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,4000);
    else if(Choice==7)OceanGeneratedRecipe=BrowseProfession(OceanGeneratedRecipe);
    else if(Choice==8)OceanRecipePage=-1;
