@@ -647,7 +647,7 @@ bool AMoonfallWorldNPC::CanHeroInteract(const AMoonfallHeroPawn* Hero) const {
  if(bAmbientVisitor&&bSupplyCaravan&&bCaravanRaided)return false;
  // Match the HUD and dialogue Tick: invalid range/health must not open a
  // hidden conversation, and only actors in the same live world may interact.
- if (bResidentDefeated || !IsValid(Hero) || !GetWorld() || Hero->GetWorld()!=GetWorld()
+ if (bResidentDefeated || !IsValid(Hero) || !GetWorld() || GetWorld()->IsPaused() || Hero->GetWorld()!=GetWorld()
      || IsActorBeingDestroyed() || Hero->IsActorBeingDestroyed()
      || !FMath::IsFinite(Hero->Health) || Hero->Health <= 0.f
      || Hero->bInventoryOpen || Hero->bOptionsOpen || Hero->bAtlasOpen

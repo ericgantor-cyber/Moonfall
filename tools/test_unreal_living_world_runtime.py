@@ -3431,4 +3431,13 @@ class ResidentResolutionContract(unittest.TestCase):
         self.assertIn("GetResidentContextPanelHeight(ResidentViewport.Height)",click)
         self.assertLess(click.index("ResidentViewport.ToLogical(MouseX)"),click.index("GetResidentContextActionBounds("))
 
+    def test_escort_offer_and_active_owner_require_live_actors(self):
+        mode=(SRC / "MoonfallUnrealGameMode.cpp").read_text()
+        offer=mode.split("bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(",1)[1].split("bool AMoonfallUnrealGameMode::IsSupplyEscortActive",1)[0]
+        for token in ("Trader->bSupplyCaravan","Trader->GetResidentCombatHealth()>0.f","!GetWorld()->IsPaused()"):
+            self.assertIn(token,offer)
+        active=mode.split("bool AMoonfallUnrealGameMode::IsSupplyEscortActive(",1)[1].split("bool AMoonfallUnrealGameMode::AcceptSupplyEscort",1)[0]
+        for token in ("Owner->IsPlayerControlled()","Owner->Health>0.f","Owner->GetWorld()==GetWorld()","GetPlayerPawn(this,0)==Owner","!Trader->bCaravanRaided"):
+            self.assertIn(token,active)
+
 if __name__=="__main__":unittest.main()

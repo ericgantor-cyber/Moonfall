@@ -93,17 +93,24 @@ void AMoonfallUnrealGameMode::ResolveFailedSupplyRoute(){
 }
 bool AMoonfallUnrealGameMode::CanOfferSupplyEscort(const AMoonfallWorldNPC* Trader) const {
  return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&Trader->bAmbientVisitor&&!Trader->bCaravanRaided
+   &&Trader->bSupplyCaravan&&FMath::IsFinite(Trader->GetResidentCombatHealth())&&Trader->GetResidentCombatHealth()>0.f
    &&ActiveAmbientEncounter.Get()==Trader&&Trader->GetWorld()==GetWorld()
-   &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()
+   &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&GetWorld()&&!GetWorld()->IsPaused()
    &&!SupplyEscortOwner.IsValid()&&!ActiveSupplyDestination.ContainsNaN()
    &&!Trader->GetActorLocation().ContainsNaN()
    &&MoonfallSupplyEscort::FeasibleOffer(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt,
       FVector::Dist2D(Trader->GetActorLocation(),ActiveSupplyDestination));
 }
 bool AMoonfallUnrealGameMode::IsSupplyEscortActive(const AMoonfallWorldNPC* Trader) const {
+ const auto* Owner=SupplyEscortOwner.Get();
  return IsValid(Trader)&&!Trader->IsActorBeingDestroyed()&&ActiveAmbientEncounter.Get()==Trader
+   &&Trader->bAmbientVisitor&&Trader->bSupplyCaravan&&!Trader->bCaravanRaided
    &&ActiveSupplyRegion>=0&&ActiveSupplyRegion<DungeonZoneCount&&SupplyEscortOwner.IsValid()
-   &&GetWorld()&&MoonfallSupplyEscort::Live(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt);
+   &&GetWorld()&&Trader->GetWorld()==GetWorld()&&IsValid(Owner)&&!Owner->IsActorBeingDestroyed()
+   &&Owner->GetWorld()==GetWorld()&&Owner->IsPlayerControlled()
+   &&FMath::IsFinite(Owner->Health)&&Owner->Health>0.f
+   &&UGameplayStatics::GetPlayerPawn(this,0)==Owner
+   &&MoonfallSupplyEscort::Live(GetWorld()->GetTimeSeconds(),ActiveAmbientExpiresAt);
 }
 bool AMoonfallUnrealGameMode::AcceptSupplyEscort(AMoonfallHeroPawn* Hero,AMoonfallWorldNPC* Trader){
  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!IsValid(Hero)||Hero->GetWorld()!=GetWorld()
@@ -1262,7 +1269,10 @@ void AMoonfallUnrealGameMode::PulseLivingWorld() {
     if(bNear)SupplyEscortLastNearbyAt=Now;
     else if(!bHeroReady||SupplyEscortOwner.Get()!=Hero||MoonfallSupplyEscort::ReturnSeconds(Now,SupplyEscortLastNearbyAt)==0){
      SupplyEscortOwner.Reset();SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;
+     SupplyEscortLastNearbyAt=-1.f;
     }
+   }else{
+    SupplyEscortNearbySteps=0;SupplyEscortTotalSteps=0;SupplyEscortLastNearbyAt=-1.f;
    }
    const bool bWaitForEscort=MoonfallSupplyEscort::WaitForEscort(
       SupplyEscortOwner.IsValid(),bHeroReady&&MoonfallSupplyEscort::Nearby(

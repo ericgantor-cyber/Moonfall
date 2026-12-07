@@ -144,5 +144,131 @@ class CombatIntegrityTests(unittest.TestCase):
             self.assertNotIn(menu, guard)
 
 
+    def test_enemy_support_commitments_clear_on_interrupt(self):
+        cancel = self.enemy.split("void AMoonfallEnemy::ClearCommittedSupportAction()", 1)[1].split(
+            "void AMoonfallEnemy::ApplyPostureDamage", 1)[0]
+        for token in ("bSupportCastCommitted=false;", "bSupportWardCommitted=false;",
+                      "LockedSupportTarget.Reset();", "ClearCommittedSupportAction();"):
+            self.assertIn(token, cancel)
+        flinch = self.enemy.split("// Immediate ordinary-enemy flinch:", 1)[1].split(
+            "if (Health <= 0.0f)", 1)[0]
+        for token in ("ClearCommittedSupportAction();", "LockedCompanionTarget.Reset();",
+                      "CommittedSwordAngle=-1;"):
+            self.assertIn(token, flinch)
+
+    def test_enemy_revalidates_combatants_after_callbacks(self):
+        resolution = self.enemy.split("const auto CanContinueAttack=[&]()", 1)[1].split(
+            "// Keep the enemy committed", 1)[0]
+        for token in ("HasLiveEncounterParent()", "Hero->IsPlayerControlled()",
+                      "Hero->GetWorld()==GetWorld()", "GetPlayerPawn(this,0)==Hero"):
+            self.assertIn(token, resolution)
+        for call in ("Hero->TryRewardPerfectDodge();", "OnPerfectDodged(DodgePressure);",
+                     "OnPerfectParried(ParryStaggerSeconds);"):
+            after = resolution.split(call, 1)[1]
+            self.assertTrue(after.lstrip().startswith("if(!CanContinueAttack())return;"))
+        followup = resolution.split("// The follow-up has its own tell", 1)[0]
+        self.assertIn("if(!CanContinueAttack())", followup.rsplit("OnEnemyAttack();", 1)[1])
+
+    def test_defeat_clears_pending_accessibility_and_modal_actions(self):
+        defeat = self.hero.split("if (Health <= 0.f) {\n  ReleaseBackpackPointer();", 1)[1].split(
+            "if (Health <= 0.f || !FMath::IsFinite(Health)", 1)[0]
+        for token in ("CancelFishingWithFeedback();", "ClearMasterMenuFocus();",
+                      "ControllerMoralityPressedAt=-1.0;", "bRuneSearchPress=false;",
+                      "RunePrepBookmark.Clear();", "ResetStrongholdTravelSelection();",
+                      "ConsumeMovementInputVector();", "ClearRingPointerDrag();"):
+            self.assertIn(token, defeat)
+
+    def test_inventory_remains_accessible_at_zero_health(self):
+        inventory = self.hero.split("void AMoonfallHeroPawn::ToggleInventory()", 1)[1].split(
+            "void AMoonfallHeroPawn::EquipSelectedInventoryItem()", 1)[0]
+        self.assertLess(inventory.index("Health<0.f"), inventory.index("HandleMasterMenuShortcut"))
+        self.assertNotIn("Health<=0.f", inventory.replace(" ", ""))
+        self.assertIn("bResidentContextOpen||FocusedResident.IsValid()", inventory)
+        self.assertIn("ConsumeMovementInputVector();", inventory)
+        self.assertIn("bInventoryOpen = !bInventoryOpen;", inventory)
+        self.assertIn("PC->bShowMouseCursor = bInventoryOpen;", inventory)
+
+    def test_respawn_reentry_and_modal_input_are_guarded(self):
+        respawn = self.hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1]
+        self.assertLess(respawn.index("bRespawnInProgress"), respawn.index("LoadWorldProgress()"))
+        self.assertLess(respawn.index("TGuardValue<bool> RespawnGuard"), respawn.index("LoadWorldProgress()"))
+        for token in ("ConsumeMovementInputVector();", "ClearMasterMenuFocus();",
+                      "ResetStrongholdTravelSelection();", "RunePrepBookmark.Clear();"):
+            self.assertIn(token, respawn)
+
+    def test_projectile_revalidates_before_damage(self):
+        projectile = (SRC / "MoonfallEnemyProjectile.cpp").read_text().split(
+            "void AMoonfallEnemyProjectile::ResolveHeroImpact", 1)[1]
+        dodged = projectile.split("const bool bDodged=Hero->TryRewardPerfectDodge();", 1)[1].split(
+            "if(bDodged)", 1)[0]
+        for token in ("IsActorBeingDestroyed()", "Hero->IsPlayerControlled()", "!SourceAlive()"):
+            self.assertIn(token, dodged)
+        damage = projectile.split("Hero->ApplyMoonfallDamageFrom(Damage,ImpactPoint);", 1)[1]
+        self.assertLess(damage.index("IsActorBeingDestroyed()"), damage.index("if(SourceAlive())"))
+
+    def test_checkpoint_restore_guards_teleport_callbacks(self):
+        load = self.hero.split("bool AMoonfallHeroPawn::LoadWorldProgress()", 1)[1].split("\n}\n",1)[0]
+        self.assertLess(load.index("TGuardValue<bool> LoadLifetimeGuard"), load.index("TeleportTo(SavedCheckpoint"))
+        self.assertLess(load.index("if(!CanFinishRestore())return false;"), load.index("bPersistentSaveWritesBlocked = false;"))
+        respawn = self.hero.split("void AMoonfallHeroPawn::RespawnAtCheckpoint()", 1)[1]
+        self.assertLess(respawn.index("TGuardValue<bool> FallbackLoadGuard"),respawn.index("TeleportTo(RespawnCheckpointLocation"))
+        self.assertIn("GetWorld()!=FallbackWorld",respawn)
+
+    def test_fast_travel_reentry_and_teleport_lifetime(self):
+        travel = self.hero.split("bool AMoonfallHeroPawn::RequestStrongholdTravel()",1)[1].split(
+            "void AMoonfallHeroPawn::ToggleAtlas()",1)[0]
+        self.assertLess(travel.index("if(bStrongholdTravelInProgress||bRespawnInProgress)"),
+                        travel.index("PendingStrongholdTravelZone=Zone"))
+        self.assertLess(travel.index("TGuardValue<bool> TravelGuard"),travel.index("TeleportTo(Target"))
+        after = travel.split("TeleportTo(Target,GetActorRotation(),false,false);",1)[1]
+        self.assertLess(after.index("GetWorld()!=TravelWorld"),after.index("StopMovementImmediately()"))
+        self.assertIn("if(bAtlasOpen&&!bOptionsOpen",after)
+        self.assertIn("ConsumeMovementInputVector();",after)
+
+    def test_swim_transition_revalidates_before_water_rewards_and_damage(self):
+        tick=self.hero.split("void AMoonfallHeroPawn::Tick(float DeltaSeconds)",1)[1]
+        swim=tick.split("OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);",1)[1].split(
+            "// Discover wrecks",1)[0]
+        for token in ("GetWorld()!=SwimWorld","GetActorLocation()!=BeforeSwimEvent",
+                      "GetCharacterMovement()->IsSwimming()", "WaterVerticalIntent=0;"):
+            self.assertIn(token,swim)
+        tonic=tick.split("MoonfallWaterRules::ShouldUseTonic",1)[0].rsplit("if (bPersistentSaveWritesBlocked",1)[1]
+        self.assertIn("Health>0.f",tonic)
+        drowning=tick.split("ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);",1)[1].split(
+            "const float SchoolScanNow",1)[0]
+        self.assertIn("GetWorld()!=DrowningWorld",drowning)
+        self.assertIn("Health<=0.f",drowning)
+
+    def test_loot_identity_rolls_back_on_failed_pickup(self):
+        collect=self.hero.split("bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl",1)[1].split(
+            "bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops",1)[0]
+        self.assertLess(collect.index("NextInventoryInstanceId>=MAX_int64"),collect.index("InventoryItemCodes.Add(ItemCode)"))
+        self.assertEqual(collect.count("NextInventoryInstanceId=PreviousNextInstanceId;"),2)
+
+    def test_restored_loot_uses_guarded_snapshot(self):
+        restore=self.hero.split("void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()",1)[1].split(
+            "void AMoonfallHeroPawn::SpawnGroundEquipmentDrop",1)[0]
+        self.assertLess(restore.index("TGuardValue<bool> RestoreLootGuard"),restore.index("Loot->Destroy();"))
+        self.assertIn("const auto RestoreRecords=PendingWorldLoot;",restore)
+        self.assertIn("if(!CanRestoreLoot())return;",restore)
+
+    def test_enemy_retreat_clears_committed_attacks(self):
+        retreat=self.enemy.split("TacticalRetreatUntil = Now + 2.f;",1)[1].split("OnShatterFinisher",1)[0]
+        for token in ("ClearCommittedSupportAction();","LockedCompanionTarget.Reset();",
+                      "CommittedSwordAngle=-1;","BossWarningEndTime=-1.f;"):
+            self.assertIn(token,retreat)
+
+    def test_defeat_rewards_revalidate_player_and_world(self):
+        death=self.enemy.split("const auto CanRewardHero=[&]()",1)[1].split(
+            "void AMoonfallEnemy::BeginFinisherDefeat",1)[0]
+        for token in ("Hero->GetWorld()==RewardWorld","Hero->IsPlayerControlled()",
+                      "GetPlayerPawn(this,0)==Hero","Hero->Health>0.f"):
+            self.assertIn(token,death)
+        self.assertGreaterEqual(death.count("if(!CanRewardHero())return;"),4)
+        animation=self.enemy.split("void AMoonfallEnemy::TickDefeatAnimation",1)[1].split(
+            "bool AMoonfallEnemy::HasLiveEncounterParent",1)[0]
+        self.assertIn("DefeatAnimationOrigin.ContainsNaN()||Offset.ContainsNaN()",animation)
+        self.assertIn("!IsValid(Body)",animation)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1954,7 +1954,8 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    const FVector Eye = GetPawnViewLocation();
    // Authored water physics volumes must use their upper boundary as the surface.
    bValidWaterSurface = Bounds.IsValid && !Eye.ContainsNaN()
-       && FMath::IsFinite(Bounds.Max.Z);
+       && !Bounds.Min.ContainsNaN() && !Bounds.Max.ContainsNaN()
+       && !GetActorLocation().ContainsNaN() && FMath::IsFinite(Bounds.Max.Z);
    if (bValidWaterSurface) {
     WaterEyeDepth = Bounds.Max.Z - Eye.Z;
     const FVector Center = Bounds.GetCenter();
@@ -2032,8 +2033,17 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
    RefreshMoralityAdornments();
  }else if(bAscensionPoseApplied)RefreshMoralityAdornments();
  if (bWasSwimming != bWaterSwimming || bWasSubmerged != bWaterSubmerged) {
+  UWorld* const SwimWorld=GetWorld();
+  const FVector BeforeSwimEvent=GetActorLocation();
   OnSwimmingStateChanged(bWaterSwimming,bWaterSubmerged);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()!=SwimWorld) return;
+  // A transition hook can teleport, kill or change native movement mode.
+  // Skip this stale water sample; the next Tick will sample the new state.
+  if(!IsValid(GetCharacterMovement())||GetActorLocation()!=BeforeSwimEvent
+      ||(FMath::IsFinite(Health)&&Health>0.f&&GetCharacterMovement()->IsSwimming())!=bWaterSwimming){
+   WaterVerticalIntent=0;
+   return;
+  }
  }
  // Discover wrecks only while actually swimming through their open interiors.
  if (bWaterSwimming && bValidWaterSurface && bPersistentSaveWritesBlocked
@@ -2107,6 +2117,7 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
  else
   WaterTonicRemaining = MoonfallWaterRules::AdvanceTonic(WaterTonicRemaining,SafeTimerDelta,bWaterPaused,MoonfallWaterRules::MaxMasteryTonicDuration);
  if (bPersistentSaveWritesBlocked && GetWorld() && bWaterSwimming
+     && FMath::IsFinite(Health)&&Health>0.f
      && MoonfallWaterRules::ShouldUseTonic(Oxygen,WaterTonicRemaining,bNeedsBreath,bWaterPaused)) {
   auto* Preview = GetWorld()->GetAuthGameMode<AMoonfallNorthPreviewGameMode>();
   if (IsValid(Preview) && Preview->ConsumeBreathingTonic()) {
@@ -2121,8 +2132,11 @@ void AMoonfallHeroPawn::Tick(float DeltaSeconds)
   TGuardValue<bool> DrowningGuard(bApplyingDrowningDamage, true);
   TGuardValue<bool> NoBlockGuard(bIncomingDamageDodgeOnly, true);
   TGuardValue<bool> NoSourceGuard(bHasIncomingDamageSource, false);
+  const FVector BeforeDrowning=GetActorLocation();
+  UWorld* const DrowningWorld=GetWorld();
   ApplyMoonfallDamage(MaxHealth * MoonfallWaterRules::DrowningHealthFraction);
-  if (IsActorBeingDestroyed()) return;
+  if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||GetWorld()!=DrowningWorld
+      ||!FMath::IsFinite(Health)||Health<=0.f||GetActorLocation()!=BeforeDrowning) return;
  }
  if (bPersistentSaveWritesBlocked && GetWorld()) {
   const float SchoolScanNow = GetWorld()->GetTimeSeconds();
@@ -4230,6 +4244,9 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
+  bCharacterRacePageOpen=false;bCharacterRepPageOpen=false;bCharacterProfessionsPageOpen=false;
+  ClearRingNavigationFocus();ClearRingPointerDrag();
+  bRunePanelOpen=false;bRuneSearchPress=false;
   SpellBookSelection = MoonfallSpellBook::NormalizeLearnedEntry(SpellBookSelection,GetLearnedSageMask());
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
@@ -5623,6 +5640,12 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
  }
  if (Health <= 0.f) {
   ReleaseBackpackPointer();
+  CancelFishingWithFeedback();
+  ClearMasterMenuFocus();
+  ControllerMoralityPressedAt=-1.0;
+  bRunePanelOpen=false;bRuneSearchPress=false;
+  RunePrepBookmark.Clear();RunePanelFeedback.Reset();
+  ResetStrongholdTravelSelection();
   CloseResidentContext();
   // Closing dialogue may synchronously respawn or destroy the hero.
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||Health>0.f)return;
@@ -5630,6 +5653,7 @@ void AMoonfallHeroPawn::ApplyMoonfallDamage(float Amount) {
   DrowningExposureSeconds = 0.f;
   WaterTonicRemaining = 0.f;
   // Prevent lingering movement/jump input from carrying through defeat.
+  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   // Clear any held sprint so a later respawn cannot inherit it.
@@ -5998,6 +6022,7 @@ FString AMoonfallHeroPawn::GetStrongholdTravelLabel(int32 Zone) const {
  return TEXT("FAST TRAVEL [A]");
 }
 bool AMoonfallHeroPawn::RequestStrongholdTravel(){
+ if(bStrongholdTravelInProgress||bRespawnInProgress)return false;
  const int32 Zone=AtlasSelectedRegion;
  StrongholdTravelStatus.Reset(); StrongholdTravelStatusZone=Zone;
  const auto Reject=[this](const TCHAR* Reason){
@@ -6065,10 +6090,18 @@ bool AMoonfallHeroPawn::RequestStrongholdTravel(){
  }
  if(GetWorld()->OverlapBlockingTestByChannel(Target,GetActorQuat(),ECC_Pawn,FCollisionShape::MakeCapsule(Radius,HalfHeight),Params)
     ||GetWorld()->OverlapBlockingTestByProfile(Target,GetActorQuat(),Capsule->GetCollisionProfileName(),FCollisionShape::MakeCapsule(Radius,HalfHeight),Params))return Reject(TEXT("LANDING BLOCKED"));
- if(!TeleportTo(Target,GetActorRotation(),false,false))return Reject(TEXT("LANDING BLOCKED"));
- if(!IsValid(this)||IsActorBeingDestroyed())return true;
- GetCharacterMovement()->StopMovementImmediately();
- ToggleAtlas();
+ // Overlap and presentation callbacks can synchronously re-enter travel,
+ // destroy the pawn or change its active menu. Never dereference old state.
+ TGuardValue<bool> TravelGuard(bStrongholdTravelInProgress,true);
+ UWorld* const TravelWorld=GetWorld();
+ const bool bArrived=TeleportTo(Target,GetActorRotation(),false,false);
+ if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=TravelWorld)return bArrived;
+ if(!bArrived)return Reject(TEXT("LANDING BLOCKED"));
+ if(!FMath::IsFinite(Health)||Health<=0.f)return true;
+ ConsumeMovementInputVector();
+ if(IsValid(GetCharacterMovement()))GetCharacterMovement()->StopMovementImmediately();
+ if(bAtlasOpen&&!bOptionsOpen&&!bInventoryOpen&&!bTalentWebOpen&&!bResidentContextOpen&&!FocusedResident.IsValid())
+  ToggleAtlas();
  return true;
 }
 void AMoonfallHeroPawn::ToggleAtlas() {
@@ -6080,7 +6113,8 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  // Blueprint and corrupt transient values must never poison projected map pixels.
  AtlasZoom = FMath::Clamp(FMath::IsFinite(AtlasZoom) ? AtlasZoom : 1.f, 0.8f, 1.8f);
  AtlasPanY = FMath::Clamp(FMath::IsFinite(AtlasPanY) ? AtlasPanY : -2500.f, -12000.f, 12000.f);
- if (FocusedResident.IsValid()) CloseResidentContext();
+ if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bResidentContextOpen)return;
  if (!bAtlasOpen) {
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   DodgeBuffer.Clear();
@@ -6090,6 +6124,8 @@ void AMoonfallHeroPawn::ToggleAtlas() {
   bAtlasChronicleFocus = false;
   if (HasWaterProfessionsPage()) RefreshRegionalWaypoints();
   if (bInventoryOpen) ToggleInventory();
+  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f||bInventoryOpen)return;
+  ConsumeMovementInputVector();
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
@@ -6130,18 +6166,20 @@ void AMoonfallHeroPawn::ToggleAtlas() {
  if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = bAtlasOpen;
 }
 void AMoonfallHeroPawn::ToggleInventory() {
+ if(IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<0.f||bOptionsOpen)return;
  if(HandleMasterMenuShortcut(MoonfallMasterMenu::Inventory))return;
  bRunePanelOpen=false;bRuneSearchPress=false;
  ReleaseBackpackPointer();
  if (bTalentWebOpen) { ToggleTalentWeb(); return; }
  if (bAtlasOpen) { bAtlasOpen = false; bQuestLogOpen=false; if (APlayerController* PC = Cast<APlayerController>(Controller)) PC->bShowMouseCursor = false; }
- if (FocusedResident.IsValid()) CloseResidentContext();
- if (bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
+ if (bResidentContextOpen||FocusedResident.IsValid()) CloseResidentContext();
+ if (!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||bResidentContextOpen||bOptionsOpen || !FMath::IsFinite(Health) || Health < 0.f) return;
  if (!bInventoryOpen) {
   StopJumping();
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
   EndGuard();
+  ConsumeMovementInputVector();
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   SwordBuffer.Clear(); // Clear before the inventory becomes interactive.
   DodgeBuffer.Clear();
@@ -6151,6 +6189,7 @@ void AMoonfallHeroPawn::ToggleInventory() {
  bInventoryOpen = !bInventoryOpen;
  if(bInventoryOpen)NotifyGuardModalEntry(this);
  if(!bInventoryOpen)CloseInventorySearch();
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<0.f)return;
  bInventoryScrollbarDragging = false;
  ClearRingNavigationFocus();
  ClearRingPointerDrag();
@@ -6514,6 +6553,7 @@ void AMoonfallHeroPawn::OpenOptions() {
   if (GetCharacterMovement()) GetCharacterMovement()->StopMovementImmediately();
   EndSprint();
   EndGuard();
+  ConsumeMovementInputVector();
   if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
   SwordBuffer.Clear(); // Menu entry cancels a queued attack.
   DodgeBuffer.Clear();
@@ -6959,7 +6999,9 @@ void AMoonfallHeroPawn::AdjustOption(int32 Direction) {
 int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill, FVector DefeatedLocation, AMoonfallEnemy* DefeatedEnemy)
 {
  if (Health <= 0.f || !GetWorld()) return 0;
+ if(!FMath::IsFinite(Health)||IsActorBeingDestroyed()||DefeatedLocation.ContainsNaN())return 0;
  const float Now = GetWorld()->GetTimeSeconds();
+ if(!FMath::IsFinite(Now))return 0;
  // A confirmed finisher is combat, not a safe rest window.
  CombatRecoveryEndsAt = FMath::Max(
        FMath::IsFinite(CombatRecoveryEndsAt) ? CombatRecoveryEndsAt : 0.f,
@@ -6969,7 +7011,7 @@ int32 AMoonfallHeroPawn::RegisterFinisherKill(bool bShatterKill, bool bBossKill,
    ? FMath::Clamp(FinisherChainWindowSeconds, 0.5f, 10.f) : 4.f;
  const bool bContinueChain = Now >= LastFinisherKillAt && Now - LastFinisherKillAt <= Window;
  FinisherSequenceCount = bContinueChain
-   ? FMath::Min(FinisherSequenceCount + 1, 1000000) : 1;
+   ? FMath::Clamp(FinisherSequenceCount,0,999999)+1 : 1;
  FinisherChainCount = FMath::Min(FinisherSequenceCount, 5);
  LastFinisherKillAt = Now;
  const int32 ChainStep = (FinisherSequenceCount - 1) % 5 + 1;
@@ -7407,8 +7449,9 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
  // SaveGameToSlot is synchronous here; a failed save must leave pickup and
  // all last-loot UI values untouched, even when this code already exists.
  if (InventoryItemCodes.Num() >= 10000) return false;
- if (!HasBagRoom()) return false;
+ if (!HasBagRoom()||NextInventoryInstanceId<=0||NextInventoryInstanceId>=MAX_int64) return false;
  TGuardValue<bool> TransactionGuard(bMerchantSaleInProgress,true);
+ const int64 PreviousNextInstanceId=NextInventoryInstanceId;
  const int32 OldLootAffix = LastLootAffix;
  const int32 OldLootSlot = LastLootSlot;
  const int32 OldLootRarity = LastLootRarity;
@@ -7426,6 +7469,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   if (PreviousTreasureState != ItemCode) {
    InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextInstanceId;
   MarkEquipmentInventoryDirty();
    return false;
   }
@@ -7446,6 +7490,7 @@ bool AMoonfallHeroPawn::CollectGroundEquipmentCodeImpl(int32 ItemCode, int32 Dun
   RuneLedger.Bag=OldRunes;
   InventoryItemCodes.RemoveAt(AddedIndex);
   BagInstanceIds.RemoveAt(AddedIndex);
+  NextInventoryInstanceId=PreviousNextInstanceId;
   MarkEquipmentInventoryDirty();
   if (DungeonTreasureKey != INDEX_NONE)
    DungeonTreasureStates[DungeonTreasureKey] = PreviousTreasureState;
@@ -7532,7 +7577,11 @@ bool AMoonfallHeroPawn::RegisterPersistentEquipmentDrops(const TArray<FMoonfallW
 
 void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
 {
- if (!GetWorld() || bPersistentSaveWritesBlocked) return;
+ if (!HasAuthority()||!GetWorld()||IsActorBeingDestroyed()||bPersistentSaveWritesBlocked
+     ||bWorldProgressLoadInProgress||bWorldProgressSaveInProgress||bMerchantSaleInProgress)return;
+ TGuardValue<bool> RestoreLootGuard(bMerchantSaleInProgress,true);
+ UWorld* const LootWorld=GetWorld();
+ const auto CanRestoreLoot=[&](){return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==LootWorld;};
  const FName LevelId(*UGameplayStatics::GetCurrentLevelName(this, true));
  TSet<FGuid> Expected, Present;
  for (const FMoonfallWorldLootRecord& Record : PendingWorldLoot)
@@ -7547,10 +7596,17 @@ void AMoonfallHeroPawn::RestorePendingWorldEquipmentDrops()
       && Record.ItemCode == Loot->GetItemCode();
    });
   if (!Expected.Contains(Id) || Present.Contains(Id) || MatchingRecord == INDEX_NONE
-      || Loot->IsActorBeingDestroyed()) { Loot->Destroy(); continue; }
+      || Loot->IsActorBeingDestroyed()) {
+   Loot->Destroy();
+   if(!CanRestoreLoot())return;
+   continue;
+  }
   Present.Add(Id);
  }
- for (const FMoonfallWorldLootRecord& Record : PendingWorldLoot) {
+ // Snapshot the bounded ledger before actor spawning can run callbacks.
+ const auto RestoreRecords=PendingWorldLoot;
+ for (const FMoonfallWorldLootRecord& Record : RestoreRecords) {
+  if(!CanRestoreLoot())return;
   if (Record.LevelId != LevelId || Present.Contains(Record.DropId)) continue;
   FActorSpawnParameters Params;
   Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -8764,7 +8820,9 @@ void AMoonfallHeroPawn::ToggleTalentWeb() {
      || bAtlasOpen || bResidentContextOpen || FocusedResident.IsValid())return;
  // Validate first, then leave the character sheet using its normal cleanup.
  if (bInventoryOpen) { ToggleInventory(); if (bInventoryOpen) return; }
+ if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  if(Fishing.Stage!=MoonfallFishing::EStage::Idle)CancelFishingWithFeedback();
+ ConsumeMovementInputVector();
  StopJumping();
  if (GetCharacterMovement())GetCharacterMovement()->StopMovementImmediately();
  EndSprint();
@@ -9710,9 +9768,17 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  }
  // Teleport can synchronously cause shrine overlap callbacks; do not let
  // those callbacks save stale loot, NPC state or the previous shrine ledger.
+ TGuardValue<bool> LoadLifetimeGuard(bWorldProgressLoadInProgress,true);
  bWorldProgressLoadInProgress = true;
+ UWorld* const RestoreWorld=GetWorld();
+ const auto CanFinishRestore=[&](){
+  return IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld()==RestoreWorld
+   &&RestoreWorld&&!GetActorLocation().ContainsNaN();
+ };
  FVector ResolvedCheckpoint = SavedCheckpoint;
- if (!TeleportTo(SavedCheckpoint, GetActorRotation(), false, false)) {
+ const bool bTeleported=TeleportTo(SavedCheckpoint, GetActorRotation(), false, false);
+ if(!CanFinishRestore())return false;
+ if (!bTeleported) {
   // Saved position may be blocked by new dungeon geometry. Recover at an
   // authored PlayerStart instead of reviving inside a wall or at death site.
   if (!RestoreSafeSpawnLocation()) {
@@ -9724,9 +9790,11 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
   // The fallback teleport is collision-checked. Remember its actual location
   // instead of persisting the blocked shrine coordinates on the next autosave.
   // Retain the discovered-shrine ledger so existing progression is not lost.
+  if(!CanFinishRestore())return false;
   ResolvedCheckpoint = GetActorLocation();
   UE_LOG(LogTemp, Warning, TEXT("Moonfall checkpoint blocked; using a safe PlayerStart."));
  }
+ if(!CanFinishRestore()||ResolvedCheckpoint.ContainsNaN()||ResolvedCheckpoint.SizeSquared()>=1.0e14f)return false;
  bPersistentSaveWritesBlocked = false;
  RespawnCheckpointLocation = ResolvedCheckpoint;
  bHasRespawnCheckpointLocation = true;
@@ -9989,12 +10057,15 @@ bool AMoonfallHeroPawn::LoadWorldProgress() {
  // Location was already collision-checked before restoring inventory.
  OnHealthChanged(Health, MaxHealth);
  bWorldProgressLoadInProgress = false;
- if(IsValid(this)&&!IsActorBeingDestroyed()&&GetWorld())ReconcileMasteryOrbOverlaps();
- return true;
+ if(!CanFinishRestore())return false;
+ ReconcileMasteryOrbOverlaps();
+ return CanFinishRestore();
 }
 void AMoonfallHeroPawn::RespawnAtCheckpoint() {
- if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress) return;
+ if (!GetWorld() || IsActorBeingDestroyed() || bWorldProgressLoadInProgress
+     ||bWorldProgressSaveInProgress||bRespawnInProgress||bStrongholdTravelInProgress||!HasAuthority()) return;
  if (!FMath::IsFinite(GetWorld()->GetTimeSeconds())) return;
+ TGuardValue<bool> RespawnGuard(bRespawnInProgress,true);
  ReleaseBackpackPointer();
  DefeatElapsedSeconds = 0.f;
  // Presentation state is transient, including forced or failed respawns.
@@ -10016,6 +10087,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
   if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
   if (!FMath::IsFinite(MaxHealth) || MaxHealth <= 0.f || !FMath::IsFinite(MaxMana)
       || MaxMana < 0.f || !FMath::IsFinite(MaxStamina) || MaxStamina < 0.f) return;
+  // Guard the memory-only fallback just like the disk restore: overlap
+  // callbacks must not publish a partially restored checkpoint or inventory.
+  TGuardValue<bool> FallbackLoadGuard(bWorldProgressLoadInProgress,true);
+  UWorld* const FallbackWorld=GetWorld();
   // A missing, unreadable or blocked save should not erase progress. Try the
   // last known in-memory shrine (if valid) before the authored level spawn.
   // All teleports use collision checks, never a forced placement.
@@ -10023,8 +10098,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
       && !RespawnCheckpointLocation.ContainsNaN()
       && RespawnCheckpointLocation.SizeSquared() < 1.0e14f
       && TeleportTo(RespawnCheckpointLocation, GetActorRotation(), false, false);
+  if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FallbackWorld)return;
   if (!bFoundSafeRespawn) {
    bFoundSafeRespawn = RestoreSafeSpawnLocation();
+   if(!IsValid(this)||IsActorBeingDestroyed()||GetWorld()!=FallbackWorld)return;
    if (bFoundSafeRespawn) {
     // A memory-only checkpoint can become blocked when world geometry changes.
     // Remember the collision-checked fallback, otherwise a subsequent autosave
@@ -10062,6 +10139,10 @@ void AMoonfallHeroPawn::RespawnAtCheckpoint() {
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
  // Recovery ends held movement/defense and fishing input, including forced
  // checkpoint travel before the ordinary defeat cleanup has run.
+ ClearMasterMenuFocus();ControllerMoralityPressedAt=-1.0;
+ bRunePanelOpen=false;bRuneSearchPress=false;RunePrepBookmark.Clear();RunePanelFeedback.Reset();
+ ResetStrongholdTravelSelection();
+ ConsumeMovementInputVector();
  StopJumping();EndSprint();EndGuard();
  CancelFishingWithFeedback();
  if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld()||!FMath::IsFinite(Health)||Health<=0.f)return;
