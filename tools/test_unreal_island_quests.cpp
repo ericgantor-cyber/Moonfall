@@ -1971,6 +1971,16 @@ int main() {
     assert(Behavior(2).StrafeDistance>Behavior(3).StrafeDistance);
     assert(Behavior(3).RecoveryDistance>Behavior(2).RecoveryDistance);
     assert(Behavior(-1).PatrolRadius==Behavior(0).PatrolRadius);
+    for(int Radius=0;Radius<=300;Radius+=5)
+        for(int Depth=-100;Depth<=100;Depth+=5)
+            for(int Margin:{0,5,10}){
+                const double Sq=double(Radius)*Radius+double(Depth)*Depth;
+                const bool Expected=Sq<=double(270+Margin)*(270+Margin)&&std::abs(Depth)<=55+Margin;
+                assert(WithinHome(Sq,Depth,Margin)==Expected);
+            }
+    assert(!WithinHome(0.0,std::numeric_limits<double>::quiet_NaN()));
+    assert(!WithinHome(0.0,0.0,-1.0));
+    assert(!WithinHome(0.0,0.0,11.0));
     assert(MayPatrol(true,false,false,850.f));
     assert(!MayPatrol(true,false,false,851.f));
     assert(!MayPatrol(false,false,false,500.f));
