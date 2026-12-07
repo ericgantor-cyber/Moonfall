@@ -2945,6 +2945,9 @@ void AMoonfallCombatHUD::DrawHUD()
        P.RecipeRequired?FString::Printf(TEXT("%s %d/10 | FOLIO -> R%d"),ProfessionNames[Id],P.Rank,Plan.RankAfterNextFolio):
        Plan.MissingFolios>0?FString::Printf(TEXT("%s %d/10 | %d actions + folio"),ProfessionNames[Id],P.Rank,Plan.MissingActions):
        FString::Printf(TEXT("%s %d/10 | %d/%d"),ProfessionNames[Id],P.Rank,P.WithinRank,P.Required);
+      if(Id==0) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% trophy"),Preview->GetFishingTrophyMasteryBonus());
+      if(Id==1||Id==2) RankLines[Id]+=FString::Printf(TEXT(" | kit -%ds"),15+int(MoonfallOceanGathering::SpecialistKitBonus(Preview->GetEffectiveProfessionActions(Id),true)));
+      if(Id==6) RankLines[Id]+=FString::Printf(TEXT(" | region -%ds"),Preview->GetRegionalHarvestBonus());
       if(Id==3) RankLines[Id]+=FString::Printf(TEXT(" | +%d%% HP"),Preview->GetProvisionHealPercent());
       if(Id==4) RankLines[Id]+=FString::Printf(TEXT(" | %ds tonic"),Preview->GetTonicDurationSeconds());
       if(Id==5) RankLines[Id]+=FString::Printf(TEXT(" | %d%% bait saved"),Preview->GetBaitPreservationPercent());
