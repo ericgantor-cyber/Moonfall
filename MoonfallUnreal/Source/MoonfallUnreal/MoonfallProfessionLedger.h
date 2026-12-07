@@ -7,7 +7,8 @@ namespace MoonfallProfessionLedger {
  constexpr int LegacyCount=31;
  constexpr int RegionalCount=34;
  constexpr int CraftCount=39;
- constexpr int Count=47;
+ constexpr int GuardianCount=47;
+ constexpr int Count=50;
  struct FSnapshot {
   MoonfallOceanGathering::FCollection Gathering;
   MoonfallOceanCrafting::FWorkshop Workshop;
@@ -34,9 +35,10 @@ namespace MoonfallProfessionLedger {
    Out[N++]=Workshop.Provisions; Out[N++]=int(Workshop.DeliveredContracts);
    Out[N++]=int(Guardians.Defeated); Out[N++]=int(Guardians.SpeciesDefeated);
    for(int Species:Guardians.SpeciesBySlot)Out[N++]=Species;
+   for(int Charges:Workshop.FieldCharges)Out[N++]=Charges;
   }
   bool Decode(const int* In,int Size) {
-   if(!In||(Size!=Count&&Size!=CraftCount&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
+   if(!In||(Size!=Count&&Size!=GuardianCount&&Size!=CraftCount&&Size!=RegionalCount&&Size!=LegacyCount)) return false;
    FSnapshot S;
    int N=0;
    for(int& I:S.Gathering.Harvested) I=In[N++];
@@ -51,10 +53,11 @@ namespace MoonfallProfessionLedger {
    S.Sightings.Seen=unsigned(In[N++]); S.Wrecks=unsigned(In[N++]); S.Caves=unsigned(In[N++]);
    if(Size>=RegionalCount) { S.Regions.Visited=unsigned(In[N++]); S.Regions.Caught=unsigned(In[N++]); S.Regions.Harvested=unsigned(In[N++]); }
    if(Size>=CraftCount) { S.Workshop.CookingCrafts=In[N++]; S.Workshop.AlchemyCrafts=In[N++]; S.Workshop.SmithingCrafts=In[N++]; S.Workshop.Provisions=In[N++]; S.Workshop.DeliveredContracts=unsigned(In[N++]); }
-   if(Size==Count){
+   if(Size>=GuardianCount){
     S.Guardians.Defeated=unsigned(In[N++]); S.Guardians.SpeciesDefeated=unsigned(In[N++]);
     for(int& Species:S.Guardians.SpeciesBySlot)Species=In[N++];
    }
+   if(Size==Count)for(int& Charges:S.Workshop.FieldCharges){Charges=In[N++];if(Charges<0||Charges>MoonfallOceanCrafting::FieldCapacity)return false;}
    if(!S.Guardians.Valid()||(S.Guardians.SpeciesDefeated&~S.Sightings.Seen))return false;
    if(!S.Regions.Valid()) return false;
    for(int I=0;I<4;++I) if(S.Gathering.Harvested[I]<0||S.Gathering.Harvested[I]>MoonfallOceanGathering::MaxMaterialPerType||
