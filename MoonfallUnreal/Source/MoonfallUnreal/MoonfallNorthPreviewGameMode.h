@@ -152,7 +152,7 @@ public:
    if(CandidateKit>=0){
     if(!Notice.IsEmpty())Notice+=TEXT(" | ");
     const TCHAR* KitNames[]={TEXT("Herbalist kit"),TEXT("Mining kit"),TEXT("Universal kit")};
-    const double Recovery=Gathering.RemainingCooldown(Id,Now);
+    const double Recovery=Gathering.ReadyAt[Id]-Now;
     Notice+=Kit>=0?FString::Printf(TEXT("%s used | renewal %.0fs"),KitNames[Kit],FMath::CeilToDouble(Recovery)):
      FString::Printf(TEXT("Kit saved | renewal %.0fs"),FMath::CeilToDouble(Recovery));
    }
