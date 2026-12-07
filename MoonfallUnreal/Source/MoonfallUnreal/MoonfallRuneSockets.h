@@ -544,6 +544,25 @@ inline ForgeMaterialPlan PlanForgeMaterials(const Inventory& Bag,Rune Output,int
  }
  return {};
 }
+// Transient navigation bookmark. Returning is explicit and never crafts.
+struct ForgePrepBookmark {
+ Rune Goal=Rune::Empty;
+ int Quantity=0;
+ bool Active()const{return ValidRune(Goal)&&Quantity>=1&&Quantity<=MaxForgeBatch;}
+ void Clear(){Goal=Rune::Empty;Quantity=0;}
+ bool Begin(Rune Output,int Count,const ForgeMaterialPlan& Plan,Rune& Selection,int& SelectedCount){
+  if(Active()||!ValidRune(Output)||Count<1||Count>MaxForgeBatch||!Plan.Valid
+     ||!ValidRune(Plan.NextPrerequisite)||BaseRune(Output)!=BaseRune(Plan.NextPrerequisite)
+     ||RuneQuality(Plan.NextPrerequisite)>=RuneQuality(Output)||Plan.NextPrerequisiteCount<1)return false;
+  Goal=Output;Quantity=Count;Selection=Plan.NextPrerequisite;
+  SelectedCount=Plan.NextPrerequisiteCount>MaxForgeBatch?MaxForgeBatch:Plan.NextPrerequisiteCount;
+  return true;
+ }
+ bool Return(Rune& Selection,int& SelectedCount){
+  if(!Active())return false;
+  Selection=Goal;SelectedCount=Quantity;Clear();return true;
+ }
+};
 // Lower-quality prerequisite crafts earn real profession progress. Estimate
 // additional training actions only when a stage is still rank-locked. This
 // does not assume which other recipes are used or their material costs.
