@@ -261,6 +261,8 @@ private:
  float AquaticFrostUntil=-1.f;
  float AquaticStormReadyAt=-1.f;
  float AquaticResolvedRecoveryUntil=-1.f;
+ float AquaticLastSeenAt=-1.f;
+ FVector AquaticLastSeenPosition=FVector::ZeroVector;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
  float RecentCompanionAttackerAt=-1000.f;
  TWeakObjectPtr<AMoonfallWorldNPC> LockedCompanionTarget;
