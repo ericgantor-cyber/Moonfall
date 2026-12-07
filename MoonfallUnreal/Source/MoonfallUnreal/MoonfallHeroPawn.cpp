@@ -485,7 +485,7 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
  if(Ok&&bRuneForgeMode&&GetJewelcraftingRank()>BeforeRank){
   const int32 NewRecipes=GetUnlockedRuneRecipeCount()-BeforeRecipes;
   RunePanelFeedback=NewRecipes>0?FString::Printf(TEXT("Saved | Rank %d | +%d recipes"),GetJewelcraftingRank(),NewRecipes):
-      FString::Printf(TEXT("Saved | Jewelcrafting rank %d"),GetJewelcraftingRank());
+      FString::Printf(TEXT("Saved | Runecrafting rank %d"),GetJewelcraftingRank());
  }
  // Preserve the selected recipe after crafting. Never silently switch to
  // a different output that a repeated confirmation could purchase.
