@@ -1810,7 +1810,13 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   if (bRangedNeedsReposition) {
    // Archers and casters hold distinct lanes, retreat when rushed,
    // and advance when the hero escapes, using the same cached NavMesh route.
-   const FVector TowardHero=Difference.GetSafeNormal2D();
+   FVector TowardHero=Difference.GetSafeNormal2D();
+   // Coincident horizontal positions still require a valid retreat lane.
+   if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero()){
+    TowardHero=GetActorForwardVector().GetSafeNormal2D();
+    if(TowardHero.ContainsNaN() || TowardHero.IsNearlyZero())
+     TowardHero=FVector::ForwardVector;
+   }
    const FVector Side(-TowardHero.Y,TowardHero.X,0.f);
    Target=HeroPosition-TowardHero*RangedFormation.Preferred
      +Side*MoonfallPackTactics::ApproachLaneSign(GetUniqueID())*RangedFormation.Side;
