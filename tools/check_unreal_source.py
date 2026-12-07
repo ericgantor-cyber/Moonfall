@@ -6843,8 +6843,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
         self.assertIn("FMath::IsFinite(WarningRemaining) && WarningRemaining > 0.f", hud)
         self.assertIn('TEXT("%s  |  %.1fs  |  %s")', hud)
-        self.assertIn("RED - DODGE ONLY", hud)
-        self.assertIn("BLUE - PARRY / DODGE", hud)
+        self.assertIn("FLinearColor(1.f,0.35f,0.30f)", hud)
+        self.assertIn("FLinearColor(0.35f,0.75f,1.f)", hud)
+        self.assertNotIn("RED - DODGE ONLY", hud)
+        self.assertNotIn("BLUE - PARRY / DODGE", hud)
         self.assertIn("GUARD / PARRY / DODGE", hud)
         self.assertIn("Boss->DungeonBossAttackLabel.ToString()", hud)
         self.assertIn("Boss->DungeonBossAttackWarningDuration", hud)
@@ -6907,9 +6909,12 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("const bool bRedDodge = bRegionalBoss && Boss->bDungeonBossAttackDodgeOnly;", hud)
         self.assertIn("const bool bBlueParry =", hud)
         for cue in ("RED - DODGE ONLY", "BLUE - PARRY / DODGE",
-                    "GUARD / PARRY / DODGE", "IMPACT SOON"):
-            self.assertIn(cue, hud)
-        self.assertIn("if (Seconds <= 0.3f)", hud)
+                    "IMPACT SOON", "IMPACT IMMINENT"):
+            self.assertNotIn(cue, hud)
+        self.assertIn("if(bRedDodge) HudRect(CueColor,X-13.f,Y+51.f,5.f,22.f);", hud)
+        self.assertIn("if(bRedDodge || bBlueParry) HudRect", hud)
+        self.assertIn("GUARD / PARRY / DODGE", hud)
+        self.assertNotIn("if (Seconds <= 0.3f)", hud)
         self.assertIn("Hero->bReduceMotion", hud)
         self.assertIn("Boss->BossWarningEndTime - GetWorld()->GetTimeSeconds()", hud)
 
