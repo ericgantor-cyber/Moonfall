@@ -523,6 +523,38 @@ namespace MoonfallOceanCrafting
         }
         return Best;
     }
+    // Compare only known regions, preferring a ready node in the selected
+    // region when possible. The base island (-1) is always a candidate.
+    struct FRegionalGatheringAdvice {
+        FGatheringAdvice Advice{};
+        int Province=-2;
+    };
+    inline FRegionalGatheringAdvice GatherNextRegional(const FBatchRequirements& Need,
+        const MoonfallOceanGathering::FCollection& C,double Now,unsigned Visited,int Preferred=-2){
+        FRegionalGatheringAdvice Best{};
+        if(!Need.Valid||!std::isfinite(Now)||Now<0.0)return Best;
+        for(int Province=-1;Province<9;++Province){
+            if(Province>=0&&!(Visited&(1u<<Province)))continue;
+            for(int I=0;I<4;++I){
+                if(Need.Missing[I]<=0)continue;
+                const auto R=C.MaterialRenewal(I,Now,Province);
+                if(R.NextSeconds<0.0)continue;
+                const auto& Prev=Best.Advice;
+                const bool Ready=R.ReadyNodes>0,BestReady=Prev.ReadyNodes>0;
+                bool Better=Prev.Material<0||(Ready&&!BestReady);
+                if(Prev.Material>=0&&Ready==BestReady){
+                    if(Ready){
+                        const bool Here=Province==Preferred,There=Best.Province==Preferred;
+                        Better=Here!=There?Here:Need.Missing[I]>Prev.Missing||
+                            (Need.Missing[I]==Prev.Missing&&R.ReadyNodes>Prev.ReadyNodes);
+                    }else Better=R.NextSeconds<Prev.NextSeconds||
+                        (R.NextSeconds==Prev.NextSeconds&&Need.Missing[I]>Prev.Missing);
+                }
+                if(Better)Best={{I,Need.Missing[I],R.ReadyNodes,R.NextSeconds},Province};
+            }
+        }
+        return Best;
+    }
     constexpr int BatchOutputYield(int Recipe){
         return FieldFormula(Recipe)?FieldYield(Recipe):BaitYield(Recipe)>0?BaitYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):TonicYield(Recipe);
     }
