@@ -29,10 +29,12 @@ namespace MoonfallFishing
     struct FSchoolStock {
         int Used[SchoolCount]={};
         double RecoverAt[SchoolCount]={};
-        bool Available(int Id,double Now) const {
-            return SchoolSpecies(Id)>=0 && std::isfinite(Now) && Now>=0 &&
-                (Used[Id]<SchoolCapacity || Now>=RecoverAt[Id]);
+        int Remaining(int Id,double Now) const {
+            if(SchoolSpecies(Id)<0||!std::isfinite(Now)||Now<0||
+                Used[Id]<0||Used[Id]>SchoolCapacity||!std::isfinite(RecoverAt[Id]))return 0;
+            return Used[Id]<SchoolCapacity?SchoolCapacity-Used[Id]:Now>=RecoverAt[Id]?SchoolCapacity:0;
         }
+        bool Available(int Id,double Now) const { return Remaining(Id,Now)>0; }
         bool Take(int Id,double Now,double Recovery=SchoolRecovery) {
             if(!Available(Id,Now)||!std::isfinite(Recovery)||Recovery<75.0||Recovery>SchoolRecovery
                 ||!std::isfinite(Now+Recovery)||Now+Recovery<=Now) return false;
