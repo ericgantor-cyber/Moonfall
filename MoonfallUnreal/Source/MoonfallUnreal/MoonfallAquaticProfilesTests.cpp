@@ -72,6 +72,16 @@ bool FMoonfallAquaticProfilesTest::RunTest(const FString& Parameters)
      TestTrue(TEXT("Storm recovery bounded"),StormRecoveryBonus(Species)>0.f&&StormRecoveryBonus(Species)<=0.30f);
      for(int32 School=0;School<6;++School)TestTrue(TEXT("Affinity bounded"),SpellAffinity(Species,School)>=0.80f&&SpellAffinity(Species,School)<=1.20f);
     }
+    for(int32 Species=0;Species<6;++Species){
+     TestTrue(TEXT("Resolved recovery is eligible"),CanExtendStormRecovery(Species,10.f,12.f,12.f,-1.f,-1.f));
+     TestFalse(TEXT("Engagement delay is not recovery"),CanExtendStormRecovery(Species,10.f,12.f,-1.f,-1.f,-1.f));
+     TestFalse(TEXT("Unrelated cooldown is not recovery"),CanExtendStormRecovery(Species,10.f,12.f,11.f,-1.f,-1.f));
+     TestFalse(TEXT("Announced strike cannot be delayed"),CanExtendStormRecovery(Species,10.f,12.f,12.f,-1.f,11.f));
+     TestFalse(TEXT("Storm cooldown prevents repeat"),CanExtendStormRecovery(Species,10.f,12.f,12.f,10.1f,-1.f));
+     TestFalse(TEXT("Recovery expiry boundary"),CanExtendStormRecovery(Species,12.f,12.f,12.f,-1.f,-1.f));
+     TestTrue(TEXT("Storm cooldown exact expiry"),CanExtendStormRecovery(Species,10.f,12.f,12.f,10.f,-1.f));
+    }
+    TestFalse(TEXT("Invalid aquatic species"),CanExtendStormRecovery(-1,10.f,12.f,12.f,-1.f,-1.f));
     const auto Pulse = Move(5,1);
     TestTrue(TEXT("Pulse is radial and unblockable"),Pulse.bRadial && Pulse.bUnblockable);
     TestTrue(TEXT("Pulse reaches rear"),Hits(Pulse,FVector(-250,0,0),FVector::ForwardVector));
