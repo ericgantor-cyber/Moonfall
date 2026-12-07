@@ -2179,7 +2179,7 @@ int main(){
         mode=(SRC/"MoonfallUnrealGameMode.cpp").read_text()
         hud=(SRC/"MoonfallCombatHUD.cpp").read_text()
         refresh=npc.split("void AMoonfallWorldNPC::RefreshLocalWelfare(",1)[1].split("void AMoonfallWorldNPC::AdvanceLivingRoutine(",1)[0]
-        for token in ("NextLocalWelfareRefreshAt=Now+5.f","GetSettlementWelfareScore(ResidentId)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
+        for token in ("NextLocalWelfareRefreshAt=Now+5.f","LocalWelfareScore=ResolveSettlementWelfare(Hero)","Environment.SettlementWelfare","NM_DedicatedServer","EMoonfallRigVisualTier::Minimal"):
             self.assertIn(token,refresh)
         for forbidden in ("SetTimer","SpawnActor","SaveWorldProgress","TActorIterator"):
             self.assertNotIn(forbidden,refresh)
@@ -2197,7 +2197,12 @@ int main(){
             self.assertIn(token,welfare)
         for forbidden in ("SaveWorldProgress","MoralityAlignment","FactionReputation","ResolvedMoralityChoices.Add","TActorIterator"):
             self.assertNotIn(forbidden,welfare)
-        self.assertIn("WelfareForDeeds(Hero->GetSettlementWelfareScore(ResidentId))",npc)
+        resolver=npc.split("AMoonfallWorldNPC::ResolveSettlementWelfare(",1)[1].split("void AMoonfallWorldNPC::RefreshLocalWelfare(",1)[0]
+        for token in ("GetSettlementWelfareScore(ResidentId)","MoonfallChronicle::RecordedEnding(","GetRegionalPoliticalWelfare(","MoonfallSettlementMood::CombinedScore(Local,Political)"):
+            self.assertIn(token,resolver)
+        self.assertIn("WelfareForDeeds(ResolveSettlementWelfare(Hero))",npc)
+        for forbidden in ("SaveWorldProgress","TActorIterator","MoralityAlignment","FactionReputation"):
+            self.assertNotIn(forbidden,resolver)
         for tier in ("Distressed","Strained","Recovering","Thriving"):
             self.assertIn("SettlementWelfare::"+tier,npc)
 
