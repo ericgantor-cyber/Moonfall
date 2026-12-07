@@ -2472,8 +2472,8 @@ void AMoonfallCombatHUD::DrawHUD()
     DrawText(TEXT("+"),FLinearColor::White,L+PW-34.f,T+97.f,nullptr,Scale);
     const int32 NextUnlock=Hero->GetNextRuneUnlockRank();
     const int32 Unlocked=Hero->GetUnlockedRuneRecipeCount();
-    const FString UnlockLine=NextUnlock>0?(Quote.Ready()&&Quote.ResultRank>=NextUnlock?
-        FString::Printf(TEXT("Recipes %d/%d | R%d unlocks"),Unlocked,RuneCount-1,NextUnlock):
+    const FString UnlockLine=NextUnlock>0?(Quote.Ready()&&Quote.NewRecipes>0?
+        FString::Printf(TEXT("Recipes %d -> %d/%d (+%d)"),Unlocked,Unlocked+Quote.NewRecipes,RuneCount-1,Quote.NewRecipes):
         FString::Printf(TEXT("Recipes %d/%d | R%d in %d crafts"),Unlocked,RuneCount-1,NextUnlock,Hero->GetCraftsUntilJewelcraftingRank(NextUnlock))):
         FString::Printf(TEXT("Recipes %d/%d unlocked"),Unlocked,RuneCount-1);
     DrawText(UnlockLine,FLinearColor(0.78f,0.82f,0.94f),L+12.f,T+126.f,nullptr,Scale*0.65f);
