@@ -1060,6 +1060,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    Body->SetRelativeScale3D(DesiredScale);
  }
  if (bBoss && Now < BossPhaseMessageUntil) {
+  AquaticResolvedRecoveryUntil=-1.f;
   // A readable phase-change recovery: no movement or attacks during the transition.
   WindupEndsAt = -1.f;
   BossWarningEndTime = -1.f;
@@ -1068,7 +1069,11 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  if (Staggered) {
-  AquaticResolvedRecoveryUntil=-1.f;
+  // An ordinary flinch suspends movement, but must not discard a longer
+  // resolved aquatic recovery (including a confirmed storm extension).
+  if(!MoonfallAquaticTactics::PreserveRecoveryDuringFlinch(
+      Now,NextAttackAt,AquaticResolvedRecoveryUntil,Now+0.35f,Now<PostureBrokenUntil))
+   AquaticResolvedRecoveryUntil=-1.f;
   // A successful hit interrupts an enemy's windup, rewarding reactive combat.
   bCompanionAttackCommitted=false;LockedCompanionTarget.Reset();
   CancelDivineSignature();
