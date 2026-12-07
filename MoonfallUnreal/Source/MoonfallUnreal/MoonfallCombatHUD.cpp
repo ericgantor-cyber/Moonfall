@@ -2464,8 +2464,10 @@ void AMoonfallCombatHUD::DrawHUD()
     const FString FundsLine=Quote.Ready()?FString::Printf(TEXT("Salvage %d -> %d"),Hero->Salvage,Quote.ResultSalvage):
         FString::Printf(TEXT("Salvage: %d | Qty %d"),Hero->Salvage,Hero->RuneForgeQuantity);
     DrawText(FundsLine,FLinearColor::White,L+12.f,T+109.f,nullptr,Scale*0.75f);
-    DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-100.f,T+86.f,48.f,40.f);
-    DrawRect(FLinearColor(0.24f,0.28f,0.39f),L+PW-50.f,T+86.f,48.f,40.f);
+    const int32 QuantityLimit=Hero->bRuneCraftableOnly?FMath::Max(1,Quote.Available):MaxForgeBatch;
+    const FLinearColor QuantityEnabled(0.24f,0.28f,0.39f),QuantityDisabled(0.14f,0.16f,0.20f);
+    DrawRect(Hero->RuneForgeQuantity>1?QuantityEnabled:QuantityDisabled,L+PW-100.f,T+86.f,48.f,40.f);
+    DrawRect(Hero->RuneForgeQuantity<QuantityLimit?QuantityEnabled:QuantityDisabled,L+PW-50.f,T+86.f,48.f,40.f);
     DrawText(TEXT("-"),FLinearColor::White,L+PW-84.f,T+97.f,nullptr,Scale);
     DrawText(TEXT("+"),FLinearColor::White,L+PW-34.f,T+97.f,nullptr,Scale);
     const int32 NextUnlock=Hero->GetNextRuneUnlockRank();
