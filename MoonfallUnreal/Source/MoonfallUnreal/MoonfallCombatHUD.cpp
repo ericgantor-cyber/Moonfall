@@ -1222,7 +1222,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-3){
-     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Treasure formulas %d/70 | Next"),IslandPreview->GetRecoveredWorkshopFormulaCount());Names[2]=TEXT("Next formula");
+     Names[0]=TEXT("Inspect selected formula");Names[1]=FString::Printf(TEXT("Treasure formulas %d/70 | Next"),IslandPreview->GetRecoveredWorkshopFormulaCount());Names[2]=FString::Printf(TEXT("Recovered %d/10 | Next"),IslandPreview->GetDiscoveredProfessionRecipes());
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
      Names[5]=TEXT("Find craftable formula");Names[6]=TEXT("Same profession +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){

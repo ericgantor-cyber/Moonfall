@@ -105,7 +105,7 @@ int main(){
   assert(ProvisionHealPercent(R)==30+3*Expected);
   assert(TonicDurationSeconds(Progress(4,Actions,Found).Rank)==120+10*Expected);
  }
- assert(ProvisionHealPercent(-1)==30&&TonicDurationSeconds(11)==120);
+ assert(MoonfallProfessionProgress::ProvisionHealPercent(-1)==30&&MoonfallProfessionProgress::TonicDurationSeconds(11)==120);
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
   using namespace MoonfallProfessionProgress;
   const int FishRank=Progress(0,Actions,Found).Rank;
@@ -217,5 +217,23 @@ int main(){
  }
  assert(G::BrowseRecovered(-1,1,[](int){return false;})==-1);
  assert(G::CountRecovered([](int){return true;})==360);
+ {
+  namespace O=MoonfallOceanCrafting;
+  for(int F=0;F<O::FamilyCount;++F)for(unsigned Mask=0;Mask<1024;++Mask)
+   for(int Start=-1;Start<O::TreasureSources;++Start)for(int Direction:{-1,1}){
+    const int Id=Start<0?O::FormulaId(F,0):O::TreasureFormula(F,Start);
+    const int Selected=O::BrowseRecoveredTreasure(Id,Mask,Direction);
+    int Expected=-1;
+    int Source=Start<0?(Direction>0?9:0):Start;
+    for(int I=0;I<10;++I){
+     Source=(Source+10+Direction)%10;
+     if(Mask&(1u<<Source)){Expected=O::TreasureFormula(F,Source);break;}
+    }
+    assert(Selected==Expected);
+    if(Selected>=0)assert(O::FormulaFamily(Selected)==F&&O::FormulaKnown(Selected,Mask));
+   }
+  assert(!O::FormulaKnown(-1,1023u)&&!O::FormulaKnown(O::TotalRecipeCount,1023u));
+  assert(O::BrowseRecoveredTreasure(-1,1023u)==-1);
+ }
  return 0;
 }

@@ -11907,7 +11907,14 @@ bool AMoonfallHeroPawn::ChooseResidentContextAction(int32 Choice) {
    using namespace MoonfallOceanCrafting;
    if(Choice==0)OceanRecipePage=OceanGeneratedRecipe;
    else if(Choice==1)OceanGeneratedRecipe=BrowseTreasure(OceanGeneratedRecipe);
-   else if(Choice==2)OceanGeneratedRecipe=BrowseFormula(OceanGeneratedRecipe,1);
+   else if(Choice==2){
+    const int32 Recovered=BrowseRecoveredTreasure(OceanGeneratedRecipe,Preview->GetFormulaDiscoveryMask());
+    if(Recovered<0){
+     ResidentFeedbackMessage=TEXT("No recovered treasure formulas for this profession.");
+     ResidentFeedbackUntil=GetWorld()->GetTimeSeconds()+4.f;return false;
+    }
+    OceanGeneratedRecipe=Recovered;
+   }
    else if(Choice==3)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,-1);
    else if(Choice==4)OceanGeneratedRecipe=BrowseFamily(OceanGeneratedRecipe,1);
    else if(Choice==5){

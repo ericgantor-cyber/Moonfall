@@ -57,12 +57,27 @@ namespace MoonfallOceanCrafting
     }
     constexpr bool FormulaKnown(int R,unsigned Mask){
         const int Source=TreasureSource(R);
-        return Source<0||(Mask&(1u<<Source))!=0;
+        return ValidRecipe(R)&&(Source<0||(Mask&(1u<<Source))!=0);
     }
     constexpr int BrowseTreasure(int R){
         const int F=FormulaFamily(R);
         return TreasureFormula(F,(TreasureSource(R)+1)%TreasureSources);
     }
+    // Browse only recovered formulas in the current profession. A full
+    // pass is ten sources; no catalog scan, mutation or implicit crafting.
+    constexpr int BrowseRecoveredTreasure(int R,unsigned Mask,int Direction=1){
+        const int F=FormulaFamily(R);
+        if(F<0||(Direction!=1&&Direction!=-1))return -1;
+        int Source=TreasureSource(R);
+        if(Source<0)Source=Direction>0?TreasureSources-1:0;
+        for(int I=0;I<TreasureSources;++I){
+            Source=(Source+TreasureSources+Direction)%TreasureSources;
+            if(Mask&(1u<<Source))return TreasureFormula(F,Source);
+        }
+        return -1;
+    }
+    static_assert(BrowseRecoveredTreasure(FormulaId(0,0),0u)==-1);
+    static_assert(BrowseRecoveredTreasure(FormulaId(0,0),4u)==TreasureFormula(0,2));
     constexpr int FieldType(int R){return FieldFormula(R)?FormulaFamily(R)-4:-1;}
     constexpr int FieldForMaterial(int Type){return Type==0?0:Type>=1&&Type<4?1:-1;}
     constexpr int MandatoryMaterial(int F){return F==2||F==5?3:F==6?2:0;}
@@ -84,7 +99,8 @@ namespace MoonfallOceanCrafting
             V-=LegacyFamilyCount(F);
             for(Box=0;Box<4;++Box){
                 const int Size=BoxSize(Radix,Box);
-                if(V<Size)break;V-=Size;
+                if(V<Size)break;
+                V-=Size;
             }
         }
         for(int J=0;J<I;++J)V/=BoxWidth(Radix,Box,J);
