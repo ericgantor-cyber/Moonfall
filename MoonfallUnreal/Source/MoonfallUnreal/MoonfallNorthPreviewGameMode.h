@@ -402,6 +402,11 @@ public:
  }
  FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
+  const auto Trip=MoonfallOceanCrafting::PlanRegionalSupplies(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
+  if(Trip.ReadyTypes>1){
+   const FString Place=MoonfallNorth::ValidZone(Trip.Province)?FString(UTF8_TO_TCHAR(MoonfallNorth::Zones[Trip.Province].Name)):FString(TEXT("Island"));
+   return FString::Printf(TEXT(" | %s: %d/%d materials ready"),*Place,Trip.ReadyUnits,Trip.MissingUnits);
+  }
   const auto Regional=MoonfallOceanCrafting::GatherNextRegional(Need,Gathering,GetWorld()->GetTimeSeconds(),Regions.Visited,Preferred);
   const auto& Advice=Regional.Advice;
   if(Advice.Material<0)return Need.FishMissing>0?FString(TEXT(" | Go fishing")):FString();
