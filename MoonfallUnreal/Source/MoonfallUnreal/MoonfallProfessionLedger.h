@@ -90,7 +90,7 @@ namespace MoonfallProfessionLedger {
      if(W.HasDelivered(Province)&&ContractMineral(Province)==Mineral) ++Required;
     if(Required>W.Spent[Mineral]) return false;
    }
-   if(S.Gathering.Catches()>MoonfallOceanGathering::MaxSessionCatches||S.Gathering.LegendarySeen>7||
+   if(S.Gathering.Catches()<0||S.Gathering.LegendarySeen>7||
     S.Workshop.Bait<0||S.Workshop.Bait>MoonfallOceanCrafting::BaitCapacity||
     S.Gear.Claims>63||S.Gear.TonicCharges<0||S.Gear.TonicCharges>3||
     S.Journal.Accepted>7||S.Journal.Completed>7||(S.Journal.Completed&~S.Journal.Accepted)||
