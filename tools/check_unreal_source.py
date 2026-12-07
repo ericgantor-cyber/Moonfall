@@ -6910,6 +6910,10 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("AquaticTarget->GetActiveDefenseCue(WorldTime)", hud)
         self.assertIn("Boss->GetActiveDefenseCue(WorldTime)", hud)
         self.assertIn("WindupEndsAt<=Now", enemy)
+        cue = enemy.split("int32 AMoonfallEnemy::GetActiveDefenseCue(float Now) const", 1)[1].split("void AMoonfallEnemy::RefreshAttackTellMarker", 1)[0]
+        self.assertIn("!bBoss&&!bPractice&&!bRanged&&bElite", cue)
+        self.assertIn("bRegionalCue&&!bComboSecondHitActive", cue)
+        self.assertIn("bSupportCastCommitted||bCompanionAttackCommitted", cue)
         self.assertIn("MoonfallAttackTellVisual::DefenseCue(", enemy)
         self.assertIn("const bool bRedDodge = Defense==MoonfallAttackTellVisual::EDefenseCue::Red;", hud)
         self.assertIn("const bool bBlueParry =", hud)
