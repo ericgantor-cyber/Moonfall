@@ -88,6 +88,11 @@ namespace MoonfallAquaticTactics
     constexpr bool MayPatrol(bool Swimming,bool InPocket,bool Engaged,float HomeDistance) {
         return Swimming&&!InPocket&&!Engaged&&HomeDistance>=0.f&&HomeDistance<=850.f;
     }
+    constexpr double SightMemorySeconds=1.5;
+    inline bool MayInvestigate(bool Engaged,bool SightClear,double Now,double LastSeen) {
+        return Engaged&&!SightClear&&std::isfinite(Now)&&std::isfinite(LastSeen)
+            &&LastSeen>=0.0&&Now>=LastSeen&&Now-LastSeen<SightMemorySeconds;
+    }
     inline bool ResolvedRecovery(double Now,double AttackAt,double RecoveryUntil) {
         return std::isfinite(Now)&&Now>=0.0&&std::isfinite(AttackAt)
             &&std::isfinite(RecoveryUntil)&&Now<RecoveryUntil&&AttackAt==RecoveryUntil;
