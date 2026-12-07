@@ -28,6 +28,9 @@ bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
  TestTrue(TEXT("Record revisited species"),S.Guardians.Record(0,0));
  S.Sightings.Discover(0);
  int Expected[Count]={},Actual[Count]={};
+ S.Gathering.Harvested[0]=S.Workshop.Spent[0]=1;
+ S.Gathering.Harvested[3]=S.Workshop.Spent[3]=1;
+ S.Gathering.Harvested[2]=S.Workshop.Spent[2]=2;
  S.Workshop.FieldCharges[0]=3;S.Workshop.FieldCharges[1]=4;S.Workshop.FieldCharges[2]=5;
  S.Encode(Expected);S.Encode(Actual);
  TestTrue(TEXT("Identical ledger"),SameLedger(Expected,Count,Actual,Count));
@@ -36,6 +39,9 @@ bool FMoonfallProfessionSaveTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Revisit species survive save"),Decoded.Guardians.SpeciesCount(),2);
  TestEqual(TEXT("Revisit does not add a clear"),Decoded.Guardians.Count(),1);
  TestEqual(TEXT("Field kit persists"),Decoded.Workshop.FieldStock(2),5);
+ Actual[GuardianCount]=5;
+ TestFalse(TEXT("Field stock without sufficient spent reagents rejected"),Decoded.Decode(Actual,Count));
+ Actual[GuardianCount]=Expected[GuardianCount];
  TestTrue(TEXT("Guardian-era ledger migrates"),Decoded.Decode(Actual,GuardianCount));
  TestEqual(TEXT("Older save has no invented supplies"),Decoded.Workshop.FieldStock(2),0);
  TestTrue(TEXT("Legacy craft ledger migrates"),Decoded.Decode(Actual,CraftCount));
