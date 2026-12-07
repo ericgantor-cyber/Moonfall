@@ -1986,6 +1986,30 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         for start in range(len(modes)):
             self.assertEqual((start + 1 + 2) % len(modes), start)
 
+    def test_rendering_presets_preserve_readability_and_placed_foliage(self):
+        import configparser
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read_string((ROOT.parents[1] / "Config" / "DefaultScalability.ini").read_text(encoding="utf-8"))
+        for tier in range(4):
+            post = cfg[f"PostProcessQuality@{tier}"]
+            for setting in ("r.MotionBlurQuality", "r.DepthOfFieldQuality", "r.SceneColorFringeQuality", "r.LensFlareQuality"):
+                self.assertEqual(post.getint(setting), 0)
+            foliage = cfg[f"FoliageQuality@{tier}"]
+            self.assertEqual(foliage.getfloat("foliage.DensityScale"), 1.0)
+            self.assertGreater(foliage.getfloat("grass.DensityScale"), 0.0)
+            self.assertLessEqual(foliage.getfloat("grass.DensityScale"), 1.0)
+            textures = cfg[f"TextureQuality@{tier}"]
+            self.assertEqual(textures.getint("r.Streaming.LimitPoolSizeToVRAM"), 1)
+        for group, setting in (
+            ("ReflectionQuality", "r.SSR.Quality"),
+            ("ShadowQuality", "r.Shadow.MaxResolution"),
+            ("EffectsQuality", "r.TranslucencyLightingVolumeDim"),
+            ("GlobalIlluminationQuality", "r.AOQuality"),
+            ("TextureQuality", "r.Streaming.PoolSize"),
+        ):
+            values = [cfg[f"{group}@{tier}"].getint(setting) for tier in range(4)]
+            self.assertEqual(values, sorted(values))
+
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
