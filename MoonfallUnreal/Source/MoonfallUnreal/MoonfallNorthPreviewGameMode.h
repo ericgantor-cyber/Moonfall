@@ -266,6 +266,9 @@ public:
   if(Track<0)return {};
   return MoonfallOceanCrafting::Quote(Workshop,Recipe,GetProfessionRank(Track),Guardians.Rank(),Gathering,GrottoGear,GetFormulaDiscoveryMask());
  }
+ MoonfallOceanCrafting::FBatchRequirements GetOceanBatchRequirements(int32 Recipe,int32 Count) const {
+  return MoonfallOceanCrafting::BatchRequirements(Workshop,Recipe,Count,Gathering);
+ }
  MoonfallOceanCrafting::FBatchPreview GetOceanBatchPreview(int32 Recipe,int32 Count,const MoonfallOceanCrafting::FQuote& Quote) const {
   return MoonfallOceanCrafting::PreviewBatch(Workshop,Recipe,Count,Quote,Gathering,GrottoGear);
  }
