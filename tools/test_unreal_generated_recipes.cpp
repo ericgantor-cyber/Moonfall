@@ -257,6 +257,13 @@ int main(){
      assert(Report.DiscoveryRequired==Progress(Track,Before+Gain,Found).RecipeRequired);
     }
  assert(!MoonfallProfessionProgress::TrainingGain(3,4,3,1).Valid);
+ for(int Track:{0,1,2,6})
+  for(int Found=0;Found<=10;++Found)
+   for(int Before=0;Before<=40;++Before){
+    using namespace MoonfallProfessionProgress;
+    assert(NewlyBanked(Track,Before,Before+1,Found)==(!Progress(Track,Before,Found).RecipeRequired&&Progress(Track,Before+1,Found).RecipeRequired));
+    assert(!NewlyBanked(Track,Before,Before,Found));
+   }
  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track)
   for(int Found=0;Found<=10;++Found)
    for(int Actions=0;Actions<=40;++Actions){
