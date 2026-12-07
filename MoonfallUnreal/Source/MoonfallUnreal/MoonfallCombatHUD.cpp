@@ -1203,12 +1203,12 @@ void AMoonfallCombatHUD::DrawHUD()
    static_assert(UE_ARRAY_COUNT(RecipeNames)==MoonfallOceanCrafting::RecipeCount,"Workshop recipe labels match catalog");
    static_assert(UE_ARRAY_COUNT(Names)>=MoonfallOceanCrafting::RecipeListRows,"Workshop rows fit resident menu");
    const auto FormulaName=[](int32 Id){
-    const TCHAR* Family[]={TEXT("Cooking feast"),TEXT("Alchemy infusion"),TEXT("Smithing tackle"),TEXT("Fishing bait")};
+    const TCHAR* Family[]={TEXT("Cooking feast"),TEXT("Alchemy infusion"),TEXT("Smithing tackle"),TEXT("Fishing bait"),TEXT("Herbalist supplies"),TEXT("Mining supplies"),TEXT("Gathering supplies")};
     const int32 F=MoonfallOceanCrafting::FormulaFamily(Id);
     return F>=0?FString::Printf(TEXT("%s #%d"),Family[F],Id-MoonfallOceanCrafting::RecipeCount+1):FString(TEXT("Invalid formula"));
    };
    if(bIslandTrader){
-    Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Workshop formulas | 666,666");
+    Names[3]=TEXT("Crafting workshop");Names[5]=TEXT("Workshop formulas | 1,333,332");
     const int32 Contract=IslandPreview->NextRegionalContract();
     const int32 Suggested=IslandPreview->SuggestedRegionalContract();
     if(Contract>=0) Names[4]=FString::Printf(TEXT("Delivery %d | READY -> tonic"),Contract+1);
@@ -1368,7 +1368,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const TCHAR* Ranks[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
     const int32 Piece=MoonfallOceanCrafting::ArmorPiece(RecipePage);
     const int32 Rank=Piece>=0?IslandPreview->GetGrottoGearRarity(Piece):-1;
-    const FString Output=MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 -> +%d"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage)):
+    const FString Output=MoonfallOceanCrafting::FieldFormula(RecipePage)?FString::Printf(TEXT("Field supplies %d/20 | +%d | harvest cooldown -15s"),IslandPreview->GetFieldKitStock(MoonfallOceanCrafting::FieldType(RecipePage)),MoonfallOceanCrafting::FieldYield(RecipePage)):MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 -> +%d"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage)):
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
