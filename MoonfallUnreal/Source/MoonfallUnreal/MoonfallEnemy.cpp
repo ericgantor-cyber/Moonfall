@@ -545,6 +545,7 @@ void AMoonfallEnemy::RefreshDivineFeathers(bool bActive,bool bReduceMotion,float
   DivineCoreWingL=Cores[0];DivineCoreWingR=Cores[1];
  }
  if(!IsValid(DivineCoreWingL)||!IsValid(DivineCoreWingR)||
+    !DivineFeatherL->IsRegistered()||!DivineFeatherR->IsRegistered()||
     !IsValid(DivineFeatherL->GetStaticMesh())||!IsValid(DivineFeatherR->GetStaticMesh()))
  {RestoreFullWings();return;}
  // Both cores and both feathers must be ready before replacing either full wing.
@@ -614,6 +615,13 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  {
   if(DivineWingGlowPhase!=Phase)
   {
+   // Do not carry a previous form's material into a missing preview asset.
+   if(IsValid(DivineWingGlow))
+   {
+    if(DivineWings->GetMaterial(0)==DivineWingGlow.Get())DivineWings->SetMaterial(0,nullptr);
+    if(bArticulated&&DivineRightWing->GetMaterial(0)==DivineWingGlow.Get())DivineRightWing->SetMaterial(0,nullptr);
+   }
+   DivineWingGlow=nullptr;
    const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
    static const TCHAR* const Profiles[][4]={
     {TEXT("ZVoid"),TEXT("ZAstral"),TEXT("ZSovereign"),TEXT("ZEternal")},
@@ -655,8 +663,8 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
   // Removing the opt-in tag restores the mesh's own material.
   if(IsValid(DivineWingGlow))
   {
-   DivineWings->SetMaterial(0,nullptr);
-   if(bArticulated)DivineRightWing->SetMaterial(0,nullptr);
+   if(DivineWings->GetMaterial(0)==DivineWingGlow.Get())DivineWings->SetMaterial(0,nullptr);
+   if(bArticulated&&DivineRightWing->GetMaterial(0)==DivineWingGlow.Get())DivineRightWing->SetMaterial(0,nullptr);
   }
   DivineWingGlow=nullptr;
   DivineWingGlowPhase=0;
@@ -846,7 +854,7 @@ void AMoonfallEnemy::RefreshDivineOrnament()
  const bool bFlameEnabled=bAuraEnabled&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")));
  if(!bAuraEnabled&&IsValid(DivineCrownGlow))
  {
-  DivineOrnament->SetMaterial(0,nullptr);
+  if(DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())DivineOrnament->SetMaterial(0,nullptr);
   DivineCrownGlow=nullptr;
  }
 
@@ -865,7 +873,6 @@ void AMoonfallEnemy::RefreshDivineOrnament()
    const bool bCast=bClock&&bMotion&&!bTransition&&bDivineSignatureActive&&
       FMath::IsFinite(WindupEndsAt)&&WindupEndsAt>Now;
    Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),bCast?1.f:0.f);
-   Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),bTransition?1.f:0.f);
    Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),bClock&&bMotion&&ActorHasTag(FName(TEXT("MoonfallDivineFlamePreview")))?1.f:0.f);
   }
  }
@@ -882,6 +889,11 @@ void AMoonfallEnemy::RefreshDivineOrnament()
   if(IsValid(DivineCrownGlow))DivineCrownGlow->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
  }
  if(DisplayedDivineOrnamentPhase==BossPhase&&bLastCrownAuraEnabled==bAuraEnabled&&bLastCrownFlameEnabled==bFlameEnabled)return;
+ if(IsValid(DivineCrownGlow))
+ {
+  if(DivineOrnament->GetMaterial(0)==DivineCrownGlow.Get())DivineOrnament->SetMaterial(0,nullptr);
+  DivineCrownGlow=nullptr;
+ }
  bLastCrownAuraEnabled=bAuraEnabled;bLastCrownFlameEnabled=bFlameEnabled;
  // Discrete, non-flashing phase silhouette. Only the ornament scales.
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
@@ -919,6 +931,9 @@ void AMoonfallEnemy::RefreshDivineOrnament()
      if(UMaterialInstanceDynamic* Aura=UMaterialInstanceDynamic::Create(Material,DivineOrnament))
      {
       Aura->SetScalarParameterValue(FName(TEXT("AuraStrength")),0.25f+0.15f*float(Phase-1));
+      Aura->SetScalarParameterValue(FName(TEXT("TransitionActive")),CrownPose.Energy);
+      Aura->SetScalarParameterValue(FName(TEXT("SignatureActive")),0.f);
+      Aura->SetScalarParameterValue(FName(TEXT("FlameMotion")),0.f);
       DivineCrownGlow=Aura;
       DivineOrnament->SetMaterial(0,Aura);
      }
