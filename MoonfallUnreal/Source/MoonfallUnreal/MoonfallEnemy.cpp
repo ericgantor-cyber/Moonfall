@@ -432,10 +432,29 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  if(bArticulated)
  {
   const float Fold=bReduceMotion?0.f:(bTransition?28.f:bCast?-12.f:0.f);
+  // Bounded cosmetic secondary motion; no physics bodies, additional tick
+  // or changes to collision. Sample velocity in the actor's local frame.
+  const FVector Velocity=GetVelocity();
+  const FVector Local=Velocity.ContainsNaN()?FVector::ZeroVector:
+     GetActorQuat().UnrotateVector(Velocity);
+  const bool bMotion=!bReduceMotion&&bValidClock&&!bTransition&&!bCast;
+  const float Travel=bMotion&&!Local.ContainsNaN()
+    ?FMath::Clamp(float(Local.X)/600.f,-1.f,1.f):0.f;
+  const float SideTravel=bMotion&&!Local.ContainsNaN()
+    ?FMath::Clamp(float(Local.Y)/600.f,-1.f,1.f):0.f;
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  static constexpr float Amplitudes[]={2.5f,3.5f,1.8f,4.f};
+  const int32 Index=static_cast<int32>(God)-1;
+  const float Amplitude=Index>=0&&Index<4?Amplitudes[Index]:0.f;
+  // Slow movement with per-actor phase offset; wrap time to avoid loss of precision.
+  const float Wave=bMotion?FMath::Sin(FMath::Fmod(Now,20.f)*PI*0.6f+
+    float(GetUniqueID()%16u)*0.392699f)*Amplitude:0.f;
   for(int32 Side=0;Side<2;++Side)
   {
    UStaticMeshComponent* Wing=Side==0?DivineWings.Get():DivineRightWing.Get();
-   const FRotator Goal(0.f,Side==0?-Fold:Fold,0.f);
+   const float Sign=Side==0?-1.f:1.f;
+   const FRotator Goal(Travel*4.f,Sign*Fold+SideTravel*5.f,
+      Sign*(Wave+Travel*3.f));
    const FRotator Rotation=Wing->GetRelativeRotation();
    const bool bSnap=bReduceMotion||DisplayedDivineWingPhase==0||Rotation.ContainsNaN();
    const FRotator Next=bSnap?Goal:FMath::RInterpTo(Rotation,Goal,Step,5.f);
