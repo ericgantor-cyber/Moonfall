@@ -311,9 +311,9 @@ public:
   const auto P=Progress(Track,Actions,Found);
   switch(NextRequirement(Track,Actions,Found)){
    case NextRankNeed::Mastered:return TEXT("Rank 10 mastered");
-   case NextRankNeed::Training:return FString::Printf(TEXT("R%d: %d training left"),P.Rank+1,P.Remaining);
+   case NextRankNeed::Training:return FString::Printf(TEXT("R%d: %d actions left"),P.Rank+1,P.Remaining);
    case NextRankNeed::Folio:return FString::Printf(TEXT("R%d: find folio"),P.Rank+1);
-   case NextRankNeed::Both:return FString::Printf(TEXT("R%d: %d training + folio"),P.Rank+1,P.Remaining);
+   case NextRankNeed::Both:return FString::Printf(TEXT("R%d: %d actions + folio"),P.Rank+1,P.Remaining);
    default:return FString();
   }
  }
@@ -399,13 +399,27 @@ public:
   if(!Gain.Valid||Gain.Actions<=0)return FString();
   const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
   if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(MoonfallProfessionProgress::MasteryGain(Gain.RankBefore,Gain.RankAfter)>0?TEXT(" | %s mastery rank %d -> %d"):TEXT(" | %s rank %d -> %d"),Names[Track],Gain.RankBefore,Gain.RankAfter);
-  if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d training; find folio"),Gain.Actions);
-  return FString::Printf(TEXT(" | +%d %s training"),Gain.Actions,Names[Track]);
+  if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d actions banked; find folio"),Gain.Actions);
+  return FString::Printf(TEXT(" | +%d %s actions"),Gain.Actions,Names[Track]);
  }
  int32 GetOceanProjectedRank(int32 Recipe,int32 Actions) const {
   const int32 Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
   if(Track<0||Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return 0;
-  return MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track)+Actions,GetDiscoveredProfessionRecipes()).Rank;
+  const auto P=MoonfallProfessionProgress::ForecastActivity(Track,GetProfessionActions(Track),Actions,GetDiscoveredProfessionRecipes());
+  return P.Valid?P.RankAfter:0;
+ }
+ FString GetOceanActivityPreview(int32 Recipe,int32 Actions) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  if(Actions<0||Actions>MoonfallOceanCrafting::MaxBatchCrafts)return FString();
+  const auto P=ForecastActivity(Track,GetProfessionActions(Track),Actions,GetDiscoveredProfessionRecipes());
+  if(!P.Valid)return FString();
+  if(Actions==0)return TEXT(" | Supply only");
+  if(P.Masteries>0)return FString::Printf(TEXT(" | R%d>%d Mastery: %s"),P.RankBefore,P.RankAfter,*GetMasteryRewardLabel(Track,P.RankAfter));
+  if(P.RankAfter>P.RankBefore)return FString::Printf(TEXT(" | R%d>%d"),P.RankBefore,P.RankAfter);
+  if(P.RankAfter==MaxRank)return TEXT(" | R10 MAX");
+  if(P.NeedsFolio)return TEXT(" | Actions banked; find folio");
+  return FString::Printf(TEXT(" | R%d: %d actions left"),P.RankAfter+1,P.ActionsToNext);
  }
  FString GetOceanGatheringAdvice(const MoonfallOceanCrafting::FBatchRequirements& Need,int32 Preferred=-2) const {
   if(!GetWorld())return FString();
