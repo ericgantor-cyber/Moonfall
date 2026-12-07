@@ -1209,6 +1209,26 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
       SetActorRotation(FRotator(0.f, Step.Rotation().Yaw, 0.f));
      FHitResult MoveHit;
      AddActorWorldOffset(Step, true, &MoveHit);
+     if(!IsValid(this)||IsActorBeingDestroyed()||!GetWorld())return;
+     const double SlideBudget=MoonfallAquaticTactics::SlideBudget(
+         Step.Size(),MoveHit.Time,MoveHit.bBlockingHit,MoveHit.bStartPenetrating);
+     const FVector Current=GetActorLocation();
+     if(SlideBudget>0.0&&!Current.ContainsNaN()&&!MoveHit.Normal.ContainsNaN()
+        &&!MoveHit.Normal.IsNearlyZero()){
+      const FVector Normal=MoveHit.Normal.GetSafeNormal();
+      const FVector Tangent=FVector::VectorPlaneProject(Step*(1.0-MoveHit.Time),Normal)
+          .GetClampedToMaxSize(SlideBudget);
+      const FVector Candidate=Current+Tangent;
+      const double CandidateHomeSq=FVector::DistSquared(Candidate,DungeonHomePosition);
+      // Never slide beyond the authored home envelope; displaced creatures
+      // still use the direct swept return route rather than detouring outward.
+      if(!Tangent.IsNearlyZero()&&!Candidate.ContainsNaN()
+         &&MoonfallAquaticTactics::WithinHome(CandidateHomeSq,Candidate.Z-DungeonHomePosition.Z)
+         &&FVector::DistSquared(Candidate,Destination)<FVector::DistSquared(Current,Destination)){
+       FHitResult SlideHit;
+       AddActorWorldOffset(Tangent,true,&SlideHit);
+      }
+     }
     }
    }
    return;
