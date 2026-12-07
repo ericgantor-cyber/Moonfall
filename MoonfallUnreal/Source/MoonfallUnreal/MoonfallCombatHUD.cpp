@@ -1413,7 +1413,13 @@ void AMoonfallCombatHUD::DrawHUD()
      for(int I=0;I<4;++I)if(Need.Required[I]>0){
       Reagents+=FString::Printf(TEXT(" %d/%d %s"),IslandPreview->GetOceanMaterialStock(I),Need.Required[I],MatNames[I]);
      }
-     if(Need.FishRequired>0)Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Need.FishRequired);
+     if(Need.FishRequired>0){
+      Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Need.FishRequired);
+      if(Batch.Ready){
+       const TCHAR* FishNames[]={TEXT("silverfin"),TEXT("eel"),TEXT("moonperch")};
+       for(int I=0;I<3;++I)if(Batch.FishCost[I]>0)Reagents+=FString::Printf(TEXT(" %dx %s"),Batch.FishCost[I],FishNames[I]);
+      }
+     }
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
     DrawText(Reagents,(!bWorkshopCombatLocked&&(SelectedBatch>0?Batch.Ready:bRecipeReady))?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
