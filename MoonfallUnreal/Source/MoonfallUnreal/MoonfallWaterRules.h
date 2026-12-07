@@ -10,7 +10,7 @@ namespace MoonfallWaterRules
     constexpr float SurfaceSpeedScale = 4.722222f / 7.f;
     constexpr float DrowningHealthFraction = 0.20f;
     constexpr float TonicDuration = 120.f;
-    constexpr float MaxMasteryTonicDuration = 150.f;
+    constexpr float MaxMasteryTonicDuration = 165.f;
     constexpr float TonicThreshold = 10.f;
     // Negative means unavailable; rank valid guides by distance to breathable edge.
     inline double GuideEdgeDistance(double CenterDistance,double Radius)
