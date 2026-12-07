@@ -51,6 +51,9 @@ public:
  bool bEnableProceduralAttackTell = true;
  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat|Presentation")
  UStaticMeshComponent* AttackTellMarker = nullptr;
+ // Read-only cue for authored weapon/body VFX: 0 neutral, 1 blue, 2 red.
+ UFUNCTION(BlueprintPure, Category="Combat|Presentation")
+ int32 GetActiveDefenseCue(float Now) const;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") bool bElite = false;
  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Combat") bool bBoss = false;
  // Short-lived guard memory; only elite non-boss enemies use it.
