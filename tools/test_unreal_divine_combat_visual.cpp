@@ -23,6 +23,28 @@ int main(){
    assert(Sample(G,M,M.Windup*0.5f,M.Windup,false).Charge>0.f);
   }
  }
+ using O=MoonfallDivineCombatVisual::Outcome;
+ using MoonfallDivineCombatVisual::SampleRecovery;
+ for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+  const float Duration=Outcome==O::Interrupted?0.25f:0.45f;
+  for(int I=0;I<=1000;++I){
+   const float Elapsed=Duration*float(I)/1000.f;
+   const auto P=SampleRecovery(Outcome,Elapsed,false);
+   for(float Weight:{P.Release,P.Settle,P.Recoil})assert(Weight>=0.f&&Weight<=1.f);
+   if(Outcome==O::Interrupted)assert(P.Release==0.f&&P.Settle==0.f);
+   else assert(P.Recoil==0.f);
+   const auto Static=SampleRecovery(Outcome,Elapsed,true);
+   assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+  }
+  const auto End=SampleRecovery(Outcome,Duration,false);
+  assert(End.Release==0.f&&End.Settle==0.f&&End.Recoil==0.f);
+  const auto Bad=SampleRecovery(Outcome,std::numeric_limits<float>::quiet_NaN(),false);
+  assert(Bad.Release==0.f&&Bad.Settle==0.f&&Bad.Recoil==0.f);
+ }
+ assert(SampleRecovery(O::ResolvedInside,0.f,false).Release==1.f);
+ assert(SampleRecovery(O::Interrupted,0.f,false).Recoil==1.f);
+ assert(SampleRecovery(O::ResolvedOutside,0.2f,false).Settle>0.f);
+ assert(SampleRecovery(O::None,0.f,false).Release==0.f);
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
