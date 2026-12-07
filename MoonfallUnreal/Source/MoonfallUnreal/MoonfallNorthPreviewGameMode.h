@@ -93,10 +93,17 @@ public:
  bool DiscoverAquaticCreature(int32 Id) { const bool OK=Sightings.Discover(Id); bProfessionDirty|=OK; return OK; }
  int32 GetAquaticSightingCount() const { return Sightings.Count(); }
  bool HasAquaticSighting(int32 Id) const { return Sightings.Has(Id); }
+ int32 GetOceanSpecialtyActions(int32 Material)const{
+  return Material==0?GetEffectiveProfessionActions(1):Material>=1&&Material<4?GetEffectiveProfessionActions(2):0;
+ }
+ float GetOceanHarvestRenewal(int32 Material,bool Prepared)const{
+  return MoonfallOceanGathering::SpecializedRecovery(GetEffectiveProfessionActions(6),GetOceanSpecialtyActions(Material),Prepared);
+ }
  bool CollectOceanResource(int32 Id) {
-  if(!HasAuthority()||!GetWorld())return false;
-  const int32 Kit=Workshop.AvailableFieldKit(MoonfallOceanGathering::MaterialType(Id));
-  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),GetEffectiveProfessionActions(6),Kit>=0);
+  if(!HasAuthority()||!GetWorld()||GetWorld()->IsPaused()||!MoonfallOceanGathering::IsResource(Id))return false;
+  const int32 Material=MoonfallOceanGathering::MaterialType(Id);
+  const int32 Kit=Workshop.AvailableFieldKit(Material);
+  const bool OK=Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),GetEffectiveProfessionActions(6),Kit>=0,GetOceanSpecialtyActions(Material));
   if(OK){if(Kit>=0)Workshop.UseFieldKit(Kit);if(Id>=MoonfallOceanGathering::BaseNodeCount)Regions.Gather((Id-MoonfallOceanGathering::BaseNodeCount)/4);bProfessionDirty=true;}
   return OK;
  }
