@@ -2493,11 +2493,11 @@ int main() {
       assert(S.Workshop.Craft(11,S.Gathering,S.Gear));
       int Encoded[MoonfallProfessionLedger::Count]{};
       S.Encode(Encoded);
-      MoonfallProfessionLedger::FSnapshot Restored;
-      assert(Restored.Decode(Encoded,MoonfallProfessionLedger::Count));
-      assert(Restored.Workshop.Provisions==4&&Restored.Workshop.CookingCrafts==2);
-      assert(Restored.Gear.TonicCharges==2&&Restored.Workshop.Bait==15);
-      assert(!Restored.Workshop.Craft(9,Restored.Gathering,Restored.Gear));
+      MoonfallProfessionLedger::FSnapshot AdvancedRestored;
+      assert(AdvancedRestored.Decode(Encoded,MoonfallProfessionLedger::Count));
+      assert(AdvancedRestored.Workshop.Provisions==4&&AdvancedRestored.Workshop.CookingCrafts==2);
+      assert(AdvancedRestored.Gear.TonicCharges==2&&AdvancedRestored.Workshop.Bait==15);
+      assert(!AdvancedRestored.Workshop.Craft(9,AdvancedRestored.Gathering,AdvancedRestored.Gear));
       for(int Id=0;Id<RecipeCount;++Id)
        assert(RecipeAtRow(RecipePageFor(Id),Id%RecipesPerPage)==Id);
     }
