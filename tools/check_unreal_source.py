@@ -9009,5 +9009,31 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertIn("EquipmentSaveVersion==17||(WITH_EDITOR&&MoonfallEquipmentLayout::bV19EditorPreview&&EquipmentSaveVersion==19)", self.hero_cpp)
 
 
+    def test_divine_animation_snapshot_exclusive_layers_and_viewer_guards(self):
+        self.assertIn("enum class EMoonfallDivinePoseStage", self.enemy_h)
+        self.assertIn("FMoonfallDivinePoseSnapshot GetDivinePoseSnapshot", self.enemy_h)
+        snapshot = self.enemy_cpp.split("AMoonfallEnemy::GetDivinePoseSnapshot(", 1)[1].split("\n}", 1)[0]
+        for guard in ("bReduceMotion", "NM_DedicatedServer", "Health<=0.f",
+                      "Viewer->IsPlayerControlled()", "Viewer->IsActorBeingDestroyed()",
+                      "Viewer->bReduceMotion", "God::None"):
+            self.assertIn(guard, snapshot)
+        phase = snapshot.index("if(IsDivinePhaseTransition(Now))")
+        combat = snapshot.index("Result.Combat=GetDivineCombatPose(false)")
+        recovery = snapshot.index("Result.Recovery=GetDivineRecoveryPose(false)")
+        self.assertLess(phase, combat)
+        self.assertLess(combat, recovery)
+        self.assertIn("return Result;", snapshot[phase:combat])
+        self.assertIn("return Result;", snapshot[combat:recovery])
+        for name in ("GetDivineBodyPose", "GetDivineCombatPose", "GetDivineRecoveryPose"):
+            method = self.enemy_cpp.split("AMoonfallEnemy::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("Viewer->IsPlayerControlled()", method)
+            self.assertIn("Viewer->IsActorBeingDestroyed()", method)
+        attack = self.enemy_cpp.split("AMoonfallEnemy::GetDivineCombatPose(", 1)[1].split("\n}", 1)[0]
+        self.assertLess(attack.index("OwnedMove(God,Move)"), attack.index("Result.MoveId=MoveId"))
+        self.assertLess(attack.index("WindupEndsAt-Now>CurrentWindup"), attack.index("Result.MoveId=MoveId"))
+        reset = self.enemy_cpp.split("const bool bTargetChanged =", 1)[1].split("WindupEndsAt = -1.f;", 1)[0]
+        self.assertLess(reset.index("CancelDivineSignature();"), reset.index("ClearDivineRecoveryPose();"))
+
+
 if __name__ == "__main__":
     unittest.main()
