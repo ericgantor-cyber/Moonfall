@@ -1364,17 +1364,17 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto& CraftQuote=DetailQuote;
     const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
     const auto Batch=IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch>0?SelectedBatch:1);
-    if(Batch.Ready&&SelectedBatch>0){
+    if(SelectedBatch>0){
      Reagents=FString::Printf(TEXT("x%d:"),SelectedBatch);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
-     for(int I=0;I<4;++I)if(Batch.MaterialCost[I]>0)Reagents+=FString::Printf(TEXT(" %d %s"),Batch.MaterialCost[I],MatNames[I]);
-     const int32 Fish=Batch.FishCost[0]+Batch.FishCost[1]+Batch.FishCost[2];
-     if(Fish>0)Reagents+=FString::Printf(TEXT(" %d fish"),Fish);
+     for(int I=0;I<4;++I)if(Mask&(1u<<I))Reagents+=FString::Printf(TEXT(" %d/%d %s"),IslandPreview->GetOceanMaterialStock(I),SelectedBatch,MatNames[I]);
+     const int32 Fish=MoonfallOceanCrafting::NeedsFish(RecipePage)?SelectedBatch:0;
+     if(Fish>0)Reagents+=FString::Printf(TEXT(" %d/%d fish"),IslandPreview->GetAvailableOceanFish(),Fish);
     }
     Reagents+=FString::Printf(TEXT(" | R%d/%d"),CraftQuote.Rank,CraftQuote.Required);
     DrawText(Reagents,(SelectedBatch>0?Batch.Ready:bRecipeReady)?FLinearColor(0.45f,0.94f,0.60f):FLinearColor(0.95f,0.65f,0.38f),L+18.f,T+53.f,nullptr,W<440.f?0.72f:0.88f);
     if (!(Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds()<Hero->ResidentFeedbackUntil))
-     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
+     DrawText(Batch.Ready&&SelectedBatch>0?FString::Printf(TEXT("Output +%d | Stock %d | Rank %d -> %d"),Batch.Output,Batch.ResultStock,CraftQuote.Rank,IslandPreview->GetOceanProjectedRank(RecipePage,Batch.ProfessionActions)):SelectedBatch>0?FString::Printf(TEXT("Requested x%d | Available x%d"),SelectedBatch,CraftQuote.Available):Output,FLinearColor(0.85f,0.78f,0.98f),L+18.f,T+99.f,nullptr,0.72f);
    }
    if (Hero->GetWorld() && Hero->GetWorld()->GetTimeSeconds() < Hero->ResidentFeedbackUntil)
     DrawText(Hero->ResidentFeedbackMessage, FLinearColor(0.96f,0.78f,0.41f),
@@ -2512,12 +2512,14 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto Recipe=ForgeRecipe(R);
     const int32 Owned=Hero->GetLooseRuneCount(int(R));
     const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
-        Quote.MaterialPlan.Valid?(Quote.ChainProgress.Valid&&Quote.ChainProgress.ExtraTrainingCrafts>0?
+        Quote.MaterialPlan.Valid?(Quote.ChainProgress.MissingRankRecipes>0?
+         FString::Printf(TEXT("Chain %d sal | Find %d rank recipes"),Quote.MaterialPlan.TotalSalvage,Quote.ChainProgress.MissingRankRecipes):
+         Quote.ChainProgress.Valid&&Quote.ChainProgress.ExtraTrainingCrafts>0?
          FString::Printf(TEXT("Chain %d sal | +%d rank crafts"),Quote.MaterialPlan.TotalSalvage,Quote.ChainProgress.ExtraTrainingCrafts):
          Quote.MissingChainSalvage>0?FString::Printf(TEXT("Chain %d sal | Need %d more"),Quote.MaterialPlan.TotalSalvage,Quote.MissingChainSalvage):
          FString::Printf(TEXT("Chain: %d salvage | %d prep crafts"),Quote.MaterialPlan.TotalSalvage,Quote.MaterialPlan.PrerequisiteCrafts)):
         FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Owned);
-    const bool bChainBlocked=Quote.MaterialPlan.Valid&&(Quote.MissingChainSalvage>0||Quote.ChainProgress.ExtraTrainingCrafts>0);
+    const bool bChainBlocked=Quote.MaterialPlan.Valid&&(Quote.MissingChainSalvage>0||Quote.ChainProgress.ExtraTrainingCrafts>0||Quote.ChainProgress.MissingRankRecipes>0);
     DrawText(CostLine.Left(PW<400.f?36:58),bChainBlocked?FLinearColor(0.98f,0.73f,0.42f):FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
     if(Recipe.Copies>0){
      const FString InputName=FString(ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name));
