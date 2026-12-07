@@ -106,9 +106,9 @@ namespace MoonfallAquaticTactics
     // A displaced creature may slide toward home even before it can reach
     // the legal envelope, but neither existing boundary violation may grow.
     inline bool MaySlideWithinHome(double CurrentSq,double CurrentDepth,double CandidateSq,double CandidateDepth) {
-        if(WithinHome(CandidateSq,CandidateDepth))return true;
         if(!std::isfinite(CurrentSq)||CurrentSq<0.0||!std::isfinite(CurrentDepth)
            ||!std::isfinite(CandidateSq)||CandidateSq<0.0||!std::isfinite(CandidateDepth))return false;
+        if(WithinHome(CandidateSq,CandidateDepth))return true;
         const double R=HomeRadius*HomeRadius;
         const double BeforeR=CurrentSq>R?CurrentSq-R:0.0;
         const double AfterR=CandidateSq>R?CandidateSq-R:0.0;
