@@ -121,7 +121,7 @@ public:
   const auto Gain=TrainingGain(Track,Before,After,Found);
   if(!Gain.Valid||Gain.Actions<=0)return FString();
   const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
-  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(TEXT("%s rank %d"),Names[Track],Gain.RankAfter);
+  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(MasteryGain(Gain.RankBefore,Gain.RankAfter)>0?TEXT("%s mastery rank %d unlocked"):TEXT("%s rank %d"),Names[Track],Gain.RankAfter);
   if(NewlyBanked(Track,Before,After,Found))return FString::Printf(TEXT("%s: find rank folio"),Names[Track]);
   return FString();
  }
@@ -248,11 +248,16 @@ public:
   LastRecipeDiscoveryCount=0;
   LastDiscoveryProfessionRankGains=0;
   LastDiscoveryAdvancedTracks=0;
+  LastDiscoveryMasteries=0;
   const int OldFound=MoonfallProfessionProgress::CountBits(Before);
   const int NewFound=MoonfallProfessionProgress::CountBits(After);
   for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track){
    const int Gain=MoonfallProfessionProgress::DiscoveryRankGain(Track,GetProfessionActions(Track),OldFound,NewFound);
-   if(Gain>0){LastDiscoveryProfessionRankGains+=Gain;++LastDiscoveryAdvancedTracks;}
+   if(Gain>0){
+    LastDiscoveryProfessionRankGains+=Gain;++LastDiscoveryAdvancedTracks;
+    const int BeforeRank=MoonfallProfessionProgress::Progress(Track,GetProfessionActions(Track),OldFound).Rank;
+    LastDiscoveryMasteries+=MoonfallProfessionProgress::MasteryGain(BeforeRank,BeforeRank+Gain);
+   }
   }
   for(int F=0;F<MoonfallOceanCrafting::FamilyCount;++F){
    const unsigned Newly=MoonfallOceanCrafting::NewlyLearnedTreasureMask(F,OldRank,Before,NewRank,After);
@@ -268,7 +273,7 @@ public:
  }
  unsigned LastLearnedTreasure[MoonfallOceanCrafting::FamilyCount]{};
  int32 LastRecipeDiscoveryRank=0,LastRecipeDiscoveryCount=0;
- int32 LastDiscoveryProfessionRankGains=0,LastDiscoveryAdvancedTracks=0;
+ int32 LastDiscoveryProfessionRankGains=0,LastDiscoveryAdvancedTracks=0,LastDiscoveryMasteries=0;
  float LastRecipeDiscoveryAt=-1000.f;
  FString GetFormulaDiscoveryLabel(int32 Recipe) const {
   const int32 Source=MoonfallOceanCrafting::TreasureSource(Recipe);
@@ -368,7 +373,7 @@ public:
   const auto Gain=MoonfallProfessionProgress::TrainingGain(Track,Before,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
   if(!Gain.Valid||Gain.Actions<=0)return FString();
   const TCHAR* Names[]={TEXT("Fishing"),TEXT("Herbalism"),TEXT("Mining"),TEXT("Cooking"),TEXT("Alchemy"),TEXT("Smithing"),TEXT("Gathering")};
-  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(TEXT(" | %s rank %d -> %d"),Names[Track],Gain.RankBefore,Gain.RankAfter);
+  if(Gain.RankAfter>Gain.RankBefore)return FString::Printf(MoonfallProfessionProgress::MasteryGain(Gain.RankBefore,Gain.RankAfter)>0?TEXT(" | %s mastery rank %d -> %d"):TEXT(" | %s rank %d -> %d"),Names[Track],Gain.RankBefore,Gain.RankAfter);
   if(Gain.DiscoveryRequired)return FString::Printf(TEXT(" | +%d training; find folio"),Gain.Actions);
   return FString::Printf(TEXT(" | +%d %s training"),Gain.Actions,Names[Track]);
  }
