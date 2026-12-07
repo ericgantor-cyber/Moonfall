@@ -145,6 +145,35 @@ bool FMoonfallRuneActionTest::RunTest(const FString& Parameters){
     AddError(TEXT("Material chain plan mismatch"));return false;
    }
   }
+ // Progress-aware planning must agree with sequential rank gates across
+ // all rune families, including meta and prismatic requirements.
+ for(int Id=1;Id<=RuneFamilies;++Id)for(int Quality=2;Quality<=3;++Quality)
+  for(int Crafts=0;Crafts<=45;++Crafts)for(int Count=1;Count<=MaxForgeBatch;++Count)
+   for(int Low:{0,4,15,45})for(int Mid:{0,4,15}){
+    const auto Output=AtQuality(static_cast<Rune>(Id),Quality);
+    Inventory Stock{};Stock.Counts[Id]=Low;Stock.Counts[Id+RuneFamilies]=Mid;
+    ForgeProgress Start{};Start.Crafts=Crafts;
+    const auto Plan=PlanForgeMaterials(Stock,Output,Count);
+    const auto Estimate=PlanForgeProgress(Plan,Start,Output);
+    auto Actual=Start;int Extra=0,First=0;
+    for(int Q=1;Q<=Quality;++Q){
+     const auto Recipe=ForgeRecipe(AtQuality(Output,Q));
+     const int Actions=Plan.CraftsByQuality[Q-1];
+     if(!Actions)continue;
+     while(Actual.Rank()<Recipe.RequiredRank){
+      if(!First)First=Recipe.RequiredRank;
+      ++Actual.Crafts;++Extra;
+     }
+     Actual.Crafts+=Actions;
+    }
+    if(!Estimate.Valid||Estimate.ExtraTrainingCrafts!=Extra||Estimate.FirstBlockedRank!=First||Estimate.ResultRank!=Actual.Rank()){
+     AddError(TEXT("Chain progression estimate mismatch"));return false;
+    }
+    const auto Quote=QuoteForgeBatch(Stock,Start,0,Output,Count);
+    if(Quote.MaterialPlan.Valid&&Quote.MissingChainSalvage!=Quote.MaterialPlan.TotalSalvage){
+     AddError(TEXT("Chain salvage deficit mismatch"));return false;
+    }
+   }
  Inventory FullChainBag{};FullChainBag.Counts[int(High)]=MaxOwned;
  TestFalse(TEXT("Full output rejects material plan"),PlanForgeMaterials(FullChainBag,High,1).Valid);
  TestFalse(TEXT("Invalid quantity rejects material plan"),PlanForgeMaterials(FullChainBag,Rune::Might,6).Valid);
