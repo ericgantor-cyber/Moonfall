@@ -228,6 +228,12 @@ int main(){
    assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[0],0,5)==40);
    assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,5)==20);
    assert(MoonfallFishing::SchoolSupplyDeadline(DeadlineBanks[4],0,33)<0);
+   const auto GlobalRenewal=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,1u<<3,33);
+   assert(GlobalRenewal.Ready==0&&GlobalRenewal.Future==33&&GlobalRenewal.NextSeconds==5&&GlobalRenewal.CompleteSeconds==20);
+   const auto RestrictedRenewal=MoonfallFishing::ForecastFishingRenewal(DeadlineBanks,0,0u,33);
+   assert(RestrictedRenewal.Future==32&&RestrictedRenewal.CompleteSeconds<0);
+   const auto ReadyRenewal=MoonfallFishing::ForecastFishingRenewal(SupplyBanks,0,1u<<3,40);
+   assert(ReadyRenewal.Ready==40&&ReadyRenewal.Future==0&&ReadyRenewal.CompleteSeconds==0);
    const auto Full=MoonfallFishing::RecommendFishingSupply(DeadlineBanks,0,1u<<3,5,-1);
    assert(Full.Province==3&&Full.CompleteSeconds==20);
    const auto Wait=MoonfallFishing::RecommendFishingSupply(SupplyBanks,0,1u<<3,2);
