@@ -1198,9 +1198,9 @@ void AMoonfallCombatHUD::DrawHUD()
    const bool bRecipeDetail=RecipePage>=0&&RecipePage<MoonfallOceanCrafting::RecipeCount;
    const auto DetailQuote=bRecipeDetail?IslandPreview->GetOceanRecipeQuote(RecipePage):MoonfallOceanCrafting::FQuote{};
    const bool bRecipeReady=DetailQuote.Ready();
-   const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions"),TEXT("Tidebound leg armor"),TEXT("Pearl fishing tackle"),TEXT("Coral master tackle")};
+   const TCHAR* RecipeNames[]={TEXT("Water-breathing tonic"),TEXT("Tidebound accessory"),TEXT("Tidebound footwear"),TEXT("Moonkelp bait"),TEXT("Moonfish provisions"),TEXT("Tidebound leg armor"),TEXT("Pearl fishing tackle"),TEXT("Coral master tackle"),TEXT("Pearl infusion"),TEXT("Salted moonfish feast"),TEXT("Abyssal bait"),TEXT("Master angler bait")};
    static_assert(UE_ARRAY_COUNT(RecipeNames)==MoonfallOceanCrafting::RecipeCount,"Workshop recipe labels match catalog");
-   static_assert(UE_ARRAY_COUNT(Names)>MoonfallOceanCrafting::RecipeCount,"Workshop rows fit resident menu");
+   static_assert(UE_ARRAY_COUNT(Names)>=MoonfallOceanCrafting::RecipeListRows,"Workshop rows fit resident menu");
    if(bIslandTrader){
     Names[3]=TEXT("Crafting workshop");
     const int32 Contract=IslandPreview->NextRegionalContract();
@@ -1216,14 +1216,19 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[4]=FString::Printf(TEXT("Delivery %d | need %s"),Suggested+1,Need);
     }
     if(RecipePage==-2){
-     for(int32 I=0;I<MoonfallOceanCrafting::RecipeCount;++I) Names[I]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],
-        IslandPreview->CanCraftOceanRecipe(I)?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I));
-     Names[MoonfallOceanCrafting::RecipeCount]=TEXT("Back to merchant");
+     using namespace MoonfallOceanCrafting;
+     for(int32 Row=0;Row<RecipesPerPage;++Row){
+      const int32 I=RecipeAtRow(Hero->OceanRecipeListPage,Row);
+      Names[Row]=I>=0?FString::Printf(TEXT("%s | %s"),RecipeNames[I],IslandPreview->CanCraftOceanRecipe(I)?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I)):FString(TEXT("--"));
+     }
+     Names[RecipesPerPage]=Hero->OceanRecipeListPage>0?TEXT("Previous recipes"):TEXT("Previous | unavailable");
+     Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<RecipePageCount?TEXT("Next recipes"):TEXT("Next | unavailable");
+     Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
      Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage);
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
-     if(RecipePage==4) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
+     if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
      if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
       const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
@@ -1312,7 +1317,7 @@ void AMoonfallCombatHUD::DrawHUD()
      : FString::Printf(TEXT("Contract: %s  |  Faction %s"),*ContractStatus,*Resident->FactionId.ToString());
    FString DisplayContext=ContextStatus;
    if(Hero->bResidentMerchantMenu)DisplayContext=Hero->bResidentVaultMenu?Hero->GetVaultSelectionText():Hero->GetMerchantTradeItemText();
-   if(RecipePage==-2) DisplayContext=TEXT("WORKSHOP | Select recipe");
+   if(RecipePage==-2) DisplayContext=FString::Printf(TEXT("WORKSHOP | Recipes %d/%d"),Hero->OceanRecipeListPage+1,MoonfallOceanCrafting::RecipePageCount);
    if(bRecipeDetail) DisplayContext=FString::Printf(TEXT("%s | %s"),RecipeNames[RecipePage],bRecipeReady?TEXT("READY"):TEXT("UNAVAILABLE"));
    if(Hero->bResidentMoralMenu)DisplayContext=MoralReview.IsEmpty()?FString::Printf(TEXT("Salvage %d | M / Bond / Faction"),Hero->Salvage):MoralTransition.IsEmpty()?TEXT("REVIEW | This decision is permanent"):FString::Printf(TEXT("Permanent | %s"),*MoralTransition);
    const bool bShowLocalWelfare=!bNoContract&&!bIslandTrader&&!Resident->bAmbientVisitor
@@ -1345,16 +1350,14 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    if (bRecipeDetail) {
     FString Reagents;
-    if(RecipePage==0||RecipePage==4) Reagents=FString::Printf(TEXT("Kelp %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(0)),IslandPreview->GetAvailableOceanFish());
-    else if(RecipePage==1) Reagents=FString::Printf(TEXT("Pearl %d/1 | Coral %d/1"),int32(IslandPreview->HasOceanCraftMaterial(1)),int32(IslandPreview->HasOceanCraftMaterial(2)));
-    else if(RecipePage==5) Reagents=FString::Printf(TEXT("Pearl %d | Coral %d | Salt %d | Hunt 3/6"),int32(IslandPreview->HasOceanCraftMaterial(1)),int32(IslandPreview->HasOceanCraftMaterial(2)),int32(IslandPreview->HasOceanCraftMaterial(3)));
-    else if(RecipePage==3) Reagents=FString::Printf(TEXT("Kelp %d/1 | Salt %d/1"),IslandPreview->GetOceanMaterialStock(0),IslandPreview->GetOceanMaterialStock(3));
-    else if(MoonfallOceanCrafting::TackleRecipe(RecipePage)) Reagents=FString::Printf(TEXT("%s %d/1 | Salt %d/1"),RecipePage==6?TEXT("Pearls"):TEXT("Coral"),IslandPreview->GetOceanMaterialStock(RecipePage==6?1:2),IslandPreview->GetOceanMaterialStock(3));
-    else Reagents=FString::Printf(TEXT("Salt %d/1 | Fish %d/1"),int32(IslandPreview->HasOceanCraftMaterial(3)),IslandPreview->GetAvailableOceanFish());
+    const TCHAR* ReagentNames[]={TEXT("Kelp"),TEXT("Pearl"),TEXT("Coral"),TEXT("Salt")};
+    const unsigned Mask=MoonfallOceanCrafting::MaterialMask(RecipePage);
+    for(int32 I=0;I<4;++I)if(Mask&(1u<<I))Reagents+=FString::Printf(TEXT("%s%s %d/1"),Reagents.IsEmpty()?TEXT(""):TEXT(" | "),ReagentNames[I],IslandPreview->GetOceanMaterialStock(I));
+    if(MoonfallOceanCrafting::NeedsFish(RecipePage))Reagents+=FString::Printf(TEXT(" | Fish %d/1"),IslandPreview->GetAvailableOceanFish());
     const TCHAR* Ranks[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Emerald"),TEXT("Legendary")};
     const int32 Piece=MoonfallOceanCrafting::ArmorPiece(RecipePage);
     const int32 Rank=Piece>=0?IslandPreview->GetGrottoGearRarity(Piece):-1;
-    const FString Output=RecipePage==4?FString::Printf(TEXT("Provisions %d/5 | craft +1"),IslandPreview->GetProvisions()):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):RecipePage==0?FString::Printf(TEXT("Tonics %d/3 -> +1"),IslandPreview->GetBreathingTonicCharges()):
+    const FString Output=MoonfallOceanCrafting::MealYield(RecipePage)>0?FString::Printf(TEXT("Provisions %d/5 | craft +%d"),IslandPreview->GetProvisions(),MoonfallOceanCrafting::MealYield(RecipePage)):MoonfallOceanCrafting::BaitYield(RecipePage)>0?FString::Printf(TEXT("Bait %d/20 | craft +%d"),IslandPreview->GetFishingBaitCount(),MoonfallOceanCrafting::BaitYield(RecipePage)):MoonfallOceanCrafting::TonicYield(RecipePage)>0?FString::Printf(TEXT("Tonics %d/3 -> +%d"),IslandPreview->GetBreathingTonicCharges(),MoonfallOceanCrafting::TonicYield(RecipePage)):
       Rank<1||Rank>5?FString(TEXT("Requires Tidebound loan gear")):
       Rank==5?FString(TEXT("Maximum rarity reached")):
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
