@@ -1229,13 +1229,15 @@ void AMoonfallCombatHUD::DrawHUD()
      using namespace MoonfallOceanCrafting;
      for(int32 Row=0;Row<RecipesPerPage;++Row){
       const int32 I=RecipeAtRow(Hero->OceanRecipeListPage,Row);
-      Names[Row]=I>=0?FString::Printf(TEXT("%s | %s"),RecipeNames[I],IslandPreview->CanCraftOceanRecipe(I)?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I)):FString(TEXT("--"));
+      if(I<0){Names[Row]=TEXT("--");continue;}
+      const auto RowQuote=IslandPreview->GetOceanRecipeQuote(I);
+      Names[Row]=FString::Printf(TEXT("%s | %s"),RecipeNames[I],RowQuote.Ready()?TEXT("Ready"):*IslandPreview->GetOceanRecipeBlocker(I,RowQuote));
      }
      Names[RecipesPerPage]=Hero->OceanRecipeListPage>0?TEXT("Previous recipes"):TEXT("Previous | unavailable");
      Names[RecipesPerPage+1]=Hero->OceanRecipeListPage+1<RecipePageCount?TEXT("Next recipes"):TEXT("Next | unavailable");
      Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
-     Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage);
+     Names[0]=bRecipeReady?TEXT("Craft / Upgrade"):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+30%% HP) | %d"),IslandPreview->GetProvisions());
@@ -1374,7 +1376,7 @@ void AMoonfallCombatHUD::DrawHUD()
       FString::Printf(TEXT("%s -> %s"),Ranks[Rank],Ranks[Rank+1]);
     const auto& CraftQuote=DetailQuote;
     const int32 SelectedBatch=MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Hero->ResidentContextSelection);
-    const auto Batch=IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch>0?SelectedBatch:1);
+    const auto Batch=SelectedBatch>0?IslandPreview->GetOceanBatchPreview(RecipePage,SelectedBatch,DetailQuote):MoonfallOceanCrafting::FBatchPreview{};
     if(SelectedBatch>0){
      Reagents=FString::Printf(TEXT("x%d:"),SelectedBatch);
      const TCHAR* MatNames[]={TEXT("kelp"),TEXT("pearl"),TEXT("coral"),TEXT("salt")};
@@ -2473,7 +2475,7 @@ void AMoonfallCombatHUD::DrawHUD()
    }
    const int32 Index=Hero->GetRunePanelBagIndex();
    const auto Quote=Hero->GetRuneForgeQuote();
-   const auto Formula=MoonfallGeneratedRecipes::Decode(Hero->RuneFormulaId);
+   const auto Formula=Hero->bRuneFormulaMode?MoonfallGeneratedRecipes::Decode(Hero->RuneFormulaId):MoonfallGeneratedRecipes::Formula{};
    if(!Hero->bRuneForgeMode){
     for(int I=0;I<3;++I){
      const float X=L+I*PW/3.f;
