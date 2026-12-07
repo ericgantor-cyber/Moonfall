@@ -9035,5 +9035,33 @@ class MoonfallIntegrationChecks(unittest.TestCase):
         self.assertLess(reset.index("CancelDivineSignature();"), reset.index("ClearDivineRecoveryPose();"))
 
 
+    def test_divine_native_animation_instance_is_opt_in_and_fail_closed(self):
+        header = (ROOT / "MoonfallDivineAnimInstance.h").read_text(encoding="utf-8")
+        cpp = (ROOT / "MoonfallDivineAnimInstance.cpp").read_text(encoding="utf-8")
+        rig = (ROOT / "MoonfallActorRigComponent.cpp").read_text(encoding="utf-8")
+        self.assertIn("public UAnimInstance", header)
+        self.assertIn("FMoonfallDivinePoseSnapshot DivinePose;", header)
+        update = cpp.split("::NativeUpdateAnimation(", 1)[1].split("\n}", 1)[0]
+        clear = update.index("DivinePose = FMoonfallDivinePoseSnapshot{};")
+        sample = update.index("DivinePose = Enemy->GetDivinePoseSnapshot(false);")
+        self.assertLess(update.index("IsInGameThread()"), clear)
+        self.assertLess(clear, sample)
+        for guard in ("Mesh->GetAnimInstance() != this", "IsCurrentRigMesh(Mesh)",
+                      "IsActorBeingDestroyed()", "FMath::IsFinite(DeltaSeconds)"):
+            self.assertLess(update.index(guard), sample)
+        for mutation in ("SetSkeletalMesh", "SetAnimationMode", "SetAnimInstanceClass",
+                         "PlayRigCue", "Montage_Play", "RefreshRig", "SetActorLocation"):
+            self.assertNotIn(mutation, cpp)
+        identity = rig.split("::IsCurrentRigMesh(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("GetCurrentRig() == Mesh", identity)
+        for name in ("GetDivineBodyPose", "GetDivineCombatPose", "GetDivineRecoveryPose",
+                     "GetDivinePoseSnapshot"):
+            method = self.enemy_cpp.split("AMoonfallEnemy::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertLess(method.index("IsInGameThread()"), method.index("GetWorld()"))
+        for name in ("NativeInitializeAnimation", "NativeUninitializeAnimation"):
+            lifecycle = cpp.split("::" + name + "(", 1)[1].split("\n}", 1)[0]
+            self.assertIn("DivinePose = FMoonfallDivinePoseSnapshot{};", lifecycle)
+
+
 if __name__ == "__main__":
     unittest.main()
