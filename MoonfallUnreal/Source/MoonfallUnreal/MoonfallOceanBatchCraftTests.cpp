@@ -65,6 +65,28 @@ bool FMoonfallOceanBatchCraftTest::RunTest(const FString& Parameters)
  TestEqual(TEXT("Highest upgrade rank gate"),RequiredRank(1,4),7);
  TestFalse(TEXT("Single is not a batch"),W.CraftBatch(4,1,C,Gear));
  TestFalse(TEXT("Oversized request"),W.CraftBatch(4,6,C,Gear));
+ for(int Recipe=0;Recipe<RecipeCount;++Recipe){
+  for(int Row=0;Row<9;++Row){
+   const int Quantity=BatchQuantityForRow(Recipe,Row);
+   const bool IsBatch=BatchRecipe(Recipe)&&Row>=FirstBatchRow(Recipe)&&Row<DetailRowCount(Recipe);
+   TestEqual(TEXT("Batch navigation row mapping"),Quantity,IsBatch?2+Row-FirstBatchRow(Recipe):0);
+  }
+  TestTrue(TEXT("Details fit existing menu"),DetailRowCount(Recipe)<=9);
+ }
+ for(int Recipe:{0,3,4,6,7})for(int Count=1;Count<=5;++Count){
+  FWorkshop Before{};MoonfallAquaticRewards::FSessionGear BeforeGear;
+  const auto Q=Quote(Before,Recipe,10,3,C,BeforeGear);
+  const auto P=PreviewBatch(Before,Recipe,Count,Q,C,BeforeGear);
+  auto Actual=Before;auto ActualGear=BeforeGear;
+  const bool Ok=Count==1?Actual.Craft(Recipe,C,ActualGear):Actual.CraftBatch(Recipe,Count,C,ActualGear);
+  TestEqual(TEXT("Preview matches actual batch"),P.Ready,Ok);
+  if(Ok){
+   for(int I=0;I<4;++I)TestEqual(TEXT("Exact material cost"),P.MaterialCost[I],Actual.Spent[I]);
+   for(int I=0;I<3;++I)TestEqual(TEXT("Exact fish cost"),P.FishCost[I],Actual.FishSpent[I]);
+   TestEqual(TEXT("Exact output"),P.Output,Count*Q.OutputPerCraft);
+   TestEqual(TEXT("Exact profession actions"),P.ProfessionActions,Actual.CookingCrafts+Actual.AlchemyCrafts+Actual.SmithingCrafts);
+  }
+ }
  return true;
 }
 #endif
