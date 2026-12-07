@@ -910,4 +910,34 @@ namespace MoonfallOceanCrafting
             if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
         return Best;
     }
+    struct FRenewingFormula {
+        int Recipe=-1;
+        double WaitSeconds=-1.0;
+    };
+    // Explicit smart-selection fallback, evaluated only after immediate and
+    // ready-node choices fail. Examine existing renewal deadlines in order.
+    inline FRenewingFormula RecommendRenewingFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
+        const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
+        double Now,unsigned Visited,unsigned Discoveries){
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return {};
+        double Times[MoonfallOceanGathering::NodeCount]{};
+        int Count=0;
+        for(int Id=0;Id<MoonfallOceanGathering::NodeCount;++Id){
+            const int Province=MoonfallOceanGathering::ResourceProvince(Id);
+            const int Type=MoonfallOceanGathering::MaterialType(Id);
+            const double At=C.ReadyAt[Id];
+            if((Province>=0&&!(Visited&(1u<<Province)))||!std::isfinite(At)||At<=Now||
+                C.Material(Type)>=MoonfallOceanGathering::MaxMaterialPerType)continue;
+            int Pos=Count;
+            while(Pos>0&&Times[Pos-1]>At)--Pos;
+            if(Pos>0&&Times[Pos-1]==At)continue;
+            for(int I=Count;I>Pos;--I)Times[I]=Times[I-1];
+            Times[Pos]=At;++Count;
+        }
+        for(int I=0;I<Count;++I){
+            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries);
+            if(Recipe>=0)return {Recipe,Times[I]-Now};
+        }
+        return {};
+    }
 }
