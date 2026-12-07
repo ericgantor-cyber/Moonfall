@@ -6,24 +6,50 @@ namespace MoonfallOceanCrafting
 {
     constexpr int BaitCapacity=20;
     constexpr int BaitPerCraft=5;
-    constexpr int RecipeCount=12;
+    constexpr int RecipeCount=12; // authored catalog, stable IDs
+    constexpr int GeneratedCount=666666;
+    constexpr int TotalRecipeCount=RecipeCount+GeneratedCount;
+    constexpr bool Generated(int R){return R>=RecipeCount&&R<TotalRecipeCount;}
+    constexpr bool ValidRecipe(int R){return R>=0&&R<TotalRecipeCount;}
+    constexpr int FormulaFamily(int R){return Generated(R)?(R-RecipeCount)%4:-1;} // cooking, alchemy, smithing, fishing
+    constexpr int FormulaVariant(int R){return Generated(R)?(R-RecipeCount)/4:0;}
+    constexpr int FormulaMaterial(int R,int I){
+        if(!Generated(R)||I<0||I>=4)return 0;
+        int V=FormulaVariant(R);for(int J=0;J<I;++J)V/=21;
+        return V%21+int(I==(FormulaFamily(R)==2?3:0));
+    }
+    constexpr int FormulaRank(int R){
+        int Cost=0;for(int I=0;I<4;++I)Cost+=FormulaMaterial(R,I);
+        return Cost>=72?10:1+Cost/8;
+    }
+    constexpr int BrowseFormula(int R,int Delta){
+        if(!Generated(R))return RecipeCount;
+        if(Delta<-GeneratedCount||Delta>GeneratedCount)return R;
+        return RecipeCount+(R-RecipeCount+GeneratedCount+Delta)%GeneratedCount;
+    }
+    constexpr int BrowseFamily(int R,int Delta){
+        if(!Generated(R)||(Delta!=1&&Delta!=-1))return R;
+        const int F=FormulaFamily(R),Rows=(GeneratedCount-1-F)/4+1;
+        return RecipeCount+F+4*((FormulaVariant(R)+Rows+Delta)%Rows);
+    }
+    static_assert((GeneratedCount+3)/4<=21*21*21*21);
     constexpr int RecipesPerPage=6;
     constexpr int RecipePageCount=(RecipeCount+RecipesPerPage-1)/RecipesPerPage;
     constexpr int RecipeListRows=RecipesPerPage+3;
     constexpr int RecipeAtRow(int Page,int Row){return Page>=0&&Page<RecipePageCount&&Row>=0&&Row<RecipesPerPage&&Page*RecipesPerPage+Row<RecipeCount?Page*RecipesPerPage+Row:-1;}
     constexpr int RecipePageFor(int Recipe){return Recipe>=0&&Recipe<RecipeCount?Recipe/RecipesPerPage:0;}
-    constexpr int TonicYield(int Recipe){return Recipe==8?2:Recipe==0?1:0;}
-    constexpr int MealYield(int Recipe){return Recipe==9?2:Recipe==4?1:0;}
+    constexpr int TonicYield(int Recipe){return FormulaFamily(Recipe)==1?(FormulaRank(Recipe)>=4?2:1):Recipe==8?2:Recipe==0?1:0;}
+    constexpr int MealYield(int Recipe){return FormulaFamily(Recipe)==0?(FormulaRank(Recipe)>=4?2:1):Recipe==9?2:Recipe==4?1:0;}
     constexpr int MaxMealYield=2;
-    constexpr bool TackleRecipe(int Recipe){return Recipe==6||Recipe==7;}
-    constexpr int BaitYield(int Recipe){return Recipe==11?15:Recipe==7||Recipe==10?10:Recipe==3||Recipe==6?5:0;}
+    constexpr bool TackleRecipe(int Recipe){return Recipe==6||Recipe==7||FormulaFamily(Recipe)==2;}
+    constexpr int BaitYield(int Recipe){return FormulaFamily(Recipe)>=2?(FormulaRank(Recipe)>=7?15:FormulaRank(Recipe)>=4?10:5):Recipe==11?15:Recipe==7||Recipe==10?10:Recipe==3||Recipe==6?5:0;}
     constexpr bool NeedsFish(int Recipe){return Recipe==2||TonicYield(Recipe)>0||MealYield(Recipe)>0;}
-    constexpr int ProfessionTrack(int Recipe){return TonicYield(Recipe)>0?4:MealYield(Recipe)>0?3:Recipe==3||Recipe==10||Recipe==11?0:Recipe==1||Recipe==2||Recipe==5||TackleRecipe(Recipe)?5:-1;}
+    constexpr int ProfessionTrack(int Recipe){return TonicYield(Recipe)>0?4:MealYield(Recipe)>0?3:Recipe==3||Recipe==10||Recipe==11||FormulaFamily(Recipe)==3?0:Recipe==1||Recipe==2||Recipe==5||TackleRecipe(Recipe)?5:-1;}
     constexpr int RequiredRank(int Recipe,int Rarity){
-        return Recipe==11?7:Recipe==7||Recipe==8||Recipe==9||Recipe==10?4:Recipe==1||Recipe==2||Recipe==5?(Rarity>=4?7:Rarity==3?4:1):1;
+        return Generated(Recipe)?FormulaRank(Recipe):Recipe==11?7:Recipe==7||Recipe==8||Recipe==9||Recipe==10?4:Recipe==1||Recipe==2||Recipe==5?(Rarity>=4?7:Rarity==3?4:1):1;
     }
     constexpr int ArmorPiece(int Recipe){return Recipe==1?0:Recipe==2?1:Recipe==5?2:-1;}
-    constexpr bool HuntUnlocked(int Recipe,int Rank){return Recipe>=0&&Recipe<RecipeCount&&(Recipe!=5||Rank>=2);}
+    constexpr bool HuntUnlocked(int Recipe,int Rank){return ValidRecipe(Recipe)&&(Recipe!=5||Rank>=2);}
     constexpr int MaxBatchCrafts=5;
     // Gear upgrades remain explicit single-rarity decisions.
     constexpr bool BatchRecipe(int Recipe) { return TonicYield(Recipe)>0||MealYield(Recipe)>0||BaitYield(Recipe)>0; }
@@ -38,8 +64,10 @@ namespace MoonfallOceanCrafting
     constexpr unsigned ContractMask=(1u<<ContractRegionCount)-1u;
     constexpr int ContractMineral(int Province) { return Province>=0&&Province<ContractRegionCount?1+Province%3:-1; }
     constexpr unsigned MaterialMask(int Recipe) {
+        if(Generated(Recipe)){unsigned M=0;for(int I=0;I<4;++I)if(FormulaMaterial(Recipe,I)>0)M|=1u<<I;return M;}
         return Recipe==0?1u:Recipe==1?6u:Recipe==2?8u:Recipe==3?9u:Recipe==4?1u:Recipe==5?14u:Recipe==6?10u:Recipe==7?12u:Recipe==8?3u:Recipe==9?9u:Recipe==10?5u:Recipe==11?11u:0u;
     }
+    constexpr int MaterialCost(int Recipe,int I){return I<0||I>=4?0:Generated(Recipe)?FormulaMaterial(Recipe,I):int(bool(MaterialMask(Recipe)&(1u<<I)));}
     struct FWorkshop {
         int Spent[4]={};
         int FishSpent[3]={};
@@ -132,7 +160,7 @@ namespace MoonfallOceanCrafting
                    MoonfallAquaticRewards::FSessionGear& Gear) {
             const unsigned Mask=MaterialMask(Recipe);
             if(!Mask) return false;
-            for(int I=0;I<4;++I) if((Mask&(1u<<I))&&!HasMaterial(I,C)) return false;
+            for(int I=0;I<4;++I) if((Mask&(1u<<I))&&(!HasMaterial(I,C)||RemainingMaterial(I,C)<MaterialCost(Recipe,I))) return false;
             int FishId=-1;
             if(NeedsFish(Recipe)) {
                 FishId=FirstAvailableFish(C);
@@ -163,7 +191,7 @@ namespace MoonfallOceanCrafting
                 if(!Code) return false;
                 Gear.Codes[Piece]=Code; ++SmithingCrafts;
             }
-            for(int I=0;I<4;++I) if(Mask&(1u<<I)) ++Spent[I];
+            for(int I=0;I<4;++I) if(Mask&(1u<<I)) Spent[I]+=MaterialCost(Recipe,I);
             if(FishId>=0) ++FishSpent[FishId];
             return true;
         }
@@ -203,7 +231,7 @@ namespace MoonfallOceanCrafting
         Q.Required=RequiredRank(Recipe,Rarity);Q.RankLocked=Rank<Q.Required;
         Q.HuntLocked=!HuntUnlocked(Recipe,HuntRank);
         Q.MissingGear=Piece>=0&&Rarity<1;Q.MaxRarity=Piece>=0&&Rarity>=5;
-        for(int I=0;I<4;++I)if((Mask&(1u<<I))&&!W.HasMaterial(I,C))Q.MissingMaterials|=1u<<I;
+        for(int I=0;I<4;++I)if((Mask&(1u<<I))&&(!W.HasMaterial(I,C)||W.RemainingMaterial(I,C)<MaterialCost(Recipe,I)))Q.MissingMaterials|=1u<<I;
         Q.MissingFish=NeedsFish(Recipe)&&W.FirstAvailableFish(C)<0;
         Q.OutputPerCraft=BaitYield(Recipe)>0?BaitYield(Recipe):TonicYield(Recipe)>0?TonicYield(Recipe):MealYield(Recipe)>0?MealYield(Recipe):1;
         Q.OutputFull=BaitYield(Recipe)>0?W.Bait<0||W.Bait>BaitCapacity-BaitYield(Recipe):
