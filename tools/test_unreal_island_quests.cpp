@@ -2786,9 +2786,9 @@ int main() {
       for(int I=0;I<N::ZoneCount;++I)Distance[I]=100;
       if(Mask&(1u<<Start))Distance[Start]=0;
       for(int Pass=0;Pass<N::ZoneCount;++Pass)
-       for(int I=0;I<N::ZoneCount;++I)for(int J=0;J<N::ZoneCount;++J)
-        if((Mask&(1u<<I))&&(Mask&(1u<<J))&&N::Linked(I,J)&&Distance[I]+1<Distance[J])
-         Distance[J]=Distance[I]+1;
+       for(int From=0;From<N::ZoneCount;++From)for(int To=0;To<N::ZoneCount;++To)
+        if((Mask&(1u<<From))&&(Mask&(1u<<To))&&N::Linked(From,To)&&Distance[From]+1<Distance[To])
+         Distance[To]=Distance[From]+1;
       for(int Goal=0;Goal<N::ZoneCount;++Goal){
        const auto R=A::KnownRoute(Start,Goal,Mask);
        assert(R.Length==(Distance[Goal]==100?0:Distance[Goal]+1));
