@@ -313,9 +313,12 @@ public:
   using namespace MoonfallOceanCrafting;
   const int Family=FormulaFamily(Recipe),Track=ProfessionTrack(Recipe);
   if(Family<0||Family>2||Track<0)return 0;
-  const auto Current=GetProfessionProgress(Track);
-  if(Current.Maxed()||Current.RecipeRequired||Current.Rank>=MoonfallProfessionProgress::RecipeRankLimit(GetDiscoveredProfessionRecipes()))return 0;
-  return Current.Remaining;
+  return MoonfallProfessionProgress::NextTrainingTarget(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes());
+ }
+ bool IsOceanTrainingBankedTarget(int32 Recipe) const {
+  using namespace MoonfallProfessionProgress;
+  const int Track=MoonfallOceanCrafting::ProfessionTrack(Recipe);
+  return GetOceanTrainingTarget(Recipe)>0&&NextRequirement(Track,GetProfessionActions(Track),GetDiscoveredProfessionRecipes())==NextRankNeed::Both;
  }
  int32 RecommendOceanFormula(int32 Recipe) const {
   using namespace MoonfallOceanCrafting;
