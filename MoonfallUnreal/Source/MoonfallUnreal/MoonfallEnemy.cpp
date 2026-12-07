@@ -369,14 +369,15 @@ void AMoonfallEnemy::RefreshDivineOrnament()
     DivineOrnament->GetNumMaterials()==1)
  {
   const TCHAR* Profile=nullptr;
-  if(DivineBossId==FName(TEXT("z_void_reaper")))Profile=Phase<=2?TEXT("ZVoid"):TEXT("ZAstral");
-  else if(DivineBossId==FName(TEXT("nyra_eclipse_queen")))Profile=Phase<=2?TEXT("NyraLunar"):TEXT("NyraEclipse");
-  else if(DivineBossId==FName(TEXT("death_goddess_crimson_reaper")))Profile=Phase<=2?TEXT("MorvellaCrimson"):TEXT("MorvellaSoul");
-  else if(DivineBossId==FName(TEXT("heaven_hell_ascendant")))
-  {
-   static const TCHAR* const DomProfiles[]={TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")};
-   Profile=DomProfiles[Phase-1];
-  }
+  static const TCHAR* const Profiles[][4]={
+   {TEXT("ZVoid"),TEXT("ZAstral"),TEXT("ZSovereign"),TEXT("ZEternal")},
+   {TEXT("NyraLunar"),TEXT("NyraAscendant"),TEXT("NyraEclipse"),TEXT("NyraEternal")},
+   {TEXT("MorvellaCrimson"),TEXT("MorvellaSoul"),TEXT("MorvellaAscendant"),TEXT("MorvellaFinal")},
+   {TEXT("DomHeaven"),TEXT("DomInfernal"),TEXT("DomAbyss"),TEXT("DomHellvoid")}
+  };
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const int32 Index=static_cast<int32>(God)-1;
+  if(Index>=0&&Index<UE_ARRAY_COUNT(Profiles))Profile=Profiles[Index][Phase-1];
   if(Profile)
   {
    const FString Name=FString(TEXT("M_MF_AuraPreview_"))+Profile;
