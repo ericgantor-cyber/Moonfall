@@ -40,7 +40,10 @@ def validate_profiles():
         if not 0 <= roughness <= 1 or metallic not in (0.0, 1.0):
             raise ValueError("Invalid PBR values: " + name)
 
-def main():
+TIERS = {"flat": "M_MF_Preview_", "detail": "M_MF_DetailPreview_",
+         "roughness": "M_MF_RoughnessPreview_", "bump": "M_MF_BumpPreview_"}
+
+def generate(quality):
     import unreal
     validate_profiles()
     assets = unreal.EditorAssetLibrary
@@ -48,7 +51,7 @@ def main():
     edit = unreal.MaterialEditingLibrary
     assets.make_directory(PACKAGE)
     for name, color, roughness, metallic in PROFILES:
-        asset_name = "M_MF_BumpPreview_" + name
+        asset_name = TIERS[quality] + name
         path = PACKAGE + "/" + asset_name
         if assets.does_asset_exist(path):
             unreal.log("Existing material preserved: " + path)
@@ -62,72 +65,75 @@ def main():
                 mat, unreal.MaterialExpressionVectorParameter, -450, -180)
             tint.set_editor_property("parameter_name", unreal.Name("Color"))
             tint.set_editor_property("default_value", unreal.LinearColor(*color, 1.0))
+            nodes = [(tint, unreal.MaterialProperty.MP_BASE_COLOR)]
             frequency, amplitude = DETAIL[name]
-            position = edit.create_material_expression(
-                mat, unreal.MaterialExpressionWorldPosition, -900, -420)
-            detail = edit.create_material_expression(
-                mat, unreal.MaterialExpressionCustom, -600, -420)
-            detail.set_editor_property("description", "Bounded world-space surface variation")
-            detail.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-            # Fade variation when its spatial frequency is too high for the
-            # pixel footprint; avoid distant shimmer without extra textures.
-            anisotropy = 0.12 if name == "DarkWood" else 1.0
-            detail.set_editor_property("code", """
-float3 p = Position.xyz * %s * float3(1.0, 1.0, %s);
-float footprint = max(length(ddx(p)), length(ddy(p)));
-float fade = 1.0 - smoothstep(0.35, 1.2, footprint);
-float pattern = sin(p.x + 0.7 * sin(p.z)) * sin(p.y + 0.6 * cos(p.z));
-return 1.0 + pattern * fade * %s;
-""" % (frequency, anisotropy, amplitude))
-            entry = unreal.CustomInput()
-            entry.set_editor_property("input_name", unreal.Name("Position"))
-            detail.set_editor_property("inputs", [entry])
-            shaded = edit.create_material_expression(
-                mat, unreal.MaterialExpressionMultiply, -160, -180)
-            for source, target, pin in ((position, detail, "Position"),
-                                        (tint, shaded, "A"), (detail, shaded, "B")):
-                if not edit.connect_material_expressions(source, "", target, pin):
-                    raise RuntimeError("Detail connection failed: " + name + " " + pin)
-            nodes = [(shaded, unreal.MaterialProperty.MP_BASE_COLOR)]
-            # Perturb the geometric world normal using the screen-space
-            # gradient of the filtered height signal. No mesh displacement.
-            mat.set_editor_property("tangent_space_normal", False)
-            geometric = edit.create_material_expression(
-                mat, unreal.MaterialExpressionVertexNormalWS, -900, 380)
-            bump = edit.create_material_expression(
-                mat, unreal.MaterialExpressionCustom, -160, 380)
-            bump.set_editor_property("description", "Bounded surface gradient normal")
-            bump.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-            bump.set_editor_property("code", """
-float3 n = normalize(Geometric);
-float3 dx = ddx(Position);
-float3 dy = ddy(Position);
-float3 r1 = cross(dy, n);
-float3 r2 = cross(n, dx);
-float det = dot(dx, r1);
-if (abs(det) < 0.00001) return n;
-float3 gradient = (r1 * ddx(Height) + r2 * ddy(Height)) / det;
-gradient -= n * dot(n, gradient);
-gradient *= min(1.0, 0.18 / max(length(gradient), 0.00001));
-return normalize(n - gradient);
-""")
-            inputs = []
-            for pin in ("Geometric", "Position", "Height"):
+            if quality != "flat":
+                position = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionWorldPosition, -900, -420)
+                detail = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionCustom, -600, -420)
+                detail.set_editor_property("description", "Bounded world-space surface variation")
+                detail.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+                # Fade variation when its spatial frequency is too high for the
+                # pixel footprint; avoid distant shimmer without extra textures.
+                anisotropy = 0.12 if name == "DarkWood" else 1.0
+                detail.set_editor_property("code", """
+    float3 p = Position.xyz * %s * float3(1.0, 1.0, %s);
+    float footprint = max(length(ddx(p)), length(ddy(p)));
+    float fade = 1.0 - smoothstep(0.35, 1.2, footprint);
+    float pattern = sin(p.x + 0.7 * sin(p.z)) * sin(p.y + 0.6 * cos(p.z));
+    return 1.0 + pattern * fade * %s;
+    """ % (frequency, anisotropy, amplitude))
                 entry = unreal.CustomInput()
-                entry.set_editor_property("input_name", unreal.Name(pin))
-                inputs.append(entry)
-            bump.set_editor_property("inputs", inputs)
-            # Convert the filtered detail signal into a small height in cm.
-            height = edit.create_material_expression(
-                mat, unreal.MaterialExpressionMultiply, -450, 380)
-            height.set_editor_property("const_b", 2.0)
-            for source, target, pin in (
-                (detail, height, "A"), (height, bump, "Height"),
-                (position, bump, "Position"), (geometric, bump, "Geometric"),
-            ):
-                if not edit.connect_material_expressions(source, "", target, pin):
-                    raise RuntimeError("Bump connection failed: " + name + " " + pin)
-            nodes.append((bump, unreal.MaterialProperty.MP_NORMAL))
+                entry.set_editor_property("input_name", unreal.Name("Position"))
+                detail.set_editor_property("inputs", [entry])
+                shaded = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionMultiply, -160, -180)
+                for source, target, pin in ((position, detail, "Position"),
+                                            (tint, shaded, "A"), (detail, shaded, "B")):
+                    if not edit.connect_material_expressions(source, "", target, pin):
+                        raise RuntimeError("Detail connection failed: " + name + " " + pin)
+                nodes = [(shaded, unreal.MaterialProperty.MP_BASE_COLOR)]
+            if quality == "bump":
+                # Perturb the geometric world normal using the screen-space
+                # gradient of the filtered height signal. No mesh displacement.
+                mat.set_editor_property("tangent_space_normal", False)
+                geometric = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionVertexNormalWS, -900, 380)
+                bump = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionCustom, -160, 380)
+                bump.set_editor_property("description", "Bounded surface gradient normal")
+                bump.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+                bump.set_editor_property("code", """
+    float3 n = normalize(Geometric);
+    float3 dx = ddx(Position);
+    float3 dy = ddy(Position);
+    float3 r1 = cross(dy, n);
+    float3 r2 = cross(n, dx);
+    float det = dot(dx, r1);
+    if (abs(det) < 0.00001) return n;
+    float3 gradient = (r1 * ddx(Height) + r2 * ddy(Height)) / det;
+    gradient -= n * dot(n, gradient);
+    gradient *= min(1.0, 0.18 / max(length(gradient), 0.00001));
+    return normalize(n - gradient);
+    """)
+                inputs = []
+                for pin in ("Geometric", "Position", "Height"):
+                    entry = unreal.CustomInput()
+                    entry.set_editor_property("input_name", unreal.Name(pin))
+                    inputs.append(entry)
+                bump.set_editor_property("inputs", inputs)
+                # Convert the filtered detail signal into a small height in cm.
+                height = edit.create_material_expression(
+                    mat, unreal.MaterialExpressionMultiply, -450, 380)
+                height.set_editor_property("const_b", 2.0)
+                for source, target, pin in (
+                    (detail, height, "A"), (height, bump, "Height"),
+                    (position, bump, "Position"), (geometric, bump, "Geometric"),
+                ):
+                    if not edit.connect_material_expressions(source, "", target, pin):
+                        raise RuntimeError("Bump connection failed: " + name + " " + pin)
+                nodes.append((bump, unreal.MaterialProperty.MP_NORMAL))
             for index, (param, value, output) in enumerate((
                 ("Roughness", roughness, unreal.MaterialProperty.MP_ROUGHNESS),
                 ("Metallic", metallic, unreal.MaterialProperty.MP_METALLIC),
@@ -136,7 +142,7 @@ return normalize(n - gradient);
                     mat, unreal.MaterialExpressionScalarParameter, -450, index * 150)
                 scalar.set_editor_property("parameter_name", unreal.Name(param))
                 scalar.set_editor_property("default_value", value)
-                if param == "Roughness":
+                if param == "Roughness" and quality in ("roughness", "bump"):
                     # Reuse the filtered tint variation rather than sampling a
                     # second pattern. Keep the result physically bounded.
                     variation = edit.create_material_expression(
@@ -166,7 +172,15 @@ return normalize(n - gradient);
         except Exception:
             unreal.log_error("Inspect incomplete newly created material: " + path)
             raise
-    unreal.log("PBR preview palette generated; no existing meshes reassigned.")
+    unreal.log(quality + " PBR preview palette generated; no existing meshes reassigned.")
+
+
+def main(qualities=tuple(TIERS)):
+    qualities = tuple(qualities)
+    if not qualities or any(q not in TIERS for q in qualities) or len(set(qualities)) != len(qualities):
+        raise ValueError("Choose distinct supported material tiers.")
+    for quality in qualities:
+        generate(quality)
 
 if __name__ == "__main__":
     main()
