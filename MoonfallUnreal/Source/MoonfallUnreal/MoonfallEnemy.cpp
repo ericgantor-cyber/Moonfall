@@ -1707,6 +1707,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     DungeonBossAttackWarningDuration = FMath::Clamp(CurrentWindup, 0.1f, 5.f);
     bDungeonBossAttackDodgeOnly = false;
    }
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
   } else {
    bComboSecondHitActive = false;
   }
@@ -2506,6 +2507,9 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
     bDungeonBossAttackDodgeOnly = BossSpecialMove == 2
       || BossSpecialMove == 3 || BossSpecialMove == 5;
    }
+   // Publish the visual cue on the commitment tick, after defense flags
+   // are initialized and before any Blueprint callback can interrupt it.
+   RefreshAttackTellMarker(Now, Hero->bReduceMotion);
    if (ActiveGuardianFootprint >= 0) {
     OnDungeonBossAttackTelegraphed(FName(TEXT("Guardian")),
       FName(UTF8_TO_TCHAR(MoonfallGuardianFootprint::Name(
