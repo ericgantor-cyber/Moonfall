@@ -2742,7 +2742,7 @@ int main() {
       const float Base=SpecializedRecovery(General,Specialty,false,Mastered);
       const float Generic=SpecializedRecovery(General,Specialty,true,Mastered);
       const float Dedicated=SpecializedRecovery(General,Specialty,true,Mastered,true);
-      const float Expected=Generic-(Specialty>=24?5.f:0.f);
+      const float Expected=Generic-(Specialty>=36?8.f:Specialty>=24?5.f:Specialty>=12?2.f:0.f);
       assert(Dedicated==(Expected<30.f?30.f:Expected));
       assert(BenefitsFromKit(General,Specialty,Mastered,true)==(Dedicated<Base));
       assert(SpecializedRecovery(General,Specialty,false,Mastered,true)==Base);
