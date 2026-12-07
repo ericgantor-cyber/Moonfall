@@ -2489,6 +2489,7 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto Recipe=ForgeRecipe(R);
     const int32 Owned=Hero->GetLooseRuneCount(int(R));
     const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
+        Quote.MaterialPlan.Valid?FString::Printf(TEXT("Chain: %d salvage | %d prep crafts"),Quote.MaterialPlan.TotalSalvage,Quote.MaterialPlan.PrerequisiteCrafts):
         FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Owned);
     DrawText(CostLine,FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
     if(Recipe.Copies>0){
