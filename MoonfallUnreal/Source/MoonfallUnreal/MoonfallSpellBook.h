@@ -530,6 +530,27 @@ inline constexpr int None = -1;
 inline constexpr int SageEntryCount=12,SagePage=10,SageRowActionBase=20;
 constexpr bool IsSageEntry(int Entry){return Entry>=6&&Entry<SageEntryCount;}
 constexpr int SageTechniqueId(int Entry){return IsSageEntry(Entry)?Entry-5:0;}
+constexpr bool LearnedSage(int Id,unsigned Mask){return Id>=1&&Id<=6&&(Mask&(1u<<(Id-1)))!=0;}
+constexpr int LearnedSageAt(int Row,unsigned Mask){
+ if(Row<0)return 0;
+ for(int Id=1;Id<=6;++Id)if(LearnedSage(Id,Mask)&&Row--==0)return Id;
+ return 0;
+}
+constexpr int NormalizeLearnedEntry(int Entry,unsigned Mask){
+ if(Entry>=0&&Entry<SpellCount)return Entry;
+ if(LearnedSage(SageTechniqueId(Entry),Mask))return Entry;
+ const int First=LearnedSageAt(0,Mask);
+ return First>0?First+5:0;
+}
+constexpr int StepLearnedEntry(int Entry,int Direction,unsigned Mask){
+ Entry=NormalizeLearnedEntry(Entry,Mask);
+ if(Direction!=1&&Direction!=-1)return Entry;
+ for(int Next=Entry+Direction;Next>=0&&Next<SageEntryCount;Next+=Direction)
+  if(Next<SpellCount||LearnedSage(SageTechniqueId(Next),Mask))return Next;
+ return Entry;
+}
+static_assert(LearnedSageAt(0,32u)==6&&StepLearnedEntry(5,1,32u)==11);
+static_assert(NormalizeLearnedEntry(6,0u)==0&&StepLearnedEntry(5,1,0u)==5);
 constexpr int TechniqueSchool(int Id){
  switch(Id){case 1:return 1;case 2:return 4;case 3:return 0;case 4:return 5;case 5:return 2;case 6:return 5;default:return -1;}
 }

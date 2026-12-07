@@ -4215,6 +4215,10 @@ void AMoonfallHeroPawn::ToggleSpellBookShortcut()
 }
 
 // The grimoire is still an inventory page for the B/Select and mouse tabs.
+unsigned AMoonfallHeroPawn::GetLearnedSageMask() const{
+ unsigned Mask=0;for(int Id=1;Id<=6;++Id)if(HasSageTechnique(Id))Mask|=1u<<(Id-1);
+ return Mask;
+}
 void AMoonfallHeroPawn::ToggleSpellBook()
 {
  if (bTalentWebOpen) return;
@@ -4223,7 +4227,7 @@ void AMoonfallHeroPawn::ToggleSpellBook()
  bSpellBookOpen = !bSpellBookOpen;
  if (bSpellBookOpen) {
   bCharacterStatsOpen = false;
-  SpellBookSelection = FMath::Clamp(SpellBookSelection, 0, MoonfallSpellBook::SageEntryCount - 1);
+  SpellBookSelection = MoonfallSpellBook::NormalizeLearnedEntry(SpellBookSelection,GetLearnedSageMask());
   RecordFirstlightAction(MoonfallFirstlightTutorial::EAction::OpenSpellbook);
  }
  bInventoryScrollbarDragging = false;
@@ -4284,11 +4288,18 @@ bool AMoonfallHeroPawn::HandleSpellBookPointer()
  if (Hit == MoonfallSpellBook::None) return false;
  if (Hit == MoonfallSpellBook::Tab) ToggleSpellBook();
  else if (Hit == MoonfallSpellBook::Close) ToggleSpellBook();
- else if (Hit == MoonfallSpellBook::SagePage) SpellBookSelection=bSagePage?0:6;
+ else if (Hit == MoonfallSpellBook::SagePage){
+  const int First=MoonfallSpellBook::LearnedSageAt(0,GetLearnedSageMask());
+  if(bSagePage)SpellBookSelection=0;
+  else if(First>0)SpellBookSelection=First+5;
+ }
  else if (Hit == MoonfallSpellBook::EquipLeft) EquipSpellBookSelection(true);
  else if (Hit == MoonfallSpellBook::EquipRight) EquipSpellBookSelection(false);
  else if (bSagePage&&Hit>=MoonfallSpellBook::SageRowActionBase&&Hit<MoonfallSpellBook::SageRowActionBase+6)
-  SpellBookSelection=Hit-MoonfallSpellBook::SageRowActionBase+6;
+ {
+  const int Id=MoonfallSpellBook::LearnedSageAt(Hit-MoonfallSpellBook::SageRowActionBase,GetLearnedSageMask());
+  if(Id>0)SpellBookSelection=Id+5;
+ }
  else if (MoonfallSpellBook::IsValid(Hit)) SpellBookSelection = Hit;
  return true;
 }
@@ -6710,7 +6721,7 @@ void AMoonfallHeroPawn::OptionsUp() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Max(0, SpellBookSelection - 1);
+   SpellBookSelection = MoonfallSpellBook::StepLearnedEntry(SpellBookSelection,-1,GetLearnedSageMask());
    return;
   }
   if (bCharacterStatsOpen) {
@@ -6762,7 +6773,7 @@ void AMoonfallHeroPawn::OptionsDown() {
  }
  if (bInventoryOpen) {
   if (bSpellBookOpen) {
-   SpellBookSelection = FMath::Min(MoonfallSpellBook::SageEntryCount - 1, SpellBookSelection + 1);
+   SpellBookSelection = MoonfallSpellBook::StepLearnedEntry(SpellBookSelection,1,GetLearnedSageMask());
    return;
   }
   if (bCharacterStatsOpen) {

@@ -1,3 +1,4 @@
+#include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallSpellBook.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallGeneratedRecipes.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallOceanCrafting.h"
 #include "../MoonfallUnreal/Source/MoonfallUnreal/MoonfallProfessionProgress.h"
@@ -263,6 +264,21 @@ int main(){
    const int First=O::FormulaId(F,0);
    const int Next=O::BrowseLearned(First,4000,Known);
    assert(Next>=0&&Known(Next)&&O::FormulaFamily(Next)==F);
+  }
+ }
+ {
+  namespace S=MoonfallSpellBook;
+  for(unsigned Mask=0;Mask<64;++Mask){
+   int N=0;for(int Id=1;Id<=6;++Id)if(Mask&(1u<<(Id-1)))assert(S::LearnedSageAt(N++,Mask)==Id);
+   assert(S::LearnedSageAt(N,Mask)==0);
+   for(int Entry=-1;Entry<=12;++Entry){
+    const int Normal=S::NormalizeLearnedEntry(Entry,Mask);
+    assert(S::IsValid(Normal)||S::LearnedSage(S::SageTechniqueId(Normal),Mask));
+    for(int Direction:{-1,1}){
+     const int Next=S::StepLearnedEntry(Entry,Direction,Mask);
+     assert(S::IsValid(Next)||S::LearnedSage(S::SageTechniqueId(Next),Mask));
+    }
+   }
   }
  }
  return 0;
