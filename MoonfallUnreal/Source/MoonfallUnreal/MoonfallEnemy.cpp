@@ -731,8 +731,9 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  RefreshDivineFeathers(true,bReduceMotion,Step);
 }
 
-void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
+void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography)
 {
+ const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
  const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineWings)&&
     DivineWings->IsVisible()&&IsValid(DivineOrnament)&&
     FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()&&
@@ -767,6 +768,7 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
   AddInstanceComponent(DivineTrails);
   DivineTrails->RegisterComponent();
  }
+ if(!DivineTrails->IsRegistered()){DivineTrails->SetVisibility(false);return;}
  if(DivineTrails->GetMaterial(0)!=Material)DivineTrails->SetMaterial(0,Material);
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  const int32 PerSide=Phase+2;
@@ -791,8 +793,9 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
   const FTransform& WingTransform=Wing->GetComponentTransform();
   if(WingTransform.ContainsNaN()){DivineTrails->SetVisibility(false);return;}
   const FVector Position=WingTransform.TransformPosition(FVector(-30.f-40.f*Progress,
-    Sign*Spans[Index]*(0.35f+0.55f*Progress),35.f+25.f*Progress));
-  const float Size=0.035f*(1.f-0.65f*Progress);
+    Sign*Spans[Index]*(0.35f+0.55f*Progress)*Motion.TrailLength,35.f+25.f*Progress));
+  if(Position.ContainsNaN()){DivineTrails->SetVisibility(false);return;}
+  const float Size=0.035f*(1.f-0.65f*Progress)*Motion.TrailSize;
   const FTransform Pose(WingTransform.GetRotation(),Position,FVector(Size*3.f,Size,Size));
   if(!DivineTrails->UpdateInstanceTransform(I,Pose,true,I==Count-1,true))
   {DivineTrails->SetVisibility(false);return;}
@@ -800,8 +803,9 @@ void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
  DivineTrails->SetVisibility(true);
 }
 
-void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
+void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion,const MoonfallDivineCombatVisual::ParticlePose* Choreography)
 {
+ const auto Motion=Choreography?*Choreography:MoonfallDivineCombatVisual::ParticlePose{};
  const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineOrnament)&&
     DivineOrnament->IsVisible()&&FMath::IsFinite(Health)&&Health>0.f&&
     !IsActorBeingDestroyed()&&GetNetMode()!=NM_DedicatedServer&&
@@ -831,9 +835,11 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
   DivineEmbers->SetCanEverAffectNavigation(false);
   DivineEmbers->SetCastShadow(false);
   DivineEmbers->SetMaterial(0,Material);
+  DivineEmbers->SetVisibility(false);
   AddInstanceComponent(DivineEmbers);
   DivineEmbers->RegisterComponent();
  }
+ if(!DivineEmbers->IsRegistered()){DivineEmbers->SetVisibility(false);return;}
  if(DivineEmbers->GetMaterial(0)!=Material)DivineEmbers->SetMaterial(0,Material);
  const int32 Phase=FMath::Clamp(BossPhase,1,4);
  const int32 Count=4+2*Phase;
@@ -847,9 +853,9 @@ void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
  {
   const float Angle=2.f*PI*float(I)/float(Count)+Clock*(18.f*PI/120.f);
   const float Rise=FMath::Fmod(Clock*0.5f+float(I)/float(Count),1.f);
-  const float Radius=28.f+8.f*Rise;
-  const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f);
-  const float Size=0.025f+0.015f*(1.f-Rise);
+  const float Radius=(28.f+8.f*Rise)*Motion.EmberRadius;
+  const FVector Position(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,10.f+Rise*45.f*Motion.EmberRise);
+  const float Size=(0.025f+0.015f*(1.f-Rise))*Motion.EmberSize;
   const FTransform Pose(FRotator(0.f,Angle*180.f/PI,0.f),Position,FVector(Size,Size,Size*2.f));
   if(!DivineEmbers->UpdateInstanceTransform(I,Pose,false,I==Count-1,true))
   {DivineEmbers->SetVisibility(false);return;}
@@ -1583,8 +1589,23 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
   return;
  }
  RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion);
- RefreshDivineEmbers(true,Hero->bReduceMotion);
- RefreshDivineTrails(true,Hero->bReduceMotion);
+ // One shared sample drives both effects. No extra tick, clock or particle allocation.
+ MoonfallDivineCombatVisual::ParticlePose ParticleMotion;
+ if(bBoss&&!Hero->bReduceMotion&&ActorHasTag(FName(TEXT("MoonfallDivineCombatPosePreview")))&&
+    (ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")))||ActorHasTag(FName(TEXT("MoonfallDivineEmberPreview")))))
+ {
+  const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+  const bool bTransition=IsDivinePhaseTransition(Now);
+  const auto Snapshot=bTransition?FMoonfallDivinePoseSnapshot{}:GetDivinePoseSnapshot(false);
+  const auto& A=Snapshot.Combat;
+  const auto& R=Snapshot.Recovery;
+  const float Energy=bTransition?MoonfallDivineTransitionVisual::Sample(static_cast<int>(God),
+     BossPhaseMessageUntil-Now,MoonfallBossPhase::TransitionSeconds,false).Energy:0.f;
+  ParticleMotion=MoonfallDivineCombatVisual::SampleParticles(God,
+     {A.Charge,A.Brace,A.Reach,A.Sweep,A.Lift},{R.Release,R.Settle,R.Recoil},Energy,false);
+ }
+ RefreshDivineEmbers(true,Hero->bReduceMotion,&ParticleMotion);
+ RefreshDivineTrails(true,Hero->bReduceMotion,&ParticleMotion);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
