@@ -45,6 +45,41 @@ int main(){
  assert(SampleRecovery(O::Interrupted,0.f,false).Recoil==1.f);
  assert(SampleRecovery(O::ResolvedOutside,0.2f,false).Settle>0.f);
  assert(SampleRecovery(O::None,0.f,false).Release==0.f);
+ // Every canonical move supports distinct, bounded recovery, including
+ // neutral invalid/reduced-motion states and exact endpoint expiry.
+ for(God G:{God::Z,God::Nyra,God::Morvella,God::Dom}){
+  for(int I=0;I<(G==God::Dom?12:8);++I){
+   const auto M=Moves(G)[I];
+   for(O Outcome:{O::ResolvedInside,O::ResolvedOutside,O::Interrupted}){
+    const float Duration=Outcome==O::Interrupted?0.25f:0.45f;
+    for(int J=0;J<=1000;++J){
+     const float T=Duration*float(J)/1000.f;
+     const auto P=SampleRecovery(G,M,Outcome,T,false);
+     for(float W:{P.Release,P.Settle,P.Recoil})assert(W>=0.f&&W<=1.f);
+     const auto Static=SampleRecovery(G,M,Outcome,T,true);
+     assert(Static.Release==0.f&&Static.Settle==0.f&&Static.Recoil==0.f);
+    }
+    const auto End=SampleRecovery(G,M,Outcome,Duration,false);
+    assert(End.Release==0.f&&End.Settle==0.f&&End.Recoil==0.f);
+   }
+   auto Modified=M;
+   Modified.CasterCentered=!M.CasterCentered;
+   Modified.Inner=M.Inner>0.f?0.f:100.f;
+   const auto A=Sample(G,M,M.Windup*0.5f,M.Windup,false);
+   const auto B=Sample(G,Modified,M.Windup*0.5f,M.Windup,false);
+   assert(A.Reach==B.Reach&&A.Sweep==B.Sweep);
+   assert(SampleRecovery(G,M,O::ResolvedInside,0.f,false).Release==
+          SampleRecovery(G,Modified,O::ResolvedInside,0.f,false).Release);
+   const auto Inside=SampleRecovery(G,M,O::ResolvedInside,0.2f,false);
+   const auto Outside=SampleRecovery(G,M,O::ResolvedOutside,0.2f,false);
+   assert(Inside.Settle>Outside.Settle);
+  }
+ }
+ assert(SampleRecovery(God::Nyra,ZMoves[0],O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::None,ZMoves[0],O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::Z,Invalid,O::Interrupted,0.f,false).Recoil==0.f);
+ assert(SampleRecovery(God::Z,ZMoves[0],O::Interrupted,0.f,false).Recoil!=
+        SampleRecovery(God::Nyra,NyraMoves[0],O::Interrupted,0.f,false).Recoil);
  assert(Count==36);
  assert(Sample(God::Nyra,ZMoves[0],0.5f,1.f,false).Charge==0.f);
  assert(Sample(God::None,ZMoves[0],0.5f,1.f,false).Charge==0.f);
