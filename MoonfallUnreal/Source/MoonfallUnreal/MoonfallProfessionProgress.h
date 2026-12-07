@@ -91,6 +91,14 @@ namespace MoonfallProfessionProgress
  static_assert(TrainingGain(3,3,4,1).RankAfter==2);
  static_assert(TrainingGain(3,3,4,0).DiscoveryRequired);
  static_assert(TrainingGain(3,4,4,1).Actions==0);
+ // Report discovery gating only when an action first banks enough
+ // training for the next rank, not on every subsequent harvest.
+ constexpr bool NewlyBanked(int Id,int Before,int After,int Found){
+  const auto Gain=TrainingGain(Id,Before,After,Found);
+  return Gain.Valid&&Gain.Actions>0&&Gain.DiscoveryRequired&&!Progress(Id,Before,Found).RecipeRequired;
+ }
+ static_assert(NewlyBanked(0,2,3,0)&&!NewlyBanked(0,3,4,0));
+ static_assert(!NewlyBanked(0,2,3,1));
  // Read-only requirements for any target rank. Banked training is preserved,
  // including when discoveries prevent the current rank from advancing.
  struct FRankPlan {
