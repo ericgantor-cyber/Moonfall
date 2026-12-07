@@ -2496,7 +2496,10 @@ void AMoonfallCombatHUD::DrawHUD()
      const FString InputName=FString(ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name));
      const FString InputLine=Quote.Ready()?FString::Printf(TEXT("%d -> %d %s"),Quote.IngredientOwned,Quote.ResultIngredients,*InputName):
          FString::Printf(TEXT("%d/%d %s"),Hero->GetLooseRuneCount(int(Recipe.Input)),Recipe.Copies*Hero->RuneForgeQuantity,*InputName);
-     DrawText(InputLine.Left(PW<400.f?36:58),Quote.Valid&&Quote.MissingIngredients>0?FLinearColor(0.98f,0.73f,0.42f):FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+     const bool bPrep=Quote.MaterialPlan.Valid&&ValidRune(Quote.MaterialPlan.NextPrerequisite);
+     if(bPrep)DrawRect(FLinearColor(0.24f,0.20f,0.34f),L+PW-82.f,T+190.f,74.f,18.f);
+     DrawText(InputLine.Left(bPrep?(PW<400.f?25:42):(PW<400.f?36:58)),Quote.Valid&&Quote.MissingIngredients>0?FLinearColor(0.98f,0.73f,0.42f):FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
+     if(bPrep)DrawText(TEXT("PREP / H"),FLinearColor::White,L+PW-78.f,T+192.f,nullptr,Scale*0.8f);
     }
     else DrawText(FString::Printf(TEXT("Available batch: %d / %d"),Hero->GetAvailableRuneForgeQuantity(),MaxForgeBatch),FLinearColor::White,L+12.f,T+191.f,nullptr,Scale*0.85f);
    }else if(ValidRune(R)){
