@@ -874,9 +874,12 @@ namespace MoonfallOceanCrafting
     // missing materials can be gathered from currently known, ready nodes.
     inline int RecommendGatherableFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,
-        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr){
+        double Now,unsigned Visited,unsigned Discoveries,const MoonfallFishing::FSchoolStock (*Banks)[10]=nullptr,int TrainingTarget=0){
         if(Family<0||Family>=FamilyCount||Rank<1||Rank>10||!std::isfinite(Now)||Now<0.0||C.Materials()<0)return -1;
-        const bool FishReady=!Banks||MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,1).Ready>0;
+        const int CatchRoom=C.CanCatch()?MoonfallOceanGathering::MaxSessionCatches-C.Catches():0;
+        const int FishReady=Banks?MoonfallFishing::ForecastFishingRenewal(*Banks,Now,Visited,MaxBatchCrafts).Ready:MaxBatchCrafts;
+        const int FishSupply=FishReady<CatchRoom?FishReady:CatchRoom;
+        const bool Training=Family<=2&&TrainingTarget>0;
         int Supply[4]{},Owned[4]{};
         for(int I=0;I<4;++I){
             const int Stock=W.RemainingMaterial(I,C);
@@ -888,25 +891,48 @@ namespace MoonfallOceanCrafting
             Owned[I]=Stock;
             Supply[I]=Stock+(Ready<Capacity?Ready:Capacity);
         }
-        int Best=-1,BestMissing=1000,BestOutput=0;
+        int Best=-1,BestMissing=1000,BestOutput=0,BestTraining=0;
+        int Seen[10*MaxBatchCrafts+TreasureSources]{},SeenCount=0;
         const auto Consider=[&](int R){
             if(!Generated(R)||!FormulaKnown(R,Discoveries)||FormulaRank(R)>Rank)return;
             const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
             if(!Q.Valid||Q.Ready()||Q.RankLocked||Q.DiscoveryLocked||Q.HuntLocked||Q.OutputFull)return;
-            const auto Need=BatchRequirements(W,R,1,C);
-            if(!Need.Valid||(Need.FishMissing>0&&(!FishReady||!C.CanCatch()||Need.FishMissing>MoonfallOceanGathering::MaxSessionCatches-C.Catches())))return;
-            int Missing=Need.FishMissing;
-            for(int I=0;I<4;++I){
-                if(Need.Required[I]>Supply[I])return;
-                Missing+=Need.Missing[I];
-            }
-            if(Missing<=0)return;
-            if(Missing<BestMissing||(Missing==BestMissing&&(Q.OutputPerCraft>BestOutput||
-                (Q.OutputPerCraft==BestOutput&&(Best<0||R<Best))))){
-                Best=R;BestMissing=Missing;BestOutput=Q.OutputPerCraft;
+            for(int I=0;I<SeenCount;++I)if(Seen[I]==R)return;
+            if(SeenCount>=10*MaxBatchCrafts+TreasureSources)return;
+            Seen[SeenCount++]=R;
+            const int Limit=Training?EmptyStorageBatchLimit(R):1;
+            for(int Quantity=1;Quantity<=Limit;++Quantity){
+                if(Training&&Quantity>TrainingTarget)break;
+                if(BatchRecipe(R)&&MissingBatchSpace(W,R,Quantity,Gear)!=0)break;
+                const auto Need=BatchRequirements(W,R,Quantity,C);
+                if(!Need.Valid||Need.FishMissing>FishSupply)break;
+                int Missing=Need.FishMissing;
+                bool Fits=true;
+                for(int I=0;I<4;++I){
+                    if(Need.Required[I]>Supply[I]){Fits=false;break;}
+                    Missing+=Need.Missing[I];
+                }
+                if(!Fits)break;
+                if(Missing<=0)continue;
+                const int Progress=Training?Quantity:0,Output=Q.OutputPerCraft*Quantity;
+                if(Progress>BestTraining||(Progress==BestTraining&&(Missing<BestMissing||
+                    (Missing==BestMissing&&(Output>BestOutput||(Output==BestOutput&&(Best<0||R<Best))))))){
+                    Best=R;BestTraining=Progress;BestMissing=Missing;BestOutput=Output;
+                }
             }
         };
-        for(int Tier=1;Tier<=Rank;++Tier)Consider(AffordableRankFormula(Family,Tier,Supply,Owned));
+        for(int Tier=1;Tier<=Rank;++Tier){
+            const int R=AffordableRankFormula(Family,Tier,Supply,Owned);
+            if(R<0)continue;
+            Consider(R);
+            if(!Training)continue;
+            const int Limit=EmptyStorageBatchLimit(R);
+            for(int Quantity=2;Quantity<=Limit&&Quantity<=TrainingTarget;++Quantity){
+                int PerCraft[4]{},PerOwned[4]{};
+                for(int I=0;I<4;++I){PerCraft[I]=Supply[I]/Quantity;PerOwned[I]=Owned[I]/Quantity;}
+                Consider(AffordableRankFormula(Family,Tier,PerCraft,PerOwned));
+            }
+        }
         const unsigned Learned=LearnedTreasureMask(Family,Rank,Discoveries);
         for(int Source=0;Source<TreasureSources;++Source)
             if(Learned&(1u<<Source))Consider(TreasureFormula(Family,Source));
@@ -949,7 +975,7 @@ namespace MoonfallOceanCrafting
             }
         }
         for(int I=0;I<Count;++I){
-            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks);
+            const int Recipe=RecommendGatherableFormula(Family,Rank,HuntRank,W,C,Gear,Times[I],Visited,Discoveries,Banks,TrainingTarget);
             if(Recipe>=0)return {Recipe,Times[I]-Now};
         }
         return {};
