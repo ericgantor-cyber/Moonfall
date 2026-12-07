@@ -125,6 +125,13 @@ namespace MoonfallAquaticTactics
         return std::isfinite(Now)&&Now>=0.0&&std::isfinite(AttackAt)
             &&std::isfinite(RecoveryUntil)&&Now<RecoveryUntil&&AttackAt==RecoveryUntil;
     }
+    // Brief hit reactions may suspend movement without erasing a genuine
+    // recovery. Posture breaks and longer independent delays supersede it.
+    inline bool PreserveRecoveryDuringFlinch(double Now,double AttackAt,double RecoveryUntil,
+                                              double MinimumReadyAt,bool PostureBroken) {
+        return !PostureBroken&&ResolvedRecovery(Now,AttackAt,RecoveryUntil)
+            &&std::isfinite(MinimumReadyAt)&&MinimumReadyAt<=RecoveryUntil;
+    }
     // Only completed attacks cause a retreat or brace; acquisition delays
     // still permit approaching. Never reposition during committed windup.
     constexpr bool MayReposition(bool SightClear,bool Recovering,bool WindingUp) {
