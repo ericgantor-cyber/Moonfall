@@ -81,6 +81,8 @@ namespace MoonfallOceanGathering
                     if(P.NextSeconds<0.0||Delay<P.NextSeconds)P.NextSeconds=Delay;
                 }
             }
+            const int Capacity=MaxMaterialPerType-Harvested[Type];
+            if(P.ReadyNodes>Capacity)P.ReadyNodes=Capacity;
             return P;
         }
         bool ValidTrophies() const {
