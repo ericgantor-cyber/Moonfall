@@ -472,18 +472,29 @@ namespace MoonfallOceanCrafting
         if(!Q.RankLocked&&!Q.HuntLocked&&!Q.DiscoveryLocked)Q.Available=BatchRecipe(Recipe)?W.BatchCount(Recipe,C,Gear):int(W.CanCraft(Recipe,C,Gear));
         return Q;
     }
-    // At most ten quotes on explicit user input; never scan the catalog.
-    // Prefer the largest ready output, breaking ties by minimum material cost.
+    // Explicit smart selection considers affordable batches, not just one
+    // craft. At most 50 candidates; no catalog scan, spending or auto-craft.
+    // Maximize total ready output, then minimize total material expenditure.
     inline int RecommendFormula(int Family,int Rank,int HuntRank,const FWorkshop& W,
         const MoonfallOceanGathering::FCollection& C,const MoonfallAquaticRewards::FSessionGear& Gear,unsigned Discoveries=1023u){
-        if(Family<0||Family>=7||Rank<1||Rank>10)return -1;
-        int Stock[4]{};for(int I=0;I<4;++I)Stock[I]=W.RemainingMaterial(I,C);
-        int Best=-1,Yield=0;
+        if(Family<0||Family>=FamilyCount||Rank<1||Rank>10)return -1;
+        int Stock[4]{};
+        for(int I=0;I<4;++I){Stock[I]=W.RemainingMaterial(I,C);if(Stock[I]<0)return -1;}
+        int Best=-1,BestOutput=0,BestCost=0;
         for(int Tier=1;Tier<=Rank;++Tier){
-            const int R=AffordableRankFormula(Family,Tier,Stock);
-            if(R<0)continue;
-            const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
-            if(Q.Ready()&&Q.OutputPerCraft>Yield){Best=R;Yield=Q.OutputPerCraft;}
+            for(int Quantity=1;Quantity<=MaxBatchCrafts;++Quantity){
+                int PerCraft[4]{};
+                for(int I=0;I<4;++I)PerCraft[I]=Stock[I]/Quantity;
+                const int R=AffordableRankFormula(Family,Tier,PerCraft);
+                if(R<0)continue;
+                const auto Q=Quote(W,R,Rank,HuntRank,C,Gear,Discoveries);
+                if(!Q.Ready()||Q.Available<Quantity)continue;
+                const int Output=Q.OutputPerCraft*Q.Available;
+                int Cost=0;for(int I=0;I<4;++I)Cost+=MaterialCost(R,I)*Q.Available;
+                if(Output>BestOutput||(Output==BestOutput&&(Cost<BestCost||(Cost==BestCost&&R<Best)))){
+                    Best=R;BestOutput=Output;BestCost=Cost;
+                }
+            }
         }
         return Best;
     }
