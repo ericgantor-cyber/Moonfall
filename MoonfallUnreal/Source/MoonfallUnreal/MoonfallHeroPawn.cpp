@@ -393,13 +393,17 @@ void AMoonfallHeroPawn::ToggleRunePanel(){
  ClearRingPointerDrag();ClearRingNavigationFocus();bInventoryScrollbarDragging=false;
  RunePanelInstance=IsInventorySelectionVisible()?GetBagItemInstanceId(InventorySelection):0;
  RunePrepBookmark.Clear();
- RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;bRuneCraftableOnly=false;
+ RunePanelSocket=0;RunePanelChoice=0;RuneForgeQuantity=1;bRuneForgeMode=GetRunePanelSocketColor(0)==0;bRuneCraftableOnly=false;bRuneFormulaMode=false;
  if(bRuneForgeMode)RunePanelChoice=1;
  RunePanelFeedback.Reset();bRunePanelOpen=true;
 }
 void AMoonfallHeroPawn::StepRunePanelChoice(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
  using namespace MoonfallRuneSockets;
+ if(bRuneFormulaMode){
+  RuneFormulaId=MoonfallGeneratedRecipes::Navigate(RuneFormulaId,Direction,RuneFormulaStep);
+  RunePanelChoice=int32(MoonfallGeneratedRecipes::Decode(RuneFormulaId).Output);RunePanelFeedback.Reset();return;
+ }
  if(bRuneForgeMode&&bRuneCraftableOnly){
   RunePanelChoice=int32(NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,RunePanelChoice,Direction));
   RuneForgeQuantity=CraftableQuantity(RuneForgeQuantity,GetAvailableRuneForgeQuantity());
@@ -433,17 +437,17 @@ void AMoonfallHeroPawn::StepRunePanelSocket(int32 Direction){
 }
 void AMoonfallHeroPawn::ToggleRuneForgeMode(int32 Direction){
  if(!IsRunePanelOpen()||(Direction!=1&&Direction!=-1))return;
- const int32 Mode=bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
- SetRunePanelMode((Mode+3+Direction)%3);
+ const int32 Mode=bRuneFormulaMode?3:bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
+ SetRunePanelMode((Mode+4+Direction)%4);
 }
 void AMoonfallHeroPawn::SetRunePanelMode(int32 Mode){
- if(!IsRunePanelOpen()||Mode<0||Mode>2)return;
- const int32 Previous=bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
+ if(!IsRunePanelOpen()||Mode<0||Mode>3)return;
+ const int32 Previous=bRuneFormulaMode?3:bRuneForgeMode?(bRuneCraftableOnly?2:1):0;
  if(Mode==Previous)return;
  RunePrepBookmark.Clear();
- bRuneForgeMode=Mode!=0;bRuneCraftableOnly=Mode==2;
+ bRuneForgeMode=Mode!=0;bRuneCraftableOnly=Mode==2;bRuneFormulaMode=Mode==3;
  RuneForgeQuantity=1;
- RunePanelChoice=bRuneForgeMode?1:0;
+ RunePanelChoice=bRuneFormulaMode?int32(MoonfallGeneratedRecipes::Decode(RuneFormulaId).Output):bRuneForgeMode?1:0;
  if(bRuneCraftableOnly)
   RunePanelChoice=int32(MoonfallRuneSockets::NextCraftableForgeRecipe(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,0,1));
  RunePanelFeedback.Reset();
@@ -452,6 +456,7 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  if(!IsRunePanelOpen()||!bRuneForgeMode)return;
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes())return;
+ if(bRuneFormulaMode){RuneFormulaStep=MoonfallGeneratedRecipes::NextStep(RuneFormulaStep);RunePanelFeedback.Reset();return;}
  Rune Selection=Rune::Empty;int Count=0;
  const bool Returning=RunePrepBookmark.Active();
  if(Returning){if(!RunePrepBookmark.Return(Selection,Count))return;}
@@ -465,6 +470,17 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
 FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  using namespace MoonfallRuneSockets;
  if(!CanChangeRunes())return TEXT("Action unavailable right now");
+ if(bRuneFormulaMode){
+  const auto Q=MoonfallGeneratedRecipes::Inspect(RuneFormulaId,RuneForgeQuantity,RuneLedger.Bag,GetRunecraftingProgress(),Salvage);
+  if(!Q.Recipe.Valid())return TEXT("Invalid formula");
+  if(Q.MissingRankRecipes>0)return FString::Printf(TEXT("Find %d rank recipes"),Q.MissingRankRecipes);
+  if(GetJewelcraftingRank()<Q.Recipe.RequiredRank)return FString::Printf(TEXT("Requires rank %d"),Q.Recipe.RequiredRank);
+  if(Q.MissingSalvage>0)return FString::Printf(TEXT("Need %d salvage"),Q.MissingSalvage);
+  if(Q.MissingSpace>0)return TEXT("Rune storage full");
+  if(Q.MissingBase>0)return FString::Printf(TEXT("Need %d lower-quality runes"),Q.MissingBase);
+  for(int I=0;I<3;++I)if(Q.MissingCatalysts[I]>0)return FString::Printf(TEXT("Need %d %s"),Q.MissingCatalysts[I],ANSI_TO_TCHAR(Catalog[int(Q.Recipe.Catalyst[I])].Name));
+  return Q.Ready()?FString():FString(TEXT("Formula unavailable"));
+ }
  if(RunePanelChoice<0||RunePanelChoice>=RuneCount)return TEXT("Invalid rune");
  const Rune Choice=static_cast<Rune>(RunePanelChoice);
  ActionStatus Status=ActionStatus::Invalid;
@@ -517,7 +533,7 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
  if(!Blocker.IsEmpty()){RunePanelFeedback=Blocker;return;}
  const int32 BeforeRank=bRuneForgeMode?GetJewelcraftingRank():0;
  const int32 BeforeRecipes=bRuneForgeMode?GetUnlockedRuneRecipeCount():0;
- const bool Ok=bRuneForgeMode?CraftRuneBatch(RunePanelChoice,RuneForgeQuantity):
+ const bool Ok=bRuneFormulaMode?CraftGeneratedRuneFormula(RuneFormulaId,RuneForgeQuantity):bRuneForgeMode?CraftRuneBatch(RunePanelChoice,RuneForgeQuantity):
   ChangeBagRune(GetRunePanelBagIndex(),RunePanelInstance,RunePanelSocket,RunePanelChoice);
  RunePanelFeedback=Ok?(bRuneForgeMode?FString::Printf(TEXT("Crafted %d runes; saved"),RuneForgeQuantity):FString(TEXT("Saved successfully"))):FString(TEXT("Action failed; no change saved"));
  if(Ok&&bRuneForgeMode&&GetJewelcraftingRank()>BeforeRank){
@@ -532,7 +548,7 @@ void AMoonfallHeroPawn::ConfirmRunePanel(){
 }
 MoonfallRuneSockets::ForgeBatchQuote AMoonfallHeroPawn::GetRuneForgeQuote() const{
  using namespace MoonfallRuneSockets;
- if(!CanChangeRunes()||!bRuneForgeMode||RunePanelChoice<=0||RunePanelChoice>=RuneCount)return {};
+ if(!CanChangeRunes()||!bRuneForgeMode||bRuneFormulaMode||RunePanelChoice<=0||RunePanelChoice>=RuneCount)return {};
  return QuoteForgeBatch(RuneLedger.Bag,GetRunecraftingProgress(),Salvage,static_cast<Rune>(RunePanelChoice),RuneForgeQuantity);
 }
 int32 AMoonfallHeroPawn::GetAvailableRuneForgeQuantity() const{
@@ -556,7 +572,7 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
  const float PW=RuneLayout.Width,L=RuneLayout.Left,T=RuneLayout.Top;
  if(X<L||X>L+PW||Y<T||Y>T+280.f)return true;
  if(Y>=T+10.f&&Y<T+40.f&&X>=L+PW-40.f){ToggleRunePanel();return true;}
- if(Y>=T+46.f&&Y<T+78.f){SetRunePanelMode(FMath::Clamp(int32((X-L)*3.f/PW),0,2));return true;}
+ if(Y>=T+46.f&&Y<T+78.f){SetRunePanelMode(FMath::Clamp(int32((X-L)*4.f/PW),0,3));return true;}
  if(Y>=T+86.f&&Y<T+126.f&&bRuneForgeMode){
   if(X>=L+PW-100.f&&X<L+PW-50.f)StepRunePanelSocket(-1);
   else if(X>=L+PW-50.f)StepRunePanelSocket(1);
@@ -568,7 +584,8 @@ bool AMoonfallHeroPawn::HandleRunePanelPointer(){
   return true;
  }
  if(Y>=T+138.f&&Y<T+172.f){if(X<L+45.f)StepRunePanelChoice(-1);else if(X>L+PW-45.f)StepRunePanelChoice(1);return true;}
- if(bRuneForgeMode&&Y>=T+190.f&&Y<T+209.f){OpenRunePrerequisite();return true;}
+ if(bRuneFormulaMode&&Y>=T+126.f&&Y<T+138.f){OpenRunePrerequisite();return true;}
+ if(bRuneForgeMode&&!bRuneFormulaMode&&Y>=T+190.f&&Y<T+209.f){OpenRunePrerequisite();return true;}
  if(Y>=T+210.f&&Y<T+244.f){ConfirmRunePanel();return true;}
  return true;
 }
