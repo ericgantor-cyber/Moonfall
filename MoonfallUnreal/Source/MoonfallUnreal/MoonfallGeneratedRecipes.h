@@ -9,8 +9,9 @@ namespace MoonfallGeneratedRecipes {
  constexpr int OutputCount=RuneCount-1;
  constexpr int TreasureSlots=420,TreasureStart=Count-TreasureSlots;
  constexpr int TreasureKey(int Id){
+  if(Id<TreasureStart||Id>=Count)return -1;
   const int Key=Id-TreasureStart;
-  return Id>=TreasureStart&&Id<Count&&Key%14>=1&&Key%14<=12?Key:-1;
+  return Key%14>=1&&Key%14<=12?Key:-1;
  }
  constexpr int TreasureFormula(int Key){
   return Key>=0&&Key<TreasureSlots&&Key%14>=1&&Key%14<=12?TreasureStart+Key:-1;
