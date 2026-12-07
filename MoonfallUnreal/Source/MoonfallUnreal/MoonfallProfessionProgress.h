@@ -1,4 +1,5 @@
 #pragma once
+#include <limits>
 #include "MoonfallFishing.h"
 #include "MoonfallOceanGathering.h"
 
@@ -117,6 +118,26 @@ namespace MoonfallProfessionProgress
  }
  static_assert(NewlyBanked(0,2,3,0)&&!NewlyBanked(0,3,4,0));
  static_assert(!NewlyBanked(0,2,3,1));
+ // A prospective successful activity uses the same rank rules as the
+ // committed lifetime counters. Zero-action supply crafts never earn XP.
+ struct FActivityForecast {
+  bool Valid=false;
+  int Actions=0,RankBefore=1,RankAfter=1,ActionsToNext=0;
+  int Masteries=0;
+  bool NeedsFolio=false,NewlyNeedsFolio=false;
+ };
+ constexpr FActivityForecast ForecastActivity(int Id,int Before,int Added,int Found){
+  if(Id<0||Id>=TrackCount||Before<0||Added<0||Found<0
+     ||Added>std::numeric_limits<int>::max()-Before)return {};
+  const int After=Before+Added;
+  const auto Old=Progress(Id,Before,Found),New=Progress(Id,After,Found);
+  return {true,Added,Old.Rank,New.Rank,New.Remaining,
+    MasteryGain(Old.Rank,New.Rank),New.RecipeRequired,
+    Added>0&&New.RecipeRequired&&!Old.RecipeRequired};
+ }
+ static_assert(ForecastActivity(3,11,1,3).Masteries==1);
+ static_assert(ForecastActivity(0,2,1,0).NewlyNeedsFolio);
+ static_assert(!ForecastActivity(6,3,0,9).NewlyNeedsFolio);
  // Read-only requirements for any target rank. Banked training is preserved,
  // including when discoveries prevent the current rank from advancing.
  struct FRankPlan {
