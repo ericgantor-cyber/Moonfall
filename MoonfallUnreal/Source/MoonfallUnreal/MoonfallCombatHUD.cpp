@@ -1224,7 +1224,7 @@ void AMoonfallCombatHUD::DrawHUD()
     if(RecipePage==-3){
      Names[0]=TEXT("Inspect selected formula");Names[1]=TEXT("Previous formula");Names[2]=TEXT("Next formula");
      Names[3]=TEXT("Previous same profession");Names[4]=TEXT("Next same profession");
-     Names[5]=TEXT("Jump -4,000");Names[6]=TEXT("Jump +4,000");Names[7]=TEXT("Jump +40,000");Names[8]=TEXT("Back to merchant");
+     Names[5]=TEXT("Jump -4,000");Names[6]=TEXT("Jump +4,000");Names[7]=TEXT("Next profession");Names[8]=TEXT("Back to merchant");
     }else if(RecipePage==-2){
      using namespace MoonfallOceanCrafting;
      for(int32 Row=0;Row<RecipesPerPage;++Row){
