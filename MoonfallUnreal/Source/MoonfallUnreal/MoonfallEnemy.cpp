@@ -1157,7 +1157,8 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
    if (!bValid) return;
    FVector Destination = bClear ? Target : DungeonHomePosition;
    float SpeedScale=1.f;
-   const bool bRecovering=Now<NextAttackAt;
+   const bool bRecovering=MoonfallAquaticTactics::ResolvedRecovery(Now,NextAttackAt,AquaticResolvedRecoveryUntil);
+   if(!bRecovering)AquaticResolvedRecoveryUntil=-1.f;
    const bool bReposition=MoonfallAquaticTactics::MayReposition(bClear,bRecovering,false);
    const bool bPatrol=MoonfallAquaticTactics::MayPatrol(bNativeSwim&&Hero->bWaterSwimming,
        Hero->bInsideAirPocket,bEngaged,float(FMath::Sqrt(TargetHomeSq)))
