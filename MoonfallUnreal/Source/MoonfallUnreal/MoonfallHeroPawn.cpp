@@ -520,13 +520,19 @@ void AMoonfallHeroPawn::OpenRunePrerequisite(){
  }
  Rune Selection=Rune::Empty;int Count=0;
  const bool Returning=RunePrepBookmark.Active();
+ bool Training=false;
  if(Returning){if(!RunePrepBookmark.Return(Selection,Count))return;}
- else if(!RunePrepBookmark.Begin(static_cast<Rune>(RunePanelChoice),RuneForgeQuantity,
-     GetRuneForgeQuote().MaterialPlan,Selection,Count))return;
+ else{
+  const auto Goal=static_cast<Rune>(RunePanelChoice);
+  const auto Quote=GetRuneForgeQuote();
+  Training=RunePrepBookmark.BeginTraining(Goal,RuneForgeQuantity,Quote.TrainingPlan,Selection,Count);
+  if(!Training&&!RunePrepBookmark.Begin(Goal,RuneForgeQuantity,Quote.MaterialPlan,Selection,Count))return;
+ }
  // Explicit navigation only. Keep crafting a separate confirmation.
  bRuneCraftableOnly=false;
  RunePanelChoice=int32(Selection);RuneForgeQuantity=Count;
- RunePanelFeedback=Returning?FString(TEXT("Original recipe restored")):FString(TEXT("Prepare materials | H: return to goal"));
+ RunePanelFeedback=Returning?FString(TEXT("Original recipe restored")):
+     Training?FString(TEXT("Rank training | H: return to goal")):FString(TEXT("Prepare materials | H: return to goal"));
 }
 FString AMoonfallHeroPawn::GetRunePanelActionBlocker() const{
  using namespace MoonfallRuneSockets;
