@@ -41,7 +41,7 @@ bool FMoonfallProfessionProgressTest::RunTest(const FString& Parameters)
   }
  for(int Found=0;Found<=10;++Found)for(int Actions=0;Actions<=100;++Actions){
   const int R=Progress(3,Actions,Found).Rank;
-  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+3*((R-1)/3));
+  TestEqual(TEXT("Meal mastery follows discovered rank"),ProvisionHealPercent(R),30+5*((R-1)/3));
   TestEqual(TEXT("Tonic mastery follows discovered rank"),TonicDurationSeconds(Progress(4,Actions,Found).Rank),120+10*((R-1)/3));
  }
  for(int Rank=1;Rank<=10;++Rank){
