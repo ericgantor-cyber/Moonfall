@@ -93,7 +93,7 @@ public:
  bool DiscoverAquaticCreature(int32 Id) { const bool OK=Sightings.Discover(Id); bProfessionDirty|=OK; return OK; }
  int32 GetAquaticSightingCount() const { return Sightings.Count(); }
  bool HasAquaticSighting(int32 Id) const { return Sightings.Has(Id); }
- bool CollectOceanResource(int32 Id) { const bool OK=HasAuthority() && GetWorld() && Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds()); if(OK&&Id>=MoonfallOceanGathering::BaseNodeCount) Regions.Gather((Id-MoonfallOceanGathering::BaseNodeCount)/4); bProfessionDirty|=OK; return OK; }
+ bool CollectOceanResource(int32 Id) { const bool OK=HasAuthority() && GetWorld() && Gathering.Collect(Id,GetOceanActivity(),GetWorld()->GetTimeSeconds(),GetEffectiveProfessionActions(6)); if(OK&&Id>=MoonfallOceanGathering::BaseNodeCount) Regions.Gather((Id-MoonfallOceanGathering::BaseNodeCount)/4); bProfessionDirty|=OK; return OK; }
  float GetOceanResourceCooldown(int32 Id) const {
   return GetWorld()?float(Gathering.RemainingCooldown(Id,GetWorld()->GetTimeSeconds())):0.f;
  }
@@ -106,10 +106,10 @@ public:
   const bool bSchool=SchoolId>=0 && Schools[SchoolBank(Province)].Take(SchoolId,GetWorld()->GetTimeSeconds());
   const int32 Event=GetOceanActivity();
   const bool bBait=Workshop.Bait>0 && Workshop.Bait<=MoonfallOceanCrafting::BaitCapacity;
-  const int32 Rank=MoonfallFishing::Rank(Gathering.Catches());
+  const int32 Rank=MoonfallFishing::Rank(GetEffectiveProfessionActions(0));
   const int32 Bonus=MoonfallRegionalFishing::TrophyBonus(Province,Rank,bSchool)+(bSchool&&Regions.Complete(Province)?2:0);
-  const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(Gathering.Catches(),bSchool,Event,bBait)+Bonus;
-  const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(Gathering.Catches(),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
+  const bool bTrophy=FMath::RandRange(0,99)<MoonfallFishing::TrophyChance(GetEffectiveProfessionActions(0),bSchool,Event,bBait)+Bonus;
+  const int32 Legendary=bSchool?MoonfallFishing::LegendarySpecies(GetEffectiveProfessionActions(0),SchoolId,Event,FMath::RandRange(0,99),bBait):-1;
   const bool bCaught=Gathering.Catch(Event,FMath::RandRange(0,99),bSchool?MoonfallFishing::SchoolSpecies(SchoolId):MoonfallRegionalFishing::Preferred(Province,Rank),bTrophy,Legendary);
   if(bCaught&&bBait) Workshop.UseBait();
   if(bCaught) Regions.Fish(Province);
@@ -128,15 +128,21 @@ public:
  int32 GetLifetimeSpeciesCount(int32 Id) const { return Gathering.Species(Id); }
  int32 GetOceanMaterialStock(int32 Id) const { return Workshop.RemainingMaterial(Id,Gathering); }
  int32 GetOceanFishCount(int32 Id) const { return Workshop.RemainingSpecies(Id,Gathering); }
- int32 GetOceanGatheringRank() const { return MoonfallOceanGathering::GatheringRank(Gathering.Materials()); }
+ int32 GetOceanGatheringRank() const { return GetProfessionRank(6); }
  int32 GetProfessionActions(int32 Id) const {
   return Id==0?Gathering.Catches():Id==1?Gathering.Material(0):
    Id==2?Gathering.Material(1)+Gathering.Material(2)+Gathering.Material(3):
    Id==3?Workshop.CookingCrafts:Id==4?Workshop.AlchemyCrafts:Id==5?Workshop.SmithingCrafts:
    Id==6?Gathering.Materials():0;
  }
+ int32 GetDiscoveredProfessionRecipes() const {
+  return MoonfallProfessionProgress::ExpeditionRecipes(WreckClaims,CaveClaims,GrottoGear.Claims);
+ }
+ int32 GetEffectiveProfessionActions(int32 Id) const {
+  return MoonfallProfessionProgress::EffectiveActions(GetProfessionActions(Id),Id==0?3:4,GetDiscoveredProfessionRecipes());
+ }
  MoonfallProfessionProgress::FProgress GetProfessionProgress(int32 Id) const {
-  return MoonfallProfessionProgress::Progress(Id,GetProfessionActions(Id));
+  return MoonfallProfessionProgress::Progress(Id,GetProfessionActions(Id),GetDiscoveredProfessionRecipes());
  }
  int32 GetProfessionRank(int32 Id) const {
   return GetProfessionProgress(Id).Rank;
