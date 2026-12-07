@@ -543,6 +543,17 @@ inline ForgeBatchQuote QuoteForgeBatch(const Inventory& Bag,const ForgeProgress&
  }
  return Q;
 }
+// Bounded, wrapping navigation across recipes affordable for one craft.
+// A zero result means no affordable recipe; never silently changes inventory.
+inline Rune NextCraftableForgeRecipe(const Inventory& Bag,const ForgeProgress& P,int Salvage,int Current,int Direction){
+ if(!Bag.Valid()||!P.Valid()||Salvage<0||Current<0||Current>=RuneCount||(Direction!=1&&Direction!=-1))return Rune::Empty;
+ int Choice=Current;
+ for(int I=0;I<RuneCount;++I){
+  Choice=(Choice+RuneCount+Direction)%RuneCount;
+  if(Choice>0&&CanForge(Bag,P,Salvage,static_cast<Rune>(Choice)))return static_cast<Rune>(Choice);
+ }
+ return Rune::Empty;
+}
 inline bool ForgeBatch(Inventory& Bag,ForgeProgress& P,int& Salvage,Rune Output,int Count){
  if(Count<1||Count>AvailableForgeBatch(Bag,P,Salvage,Output))return false;
  Inventory Candidate=Bag;ForgeProgress Progress=P;int Funds=Salvage;
