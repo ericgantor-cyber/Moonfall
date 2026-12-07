@@ -17,14 +17,16 @@ PROFILES = (
     ("SM_MF_Dom_Wings", 220, 185, 90, 7),
 )
 
-def geometry(span, rise, sweep, count, sides=(-1, 1), outer_only=False):
+def geometry(span, rise, sweep, count, sides=(-1, 1), outer_only=False, core_only=False):
+    if outer_only and core_only:
+        raise ValueError("Conflicting wing geometry modes")
     if count < 2 or not sides or any(side not in (-1, 1) for side in sides):
         raise ValueError("Invalid vane count or side")
     if len(set(sides)) != len(sides) or any(not math.isfinite(x) or x <= 0 for x in (span, rise, sweep)):
         raise ValueError("Invalid wing dimensions or duplicate side")
     vertices, faces = [], []
     for side in sides:
-        for index in (range(1) if outer_only else range(count)):
+        for index in (range(1) if outer_only else range(1, count) if core_only else range(count)):
             t = index / (count - 1)
             reach = span * (1.0 - 0.32 * t)
             tip = (-sweep * (0.55 + 0.45*t), side*reach, rise*(1.0-1.5*t))
@@ -92,13 +94,15 @@ def main():
         variants = [(name+suffix, span, rise, sweep, count, sides)
                     for name,span,rise,sweep,count in PROFILES
                     for suffix,sides in (("",(-1,1)),("_L",(-1,)),("_R",(1,)),
-                                         ("_FeatherL",(-1,)),("_FeatherR",(1,)))]
+                                         ("_FeatherL",(-1,)),("_FeatherR",(1,)),
+                                         ("_CoreL",(-1,)),("_CoreR",(1,)))]
         for name,span,rise,sweep,count,sides in variants:
             target=PACKAGE+"/"+name
             if assets.does_asset_exist(target):
                 unreal.log("Preserving existing wing asset: "+target)
                 continue
-            vertices,faces=geometry(span,rise,sweep,count,sides,outer_only="_Feather" in name)
+            vertices,faces=geometry(span,rise,sweep,count,sides,outer_only="_Feather" in name,
+                                    core_only="_Core" in name)
             validate(vertices,faces)
             source=Path(folder)/(name+".obj")
             write_obj(source,vertices,faces)
