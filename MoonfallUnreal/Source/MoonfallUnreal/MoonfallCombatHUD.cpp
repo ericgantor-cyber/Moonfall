@@ -1200,6 +1200,8 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto DetailQuote=bRecipeDetail?IslandPreview->GetOceanRecipeQuote(RecipePage):MoonfallOceanCrafting::FQuote{};
    const bool bWorkshopCombatLocked=bIslandTrader&&RecipePage!=-1&&Hero->IsRecentlyInCombatForAmbientAI();
    const bool bRecipeReady=DetailQuote.Ready()&&!bWorkshopCombatLocked;
+   const bool bProvisionRow=bRecipeDetail&&MoonfallOceanCrafting::MealYield(RecipePage)>0;
+   const auto ProvisionState=bProvisionRow?MoonfallOceanCrafting::CanEatProvision(IslandPreview->GetProvisions(),Hero->Health,Hero->MaxHealth,bWorkshopCombatLocked):MoonfallOceanCrafting::ProvisionReadiness::Invalid;
    const int32 DetailSuggestedQuantity=bRecipeReady&&MoonfallOceanCrafting::Generated(RecipePage)?IslandPreview->GetOceanRecommendedQuantity(RecipePage,DetailQuote):0;
    const bool bFormulaBrowser=RecipePage==-3;
    const bool bFormulaLearned=bFormulaBrowser&&IslandPreview->IsOceanRecipeLearned(Hero->OceanGeneratedRecipe);
@@ -1250,7 +1252,11 @@ void AMoonfallCombatHUD::DrawHUD()
      if(DetailSuggestedQuantity==1)Names[0]+=TEXT(" | suggested");
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
-     if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+%d%% HP) | %d"),IslandPreview->GetProvisionHealPercent(),IslandPreview->GetProvisions());
+     if(bProvisionRow){
+      using MoonfallOceanCrafting::ProvisionReadiness;
+      Names[3]=ProvisionState==ProvisionReadiness::Ready?FString::Printf(TEXT("Eat provision (+%d%% HP) | %d"),IslandPreview->GetProvisionHealPercent(),IslandPreview->GetProvisions()):
+       ProvisionState==ProvisionReadiness::Combat?TEXT("Eat | combat"):ProvisionState==ProvisionReadiness::Empty?TEXT("Eat | no provisions"):ProvisionState==ProvisionReadiness::FullHealth?TEXT("Eat | health full"):TEXT("Eat | unavailable");
+     }
      if(MoonfallOceanCrafting::BatchRecipe(RecipePage)) {
       const auto& Quote=DetailQuote;
       for(int32 Row=MoonfallOceanCrafting::FirstBatchRow(RecipePage);Row<MoonfallOceanCrafting::DetailRowCount(RecipePage);++Row){
@@ -1331,7 +1337,7 @@ void AMoonfallCombatHUD::DrawHUD()
      DrawSelectionRail(X,Y,ActionH);
     DrawHoverFrame(X,Y,ActionW,ActionH);
     const int32 BatchOption=bRecipeDetail?MoonfallOceanCrafting::BatchQuantityForRow(RecipePage,Row):0;
-    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
+    DrawText(Names[Row], (bFormulaBrowser&&Row==0&&!bFormulaLearned) || (bProvisionRow&&Row==3&&ProvisionState!=MoonfallOceanCrafting::ProvisionReadiness::Ready) || (bRecipeDetail && ((Row==0 && !bRecipeReady)||(BatchOption>0&&(bWorkshopCombatLocked||BatchOption>DetailQuote.Available)))) || (!Hero->bResidentMoralMenu && !Hero->bResidentCompanionMenu && !Hero->bResidentMerchantMenu && Row == 1 && !bIslandTrader && (Resident->bAmbientVisitor || Quest == 2))
         ? FLinearColor(0.64f,0.66f,0.72f) : FLinearColor::White,
         X + 11.f, Y + 4.f, nullptr, ActionW<225.f?0.62f:Pitch<40.f?0.75f:1.f);
    }
