@@ -320,6 +320,9 @@ private:
  int32 DivineWingGlowPhase = 0;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineOrnament;
  int32 DisplayedDivineOrnamentPhase = 0;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> DivineCrownGlow;
+ bool bLastCrownAuraEnabled=false;
+ bool bLastCrownFlameEnabled=false;
  // Ranged cast sight is cached and throttled, not traced on every AI tick.
  float NextDivineCastSightAt = 0.f;
  bool bDivineCastLineClear = false;
