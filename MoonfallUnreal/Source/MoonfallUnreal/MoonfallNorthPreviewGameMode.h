@@ -212,6 +212,14 @@ public:
   const int NewRank=MoonfallProfessionProgress::RecipeRankLimit(MoonfallProfessionProgress::CountBits(After));
   LastRecipeDiscoveryRank=NewRank>OldRank?NewRank:0;
   LastRecipeDiscoveryCount=0;
+  LastDiscoveryProfessionRankGains=0;
+  LastDiscoveryAdvancedTracks=0;
+  const int OldFound=MoonfallProfessionProgress::CountBits(Before);
+  const int NewFound=MoonfallProfessionProgress::CountBits(After);
+  for(int Track=0;Track<MoonfallProfessionProgress::TrackCount;++Track){
+   const int Gain=MoonfallProfessionProgress::DiscoveryRankGain(Track,GetProfessionActions(Track),OldFound,NewFound);
+   if(Gain>0){LastDiscoveryProfessionRankGains+=Gain;++LastDiscoveryAdvancedTracks;}
+  }
   for(int F=0;F<MoonfallOceanCrafting::FamilyCount;++F){
    const unsigned Newly=MoonfallOceanCrafting::NewlyLearnedTreasureMask(F,OldRank,Before,NewRank,After);
    LastLearnedTreasure[F]=Newly;
@@ -226,6 +234,7 @@ public:
  }
  unsigned LastLearnedTreasure[MoonfallOceanCrafting::FamilyCount]{};
  int32 LastRecipeDiscoveryRank=0,LastRecipeDiscoveryCount=0;
+ int32 LastDiscoveryProfessionRankGains=0,LastDiscoveryAdvancedTracks=0;
  float LastRecipeDiscoveryAt=-1000.f;
  FString GetFormulaDiscoveryLabel(int32 Recipe) const {
   const int32 Source=MoonfallOceanCrafting::TreasureSource(Recipe);
