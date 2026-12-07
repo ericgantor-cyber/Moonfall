@@ -1200,6 +1200,7 @@ void AMoonfallCombatHUD::DrawHUD()
    const auto DetailQuote=bRecipeDetail?IslandPreview->GetOceanRecipeQuote(RecipePage):MoonfallOceanCrafting::FQuote{};
    const bool bWorkshopCombatLocked=bIslandTrader&&RecipePage!=-1&&Hero->IsRecentlyInCombatForAmbientAI();
    const bool bRecipeReady=DetailQuote.Ready()&&!bWorkshopCombatLocked;
+   const int32 DetailSuggestedQuantity=bRecipeReady&&MoonfallOceanCrafting::Generated(RecipePage)?IslandPreview->GetOceanRecommendedQuantity(RecipePage,DetailQuote):0;
    const bool bFormulaBrowser=RecipePage==-3;
    const bool bFormulaLearned=bFormulaBrowser&&IslandPreview->IsOceanRecipeLearned(Hero->OceanGeneratedRecipe);
    const auto FormulaQuote=bFormulaLearned?IslandPreview->GetOceanRecipeQuote(Hero->OceanGeneratedRecipe):MoonfallOceanCrafting::FQuote{};
@@ -1245,6 +1246,7 @@ void AMoonfallCombatHUD::DrawHUD()
      Names[RecipesPerPage+2]=TEXT("Back to merchant");
     } else if(bRecipeDetail){
      Names[0]=bWorkshopCombatLocked?FString(TEXT("Cannot craft in combat")):bRecipeReady?FString(TEXT("Craft / Upgrade")):IslandPreview->GetOceanRecipeBlocker(RecipePage,DetailQuote);
+     if(DetailSuggestedQuantity==1)Names[0]+=TEXT(" | suggested");
      Names[1]=TEXT("Back to recipes");
      Names[2]=TEXT("Close");
      if(MoonfallOceanCrafting::MealYield(RecipePage)>0) Names[3]=FString::Printf(TEXT("Eat provision (+%d%% HP) | %d"),IslandPreview->GetProvisionHealPercent(),IslandPreview->GetProvisions());
@@ -1257,6 +1259,7 @@ void AMoonfallCombatHUD::DrawHUD()
            bWorkshopCombatLocked?FString::Printf(TEXT("Craft x%d | combat"),Count):Count<=Quote.Available?FString::Printf(TEXT("Craft x%d | +%d%s"),Count,Count*Quote.OutputPerCraft,
            MoonfallOceanCrafting::BaitYield(RecipePage)>0?TEXT(" bait"):TEXT(" output")):
            FString::Printf(TEXT("Craft x%d | unavailable"),Count);
+       if(Count==DetailSuggestedQuantity)Names[Row]+=TEXT(" | suggested");
       }
      }
     }
