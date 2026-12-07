@@ -2010,6 +2010,16 @@ class MoonfallIntegrationChecks(unittest.TestCase):
             values = [cfg[f"{group}@{tier}"].getint(setting) for tier in range(4)]
             self.assertEqual(values, sorted(values))
 
+    def test_custom_quality_navigation_and_render_scale_preservation(self):
+        cycle = self.hero_cpp.split("void AMoonfallHeroPawn::CycleGraphicsQuality()", 1)[1].split("\n}", 1)[0]
+        adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("CurrentQuality<0||CurrentQuality>3 ? 0", cycle)
+        self.assertIn("CurrentQuality<0 ? (Direction<0?3:0)", adjust)
+        for body, change in ((cycle, "SetOverallScalabilityLevel(Next);"), (adjust, "SetOverallScalabilityLevel(NextQuality);")):
+            self.assertLess(body.index(change), body.index("GetResolutionScaleInformationEx(AppliedScale"))
+            self.assertLess(body.index("GetResolutionScaleInformationEx(AppliedScale"), body.index("SetResolutionScaleValueEx(FMath::Clamp(Scale,MinScale,MaxScale))"))
+        self.assertIn('Quality>=0&&Quality<4 ? QualityName[Quality] : FString(TEXT("Custom"))', self.hud)
+
     def test_graphics_option_boundaries_skip_reconfiguration_and_audit_reset(self):
         adjust = self.hero_cpp.split("void AMoonfallHeroPawn::AdjustOption(int32 Direction)", 1)[1].split("\n}", 1)[0]
         self.assertIn("(Direction != -1 && Direction != 1)", adjust)
