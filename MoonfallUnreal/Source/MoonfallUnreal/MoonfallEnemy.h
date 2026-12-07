@@ -260,6 +260,7 @@ private:
  int32 AquaticAuthoredSlot=-1;
  float AquaticFrostUntil=-1.f;
  float AquaticStormReadyAt=-1.f;
+ float AquaticResolvedRecoveryUntil=-1.f;
  TWeakObjectPtr<AMoonfallWorldNPC> RecentCompanionAttacker;
  float RecentCompanionAttackerAt=-1000.f;
  TWeakObjectPtr<AMoonfallWorldNPC> LockedCompanionTarget;
