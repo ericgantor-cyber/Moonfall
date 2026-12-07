@@ -9,6 +9,7 @@
 
 class UTexture2D;
 class UStaticMeshComponent;
+class UStaticMesh;
 class UInstancedStaticMeshComponent;
 class UMoonfallActorRigComponent;
 class AMoonfallHeroPawn;
@@ -312,6 +313,10 @@ private:
  void RefreshDivineFeathers(bool bActive,bool bReduceMotion,float DeltaSeconds);
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherL;
  UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DivineFeatherR;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineFullWingL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineFullWingR;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineCoreWingL;
+ UPROPERTY(Transient) TObjectPtr<UStaticMesh> DivineCoreWingR;
  bool bDivineFeatherLoadAttempted=false;
  float DivineFeatherAngle=0.f;
  float DivineFeatherVelocity=0.f;
