@@ -60,9 +60,27 @@ namespace MoonfallFishing
         }
         return P;
     }
+    // Forecast one replenishment per depleted school, without assuming
+    // successful catches or repeated harvests of the same school.
+    inline double SchoolSupplyDeadline(const FSchoolStock& S,double Now,int Missing){
+        if(Missing<=0||!std::isfinite(Now)||Now<0.0)return -1.0;
+        const auto P=SchoolSupply(S,Now);
+        if(P.Ready>=Missing)return 0.0;
+        double Delays[SchoolCount]{};
+        int Count=0;
+        for(int I=0;I<SchoolCount;++I){
+            if(S.Used[I]!=SchoolCapacity||!std::isfinite(S.RecoverAt[I])||S.RecoverAt[I]<=Now)continue;
+            const double Delay=S.RecoverAt[I]-Now;
+            int Pos=Count++;
+            while(Pos>0&&Delays[Pos-1]>Delay){Delays[Pos]=Delays[Pos-1];--Pos;}
+            Delays[Pos]=Delay;
+        }
+        const int Needed=(Missing-P.Ready-1)/SchoolCapacity+1;
+        return Needed<=Count?Delays[Needed-1]:-1.0;
+    }
     struct FFishingSupplyAdvice {
         int Province=-2,Ready=0;
-        double NextSeconds=-1.0;
+        double NextSeconds=-1.0,CompleteSeconds=-1.0;
     };
     // Each bank describes school stock, not guaranteed landed fish.
     inline FFishingSupplyAdvice RecommendFishingSupply(const FSchoolStock (&Banks)[10],
@@ -81,7 +99,12 @@ namespace MoonfallFishing
                 (Coverage==BestCoverage&&(Coverage>0?
                     (Here!=There?Here:P.Ready>Best.Ready):
                     (P.NextSeconds<Best.NextSeconds||(P.NextSeconds==Best.NextSeconds&&Here&&!There))));
-            if(Better)Best={Province,P.Ready,P.NextSeconds};
+            const double Deadline=SchoolSupplyDeadline(Banks[Slot],Now,Missing);
+            const bool SameCoverage=Best.Province!=-2&&Coverage==BestCoverage&&Coverage<Missing;
+            const bool EarlierComplete=Deadline>=0.0&&(Best.CompleteSeconds<0.0||Deadline<Best.CompleteSeconds);
+            const bool LaterComplete=Best.CompleteSeconds>=0.0&&(Deadline<0.0||Deadline>Best.CompleteSeconds);
+            if(SameCoverage?(EarlierComplete||(!LaterComplete&&Better)):Better)
+                Best={Province,P.Ready,P.NextSeconds,Deadline};
         }
         return Best;
     }
