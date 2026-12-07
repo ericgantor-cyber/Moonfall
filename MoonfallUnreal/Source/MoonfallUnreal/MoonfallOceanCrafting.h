@@ -683,6 +683,19 @@ namespace MoonfallOceanCrafting
             return true;
         }
     };
+    // Commit landed stock, trophy records and bait together. The caller
+    // commits staged school depletion only after this succeeds.
+    inline bool LandFish(FWorkshop& Workshop,MoonfallOceanGathering::FCollection& Collection,
+        int Event,int Roll,int Preferred,bool Trophy,int Legendary,bool ConsumeBait){
+        if(Workshop.Bait<0||Workshop.Bait>BaitCapacity||Workshop.RemainingFish(Collection)<0)return false;
+        auto NextWorkshop=Workshop;
+        auto NextCollection=Collection;
+        if(!NextCollection.Catch(Event,Roll,Preferred,Trophy,Legendary))return false;
+        if(ConsumeBait&&!NextWorkshop.UseBait())return false;
+        Workshop=NextWorkshop;
+        Collection=NextCollection;
+        return true;
+    }
     struct FQuote {
         bool Valid=false,RankLocked=false,HuntLocked=false,MissingFish=false,MissingGear=false,MaxRarity=false,OutputFull=false,DiscoveryLocked=false;
         bool TrainingUnavailable=false;
