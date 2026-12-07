@@ -4784,18 +4784,21 @@ void AMoonfallCombatHUD::DrawHUD()
   const float Y=MoonfallAquaticAlert::PanelTop(HudViewport.Height);
   const float Remaining=AquaticAlert.Remaining;
   const bool bUrgent=MoonfallAquaticAlert::Urgent(Remaining);
-  const FLinearColor Ink=bUrgent?FLinearColor(1.f,0.40f,0.32f):FLinearColor(1.f,0.72f,0.35f);
+  const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
+  // Defense color stays stable through impact; shape provides a non-color cue.
+  const FLinearColor Ink=Move.bUnblockable?FLinearColor(1.f,0.35f,0.30f):FLinearColor(0.35f,0.75f,1.f);
   HudRect(FLinearColor(0.035f,0.055f,0.09f,0.96f),X,Y,W,MoonfallAquaticAlert::PanelHeight);
   HudRect(Ink,X,Y,3.f,MoonfallAquaticAlert::PanelHeight);
   const FString Heading=AquaticTarget->AquaticProfileId==5
       ? FString::Printf(TEXT("%s | PHASE %d"),P.Name,AquaticTarget->GetAquaticPhase())
       : FString(P.Name);
   HudText(Heading,FLinearColor::White,X+8.f,Y+4.f,nullptr,0.85f);
-  const auto Move = MoonfallAquatic::Move(AquaticTarget->AquaticProfileId,AquaticTarget->GetAquaticCommittedMove());
   HudText(FString::Printf(TEXT("%s  %.1fs"),Move.Name,MoonfallAquaticAlert::DisplaySeconds(Remaining)),Ink,X+8.f,Y+23.f,nullptr,0.82f);
   const TCHAR* Geometry=Move.bRadial?TEXT("AREA"):TEXT("DIRECTIONAL");
-  const TCHAR* Defense=Move.bUnblockable?TEXT("UNBLOCKABLE"):TEXT("BLOCKABLE");
-  HudText(FString::Printf(TEXT("%s | %s"),Geometry,Defense),FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  HudText(Geometry,FLinearColor::White,X+8.f,Y+41.f,nullptr,0.76f);
+  // Red paired bars versus blue single bar: readable without color alone.
+  HudRect(Ink,X+W-32.f,Y+43.f,24.f,4.f);
+  if(Move.bUnblockable) HudRect(Ink,X+W-32.f,Y+50.f,24.f,4.f);
   HudText(FString::Printf(TEXT("%s | %s"),bUrgent?TEXT("IMPACT IMMINENT"):TEXT("WINDUP"),
       AquaticAlert.InEnvelope?TEXT("IN RANGE / ARC"):TEXT("OUTSIDE RANGE / ARC")),Ink,X+8.f,Y+58.f,nullptr,0.70f);
  }
