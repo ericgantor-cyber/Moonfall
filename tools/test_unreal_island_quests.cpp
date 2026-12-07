@@ -2466,6 +2466,18 @@ int main() {
     assert(!LegendaryLog.Catch(0,0,-1,false,3));
     assert(TrophyChance(27,true,1,true)==18);
     assert(LegendarySpecies(18,0,0,4,true)==0 && LegendarySpecies(18,0,0,5,true)==-1);
+    // Legendary mastery improves odds, never bypasses school/activity gates.
+    for(int Caught=0;Caught<=30;++Caught)
+     for(bool Baited:{false,true})
+      for(int School=0;School<SchoolCount;++School)
+       for(int Activity=0;Activity<3;++Activity){
+        int Hits=0;
+        for(int Roll=0;Roll<100;++Roll)
+         Hits+=int(LegendarySpecies(Caught,School,Activity,Roll,Baited)==Activity);
+        const int ExpectedChance=Caught<18?0:Caught<27?(Baited?5:3):(Baited?8:5);
+        assert(Hits==(SchoolSpecies(School)==Activity?ExpectedChance:0));
+       }
+
     MoonfallOceanCrafting::FWorkshop BaitWorkshop;
     FCollection BaitMaterials;
     MoonfallAquaticRewards::FSessionGear BaitGear;
