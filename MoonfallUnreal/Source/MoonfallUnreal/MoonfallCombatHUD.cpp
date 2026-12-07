@@ -2489,9 +2489,13 @@ void AMoonfallCombatHUD::DrawHUD()
     const auto Recipe=ForgeRecipe(R);
     const int32 Owned=Hero->GetLooseRuneCount(int(R));
     const FString CostLine=Quote.Ready()?FString::Printf(TEXT("R%d | %d salvage | Owned %d -> %d"),Recipe.RequiredRank,Quote.SalvageCost,Owned,Quote.ResultOwned):
-        Quote.MaterialPlan.Valid?FString::Printf(TEXT("Chain: %d salvage | %d prep crafts"),Quote.MaterialPlan.TotalSalvage,Quote.MaterialPlan.PrerequisiteCrafts):
+        Quote.MaterialPlan.Valid?(Quote.ChainProgress.Valid&&Quote.ChainProgress.ExtraTrainingCrafts>0?
+         FString::Printf(TEXT("Chain %d sal | +%d rank crafts"),Quote.MaterialPlan.TotalSalvage,Quote.ChainProgress.ExtraTrainingCrafts):
+         Quote.MissingChainSalvage>0?FString::Printf(TEXT("Chain %d sal | Need %d more"),Quote.MaterialPlan.TotalSalvage,Quote.MissingChainSalvage):
+         FString::Printf(TEXT("Chain: %d salvage | %d prep crafts"),Quote.MaterialPlan.TotalSalvage,Quote.MaterialPlan.PrerequisiteCrafts)):
         FString::Printf(TEXT("Rank %d | %d salvage | %d owned"),Recipe.RequiredRank,Recipe.Salvage*Hero->RuneForgeQuantity,Owned);
-    DrawText(CostLine,FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
+    const bool bChainBlocked=Quote.MaterialPlan.Valid&&(Quote.MissingChainSalvage>0||Quote.ChainProgress.ExtraTrainingCrafts>0);
+    DrawText(CostLine.Left(PW<400.f?36:58),bChainBlocked?FLinearColor(0.98f,0.73f,0.42f):FLinearColor::White,L+12.f,T+176.f,nullptr,Scale*0.9f);
     if(Recipe.Copies>0){
      const FString InputName=FString(ANSI_TO_TCHAR(Catalog[int(Recipe.Input)].Name));
      const FString InputLine=Quote.Ready()?FString::Printf(TEXT("%d -> %d %s"),Quote.IngredientOwned,Quote.ResultIngredients,*InputName):
