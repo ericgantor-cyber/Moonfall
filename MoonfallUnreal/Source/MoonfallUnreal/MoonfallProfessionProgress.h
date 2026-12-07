@@ -53,6 +53,20 @@ namespace MoonfallProfessionProgress
   const bool Locked=Rank==RecipeRankLimit(Found)&&Actions>=Rank*Step;
   return {Rank,Locked?Step:Within,Step,Locked?0:Step-Within,Locked};
  }
+ // Next advancement is a read-only status; rank cap is determined by
+ // recovered folios, while lifetime actions continue to bank.
+ enum class NextRankNeed { Invalid, Mastered, Training, Folio, Both };
+ constexpr NextRankNeed NextRequirement(int Id,int Actions,int Found){
+  if(Id<0||Id>=TrackCount||Actions<0||Found<0)return NextRankNeed::Invalid;
+  const auto P=Progress(Id,Actions,Found);
+  if(P.Maxed())return NextRankNeed::Mastered;
+  const bool Folio=P.Rank>=RecipeRankLimit(Found);
+  return Folio?(P.RecipeRequired?NextRankNeed::Folio:NextRankNeed::Both):NextRankNeed::Training;
+ }
+ static_assert(NextRequirement(3,0,0)==NextRankNeed::Both);
+ static_assert(NextRequirement(3,4,0)==NextRankNeed::Folio);
+ static_assert(NextRequirement(3,0,1)==NextRankNeed::Training);
+ static_assert(NextRequirement(3,36,9)==NextRankNeed::Mastered);
  // A transaction report uses the actual before/after lifetime counters.
  // Processing supplies does not grant fishing or harvesting experience.
  struct FTrainingGain {
