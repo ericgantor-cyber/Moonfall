@@ -470,6 +470,73 @@ void AMoonfallEnemy::RefreshDivineWings(bool bEncounterActive,float DeltaSeconds
  DisplayedDivineWingPhase=Phase;
 }
 
+void AMoonfallEnemy::RefreshDivineTrails(bool bActive,bool bReduceMotion)
+{
+ const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineWings)&&
+    DivineWings->IsVisible()&&IsValid(DivineOrnament)&&
+    FMath::IsFinite(Health)&&Health>0.f&&!IsActorBeingDestroyed()&&
+    GetNetMode()!=NM_DedicatedServer&&
+    ActorHasTag(FName(TEXT("MoonfallDivineTrailPreview")));
+ const float Now=GetWorld()?GetWorld()->GetTimeSeconds():-1.f;
+ if(!bShow||!FMath::IsFinite(Now)||Now<0.f)
+ {
+  if(IsValid(DivineTrails))DivineTrails->SetVisibility(false);
+  return;
+ }
+ UMaterialInterface* Material=DivineOrnament->GetMaterial(0);
+ if(!IsValid(Material))
+ {
+  if(IsValid(DivineTrails))DivineTrails->SetVisibility(false);
+  return;
+ }
+ if(!IsValid(DivineTrails))
+ {
+  if(!IsValid(AttackTellMarker)||!IsValid(AttackTellMarker->GetStaticMesh()))return;
+  DivineTrails=NewObject<UInstancedStaticMeshComponent>(this,TEXT("DivineWingEnergy"));
+  if(!IsValid(DivineTrails))return;
+  DivineTrails->SetupAttachment(Body);
+  DivineTrails->SetAbsolute(true,true,true);
+  DivineTrails->SetStaticMesh(AttackTellMarker->GetStaticMesh());
+  DivineTrails->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  DivineTrails->SetCollisionResponseToAllChannels(ECR_Ignore);
+  DivineTrails->SetGenerateOverlapEvents(false);
+  DivineTrails->SetCanEverAffectNavigation(false);
+  DivineTrails->SetCastShadow(false);
+  DivineTrails->SetVisibility(false);
+  AddInstanceComponent(DivineTrails);
+  DivineTrails->RegisterComponent();
+ }
+ if(DivineTrails->GetMaterial(0)!=Material)DivineTrails->SetMaterial(0,Material);
+ const int32 Phase=FMath::Clamp(BossPhase,1,4);
+ const int32 PerSide=Phase+2;
+ const int32 Count=2*PerSide;
+ // Approximate the wing silhouette in local space; never infer a hitbox.
+ const auto God=MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()));
+ static constexpr float Spans[]={190.f,175.f,165.f,220.f};
+ const int32 Index=static_cast<int32>(God)-1;
+ if(Index<0||Index>=4){DivineTrails->SetVisibility(false);return;}
+ if(DivineTrails->GetInstanceCount()!=Count)
+ {
+  DivineTrails->ClearInstances();
+  for(int32 I=0;I<Count;++I)DivineTrails->AddInstance(FTransform::Identity);
+ }
+ const float Clock=FMath::Fmod(Now,20.f);
+ for(int32 I=0;I<Count;++I)
+ {
+  const bool bRight=I>=PerSide;
+  const float Sign=bRight?1.f:-1.f;
+  const float Progress=FMath::Fmod(Clock*0.4f+float(I%PerSide)/float(PerSide),1.f);
+  const UStaticMeshComponent* Wing=bRight&&IsValid(DivineRightWing)?DivineRightWing.Get():DivineWings.Get();
+  const FTransform& WingTransform=Wing->GetComponentTransform();
+  const FVector Position=WingTransform.TransformPosition(FVector(-30.f-40.f*Progress,
+    Sign*Spans[Index]*(0.35f+0.55f*Progress),35.f+25.f*Progress));
+  const float Size=0.035f*(1.f-0.65f*Progress);
+  const FTransform Pose(WingTransform.GetRotation(),Position,FVector(Size*3.f,Size,Size));
+  DivineTrails->UpdateInstanceTransform(I,Pose,true,I==Count-1,true);
+ }
+ DivineTrails->SetVisibility(true);
+}
+
 void AMoonfallEnemy::RefreshDivineEmbers(bool bActive,bool bReduceMotion)
 {
  const bool bShow=bActive&&!bReduceMotion&&bBoss&&IsValid(DivineOrnament)&&
@@ -971,6 +1038,7 @@ void AMoonfallEnemy::TakeSpellDamage(float Amount) {
   if (Health <= 0.0f) {
    RefreshDivineWings(false);
    RefreshDivineEmbers(false,true);
+   RefreshDivineTrails(false,true);
    if(IsValid(DivineOrnament))DivineOrnament->SetVisibility(false);
    // Clear optional divine effects before death callbacks and animation.
    if (bBoss && GetNetMode()!=NM_DedicatedServer && IsValid(CharacterRig) &&
@@ -1108,6 +1176,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  {
   RefreshDivineWings(false);
   RefreshDivineEmbers(false,true);
+  RefreshDivineTrails(false,true);
   if (!bBoss || GetNetMode()==NM_DedicatedServer || !IsValid(CharacterRig) ||
       MoonfallDivineAbilities::CatalogIdentity(TCHAR_TO_UTF8(*DivineBossId.ToString()))==MoonfallDivineAbilities::God::None) return;
   for (const FName Control : {FName(TEXT("Divine.AuraStrength")),
@@ -1186,6 +1255,7 @@ void AMoonfallEnemy::Tick(float DeltaSeconds) {
  }
  RefreshDivineWings(true,SafeAIDelta,Hero->bReduceMotion);
  RefreshDivineEmbers(true,Hero->bReduceMotion);
+ RefreshDivineTrails(true,Hero->bReduceMotion);
  // Periodic effects may kill through the shared defeat pipeline, but do
  // not stagger, consume wards or build posture and on-hit resources.
  if(HasAuthority()&&(ElementPeriodic.Burn.Remaining>0||ElementPeriodic.Poison.Remaining>0||ElementPeriodic.Frost.Remaining>0)){
